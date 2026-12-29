@@ -60,11 +60,11 @@ export class TeammateAccountReader {
 
   private ownSettings(conversationId: string, teammate: Teammate, settings: ChatMemberSettings): ChatMemberSettings {
     const provider = this.store.providers().find(t => t.id === teammate.providerId);
-    if (!teammate.sustain || !Object.isNull(teammate.ownEntry) || Object.isUndefined(provider)
-      || Object.isNullOrUndefined(this.memberOf(conversationId, teammate)?.settings))
+    if (Object.isUndefined(provider) || Object.isNullOrUndefined(this.memberOf(conversationId, teammate)?.settings))
       return settings;
     const catalog = this.store.modelCatalogs.loadedOf(provider.kind, provider.id);
-    return Object.isUndefined(catalog) ? settings : catalog.offeredOf(settings) ?? teammate.settingsWith(null);
+    return Object.isUndefined(catalog) ? settings : catalog.offeredOf(settings)
+      ?? (Object.isNull(teammate.ownEntry) ? teammate.settingsWith(null) : new ChatMemberSettings(null, null, null, teammate.providerId));
   }
 
   public isOfAnotherKind(teammate: Teammate, use: AccountUse): boolean {

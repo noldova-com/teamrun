@@ -131,7 +131,7 @@ export class ReplySettingsReader {
   private static chosenOf(member: ChatMember, next: NextSettings, isOwn: boolean): readonly string[] {
     const settings = next.holdsChosen ? member.settings : null;
     const chosen: string[] = [];
-    if (isOwn && !Object.isNullOrUndefined(settings?.providerId))
+    if (isOwn && !Object.isNullOrUndefined(member.settings?.providerId))
       chosen.push(ProtocolResources.providerField);
     if (!Object.isNullOrUndefined(settings?.model))
       chosen.push(ProtocolResources.modelField);

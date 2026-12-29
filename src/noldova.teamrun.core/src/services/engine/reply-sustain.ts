@@ -131,16 +131,20 @@ export class ReplySustain {
     const offered = await this.offeredOnOwnAsync(teammate, wanted);
     if (offered === wanted)
       return requested;
-    const { model, effort, speed } = offered ?? teammate.settingsWith(null);
+    const { model, effort, speed } = offered ?? ReplySustain.standingOf(teammate);
     return new RequestedSettings(requested.kind, model, effort, speed, requested.mode, requested.planFirst,
       Object.isNull(offered) ? teammate.contextWindow : requested.contextWindow);
   }
 
   private async offeredOnOwnAsync(teammate: Teammate, wanted: ChatMemberSettings): Promise<ChatMemberSettings | null> {
-    const { model, effort, speed } = teammate.settingsWith(null);
+    const { model, effort, speed } = ReplySustain.standingOf(teammate);
     const isOwn = wanted.model === model && wanted.effort === effort && wanted.speed === speed;
-    const provider = isOwn || !teammate.sustain || !Object.isNull(teammate.ownEntry) ? null : await this.providers.findAsync(teammate.providerId);
+    const provider = isOwn ? null : await this.providers.findAsync(teammate.providerId);
     return Object.isNull(provider) ? wanted : this.offeredOnAsync(provider, wanted);
+  }
+
+  private static standingOf(teammate: Teammate): ChatMemberSettings {
+    return Object.isNull(teammate.ownEntry) ? teammate.settingsWith(null) : new ChatMemberSettings(null, null);
   }
 
   private async renewedOfAsync(item: ReplyWork, chosen: Teammate): Promise<RequestedSettings | null> {
@@ -156,8 +160,12 @@ export class ReplySustain {
   }
 
   private async startedOfAsync(item: ReplyWork, choice: SustainChoice | null): Promise<RequestedSettings> {
-    const started = (Object.isNull(choice) ? null : await this.renewedOfAsync(item, choice.teammate)) ?? await this.startedRequestedAsync(item.message);
-    return Object.isNull(choice) ? started : this.offeredHereAsync(choice.teammate, started);
+    if (!Object.isNull(choice))
+      return this.offeredHereAsync(choice.teammate, await this.renewedOfAsync(item, choice.teammate) ?? await this.startedRequestedAsync(item.message));
+    const started = await this.startedRequestedAsync(item.message);
+    const called = await this.teammates.findAsync(item.message.teammateId);
+    const teammate = Object.isNull(called) ? null : await this.chats.teammateInAsync(called, item.message.chatId);
+    return Object.isNull(teammate) || teammate.providerId !== item.provenance.providerId ? started : this.offeredHereAsync(teammate, started);
   }
 
   private async choiceOfAsync(chosen: Teammate, prepared: RequestedSettings, chatId: string, outside: boolean,
@@ -177,7 +185,7 @@ export class ReplySustain {
   public async nextOfKindAsync(teammate: Teammate, chosen: ChatMemberSettings, chatId: string): Promise<TeammateFallback | null> {
     if (!teammate.sustain)
       return null;
-    const { model, effort } = await this.offeredOnOwnAsync(teammate, teammate.settingsWith(chosen)) ?? teammate;
+    const { model, effort } = await this.offeredOnOwnAsync(teammate, teammate.settingsWith(chosen)) ?? ReplySustain.standingOf(teammate);
     const { own, entry } = await this.choiceInAsync(teammate, new TeammateFallback(teammate.providerId, model, effort), chatId, false, []);
     const [there, next] = [await this.providers.findAsync(own.providerId), await this.providers.findAsync(entry.providerId)];
     return own.providerId === entry.providerId || there?.kind !== next?.kind ? null : entry;

@@ -4963,10 +4963,11 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
 - An entry whose sign-in has expired is in like any other; its turns fail with the sign-in error as today, and the person signs in again.
 - A turn never moves while it runs: the entry is chosen once, before the turn's request is built, and the reply's provenance records the entry's account, model and effort, as it records the teammate's today.
 - When no entry has usage left at a turn's start, the turn runs on the first entry as today, and its limit failure shows as today.
-- With Sustain off, nothing here applies: every turn runs on the teammate's own choice.
+- With Sustain off, every turn runs on the teammate's own account.
 - A turn on an entry of the chat's own kind of provider keeps the model, effort and speed chosen for the chat (`ReplySustain.heldOnAsync`): a choice without a model takes the entry's, and one whose model or effort that account doesn't offer, or whose model counts against another limit pool than the entry's, gives way to the entry's settings whole; only a speed the account lacks is left out.
   A list of models that can't be read or is partial refuses nothing.
   A turn on the teammate's own entry checks the chat's choice against that account in the same way (`ReplySustain.offeredHereAsync`, `TeammateAccountReader.nextSettings` in the window), since it can have been made for another one: its own model and effort run where the account lacks the chosen ones, and the chat keeps the choice.
+  That holds with Sustain off too, and for a chat that names its own provider, where that account's default model and effort run instead.
   On an entry of another kind the entry's model and effort run, and the chat keeps its choice for the way back.
   A wake and a reminder take their settings the same way, and the entry recorded in `worksOn` stays the listed one, whatever model ran there.
   In the window, `TeammateAccountReader.nextSettings` answers the same for the message box, a chat member's menu and the tooltip; with the next reply on another kind of provider, both menus offer the teammate's list instead of models and efforts.

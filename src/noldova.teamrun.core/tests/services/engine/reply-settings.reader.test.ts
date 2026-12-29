@@ -197,13 +197,7 @@ export class ReplySettingsReaderTests {
     await using host = await ReplySettingsReaderTests.hostAsync();
     const chat = await host.createChatAsync();
     const [main, spare] = [await host.createProviderAsync("fake", "Main"), await host.createProviderAsync("fake", "Spare")];
-    const listModels = host.adapter.listModels.bind(host.adapter);
-    host.adapter.listModels = (provider, refresh, workingDirectory, wait) => {
-      host.adapter.models = provider?.id === spare.id ? ["fake-large", "spare-only"] : ["fake-small"];
-      host.adapter.speeds = provider?.id === spare.id ? { "fake-large": ["fast"], "spare-only": ["fast"] } : {};
-      host.adapter.effortLevels = provider?.id === spare.id ? ["medium", "high", "max"] : ["medium", "high"];
-      return listModels(provider, refresh, workingDirectory, wait);
-    };
+    ReplySettingsReaderTests.offerMoreOn(host, spare);
     const alice = await ReplySettingsReaderTests.sustainedAsync(host, main, spare);
     host.adapter.limits.set(main.id, new UsageLimit(new Date(host.timer.now() + 3_600_000).toISOString()));
     await ReplySettingsReaderTests.askAsync(host, chat, "@Alice go", alice);
@@ -234,6 +228,54 @@ export class ReplySettingsReaderTests {
     Assert.areEqual([`${spare.id} ${expected}`, `${main.id} ${back}`, `${main.id} ${back}`].join("|"), returned.join("|"));
     Assert.areEqual(`${main.id} ${back} [${chosen}]`, next.map(({ providerId, requested, chosen: marked }) =>
       `${[providerId, requested.model, requested.effort, requested.speed].map(String).join(" ")} [${marked.join(",")}]`).join("|"));
+    Assert.areEqual(JSON.stringify(saved), JSON.stringify((await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id)))?.settings ?? null));
+  }
+
+  @TestMethod
+  @TestData("Sustain is off", "spare-only high fast", "spare-only high fast", "fake-small medium null")
+  @TestData("Sustain is off", "null max null", "fake-large max null", "fake-small medium null")
+  @TestData("Sustain is off", "null null fast", "fake-large null fast", "fake-small medium null")
+  @TestData("the chat names the account", "spare-only high fast", "spare-only high fast", "null null null")
+  @TestData("the chat names the account", "null max null", "fake-large max null", "null null null")
+  @TestData("the chat names the account", "null null fast", "fake-large null fast", "null null null")
+  public async checksTheChatsChoiceOnTheAccountItGoesBackToWhen(way: string, given: string, expected: string, back: string): Promise<void> {
+    await using host = await ReplySettingsReaderTests.hostAsync();
+    const chat = await host.createChatAsync();
+    const [main, spare] = [await host.createProviderAsync("fake", "Main"), await host.createProviderAsync("fake", "Spare")];
+    ReplySettingsReaderTests.offerMoreOn(host, spare);
+    const isNamed = way === "the chat names the account";
+    const until = (hours: number): UsageLimit => new UsageLimit(new Date(host.timer.now() + hours * 3_600_000).toISOString());
+    const alice = isNamed ? await ReplySettingsReaderTests.namedAsync(host, chat, main, spare)
+      : await ReplySettingsReaderTests.sustainedAsync(host, main, spare);
+    const named = isNamed ? main.id : null;
+    host.adapter.limits.set(main.id, until(1));
+    await ReplySettingsReaderTests.askAsync(host, chat, "@Alice go", alice);
+    const [model = null, effort = null, speed = null] = given.split(" ").map(t => t === "null" ? null : t);
+    const response = await host.dispatcher.dispatch(new Request("r", MethodName.ChatSetMemberSettings,
+      new ChatMemberSettingsParams(chat.id, alice.id, new ChatMemberSettings(model, effort, speed, named)).toJson()));
+    const before = host.adapter.requests.length;
+    await ReplySettingsReaderTests.askAsync(host, chat, "@Alice go on", alice);
+    const saved = (await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id)))?.settings ?? null;
+
+    host.adapter.limits.delete(main.id);
+    host.timer.jump(3_600_001);
+    if (isNamed) {
+      host.adapter.limits.set(spare.id, until(1));
+      await ReplySettingsReaderTests.askAsync(host, chat, "@Alice go on after the reset", alice);
+    }
+    else
+      await host.teammates.updateAsync(TeammateUpdateParams.of(alice.id, { sustain: false }));
+    const [next] = await ReplySettingsReaderTests.listAsync(host, chat);
+    await ReplySettingsReaderTests.askAsync(host, chat, "@Alice and once more", alice);
+
+    const asked = host.adapter.requests.slice(before).filter(t => [main.id, spare.id].includes(String(t.provider?.id)))
+      .map(t => [t.provider?.id, t.requested.model, t.requested.effort, t.requested.speed].map(String).join(" "));
+    Assert.areEqual(String.empty, response.info?.message ?? String.empty);
+    const [there, returned] = [`${spare.id} ${expected}`, `${main.id} ${back}`];
+    Assert.areEqual((isNamed ? [there, there, returned, returned] : [there, returned]).join("|"), asked.join("|"));
+    Assert.areEqual(`${main.id} ${back} [${isNamed ? "provider" : ""}]`,
+      `${[next?.providerId, next?.requested.model, next?.requested.effort, next?.requested.speed].map(String).join(" ")} [${String(next?.chosen.join(","))}]`);
+    Assert.areEqual(named, saved?.providerId ?? null);
     Assert.areEqual(JSON.stringify(saved), JSON.stringify((await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id)))?.settings ?? null));
   }
 
@@ -558,6 +600,26 @@ export class ReplySettingsReaderTests {
   private static async sustainedAsync(host: CoreHost, main: Provider, spare: Provider): Promise<Teammate> {
     const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, main.id, Harness.Provider, "fake-small", "medium"));
     return await host.teammates.updateAsync(TeammateUpdateParams.of(alice.id, { sustain: true, fallbacks: [new TeammateFallback(spare.id, "fake-large")] }));
+  }
+
+  private static async namedAsync(host: CoreHost, chat: Chat, main: Provider, spare: Provider): Promise<Teammate> {
+    const third = await host.createProviderAsync("fake", "Third");
+    host.adapter.limits.set(third.id, new UsageLimit(new Date(host.timer.now() + 9 * 3_600_000).toISOString()));
+    const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, spare.id, Harness.Provider, "fake-large", null));
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, alice.id));
+    await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, alice.id, new ChatMemberSettings("fake-small", null, null, main.id)));
+    return await host.teammates.updateAsync(TeammateUpdateParams.of(alice.id, { sustain: true, fallbacks: [new TeammateFallback(third.id, "fake-small")] }));
+  }
+
+  private static offerMoreOn(host: CoreHost, spare: Provider): void {
+    const listModels = host.adapter.listModels.bind(host.adapter);
+    host.adapter.listModels = (provider, refresh, workingDirectory, wait) => {
+      const isSpare = provider?.id === spare.id;
+      host.adapter.models = isSpare ? ["fake-large", "spare-only"] : ["fake-small"];
+      host.adapter.speeds = isSpare ? { "fake-large": ["fast"], "spare-only": ["fast"] } : {};
+      host.adapter.effortLevels = isSpare ? ["medium", "high", "max"] : ["medium", "high"];
+      return listModels(provider, refresh, workingDirectory, wait);
+    };
   }
 
   private static async askAsync(host: CoreHost, chat: Chat, text: string, ...teammates: Teammate[]): Promise<void> {

@@ -323,14 +323,14 @@ describe("ConversationMembersComponent", () => {
     const chooseAsync = (settings: ChatMemberSettings): Promise<boolean> => store.setMemberSettings(SampleData.conversation.id, "alice", settings);
 
     context.emit(EventName.MessageCreated, running.toJson());
-    await chooseAsync(new ChatMemberSettings("gpt-5", "low"));
+    await chooseAsync(new ChatMemberSettings("gpt-5", "medium"));
     const afterEffort = await aliceTooltip();
-    await chooseAsync(new ChatMemberSettings("gpt-next", "low"));
+    await chooseAsync(new ChatMemberSettings("gpt-5-mini", "medium"));
     const afterModel = await aliceTooltip();
     context.emit(EventName.MessageUpdated, SampleData.withStatus(running, MessageStatus.Completed).toJson());
 
     expect([afterEffort, afterModel, await aliceTooltip()])
-      .toEqual(["Alice · Codex · Work · gpt-5 · High", "Alice · Codex · Work · gpt-5 · High", "Alice · Codex · Work · gpt-next · Low"]);
+      .toEqual(["Alice · Codex · Work · gpt-5 · High", "Alice · Codex · Work · gpt-5 · High", "Alice · Codex · Work · gpt-5-mini · Medium"]);
   });
 
   it("names in a member's tooltip the model and effort chosen in this chat, and says when that model's plan is used up", async () => {

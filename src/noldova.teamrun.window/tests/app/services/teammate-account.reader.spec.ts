@@ -348,7 +348,29 @@ describe("TeammateAccountReader", () => {
       await next(new ChatMemberSettings("small", "low", "fast")), await next(null)])
       .toEqual([["small", "medium", null, "small"], ["small", "medium", null, "small"], ["small", "low", null, "small"], ["small", "medium", null, "small"]]);
     expect([await next(new ChatMemberSettings("spare-only", "high", "fast"), false), await next(new ChatMemberSettings("spare-only", "high"), true, null)])
-      .toEqual([["spare-only", "high", "fast", "spare-only"], ["spare-only", "high", null, "spare-only"]]);
+      .toEqual([["small", "medium", null, "small"], ["spare-only", "high", null, "spare-only"]]);
+  });
+
+  it("shows the default model of the account the chat names where that one lacks the chat's choice", async () => {
+    const small = new ProviderModel("small", "Small", "", ["low", "medium"], true, null, true);
+    context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([small]));
+    const next = async (chosen: ChatMemberSettings, sustain: boolean = true): Promise<unknown> => {
+      const own = new Teammate("alice", "Alice", null, "a2", Harness.Provider, "large", null, "t", "t", null, null, null, [], sustain,
+        [new TeammateFallback("a3", "small", null)]);
+      await create(own, [plan("a1", 10), plan("a2", 100), plan("a3", 100)], null, undefined, chosen);
+      await store.modelCatalogs.load("codex", "a1");
+      const alice = Required.of(store.teammateIn("c1", "alice"));
+      const reader = new TeammateAccountReader(store);
+      const settings = alice.settingsWith(chosen);
+      const { model, effort, speed, providerId } = reader.nextSettings("c1", alice, settings, reader.read("c1", alice, settings));
+      ChatStoreService.release(context);
+      return [providerId, model, effort, speed];
+    };
+
+    expect([await next(new ChatMemberSettings("spare-only", "high", "fast", "a1")), await next(new ChatMemberSettings(null, "max", null, "a1")),
+      await next(new ChatMemberSettings(null, null, "fast", "a1")), await next(new ChatMemberSettings("small", "low", "fast", "a1")),
+      await next(new ChatMemberSettings("spare-only", "high", null, "a1"), false)])
+      .toEqual([["a1", null, null, null], ["a1", null, null, null], ["a1", null, null, null], ["a1", "small", "low", null], ["a1", null, null, null]]);
   });
 
   it("takes the entry's settings when the chat's model counts against another limit of that account", async () => {
