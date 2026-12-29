@@ -182,7 +182,7 @@ LICENSE file in the root directory of this source tree.
         <button type="button" nol-button class="nol-teamrun-use-account" [variant]="text" [size]="compact"
           [disabled]="store.isBusy() || stop !== null"
           [attr.aria-label]="resources.formatRowAction(resources.useAccountLabel, provider.label)"
-          [nolTooltip]="stop ?? ''"
+          [nolTooltip]="stop ?? ''" [nolTooltipDisabled]="stop === null"
           (click)="useAccount(provider)">{{ resources.useAccountLabel }}</button>
       }
       <span class="nol-teamrun-order-arrows">

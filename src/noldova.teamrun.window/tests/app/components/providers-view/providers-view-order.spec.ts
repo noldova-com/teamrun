@@ -345,6 +345,15 @@ describe("ProvidersViewComponent with one order for a provider's accounts", () =
     expect([said("Home"), said("Main")]).toEqual(["Its usage is used up", "Main is signed out"]);
   });
 
+  it("opens no tooltip on Use now of an account that can be used, only on one that can't", async () => {
+    used = new Map([["p3", 100]]);
+    await create();
+    const isQuiet = (label: string): boolean =>
+      Required.of(getDebugNode(part(".nol-teamrun-use-account", row(label)))).injector.get(TooltipDirective).isDisabled();
+
+    expect([isQuiet("Home"), isQuiet("Main")]).toEqual([true, false]);
+  });
+
   it("saves nothing for an arrow that already points past the list's end", async () => {
     await create();
 
