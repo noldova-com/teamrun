@@ -7228,6 +7228,12 @@ export declare class Message {
   public withStart(startedAt: string): Message;
 
   /**
+   * Returns a copy of a running reply that waits its turn again; the same invariants apply.
+   * @returns The copy, with status `Pending` and no start or end time.
+   */
+  public withoutStart(): Message;
+
+  /**
    * Returns a copy with another status and end time, keeping the start time; the same invariants apply.
    * @param status The new status.
    * @param endedAt The end time, `null` while the message is open.

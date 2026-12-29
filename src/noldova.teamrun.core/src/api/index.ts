@@ -471,6 +471,7 @@ export { IssueRecorder } from "../services/issues/issue-recorder.js";
 export type { ITeammateIssuesService } from "../interfaces/i-teammate-issues.service.js";
 export { TeammateIssuesService } from "../services/issues/teammate-issues.service.js";
 export { PushTextsMigration } from "../models/migrations/push-texts-migration.js";
+export { HeldRepliesMigration } from "../models/migrations/held-replies-migration.js";
 export { IssueDecisionsMigration } from "../models/migrations/issue-decisions-migration.js";
 export { IssueAddress } from "../models/issue-address.js";
 export { IssueDecision } from "../models/issue-decision.js";

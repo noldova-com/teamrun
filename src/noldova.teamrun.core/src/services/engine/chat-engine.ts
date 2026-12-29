@@ -2218,6 +2218,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       await this.keptReplies.startAsync(reply.id);
       if (!this.followed.has(item) && !item.keepsPlace)
         await this.places.startAsync(item);
+      this.places.letWakeEnd(item);
       if (!Object.isNull(item.wake)) {
         const run = await (this.followed.get(item) ?? this.wakeTurns.followWithToolsAsync(item, item.wake, folder));
         this.followed.delete(item);
@@ -2227,9 +2228,11 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       }
       if (await this.usageHandOffs.handOffUsageAsync(item, work, work.indexOf(item)))
         return;
-      item.beginTurn(item.run.startOnce(new Date().toISOString()));
-      await this.messages.updateAsync(item.message);
-      this.events.publish(new Event(EventName.MessageUpdated, item.message.toJson()));
+      if (!item.standsAside) {
+        item.beginTurn(item.run.startOnce(new Date().toISOString()));
+        await this.messages.updateAsync(item.message);
+        this.events.publish(new Event(EventName.MessageUpdated, item.message.toJson()));
+      }
       const leaveScratch = await this.context.scratchActivity.enterAsync(reply.chatId, item.run.signal);
       try {
         await this.replyTurns.runTurnAsync(item, work, folder, context);
@@ -2345,6 +2348,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     run.guardMode(this.modeGate);
     run.watchLevel(() => this.urgentSends.tellSteerable(item.message.chatId));
     run.watchTools(() => this.waitingNotes.offer(item));
+    run.followWait(() => item.standsAside);
     run.countUses(this.registry.uses);
     run.followUpdates(this.state.agentStops, item, this.owedComparisons);
     run.keepWith(new RunKeeper(() => this.keepAgain(item), repair => this.noteUnsaved(item, repair)));
