@@ -343,6 +343,7 @@ export class AccountOrdersTests {
     const accounts = await AccountOrdersTests.providersAsync(host);
     for (const account of accounts.filter(t => lacking.split(",").includes(t.label)))
       host.adapter.accountModels.set(account.id, ["fake-small"]);
+    await AccountOrdersTests.readModelsAsync(host, accounts);
     await AccountOrdersTests.orderAsync(host, accounts);
     const bob = await AccountOrdersTests.teammateAsync(host, "Bob", accounts[0]);
     host.adapter.limits.set(accounts[0].id, new UsageLimit(null));
@@ -363,6 +364,7 @@ export class AccountOrdersTests {
     await using host = await CoreHost.createAsync();
     const [work, spare, third] = await AccountOrdersTests.providersAsync(host);
     host.adapter.accountModels.set(spare.id, ["fake-small"]);
+    await AccountOrdersTests.readModelsAsync(host, [spare]);
     AccountOrdersTests.reset(host, work, 5);
     AccountOrdersTests.reset(host, third, 2);
     await AccountOrdersTests.orderAsync(host, [work, spare, third], [], soonest);
@@ -411,6 +413,7 @@ export class AccountOrdersTests {
     await using host = await CoreHost.createAsync();
     const [work, spare, third] = await AccountOrdersTests.providersAsync(host);
     host.adapter.accountModels.set(spare.id, ["fake-small"]);
+    await AccountOrdersTests.readModelsAsync(host, [spare]);
     await AccountOrdersTests.orderAsync(host, [work, spare, third]);
     await host.engine.useAccountAsync(new ProviderIdParams(spare.id));
     const bob = await AccountOrdersTests.teammateAsync(host, "Bob", work);
@@ -449,12 +452,33 @@ export class AccountOrdersTests {
   }
 
   @TestMethod
+  public async startsAReplyBeforeAnotherAccountsModelsAreReadAndGoesByThemOnceTheyAre(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare, third] = await AccountOrdersTests.providersAsync(host);
+    const hold = Promise.withResolvers<void>();
+    host.adapter.accountModels.set(spare.id, ["fake-small"]);
+    host.adapter.accountModelHolds.set(spare.id, hold.promise);
+    await AccountOrdersTests.orderAsync(host, [work, spare, third]);
+    const bob = await AccountOrdersTests.teammateAsync(host, "Bob", work);
+    const chat = await host.createChatAsync();
+
+    await AccountOrdersTests.askAsync(host, chat, bob);
+    const known = host.kinds.knownModelsOf(spare.id).length;
+    hold.resolve();
+    await host.until("Spare's models", () => host.kinds.knownModelsOf(spare.id).length > 0);
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    await AccountOrdersTests.askAsync(host, chat, bob);
+
+    Assert.areEqual(0, known);
+    Assert.areEqual("Work,Work,Third", AccountOrdersTests.accountsOf(host));
+  }
+
+  @TestMethod
   public async sendsATeammateOfARemovedAccountOnToOneThatOffersItsModel(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [work, spare, third] = await AccountOrdersTests.providersAsync(host);
     host.adapter.accountModels.set(spare.id, ["fake-small"]);
-    for (const account of [spare, third])
-      await host.kinds.modelCatalogAsync(new ProviderListModelsParams("fake", account.id));
+    await AccountOrdersTests.readModelsAsync(host, [spare, third]);
     await AccountOrdersTests.orderAsync(host, [work, spare, third]);
     const bob = await AccountOrdersTests.teammateAsync(host, "Bob", work);
 
@@ -467,6 +491,11 @@ export class AccountOrdersTests {
     host.adapter.reportLimits();
     host.adapter.models = ["fake-small", "fake-large", "model-b"];
     return [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("fake", "Spare"), await host.createProviderAsync("fake", "Third")];
+  }
+
+  private static async readModelsAsync(host: CoreHost, accounts: readonly Provider[]): Promise<void> {
+    for (const account of accounts)
+      await host.kinds.modelCatalogAsync(new ProviderListModelsParams("fake", account.id));
   }
 
   private static async orderAsync(host: CoreHost, accounts: readonly Provider[], leftOut: readonly Provider[] = [], soonest: boolean = false): Promise<void> {

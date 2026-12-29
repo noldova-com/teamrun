@@ -506,7 +506,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       async (t, transaction) => this.canReply(await this.providers.findAsync(t, transaction)), timer,
       async (t, model, transaction) => this.limitPoolOf(await this.providers.findAsync(t, transaction), model),
       async (t, transaction) => (await this.providers.findAsync(t, transaction))?.kind ?? String.empty);
-    this.orders = new AccountOrders(context, providers, t => this.readsLimits(t), (t, model, transaction) => this.offersAsync(t, model, transaction));
+    this.orders = new AccountOrders(context, providers, t => this.readsLimits(t), (t, model, transaction) => this.offers(t, model, transaction));
     this.accounts = new ReplyAccounts(services, sustain, this.orders, callbacks);
     this.teammateReplies = new TeammateReplies(services, this.accounts, callbacks);
     this.keptReplies = new KeptReplies(services);
@@ -1715,9 +1715,10 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return Object.isNull(provider.serverAddress) && this.registry.has(provider.kind) && this.registry.get(provider.kind).descriptor.reportsLimits;
   }
 
-  private async offersAsync(provider: Provider, model: string, transaction?: SqlTransaction): Promise<boolean> {
-    const known = !Object.isUndefined(transaction) || !this.canReply(provider);
-    const models = known ? this.keptModels.knownOf(provider) : await this.keptModels.ofAsync(provider);
+  private offers(provider: Provider, model: string, transaction?: SqlTransaction): boolean {
+    if (Object.isUndefined(transaction) && this.canReply(provider))
+      void this.keptModels.ofAsync(provider);
+    const models = this.keptModels.knownOf(provider);
     return models.length === 0 || !Object.isUndefined(ProviderModel.findIn(models, model));
   }
 
