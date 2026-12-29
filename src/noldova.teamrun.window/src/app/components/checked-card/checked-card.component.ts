@@ -63,7 +63,8 @@ export class CheckedCardComponent {
     if (open > 1)
       return `checked it. ${open} points are open${gone > 0 ? `, and ${gone} ${gone === 1 ? "is" : "are"} settled` : String.empty}.`;
     if (open === 1)
-      return check.points.every(t => Object.isNull(t.reply)) ? "checked it. 1 point is open." : `checked it. 1 point is open, and ${writer} sees it differently.`;
+      return check.points.every(t => Object.isNull(t.reply)) ? "checked it. 1 point is open."
+        : `checked it. 1 point is open, and ${writer} sees it differently.`;
     return found === 0 ? "checked it and found no fault."
       : `checked it. It found ${found === 1 ? "1 fault" : `${found} faults`}, and ${writer} settled ${found === 1 ? "it" : found === 2 ? "both" : "them all"}.`;
   });

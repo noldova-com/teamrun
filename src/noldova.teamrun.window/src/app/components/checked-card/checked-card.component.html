@@ -43,14 +43,18 @@ LICENSE file in the root directory of this source tree.
       }
     }
     @for (question of work().unsure; track $index) {
-      <div class="row"><span class="material-symbols-rounded icon open" aria-hidden="true">help</span><p><span class="name">Not sure:</span> {{ question }}</p></div>
+      <div class="row">
+        <span class="material-symbols-rounded icon open" aria-hidden="true">help</span>
+        <p><span class="name">Not sure:</span> {{ question }}</p>
+      </div>
     }
     @for (limit of work().limits; track $index) {
       <div class="row"><span class="material-symbols-rounded icon soft" aria-hidden="true">visibility_off</span><p>{{ limit }}</p></div>
     }
     @if (work().changedSince.length > 0) {
       <div class="row">
-        <span class="material-symbols-rounded icon open" aria-hidden="true">history</span><p><span class="name">Changed after the check:</span> {{ changed() }}</p>
+        <span class="material-symbols-rounded icon open" aria-hidden="true">history</span>
+        <p><span class="name">Changed after the check:</span> {{ changed() }}</p>
       </div>
     }
   </div>
@@ -69,7 +73,9 @@ LICENSE file in the root directory of this source tree.
       <button type="button" nol-button [variant]="secondary" (click)="stopped.emit()">Stop the check</button>
       <button type="button" nol-button [variant]="secondary" (click)="shown.emit()">Show the change</button>
     } @else {
-      <button type="button" nol-button [variant]="isClean() ? primary : secondary" (click)="accepted.emit()">{{ isClean() ? "Accept" : "Accept as it is" }}</button>
+      <button type="button" nol-button [variant]="isClean() ? primary : secondary" (click)="accepted.emit()">
+        {{ isClean() ? "Accept" : "Accept as it is" }}
+      </button>
       <button type="button" nol-button [variant]="secondary" (click)="isSending.set(true)">Send back</button>
       <ng-content select="[nolCheckedAgain]" />
       <button type="button" nol-button [variant]="secondary" (click)="shown.emit()">Show the change</button>

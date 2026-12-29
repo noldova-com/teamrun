@@ -23,7 +23,8 @@ import { TeammateAvatarComponent } from "../teammate-avatar/teammate-avatar.comp
 @Component({
   selector: "nol-teamrun-work-check",
   imports: [
-    ButtonComponent, CheckedCardComponent, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuNoteComponent, MenuTriggerDirective, TeammateAvatarComponent
+    ButtonComponent, CheckedCardComponent, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuNoteComponent, MenuTriggerDirective,
+    TeammateAvatarComponent
   ],
   providers: [WorkCheckStoreService.provider],
   templateUrl: "./work-check.component.html",

@@ -1,0 +1,119 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import {
+  ChatIdParams, EventName, MessageIdParams, MethodName, WorkCheck, WorkCheckOptions, WorkCheckSendBackParams,
+  WorkChecksPayload, WorkCheckStartParams, WorkCheckState
+} from "@noldova/teamrun.protocol";
+
+import { EngineResync } from "../../../src/app/services/engine-resync";
+import { WorkCheckStoreService } from "../../../src/app/services/work-check-store.service";
+import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
+import type { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
+import { SampleData } from "../../fixtures/sample-data.fixture";
+import { Wait } from "../../fixtures/wait.fixture";
+
+describe("WorkCheckStoreService", () => {
+  const payload = (state: WorkCheckState, chatId: string = "c1"): WorkChecksPayload =>
+    new WorkChecksPayload(chatId, [new WorkCheck(chatId, "m1", "ben", "Ben", "Codex", "Ada", state, SampleData.timestamp)], true);
+  let context: FakeWindowPartContext;
+  let store: WorkCheckStoreService;
+
+  const stateOf = (chatId: string = "c1"): WorkCheckState | null => store.checkOf(chatId, "m1")?.state ?? null;
+
+  beforeEach(() => {
+    context = SampleData.createContext().answer(MethodName.WorkCheckList, () => payload(WorkCheckState.Running).toJson());
+    store = WorkCheckStoreService.of(context);
+  });
+
+  afterEach(() => WorkCheckStoreService.release(context));
+
+  it("reads a chat's checks once, follows what the runtime tells of watched chats and forgets a deleted chat", async () => {
+    expect([WorkCheckStoreService.of(context), store.isOffered("c1"), stateOf()]).toEqual([store, false, null]);
+    store.watch("c1");
+    store.watch("c1");
+    await Wait.until(() => expect(stateOf()).toBe(WorkCheckState.Running));
+    expect([store.isOffered("c1"), store.checkOf("c1", "m2"), context.allParametersOf(MethodName.WorkCheckList)])
+      .toEqual([true, null, [new ChatIdParams("c1").toJson()]]);
+
+    context.emit(EventName.WorkChecksChanged, payload(WorkCheckState.Done).toJson());
+    context.emit(EventName.WorkChecksChanged, payload(WorkCheckState.Done, "c2").toJson());
+    expect([stateOf(), stateOf("c2")]).toEqual([WorkCheckState.Done, null]);
+
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
+    expect([stateOf(), store.isOffered("c1")]).toEqual([null, false]);
+  });
+
+  it("reads again on a state change, an engine resync and the window's focus, and keeps what it was told meanwhile", async () => {
+    store.watch("c1");
+    await Wait.until(() => expect(stateOf()).toBe(WorkCheckState.Running));
+    for (const [state, tell] of [[WorkCheckState.Done, (): void => context.emit(EventName.StateInvalidated, null)],
+      [WorkCheckState.Stopped, (): void => EngineResync.request(context)],
+      [WorkCheckState.Failed, (): boolean => window.dispatchEvent(new Event("focus"))]] as const) {
+      context.answer(MethodName.WorkCheckList, () => payload(state).toJson());
+      tell();
+      await Wait.until(() => expect(stateOf()).toBe(state));
+    }
+
+    const late = new DeferredResponse();
+    context.answer(MethodName.WorkCheckList, () => late.promise);
+    EngineResync.request(context);
+    context.emit(EventName.WorkChecksChanged, payload(WorkCheckState.Accepted).toJson());
+    late.resolve(payload(WorkCheckState.Running).toJson());
+    await late.promise;
+    await Promise.resolve();
+
+    expect(stateOf()).toBe(WorkCheckState.Accepted);
+  });
+
+  it("reads a chat again that it couldn't read, and leaves out a failure that came too late", async () => {
+    context.fail(MethodName.WorkCheckList, "The disk is full.");
+    store.watch("c1");
+    await Wait.until(() => expect(context.count(MethodName.WorkCheckList)).toBe(1));
+    const late = new DeferredResponse();
+    context.answer(MethodName.WorkCheckList, () => late.promise);
+    await Wait.until(() => {
+      store.watch("c1");
+      expect(context.count(MethodName.WorkCheckList)).toBe(2);
+    });
+
+    context.emit(EventName.WorkChecksChanged, payload(WorkCheckState.Done).toJson());
+    late.reject(new Error("Too late."));
+    await late.promise.catch(() => undefined);
+    await Promise.resolve();
+    store.watch("c1");
+
+    expect([stateOf(), context.count(MethodName.WorkCheckList)]).toEqual([WorkCheckState.Done, 2]);
+  });
+
+  it("asks the runtime for the choices, the start, the stop, the acceptance and the way back", async () => {
+    const options = new WorkCheckOptions("m1", null, [], ["npm test"], "k1", false);
+    context.answer(MethodName.WorkCheckRead, () => options.toJson());
+    for (const method of [MethodName.WorkCheckStart, MethodName.WorkCheckStop, MethodName.WorkCheckAccept, MethodName.WorkCheckSendBack])
+      context.answer(method, () => null);
+
+    expect(await store.readAsync("m1")).toEqual(options);
+    await store.startAsync("m1", "ben", true, "k1");
+    await store.stopAsync("m1");
+    await store.acceptAsync("m1");
+    await store.sendBackAsync("m1", "Keep the total.");
+
+    expect([MethodName.WorkCheckRead, MethodName.WorkCheckStart, MethodName.WorkCheckStop, MethodName.WorkCheckAccept, MethodName.WorkCheckSendBack]
+      .map(t => context.allParametersOf(t))).toEqual([[new MessageIdParams("m1").toJson()], [new WorkCheckStartParams("m1", "ben", true, "k1").toJson()],
+      [new MessageIdParams("m1").toJson()], [new MessageIdParams("m1").toJson()], [new WorkCheckSendBackParams("m1", "Keep the total.").toJson()]]);
+  });
+
+  it("listens no more once its window part has closed", () => {
+    store.watch("c1");
+    WorkCheckStoreService.release(context);
+    WorkCheckStoreService.release(context);
+    window.dispatchEvent(new Event("focus"));
+
+    expect(context.count(MethodName.WorkCheckList)).toBe(1);
+  });
+});
