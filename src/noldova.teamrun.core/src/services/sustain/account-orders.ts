@@ -19,10 +19,15 @@ import type { DatabaseContext } from "../database-context.js";
 export class AccountOrders {
   private readonly context: DatabaseContext;
   private readonly providers: IProvidersService;
+  private readonly readsLimits: (provider: Provider) => boolean;
+  private readonly offersAsync: (provider: Provider, model: string, transaction?: SqlTransaction) => Promise<boolean>;
 
-  public constructor(context: DatabaseContext, providers: IProvidersService) {
+  public constructor(context: DatabaseContext, providers: IProvidersService, readsLimits: (provider: Provider) => boolean,
+    offersAsync: (provider: Provider, model: string, transaction?: SqlTransaction) => Promise<boolean>) {
     this.context = context;
     this.providers = providers;
+    this.readsLimits = readsLimits;
+    this.offersAsync = offersAsync;
   }
 
   public async listAsync(transaction?: SqlTransaction, removedId: string | null = null): Promise<readonly AccountOrder[]> {
@@ -31,7 +36,7 @@ export class AccountOrders {
       return [];
     const providers = await this.providers.listAsync(transaction);
     return rows.map(t => AccountOrder.fromReader(JsonReader.parse(t.readString(Resources.jsonColumn))))
-      .map(t => t.fittedTo(providers.filter(u => u.kind === t.kind && u.id !== removedId).map(u => u.id)));
+      .map(t => this.fit(t, providers.filter(u => u.kind === t.kind && u.id !== removedId)));
   }
 
   public async followedByAsync(teammate: Teammate, transaction?: SqlTransaction, removedId: string | null = null): Promise<AccountOrder | null> {
@@ -39,7 +44,24 @@ export class AccountOrders {
   }
 
   public async followingAsync(teammate: Teammate, transaction?: SqlTransaction, removedId: string | null = null): Promise<Teammate> {
-    return teammate.inOrder(await this.followedByAsync(teammate, transaction, removedId));
+    const order = await this.followedByAsync(teammate, transaction, removedId);
+    if (Object.isNull(order))
+      return teammate;
+    const accounts = (await this.providers.listAsync(transaction)).filter(t => order.accounts.includes(t.id));
+    const lacking: string[] = [];
+    if (!Object.isNull(teammate.model))
+      for (const provider of accounts)
+        if (!await this.offersAsync(provider, teammate.model, transaction))
+          lacking.push(provider.id);
+    return teammate.inOrder(order, this.unreadOf(accounts), lacking);
+  }
+
+  private fit(order: AccountOrder, providers: readonly Provider[]): AccountOrder {
+    return order.fittedTo(providers.map(t => t.id), this.unreadOf(providers));
+  }
+
+  private unreadOf(providers: readonly Provider[]): readonly string[] {
+    return providers.filter(t => !this.readsLimits(t)).map(t => t.id);
   }
 
   public async removeAsync(provider: Provider, transaction: SqlTransaction): Promise<void> {
@@ -49,9 +71,9 @@ export class AccountOrders {
 
   public async saveAsync(asked: AccountOrder): Promise<AccountOrder> {
     return this.context.database.connection.runInTransactionAsync(async transaction => {
-      const ids = (await this.providers.listAsync(transaction)).filter(t => t.kind === asked.kind).map(t => t.id);
+      const providers = (await this.providers.listAsync(transaction)).filter(t => t.kind === asked.kind);
       const kept = (await this.listAsync(transaction)).find(t => t.kind === asked.kind)?.inUse ?? null;
-      return this.writeAsync(asked.with({ inUse: kept }).fittedTo(ids), transaction);
+      return this.writeAsync(this.fit(asked.with({ inUse: kept }), providers), transaction);
     });
   }
 

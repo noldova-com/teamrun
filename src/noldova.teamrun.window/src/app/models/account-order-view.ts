@@ -18,15 +18,17 @@ export class AccountOrderView {
   private readonly next: Provider | null;
   private readonly usable: ReadonlySet<string>;
   private readonly resets: ReadonlyMap<string, string>;
+  private readonly notes: ReadonlyMap<string, string>;
 
   public constructor(order: AccountOrder, line: string | null, now: Provider | null, next: Provider | null, usable: ReadonlySet<string>,
-    resets: ReadonlyMap<string, string>) {
+    resets: ReadonlyMap<string, string>, notes: ReadonlyMap<string, string>) {
     this.order = order;
     this.line = line;
     this.now = now;
     this.next = next;
     this.usable = usable;
     this.resets = resets;
+    this.notes = notes;
   }
 
   public chipOf(providerId: string): string | null {
@@ -39,6 +41,10 @@ export class AccountOrderView {
 
   public resetOf(providerId: string): string | null {
     return this.order.enabled ? this.resets.get(providerId) ?? null : null;
+  }
+
+  public noteOf(providerId: string): string | null {
+    return this.order.enabled ? this.notes.get(providerId) ?? null : null;
   }
 
   public isInUse(providerId: string): boolean {

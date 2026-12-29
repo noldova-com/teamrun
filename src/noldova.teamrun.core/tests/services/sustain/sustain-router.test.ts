@@ -7,10 +7,12 @@
  */
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { AccountLimits, LimitedAccount, SustainRouter } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { ChatMember, ChatMemberSettings, Harness, PlanUsage, PlanWindow, PlanWindowName, Teammate, TeammateFallback } from "@noldova/teamrun.protocol";
+import {
+  AccountOrder, ChatMember, ChatMemberSettings, Harness, PlanUsage, PlanWindow, PlanWindowName, Teammate, TeammateFallback
+} from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 
@@ -183,6 +185,43 @@ export class SustainRouterTests {
       await router.isTriedAsync(fallback, new Set(["work"]))].join(","));
     Assert.areEqual(`${until},null`, [await router.resetOfAsync(own), await router.resetOfAsync(fallback)].map(t => String(t)).join(","));
     Assert.isFalse(await router.isOutAsync(teammate));
+  }
+
+  @TestMethod
+  @TestData("", "work,spare,extra", "spare")
+  @TestData("spare", "work,spare,extra", "work")
+  @TestData("spare,work,extra", "work,spare,extra", "work")
+  @TestData("", "work,spare,extra", "extra", "spare", "work")
+  @TestData("spare,extra", "work,spare,extra", "extra", "spare", "work")
+  @TestData("", "work", "work", "spare,extra", "work")
+  public async staysWhereTheOrderIsOrOnTheOwnAccountWhenNoneIsLeft(unusable: string, out: string, expected: string, lacking: string = String.empty,
+    unread: string = String.empty): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const setup = new RouterSetup(host, []);
+    for (const id of unusable.split(","))
+      setup.unusable.add(id);
+    for (const id of out.split(","))
+      await setup.limits.recordAsync(new LimitedAccount(id), new Date(0).toISOString(), null);
+    const order = new AccountOrder("fake", true, ["work", "spare", "extra"], [], false, "spare");
+    const teammate = SustainRouterTests.teammate(false, false, []).inOrder(order, unread.split(","), lacking.split(","));
+    const own = new TeammateFallback("work", "model-b", "low");
+
+    Assert.areEqual(expected, (await setup.router.chooseAsync(teammate, own)).providerId);
+    Assert.isTrue(await setup.router.isOutAsync(teammate));
+  }
+
+  @TestMethod
+  public async takesAnAccountTheOrderPassesOverOnlyWhereThePersonChoseIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { limits, router } = new RouterSetup(host, []);
+    await limits.recordAsync(new LimitedAccount("work"), new Date(0).toISOString(), null);
+    const teammate = SustainRouterTests.teammate(false, false, []).inOrder(new AccountOrder("fake", true, ["work", "spare"], [], false, "work"), ["spare"]);
+    const own = new TeammateFallback("work", "model-b", "low");
+    const pinned = [new TeammateFallback("spare", "model-b", "low")];
+
+    Assert.isNull(await router.nextAsync(teammate, own, new Set<string>()));
+    Assert.areEqual("spare", (await router.nextAsync(teammate, own, new Set<string>(), null, undefined, pinned))?.providerId);
+    Assert.areEqual("true,false", [await router.isOutAsync(teammate), await router.isOutAsync(teammate, undefined, pinned)].join());
   }
 
   private static teammate(sustain: boolean, resetsSoonestFirst: boolean, fallbacks: readonly string[]): Teammate {

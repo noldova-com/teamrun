@@ -1526,6 +1526,7 @@ export class RequestDispatcherTests {
   @TestMethod
   public async savesAnOrderOfAccountsListsItAndUsesOneOfThemAndInvalidatesTheState(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.reportLimits();
     const [work, spare] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("fake", "Spare")];
     const none = await RequestDispatcherTests.succeed(host, MethodName.AccountOrderList, null);
 

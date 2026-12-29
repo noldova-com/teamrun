@@ -60,6 +60,7 @@ import { ResetNote } from "../../models/reset-note";
 import { AccountOrderReader } from "../../services/account-order.reader";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ClockService } from "../../services/clock.service";
+import { FormatterService } from "../../services/formatter.service";
 import { ProjectsLayoutService } from "../../services/projects-layout.service";
 import { ProviderRemovalLines } from "../../services/provider-removal-lines";
 import { ProviderRows } from "../../services/provider-rows";
@@ -101,6 +102,10 @@ export class ProvidersViewComponent {
       const view = this.orderReader.read(t, this.builder.kindNameOf(t));
       return Object.isNull(view) ? [] : [[t, view] as const];
     })));
+  private readonly orderedAccounts: Signal<string> = computed(() => {
+    const ordered = this.store.accountOrders().filter(t => t.enabled).flatMap(t => t.accounts);
+    return ordered.filter(t => Object.isNull(this.store.providerStopReason(t))).join(Resources.limitPoolSeparator);
+  });
   protected readonly yourGroups: Signal<readonly ProviderListGroup[]> = computed(() => this.groups().filter(t => t.rows.some(u => u.provider.enabled))
     .map(t => this.headed(t, t.rows.filter(u => u.provider.enabled))));
   protected readonly disabledGroups: Signal<readonly ProviderListGroup[]> = computed(() => {
@@ -199,7 +204,8 @@ export class ProvidersViewComponent {
   private readonly clock: ClockService = inject(ClockService);
   private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly now: WritableSignal<number> = signal(this.clock.now());
-  private readonly orderReader: AccountOrderReader = new AccountOrderReader(this.store, inject(UsageFormatterService));
+  private readonly orderReader: AccountOrderReader = new AccountOrderReader(this.store, inject(UsageFormatterService),
+    inject(FormatterService));
   private readonly builder: ProviderRows = new ProviderRows(this.store, inject(UsageFormatterService), navigator.platform, this.now);
   private readonly removals: ProviderRemovalLines = new ProviderRemovalLines(this.store, this.builder);
   private readonly announcer: Announcer = inject(Announcer);
@@ -251,6 +257,11 @@ export class ProvidersViewComponent {
       const kinds = this.resetKinds();
       for (const provider of this.isShown() ? this.withPlans() : [])
         untracked(() => this.readPlan(provider, kinds.has(provider.kind)));
+    });
+    effect(() => {
+      const ids = this.isShown() ? this.orderedAccounts() : String.empty;
+      untracked(() => this.store.providers().filter(t => ids.split(Resources.limitPoolSeparator).includes(t.id))
+        .forEach(t => void this.store.modelCatalogs.load(t.kind, t.id)));
     });
     effect(() => {
       const ids = this.isShown() && this.store.kindsLoaded() ? this.checkable() : [];

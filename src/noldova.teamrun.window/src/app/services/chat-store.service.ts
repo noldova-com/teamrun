@@ -134,6 +134,7 @@ import {
   ProviderKindListParams,
   ProviderKindInstallState,
   ProviderListModelsParams,
+  ProviderModel,
   ProviderModelList,
   type ProviderProfile,
   ProviderProfileDiscoverParams,
@@ -1570,8 +1571,9 @@ export class ChatStoreService {
   public stopReasonOf(teammate: Teammate, conversationId: string | null = null): TeammateStopReason | null {
     const reason = this.providerStopReason(teammate.providerId);
     const isPassedOver = reason === TeammateStopReason.ProviderTurnedOff || reason === TeammateStopReason.SignedOut;
-    const goesOn = isPassedOver && this.takeOversOf(this.following(teammate), conversationId)
-      .some(t => this.planUsageOfProvider(t.providerId, t.model)?.usedUp !== true);
+    const following = this.following(teammate);
+    const goesOn = isPassedOver && this.takeOversOf(following, conversationId).some(t => !following.passesOver(t)
+      && this.planUsageOfProvider(t.providerId, t.model)?.usedUp !== true);
     return goesOn ? null : reason;
   }
 
@@ -2401,7 +2403,22 @@ export class ChatStoreService {
   }
 
   public following(teammate: Teammate): Teammate {
-    return teammate.inOrder(this.accountOrdersSignal().find(t => t.isFollowedBy(teammate)) ?? null);
+    const order = this.accountOrdersSignal().find(t => t.isFollowedBy(teammate));
+    if (Object.isUndefined(order))
+      return teammate;
+    const accounts = this.providers().filter(t => order.accounts.includes(t.id));
+    return teammate.inOrder(order, accounts.filter(t => !this.readsLimits(t)).map(t => t.id),
+      accounts.filter(t => this.lacksModel(t, teammate.model)).map(t => t.id));
+  }
+
+  public readsLimits(provider: Provider): boolean {
+    return Object.isNull(provider.serverAddress) && this.kinds().find(t => t.id === provider.kind)?.reportsLimits === true;
+  }
+
+  public lacksModel(provider: Provider, model: string | null): boolean {
+    const catalog = this.modelCatalogs.loadedOf(provider.kind, provider.id);
+    return !Object.isNull(model) && !Object.isUndefined(catalog) && !catalog.partial && catalog.models.length > 0
+      && Object.isUndefined(ProviderModel.findIn(catalog.models, model));
   }
 
   public saveAccountOrder(order: AccountOrder, report: (message: string) => void): Promise<boolean> {

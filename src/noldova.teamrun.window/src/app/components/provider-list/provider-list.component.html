@@ -82,6 +82,9 @@ LICENSE file in the root directory of this source tree.
                     }
                   </span>
                 }
+                @if (group.order?.noteOf(row.provider.id); as note) {
+                  <span class="nol-teamrun-item-line nol-teamrun-order-note"><span class="nol-teamrun-resets-text">{{ note }}</span></span>
+                }
                 @if (group.order?.resetOf(row.provider.id); as resets) {
                   <span class="nol-teamrun-item-line nol-teamrun-order-resets"><span class="nol-teamrun-resets-text">{{ resets }}</span></span>
                 }

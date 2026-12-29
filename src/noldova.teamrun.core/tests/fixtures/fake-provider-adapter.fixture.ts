@@ -82,6 +82,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public signOutHold: Promise<void> | null = null;
   public signInCheck: SignInCheck | Promise<SignInCheck> = new SignInCheck(AuthStatus.LoggedIn, new ProviderIdentity("dev@example.com", "plus"), "1.0.0", null);
   public models: readonly string[] = ["fake-small", "fake-large"];
+  public readonly accountModels: Map<string, readonly string[]> = new Map<string, readonly string[]>();
   public speeds: Readonly<Record<string, readonly string[]>> = {};
   public movingIds: Readonly<Record<string, readonly string[]>> = {};
   public modelNames: Readonly<Record<string, string>> = {};
@@ -255,7 +256,11 @@ export class FakeProviderAdapter implements IProviderAdapter {
     return this.modeIds[0] ?? null;
   }
 
-  public listModels(_provider: Provider | null, refresh: boolean = false, workingDirectory: string | null = null,
+  public reportLimits(): void {
+    this.descriptor = ProviderKind.fromJson({ ...this.descriptor.toJson(), reportsLimits: true, takesServerAddress: true });
+  }
+
+  public listModels(provider: Provider | null, refresh: boolean = false, workingDirectory: string | null = null,
     wait: ISecretWait | null = null): Promise<ProviderModelList> {
     this.refreshes.push(refresh);
     this.listedFolders.push(workingDirectory);
@@ -263,7 +268,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
     if (!Object.isNull(this.listModelsFailure))
       return Promise.reject(this.listModelsFailure);
 
-    const list = new ProviderModelList(this.models.map((id, index) => {
+    const list = new ProviderModelList((this.accountModels.get(provider?.id ?? String.empty) ?? this.models).map((id, index) => {
       const speeds = (this.speeds[id] ?? []).map(t => new ProviderSpeed(t));
       const name = this.modelNames[id] ?? id;
       return new ProviderModel(id, name, "Fixture", this.effortLevels, index === 0, null, true, null, {}, speeds, null, this.contextWindows[id] ?? null, null, null, {},

@@ -97,7 +97,7 @@ export class ProviderRemovals {
     const passed = new Set([provider.id]);
     let first: MovedTeammate | null = null;
     let taken: MovedTeammate | null = null;
-    for (const entry of following.sustain ? following.fallbacks.filter(t => t.providerId !== provider.id) : []) {
+    for (const entry of following.sustain ? following.fallbacks.filter(t => t.providerId !== provider.id && !following.passesOver(t)) : []) {
       const next = await this.services.providers.findAsync(entry.providerId, transaction);
       const moved = Object.isNull(next) ? null : await this.ownMovedAsync(teammate, provider, next, entry, windows, transaction);
       if (Object.isNull(moved) || !this.canReply(next))
@@ -122,7 +122,7 @@ export class ProviderRemovals {
     const changes = TeammateUpdateParams.of(teammate.id, {
       providerId: entry.providerId, model: entry.model, effort: entry.effort, speed: isSameModel ? teammate.speed : null,
       contextWindow: isSameModel ? teammate.contextWindow : windows.get(ProviderRemovals.windowKeyOf(teammate, entry)) ?? null,
-      fallbacks: teammate.fallbacks.filter(t => t !== entry && t.providerId !== provider.id)
+      fallbacks: teammate.fallbacks.filter(t => t.providerId !== provider.id && (t.providerId !== entry.providerId || t.model !== entry.model))
     });
     try {
       return await this.movedTeammateAsync(teammate, changes.applyTo(teammate, new Date().toISOString()), false, transaction);

@@ -18468,6 +18468,8 @@ export declare class Teammate {
   public readonly askUsage: ReplyUsage | null;
   /** On a copy that follows an order of accounts, the teammate's own list, which comes after the order's accounts; else `null`. */
   public readonly ownList: SustainList | null;
+  /** On a copy that follows an order of accounts, the provider ids of the order's accounts it doesn't go to by itself; else empty. */
+  public readonly passedOver: readonly string[];
   /** created At. */
   public readonly createdAt: string;
   /** updated At. */
@@ -18495,7 +18497,8 @@ export declare class Teammate {
     worksOn?: TeammateFallback | null,
     worksOnChosen?: boolean,
     askUsage?: ReplyUsage | null,
-    ownList?: SustainList | null);
+    ownList?: SustainList | null,
+    passedOver?: readonly string[]);
   /**
    * The entries Sustain may take after the teammate's first one: `fallbacks`, with `ownEntry` before them where the chat chose another provider; empty
    * while `fallbacks` is empty.
@@ -18525,9 +18528,21 @@ export declare class Teammate {
    * Returns the teammate as it follows an order of accounts: on the account in use, with the order's other accounts before its own list, kept as `ownList`.
    * An entry of its list on an account of the order stays only with another model, which can have a limit of its own.
    * @param order The order, or `null` for none.
+   * @param unread The provider ids of the accounts whose limits can't be read; none by default.
+   * @param lacking The provider ids of the accounts that don't offer the teammate's model; none by default.
    * @returns The teammate itself when it doesn't follow the order.
    */
-  public inOrder(order: AccountOrder | null): Teammate;
+  public inOrder(order: AccountOrder | null, unread?: readonly string[], lacking?: readonly string[]): Teammate;
+  /** Whether an entry is on an account of the order in `passedOver`; one of its own list never is. */
+  public passesOver(entry: TeammateFallback): boolean;
+  /**
+   * The entries a teammate that follows an order can stay on when none has usage left, best first: the one it works on, its own, then the others,
+   * without those it passes over.
+   * @param own The teammate's own entry, with the chat's settings.
+   */
+  public restingEntries(own: TeammateFallback): readonly TeammateFallback[];
+  /** Returns the entry of `ownList` with the same provider, model and effort, or `null` when there is none or the teammate follows no order. */
+  public ownListEntry(entry: TeammateFallback | null): TeammateFallback | null;
   /** Whether the chat's settings name another provider than the teammate's own. */
   public isOnAnotherProvider(chosen: ChatMemberSettings | null): boolean;
 
@@ -18672,9 +18687,18 @@ export declare class AccountOrder {
   public with(changes: Partial<Pick<AccountOrder, "enabled" | "providerIds" | "leftOut" | "resetsSoonestFirst" | "inUse">>): AccountOrder;
   /**
    * Returns the order with exactly these providers: gone ones dropped, new ones at the end, left out while the order is enabled.
-   * When the account in use is gone or left out, the next one of the list takes its place, the first again after the last.
+   * When the account in use is gone or left out, the next one of the list whose limits can be read takes its place, the first again after the last.
+   * @param providerIds The ids of the kind's providers.
+   * @param unread The ids of those whose limits can't be read, which stay in use only where the person chose them; none by default.
    */
-  public fittedTo(providerIds: readonly string[]): AccountOrder;
+  public fittedTo(providerIds: readonly string[], unread?: readonly string[]): AccountOrder;
+  /**
+   * The accounts of the order a teammate doesn't go to by itself: one whose limits can't be read unless it is in use, and one that doesn't offer the
+   * teammate's model unless it is the teammate's own; an account chosen by hand for the teammate is never among them.
+   * @param unread The provider ids of the accounts whose limits can't be read.
+   * @param lacking The provider ids of the accounts that don't offer the teammate's model.
+   */
+  public passedOverBy(teammate: Teammate, unread: readonly string[], lacking: readonly string[]): readonly string[];
   /** Returns the wire representation. */
   public toJson(): JsonObject;
 }
@@ -18730,8 +18754,10 @@ export declare class SustainList {
   public readonly entries: readonly TeammateFallback[];
   /** Whether the entry whose usage resets soonest goes first, rather than the next one of the list. */
   public readonly resetsSoonestFirst: boolean;
-  /** Creates an immutable value. */
-  public constructor(entries: readonly TeammateFallback[], resetsSoonestFirst: boolean);
+  /** The entry the teammate went on with, one of `entries`, or `null` while it is on none of them; it goes first while it has usage left. */
+  public readonly worksOn: TeammateFallback | null;
+  /** Creates an immutable value; `worksOn` is `null` by default. */
+  public constructor(entries: readonly TeammateFallback[], resetsSoonestFirst: boolean, worksOn?: TeammateFallback | null);
 }
 
 /** One of a teammate's Sustain fallback entries: an account, by its provider id, with a model and an effort. */

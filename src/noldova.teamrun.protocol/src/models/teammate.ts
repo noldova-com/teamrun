@@ -42,6 +42,7 @@ export class Teammate {
   public readonly askUsage: ReplyUsage | null;
   public readonly worksOnChosen: boolean;
   public readonly ownList: SustainList | null;
+  public readonly passedOver: readonly string[];
   public readonly createdAt: string;
   public readonly updatedAt: string;
 
@@ -67,7 +68,8 @@ export class Teammate {
     worksOn: TeammateFallback | null = null,
     worksOnChosen: boolean = false,
     askUsage: ReplyUsage | null = null,
-    ownList: SustainList | null = null) {
+    ownList: SustainList | null = null,
+    passedOver: readonly string[] = []) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     TeammateName.validate(name);
     if (!Object.isNull(role))
@@ -109,6 +111,7 @@ export class Teammate {
     this.worksOn = worksOn;
     this.askUsage = askUsage;
     this.ownList = ownList;
+    this.passedOver = [...passedOver];
     this.worksOnChosen = worksOnChosen && !Object.isNull(worksOn);
     this.createdAt = createdAt;
     this.updatedAt = updatedAt;
@@ -172,15 +175,29 @@ export class Teammate {
       new TeammateFallback(this.providerId, this.model, this.effort), this.temporary, null, false, this.askUsage);
   }
 
-  public inOrder(order: AccountOrder | null): Teammate {
+  public inOrder(order: AccountOrder | null, unread: readonly string[] = [], lacking: readonly string[] = []): Teammate {
     if (Object.isNull(order) || !order.isFollowedBy(this))
       return this;
     const others = order.after(this.providerId).map(t => new TeammateFallback(t, this.model, this.effort));
     const listed = this.sustain ? this.fallbacks.filter(t => !order.accounts.includes(t.providerId) || t.model !== this.model) : [];
+    const listedOn = this.worksOnChosen ? null : listed.find(t => this.isWorkingOn(t)) ?? null;
     const inUse = Object.isNull(order.inUse) ? null : new TeammateFallback(order.inUse, this.model, this.effort);
     return new Teammate(this.id, this.name, this.role, this.providerId, this.harness, this.model, this.effort, this.createdAt, this.updatedAt, this.speed,
       this.mode, this.contextWindow, this.usageHandOffs, true, [...others, ...listed], order.resetsSoonestFirst, null, this.temporary,
-      this.worksOnChosen ? this.worksOn : inUse, this.worksOnChosen, this.askUsage, new SustainList(listed, this.resetsSoonestFirst));
+      this.worksOnChosen ? this.worksOn : inUse, this.worksOnChosen, this.askUsage, new SustainList(listed, this.resetsSoonestFirst, listedOn),
+      order.passedOverBy(this, unread, lacking));
+  }
+
+  public ownListEntry(entry: TeammateFallback | null): TeammateFallback | null {
+    return Object.isNull(entry) ? null : this.ownList?.entries.find(t => t.equals(entry)) ?? null;
+  }
+
+  public passesOver(entry: TeammateFallback): boolean {
+    return this.passedOver.includes(entry.providerId) && Object.isNull(this.ownListEntry(entry));
+  }
+
+  public restingEntries(own: TeammateFallback): readonly TeammateFallback[] {
+    return [...this.takeOvers.filter(t => this.isWorkingOn(t)), own, ...this.takeOvers].filter(t => !this.passesOver(t));
   }
 
   public isOnAnotherProvider(chosen: ChatMemberSettings | null): boolean {

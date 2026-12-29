@@ -73,7 +73,8 @@ describe("AccountMoves", () => {
 
   it("lists the accounts of the order for a teammate that follows it, with the one in use marked, in a chat too", async () => {
     const alice = teammate("Alice", "a1", [], false);
-    context.answer(MethodName.AccountOrderList, () => [new AccountOrder("codex", true, ["a1", "a2", "a3"], ["a3"], true, "a2").toJson()]);
+    context.answer(MethodName.ProviderKindList, () => [{ ...SampleData.codex.toJson(), reportsLimits: true }])
+      .answer(MethodName.AccountOrderList, () => [new AccountOrder("codex", true, ["a1", "a2", "a3"], ["a3"], true, "a2").toJson()]);
     await create([alice]);
 
     expect([marked(moves.rowsOf(alice)), marked(moves.rowsIn([member("alice")]))]).toEqual([["A1", "A2 in use"], ["A1", "A2 in use"]]);

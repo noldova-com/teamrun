@@ -119,6 +119,73 @@ export class AccountOrderTests {
     Assert.areEqual(expected, order.leftFrom("a1/").map(t => t.entry.providerId).join());
   }
 
+  @TestMethod
+  @TestData(true, "x1", "a1,a2,x1,x3,x2")
+  @TestData(true, "x2", "a1,a2,x2,x3,x1")
+  @TestData(false, "x2", "a1,a2,x2,x3,x1")
+  @TestData(false, null, "a1,a2,x1,x2,x3")
+  public staysOnTheEntryOfTheOwnListTheTeammateWentOnWith(soonest: boolean, on: string | null, expected: string): void {
+    const list = ["x1", "x2", "x3"].map(t => new TeammateFallback(t, "model-a", "low"));
+    const alice = new Teammate("id-1", "Alice", null, "a1", Harness.Provider, "model-a", "low", "t", "u", null, null, null, [], true, list, soonest)
+      .withWorksOn(Object.isNull(on) ? null : new TeammateFallback(on, "model-a", "low"))
+      .inOrder(new AccountOrder("claude", true, ["a1", "a2"], [], true, "a1"));
+    const first = AccountOrderTests.entryOf(new TeammateFallback("a1", "model-a", "low"));
+    const order = new SustainOrder(first, alice.takeOvers.map(t => AccountOrderTests.entryOf(t)), null, alice.resetsSoonestFirst, alice.ownList);
+
+    Assert.areEqual(expected, order.leftFrom("a1/").map(t => t.entry.providerId).join());
+    Assert.areEqual(on, alice.ownList?.worksOn?.providerId ?? null);
+  }
+
+  @TestMethod
+  public findsAnEntryOfTheOwnListOnlyWhereTheTeammateFollowsAnOrder(): void {
+    const [listed, moved] = [new TeammateFallback("x1", "model-a", "low"), new TeammateFallback("x1", "model-a", "low")];
+    const alice = AccountOrderTests.teammate("a1", [listed], true);
+    const following = alice.inOrder(new AccountOrder("claude", true, ["a1", "a2"]));
+    const chosen = alice.withWorksOn(moved, true).inOrder(new AccountOrder("claude", true, ["a1", "a2"]));
+
+    Assert.isTrue(following.ownListEntry(moved) === listed);
+    Assert.isNull(following.ownListEntry(new TeammateFallback("a2", "model-a", "low")));
+    Assert.isNull(following.ownListEntry(null));
+    Assert.isNull(alice.ownListEntry(moved));
+    Assert.isNull(chosen.ownList?.worksOn);
+  }
+
+  @TestMethod
+  @TestData("a2", null, "a2,a3")
+  @TestData("a3", null, "a2")
+  @TestData("a2", "a3", "a2")
+  @TestData("a3", "a2", "")
+  public passesOverAccountsWithoutReadableLimitsOrTheModelUnlessInUseItsOwnOrChosen(inUse: string, chosen: string | null, expected: string): void {
+    const order = new AccountOrder("claude", true, ["a1", "a2", "a3"], [], false, inUse);
+    const alice = AccountOrderTests.teammate("a1").withWorksOn(Object.isNull(chosen) ? null : new TeammateFallback(chosen), true);
+
+    const following = alice.inOrder(order, ["a3"], ["a1", "a2"]);
+
+    Assert.areEqual(expected, following.passedOver.join());
+    Assert.areEqual(expected.includes("a2"), following.passesOver(new TeammateFallback("a2", "model-a", "low")));
+    Assert.areEqual(0, alice.inOrder(order).passedOver.length);
+  }
+
+  @TestMethod
+  public keepsAnEntryOfTheOwnListOnAnAccountItPassesOverForItsModel(): void {
+    const listed = new TeammateFallback("a2", "model-b");
+    const alice = AccountOrderTests.teammate("a1", [listed], true).inOrder(new AccountOrder("claude", true, ["a1", "a2"], [], false, "a1"), [], ["a2"]);
+
+    Assert.isFalse(alice.passesOver(listed));
+    Assert.areEqual("a1 model-a,a2 model-b", alice.restingEntries(new TeammateFallback("a1", "model-a", "low")).map(t => `${t.providerId} ${t.model}`).join());
+  }
+
+  @TestMethod
+  @TestData("a1", "a1")
+  @TestData("a2", "a3")
+  @TestData(null, "a3")
+  public putsNoAccountWithoutReadableLimitsInUseByItself(inUse: string | null, expected: string): void {
+    const order = new AccountOrder("claude", true, ["a1", "a2", "a3"], inUse === "a2" ? ["a2"] : [], false, inUse);
+
+    Assert.areEqual(expected, order.fittedTo(["a1", "a2", "a3"], ["a1", "a2"]).inUse);
+    Assert.isNull(order.with({ inUse: null }).fittedTo(["a1", "a2"], ["a1", "a2"]).inUse);
+  }
+
   private static isFollowed(order: AccountOrder, teammate: Teammate): boolean {
     return order.isFollowedBy(teammate) && teammate.inOrder(order) !== teammate;
   }

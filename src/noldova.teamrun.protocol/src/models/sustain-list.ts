@@ -11,9 +11,11 @@ import type { TeammateFallback } from "./teammate-fallback.js";
 export class SustainList {
   public readonly entries: readonly TeammateFallback[];
   public readonly resetsSoonestFirst: boolean;
+  public readonly worksOn: TeammateFallback | null;
 
-  public constructor(entries: readonly TeammateFallback[], resetsSoonestFirst: boolean) {
+  public constructor(entries: readonly TeammateFallback[], resetsSoonestFirst: boolean, worksOn: TeammateFallback | null = null) {
     this.entries = entries;
     this.resetsSoonestFirst = resetsSoonestFirst;
+    this.worksOn = worksOn;
   }
 }

@@ -34,14 +34,27 @@ export class TeammateAccountReader {
     const pinned = [here, teammate.worksOnChosen ? everywhere : null].filter(t => !Object.isNull(t));
     const current = running?.account ?? everywhere ?? this.store.sessionProviderOf(conversationId, teammate.id);
     const uses = [own, ...takeOvers];
-    const order = new SustainOrder(own.sustainEntry(Object.isNull(this.store.providerStopReason(teammate.providerId))),
-      takeOvers.map(t => t.sustainEntry(true)), teammate.ownEntry, teammate.resetsSoonestFirst, teammate.ownList);
+    const isOpen = (use: AccountUse): boolean => !teammate.passesOver(use.entry) || pinned.includes(use.account);
+    const order = new SustainOrder(own.sustainEntry(isOpen(own) && this.canReply(own)), takeOvers.map(t => t.sustainEntry(isOpen(t))),
+      teammate.ownEntry, teammate.resetsSoonestFirst, teammate.ownList);
     const worksOn = [chosen, teammate.worksOn].filter(t => !Object.isNull(t));
     const next = order.leftFrom(current, pinned, worksOn).flatMap(t => uses.filter(u => u.entry === t.entry));
-    const listed = [...Object.isUndefined(running) ? [] : [running], ...next, ...uses].filter((t, index, all) => all.findIndex(u => u.isSameAs(t)) === index);
-    const first = next.at(0) ?? own;
+    const listed = [...Object.isUndefined(running) ? [] : [running], ...next, ...uses.filter(isOpen)]
+      .filter((t, index, all) => all.findIndex(u => u.isSameAs(t)) === index);
+    const first = next.at(0) ?? this.restingOf(teammate, own, uses);
     const inUse = running ?? first;
     return new TeammateAccounts(inUse, listed.filter(t => !t.isSameAs(inUse)), first === own ? null : first);
+  }
+
+  private restingOf(teammate: Teammate, own: AccountUse, uses: readonly AccountUse[]): AccountUse {
+    if (Object.isNull(teammate.ownList))
+      return own;
+    const resting = teammate.restingEntries(own.entry).flatMap(t => uses.filter(u => u.entry === t));
+    return resting.find(t => this.canReply(t)) ?? own;
+  }
+
+  private canReply(use: AccountUse): boolean {
+    return Object.isNull(this.store.providerStopReason(use.provider.id));
   }
 
   public nextSettings(conversationId: string, teammate: Teammate, settings: ChatMemberSettings, accounts: TeammateAccounts | null): ChatMemberSettings {

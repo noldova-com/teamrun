@@ -6,13 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { join } from "node:path";
+
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ChatEngine, UsageLimit } from "@noldova/teamrun.core";
 import {
   AccountOrder, type Chat, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, DetailKind, Harness, MessageListParams, MessageSendParams,
-  PlanWindow, PlanWindowName, type Provider, ProviderEnabledParams, ProviderIdParams, type Teammate, TeammateCreateParams, TeammateFallback,
-  TeammateMoveToParams, TeammateUpdateParams
+  PlanWindow, PlanWindowName, type Provider, ProviderCreateParams, ProviderEnabledParams, ProviderIdParams, ProviderListModelsParams, type Teammate,
+  TeammateCreateParams, TeammateFallback, TeammateMoveToParams, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -264,7 +266,153 @@ export class AccountOrdersTests {
     Assert.areEqual("Work,Spare,Spare", AccountOrdersTests.accountsOf(host));
   }
 
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async keepsAnAccountChosenByHandWhenTheTeammateIsRenamed(isInChat: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare, third] = await AccountOrdersTests.providersAsync(host);
+    await AccountOrdersTests.orderAsync(host, [work, spare, third]);
+    const bob = await AccountOrdersTests.teammateAsync(host, "Bob", work);
+    const chat = await host.createChatAsync();
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, bob.id));
+    await host.engine.moveTeammatesAsync(new TeammateMoveToParams([bob.id], isInChat ? chat.id : null, third.id));
+
+    const renamed = await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { name: "Bea", role: "Tests" }));
+    await AccountOrdersTests.askAsync(host, chat, renamed);
+
+    Assert.isFalse(renamed.sustain);
+    Assert.areEqual("Third", AccountOrdersTests.accountsOf(host));
+    Assert.areEqual("Work", await AccountOrdersTests.inUseAsync(host));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async staysOnTheEntryOfItsOwnListItWentOnWithUntilTheOrderHasUsageAgain(soonest: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare, third] = await AccountOrdersTests.providersAsync(host);
+    const fourth = await host.createProviderAsync("fake", "Fourth");
+    await AccountOrdersTests.orderAsync(host, [work, spare, third, fourth], [third, fourth]);
+    const { id } = await AccountOrdersTests.teammateAsync(host, "Bob", work, [third, fourth]);
+    const bob = await host.teammates.updateAsync(TeammateUpdateParams.of(id, { resetsSoonestFirst: soonest }));
+    const chat = await host.createChatAsync();
+    AccountOrdersTests.reset(host, third, 1);
+    AccountOrdersTests.reset(host, fourth, 5);
+    for (const account of [work, spare, third])
+      host.adapter.limits.set(account.id, new UsageLimit(null));
+    await AccountOrdersTests.askAsync(host, chat, bob);
+    const listed = (await host.teammates.findAsync(bob.id))?.worksOn?.providerId;
+
+    for (const account of [third, work]) {
+      host.timer.advance(1_000);
+      host.adapter.limits.delete(account.id);
+      AccountOrdersTests.reset(host, account, 1);
+      await AccountOrdersTests.askAsync(host, chat, bob);
+    }
+
+    Assert.areEqual("Work,Spare,Third,Fourth,Fourth,Work", AccountOrdersTests.accountsOf(host));
+    Assert.areEqual(fourth.id, listed);
+    Assert.isNull((await host.teammates.findAsync(bob.id))?.worksOn);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async takesTheAccountThatTakesARemovedOnesPlaceOutOfTheTeammatesOwnList(sustain: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare, third] = await AccountOrdersTests.providersAsync(host);
+    await AccountOrdersTests.orderAsync(host, [work, spare, third], [third]);
+    const { id } = await AccountOrdersTests.teammateAsync(host, "Bob", work);
+    const fallbacks = [new TeammateFallback(spare.id, "model-b", "low"), new TeammateFallback(third.id, "fake-small", "low")];
+    await host.teammates.updateAsync(TeammateUpdateParams.of(id, { sustain, fallbacks }));
+
+    await host.engine.deleteProviderAsync(new ProviderIdParams(work.id));
+
+    const bob = await host.teammates.findAsync(id);
+    Assert.areEqual([spare.id, third.id].join(), [bob?.providerId, ...bob?.fallbacks.map(t => t.providerId) ?? []].join());
+    Assert.areEqual(sustain, bob?.sustain);
+  }
+
+  @TestMethod
+  @TestData("Spare", "Work,Third", "Third", "Moved,Completed|All Fake provider teammates moved to Third because Work reached its usage limit")
+  @TestData("Spare,Third", "Work", "Work", "Failed")
+  public async skipsAnAccountThatDoesNotOfferTheTeammatesModelAndStaysWhereNoneDoes(lacking: string, used: string, inUse: string,
+    shown: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const accounts = await AccountOrdersTests.providersAsync(host);
+    for (const account of accounts.filter(t => lacking.split(",").includes(t.label)))
+      host.adapter.accountModels.set(account.id, ["fake-small"]);
+    await AccountOrdersTests.orderAsync(host, accounts);
+    const bob = await AccountOrdersTests.teammateAsync(host, "Bob", accounts[0]);
+    host.adapter.limits.set(accounts[0].id, new UsageLimit(null));
+    const chat = await host.createChatAsync();
+
+    await AccountOrdersTests.askAsync(host, chat, bob);
+
+    Assert.areEqual(used, AccountOrdersTests.accountsOf(host));
+    Assert.areEqual(inUse, await AccountOrdersTests.inUseAsync(host));
+    Assert.areEqual(shown, await AccountOrdersTests.shownAsync(host, chat));
+  }
+
+  @TestMethod
+  public async letsATeammateWithoutItsModelOnTheAccountInUseTakeTheNextOneAndLeavesTheOrderThere(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare, third] = await AccountOrdersTests.providersAsync(host);
+    host.adapter.accountModels.set(spare.id, ["fake-small"]);
+    await AccountOrdersTests.orderAsync(host, [work, spare, third]);
+    await host.engine.useAccountAsync(new ProviderIdParams(spare.id));
+    const bob = await AccountOrdersTests.teammateAsync(host, "Bob", work);
+    const chat = await host.createChatAsync();
+
+    await AccountOrdersTests.askAsync(host, chat, bob);
+
+    Assert.areEqual("Third", AccountOrdersTests.accountsOf(host));
+    Assert.areEqual("Spare", await AccountOrdersTests.inUseAsync(host));
+    Assert.areEqual("Completed", await AccountOrdersTests.shownAsync(host, chat));
+  }
+
+  @TestMethod
+  public async goesToAnAccountWhoseLimitsItCannotReadOnlyWhenThePersonUsesIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, , third] = await AccountOrdersTests.providersAsync(host);
+    const server = await host.providers.createAsync(new ProviderCreateParams("fake", "Server", join(host.directory.path, "profiles", "Server"),
+      "http://127.0.0.1:11434"));
+    await AccountOrdersTests.orderAsync(host, [work, server, third]);
+    const bob = await AccountOrdersTests.teammateAsync(host, "Bob", work);
+    const chat = await host.createChatAsync();
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    host.adapter.limits.set(third.id, new UsageLimit(null));
+
+    await AccountOrdersTests.askAsync(host, chat, bob);
+    const stopped = await AccountOrdersTests.inUseAsync(host);
+    await host.engine.useAccountAsync(new ProviderIdParams(server.id));
+    await AccountOrdersTests.askAsync(host, chat, bob);
+    await AccountOrdersTests.orderAsync(host, [work, server, third], [server]);
+
+    Assert.areEqual("Work,Third,Server", AccountOrdersTests.accountsOf(host));
+    Assert.areEqual("Third", stopped);
+    Assert.areEqual("Third", await AccountOrdersTests.inUseAsync(host));
+  }
+
+  @TestMethod
+  public async sendsATeammateOfARemovedAccountOnToOneThatOffersItsModel(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare, third] = await AccountOrdersTests.providersAsync(host);
+    host.adapter.accountModels.set(spare.id, ["fake-small"]);
+    for (const account of [spare, third])
+      await host.kinds.modelCatalogAsync(new ProviderListModelsParams("fake", account.id));
+    await AccountOrdersTests.orderAsync(host, [work, spare, third]);
+    const bob = await AccountOrdersTests.teammateAsync(host, "Bob", work);
+
+    await host.engine.deleteProviderAsync(new ProviderIdParams(work.id));
+
+    Assert.areEqual(third.id, (await host.teammates.findAsync(bob.id))?.providerId);
+  }
+
   private static async providersAsync(host: CoreHost): Promise<readonly [Provider, Provider, Provider]> {
+    host.adapter.reportLimits();
+    host.adapter.models = ["fake-small", "fake-large", "model-b"];
     return [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("fake", "Spare"), await host.createProviderAsync("fake", "Third")];
   }
 

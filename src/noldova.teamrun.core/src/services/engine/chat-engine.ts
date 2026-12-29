@@ -506,7 +506,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       async (t, transaction) => this.canReply(await this.providers.findAsync(t, transaction)), timer,
       async (t, model, transaction) => this.limitPoolOf(await this.providers.findAsync(t, transaction), model),
       async (t, transaction) => (await this.providers.findAsync(t, transaction))?.kind ?? String.empty);
-    this.orders = new AccountOrders(context, providers);
+    this.orders = new AccountOrders(context, providers, t => this.readsLimits(t), (t, model, transaction) => this.offersAsync(t, model, transaction));
     this.accounts = new ReplyAccounts(services, sustain, this.orders, callbacks);
     this.teammateReplies = new TeammateReplies(services, this.accounts, callbacks);
     this.keptReplies = new KeptReplies(services);
@@ -1709,6 +1709,16 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return OfferedSettings.refusalOf(provider.label, list, own.model, settings, own.effort, own.speed)
       ?? new OfferedChoice(new ChatMemberSettings(ProviderModel.exactIdIn(list.models, settings.model), settings.effort, settings.speed, settings.providerId,
         settings.usesDefaultEffort, settings.usesDefaultSpeed), own.model, new ModelNames(list.models));
+  }
+
+  private readsLimits(provider: Provider): boolean {
+    return Object.isNull(provider.serverAddress) && this.registry.has(provider.kind) && this.registry.get(provider.kind).descriptor.reportsLimits;
+  }
+
+  private async offersAsync(provider: Provider, model: string, transaction?: SqlTransaction): Promise<boolean> {
+    const known = !Object.isUndefined(transaction) || !this.canReply(provider);
+    const models = known ? this.keptModels.knownOf(provider) : await this.keptModels.ofAsync(provider);
+    return models.length === 0 || !Object.isUndefined(ProviderModel.findIn(models, model));
   }
 
   private async offeredOnAsync(provider: Provider, settings: ChatMemberSettings): Promise<ChatMemberSettings | null> {

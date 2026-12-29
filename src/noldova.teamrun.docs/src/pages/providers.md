@@ -180,6 +180,10 @@ It's off until you turn it on.
   Under each account stands when its usage resets.
 - **Use now** puts all teammates on that account with their next reply.
   An account that is used up can't be chosen.
+- An account that doesn't offer a teammate's model is skipped by that teammate, and its row says which model is missing.
+  When none of the accounts left offers it, the teammate stays where it is.
+- The teammates never go by themselves to an account whose limits TeamRun can't read, such as one on your own server address, since it's often paid per use.
+  **Use now** still puts them there.
 - **Leave out of the order**, in a row's menu, keeps an account for other work; **Include** takes it in again.
   Two accounts always stay in the order, and one you add later starts left out.
 - **Go on with the account whose usage resets soonest, not the next in the list** is on at first.

@@ -13,7 +13,7 @@ import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
 import {
   AccountOrder, AuthStatus, ChatMember, ChatMemberSettings, EventName, Harness, LimitPool, Message, MessageAuthor, MessageStatus, MethodName, PlanUsage, PlanWindow,
-  PlanWindowName, Provenance, Provider, ProviderModel, ProviderSpeed, RequestedSettings, Teammate, TeammateFallback, TeammateUpdateParams
+  PlanWindowName, Provenance, Provider, ProviderListModelsParams, ProviderModel, ProviderSpeed, RequestedSettings, Teammate, TeammateFallback, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 
 import { TeammateStopReason } from "../../../src/app/enums/teammate-stop-reason";
@@ -450,7 +450,8 @@ describe("TeammateAccountReader", () => {
 
   it("goes by the order of the accounts with Sustain off, and by the teammate's own list only once every account of the order is used up", async () => {
     const orders = [new AccountOrder("codex", true, ["a1", "a2", "a3"], ["a3"], true, "a2")];
-    context.answer(MethodName.AccountOrderList, () => orders.map(t => t.toJson()));
+    context.answer(MethodName.ProviderKindList, () => [{ ...SampleData.codex.toJson(), reportsLimits: true }])
+      .answer(MethodName.AccountOrderList, () => orders.map(t => t.toJson()));
     const soon = "2026-10-22T10:00:00.000Z";
     await create(teammate([], false), [plan("a1", 20), plan("a2", 60)]);
     const off = [order(), accounts()?.next?.provider.id];
@@ -461,6 +462,30 @@ describe("TeammateAccountReader", () => {
     await create(teammate(["a3", "a1"]), [plan("a1", 100), plan("a2", 100), plan("a3", 5, soon)]);
 
     expect([off, left, order()?.at(0)]).toEqual([[["a2", "a1"], "a2"], "a1", "a3"]);
+  });
+
+  it.each([
+    ["a2", "", "a1", "", [20, 60, 5], ["a1", "a3"]],
+    ["a2", "a3", "a1", "", [100, 60, 5], ["a1"]],
+    ["a2", "", "a2", "", [100, 60, 100], ["a1", "a3"]],
+    ["", "a1", "a2", "", [20, 100, 100], ["a2", "a3"]],
+    ["a2,a3", "a1", "a2", "", [20, 60, 5], ["a1"]],
+    ["", "", "a2", "a2", [100, 60, 100], ["a1", "a3"]]
+  ])("goes to no account without the model (%s) or with limits TeamRun can't read (%s) by itself, with %s in use and %s off", async (lacking, unread, inUse, off, used,
+    expected) => {
+    context.answer(MethodName.ProviderKindList, () => [{ ...SampleData.codex.toJson(), reportsLimits: true }])
+      .answer(MethodName.AccountOrderList, () => [new AccountOrder("codex", true, ["a1", "a2", "a3"], [], false, inUse).toJson()])
+      .answer(MethodName.ProviderModelCatalog, t => SampleData.catalog([new ProviderModel(
+        lacking.split(",").includes(String(ProviderListModelsParams.fromJson(t).providerId)) ? "gpt-4" : "gpt-5", "Model", "Fixture", [], true, null, true)]));
+    const providers = ["a1", "a2", "a3"].map(t => new Provider(t, "codex", t.toUpperCase(), `D:/${t}`, AuthStatus.LoggedIn, null, null, null, null, "t",
+      t !== off, false, null, null, unread.split(",").includes(t) ? "http://127.0.0.1:11434" : null));
+    const alice = new Teammate("alice", "Alice", null, "a1", Harness.Provider, "gpt-5", null, "t", "t");
+    await create(alice, ["a1", "a2", "a3"].map((t, index) => plan(t, used[index] ?? 0)), null, providers);
+
+    for (const { id } of providers)
+      await store.modelCatalogs.load("codex", id);
+
+    expect(accounts("gpt-5")?.all.map(t => t.provider.id)).toEqual(expected);
   });
 
   it("knows no accounts when the teammate's own provider is gone", async () => {

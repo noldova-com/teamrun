@@ -248,6 +248,19 @@ export class TeammateUpdateParamsTests {
   }
 
   @TestMethod
+  public keepsAnAccountChosenByHandWithSustainOffUntilTheOwnAccountChanges(): void {
+    const teammate = new Teammate("teammate-1", "Alice", null, "a1", Harness.Provider, "model-a", "high", "t", "u");
+    const described = (own: Teammate, changes: ITeammateChanges): string => {
+      const now = TeammateUpdateParams.of("teammate-1", changes).applyTo(own, "t");
+      return `${now.worksOn?.providerId} ${now.worksOnChosen}`;
+    };
+    const chosen = teammate.withWorksOn(new TeammateFallback("a2"), true);
+
+    Assert.areEqual("a2 true|a2 true|undefined false", [{ name: "Bea" }, { model: "model-b" }, { providerId: "a3" }].map(t => described(chosen, t)).join("|"));
+    Assert.areEqual("undefined false", described(teammate.withWorksOn(new TeammateFallback("a2")), { name: "Bea" }));
+  }
+
+  @TestMethod
   public setsOrKeepsTheSustainSettingsWithoutTheProviderItReadAndReplacesTheListWhole(): void {
     const teammate = new Teammate("teammate-1", "Alice", null, "providerId-1", Harness.Provider, "model-a", "high", "2026-10-26T00:00:00.000Z",
       "2026-10-26T00:00:00.000Z", null, null, null, [], true, [new TeammateFallback("providerId-2", "model-b"), new TeammateFallback("providerId-3")]);

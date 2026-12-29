@@ -11,7 +11,8 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  AccountOrder, AuthStatus, MethodName, PlanUsage, PlanUsageParams, PlanWindow, PlanWindowName, Provider, ProviderIdentity, ProviderIdParams
+  AccountOrder, AuthStatus, Harness, MethodName, PlanUsage, PlanUsageParams, PlanWindow, PlanWindowName, Provider, ProviderIdentity, ProviderIdParams,
+  ProviderListModelsParams, ProviderModel, Teammate
 } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { page, userEvent } from "vitest/browser";
@@ -36,10 +37,12 @@ describe("ProvidersViewComponent with one order for a provider's accounts", () =
   let order: AccountOrder | null;
   let used: Map<string, number>;
   let providers: Provider[];
+  let models: Map<string, readonly string[]>;
+  let teammates: Teammate[];
 
-  const provider = (id: string, label: string, enabled: boolean = true): Provider =>
+  const provider = (id: string, label: string, enabled: boolean = true, serverAddress: string | null = null): Provider =>
     new Provider(id, "claude", label, `/profiles/${id}`, AuthStatus.LoggedIn, new ProviderIdentity(`${id}@example.com`, "max"), "1.0", SampleData.timestamp, null,
-      SampleData.timestamp, enabled);
+      SampleData.timestamp, enabled, false, null, null, serverAddress);
   const at = (hours: number): string => new Date(now + hours * hour).toISOString();
   const plan = (id: string): PlanUsage => {
     const percent = used.get(id) ?? 0;
@@ -64,11 +67,14 @@ describe("ProvidersViewComponent with one order for a provider's accounts", () =
     target.click();
     await settle();
   };
-  const create = async (reportsLimits: boolean = true): Promise<void> => {
+  const create = async (reportsLimits: boolean = true, metered: number = providers.filter(t => t.enabled).length): Promise<void> => {
     context = SampleData.createContext()
       .answer(MethodName.ProviderKindList, () => [{ ...SampleData.claude.toJson(), reportsLimits }])
       .answer(MethodName.ProviderList, () => providers.map(t => t.toJson()))
       .answer(MethodName.ProviderToolList, () => [])
+      .answer(MethodName.TeammateList, () => teammates.map(t => t.toJson()))
+      .answer(MethodName.ProviderModelCatalog, t => SampleData.catalog((models.get(String(ProviderListModelsParams.fromJson(t).providerId)) ?? ["opus", "sonnet", "haiku"])
+        .map((id, index) => new ProviderModel(id, `Claude ${id}`, "Fixture", [], index === 0, null, true))))
       .answer(MethodName.AccountOrderList, () => Object.isNull(order) ? [] : [order.toJson()])
       .answer(MethodName.AccountOrderSet, t => {
         order = AccountOrder.fromJson(t).fittedTo(providers.map(u => u.id));
@@ -88,13 +94,15 @@ describe("ProvidersViewComponent with one order for a provider's accounts", () =
     element().style.width = "60rem";
     await Wait.until(() => expect(rows()).toHaveLength(providers.length));
     if (reportsLimits)
-      await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-your-providers .nol-teamrun-limit")).toHaveLength(providers.filter(t => t.enabled).length * 2));
+      await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-your-providers .nol-teamrun-limit")).toHaveLength(metered * 2));
     await settle();
   };
 
   beforeEach(() => {
     order = new AccountOrder("claude", true, ["p1", "p2", "p3"], [], false, "p1");
     used = new Map([["p1", 30]]);
+    models = new Map();
+    teammates = [];
     providers = [provider("p1", "Studio"), provider("p2", "Home"), provider("p3", "Main")];
   });
 
@@ -183,6 +191,41 @@ describe("ProvidersViewComponent with one order for a provider's accounts", () =
 
     expect(context.allParametersOf(MethodName.AccountOrderUse)).toEqual([new ProviderIdParams("p2").toJson()]);
     expect(chips()).toEqual(["Next", "In use", undefined]);
+  });
+
+  it("says in an account's row which of its teammates' models it doesn't offer, and nothing for a teammate's own account or while the order is off", async () => {
+    const works = (id: string, model: string | null, own: string = "p1"): Teammate =>
+      new Teammate(id, id, null, own, Harness.Provider, model, null, SampleData.timestamp, SampleData.timestamp);
+    teammates = [works("Ann", "opus"), works("Bob", "sonnet"), works("Cleo", "sonnet"), works("Dan", null), works("Eve", "haiku", "p3")];
+    models = new Map([["p2", ["haiku"]], ["p3", ["sonnet"]]]);
+    await create();
+
+    await Wait.until(() => expect(rows().map(t => t.querySelector(".nol-teamrun-order-note")?.textContent?.trim())).toEqual([undefined,
+      "Doesn't offer Claude opus or Claude sonnet, so teammates on those models skip it.", "Doesn't offer Claude opus, so teammates on that model skip it."]));
+    await click(part(".nol-teamrun-one-account input"));
+    expect(element().querySelector(".nol-teamrun-order-note")).toBeNull();
+  });
+
+  it("never names an account whose limits TeamRun can't read as the next one, says so in its row, and still takes it with Use now", async () => {
+    providers = [provider("p1", "Studio"), provider("p2", "Home", true, "http://127.0.0.1:11434"), provider("p3", "Main")];
+    await create(true, 2);
+    const before = [chips(), part(".nol-teamrun-order-note", row("Home")).textContent?.trim(), line()];
+
+    await click(part(".nol-teamrun-use-account", row("Home")));
+
+    expect(before).toEqual([["In use", undefined, "Next"], "TeamRun can't read its limits, so teammates come here only with Use now.",
+      "All teammates on Claude Code use Studio. When its usage runs out, they go on with Main."]);
+    expect(chips()).toEqual([undefined, "In use", "Next"]);
+  });
+
+  it("leaves an account whose limits TeamRun can't read out as the order is turned on", async () => {
+    order = null;
+    providers = [provider("p1", "Studio"), provider("p2", "Home", true, "http://127.0.0.1:11434"), provider("p3", "Main")];
+    await create(true, 2);
+
+    await click(part(".nol-teamrun-one-account input"));
+
+    expect([Required.of(saved().at(-1)).providerIds, chips()]).toEqual([["p3", "p1"], ["In use", "Next", "Left out"]]);
   });
 
   it("leaves an account out from its menu and takes it in again from its row, while two others stay", async () => {

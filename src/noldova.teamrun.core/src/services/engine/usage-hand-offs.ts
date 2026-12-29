@@ -129,6 +129,7 @@ export class UsageHandOffs {
 
   private async isOutAsync(called: Teammate, chatId: string, outside: boolean): Promise<boolean> {
     const teammate = await this.orders.followingAsync(await this.chats.teammateInAsync(called, chatId));
-    return await this.sustain.isOutAsync(teammate, await this.unkeptFallbacksAsync(teammate, chatId, outside));
+    const member = await this.chats.findMemberAsync(new ChatMemberParams(chatId, called.id));
+    return await this.sustain.isOutAsync(teammate, await this.unkeptFallbacksAsync(teammate, chatId, outside), this.sustain.pinnedOf(teammate, member));
   }
 }

@@ -3111,6 +3111,7 @@ export class Resources {
   public static readonly includeAccountLabel: string = "Include";
   public static readonly leaveAccountOutLabel: string = "Leave out of the order";
   public static readonly accountsResetSoonestLabel: string = "Go on with the account whose usage resets soonest, not the next in the list";
+  public static readonly accountLimitsUnreadNote: string = "TeamRun can't read its limits, so teammates come here only with Use now.";
   public static readonly accountUsedUpHint: string = "Its usage is used up";
   public static readonly accountUpGlyph: IconName = "arrow_upward";
   public static readonly accountDownGlyph: IconName = "arrow_downward";
@@ -5591,6 +5592,11 @@ export class Resources {
       return `No ${kind} account in the order has usage left now.`;
     const then = Object.isNull(next) ? "No other account has usage left now." : `When its usage runs out, they go on with ${next}.`;
     return `All teammates on ${kind} use ${now}. ${then}`;
+  }
+
+  public static formatAccountLacksModels(models: readonly string[]): string {
+    const named = new Intl.ListFormat("en-US", { type: "disjunction" }).format(models);
+    return `Doesn't offer ${named}, so teammates on ${models.length === 1 ? "that model" : "those models"} skip it.`;
   }
 
   public static formatAccountResets(resets: readonly string[]): string {
