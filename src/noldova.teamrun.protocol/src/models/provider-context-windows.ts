@@ -66,6 +66,11 @@ export class ProviderContextWindows {
     return ProviderContextWindows.isSize(tokens) && ProviderContextWindows.within(tokens, this.minimum, this.maximum);
   }
 
+  public largestUpTo(tokens: number): number | null {
+    const size = Object.isNull(this.maximum) ? tokens : Math.min(tokens, this.maximum);
+    return this.allows(size) ? size : null;
+  }
+
   private static within(tokens: number, minimum: number | null, maximum: number | null): boolean {
     return (Object.isNull(minimum) || tokens >= minimum) && (Object.isNull(maximum) || tokens <= maximum);
   }

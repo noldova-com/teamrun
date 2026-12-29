@@ -1098,6 +1098,7 @@ export class Resources {
   }
 
   public static readonly secretWaitDelay: number = 2_000;
+  public static readonly modelsRetryInterval: number = 60_000;
   public static readonly keychainWaiting: string = "Waiting for the macOS Keychain. Look for its window, and answer it.";
   public static readonly keyringWaiting: string = "Waiting for the system's keyring. Look for its window, and answer it.";
   public static readonly secretWaiting: string = "Waiting for the system to give a saved secret.";
@@ -1506,6 +1507,7 @@ export class Resources {
   public static readonly selectProviderKind: string = "SELECT kind FROM providers WHERE id = ?";
   public static readonly selectReportedWindows: string =
     "SELECT place, iif(json_extract(stored, '$.provenance.requested.kind') = ? AND json_extract(stored, '$.provenance.requested.model') IS ? "
+    + "AND (? = 0 OR json_extract(stored, '$.provenance.requested.contextWindow') IS NULL AND json_extract(stored, '$.provenance.resumedNativeSession') = 0) "
     + "AND json_type(stored, '$.provenance.usage.context.windowTokens') = 'integer', json_extract(stored, '$.provenance.usage.context.windowTokens'), NULL) AS windowTokens, "
     + "iif(json_type(stored, '$.endedAt') = 'text', json_extract(stored, '$.endedAt'), NULL) AS endedAt "
     + `FROM (SELECT rowid AS place, ${Resources.formatStoredJson(null)} AS stored FROM messages WHERE rowid < ? ORDER BY rowid DESC LIMIT ${Resources.windowStepMessages}) ORDER BY place DESC`;
@@ -3031,7 +3033,7 @@ export class Resources {
   }
 
   public static formatSustainReturned(account: string, teammate: string): string {
-    return `${account} has usage again, ${teammate} goes back to it`;
+    return `${account} can be used again, ${teammate} goes back to it`;
   }
 
   public static formatSustainWoken(note: string): string {
