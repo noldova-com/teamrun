@@ -47,19 +47,15 @@ export class AutomationTime {
   public nextAfter(time: number): number | null {
     if (!Object.isNull(this.hours))
       return time + this.hours * Resources.millisecondsInHour;
-    const [hour = 0, minute = 0] = (this.time ?? String.empty).split(Resources.automationTimeSeparator).map(Number);
+    const [hour = 0, minute = 0] = String(this.time).split(Resources.automationTimeSeparator).map(Number);
     if (!Object.isNull(this.date)) {
       const [year = 0, month = 1, day = 1] = this.date.split(Resources.automationDateSeparator).map(Number);
       const at = new Date(year, month - 1, day, hour, minute).getTime();
       return at > time ? at : null;
     }
     const from = new Date(time);
-    for (let ahead = 0; ahead <= Resources.daysInWeek; ahead++) {
-      const at = new Date(from.getFullYear(), from.getMonth(), from.getDate() + ahead, hour, minute);
-      if (at.getTime() > time && (this.repeat === AutomationRepeat.Daily || this.days.includes(at.getDay())))
-        return at.getTime();
-    }
-    return null;
+    const starts = Array.from({ length: Resources.daysInWeek + 1 }, (_, ahead) => new Date(from.getFullYear(), from.getMonth(), from.getDate() + ahead, hour, minute));
+    return Math.min(...starts.filter(t => t.getTime() > time && (this.repeat === AutomationRepeat.Daily || this.days.includes(t.getDay()))).map(t => t.getTime()));
   }
 
   public toJson(): JsonObject {
