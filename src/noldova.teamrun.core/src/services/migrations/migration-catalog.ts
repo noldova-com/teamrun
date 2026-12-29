@@ -8,6 +8,7 @@
 
 import type { SqlMigration } from "@noldova/context.data.sql";
 
+import { AccountOrdersMigration } from "../../models/migrations/account-orders-migration.js";
 import { AccountLimitsMigration } from "../../models/migrations/account-limits-migration.js";
 import { FreedOrganizationChatsMigration } from "../../models/migrations/freed-organization-chats-migration.js";
 import { SustainAttemptReasonsMigration } from "../../models/migrations/sustain-attempt-reasons-migration.js";
@@ -102,5 +103,5 @@ export class MigrationCatalog {
     new KeptRepliesMigration(), new WrittenFoldersMigration(), new NotPutBackMigration(),
     new OrganizationChatRespondersMigration(), new ChatInheritancesMigration(),
     new OwedComparisonsMigration(), new TeammateIssuesMigration(), new SpaceMovesMigration(),
-    new FreedOrganizationChatsMigration(), new PushTextsMigration(), new IssueDecisionsMigration()];
+    new FreedOrganizationChatsMigration(), new PushTextsMigration(), new IssueDecisionsMigration(), new AccountOrdersMigration()];
 }

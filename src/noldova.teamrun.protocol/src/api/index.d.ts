@@ -991,6 +991,12 @@ export declare enum MethodName {
    * Parameters: `ProviderEnabledParams`. Result: `Provider`.
    */
   ProviderSetEnabled = "ProviderSetEnabled",
+  /** Lists the orders of accounts the person set, at most one for a kind of provider. Parameters: none. Result: `AccountOrder[]`. */
+  AccountOrderList = "AccountOrderList",
+  /** Saves a kind's order of accounts and keeps the account in use. Parameters: `AccountOrder`. Result: `AccountOrder`. */
+  AccountOrderSet = "AccountOrderSet",
+  /** Puts every teammate that follows the order on one of its accounts. Parameters: `ProviderIdParams`. Result: `AccountOrder`. */
+  AccountOrderUse = "AccountOrderUse",
   /**
    * Runs the adapter's sign-in check and records what it observed. Parameters:
    * `ProviderIdParams`. Result: `Provider`.
@@ -18445,6 +18451,8 @@ export declare class Teammate {
   public readonly worksOnChosen: boolean;
   /** Usage reported for the latest question from another program, or null before any report. */
   public readonly askUsage: ReplyUsage | null;
+  /** On a copy that follows an order of accounts, the teammate's own list, which comes after the order's accounts; else `null`. */
+  public readonly ownList: SustainList | null;
   /** created At. */
   public readonly createdAt: string;
   /** updated At. */
@@ -18471,7 +18479,8 @@ export declare class Teammate {
     temporary?: boolean,
     worksOn?: TeammateFallback | null,
     worksOnChosen?: boolean,
-    askUsage?: ReplyUsage | null);
+    askUsage?: ReplyUsage | null,
+    ownList?: SustainList | null);
   /**
    * The entries Sustain may take after the teammate's first one: `fallbacks`, with `ownEntry` before them where the chat chose another provider; empty
    * while `fallbacks` is empty.
@@ -18497,6 +18506,13 @@ export declare class Teammate {
    * context window, and its own account, model and effort as `ownEntry`.
    */
   public inChat(chosen: ChatMemberSettings | null): Teammate;
+  /**
+   * Returns the teammate as it follows an order of accounts: on the account in use, with the order's other accounts before its own list, kept as `ownList`.
+   * An entry of its list on an account of the order stays only with another model, which can have a limit of its own.
+   * @param order The order, or `null` for none.
+   * @returns The teammate itself when it doesn't follow the order.
+   */
+  public inOrder(order: AccountOrder | null): Teammate;
   /** Whether the chat's settings name another provider than the teammate's own. */
   public isOnAnotherProvider(chosen: ChatMemberSettings | null): boolean;
 
@@ -18605,6 +18621,49 @@ export declare class TeammateMoveResult {
   public toJson(): JsonObject;
 }
 
+/** One order of the accounts of a kind of provider, which all teammates on them follow, one account at a time. */
+export declare class AccountOrder {
+  /** The kind of the providers. */
+  public readonly kind: string;
+  /** Whether teammates follow it. */
+  public readonly enabled: boolean;
+  /** The provider ids of all its accounts in the person's order, those left out included. */
+  public readonly providerIds: readonly string[];
+  /** The provider ids of the accounts teammates never go on with. */
+  public readonly leftOut: readonly string[];
+  /** Whether the account whose usage resets soonest goes next, rather than the next one of the list. */
+  public readonly resetsSoonestFirst: boolean;
+  /** The provider id of the account in use, or `null` when no account is in the order. */
+  public readonly inUse: string | null;
+  /**
+   * Creates an immutable value.
+   * @throws ArgumentException when the kind or a provider id is blank.
+   */
+  public constructor(kind: string, enabled: boolean, providerIds: readonly string[], leftOut?: readonly string[], resetsSoonestFirst?: boolean,
+    inUse?: string | null);
+  /** The provider ids of the accounts teammates go on with, in the person's order. */
+  public get accounts(): readonly string[];
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): AccountOrder;
+  /** Reads a wire value from a reader. */
+  public static fromReader(reader: JsonReader): AccountOrder;
+  /** Puts the providers of each kind with an enabled order in that order, in the places that kind has. */
+  public static sort(providers: readonly Provider[], orders: readonly AccountOrder[]): readonly Provider[];
+  /** Whether a teammate follows it: enabled, with two accounts or more, one of them the teammate's own. */
+  public isFollowedBy(teammate: Teammate): boolean;
+  /** The other accounts, from the one after an account round to the one before it. */
+  public after(providerId: string): readonly string[];
+  /** Returns the order with some of its fields changed. */
+  public with(changes: Partial<Pick<AccountOrder, "enabled" | "providerIds" | "leftOut" | "resetsSoonestFirst" | "inUse">>): AccountOrder;
+  /**
+   * Returns the order with exactly these providers: gone ones dropped, new ones at the end, left out while the order is enabled.
+   * When the account in use is gone or left out, the next one of the list takes its place, the first again after the last.
+   */
+  public fittedTo(providerIds: readonly string[]): AccountOrder;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
 /** One entry of a teammate's list as Sustain weighs it for the next turn. */
 export declare class SustainEntry {
   /** The account, model and effort. */
@@ -18632,8 +18691,10 @@ export declare class SustainOrder {
    * @param takeOvers The entries after it, in the list's order.
    * @param ownElsewhere The teammate's own entry where the chat has another one, which goes first among the entries of another kind than the chat's; else `null`.
    * @param resetsSoonestFirst Whether the entry whose usage resets soonest goes first, rather than the next one of the list.
+   * @param ownList The entries that go after all others, in their own way, where the teammate follows an order of accounts; `null` by default.
    */
-  public constructor(own: SustainEntry, takeOvers: readonly SustainEntry[], ownElsewhere: TeammateFallback | null, resetsSoonestFirst: boolean);
+  public constructor(own: SustainEntry, takeOvers: readonly SustainEntry[], ownElsewhere: TeammateFallback | null, resetsSoonestFirst: boolean,
+    ownList?: SustainList | null);
   /**
    * Orders the entries that can take a turn; the first one takes the next.
    * Those of the own entry's kind go before the others. Within a kind, the account in use goes first, so the teammate stays there until its usage is used
@@ -18646,6 +18707,16 @@ export declare class SustainOrder {
    * @returns The entries left, empty when none is.
    */
   public leftFrom(current: string | null, pinned?: readonly string[], worksOn?: readonly TeammateFallback[]): readonly SustainEntry[];
+}
+
+/** A teammate's own Sustain list where it follows an order of accounts. */
+export declare class SustainList {
+  /** The entries, in the list's order. */
+  public readonly entries: readonly TeammateFallback[];
+  /** Whether the entry whose usage resets soonest goes first, rather than the next one of the list. */
+  public readonly resetsSoonestFirst: boolean;
+  /** Creates an immutable value. */
+  public constructor(entries: readonly TeammateFallback[], resetsSoonestFirst: boolean);
 }
 
 /** One of a teammate's Sustain fallback entries: an account, by its provider id, with a model and an effort. */

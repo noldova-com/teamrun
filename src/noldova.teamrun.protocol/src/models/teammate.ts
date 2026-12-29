@@ -13,8 +13,10 @@ import { JsonReader, type JsonObject } from "@noldova/context.json";
 import { Resources } from "../resources.js";
 import { ReplyUsage } from "./reply-usage.js";
 import { Harness } from "../enums/harness.js";
+import type { AccountOrder } from "./account-order.js";
 import { ChatMemberSettings } from "./chat-member-settings.js";
 import { ProviderContextWindows } from "./provider-context-windows.js";
+import { SustainList } from "./sustain-list.js";
 import { TeammateFallback } from "./teammate-fallback.js";
 import { TeammateName } from "../services/teammate-name.js";
 import { UsageHandOffs } from "../services/usage-hand-offs.js";
@@ -39,6 +41,7 @@ export class Teammate {
   public readonly worksOn: TeammateFallback | null;
   public readonly askUsage: ReplyUsage | null;
   public readonly worksOnChosen: boolean;
+  public readonly ownList: SustainList | null;
   public readonly createdAt: string;
   public readonly updatedAt: string;
 
@@ -63,7 +66,8 @@ export class Teammate {
     temporary: boolean = false,
     worksOn: TeammateFallback | null = null,
     worksOnChosen: boolean = false,
-    askUsage: ReplyUsage | null = null) {
+    askUsage: ReplyUsage | null = null,
+    ownList: SustainList | null = null) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     TeammateName.validate(name);
     if (!Object.isNull(role))
@@ -104,6 +108,7 @@ export class Teammate {
     this.temporary = temporary;
     this.worksOn = worksOn;
     this.askUsage = askUsage;
+    this.ownList = ownList;
     this.worksOnChosen = worksOnChosen && !Object.isNull(worksOn);
     this.createdAt = createdAt;
     this.updatedAt = updatedAt;
@@ -165,6 +170,17 @@ export class Teammate {
     return new Teammate(this.id, this.name, this.role, providerId, this.harness, chosen.model, chosen.effort, this.createdAt, this.updatedAt,
       chosen.speed, null, null, this.usageHandOffs, this.sustain, this.fallbacks, this.resetsSoonestFirst,
       new TeammateFallback(this.providerId, this.model, this.effort), this.temporary, null, false, this.askUsage);
+  }
+
+  public inOrder(order: AccountOrder | null): Teammate {
+    if (Object.isNull(order) || !order.isFollowedBy(this))
+      return this;
+    const others = order.after(this.providerId).map(t => new TeammateFallback(t, this.model, this.effort));
+    const listed = this.sustain ? this.fallbacks.filter(t => !order.accounts.includes(t.providerId) || t.model !== this.model) : [];
+    const inUse = Object.isNull(order.inUse) ? null : new TeammateFallback(order.inUse, this.model, this.effort);
+    return new Teammate(this.id, this.name, this.role, this.providerId, this.harness, this.model, this.effort, this.createdAt, this.updatedAt, this.speed,
+      this.mode, this.contextWindow, this.usageHandOffs, true, [...others, ...listed], order.resetsSoonestFirst, null, this.temporary,
+      this.worksOnChosen ? this.worksOn : inUse, this.worksOnChosen, this.askUsage, new SustainList(listed, this.resetsSoonestFirst));
   }
 
   public isOnAnotherProvider(chosen: ChatMemberSettings | null): boolean {

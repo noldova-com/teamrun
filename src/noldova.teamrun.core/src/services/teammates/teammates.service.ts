@@ -137,11 +137,11 @@ export class TeammatesService implements ITeammatesService {
     });
   }
 
-  public async setWorksOnAsync(teammate: Teammate, entry: TeammateFallback, transaction?: SqlTransaction, isChosen: boolean = false): Promise<boolean> {
+  public async setWorksOnAsync(teammate: Teammate, entry: TeammateFallback | null, transaction?: SqlTransaction, isChosen: boolean = false): Promise<boolean> {
     if (Object.isUndefined(transaction))
       return await this.context.database.connection.runInTransactionAsync(t => this.setWorksOnAsync(teammate, entry, t, isChosen));
     const current = await this.findAsync(teammate.id, transaction);
-    if (Object.isNull(current) || !current.sustain || current.providerId !== teammate.providerId
+    if (Object.isNull(current) || !current.sustain && !isChosen && !Object.isNull(entry) || current.providerId !== teammate.providerId
       || !isChosen && (!current.isWorkingOn(teammate.worksOn) || current.worksOnChosen !== teammate.worksOnChosen))
       return false;
     if (current.isWorkingOn(entry) && current.worksOnChosen === isChosen)

@@ -50,7 +50,8 @@ export class SustainRouter {
     for (const entry of pinned)
       accounts.push((await this.accountOfAsync(entry, transaction)).key);
     const worksOn = Object.isNull(teammate.worksOn) ? pinned : [...pinned, teammate.worksOn];
-    return new SustainOrder(first, entries, teammate.ownEntry, teammate.resetsSoonestFirst).leftFrom(current, accounts, worksOn)[0]?.entry ?? null;
+    const order = new SustainOrder(first, entries, teammate.ownEntry, teammate.resetsSoonestFirst, teammate.ownList);
+    return order.leftFrom(current, accounts, worksOn)[0]?.entry ?? null;
   }
 
   public async currentOfAsync(teammate: Teammate, member: ChatMember | null, transaction?: SqlTransaction): Promise<string | null> {
@@ -72,7 +73,7 @@ export class SustainRouter {
   }
 
   public async holdsChoiceAsync(teammate: Teammate, chosen: TeammateFallback): Promise<boolean> {
-    if (!await this.usableAsync(chosen.providerId) || await this.isEntryOutAsync(chosen))
+    if (!await this.hasRoomAsync(chosen))
       return false;
     const { key } = await this.accountOfAsync(chosen);
     for (const entry of [new TeammateFallback(teammate.providerId, teammate.model), ...teammate.takeOvers])
@@ -97,6 +98,10 @@ export class SustainRouter {
     const account = await this.accountOfAsync(entry);
     const kept = Object.isNull(account.pool) ? await this.limits.resetOfAsync(account) : null;
     return kept ?? this.usageOf(account)?.usedUpUntil ?? null;
+  }
+
+  public async hasRoomAsync(entry: TeammateFallback): Promise<boolean> {
+    return await this.usableAsync(entry.providerId) && !await this.isEntryOutAsync(entry);
   }
 
   public async isOutAsync(teammate: Teammate, unkept: ReadonlySet<string> = new Set<string>()): Promise<boolean> {

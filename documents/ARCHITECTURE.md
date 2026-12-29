@@ -5016,6 +5016,25 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   With it on another account of the same kind, both menus list that account's models and defaults, and every choice there starts from the settings shown, not from the chat's saved ones.
   An account and its limit are told apart by the provider's `limitPools` and the entry's model (`ChatStoreService.limitPoolOf`), never by a usage reading, which may not be there yet.
 
+### An order of a provider's accounts
+
+A person with two or more accounts of one provider can put them in an order, and every teammate on one of them then works on the same account until it is used up.
+
+- `AccountOrder` is that order, one per provider kind: whether it is on, its accounts by place, those left out, whether the one that resets soonest goes first, and the account in use.
+  Core keeps it as JSON in the `accountOrders` table, `AccountOrderList`, `AccountOrderSet` and `AccountOrderUse` read, save and switch it, and nothing turns it on but the person.
+- `AccountOrder.fittedTo` fits a kept order to the providers there are each time it is read: a removed account leaves it, and one added while the order is on starts left out.
+  When the account in use is removed or left out, the next one of the list takes its place, and the first one after the last.
+- A teammate follows the order of its kind when its own account is in it and not left out, the order has at least two such accounts, and its chat chose no other account.
+  `Teammate.inOrder` gives the copy that follows it, which Core's `AccountOrders.followingAsync` finds and every choice of an account goes by: Sustain counts as on, the order's other accounts come first with the teammate's own model and effort, and the account in use is the one it works on.
+  The copy is never stored, so turning the order off leaves each teammate as it was.
+- The teammate's own Sustain list, when Sustain is on, comes after the order: `ownList` names its entries, and `SustainOrder` takes them only once every account of the order is out, in the list's own way.
+  An entry of the list on an account of the order with the same model is left out, so no account is tried twice.
+- The order leaves its account only when that one is used up, turned off or signed out, and doesn't go back once it has usage again.
+  `ReplySustain.keepWorksOnAsync` moves the order on as a reply starts on another of its accounts, and `AccountOrders.moveOnAsync` does so only from the account the reply left, so several replies that stop at once move it once.
+- The chat's line then names the order's move, such as "All Claude Code teammates moved to Work because Home reached its usage limit", in place of the teammate's own.
+- An account the person chose by hand, by Move to for a teammate or in a chat, holds for that teammate until it is used up; its next turn then follows the order.
+- `ProviderRemovals` goes by the order too: a teammate whose own account is removed goes on with the order's next one, with Sustain off as well.
+
 ### The mode on another kind
 
 - A fallback of another kind never runs with more authority than the teammate has on its own provider (#1118).

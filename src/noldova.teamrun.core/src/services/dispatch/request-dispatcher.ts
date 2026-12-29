@@ -11,6 +11,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
 import { ServiceException, ServiceResponseInfo } from "@noldova/teamrun.services";
 import {
+  AccountOrder,
   AttachmentInput,
   AttachmentReadParams,
   WrittenImageReadParams,
@@ -206,7 +207,8 @@ export class RequestDispatcher {
     MethodName.ChatResponderSet, MethodName.ChatMove, MethodName.ChatPlace, MethodName.ChatSessionReset, MethodName.ChatDelete, MethodName.ChatFolderAttach, MethodName.ChatFolderDetach,
     MethodName.ChatFolderAdd, MethodName.ChatFolderRemove,
     MethodName.ProviderCreate, MethodName.ProviderUpdate,
-    MethodName.ProviderSetEnabled, MethodName.ProviderDelete, MethodName.SharedMcpServerCreate, MethodName.SharedMcpServerUpdate,
+    MethodName.ProviderSetEnabled, MethodName.AccountOrderSet, MethodName.AccountOrderUse, MethodName.ProviderDelete,
+    MethodName.SharedMcpServerCreate, MethodName.SharedMcpServerUpdate,
     MethodName.SharedMcpServerDelete, MethodName.SharedMcpProviderSet, MethodName.SharedMcpTeammateSet, MethodName.SharedMcpSecretSet,
     MethodName.SharedMcpSignOut, MethodName.OrganizationDelete, MethodName.ApiKeyRemove, MethodName.ProviderApiKeySet
   ]);
@@ -580,6 +582,12 @@ export class RequestDispatcher {
         return (await this.providers.createAsync(ProviderCreateParams.fromJson(payload))).toJson();
       case MethodName.ProviderUpdate:
         return (await this.engine.updateProviderAsync(ProviderUpdateParams.fromJson(payload))).toJson();
+      case MethodName.AccountOrderList:
+        return (await this.engine.listAccountOrdersAsync()).map(t => t.toJson());
+      case MethodName.AccountOrderSet:
+        return (await this.engine.saveAccountOrderAsync(AccountOrder.fromJson(payload))).toJson();
+      case MethodName.AccountOrderUse:
+        return (await this.engine.useAccountAsync(ProviderIdParams.fromJson(payload))).toJson();
       case MethodName.ProviderSetEnabled:
         return (await this.providers.setEnabledAsync(ProviderEnabledParams.fromJson(payload))).toJson();
       case MethodName.ProviderCheck:

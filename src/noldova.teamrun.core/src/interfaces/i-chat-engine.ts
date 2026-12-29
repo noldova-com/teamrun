@@ -9,6 +9,7 @@
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject } from "@noldova/context.json";
 import type {
+  AccountOrder,
   ChatPlaceParams,
   ChatRemindersPayload,
   OwnReminderCancelParams,
@@ -149,6 +150,9 @@ export interface IChatEngine {
   deleteProviderAsync(params: ProviderIdParams): Promise<void>;
   updateProviderAsync(params: ProviderUpdateParams): Promise<Provider>;
   updateTeammateAsync(params: TeammateUpdateParams, checked: Teammate): Promise<UpdatedTeammate>;
+  listAccountOrdersAsync(): Promise<readonly AccountOrder[]>;
+  saveAccountOrderAsync(order: AccountOrder): Promise<AccountOrder>;
+  useAccountAsync(params: ProviderIdParams): Promise<AccountOrder>;
   moveTeammatesAsync(params: TeammateMoveToParams): Promise<readonly TeammateMoveResult[]>;
   readOrganizationPlaceAsync(teammateId: string): Promise<readonly JsonObject[]>;
   openReportChatAsync(params: OrganizationReportParams): Promise<JsonObject>;
