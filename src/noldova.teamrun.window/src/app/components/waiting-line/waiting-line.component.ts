@@ -77,6 +77,7 @@ export class WaitingLineComponent implements ICopiedLine {
     const { messageId } = this.note();
     return !Object.isNull(messageId) && this.store.pendingApprovalsOf(messageId).length > 0;
   });
+  protected readonly rowHasHand: Signal<boolean>;
   protected readonly glyph: Signal<string> = computed(() => this.isWaiting() ? Resources.waitingGlyph : Resources.usageStoppedGlyph);
   protected readonly time: Signal<string> = computed(() => this.times.time(this.note().createdAt));
   protected readonly rows: Signal<readonly AnswerLineRow[]> = computed(() => {
@@ -101,9 +102,11 @@ export class WaitingLineComponent implements ICopiedLine {
   public constructor() {
     RequestReads.follow(this.store, () => [this.note()]);
     const sight = inject(RequestSightService, { optional: true });
+    const waitingId = computed(() => this.isWaiting() ? this.note().messageId : null);
+    this.rowHasHand = computed(() => sight?.rowHasHand(waitingId()) ?? false);
     afterRenderEffect(cleanup => {
-      const { messageId } = this.note();
-      if (!Object.isNull(sight) && !Object.isNull(messageId) && this.isWaiting())
+      const messageId = waitingId();
+      if (!Object.isNull(sight) && !Object.isNull(messageId))
         cleanup(sight.watchHand(this.hand().nativeElement, messageId));
     });
     this.host.addEventListener("click", t => this.ignoreEarlyAnswer(t), { capture: true });

@@ -207,6 +207,8 @@ export class RequestOutOfSightComponent {
     const height = this.cards().length === 0 || isUnplaced ? 0 : this.host.offsetHeight;
     const isLifting = height > this.height && Object.isNull(untracked(this.openId));
     this.height = height;
+    if (!Object.isNull(room))
+      this.sight.aboveCard(room.viewport, isUnplaced ? null : this.cards()[0]?.nativeElement ?? null, this.shown().map(t => t.approval.messageId));
     room?.want(height, isUnplaced || this.isRoomDue || isLifting || untracked(this.isOpening));
   }
 

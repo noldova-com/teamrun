@@ -56,6 +56,31 @@ describe("RequestOutOfSightComponent for the teammates below", () => {
     await Wait.until(() => expect(getComputedStyle(hand).visibility).toBe("visible"));
   });
 
+  it("shows the hand on the open request while it covers the note and gives it back when clear", async () => {
+    const id = requests.wait("Bob", long, 20);
+    requests.feed.noted("wentAhead", "Bob waits.", 59, { chatId: "org-bob", messageId: `r-${id}`, teammateName: "Bob" });
+    await requests.openAsync(1);
+    await requests.pressAsync(requests.toggle());
+    const hand = Required.of(requests.feed.all("nol-teamrun-waiting-row .glyph")[0]);
+    const note = Required.of(requests.feed.all(".nol-teamrun-waiting-glyph")[0]);
+    const card = Required.of(requests.feed.all("nol-teamrun-request-out-of-sight .card")[0]);
+    const move = (offset: number): void => {
+      note.style.translate = `0 ${topOf(card) - topOf(note) + offset}px`;
+    };
+    move(-32);
+    await Wait.until(() => expect(getComputedStyle(hand).visibility).toBe("hidden"));
+    note.style.translate = "";
+    move(8);
+    expect(topOf(note)).toBeGreaterThan(topOf(card));
+    expect(bottomOf(note)).toBeLessThan(bottomOf(card));
+    await Wait.until(() => expect(getComputedStyle(hand).visibility).toBe("visible"));
+    expect(getComputedStyle(note).visibility).toBe("hidden");
+    note.style.translate = "";
+    move(-32);
+    await Wait.until(() => expect(getComputedStyle(hand).visibility).toBe("hidden"));
+    expect(getComputedStyle(note).visibility).toBe("visible");
+  });
+
   const commands = ["x".repeat(400), "word ".repeat(80), "many lines\n".repeat(40)];
   for (const width of [320, 700, 1400]) {
     it.each([...commands, ApprovalKind.Question, ApprovalKind.FileChange, ApprovalKind.Permission])(

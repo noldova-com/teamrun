@@ -15,15 +15,12 @@ import { Resources } from "../../resources";
 export class RequestSightService implements OnDestroy {
   private readonly hands: Map<Element, string> = new Map();
   private readonly visibleHands: WritableSignal<ReadonlySet<Element>> = signal<ReadonlySet<Element>>(new Set<Element>());
-  private readonly handObserver: IntersectionObserver = new IntersectionObserver(entries => {
-    const seen = new Set(this.visibleHands());
-    for (const entry of entries)
-      if (entry.intersectionRatio >= 0.5 && this.hands.has(entry.target))
-        seen.add(entry.target);
-      else
-        seen.delete(entry.target);
-    this.visibleHands.set(seen);
-  }, { threshold: 0.5 });
+  private readonly floating: WritableSignal<readonly string[]> = signal<readonly string[]>([], {
+    equal: (a, b) => a.length === b.length && a.every((id, i) => id === b[i])
+  });
+  private handObserver: IntersectionObserver | null = null;
+  private handRoot: Element | null = null;
+  private covered: number = 0;
   private readonly requests: Map<Element, string> = new Map<Element, string>();
   private readonly seen: Set<Element> = new Set<Element>();
   private readonly inViewSignal: WritableSignal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set<string>());
@@ -35,7 +32,7 @@ export class RequestSightService implements OnDestroy {
   public readonly looks: Signal<number> = this.looksSignal.asReadonly();
 
   public ngOnDestroy(): void {
-    this.handObserver.disconnect();
+    this.handObserver?.disconnect();
     this.observer?.disconnect();
   }
 
@@ -43,11 +40,21 @@ export class RequestSightService implements OnDestroy {
     return [...this.visibleHands()].some(t => this.hands.get(t) === messageId);
   }
 
+  public rowHasHand(messageId: string | null): boolean {
+    return !Object.isNull(messageId) && this.floating().includes(messageId) && !this.hasHand(messageId);
+  }
+
+  public aboveCard(viewport: Element, card: Element | null, messages: readonly string[]): void {
+    this.floating.set(Object.isNull(card) ? [] : messages);
+    const covered = Object.isNull(card) ? 0 : Math.max(0, Math.round(viewport.getBoundingClientRect().bottom - card.getBoundingClientRect().top));
+    this.handsIn(viewport, covered);
+  }
+
   public watchHand(element: Element, messageId: string): () => void {
     this.hands.set(element, messageId);
-    this.handObserver.observe(element);
+    this.handsIn(this.handRoot, this.covered).observe(element);
     return () => {
-      this.handObserver.unobserve(element);
+      this.handObserver?.unobserve(element);
       this.hands.delete(element);
       const seen = new Set(this.visibleHands());
       if (seen.delete(element))
@@ -73,6 +80,27 @@ export class RequestSightService implements OnDestroy {
       return;
     observer.unobserve(rows);
     observer.observe(rows);
+  }
+
+  private handsIn(root: Element | null, covered: number): IntersectionObserver {
+    if (!Object.isNull(this.handObserver) && this.handRoot === root && this.covered === covered)
+      return this.handObserver;
+    this.handObserver?.takeRecords();
+    this.handObserver?.disconnect();
+    this.handRoot = root;
+    this.covered = covered;
+    this.handObserver = new IntersectionObserver(entries => {
+      const seen = new Set(this.visibleHands());
+      for (const entry of entries)
+        if (entry.intersectionRatio >= 0.5 && this.hands.has(entry.target))
+          seen.add(entry.target);
+        else
+          seen.delete(entry.target);
+      this.visibleHands.set(seen);
+    }, { root, rootMargin: `0px 0px -${covered}px`, threshold: 0.5 });
+    for (const hand of this.hands.keys())
+      this.handObserver.observe(hand);
+    return this.handObserver;
   }
 
   private observerFor(root: Element | null): IntersectionObserver | null {
