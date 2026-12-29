@@ -60,7 +60,7 @@ LICENSE file in the root directory of this source tree.
   </div>
   @if (isSending()) {
     <textarea #words nol-text-field class="words" rows="2" [placeholder]="'What should ' + work().writer + ' change?'"
-      [attr.aria-label]="'What should ' + work().writer + ' change?'" [value]="draft()" (input)="draft.set(words.value)" (keydown.escape)="leave()"></textarea>
+      [attr.aria-label]="'What should ' + work().writer + ' change?'" [value]="draft()" (input)="write($event.target)" (keydown.escape)="leave()"></textarea>
   }
   @if (problem(); as text) {
     <p class="soft" role="alert">{{ text }}</p>

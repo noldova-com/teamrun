@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, effect, type ElementRef, input, type InputSignal, output, type OutputEmitterRef, type Signal, signal, viewChild,
+import { Component, computed, effect, ElementRef, input, type InputSignal, output, type OutputEmitterRef, type Signal, signal, viewChild,
   type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
@@ -20,7 +20,7 @@ import { AvatarComponent, AvatarSize, ButtonComponent, ButtonVariant, CardCompon
   styleUrl: "./checked-card.component.css"
 })
 export class CheckedCardComponent {
-  private readonly words: Signal<ElementRef<HTMLTextAreaElement> | undefined> = viewChild<ElementRef<HTMLTextAreaElement>>("words");
+  private readonly words: Signal<ElementRef<HTMLTextAreaElement> | undefined> = viewChild("words", { read: ElementRef });
 
   public readonly work: InputSignal<WorkCheck> = input.required<WorkCheck>();
   public readonly time: InputSignal<string> = input.required<string>();
@@ -75,6 +75,11 @@ export class CheckedCardComponent {
 
   public constructor() {
     effect(() => this.words()?.nativeElement.focus());
+  }
+
+  protected write(field: EventTarget | null): void {
+    if (field instanceof HTMLTextAreaElement)
+      this.draft.set(field.value);
   }
 
   protected sendBack(): void {
