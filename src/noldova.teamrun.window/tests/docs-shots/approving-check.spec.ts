@@ -36,8 +36,8 @@ describe("the approving page's docs shots of a check", () => {
     context = SampleData.createContext()
       .answer(MethodName.TeammateList, () => [TeammateFixture.plain("tester", "Tester"), TeammateFixture.plain("reader", "Reader")].map(t => t.toJson()))
       .answer(MethodName.WorkCheckList, () => new WorkChecksPayload("c1", checks, true).toJson())
-      .answer(MethodName.WorkCheckRead, () => new WorkCheckOptions("m1", null, [new CheckCandidate("tester", "Tester", "Qwen", "p2", "qwen", false),
-        new CheckCandidate("reader", "Reader", "Claude Code", "p1", "opus", true)], ["npm run build", "npm test"], "k1", false).toJson());
+      .answer(MethodName.WorkCheckRead, () => new WorkCheckOptions("m1", null, [new CheckCandidate("tester", "Tester", "Qwen", false, "p2", "qwen"),
+        new CheckCandidate("reader", "Reader", "Claude Code", true, "p1", "opus")], ["npm run build", "npm test"], "k1", false).toJson());
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, ChatStoreService.provider] });
     fixture = TestBed.createComponent(WorkCheckComponent);
     fixture.componentRef.setInput("chatId", "c1");
