@@ -1160,13 +1160,13 @@ export class ClaudeAdapterTests {
         Assert.areEqual(TurnOutcome.Completed, result.outcome, String(result.error));
       }
       await adapter.shutdown();
+      await Promise.all(exits);
       return readFileSync(marks, "utf8").split("\n").filter(t => t.length > 0).join(",");
     };
 
     Assert.areEqual(String.empty, await hooksOf(null));
     Assert.areEqual("project", await hooksOf(projects));
     Assert.areEqual("clone", await hooksOf(clone));
-    await Promise.all(exits);
   }
 
   @TestMethod
