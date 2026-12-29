@@ -92,13 +92,15 @@ export class SustainRouterTests {
     Assert.isDefined(followed);
     Assert.isDefined(off);
     const moved = member.withWorksOn(new TeammateFallback("other"));
-    const [spare, other] = [new LimitedAccount("spare").key, new LimitedAccount("other").key];
+    const idsOf = (teammate: Teammate, at: ChatMember | null): string => router.pinnedOf(teammate, at).map(t => t.providerId).join();
 
-    Assert.areEqual([other, spare].join(), (await router.pinnedOfAsync(chosen, moved)).join());
-    Assert.areEqual(other, (await router.pinnedOfAsync(followed, moved)).join());
-    Assert.areEqual(spare, (await router.pinnedOfAsync(chosen, null)).join());
-    Assert.areEqual(0, (await router.pinnedOfAsync(followed, member)).length);
-    Assert.areEqual(0, (await router.pinnedOfAsync(off, moved)).length);
+    Assert.areEqual("other,spare", idsOf(chosen, moved));
+    Assert.areEqual("other", idsOf(followed, moved));
+    Assert.areEqual("spare", idsOf(chosen, null));
+    Assert.areEqual(String.empty, idsOf(followed, member));
+    Assert.areEqual(String.empty, idsOf(off, moved));
+    Assert.areEqual("true,false", [await router.isPinnedAsync(chosen, moved, new TeammateFallback("spare", "model-a")),
+      await router.isPinnedAsync(followed, moved, new TeammateFallback("spare"))].join());
   }
 
   @TestMethod

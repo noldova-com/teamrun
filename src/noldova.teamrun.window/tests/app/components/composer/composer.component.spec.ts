@@ -7201,6 +7201,97 @@ describe("ComposerComponent", () => {
       .toEqual(["Work · Claude Code", "claude-1", 0, true]);
   });
 
+  describe("while the teammate goes on with another account", () => {
+    const claude = new Provider("a4", "claude", "Tuesday", "D:/tuesday", AuthStatus.LoggedIn, null, null, null, null, "t");
+    const arrange = async (entry: TeammateFallback, settings: ChatMemberSettings | null = null,
+      only: ProviderModel | null = null): Promise<ChatStoreService> => {
+      people.teammates = [new Teammate("alice", "Alice", null, "a1", Harness.Provider, "gpt-5", "high", "t", "t", null, null, null, [], true, [entry])];
+      people.members = [new ChatMember("c1", "alice", "t", null, false, null, settings)];
+      context.answer(MethodName.ProviderKindList, () => [SampleData.codex, SampleData.claude].map(t => ({ ...t.toJson(), reportsLimits: true })))
+        .answer(MethodName.ProviderList, () => [SampleData.provider, personal, claude].map(t => t.toJson()))
+        .answer(MethodName.PlanUsageList, () => [new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.Weekly, 100, null)],
+          "2026-10-22T09:00:00.000Z", null, true).toJson()])
+        .answer(MethodName.ProviderModelCatalog, t => SampleData.catalog(ProviderListModelsParams.fromJson(t).kind === "claude"
+          ? [new ProviderModel("opus", "Opus", "", ["low", "max"], true, null, true, "max")]
+          : !Object.isNull(only) && ProviderListModelsParams.fromJson(t).providerId === "a3" ? [only]
+          : [new ProviderModel("gpt-5", "GPT-5", "", ["low", "high"], true, null, true),
+            new ProviderModel("gpt-mini", "GPT Mini", "", ["low", "high"], false, null, true)]));
+      const store = await prepare();
+      await render();
+      await ready();
+      return store;
+    };
+
+    it("shows and changes the model and effort the next reply uses on an account of the same provider", async () => {
+      await arrange(new TeammateFallback("a3", "gpt-mini", "low"));
+      await Wait.until(() => expect(buttonLabel()).toBe("@Alice · GPT Mini · Low"));
+
+      await choose();
+      const checked = items().filter(t => t.getAttribute("aria-checked") === "true").map(t => labelOf(t));
+      await click(item("GPT-5"));
+
+      expect(checked).toEqual(["GPT Mini", "Low"]);
+      expect(chatSettings()).toEqual([{ chatId: "c1", teammateId: "alice", settings: { model: "gpt-5", effort: "high", speed: null } }]);
+      await Wait.until(() => expect(buttonLabel()).toBe("@Alice · GPT-5 · High"));
+    });
+
+    it("shows, offers and sends by the next account's own models and defaults, not by those of the teammate's own account", async () => {
+      await arrange(new TeammateFallback("a3"), null, new ProviderModel("gpt-mini", "GPT Mini", "", ["low", "medium"], true, null, true, "medium"));
+      await Wait.until(() => expect(buttonLabel()).toBe("@Alice · GPT Mini · Medium"));
+
+      await choose();
+      const [models, efforts] = [".nol-teamrun-composer-models", ".nol-teamrun-composer-efforts"]
+        .map(t => [...document.querySelectorAll<HTMLElement>(`${t} button[nol-menu-item]`)].map(u => labelOf(u)));
+      await click(item("Low"));
+
+      expect(models?.some(t => t?.includes("GPT-5") === true)).toBe(false);
+      expect(efforts?.filter(t => ["Low", "Medium", "High"].includes(String(t)))).toEqual(["Low", "Medium"]);
+      expect(chatSettings()).toEqual([{ chatId: "c1", teammateId: "alice", settings: { model: null, effort: "low", speed: null } }]);
+      await Wait.until(() => expect(buttonLabel()).toBe("@Alice · GPT Mini · Low"));
+    });
+
+    it("keeps the entry's effort when the speed is changed though the chat's saved choice asks for the model's default effort", async () => {
+      await arrange(new TeammateFallback("a3", "gpt-mini", "low"), new ChatMemberSettings("gpt-5", null, null, null, true),
+        new ProviderModel("gpt-mini", "GPT Mini", "", ["low", "high"], true, null, true, "high", {}, [new ProviderSpeed("fast", "Fast")]));
+      await Wait.until(() => expect(buttonLabel()).toBe("@Alice · GPT Mini · Low"));
+
+      await choose("Fast");
+
+      expect(chatSettings()).toEqual([{ chatId: "c1", teammateId: "alice", settings: { model: "gpt-mini", effort: "low", speed: "fast" } }]);
+    });
+
+    it("shows another provider's model and effort, and offers the teammate's list instead of choices that wouldn't count", async () => {
+      await arrange(new TeammateFallback("a4", "opus", "max"), new ChatMemberSettings("gpt-mini", "low"));
+      await Wait.until(() => expect(buttonLabel()).toBe("@Alice · Opus · Max"));
+
+      expect(summary()).toContain("Alice · Opus · Max · Claude Code · Tuesday");
+      await choose();
+      expect(document.querySelector(".nol-teamrun-composer-away")?.textContent?.trim()).toBe(Resources.formatSettingsFromSustain("Claude Code"));
+      expect(document.querySelector(".nol-teamrun-composer-columns, .nol-teamrun-make-default, .nol-teamrun-use-own-settings")).toBeNull();
+      await click(item(Resources.changeInTeammateLabel));
+
+      await Wait.until(() => expect(document.activeElement?.matches(".nol-teamrun-fallback-model button")).toBe(true));
+      expect(document.querySelector<HTMLInputElement>(".nol-teamrun-teammate-name input, input.nol-teamrun-teammate-name")?.value).toBe("Alice");
+      expect(chatSettings()).toEqual([]);
+    });
+
+    it("names the default model and effort of another provider whose entry sets none", async () => {
+      await arrange(new TeammateFallback("a4"));
+
+      await Wait.until(() => expect(buttonLabel()).toBe("@Alice · Opus · Max"));
+    });
+
+    it("shows the chat's own choice again once the teammate's own account has usage", async () => {
+      await arrange(new TeammateFallback("a4", "opus", "max"), new ChatMemberSettings("gpt-mini", "low"));
+      await Wait.until(() => expect(buttonLabel()).toBe("@Alice · Opus · Max"));
+
+      context.emit(EventName.PlanUsageUpdated, new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.Weekly, 10, null)],
+        "2026-10-22T10:00:00.000Z").toJson());
+
+      await Wait.until(() => expect(buttonLabel()).toBe("@Alice · GPT Mini · Low"));
+    });
+  });
+
   it("offers a teammate the providers of other kinds too", async () => {
     new TeammateFixture(context);
     context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), providerOf("claude").toJson()]);
@@ -11456,7 +11547,7 @@ describe("ComposerComponent", () => {
       await store.conversationInView("c1");
 
       await Wait.until(() => expect(statusItem().state().tooltip)
-        .toBe("Work · Codex · Rest, in use: week 40%.\nWork · Codex: no usage reported.\nTuesday · Claude Code: week 20%."));
+        .toBe("Work · Codex · Rest, in use: week 40%.\nWork · Codex · Other: no usage reported.\nTuesday · Claude Code: week 20%."));
       context.emit(EventName.PlanUsageUpdated, week("codex", "a1", 30, "other").toJson());
       await Wait.until(() => expect(statusItem().state().tooltip)
         .toBe("Work · Codex · Rest, in use: week 40%.\nWork · Codex · Other: week 30%.\nTuesday · Claude Code: week 20%."));

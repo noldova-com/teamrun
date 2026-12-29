@@ -101,6 +101,8 @@ export class ClaudeChat {
   private admitted: boolean = false;
   private toolGate: PromiseWithResolvers<void> = Promise.withResolvers();
   private renewing: WakeTurn | null = null;
+  private turnTools: TurnTools | null = null;
+  private wakeTools: TurnTools | null = null;
   private mode: PermissionMode | null = null;
   private mayBeIn: readonly PermissionMode[] = [];
   private placedIn: PermissionMode | null = null;
@@ -186,9 +188,29 @@ export class ClaudeChat {
   }
 
   public adopts(tools: TurnTools | null): boolean {
+    const isTaken = this.takes(tools);
+    this.turnTools = tools;
+    this.lendToWake();
+    return isTaken;
+  }
+
+  private takes(tools: TurnTools | null): boolean {
     if (this.refused)
       return false;
     return Object.isNull(this.token) ? Object.isNullOrUndefined(tools?.endpoint) : tools?.adopt(this.token) === true;
+  }
+
+  private lendToWake(): void {
+    if (!Object.isNull(this.token))
+      this.wakeTools?.adopt(this.token);
+  }
+
+  private returnFromWake(): void {
+    if (Object.isNull(this.wakeTools))
+      return;
+    this.wakeTools = null;
+    if (!Object.isNull(this.token))
+      this.turnTools?.adopt(this.token);
   }
 
   public async renewAsync(tools: TurnTools, signal: AbortSignal): Promise<boolean> {
@@ -201,8 +223,10 @@ export class ClaudeChat {
     if (Object.isNull(renewed))
       return false;
     const isPassed = await this.passToolsAsync(query, ClaudeToolServer.of(endpoint.url, renewed), signal);
-    if (isPassed)
+    if (isPassed) {
       this.token = renewed;
+      this.lendToWake();
+    }
     endpoint.revoke(isPassed ? token : renewed);
     return isPassed;
   }
@@ -1106,8 +1130,10 @@ export class ClaudeChat {
     this.renewing = wake;
     await wake.onToolsAsync(async t => {
       try {
-        if (!this.adopts(t) && !await this.renewAsync(t, this.abort.signal))
+        if (!this.takes(t) && !await this.renewAsync(t, this.abort.signal))
           await this.refuseAsync(wake);
+        else if (this.waker?.wake === wake)
+          this.wakeTools = t;
       }
       finally {
         this.settleRenewal(wake);
@@ -1337,6 +1363,7 @@ export class ClaudeChat {
     if (Object.isNull(waker))
       return;
     this.waker = null;
+    this.returnFromWake();
     this.steering.release(waker.wake);
     this.admitted = false;
     this.renewing = null;
@@ -1599,6 +1626,7 @@ export class ClaudeChat {
       return true;
     }
     this.waker = null;
+    this.returnFromWake();
     this.steering.release(waker.wake);
     this.admitted = false;
     this.renewing = null;

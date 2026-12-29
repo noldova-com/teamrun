@@ -91,9 +91,19 @@ describe("MessageReadCheck", () => {
   it("allows a listed statement only in the file it's listed for", async () => {
     const source = "connection.queryAsync(new SqlQuery(Resources.selectIndexStepRows));\n";
     const { passed, lines } = await runAsync({ [`${CORE}/resources.ts`]: RESOURCES, [`${CORE}/services/search-index-rebuild.ts`]: source, [READER]: source });
+    const migration = `${CORE}/models/migrations/held-replies-migration.ts`;
+    const moving = "for (const statement of Resources.moveHeldReplies)\n  builder.executeSql(statement);\n";
+    const moved = await runAsync({
+      [`${CORE}/resources.ts`]: "export class Resources {\n"
+        + "  public static readonly moveHeldReplies: readonly string[] = [\"UPDATE messages SET sequence = 0\"];\n"
+        + "  public static readonly selectOne: string = \"SELECT json FROM messages\";\n}\n",
+      [migration]: `${moving}builder.executeSql(Resources.selectOne);\n`,
+      [READER]: moving
+    });
 
     assert.equal(passed, false);
     assert.deepEqual(lines, [findingAt(`${READER}:1`), "Checked 3 source files for 4 statements on the messages table."]);
+    assert.deepEqual(moved.lines, [findingAt(`${migration}:3`), findingAt(`${READER}:1`), "Checked 3 source files for 2 statements on the messages table."]);
   });
 
   it("fails when it finds no statement on messages, so a moved file can't turn it off", async () => {

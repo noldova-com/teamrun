@@ -20,7 +20,7 @@ export class RefusedWindowsMigrationTests {
 
     migration.apply(builder);
 
-    Assert.areEqual("20261228190000_RefusedWindows", migration.id);
+    Assert.areEqual("20261229040000_RefusedWindows", migration.id);
     Assert.areEqual("ALTER TABLE accountLimits ADD COLUMN refusedWindow TEXT;ALTER TABLE accountLimits ADD COLUMN refusedPercent INTEGER",
       builder.toOperations().map(t => t.render(new SQLiteDialect())).join(";"));
   }

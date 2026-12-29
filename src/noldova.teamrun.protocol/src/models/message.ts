@@ -190,6 +190,12 @@ export class Message {
       this.isAwaited, this.isChatStarted, this.pictureSizes);
   }
 
+  public withoutStart(): Message {
+    return new Message(this.id, this.chatId, this.sequence, this.author, this.inReplyTo, MessageStatus.Pending, this.details, this.provenance,
+      this.createdAt, null, null, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, this.hasEarlierDetails, this.files,
+      this.isAwaited, this.isChatStarted, this.pictureSizes);
+  }
+
   public withStatus(status: MessageStatus, endedAt: string | null): Message {
     return new Message(this.id, this.chatId, this.sequence, this.author, this.inReplyTo, status, this.details, this.provenance, this.createdAt,
       this.startedAt, endedAt, this.attachments, this.teammateId, this.teammateName, this.mentions, this.sender, this.hasEarlierDetails, this.files,

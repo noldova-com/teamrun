@@ -196,12 +196,12 @@ describe("AccountMoves", () => {
     expect(sent).toMatchObject([{ providerId: "a1", model: "opus" }, { providerId: "a1", model: null }]);
   });
 
-  it("names only the limit whose usage is known when one account is listed with two", async () => {
+  it("names both limits of an account listed with two, also while the usage of one of them is unknown", async () => {
     const pools = [new LimitPool("gemini", "Gemini", "gemini-").toJson(), new LimitPool("3p", "Claude and GPT", "").toJson()];
     context.answer(MethodName.ProviderKindList, () => [{ ...SampleData.codex.toJson(), limitPools: pools }]);
     const alice = teammate("Alice", "a1", [new TeammateFallback("a1", "opus")], true, "gemini-pro");
     await create([alice], [provider("a1")], [plan("a1", 10, "gemini")]);
 
-    expect(moves.rowsOf(alice).map(t => t.label)).toEqual(["A1 · Gemini", "A1"]);
+    expect(moves.rowsOf(alice).map(t => t.label)).toEqual(["A1 · Gemini", "A1 · Claude and GPT"]);
   });
 });

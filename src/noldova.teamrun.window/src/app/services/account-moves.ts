@@ -65,14 +65,14 @@ export class AccountMoves {
 
   private useOf(entry: TeammateFallback): readonly AccountUse[] {
     return this.store.providers().filter(t => t.id === entry.providerId)
-      .map(t => new AccountUse(t, this.store.planUsageOf(t.kind, t.id, entry.model), entry));
+      .map(t => new AccountUse(t, this.store.planUsageOf(t.kind, t.id, entry.model), entry, this.store.limitPoolOf(t.kind, entry.model)));
   }
 
   private labelOf(account: AccountUse, accounts: readonly AccountUse[]): string {
     const provider: Provider = account.provider;
     const isOneKind = accounts.every(t => t.provider.kind === provider.kind);
     const name = isOneKind ? provider.label : ProviderChoice.ofProvider(provider, this.store.kinds()).menuLabel;
-    const pool = this.isPoolNamed(account, accounts) ? this.store.poolNameOf(account.usage) : null;
+    const pool = this.isPoolNamed(account, accounts) ? this.store.limitPoolNameOf(provider.kind, account.pool) : null;
     return Object.isNull(pool) ? name : Resources.formatProviderChoice(name, pool);
   }
 
