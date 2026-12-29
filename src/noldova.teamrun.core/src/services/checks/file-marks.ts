@@ -24,7 +24,7 @@ export class FileMarks {
     const marks = new Map<string, string | null>();
     for (const path of paths) {
       signal?.throwIfAborted();
-      marks.set(path, await FileMarks.markOfAsync(tools.reach(resolve(folder, path))));
+      marks.set(path, await FileMarks.markOfAsync(tools.reach(resolve(folder, path)), signal));
     }
     return marks;
   }
@@ -34,16 +34,17 @@ export class FileMarks {
     return [...marks].filter(([path, mark]) => mark === Resources.unreadFileMark || now.get(path) !== mark).map(([path]) => path);
   }
 
-  private static async markOfAsync(path: string | null): Promise<string | null> {
+  private static async markOfAsync(path: string | null, signal: AbortSignal | undefined): Promise<string | null> {
     try {
       if (Object.isNull(path) || !(await stat(path)).isFile() || await HeldDatabases.includesAsync(path))
         return Resources.unreadFileMark;
       const hash = createHash(Resources.keyDigestAlgorithm);
-      for await (const chunk of createReadStream(path))
+      for await (const chunk of createReadStream(path, { signal }))
         hash.update(chunk);
       return hash.digest("base64");
     }
     catch (error) {
+      signal?.throwIfAborted();
       return FileSystemErrors.isMissing(error) ? null : Resources.unreadFileMark;
     }
   }

@@ -22,8 +22,9 @@ export class CheckCommandReader {
 
   public static async readAsync(folder: string): Promise<CheckCommands> {
     const names = await readdir(folder).catch((): string[] => []);
-    if (names.includes(Resources.packageManifestFile))
-      return await CheckCommandReader.ofScriptsAsync(folder, names);
+    const scripted = names.includes(Resources.packageManifestFile) ? await CheckCommandReader.ofScriptsAsync(folder, names) : CheckCommandReader.none;
+    if (scripted.all.length > 0)
+      return scripted;
     const [, build, test] = Resources.workCheckTools.find(([pattern]) => names.some(t => pattern.test(t))) ?? [null, null, null];
     return CheckCommandReader.of(folder, build, test, {});
   }

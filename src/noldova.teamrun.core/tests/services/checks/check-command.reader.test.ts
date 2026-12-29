@@ -61,6 +61,19 @@ export class CheckCommandReaderTests {
   }
 
   @TestMethod
+  @TestData("go.mod", "{ \"scripts\": { \"format\": \"prettier .\" } }", "go build ./..., go test ./...")
+  @TestData("Cargo.toml", "{", "cargo build, cargo test")
+  @TestData("Shop.sln", "{ }", "dotnet build, dotnet test")
+  @TestData("go.mod", "{ \"scripts\": { \"test\": \"node test.js\" } }", "npm test")
+  public async triesTheOtherToolsWhenAPackageHasNeitherScript(file: string, manifest: string, expected: string): Promise<void> {
+    using folder = new TemporaryDataDirectory();
+    writeFileSync(join(folder.path, file), "");
+    writeFileSync(join(folder.path, "package.json"), manifest);
+
+    Assert.areEqual(expected, (await CheckCommandReader.readAsync(folder.path)).all.join(", "));
+  }
+
+  @TestMethod
   public async findsNoneInAFolderItCantRead(): Promise<void> {
     using folder = new TemporaryDataDirectory();
 

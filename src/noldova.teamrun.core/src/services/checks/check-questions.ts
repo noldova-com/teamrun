@@ -57,17 +57,17 @@ export class CheckQuestions {
   public static sentBack(words: string, faults: readonly CheckerFault[], failed: readonly string[]): string {
     return CheckQuestions.joined([
       words.trim(),
-      ...faults.length === 0 ? [] : [`${Resources.workCheckOpenFaults}${Resources.lineSeparator}${CheckQuestions.listOf(faults)}`],
+      ...faults.length + failed.length === 0 ? [] : [Resources.workCheckSentData],
+      ...faults.length === 0 ? [] : [`${Resources.workCheckOpenFaults}${Resources.lineSeparator}${CheckQuestions.fenced(CheckQuestions.listOf(faults))}`],
       ...failed.map(t => `${Resources.workCheckFailedRun}${Resources.lineSeparator}${CheckQuestions.fenced(t)}`)
     ]);
   }
 
   public static readReading(answer: string): CheckerReading | null {
     const blocks = [...answer.matchAll(Resources.jsonBlockPattern)].map(t => String(t[1]));
-    const texts = blocks.length === 0
-      ? [answer.slice(answer.indexOf(Resources.jsonObjectStart), answer.lastIndexOf(Resources.jsonObjectEnd) + 1)] : blocks;
+    const texts = [...blocks, CheckQuestions.bareOf(answer.replace(Resources.jsonBlockPattern, Resources.lineSeparator))];
     const [found, ...others] = texts.map(t => CheckQuestions.objectOf(t)).filter(t => !Object.isNull(t)).filter(t => Resources.workCheckFaultsField in t);
-    if (Object.isUndefined(found) || others.length > 0)
+    if (Object.isUndefined(found) || others.length > 0 || [...answer.matchAll(Resources.workCheckFaultsKeyPattern)].length > 1)
       return null;
     const what = CheckQuestions.textOf(found[Resources.workCheckWhatField]);
     const faults = CheckQuestions.faultsOf(found[Resources.workCheckFaultsField]);
@@ -79,6 +79,13 @@ export class CheckQuestions {
   public static readAnswers(answer: string): readonly WriterAnswer[] {
     return [...answer.matchAll(Resources.workCheckAnswerPattern)]
       .map(t => new WriterAnswer(Number(t[1]), String(t[2]).toLowerCase() === Resources.workCheckFixedWord, String(t[3]).trim()));
+  }
+
+  private static bareOf(text: string): string {
+    const start = text.indexOf(Resources.jsonObjectStart);
+    const end = text.lastIndexOf(Resources.jsonObjectEnd) + 1;
+    const isInList = Resources.openListPattern.test(text.slice(0, start)) || Resources.closedListPattern.test(text.slice(end));
+    return isInList ? String.empty : text.slice(start, end);
   }
 
   private static objectOf(text: string): JsonObject | null {
