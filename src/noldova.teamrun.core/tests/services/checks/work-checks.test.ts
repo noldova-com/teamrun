@@ -459,8 +459,8 @@ export class WorkChecksTests {
 
     await work.startAsync(reply);
     await work.untilAsync("The wait for Ada", async () => (await work.checkOfAsync(reply)).step.startsWith("found 1 fault, and Ada looks at it"));
-    const begun = host.timer.begun;
-    await work.untilAsync("Another try", () => host.timer.begun > begun + 2);
+    const begun = work.waits;
+    await work.untilAsync("Another try", () => work.waits > begun + 2);
     const before = (await work.messagesAsync()).length;
     gate.resolve();
     const check = await work.endedAsync(reply);

@@ -7,14 +7,15 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { Assert } from "@noldova/context.testing";
-import { TurnDetail } from "@noldova/teamrun.core";
+import { Resources, TurnDetail } from "@noldova/teamrun.core";
 import {
-  type Chat, ChatIdParams, ChatMemberParams, DetailKind, EventName, Harness, type Message, MessageAuthor, MessageIdParams, MessageListParams, MessageSendParams, type Teammate,
-  TeammateCreateParams, type WorkCheck, type WorkCheckOptions, type WorkChecksPayload, WorkCheckStartParams
+  type Chat, ChatIdParams, ChatMemberParams, DetailKind, EventName, Harness, type Message, MessageAuthor, MessageIdParams, MessageListParams,
+  MessageSendParams, type Teammate, TeammateCreateParams, type WorkCheck, type WorkCheckOptions, type WorkChecksPayload, WorkCheckStartParams
 } from "@noldova/teamrun.protocol";
 
 import { ChangeSignal } from "./change-signal.fixture.js";
@@ -30,6 +31,7 @@ export class CheckedChat {
   public readonly checker: Teammate;
   public readonly other: FakeProviderAdapter;
   public readonly steps: string[] = [];
+  public waits: number = 0;
 
   private constructor(host: CoreHost, folder: string, chat: Chat, author: Teammate, checker: Teammate, other: FakeProviderAdapter) {
     this.host = host;
@@ -38,6 +40,8 @@ export class CheckedChat {
     this.author = author;
     this.checker = checker;
     this.other = other;
+    const delayAsync = host.timer.delayAsync.bind(host.timer);
+    host.timer.delayAsync = (milliseconds, signal) => milliseconds === Resources.workCheckWait ? this.waitAsync(signal) : delayAsync(milliseconds, signal);
     host.events.subscribe({
       onEvent: event => {
         if (event.name === EventName.WorkChecksChanged)
@@ -57,6 +61,12 @@ export class CheckedChat {
     const chat = await host.createChatAsync(project);
     await host.chats.addMemberAsync(new ChatMemberParams(chat.id, author.id));
     return new CheckedChat(host, project.rootPath, chat, author, await CheckedChat.addAsync(host, "Bob", "other"), other);
+  }
+
+  private async waitAsync(signal: AbortSignal): Promise<void> {
+    this.waits++;
+    ChangeSignal.notify();
+    await setImmediate(undefined, { signal });
   }
 
   private static async addAsync(host: CoreHost, name: string, kind: string): Promise<Teammate> {
@@ -126,18 +136,8 @@ export class CheckedChat {
     return this.endedAsync(reply);
   }
 
-  public async untilAsync(what: string, condition: () => boolean | Promise<boolean>): Promise<void> {
-    await this.host.until(what, async () => {
-      if (await condition())
-        return true;
-      const { timer } = this.host;
-      void timer.delayed.then(() => ChangeSignal.notify());
-      if (timer.pendingWithin(500) > 0) {
-        timer.advance(500);
-        ChangeSignal.notify();
-      }
-      return false;
-    });
+  public untilAsync(what: string, condition: () => boolean | Promise<boolean>): Promise<void> {
+    return this.host.until(what, condition);
   }
 
   public async messagesAsync(): Promise<readonly Message[]> {
