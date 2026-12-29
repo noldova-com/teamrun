@@ -165,6 +165,8 @@ export class AutomationRunsTests {
     host.adapter.turnTexts = [["@Bob look\n@Carol look"], ["Done."]];
 
     await AutomationRunsTests.runAsync(host, chat, ada, AutomationRunsTests.asks);
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
 
     const told = (await AutomationRunsTests.repliesAsync(host, chat)).flatMap(t => t.details.map(u => u.text)).join("|");
     Assert.areEqual("ask,ask ", `${AutomationRunsTests.modesOf(host)} ${AutomationRunsTests.modesOf(host, other)}`);
@@ -296,6 +298,8 @@ export class AutomationRunsTests {
     };
 
     await AutomationRunsTests.runAsync(host, chat, ada, AutomationRunsTests.asks);
+    await host.adapter.requested(3);
+    await host.engine.waitForIdle();
 
     Assert.areEqual("ask,ask,ask", AutomationRunsTests.modesOf(host));
     const sent = (await host.messages.listAsync(new MessageListParams(other.id, null))).find(t => t.author === MessageAuthor.User);
@@ -502,6 +506,7 @@ export class AutomationRunsTests {
     await host.chats.setMemberModeAsync(new ChatMemberModeParams(other.id, bob.id, now));
 
     ended.resolve();
+    await host.adapter.requested(3);
     await host.engine.waitForIdle();
 
     Assert.areEqual(`all,ask,${kept}`, AutomationRunsTests.modesOf(host));
