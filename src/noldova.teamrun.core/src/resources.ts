@@ -1741,6 +1741,8 @@ export class Resources {
   public static readonly heldField: string = "held";
   public static readonly cancelledField: string = "cancelled";
   public static readonly leftField: string = "left";
+  public static readonly endedAtField: string = "endedAt";
+  public static readonly startedAtField: string = "startedAt";
   public static readonly reminderCutLength: number = 900;
   public static readonly reminderCheckInterval: number = 30_000;
   public static readonly reminderLead: number = 180_000;

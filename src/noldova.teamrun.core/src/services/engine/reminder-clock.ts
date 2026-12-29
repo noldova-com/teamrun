@@ -197,7 +197,7 @@ export class ReminderClock {
     const isUnchanged = await this.services.context.database.connection.runInTransactionAsync(async transaction => {
       if (!await this.reminders.isUnchangedAsync(reminder, transaction))
         return false;
-      await this.reminders.moveOnAsync(reminder, now, transaction);
+      await this.reminders.moveOnAsync(reminder, now, transaction, Object.isNull(refusal));
       await this.wakes.addAsync(waiting, transaction);
       if (Object.isNull(refusal))
         await this.wakes.updateAsync(ready, transaction);

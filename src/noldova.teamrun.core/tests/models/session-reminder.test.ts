@@ -87,6 +87,31 @@ export class SessionReminderTests {
   }
 
   @TestMethod
+  @TestData("ended before its time, 35 minutes after it", 400_000, 2_600_000, true)
+  @TestData("ended before its time, longer after it", 400_000, 2_600_001, false)
+  @TestData("ended after its time, 35 minutes later", 700_000, 2_800_000, true)
+  @TestData("ended after its time, longer later", 700_000, 2_800_001, false)
+  public mayRunForAWhileAfterItEndedAndReadsOneStoredBeforeItCouldEnd(name: string, endedAt: number, now: number, expected: boolean): void {
+    const waiting = SessionReminderTests.reminder(false, true, 500_000);
+    const ended = waiting.startedBySelf(endedAt).ended(endedAt);
+    const { endedAt: _, startedAt: __, ...earlier } = waiting.toJson();
+    const stored = SessionReminder.fromJson(JSON.parse(JSON.stringify(ended.toJson())));
+
+    Assert.areEqual(expected, stored.mayRunAt(now), name);
+    Assert.areEqual(JSON.stringify(ended), JSON.stringify(stored));
+    Assert.areEqual(JSON.stringify(waiting), JSON.stringify(SessionReminder.fromJson(earlier)));
+    Assert.areEqual(null, ended.replacedBy(waiting, 0).endedAt);
+  }
+
+  @TestMethod
+  public knowsForAWhileThatTeamRunStartedItsRun(): void {
+    const started = SessionReminderTests.reminder().startedBySelf(1_000);
+
+    Assert.areEqual("true,false,false", [started.wasStartedBySelf(2_101_000), started.wasStartedBySelf(2_101_001),
+      SessionReminderTests.reminder().wasStartedBySelf(1_000)].join());
+  }
+
+  @TestMethod
   @TestData("one-time, due after the session opened", false, true, 500, 100, "s-1", true)
   @TestData("one-time, due before the session opened", false, true, 500, 600, "s-1", false)
   @TestData("not restored, set in the open session", false, false, 500, 100, "s-1", true)
