@@ -22,7 +22,8 @@ describe("the messages page's docs shot of a waiting message that is being sent"
 
   beforeEach(() => {
     DocsShot.showColumn();
-    context = SampleData.createContext().answer(MethodName.MessagePage, () => SampleData.page([SampleData.userMessage, SampleData.reply], false, false).toJson());
+    context = SampleData.createContext().answer(MethodName.MessagePage,
+      () => SampleData.page([SampleData.userMessage, SampleData.reply], false, false).toJson());
   });
 
   afterEach(() => {
@@ -41,7 +42,8 @@ describe("the messages page's docs shot of a waiting message that is being sent"
     list.root.style.zoom = "2";
     list.root.style.padding = "12px 100px 12px 12px";
     list.root.style.backgroundColor = "var(--nol-panel)";
-    await list.listAsync("c1", WaitingMessagesFixture.waiting("w1", "Leave out the archived notes, since nobody reads them any more. Check the rest.").withGoing());
+    await list.listAsync("c1",
+      WaitingMessagesFixture.waiting("w1", "Leave out the archived notes, since nobody reads them any more. Check the rest.").withGoing());
 
     const menu = WaitingMessagesFixture.present(list.rows[0]?.querySelector<HTMLButtonElement>(".nol-teamrun-waiting-menu"));
     expect(menu.disabled).toBe(true);
