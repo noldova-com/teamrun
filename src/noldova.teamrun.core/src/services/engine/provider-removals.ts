@@ -122,7 +122,7 @@ export class ProviderRemovals {
     const changes = TeammateUpdateParams.of(teammate.id, {
       providerId: entry.providerId, model: entry.model, effort: entry.effort, speed: isSameModel ? teammate.speed : null,
       contextWindow: isSameModel ? teammate.contextWindow : windows.get(ProviderRemovals.windowKeyOf(teammate, entry)) ?? null,
-      fallbacks: teammate.fallbacks.filter(t => t !== entry && t.providerId !== provider.id)
+      fallbacks: teammate.fallbacks.filter(t => t.providerId !== provider.id && (t.providerId !== entry.providerId || t.model !== entry.model))
     });
     try {
       return await this.movedTeammateAsync(teammate, changes.applyTo(teammate, new Date().toISOString()), false, transaction);

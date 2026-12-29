@@ -177,10 +177,15 @@ export class Teammate {
       return this;
     const others = order.after(this.providerId).map(t => new TeammateFallback(t, this.model, this.effort));
     const listed = this.sustain ? this.fallbacks.filter(t => !order.accounts.includes(t.providerId) || t.model !== this.model) : [];
+    const listedOn = this.worksOnChosen ? null : listed.find(t => this.isWorkingOn(t)) ?? null;
     const inUse = Object.isNull(order.inUse) ? null : new TeammateFallback(order.inUse, this.model, this.effort);
     return new Teammate(this.id, this.name, this.role, this.providerId, this.harness, this.model, this.effort, this.createdAt, this.updatedAt, this.speed,
       this.mode, this.contextWindow, this.usageHandOffs, true, [...others, ...listed], order.resetsSoonestFirst, null, this.temporary,
-      this.worksOnChosen ? this.worksOn : inUse, this.worksOnChosen, this.askUsage, new SustainList(listed, this.resetsSoonestFirst));
+      this.worksOnChosen ? this.worksOn : inUse, this.worksOnChosen, this.askUsage, new SustainList(listed, this.resetsSoonestFirst, listedOn));
+  }
+
+  public ownListEntry(entry: TeammateFallback | null): TeammateFallback | null {
+    return Object.isNull(entry) ? null : this.ownList?.entries.find(t => t.equals(entry)) ?? null;
   }
 
   public isOnAnotherProvider(chosen: ChatMemberSettings | null): boolean {

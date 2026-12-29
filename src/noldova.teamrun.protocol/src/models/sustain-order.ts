@@ -30,10 +30,9 @@ export class SustainOrder {
 
   public leftFrom(current: string | null, pinned: readonly string[] = [], worksOn: readonly TeammateFallback[] = []): readonly SustainEntry[] {
     const inUse = this.entryOn(current, worksOn);
-    const start = Object.isUndefined(inUse) ? 0 : this.entries.indexOf(inUse);
-    const after = [...this.entries.slice(start), ...this.entries.slice(0, start)].filter(t => t.isLeft);
-    const ordered = [...SustainOrder.inTurn(after.filter(t => !this.isOfOwnList(t)), this.resetsSoonestFirst),
-      ...SustainOrder.inTurn(after.filter(t => this.isOfOwnList(t)), this.ownList?.resetsSoonestFirst === true)];
+    const listed = this.entries.filter(t => this.isOfOwnList(t));
+    const ordered = [...SustainOrder.inTurn(SustainOrder.leftAfter(this.entries, inUse).filter(t => !listed.includes(t)), this.resetsSoonestFirst),
+      ...SustainOrder.inTurn(SustainOrder.leftAfter(listed, listed.find(t => this.isInUseOfOwnList(t))), this.ownList?.resetsSoonestFirst === true)];
     const isAway = Object.isUndefined(inUse) || !this.isHome(inUse);
     const sorted = ordered.toSorted((a, b) => this.rankOf(a, current, isAway) - this.rankOf(b, current, isAway));
     const first = pinned.map(t => sorted.find(u => u === this.entryOn(t, worksOn)) ?? sorted.find(u => u.isOn(t))).find(t => !Object.isUndefined(t));
@@ -46,12 +45,21 @@ export class SustainOrder {
   }
 
   private rankOf(entry: SustainEntry, current: string | null, isAway: boolean): number {
-    const place = entry.isOn(current) ? 0 : isAway && entry === this.own ? 1 : entry.entry === this.ownElsewhere ? 2 : 3;
+    const place = entry.isOn(current) || this.isInUseOfOwnList(entry) ? 0 : isAway && entry === this.own ? 1 : entry.entry === this.ownElsewhere ? 2 : 3;
     return (this.isHome(entry) ? place : place + 4) + (this.isOfOwnList(entry) ? 8 : 0);
   }
 
   private isOfOwnList(entry: SustainEntry): boolean {
     return this.ownList?.entries.includes(entry.entry) === true;
+  }
+
+  private isInUseOfOwnList(entry: SustainEntry): boolean {
+    return !Object.isNull(this.ownList) && entry.entry === this.ownList.worksOn;
+  }
+
+  private static leftAfter(entries: readonly SustainEntry[], inUse: SustainEntry | undefined): readonly SustainEntry[] {
+    const start = Object.isUndefined(inUse) ? 0 : entries.indexOf(inUse);
+    return [...entries.slice(start), ...entries.slice(0, start)].filter(t => t.isLeft);
   }
 
   private static inTurn(entries: readonly SustainEntry[], resetsSoonestFirst: boolean): readonly SustainEntry[] {

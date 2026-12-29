@@ -5047,11 +5047,14 @@ A person with two or more accounts of one provider can put them in an order, and
   The copy is never stored, so turning the order off leaves each teammate as it was.
 - The teammate's own Sustain list, when Sustain is on, comes after the order: `ownList` names its entries, and `SustainOrder` takes them only once every account of the order is out, in the list's own way.
   An entry of the list on an account of the order with the same model is left out, so no account is tried twice.
+  `ReplySustain` stores the entry the teammate went on with as its `worksOn`, so it stays there while that entry has usage and the order's accounts are all out, and clears it once a reply runs on the order again.
 - The order leaves its account only when that one is used up, turned off or signed out, and doesn't go back once it has usage again.
   `ReplySustain.keepWorksOnAsync` moves the order on as a reply starts on another of its accounts, and `AccountOrders.moveOnAsync` does so only from the account the reply left, so several replies that stop at once move it once.
 - The chat's line then names the order's move, such as "All Claude Code teammates moved to Work because Home reached its usage limit", in place of the teammate's own.
 - An account the person chose by hand, by Move to for a teammate or in a chat, holds for that teammate until it is used up; its next turn then follows the order.
+  An edit that leaves the teammate's own account and its Sustain switch as they are keeps it, with Sustain off as well.
 - `ProviderRemovals` goes by the order too: a teammate whose own account is removed goes on with the order's next one, with Sustain off as well.
+  The entries of its list with that account and model then leave the list, since they are its own now.
 
 ### The mode on another kind
 

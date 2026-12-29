@@ -18528,6 +18528,8 @@ export declare class Teammate {
    * @returns The teammate itself when it doesn't follow the order.
    */
   public inOrder(order: AccountOrder | null): Teammate;
+  /** Returns the entry of `ownList` with the same provider, model and effort, or `null` when there is none or the teammate follows no order. */
+  public ownListEntry(entry: TeammateFallback | null): TeammateFallback | null;
   /** Whether the chat's settings name another provider than the teammate's own. */
   public isOnAnotherProvider(chosen: ChatMemberSettings | null): boolean;
 
@@ -18730,8 +18732,10 @@ export declare class SustainList {
   public readonly entries: readonly TeammateFallback[];
   /** Whether the entry whose usage resets soonest goes first, rather than the next one of the list. */
   public readonly resetsSoonestFirst: boolean;
-  /** Creates an immutable value. */
-  public constructor(entries: readonly TeammateFallback[], resetsSoonestFirst: boolean);
+  /** The entry the teammate went on with, one of `entries`, or `null` while it is on none of them; it goes first while it has usage left. */
+  public readonly worksOn: TeammateFallback | null;
+  /** Creates an immutable value; `worksOn` is `null` by default. */
+  public constructor(entries: readonly TeammateFallback[], resetsSoonestFirst: boolean, worksOn?: TeammateFallback | null);
 }
 
 /** One of a teammate's Sustain fallback entries: an account, by its provider id, with a model and an effort. */

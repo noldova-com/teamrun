@@ -98,7 +98,7 @@ export class TeammatesService implements ITeammatesService {
         await this.chats.resetTeammateSessionsAsync(current.id, moved.chatModes, transaction);
       }
       const saved = await this.saveAsync(next, transaction);
-      if (!Object.isUndefined(params.providerId) || !saved.sustain)
+      if (!Object.isUndefined(params.providerId) || current.sustain && !saved.sustain)
         await this.chats.followTeammateAsync(saved.id, transaction);
       if (params.fallbackEdits.length > 0)
         await this.chats.followFallbackEditsAsync(params, transaction);

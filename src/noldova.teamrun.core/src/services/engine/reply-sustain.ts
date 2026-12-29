@@ -326,7 +326,7 @@ export class ReplySustain {
       this.events.publish(new Event(EventName.StateInvalidated, null));
     }
     if (!Object.isNull(order)) {
-      await this.keepOrderAsync(teammate, called, order, provider, model);
+      await this.keepOrderAsync(teammate, called, order, provider, listed, model);
       return;
     }
     if (!teammate.isWorkingOn(worksOn) || !Object.isNull(called.ownEntry) || teammate.fallbacks.length === 0 && !teammate.worksOnChosen)
@@ -339,15 +339,26 @@ export class ReplySustain {
       this.events.publish(new Event(EventName.StateInvalidated, null));
   }
 
-  private async keepOrderAsync(teammate: Teammate, called: Teammate, order: AccountOrder, provider: Provider, model: string | null): Promise<void> {
+  private async keepOrderAsync(teammate: Teammate, called: Teammate, order: AccountOrder, provider: Provider, listed: TeammateFallback | null,
+    model: string | null): Promise<void> {
+    let current = teammate;
     if (teammate.worksOnChosen && !Object.isNull(teammate.worksOn)) {
       if (await this.sustain.holdsChoiceAsync(called, teammate.worksOn))
         return;
       if (await this.teammates.setWorksOnAsync(teammate, null))
         this.events.publish(new Event(EventName.StateInvalidated, null));
+      current = teammate.withWorksOn(null);
     }
+    await this.keepOwnListAsync(current, called, called.ownListEntry(listed));
     const isLeft = !Object.isNull(order.inUse) && await this.sustain.hasRoomAsync(new TeammateFallback(order.inUse, model));
     if (order.inUse !== provider.id && !isLeft && await this.orders.moveOnAsync(order.kind, order.inUse, provider.id))
+      this.events.publish(new Event(EventName.StateInvalidated, null));
+  }
+
+  private async keepOwnListAsync(teammate: Teammate, called: Teammate, entry: TeammateFallback | null): Promise<void> {
+    if (entry === called.ownListEntry(teammate.worksOn) || !Object.isNull(entry) && await this.sustain.isEntryOutAsync(entry))
+      return;
+    if (await this.teammates.setWorksOnAsync(teammate, entry))
       this.events.publish(new Event(EventName.StateInvalidated, null));
   }
 

@@ -264,6 +264,74 @@ export class AccountOrdersTests {
     Assert.areEqual("Work,Spare,Spare", AccountOrdersTests.accountsOf(host));
   }
 
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async keepsAnAccountChosenByHandWhenTheTeammateIsRenamed(isInChat: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare, third] = await AccountOrdersTests.providersAsync(host);
+    await AccountOrdersTests.orderAsync(host, [work, spare, third]);
+    const bob = await AccountOrdersTests.teammateAsync(host, "Bob", work);
+    const chat = await host.createChatAsync();
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, bob.id));
+    await host.engine.moveTeammatesAsync(new TeammateMoveToParams([bob.id], isInChat ? chat.id : null, third.id));
+
+    const renamed = await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { name: "Bea", role: "Tests" }));
+    await AccountOrdersTests.askAsync(host, chat, renamed);
+
+    Assert.isFalse(renamed.sustain);
+    Assert.areEqual("Third", AccountOrdersTests.accountsOf(host));
+    Assert.areEqual("Work", await AccountOrdersTests.inUseAsync(host));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async staysOnTheEntryOfItsOwnListItWentOnWithUntilTheOrderHasUsageAgain(soonest: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare, third] = await AccountOrdersTests.providersAsync(host);
+    const fourth = await host.createProviderAsync("fake", "Fourth");
+    await AccountOrdersTests.orderAsync(host, [work, spare, third, fourth], [third, fourth]);
+    const { id } = await AccountOrdersTests.teammateAsync(host, "Bob", work, [third, fourth]);
+    const bob = await host.teammates.updateAsync(TeammateUpdateParams.of(id, { resetsSoonestFirst: soonest }));
+    const chat = await host.createChatAsync();
+    AccountOrdersTests.reset(host, third, 1);
+    AccountOrdersTests.reset(host, fourth, 5);
+    for (const account of [work, spare, third])
+      host.adapter.limits.set(account.id, new UsageLimit(null));
+    await AccountOrdersTests.askAsync(host, chat, bob);
+    const listed = (await host.teammates.findAsync(bob.id))?.worksOn?.providerId;
+
+    for (const account of [third, work]) {
+      host.timer.advance(1_000);
+      host.adapter.limits.delete(account.id);
+      AccountOrdersTests.reset(host, account, 1);
+      await AccountOrdersTests.askAsync(host, chat, bob);
+    }
+
+    Assert.areEqual("Work,Spare,Third,Fourth,Fourth,Work", AccountOrdersTests.accountsOf(host));
+    Assert.areEqual(fourth.id, listed);
+    Assert.isNull((await host.teammates.findAsync(bob.id))?.worksOn);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async takesTheAccountThatTakesARemovedOnesPlaceOutOfTheTeammatesOwnList(sustain: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare, third] = await AccountOrdersTests.providersAsync(host);
+    await AccountOrdersTests.orderAsync(host, [work, spare, third], [third]);
+    const { id } = await AccountOrdersTests.teammateAsync(host, "Bob", work);
+    const fallbacks = [new TeammateFallback(spare.id, "model-b", "low"), new TeammateFallback(third.id, "fake-small", "low")];
+    await host.teammates.updateAsync(TeammateUpdateParams.of(id, { sustain, fallbacks }));
+
+    await host.engine.deleteProviderAsync(new ProviderIdParams(work.id));
+
+    const bob = await host.teammates.findAsync(id);
+    Assert.areEqual([spare.id, third.id].join(), [bob?.providerId, ...bob?.fallbacks.map(t => t.providerId) ?? []].join());
+    Assert.areEqual(sustain, bob?.sustain);
+  }
+
   private static async providersAsync(host: CoreHost): Promise<readonly [Provider, Provider, Provider]> {
     return [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("fake", "Spare"), await host.createProviderAsync("fake", "Third")];
   }
