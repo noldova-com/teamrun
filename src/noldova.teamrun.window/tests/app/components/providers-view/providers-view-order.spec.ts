@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { getDebugNode } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 
@@ -15,6 +16,7 @@ import {
   AccountOrder, AuthStatus, Harness, MethodName, PlanUsage, PlanUsageParams, PlanWindow, PlanWindowName, Provider, ProviderIdentity, ProviderIdParams,
   ProviderListModelsParams, ProviderModel, Teammate
 } from "@noldova/teamrun.protocol";
+import { TooltipDirective } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { page, userEvent } from "vitest/browser";
 
@@ -68,7 +70,7 @@ describe("ProvidersViewComponent with one order for a provider's accounts", () =
     target.click();
     await settle();
   };
-  const create = async (reportsLimits: boolean = true): Promise<void> => {
+  const create = async (reportsLimits: boolean = true, limits: number = providers.filter(t => t.enabled).length * 2): Promise<void> => {
     context = SampleData.createContext()
       .answer(MethodName.ProviderKindList, () => [{ ...SampleData.claude.toJson(), reportsLimits }])
       .answer(MethodName.ProviderList, () => providers.map(t => t.toJson()))
@@ -95,7 +97,7 @@ describe("ProvidersViewComponent with one order for a provider's accounts", () =
     element().style.width = "60rem";
     await Wait.until(() => expect(rows()).toHaveLength(providers.length));
     if (reportsLimits)
-      await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-your-providers .nol-teamrun-limit")).toHaveLength(providers.filter(t => t.enabled).length * 2));
+      await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-your-providers .nol-teamrun-limit")).toHaveLength(limits));
     await settle();
   };
 
@@ -256,15 +258,91 @@ describe("ProvidersViewComponent with one order for a provider's accounts", () =
     used = new Map([["p1", 100], ["p2", 100], ["p3", 100]]);
     await create();
 
-    expect(one).toEqual(["All teammates on Claude Code use Studio. No other account has usage left now.", ["In use", undefined, undefined]]);
-    expect([line(), chips()]).toEqual(["No Claude Code account in the order has usage left now.", [undefined, undefined, undefined]]);
+    expect(one).toEqual(["All teammates on Claude Code use Studio. No other account in the order can take over now.", ["In use", undefined, undefined]]);
+    expect([line(), chips()]).toEqual(["No Claude Code account in the order can be used now.", [undefined, undefined, undefined]]);
   });
 
-  it("says that no account has usage left when every account is left out", async () => {
-    order = new AccountOrder("claude", true, ["p1", "p2", "p3"], ["p1", "p2", "p3"], false, null);
+  it.each([["all but one are left out", ["p1", "p2", "p3"], ["p2", "p3"], "p1"], ["the other one was removed", ["p1", "p3"], ["p3"], "p1"],
+    ["every account is left out", ["p1", "p2", "p3"], ["p1", "p2", "p3"], null]])("says that the order needs two accounts, and marks none, when %s", async (_name, ids, leftOut, inUse) => {
+    providers = providers.filter(t => ids.includes(t.id));
+    order = new AccountOrder("claude", true, ids, leftOut, false, inUse);
     await create();
 
-    expect([line(), chips()]).toEqual(["No Claude Code account in the order has usage left now.", ["Left out", "Left out", "Left out"]]);
+    expect(line()).toBe("The order needs two Claude Code accounts. Until then, each teammate uses its own.");
+    expect(chips()).toEqual(ids.map(t => leftOut.includes(t) ? "Left out" : undefined));
+    expect(element().querySelector(".nol-teamrun-use-account")).toBeNull();
+  });
+
+  it("keeps the order in sight, with its switch, while it is on and one account is left that TeamRun can read", async () => {
+    providers = [provider("p1", "Studio"), provider("p2", "Home", true, "http://127.0.0.1:11434"), provider("p3", "Main", false)];
+    order = new AccountOrder("claude", true, ["p1", "p2", "p3"], [], false, "p2");
+    await create();
+    const own = [chips(), line(), row("Studio").querySelector<HTMLButtonElement>(".nol-teamrun-use-account")?.disabled];
+    ChatStoreService.release(context);
+    TestBed.resetTestingModule();
+    providers = [provider("p1", "Studio", false), provider("p2", "Home")];
+    order = new AccountOrder("claude", true, ["p1", "p2"], [], false, "p2");
+    await create();
+    const off = [chips(), line()];
+
+    part(".nol-teamrun-one-account input").focus();
+    await click(part(".nol-teamrun-one-account input"));
+
+    expect(own).toEqual([["Next", "In use", undefined], "All teammates on Claude Code use Home. When its usage runs out, they go on with Studio.", false]);
+    expect(off).toEqual([["In use", undefined], "All teammates on Claude Code use Home. No other account in the order can take over now."]);
+    expect(Required.of(saved().at(-1)).enabled).toBe(false);
+    expect(element().querySelector(".nol-teamrun-one-account")).toBeNull();
+    await Wait.until(() => expect(document.activeElement).toBe(part(".nol-teamrun-row-menu", row("Home"))));
+  });
+
+  it("doesn't offer to leave an account out when only two of the order's accounts are turned on", async () => {
+    providers = [provider("p1", "Studio"), provider("p2", "Home"), provider("p3", "Main", false)];
+    await create();
+
+    await click(part(".nol-teamrun-row-menu", row("Home")));
+    await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-menu")).not.toBeNull());
+
+    expect(document.querySelector(".cdk-overlay-container .nol-teamrun-leave-out")).toBeNull();
+    await userEvent.keyboard("{Escape}");
+  });
+
+  it("keeps the focus in the row after Use now and Include, on the same button when the change isn't saved", async () => {
+    order = new AccountOrder("claude", true, ["p1", "p2", "p3"], ["p3"], false, "p1");
+    await create();
+    const press = async (selector: string, label: string): Promise<void> => {
+      part(selector, row(label)).focus();
+      await userEvent.keyboard("{Enter}");
+      await settle();
+    };
+
+    context.fail(MethodName.AccountOrderUse, "The runtime is restarting.");
+    await press(".nol-teamrun-use-account", "Home");
+    await Wait.until(() => expect(element().querySelector(".nol-teamrun-error-text")).not.toBeNull());
+    await Wait.until(() => expect(document.activeElement).toBe(part(".nol-teamrun-use-account", row("Home"))));
+    context.answer(MethodName.AccountOrderUse, () => {
+      order = Required.of(order).with({ inUse: "p2" });
+      return order.toJson();
+    });
+    await press(".nol-teamrun-use-account", "Home");
+    await Wait.until(() => expect(document.activeElement).toBe(part(".nol-teamrun-row-menu", row("Home"))));
+    await press(".nol-teamrun-include-account", "Main");
+
+    await Wait.until(() => expect(document.activeElement).toBe(part(".nol-teamrun-row-menu", row("Main"))));
+    expect(chips()).toEqual([undefined, "In use", "Next"]);
+  });
+
+  it("says on Use now why an account can't be used: used up, or signed out", async () => {
+    used = new Map([["p2", 100]]);
+    providers = [provider("p1", "Studio"), provider("p2", "Home"), new Provider("p3", "claude", "Main", "/profiles/p3", AuthStatus.LoggedOut, null, "1.0",
+      SampleData.timestamp, null, SampleData.timestamp)];
+    await create(true, 4);
+    const said = (label: string): string => {
+      const button = part<HTMLButtonElement>(".nol-teamrun-use-account", row(label));
+      expect(button.disabled).toBe(true);
+      return Required.of(getDebugNode(button)).injector.get(TooltipDirective).text();
+    };
+
+    expect([said("Home"), said("Main")]).toEqual(["Its usage is used up", "Main is signed out"]);
   });
 
   it("saves nothing for an arrow that already points past the list's end", async () => {

@@ -1028,7 +1028,9 @@ export class FormatterService {
   }
 
   private isErrorOfMove(message: Message, detail: MessageDetail): boolean {
-    return detail.kind === DetailKind.Error && (message.status === MessageStatus.Moved || this.isActive(message) && message.details.at(-1) === detail);
+    if (detail.kind !== DetailKind.Error || message.status !== MessageStatus.Moved && !this.isActive(message))
+      return false;
+    return message.details.slice(message.details.indexOf(detail)).every(t => t.kind === DetailKind.Error || this.isWorkingTreeEvidence(t));
   }
 
   private segmentsOf(message: Message): readonly ReplySegment[] {

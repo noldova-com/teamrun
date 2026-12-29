@@ -1753,9 +1753,10 @@ export class ChatStoreService {
     const place = this.placeIn(conversationId, teammate.id);
     if (teammate.isOnAnotherProvider(held))
       return teammate.sustain && !Object.isNull(place) && place.providerId !== teammate.inChat(held).providerId;
-    if (!teammate.sustain)
+    const following = this.following(teammate);
+    if (!following.sustain)
       return false;
-    const here = place ?? teammate.worksOn;
+    const here = place ?? following.worksOn;
     const providerId = Object.isNull(here) ? this.sessionProviderOf(conversationId, teammate.id) : here.providerId;
     return !Object.isNull(providerId) && providerId !== teammate.providerId;
   }
@@ -1782,7 +1783,7 @@ export class ChatStoreService {
 
   private bringBack(conversationId: string, own: Teammate, held: ChatMemberSettings | null): Promise<boolean> {
     const { providerId, model, effort } = own.inChat(held);
-    return Object.isNull(this.placeIn(conversationId, own.id))
+    return Object.isNull(this.placeIn(conversationId, own.id)) && this.following(own) === own
       ? this.updateTeammate(own.id, TeammateUpdateParams.of(own.id, { providerId: own.providerId }, own.providerId))
       : this.moveToAccount([own.id], new TeammateFallback(providerId, model, effort), conversationId);
   }

@@ -5079,10 +5079,12 @@ A person with two or more accounts of one provider can put them in an order, and
 - `ProviderRemovals` goes by the order too: a teammate whose own account is removed goes on with the order's next one, with Sustain off as well.
   The entries of its list with that account and model then leave the list, since they are its own now.
 - On the Providers page, `AccountOrderReader` reads a kind's order as an `AccountOrderView`, which `ProviderListGroup` carries to `ProviderListComponent`: the switch beside the kind's name, the line under it, each account's In use, Next or Left out and its resets, the row's Use now or Include and arrows (`rowTools`), and the box under the kind's rows (`kindFooter`).
-  It gives none for a kind with fewer than two enabled accounts or whose limits TeamRun can't read, so a person with one account sees nothing of it.
+  While the order is off, it gives none for a kind with fewer than two enabled accounts whose limits TeamRun can read, so a person with one account sees nothing of it; an order that is on always shows.
+  With fewer than two accounts in it nobody follows it, and the line says so.
   A row also says which models of its teammates the account doesn't offer, or that its limits can't be read; the page reads the models of the order's accounts for it.
 - Every list of providers follows an order that is on (`AccountOrder.sort`), and `ChatStoreService.following` gives a teammate as it works by the order, which its account in use, its state and Move to go by.
-- A reply that went on by itself doesn't show the limit's own message, and one that had written nothing else shows no row; the message stays on a reply no account could take over.
+  Choosing the teammate's own account in the menu under the message box then moves it there in that chat, as Move to does, since the order's account counts over what the teammate itself stores.
+- A reply that went on by itself doesn't show the errors that ended it, such as the limit's own message; an error it worked on after stays. One that had written nothing else shows no row; the message stays on a reply no account could take over.
 
 ### The mode on another kind
 

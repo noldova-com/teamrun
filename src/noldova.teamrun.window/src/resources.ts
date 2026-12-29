@@ -5595,9 +5595,13 @@ export class Resources {
 
   public static formatAccountOrder(kind: string, now: string | null, next: string | null): string {
     if (Object.isNull(now))
-      return `No ${kind} account in the order has usage left now.`;
-    const then = Object.isNull(next) ? "No other account has usage left now." : `When its usage runs out, they go on with ${next}.`;
+      return `No ${kind} account in the order can be used now.`;
+    const then = Object.isNull(next) ? "No other account in the order can take over now." : `When its usage runs out, they go on with ${next}.`;
     return `All teammates on ${kind} use ${now}. ${then}`;
+  }
+
+  public static formatShortAccountOrder(kind: string): string {
+    return `The order needs two ${kind} accounts. Until then, each teammate uses its own.`;
   }
 
   public static formatModelsNotOffered(models: readonly string[]): string {

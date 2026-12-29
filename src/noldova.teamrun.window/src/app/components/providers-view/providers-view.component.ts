@@ -403,7 +403,7 @@ export class ProvidersViewComponent {
 
   protected leaveOutOf(provider: Provider): (() => void) | null {
     const order = this.orderOf(provider)?.order ?? null;
-    return Object.isNull(order) || !order.enabled || !order.accounts.includes(provider.id) || order.accounts.length < 3 ? null
+    return Object.isNull(order) || !order.enabled || !order.accounts.includes(provider.id) || this.enabledIn(order) < 3 ? null
       : () => void this.leaveOut(order, provider, true);
   }
 
@@ -412,13 +412,27 @@ export class ProvidersViewComponent {
     return this.store.saveAccountOrder(order, this.report);
   }
 
+  protected async switchOrder(order: AccountOrder, enabled: boolean): Promise<void> {
+    const control = document.activeElement;
+    await this.saveOrder(order.with({ enabled }));
+    this.keepFocus(control, () => this.host.nativeElement.querySelector<HTMLElement>(`[data-kind="${CSS.escape(order.kind)}"] .nol-teamrun-row-menu`));
+  }
+
   protected leaveOut(order: AccountOrder, provider: Provider, isOut: boolean): Promise<boolean> {
     return this.saveOrder(order.with({ leftOut: isOut ? [...order.leftOut, provider.id] : order.leftOut.filter(t => t !== provider.id) }));
   }
 
-  protected useAccount(provider: Provider): Promise<boolean> {
+  protected async include(order: AccountOrder, provider: Provider): Promise<void> {
+    const control = document.activeElement;
+    await this.leaveOut(order, provider, false);
+    this.keepFocus(control, () => this.rowPart(provider.id, ".nol-teamrun-row-menu"));
+  }
+
+  protected async useAccount(provider: Provider): Promise<void> {
+    const control = document.activeElement;
     this.error.set(null);
-    return this.store.useAccount(provider.id, this.report);
+    await this.store.useAccount(provider.id, this.report);
+    this.keepFocus(control, () => this.rowPart(provider.id, ".nol-teamrun-row-menu"));
   }
 
   protected canMove(provider: Provider, by: number): boolean {
@@ -434,6 +448,14 @@ export class ProvidersViewComponent {
     const selectors = by < 0 ? [".nol-teamrun-account-up", ".nol-teamrun-account-down"] : [".nol-teamrun-account-down", ".nol-teamrun-account-up"];
     afterNextRender(() => selectors.map(t => this.rowPart(provider.id, `${t}:not(:disabled)`)).find(t => !Object.isNullOrUndefined(t))?.focus(),
       { injector: this.injector });
+  }
+
+  private keepFocus(control: Element | null, after: () => HTMLElement | null): void {
+    FocusAfterDelete.later(this.injector, control, () => control instanceof HTMLElement && control.isConnected ? control : null, after);
+  }
+
+  private enabledIn(order: AccountOrder): number {
+    return this.store.providers().filter(t => t.enabled && order.accounts.includes(t.id)).length;
   }
 
   private besideInOrder(provider: Provider, by: number): Provider | undefined {

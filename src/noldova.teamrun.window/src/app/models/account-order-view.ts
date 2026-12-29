@@ -16,17 +16,17 @@ export class AccountOrderView {
   public readonly line: string | null;
   private readonly now: Provider | null;
   private readonly next: Provider | null;
-  private readonly usable: ReadonlySet<string>;
+  private readonly stops: ReadonlyMap<string, string>;
   private readonly resets: ReadonlyMap<string, string>;
   private readonly notes: ReadonlyMap<string, string>;
 
-  public constructor(order: AccountOrder, line: string | null, now: Provider | null, next: Provider | null, usable: ReadonlySet<string>,
+  public constructor(order: AccountOrder, line: string | null, now: Provider | null, next: Provider | null, stops: ReadonlyMap<string, string>,
     resets: ReadonlyMap<string, string>, notes: ReadonlyMap<string, string>) {
     this.order = order;
     this.line = line;
     this.now = now;
     this.next = next;
-    this.usable = usable;
+    this.stops = stops;
     this.resets = resets;
     this.notes = notes;
   }
@@ -51,8 +51,12 @@ export class AccountOrderView {
     return this.order.enabled && providerId === this.now?.id;
   }
 
-  public canUse(providerId: string): boolean {
-    return this.usable.has(providerId);
+  public offersUse(providerId: string): boolean {
+    return this.order.accounts.length > 1 && !this.isInUse(providerId);
+  }
+
+  public stopOf(providerId: string): string | null {
+    return this.stops.get(providerId) ?? null;
   }
 
   public isLeftOut(providerId: string): boolean {

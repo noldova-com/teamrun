@@ -29,25 +29,36 @@ export class AccountOrderReader {
 
   public read(kind: string, name: string): AccountOrderView | null {
     const providers = this.store.providers().filter(t => t.kind === kind);
-    if (providers.filter(t => t.enabled && this.store.readsLimits(t)).length < 2)
-      return null;
     const order = this.store.accountOrders().find(t => t.kind === kind) ?? new AccountOrder(kind, false,
       providers.filter(t => this.store.readsLimits(t)).map(t => t.id));
+    if (!order.enabled && providers.filter(t => t.enabled && this.store.readsLimits(t)).length < 2)
+      return null;
+    const isShort = order.accounts.length < 2;
     const uses = order.accounts.flatMap(t => providers.filter(u => u.id === t))
       .map(t => new AccountUse(t, this.store.planUsageOf(t.kind, t.id, null), new TeammateFallback(t.id), null));
-    const usable = uses.filter(t => t.provider.enabled && Object.isNull(this.store.providerStopReason(t.provider.id)) && t.hasRoom);
+    const stops = new Map(uses.flatMap(t => {
+      const stop = this.stopOf(t);
+      return Object.isNull(stop) ? [] : [[t.provider.id, stop] as const];
+    }));
     const [first, ...others] = uses
-      .map(t => t.sustainEntry(usable.includes(t) && (t.provider.id === order.inUse || this.store.readsLimits(t.provider))));
+      .map(t => t.sustainEntry(!stops.has(t.provider.id) && (t.provider.id === order.inUse || this.store.readsLimits(t.provider))));
     const sorted = Object.isUndefined(first) ? null : new SustainOrder(first, others, null, order.resetsSoonestFirst);
     const current = uses.find(t => t.provider.id === order.inUse)?.account ?? null;
-    const [now, next] = (sorted?.leftFrom(current) ?? []).flatMap(t => providers.filter(u => u.id === t.entry.providerId));
+    const [now, next] = (isShort ? [] : sorted?.leftFrom(current) ?? []).flatMap(t => providers.filter(u => u.id === t.entry.providerId));
     const resets = uses.flatMap(t => {
       const text = Object.isNull(t.usage) || t.usage.usedUp ? null : this.usage.resetTimes(t.usage);
       return Object.isNull(text) ? [] : [[t.provider.id, text] as const];
     });
-    const line = order.enabled ? Resources.formatAccountOrder(name, now?.label ?? null, next?.label ?? null) : null;
-    return new AccountOrderView(order, line, now ?? null, next ?? null, new Set(usable.map(t => t.provider.id)), new Map(resets),
+    const line = isShort ? Resources.formatShortAccountOrder(name) : Resources.formatAccountOrder(name, now?.label ?? null, next?.label ?? null);
+    return new AccountOrderView(order, order.enabled ? line : null, now ?? null, next ?? null, stops, new Map(resets),
       new Map(uses.flatMap(t => this.noteOf(order, t.provider))));
+  }
+
+  private stopOf(use: AccountUse): string | null {
+    const reason = this.store.providerStopReason(use.provider.id);
+    if (!Object.isNull(reason))
+      return Resources.formatStopReason(reason, use.provider.label);
+    return use.hasRoom ? null : Resources.accountUsedUpHint;
   }
 
   private noteOf(order: AccountOrder, provider: Provider): readonly (readonly [string, string])[] {

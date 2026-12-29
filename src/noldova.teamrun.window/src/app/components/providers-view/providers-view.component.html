@@ -141,7 +141,7 @@ LICENSE file in the root directory of this source tree.
     <span class="nol-teamrun-one-account">
       <span class="nol-teamrun-muted" aria-hidden="true">{{ resources.oneAccountLabel }}</span>
       <nol-switch class="nol-teamrun-one-account-switch" [checked]="view.order.enabled" [disabled]="store.isBusy()"
-        [label]="resources.formatOneAccount(group.name)" (checkedChange)="saveOrder(view.order.with({ enabled: $event }))" />
+        [label]="resources.formatOneAccount(group.name)" (checkedChange)="switchOrder(view.order, $event)" />
     </span>
   }
 </ng-template>
@@ -176,12 +176,13 @@ LICENSE file in the root directory of this source tree.
       @if (view.isLeftOut(provider.id)) {
         <button type="button" nol-button class="nol-teamrun-include-account" [variant]="text" [size]="compact" [disabled]="store.isBusy()"
           [attr.aria-label]="resources.formatRowAction(resources.includeAccountLabel, provider.label)"
-          (click)="leaveOut(view.order, provider, false)">{{ resources.includeAccountLabel }}</button>
-      } @else if (!view.isInUse(provider.id)) {
+          (click)="include(view.order, provider)">{{ resources.includeAccountLabel }}</button>
+      } @else if (view.offersUse(provider.id)) {
+        @let stop = view.stopOf(provider.id);
         <button type="button" nol-button class="nol-teamrun-use-account" [variant]="text" [size]="compact"
-          [disabled]="store.isBusy() || !view.canUse(provider.id)"
+          [disabled]="store.isBusy() || stop !== null"
           [attr.aria-label]="resources.formatRowAction(resources.useAccountLabel, provider.label)"
-          [nolTooltip]="resources.accountUsedUpHint" [nolTooltipDisabled]="view.canUse(provider.id)"
+          [nolTooltip]="stop ?? ''"
           (click)="useAccount(provider)">{{ resources.useAccountLabel }}</button>
       }
       <span class="nol-teamrun-order-arrows">
