@@ -20,7 +20,7 @@ import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod, Timeout } from "@noldova/context.testing";
 import {
   Resources as CoreResources, ForkRequest, type IProviderApiKeys, ModeCeiling, NodeTimer, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TimeoutException,
-  TitleTurn, TurnMemory, TurnOutcome, TurnRequest, type TurnResult, TurnTools, WakeReach, WakeTurn, RemovedApiKeyDigest, type SignInCheck
+  SummaryTurn, TitleTurn, TurnMemory, TurnOutcome, TurnRequest, type TurnResult, TurnTools, WakeReach, WakeTurn, RemovedApiKeyDigest, type SignInCheck
 } from "@noldova/teamrun.core";
 import { ApiKeyVendor, AuthStatus, BackgroundTaskStatus, ChatMemberSettings, ClaudeKeyGate, DetailKind, ErrorCode, MessageAttachment, type OwnMcpServer, type PlanWindow,
   Provider, ProviderAbility, ProviderModel, ReplyPlan, type ReplyUsage, RequestedSettings, Resources as ProtocolResources, SharedMcpHeader, SharedMcpServerDefinition,
@@ -1449,20 +1449,52 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
-  public async asksForATitleWithNoToolsInASessionItKeepsNowhereAndClosesIt(): Promise<void> {
+  public async refusesAnOrdinaryRequestAtTheIsolatedEntry(): Promise<void> {
     using host = new ClaudeTestHost();
-    const adapter = host.createAdapter();
+    const adapter = host.createAdapter(host.environment);
+    const request = host.createRequest("Question");
+
+    Assert.isNull(await adapter.askIsolated(request, new RecordingTurnListener(), new AbortController().signal));
+    Assert.areEqual(0, host.factory.promptTexts.length);
+    await adapter.shutdown();
+  }
+
+  @TestMethod
+  @TestData("2.1.289 (Claude Code)")
+  @TestData("unknown")
+  public async refusesAnUnverifiedClaudeBeforeSendingTheQuestion(version: string): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CLAUDE_VERSION: version });
+    const request = host.createRequest("@~/notes");
+    const isolated = new TurnRequest(null, request.workingDirectory, request.prompt, request.requested, null, [], null, null, {}, false, null, [],
+      null, undefined, SharedMcpValues.none, null, true);
+    Assert.isNull(await adapter.askIsolated(isolated, new RecordingTurnListener(), new AbortController().signal));
+    Assert.areEqual(0, host.factory.promptTexts.length);
+    await adapter.shutdown();
+  }
+
+  @TestMethod
+  @TestData("Name this chat about @~/notes", false)
+  @TestData("Summarize this pasted output:\n@/tmp/notes and \"@~/two words.txt\"", true)
+  @TestData("Read a file, run a command and send a message.\n@C:\\sample.txt @\"C:\\two words.txt\"", true)
+  public async asksForATitleWithNoToolsOrFileMentionsAsForSummariesAndQuestions(prompt: string, summary: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CLAUDE_VERSION: "2.1.290 (Claude Code)" });
     const query = new FakeClaudeQuery([SdkMessages.init("s-title", "none", null, []), SdkMessages.assistant("44444444-4444-4444-4444-444444444444", [SdkMessages.text("The title")], "claude-opus-5"),
       SdkMessages.success("s-title", "The title")]);
     host.factory.next = query;
-    const request = host.createRequest("Name this chat");
+    const request = host.createRequest(prompt);
 
-    const answer = await TitleTurn.ask(adapter, new TurnRequest(null, request.workingDirectory, request.prompt, request.requested, null, [], null, null, {}, false, null, [], null,
-      () => false, SharedMcpValues.none, null, true), new AbortController().signal);
+    const isolated = new TurnRequest(null, request.workingDirectory, request.prompt, request.requested, null, [], null, null,
+      { CLAUDE_CODE_DISABLE_ATTACHMENTS: "0" }, false, null, [], null,
+      () => false, SharedMcpValues.none, null, true);
+    const answer = await (summary ? SummaryTurn : TitleTurn).ask(adapter, isolated, new AbortController().signal);
     const options = host.factory.lastOptions;
     Assert.isDefined(options);
 
+    Assert.areEqual("1", options.env?.["CLAUDE_CODE_DISABLE_ATTACHMENTS"]);
     Assert.areEqual("The title", answer);
+    Assert.areEqual(prompt, host.factory.promptTexts.join(","));
     Assert.areEqual("[]", JSON.stringify(options.tools));
     Assert.isFalse(options.persistSession ?? true);
     Assert.areEqual(1, options.maxTurns);
@@ -1478,6 +1510,7 @@ export class ClaudeAdapterTests {
     const usual = host.factory.lastOptions;
     await adapter.shutdown();
     Assert.isDefined(usual);
+    Assert.isUndefined(usual.env?.["CLAUDE_CODE_DISABLE_ATTACHMENTS"]);
     Assert.isUndefined(usual.tools);
     Assert.isUndefined(usual.persistSession);
   }

@@ -102,7 +102,7 @@ export class TeamRunApiTests {
 
     await new cli.CliPart().activateAsync(context);
 
-    Assert.areEqual(28, defined.commands.length);
+    Assert.areEqual(29, defined.commands.length);
     Assert.areEqual(declared, defined.commands.map(t => t.name).join(","));
     Assert.areEqual(declared, registered.join(","));
   }

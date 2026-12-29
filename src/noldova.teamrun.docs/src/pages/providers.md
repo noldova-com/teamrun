@@ -222,6 +222,8 @@ Until Noldova Desktop tells TeamRun this device's choice, TeamRun counts it as *
 
 ## Claude Code
 
+Claude needs Claude Code 2.1.290 or later to write titles and handover summaries.
+
 - **Install:** TeamRun installs Claude Code from Claude Code's own releases, as its own installer does, and checks the download first.
 - **Sign in:** **Sign in** runs `claude auth login` in a terminal.
 - **API key:** save an Anthropic key in [Settings › API keys](settings.md#api-keys).
