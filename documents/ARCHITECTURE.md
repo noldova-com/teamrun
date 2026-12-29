@@ -828,15 +828,21 @@ Product names and trademarks, such as the providers' names above, belong to thei
   So a reply that goes on at once finds every tool, and nothing it does goes unseen.
   The methods a window or a program can call are registered only after that, since the engine would take a reply they start for one the last run left.
 - Each TeamRun method is a Noldova Desktop method named `teamrun.<method>`, with the method's first letter lowered, such as `teamrun.projectOpen`.
-- A program pipes a question into `teamrun teamrun ask`. Only the command-line client can call `teamrun.teammateAsk`.
+- A program pipes a question into `teamrun teamrun ask`.
+  Only the command-line client can call `teamrun.teammateAsk`.
   `AskCommand` checks the optional schema before sending anything, and checks the answer against it once, without a retry.
   `TeammateAskMethod` checks the teammate's provider, sign-in and plan limits, then calls `askIsolated` in the data directory's `questions` folder.
-  Only Claude, Local and Pi's built-in providers can answer. They get the teammate's model, effort and speed, with no chat history, tools, shared servers or approvals.
-  If isolation is unavailable the request ends with `IsolationUnavailable`. It never starts an ordinary turn.
-  The command watches its parent until the answer arrives. For the Windows command script it also watches the program that started `cmd.exe /c`.
+  Only Claude, Local and Pi's built-in providers can answer.
+  They get the teammate's model, effort and speed, with no chat history, tools, shared servers or approvals.
+  If isolation is unavailable the request ends with `IsolationUnavailable`.
+  It never starts an ordinary turn.
+  The command watches its parent until the answer arrives.
+  For the Windows command script it also watches the program that started `cmd.exe /c`.
   The AppImage command watches the caller behind the relay, skipping the extra AppImage process when it waits for an extracted app.
-  The caller's exit aborts the same signal that carries Ctrl+C to the provider. A failed or interrupted turn returns no partial answer.
-  The last reported usage goes to the teammate's `askUsage` and appears under **Teammates**. The command returns this turn's usage with the answer in JSON.
+  The caller's exit aborts the same signal that carries Ctrl+C to the provider.
+  A failed or interrupted turn returns no partial answer.
+  The last reported usage goes to the teammate's `askUsage` and appears under **Teammates**.
+  The command returns this turn's usage with the answer in JSON.
   No chat is created, and the usage record contains neither the question nor the answer.
 - Each TeamRun event is published on a Noldova Desktop event channel named the same way, such as `teamrun.messageCreated`.
   The fields that name a chat are `chatId`, `shownChatId` and a rewind result's `chat`, and the chat methods and events say chat too, such as `teamrun.chatCreate`.
@@ -2057,9 +2063,11 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A title session is an adapter's own turn with `TurnRequest.isolated`, run through `askIsolated`, the one entry for every isolated turn, a handover's own summary's too, in the empty folder `title-sessions` under the data directory, with nothing to resume, no TeamRun tools, no shared servers, no instructions from TeamRun and the provider's default effort, except Local models, which ask with thinking off or at the lowest level `effortOrder` knows where the server offers one, or else leave the level to the server, in the provider's default mode or, for an ACP agent, its isolated mode; where a provider has no title session below, it runs no summary either.
   Core's `TitleTurn` listener keeps the answer's last text and refuses every approval and question.
   Outside programs can supply untrusted text to `teamrun.teammateAsk`, so having a title session alone does not qualify a provider for questions.
-  TeamRun cannot verify the full set of tools available to Codex or stop every call before it runs. Copilot can run hooks, and ACP cannot disable an agent's built-in tools.
+  TeamRun cannot verify the full set of tools available to Codex or stop every call before it runs.
+  Copilot can run hooks, and ACP cannot disable an agent's built-in tools.
   The command therefore refuses all three, regardless of the teammate's usual mode.
-  Claude Code must support treating file mentions as plain text. TeamRun sets `CLAUDE_CODE_DISABLE_ATTACHMENTS=1` for the isolated turn.
+  Claude Code must support treating file mentions as plain text.
+  TeamRun sets `CLAUDE_CODE_DISABLE_ATTACHMENTS=1` for the isolated turn.
   If TeamRun cannot verify Claude Code 2.1.290 or later, the question is refused, the opening words remain the title and handover continues without a model summary.
   What each provider allows for titles and summaries:
 

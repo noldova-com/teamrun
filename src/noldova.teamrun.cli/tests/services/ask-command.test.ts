@@ -136,9 +136,14 @@ export class AskCommandTests {
   }
 
   @TestMethod
-  public async keepsTheDirectCallerWithoutALauncher(): Promise<void> {
+  @TestData("linux")
+  @TestData("darwin")
+  @TestData("win32")
+  public async keepsTheDirectCallerWithoutALauncher(platform: NodeJS.Platform): Promise<void> {
+    if (platform === "win32" && process.platform !== "win32")
+      return;
     const environment = { SystemRoot: process.env["SystemRoot"], ELECTRON_RUN_AS_NODE: "1" };
-    const context = (await RecordingCliContext.activateAsync(environment, "Question", process.platform))
+    const context = (await RecordingCliContext.activateAsync(environment, "Question", platform))
       .answer("teamrun.teammateList", () => [SampleData.alice.toJson()])
       .answer("teamrun.teammateAsk", () => ({ text: "Answer" }));
 

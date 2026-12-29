@@ -31,7 +31,6 @@ export class CommandCaller {
     const image = this.environment[Resources.appImageVariable];
     if (this.platform === Resources.linuxPlatform && !Object.isUndefined(image)) {
       const caller = CommandCaller.parentOfRelay(parent);
-      // Extract-and-run leaves the AppImage process waiting for the command-line relay.
       return CommandCaller.runsImage(caller, image) ? CommandCaller.parentOfRelay(caller) : caller;
     }
     if (this.platform !== Resources.windowsPlatform)
@@ -61,7 +60,6 @@ export class CommandCaller {
       return readlinkSync(Resources.formatProcessExecutable(pid)) === image;
     }
     catch {
-      // A caller can protect its executable path. Its process id still identifies it.
       return false;
     }
   }
@@ -73,9 +71,7 @@ export class CommandCaller {
       if (caller > 1)
         return caller;
     }
-    catch {
-      // The relay can exit between reading its id and opening its status.
-    }
+    catch {}
     throw new CliCommandException(Resources.cancelledCode, Resources.questionCancelled);
   }
 }
