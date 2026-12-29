@@ -21,6 +21,7 @@ import { Resources } from "../../../../src/resources";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { PointedRow } from "../../../fixtures/pointed-row.fixture";
 import { PullRequestSamples } from "../../../fixtures/pull-request-samples.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { UnhandledRejections } from "../../../fixtures/unhandled-rejections.fixture";
@@ -61,6 +62,15 @@ describe("IssueRowComponent", () => {
     await Wait.until(() => expect(document.querySelector("[role=tooltip]")?.textContent.trim()).toBe(title));
     button.click();
     expect(context.links).toEqual(["https://github.com/noldova-com/trail-notes/issues/214"]);
+  });
+
+  it("moves, hides and covers nothing in a row under the pointer", async () => {
+    fixture.componentRef.setInput("teammateId", "t1");
+    fixture.componentRef.setInput("teammateName", "Builder");
+    await fixture.whenStable();
+    PartReads.one(element(), ".actions");
+
+    expect(await PointedRow.changesAsync(element())).toEqual([]);
   });
 
   it("offers to take the issue from the teammate it stands beside, on the pointer and the keyboard, and says why it couldn't when that is a failure to expect", async () => {

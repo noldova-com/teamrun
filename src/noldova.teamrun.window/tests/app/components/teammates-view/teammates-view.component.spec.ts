@@ -31,6 +31,7 @@ import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { PointedRow } from "../../../fixtures/pointed-row.fixture";
 import { PointerEventsFixture } from "../../../fixtures/pointer-events.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -90,6 +91,16 @@ describe("TeammatesViewComponent", () => {
     park = null;
     document.querySelector<HTMLButtonElement>(".nol-teamrun-cancel")?.click();
     ChatStoreService.release(context);
+  });
+
+  it("moves, hides and covers nothing in a row under the pointer", async () => {
+    PointedRow.applyLook();
+    await create();
+    const items = [...element().querySelectorAll<HTMLElement>(".nol-teamrun-item")];
+    expect(items.length).toBeGreaterThan(1);
+
+    for (const item of items)
+      expect(await PointedRow.changesAsync(item)).toEqual([]);
   });
 
   it("names the effort of a teammate on its provider's default model as the provider's model list does", async () => {
