@@ -31,19 +31,30 @@ export class ReportedWindows {
     const context = provenance?.usage?.context;
     if (Object.isNull(provenance) || Object.isNullOrUndefined(context))
       return;
-    const key = ReportedWindows.keyOf(provenance.requested.kind, provenance.requested.model);
-    this.saved.set(key, new ReportedWindow(context.windowTokens, message.endedAt).newestWith(this.saved.get(key) ?? null));
+    const { requested } = provenance;
+    const window = new ReportedWindow(context.windowTokens, message.endedAt);
+    const isOwn = Object.isNull(requested.contextWindow) && !provenance.resumedNativeSession;
+    for (const key of [false, ...isOwn ? [true] : []].map(t => ReportedWindows.keyOf(requested.kind, requested.model, t)))
+      this.saved.set(key, window.newestWith(this.saved.get(key) ?? null));
   }
 
-  public async findAsync(kind: string, model: string | null): Promise<number | null> {
-    const key = ReportedWindows.keyOf(kind, model);
-    const read = await (this.read.get(key) ?? this.startReading(key, kind, model));
+  public findAsync(kind: string, model: string | null): Promise<number | null> {
+    return this.newestAsync(kind, model, false);
+  }
+
+  public findOwnAsync(kind: string, model: string | null): Promise<number | null> {
+    return this.newestAsync(kind, model, true);
+  }
+
+  private async newestAsync(kind: string, model: string | null, isOwn: boolean): Promise<number | null> {
+    const key = ReportedWindows.keyOf(kind, model, isOwn);
+    const read = await (this.read.get(key) ?? this.startReading(key, kind, model, isOwn));
     const newest = this.saved.get(key)?.newestWith(read) ?? read;
     return Object.isNull(newest) ? null : newest.tokens;
   }
 
-  private startReading(key: string, kind: string, model: string | null): Promise<ReportedWindow | null> {
-    const reading = this.readAsync(kind, model).catch((error: unknown) => {
+  private startReading(key: string, kind: string, model: string | null, isOwn: boolean): Promise<ReportedWindow | null> {
+    const reading = this.readAsync(kind, model, isOwn).catch((error: unknown) => {
       this.read.delete(key);
       throw error;
     });
@@ -51,10 +62,10 @@ export class ReportedWindows {
     return reading;
   }
 
-  private async readAsync(kind: string, model: string | null): Promise<ReportedWindow | null> {
+  private async readAsync(kind: string, model: string | null, isOwn: boolean): Promise<ReportedWindow | null> {
     let before = Resources.maximumReplySequence;
     for (;;) {
-      const records = await this.table.queryAsync(new MessageQuery(Resources.selectReportedWindows, [kind, model, before], MessageReach.none));
+      const records = await this.table.queryAsync(new MessageQuery(Resources.selectReportedWindows, [kind, model, isOwn ? 1 : 0, before], MessageReach.none));
       const [first, ...others] = records.flatMap(t => ReportedWindows.windowsOf(t));
       if (!Object.isUndefined(first))
         return others.reduce((newest, t) => newest.newestWith(t), first);
@@ -71,7 +82,7 @@ export class ReportedWindows {
     return Object.isNull(tokens) ? [] : [new ReportedWindow(tokens, record.readNullableString(Resources.endedAtColumn))];
   }
 
-  private static keyOf(kind: string, model: string | null): string {
-    return JSON.stringify([kind, model]);
+  private static keyOf(kind: string, model: string | null, isOwn: boolean): string {
+    return JSON.stringify([kind, model, isOwn]);
   }
 }

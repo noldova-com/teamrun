@@ -638,7 +638,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The window follows them through `ChatDetails`, so a change shows at once in every open chat, a running reply included; with a switch off only its line is gone, the steps and the stats panel stay, and a reply whose tokens are hidden keeps the stats button as its icon.
   A resumed session's note and the notes about a reply moving to another account at a usage limit always show.
 - The footer line of a finished reply, or of several under one name line, holds Copy and then, at its end, a stats button, while its time sits on its name line; the stats button shows their tokens in and out while the Token counts setting is on, its context percentage when none reported tokens, and else only its icon, and opens a panel, the kit's popover, below it and end-aligned.
-  The panel lists each figure the provider reported, from `ReplyUsage`, and leaves out the rest: tokens in, with from cache, written to cache and new; tokens out, with reasoning; cost; context; time worked; and model and effort; a reply with neither tokens in nor out says so in one line.
+  The panel lists each figure the provider reported, from `ReplyUsage`, and leaves out the rest: tokens in, with from cache, written to cache and new; tokens out, with reasoning; cost; context; time worked; and model and effort, with the context window when one was asked for; a reply with neither tokens in nor out says so in one line.
   New input is tokens in less the cache counts, only for Claude and Codex, whose input count holds them; whether Grok's does is unproven, so its panel shows the cache counts without new.
   An ACP agent's `PromptResponse.usage` isn't read: its schema is still unstable, and whether it counts the turn or the session is unproven until a recording shows it.
 - A working reply's Stop sits at its tools' end, shown without hover while it runs, as the kit's compact button, at the theme's `button-compact-height`.
@@ -4992,6 +4992,7 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   With Sustain off or no entry that fits, the teammate keeps the deleted provider's id and stops, as `TeammateStopReason.ProviderDeleted` says.
   A reply prepared for the deleted provider that hasn't started takes the new own entry's settings when it starts (`ReplySustain.renewedOfAsync`).
   The question names the entry `SustainRouter` gives for the reply after the removal, from the account in use and the one chosen by hand, which can differ from `worksOn`: once an account of the teammate's own kind has usage again, the next reply returns to it.
+  A teammate's chosen context window goes along by the rule for an entry's turn; `ProviderRemovals.windowsAsync` works it out before that transaction, since it can ask a provider for its models, and the question needs none.
   Neither the question nor a line names an entry unless the teammate's own provider is still there afterwards and can reply (`ProviderRemovals.canStartAsync`), since a teammate answers nowhere without it.
   Each chat's line names the entry its next reply takes there, asked of `SustainRouter` with the chat's own `worksOn` and mode.
   The sessions aren't put aside, so the next reply writes no second line after `SessionChangedLine.ofRemovedProvider`; only one that names no provider is, since it would count as the new provider's.
@@ -5014,9 +5015,11 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   That holds with Sustain off too, and for a chat that names its own provider, where that account's default model and effort run instead.
   With Sustain off, a waiting reply of a teammate with nothing chosen for the chat keeps the settings it was sent with, also when the teammate is edited meanwhile.
   On an entry of another kind the entry's model and effort run, and the chat keeps its choice for the way back.
-  An entry's turn keeps the teammate's own context window where the entry's model offers it (`ChatEngine.windowOnAsync`).
-  Where it doesn't, the turn takes the largest one the model offers below it (`ProviderContextWindows.largestUpTo`), and the model's own when there is none; a list of models that can't be read or is partial keeps the choice.
-  The sizes come from the list Core keeps (`IKnownModels.knownModelsOf`); without one, the engine asks the provider once and doesn't ask again when that fails.
+  An entry's turn on the same model of the same kind of provider keeps the teammate's own context window as it stands (`ChatEngine.windowOnAsync`).
+  On another model or kind the choice only ever makes the window smaller, since it was made to keep sessions short: the turn takes it, or the largest one the model offers below it (`ProviderContextWindows.largestUpTo`), and the model's own when there is none or when that isn't smaller than the model's own.
+  The model's own window is what the last reply reported there that began a session with none chosen (`ReportedWindows.findOwnAsync`); while no reply did, only the list's sizes count.
+  A list of models that can't be read or is partial keeps the choice.
+  The engine keeps what each provider's models offer, for this and for the chat's model and effort (`KeptModels`): it takes the list Core keeps (`IKnownModels.knownModelsOf`), or asks the provider once, also when that fails, and asks again only once the provider's settings, sign-in or program's version changed, so `list-chats` starts no process per chat.
   Another model picked for the chat runs with its own window there too.
   The room for a handover to an entry is counted with the same settings.
   A wake and a reminder take their settings the same way, and the entry recorded in `worksOn` stays the listed one, whatever model ran there.

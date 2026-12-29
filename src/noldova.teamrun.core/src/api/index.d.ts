@@ -2873,6 +2873,15 @@ export interface IMessagesService {
   findWindowTokensAsync(providerId: string, model: string | null): Promise<number | null>;
 
   /**
+   * Finds a model's own context window: what the newest reply on a provider's kind and model reported that began a session with no window chosen.
+   * @param providerId The provider identifier, whose kind is matched.
+   * @param model The requested model, or null for the provider's default.
+   * @returns The window in tokens, or null when no such reply reported its context use.
+   * @remarks Answers from `ReportedWindows`, as `findWindowTokensAsync` does.
+   */
+  findOwnWindowTokensAsync(providerId: string, model: string | null): Promise<number | null>;
+
+  /**
    * Finds an attachment that one of a conversation's messages holds.
    * @param chatId The conversation to search.
    * @param path The attachment's saved path.
@@ -16376,6 +16385,11 @@ export declare class MessagesService implements IMessagesService {
   public findWindowTokensAsync(providerId: string, model: string | null): Promise<number | null>;
 
   /**
+   * @inheritdoc
+   */
+  public findOwnWindowTokensAsync(providerId: string, model: string | null): Promise<number | null>;
+
+  /**
    * Finds an attachment that one of a conversation's messages holds.
    * @param chatId The conversation to search.
    * @param path The attachment's saved path.
@@ -23481,6 +23495,11 @@ export declare class ReportedWindows {
    * @returns The window in tokens, or null when none did. A read that fails is started again by the next call.
    */
   public findAsync(kind: string, model: string | null): Promise<number | null>;
+  /**
+   * Finds the model's own window: what the newest reply on a kind and model reported that began a session with no window chosen.
+   * @returns The window in tokens, or null when none did. A read that fails is started again by the next call.
+   */
+  public findOwnAsync(kind: string, model: string | null): Promise<number | null>;
 }
 
 /**

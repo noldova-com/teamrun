@@ -12,7 +12,7 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { AccountLimits, ChatEngine, FullAccounts, Handover, InstructionsService, type ISecretWait, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, SignInCheck, TaskStart, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnStart, TurnWake, UsageLimit, type WakeTurn } from "@noldova/teamrun.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { AbilityCell, type Approval, ApprovalDecideParams, AuthStatus, ChatMemberModeParams, ContextUsage, type Chat, ChatIdParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams, ChatRewindParams, DetailKind, EventName, Harness, InstructionEditParams, InstructionKey, Message, MessageAuthor, MessageDelivery, MessageDetail, MessageIdParams, MessageIdsParams, MessageListParams, MessageSendParams, MessageStatus, MethodName, ObservedSettings, PlanWindow,
-  PlanWindowName, ProviderAbilities, ProviderAbility, ProviderContextWindows, ProviderEnabledParams, ProviderIdParams, ProviderIdentity, ProviderKind, type Provider, ReplyAction, ReplyUsage, Request, RequestedSettings, SubAgent, SubAgentStatus, type Teammate, TeammateCreateParams, TeammateFallback, TeammateMoveToParams, TeammateUpdateParams, WaitingMessageAddParams, WrittenTime }
+  PlanWindowName, ProviderAbilities, ProviderAbility, ProviderContextWindows, ProviderEnabledParams, ProviderIdParams, ProviderIdentity, ProviderKind, Provenance, type Provider, ReplyAction, ReplyUsage, Request, RequestedSettings, SubAgent, SubAgentStatus, type Teammate, TeammateCreateParams, TeammateFallback, TeammateMoveToParams, TeammateUpdateParams, WaitingMessageAddParams, WrittenTime }
   from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -1697,6 +1697,44 @@ export class ReplySustainTests {
         host.adapter.requests.map(t => `${String(t.provider?.id)} ${String(t.requested.model)} ${String(t.requested.contextWindow)}`).join("|"), way);
       Assert.areEqual(expected, last?.provenance?.requested.contextWindow ?? null, way);
     }
+  }
+
+  @TestMethod
+  @TestData("another model with a smaller window", 200_000, null)
+  @TestData("another model with that window", 400_000, null)
+  @TestData("another model with a larger window", 1_000_000, 400_000)
+  @TestData("another model that ran with a chosen window", 200_000, 400_000)
+  @TestData("another model in a session it went on with", 200_000, 400_000)
+  @TestData("the same model", 200_000, 400_000)
+  @TestData("a model of that name of another provider", 200_000, null)
+  public async neverGivesAnotherModelALargerContextWindowThanItsOwn(entry: string, reported: number, expected: number | null): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    const cloud = new FakeProviderAdapter("cloud");
+    cloud.modeIds = ["look"];
+    cloud.readOnlyModes = ["look"];
+    host.registry.register(cloud);
+    const isCloud = entry === "a model of that name of another provider";
+    const provider = isCloud ? await host.createProviderAsync("cloud", "Cloud") : spare;
+    const model = isCloud || entry === "the same model" ? "model-b" : "fake-small";
+    const windows = new ProviderContextWindows([], 100_000, null, false);
+    for (const adapter of [host.adapter, cloud]) {
+      adapter.models = ["model-b", "fake-small"];
+      adapter.contextWindows = { "model-b": windows, "fake-small": windows };
+    }
+    const requested = new RequestedSettings(provider.kind, model, null, null, null, false, entry === "another model that ran with a chosen window" ? reported : null);
+    const provenance = new Provenance(provider.id, requested, new ObservedSettings(null, null, null, null), "earlier", entry === "another model in a session it went on with",
+      null, null, new ReplyUsage(10, 10, null, new ContextUsage(5, reported, null)));
+    await host.messages.insertAsync(new Message("earlier", (await host.createChatAsync()).id, 1, MessageAuthor.Provider, null, MessageStatus.Completed, [], provenance,
+      "2026-01-01", "2026-01-01", "2026-01-01"));
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { contextWindow: 400_000, fallbacks: [new TeammateFallback(provider.id, model)] }, work.id));
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
+
+    await ReplySustainTests.ask(host, chat, bob, "one");
+
+    const last = (await ReplySustainTests.repliesAsync(host, chat)).at(-1)?.provenance;
+    Assert.areEqual(`${provider.id} ${model} ${String(expected)}`,
+      `${String(last?.providerId)} ${String(last?.requested.model)} ${String(last?.requested.contextWindow)}`);
   }
 
   @TestMethod
