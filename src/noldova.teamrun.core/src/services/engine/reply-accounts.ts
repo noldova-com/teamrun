@@ -52,6 +52,7 @@ export class ReplyAccounts {
     transaction?: SqlTransaction): Promise<SustainChoice> {
     const passed = new Set([...tried, ...await this.unkeptFallbacksAsync(teammate, chatId, outside, transaction)]);
     const current = await this.sustain.currentOfAsync(teammate, member, transaction);
-    return new SustainChoice(teammate, own, await this.sustain.chooseAsync(teammate, own, passed, current, transaction, this.sustain.pinnedOf(teammate, member)));
+    const pinned = this.sustain.pinnedOf(teammate, member);
+    return new SustainChoice(teammate, own, await this.sustain.chooseAsync(teammate, own, passed, current, transaction, pinned));
   }
 }

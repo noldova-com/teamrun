@@ -5118,7 +5118,8 @@ describe("ComposerComponent", () => {
     await key("Enter");
     await Wait.until(() => expect(sent()).toHaveLength(1));
 
-    expect([sent()[0]?.text, sent()[0]?.responderTeammateId]).toEqual(["Any news?", "zoe"]);
+    const asked = context.requests.filter(t => t.method === "teamrun.providerModelCatalog").map(t => ProviderListModelsParams.fromJson(t.parameters).providerId);
+    expect([sent()[0]?.text, sent()[0]?.responderTeammateId, isOff && asked.includes(own.id)]).toEqual(["Any news?", "zoe", false]);
   });
 
   it("sends a kept message to the chosen teammate once its provider is signed in again, never to another", async () => {
