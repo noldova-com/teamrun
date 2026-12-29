@@ -97,6 +97,16 @@ export class PrivateFolderReader {
     return path;
   }
 
+  public static async followsAsync(folders: readonly string[]): Promise<boolean> {
+    try {
+      await Promise.all(folders.map(PrivateFolderReader.realAsync));
+      return true;
+    }
+    catch {
+      return false;
+    }
+  }
+
   public static isFolderPath(path: string): boolean {
     return isAbsolute(path) && !path.endsWith(sep) && !path.endsWith(Resources.checkpointPathSeparator);
   }

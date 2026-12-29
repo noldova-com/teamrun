@@ -256,9 +256,10 @@ export class RequestDispatcherTests {
     const folders = new PrivateFoldersParams([work.folder]).toJson();
     const kept = await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderKeep, folders);
     const hidden = WorkChecksPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WorkCheckList, chat));
-    const removed = await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderRemove, folders);
+    const { folders: [shown] } = PrivateFoldersPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderList, null));
+    const removed = await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderRemove, shown?.toJson() ?? null);
     const read = PrivateFoldersPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderList, null));
-    const freed = await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderFree, folders);
+    const freed = await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderFree, shown?.toJson() ?? null);
 
     Assert.areEqual(work.checker.id, options.candidates.map(t => t.teammateId).join());
     Assert.areEqual(WorkCheckState.Running, started.state);

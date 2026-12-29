@@ -12,7 +12,7 @@ import { afterNextRender, Component, computed, DestroyRef, ElementRef, inject, I
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { MethodName, PrivateFoldersParams, PrivateFoldersPayload } from "@noldova/teamrun.protocol";
+import { MethodName, type PrivateFolder, PrivateFoldersParams, PrivateFoldersPayload } from "@noldova/teamrun.protocol";
 import { ButtonComponent, ButtonVariant } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
@@ -74,23 +74,23 @@ export class PrivateFoldersPageComponent {
     return this.changeAsync(async () => {
       const folder = await this.context.chooseFolderAsync();
       if (!Object.isNull(folder))
-        await this.sendAsync(MethodName.PrivateFolderKeep, folder);
+        await this.requestAsync(MethodName.PrivateFolderKeep, new PrivateFoldersParams([folder]).toJson());
     });
   }
 
-  protected keepAsync(folder: string): Promise<void> {
-    return this.changeAsync(() => this.sendAsync(MethodName.PrivateFolderKeep, folder));
+  protected keepAsync(folder: PrivateFolder): Promise<void> {
+    return this.changeAsync(() => this.requestAsync(MethodName.PrivateFolderKeep, new PrivateFoldersParams([...folder.entries, folder.place]).toJson()));
   }
 
-  protected freeAsync(folder: string): Promise<void> {
-    return this.changeAsync(() => this.sendAsync(MethodName.PrivateFolderFree, folder));
+  protected freeAsync(folder: PrivateFolder): Promise<void> {
+    return this.changeAsync(() => this.requestAsync(MethodName.PrivateFolderFree, folder.toJson()));
   }
 
-  protected removeAsync(folder: string): Promise<void> {
-    return this.changeAsync(() => this.sendAsync(MethodName.PrivateFolderRemove, folder));
+  protected removeAsync(folder: PrivateFolder): Promise<void> {
+    return this.changeAsync(() => this.requestAsync(MethodName.PrivateFolderRemove, folder.toJson()));
   }
 
-  private async changeAsync(changeAsync: () => Promise<void>): Promise<void> {
+  private async changeAsync(changeAsync: () => Promise<unknown>): Promise<void> {
     if (this.isBusy())
       return;
     this.isBusy.set(true);
@@ -110,10 +110,6 @@ export class PrivateFoldersPageComponent {
   private keepFocus(): void {
     if (!this.host.nativeElement.contains(document.activeElement))
       this.add()?.nativeElement.focus();
-  }
-
-  private async sendAsync(method: MethodName, folder: string): Promise<void> {
-    await this.requestAsync(method, new PrivateFoldersParams([folder]).toJson());
   }
 
   private requestAsync(method: MethodName, parameters: JsonValue): Promise<JsonValue> {

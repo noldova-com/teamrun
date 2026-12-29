@@ -10,7 +10,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { ErrorCode, EventName, MethodName, PrivateFoldersParams, PrivateFoldersPayload } from "@noldova/teamrun.protocol";
+import { ErrorCode, EventName, MethodName, PrivateFolder, PrivateFoldersParams, PrivateFoldersPayload } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
@@ -26,6 +26,8 @@ import { Wait } from "../../../fixtures/wait.fixture";
 describe("PrivateFoldersPageComponent", () => {
   const photos = "/home/sam/Pictures/family-photos";
   const tax = "/home/sam/Documents/tax-2026";
+  const folderOf = (path: string): PrivateFolder => new PrivateFolder(path, path, [path]);
+  const linked = new PrivateFolder("/home/sam/notes", "/home/sam/Documents/notes", ["/home/sam/notes", "/home/sam/Documents/notes"]);
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<PrivateFoldersPageComponent>;
   let list: PrivateFoldersPayload;
@@ -42,7 +44,7 @@ describe("PrivateFoldersPageComponent", () => {
   };
 
   beforeEach(() => {
-    list = new PrivateFoldersPayload(true, [photos, tax]);
+    list = new PrivateFoldersPayload(true, [folderOf(photos), folderOf(tax)]);
     context = SampleData.createContext().answer(MethodName.PrivateFolderList, () => list.toJson());
   });
 
@@ -72,12 +74,12 @@ describe("PrivateFoldersPageComponent", () => {
     remove.focus();
     await userEvent.keyboard("{Enter}{Enter}");
     remove.click();
-    list = new PrivateFoldersPayload(true, [tax]);
+    list = new PrivateFoldersPayload(true, [folderOf(tax)]);
     removing.resolve(null);
 
     await Wait.until(() => expect(texts("li .folder")).toEqual([`tax-2026${tax}`]));
     await Wait.until(() => expect(document.activeElement).toBe(button("Add a folder…")));
-    expect(context.allParametersOf(MethodName.PrivateFolderRemove)).toEqual([new PrivateFoldersParams([photos]).toJson()]);
+    expect(context.allParametersOf(MethodName.PrivateFolderRemove)).toEqual([folderOf(photos).toJson()]);
   });
 
   it("adds the folder the person chooses, and nothing when they choose none", async () => {
@@ -91,7 +93,7 @@ describe("PrivateFoldersPageComponent", () => {
     expect(context.count(MethodName.PrivateFolderKeep)).toBe(0);
 
     context.chosenFolder = photos;
-    list = new PrivateFoldersPayload(true, [photos]);
+    list = new PrivateFoldersPayload(true, [folderOf(photos)]);
     button("Add a folder…").click();
 
     await Wait.until(() => expect(texts("li .folder")).toEqual([`family-photos${photos}`]));
@@ -99,30 +101,48 @@ describe("PrivateFoldersPageComponent", () => {
   });
 
   it.each([
-    { name: "Keep private", method: MethodName.PrivateFolderKeep },
-    { name: "No longer private", method: MethodName.PrivateFolderFree }
-  ])("asks about a folder that left the list without a click, and answers with $name", async ({ name, method }) => {
-    list = new PrivateFoldersPayload(true, [photos], [tax]);
+    { name: "Keep private", method: MethodName.PrivateFolderKeep, sent: new PrivateFoldersParams([tax, tax]).toJson() },
+    { name: "No longer private", method: MethodName.PrivateFolderFree, sent: folderOf(tax).toJson() }
+  ])("asks about a folder that left the list without a click, and answers with $name", async ({ name, method, sent }) => {
+    list = new PrivateFoldersPayload(true, [folderOf(photos)], [folderOf(tax)]);
     context.answer(method, () => null);
     await createAsync();
     expect(texts(".question p")).toEqual(["This folder was private. Is that no longer so?", `tax-2026 ${tax}`,
       "It was taken off the list, but not by a click in one of your apps."]);
     expect(element().querySelector(".question")?.getAttribute("aria-label")).toBe("Is tax-2026 still private?");
 
-    list = new PrivateFoldersPayload(true, [photos]);
+    list = new PrivateFoldersPayload(true, [folderOf(photos)]);
     button(name).click();
 
     await Wait.until(() => expect(element().querySelector(".question")).toBeNull());
-    expect(context.allParametersOf(method)).toEqual([new PrivateFoldersParams([tax]).toJson()]);
+    expect(context.allParametersOf(method)).toEqual([sent]);
+  });
+
+  it("says where a folder really is when its path leads elsewhere, and sends all of what it shows", async () => {
+    const asked = new PrivateFolder("/home/sam/bills", "/home/sam/Documents/bills", ["/home/sam/bills", "/home/sam/Documents/bills"]);
+    list = new PrivateFoldersPayload(true, [linked, folderOf(tax)], [asked]);
+    context.answer(MethodName.PrivateFolderRemove, () => null).answer(MethodName.PrivateFolderKeep, () => null);
+    await createAsync();
+    expect(texts("li .folder")).toEqual(["notes/home/sam/notesLeads to /home/sam/Documents/notes", `tax-2026${tax}`]);
+    expect(texts(".question p").slice(1, 3)).toEqual(["bills /home/sam/bills", "Leads to /home/sam/Documents/bills"]);
+
+    list = new PrivateFoldersPayload(true, [linked, folderOf(tax)]);
+    button("Keep private").click();
+    await Wait.until(() => expect(element().querySelector(".question")).toBeNull());
+    await Wait.until(() => expect(button("Add a folder…").getAttribute("aria-disabled")).toBe("false"));
+    Required.of(element().querySelector<HTMLButtonElement>(".remove")).click();
+
+    await Wait.until(() => expect(context.allParametersOf(MethodName.PrivateFolderRemove)).toEqual([linked.toJson()]));
+    expect(context.allParametersOf(MethodName.PrivateFolderKeep)).toEqual([new PrivateFoldersParams([...asked.entries, asked.place]).toJson()]);
   });
 
   it("says why a change failed beside the list as it is now, until the next change", async () => {
-    context.refuse(MethodName.PrivateFolderRemove, ErrorCode.Conflict, "This folder left the list meanwhile. Please look at the list again.");
+    context.refuse(MethodName.PrivateFolderRemove, ErrorCode.Conflict, "This folder or the list changed meanwhile. Please look at the list again.");
     await createAsync();
-    list = new PrivateFoldersPayload(true, [tax]);
+    list = new PrivateFoldersPayload(true, [folderOf(tax)]);
     Required.of(element().querySelector<HTMLButtonElement>(".remove")).click();
     await Wait.until(() => expect(texts("li .folder")).toEqual([`tax-2026${tax}`]));
-    expect(texts("[role='alert']")).toEqual(["This folder left the list meanwhile. Please look at the list again."]);
+    expect(texts("[role='alert']")).toEqual(["This folder or the list changed meanwhile. Please look at the list again."]);
 
     button("Add a folder…").click();
     await Wait.until(() => expect(texts("[role='alert']")).toEqual([]));
@@ -134,7 +154,7 @@ describe("PrivateFoldersPageComponent", () => {
     expect(texts("[role='alert']")).toEqual(["TeamRun can't read the list, so every folder counts as private, and nothing here changes the list."]);
     expect(texts("button")).toEqual(["Try again"]);
 
-    list = new PrivateFoldersPayload(true, [tax]);
+    list = new PrivateFoldersPayload(true, [folderOf(tax)]);
     button("Try again").click();
     await Wait.until(() => expect(texts("li .folder")).toEqual([`tax-2026${tax}`]));
     expect(texts("[role='alert']")).toEqual([]);
@@ -158,11 +178,11 @@ describe("PrivateFoldersPageComponent", () => {
     window.dispatchEvent(new Event("focus"));
     context.answer(MethodName.PrivateFolderList, () => failing.promise);
     window.dispatchEvent(new Event("focus"));
-    context.answer(MethodName.PrivateFolderList, () => new PrivateFoldersPayload(true, [tax]).toJson());
+    context.answer(MethodName.PrivateFolderList, () => new PrivateFoldersPayload(true, [folderOf(tax)]).toJson());
     context.emit(EventName.StateResyncRequested, null);
     await Wait.until(() => expect(texts("li .folder")).toEqual([`tax-2026${tax}`]));
 
-    late.resolve(new PrivateFoldersPayload(true, [photos]).toJson());
+    late.resolve(new PrivateFoldersPayload(true, [folderOf(photos)]).toJson());
     failing.reject(new Error("The runtime is restarting."));
     await late.promise;
     await fixture.whenStable();
@@ -186,7 +206,7 @@ describe("PrivateFoldersPageComponent", () => {
 
   it.each([ThemeMode.Light, ThemeMode.Dark])("cuts nothing at 15 rem in the %s theme and ends each button at the page's edge", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
-    list = new PrivateFoldersPayload(true, [photos, tax], ["/home/sam/health"]);
+    list = new PrivateFoldersPayload(true, [folderOf(photos), linked], [folderOf("/home/sam/health")]);
     await createAsync();
     element().style.width = "15rem";
     await fixture.whenStable();
@@ -200,7 +220,7 @@ describe("PrivateFoldersPageComponent", () => {
   });
 
   it("shows every control in forced colors and reaches each by keyboard", async () => {
-    list = new PrivateFoldersPayload(true, [photos], [tax]);
+    list = new PrivateFoldersPayload(true, [folderOf(photos)], [folderOf(tax)]);
     await createAsync();
 
     expect(await AccessibilityFixture.expectVisibleForcedAsync(element())).toBeGreaterThan(0);

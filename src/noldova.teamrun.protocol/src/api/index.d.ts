@@ -1552,9 +1552,15 @@ export declare enum MethodName {
    * `InvalidParams`.
    */
   PrivateFolderKeep = "PrivateFolderKeep",
-  /** Takes folders off the list of private folders. Parameters: `PrivateFoldersParams`. Result: `null`; `Conflict` when one left it meanwhile. */
+  /**
+   * Takes one folder off the list of private folders. Parameters: `PrivateFolder`, as `PrivateFolderList` gave it. Result: `null`; `Conflict` when its
+   * entries, or the place they lead to, changed meanwhile.
+   */
   PrivateFolderRemove = "PrivateFolderRemove",
-  /** Notes that folders are no longer private. Parameters: `PrivateFoldersParams`. Result: `null`. */
+  /**
+   * Notes that a folder that left the list is no longer private. Parameters: `PrivateFolder`, as `PrivateFolderList` gave it. Result: `null`;
+   * `Conflict` when the list holds it again, or its entries lead elsewhere now.
+   */
   PrivateFolderFree = "PrivateFolderFree",
   /**
    * Lists the reminders the running turn's teammate has waiting in the turn's chat, also those it set in an earlier session, the one that is due
@@ -23880,9 +23886,9 @@ export declare class WorkCheckSendBackParams {
   public toJson(): JsonObject;
 }
 
-/** Folders the person puts on the list of private folders, takes off it, or answers for after they left it without a click. */
+/** Folders the person puts on the list of private folders, or keeps on it after they left it without a click. */
 export declare class PrivateFoldersParams {
-  /** The folders, as `PrivateFoldersPayload` or `WorkCheckOptions.goneFolders` names them, or as the person chose them. */
+  /** The folders, as `PrivateFolder` or `WorkCheckOptions.goneFolders` names them, or as the person chose them. */
   public readonly folders: readonly string[];
 
   /**
@@ -23910,14 +23916,50 @@ export declare class PrivateFoldersParams {
   public toJson(): JsonObject;
 }
 
+/** One private folder, as the person sees it: a path, where it really is, and every entry of the list that led there when it was read. */
+export declare class PrivateFolder {
+  /** The path that is shown, the first of the entries. */
+  public readonly folder: string;
+  /** Where the folder really was when the list was read. */
+  public readonly place: string;
+  /** The entries, spelled as in the list. */
+  public readonly entries: readonly string[];
+
+  /**
+   * Initializes the value.
+   * @param folder The path that is shown.
+   * @param place Where the folder really is.
+   * @param entries The entries that lead there.
+   */
+  public constructor(folder: string, place: string, entries: readonly string[]);
+
+  /**
+   * Reads the value from JSON.
+   * @param value The JSON value.
+   * @param path The JSON path errors name.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromJson(value: unknown, path?: string): PrivateFolder;
+
+  /**
+   * Reads the value from a reader.
+   * @param reader The reader.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromReader(reader: JsonReader): PrivateFolder;
+
+  /** Returns the JSON object. */
+  public toJson(): JsonObject;
+}
+
 /** The list of private folders, as the person sees it. */
 export declare class PrivateFoldersPayload {
   /** `false` when the list can't be read; every folder counts as private then, and nothing changes the list. */
   public readonly isReadable: boolean;
-  /** The folders on the list, each place once. */
-  public readonly folders: readonly string[];
+  /** The folders on the list, each real place once. */
+  public readonly folders: readonly PrivateFolder[];
   /** The folders that left the list without a click, so the person is asked about them. */
-  public readonly goneFolders: readonly string[];
+  public readonly goneFolders: readonly PrivateFolder[];
 
   /**
    * Initializes the value.
@@ -23925,7 +23967,7 @@ export declare class PrivateFoldersPayload {
    * @param folders The folders on the list; defaults to none.
    * @param goneFolders The folders the person is asked about; defaults to none.
    */
-  public constructor(isReadable: boolean, folders?: readonly string[], goneFolders?: readonly string[]);
+  public constructor(isReadable: boolean, folders?: readonly PrivateFolder[], goneFolders?: readonly PrivateFolder[]);
 
   /**
    * Reads the value from JSON.

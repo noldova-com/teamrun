@@ -15,10 +15,13 @@ LICENSE file in the root directory of this source tree.
 }
 @if (list(); as read) {
   @if (read.isReadable) {
-    @for (folder of read.goneFolders; track folder) {
-      <section class="question" [attr.aria-label]="'Is ' + nameOf(folder) + ' still private?'">
+    @for (folder of read.goneFolders; track folder.folder) {
+      <section class="question" [attr.aria-label]="'Is ' + nameOf(folder.folder) + ' still private?'">
         <p class="strong">This folder was private. Is that no longer so?</p>
-        <p>{{ nameOf(folder) }} <span class="soft">{{ folder }}</span></p>
+        <p>{{ nameOf(folder.folder) }} <span class="soft">{{ folder.folder }}</span></p>
+        @if (folder.place !== folder.folder) {
+          <p class="soft">Leads to {{ folder.place }}</p>
+        }
         <p class="soft">It was taken off the list, but not by a click in one of your apps.</p>
         <div class="acts">
           <button type="button" nol-button [variant]="secondary" [attr.aria-disabled]="isBusy()"
@@ -30,13 +33,16 @@ LICENSE file in the root directory of this source tree.
     }
     @if (read.folders.length > 0) {
       <ul aria-label="Private folders">
-        @for (folder of read.folders; track folder) {
+        @for (folder of read.folders; track folder.folder) {
           <li>
             <div class="folder">
-              <p>{{ nameOf(folder) }}</p>
-              <p class="soft">{{ folder }}</p>
+              <p>{{ nameOf(folder.folder) }}</p>
+              <p class="soft">{{ folder.folder }}</p>
+              @if (folder.place !== folder.folder) {
+                <p class="soft">Leads to {{ folder.place }}</p>
+              }
             </div>
-            <button type="button" nol-button class="remove" [variant]="secondary" [attr.aria-label]="'Remove ' + nameOf(folder)"
+            <button type="button" nol-button class="remove" [variant]="secondary" [attr.aria-label]="'Remove ' + nameOf(folder.folder)"
               [attr.aria-disabled]="isBusy()" (click)="removeAsync(folder)">Remove</button>
           </li>
         }

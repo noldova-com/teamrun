@@ -43,6 +43,7 @@ import {
   type ChatWork,
   type OwnReminderCancelParams,
   type OwnReminderListParams,
+  type PrivateFolder,
   type PrivateFoldersParams,
   type PrivateFoldersPayload,
   type ReminderCancelParams,
@@ -784,16 +785,16 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return this.privateFolders.readAsync();
   }
 
-  public removePrivateFoldersAsync({ folders }: PrivateFoldersParams): Promise<void> {
-    return this.privateFolders.removeAsync(folders);
+  public removePrivateFolderAsync(folder: PrivateFolder): Promise<void> {
+    return this.privateFolders.removeAsync(folder);
   }
 
   public keepPrivateFoldersAsync({ folders }: PrivateFoldersParams): Promise<void> {
     return this.privateFolders.keepAsync(folders);
   }
 
-  public freePrivateFoldersAsync({ folders }: PrivateFoldersParams): Promise<void> {
-    return this.privateFolders.freeAsync(folders);
+  public freePrivateFolderAsync(folder: PrivateFolder): Promise<void> {
+    return this.privateFolders.freeAsync(folder);
   }
 
   public listWaitingAsync(params: ChatIdParams): Promise<WaitingMessagesPayload> {

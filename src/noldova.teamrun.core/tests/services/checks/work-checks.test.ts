@@ -683,7 +683,8 @@ export class WorkChecksTests {
     await host.engine.keepPrivateFoldersAsync(new PrivateFoldersParams(asked.goneFolders));
     const kept = (await work.listAsync()).isOffered;
     WorkChecksTests.writeList(file, []);
-    await host.engine.freePrivateFoldersAsync(new PrivateFoldersParams(asked.goneFolders));
+    for (const folder of (await host.engine.listPrivateFoldersAsync()).goneFolders)
+      await host.engine.freePrivateFolderAsync(folder);
     const freed = await work.readAsync(reply);
     writeFileSync(file, "half");
     const unreadable = await work.readAsync(reply);

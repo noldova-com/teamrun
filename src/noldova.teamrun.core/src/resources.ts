@@ -224,7 +224,7 @@ export class Resources {
   public static readonly privateFoldersUnreadable: string = "TeamRun can't read the list of private folders, so it doesn't change it.";
   public static readonly privateFoldersBusy: string = "Another app is changing the list of private folders. Please try again.";
   public static readonly privateFoldersChanged: string = "The list of private folders changed meanwhile. Please look at the question again.";
-  public static readonly privateFolderNotListed: string = "This folder left the list meanwhile. Please look at the list again.";
+  public static readonly privateFolderNotListed: string = "This folder or the list changed meanwhile. Please look at the list again.";
   public static readonly privateFolderIsDrive: string = "A whole drive can't be on the list. Please choose a folder in it.";
   public static readonly privateFoldersNotSaved: string = "The list of private folders couldn't be saved. Please try again.";
   public static readonly privateFolderGone: string = "This folder was private. Is that no longer so?";

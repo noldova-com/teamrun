@@ -6,11 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { PrivateFolderReader, PrivateFolders } from "@noldova/teamrun.core";
+import { ErrorCode, PrivateFolder, PrivateFoldersPayload } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -61,7 +62,8 @@ export class PrivateFoldersTests {
     await folders.keepAsync((await folders.standingOfAsync(shop)).gone);
     const kept = await PrivateFoldersTests.standingAsync(folders, shop);
     PrivateFoldersTests.write(file, []);
-    await folders.freeAsync((await folders.standingOfAsync(shop)).gone);
+    await folders.standingOfAsync(shop);
+    await folders.freeAsync(new PrivateFolder(shop, shop, [shop]));
     const freed = await PrivateFoldersTests.standingAsync(folders, shop);
     PrivateFoldersTests.write(file, []);
     const later = await PrivateFoldersTests.standingAsync(folders, shop);
@@ -78,7 +80,7 @@ export class PrivateFoldersTests {
     PrivateFoldersTests.write(file, [shop]);
     await first.standingOfAsync(shop);
     PrivateFoldersTests.write(file, []);
-    const [mine, theirs] = [(await first.standingOfAsync(shop)).gone, (await second.standingOfAsync(shop)).gone];
+    const [mine, theirs] = [new PrivateFolder(shop, shop, [shop]), (await second.standingOfAsync(shop)).gone];
 
     await second.keepAsync(theirs);
     const refused = await Assert.throwsAsync(() => first.freeAsync(mine), ServiceException);
@@ -100,7 +102,8 @@ export class PrivateFoldersTests {
     PrivateFoldersTests.write(file, [shop]);
     await folders.standingOfAsync(shop);
     PrivateFoldersTests.write(file, []);
-    const { gone } = await folders.standingOfAsync(shop);
+    await folders.standingOfAsync(shop);
+    const gone = new PrivateFolder(shop, shop, [shop]);
 
     await folders.freeAsync(gone);
     const written = readFileSync(file, "utf8");
@@ -250,20 +253,22 @@ export class PrivateFoldersTests {
     const left = await folders.readAsync();
 
     Assert.areEqual(JSON.stringify({ isReadable: true, folders: [], goneFolders: [] }), JSON.stringify(none));
-    Assert.areEqual(JSON.stringify({ isReadable: true, folders: [shop, garden], goneFolders: [] }), JSON.stringify(listed));
-    Assert.areEqual(JSON.stringify({ isReadable: true, folders: [garden], goneFolders: [shop] }), JSON.stringify(left));
+    const [first, second] = [new PrivateFolder(shop, shop, [shop, `${shop}/../shop`]), new PrivateFolder(garden, garden, [garden])];
+    Assert.areEqual(JSON.stringify(new PrivateFoldersPayload(true, [first, second])), JSON.stringify(listed));
+    Assert.areEqual(JSON.stringify(new PrivateFoldersPayload(true, [second], [first])), JSON.stringify(left));
   }
 
   @TestMethod
   @TestData("half a file")
   @TestData("a path that can't be followed")
+  @TestData("only a path that can't be followed")
   @TestData("a list that changes each time")
   public async saysWhenItCantReadTheWholeList(what: string): Promise<void> {
     await using host = await CoreHost.createInDataRootAsync();
     const places = new PrivateFolderHost(host.directory);
     const { file, shop, garden } = places;
     const folders = places.foldersOf(host);
-    PrivateFoldersTests.write(file, what === "a path that can't be followed" ? [garden, `${shop}\0`] : [garden]);
+    PrivateFoldersTests.write(file, [...what.startsWith("only") ? [] : [garden], ...what.endsWith("followed") ? [`${shop}\0`] : []]);
     if (what === "half a file")
       writeFileSync(file, "{ \"version\"");
     let looks = 0;
@@ -291,16 +296,171 @@ export class PrivateFoldersTests {
     PrivateFoldersTests.write(file, [shop, garden]);
     await folders.readAsync();
 
-    await folders.removeAsync([shop]);
+    const row = new PrivateFolder(shop, shop, [shop]);
+    await folders.removeAsync(row);
     const after = await folders.readAsync();
     const written = readFileSync(file, "utf8");
-    const refused = await Assert.throwsAsync(() => folders.removeAsync([shop]), ServiceException);
+    const refused = await Assert.throwsAsync(() => folders.removeAsync(row), ServiceException);
 
-    Assert.areEqual(JSON.stringify({ isReadable: true, folders: [garden], goneFolders: [] }), JSON.stringify(after));
+    Assert.areEqual(JSON.stringify(new PrivateFoldersPayload(true, [new PrivateFolder(garden, garden, [garden])])), JSON.stringify(after));
     Assert.areEqual("Open", await PrivateFoldersTests.standingAsync(folders, shop));
     Assert.areEqual("Private", await PrivateFoldersTests.standingAsync(folders, garden));
-    Assert.areEqual("This folder left the list meanwhile. Please look at the list again.", refused.message);
+    Assert.areEqual("This folder or the list changed meanwhile. Please look at the list again.", refused.message);
     Assert.areEqual(written, readFileSync(file, "utf8"));
+  }
+
+  @TestMethod
+  public async writesNothingToAListWithAPathItCantFollow(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const places = new PrivateFolderHost(host.directory);
+    const { file, shop, garden } = places;
+    const folders = places.foldersOf(host);
+    PrivateFoldersTests.write(file, [`${shop}\0`]);
+    const written = readFileSync(file, "utf8");
+
+    const refused = await Assert.throwsAsync(() => folders.keepAsync([garden]), ServiceException);
+
+    Assert.areEqual(ErrorCode.Unavailable, refused.code);
+    Assert.areEqual(written, readFileSync(file, "utf8"));
+  }
+
+  @TestMethod
+  public async letsNoFolderGoOnceItsLinkLeadsElsewhere(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const places = new PrivateFolderHost(host.directory);
+    const { file, shop, garden } = places;
+    const folders = places.foldersOf(host);
+    const link = `${shop}-link`;
+    [shop, garden].forEach(t => mkdirSync(t));
+    symlinkSync(shop, link, "junction");
+    PrivateFoldersTests.write(file, [link]);
+    await folders.readAsync();
+    PrivateFoldersTests.write(file, []);
+    const [asked] = (await folders.readAsync()).goneFolders;
+    Assert.isDefined(asked);
+    unlinkSync(link);
+    symlinkSync(garden, link, "junction");
+    const written = readFileSync(file, "utf8");
+
+    const refused = await Assert.throwsAsync(() => folders.freeAsync(asked), ServiceException);
+
+    Assert.areEqual(`${shop} Conflict`, `${asked.place} ${refused.code}`);
+    Assert.areEqual(written, readFileSync(file, "utf8"));
+    Assert.areEqual(`Asked ${link}`, await PrivateFoldersTests.standingAsync(places.foldersOf(host), garden));
+  }
+
+  @TestMethod
+  public async cantReadOrChangeTheListWhileItCantFollowTheOneFolderToAskAbout(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const places = new PrivateFolderHost(host.directory);
+    const { file, shop, garden } = places;
+    const folders = places.foldersOf(host);
+    symlinkSync(shop, shop, "junction");
+    PrivateFoldersTests.write(file, [shop]);
+    await folders.readAsync();
+    PrivateFoldersTests.write(file, []);
+
+    const { isReadable } = await folders.readAsync();
+    const written = readFileSync(file, "utf8");
+    const row = new PrivateFolder(shop, shop, [shop]);
+    const refused = await Promise.all([() => folders.keepAsync([garden]), () => folders.freeAsync(row), () => folders.removeAsync(row)]
+      .map(t => Assert.throwsAsync(t, ServiceException)));
+
+    Assert.isFalse(isReadable);
+    Assert.areEqual("Unavailable Unavailable Unavailable", refused.map(t => t.code).join(" "));
+    Assert.areEqual(written, readFileSync(file, "utf8"));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async removesNothingOnceALinkOfTheRowLeadsElsewhere(joins: boolean): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const places = new PrivateFolderHost(host.directory);
+    const { file, shop, garden } = places;
+    const link = `${shop}-link`;
+    [shop, garden].forEach(t => mkdirSync(t));
+    symlinkSync(joins ? shop : garden, link, "junction");
+    PrivateFoldersTests.write(file, [link, garden]);
+    const folders = places.foldersOf(host);
+    const shown = (await folders.readAsync()).folders;
+    unlinkSync(link);
+    symlinkSync(joins ? garden : shop, link, "junction");
+
+    const refused = await Assert.throwsAsync(async () => {
+      for (const row of shown)
+        await folders.removeAsync(row);
+    }, ServiceException);
+    const again = places.foldersOf(host);
+
+    Assert.areEqual(joins ? 2 : 1, shown.length);
+    Assert.areEqual(ErrorCode.Conflict, refused.code);
+    Assert.areEqual(`${link},${garden}`, (await places.reader.readAsync()).folders.join());
+    Assert.areEqual("Private", await PrivateFoldersTests.standingAsync(again, garden));
+  }
+
+  @TestMethod
+  public async removesNothingOnceTheRowHasAnotherEntry(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const places = new PrivateFolderHost(host.directory);
+    const { file, shop } = places;
+    const folders = places.foldersOf(host);
+    PrivateFoldersTests.write(file, [shop]);
+    const [row] = (await folders.readAsync()).folders;
+    Assert.isDefined(row);
+    PrivateFoldersTests.write(file, [shop, `${shop}/../shop`]);
+
+    const refused = await Assert.throwsAsync(() => folders.removeAsync(row), ServiceException);
+
+    Assert.areEqual(ErrorCode.Conflict, refused.code);
+    Assert.areEqual("Private", await PrivateFoldersTests.standingAsync(folders, shop));
+  }
+
+  @TestMethod
+  @TestData("caf\u00e9", "cafe\u0301")
+  @TestData("Archive", "archive")
+  public async keepsNamesApartThatOnlyLookTheSame(one: string, other: string): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const places = new PrivateFolderHost(host.directory);
+    const { file } = places;
+    const home = realpathSync(host.directory.home);
+    const [first, second] = [join(home, one), join(home, other)];
+    if (process.platform === "linux")
+      [first, second].forEach(t => mkdirSync(t));
+    PrivateFoldersTests.write(file, [first, second]);
+    const folders = places.foldersOf(host);
+    const rows = (await folders.readAsync()).folders;
+
+    await folders.removeAsync(new PrivateFolder(first, first, [first]));
+    const { folders: left, freed } = await places.reader.readAsync();
+    const standing = await PrivateFoldersTests.standingAsync(places.foldersOf(host), second);
+    PrivateFoldersTests.write(file, [], [...freed]);
+    const asked = (await folders.readAsync()).goneFolders;
+
+    Assert.areEqual(JSON.stringify([[first], [second]]), JSON.stringify(rows.map(t => t.entries)));
+    Assert.areEqual(second, left.join());
+    Assert.areEqual("Private", standing);
+    Assert.areEqual(second, asked.map(t => t.folder).join());
+  }
+
+  @TestMethod
+  public async asksAboutAFolderEvenWhenARemovedLinkLeadsThereNow(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const places = new PrivateFolderHost(host.directory);
+    const { file, shop, garden } = places;
+    const link = `${shop}-link`;
+    [shop, garden].forEach(t => mkdirSync(t));
+    symlinkSync(shop, link, "junction");
+    PrivateFoldersTests.write(file, [link, garden]);
+    const folders = places.foldersOf(host);
+    await folders.readAsync();
+    await folders.removeAsync(new PrivateFolder(link, shop, [link]));
+    const { freed } = await places.reader.readAsync();
+    unlinkSync(link);
+    symlinkSync(garden, link, "junction");
+    PrivateFoldersTests.write(file, [], [...freed]);
+
+    Assert.areEqual(garden, (await folders.readAsync()).goneFolders.map(t => t.folder).join());
   }
 
   private static write(file: string, folders: readonly string[], freed: readonly object[] = []): void {

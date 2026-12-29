@@ -9,13 +9,14 @@
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import { Resources } from "../resources.js";
+import { PrivateFolder } from "./private-folder.js";
 
 export class PrivateFoldersPayload {
   public readonly isReadable: boolean;
-  public readonly folders: readonly string[];
-  public readonly goneFolders: readonly string[];
+  public readonly folders: readonly PrivateFolder[];
+  public readonly goneFolders: readonly PrivateFolder[];
 
-  public constructor(isReadable: boolean, folders: readonly string[] = [], goneFolders: readonly string[] = []) {
+  public constructor(isReadable: boolean, folders: readonly PrivateFolder[] = [], goneFolders: readonly PrivateFolder[] = []) {
     this.isReadable = isReadable;
     this.folders = [...folders];
     this.goneFolders = [...goneFolders];
@@ -26,11 +27,12 @@ export class PrivateFoldersPayload {
   }
 
   public static fromReader(reader: JsonReader): PrivateFoldersPayload {
-    return new PrivateFoldersPayload(reader.readBoolean(Resources.isReadableField), reader.readStringArray(Resources.foldersField),
-      reader.readStringArray(Resources.goneFoldersField));
+    return new PrivateFoldersPayload(reader.readBoolean(Resources.isReadableField),
+      reader.readObjectArray(Resources.foldersField).map(t => PrivateFolder.fromReader(t)),
+      reader.readObjectArray(Resources.goneFoldersField).map(t => PrivateFolder.fromReader(t)));
   }
 
   public toJson(): JsonObject {
-    return { isReadable: this.isReadable, folders: [...this.folders], goneFolders: [...this.goneFolders] };
+    return { isReadable: this.isReadable, folders: this.folders.map(t => t.toJson()), goneFolders: this.goneFolders.map(t => t.toJson()) };
   }
 }

@@ -1458,8 +1458,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The adapter calls `TurnRequest.confirmSending`, which reads the private folders, on every start, with no other wait before it sends.
   A list that changes while it is read is read again, at most `Resources.privateFoldersLooks` times; then it counts as unreadable and the check ends.
   The page Private folders, `PrivateFoldersPageComponent`, shows that list, adds and removes folders, and asks about each one that left it without a click.
-  Each change goes through `PrivateFolderWriter`, which reads the list again under its lock: a folder that is no longer on it is refused with `Conflict`, a whole drive with `InvalidParams`, and a list that can't be read is never written.
-  A path and its real path are two entries of the file and one row of the page, which one Remove takes off together.
+  Each change goes through `PrivateFolderWriter`, which reads the list again under its lock: a whole drive is refused with `InvalidParams`, and a list that can't be read, or a path on it or in a question that can't be followed, leaves the list as it is.
+  The entries that lead to one real place are one row of the page, a `PrivateFolder`; names that differ only in letter case or Unicode form stay apart unless the disk says they are one.
+  Remove takes off exactly the entries of its row, and is refused with `Conflict` when they, or the place they lead to, changed since the page read them; "No longer private" is bound to its question the same way.
   The commands run only as the person last agreed to them for that folder, in `trustedCommands` by their key, and have 30 minutes together, `Resources.workCheckRunLimit`; then `CheckRunner` stops them with every program they started.
   A run counts as passed only when each command ended well and none of the checked files changed since it began.
   The checks are in `workChecks` by their message and go with it, with their chat, and in a rewind; Stop, the stop of all agents and the end of TeamRun end a check at any step, and one that TeamRun's end cut off says so at the next start.

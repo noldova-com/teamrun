@@ -92,6 +92,7 @@ import {
   ChatListPartParams,
   OwnReminderCancelParams,
   OwnReminderListParams,
+  PrivateFolder,
   PrivateFoldersParams,
   ReminderCancelParams,
   WorkCheckSendBackParams,
@@ -904,13 +905,13 @@ export class RequestDispatcher {
       case MethodName.PrivateFolderList:
         return (await this.engine.listPrivateFoldersAsync()).toJson();
       case MethodName.PrivateFolderRemove:
-        await this.engine.removePrivateFoldersAsync(PrivateFoldersParams.fromJson(payload));
+        await this.engine.removePrivateFolderAsync(PrivateFolder.fromJson(payload));
         return null;
       case MethodName.PrivateFolderKeep:
         await this.engine.keepPrivateFoldersAsync(PrivateFoldersParams.fromJson(payload));
         return null;
       case MethodName.PrivateFolderFree:
-        await this.engine.freePrivateFoldersAsync(PrivateFoldersParams.fromJson(payload));
+        await this.engine.freePrivateFolderAsync(PrivateFolder.fromJson(payload));
         return null;
       case MethodName.OwnReminderList:
         return (await this.engine.listOwnRemindersAsync(OwnReminderListParams.fromJson(payload))).toJson();

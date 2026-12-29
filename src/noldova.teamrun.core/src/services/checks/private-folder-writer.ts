@@ -46,10 +46,9 @@ export class PrivateFolderWriter {
       const folders = await chooseAsync(list);
       if (folders.length === 0)
         return null;
-      const kept = await this.withoutAsync(list.folders, folders);
-      const freed = new Set([...folders.map(t => resolve(t)), ...list.folders.filter(t => !kept.includes(t))]);
       const at = new Date().toISOString();
-      return PrivateFolderWriter.textOf(list, kept, [...await this.stillFreedAsync(list, folders), ...[...freed].map(t => new FreedFolder(t, at))]);
+      return PrivateFolderWriter.textOf(list, list.folders.filter(t => !folders.includes(t)),
+        [...list.freed.filter(t => !folders.includes(t.folder)), ...[...new Set(folders)].map(t => new FreedFolder(t, at))]);
     });
   }
 
@@ -63,7 +62,7 @@ export class PrivateFolderWriter {
     await this.takeLockAsync(token);
     try {
       const list = await this.reader.readAsync();
-      if (list.state === PrivateListState.Unreadable)
+      if (list.state === PrivateListState.Unreadable || !await PrivateFolderReader.followsAsync(list.folders))
         throw new ServiceException(ErrorCode.Unavailable, Resources.privateFoldersUnreadable, []);
       const text = await change(list);
       if (Object.isNull(text))
