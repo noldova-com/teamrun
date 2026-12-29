@@ -166,7 +166,7 @@ export class WorkChecks {
 
   private async followAsync(running: RunningCheck, reply: Message, folder: WorkFolder, commands: CheckCommands | null): Promise<void> {
     const kept = await this.runAsync(running, reply, folder, commands).catch((error: unknown) => new KeptCheck(running.check.with({
-      state: running.signal.aborted ? WorkCheckState.Stopped : WorkCheckState.Failed, runs: [], step: this.endingOf(running, error)
+      state: this.isEnded(running) ? WorkCheckState.Stopped : WorkCheckState.Failed, runs: [], step: this.endingOf(running, error)
     }), folder.path));
     try {
       await this.store.saveAsync(kept);
@@ -183,8 +183,12 @@ export class WorkChecks {
     running.end();
   }
 
-  private endingOf({ signal }: RunningCheck, error: unknown): string {
-    if (signal.aborted)
+  private isEnded({ signal }: RunningCheck): boolean {
+    return signal.aborted || this.state.closing;
+  }
+
+  private endingOf(running: RunningCheck, error: unknown): string {
+    if (this.isEnded(running))
       return this.state.closing ? Resources.workCheckClosed : Resources.workCheckStopped;
     if (error instanceof WorkCheckException || error instanceof ServiceException)
       return error.message;

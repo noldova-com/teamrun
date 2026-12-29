@@ -42,6 +42,7 @@ export class AuthorRound {
           return now;
         if (!Object.isNull(now.endedAt))
           throw new WorkCheckException(Resources.formatWorkCheckRoundBroken(writer));
+        signal.throwIfAborted();
         await this.timer.delayAsync(Resources.workCheckWait, signal);
       }
     }
@@ -56,13 +57,13 @@ export class AuthorRound {
     const params = new MessageSendParams(chatId, CheckQuestions.fixesShown(faults), null, null, [], [], this.reply.teammateId);
     const sender = new MessageSender(chatId, checkerId, checker);
     for (;;) {
-      signal.throwIfAborted();
       try {
         return await this.callbacks.sendMessageAsync(params, CheckQuestions.fixesAsked(checker, faults), null, signal, sender);
       }
       catch (error) {
         if (!(error instanceof ReplyInProgressException))
           throw error;
+        signal.throwIfAborted();
         await this.timer.delayAsync(Resources.workCheckWait, signal);
       }
     }

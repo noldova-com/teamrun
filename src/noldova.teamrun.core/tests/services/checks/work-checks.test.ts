@@ -514,8 +514,7 @@ export class WorkChecksTests {
     const reply = await work.replyAsync();
     const moved = await host.createProviderAsync("other", "Moved");
     host.adapter.steps = [() => host.teammates.updateAsync(
-      new TeammateUpdateParams(work.checker.id, undefined, undefined, undefined, undefined, null, null, null,
-      null, moved.id))];
+      new TeammateUpdateParams(work.checker.id, undefined, undefined, moved.id, undefined, undefined, undefined))];
 
     const check = await work.checkAsync(reply);
 
