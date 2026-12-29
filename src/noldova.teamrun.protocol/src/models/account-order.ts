@@ -52,8 +52,8 @@ export class AccountOrder {
 
   public static sort(providers: readonly Provider[], orders: readonly AccountOrder[]): readonly Provider[] {
     return orders.filter(t => t.enabled).reduce<readonly Provider[]>((sorted, order) => {
-      const own = sorted.filter(t => t.kind === order.kind).toSorted((a, b) => order.placeOf(a.id) - order.placeOf(b.id))[Symbol.iterator]();
-      return sorted.map(t => t.kind === order.kind ? own.next().value ?? t : t);
+      const own = sorted.filter(t => t.kind === order.kind).toSorted((a, b) => order.placeOf(a.id) - order.placeOf(b.id));
+      return sorted.flatMap(t => t.kind === order.kind ? own.splice(0, 1) : [t]);
     }, providers);
   }
 

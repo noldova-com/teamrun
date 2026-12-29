@@ -41,9 +41,12 @@ export class AccountOrdersTests {
 
     Assert.areEqual("Work,Work,Work,Spare,Spare,Spare", AccountOrdersTests.accountsOf(host));
     Assert.areEqual("Spare", await AccountOrdersTests.inUseAsync(host));
+    const moved = "All Fake provider teammates moved to Spare because Work reached its usage limit";
+    const now = "All Fake provider teammates now use Work";
+    const shown: string[] = [];
     for (const chat of chats)
-      Assert.areEqual("Moved,Completed|All Fake provider teammates moved to Spare because Work reached its usage limit",
-        await AccountOrdersTests.shownAsync(host, chat));
+      shown.push(await AccountOrdersTests.shownAsync(host, chat));
+    Assert.areEqual([`Moved,Completed|${moved}`, `Moved,Completed|${now}|${moved}`, `Moved,Completed|${now}|${moved}`].join("\n"), shown.join("\n"));
   }
 
   @TestMethod
@@ -58,9 +61,10 @@ export class AccountOrdersTests {
     for (const full of [work, null, spare, third]) {
       host.adapter.limits.clear();
       for (const account of [work, spare, third])
-        host.planUsage.record("fake", account.id, [new PlanWindow(PlanWindowName.Weekly, 10, null)], new Date().toISOString());
+        host.planUsage.record("fake", account.id, [new PlanWindow(PlanWindowName.Weekly, 10, null)], new Date(host.timer.now()).toISOString());
       if (!Object.isNull(full))
         host.adapter.limits.set(full.id, new UsageLimit(null));
+      host.timer.advance(1_000);
       await AccountOrdersTests.askAsync(host, chat, bob);
       used.push(await AccountOrdersTests.inUseAsync(host));
     }
@@ -155,11 +159,13 @@ export class AccountOrdersTests {
     const [work, spare] = await AccountOrdersTests.providersAsync(host);
     await AccountOrdersTests.orderAsync(host, [work, spare]);
     const bob = await AccountOrdersTests.teammateAsync(host, "Bob", work);
+    await host.engine.moveTeammatesAsync(new TeammateMoveToParams([bob.id], null, work.id));
 
     await host.engine.deleteProviderAsync(new ProviderIdParams(work.id));
     await AccountOrdersTests.askAsync(host, await host.createChatAsync(), bob);
 
     Assert.areEqual("Spare", AccountOrdersTests.accountsOf(host));
+    Assert.isNull((await host.teammates.findAsync(bob.id))?.worksOn);
   }
 
   @TestMethod

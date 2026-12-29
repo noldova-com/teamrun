@@ -121,8 +121,7 @@ export class ReplySustain {
   private async chosenAsync(item: ReplyWork): Promise<SustainChoice | null> {
     const reply = item.message;
     const teammate = await this.teammates.findAsync(reply.teammateId);
-    const renewed = Object.isNull(teammate) ? null : await this.renewedOfAsync(item, teammate);
-    if (Object.isNull(teammate) || (Object.isNull(renewed) && !(await this.followingAsync(teammate, reply.chatId)).sustain))
+    if (Object.isNull(teammate) || !(await this.followingAsync(teammate, reply.chatId)).sustain && Object.isNull(await this.renewedOfAsync(item, teammate)))
       return null;
     return this.choiceOfAsync(teammate, await this.preparedOfAsync(item, teammate), reply.chatId, await this.answersOutsideAsync(reply),
       await this.attempts.triedAsync(item.chain, teammate.id));
