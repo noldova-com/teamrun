@@ -108,7 +108,7 @@ The same counts when you remove a provider that a chat still uses, and when you 
 **Make it @Codex's default** saves it to the teammate, the provider too, and **Edit @Codex…** opens its dialog.
 
 Your message only ever goes to the teammate you chose.
-When that teammate can't answer, because its provider is signed out, turned off or deleted, the message box keeps your message, says why and offers **Providers**.
+When that teammate can't answer, because its provider is signed out, turned off or deleted and no other one in its [Sustain list](sustain.md) can, the message box keeps your message, says why and offers **Providers**.
 Fix the provider there, or let another teammate answer, and send it again.
 
 TeamRun keeps no model list of its own: what each menu offers is what your provider offers you.

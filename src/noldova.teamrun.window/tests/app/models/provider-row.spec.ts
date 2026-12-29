@@ -27,7 +27,7 @@ describe("ProviderRow", () => {
     const row = (...given: readonly boolean[]): ProviderRow =>
       new ProviderRow(SampleData.provider, "", "", "", "", false, false, false, null, null, "", [], null, null, null, null, null, ...given);
 
-    expect([row(true).isUsedUp, row().isUsedUp, row(true).hasMore]).toEqual([true, false, false]);
+    expect([row(true).isUsedUp, row().isUsedUp]).toEqual([true, false]);
   });
 
   it("offers no reset unless it is given one", () => {

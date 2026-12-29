@@ -53,12 +53,4 @@ export class ProviderRow {
     this.reset = reset;
     this.isUsedUp = isUsedUp;
   }
-
-  public get hasMore(): boolean {
-    return !Object.isNull(this.apiKey) || !Object.isNull(this.reset) || this.warning !== this.problem;
-  }
-
-  public get problem(): string | null {
-    return this.warning === this.status ? this.warning : null;
-  }
 }

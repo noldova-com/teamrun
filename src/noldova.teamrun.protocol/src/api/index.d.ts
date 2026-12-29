@@ -18228,6 +18228,13 @@ export declare class ProviderContextWindows {
   public allows(tokens: number): boolean;
 
   /**
+   * The largest size a teammate can choose that isn't above a size, such as one chosen for another model.
+   * @param tokens The size in tokens.
+   * @returns The size, or `null` when every size it allows is above it.
+   */
+  public largestUpTo(tokens: number): number | null;
+
+  /**
    * Encodes the context windows.
    * @returns The object with `presets`, `minimum`, `maximum` and `reported`.
    */

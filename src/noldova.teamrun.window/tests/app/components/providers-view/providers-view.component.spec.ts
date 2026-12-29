@@ -88,6 +88,7 @@ import { SignInChecksService } from "../../../../src/app/services/sign-in-checks
 import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
+import { AccountNoteCase } from "../../../fixtures/account-note-case.fixture";
 import { BarColours } from "../../../fixtures/bar-colours.fixture";
 import { ConcealedTab } from "../../../fixtures/concealed-tab.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
@@ -1001,6 +1002,64 @@ describe("ProvidersViewComponent", () => {
     expect([isTurning(), button(".nol-teamrun-check-all").disabled]).toEqual([false, false]);
   });
 
+  it.each([["with resets, before the version check", true, true], ["with resets, after it", true, false],
+    ["without them, before the version check", false, true], ["without them, after it", false, false]] as const)(
+    "asks once in a refresh for the usage of an account it found signed in, also when none is reported, and again in the next: %s",
+    async (_name, offersUsageResets, isFirst) => {
+      const install = new DeferredResponse();
+      const known = SampleData.provider;
+      providers = [known.withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null)];
+      await create(t => t.answer(MethodName.ProviderKindList, () => [{ ...SampleData.codex.toJson(), offersUsageResets }])
+        .answer(MethodName.PlanUsageRead, () => null)
+        .answer(MethodName.ProviderCheck, () => known.toJson()));
+      context.answer(MethodName.ProviderKindInstallationCheck, () => isFirst ? install.promise : []);
+
+      button(".nol-teamrun-check-all").click();
+      await Wait.until(() => expect(context.count(MethodName.PlanUsageRead)).toBe(1));
+      await settle();
+      expect(isTurning()).toBe(isFirst);
+      install.resolve([]);
+      await settle();
+      expect([isTurning(), context.count(MethodName.PlanUsageRead)]).toEqual([false, 1]);
+      context.answer(MethodName.PlanUsageRead, () => plan(60).toJson());
+      button(".nol-teamrun-check-all").click();
+      await Wait.until(() => expect(texts(".nol-teamrun-meter-text", row("Work"))[0]).toBe("40% left"));
+
+      expect(context.count(MethodName.PlanUsageRead)).toBe(2);
+    });
+
+  it.each([["with resets", true], ["without them", false]] as const)(
+    "asks once in a refresh for each account's usage, also when none is reported and another account's check ends later, and again in the next: %s",
+    async (_name, offersUsageResets) => {
+      const signedInOf = (id: string): Provider =>
+        new Provider(id, "codex", id, `D:\\profiles\\${id}`, AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp);
+      const early = signedInOf("early");
+      const late = signedInOf("late");
+      const known = signedInOf("known");
+      const checks = new Map([early, late, known].map((t): [string, DeferredResponse] => [t.id, new DeferredResponse()]));
+      providers = [...[early, late].map(t => t.withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null)), known];
+      await create(t => t.answer(MethodName.ProviderKindList, () => [{ ...SampleData.codex.toJson(), offersUsageResets }])
+        .answer(MethodName.PlanUsageRead, () => null)
+        .answer(MethodName.ProviderCheck, u => checks.get(ProviderIdParams.fromJson(u).providerId)?.promise ?? null));
+      const readsOf = (): readonly string[] => context.allParametersOf(MethodName.PlanUsageRead).map(t => String(PlanUsageParams.fromJson(t).providerId));
+      await settle();
+      const before = readsOf().length;
+
+      button(".nol-teamrun-check-all").click();
+      await Wait.until(() => expect(readsOf().slice(before)).toEqual(["known"]));
+      for (const [provider, asked] of [[early, ["known", "early"]], [late, ["known", "early", "late"]], [known, ["known", "early", "late"]]] as const) {
+        checks.get(provider.id)?.resolve(provider.toJson());
+        await settle();
+        expect(readsOf().slice(before)).toEqual(asked);
+      }
+      expect(isTurning()).toBe(false);
+      button(".nol-teamrun-check-all").click();
+      await Wait.until(() => expect(readsOf()).toHaveLength(before + 6));
+      await settle();
+
+      expect([readsOf().slice(before + 3).toSorted(), isTurning()]).toEqual([["early", "known", "late"], false]);
+    });
+
   it.each([["with resets", true], ["without them", false]] as const)(
     "turns its refresh's arrow until the usage of an account it found signed in arrived, asked for once, %s", async (_name, offersUsageResets) => {
       const read = new DeferredResponse();
@@ -1023,6 +1082,83 @@ describe("ProvidersViewComponent", () => {
 
       expect([isTurning(), context.count(MethodName.PlanUsageRead), texts(".nol-teamrun-meter-text", row("Work"))[0]]).toEqual([false, 1, "40% left"]);
     });
+
+  it.each([["account", "after", new ProviderIdentity("other@example.com", "pro", "First")],
+    ["account", "before", new ProviderIdentity("other@example.com", "pro", "First")],
+    ["organization", "after", new ProviderIdentity("first@example.com", "pro", "Other")],
+    ["organization", "before", new ProviderIdentity("first@example.com", "pro", "Other")],
+    ["plan", "after", new ProviderIdentity("first@example.com", "team", "First")],
+    ["plan", "before", new ProviderIdentity("first@example.com", "team", "First")]] as const)(
+    "reads the usage anew in a refresh that finds another %s in a profile that stays signed in, %s the first read ended", async (_changed, when, identity) => {
+      const signedIn = new ProviderIdentity("first@example.com", "pro", "First");
+      const known = SampleData.provider.withCheck(AuthStatus.LoggedIn, signedIn, "1.0", SampleData.timestamp, null);
+      const replacement = known.withCheck(AuthStatus.LoggedIn, identity, "1.0", SampleData.timestamp, null);
+      const check = new DeferredResponse();
+      const answers = [new DeferredResponse(), new DeferredResponse()];
+      providers = [known];
+      await create(t => t.answer(MethodName.PlanUsageRead, () => plan(60).toJson()).answer(MethodName.ProviderCheck, () => check.promise));
+      await settle();
+      const before = context.count(MethodName.PlanUsageRead);
+      const reads = (): number => context.count(MethodName.PlanUsageRead) - before;
+      context.answer(MethodName.PlanUsageRead, () => answers[reads() - 1]?.promise ?? null);
+
+      button(".nol-teamrun-check-all").click();
+      await Wait.until(() => expect(reads()).toBe(1));
+      if (when === "after") {
+        answers[0]?.resolve(plan(70).toJson());
+        await Wait.until(() => expect(texts(".nol-teamrun-meter-text", row("Work"))[0]).toBe("30% left"));
+      }
+      context.emit(EventName.PlanUsageCleared, new PlanUsageParams(known.kind, known.id).toJson());
+      context.emit(EventName.ProviderUpdated, replacement.toJson());
+      check.resolve(replacement.toJson());
+      answers[0]?.resolve(null);
+      await Wait.until(() => expect(reads()).toBe(2));
+      await settle();
+      expect(isTurning()).toBe(true);
+      answers[1]?.resolve(plan(20).toJson());
+      await Wait.until(() => expect(isTurning()).toBe(false));
+
+      expect([texts(".nol-teamrun-meter-text", row("Work"))[0], reads()]).toEqual(["80% left", 2]);
+    });
+
+  it("asks once in a refresh for a usage whose own read found another plan", async () => {
+    const check = new DeferredResponse();
+    providers = [SampleData.provider];
+    await create(t => t.answer(MethodName.PlanUsageRead, () => plan(60).toJson()).answer(MethodName.ProviderCheck, () => check.promise));
+    await settle();
+    const before = context.count(MethodName.PlanUsageRead);
+    context.answer(MethodName.PlanUsageRead, () => {
+      context.emit(EventName.PlanUsageCleared, new PlanUsageParams(SampleData.provider.kind, SampleData.provider.id).toJson());
+      context.emit(EventName.PlanUsageUpdated, plan(20).toJson());
+      return plan(20).toJson();
+    });
+
+    button(".nol-teamrun-check-all").click();
+    await Wait.until(() => expect(texts(".nol-teamrun-meter-text", row("Work"))[0]).toBe("80% left"));
+    check.resolve(SampleData.provider.toJson());
+    await Wait.until(() => expect(isTurning()).toBe(false));
+
+    expect(context.count(MethodName.PlanUsageRead) - before).toBe(1);
+  });
+
+  it("leaves the usage of an account found signed in after the page closed to the page's next opening", async () => {
+    const check = new DeferredResponse();
+    const known = SampleData.provider;
+    providers = [known.withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null)];
+    await create(t => t.answer(MethodName.ProviderCheck, () => check.promise).answer(MethodName.PlanUsageRead, () => plan(60).toJson()));
+
+    button(".nol-teamrun-check-all").click();
+    await settle();
+    fixture.destroy();
+    check.resolve(known.toJson());
+    await Wait.until(() => expect(store.providers().map(t => t.authStatus)).toEqual([AuthStatus.LoggedIn]));
+    expect(context.count(MethodName.PlanUsageRead)).toBe(0);
+    fixture = TestBed.createComponent(ProvidersViewComponent);
+    fixture.autoDetectChanges();
+    await settle();
+
+    expect([context.count(MethodName.PlanUsageRead), texts(".nol-teamrun-meter-text", row("Work"))[0]]).toEqual([1, "40% left"]);
+  });
 
   it("offers its refresh only while a provider can be checked and nothing else runs, and only turns its arrow, with no words, while it checks", async () => {
     const checked = new DeferredResponse();
@@ -1977,7 +2113,7 @@ describe("ProvidersViewComponent", () => {
       expect(note.top).toBeGreaterThanOrEqual(edgesOf(".nol-teamrun-name-cell").bottom);
       const said = document.createRange();
       said.selectNodeContents(Required.of(row("Work").querySelector(".nol-teamrun-reset-note")));
-      AppearanceFixture.expectPixels(said.getBoundingClientRect().left, edgesOf(".nol-teamrun-account").left);
+      AppearanceFixture.expectPixels(said.getBoundingClientRect().left, edgesOf(".nol-teamrun-item-text").left);
     });
 
     it("offers the one that ends first of several resets of one kind, and each of them once opened, and then shows the rest", async () => {
@@ -2916,7 +3052,7 @@ describe("ProvidersViewComponent", () => {
     await create(t => t.answer(MethodName.PlanUsageRead, () => new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, 30, null),
       new PlanWindow(PlanWindowName.Weekly, 100, null)], "2026-10-22T09:00:00.000Z", "plus", true, null).toJson()));
 
-    expect([texts(".nol-teamrun-item-more", row("Work")), accountOf("Work")]).toEqual([[], "Account not reported"]);
+    expect([texts(".nol-teamrun-account-warning", row("Work")), accountOf("Work")]).toEqual([[], "Account not reported"]);
     expect(texts(".nol-teamrun-meter-text", row("Work"))).toEqual(["70% left", "Used up"]);
     expect([row("Work").querySelector(".nol-teamrun-account-failed"), row("Work").querySelector(`.${Resources.warningStatusDot.split(" ").join(".")}`)?.tagName])
       .toEqual([null, "SPAN"]);
@@ -3824,8 +3960,6 @@ describe("ProvidersViewComponent", () => {
       range.selectNodeContents(titleText(shown));
       return range.getBoundingClientRect();
     };
-    const edge = (list: Element): { left: number; right: number } => ({ left: box(list).left + space(2), right: box(list).right - space(2) });
-    const rowHeight = (): number => Number.parseFloat(lookOf("height: var(--nol-row-height)", "height"));
     const parts: readonly string[] = [".nol-teamrun-your-providers", ".nol-teamrun-found-providers"];
     const lookOf = (css: string, property: keyof CSSStyleDeclaration): string => {
       const probe = element().appendChild(document.createElement("span"));
@@ -3953,41 +4087,36 @@ describe("ProvidersViewComponent", () => {
       AppearanceFixture.expectPixels(box(retry).height, AppearanceFixture.measureLook("button-height"));
     });
 
-    it("shows its rows without a frame, each a row high with the row gap between them and tinted under the pointer, in the Disabled part and Found too, and " +
-      "spaces the parts apart with Add provider between them", async () => {
-      providers.push(signedIn("c1", "codex", "Second"), subscribed("c2", "codex", "Third", new ProviderIdentity("third@example.com", "pro")).withEnabled(false),
-        signedIn("c4", "codex", "Fourth").withEnabled(false), subscribed("c5", "claude", "Lapsed", new ProviderIdentity("agent-1@example.com", "max"))
-          .withCheck(AuthStatus.Expired, new ProviderIdentity("agent-1@example.com", "max"), "1.0", SampleData.timestamp, null));
-      AppearanceFixture.apply(DefaultTheme.theme, mode);
-      await create(t => t.answer(MethodName.PlanUsageRead, () => plan(42).toJson())
-        .answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([lab, spare]).toJson()));
+    it("frames each list in a card with the menu border and the card's corners and a line in that border between its rows but none after the last, in the " +
+      "Disabled part too, and spaces the parts apart with Add provider between them", async () => {
+      providers.push(signedIn("c1", "codex", "Second"), signedIn("c4", "codex", "Fourth").withEnabled(false));
+      await create(t => t.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([lab]).toJson()));
       disabledTitle().click();
-      element().style.width = "60rem";
       await settle();
       const yours = part(element(), ".nol-teamrun-your-providers");
       const found = part(element(), ".nol-teamrun-found-providers");
-      const lists = [...element().querySelectorAll<HTMLElement>(".nol-teamrun-provider-list")];
+      const list = part(yours, ".nol-teamrun-provider-list");
+      const items = [...list.querySelectorAll<HTMLElement>(".nol-teamrun-item")];
+      const border = lookOf("border-top: var(--nol-border-width) solid var(--nol-menu-border)", "borderTopWidth");
+      const borderColor = lookOf("border-top: var(--nol-border-width) solid var(--nol-menu-border)", "borderTopColor");
+      const radius = lookOf("border-radius: var(--nol-radius-medium)", "borderTopLeftRadius");
+      const width = Number.parseFloat(border);
 
-      expect(lists.length).toBe(6);
-      for (const list of lists) {
-        expect([style(list).borderTopWidth, style(list).borderLeftWidth, style(list).backgroundColor]).toEqual(["0px", "0px", lookOf("background-color: transparent", "backgroundColor")]);
-        const items = [...list.querySelectorAll<HTMLElement>(".nol-teamrun-item")];
-        for (const [index, item] of items.entries()) {
-          if (!Object.is(item, row("Home"))) {
-            AppearanceFixture.expectPixels(box(item).height, AppearanceFixture.toPixels(1.5));
-            AppearanceFixture.expectPixels(box(item).height, rowHeight());
-          }
-          expect([style(item).borderTopWidth, style(item).borderBottomWidth, style(item).backgroundImage]).toEqual(["0px", "0px", "none"]);
-          if (index > 0)
-            AppearanceFixture.expectPixels(box(item).top - box(items[index - 1] ?? list).bottom, AppearanceFixture.toPixels(0.125));
-          item.setAttribute("data-nol-state", "Hover");
-          expect([style(item).backgroundImage === "none", style(item).outlineStyle]).toEqual(forcedColors === "active" ? [true, "dashed"] : [false, "none"]);
-          item.removeAttribute("data-nol-state");
-        }
+      expect(width).toBeGreaterThan(0);
+      for (const target of [list, part(element(), ".nol-teamrun-lower-part .nol-teamrun-provider-list"), part(found, ".nol-teamrun-provider-list")]) {
+        expect([style(target).borderTopWidth, style(target).borderBottomWidth, style(target).borderLeftWidth, style(target).borderRightWidth])
+          .toEqual([border, border, border, border]);
+        expect([style(target).borderTopColor, style(target).borderBottomColor]).toEqual([borderColor, borderColor]);
+        expect([style(target).borderTopLeftRadius, style(target).borderBottomRightRadius]).toEqual([radius, radius]);
       }
+      expect(items.map(t => style(t).borderTopWidth)).toEqual(["0px", border]);
+      expect(style(items[1] ?? list).borderTopColor).toBe(borderColor);
+      expect(items.map(t => style(t).borderBottomWidth)).toEqual(["0px", "0px"]);
+      AppearanceFixture.expectPixels(box(items[0] ?? list).top, box(list).top + width);
+      AppearanceFixture.expectPixels(box(items[1] ?? list).bottom, box(list).bottom - width);
       AppearanceFixture.expectPixels(box(button(".nol-teamrun-add")).top - box(yours).bottom, space(6));
       AppearanceFixture.expectPixels(box(found).top - box(button(".nol-teamrun-add")).bottom, space(6));
-      AppearanceFixture.expectPixels(box(button(".nol-teamrun-add")).left, edge(part(yours, ".nol-teamrun-provider-list")).left);
+      AppearanceFixture.expectPixels(box(button(".nol-teamrun-add")).left, box(list).left);
       expect([...button(".nol-teamrun-add").classList].filter(t => t.startsWith("nol-button-"))).toEqual([]);
     });
 
@@ -4006,6 +4135,7 @@ describe("ProvidersViewComponent", () => {
 
       expect(items).toHaveLength(5);
       for (const item of items) {
+        item.scrollIntoView({ block: "nearest" });
         const still = boxesOf(item);
         await userEvent.hover(part(item, ".nol-teamrun-item-name"));
         expect(boxesOf(item)).toEqual(still);
@@ -4037,8 +4167,8 @@ describe("ProvidersViewComponent", () => {
         AppearanceFixture.expectPixels(box(part(disabled, selector)).left, box(part(enabled, selector)).left);
     });
 
-    it("heads each kind's group with its name in small text and its count muted, flush with the section title's and the rows' start edge, half a rem above its " +
-      "rows and a rem under the rows before it, with no rule between the groups", async () => {
+    it("heads each kind's group with its name in small text and its count muted, flush with the section title's and the card's left edge, half a rem above its " +
+      "card and a rem under the card before it, with no rule between the groups", async () => {
       providers.push(signedIn("c3", "codex", "Overnight builds"));
       await create(t => t.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([lab, spare]).toJson()));
 
@@ -4054,8 +4184,8 @@ describe("ProvidersViewComponent", () => {
           const name = part(head, ".nol-teamrun-group-name");
           const count = part(head, ".nol-teamrun-group-count");
           AppearanceFixture.expectPixels(box(head).left, titleBox(shown).left);
-          AppearanceFixture.expectPixels(box(name).left, edge(list).left);
-          AppearanceFixture.expectPixels(box(head).left, edge(list).left);
+          AppearanceFixture.expectPixels(box(name).left, box(list).left);
+          AppearanceFixture.expectPixels(box(head).left, box(list).left);
           AppearanceFixture.expectPixels(box(count).left - box(name).right, space(2));
           AppearanceFixture.expectPixels(box(list).top - box(head).bottom, space(2));
           AppearanceFixture.expectPixels(Number.parseFloat(style(name).fontSize), AppearanceFixture.measureLook("text-small"));
@@ -4067,7 +4197,7 @@ describe("ProvidersViewComponent", () => {
       }
     });
 
-    it("puts a kind's update notice half a rem after its count in muted text and Update to <n> at its rows' end edge, centred on the heading, with the rows " +
+    it("puts a kind's update notice half a rem after its count in muted text and Update to <n> at its card's right edge, centred on the heading, with the card " +
       "still half a rem under it", async () => {
       await createWithInstall(new ProviderKindInstallation("antigravity", ProviderKindInstallState.Installed, null, 0, 0, "1.20.0", "1.21.0"));
       const head = headOf("antigravity");
@@ -4078,9 +4208,9 @@ describe("ProvidersViewComponent", () => {
       const update = part(head, ".nol-teamrun-update");
       const center = (target: Element): number => box(target).top + box(target).height / 2;
 
-      AppearanceFixture.expectPixels(box(name).left, edge(list).left);
+      AppearanceFixture.expectPixels(box(name).left, box(list).left);
       AppearanceFixture.expectPixels(box(note).left - box(count).right, space(2));
-      AppearanceFixture.expectPixels(box(update).right, edge(list).right);
+      AppearanceFixture.expectPixels(box(update).right, box(list).right);
       AppearanceFixture.expectPixels(box(list).top - box(head).bottom, space(2));
       expect(Math.abs(center(update) - center(part(head, ".nol-teamrun-group-heading")))).toBeLessThanOrEqual(1);
       expect([Math.abs(box(note).bottom - box(count).bottom) <= 1, style(note).color, Number.parseFloat(style(note).fontSize)])
@@ -4088,7 +4218,7 @@ describe("ProvidersViewComponent", () => {
       expect(update.classList).toContain("nol-button-outlined");
     });
 
-    it("puts what TeamRun says about how it runs a kind on a muted line of its own between the kind's heading and its rows, from the rows' start edge, half a " +
+    it("puts what TeamRun says about how it runs a kind on a muted line of its own between the kind's heading and its card, from the card's left edge, half a " +
       "rem from each", async () => {
       const said = "TeamRun's chats show in the app's recent chats until TeamRun downloads its app server.";
       await createWithInstall(new ProviderKindInstallation("antigravity", ProviderKindInstallState.Installed, null, 0, 0, "1.20.0", null, true, null, null, said));
@@ -4099,14 +4229,14 @@ describe("ProvidersViewComponent", () => {
 
       expect([notice.textContent?.trim(), element().querySelectorAll(".nol-teamrun-group-notice").length, headNote("antigravity").join()])
         .toEqual([said, 1, "Version 1.20.0 · updates by itself"]);
-      AppearanceFixture.expectPixels(textBox(notice).left, edge(list).left);
-      AppearanceFixture.expectPixels(box(notice).right, edge(list).right);
+      AppearanceFixture.expectPixels(textBox(notice).left, box(list).left);
+      AppearanceFixture.expectPixels(box(notice).right, box(list).right);
       AppearanceFixture.expectPixels(box(notice).top - box(head).bottom, space(2));
       AppearanceFixture.expectPixels(box(list).top - box(notice).bottom, space(2));
       expect([style(notice).color, style(notice).fontSize]).toEqual([lookOf("color: var(--nol-text-muted)", "color"), style(name).fontSize]);
     });
 
-    it("keeps a heading with Update to <n> or Installing and Cancel at a plain heading's height, so its rows sit as far under its text", async () => {
+    it("keeps a heading with Update to <n> or Installing and Cancel at a plain heading's height, so its card sits as far under its text", async () => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
       providers.push(signedIn("c3", "codex", "Overnight builds"), spaceProvider);
       await create(t => t.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), grok.toJson(), antigravity.toJson()])
@@ -4124,10 +4254,33 @@ describe("ProvidersViewComponent", () => {
       }
     });
 
-    it("puts each row's name, account, plan, limits and menu on one line, in columns that line up across the rows and the kinds' groups, a long address cut", async () => {
+    it("draws each group's card on the side panels' darker fill, with a border at least as distinct from the page as the design's line, and in the system's " +
+      "colour under forced colours", async () => {
+      AppearanceFixture.apply(DefaultTheme.theme, mode);
+      await create(t => t.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([lab, spare]).toJson()));
+      const page = lookOf("background-color: var(--nol-panel)", "backgroundColor");
+      const lists = [...element().querySelectorAll<HTMLElement>(".nol-teamrun-provider-list")];
+
+      expect(lists.length).toBeGreaterThan(1);
+      for (const list of lists) {
+        const sides = [style(list).borderTopColor, style(list).borderRightColor, style(list).borderBottomColor, style(list).borderLeftColor];
+        expect([style(list).borderTopStyle, style(list).backgroundColor, new Set(sides).size])
+          .toEqual(["solid", lookOf("background-color: var(--nol-window)", "backgroundColor"), 1]);
+        if (forcedColors === "none")
+          expect(style(list).backgroundColor).not.toBe(page);
+        AppearanceFixture.expectPixels(Number.parseFloat(style(list).borderTopWidth), Number.parseFloat(lookOf("border-top: var(--nol-border-width) solid", "borderTopWidth")));
+        if (forcedColors === "none")
+          expect(AppearanceFixture.contrast(style(list).borderTopColor, page), `the card's border ${style(list).borderTopColor} on the page ${page}`)
+            .toBeGreaterThanOrEqual(mode === ThemeMode.Dark ? 1.39 : 1.28);
+        else
+          expect(style(list).borderTopColor).toBe(lookOf("border-top: 1px solid CanvasText", "borderTopColor"));
+      }
+    });
+
+    it("insets each row a rem inside its card, lines the plan, limits and menu up across the rows and the kinds' groups, and keeps each provider's name on one " +
+      "line and its account on the line under it", async () => {
       const address = "someone-with-a-very-long-address-that-runs-well-past-the-account-column-of-a-wide-pane@example-organization-with-a-long-name.com";
-      providers = [SampleData.provider, signedIn("c3", "codex", "Overnight builds"), subscribed("c4", "grok", "Lab", new ProviderIdentity(address, "basic")),
-        subscribed("c5", "grok", "Home", new ProviderIdentity("person@example.com"))];
+      providers.push(signedIn("c3", "codex", "Overnight builds"), subscribed("c4", "grok", "Lab", new ProviderIdentity(address, "basic")));
       await withPlan(42);
       element().style.width = "60rem";
       await settle();
@@ -4137,16 +4290,17 @@ describe("ProvidersViewComponent", () => {
       expect([items.length, new Set(items.map(t => t.closest(".nol-teamrun-provider-list"))).size]).toEqual([4, 2]);
       for (const item of items) {
         const list = item.closest(".nol-teamrun-provider-list") ?? item;
+        const width = Number.parseFloat(style(list).borderTopWidth);
         const name = part(item, ".nol-teamrun-item-name");
         const account = part(item, ".nol-teamrun-account");
-        AppearanceFixture.expectPixels(box(part(item, ".nol-teamrun-status-dot")).left, edge(list).left);
-        AppearanceFixture.expectPixels(box(part(item, ".nol-teamrun-row-menu")).right, edge(list).right);
-        for (const selector of [".nol-teamrun-plan-cell", ".nol-teamrun-limits-cell"])
+        AppearanceFixture.expectPixels(box(part(item, ".nol-teamrun-status-dot")).left, box(list).left + width + space(3));
+        AppearanceFixture.expectPixels(box(part(item, ".nol-teamrun-row-menu")).right, box(list).right - width - space(3));
+        AppearanceFixture.expectPixels(Number.parseFloat(style(item).paddingTop), 0.5625 * Number.parseFloat(style(document.documentElement).fontSize));
+        for (const selector of [".nol-teamrun-plan-cell", ".nol-teamrun-limits-cell", ".nol-teamrun-menu-cell"])
           AppearanceFixture.expectPixels(startOf(item, selector), startOf(items[0] ?? item, selector));
         AppearanceFixture.expectPixels(box(name).left - box(part(item, ".nol-teamrun-status-dot")).right, space(2));
-        AppearanceFixture.expectPixels(box(account).left, box(part(items[0] ?? item, ".nol-teamrun-account")).left);
-        expect(box(account).left - box(name).right).toBeGreaterThanOrEqual(space(4) - 0.5);
-        AppearanceFixture.expectPixels(box(account).top, box(name).top);
+        AppearanceFixture.expectPixels(box(account).left, box(name).left);
+        expect(box(account).top).toBeGreaterThanOrEqual(box(name).bottom - 0.5);
         expect([lines(name), lines(account)]).toEqual([1, 1]);
       }
       expect(style(part(row("Lab"), ".nol-teamrun-item-name")).color).toBe(lookOf("color: var(--nol-text-strong)", "color"));
@@ -4167,7 +4321,7 @@ describe("ProvidersViewComponent", () => {
         expect([header.tagName, caret.textContent?.trim()]).toEqual(["NOL-SECTION-HEADER", "keyboard_arrow_down"]);
         expect(box(caret).left).toBeGreaterThanOrEqual(box(label).right);
         expect(box(caret).right).toBeLessThan(box(time).left);
-        AppearanceFixture.expectPixels(box(label).left, edge(list).left);
+        AppearanceFixture.expectPixels(box(label).left, box(list).left);
         expect(style(header).borderTopLeftRadius).toBe(lookOf("border-radius: var(--nol-row-radius)", "borderTopLeftRadius"));
         header.setAttribute("data-nol-state", "Hover");
         await settle();
@@ -4277,9 +4431,9 @@ describe("ProvidersViewComponent", () => {
         await create(t => t.answer(MethodName.PlanUsageRead, () => new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, 100, "2026-10-22T13:20:00.000Z"),
           new PlanWindow(PlanWindowName.Weekly, 20, "2026-10-27T10:00:00.000Z")], "2026-10-22T09:00:00.000Z").toJson()));
         const meters = (): string[] => [...row("Work").querySelectorAll<HTMLElement>(".nol-teamrun-meter")].map(t => style(t).display);
-        const inset = box(element()).width - box(part(element(), ".nol-teamrun-provider-groups")).width;
+        const inset = box(element()).width - box(part(element(), ".nol-teamrun-provider-list")).width;
 
-        element().style.width = `calc(52rem + ${inset}px)`;
+        element().style.width = `calc(44rem + ${inset}px)`;
         await settle();
         await Wait.until(() => expect(meters()).toEqual(["block", "block"]));
 
@@ -4294,22 +4448,10 @@ describe("ProvidersViewComponent", () => {
         expect(element().scrollWidth).toBeLessThanOrEqual(element().clientWidth);
         const step = box(part(row("Home"), ".nol-teamrun-step-sign-in"));
         const menu = box(part(row("Home"), ".nol-teamrun-row-menu"));
-        AppearanceFixture.expectPixels(step.top - box(part(row("Home"), ".nol-teamrun-name-cell")).bottom, 0);
+        AppearanceFixture.expectPixels(step.top - box(part(row("Home"), ".nol-teamrun-name-cell")).bottom, space(2));
         AppearanceFixture.expectPixels(step.right, menu.right);
         expect(menu.right).toBeLessThanOrEqual(box(row("Home")).right);
       });
-
-    it("keeps an expired sign-in and its Sign in on the name's line in a narrow pane", async () => {
-      providers = [new Provider("e1", "claude", "Lapsed", "D:\\profiles\\claude-e1", AuthStatus.Expired, new ProviderIdentity("agent-1@example.com"), null,
-        SampleData.timestamp, null, SampleData.timestamp)];
-      await withTerminalKinds();
-      element().style.width = "32rem";
-      await settle();
-
-      const middles = [".nol-teamrun-item-name", ".nol-teamrun-row-problem-text", ".nol-teamrun-step-sign-in", ".nol-teamrun-row-menu"].map(t => box(part(row("Lapsed"), t)))
-        .map(t => t.top + t.height / 2);
-      expect(Math.max(...middles) - Math.min(...middles)).toBeLessThanOrEqual(1);
-    });
 
     it("puts more than two windows under the name in a narrow pane, where the name, its plan and the lines under it reach up to the menu, and beside it in a wide one",
       async () => {
@@ -4323,12 +4465,12 @@ describe("ProvidersViewComponent", () => {
             .map(t => new PlanWindow(t, t === PlanWindowName.FiveHour ? used : 20, resetsAt, null, null, false, null, id)), "2026-10-22T09:00:00.000Z", "pro",
             used === 100, used === 100 ? resetsAt : null, id, used === 100 ? new UsageResets(1, []) : null).toJson());
         }
-        const inset = box(element()).width - box(part(element(), ".nol-teamrun-provider-groups")).width;
+        const inset = box(element()).width - box(part(element(), ".nol-teamrun-provider-list")).width;
         const within = (selector: string): HTMLElement => part(row("Work"), selector);
         await Wait.until(() => expect(texts(".nol-teamrun-limit-label", row("Work"))).toHaveLength(4));
         const under = within(".nol-teamrun-resets > .nol-teamrun-resets-text");
 
-        element().style.width = `calc(52rem + ${inset}px)`;
+        element().style.width = `calc(44rem + ${inset}px)`;
         await settle();
         expect(box(within(".nol-teamrun-limits-cell")).left).toBeGreaterThan(box(within(".nol-teamrun-name-cell")).right);
 
@@ -4342,10 +4484,10 @@ describe("ProvidersViewComponent", () => {
         AppearanceFixture.expectPixels(plan.left - name.right, space(2));
         for (const beside of [plan, box(within(".nol-teamrun-status-dot")), box(within(".nol-teamrun-row-menu"))])
           expect(Math.abs(beside.top + beside.height / 2 - (name.top + name.height / 2))).toBeLessThanOrEqual(0.5);
-        for (const line of [box(account), limits, box(under)])
+        for (const line of [box(account), box(under), limits])
           AppearanceFixture.expectPixels(line.left, name.left);
-        AppearanceFixture.expectPixels(box(within(".nol-teamrun-item-more")).right, menu.left);
-        expect([box(account).top >= name.bottom - 0.5, limits.top >= box(account).bottom - 0.5, box(under).top >= limits.bottom - 0.5, lines(under),
+        AppearanceFixture.expectPixels(box(within(".nol-teamrun-resets")).right, menu.left);
+        expect([box(account).top >= name.bottom - 0.5, box(under).top >= box(account).bottom - 0.5, limits.top >= box(under).bottom - 0.5, lines(under),
           account.scrollWidth <= account.clientWidth]).toEqual([true, true, true, 1, true]);
         expect(element().scrollWidth).toBeLessThanOrEqual(element().clientWidth);
       });
@@ -4360,10 +4502,10 @@ describe("ProvidersViewComponent", () => {
         t.changeSetting("desktop.dateTimeFormat", "MMM d, yyyy, h:mm a");
       });
       try {
-        const inset = box(element()).width - box(part(element(), ".nol-teamrun-provider-groups")).width;
+        const inset = box(element()).width - box(part(element(), ".nol-teamrun-provider-list")).width;
         await Wait.until(() => expect(texts(".nol-teamrun-meter-text", row("Work"))).toEqual(["0% left · Dec 23, 12:00 PM", "0% left · Dec 29"]));
 
-        for (const width of [60, 52, 44, 32]) {
+        for (const width of [60, 44, 32]) {
           element().style.width = `calc(${width}rem + ${inset}px)`;
           await settle();
 
@@ -4389,7 +4531,7 @@ describe("ProvidersViewComponent", () => {
         "2026-10-22T09:30:00.000Z").toJson());
       context.emit(EventName.PlanUsageUpdated, new PlanUsage("codex", "c5", [], "2026-10-22T09:30:00.000Z").toJson());
       await settle();
-      const inset = box(element()).width - box(part(element(), ".nol-teamrun-provider-groups")).width;
+      const inset = box(element()).width - box(part(element(), ".nol-teamrun-provider-list")).width;
       const entries = (label: string): HTMLElement[] => [...row(label).querySelectorAll<HTMLElement>(".nol-teamrun-limit")];
       const label = (entry: HTMLElement): HTMLElement => part(entry, ".nol-teamrun-limit-label");
       const figure = (entry: HTMLElement): HTMLElement => part(entry, ".nol-teamrun-meter-text");
@@ -4407,15 +4549,10 @@ describe("ProvidersViewComponent", () => {
         expect([...element().querySelectorAll<HTMLElement>(".nol-teamrun-limits-cell .nol-teamrun-meter")].map(t => style(t).display !== "none"))
           .toEqual([bars, bars, bars]);
         AppearanceFixture.expectPixels(box(label(only)).left, box(label(first)).left);
-        if (bars) {
-          AppearanceFixture.expectPixels(box(second).top, box(first).top);
-          expect(box(label(second)).left - box(figure(first)).right).toBeGreaterThanOrEqual(space(4) - 0.5);
-        } else {
-          AppearanceFixture.expectPixels(box(label(second)).left, box(label(first)).left);
-          expect(box(second).top).toBeGreaterThanOrEqual(box(first).bottom - 0.5);
-        }
+        AppearanceFixture.expectPixels(box(label(second)).left, box(label(first)).left);
         AppearanceFixture.expectPixels(box(part(row("None"), ".nol-teamrun-no-limits")).left, box(label(first)).left);
         AppearanceFixture.expectPixels(box(figure(only)).left, box(figure(first)).left);
+        AppearanceFixture.expectPixels(box(second).top - box(first).bottom, space(1));
         if (bars) {
           const meter = part(first, ".nol-teamrun-meter");
           AppearanceFixture.expectPixels(box(part(only, ".nol-teamrun-meter")).left, box(meter).left);
@@ -4448,7 +4585,7 @@ describe("ProvidersViewComponent", () => {
       })
     ])("keeps $note on the line under the provider's name, on the name's start edge, in a narrow pane", async ({ label, text, live, tags, setup }) => {
       await setup();
-      const inset = box(element()).width - box(part(element(), ".nol-teamrun-provider-groups")).width;
+      const inset = box(element()).width - box(part(element(), ".nol-teamrun-provider-list")).width;
       element().style.width = `calc(32rem + ${inset}px)`;
       await settle();
       const item = row(label);
@@ -4471,8 +4608,8 @@ describe("ProvidersViewComponent", () => {
           const heading = titleBox(shown);
           const list = part(shown, ".nol-teamrun-provider-list");
           const refresh = part(shown, "button[nol-icon-button]");
-          AppearanceFixture.expectPixels(heading.left, edge(list).left);
-          AppearanceFixture.expectPixels(box(refresh).right, edge(list).right);
+          AppearanceFixture.expectPixels(heading.left, box(list).left);
+          AppearanceFixture.expectPixels(box(refresh).right, box(list).right);
           expect(Math.abs(center(refresh) - (heading.top + heading.height / 2))).toBeLessThanOrEqual(1);
         }
         const found = part(element(), ".nol-teamrun-found-providers");
@@ -4629,8 +4766,8 @@ describe("ProvidersViewComponent", () => {
       }
     });
 
-    it("says an expired sign-in where the limits stand, with Sign in right after it and the account in its place, a used-up limit in the warning colour, and a " +
-      "failed one's reason whole in the error colour with Sign in again before the menu, each row tinted to match, a signed-out row untinted", async () => {
+    it("says an expired sign-in under the name and a used-up limit in its own place in the warning colour, keeping the account, and a failed one's reason " +
+      "whole in the error colour with Sign in again, each row tinted to match, a signed-out row untinted, and the step beside the note before the menu", async () => {
       const reason = "The sign-in check stopped: claude auth status answered that this computer's saved sign-in was revoked from another device, so TeamRun can't use it " +
         "until you sign in again here, and every chat with this provider waits until then.";
       providers = [new Provider("e1", "claude", "Lapsed", "D:\\profiles\\claude-e1", AuthStatus.Expired, new ProviderIdentity("agent-1@example.com"), null,
@@ -4646,41 +4783,39 @@ describe("ProvidersViewComponent", () => {
       const cut = part(row("Cut"), ".nol-teamrun-account");
       expect([cut.textContent?.trim(), cut.classList.contains("nol-teamrun-account-failed"), part(row("Cut"), "nol-teamrun-provider-step button").textContent?.trim()])
         .toEqual([Resources.providerStatusLabels[AuthStatus.Error], true, Resources.signInAgainLabel]);
-      const lapsed = row("Lapsed");
-      const broken = row("Broken");
-      const problem = part(lapsed, ".nol-teamrun-row-problem-text");
-      const [again, step] = [lapsed, broken].map(t => part(t, "nol-teamrun-provider-step button"));
-      if (Object.isUndefined(again) || Object.isUndefined(step))
-        throw new Error("A row offers no sign-in.");
-      expect([problem.textContent?.trim(), again.textContent?.trim(), step.textContent?.trim()])
-        .toEqual([Resources.providerStatusLabels[AuthStatus.Expired], Resources.signInLabel, Resources.signInAgainLabel]);
-      AppearanceFixture.expectPixels(box(problem).left, content(part(row("Work"), ".nol-teamrun-limits-cell")).left);
-      AppearanceFixture.expectPixels(box(again).left - box(problem).right, space(2));
-      const note = part(broken, ".nol-teamrun-account");
-      expect([note.textContent?.trim(), note.scrollWidth <= note.clientWidth]).toEqual([reason, true]);
-      expect(box(step).left).toBeGreaterThanOrEqual(textBox(note).right);
-      AppearanceFixture.expectPixels(box(part(broken, ".nol-teamrun-row-menu")).left - box(step).right, space(2));
-      for (const [shown, control] of [[lapsed, again], [broken, step]] as const) {
-        expect([box(control).top >= box(shown).top, box(control).bottom <= box(shown).bottom]).toEqual([true, true]);
-        AppearanceFixture.expectPixels(box(part(shown, ".nol-teamrun-row-menu")).right, content(shown).right);
+      const cases = [
+        new AccountNoteCase("Lapsed", ".nol-teamrun-account-warning", Resources.providerStatusLabels[AuthStatus.Expired], Resources.signInLabel),
+        new AccountNoteCase("Broken", ".nol-teamrun-account", reason, Resources.signInAgainLabel)];
+      for (const { label, selector, said, again } of cases) {
+        const shown = row(label);
+        const note = part(shown, selector);
+        const step = part(shown, "nol-teamrun-provider-step button");
+        const menu = part(shown, ".nol-teamrun-row-menu");
+        expect([note.textContent?.trim(), step.textContent?.trim()]).toEqual([said, again]);
+        expect(note.scrollWidth).toBeLessThanOrEqual(note.clientWidth);
+        expect(box(note).top).toBeGreaterThanOrEqual(box(part(shown, ".nol-teamrun-item-name")).bottom - 0.5);
+        expect(box(note).right).toBeLessThanOrEqual(box(part(shown, ".nol-teamrun-name-cell")).right + 0.5);
+        expect(box(step).left).toBeGreaterThanOrEqual(textBox(note).right);
+        expect([box(step).top >= box(shown).top, box(step).bottom <= box(shown).bottom]).toEqual([true, true]);
+        AppearanceFixture.expectPixels(box(menu).left - box(step).right, space(2));
+        AppearanceFixture.expectPixels(box(menu).right, content(shown).right);
       }
+      const lapsed = row("Lapsed");
       const account = part(lapsed, ".nol-teamrun-account");
       expect([account.textContent?.trim(), account.classList.contains("nol-teamrun-account-note"), account.classList.contains("nol-teamrun-account-failed")])
         .toEqual(["agent-1@example.com", false, false]);
-      AppearanceFixture.expectPixels(box(account).left, box(note).left);
-      AppearanceFixture.expectPixels(box(account).top, box(part(lapsed, ".nol-teamrun-item-name")).top);
+      expect(box(account).top).toBeGreaterThanOrEqual(box(part(lapsed, ".nol-teamrun-account-warning")).bottom - 0.5);
       expect([part(row("Broken"), ".nol-teamrun-account").classList.contains("nol-teamrun-account-failed"),
         row("Broken").querySelector(".nol-teamrun-account-warning")]).toEqual([true, null]);
       expect(lines(part(row("Broken"), ".nol-teamrun-account"))).toBeGreaterThan(1);
-      expect([lines(problem), lapsed.querySelector(".nol-teamrun-account-warning")]).toEqual([1, null]);
+      expect(lines(part(lapsed, ".nol-teamrun-account-warning"))).toBe(1);
       const warning = lookOf("color: var(--nol-warning)", "color");
-      expect([style(problem).color, style(part(lapsed, ".nol-teamrun-status-dot")).color]).toEqual([warning, warning]);
+      expect([style(part(lapsed, ".nol-teamrun-account-warning")).color, style(part(lapsed, ".nol-teamrun-status-dot")).color]).toEqual([warning, warning]);
       const spent = row("Work");
-      AppearanceFixture.expectPixels(box(part(spent, ".nol-teamrun-account")).top, box(part(spent, ".nol-teamrun-item-name")).top);
       const words = part(spent, ".nol-teamrun-meter-text.nol-teamrun-meter-warning");
       expect([words.textContent?.trim(), lines(words), style(words).color, style(part(spent, ".nol-teamrun-status-dot")).color, accountOf("Work")])
         .toEqual(["Used up", 1, warning, warning, "Account not reported"]);
-      expect(spent.querySelector(".nol-teamrun-account-failed, .nol-teamrun-item-more, .nol-teamrun-meter-critical")).toBeNull();
+      expect(spent.querySelector(".nol-teamrun-account-failed, .nol-teamrun-account-warning, .nol-teamrun-meter-critical")).toBeNull();
       expect([lapsed, spent, row("Broken"), row("Cut"), row("Desk"), row("Pilot")].map(t => [t.classList.contains("nol-teamrun-item-failed"),
         t.classList.contains("nol-teamrun-item-warning")])).toEqual([[false, true], [false, true], [true, false], [true, false], [false, false], [false, false]]);
       expect(part(row("Desk"), ".nol-teamrun-account").classList.contains("nol-teamrun-account-failed")).toBe(true);
@@ -4774,7 +4909,7 @@ describe("ProvidersViewComponent", () => {
 
       AppearanceFixture.expectPixels(box(panel).top, add.top);
       AppearanceFixture.expectPixels(box(panel).left, add.left);
-      AppearanceFixture.expectPixels(box(panel).right, edge(part(element(), ".nol-teamrun-your-providers .nol-teamrun-provider-list")).right);
+      AppearanceFixture.expectPixels(box(panel).right, box(part(element(), ".nol-teamrun-your-providers .nol-teamrun-provider-list")).right);
       AppearanceFixture.expectPixels(box(first).left, content(panel).left);
       AppearanceFixture.expectPixels(box(second).left - box(first).right, space(2));
       AppearanceFixture.expectPixels(box(field).left, content(panel).left);
@@ -4793,7 +4928,7 @@ describe("ProvidersViewComponent", () => {
         expect(style(first).borderTopColor).not.toBe(style(second).borderTopColor);
     });
 
-    it("asks Remove in a row tinted with the error colour, the question in muted text after the name, or wrapping under it in a narrow pane, and Keep and Remove at the row's end edge a " +
+    it("asks Remove in a row tinted with the error colour, the question in muted text wrapping under the name, and Keep and Remove at the row's end edge a " +
       "half rem apart, centred on each other", async () => {
       await create(t => t.answer(MethodName.TeammateList, () => [teammate("reviewer", "Reviewer", "a2"), teammate("tester", "Tester", "a2")].map(u => u.toJson())));
       await choose(".nol-teamrun-remove", row("Home"));
@@ -4803,15 +4938,13 @@ describe("ProvidersViewComponent", () => {
       const keep = part(asked, ".nol-teamrun-keep");
       const remove = part(asked, ".nol-teamrun-confirm-remove");
 
-      expect(box(question).left - box(name).right).toBeGreaterThanOrEqual(space(4) - 0.5);
-      AppearanceFixture.expectPixels(box(question).top, box(name).top);
+      AppearanceFixture.expectPixels(textBox(question).left, textBox(name).left);
+      expect(box(question).top).toBeGreaterThanOrEqual(box(name).bottom - 0.5);
       expect(box(question).right).toBeLessThanOrEqual(box(part(asked, ".nol-teamrun-name-cell")).right + 0.5);
       expect(question.scrollWidth).toBeLessThanOrEqual(question.clientWidth);
       element().style.width = "32rem";
       await settle();
       expect(lines(question)).toBeGreaterThan(1);
-      AppearanceFixture.expectPixels(textBox(question).left, textBox(name).left);
-      expect(box(question).top).toBeGreaterThanOrEqual(box(name).bottom - 0.5);
       expect(box(question).right).toBeLessThanOrEqual(box(keep).left + 0.5);
       expect(question.scrollWidth).toBeLessThanOrEqual(question.clientWidth);
       AppearanceFixture.expectPixels(box(remove).left - box(keep).right, space(2));

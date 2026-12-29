@@ -74,32 +74,19 @@ describe("ProviderListComponent", () => {
     expect(starts[0]).toEqual(starts[1]);
   });
 
-  it("shows a problem in the limits' place with the row's step right after it, and no second step or limits", async () => {
+  it("puts the key a row runs on, its warning and its account on lines under its name, with the row's step before its menu and its limits in their column", async () => {
     const usual = ProviderListHost.row("a2", "Home");
     fixture.componentInstance.groups.set([ProviderListHost.group([new ProviderRow(ProviderListHost.provider("a1", "Desk"), "Sign-in expired", "nol-teamrun-status-dot",
-      "me@example.com", "", false, false, false, null, null, "Pro", usual.limits, null, "Sign-in expired", null), usual])]);
-    await Wait.until(() => expect(root.querySelectorAll(".nol-teamrun-item")).toHaveLength(2));
-    const [expired, plain] = [...root.querySelectorAll<HTMLElement>(".nol-teamrun-item")].map(t => PartReads.elementOf(t));
-    const problem = PartReads.one(PartReads.elementOf(expired), ".nol-teamrun-row-problem-text").getBoundingClientRect();
-    const step = PartReads.one(PartReads.elementOf(expired), ".test-step").getBoundingClientRect();
-    const limit = PartReads.one(PartReads.elementOf(plain), ".nol-teamrun-limit").getBoundingClientRect();
-
-    expect([expired?.querySelectorAll(".test-step").length, expired?.querySelector(".nol-teamrun-limit, .nol-teamrun-account-warning"),
-      Math.abs(problem.left - limit.left) <= 1, step.left >= problem.right]).toEqual([1, null, true, true]);
-  });
-
-  it("keeps the account on the name's line and says what the row has more to say on a line under it, up to the menu, the key and the warning side by side", async () => {
-    const usual = ProviderListHost.row("a1", "Desk");
-    fixture.componentInstance.groups.set([ProviderListHost.group([new ProviderRow(usual.provider, "Signed in", "nol-teamrun-status-dot", "me@example.com", "", false, false,
-      false, null, null, "Pro", usual.limits, null, "Sent unencrypted", null, "Runs on the API key Team"), ProviderListHost.row("a2", "Home")])]);
+      "me@example.com", "", false, false, false, null, null, "Pro", usual.limits, null, "Sign-in expired", null, "Runs on the API key Team"), usual])]);
     await Wait.until(() => expect(root.querySelectorAll(".nol-teamrun-item")).toHaveLength(2));
     const boxOf = (selector: string): DOMRect => PartReads.one(root, selector).getBoundingClientRect();
-    const [name, account, key, warning] = [".nol-teamrun-item-name", ".nol-teamrun-account", ".nol-teamrun-api-key-in-use", ".nol-teamrun-account-warning"].map(boxOf);
-    const menu = boxOf(".test-menu");
+    const lines = [".nol-teamrun-item-name", ".nol-teamrun-api-key-in-use", ".nol-teamrun-account-warning", ".nol-teamrun-account"].map(boxOf);
+    const [step, menu] = [boxOf(".test-step"), boxOf(".test-menu")];
+    const limits = [...root.querySelectorAll(".nol-teamrun-limit")].map(t => Math.round(t.getBoundingClientRect().left));
 
-    expect([account?.top === name?.top, key?.left === account?.left, (key?.top ?? 0) >= (account?.bottom ?? Infinity), warning?.top === key?.top,
-      (warning?.left ?? 0) >= (key?.right ?? Infinity), menu.top < (key?.top ?? 0), root.querySelectorAll(".nol-teamrun-item-more").length])
-      .toEqual([true, true, true, true, true, true, 1]);
+    expect(lines.map(t => Math.round(t.left))).toEqual(lines.map(() => Math.round(boxOf(".nol-teamrun-item-name").left)));
+    expect(lines.slice(1).every((t, index) => t.top >= (lines[index]?.bottom ?? Infinity) - 0.5)).toBe(true);
+    expect([step.right <= menu.left, new Set(limits).size]).toEqual([true, 1]);
   });
 
   it("leaves out a group's note, notice and actions when it has none", async () => {

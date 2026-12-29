@@ -5094,6 +5094,34 @@ describe("ComposerComponent", () => {
     expect([held, resets, sent()]).toEqual([[SendHold.TeammateStopped, false], "", []]);
   });
 
+  it.each([
+    { title: "turned off, on another kind of provider", isOff: true, kind: "codex" },
+    { title: "turned off, on another account of its kind", isOff: true, kind: "claude" },
+    { title: "signed out, on another kind of provider", isOff: false, kind: "codex" },
+    { title: "signed out, on another account of its kind", isOff: false, kind: "claude" }
+  ])("sends to a teammate that goes on while its own account is $title", async ({ isOff, kind }) => {
+    const data = new TeammateFixture(context);
+    const signedIn = providerOf("claude");
+    const own = isOff ? signedIn.withEnabled(false) : signedIn.withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null);
+    const next = new Provider("next", kind, "Next", "D:/next", AuthStatus.LoggedIn, null, null, null, null, "t");
+    data.teammates.push(new Teammate("zoe", "Zoe", null, own.id, Harness.Provider, null, null, "t", "t", null, null, null, [], true, [new TeammateFallback(next.id)]));
+    data.members = [new ChatMember("c1", "zoe", "t", null, false)];
+    context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderList, () => [SampleData.provider, own, next].map(t => t.toJson()))
+      .answer(MethodName.ProviderCheck, () => own.toJson())
+      .answer(MethodName.ProviderModelCatalog, t => SampleData.catalog([new ProviderModel("model", "Model", "", null, true, null, true)],
+        ProviderListModelsParams.fromJson(t).providerId !== own.id));
+    await prepare();
+    await answerBy("zoe");
+    await render();
+    await type("Any news?");
+    await Wait.until(() => expect([holds(), reason(), providerLine()?.includes("Next")]).toEqual(["", undefined, true]));
+    await key("Enter");
+    await Wait.until(() => expect(sent()).toHaveLength(1));
+
+    const asked = context.requests.filter(t => t.method === "teamrun.providerModelCatalog").map(t => ProviderListModelsParams.fromJson(t.parameters).providerId);
+    expect([sent()[0]?.text, sent()[0]?.responderTeammateId, isOff && asked.includes(own.id)]).toEqual(["Any news?", "zoe", false]);
+  });
+
   it("sends a kept message to the chosen teammate once its provider is signed in again, never to another", async () => {
     const data = new TeammateFixture(context);
     const loggedOut = providerOf("claude").withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null);
@@ -11553,7 +11581,7 @@ describe("ComposerComponent", () => {
         .toBe("Work · Codex · Rest, in use: week 40%.\nWork · Codex · Other: week 30%.\nTuesday · Claude Code: week 20%."));
       own = SampleData.provider.withEnabled(false);
       context.emit(EventName.ProviderUpdated, own.toJson());
-      await Wait.until(() => expect(statusItem().state().tooltip).toBe("Work · Codex (disabled), in use: week 40%.\nTuesday · Claude Code: week 20%."));
+      await Wait.until(() => expect(statusItem().state().tooltip).toBe("Tuesday · Claude Code, in use: week 20%.\nWork · Codex (disabled): week 40%."));
     });
 
     it.each([PlanWindowName.FiveHour, PlanWindowName.Weekly])(
