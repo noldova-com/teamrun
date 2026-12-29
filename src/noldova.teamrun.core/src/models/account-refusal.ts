@@ -11,20 +11,23 @@ import type { PlanWindow } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
 import { LimitStop } from "./limit-stop.js";
+import { RefusedWindow } from "./refused-window.js";
 
 export class AccountRefusal {
   public readonly stop: LimitStop;
-  private readonly windows: readonly PlanWindow[];
 
-  public constructor(stop: LimitStop, windows: readonly PlanWindow[]) {
+  public constructor(stop: LimitStop) {
     this.stop = stop;
-    this.windows = windows;
   }
 
   public static of(held: AccountRefusal | null, seenAt: string, reset: number | null, windows: readonly PlanWindow[], now: number): AccountRefusal | null {
     const known = reset ?? AccountRefusal.nearResetOf(windows, now);
-    const stop = Object.isNull(held) || held.stop.isOver(now) ? LimitStop.at(seenAt, known, now) : held.stop.afterNotice(seenAt, known, now);
-    return Object.isNull(stop) ? null : new AccountRefusal(stop, windows);
+    const last = Object.isNull(held) || held.stop.isOver(now) ? null : held.stop;
+    const stop = Object.isNull(last) ? LimitStop.at(seenAt, known, now) : last.afterNotice(seenAt, known, now);
+    if (Object.isNull(stop))
+      return null;
+    const kept = AccountRefusal.resetOf(last) === AccountRefusal.resetOf(stop) ? last?.refused ?? null : null;
+    return new AccountRefusal(new LimitStop(stop.seenAt, stop.resetsAt, AccountRefusal.refusedOf(windows, stop) ?? kept));
   }
 
   public stopWith(read: LimitStop | null): LimitStop {
@@ -36,43 +39,51 @@ export class AccountRefusal {
   public afterRead(windows: readonly PlanWindow[], readAt: string, now: number): AccountRefusal | null {
     if (this.stop.isOver(now))
       return null;
-    if (Date.parse(readAt) <= Date.parse(this.stop.seenAt))
+    const { seenAt, resetsAt, refused } = this.stop;
+    if (Date.parse(readAt) <= Date.parse(seenAt))
       return this;
-    if (Object.isNull(this.stop.resetsAt)) {
-      const reset = AccountRefusal.nearResetOf(windows, now);
-      return Object.isNull(reset) ? null : new AccountRefusal(new LimitStop(this.stop.seenAt, new Date(reset).toISOString()), windows);
-    }
-    if (windows.length === 0)
+    if (Object.isNull(resetsAt))
+      return AccountRefusal.learnedFrom(windows, seenAt, now);
+    const read = Object.isNull(refused) ? AccountRefusal.refusedOf(windows, this.stop) : AccountRefusal.namedOf(windows, refused.name);
+    if (Object.isNull(read) || read.percent === refused?.percent)
       return this;
-    return this.hasRoom(windows, Date.parse(this.stop.resetsAt)) ? null : new AccountRefusal(this.stop, windows);
+    return read.percent < (refused?.percent ?? Resources.nearFullPercent) ? null : new AccountRefusal(new LimitStop(seenAt, resetsAt, read));
   }
 
-  private hasRoom(windows: readonly PlanWindow[], reset: number): boolean {
-    const before = AccountRefusal.refusedOf(this.windows, reset);
-    const after = Object.isUndefined(before) ? AccountRefusal.refusedOf(windows, reset) : windows.find(t => t.name === before.name);
-    const refusedAt = Object.isUndefined(before) ? Resources.nearFullPercent : AccountRefusal.percentOf(before);
-    return !Object.isUndefined(after) && AccountRefusal.percentOf(after) < refusedAt;
+  private static learnedFrom(windows: readonly PlanWindow[], seenAt: string, now: number): AccountRefusal | null {
+    const reset = AccountRefusal.nearResetOf(windows, now);
+    if (Object.isNull(reset))
+      return null;
+    const resetsAt = new Date(reset).toISOString();
+    return new AccountRefusal(new LimitStop(seenAt, resetsAt, AccountRefusal.refusedOf(windows, new LimitStop(seenAt, resetsAt))));
   }
 
-  private static refusedOf(windows: readonly PlanWindow[], reset: number): PlanWindow | undefined {
-    return AccountRefusal.byUse(windows)
-      .find(t => !Object.isNull(t.resetsAt) && Math.abs(Date.parse(t.resetsAt) - reset) < Resources.refusedResetTolerance);
+  private static resetOf(stop: LimitStop | null): number | null {
+    const resetsAt = stop?.resetsAt ?? null;
+    return Object.isNull(resetsAt) ? null : Date.parse(resetsAt);
+  }
+
+  private static refusedOf(windows: readonly PlanWindow[], stop: LimitStop): RefusedWindow | null {
+    const reset = AccountRefusal.resetOf(stop);
+    return AccountRefusal.markOf(AccountRefusal.byUse(windows).find(t => !Object.isNull(reset) && !Object.isNull(t.resetsAt)
+      && Math.abs(Date.parse(t.resetsAt) - reset) < Resources.refusedResetTolerance));
+  }
+
+  private static namedOf(windows: readonly PlanWindow[], name: string): RefusedWindow | null {
+    return AccountRefusal.markOf(windows.find(t => t.name === name));
+  }
+
+  private static markOf(window: PlanWindow | undefined): RefusedWindow | null {
+    return Object.isUndefined(window) ? null : new RefusedWindow(window.name, window.percent);
   }
 
   private static nearResetOf(windows: readonly PlanWindow[], now: number): number | null {
-    const resets = AccountRefusal.byUse(windows).filter(t => AccountRefusal.percentOf(t) >= Resources.nearFullPercent)
+    const resets = AccountRefusal.byUse(windows).filter(t => t.percent >= Resources.nearFullPercent)
       .flatMap(t => Object.isNull(t.resetsAt) ? [] : [Date.parse(t.resetsAt)]);
     return resets.find(t => t > now) ?? null;
   }
 
   private static byUse(windows: readonly PlanWindow[]): readonly PlanWindow[] {
-    return windows.toSorted((a, b) => AccountRefusal.percentOf(b) - AccountRefusal.percentOf(a));
-  }
-
-  private static percentOf(window: PlanWindow): number {
-    const { usedPercent, used, allowance } = window;
-    if (!Object.isNull(usedPercent))
-      return Math.round(usedPercent);
-    return Object.isNull(used) || Object.isNull(allowance) || allowance === 0 ? 0 : Math.round(used / allowance * Resources.percentScale);
+    return windows.toSorted((a, b) => b.percent - a.percent);
   }
 }

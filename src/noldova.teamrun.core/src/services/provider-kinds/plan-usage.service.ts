@@ -49,7 +49,8 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
     for (const [key, usage] of [...this.usages])
       if (usage.providerId === providerId && this.refusals.has(key))
         this.release(key, usage);
-    await this.limits?.forgetAsync(new LimitedAccount(providerId, null));
+    this.write(providerId, null, null);
+    await this.writes;
   }
 
   public forgetAccount(kind: string, providerId: string): void {
@@ -80,7 +81,7 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
       if (Object.isUndefined(provider) || stop.isOver(this.timer.now()))
         await limits.forgetAsync(account);
       else if (Object.isNull(account.pool))
-        this.holdRefusal(provider.kind, provider.id, new AccountRefusal(stop, []), stop);
+        this.holdRefusal(provider.kind, provider.id, new AccountRefusal(stop), stop);
       else
         this.hold(provider.kind, provider.id, account.pool, stop);
     }
@@ -131,13 +132,8 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
     }
     const read = LimitStop.of(windows, readAt, now);
     const refusal = refused.afterRead(windows, readAt, now);
-    if (!Object.isNull(refusal)) {
-      this.refusals.set(key, refusal);
-      return refusal.stopWith(read);
-    }
-    this.refusals.delete(key);
-    this.forgetStoredLimit(providerId);
-    return read;
+    this.rememberRefusal(key, providerId, refusal);
+    return Object.isNull(refusal) ? read : refusal.stopWith(read);
   }
 
   private refuse(kind: string, providerId: string | null, seenAt: string, reset: number | null, now: number): void {
@@ -149,8 +145,18 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
   }
 
   private holdRefusal(kind: string, providerId: string | null, refusal: AccountRefusal, stop: LimitStop): void {
-    this.refusals.set(PlanUsageService.keyOf(kind, providerId, null), refusal);
+    this.rememberRefusal(PlanUsageService.keyOf(kind, providerId, null), providerId, refusal);
     this.hold(kind, providerId, null, stop);
+  }
+
+  private rememberRefusal(key: string, providerId: string | null, refusal: AccountRefusal | null): void {
+    if ((this.refusals.get(key) ?? null) === refusal)
+      return;
+    if (Object.isNull(refusal))
+      this.refusals.delete(key);
+    else
+      this.refusals.set(key, refusal);
+    this.write(providerId, null, refusal?.stop ?? null);
   }
 
   private isOtherPlan(kind: string, providerId: string | null, plan: string, readAt: string): boolean {
@@ -175,14 +181,8 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
         this.planReads.delete(key);
         this.usages.delete(key);
       }
-    this.forgetStoredLimit(providerId);
+    this.write(providerId, null, null);
     this.events.publish(new Event(EventName.PlanUsageCleared, new PlanUsageParams(kind, providerId).toJson()));
-  }
-
-  private forgetStoredLimit(providerId: string | null): void {
-    if (Object.isNull(this.limits) || Object.isNull(providerId))
-      return;
-    this.writes = Promise.allSettled([this.writes, this.limits.forgetAsync(new LimitedAccount(providerId, null))]);
   }
 
   private hold(kind: string, providerId: string | null, pool: string | null, stop: LimitStop): void {
@@ -213,12 +213,13 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
     this.write(providerId, pool, stop);
   }
 
-  private write(providerId: string | null, pool: string, stop: LimitStop | null): void {
+  private write(providerId: string | null, pool: string | null, stop: LimitStop | null): void {
     const limits = this.limits;
     if (Object.isNull(limits) || Object.isNull(providerId))
       return;
     const account = new LimitedAccount(providerId, pool);
-    this.writes = this.writes.then(() => Object.isNull(stop) ? limits.forgetAsync(account) : limits.recordAsync(account, stop.seenAt, stop.resetsAt))
+    this.writes = this.writes
+      .then(() => Object.isNull(stop) ? limits.forgetAsync(account) : limits.recordAsync(account, stop.seenAt, stop.resetsAt, stop.refused))
       .catch(() => undefined);
   }
 
@@ -246,7 +247,8 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
   }
 
   private release(key: string, usage: PlanUsage): void {
-    const isRefused = this.refusals.delete(key);
+    const isRefused = this.refusals.has(key);
+    this.rememberRefusal(key, usage.providerId, null);
     this.show(key, new PlanUsage(usage.kind, usage.providerId, usage.windows, usage.readAt, usage.plan, false, null, usage.pool, usage.resets),
       isRefused ? LimitStop.of(usage.windows, usage.readAt, this.timer.now()) : null);
   }

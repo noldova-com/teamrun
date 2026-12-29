@@ -1165,7 +1165,6 @@ export class Resources {
   public static readonly usedUpStateLabel: string = "used up";
   public static readonly partLimitWindows: readonly PlanWindowName[] = [PlanWindowName.FiveHour, PlanWindowName.Daily, PlanWindowName.WeeklyOpus,
     PlanWindowName.WeeklySonnet, PlanWindowName.MonthlyPremiumRequests, PlanWindowName.MonthlyChatRequests, PlanWindowName.MonthlyCompletions];
-  public static readonly stopResetTolerance: number = 60_000;
   public static readonly noProviderUsageLabel: string = "no usage reported";
   public static readonly providerPartSeparator: string = ", ";
   public static readonly replyErrorGlyph: IconName = "error";
@@ -3583,8 +3582,8 @@ export class Resources {
     return `${label}${works ? ", still working" : String.empty}${Object.isNull(lines) ? String.empty : `: ${lines}`}`;
   }
 
-  public static formatUsageLimitUntil(time: string): string {
-    return `Usage limit until ${time}`;
+  public static formatUsageLimitUntil(limit: string | null, time: string | null): string {
+    return `${limit ?? "Usage"} limit${Object.isNull(time) ? String.empty : ` until ${time}`}`;
   }
 
   public static formatStaysThere(names: readonly string[]): string {

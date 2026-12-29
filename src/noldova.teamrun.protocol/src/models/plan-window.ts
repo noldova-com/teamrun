@@ -55,6 +55,13 @@ export class PlanWindow {
     return !Object.isNull(used) && !Object.isNull(allowance) && allowance > 0 && used >= allowance;
   }
 
+  public get percent(): number {
+    if (!Object.isNull(this.usedPercent))
+      return Math.round(this.usedPercent);
+    const { used, allowance } = this;
+    return Object.isNull(used) || Object.isNull(allowance) || allowance === 0 ? 0 : Math.round(used / allowance * Resources.fullPercent);
+  }
+
   public static fromJson(value: unknown, path?: string): PlanWindow {
     return PlanWindow.fromReader(JsonReader.fromValue(value, path));
   }

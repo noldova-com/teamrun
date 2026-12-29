@@ -21,6 +21,7 @@ import { UsageFormatterService } from "../../../src/app/services/usage-formatter
 import { Resources } from "../../../src/resources";
 import { FakeClock } from "../../fixtures/fake-clock.fixture";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
+import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 
 describe("UsageFormatterService", () => {
@@ -459,6 +460,27 @@ describe("UsageFormatterService", () => {
     expect(usage.otherLines(shown)).toEqual(["Weekly: 40% used, resets Oct 27, 2026, 9:00 AM"]);
   });
 
+  it.each([[0, "5h"], [1, "Week"], [2, "Opus week"]] as const)(
+    "keeps the limit that stops the account among its meters when all three are full: %s", (last, label) => {
+    const usage = formatter();
+    const resets = [at(22, 13, 0), at(27, 9, 0), at(25, 9, 0)].map((t, i) => i === last ? at(30, 9, 0) : t);
+    const windows = [PlanWindowName.FiveHour, PlanWindowName.Weekly, PlanWindowName.WeeklyOpus].map((t, i) => new PlanWindow(t, 100, Required.of(resets[i])));
+    const meters = usage.limitsOf(new PlanUsage("claude", "a1", windows, "2026-10-22T09:00:00.000Z", null, true, at(30, 9, 0)));
+
+    expect(meters).toHaveLength(2);
+    expect(meters.filter(t => t.text.startsWith("Used up")).map(t => [t.label, t.text])).toEqual([[label, "Used up, back Oct 30"]]);
+  });
+
+  it("names the limit and the pool a plan is used up for with its end, and the usage limit alone when neither is known", () => {
+    const usage = formatter();
+    const stopped = refused(at(22, 13, 0), 97, 40);
+
+    expect([usage.limitUntil(stopped), usage.limitUntil(stopped, "Gemini"), usage.limitUntil(refused(at(27, 9, 0), 12, 99)),
+      usage.limitUntil(refused(null, 12, 40), "Gemini"), usage.limitUntil(null), usage.limitUntil(plan())])
+      .toEqual(["5-hour limit until 1:00 PM", "Gemini 5-hour limit until 1:00 PM", "Usage limit until Tue 9:00 AM", "Gemini limit",
+        "Usage limit", "Usage limit"]);
+  });
+
   it("gives a used-up account's last figure in its details, and nothing for one with room", () => {
     const usage = formatter();
     const shown = [refused(at(27, 9, 0), 12, 99), refused(at(22, 13, 0), 97, 40), refused(at(27, 9, 0), 12, 100), refused(null, 12, 40), plan()];
@@ -609,19 +631,21 @@ describe("UsageFormatterService", () => {
   const placesOf = (shown: PlanUsage): readonly string[] => {
     const usage = formatter();
     const meters = usage.limitsOf(shown, "Gemini");
-    const state = usage.planStatus(shown, "Antigravity");
+    const state = usage.planStatus(shown, "Antigravity", null, [], "Gemini");
     return [meters.map(t => `${t.label} ${t.percent} ${t.text} ${t.description}`).join(), usage.otherLines(shown, "Gemini").join(),
-      usage.usedUpLabel(shown), usage.usedUpTimeOf(shown), usage.leftLabel(shown), state.text, state.tooltip].map(t => t ?? "-");
+      usage.usedUpLabel(shown, "Gemini"), usage.usedUpTimeOf(shown), usage.leftLabel(shown, "Gemini"), state.text, state.tooltip].map(t => t ?? "-");
   };
 
   it.each([...readings].flatMap(([name, windows]) => [[name, null, windows], [name, at(22, 15, 0), windows]] as const))(
     "says a pool's stop in every place, over windows that don't show it: %s, until %s", (_name, until, windows) => {
-      const said = Object.isNull(until) ? "Used up" : "Used up, back at 3:00 PM";
+      const back = Object.isNull(until) ? String.empty : ", back at 3:00 PM";
+      const [said, named] = [`Used up${back}`, `Gemini limit used up${back}`];
       const places = placesOf(new PlanUsage("antigravity", "a1", windows, at(22, 9, 0), "pro", true, until, "gemini"));
 
-      expect([places[0], ...places.slice(2, 6)]).toEqual([`Gemini limit 0 ${said} Gemini: ${said}`, said, Object.isNull(until) ? "-" : "3:00 PM", said, said]);
+      expect([places[0], ...places.slice(2, 6)]).toEqual([`Gemini limit 0 ${said} Gemini: ${said}`, named, Object.isNull(until) ? "-" : "3:00 PM", named,
+        `Gemini used up${back}`]);
       expect(places[1]?.split(",").filter(t => t.includes("% used"))).toHaveLength(windows.length);
-      expect(places[6]?.startsWith(`Antigravity. ${said}.`)).toBe(true);
+      expect(places[6]?.startsWith(`Antigravity. ${named}.`)).toBe(true);
       expect(places.join().includes("% left")).toBe(false);
     });
 
@@ -629,7 +653,7 @@ describe("UsageFormatterService", () => {
     const windows = [pooled(PlanWindowName.FiveHour, 100, null), pooled(PlanWindowName.Weekly, 25, null)];
     const places = placesOf(new PlanUsage("antigravity", "a1", windows, at(22, 9, 0), "pro", true, null, "gemini"));
 
-    expect(places.slice(2, 6)).toEqual(["5-hour limit used up", "-", "5-hour limit used up", "5h used up"]);
+    expect(places.slice(2, 6)).toEqual(["Gemini 5-hour limit used up", "-", "Gemini 5-hour limit used up", "Gemini 5h used up"]);
     expect(places.join().includes("resets")).toBe(false);
   });
 

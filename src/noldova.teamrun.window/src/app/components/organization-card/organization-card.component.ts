@@ -71,7 +71,7 @@ export class OrganizationCardComponent {
   protected readonly showsUsage: Signal<boolean> = computed(() => this.fields().has(OrganizationCardField.Usage)
     && !(this.fields().has(OrganizationCardField.Status) && this.statuses.statusOf(this.teammate().id)() === TeammateStatus.UsageLimit));
   protected readonly plan: Signal<PlanUsage | null> = computed(() => this.store.planUsageOfProvider(this.teammate().providerId, this.teammate().model));
-  protected readonly stop: Signal<string | null> = computed(() => this.formatter.usedUpLabel(this.plan()));
+  protected readonly stop: Signal<string | null> = computed(() => this.formatter.usedUpLabel(this.plan(), this.store.poolNameOf(this.plan())));
   protected readonly usage: Signal<OrganizationCardUsage | null> = computed(() => {
     const plan = this.plan();
     for (const meter of Object.isNull(plan) ? [] : this.formatter.limitsOf(plan))

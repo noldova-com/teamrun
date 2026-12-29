@@ -11,6 +11,7 @@ import { join } from "node:path";
 
 import { SqlQuery } from "@noldova/context.data.sql";
 import {
+  AccountLimits,
   TeammatesService,
   OrganizationService,
   ApprovalsService,
@@ -215,8 +216,10 @@ export class CoreHost implements AsyncDisposable {
       const now = new Date().toISOString();
       const mine = new Organization(Resources.defaultOrganizationId, Resources.defaultOrganizationName, null, 0, now, now, [], [], []);
       await context.database.connection.executeAsync(new SqlQuery(Resources.insertOrganization, [mine.id, JSON.stringify(mine.toJson()), now, now]));
-      return new CoreHost(directory, context, log, supportsFork, supportsSignIn, signInTimeout, readHopLimit, readCommand, tools, runsCommands, readTitleModel,
-        readIdleCompaction, readTurnLimit, readMemoryFollowsTeammate);
+      const host = new CoreHost(directory, context, log, supportsFork, supportsSignIn, signInTimeout, readHopLimit, readCommand, tools, runsCommands,
+        readTitleModel, readIdleCompaction, readTurnLimit, readMemoryFollowsTeammate);
+      await host.planUsage.restoreAsync(new AccountLimits(context), []);
+      return host;
     }
     catch (error) {
       directory[Symbol.dispose]();

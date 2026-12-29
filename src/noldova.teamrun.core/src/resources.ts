@@ -1721,15 +1721,23 @@ export class Resources {
   public static readonly accountLimitsMigrationId: string = "20261112000000_AccountLimits";
   public static readonly accountLimitsTable: string = "accountLimits";
   public static readonly upsertAccountLimit: string =
-    "INSERT INTO accountLimits (providerId, pool, seenAt, resetsAt) VALUES (?, ?, ?, ?) ON CONFLICT (providerId, pool) DO UPDATE SET seenAt = excluded.seenAt, resetsAt = excluded.resetsAt";
+    "INSERT INTO accountLimits (providerId, pool, seenAt, resetsAt, refusedWindow, refusedPercent) VALUES (?, ?, ?, ?, ?, ?) " +
+    "ON CONFLICT (providerId, pool) DO UPDATE SET seenAt = excluded.seenAt, resetsAt = excluded.resetsAt, " +
+    "refusedWindow = excluded.refusedWindow, refusedPercent = excluded.refusedPercent";
   public static readonly selectAccountLimit: string = "SELECT seenAt, resetsAt FROM accountLimits WHERE providerId = ? AND pool = ?";
   public static readonly deleteAccountLimit: string = "DELETE FROM accountLimits WHERE providerId = ?";
   public static readonly deletePoolLimit: string = "DELETE FROM accountLimits WHERE providerId = ? AND pool = ?";
-  public static readonly selectAccountLimits: string = "SELECT providerId, pool, seenAt, resetsAt FROM accountLimits ORDER BY providerId, pool";
+  public static readonly selectAccountLimits: string =
+    "SELECT providerId, pool, seenAt, resetsAt, refusedWindow, refusedPercent FROM accountLimits ORDER BY providerId, pool";
   public static readonly limitPoolWindows: readonly PlanWindowName[] = [PlanWindowName.FiveHour, PlanWindowName.Weekly];
   public static readonly seenAtColumn: string = "seenAt";
   public static readonly resetsAtColumn: string = "resetsAt";
+  public static readonly refusedWindowColumn: string = "refusedWindow";
+  public static readonly refusedPercentColumn: string = "refusedPercent";
   public static readonly limitPoolsMigrationId: string = "20261219000000_LimitPools";
+  public static readonly refusedWindowsMigrationId: string = "20261228190000_RefusedWindows";
+  public static readonly addRefusedWindow: string = "ALTER TABLE accountLimits ADD COLUMN refusedWindow TEXT";
+  public static readonly addRefusedPercent: string = "ALTER TABLE accountLimits ADD COLUMN refusedPercent INTEGER";
   public static readonly setAccountLimitsAside: string = "ALTER TABLE accountLimits RENAME TO formerAccountLimits";
   public static readonly keepAccountLimits: string =
     "INSERT INTO accountLimits (providerId, pool, seenAt, resetsAt) SELECT providerId, '', seenAt, resetsAt FROM formerAccountLimits";

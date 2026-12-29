@@ -281,7 +281,7 @@ describe("ConversationMembersComponent", () => {
     PointerEventsFixture.enter(member("Alice"));
 
     await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim())
-      .toBe(`Alice · Codex · Work · Other · Low · 5-hour limit used up`));
+      .toBe(`Alice · Codex · Work · Other · Low · Other 5-hour limit used up`));
     PointerEventsFixture.leave(member("Alice"));
   });
 

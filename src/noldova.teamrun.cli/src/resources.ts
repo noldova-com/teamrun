@@ -622,9 +622,7 @@ export class Resources {
   public static formatPlans(plans: readonly PlanUsage[], pools: readonly LimitPool[] = []): string {
     const described = plans.flatMap(t => {
       const pool = pools.find(u => u.id === t.pool)?.displayName;
-      const stop = [pool, "used up,", Object.isNull(t.usedUpUntil) ? Resources.unknownReset : `resets ${t.usedUpUntil}`];
-      if (t.usedUp && !Object.isNull(t.pool))
-        return [stop];
+      const stop = [pool, t.stoppedWindow?.name, "used up,", Object.isNull(t.usedUpUntil) ? Resources.unknownReset : `resets ${t.usedUpUntil}`];
       return [...t.usedUp ? [stop] : [], ...t.windows.map(u => [pool, u.name, Object.isNull(u.usedPercent) ? undefined : `${u.usedPercent}% used`])];
     });
     return `${Resources.detailIndent}plan: ${described.map(t => t.filter(u => !Object.isUndefined(u)).join(" ")).join(Resources.listSeparator)}`;

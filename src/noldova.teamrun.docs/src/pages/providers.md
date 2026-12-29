@@ -104,6 +104,7 @@ TeamRun goes by that refusal, since the account can't work until the limit reset
 The last figure stays in the tooltip.
 
 A limit of a few hours, or one for a single group of models, is named, such as "5-hour limit used up, back at 2:00 PM".
+Where a provider counts groups of models apart, such as Antigravity, the group is named too, such as "Gemini 5-hour limit used up".
 The words go away by themselves when the limit resets, or earlier, once the provider reports less use.
 
 ### Using a free reset

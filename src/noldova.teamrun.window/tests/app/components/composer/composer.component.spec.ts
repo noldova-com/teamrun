@@ -12,7 +12,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 
 import "@noldova/context.core";
-import type { JsonValue } from "@noldova/context.json";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { FileSaveOutcome, RuntimeRequestException, type StatusBarItem, WindowPartTokens } from "@noldova/desktop.window";
 import {
@@ -11464,6 +11464,29 @@ describe("ComposerComponent", () => {
       context.emit(EventName.ProviderUpdated, own.toJson());
       await Wait.until(() => expect(statusItem().state().tooltip).toBe("Work · Codex (disabled), in use: week 40%.\nTuesday · Claude Code: week 20%."));
     });
+
+    it.each([PlanWindowName.FiveHour, PlanWindowName.Weekly])(
+      "names on the status bar and beside the picker the pool whose %s limit is used up, and shows its sibling's figures for a model with room", async name => {
+        PlanUsageStatus.register(context);
+        const pools = [new LimitPool("other", "Other", "gpt-other"), new LimitPool("rest", "Rest", String.empty)].map(t => t.toJson());
+        const read = (percent: number, pool: string): JsonObject => new PlanUsage("codex", "a1",
+          [new PlanWindow(name, percent, null, null, null, false, null, pool)], "2026-10-22T09:00:00.000Z", null, percent === 100).toJson();
+        people.teammates = [new Teammate("alice", "Alice", null, "a1", Harness.Provider, "gpt-5", null, "t", "t")];
+        context.answer(MethodName.ProviderKindList, () => [{ ...SampleData.codex.toJson(), limitPools: pools }])
+          .answer(MethodName.PlanUsageList, () => [read(40, "rest"), read(100, "other")])
+          .answer(MethodName.PlanUsageRead, () => read(40, "rest"));
+        const store = await prepare();
+        await render();
+        await store.conversationInView("c1");
+        const isFew = name === PlanWindowName.FiveHour;
+
+        await Wait.until(() => expect([statusItem().state().text, providerLine()?.endsWith("60% left")]).toEqual([isFew ? "5h 40%" : "Week 40%", true]));
+        context.emit(EventName.PlanUsageUpdated, read(20, "other"));
+        context.emit(EventName.PlanUsageUpdated, read(100, "rest"));
+        const said = isFew ? "Rest 5-hour limit used up" : "Rest limit used up";
+        await Wait.until(() => expect([statusItem().state().text, providerLine()?.endsWith(said), statusItem().state().tooltip?.includes(`. ${said}.`)])
+          .toEqual([isFew ? "Rest 5h used up" : "Rest used up", true, true]));
+      });
 
     it("names a provider that is turned off as disabled in the status bar's tooltip", async () => {
       PlanUsageStatus.register(context);

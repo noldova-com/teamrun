@@ -277,7 +277,7 @@ export class ReplyTurns {
   }
 
   private async noteRefusalAsync(item: ReplyWork, run: ReplyRun): Promise<void> {
-    await this.replySustain.noteLimitAsync(item.provider, run);
+    await this.replySustain.noteLimitAsync(run);
     if (run.isSignInRefused && !Object.isNull(item.provider))
       this.track(item.message.chatId, this.noteSignInRefusedAsync(item.provider.id, run));
   }

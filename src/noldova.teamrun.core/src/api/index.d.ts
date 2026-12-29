@@ -1811,6 +1811,11 @@ export interface IPlanUsageService {
   stop(kind: string, providerId: string | null, pool: string | null, resetsAt: string | null): void;
 
   /**
+   * Waits until the limits seen so far are kept, so continuity reads them; one that can't be written is left out.
+   */
+  whenKeptAsync(): Promise<void>;
+
+  /**
    * Lists every provider's last plan use, each with whether it is used up, the one state continuity reads too.
    * A limit pool's stop whose reset has passed is let go first, also while the wait for it is late, such as after a sleep.
    * @returns The plan uses, in the order their providers first reported.
@@ -17057,13 +17062,16 @@ export declare class LimitStop {
   public readonly seenAt: string;
   /** When the limit resets, as an ISO 8601 time, or `null` when it isn't known. */
   public readonly resetsAt: string | null;
+  /** The window a whole account was refused for, or `null` when none reported so far resets with the stop, and for a limit pool. */
+  public readonly refused: RefusedWindow | null;
 
   /**
    * Initializes the stop.
    * @param seenAt When the limit was seen.
    * @param resetsAt When it resets, or `null`.
+   * @param refused The window the account was refused for, or `null`, the default.
    */
-  public constructor(seenAt: string, resetsAt: string | null);
+  public constructor(seenAt: string, resetsAt: string | null, refused?: RefusedWindow | null);
 
   /**
    * The stop a read shows: the latest reset of its used-up windows, not known when one of them names none.
@@ -17116,6 +17124,23 @@ export declare class LimitStop {
 }
 
 /**
+ * The window a whole account was refused for, with its last known use: a later read ends the refusal once it shows less use of that window.
+ */
+export declare class RefusedWindow {
+  /** The window's `PlanWindowName`. */
+  public readonly name: string;
+  /** Its use when last read, in whole percent. */
+  public readonly percent: number;
+
+  /**
+   * Initializes the window.
+   * @param name The window's `PlanWindowName`.
+   * @param percent Its use, in whole percent.
+   */
+  public constructor(name: string, percent: number);
+}
+
+/**
  * What a usage limit holds for: a provider's whole account, or one of its kind's limit pools, such as Antigravity's Gemini models.
  */
 export declare class LimitedAccount {
@@ -17157,9 +17182,9 @@ export declare class AccountLimits {
    * @param account The account, or its limit pool.
    * @param seenAt When TeamRun saw the limit, as an ISO 8601 time.
    * @param resetsAt When the limit resets, as an ISO 8601 time, or `null` when the provider didn't say.
-   * @param transaction The transaction to write in; the connection when left out.
+   * @param refused The window a whole account was refused for, or `null`, the default.
    */
-  public recordAsync(account: LimitedAccount, seenAt: string, resetsAt: string | null, transaction?: SqlTransaction): Promise<void>;
+  public recordAsync(account: LimitedAccount, seenAt: string, resetsAt: string | null, refused?: RefusedWindow | null): Promise<void>;
 
   /**
    * Deletes the limit kept for an account or its limit pool; nothing when there is none.
@@ -24629,6 +24654,14 @@ export declare class TeammateIssuesService implements ITeammateIssuesService {
   public saveTextAsync(params: PullRequestTextParams): Promise<void>;
   public giveAsync(params: TeammateIssueGiveParams): Promise<void>;
   public settleAsync(params: TeammateIssueList): Promise<void>;
+}
+
+/** Adds the window a whole account was refused for, and its last known use, to each kept limit; the limits kept before name none. */
+export declare class RefusedWindowsMigration extends SqlMigration {
+  /** Uses the fixed migration id. */
+  public constructor();
+  /** Adds the columns. */
+  public override apply(builder: MigrationBuilder): void;
 }
 
 /** Creates the table for the issues somebody gave to a teammate or took away. */

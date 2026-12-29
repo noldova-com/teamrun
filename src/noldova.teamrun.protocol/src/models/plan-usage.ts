@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonReader, type JsonObject } from "@noldova/context.json";
 
+import { PlanWindowName } from "../enums/plan-window-name.js";
 import { Resources } from "../resources.js";
 import { PlanWindow } from "./plan-window.js";
 import { UsageResets } from "./usage-resets.js";
@@ -54,6 +55,16 @@ export class PlanUsage {
     this.usedUpUntil = usedUpUntil;
     this.pool = pool;
     this.resets = resets;
+  }
+
+  public get stoppedWindow(): PlanWindow | null {
+    if (!this.usedUp)
+      return null;
+    const names = Object.values(PlanWindowName);
+    const until = Object.isNull(this.usedUpUntil) ? Number.NaN : Date.parse(this.usedUpUntil);
+    const windows = this.windows.toSorted((a, b) => names.indexOf(a.name) - names.indexOf(b.name));
+    const resetting = windows.filter(t => !Object.isNull(t.resetsAt) && Math.abs(Date.parse(t.resetsAt) - until) < Resources.stopResetTolerance);
+    return resetting.toSorted((a, b) => b.percent - a.percent).at(0) ?? windows.find(t => t.isUsedUp) ?? null;
   }
 
   public static fromJson(value: unknown, path?: string): PlanUsage {

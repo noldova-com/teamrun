@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type { CliCommandResult } from "@noldova/desktop.cli";
 import { Failure, FailureCode } from "@noldova/desktop.protocol";
@@ -50,7 +50,7 @@ export class ProvidersCommandTests {
   }
 
   @TestMethod
-  public async saysAPoolsStopInsteadOfItsWindowsWhateverTheySay(): Promise<void> {
+  public async saysAPoolsStopBeforeItsWindowsLastFigures(): Promise<void> {
     const context = await ProvidersCommandTests.activateAsync();
     const room = new PlanWindow(PlanWindowName.FiveHour, 20, null, null, null, false, null, "gemini");
     const until = "2026-10-22T05:00:00.000Z";
@@ -60,7 +60,8 @@ export class ProvidersCommandTests {
     const result = await context.runAsync("teamrun.listProviders");
     const rows = result.value as readonly JsonObject[];
 
-    Assert.isTrue(result.text.includes(`  plan: Gemini used up, no reset time reported, Claude and GPT used up, resets ${until}\n`), result.text);
+    Assert.isTrue(result.text
+      .includes(`  plan: Gemini used up, no reset time reported, Gemini FiveHour 20% used, Claude and GPT used up, resets ${until}\n`), result.text);
     Assert.areEqual(JSON.stringify([{ pool: "gemini", resetsAt: null }, { pool: "3p", resetsAt: until }]), JSON.stringify(rows[0]?.["planStops"]));
   }
 
@@ -73,7 +74,22 @@ export class ProvidersCommandTests {
 
     const result = await context.runAsync("teamrun.listProviders");
 
-    Assert.isTrue(result.text.includes(`  plan: used up, resets ${until}, Weekly 99% used\n`), result.text);
+    Assert.isTrue(result.text.includes(`  plan: Weekly used up, resets ${until}, Weekly 99% used\n`), result.text);
+  }
+
+  @TestMethod
+  @TestData(null, "FiveHour used up, resets 2026-10-22T05:00:00.000Z, FiveHour 97% used, Weekly 40% used")
+  @TestData("gemini", "Gemini FiveHour used up, resets 2026-10-22T05:00:00.000Z, Gemini FiveHour 97% used, Gemini Weekly 40% used")
+  public async namesTheWindowAStopIsForBelowAWholeWindowToo(pool: string | null, plan: string): Promise<void> {
+    const context = await ProvidersCommandTests.activateAsync();
+    const until = "2026-10-22T05:00:00.000Z";
+    const windows = [new PlanWindow(PlanWindowName.FiveHour, 97, until, null, null, false, null, pool),
+      new PlanWindow(PlanWindowName.Weekly, 40, "2026-10-26T05:00:00.000Z", null, null, false, null, pool)];
+    context.answer("teamrun.planUsageList", () => [new PlanUsage("codex", "a1", windows, SampleData.time, null, true, until, pool).toJson()]);
+
+    const result = await context.runAsync("teamrun.listProviders");
+
+    Assert.isTrue(result.text.includes(`  plan: ${plan}\n`), result.text);
   }
 
   @TestMethod

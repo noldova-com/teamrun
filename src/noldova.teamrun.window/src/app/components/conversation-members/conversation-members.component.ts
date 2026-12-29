@@ -291,7 +291,7 @@ export class ConversationMembersComponent {
     const accounts = this.accounts.read(this.conversationId(), teammate, this.currentSettingsOf(teammate));
     const settings = this.activeSettingsOf(teammate, accounts);
     const active = teammate.inChat(settings);
-    const usedUp = accounts?.areUsedUp === true ? this.usage.usedUpLabel(accounts.inUse.usage) : null;
+    const usedUp = accounts?.areUsedUp === true ? this.usage.usedUpLabel(accounts.inUse.usage, this.store.poolNameOf(accounts.inUse.usage)) : null;
     const state = this.store.isTeammateProviderDisabled(active) ? [Resources.providerDisabledLabel]
       : !Object.isNull(this.store.providerStopReason(active.providerId)) ? [Resources.unavailableTeammateLabel] : Object.isNull(usedUp) ? [] : [usedUp];
     const provider = this.store.providers().find(t => t.id === active.providerId);

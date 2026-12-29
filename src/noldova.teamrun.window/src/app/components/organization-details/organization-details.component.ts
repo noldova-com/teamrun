@@ -59,7 +59,7 @@ export class OrganizationDetailsComponent {
   });
   protected readonly usage: Signal<string> = computed(() => {
     const plan = this.store.planUsageOfProvider(this.teammate().providerId, this.teammate().model);
-    const usedUp = Object.isNull(plan) ? null : this.formatter.usedUpDetail(plan);
+    const usedUp = Object.isNull(plan) ? null : this.formatter.usedUpDetail(plan, this.store.poolNameOf(plan));
     if (!Object.isNull(usedUp))
       return usedUp;
     for (const meter of Object.isNull(plan) ? [] : this.formatter.limitsOf(plan))

@@ -778,6 +778,7 @@ export class Resources {
   public static readonly datePatternQuote: string = "'";
   public static readonly yearAndWeekdayTokens: readonly string[] = ["yyyy", "yy", "EEEE", "EEE"];
   public static readonly fullPercent: number = 100;
+  public static readonly stopResetTolerance: number = 60_000;
   public static readonly taskIdField: string = "taskId";
   public static readonly clearedAtField: string = "clearedAt";
   public static readonly messageIdsField: string = "messageIds";

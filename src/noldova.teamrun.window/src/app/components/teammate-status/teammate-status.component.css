@@ -24,6 +24,14 @@
   color: var(--nol-status-failed);
 }
 
+:host(.stopped) .mark {
+  align-items: flex-start;
+}
+
+:host(.stopped) .label {
+  white-space: normal;
+}
+
 .mark {
   display: inline-flex;
   align-items: center;
@@ -57,6 +65,10 @@
   height: calc(0.5rem * var(--nol-type-scale));
   border-width: calc(0.125rem * var(--nol-type-scale));
   color: var(--nol-status-failed);
+}
+
+.stopped:not(:last-child) {
+  margin-block-start: calc((1lh - 0.5rem * var(--nol-type-scale)) / 2);
 }
 
 .label {

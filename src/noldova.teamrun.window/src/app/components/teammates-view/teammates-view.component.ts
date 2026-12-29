@@ -99,7 +99,8 @@ export class TeammatesViewComponent {
   }
 
   protected usedUpOf(teammate: Teammate): string | null {
-    return this.usage.usedUpLabel(this.store.planUsageOfProvider(teammate.providerId, teammate.model));
+    const usage = this.store.planUsageOfProvider(teammate.providerId, teammate.model);
+    return this.usage.usedUpLabel(usage, this.store.poolNameOf(usage));
   }
 
   protected summary(teammate: Teammate): string {

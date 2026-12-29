@@ -4372,6 +4372,10 @@ export declare class Resources {
    */
   public static readonly fullPercent: number;
   /**
+   * How far, in milliseconds, a window's reset may lie from the end of a stop and still be the one that ends it: one minute.
+   */
+  public static readonly stopResetTolerance: number;
+  /**
    * Name of the field naming a background task: `taskId`.
    */
   public static readonly taskIdField: string;
@@ -22758,6 +22762,12 @@ export declare class PlanWindow {
   public get isUsedUp(): boolean;
 
   /**
+   * How much of the window is used, in whole percent: the provider's own figure, or else its used count against its allowance; 0 when it gives
+   * neither, as for an unlimited window and a balance.
+   */
+  public get percent(): number;
+
+  /**
    * Reads the window from untrusted JSON.
    * @param value The untrusted value, with `name`, the nullable numbers `usedPercent`, `used`, `allowance` and `balance`, the nullable
    * `resetsAt`, the boolean `unlimited`, and the nullable `pool`, `null` when absent.
@@ -22834,6 +22844,12 @@ export declare class PlanUsage {
    */
   public constructor(kind: string, providerId: string | null, windows: readonly PlanWindow[], readAt: string, plan?: string | null, usedUp?: boolean,
     usedUpUntil?: string | null, pool?: string | null, resets?: UsageResets | null);
+
+  /**
+   * The window the plan use is used up for: the fullest one that resets when the provider stops being used up, or else the first used-up one, in the
+   * order of `PlanWindowName`; `null` when it isn't used up or no window shows it.
+   */
+  public get stoppedWindow(): PlanWindow | null;
 
   /**
    * Reads the plan use from untrusted JSON.
