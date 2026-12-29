@@ -8978,6 +8978,7 @@ export declare class Resources {
    * @param name The command or sub-agent description.
    * @returns The note for the chat and the next prompt.
    */
+  public static formatCodexWaitingForTasks(names: readonly string[]): string;
   public static formatCodexModeStop(name: string): string;
 
   /**

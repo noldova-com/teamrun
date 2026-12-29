@@ -16,6 +16,7 @@ import { AppServerException, type CodexAdapter, CodexTasks, Resources } from "@n
 import { CodexTestHost } from "../../fixtures/codex-test-host.fixture.js";
 import { LimitWaits } from "../../fixtures/limit-waits.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
+import { Wait } from "../../fixtures/wait.fixture.js";
 import { WaitingCodex } from "../../fixtures/waiting-codex.fixture.js";
 
 @TestClass
@@ -676,26 +677,36 @@ export class CodexTasksTests {
   }
 
   @TestMethod
-  public async releasesTheThreadOnTheNewAppServerWhileATaskOnTheOldOneStillHoldsIt(): Promise<void> {
+  public async waitsForTheOldServersTaskBeforeResumingAndReleasingTheThreadAfterAnUpdate(): Promise<void> {
     await using host = new CodexTestHost();
     const versionFile = host.directory.resolve("codex-version");
     host.installCodex(versionFile, "1.0.0");
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_VERSION_FILE: versionFile, TEAMRUN_FAKE_CODEX_STORED: "kept" });
     const listener = new RecordingTurnListener();
-    const payload = async (): Promise<{ unsubscribes: string[] }> => {
-      const next = new RecordingTurnListener();
-      await adapter.runTurn(host.createRequest("role-payload", null, "kept"), next, new AbortController().signal);
-      return JSON.parse(next.details.find(t => t.kind === DetailKind.Text)!.text);
-    };
     try {
       await adapter.runTurn(host.createRequest("background", null, "kept"), listener, new AbortController().signal);
       await host.programs.untilAsync(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
       host.installCodex(versionFile, "1.1.0");
-      await payload();
-      host.idleTimer.advance(host.timings.idleLimit);
-      const released = (await payload()).unsubscribes;
-      await listener.taskStarts[0]?.stop();
+      const next = new RecordingTurnListener();
+      const reply = adapter.runTurn(host.createRequest("complete", null, "kept"), next, new AbortController().signal);
+      const waits = (): boolean => next.details.some(t => t.kind === DetailKind.Note && t.text.includes("npm run dev"));
+      try {
+        await Wait.untilOrSettled(waits, reply);
+        Assert.isTrue(waits());
+        Assert.areEqual(0, next.starts.length);
+        Assert.areEqual(0, listener.taskEnds.length);
+      }
+      finally {
+        await listener.taskStarts[0]?.stop();
+      }
+      const result = await reply;
+      Assert.areEqual(TurnOutcome.Completed, result.outcome);
+      Assert.areEqual("kept", result.nativeSessionId);
       await host.programs.untilAsync(() => host.programs.ended.length === 1, "The task's program did not end.");
+      host.idleTimer.advance(host.timings.idleLimit);
+      const last = new RecordingTurnListener();
+      await adapter.runTurn(host.createRequest("role-payload", null, "kept"), last, new AbortController().signal);
+      const released = JSON.parse(last.details.find(t => t.kind === DetailKind.Text)?.text ?? "{}").unsubscribes;
 
       Assert.areEqual(JSON.stringify(["kept"]), JSON.stringify(released));
       Assert.areEqual(1, adapter.clientCount);

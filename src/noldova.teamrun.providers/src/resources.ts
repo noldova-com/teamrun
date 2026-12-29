@@ -3873,6 +3873,11 @@ export class Resources {
     return `Waiting for background work on Codex thread ${threadId} before switching servers.`;
   }
 
+  public static formatCodexWaitingForTasks(names: readonly string[]): string {
+    const work = names.map(t => Resources.oneLineOf(t)).join(Resources.listSeparator) || "background work";
+    return `Waiting for ${work} to finish. You can stop the work in Background tasks.`;
+  }
+
   public static formatCodexModeStop(name: string): string {
     return `Stopped ${Resources.oneLineOf(name)} because the permission mode changed.`;
   }

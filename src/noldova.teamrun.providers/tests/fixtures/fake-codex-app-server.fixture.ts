@@ -721,12 +721,13 @@ export class FakeCodexAppServer {
   private handleArchive(id: number | string, params: Json): void {
     const threadId = String(params["threadId"]);
     this.archives.push(threadId);
-    if (process.env["TEAMRUN_FAKE_CODEX_ARCHIVE"] === "fail" || !this.loaded.has(threadId)) {
+    if (process.env["TEAMRUN_FAKE_CODEX_ARCHIVE"] === "fail" || (!this.loaded.has(threadId) && !this.stored.has(threadId))) {
       this.fail(id, -32000, "archive refused");
       return;
     }
 
     this.loaded.delete(threadId);
+    this.stored.delete(threadId);
     this.holding.delete(threadId);
     this.archivedThreads.add(threadId);
     FakeCodexAppServer.mark("archived", this.archives.join(","));

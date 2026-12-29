@@ -2662,7 +2662,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Unsubscribing alone can leave the writer lock in place, so the adapter remembers those threads and archives and restores the one that needs to move under its thread lock.
   When the person switches between read-only and ordinary permissions, the adapter stops the thread's background commands and sub-agents and waits for them to end.
   A note in the chat and in the next prompt names each stopped task and explains why it stopped.
-  A temporary read-only turn for Plan First waits for the work to end instead.
+  The adapter keeps the selected permission mode separately from the temporary read-only mode used by Plan first.
+  Starting or approving a plan leaves the work running and proceeds immediately on the same server.
+  When a reply or `/archive` needs a different server, including after an account change, the chat names the work that must finish and points to Background tasks before waiting.
   Cancelling that wait leaves the work running.
   After sign-in or sign-out, the adapter retires the other server so the next turn on it reads the current account.
   Moving a profile or releasing a provider removes both servers from the cache.

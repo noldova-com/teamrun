@@ -250,6 +250,8 @@ In an unrestricted mode, the command starts without a card.
 When you change that mode to one that asks before the command has started, the command doesn't start.
 A read-only mode, and Plan first before you approve the plan, start none.
 
+When you switch a Codex chat into or out of read-only mode, the next reply stops the chat's running background commands and sub-agents and tells you which ones stopped.
+
 The **Background tasks** panel lists the chat's tasks under **Running**, with **Finished** below it.
 Finished starts folded and shows how many tasks ended; open it for the newest ten, and choose **Show more** at its end for ten more.
 Choose a heading to fold or open its group; the heading always shows the count.

@@ -537,7 +537,9 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
-  public async keepsEachRealCodexChatOnItsServerWhileBothModesReplyAsync(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async keepsRealCodexChatsGoingAcrossModeChangesOrAnUpdateAsync(update: boolean): Promise<void> {
     await using codex = await RealCodex.start();
     await using model = await ScriptedResponsesServer.start();
     const { host } = codex;
@@ -562,23 +564,41 @@ export class CodexAdapterTests {
     let hasPassed = false;
     try {
       const ordinary = await reply("First ordinary message", false, null);
+      const old = host.programs.started[0]?.processId ?? -1;
       const working = reply("Keep working", false, null);
       try {
         await Wait.untilOrSettled(() => model.conversations.some(t => t.includes("Keep working")), working);
-        const reading = await reply("First read-only message", true, null);
-        for (const message of ["Second", "Third"])
-          await Promise.all([reply(message + " ordinary message", false, ordinary), reply(message + " read-only message", true, reading)]);
-        await reply("Change to read-only", true, ordinary);
-        await adapter.closeSessions([String(ordinary)]);
-        await reply("Change back to ordinary", false, ordinary);
-        const archive = CodexAdapterTests.commandRequest(host, "/archive", ordinary, provider.withOwnMcpServers(false));
-        const archived = await adapter.runTurn(archive, new RecordingTurnListener(), controller.signal);
-        Assert.areEqual(TurnOutcome.Completed, archived.outcome);
-        Assert.areEqual(2, adapter.clientCount);
+        if (update) {
+          host.versionReader.stamp = "updated";
+          host.versionReader.versions = ["98.76.54"];
+          await reply("Ordinary after external update", false, ordinary);
+          Assert.isFalse(host.programs.ended.includes(old));
+          Assert.areEqual(2, adapter.clientCount);
+        }
+        else {
+          const reading = await reply("First read-only message", true, null);
+          for (const message of ["Second", "Third"])
+            await Promise.all([reply(message + " ordinary message", false, ordinary), reply(message + " read-only message", true, reading)]);
+          await reply("Change to read-only", true, ordinary);
+          await adapter.closeSessions([String(ordinary)]);
+          await reply("Change back to ordinary", false, ordinary);
+          const archive = CodexAdapterTests.commandRequest(host, "/archive", ordinary, provider.withOwnMcpServers(false));
+          const archived = await adapter.runTurn(archive, new RecordingTurnListener(), controller.signal);
+          Assert.areEqual(TurnOutcome.Completed, archived.outcome);
+          Assert.areEqual(2, adapter.clientCount);
+        }
       }
       finally {
         answer.resolve();
         await working;
+      }
+      if (update) {
+        const other = await working;
+        await adapter.closeSessions([String(other)]);
+        await host.programs.endOf(old);
+        Assert.areEqual(1, adapter.clientCount);
+        await reply("Continue first chat", false, ordinary);
+        await reply("Continue second chat", false, other);
       }
       hasPassed = true;
     }
@@ -4183,6 +4203,104 @@ export class CodexAdapterTests {
   @TestMethod
   @TestData(false)
   @TestData(true)
+  public async keepsThePlanningSubAgentWhenThePersonApprovesThePlan(changesServer: boolean): Promise<void> {
+    await using host = new CodexTestHost();
+    const end = host.directory.resolve("sub-agent-end");
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_SUB_AGENT_END: end, TEAMRUN_FAKE_CODEX_STORED: "planning" });
+    const provider = host.createProvider().withOwnMcpServers(false);
+    const first = new RecordingTurnListener();
+    const signal = new AbortController().signal;
+    const start = host.createRequest("subAgentWakes", provider, "planning");
+    const plan = await adapter.runTurn(start.withRequested(start.requested.withPlanFirst(true)), first, signal);
+    await host.programs.untilAsync(() => first.taskStarts.length === 1, "The planning sub-agent must be running.");
+    const next = new RecordingTurnListener();
+    const request = host.createRequest("complete", provider.withOwnMcpServers(changesServer), plan.nativeSessionId);
+    const reply = adapter.runTurn(request, next, signal);
+    const waits = (): boolean => next.details.some(t => t.kind === DetailKind.Note && t.text.includes("Background tasks"));
+    try {
+      await Wait.untilOrSettled(waits, reply);
+      Assert.areEqual(changesServer, waits());
+      if (changesServer) {
+        Assert.isTrue(next.texts.some(t => t.includes("Read notes.txt.") && t.includes("stop")));
+        Assert.areEqual(0, next.starts.length);
+      }
+      else
+        Assert.areEqual(TurnOutcome.Completed, (await reply).outcome);
+      Assert.areEqual(0, first.taskEnds.length);
+    }
+    finally {
+      writeFileSync(end, "completed");
+    }
+    const result = await reply;
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual(plan.nativeSessionId, result.nativeSessionId);
+    Assert.isFalse(next.texts.some(t => t.includes("permission mode changed")));
+  }
+
+  @TestMethod
+  public async plansBesideAnActiveCommandOnTheSameServer(): Promise<void> {
+    await using host = new CodexTestHost();
+    const log = new RecordingLog();
+    const adapter = host.createAdapter(host.environment, host.command, host.timings, host.timer, log);
+    const provider = host.createProvider().withOwnMcpServers(false);
+    const background = new RecordingTurnListener();
+    const signal = new AbortController().signal;
+    const thread = (await adapter.runTurn(host.createRequest("background", provider), background, signal)).nativeSessionId;
+    await host.programs.untilAsync(() => background.taskStarts.length === 1, "The command must be running.");
+    const request = host.createRequest("collaboration", provider, thread);
+    const next = new RecordingTurnListener();
+    const reply = adapter.runTurn(request.withRequested(request.requested.withPlanFirst(true)), next, signal);
+    const waits = (): boolean => log.lines.includes(Resources.formatCodexWaitForWork(String(thread)));
+    try {
+      await Wait.untilOrSettled(waits, reply);
+      Assert.isFalse(waits());
+      Assert.areEqual(TurnOutcome.Completed, (await reply).outcome);
+      Assert.areEqual(0, background.taskEnds.length);
+      Assert.isFalse(next.details.some(t => t.kind === DetailKind.Note));
+    }
+    finally {
+      await background.taskStarts[0]?.stop();
+    }
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async waitsForThePreviousAccountsWorkBeforeOpeningOrArchivingItsThread(archive: boolean): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_STORED: "kept" });
+    const provider = host.createProvider().withOwnMcpServers(true);
+    const restricted = provider.withOwnMcpServers(false);
+    const background = new RecordingTurnListener();
+    const signal = new AbortController().signal;
+    const start = host.createRequest("background", restricted, "kept", null, null, null, "read-only");
+    const thread = (await adapter.runTurn(start, background, signal)).nativeSessionId;
+    await host.programs.untilAsync(() => background.taskStarts.length === 1, "The command must be running.");
+    await adapter.signOut(provider);
+    const request = archive ? CodexAdapterTests.commandRequest(host, "/archive", thread, restricted)
+      : host.createRequest("complete", restricted, thread, null, null, null, "read-only");
+    const next = new RecordingTurnListener();
+    const reply = adapter.runTurn(request, next, signal);
+    const waits = (): boolean => next.details.some(t => t.kind === DetailKind.Note && t.text.includes("npm run dev") && t.text.includes("stop"));
+    try {
+      await Wait.untilOrSettled(waits, reply);
+      Assert.isTrue(waits());
+      Assert.areEqual(0, background.taskEnds.length);
+      Assert.areEqual(0, next.starts.length);
+    }
+    finally {
+      await background.taskStarts[0]?.stop();
+    }
+    const result = await reply;
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual("kept", result.nativeSessionId);
+    if (archive)
+      Assert.isTrue(next.texts.includes(Resources.codexArchived));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
   public async waitsForWorkInsteadOfStoppingItForATemporaryPlan(cancel: boolean): Promise<void> {
     await using host = new CodexTestHost();
     const log = new RecordingLog();
@@ -4200,6 +4318,7 @@ export class CodexAdapterTests {
     try {
       await Wait.untilOrSettled(waits, reply);
       Assert.isTrue(waits());
+      Assert.isTrue(next.details.some(t => t.kind === DetailKind.Note && t.text.includes("npm run dev") && t.text.includes("stop")));
       Assert.areEqual(0, next.starts.length);
       Assert.areEqual(0, background.taskEnds.length);
       if (cancel) {
