@@ -182,7 +182,8 @@ describe("Rows that stay in place while a list scrolls", () => {
         expect(edge).toBeGreaterThanOrEqual(depth);
         expect(edge).toBeLessThan(depth + 8);
       });
-      viewport.scrollTop = 0;
+      await feed.scrollByAsync(-viewport.scrollTop);
+      expect(viewport.scrollTop).toBe(0);
       await Wait.until(() => expect(getComputedStyle(entries).clipPath).toBe("none"));
       expect(entries.getBoundingClientRect().top).toBeGreaterThanOrEqual(name.getBoundingClientRect().bottom);
     });
