@@ -251,7 +251,7 @@ export class TeammateUpdateParamsTests {
   public keepsAnAccountChosenByHandWithSustainOffUntilTheOwnAccountChanges(): void {
     const teammate = new Teammate("teammate-1", "Alice", null, "a1", Harness.Provider, "model-a", "high", "t", "u");
     const described = (own: Teammate, changes: ITeammateChanges): string => {
-      const now = TeammateUpdateParams.of("teammate-1", changes).applyTo(own, "t");
+      const now = TeammateUpdateParams.of("teammate-1", changes, "a1").applyTo(own, "t");
       return `${now.worksOn?.providerId} ${now.worksOnChosen}`;
     };
     const chosen = teammate.withWorksOn(new TeammateFallback("a2"), true);
