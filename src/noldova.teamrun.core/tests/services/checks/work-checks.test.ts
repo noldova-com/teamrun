@@ -433,6 +433,55 @@ export class WorkChecksTests {
   }
 
   @TestMethod
+  @TestData("Start")
+  @TestData("Accept")
+  public async savesNoCheckWhenItsWaitEndsAfterTheChatWentBack(press: string): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    work.answer([]);
+    const reply = await work.replyAsync();
+    if (press === "Accept")
+      await work.checkAsync(reply);
+    const params = new WorkCheckStartParams(reply.id, work.checker.id, false, (await work.readAsync(reply)).commandsKey);
+    const waits = Promise.withResolvers<void>();
+    const wentBack = Promise.withResolvers<void>();
+    work.other.checkerReachAsync = async () => {
+      waits.resolve();
+      await wentBack.promise;
+      return CheckerReach.Folder;
+    };
+    const { connection } = host.context.database;
+    const queryAsync = connection.queryAsync.bind(connection);
+    const pressed: Promise<unknown>[] = [];
+    const listAsync = host.messages.listOutlinesAsync.bind(host.messages);
+    host.messages.listOutlinesAsync = async (...outline: Parameters<typeof listAsync>) => {
+      host.messages.listOutlinesAsync = listAsync;
+      connection.queryAsync = async statement => {
+        const rows = await queryAsync(statement);
+        if (press === "Accept" && statement.text.startsWith("SELECT json FROM workChecks WHERE messageId")) {
+          waits.resolve();
+          await wentBack.promise;
+        }
+        return rows;
+      };
+      const pressing = press === "Start" ? host.engine.startWorkCheckAsync(params) : host.engine.acceptWorkCheckAsync(new MessageIdParams(reply.id));
+      pressed.push(pressing);
+      await Promise.race([waits.promise, pressing.then(() => undefined, () => undefined)]);
+      return listAsync(...outline);
+    };
+
+    await host.engine.rewindAsync(new ChatRewindParams(work.chat.id, reply.id, false));
+    connection.queryAsync = queryAsync;
+    wentBack.resolve();
+    const refused = await Assert.throwsAsync(() => Promise.all(pressed), ServiceException);
+
+    Assert.areEqual(press === "Start" ? "The chat goes back to an earlier message now. Try again when it has." : Resources.formatMessageNotFound(reply.id),
+      refused.message);
+    Assert.areEqual(0, (await work.listAsync()).checks.length);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
   public async asksTheAuthorNothingWhenItIsStoppedWhileTheRequestIsSaved(): Promise<void> {
     await using host = await CoreHost.createInDataRootAsync();
     const work = await CheckedChat.createAsync(host);

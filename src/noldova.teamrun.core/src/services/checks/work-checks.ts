@@ -64,7 +64,7 @@ export class WorkChecks {
     this.starter = starter;
     this.timer = timer;
     this.planUsage = planUsage;
-    this.store = new WorkCheckStore(services.context);
+    this.store = new WorkCheckStore(services.context, callbacks);
   }
 
   public async listAsync({ chatId }: ChatIdParams): Promise<WorkChecksPayload> {
@@ -151,6 +151,7 @@ export class WorkChecks {
     if (this.running.has(params.messageId))
       throw new ServiceException(ErrorCode.Conflict, Resources.workCheckRuns, [params.messageId]);
     const reply = await this.callbacks.requireMessageAsync(params.messageId);
+    this.requireNoRewind(reply.chatId, reply.id);
     const folder = await this.callbacks.requireWorkFolderAsync(await this.callbacks.requireChatAsync(reply.chatId), true);
     const refusal = await this.refusalOfAsync(reply, await this.privates.standingOfAsync(folder.path));
     if (!Object.isNull(refusal))
