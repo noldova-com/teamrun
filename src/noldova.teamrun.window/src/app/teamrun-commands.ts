@@ -82,6 +82,9 @@ export class TeamRunCommands {
       new CommandContribution(Resources.openChatCommand, Resources.openChatTitle, Resources.openChatIcon, null,
         t => done(() => TeamRunCommands.openChat(context, store(), TeamRunCommands.chatIdOf(t))),
         t => !Object.isNull(TeamRunCommands.chatIdOf(t))),
+      new CommandContribution(Resources.undoArchiveCommand, Resources.undoArchiveTitle, Resources.unarchiveIcon, null,
+        t => done(() => TeamRunCommands.undoArchiveAsync(store(), TeamRunCommands.chatIdOf(t))),
+        t => !Object.isNull(TeamRunCommands.chatIdOf(t))),
       new CommandContribution(Resources.enableProviderCommand, Resources.enableProviderTitle, Resources.enableProviderIcon, null,
         t => done(() => TeamRunCommands.enableProvider(store(), TeamRunCommands.textOf(t, Resources.providerIdArgument))),
         t => !Object.isNull(TeamRunCommands.textOf(t, Resources.providerIdArgument))),
@@ -130,6 +133,11 @@ export class TeamRunCommands {
       return;
     ConversationActions.open(context, store, conversation);
     targets.focusComposer(conversation.id);
+  }
+
+  private static async undoArchiveAsync(store: ChatStoreService, conversationId: string | null): Promise<void> {
+    if (!Object.isNull(conversationId))
+      await store.unarchiveConversation(conversationId);
   }
 
   private static openChat(context: IWindowPartContext, store: ChatStoreService, conversationId: string | null): void {

@@ -12,7 +12,7 @@ import { By } from "@angular/platform-browser";
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { DatePattern } from "@noldova/desktop.protocol";
+import { DatePattern, NotificationSeverity } from "@noldova/desktop.protocol";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
   Approval,
@@ -931,7 +931,7 @@ describe("ProjectsViewComponent", () => {
     expect([rows.at(-1) === last, last.isConnected, before.isConnected]).toEqual([true, false, true]);
   });
 
-  it("archives a chat at once, closes its tab, and shows Archived chats with their number at the end only while there are any", async () => {
+  it("archives a chat at once, closes its tab, offers to undo it, and shows Archived chats with their number at the end only while there are any", async () => {
     const away = second.withArchive(new ChatArchive("t"));
     await create(t => t.answer(MethodName.ChatWorkRead, () => new ChatWork([], [], 0, null).toJson()).answer(MethodName.ChatArchive, () => away.toJson())
       .answer(MethodName.ChatUnarchive, () => second.toJson()));
@@ -952,6 +952,9 @@ describe("ProjectsViewComponent", () => {
     expect(ChatArchiveParams.fromJson(requestOf(MethodName.ChatArchive))).toEqual(new ChatArchiveParams("c2", false));
     expect(context.closedDocuments).toEqual([{ name: Resources.conversationDocumentName, instance: "c2" }]);
     expect(context.openedDocuments.map(t => [t.name, t.title, t.options?.imageGlyph])).toEqual([["teamrun.archivedChats", "Archived chats", "inventory_2"]]);
+    expect(context.momentaryNotifications.map(t => [t.kind.text, t.key, t.title, t.severity, t.actions.map(u => [u.title, u.command.name.text, u.command.commandArguments])]))
+      .toEqual([["teamrun.chatArchived", "c2", `Archived “${second.title}”`, NotificationSeverity.Info, [["Undo", "teamrun.undoArchive", { chatId: "c2" }]]]]);
+    expect(context.shownNotices()).toEqual([]);
   });
 
   it("asks first while something still goes on in a chat, and archives it only on Archive anyway", async () => {
@@ -985,7 +988,7 @@ describe("ProjectsViewComponent", () => {
     await choose(conversationRow(second.title), Resources.archiveLabel);
     await Wait.until(() => expect(context.noticeText()).toBe("The disk is full."));
 
-    expect([nested().includes(second.title), context.closedDocuments]).toEqual([true, []]);
+    expect([nested().includes(second.title), context.closedDocuments, context.momentaryNotifications]).toEqual([true, [], []]);
   });
 
   it("attaches the folder the person chooses to a chat without a project, then offers to replace it after a confirm or detach it, and offers neither in a project", async () => {

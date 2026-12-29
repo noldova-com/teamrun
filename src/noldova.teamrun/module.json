@@ -49,9 +49,9 @@
       "teamrun.showTeammates", "teamrun.showProviders", "teamrun.showArchivedChats", "teamrun.showMcpServers", "teamrun.showComputerUseGrants", "teamrun.showOutsideSessions", "teamrun.showOrganizationChat", "teamrun.hideOrganizationChat",
       "teamrun.newConversation", "teamrun.openProject", "teamrun.openBrowser", "teamrun.searchConversations", "teamrun.focusComposer", "teamrun.quote", "teamrun.quoteInNewChat", "teamrun.searchSelection", "teamrun.openSelectedFile", "teamrun.showSelectedFile", "teamrun.openChatPage",
       "teamrun.stopReply", "teamrun.previousConversation", "teamrun.nextConversation", "teamrun.moveRowUp", "teamrun.moveRowDown",
-      "teamrun.showDataFolder", "teamrun.showBackupsFolder", "teamrun.letBackupsGo", "teamrun.showKeptBackup", "teamrun.openDocumentation", "teamrun.openChat", "teamrun.enableProvider", "teamrun.updateProvider", "teamrun.reload", "teamrun.newChatTerminal"
+      "teamrun.showDataFolder", "teamrun.showBackupsFolder", "teamrun.letBackupsGo", "teamrun.showKeptBackup", "teamrun.openDocumentation", "teamrun.openChat", "teamrun.undoArchive", "teamrun.enableProvider", "teamrun.updateProvider", "teamrun.reload", "teamrun.newChatTerminal"
     ],
-    "notifications": ["teamrun.messageNotSent", "teamrun.chatActionFailed", "teamrun.loadFailed", "teamrun.replyFailed", "teamrun.diskWaiting", "teamrun.backupsStopped", "teamrun.providerUpdateAvailable", "teamrun.providerUpdateInstalled", "teamrun.providerUpdateFailed"],
+    "notifications": ["teamrun.messageNotSent", "teamrun.chatActionFailed", "teamrun.chatArchived", "teamrun.loadFailed", "teamrun.replyFailed", "teamrun.diskWaiting", "teamrun.backupsStopped", "teamrun.providerUpdateAvailable", "teamrun.providerUpdateInstalled", "teamrun.providerUpdateFailed"],
     "views": ["teamrun.projects", "teamrun.changes", "teamrun.chatChanges", "teamrun.backgroundTasks", "teamrun.activity", "teamrun.plan", "teamrun.subAgents", "teamrun.pages"],
     "statusBarItems": ["teamrun.planUsage"],
     "topBarActions": ["teamrun.chatPage"],

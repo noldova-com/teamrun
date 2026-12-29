@@ -782,6 +782,7 @@ export class Resources {
   public static readonly archiveIcon: IconName = "archive";
   public static readonly archiveAnywayLabel: string = "Archive anyway";
   public static readonly unarchiveLabel: string = "Unarchive";
+  public static readonly undoLabel: string = "Undo";
   public static readonly unarchiveIcon: IconName = "unarchive";
   public static readonly archivedLabel: string = "Archived";
   public static readonly archivedChatsTitle: string = "Archived chats";
@@ -2321,6 +2322,8 @@ export class Resources {
   public static readonly openChatCommand: string = "teamrun.openChat";
   public static readonly openChatTitle: string = "Open chat";
   public static readonly openChatIcon: IconName = "chat";
+  public static readonly undoArchiveCommand: string = "teamrun.undoArchive";
+  public static readonly undoArchiveTitle: string = "Undo archiving the chat";
   public static readonly enableProviderCommand: string = "teamrun.enableProvider";
   public static readonly enableProviderTitle: string = "Enable provider";
   public static readonly updateProviderCommand: string = "teamrun.updateProvider";
@@ -2338,6 +2341,7 @@ export class Resources {
   public static readonly noticeKeyArgument: string = "noticeKey";
   public static readonly messageNotSentNotice: string = "teamrun.messageNotSent";
   public static readonly chatActionFailedNotice: string = "teamrun.chatActionFailed";
+  public static readonly chatArchivedNotice: string = "teamrun.chatArchived";
   public static readonly loadFailedNotice: string = "teamrun.loadFailed";
   public static readonly noticeKeySeparator: string = "/";
   public static readonly messageNotSentTitle: string = "Message not sent";
@@ -4858,6 +4862,10 @@ export class Resources {
 
   public static formatArchiveTitle(title: string): string {
     return `Archive “${title}”?`;
+  }
+
+  public static formatArchived(title: string): string {
+    return `Archived “${title}”`;
   }
 
   public static formatArchiveReturn(senderName: string): string {

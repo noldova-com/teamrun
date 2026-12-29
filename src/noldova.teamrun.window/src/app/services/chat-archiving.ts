@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import { CommandRun, NotificationAction, NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 import type { Chat, ChatWork } from "@noldova/teamrun.protocol";
 import type { DialogService } from "@noldova/ui.components.angular";
@@ -37,7 +38,14 @@ export class ChatArchiving {
     if (!await this.store.archiveConversation(conversation.id, !work.isEmpty))
       return false;
     this.context.closeDocument(Resources.conversationDocumentName, conversation.id);
+    this.offerUndo(conversation);
     return true;
+  }
+
+  private offerUndo(conversation: Chat): void {
+    const undo = new CommandRun(QualifiedName.parse(Resources.undoArchiveCommand), { [Resources.chatIdArgument]: conversation.id });
+    this.context.showMomentaryNotification(new NotificationPost(QualifiedName.parse(Resources.chatArchivedNotice), conversation.id,
+      Resources.formatArchived(conversation.title), null, NotificationSeverity.Info, null, [new NotificationAction(Resources.undoLabel, undo)], null));
   }
 
   private confirmAsync(conversation: Chat, work: ChatWork): Promise<boolean> {

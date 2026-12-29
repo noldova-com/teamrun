@@ -871,6 +871,21 @@ describe("TeamRun's commands", () => {
     await next.runAsync(null);
     expect(context.openedDocuments).toEqual([]);
   });
+  it("takes the chat back from the archive that its notice's Undo names, and offers nothing without one", async () => {
+    await load(t => {
+      withConversations(t);
+      t.answer(MethodName.ChatUnarchive, () => older.toJson());
+    });
+    const undo = command(Resources.undoArchiveCommand);
+
+    await undo.runAsync(null);
+    const none = context.count(MethodName.ChatUnarchive);
+    await undo.runAsync({ [Resources.chatIdArgument]: "c2" });
+
+    expect([undo.isEnabled(null), undo.isEnabled({ [Resources.chatIdArgument]: "c2" })]).toEqual([false, true]);
+    expect([none, context.parametersOf(MethodName.ChatUnarchive)]).toEqual([0, new ChatIdParams("c2").toJson()]);
+  });
+
   it("opens the chat a notice names, under its project, or as Untitled when the window doesn't list it or it was deleted", async () => {
     await load(withConversations);
     const open = command(Resources.openChatCommand);

@@ -267,12 +267,13 @@ describe("TeamRun's window part", () => {
       ["teamrun.showKeptBackup", "Show kept backup", "folder_open", undefined],
       ["teamrun.openDocumentation", "TeamRun documentation", "open_in_new", undefined],
       ["teamrun.openChat", "Open chat", "chat", undefined],
+      ["teamrun.undoArchive", "Undo archiving the chat", "unarchive", undefined],
       ["teamrun.enableProvider", "Enable provider", "check_circle", undefined],
       ["teamrun.updateProvider", "Update provider", "download", undefined],
       ["teamrun.reload", "Load TeamRun's data again", "refresh", undefined],
       ["teamrun.newChatTerminal", "New chat terminal", "terminal", "Mod+Alt+Backquote"]
     ]);
-    expect([...context.commands.slice(20, 24), ...context.commands.slice(33)].map(t => [t.defaultKey?.label("darwin"), t.defaultKey?.label("win32"),
+    expect([...context.commands.slice(20, 24), ...context.commands.slice(34)].map(t => [t.defaultKey?.label("darwin"), t.defaultKey?.label("win32"),
       t.defaultKey?.label("linux")])).toEqual([["⌥↑", "Alt+Up", "Alt+Up"], ["⌥↓", "Alt+Down", "Alt+Down"], ["⇧⌘↑", "Ctrl+Shift+Up", "Ctrl+Shift+Up"],
       ["⇧⌘↓", "Ctrl+Shift+Down", "Ctrl+Shift+Down"], ["⌥⌘`", "Ctrl+Alt+`", "Ctrl+Alt+`"]]);
   });
