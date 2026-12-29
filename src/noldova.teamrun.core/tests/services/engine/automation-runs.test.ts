@@ -165,11 +165,11 @@ export class AutomationRunsTests {
     host.adapter.turnTexts = [["@Bob look\n@Carol look"], ["Done."]];
 
     await AutomationRunsTests.runAsync(host, chat, ada, AutomationRunsTests.asks);
-    await host.adapter.requested(2);
+    await host.adapter.requested(3);
     await host.engine.waitForIdle();
 
     const told = (await AutomationRunsTests.repliesAsync(host, chat)).flatMap(t => t.details.map(u => u.text)).join("|");
-    Assert.areEqual("ask,ask ", `${AutomationRunsTests.modesOf(host)} ${AutomationRunsTests.modesOf(host, other)}`);
+    Assert.areEqual("ask,ask,ask ", `${AutomationRunsTests.modesOf(host)} ${AutomationRunsTests.modesOf(host, other)}`);
     Assert.isTrue(told.includes(Resources.formatAutomationModeUnkept(other.descriptor.displayName)), told);
   }
 
