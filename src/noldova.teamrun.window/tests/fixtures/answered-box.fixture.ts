@@ -15,12 +15,14 @@ import { Required } from "./required.fixture";
 export class AnsweredBox {
   private readonly store: PersonFlagStoreService;
   private readonly isToldFirst: boolean;
+  private readonly isShownTwice: boolean;
   private texts: readonly string[] = [""];
   private index: number = 0;
 
-  public constructor(store: PersonFlagStoreService, isToldFirst: boolean) {
+  public constructor(store: PersonFlagStoreService, isToldFirst: boolean, isShownTwice: boolean) {
     this.store = store;
     this.isToldFirst = isToldFirst;
+    this.isShownTwice = isShownTwice;
   }
 
   public get text(): string {
@@ -37,7 +39,9 @@ export class AnsweredBox {
   }
 
   public edit(text: string): readonly string[] {
-    this.store.dropRemoved("c1", this.text, text);
+    const before = this.text;
+    this.store.dropRemoved("c1", before, text);
+    this.showTwice(before, text);
     this.texts = [...this.texts.slice(0, this.index + 1), text];
     this.index++;
     return this.answered;
@@ -54,9 +58,17 @@ export class AnsweredBox {
   private move(steps: number): readonly string[] {
     const before = this.text;
     this.index += steps;
-    if (this.isToldFirst)
+    if (this.isToldFirst) {
       this.store.dropRemoved("c1", before, this.text);
+      this.showTwice(before, this.text);
+    }
     this.store.takeUp("c1", this.text, steps > 0);
+    this.showTwice(this.isToldFirst ? this.text : before, this.text);
     return this.answered;
+  }
+
+  private showTwice(before: string, text: string): void {
+    if (this.isShownTwice)
+      this.store.takeArrived("c1", this.store.answeredIn("c1", text), before, text);
   }
 }

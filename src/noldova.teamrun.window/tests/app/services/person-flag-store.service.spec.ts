@@ -179,12 +179,14 @@ describe("PersonFlagStoreService", () => {
   });
 
   describe.each([
-    { when: "before", isToldFirst: true },
-    { when: "with", isToldFirst: false }
-  ])("with an undo or redo whose edit is told $when it", ({ isToldFirst }) => {
+    { when: "before it", isToldFirst: true, isShownTwice: false },
+    { when: "with it", isToldFirst: false, isShownTwice: false },
+    { when: "before it, in a chat that is open twice", isToldFirst: true, isShownTwice: true },
+    { when: "with it, in a chat that is open twice", isToldFirst: false, isShownTwice: true }
+  ])("with an undo or redo whose edit is told $when", ({ isToldFirst, isShownTwice }) => {
     it("takes up again the open flags whose quotes it brings back, telling equal lines apart", async () => {
       const same = SampleFlags.of("f4", branch.line, "bob");
-      const box = new AnsweredBox(await listen(branch, same, price), isToldFirst);
+      const box = new AnsweredBox(await listen(branch, same, price), isToldFirst, isShownTwice);
       const untouched = [box.edit(`> ${branch.line}\n`), box.undo(), box.redo()];
       box.edit("");
 
@@ -202,7 +204,7 @@ describe("PersonFlagStoreService", () => {
     });
 
     it("takes up no flag for a quote pasted by hand, whichever edit of it is undone or redone, and still the flag once its own cut is undone", async () => {
-      const box = new AnsweredBox(await listen(branch, price), isToldFirst);
+      const box = new AnsweredBox(await listen(branch, price), isToldFirst, isShownTwice);
       box.answer(branch);
       box.answer(price);
       const both = box.text;

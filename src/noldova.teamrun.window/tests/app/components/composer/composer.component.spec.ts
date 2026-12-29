@@ -2073,39 +2073,45 @@ describe("ComposerComponent", () => {
         expect([kept, answering()]).toEqual([SampleFlags.answered(...flags), [flags.map(t => t.id).join(",")]]);
       });
 
-    it.each([
-      { what: "pasting it by hand was undone and redone", ends: ["undo", "redo"], ids: ["f2"] },
-      { what: "deleting it once pasted by hand was undone", ends: ["delete", "undo"], ids: ["f2"] },
-      { what: "pasting it by hand and the cut itself were undone", ends: ["undo", "undo"], ids: ["f1", "f2"] }
-    ])("answers $ids after a start, though the flags can't be read, when one of two quotes was cut and $what", async ({ ends, ids }) => {
-      const quote = `> ${branch.line}\n\n`;
-      const text = `${quote}> ${price.line}\n\n@Alice @Bob\n\nFrom main.`;
-      const stored = new StoredDrafts(context);
-      stored.store("c1", text, [], SampleFlags.answered(branch, price));
-      listNoFlags();
-      await prepare();
-      await render();
-      await Wait.until(() => expect(box().value).toBe(text));
-      const change = async (command: string, inserted: string | undefined = undefined): Promise<string> => {
-        box().focus();
-        if (command === "delete")
-          box().setSelectionRange(0, quote.length);
-        document.execCommand(command, false, inserted);
-        await fixture.whenStable();
-        return box().value;
-      };
+    describe.each([{ where: "in the chat's only tab", isTwice: false }, { where: "in one of the chat's two tabs", isTwice: true }])("$where", ({ isTwice }) => {
+      it.each([
+        { what: "that was undone", steps: ["delete", "undo"], ids: ["f1", "f2"] },
+        { what: "that was undone, redone and undone", steps: ["delete", "undo", "redo", "undo"], ids: ["f1", "f2"] },
+        { what: "pasting it by hand was undone and redone", steps: ["delete", "paste", "undo", "redo"], ids: ["f2"] },
+        { what: "deleting it once pasted by hand was undone", steps: ["delete", "paste", "delete", "undo"], ids: ["f2"] },
+        { what: "pasting it by hand and the cut itself were undone", steps: ["delete", "paste", "undo", "undo"], ids: ["f1", "f2"] }
+      ])("answers $ids after a start, though the flags can't be read, when one of two quotes was cut and $what", async ({ steps, ids }) => {
+        const quote = `> ${branch.line}\n\n`;
+        const text = `${quote}> ${price.line}\n\n@Alice @Bob\n\nFrom main.`;
+        const stored = new StoredDrafts(context);
+        stored.store("c1", text, [], SampleFlags.answered(branch, price));
+        listNoFlags();
+        await prepare();
+        await render();
+        const others = isTwice ? [TestBed.createComponent(ComposerComponent)] : [];
+        for (const other of others) {
+          other.componentRef.setInput("conversationId", "c1");
+          document.body.append(root());
+          await other.whenStable();
+        }
+        const shown = (): readonly string[] =>
+          [box(), ...others.map(t => Required.of(PartReads.elementOf(t.nativeElement).querySelector("textarea")))].map(t => t.value);
+        await Wait.until(() => expect(new Set(shown())).toEqual(new Set([text])));
 
-      const cut = await change("delete");
-      box().setSelectionRange(0, 0);
-      const pasted = await change("insertText", quote);
-      for (const command of ends)
-        await change(command);
-      const ended = box().value;
-      await startAgain(stored, listNoFlags);
-      await send();
+        const seen: (readonly string[])[] = [];
+        for (const step of steps) {
+          box().focus();
+          box().setSelectionRange(0, step === "delete" ? quote.length : 0);
+          document.execCommand(step === "paste" ? "insertText" : step, false, step === "paste" ? quote : undefined);
+          await fixture.whenStable();
+          seen.push([...new Set(shown())]);
+        }
+        await startAgain(stored, listNoFlags);
+        await send();
 
-      await Wait.until(() => expect(answering().map(t => t.split(",").sort())).toEqual([ids]));
-      expect([cut, pasted, ended]).toEqual([text.slice(quote.length), text, text]);
+        await Wait.until(() => expect(answering().map(t => t.split(",").sort())).toEqual([ids]));
+        expect(seen).toEqual(steps.map((_, index) => [index % 2 === 0 ? text.slice(quote.length) : text]));
+      });
     });
 
     it.each([

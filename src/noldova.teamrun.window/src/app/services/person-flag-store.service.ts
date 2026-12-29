@@ -115,6 +115,12 @@ export class PersonFlagStoreService {
       this.histories.set(chatId, new AnsweredHistory(new AnsweredText(text, this.linkedIn(chatId))));
   }
 
+  public takeArrived(chatId: string, flags: readonly AnsweredFlag[], before: string, text: string): void {
+    if (this.histories.get(chatId)?.current.text !== text)
+      this.dropRemoved(chatId, before, text);
+    this.restoreAnswered(chatId, flags, text);
+  }
+
   public answeredIn(chatId: string, text: string): readonly AnsweredFlag[] {
     return PersonFlagStoreService.quotedIn(this.linkedIn(chatId), text);
   }

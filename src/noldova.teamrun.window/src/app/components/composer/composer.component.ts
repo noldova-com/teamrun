@@ -1621,8 +1621,9 @@ export class ComposerComponent {
     this.showPreviews(attachments.filter(t => !shown.includes(t) && Object.isNull(t.previewUrl())));
     if (!Object.isNull(missing))
       this.attachmentError.set(missing.length === 0 ? null : Resources.formatDraftFilesMissing(missing));
-    this.fill(text);
-    this.flags.restoreAnswered(this.shownConversationId, answeredFlags, this.text());
+    const before = this.text();
+    this.value.set(MessageQuote.withoutMentions(text));
+    this.flags.takeArrived(this.shownConversationId, answeredFlags, before, this.text());
     this.changes.detectChanges();
     const added = box.value.length - length;
     if (added === 0)

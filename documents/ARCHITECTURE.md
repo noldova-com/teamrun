@@ -1825,6 +1825,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Under code that isn't finished, the quote and the answer would be code and a name wouldn't count, so they go above the draft instead (`AnswerSuggestion`).
   Nothing in it acts before the person sends it.
   The composer drops the id once the quote leaves its text, by typing, sending, cancelling an edit or anything else that replaces the text, so the same quote pasted later answers nothing; an undo or redo takes the text back to an earlier or a later one of the chat, and answers the flags that text answered and that are still open, so it brings back the link of a quote it brings back, but none for a quote that was pasted.
+  An edit that the chat's other tab shows too is noted once.
+  The window keeps a chat's earlier texts only up to 1,000,000 characters together (`Resources.answeredHistoryLength`), the latest first; an undo to a text older than those brings the quote back without its link.
   The quote is part of the chat's draft like typed text, and the draft names the flag beside it, so the link comes back with the draft, also after a restart; an edit drops only the flags whose quotes it took out of its own box.
   A send takes only the ids of the quotes in its message and puts them back when it fails, so one answered in the chat's other tab meanwhile stays.
   The engine ends the flags a message answers in the transaction that stores it in the chat, once a direct send or a queued one goes to the teammate or a running turn took the steer, and publishes `PersonFlagsChanged`; until then they stay open, so removing the waiting message or editing the quote out changes nothing.
