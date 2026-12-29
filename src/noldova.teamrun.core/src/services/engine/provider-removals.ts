@@ -146,7 +146,7 @@ export class ProviderRemovals {
       return null;
     const own = ProviderRemovals.ownOf(after);
     const entry = await this.sustain.chooseAsync(after, own, passed, await this.sustain.currentOfAsync(after, null, transaction), transaction,
-      await this.sustain.pinnedOfAsync(after, null, transaction));
+      this.sustain.pinnedOf(after, null));
     return (await this.accounts.accountOfAsync(new SustainChoice(after, own, entry), transaction)).canReply ? entry : null;
   }
 

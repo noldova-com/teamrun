@@ -65,13 +65,7 @@ export class ProviderRows {
   }
 
   public kindsInOrder(kinds: readonly string[]): string[] {
-    const listed = this.store.kinds().map(t => t.id);
-    const rankOf = (kind: string): number => {
-      const fixed = Resources.providerKindOrder.indexOf(kind);
-      const shown = listed.indexOf(kind);
-      return fixed >= 0 ? fixed : shown >= 0 ? Resources.providerKindOrder.length + shown : Number.MAX_SAFE_INTEGER;
-    };
-    return [...NameOrder.sort([...new Set(kinds)], t => t)].sort((a, b) => rankOf(a) - rankOf(b));
+    return [...NameOrder.sort([...new Set(kinds)], t => this.kindNameOf(t))];
   }
 
   public kindNameOf(kind: string): string {
@@ -84,7 +78,9 @@ export class ProviderRows {
     if (this.store.isRetiredKind(provider.kind))
       return this.noted(provider, Resources.unsupportedProviderLabel, Resources.quietStatusDot, false, Resources.unsupportedProviderHint);
     if (!provider.enabled)
-      return this.noted(provider, Resources.disabledProviderLabel, Resources.quietStatusDot, false, Resources.disabledProviderHint);
+      return this.noted(provider, Resources.disabledProviderLabel, Resources.quietStatusDot, false, Resources.disabledProviderHint,
+        provider.identity?.account ?? ProviderIdentity.describeAccount(provider.authStatus, provider.identity)
+          ?? Resources.providerStatusLabels[provider.authStatus]);
     if (installation?.state === ProviderKindInstallState.Unavailable)
       return this.noted(provider, Resources.notInstalledLabel, Resources.failedStatusDot, true, null, installation.reason!);
     if (installation?.state === ProviderKindInstallState.NotInstalled)

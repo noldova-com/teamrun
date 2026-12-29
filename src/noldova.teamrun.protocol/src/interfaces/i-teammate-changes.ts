@@ -7,6 +7,7 @@
  */
 
 import type { Harness } from "../enums/harness.js";
+import type { TeammateFallbackEdit } from "../models/teammate-fallback-edit.js";
 import type { TeammateFallback } from "../models/teammate-fallback.js";
 
 export interface ITeammateChanges {
@@ -22,5 +23,6 @@ export interface ITeammateChanges {
   readonly usageHandOffs?: readonly string[];
   readonly sustain?: boolean;
   readonly fallbacks?: readonly TeammateFallback[];
+  readonly fallbackEdits?: readonly TeammateFallbackEdit[];
   readonly resetsSoonestFirst?: boolean;
 }

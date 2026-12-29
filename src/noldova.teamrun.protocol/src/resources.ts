@@ -89,6 +89,8 @@ export class Resources {
   public static readonly commandLineSenderNotOutside: string = "A command-line sender is an outside sender labelled as the command line.";
   public static readonly invalidTeammateName: string = "A teammate name must be 1 to 100 characters, where a separate accent or vowel sign counts as one: letters, digits, dash or underscore, with single spaces between words.";
   public static readonly teammateWorkFolderUnlisted: string = "The folder a teammate last worked in must be one of its folders.";
+  public static readonly fallbackEditUnlisted: string = "An edited fallback must keep its account and be in the new list of fallbacks.";
+  public static readonly fallbackEditedTwice: string = "A fallback can be edited only once in an update.";
   public static readonly invalidHarness: string = "The teammate harness is not supported.";
   public static readonly teammateMoveUnnamed: string = "A move names at least one teammate or a chat.";
   public static readonly emptyTeammateUpdate: string = "A teammate update must change at least one field.";
@@ -147,6 +149,7 @@ export class Resources {
   public static readonly usageHandOffsField: string = "usageHandOffs";
   public static readonly sustainField: string = "sustain";
   public static readonly fallbacksField: string = "fallbacks";
+  public static readonly fallbackEditsField: string = "fallbackEdits";
   public static readonly resetsSoonestFirstField: string = "resetsSoonestFirst";
   public static readonly temporaryField: string = "temporary";
   public static readonly worksOnField: string = "worksOn";
@@ -836,6 +839,7 @@ export class Resources {
   public static readonly endReasonField: string = "endReason";
   public static readonly leftField: string = "left";
   public static readonly fromField: string = "from";
+  public static readonly toField: string = "to";
   public static readonly fromPersonField: string = "fromPerson";
   public static readonly fromOthersField: string = "fromOthers";
   public static readonly afterTaskIdField: string = "afterTaskId";

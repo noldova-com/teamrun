@@ -25,11 +25,12 @@ export class ModelCatalog {
   public readonly defaultTakesListedEfforts: boolean;
 
   public readonly planMode: string | null;
+  public readonly partial: boolean;
   private readonly names: ModelNames;
 
   public constructor(models: readonly ProviderModel[], fetchedAt: number, failed: boolean, signedIn: boolean | null = null, empty: boolean = false,
     planName: string | null = null, awaitsTurn: boolean = false, modes: readonly ProviderMode[] = [], defaultMode: string | null = null,
-    defaultTakesListedEfforts: boolean = false, planMode: string | null = null) {
+    defaultTakesListedEfforts: boolean = false, planMode: string | null = null, partial: boolean = false) {
     this.models = [...models];
     this.names = new ModelNames(this.models);
     this.fetchedAt = fetchedAt;
@@ -42,6 +43,7 @@ export class ModelCatalog {
     this.defaultMode = defaultMode;
     this.defaultTakesListedEfforts = defaultTakesListedEfforts;
     this.planMode = planMode;
+    this.partial = partial;
   }
 
   public get unlisted(): boolean {
@@ -162,6 +164,17 @@ export class ModelCatalog {
     const lacksSpeed = !Object.isNull(speed) && !model.speeds.some(t => t.id === speed);
     return new ChatMemberSettings(chosen.model, chosen.effort, chosen.speed, chosen.providerId,
       chosen.usesDefaultEffort || lacksEffort && Object.isNull(chosen.effort), chosen.usesDefaultSpeed || lacksSpeed && Object.isNull(chosen.speed));
+  }
+
+  public offeredOf(settings: ChatMemberSettings): ChatMemberSettings | null {
+    const model = ProviderModel.findIn(this.models, settings.model);
+    if (!this.knowsModels || this.partial || this.models.length === 0 || (Object.isUndefined(model) && Object.isNull(settings.model)))
+      return settings;
+    if (Object.isUndefined(model) || (!Object.isNull(settings.effort) && model.effortLevels?.includes(settings.effort) === false))
+      return null;
+    const speed = model.speeds.some(t => t.id === settings.speed) ? settings.speed : null;
+    return new ChatMemberSettings(this.exactModelOf(settings.model), settings.effort, speed, settings.providerId, settings.usesDefaultEffort,
+      settings.usesDefaultSpeed);
   }
 
   private everyEffortLevel(): readonly string[] {

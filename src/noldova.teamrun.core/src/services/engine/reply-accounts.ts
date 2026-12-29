@@ -7,7 +7,7 @@
  */
 
 import type { SqlTransaction } from "@noldova/context.data.sql";
-import { type ChatMemberSettings, ChatMemberParams, type Teammate, TeammateFallback } from "@noldova/teamrun.protocol";
+import { type ChatMember, type ChatMemberSettings, ChatMemberParams, type Teammate, TeammateFallback } from "@noldova/teamrun.protocol";
 
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import { NextAccount } from "../../models/next-account.js";
@@ -45,9 +45,13 @@ export class ReplyAccounts {
     const teammate = called.inChat(member?.settings ?? null);
     const { model, effort } = prepared ?? teammate.settingsWith(member?.settings ?? null);
     const own = new TeammateFallback(teammate.providerId, model, effort);
+    return this.chooseInAsync(teammate, own, member, chatId, outside, tried, transaction);
+  }
+
+  public async chooseInAsync(teammate: Teammate, own: TeammateFallback, member: ChatMember | null, chatId: string, outside: boolean, tried: Iterable<string>,
+    transaction?: SqlTransaction): Promise<SustainChoice> {
     const passed = new Set([...tried, ...await this.unkeptFallbacksAsync(teammate, chatId, outside, transaction)]);
     const current = await this.sustain.currentOfAsync(teammate, member, transaction);
-    const pinned = await this.sustain.pinnedOfAsync(teammate, member, transaction);
-    return new SustainChoice(teammate, own, await this.sustain.chooseAsync(teammate, own, passed, current, transaction, pinned));
+    return new SustainChoice(teammate, own, await this.sustain.chooseAsync(teammate, own, passed, current, transaction, this.sustain.pinnedOf(teammate, member)));
   }
 }

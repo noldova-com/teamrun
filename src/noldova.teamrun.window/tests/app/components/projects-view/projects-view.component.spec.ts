@@ -100,6 +100,7 @@ import { HeadingRow } from "../../../fixtures/heading-row.fixture";
 import { KeptRowCase } from "../../../fixtures/kept-row-case.fixture";
 import { Listed } from "../../../fixtures/listed.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { PointedRow } from "../../../fixtures/pointed-row.fixture";
 import { PointerPoint } from "../../../fixtures/pointer-point.fixture";
 import { RefusedError } from "../../../fixtures/refused-error.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -350,6 +351,18 @@ describe("ProjectsViewComponent", () => {
     expect(projectNames()).toEqual([SampleData.project.name, SampleData.otherProject.name]);
     expect(nested()).toEqual([second.title, SampleData.conversation.title]);
     expect(texts(".nol-teamrun-conversation-list > .nol-teamrun-muted")).toEqual([Resources.noConversations]);
+  });
+
+  it("moves, hides and covers nothing in a project's, a chat's and a teammate's row under the pointer", async () => {
+    PointedRow.applyLook();
+    await createOrganization();
+    element().style.width = "16rem";
+    const rows = [...element().querySelectorAll<HTMLElement>(".nol-teamrun-project-row, .nol-teamrun-conversation-row, .nol-teamrun-organization-row, .nol-teamrun-teammate-row")];
+    for (const kind of ["project", "conversation", "organization", "teammate"])
+      expect(rows.some(t => t.matches(`.nol-teamrun-${kind}-row`))).toBe(true);
+
+    for (const row of rows)
+      expect(await PointedRow.changesAsync(row)).toEqual([]);
   });
 
   it("shows a project's name as typed, keeping its case and spacing like a chat's title", async () => {

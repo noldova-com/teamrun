@@ -34,19 +34,23 @@ export class SustainRouter {
   }
 
   public async chooseAsync(teammate: Teammate, own: TeammateFallback, tried: ReadonlySet<string> = new Set<string>(), current: string | null = null,
-    transaction?: SqlTransaction, pinned: readonly string[] = []): Promise<TeammateFallback> {
+    transaction?: SqlTransaction, pinned: readonly TeammateFallback[] = []): Promise<TeammateFallback> {
     return await this.nextAsync(teammate, own, tried, current, transaction, pinned) ?? own;
   }
 
   public async nextAsync(teammate: Teammate, own: TeammateFallback, tried: ReadonlySet<string>, current: string | null = null,
-    transaction?: SqlTransaction, pinned: readonly string[] = []): Promise<TeammateFallback | null> {
+    transaction?: SqlTransaction, pinned: readonly TeammateFallback[] = []): Promise<TeammateFallback | null> {
     if (!teammate.sustain)
       return own;
     const entries: SustainEntry[] = [];
     for (const entry of teammate.takeOvers)
       entries.push(await this.entryOfAsync(entry, tried, await this.usableAsync(entry.providerId, transaction), transaction));
     const first = await this.entryOfAsync(own, tried, await this.usableAsync(own.providerId, transaction), transaction);
-    return new SustainOrder(first, entries, teammate.ownEntry, teammate.resetsSoonestFirst).leftFrom(current, pinned)[0]?.entry ?? null;
+    const accounts: string[] = [];
+    for (const entry of pinned)
+      accounts.push((await this.accountOfAsync(entry, transaction)).key);
+    const worksOn = Object.isNull(teammate.worksOn) ? pinned : [...pinned, teammate.worksOn];
+    return new SustainOrder(first, entries, teammate.ownEntry, teammate.resetsSoonestFirst).leftFrom(current, accounts, worksOn)[0]?.entry ?? null;
   }
 
   public async currentOfAsync(teammate: Teammate, member: ChatMember | null, transaction?: SqlTransaction): Promise<string | null> {
@@ -55,12 +59,16 @@ export class SustainRouter {
     return Object.isNull(member) || Object.isNull(member.nativeSessionId) ? null : member.sessionProviderId ?? teammate.providerId;
   }
 
-  public async pinnedOfAsync(teammate: Teammate, member: ChatMember | null, transaction?: SqlTransaction): Promise<readonly string[]> {
-    const pinned: string[] = [];
-    for (const entry of teammate.sustain ? [member?.worksOn ?? null, teammate.worksOnChosen ? teammate.worksOn : null] : [])
-      if (!Object.isNull(entry))
-        pinned.push((await this.accountOfAsync(entry, transaction)).key);
-    return pinned;
+  public pinnedOf(teammate: Teammate, member: ChatMember | null): readonly TeammateFallback[] {
+    const chosen = teammate.sustain ? [member?.worksOn ?? null, teammate.worksOnChosen ? teammate.worksOn : null] : [];
+    return chosen.filter(t => !Object.isNull(t));
+  }
+
+  public async isPinnedAsync(teammate: Teammate, member: ChatMember | null, entry: TeammateFallback): Promise<boolean> {
+    for (const pinned of this.pinnedOf(teammate, member))
+      if (await this.sharesLimitsAsync(pinned, entry))
+        return true;
+    return false;
   }
 
   public async holdsChoiceAsync(teammate: Teammate, chosen: TeammateFallback): Promise<boolean> {
@@ -75,6 +83,10 @@ export class SustainRouter {
 
   public async accountOfAsync(entry: TeammateFallback, transaction?: SqlTransaction): Promise<LimitedAccount> {
     return new LimitedAccount(entry.providerId, await this.poolOfAsync(entry.providerId, entry.model, transaction));
+  }
+
+  public async sharesLimitsAsync(entry: TeammateFallback, other: TeammateFallback): Promise<boolean> {
+    return (await this.accountOfAsync(entry)).key === (await this.accountOfAsync(other)).key;
   }
 
   public async isTriedAsync(entry: TeammateFallback, tried: ReadonlySet<string>, transaction?: SqlTransaction): Promise<boolean> {

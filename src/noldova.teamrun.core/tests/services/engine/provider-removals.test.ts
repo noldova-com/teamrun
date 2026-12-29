@@ -274,6 +274,38 @@ export class ProviderRemovalsTests {
   }
 
   @TestMethod
+  public async runsAWaitingReplyAsPreparedOnTheRemovedAccountItsChatChoseWhileSustainIsOff(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare, third] = await ProviderRemovalsTests.providersAsync(host);
+    const listModels = host.adapter.listModels.bind(host.adapter);
+    host.adapter.listModels = (provider, refresh, workingDirectory, wait) => {
+      host.adapter.models = provider?.id === work.id ? ["model-b"] : ["model-b", "fake-large"];
+      return listModels(provider, refresh, workingDirectory, wait);
+    };
+    const alice = await ProviderRemovalsTests.teammateAsync(host, "Alice", third, []);
+    const bob = await ProviderRemovalsTests.teammateAsync(host, "Bob", work, []);
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { sustain: false }));
+    const chat = await ProviderRemovalsTests.chatWithAsync(host, bob);
+    await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, bob.id, new ChatMemberSettings("fake-large", "high", null, spare.id)));
+    const [started, gate] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    host.adapter.holdTurn = async () => {
+      started.resolve();
+      await gate.promise;
+    };
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice and @Bob go on", null, null, [], [alice.id, bob.id]));
+    await started.promise;
+
+    await host.engine.deleteProviderAsync(new ProviderIdParams(spare.id));
+    const before = ProviderRemovalsTests.accountsOf(host);
+    gate.resolve();
+    await host.engine.waitForIdle();
+
+    const request = host.adapter.requests.at(-1);
+    Assert.areEqual("Third", before);
+    Assert.areEqual("Spare,fake-large,high", [request?.provider?.label, request?.requested.model, request?.requested.effort].join());
+  }
+
+  @TestMethod
   public async judgesTheUsageLeftForAWaitingReplyByItsNextEntrysModel(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.descriptor = ProviderKind.fromJson({ ...host.adapter.descriptor.toJson(), limitPools: [
