@@ -29,7 +29,9 @@ import { DraftTexts } from "../../fixtures/draft-texts.fixture";
 import { EditWatch } from "../../fixtures/edit-watch.fixture";
 import { FakeClock } from "../../fixtures/fake-clock.fixture";
 import type { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
+import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
+import { SampleFlags } from "../../fixtures/sample-flags.fixture";
 import { LinesCase } from "../../fixtures/lines-case.fixture";
 import { StoredDrafts } from "../../fixtures/stored-drafts.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
@@ -770,6 +772,22 @@ describe("ComposerDraftService", () => {
     expect(["c1", "c2", "c3", "c4", "c5"].map(t => stored.textOf(t)))
       .toEqual(["Hello world", "newer text\nthe kept words", "stored\n\nkept", "first\n\nsecond", "a red car"]);
     expect([box.text, new Set(context.forgottenTexts)]).toEqual(["Hello world", new Set(context.keptTexts.map(t => t.key))]);
+  });
+
+  it("hands over the flags an unsent message answers, and saves them with it once it is put back", async () => {
+    const flags = SampleFlags.answered(SampleFlags.of("f1", "Which branch?"));
+    const text = "> Which branch?\n\nFrom main.";
+    const box = await DraftBox.openAsync(services.provide());
+    box.draft.edit(new ComposerDraft("c1", text, [], flags));
+    const [handed] = [...context.textReaders.values()].map(t => t());
+    context = SampleData.createContext();
+    stored = new StoredDrafts(context);
+    context.keptTexts = [Required.of(handed)];
+
+    const opened = new DraftBox(startAgain());
+
+    await Wait.until(() => expect(stored.textOf("c1")).toBe(text));
+    expect([opened.text, opened.draft.take().answeredFlags, stored.flagsOf("c1")]).toEqual([text, flags, flags]);
   });
 
   it("keeps a message on the device while its chat's draft can't be read, also when something typed meanwhile is cleared, and puts it back at the next read", async () => {
