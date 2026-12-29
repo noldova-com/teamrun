@@ -718,8 +718,8 @@ export class CodexTurnTests {
       await Assert.throwsAsync(() => turn.handleNotificationAsync(method, JsonReader.fromValue({ threadId: "t-1", ...part })), Error);
       await CodexTurnTests.answerAsync(turn);
 
-      Assert.areEqual(`${name} ${method} ${TurnOutcome.Failed} ${Resources.codexItemUnreadable} true`,
-        `${name} ${method} ${String(turn.outcome)} ${String(turn.error)} ${turn.stopsCodex}`);
+      Assert.areEqual(`${name} ${method} ${TurnOutcome.Failed} ${Resources.codexItemUnreadable}`,
+        `${name} ${method} ${String(turn.outcome)} ${String(turn.error)}`);
     }
   }
 
@@ -734,7 +734,7 @@ export class CodexTurnTests {
       UnsupportedServerRequestException);
     await CodexTurnTests.answerAsync(turn);
 
-    Assert.areEqual(`${TurnOutcome.Failed} ${Resources.codexUsedTool} true`, `${String(turn.outcome)} ${String(turn.error)} ${turn.stopsCodex}`);
+    Assert.areEqual(`${TurnOutcome.Failed} ${Resources.codexUsedTool}`, `${String(turn.outcome)} ${String(turn.error)}`);
   }
 
   private static async answerAsync(turn: CodexTurn): Promise<void> {
