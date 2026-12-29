@@ -107,7 +107,6 @@
 }
 
 .nol-teamrun-use-reset {
-  margin-block: calc(var(--nol-border-width) * -1);
   flex: none;
 }
 

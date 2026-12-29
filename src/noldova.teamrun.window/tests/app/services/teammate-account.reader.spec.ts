@@ -16,9 +16,11 @@ import {
   PlanWindowName, Provenance, Provider, ProviderModel, ProviderSpeed, RequestedSettings, Teammate, TeammateFallback, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 
+import { TeammateStopReason } from "../../../src/app/enums/teammate-stop-reason";
 import type { TeammateAccounts } from "../../../src/app/models/teammate-accounts";
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
 import { TeammateAccountReader } from "../../../src/app/services/teammate-account.reader";
+import { Resources } from "../../../src/resources";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
@@ -281,6 +283,35 @@ describe("TeammateAccountReader", () => {
     await create(teammate(["a2", "a3", "gone"]), plans, null, [provider("a1"), provider("a2", false), provider("a3", true, AuthStatus.LoggedOut)]);
 
     expect([off, [order(), accounts()?.areUsedUp]]).toEqual([[["a1"], true], [["a1"], true]]);
+  });
+
+  it.each([
+    { title: "turned off", own: provider("a1", false), reason: TeammateStopReason.ProviderTurnedOff, name: Resources.formatProviderDisabled("Alice") },
+    { title: "signed out", own: provider("a1", true, AuthStatus.LoggedOut), reason: TeammateStopReason.SignedOut, name: Resources.formatUnavailable("Alice") }
+  ])("goes on with an account that can reply while the teammate's own one is $title, and stops only when none can", async ({ own, reason, name }) => {
+    const read = async (alice: Teammate, plans: readonly PlanUsage[], sessionOn: string | null = null, unfit: readonly string[] = []): Promise<readonly unknown[]> => {
+      context.answer(MethodName.ChatListMembers, () => people.members.map(t => t.withUnfitProviders(unfit).toJson()));
+      await create(alice, plans, sessionOn, [own, provider("a2"), provider("a3")]);
+      const result = [accounts()?.next?.provider.id ?? null, store.teammateStopReason("alice", "c1"), store.isTeammateUnavailable("alice", "c1"), store.listedName(alice)];
+      ChatStoreService.release(context);
+      return result;
+    };
+    const room = [plan("a1", 10), plan("a2", 20), plan("a3", 30)];
+    const usedUp = [plan("a1", 10), plan("a2", 100), plan("a3", 100)];
+
+    expect(await read(teammate(["a2", "a3"]), room)).toEqual(["a2", null, false, "Alice"]);
+    expect(await read(teammate(["a2", "a3"]), room, "a3")).toEqual(["a3", null, false, "Alice"]);
+    expect(await read(teammate(["a2", "a3"]), room, null, ["a2"])).toEqual(["a3", null, false, "Alice"]);
+    expect(await read(teammate(["a2", "a3"]), usedUp)).toEqual([null, reason, true, name]);
+    expect(await read(teammate(["a2", "a3"], false), room)).toEqual([null, reason, true, name]);
+    expect(await read(teammate(["a2", "a3"]), room, null, ["a2", "a3"])).toEqual([null, reason, true, "Alice"]);
+  });
+
+  it("stops a teammate whose own account is turned off and of a kind TeamRun doesn't have, though another account can reply", async () => {
+    const gone = new Provider("a1", "gone", "A1", "D:/a1", AuthStatus.LoggedIn, null, null, null, null, "t", false);
+    await create(teammate(["a2"]), [plan("a2", 20)], null, [gone, provider("a2")]);
+
+    expect([store.teammateStopReason("alice", "c1"), store.isTeammateUnavailable("alice", "c1")]).toEqual([TeammateStopReason.KindMissing, true]);
   });
 
   it("puts the teammate's own account right after the provider chosen in the chat", async () => {

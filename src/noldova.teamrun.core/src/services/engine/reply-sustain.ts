@@ -28,7 +28,7 @@ import { MovedSettings } from "../../models/moved-settings.js";
 import { NextSettings } from "../../models/next-settings.js";
 import { PlacedReply } from "../../models/placed-reply.js";
 import type { ReplyWork } from "../../models/reply-work.js";
-import { SustainChoice } from "../../models/sustain-choice.js";
+import type { SustainChoice } from "../../models/sustain-choice.js";
 import { SustainedSettings } from "../../models/sustained-settings.js";
 import { TimedText } from "../../models/timed-text.js";
 import { Resources } from "../../resources.js";
@@ -46,6 +46,7 @@ import type { SustainRouter } from "../sustain/sustain-router.js";
 import type { ChatWakes } from "./chat-wakes.js";
 import { EarlyNotes } from "./early-notes.js";
 import type { EngineServices } from "./engine-services.js";
+import type { ReplyAccounts } from "./reply-accounts.js";
 import type { KeptSessions } from "./kept-sessions.js";
 import { ParticipantContext } from "./participant-context.js";
 import { ReplyOrigins } from "./reply-origins.js";
@@ -70,6 +71,7 @@ export class ReplySustain {
   private readonly attempts: SustainAttempts;
   private readonly summaries: HandoverSummaries;
   private readonly sustain: SustainRouter;
+  private readonly accounts: ReplyAccounts;
   private readonly keptSessions: KeptSessions;
   private readonly wakes: ChatWakes;
   private readonly startedRequestedAsync: IEngineCallbacks["startedRequestedAsync"];
@@ -83,8 +85,8 @@ export class ReplySustain {
   private readonly prepareTeammateReplyAsync: IEngineCallbacks["prepareTeammateReplyAsync"];
 
   public constructor(services: EngineServices, state: TurnState, timer: ITimer, planUsage: IPlanUsageService | null, limits: AccountLimits,
-    attempts: SustainAttempts, summaries: HandoverSummaries, sustain: SustainRouter, keptSessions: KeptSessions, wakes: ChatWakes,
-    callbacks: IEngineCallbacks) {
+    attempts: SustainAttempts, summaries: HandoverSummaries, sustain: SustainRouter, accounts: ReplyAccounts,
+    keptSessions: KeptSessions, wakes: ChatWakes, callbacks: IEngineCallbacks) {
     this.context = services.context;
     this.chats = services.chats;
     this.messages = services.messages;
@@ -101,6 +103,7 @@ export class ReplySustain {
     this.attempts = attempts;
     this.summaries = summaries;
     this.sustain = sustain;
+    this.accounts = accounts;
     this.keptSessions = keptSessions;
     this.wakes = wakes;
     this.startedRequestedAsync = callbacks.startedRequestedAsync;
@@ -117,7 +120,7 @@ export class ReplySustain {
   private async chosenAsync(item: ReplyWork): Promise<SustainChoice | null> {
     const reply = item.message;
     const teammate = await this.teammates.findAsync(reply.teammateId);
-    if (Object.isNull(teammate) || !teammate.sustain)
+    if (Object.isNull(teammate) || !teammate.sustain && Object.isNull(await this.renewedOfAsync(item, teammate)))
       return null;
     return this.choiceOfAsync(teammate, await this.preparedOfAsync(item, teammate), reply.chatId, await this.answersOutsideAsync(reply),
       await this.attempts.triedAsync(item.chain, teammate.id));
@@ -173,23 +176,27 @@ export class ReplySustain {
 
   private async choiceOfAsync(chosen: Teammate, prepared: RequestedSettings, chatId: string, outside: boolean,
     tried: Iterable<string>): Promise<SustainChoice> {
-    const teammate = await this.chats.teammateInAsync(chosen, chatId);
-    return this.choiceInAsync(teammate, new TeammateFallback(teammate.providerId, prepared.model, prepared.effort), chatId, outside, tried);
+    return this.accounts.choiceInAsync(chosen, chatId, outside, new ChatMemberSettings(prepared.model, prepared.effort), tried);
   }
 
-  private async choiceInAsync(teammate: Teammate, own: TeammateFallback, chatId: string, outside: boolean, tried: Iterable<string>): Promise<SustainChoice> {
-    const member = await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammate.id));
-    const current = await this.sustain.currentOfAsync(teammate, member);
-    const passed = new Set([...tried, ...await this.unkeptFallbacksAsync(teammate, chatId, outside)]);
-    return new SustainChoice(teammate, own, await this.sustain.chooseAsync(teammate, own, passed, current, undefined,
-      this.sustain.pinnedOf(teammate, member)));
+  public async turnedOffAsync(item: ReplyWork): Promise<Provider | null> {
+    const { providerId, requested } = item.provenance;
+    const prepared = Object.isNull(providerId) ? await this.providers.findUsualAsync(requested.kind) : await this.providers.findAsync(providerId);
+    if (prepared?.enabled === true)
+      return null;
+    const choice = await this.chosenAsync(item);
+    if (Object.isNull(choice))
+      return prepared;
+    const stopped = prepared ?? await this.providers.findAsync(choice.own.providerId);
+    return stopped?.enabled === false && !(await this.accounts.accountOfAsync(choice)).canReply ? stopped : null;
   }
 
   public async nextOfKindAsync(teammate: Teammate, chosen: ChatMemberSettings, chatId: string): Promise<TeammateFallback | null> {
     if (!teammate.sustain)
       return null;
     const { model, effort } = await this.offeredOnOwnAsync(teammate, teammate.settingsWith(chosen)) ?? ReplySustain.standingOf(teammate);
-    const { own, entry } = await this.choiceInAsync(teammate, new TeammateFallback(teammate.providerId, model, effort), chatId, false, []);
+    const member = await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammate.id));
+    const { own, entry } = await this.accounts.chooseInAsync(teammate, new TeammateFallback(teammate.providerId, model, effort), member, chatId, false, []);
     const [there, next] = [await this.providers.findAsync(own.providerId), await this.providers.findAsync(entry.providerId)];
     return own.providerId === entry.providerId || there?.kind !== next?.kind ? null : entry;
   }
