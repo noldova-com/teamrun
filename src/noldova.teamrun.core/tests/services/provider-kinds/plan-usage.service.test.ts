@@ -545,6 +545,95 @@ export class PlanUsageServiceTests {
     Assert.areEqual(state.endsWith("true"), await limits.isOutAsync(new LimitedAccount(provider.id), host.timer.now(), null));
   }
 
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async reportsTheRefusedWindowWithItsLastUseThroughAReadWithoutItAndARestart(restarts: boolean): Promise<void> {
+    await using host = await PlanUsageServiceTests.hostAtNowAsync();
+    const provider = await host.createProviderAsync("fake", "Work");
+    const limits = await PlanUsageServiceTests.keptAsync(host);
+    const week = new PlanWindow(PlanWindowName.Weekly, 40, PlanUsageServiceTests.at(72));
+    host.planUsage.record("fake", provider.id, PlanUsageServiceTests.windows(99, 40), PlanUsageServiceTests.at(-1));
+    host.planUsage.stop("fake", provider.id, null, PlanUsageServiceTests.at(1));
+    await host.planUsage.whenKeptAsync();
+    using restarted = new PlanUsageService(host.events, host.timer);
+    await restarted.restoreAsync(limits, [provider]);
+    const service = restarts ? restarted : host.planUsage;
+    if (!restarts)
+      service.record("fake", provider.id, [week], PlanUsageServiceTests.at(0.1));
+
+    const reported = PlanUsage.fromJson(PlanUsageServiceTests.usageOf(service).toJson());
+    const full = new PlanWindow(PlanWindowName.Weekly, 100, PlanUsageServiceTests.at(72));
+    const later = service.record("fake", provider.id, [full], PlanUsageServiceTests.at(0.2));
+
+    Assert.areEqual(restarts ? "" : "Weekly 40", reported.windows.map(t => `${t.name} ${t.percent}`).join());
+    Assert.areEqual(`FiveHour 99 ${PlanUsageServiceTests.at(1)}`,
+      [reported.stoppedWindow?.name, reported.stoppedWindow?.percent, reported.stoppedWindow?.resetsAt].join(" "));
+    Assert.areEqual("Weekly 72 true", `${later.stoppedWindow?.name} ${PlanUsageServiceTests.stateOf(service)}`);
+  }
+
+  @TestMethod
+  @TestData("read")
+  @TestData("restart")
+  public async triesALimitItCouldNotForgetAgainAtTheNextReadAndBeforeARestart(next: string): Promise<void> {
+    await using host = await PlanUsageServiceTests.hostAtNowAsync();
+    const provider = await host.createProviderAsync("fake", "Work");
+    const [limits, account] = [await PlanUsageServiceTests.keptAsync(host), new LimitedAccount(provider.id)];
+    const forgetAsync = limits.forgetAsync.bind(limits);
+    const failed = Promise.withResolvers<void>();
+    host.planUsage.record("fake", provider.id, PlanUsageServiceTests.windows(99, 40), PlanUsageServiceTests.at(-1));
+    host.planUsage.stop("fake", provider.id, null, PlanUsageServiceTests.at(1));
+    await host.planUsage.whenKeptAsync();
+    limits.forgetAsync = async () => {
+      failed.resolve();
+      throw new Error("The database is locked.");
+    };
+
+    host.planUsage.record("fake", provider.id, PlanUsageServiceTests.windows(20, 40), PlanUsageServiceTests.at(0.1));
+    await failed.promise;
+    await PlanUsageServiceTests.settled();
+    const before = await limits.isOutAsync(account, host.timer.now(), null);
+    limits.forgetAsync = forgetAsync;
+    if (next === "read") {
+      const forgotten = Promise.withResolvers<void>();
+      limits.forgetAsync = async t => {
+        await forgetAsync(t);
+        forgotten.resolve();
+      };
+      host.planUsage.record("fake", provider.id, PlanUsageServiceTests.windows(20, 40), PlanUsageServiceTests.at(0.2));
+      await forgotten.promise;
+    }
+    else
+      await host.planUsage.whenKeptAsync();
+    using restarted = new PlanUsageService(host.events, host.timer);
+    await restarted.restoreAsync(limits, [provider]);
+
+    Assert.areEqual("true,false,0", [before, await limits.isOutAsync(account, host.timer.now(), null), restarted.list().length].join());
+    Assert.areEqual(1, host.log.lines.filter(t => t === Resources.formatLimitNotSaved(provider.id, "Error")).length);
+  }
+
+  @TestMethod
+  public async keepsANewerRefusalOverAnOlderOneItCouldNotForget(): Promise<void> {
+    await using host = await PlanUsageServiceTests.hostAtNowAsync();
+    const provider = await host.createProviderAsync("fake", "Work");
+    const [limits, account] = [await PlanUsageServiceTests.keptAsync(host), new LimitedAccount(provider.id)];
+    const forgetAsync = limits.forgetAsync.bind(limits);
+    host.planUsage.record("fake", provider.id, PlanUsageServiceTests.windows(99, 40), PlanUsageServiceTests.at(-1));
+    host.planUsage.stop("fake", provider.id, null, PlanUsageServiceTests.at(1));
+    limits.forgetAsync = () => Promise.reject(new Error("The database is locked."));
+    host.planUsage.record("fake", provider.id, PlanUsageServiceTests.windows(20, 40), PlanUsageServiceTests.at(0.1));
+    await host.planUsage.whenKeptAsync();
+    limits.forgetAsync = forgetAsync;
+
+    host.planUsage.stop("fake", provider.id, null, PlanUsageServiceTests.at(72));
+    await host.planUsage.whenKeptAsync();
+    host.planUsage.record("fake", provider.id, PlanUsageServiceTests.windows(20, 40), PlanUsageServiceTests.at(0.2));
+    await host.planUsage.whenKeptAsync();
+
+    Assert.areEqual(PlanUsageServiceTests.at(72), await limits.resetOfAsync(account));
+    Assert.isTrue(await limits.isOutAsync(account, host.timer.now(), null));
+  }
+
   private static windows(fiveHour: number, weekly: number): readonly PlanWindow[] {
     return [new PlanWindow(PlanWindowName.FiveHour, fiveHour, PlanUsageServiceTests.at(1)),
       new PlanWindow(PlanWindowName.Weekly, weekly, PlanUsageServiceTests.at(72))];

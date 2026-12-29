@@ -460,6 +460,22 @@ describe("UsageFormatterService", () => {
     expect(usage.otherLines(shown)).toEqual(["Weekly: 40% used, resets Oct 27, 2026, 9:00 AM"]);
   });
 
+  it.each([
+    ["a read without it", [new PlanWindow(PlanWindowName.Weekly, 40, at(27, 9, 0))], ["5h", "Week"], " Weekly: 40% used, resets Oct 27, 2026, 9:00 AM."],
+    ["a restart", [], ["5h"], ""]
+  ] as const)("names the limit a refusal is for with its last figure, and says that figure is an earlier one, after %s", (_name, windows, labels, others) => {
+    const usage = formatter();
+    const last = new PlanWindow(PlanWindowName.FiveHour, 99, at(22, 13, 0));
+    const shown = PlanUsage.fromJson(new PlanUsage("claude", "a1", windows, "2026-10-22T09:00:00.000Z", null, true, at(22, 13, 0), null, null, last).toJson());
+    const state = usage.planStatus(shown, "Claude Code");
+
+    expect([state.text, usage.usedUpLabel(shown)]).toEqual(["5h used up, back at 1:00 PM", "5-hour limit used up, back at 1:00 PM"]);
+    expect(state.tooltip).toBe(`Claude Code. 5-hour limit used up, back at 1:00 PM. 5-hour: 99% used when last read, resets 1:00 PM.${others}`);
+    expect(usage.usedUpDetail(shown)).toBe("5-hour limit used up, back at 1:00 PM \u00B7 5h 99% when last read");
+    expect(usage.limitsOf(shown).map(t => t.label)).toEqual(labels);
+    expect(limits(usage, shown)[0]).toEqual(["5h", 0, "Used up, back at 1:00 PM", UsageLevel.Warning, "5-hour: 99% used when last read, resets 1:00 PM"]);
+  });
+
   it.each([[0, "5h"], [1, "Week"], [2, "Opus week"]] as const)(
     "keeps the limit that stops the account among its meters when all three are full: %s", (last, label) => {
     const usage = formatter();

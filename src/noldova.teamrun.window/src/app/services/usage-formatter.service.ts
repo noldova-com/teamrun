@@ -94,9 +94,8 @@ export class UsageFormatterService {
   }
 
   public planLines(usage: PlanUsage): readonly string[] {
-    if (usage.windows.length === 0)
-      return [Resources.noUsageReportedLabel];
-    return UsageFormatterService.ordered(usage).map(t => this.lineOf(t));
+    const windows = UsageFormatterService.ordered(usage);
+    return windows.length === 0 ? [Resources.noUsageReportedLabel] : windows.map(t => this.lineIn(usage, t));
   }
 
   public resetsLine(resets: UsageResets, now: number): string {
@@ -198,7 +197,7 @@ export class UsageFormatterService {
     const figures = Object.isNull(stop) ? windows : this.shortStopOf(usage, pool, Object.isNull(account) ? Resources.usedUpLabel : Resources.usedUpStateLabel);
     const text = Object.isNull(account) ? figures : [account, figures].join(Resources.titleSeparator);
     const sentences = Resources.formatSentences([provider, ...(near ? [stop ?? Resources.nearPlanLimitLabel] : []),
-      ...Object.isNull(stop) || usage.windows.length > 0 ? this.planLines(usage) : []]);
+      ...Object.isNull(stop) || UsageFormatterService.ordered(usage).length > 0 ? this.planLines(usage) : []]);
     const tooltip = isList ? accountLines.join(Resources.lineBreak) : sentences;
     return new StatusBarItemState(text, { icon: near ? Resources.planLimitGlyph : Resources.planUsageGlyph, tooltip, command: Resources.showProvidersCommand });
   }
@@ -288,7 +287,7 @@ export class UsageFormatterService {
   private meterIn(usage: PlanUsage, window: PlanWindow): UsageMeter {
     return window !== usage.stoppedWindow ? this.meterOf(window)
       : new UsageMeter(Resources.planWindowShortLabels[window.name], 0, this.usedUpState(UsageFormatterService.usedUpUntilOf(usage)), UsageLevel.Warning,
-        this.lineOf(window));
+        this.lineIn(usage, window));
   }
 
   private meterOf(window: PlanWindow): UsageMeter {
@@ -306,7 +305,15 @@ export class UsageFormatterService {
   }
 
   private lineOf(window: PlanWindow): string {
-    return Resources.formatPlanWindow(Resources.planWindowLabels[window.name], UsageFormatterService.figureOf(window, false), this.resetOf(window));
+    return this.lineWith(window, UsageFormatterService.figureOf(window, false));
+  }
+
+  private lineIn(usage: PlanUsage, window: PlanWindow): string {
+    return this.lineWith(window, UsageFormatterService.figureIn(usage, window, false));
+  }
+
+  private lineWith(window: PlanWindow, figure: string): string {
+    return Resources.formatPlanWindow(Resources.planWindowLabels[window.name], figure, this.resetOf(window));
   }
 
   private shortResetOf(at: number): string {
@@ -406,7 +413,9 @@ export class UsageFormatterService {
 
   private static ordered(usage: PlanUsage): readonly PlanWindow[] {
     const names = Object.values(PlanWindowName);
-    return [...usage.windows].sort((a, b) => names.indexOf(a.name) - names.indexOf(b.name));
+    const stopped = usage.stoppedWindow;
+    const windows = Object.isNull(stopped) || usage.windows.includes(stopped) ? usage.windows : [...usage.windows, stopped];
+    return windows.toSorted((a, b) => names.indexOf(a.name) - names.indexOf(b.name));
   }
 
   private static isStoppedUnread(usage: PlanUsage): boolean {
@@ -443,6 +452,11 @@ export class UsageFormatterService {
     return short ? Resources.formatShortCount(used, allowance, percent) : Resources.formatCountUsed(used, allowance, percent);
   }
 
+  private static figureIn(usage: PlanUsage, window: PlanWindow, short: boolean): string {
+    const figure = UsageFormatterService.figureOf(window, short);
+    return usage.windows.includes(window) ? figure : Resources.formatWhenLastRead(figure);
+  }
+
   private static figureLeft(window: PlanWindow): string {
     if (window.unlimited || !Object.isNull(window.balance))
       return UsageFormatterService.figureOf(window, true);
@@ -468,7 +482,7 @@ export class UsageFormatterService {
   private static figuresUnder(usage: PlanUsage, labels: Readonly<Record<PlanWindowName, string>>): readonly string[] {
     const stopped = usage.stoppedWindow;
     return (Object.isNull(stopped) ? UsageFormatterService.shownOf(usage) : [stopped]).filter(t => !t.isUsedUp)
-      .map(t => Resources.formatPlanShort(labels[t.name], UsageFormatterService.figureOf(t, true)));
+      .map(t => Resources.formatPlanShort(labels[t.name], UsageFormatterService.figureIn(usage, t, true)));
   }
 
   private static usedUpUntilOf(usage: PlanUsage): string | null {

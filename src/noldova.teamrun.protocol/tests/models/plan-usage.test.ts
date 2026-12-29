@@ -27,7 +27,8 @@ export class PlanUsageTests {
     usedUp: true,
     usedUpUntil: "2026-10-22T05:00:00.000Z",
     pool: null,
-    resets: null
+    resets: null,
+    refusedWindow: null
   };
 
   @TestMethod
@@ -110,6 +111,22 @@ export class PlanUsageTests {
     Assert.throws(() => of(PlanWindowName.Weekly, " "), ArgumentException);
     Assert.throws(() => new PlanUsage("antigravity", "a1", [], at, null, true, null, " "), ArgumentException);
     Assert.throws(() => new PlanUsage("antigravity", "a1", [of(PlanWindowName.FiveHour, "gemini")], at, null, true, null, "3p"), ArgumentException);
+  }
+
+  @TestMethod
+  public namesTheRefusedWindowAsLastReadWhereItsWindowsLackItAndAsTheyHaveItOtherwise(): void {
+    const [at, until] = ["2026-10-22T01:00:00.000Z", "2026-10-22T05:00:00.000Z"];
+    const refused = new PlanWindow(PlanWindowName.FiveHour, 99, until);
+    const week = new PlanWindow(PlanWindowName.Weekly, 100, until);
+    const read = (...windows: PlanWindow[]): PlanUsage =>
+      PlanUsage.fromJson(new PlanUsage("codex", "a1", windows, at, null, true, until, null, null, refused).toJson());
+    const { refusedWindow, ...older } = read().toJson();
+
+    Assert.areEqual("FiveHour 99,FiveHour 99,FiveHour 97", [read(), read(week), read(week, new PlanWindow(PlanWindowName.FiveHour, 97, until))]
+      .map(t => `${t.stoppedWindow?.name} ${t.stoppedWindow?.percent}`).join());
+    Assert.areEqual(JSON.stringify(refused.toJson()), JSON.stringify(refusedWindow));
+    Assert.isNull(PlanUsage.fromJson(older).stoppedWindow);
+    Assert.throws(() => new PlanUsage("codex", "a1", [], at, null, false, null, null, null, refused), ArgumentException);
   }
 
   @TestMethod

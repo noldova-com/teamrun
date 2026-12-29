@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import type { DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
-import type { PlanUsage } from "@noldova/teamrun.protocol";
+import { type PlanUsage, PlanWindowName } from "@noldova/teamrun.protocol";
 
 import { LimitStop } from "../../models/limit-stop.js";
 import { LimitedAccount } from "../../models/limited-account.js";
@@ -65,8 +65,9 @@ export class AccountLimits {
   }
 
   private static refusedOf(row: DataRecord): RefusedWindow | null {
-    const name = row.readNullableString(Resources.refusedWindowColumn);
-    return Object.isNull(name) ? null : new RefusedWindow(name, row.readInteger(Resources.refusedPercentColumn));
+    const stored = row.readNullableString(Resources.refusedWindowColumn);
+    const name = Object.values(PlanWindowName).find(t => t === stored);
+    return Object.isUndefined(name) ? null : new RefusedWindow(name, row.readInteger(Resources.refusedPercentColumn));
   }
 
   private static accountOf(row: DataRecord): LimitedAccount {

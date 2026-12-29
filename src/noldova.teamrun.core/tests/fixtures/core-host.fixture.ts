@@ -177,7 +177,7 @@ export class CoreHost implements AsyncDisposable {
     this.providers = new ProvidersService(this.context, this.registry, this.chats, this.events, signInTimeout, this.log);
     this.organization = new OrganizationService(this.context);
     this.teammates = new TeammatesService(this.context, this.providers, this.chats, this.organization);
-    this.planUsage = new PlanUsageService(this.events, this.timer);
+    this.planUsage = new PlanUsageService(this.events, this.timer, this.log);
     this.sharedServers = new SharedMcpServersService(this.context, this.providers, this.teammates, this.registry, () => Promise.resolve(this.environment),
       this.secrets, this.signIns, this.accounts, this.events, this.log);
     this.readingPositions = new ReadingPositionsService(this.context);

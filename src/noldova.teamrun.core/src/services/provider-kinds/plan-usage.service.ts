@@ -10,11 +10,13 @@ import "@noldova/context.core";
 import { Event, EventName, PlanUsage, PlanUsageParams, PlanWindow, type Provider, type UsageResets } from "@noldova/teamrun.protocol";
 
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
+import type { ILog } from "../../interfaces/i-log.js";
 import type { IPlanUsageService } from "../../interfaces/i-plan-usage.service.js";
 import type { ITimer } from "../../interfaces/i-timer.js";
 import { AccountRefusal } from "../../models/account-refusal.js";
 import { LimitStop } from "../../models/limit-stop.js";
 import { LimitedAccount } from "../../models/limited-account.js";
+import { UnsavedLimit } from "../../models/unsaved-limit.js";
 import { Resources } from "../../resources.js";
 import { NodeTimer } from "../node-timer.js";
 import type { AccountLimits } from "../sustain/account-limits.js";
@@ -22,22 +24,26 @@ import type { AccountLimits } from "../sustain/account-limits.js";
 export class PlanUsageService implements IPlanUsageService, Disposable {
   private readonly events: IEventSink;
   private readonly timer: ITimer;
+  private readonly log: ILog | null;
   private readonly usages: Map<string, PlanUsage> = new Map();
   private readonly planReads: Map<string, string> = new Map();
   private readonly resets: Map<string, AbortController> = new Map();
   private readonly stops: Map<string, LimitStop> = new Map();
   private readonly refusals: Map<string, AccountRefusal> = new Map();
   private readonly accounts: Map<string, number> = new Map();
+  private readonly unsaved: Map<string, UnsavedLimit> = new Map();
   private limits: AccountLimits | null = null;
-  private writes: Promise<unknown> = Promise.resolve();
+  private writes: Promise<void> = Promise.resolve();
 
-  public constructor(events: IEventSink, timer: ITimer = new NodeTimer()) {
+  public constructor(events: IEventSink, timer: ITimer = new NodeTimer(), log: ILog | null = null) {
     this.events = events;
     this.timer = timer;
+    this.log = log;
   }
 
   public record(kind: string, providerId: string | null, windows: readonly PlanWindow[], readAt: string, plan?: string | null,
     resets: UsageResets | null = null): PlanUsage {
+    this.saveUnsaved();
     if (!Object.isUndefined(plan) && !Object.isNull(plan) && this.isOtherPlan(kind, providerId, plan, readAt))
       this.forgetUses(kind, providerId);
     const recorded = [...new Set(windows.map(t => t.pool))]
@@ -89,6 +95,7 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
   }
 
   public async whenKeptAsync(): Promise<void> {
+    this.saveUnsaved();
     await this.writes;
   }
 
@@ -194,7 +201,8 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
   private show(key: string, read: PlanUsage, stop: LimitStop | null): PlanUsage {
     const resetsAt = stop?.resetsAt ?? null;
     const windows = Object.isNull(read.pool) ? read.windows : PlanUsageService.settled(read.windows, stop);
-    const usage = new PlanUsage(read.kind, read.providerId, windows, read.readAt, read.plan, !Object.isNull(stop), resetsAt, read.pool, read.resets);
+    const usage = new PlanUsage(read.kind, read.providerId, windows, read.readAt, read.plan, !Object.isNull(stop), resetsAt, read.pool, read.resets,
+      PlanUsageService.refusedOf(stop));
     if (!Object.isNull(read.pool))
       this.remember(key, read.providerId, read.pool, stop);
     this.keep(key, usage);
@@ -214,13 +222,30 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
   }
 
   private write(providerId: string | null, pool: string | null, stop: LimitStop | null): void {
-    const limits = this.limits;
-    if (Object.isNull(limits) || Object.isNull(providerId))
+    if (Object.isNull(this.limits) || Object.isNull(providerId))
       return;
     const account = new LimitedAccount(providerId, pool);
-    this.writes = this.writes
-      .then(() => Object.isNull(stop) ? limits.forgetAsync(account) : limits.recordAsync(account, stop.seenAt, stop.resetsAt, stop.refused))
-      .catch(() => undefined);
+    this.unsaved.set(account.key, new UnsavedLimit(account, stop));
+    this.saveUnsaved();
+  }
+
+  private saveUnsaved(): void {
+    const limits = this.limits;
+    if (!Object.isNull(limits) && this.unsaved.size > 0)
+      this.writes = this.writes.then(() => this.saveUnsavedAsync(limits));
+  }
+
+  private async saveUnsavedAsync(limits: AccountLimits): Promise<void> {
+    for (const [key, change] of [...this.unsaved])
+      try {
+        const { account, stop } = change;
+        await (Object.isNull(stop) ? limits.forgetAsync(account) : limits.recordAsync(account, stop.seenAt, stop.resetsAt, stop.refused));
+        if (this.unsaved.get(key) === change)
+          this.unsaved.delete(key);
+      }
+      catch (error) {
+        this.log?.write(Resources.formatLimitNotSaved(key, Resources.formatFailureKind(error)));
+      }
   }
 
   private keep(key: string, usage: PlanUsage): void {
@@ -255,6 +280,10 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
 
   private static keyOf(kind: string, providerId: string | null, pool: string | null): string {
     return JSON.stringify([kind, providerId, pool]);
+  }
+
+  private static refusedOf(stop: LimitStop | null): PlanWindow | null {
+    return Object.isNull(stop) || Object.isNull(stop.refused) ? null : new PlanWindow(stop.refused.name, stop.refused.percent, stop.resetsAt);
   }
 
   private static settled(windows: readonly PlanWindow[], stop: LimitStop | null): readonly PlanWindow[] {

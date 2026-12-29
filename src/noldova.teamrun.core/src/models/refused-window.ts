@@ -6,11 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { PlanWindowName } from "@noldova/teamrun.protocol";
+
 export class RefusedWindow {
-  public readonly name: string;
+  public readonly name: PlanWindowName;
   public readonly percent: number;
 
-  public constructor(name: string, percent: number) {
+  public constructor(name: PlanWindowName, percent: number) {
     this.name = name;
     this.percent = percent;
   }

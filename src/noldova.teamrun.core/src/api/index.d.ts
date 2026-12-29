@@ -162,6 +162,7 @@ import type {
   PlanUsage,
   PlanUsageParams,
   PlanWindow,
+  PlanWindowName,
   PlansClearedPayload,
   Project,
   ProjectIdParams,
@@ -1813,7 +1814,7 @@ export interface IPlanUsageService {
   stop(kind: string, providerId: string | null, pool: string | null, resetsAt: string | null): void;
 
   /**
-   * Waits until the limits seen so far are kept, so continuity reads them; one that can't be written is left out.
+   * Waits until the limits seen so far are kept, so continuity reads them, trying once more the ones that couldn't be written.
    */
   whenKeptAsync(): Promise<void>;
 
@@ -10099,6 +10100,14 @@ export declare class Resources {
   public static formatStoppedPool(account: string, pool: string): string;
 
   /**
+   * Builds the log line for a change to a usage limit that couldn't be saved.
+   * @param account The `LimitedAccount.key`.
+   * @param reason The failure's kind.
+   * @returns The line.
+   */
+  public static formatLimitNotSaved(account: string, reason: string): string;
+
+  /**
    * A reply's error when its turn stopped at a usage limit: "Stopped: Claude · Work reached its usage limit.", then `after`, its reset or the
    * Sustain entries that are out, when there is one.
    */
@@ -17184,17 +17193,17 @@ export declare class LimitStop {
  * The window a whole account was refused for, with its last known use: a later read ends the refusal once it shows less use of that window.
  */
 export declare class RefusedWindow {
-  /** The window's `PlanWindowName`. */
-  public readonly name: string;
+  /** The window's name. */
+  public readonly name: PlanWindowName;
   /** Its use when last read, in whole percent. */
   public readonly percent: number;
 
   /**
    * Initializes the window.
-   * @param name The window's `PlanWindowName`.
+   * @param name The window's name.
    * @param percent Its use, in whole percent.
    */
-  public constructor(name: string, percent: number);
+  public constructor(name: PlanWindowName, percent: number);
 }
 
 /**
@@ -17854,8 +17863,9 @@ export declare class PlanUsageService implements IPlanUsageService, Disposable {
    * While a pool is stopped, its used-up windows name no other reset than the stop's.
    * @param events Where `PlanUsageUpdated` is published.
    * @param timer The clock that tells whether a reset has passed and waits for the next one; a `NodeTimer` by default.
+   * @param log Where a change to a stop that can't be written is named, or `null` for nowhere; `null` by default.
    */
-  public constructor(events: IEventSink, timer?: ITimer);
+  public constructor(events: IEventSink, timer?: ITimer, log?: ILog | null);
 
   /**
    * @inheritdoc
@@ -17897,7 +17907,8 @@ export declare class PlanUsageService implements IPlanUsageService, Disposable {
   public restoreAsync(limits: AccountLimits, providers: readonly Provider[]): Promise<void>;
 
   /**
-   * Waits until the changes made so far are kept; one that can't be written is left out.
+   * Waits until the changes made so far are kept, trying once more the ones that couldn't be written; the latest of each account stays to be tried
+   * again, here and at each report.
    */
   public whenKeptAsync(): Promise<void>;
 

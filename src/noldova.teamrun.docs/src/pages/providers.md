@@ -102,6 +102,7 @@ You see it in the status bar, on the provider's row, beside the teammate's name 
 It can say **used up** while the last figure is below 100%, such as 99%: a provider can refuse a reply before its own meter is full.
 TeamRun goes by that refusal, since the account can't work until the limit resets.
 The last figure stays in the tooltip.
+When the newest reading leaves that limit out, or TeamRun has just started, the tooltip adds that the figure is an earlier one, such as "5-hour: 99% used when last read".
 
 A limit of a few hours, or one for a single group of models, is named, such as "5-hour limit used up, back at 2:00 PM".
 Where a provider counts groups of models apart, such as Antigravity, the group is named too, such as "Gemini 5-hour limit used up".

@@ -93,6 +93,21 @@ export class ProvidersCommandTests {
   }
 
   @TestMethod
+  @TestData(true, "FiveHour used up, resets 2026-10-22T05:00:00.000Z, FiveHour 99% used when last read, Weekly 40% used")
+  @TestData(false, "FiveHour used up, resets 2026-10-22T05:00:00.000Z, FiveHour 99% used when last read")
+  public async namesTheRefusedWindowThatTheLastReadLeftOut(hasRead: boolean, plan: string): Promise<void> {
+    const context = await ProvidersCommandTests.activateAsync();
+    const until = "2026-10-22T05:00:00.000Z";
+    const windows = hasRead ? [new PlanWindow(PlanWindowName.Weekly, 40, "2026-10-26T05:00:00.000Z")] : [];
+    context.answer("teamrun.planUsageList", () => [new PlanUsage("codex", "a1", windows, SampleData.time, null, true, until, null, null,
+      new PlanWindow(PlanWindowName.FiveHour, 99, until)).toJson()]);
+
+    const result = await context.runAsync("teamrun.listProviders");
+
+    Assert.isTrue(result.text.includes(`  plan: ${plan}\n`), result.text);
+  }
+
+  @TestMethod
   public async saysAStopOfAnAccountThatReportsNoWindowAtAll(): Promise<void> {
     const context = await ProvidersCommandTests.activateAsync();
     context.answer("teamrun.planUsageList", () => [new PlanUsage("codex", "a1", [], SampleData.time, null, true, null, "gemini").toJson()]);

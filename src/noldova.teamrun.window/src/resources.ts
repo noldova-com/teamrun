@@ -5011,6 +5011,10 @@ export class Resources {
     return `${label} ${figure}`;
   }
 
+  public static formatWhenLastRead(figure: string): string {
+    return `${figure} when last read`;
+  }
+
   public static formatPercentUsed(percent: number): string {
     return `${percent}% used`;
   }

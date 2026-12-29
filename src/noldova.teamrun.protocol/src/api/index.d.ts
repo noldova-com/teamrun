@@ -4348,6 +4348,7 @@ export declare class Resources {
    * Name of the time a plan usage stops being used up: `usedUpUntil`.
    */
   public static readonly usedUpUntilField: string;
+  public static readonly refusedWindowField: string;
   /**
    * Name of the times a detail's text holds, in its payload or beside a reply's ending, as `WrittenTime.toJson` writes them: `times`.
    */
@@ -4743,6 +4744,7 @@ export declare class Resources {
    * Message for a plan usage that names when it stops being used up while it isn't used up.
    */
   public static readonly usedUpUntilWithoutUsedUp: string;
+  public static readonly refusedWindowWithoutUsedUp: string;
   /**
    * Message for a running background task with an end time, or an ended one without it.
    */
@@ -22862,6 +22864,10 @@ export declare class PlanUsage {
    * The extra usage resets the account can use, or `null` when it has none or the provider names none.
    */
   public readonly resets: UsageResets | null;
+  /**
+   * The window the provider refused a reply for, with its use when last read, also when `windows` doesn't have it; `null` when that isn't known.
+   */
+  public readonly refusedWindow: PlanWindow | null;
 
   /**
    * Initializes the plan use.
@@ -22874,14 +22880,16 @@ export declare class PlanUsage {
    * @param usedUpUntil When it stops being used up, or `null`; `null` by default.
    * @param pool The limit pool's id, or `null`; the windows' by default.
    * @param resets The extra usage resets, or `null`; `null` by default.
-   * @throws ArgumentException when a name, the plan, `usedUpUntil` or `pool` is blank, a window repeats or is of another pool, or `usedUpUntil` is named while `usedUp`
-   * is `false`.
+   * @param refusedWindow The window the provider refused a reply for, or `null`; `null` by default.
+   * @throws ArgumentException when a name, the plan, `usedUpUntil` or `pool` is blank, a window repeats or is of another pool, or `usedUpUntil`
+   * or `refusedWindow` is named while `usedUp` is `false`.
    */
   public constructor(kind: string, providerId: string | null, windows: readonly PlanWindow[], readAt: string, plan?: string | null, usedUp?: boolean,
-    usedUpUntil?: string | null, pool?: string | null, resets?: UsageResets | null);
+    usedUpUntil?: string | null, pool?: string | null, resets?: UsageResets | null, refusedWindow?: PlanWindow | null);
 
   /**
-   * The window the plan use is used up for: the fullest one that resets when the provider stops being used up, or else the first used-up one, in the
+   * The window the plan use is used up for: the refused one, as `windows` has it or else as last read; without one, the fullest
+   * that resets when the provider stops being used up, or else the first used-up one, in the
    * order of `PlanWindowName`; `null` when it isn't used up or no window shows it.
    */
   public get stoppedWindow(): PlanWindow | null;
@@ -22889,7 +22897,8 @@ export declare class PlanUsage {
   /**
    * Reads the plan use from untrusted JSON.
    * @param value The untrusted value, with `kind`, the nullable `providerId`, the `windows` array, `readAt`, the optional nullable `plan`, the
-   * optional boolean `usedUp` and the optional nullable `usedUpUntil`, `pool` and `resets`; an older report without them is not used up, is of its windows' pool and has no resets.
+   * optional boolean `usedUp` and the optional nullable `usedUpUntil`, `pool`, `resets` and `refusedWindow`; an older report
+   * without them is not used up, is of its windows' pool, and has no resets and no refused window.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The plan use.
    * @throws JsonException when a field is missing or invalid.
