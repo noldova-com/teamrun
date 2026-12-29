@@ -722,7 +722,7 @@ export class ComposerComponent {
       if (Object.isUndefined(this.chosenDescriptor()) || Object.isNull(accounts) || this.several())
         return null;
       const { provider, usage, hasRoom } = accounts.inUse;
-      const left = hasRoom || accounts.areUsedUp ? this.usage.leftLabel(usage) : null;
+      const left = hasRoom || accounts.areUsedUp ? this.usage.leftLabel(usage, this.store.poolNameOf(usage)) : null;
       const name = provider.id === this.chosenProvider() ? this.providerNameOf(provider) : ProviderChoice.ofProvider(provider, store.kinds()).menuLabel;
       return [name, left].filter(t => !Object.isNull(t)).join(Resources.titleSeparator);
     });
@@ -1150,7 +1150,8 @@ export class ComposerComponent {
 
   protected usedUpOf(providerId: string): string | null {
     const model = providerId === this.chosenProvider() ? this.responderSettings()?.model ?? null : null;
-    return this.usage.usedUpLabel(this.store.planUsageOfProvider(providerId, model));
+    const usage = this.store.planUsageOfProvider(providerId, model);
+    return this.usage.usedUpLabel(usage, this.store.poolNameOf(usage));
   }
 
   protected editResponder(teammate: Teammate, initialFocus: string = ".nol-teamrun-teammate-name"): void {
@@ -1396,16 +1397,20 @@ export class ComposerComponent {
     const isUnread = accounts.all.every(t => Object.isNull(t.usage));
     return this.usage.planStatus(usage, this.accountLabelOf(provider), isOneOfSeveral ? provider.label : null,
       isUnread ? [] : accounts.all.map(t => this.usage.accountLine(t.usage, t === accounts.inUse ? Resources.formatProviderInUse(this.accountNameOf(t, accounts))
-        : this.accountNameOf(t, accounts))));
+        : this.accountNameOf(t, accounts), this.isPoolNamed(t, accounts) ? null : this.store.poolNameOf(t.usage))), this.store.poolNameOf(usage));
   }
 
   private accountNameOf(account: AccountUse, accounts: TeammateAccounts): string {
     const { provider } = account;
     const isOneKind = accounts.all.every(t => t.provider.kind === provider.kind);
     const name = isOneKind ? provider.label : ProviderChoice.ofProvider(provider, this.store.kinds()).menuLabel;
-    const pool = accounts.all.filter(t => t.provider.id === provider.id).length > 1 ? this.store.limitPoolNameOf(provider.kind, account.pool) : null;
+    const pool = this.isPoolNamed(account, accounts) ? this.store.limitPoolNameOf(provider.kind, account.pool) : null;
     const label = Object.isNull(pool) ? name : Resources.formatProviderChoice(name, pool);
     return provider.enabled ? label : Resources.formatDisabledProviderOption(label);
+  }
+
+  private isPoolNamed(account: AccountUse, accounts: TeammateAccounts): boolean {
+    return accounts.all.filter(t => t.provider.id === account.provider.id).length > 1;
   }
 
   private accountLabelOf(provider: Provider): string {

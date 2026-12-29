@@ -140,7 +140,7 @@ export class TeammatesCommandTests {
   }
 
   @TestMethod
-  public async saysATeammatesStopInsteadOfTheWindowsItsModelShares(): Promise<void> {
+  public async saysATeammatesStopBeforeTheWindowsItsModelShares(): Promise<void> {
     const context = await TeammatesCommandTests.activateAsync();
     const room = new PlanWindow(PlanWindowName.FiveHour, 20, null, null, null, false, null, "gemini");
     context.answer("teamrun.providerKindList", () => [SampleData.pooledKind.toJson()])
@@ -149,7 +149,7 @@ export class TeammatesCommandTests {
 
     const result = await context.runAsync("teamrun.listTeammates");
 
-    Assert.areEqual("  plan: used up, resets 2026-10-22T05:00:00.000Z|  plan: used up, no reset time reported",
+    Assert.areEqual("  plan: used up, resets 2026-10-22T05:00:00.000Z|  plan: used up, no reset time reported, FiveHour 20% used",
       result.text.split("\n").filter(t => t.startsWith("  plan:")).join("|"));
   }
 

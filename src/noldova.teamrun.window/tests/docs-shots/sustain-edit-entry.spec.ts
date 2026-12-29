@@ -13,7 +13,6 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { DocsShot } from "../fixtures/docs-shot.fixture";
 import { PartReads } from "../fixtures/part-reads.fixture";
 import { SampleData } from "../fixtures/sample-data.fixture";
-import { SelectChoice } from "../fixtures/select-choice.fixture";
 import { SustainSettingsPart } from "../fixtures/sustain-settings-part.fixture";
 import { Wait } from "../fixtures/wait.fixture";
 import { Resources } from "../../src/resources";
@@ -43,9 +42,9 @@ describe("the sustain page's docs shot of a saved entry that can be changed in p
     part.host.fallbacks.set([new TeammateFallback("a5", "opus", "high"), new TeammateFallback("a6", "opus", "high")]);
     await part.turnOnAsync();
 
-    await SelectChoice.chooseAsync(part.choice(1, ".nol-teamrun-fallback-model"), "Sonnet 5.6");
+    await part.chooseAsync(1, ".nol-teamrun-fallback-model", "Sonnet 5.6");
     await Wait.until(() => expect(part.host.fallbacks()[0]?.model).toBe("sonnet"));
-    await SelectChoice.chooseAsync(part.choice(1, ".nol-teamrun-fallback-effort"), "Medium");
+    await part.chooseAsync(1, ".nol-teamrun-fallback-effort", "Medium");
     await Wait.until(() => expect(part.host.fallbacks()[0]?.effort).toBe("medium"));
 
     expect(PartReads.text(part.rows[1] ?? part.root, ".nol-teamrun-fallback-way")).toContain(Resources.sustainInUse);

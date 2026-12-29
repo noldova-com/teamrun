@@ -861,7 +861,8 @@ export abstract class MessageRowRules {
     if (Object.isUndefined(until) || Object.isNull(provenance))
       return null;
     const provider = this.formatter.providerLine(provenance.requested.kind, this.store.providers().find(t => t.id === provenance.providerId), this.store.kinds());
-    return Resources.formatUsedUpTurn(provider, this.usage.usedUpState(until));
+    const pool = this.store.poolNameOfModel(provenance.requested.kind, provenance.requested.model);
+    return Resources.formatUsedUpTurn(Object.isNull(pool) ? provider : Resources.formatProviderChoice(provider, pool), this.usage.usedUpState(until));
   }
 
   protected isNamedAbove(image: ViewedImage): boolean {

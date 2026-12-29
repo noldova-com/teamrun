@@ -77,6 +77,7 @@ import { SessionRemindersMigration } from "../../models/migrations/session-remin
 import { PushTextsMigration } from "../../models/migrations/push-texts-migration.js";
 import { HeldRepliesMigration } from "../../models/migrations/held-replies-migration.js";
 import { IssueDecisionsMigration } from "../../models/migrations/issue-decisions-migration.js";
+import { RefusedWindowsMigration } from "../../models/migrations/refused-windows-migration.js";
 import { SpaceMovesMigration } from "../../models/migrations/space-moves-migration.js";
 import { TeammateIssuesMigration } from "../../models/migrations/teammate-issues-migration.js";
 import { WrittenFoldersMigration } from "../../models/migrations/written-folders-migration.js";
@@ -105,5 +106,5 @@ export class MigrationCatalog {
     new OrganizationChatRespondersMigration(), new ChatInheritancesMigration(),
     new OwedComparisonsMigration(), new TeammateIssuesMigration(), new SpaceMovesMigration(),
     new FreedOrganizationChatsMigration(), new PushTextsMigration(), new IssueDecisionsMigration(), new HeldRepliesMigration(),
-    new ArchivedChatsMigration()];
+    new RefusedWindowsMigration(), new ArchivedChatsMigration()];
 }

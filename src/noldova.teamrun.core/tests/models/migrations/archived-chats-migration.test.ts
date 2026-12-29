@@ -20,7 +20,7 @@ export class ArchivedChatsMigrationTests {
 
     migration.apply(builder);
 
-    Assert.areEqual("20261229000000_ArchivedChats", migration.id);
+    Assert.areEqual("20261229150000_ArchivedChats", migration.id);
     Assert.areEqual(["ALTER TABLE chats ADD COLUMN archivedAt TEXT",
       "CREATE INDEX IX_chats_projectId_updatedAt_id_listed ON chats (projectId, updatedAt, id) WHERE archivedAt IS NULL",
       "CREATE INDEX IX_chats_archivedAt_id ON chats (archivedAt, id) WHERE archivedAt IS NOT NULL"].join("\n"),

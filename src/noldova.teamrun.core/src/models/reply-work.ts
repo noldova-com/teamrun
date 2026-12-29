@@ -39,9 +39,11 @@ export class ReplyWork {
   public readonly wake: WakeTurn | null;
   public readonly chain: string;
   public readonly continued: Message | null;
+  public readonly isChosenHere: boolean;
 
   public constructor(message: Message, provider: Provider | null, instructions: string | null, trigger: Message, hop: number,
-    wake: WakeTurn | null = null, chain: string | null = null, continued: Message | null = null, turns: number = hop + 1) {
+    wake: WakeTurn | null = null, chain: string | null = null, continued: Message | null = null, turns: number = hop + 1,
+    isChosenHere: boolean = false) {
     this.current = message;
     this.chosen = provider;
     this.instructions = instructions;
@@ -52,12 +54,13 @@ export class ReplyWork {
     this.wake = wake;
     this.chain = chain ?? message.id;
     this.continued = continued;
+    this.isChosenHere = isChosenHere;
     this.run = new ActiveRun(message.id);
   }
 
   public withAwaited(): ReplyWork {
     return new ReplyWork(this.message.withAwaited(), this.provider, this.instructions, this.trigger, this.hop, this.wake, this.chain, this.continued,
-      this.turns);
+      this.turns, this.isChosenHere);
   }
 
   public get message(): Message {
@@ -246,7 +249,8 @@ export class ReplyWork {
       isChatStarted } = this.message;
     const pending = new Message(id, chatId, sequence, author, inReplyTo, MessageStatus.Pending, details, provenance, createdAt, null, null, attachments,
       teammateId, teammateName, mentions, sender, false, null, isAwaited, isChatStarted);
-    const work = new ReplyWork(pending, this.provider, this.instructions, this.trigger, this.hop, null, this.chain, null, this.turns);
+    const work = new ReplyWork(pending, this.provider, this.instructions, this.trigger, this.hop, null, this.chain, null, this.turns,
+      this.isChosenHere);
     work.takeSenders(this.joined, this.stood, this.sending, this.unknown);
     work.order = this.order;
     work.keepPlace();

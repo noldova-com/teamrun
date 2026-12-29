@@ -13,7 +13,7 @@ The **Teammates** tab lists everyone you've made, with each one's **Name**, **Pr
 Each teammate's row has **Edit**, **New chat** (a new chat with that teammate) and **Delete teammate**.
 A row can also say:
 
-- **Used up, resets** and a time, while its provider's plan is used up;
+- **Used up, back at** and a time, while its provider's plan is used up (see [When a limit is used up](providers.md#when-a-limit-is-used-up));
 - **Not offered right now**, when the provider no longer lists its model: choose another model;
 - **Unavailable**, when its provider can't run it, such as a provider that was removed.
 

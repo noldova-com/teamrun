@@ -1348,6 +1348,14 @@ export class ChatStoreService {
     return this.limitPoolsOf(kind).find(t => t.id === pool)?.displayName ?? null;
   }
 
+  public poolNameOfModel(kind: string, model: string | null): string | null {
+    return this.limitPoolNameOf(kind, this.kinds().find(t => t.id === kind)?.limitPoolOf(model) ?? null);
+  }
+
+  public poolNameOf(usage: PlanUsage | null): string | null {
+    return Object.isNull(usage) ? null : this.limitPoolNameOf(usage.kind, usage.pool);
+  }
+
   private limitPoolsOf(kind: string): readonly LimitPool[] {
     return this.kinds().find(t => t.id === kind)?.limitPools ?? [];
   }

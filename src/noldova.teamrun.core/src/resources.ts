@@ -571,7 +571,7 @@ export class Resources {
     "DROP TABLE heldReplies",
     "DROP TABLE endedReplies"
   ];
-  public static readonly archivedChatsMigrationId: string = "20261229000000_ArchivedChats";
+  public static readonly archivedChatsMigrationId: string = "20261229150000_ArchivedChats";
   public static readonly addArchivedAt: string = "ALTER TABLE chats ADD COLUMN archivedAt TEXT";
   public static readonly createListedChatsIndex: string =
     "CREATE INDEX IX_chats_projectId_updatedAt_id_listed ON chats (projectId, updatedAt, id) WHERE archivedAt IS NULL";
@@ -1149,6 +1149,7 @@ export class Resources {
   public static readonly standsForField: string = "standsFor";
   public static readonly sentByField: string = "sentBy";
   public static readonly hasUnknownField: string = "hasUnknown";
+  public static readonly isChosenHereField: string = "isChosenHere";
   public static readonly keepReply: string = "INSERT OR REPLACE INTO keptReplies (replyId, hop, turns, chain, senders) VALUES (?, ?, ?, ?, ?)";
   public static readonly selectKeptReplies: string = "SELECT replyId, hop, turns, chain, senders FROM keptReplies";
   public static readonly deleteKeptReply: string = "DELETE FROM keptReplies WHERE replyId = ?";
@@ -1611,6 +1612,8 @@ export class Resources {
   public static readonly notPutBackListDeadline: number = 20;
   public static readonly projectListWait: number = 500;
   public static readonly usedUpCheckInterval: number = 60_000;
+  public static readonly nearFullPercent: number = 90;
+  public static readonly refusedResetTolerance: number = 60_000;
   public static readonly deadlineParameterName: string = "deadline";
   public static readonly listWaitParameterName: string = "listWait";
   public static readonly noWindowOpen: string = "No TeamRun window is open.";
@@ -1781,15 +1784,23 @@ export class Resources {
   public static readonly accountLimitsMigrationId: string = "20261112000000_AccountLimits";
   public static readonly accountLimitsTable: string = "accountLimits";
   public static readonly upsertAccountLimit: string =
-    "INSERT INTO accountLimits (providerId, pool, seenAt, resetsAt) VALUES (?, ?, ?, ?) ON CONFLICT (providerId, pool) DO UPDATE SET seenAt = excluded.seenAt, resetsAt = excluded.resetsAt";
+    "INSERT INTO accountLimits (providerId, pool, seenAt, resetsAt, refusedWindow, refusedPercent) VALUES (?, ?, ?, ?, ?, ?) " +
+    "ON CONFLICT (providerId, pool) DO UPDATE SET seenAt = excluded.seenAt, resetsAt = excluded.resetsAt, " +
+    "refusedWindow = excluded.refusedWindow, refusedPercent = excluded.refusedPercent";
   public static readonly selectAccountLimit: string = "SELECT seenAt, resetsAt FROM accountLimits WHERE providerId = ? AND pool = ?";
   public static readonly deleteAccountLimit: string = "DELETE FROM accountLimits WHERE providerId = ?";
   public static readonly deletePoolLimit: string = "DELETE FROM accountLimits WHERE providerId = ? AND pool = ?";
-  public static readonly selectPoolLimits: string = "SELECT providerId, pool, seenAt, resetsAt FROM accountLimits WHERE pool <> '' ORDER BY providerId, pool";
+  public static readonly selectAccountLimits: string =
+    "SELECT providerId, pool, seenAt, resetsAt, refusedWindow, refusedPercent FROM accountLimits ORDER BY providerId, pool";
   public static readonly limitPoolWindows: readonly PlanWindowName[] = [PlanWindowName.FiveHour, PlanWindowName.Weekly];
   public static readonly seenAtColumn: string = "seenAt";
   public static readonly resetsAtColumn: string = "resetsAt";
+  public static readonly refusedWindowColumn: string = "refusedWindow";
+  public static readonly refusedPercentColumn: string = "refusedPercent";
   public static readonly limitPoolsMigrationId: string = "20261219000000_LimitPools";
+  public static readonly refusedWindowsMigrationId: string = "20261229040000_RefusedWindows";
+  public static readonly addRefusedWindow: string = "ALTER TABLE accountLimits ADD COLUMN refusedWindow TEXT";
+  public static readonly addRefusedPercent: string = "ALTER TABLE accountLimits ADD COLUMN refusedPercent INTEGER";
   public static readonly setAccountLimitsAside: string = "ALTER TABLE accountLimits RENAME TO formerAccountLimits";
   public static readonly keepAccountLimits: string =
     "INSERT INTO accountLimits (providerId, pool, seenAt, resetsAt) SELECT providerId, '', seenAt, resetsAt FROM formerAccountLimits";
@@ -4858,8 +4869,8 @@ export class Resources {
     return `${name} has no usage resets TeamRun can use.`;
   }
 
-  public static formatLimitNotForgotten(label: string, reason: string): string {
-    return `${label}'s usage limit from before its reset is still kept: ${reason}`;
+  public static formatLimitNotSaved(account: string, reason: string): string {
+    return `A change to the usage limit of ${account} isn't saved yet, and TeamRun tries again at its next use: ${reason}`;
   }
 
   public static formatUsageResetUnanswered(name: string, reason: string): string {

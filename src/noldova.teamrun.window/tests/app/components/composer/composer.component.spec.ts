@@ -12,7 +12,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 
 import "@noldova/context.core";
-import type { JsonValue } from "@noldova/context.json";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { FileSaveOutcome, RuntimeRequestException, type StatusBarItem, WindowPartTokens } from "@noldova/desktop.window";
 import {
@@ -11455,7 +11455,7 @@ describe("ComposerComponent", () => {
         expect(before).toEqual([]);
         expect(shown).toEqual([]);
         expect(send).toBe(false);
-        expect([providerTags, line?.endsWith(Resources.usedUpLabel)]).toEqual([[Resources.usedUpLabel], true]);
+        expect([providerTags, line?.endsWith("5-hour limit used up")]).toEqual([["5-hour limit used up"], true]);
         expect(notes()).toEqual([]);
       });
 
@@ -11512,16 +11512,24 @@ describe("ComposerComponent", () => {
       context.emit(EventName.MessageCreated, running.toJson());
       await fixture.whenStable();
       expect(seen()).toEqual(["Personal · Week 60%", "data_usage", "Personal · Codex · 40% left"]);
-      expect(statusItem().state().tooltip).toBe("Personal, in use: week 60%.\nWork: full.");
+      expect(statusItem().state().tooltip).toBe("Personal, in use: week 60%.\nWork: used up.");
       expect(gauge()?.textContent?.trim()).toBe("Context 15%");
 
       context.emit(EventName.PlanUsageUpdated, week("a1", 50, "2026-10-22T11:00:00.000Z").toJson());
       context.emit(EventName.PlanUsageUpdated, week("a3", 100, "2026-10-22T11:00:00.000Z").toJson());
       await fixture.whenStable();
-      expect(seen()).toEqual(["Personal · Week 100%", "warning", "Personal · Codex"]);
+      expect(seen()).toEqual(["Personal · used up", "warning", "Personal · Codex"]);
       context.emit(EventName.PlanUsageUpdated, week("a1", 100, "2026-10-22T12:00:00.000Z").toJson());
       await fixture.whenStable();
-      expect(seen()).toEqual(["Personal · Week 100%", "warning", `Personal · Codex · ${Resources.usedUpLabel}`]);
+      expect(seen()).toEqual(["Personal · used up", "warning", `Personal · Codex · ${Resources.usedUpLabel}`]);
+      const refused = new PlanUsage("codex", "a3", [new PlanWindow(PlanWindowName.Weekly, 99, null)], "2026-10-22T13:00:00.000Z", null, true);
+      context.emit(EventName.PlanUsageUpdated, refused.toJson());
+      await fixture.whenStable();
+      expect([...seen(), statusItem().state().tooltip]).toEqual(["Personal · used up", "warning", `Personal · Codex · ${Resources.usedUpLabel}`,
+        "Personal, in use: used up, week 99%.\nWork: used up."]);
+      context.emit(EventName.PlanUsageUpdated, week("a3", 98, "2026-10-22T14:00:00.000Z").toJson());
+      await fixture.whenStable();
+      expect(seen().slice(0, 2)).toEqual(["Personal · Week 98%", "warning"]);
     });
 
     it("keeps the item and its list while the account the teammate goes on with has no figures yet, and hides it while none has", async () => {
@@ -11543,10 +11551,10 @@ describe("ComposerComponent", () => {
       expect(statusItem().state().isHidden).toBe(true);
       context.emit(EventName.PlanUsageUpdated, week("a1", 100).toJson());
       await fixture.whenStable();
-      expect(seen()).toEqual([false, "Personal · No usage reported", "Personal, in use: no usage reported.\nWork: full."]);
+      expect(seen()).toEqual([false, "Personal · No usage reported", "Personal, in use: no usage reported.\nWork: used up."]);
       context.emit(EventName.PlanUsageUpdated, week("a3", 60).toJson());
       await fixture.whenStable();
-      expect(seen()).toEqual([false, "Personal · Week 60%", "Personal, in use: week 60%.\nWork: full."]);
+      expect(seen()).toEqual([false, "Personal · Week 60%", "Personal, in use: week 60%.\nWork: used up."]);
     });
 
     it("names in the tooltip's list the provider of accounts of several kinds, the limit pool of an account listed twice, and an account that is turned off", async () => {
@@ -11575,6 +11583,29 @@ describe("ComposerComponent", () => {
       context.emit(EventName.ProviderUpdated, own.toJson());
       await Wait.until(() => expect(statusItem().state().tooltip).toBe("Tuesday · Claude Code, in use: week 20%.\nWork · Codex (disabled): week 40%."));
     });
+
+    it.each([PlanWindowName.FiveHour, PlanWindowName.Weekly])(
+      "names on the status bar and beside the picker the pool whose %s limit is used up, and shows its sibling's figures for a model with room", async name => {
+        PlanUsageStatus.register(context);
+        const pools = [new LimitPool("other", "Other", "gpt-other"), new LimitPool("rest", "Rest", String.empty)].map(t => t.toJson());
+        const read = (percent: number, pool: string): JsonObject => new PlanUsage("codex", "a1",
+          [new PlanWindow(name, percent, null, null, null, false, null, pool)], "2026-10-22T09:00:00.000Z", null, percent === 100).toJson();
+        people.teammates = [new Teammate("alice", "Alice", null, "a1", Harness.Provider, "gpt-5", null, "t", "t")];
+        context.answer(MethodName.ProviderKindList, () => [{ ...SampleData.codex.toJson(), limitPools: pools }])
+          .answer(MethodName.PlanUsageList, () => [read(40, "rest"), read(100, "other")])
+          .answer(MethodName.PlanUsageRead, () => read(40, "rest"));
+        const store = await prepare();
+        await render();
+        await store.conversationInView("c1");
+        const isFew = name === PlanWindowName.FiveHour;
+
+        await Wait.until(() => expect([statusItem().state().text, providerLine()?.endsWith("60% left")]).toEqual([isFew ? "5h 40%" : "Week 40%", true]));
+        context.emit(EventName.PlanUsageUpdated, read(20, "other"));
+        context.emit(EventName.PlanUsageUpdated, read(100, "rest"));
+        const said = isFew ? "Rest 5-hour limit used up" : "Rest limit used up";
+        await Wait.until(() => expect([statusItem().state().text, providerLine()?.endsWith(said), statusItem().state().tooltip?.includes(`. ${said}.`)])
+          .toEqual([isFew ? "Rest 5h used up" : "Rest used up", true, true]));
+      });
 
     it("names a provider that is turned off as disabled in the status bar's tooltip", async () => {
       PlanUsageStatus.register(context);

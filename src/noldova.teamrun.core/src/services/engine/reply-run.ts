@@ -1645,7 +1645,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (outcome === TurnOutcome.Failed) {
       this.failedTurn = result;
       this.failedAgain = await this.isFailedAgainAsync(result);
-      if (!Object.isNull(result.limit) && !Object.isNull(this.pool) && !this.leftItsAccount)
+      if (!Object.isNull(result.limit) && !this.leftItsAccount)
         this.planUsage?.stop(this.provenance.requested.kind, this.provenance.providerId, this.pool, result.limit.resetsAt);
       if (Object.isNull(result.limit)) {
         await this.failTurnAsync(result);
