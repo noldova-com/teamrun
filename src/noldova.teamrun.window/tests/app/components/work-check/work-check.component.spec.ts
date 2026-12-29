@@ -153,9 +153,27 @@ describe("WorkCheckComponent", () => {
       await openAsync();
 
       expect([...Required.of(menu()).querySelectorAll("nol-menu-group")].map(t => (t.textContent ?? "").trim().replaceAll(/\s+/gu, " ")))
-        .toEqual([expect.stringMatching(/^\/work\/shop ?Keep private ?No longer private$/u),
-          expect.stringMatching(/^\/work\/site, which leads to \/disk\/site ?Keep private ?No longer private$/u)]);
+        .toEqual([expect.stringMatching(/^shop ?\/work\/shop ?Keep private ?No longer private$/u),
+          expect.stringMatching(/^site ?\/work\/site, which leads to \/disk\/site ?Keep private ?No longer private$/u)]);
+      expect(rows().map(t => t.getAttribute("aria-description")))
+        .toEqual(["/work/shop", "/work/shop", "/work/site, which leads to /disk/site", "/work/site, which leads to /disk/site"]);
       AccessibilityFixture.expectNamed(Required.of(menu()));
+    });
+
+    it("wraps a long path, so the menu shows its end", async () => {
+      const path = `C:\\Users\\sam\\${"Documents\\".repeat(20)}tax-2026`;
+      context.answer(MethodName.WorkCheckRead, () => new WorkCheckOptions("m1", "This folder was private.", [], [], "", false,
+        [new PrivateFolder(path, path, [path])]).toJson());
+      await createAsync([]);
+      await openAsync();
+
+      const group = Required.of(menu()?.querySelector("nol-menu-group"));
+      const text = Required.of(group.querySelector<HTMLElement>(".nol-menu-note-text"));
+      const [box, around] = [text.getBoundingClientRect(), Required.of(menu()).getBoundingClientRect()];
+      expect([group.querySelector(".nol-menu-label")?.textContent, text.textContent]).toEqual(["tax-2026", path]);
+      expect(text.scrollWidth).toBeLessThanOrEqual(text.clientWidth);
+      expect(box.height).toBeGreaterThan(parseFloat(getComputedStyle(text).lineHeight) * 1.5);
+      expect([box.left >= around.left, box.right <= around.right]).toEqual([true, true]);
     });
 
     it("keeps the one that was asked about, says so and keeps the focus there", async () => {

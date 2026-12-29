@@ -35,9 +35,10 @@ LICENSE file in the root directory of this source tree.
       @if (offered.refusal; as refusal) {
         <nol-menu-note>{{ refusal }}</nol-menu-note>
         @for (folder of offered.goneFolders; track folder.folder) {
-          <nol-menu-group [label]="labelOf(folder)">
-            <button nol-menu-item label="Keep private" (triggered)="keep(folder)"></button>
-            <button nol-menu-item label="No longer private" (triggered)="free(folder)"></button>
+          <nol-menu-group [label]="nameOf(folder)">
+            <nol-menu-note>{{ pathOf(folder) }}</nol-menu-note>
+            <button nol-menu-item label="Keep private" [attr.aria-description]="pathOf(folder)" (triggered)="keep(folder)"></button>
+            <button nol-menu-item label="No longer private" [attr.aria-description]="pathOf(folder)" (triggered)="free(folder)"></button>
           </nol-menu-group>
         }
       } @else {
