@@ -12,7 +12,7 @@ import path from "node:path";
 import { OpeningFolder } from "../../opening-folder.ts";
 
 const [root = ""] = process.argv.slice(2);
-const folder = await OpeningFolder.createAsync(root);
+const folder = await OpeningFolder.createAsync(root, () => [], 0, () => undefined);
 mkdirSync(path.join(folder.path, "released"));
 writeFileSync(path.join(folder.path, "released", "chats.db"), "Made-up chats.");
 process.stdout.write(`${folder.path}\n`);

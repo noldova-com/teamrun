@@ -43,6 +43,7 @@ import { ChatTerminals } from "./services/chat-terminals";
 import { ClippedContentService } from "./services/clipped-content.service";
 import { ClockService } from "./services/clock.service";
 import { ComputerUseBorder } from "./services/computer-use-border";
+import { ConversationActions } from "./services/conversation-actions";
 import { ConversationLoader } from "./services/conversation-loader";
 import { DailyBackupNote } from "./services/daily-backup-note";
 import { EngineResync } from "./services/engine-resync";
@@ -124,6 +125,11 @@ export class TeamRunWindowPart implements IWindowPart {
       ChatStoreService.of(context).openProviders();
       return Promise.resolve(null);
     }));
+    context.registerCommand(new CommandContribution(Resources.showArchivedChatsCommand, Resources.showArchivedChatsTitle, Resources.archivedChatsIcon,
+      null, () => {
+        ConversationActions.openArchive(context);
+        return Promise.resolve(null);
+      }));
     context.registerCommand(TeamRunWindowPart.opening(context, Resources.showMcpServersCommand, Resources.showMcpServersTitle, Resources.mcpServersViewIcon,
       Resources.mcpServersDocumentName, Resources.mcpServersDocumentInstance, Resources.mcpServersTitle));
     context.registerCommand(TeamRunWindowPart.opening(context, Resources.showComputerUseGrantsCommand, Resources.showComputerUseGrantsTitle,
@@ -155,6 +161,8 @@ export class TeamRunWindowPart implements IWindowPart {
       () => import("./components/computer-use-grants-view/computer-use-grants-view.component").then(t => t.ComputerUseGrantsViewComponent), ContentPadding.None));
     context.registerDocument(new DocumentContribution(Resources.outsideDocumentName,
       () => import("./components/outside-connection-view/outside-connection-view.component").then(t => t.OutsideConnectionViewComponent), ContentPadding.None));
+    context.registerDocument(new DocumentContribution(Resources.archivedChatsDocumentName,
+      () => import("./components/archived-chats-view/archived-chats-view.component").then(t => t.ArchivedChatsViewComponent), ContentPadding.None));
     PageDocuments.register(context);
     context.registerPlaceholder(new PlaceholderContribution(Resources.noChatPlaceholderName,
       () => import("./components/conversation-placeholder/conversation-placeholder.component").then(t => t.ConversationPlaceholderComponent), ContentPadding.None));

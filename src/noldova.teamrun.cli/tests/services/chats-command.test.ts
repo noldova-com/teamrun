@@ -9,7 +9,7 @@
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import type { JsonValue } from "@noldova/context.json";
 import {
-  AuthStatus, Chat, ChatIdParams, ChatListParams, ChatMember, ChatMemberSettings, ChatPlace, ChatReplySettings, Harness, MessageStatus,
+  AuthStatus, Chat, ChatArchive, ChatIdParams, ChatListParams, ChatMember, ChatMemberSettings, ChatPlace, ChatReplySettings, Harness, MessageStatus,
   Organization, OrganizationChat, OrganizationParent, Provider, RequestedSettings, Teammate
 } from "@noldova/teamrun.protocol";
 
@@ -92,6 +92,16 @@ export class ChatsCommandTests {
 
     Assert.areEqual("c1  Release  teammates: Alice, bob, edgar, Émile, zoe  replying  main folder: /work/site", result.text);
     Assert.areEqual(JSON.stringify(["Alice", "bob", "edgar", "Émile", "zoe"]), JSON.stringify((result.value as Record<string, JsonValue>[])[0]!["teammates"]));
+  }
+
+  @TestMethod
+  public async marksAnArchivedChat(): Promise<void> {
+    const away = new Chat("c6", "p9", "Lost", SampleData.time, SampleData.time).withArchive(new ChatArchive(SampleData.time));
+    const context = ChatsCommandTests.answering(await RecordingCliContext.activateAsync()).answer("teamrun.chatList", () => [away.toJson()]);
+
+    const result = await context.runAsync("teamrun.listChats", { project: "p9" });
+
+    Assert.areEqual("c6  Lost  no teammates  idle  archived  no main folder", result.text);
   }
 
   @TestMethod

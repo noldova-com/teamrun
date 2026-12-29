@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import "@noldova/context.core";
 
 import { RunningProcess } from "../../../processes/running-process.ts";
+import { OpeningFolder } from "../../opening-folder.ts";
 import { OpeningLeftovers } from "../../opening-leftovers.ts";
 import { ProfileException } from "../../profile.exception.ts";
 
@@ -35,6 +36,10 @@ export class StoppedRuns {
     const ended = once(child, "exit");
     child.kill("SIGKILL");
     await ended;
+  }
+
+  public createAsync(readProcesses: () => readonly RunningProcess[], endLimit: number = 0): Promise<OpeningFolder> {
+    return OpeningFolder.createAsync(this.root, readProcesses, endLimit, t => this.log.push(t));
   }
 
   public async startAsync(): Promise<string> {

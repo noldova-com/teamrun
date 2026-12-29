@@ -86,7 +86,7 @@ export class TeamRunSearchSources {
     const project = Object.isNull(hit.projectId) ? null : store.projects().find(t => t.id === hit.projectId)?.name ?? null;
     const teammates = hit.teammateNames.length === 0 ? null : hit.teammateNames.join(Resources.teammateNamesSeparator);
     const detail = [project, teammates].filter(t => !Object.isNull(t)).join(Resources.titleSeparator);
-    return new SearchResult(hit.chatId, title, detail,
+    return new SearchResult(hit.chatId, title, TeamRunSearchSources.withArchived(store, hit.chatId, detail),
       () => TeamRunSearchSources.open(context, store, new ChatSearchHit(hit.chatId, hit.projectId, title, null, String.empty, hit.updatedAt)),
       SearchMatch.rangeOf(title, query));
   }
@@ -97,13 +97,16 @@ export class TeamRunSearchSources {
       store.providers());
     const detail = Resources.formatMessageSearchDetail(author, chat,
       Resources.formatSince(Math.max(0, now - Date.parse(hit.createdAt))));
-    return new SearchResult(hit.messageId, hit.snippet, detail,
+    return new SearchResult(hit.messageId, hit.snippet, TeamRunSearchSources.withArchived(store, hit.chatId, detail),
       () => TeamRunSearchSources.open(context, store, new ChatSearchHit(hit.chatId, hit.projectId, chat, hit.messageId, hit.snippet, hit.createdAt, hit.sequence), query),
       SearchMatch.rangeOf(hit.snippet, query));
   }
 
+  private static withArchived(store: ChatStoreService, chatId: string, detail: string): string {
+    return store.conversation(chatId)?.isArchived === true ? Resources.formatArchivedDetail(detail) : detail;
+  }
+
   private static async open(context: IWindowPartContext, store: ChatStoreService, hit: ChatSearchHit, text: string | null = null): Promise<void> {
-    if (!store.isDeleted(hit.chatId))
-      await ConversationActions.show(context, store, hit, text);
+    await ConversationActions.show(context, store, hit, text);
   }
 }

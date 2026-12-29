@@ -337,6 +337,7 @@ export { HandoverSummary } from "../services/sustain/handover-summary.js";
 export { SummaryTurn } from "../services/sustain/summary-turn.js";
 export { TitleTurn } from "../services/engine/title-turn.js";
 export { SustainRouter } from "../services/sustain/sustain-router.js";
+export { ArchivedChats } from "../services/chats/archived-chats.js";
 export { ChatFolders } from "../services/chats/chat-folders.js";
 export { ChatScratchFolders } from "../services/chats/chat-scratch-folders.js";
 export { ChatScratchService } from "../services/chats/chat-scratch.service.js";
@@ -476,6 +477,7 @@ export type { ITeammateIssuesService } from "../interfaces/i-teammate-issues.ser
 export { TeammateIssuesService } from "../services/issues/teammate-issues.service.js";
 export { PushTextsMigration } from "../models/migrations/push-texts-migration.js";
 export { HeldRepliesMigration } from "../models/migrations/held-replies-migration.js";
+export { ArchivedChatsMigration } from "../models/migrations/archived-chats-migration.js";
 export { IssueDecisionsMigration } from "../models/migrations/issue-decisions-migration.js";
 export { RefusedWindowsMigration } from "../models/migrations/refused-windows-migration.js";
 export { IssueAddress } from "../models/issue-address.js";

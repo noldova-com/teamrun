@@ -25,11 +25,11 @@ export interface IOrganizationService {
   updateAsync(params: DepartmentUpdateParams): Promise<Department>;
   moveAsync(params: DepartmentMoveParams): Promise<Department>;
   deleteAsync(params: DepartmentIdParams): Promise<void>;
-  setMemberAsync(params: DepartmentMemberSetParams): Promise<void>;
+  setMemberAsync(params: DepartmentMemberSetParams): Promise<boolean>;
   createNodeTypeAsync(params: NodeTypeCreateParams): Promise<NodeType>;
   updateNodeTypeAsync(params: NodeTypeUpdateParams): Promise<NodeType>;
   deleteNodeTypeAsync(params: NodeTypeIdParams): Promise<void>;
-  placeAsync(params: TeammatePlaceParams): Promise<void>;
+  placeAsync(params: TeammatePlaceParams): Promise<boolean>;
   readLayoutAsync(params: OrganizationIdParams, transaction?: SqlTransaction): Promise<JsonObject | null>;
   saveLayoutAsync(params: OrganizationLayoutSaveParams): Promise<JsonObject>;
   removeTeammateAsync(teammateId: string, transaction: SqlTransaction): Promise<readonly string[]>;

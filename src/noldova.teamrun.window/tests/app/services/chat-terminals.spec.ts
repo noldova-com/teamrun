@@ -9,6 +9,7 @@
 import { EnvironmentInjector } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
+import type { JsonValue } from "@noldova/context.json";
 import { CommandRun, type NotificationPost, QualifiedName } from "@noldova/desktop.protocol";
 import { ChatFolderAttachParams, Chat, ChatIdParams, EventName, MethodName, RunOutput } from "@noldova/teamrun.protocol";
 import {
@@ -347,6 +348,34 @@ describe("ChatTerminals", () => {
     expect(context.methods).not.toContain("terminal.closeOwner");
     expect(() => ChatTerminals.provide(context, store)).toThrowError(OwnersProvidedException);
     await Wait.until(() => expect(TerminalOwners.shown).toBe("teamrun.chat/c2"));
+  });
+
+  it("posts no failure over a chat that was deleted meanwhile, and one with no chat on screen without Open chat", async () => {
+    let loseShown: (reason: Error) => void = () => undefined;
+    let loseListed: (reason: Error) => void = () => undefined;
+    const shown = new Promise<void>((_resolve, reject) => loseShown = reject);
+    const listed = new Promise<JsonValue>((_resolve, reject) => loseListed = reject);
+    const show = vi.spyOn(TerminalOwners.prototype, "showAsync").mockImplementation(t => t === "teamrun.chat/c2" ? shown
+      : Object.isNull(t) ? Promise.reject(new Error("No panel.")) : Promise.resolve());
+    context.answer(MethodName.RunOutputList, t => {
+      if (ChatIdParams.fromJson(t).chatId === "c3")
+        throw new Error("The database is locked.");
+      return listed;
+    });
+    await store.conversationInView("c2");
+    terminals = ChatTerminals.provide(context, store, null,
+      (_given, kept) => new InlineTerminals(new FakeRunStarter(), (sessionId, _injector, rows) => new FakeInlineTerminals().open(sessionId, rows), kept));
+    await Wait.until(() => expect([show.mock.calls.flat(), context.count(MethodName.RunOutputList)]).toEqual([["teamrun.chat/c2"], 1]));
+
+    context.answerModule("terminal.closeOwner", () => null).emit(EventName.ChatDeleted, new ChatIdParams("c2").toJson());
+    store.conversationOutOfView("c2");
+    await Wait.until(() => expect(notices().map(t => [t.text, t.open])).toEqual([["No panel.", null]]));
+    loseShown(new Error("The chat's panel is gone."));
+    loseListed(new Error("The chat's Runs are gone."));
+    await store.conversationInView("c3");
+    await Wait.until(() => expect(notices().map(t => t.text)).toEqual(["No panel.", "The database is locked."]));
+
+    show.mockRestore();
   });
 
   it("reads a chat's kept Runs from the runtime when it shows, keeps an earlier Run's output there, and posts a read or a keep that fails, still showing the output it didn't keep, or a list that isn't one", async () => {

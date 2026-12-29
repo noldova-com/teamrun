@@ -335,7 +335,7 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
-  public async routesOrganizationMethodsAndPublishesTheWholeOrganizationAfterEachChangeInvalidatingTheCatalogOnlyAfterAUnitDelete(): Promise<void> {
+  public async routesOrganizationMethodsAndPublishesTheWholeOrganizationAfterEachChangeInvalidatingTheCatalogOnlyAfterALeaderIsSetOrAUnitDeleted(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const type = await host.typeAsync();
     const provider = await host.createProviderAsync();
@@ -361,7 +361,7 @@ export class RequestDispatcherTests {
     Assert.areEqual(1, changes().at(-1)?.departments.length);
     Assert.areEqual(ada.id, changes().at(-1)?.managerOf(bob.id));
     Assert.areEqual(ErrorCode.InvalidParams, refused.info?.name);
-    Assert.areEqual(1, host.listener.count(EventName.StateInvalidated));
+    Assert.areEqual(2, host.listener.count(EventName.StateInvalidated));
   }
 
   @TestMethod
