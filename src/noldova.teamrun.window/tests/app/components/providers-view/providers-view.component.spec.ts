@@ -3999,6 +3999,7 @@ describe("ProvidersViewComponent", () => {
 
       expect(items).toHaveLength(5);
       for (const item of items) {
+        item.scrollIntoView({ block: "nearest" });
         const still = boxesOf(item);
         await userEvent.hover(part(item, ".nol-teamrun-item-name"));
         expect(boxesOf(item)).toEqual(still);
