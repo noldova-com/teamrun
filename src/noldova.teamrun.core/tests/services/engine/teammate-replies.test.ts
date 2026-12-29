@@ -7,9 +7,9 @@
  */
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ChatMemberModeParams, ChatMemberSettings, ChatMemberSettingsParams, ChatMemberParams, Harness, MessageSendParams, ProviderKind, type Teammate,
-  TeammateCreateParams, TeammateUpdateParams } from "@noldova/teamrun.protocol";
+  TeammateCreateParams, TeammateIdParams, TeammateUpdateParams } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
@@ -138,7 +138,9 @@ export class TeammateRepliesTests {
   }
 
   @TestMethod
-  public async runsAReplyThatWaitedOnTheAccountAndSettingsItWasPreparedWithWhenItsTeammateMovesMeanwhile(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async runsAReplyThatWaitedOnTheAccountAndSettingsItWasPreparedWithWhenItsTeammateMovesOrIsDeletedMeanwhile(isDeleted: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const [first, second] = [await host.createProviderAsync(), await host.createProviderAsync("fake", "Second")];
@@ -151,14 +153,23 @@ export class TeammateRepliesTests {
       await host.teammates.createAsync(new TeammateCreateParams("Bob", null, first.id, Harness.Provider, "fake-small", null))];
     await host.chats.addMemberAsync(new ChatMemberParams(chat.id, bob.id));
     await host.chats.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, bob.id, new ChatMemberSettings("fake-large", "high")));
-    host.adapter.holdTurn = async () => {
-      host.adapter.holdTurn = null;
-      await host.teammates.updateAsync(new TeammateUpdateParams(bob.id, "Bob", null, second.id, Harness.Provider, "fake-small", null));
+    const [started, gate] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    host.adapter.holdTurn = () => {
+      started.resolve();
+      return gate.promise;
     };
-
     await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ada @Bob go", null, null, [], [ada.id, bob.id]));
+    await started.promise;
+
+    if (isDeleted)
+      await host.teammates.deleteAsync(new TeammateIdParams(bob.id));
+    else
+      await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { providerId: second.id }));
+    const before = host.adapter.requests.length;
+    gate.resolve();
     await host.engine.waitForIdle();
 
+    Assert.areEqual(1, before);
     Assert.areEqual(`${first.id} fake-small null|${first.id} fake-large high`,
       host.adapter.requests.map(t => [t.provider?.id, t.requested.model, t.requested.effort].map(String).join(" ")).join("|"));
   }
