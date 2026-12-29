@@ -1002,6 +1002,64 @@ describe("ProvidersViewComponent", () => {
     expect([isTurning(), button(".nol-teamrun-check-all").disabled]).toEqual([false, false]);
   });
 
+  it.each([["with resets, before the version check", true, true], ["with resets, after it", true, false],
+    ["without them, before the version check", false, true], ["without them, after it", false, false]] as const)(
+    "asks once in a refresh for the usage of an account it found signed in, also when none is reported, and again in the next: %s",
+    async (_name, offersUsageResets, isFirst) => {
+      const install = new DeferredResponse();
+      const known = SampleData.provider;
+      providers = [known.withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null)];
+      await create(t => t.answer(MethodName.ProviderKindList, () => [{ ...SampleData.codex.toJson(), offersUsageResets }])
+        .answer(MethodName.PlanUsageRead, () => null)
+        .answer(MethodName.ProviderCheck, () => known.toJson()));
+      context.answer(MethodName.ProviderKindInstallationCheck, () => isFirst ? install.promise : []);
+
+      button(".nol-teamrun-check-all").click();
+      await Wait.until(() => expect(context.count(MethodName.PlanUsageRead)).toBe(1));
+      await settle();
+      expect(isTurning()).toBe(isFirst);
+      install.resolve([]);
+      await settle();
+      expect([isTurning(), context.count(MethodName.PlanUsageRead)]).toEqual([false, 1]);
+      context.answer(MethodName.PlanUsageRead, () => plan(60).toJson());
+      button(".nol-teamrun-check-all").click();
+      await Wait.until(() => expect(texts(".nol-teamrun-meter-text", row("Work"))[0]).toBe("40% left"));
+
+      expect(context.count(MethodName.PlanUsageRead)).toBe(2);
+    });
+
+  it.each([["with resets", true], ["without them", false]] as const)(
+    "asks once in a refresh for each account's usage, also when none is reported and another account's check ends later, and again in the next: %s",
+    async (_name, offersUsageResets) => {
+      const signedInOf = (id: string): Provider =>
+        new Provider(id, "codex", id, `D:\\profiles\\${id}`, AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp);
+      const early = signedInOf("early");
+      const late = signedInOf("late");
+      const known = signedInOf("known");
+      const checks = new Map([early, late, known].map((t): [string, DeferredResponse] => [t.id, new DeferredResponse()]));
+      providers = [...[early, late].map(t => t.withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null)), known];
+      await create(t => t.answer(MethodName.ProviderKindList, () => [{ ...SampleData.codex.toJson(), offersUsageResets }])
+        .answer(MethodName.PlanUsageRead, () => null)
+        .answer(MethodName.ProviderCheck, u => checks.get(ProviderIdParams.fromJson(u).providerId)?.promise ?? null));
+      const readsOf = (): readonly string[] => context.allParametersOf(MethodName.PlanUsageRead).map(t => String(PlanUsageParams.fromJson(t).providerId));
+      await settle();
+      const before = readsOf().length;
+
+      button(".nol-teamrun-check-all").click();
+      await Wait.until(() => expect(readsOf().slice(before)).toEqual(["known"]));
+      for (const [provider, asked] of [[early, ["known", "early"]], [late, ["known", "early", "late"]], [known, ["known", "early", "late"]]] as const) {
+        checks.get(provider.id)?.resolve(provider.toJson());
+        await settle();
+        expect(readsOf().slice(before)).toEqual(asked);
+      }
+      expect(isTurning()).toBe(false);
+      button(".nol-teamrun-check-all").click();
+      await Wait.until(() => expect(readsOf()).toHaveLength(before + 6));
+      await settle();
+
+      expect([readsOf().slice(before + 3).toSorted(), isTurning()]).toEqual([["early", "known", "late"], false]);
+    });
+
   it.each([["with resets", true], ["without them", false]] as const)(
     "turns its refresh's arrow until the usage of an account it found signed in arrived, asked for once, %s", async (_name, offersUsageResets) => {
       const read = new DeferredResponse();
@@ -1024,6 +1082,83 @@ describe("ProvidersViewComponent", () => {
 
       expect([isTurning(), context.count(MethodName.PlanUsageRead), texts(".nol-teamrun-meter-text", row("Work"))[0]]).toEqual([false, 1, "40% left"]);
     });
+
+  it.each([["account", "after", new ProviderIdentity("other@example.com", "pro", "First")],
+    ["account", "before", new ProviderIdentity("other@example.com", "pro", "First")],
+    ["organization", "after", new ProviderIdentity("first@example.com", "pro", "Other")],
+    ["organization", "before", new ProviderIdentity("first@example.com", "pro", "Other")],
+    ["plan", "after", new ProviderIdentity("first@example.com", "team", "First")],
+    ["plan", "before", new ProviderIdentity("first@example.com", "team", "First")]] as const)(
+    "reads the usage anew in a refresh that finds another %s in a profile that stays signed in, %s the first read ended", async (_changed, when, identity) => {
+      const signedIn = new ProviderIdentity("first@example.com", "pro", "First");
+      const known = SampleData.provider.withCheck(AuthStatus.LoggedIn, signedIn, "1.0", SampleData.timestamp, null);
+      const replacement = known.withCheck(AuthStatus.LoggedIn, identity, "1.0", SampleData.timestamp, null);
+      const check = new DeferredResponse();
+      const answers = [new DeferredResponse(), new DeferredResponse()];
+      providers = [known];
+      await create(t => t.answer(MethodName.PlanUsageRead, () => plan(60).toJson()).answer(MethodName.ProviderCheck, () => check.promise));
+      await settle();
+      const before = context.count(MethodName.PlanUsageRead);
+      const reads = (): number => context.count(MethodName.PlanUsageRead) - before;
+      context.answer(MethodName.PlanUsageRead, () => answers[reads() - 1]?.promise ?? null);
+
+      button(".nol-teamrun-check-all").click();
+      await Wait.until(() => expect(reads()).toBe(1));
+      if (when === "after") {
+        answers[0]?.resolve(plan(70).toJson());
+        await Wait.until(() => expect(texts(".nol-teamrun-meter-text", row("Work"))[0]).toBe("30% left"));
+      }
+      context.emit(EventName.PlanUsageCleared, new PlanUsageParams(known.kind, known.id).toJson());
+      context.emit(EventName.ProviderUpdated, replacement.toJson());
+      check.resolve(replacement.toJson());
+      answers[0]?.resolve(null);
+      await Wait.until(() => expect(reads()).toBe(2));
+      await settle();
+      expect(isTurning()).toBe(true);
+      answers[1]?.resolve(plan(20).toJson());
+      await Wait.until(() => expect(isTurning()).toBe(false));
+
+      expect([texts(".nol-teamrun-meter-text", row("Work"))[0], reads()]).toEqual(["80% left", 2]);
+    });
+
+  it("asks once in a refresh for a usage whose own read found another plan", async () => {
+    const check = new DeferredResponse();
+    providers = [SampleData.provider];
+    await create(t => t.answer(MethodName.PlanUsageRead, () => plan(60).toJson()).answer(MethodName.ProviderCheck, () => check.promise));
+    await settle();
+    const before = context.count(MethodName.PlanUsageRead);
+    context.answer(MethodName.PlanUsageRead, () => {
+      context.emit(EventName.PlanUsageCleared, new PlanUsageParams(SampleData.provider.kind, SampleData.provider.id).toJson());
+      context.emit(EventName.PlanUsageUpdated, plan(20).toJson());
+      return plan(20).toJson();
+    });
+
+    button(".nol-teamrun-check-all").click();
+    await Wait.until(() => expect(texts(".nol-teamrun-meter-text", row("Work"))[0]).toBe("80% left"));
+    check.resolve(SampleData.provider.toJson());
+    await Wait.until(() => expect(isTurning()).toBe(false));
+
+    expect(context.count(MethodName.PlanUsageRead) - before).toBe(1);
+  });
+
+  it("leaves the usage of an account found signed in after the page closed to the page's next opening", async () => {
+    const check = new DeferredResponse();
+    const known = SampleData.provider;
+    providers = [known.withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null)];
+    await create(t => t.answer(MethodName.ProviderCheck, () => check.promise).answer(MethodName.PlanUsageRead, () => plan(60).toJson()));
+
+    button(".nol-teamrun-check-all").click();
+    await settle();
+    fixture.destroy();
+    check.resolve(known.toJson());
+    await Wait.until(() => expect(store.providers().map(t => t.authStatus)).toEqual([AuthStatus.LoggedIn]));
+    expect(context.count(MethodName.PlanUsageRead)).toBe(0);
+    fixture = TestBed.createComponent(ProvidersViewComponent);
+    fixture.autoDetectChanges();
+    await settle();
+
+    expect([context.count(MethodName.PlanUsageRead), texts(".nol-teamrun-meter-text", row("Work"))[0]]).toEqual([1, "40% left"]);
+  });
 
   it("offers its refresh only while a provider can be checked and nothing else runs, and only turns its arrow, with no words, while it checks", async () => {
     const checked = new DeferredResponse();
