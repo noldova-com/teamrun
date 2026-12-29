@@ -10,7 +10,7 @@ import { Injectable } from "@angular/core";
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { type ChatMemberSettings, DetailKind, FileChangeReader, type FileChangeSummary, JsonDepth, type Message, MessageAuthor, MessageDetail, MessageStatus, type PermissionPayload,
-  PlanStep as ReplyPlanStep, PlanStepStatus as ReplyPlanStepStatus, type Provider, type ProviderKind, ProviderModel, ReplyAction, ReplyPlan, type ReplyRetryingPayload,
+  PlanStep as ReplyPlanStep, PlanStepStatus as ReplyPlanStepStatus, type Provider, ProviderContextWindows, type ProviderKind, ProviderModel, ReplyAction, ReplyPlan, type ReplyRetryingPayload,
   Resources as ProtocolResources, SubAgent, type Teammate,
   ShownSize, TeammateName, WrittenImageReader } from "@noldova/teamrun.protocol";
 import { MessageAuthor as Author, MessageAuthorKind, Plan, PlanStep, ToolCall, ToolCallInput, ToolCallKind, ToolCallOutputState, ToolCallStatus } from "@noldova/ui.components.angular";
@@ -891,7 +891,8 @@ export class FormatterService {
     const model = observed.unavailableModel && !Object.isNull(requested.model)
       ? Resources.formatModelNotAvailable(fallback ?? Resources.providerDefaultModel, FormatterService.listedName(requested.model, catalog))
       : Object.isNull(named) ? fallback : FormatterService.listedName(named, catalog);
-    const line = Resources.formatProvenance(null, model, observed.effort ?? requested.effort);
+    const window = Object.isNull(requested.contextWindow) ? null : Resources.formatChosenWindow(ProviderContextWindows.nameOf(requested.contextWindow));
+    const line = Resources.formatProvenance(null, model, observed.effort ?? requested.effort, window);
     return String.isNullOrWhitespace(line) ? null : line;
   }
 

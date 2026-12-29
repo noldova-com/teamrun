@@ -1647,6 +1647,9 @@ describe("FormatterService", () => {
     expect(formatter().modelLine(settings(new RequestedSettings("codex", "gpt-5", null), new ObservedSettings("codex", "gpt-5-mini", "low", null)), kinds))
       .toBe("gpt-5-mini · low");
     expect(formatter().modelLine(settings(new RequestedSettings("codex", null, null), none), kinds)).toBeNull();
+    const windowed = settings(new RequestedSettings("codex", "gpt-5", "high", null, null, false, 400_000), none);
+    expect([formatter().modelLine(windowed, kinds), formatter().authorDescription(windowed, kinds)])
+      .toEqual(["gpt-5 · high · 400K context window", "Codex · gpt-5 · high · 400K context window"]);
     expect(formatter().modelLine(settings(new RequestedSettings("codex", null, "low"), none), kinds)).toBe("low");
     expect(formatter().modelLine(settings(new RequestedSettings("copilot", null, "medium"), none), kinds)).toBe("Auto · medium");
     expect(formatter().modelLine(settings(new RequestedSettings("copilot", "kimi-k3", "medium"), new ObservedSettings("copilot", null, "medium", null, true)), kinds))
