@@ -472,11 +472,12 @@ export class PrivateFoldersTests {
     const { isReadable } = await folders.readAsync();
     const written = readFileSync(file, "utf8");
     const row = new PrivateFolder(shop, shop, [shop]);
-    const refused = await Promise.all([() => folders.addAsync([garden]), () => folders.freeAsync(row), () => folders.removeAsync(row)]
-      .map(t => Assert.throwsAsync(t, ServiceException)));
+    const refused: string[] = [];
+    for (const changeAsync of [() => folders.addAsync([garden]), () => folders.freeAsync(row), () => folders.keepAsync(row), () => folders.removeAsync(row)])
+      refused.push((await Assert.throwsAsync(changeAsync, ServiceException)).info.name);
 
     Assert.isFalse(isReadable);
-    Assert.areEqual("Unavailable Unavailable Unavailable", refused.map(t => t.info.name).join(" "));
+    Assert.areEqual("Unavailable Unavailable Unavailable Unavailable", refused.join(" "));
     Assert.areEqual(written, readFileSync(file, "utf8"));
   }
 
