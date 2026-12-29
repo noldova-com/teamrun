@@ -178,6 +178,7 @@ export { WaitingMessagesMigration } from "../models/migrations/waiting-messages-
 export { RunOutputsMigration } from "../models/migrations/run-outputs-migration.js";
 export { MessageFactsMigration } from "../models/migrations/message-facts-migration.js";
 export { MessageTextMigration } from "../models/migrations/message-text-migration.js";
+export { AccountOrdersMigration } from "../models/migrations/account-orders-migration.js";
 export { AccountLimitsMigration } from "../models/migrations/account-limits-migration.js";
 export { SustainAttemptsMigration } from "../models/migrations/sustain-attempts-migration.js";
 export { SustainAttemptReasonsMigration } from "../models/migrations/sustain-attempt-reasons-migration.js";

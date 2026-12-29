@@ -22,7 +22,7 @@ import { PushedClone } from "../../fixtures/pushed-clone.fixture.js";
 @TestClass
 export class DeletedRowsTests {
   private static readonly unreached: readonly string[] = [
-    "__migrations", "accountLimits", "acpAgents", "apiKeys", "departments", "earlierIssues", "earlierPushes", "instructionEdits", "keptReplies",
+    "__migrations", "accountLimits", "accountOrders", "acpAgents", "apiKeys", "departments", "earlierIssues", "earlierPushes", "instructionEdits", "keptReplies",
     "messageText_config", "organizations", "owedComparisons", "owedReclaims", "owedRemovals", "projects", "providerUpdates", "providers",
     "removedApiKeyDigests", "seenPrivateFolders", "sharedMcpServers", "spaceMoves", "trustedCommands"
   ];

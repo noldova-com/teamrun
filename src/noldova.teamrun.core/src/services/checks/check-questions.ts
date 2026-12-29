@@ -84,8 +84,18 @@ export class CheckQuestions {
   private static bareOf(text: string): string {
     const start = text.indexOf(Resources.jsonObjectStart);
     const end = text.lastIndexOf(Resources.jsonObjectEnd) + 1;
-    const isInList = Resources.openListPattern.test(text.slice(0, start)) || Resources.closedListPattern.test(text.slice(end));
-    return isInList ? String.empty : text.slice(start, end);
+    return CheckQuestions.isInList(text.slice(0, start), text.slice(end)) ? String.empty : text.slice(start, end);
+  }
+
+  private static isInList(before: string, after: string): boolean {
+    return CheckQuestions.hasOpenList(before, false) || CheckQuestions.hasOpenList(after, true)
+      || CheckQuestions.hasOpenList(before.replace(Resources.jsonStringPattern, String.empty), false)
+      || CheckQuestions.hasOpenList(after.replace(Resources.jsonStringPattern, String.empty), true);
+  }
+
+  private static hasOpenList(text: string, isBackwards: boolean): boolean {
+    const marks = [...text.matchAll(Resources.listMarkPattern)].map(t => (t[0] === Resources.listStart) !== isBackwards);
+    return (isBackwards ? marks.toReversed() : marks).reduce((depth, isOpening) => isOpening ? depth + 1 : Math.max(0, depth - 1), 0) > 0;
   }
 
   private static objectOf(text: string): JsonObject | null {

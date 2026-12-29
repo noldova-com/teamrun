@@ -50,6 +50,8 @@ export class CheckCommandReaderTests {
   @TestData("{ \"scripts\": { \"test\": \"node test.js\" } }", "npm test")
   @TestData("{ \"scripts\": { \"test\": \"echo \\\"Error: no test specified\\\" && exit 1\" } }", "")
   @TestData("{ \"scripts\": { \"build\": 7 } }", "")
+  @TestData("{ \"scripts\": { \"build\": \"\", \"test\": \"  \" } }", "")
+  @TestData("{ \"scripts\": { \"build\": \" \", \"test\": \"node test.js\" } }", "npm test")
   @TestData("{ \"scripts\": [] }", "")
   @TestData("{ }", "")
   @TestData("{", "")
@@ -62,6 +64,8 @@ export class CheckCommandReaderTests {
 
   @TestMethod
   @TestData("go.mod", "{ \"scripts\": { \"format\": \"prettier .\" } }", "go build ./..., go test ./...")
+  @TestData("go.mod", "{ \"scripts\": { \"build\": \"\" } }", "go build ./..., go test ./...")
+  @TestData("Cargo.toml", "{ \"scripts\": { \"test\": \"  \" } }", "cargo build, cargo test")
   @TestData("Cargo.toml", "{", "cargo build, cargo test")
   @TestData("Shop.sln", "{ }", "dotnet build, dotnet test")
   @TestData("go.mod", "{ \"scripts\": { \"test\": \"node test.js\" } }", "npm test")

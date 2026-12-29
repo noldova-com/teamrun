@@ -281,8 +281,9 @@ export class Resources {
   public static readonly jsonObjectStart: string = "{";
   public static readonly jsonObjectEnd: string = "}";
   public static readonly jsonBlockPattern: RegExp = /```json[ \t]*\r?\n([\s\S]*?)\n[ \t]*```/giu;
-  public static readonly openListPattern: RegExp = /\[[^\]]*$/u;
-  public static readonly closedListPattern: RegExp = /^[^[]*\]/u;
+  public static readonly listStart: string = "[";
+  public static readonly listMarkPattern: RegExp = /[[\]]/gu;
+  public static readonly jsonStringPattern: RegExp = /"(?:[^"\\\n]|\\.)*"/gu;
   public static readonly letterPattern: RegExp = /[A-Za-z]/gu;
   public static readonly codeFenceMark: string = "`";
   public static readonly codeFenceMarkPattern: RegExp = /`+/gu;
@@ -1246,6 +1247,13 @@ export class Resources {
   public static readonly backupWait: number = 60_000;
   public static readonly selectAnyOpenReply: string =
     `SELECT 1 FROM messages INDEXED BY IX_messages_chatId_sequence_open WHERE ${Resources.isOpenReply} LIMIT 1`;
+  public static readonly accountOrdersMigrationId: string = "20261229160000_AccountOrders";
+  public static readonly accountOrdersTable: string = "accountOrders";
+  public static readonly selectAccountOrders: string = "SELECT json FROM accountOrders ORDER BY kind";
+  public static readonly saveAccountOrder: string =
+    "INSERT INTO accountOrders (kind, json) VALUES (?, ?) ON CONFLICT (kind) DO UPDATE SET json = excluded.json";
+  public static readonly accountNotInOrder: string = "This account isn't in an order of accounts that is switched on.";
+  public static readonly accountReachedLimit: string = "reached its usage limit";
   public static readonly providerUpdatesMigrationId: string = "20261222220000_ProviderUpdates";
   public static readonly providerUpdatesTable: string = "providerUpdates";
   public static readonly selectProviderUpdates: string = "SELECT json FROM providerUpdates ORDER BY kind";
@@ -3191,6 +3199,10 @@ export class Resources {
 
   public static formatSustainWithoutHandover(session: string): string {
     return session.replace(Resources.sustainWithHandover, "");
+  }
+
+  public static formatOrderMoved(kind: string, to: string, why: string | null): string {
+    return Object.isNull(why) ? `All ${kind} teammates now use ${to}` : `All ${kind} teammates moved to ${to} because ${why}`;
   }
 
   public static formatSustainFollowed(account: string, teammate: string): string {
