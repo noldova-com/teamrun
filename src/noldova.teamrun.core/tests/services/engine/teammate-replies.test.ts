@@ -106,6 +106,9 @@ export class TeammateRepliesTests {
     const chat = await host.createChatAsync();
     const other = await host.createChatAsync();
     const provider = await host.createProviderAsync();
+    host.adapter.models = ["m1", "m2"];
+    host.adapter.effortLevels = ["low", "medium", "high"];
+    host.adapter.speeds = { m1: ["fast", "slow"], m2: ["fast"] };
     const ada = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, "m1", "low", "fast", null, 200000));
     await host.chats.addMemberAsync(new ChatMemberParams(chat.id, ada.id));
     const choose = async (settings: ChatMemberSettings | null): Promise<void> => {

@@ -75,6 +75,7 @@ export interface ITeammateChanges {
   readonly usageHandOffs?: readonly string[];
   readonly sustain?: boolean;
   readonly fallbacks?: readonly TeammateFallback[];
+  readonly fallbackEdits?: readonly TeammateFallbackEdit[];
   readonly resetsSoonestFirst?: boolean;
 }
 
@@ -4124,6 +4125,10 @@ export declare class Resources {
    * Name of a teammate's Sustain entries after its own: `fallbacks`.
    */
   public static readonly fallbacksField: string;
+  /** Name of the field with the fallback entries a teammate's update changed in place: `fallbackEdits`. */
+  public static readonly fallbackEditsField: string;
+  /** Name of the field with what something changed to: `to`. */
+  public static readonly toField: string;
   /**
    * Name of a teammate's option that the entry whose usage resets soonest goes first: `resetsSoonestFirst`.
    */
@@ -18636,9 +18641,11 @@ export declare class SustainOrder {
    * The own entry goes first when the teammate isn't on an account of its kind, such as before its first turn or on the way back from another provider.
    * @param current The account in use, as `SustainEntry.isOn` takes it, or `null` when there is none.
    * @param pinned The accounts chosen by hand, a chat's before its teammate's: the first of them that is left goes before every other entry; none by default.
+   * @param worksOn The saved entries the chat and its teammate work on, which tell the entries of one account and limit apart: the first of them on that
+   *   account is the one meant; without one it is the first of the list. None by default.
    * @returns The entries left, empty when none is.
    */
-  public leftFrom(current: string | null, pinned?: readonly string[]): readonly SustainEntry[];
+  public leftFrom(current: string | null, pinned?: readonly string[], worksOn?: readonly TeammateFallback[]): readonly SustainEntry[];
 }
 
 /** One of a teammate's Sustain fallback entries: an account, by its provider id, with a model and an effort. */
@@ -18661,6 +18668,20 @@ export declare class TeammateFallback {
   /** Whether `other` names the same account, model and effort. */
   public equals(other: TeammateFallback): boolean;
   /** Returns the wire representation, with `providerId`, the nullable `model` and the nullable `effort`. */
+  public toJson(): JsonObject;
+}
+
+/** One fallback entry the person changed: as it was saved and as it is now. */
+export declare class TeammateFallbackEdit {
+  /** The entry as it was saved. */
+  public readonly from: TeammateFallback;
+  /** The entry as it is now. */
+  public readonly to: TeammateFallback;
+  /** Creates an immutable value. */
+  public constructor(from: TeammateFallback, to: TeammateFallback);
+  /** Reads the `fallbackEdits` array of `reader`'s object, each entry reported at its own path. */
+  public static readList(reader: JsonReader): readonly TeammateFallbackEdit[];
+  /** Returns the wire representation, with `from` and `to`. */
   public toJson(): JsonObject;
 }
 
@@ -18754,6 +18775,8 @@ export declare class TeammateUpdateParams {
   public readonly fallbacks: readonly TeammateFallback[] | undefined;
   /** Whether the entry whose usage resets soonest goes first after the teammate's own, or `undefined` to keep it. */
   public readonly resetsSoonestFirst: boolean | undefined;
+  /** The saved entries that `fallbacks` holds changed, so that a teammate or a chat working on one stays on it; empty when none is. */
+  public readonly fallbackEdits: readonly TeammateFallbackEdit[];
   /**
    * Creates a validated immutable value; `undefined` leaves a field out.
    * @throws ArgumentException When it changes no field, sets the model, effort, speed, mode or context window with neither `providerId` nor
@@ -18774,19 +18797,23 @@ export declare class TeammateUpdateParams {
     usageHandOffs?: readonly string[],
     sustain?: boolean,
     fallbacks?: readonly TeammateFallback[],
-    resetsSoonestFirst?: boolean);
+    resetsSoonestFirst?: boolean,
+    fallbackEdits?: readonly TeammateFallbackEdit[]);
   /** An update that changes only the fields `changes` names, read on `expectedProviderId` when given. */
   public static of(teammateId: string, changes: ITeammateChanges, expectedProviderId?: string): TeammateUpdateParams;
   /**
-   * An update that changes only the fields of `wanted` whose value differs from `teammate`'s own, `fallbacks` compared entry by entry, read on `readProviderId` when it sets the
-   * model, effort, speed, mode or context window, or `null` when nothing differs, so a sender skips it; `readProviderId` is the provider whose values the
-   * sender showed, `teammate`'s own by default. With another provider, a mode in `wanted` is always named, also when it equals the teammate's own.
+   * An update that changes only the fields of `wanted` whose value differs from `teammate`'s own, or `null` when nothing differs, so a sender skips it.
+   * `fallbacks` is compared entry by entry, and kept as it is where `fallbackEdits` names an entry. `readProviderId` is the provider whose values the
+   * sender showed, `teammate`'s own by default, and is named when the update sets the model, effort, speed, mode or context window.
+   * With another provider, a mode in `wanted` is always named, also when it equals the teammate's own.
    */
   public static changing(teammate: Teammate, wanted: ITeammateChanges, readProviderId?: string): TeammateUpdateParams | null;
   /** Reads a wire value, a field it lacks left out, refuses a field it doesn't have, and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): TeammateUpdateParams;
   /** Returns `teammate` with each field the update names changed, every other field kept, and `updatedAt` as its update time. */
   public applyTo(teammate: Teammate, updatedAt: string): Teammate;
+  /** Returns the entry a teammate or a chat working on `entry` works on after `fallbackEdits`: the changed entry, or `entry` itself when none changed it. */
+  public followed(entry: TeammateFallback | null): TeammateFallback | null;
   /** Returns the wire representation, with only the fields the update names. */
   public toJson(): JsonObject;
 }

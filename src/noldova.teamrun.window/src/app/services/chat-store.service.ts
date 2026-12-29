@@ -1321,8 +1321,12 @@ export class ChatStoreService {
       .toSorted((a, b) => pools.indexOf(String(a.pool)) - pools.indexOf(String(b.pool)));
   }
 
+  public limitPoolOf(kind: string, model: string | null): string | null {
+    return this.kinds().find(t => t.id === kind)?.limitPoolOf(model) ?? null;
+  }
+
   public planUsageOf(kind: string, providerId: string | null, model: string | null): PlanUsage | null {
-    const pool = this.kinds().find(t => t.id === kind)?.limitPoolOf(model) ?? null;
+    const pool = this.limitPoolOf(kind, model);
     return this.planUsagesSignal().find(t => t.kind === kind && t.providerId === providerId && t.pool === pool) ?? null;
   }
 
@@ -1702,14 +1706,14 @@ export class ChatStoreService {
     }, this.actionFailed(ChatAction.SetMemberSettings, Resources.formatNoticeKey(conversationId, teammateId), conversationId));
   }
 
-  public chooseInChat(conversationId: string, teammateId: string, chosen: ChatMemberSettings): Promise<boolean> {
+  public chooseInChat(conversationId: string, teammateId: string, chosen: ChatMemberSettings, keepsOwn: boolean = false): Promise<boolean> {
     return this.chainMemberSave(conversationId, teammateId, async (own, held) => {
       const there = own.inChat(held);
       const isMoved = there.providerId !== (chosen.providerId ?? own.providerId);
       const placed = isMoved
         ? ChatStoreService.movedSettings(chosen, there.providerId, await this.modelCatalogs.load(this.providerOf(there).kind, there.providerId))
         : chosen;
-      const isOwn = !own.isOnAnotherProvider(placed) && own.model === placed.model && own.effort === placed.effort && own.speed === placed.speed;
+      const isOwn = !keepsOwn && !own.isOnAnotherProvider(placed) && own.model === placed.model && own.effort === placed.effort && own.speed === placed.speed;
       const settings = isOwn ? null : placed;
       return JSON.stringify(settings) === JSON.stringify(held) || await this.setMemberSettings(conversationId, teammateId, settings);
     });

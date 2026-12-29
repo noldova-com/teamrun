@@ -16,6 +16,10 @@ It is off for a new teammate.
    Change it in the teammate's own fields above.
 3. Choose **Add** for each entry after it, and pick its account, model and effort.
    Entries can be moved up and down, and removed.
+   A saved entry's model and effort can be changed in place; for another account, remove the entry and add a new one.
+   When you change the entry in use, the teammate goes on with the changed entry.
+
+![The fallback order of a teammate, with the model and effort of the entry in use changed in its own fields](/screenshots/sustain-edit-entry.png)
 
 Your list stays when you turn Sustain off, so turning it back on needs nothing else.
 
@@ -77,6 +81,16 @@ The chat keeps your choice, and what the teammate does there doesn't change the 
 With Sustain off, or with no entry after the first, nothing takes over there either.
 
 To choose any other entry yourself, use [Move to provider](#moving-a-teammate-yourself).
+
+A model, effort or speed you chose [for one chat](messages.md) holds on every account of the same provider that offers it, turn after turn.
+Where the account doesn't offer that model or effort, or the model counts against another limit of the account than the entry's own, the entry's model and effort are used.
+A speed the account doesn't offer is left out.
+On another provider the entry's model and effort are used, since your choice was made for the first one; it counts again once the teammate is back.
+
+The message box always shows what the next reply uses.
+While a teammate works on another provider, its menu there offers no models; choose **Change in the teammate** to open its list.
+
+![The menu under the message box while a teammate works on another provider, saying where its settings come from, with Change in the teammate](/screenshots/sustain-change-in-teammate.png)
 
 A turn never changes entry while it runs.
 Each reply shows which account, model and effort answered it.

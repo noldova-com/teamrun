@@ -384,6 +384,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A sub-agent has no saved model of its own: it runs on its parent's, or on that of the teammate it is handed to.
   Edit teammate says under Model, Effort, Speed and Permission mode which chats keep another choice than the one the dialog shows: `TeammateChatSettingsList` lists the teammate's chats with a mode or model settings of their own, and `ChatOwnChoices` names those that differ.
   The engine's `setMemberSettingsAsync` sets them: settings with no model, effort or speed clear them, as `null` does; and it refuses, as `teamrun.invalidParams` with the values offered, a model the provider's model list doesn't name, an effort that model's levels don't name, or a speed it doesn't offer, where the model is the one set, else the teammate's own, else the list's default (`OfferedSettings.refusalOf`, which each adapter's tests run on its own model list).
+  Where the next reply runs on another account of the same kind (`ReplySustain.nextOfKindAsync`), that account's list and entry decide, as both menus show them; what only the teammate's own account offers is still taken, and counts once the teammate is back there.
   A list that can't be read, is partial or empty, a provider that's gone or has no adapter, and a teammate's own model the list doesn't name check nothing, so the values are stored as given.
   In the same transaction TeamRun adds a line, a TeamRun message whose note's payload has `source` `memberSettings`, the teammate's id and name, the settings, `null` once cleared, and, when a teammate's turn set them through its sender token, that sender's id and name as `byTeammateId` and `byName`, such as Alice set Bob's model Opus 5.6, effort High for this chat.
   The line has the names the menus show: the payload keeps them as `names`, since the list they come from can change, and the window falls back to the saved ids for an older line.
@@ -4966,6 +4967,7 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   So a teammate that had to go on with another provider comes back as soon as one account of its own kind has usage, to its own entry first.
   An entry on another limit pool of the teammate's own account counts as another kind there, since it changes the model: a teammate that went from Antigravity's Gemini models to its Claude ones in one account comes back once its own model has usage again.
 - `SustainOrder` in the protocol is that one order: Core's `SustainRouter` and the window's `TeammateAccountReader` both go by it, so the status bar names the account the next turn takes.
+  Two entries of one account and limit share their usage, so the saved entry itself, the chat's before `Teammate.worksOn`, tells which of them is in use; without one it is the first of the list.
 - The entry a teammate works on is `Teammate.worksOn`, in its own JSON, so it holds in all its chats and through a restart, goes out on the change feed and is removed with the teammate.
   `ReplySustain.keepWorksOnAsync` keeps it as a turn starts, a wake, a reminder or a background command's result as much as a message, unless that entry is out; a teammate without one, such as one stored before it, goes by the account the chat's session is on, and otherwise by its own entry.
 - The person's own choice of an account counts at once: `TeammateUpdateParams.applyTo` sets `worksOn` to the teammate's own entry when the update names a provider, the same one too, and the chat's move back to the teammate's own provider sets it as well, so the next turn runs there; turning Sustain off clears it.
@@ -4974,7 +4976,7 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
 - Teammates move to another account of their own lists by hand through `MethodName.TeammateMoveTo`, which **Move to provider** in the window's menus, `teamrun_move_teammates` and `teamrun.moveTeammates` all call: `AccountMoves` weighs each teammate first, writes all the moves in one transaction and answers for each teammate, so one that can't move doesn't stop the others, while an unknown teammate, chat or provider refuses the whole call.
   It refuses a teammate with Sustain off, an account outside its list, one that is used up, with its reset, one that can't reply, and one of another kind with no mode within the teammate's own; it changes no provider, list or permission mode.
   A move of the whole teammate sets `Teammate.worksOn` and marks it with `worksOnChosen`; a move in one chat sets `ChatMember.worksOn`, which counts before the teammate's, also in a chat where the person chose another provider.
-  `SustainRouter.pinnedOfAsync` gives both to `SustainOrder.leftFrom`, which puts them first while they have usage, on another kind of provider too, so a moved teammate comes back to its own kind only once that account is used up.
+  `SustainRouter.pinnedOf` gives both to `SustainOrder.leftFrom`, which puts them first while they have usage, on another kind of provider too, so a moved teammate comes back to its own kind only once that account is used up.
   The latest move wins: moving the whole teammate, choosing its provider in its dialog or turning Sustain off clears the `worksOn` of its chats (`TeammatesService.updateAsync` and `AccountMoves` ask `ChatsService.followTeammateAsync` for it in their own transaction), except in one where the person chose another provider, and choosing a provider in a chat clears that chat's.
   The menu of a chat names an account and its limit by one entry's model, and `AccountMoves` gives each teammate its own entry there, whatever that one's model.
 - `ChatEngine.deleteProviderAsync` sends the teammates on a deleted provider on, in the deletion's own transaction, and `MethodName.ProviderRemovalPreview` tells before it who goes where, for the question in the window: `ProviderRemovals.leavingAsync` decides for both.
@@ -4988,6 +4990,9 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   The sessions aren't put aside, so the next reply writes no second line after `SessionChangedLine.ofRemovedProvider`; only one that names no provider is, since it would count as the new provider's.
   A choice holds while its account has usage, can reply and is in the teammate's list (`SustainRouter.holdsChoiceAsync`), also where one chat's mode doesn't fit it.
   Once it doesn't, the next turn drops it: a chat's `worksOn` goes and the chat goes on as any other, and `Teammate.worksOn` becomes the entry that turn runs on, without `worksOnChosen`, also when that is the same account's other limit.
+  An entry changed in the dialog stays the one in use: `TeammateUpdateParams.fallbackEdits` names each changed entry as it was and as it is now, and `Teammate.worksOn` and the `worksOn` of each chat that name the first take the second in the update's own transaction (`followed`, `ChatsService.followFallbackEditsAsync`), so a model that counts against another limit doesn't end the choice.
+  Two entries that traded their settings and places leave the list as it was, so `TeammateUpdateParams.changing` sends the edits also then.
+  An update is refused when an edit names no entry of its new list, changes the entry's account, or edits one entry twice.
   A running turn isn't touched, since its entry was chosen as it started; the next one takes the new account and shows its one quiet line.
   A move made while a reply is starting stays: the reply doesn't store its own entry over it, and it clears a chat's ended choice only while that is still the stored one.
   An entry is out while its account has an `accountLimits` row, or a plan window at 100 % whose `resetsAt` hasn't passed from a read that began after the account's last limit.
@@ -4995,7 +5000,17 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
 - An entry whose sign-in has expired is in like any other; its turns fail with the sign-in error as today, and the person signs in again.
 - A turn never moves while it runs: the entry is chosen once, before the turn's request is built, and the reply's provenance records the entry's account, model and effort, as it records the teammate's today.
 - When no entry has usage left at a turn's start, the turn runs on the first entry as today, and its limit failure shows as today.
-- With Sustain off, nothing here applies: every turn runs on the teammate's own choice.
+- With Sustain off, every turn runs on the teammate's own account.
+- A turn on an entry of the chat's own kind of provider keeps the model, effort and speed chosen for the chat (`ReplySustain.heldOnAsync`): a choice without a model takes the entry's, and one whose model or effort that account doesn't offer, or whose model counts against another limit pool than the entry's, gives way to the entry's settings whole; only a speed the account lacks is left out.
+  A list of models that can't be read or is partial refuses nothing.
+  A turn on the teammate's own entry checks the chat's choice against that account in the same way (`ReplySustain.offeredHereAsync`, `TeammateAccountReader.nextSettings` in the window), since it can have been made for another one: its own model and effort run where the account lacks the chosen ones, and the chat keeps the choice.
+  That holds with Sustain off too, and for a chat that names its own provider, where that account's default model and effort run instead.
+  With Sustain off, a waiting reply of a teammate with nothing chosen for the chat keeps the settings it was sent with, also when the teammate is edited meanwhile.
+  On an entry of another kind the entry's model and effort run, and the chat keeps its choice for the way back.
+  A wake and a reminder take their settings the same way, and the entry recorded in `worksOn` stays the listed one, whatever model ran there.
+  In the window, `TeammateAccountReader.nextSettings` answers the same for the message box, a chat member's menu and the tooltip; with the next reply on another kind of provider, both menus offer the teammate's list instead of models and efforts.
+  With it on another account of the same kind, both menus list that account's models and defaults, and every choice there starts from the settings shown, not from the chat's saved ones.
+  An account and its limit are told apart by the provider's `limitPools` and the entry's model (`ChatStoreService.limitPoolOf`), never by a usage reading, which may not be there yet.
 
 ### The mode on another kind
 

@@ -67,7 +67,7 @@ LICENSE file in the root directory of this source tree.
               </td>
               <td>
                 <div class="nol-teamrun-fallback-stack nol-teamrun-fallback-model-stack">
-                  @if (added().has(entry)) {
+                  @if (canChange(entry)) {
                     <nol-select class="nol-teamrun-fallback-line nol-teamrun-fallback-model" [label]="resources.formatFallbackField(index + 2, resources.modelLabel)"
                       [options]="modelOptions(entry)" [value]="entry.model ?? ''" [disabled]="disabled()" (valueChange)="changeModel(index, $event)" />
                     <nol-select class="nol-teamrun-fallback-line nol-teamrun-fallback-effort" [label]="resources.formatFallbackField(index + 2, resources.effortLabel)"

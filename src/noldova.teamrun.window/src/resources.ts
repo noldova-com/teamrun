@@ -3089,6 +3089,8 @@ export class Resources {
   public static readonly fallbackActionSlots: readonly number[] = [0, 1, 2];
   public static readonly sustainGroupLabel: string = "When usage runs out";
   public static readonly sustainSwitchLabel: string = "Continue elsewhere when a limit is hit";
+  public static readonly changeInTeammateLabel: string = "Change in the teammate";
+  public static readonly sustainListSelector: string = ".nol-teamrun-fallback-model button, .nol-teamrun-fallback-remove";
   public static readonly sustainHint: string = "Sustain: the teammate stays on an entry until its usage runs out, then goes on with another that has usage left.";
   public static readonly sustainUnreadKindsGroup: string = "Can't read usage limits yet";
   public static readonly fallbackOrderTitle: string = "Fallback order";
@@ -4737,6 +4739,10 @@ export class Resources {
 
   public static formatPermissionsAndPicker(mode: string, summary: string): string {
     return `${Resources.permissionsAndPickerLabel}: ${mode}, ${summary}`;
+  }
+
+  public static formatSettingsFromSustain(provider: string): string {
+    return `While it works on ${provider}, the model and effort come from its Sustain list.`;
   }
 
   public static formatAppliesInChat(name: string): string {

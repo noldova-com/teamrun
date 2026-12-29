@@ -87,7 +87,7 @@ describe("SustainSettingsComponent", () => {
         `${Resources.formatFallbackField(2, Resources.connectionColumn)}, ${personal}`]);
   });
 
-  it("marks the entry in use, the own one after its model changed too, and none once another provider is chosen", async () => {
+  it("marks the entry in use, the own one after its model changed too, and none when the teammate works on none", async () => {
     part = await SustainSettingsPart.createAsync();
     await part.turnOnAsync();
     part.host.fallbacks.set([new TeammateFallback("a5"), new TeammateFallback("a1", "gpt-5-mini")]);
@@ -99,10 +99,48 @@ describe("SustainSettingsComponent", () => {
       await Wait.until(() => expect(marked()).toEqual([index]));
       shown.push(marked());
     }
-    part.host.providerId.set("a5");
+    part.host.worksOn.set(null);
     await Wait.until(() => expect(marked()).toEqual([]));
 
     expect(shown).toEqual([[], [1], [2], [0]]);
+  });
+
+  it("keeps the mark on the only entry of the account in use once its model is changed, and on none of several", async () => {
+    part = await SustainSettingsPart.createAsync();
+    part.host.worksOn.set(new TeammateFallback("a5"));
+    part.host.fallbacks.set([new TeammateFallback("a1", "gpt-5-mini"), new TeammateFallback("a5")]);
+    await part.turnOnAsync();
+    const marked = (): readonly number[] => part.rows.flatMap((t, index) => t.textContent?.includes(Resources.sustainInUse) ? [index] : []);
+    const before = marked();
+
+    await SelectChoice.chooseAsync(part.choice(2, ".nol-teamrun-fallback-model"), "gpt-5-mini");
+    await Wait.until(() => expect(part.host.fallbacks().map(t => [t.providerId, t.model])).toEqual([["a1", "gpt-5-mini"], ["a5", "gpt-5-mini"]]));
+    await Wait.until(() => expect(marked()).toEqual([2]));
+    part.host.fallbacks.set([new TeammateFallback("a5", "gpt-5"), new TeammateFallback("a5", "gpt-5-mini")]);
+    await Wait.until(() => expect(marked()).toEqual([]));
+
+    expect(before).toEqual([2]);
+  });
+
+  it("keeps the mark on the edited one of several entries of the account in use, also once moved, and on the one left once that is removed", async () => {
+    part = await SustainSettingsPart.createAsync();
+    const saved = [new TeammateFallback("a5", "gpt-5"), new TeammateFallback("a5", "gpt-5", "high")];
+    part.host.worksOn.set(new TeammateFallback("a5", "gpt-5", "high"));
+    part.host.fallbacks.set(saved);
+    await part.turnOnAsync();
+    const marked = (): readonly number[] => part.rows.flatMap((t, index) => t.textContent?.includes(Resources.sustainInUse) ? [index] : []);
+    const before = marked();
+
+    await SelectChoice.chooseAsync(part.choice(2, ".nol-teamrun-fallback-model"), "gpt-5-mini");
+    await SelectChoice.chooseAsync(part.choice(1, ".nol-teamrun-fallback-model"), "gpt-5-mini");
+    await Wait.until(() => expect(part.host.fallbacks().map(t => t.model)).toEqual(["gpt-5-mini", "gpt-5-mini"]));
+    const edited = [marked(), part.host.fallbacks().map(t => part.host.origins().get(t))];
+    part.button(2, ".nol-teamrun-fallback-up").click();
+    await Wait.until(() => expect(marked()).toEqual([1]));
+    part.button(1, ".nol-teamrun-fallback-remove").click();
+    await Wait.until(() => expect(part.rows).toHaveLength(2));
+
+    expect([before, edited, marked()]).toEqual([[2], [[2], saved], [1]]);
   });
 
   it("shows the teammate's own model by its catalog name with its effort, or by its id when the catalog doesn't list it", async () => {
@@ -127,7 +165,7 @@ describe("SustainSettingsComponent", () => {
     part.host.fallbacks.set([new TeammateFallback("a5", "opus", "high"), new TeammateFallback("a5", "gpt-5")]);
     await part.turnOnAsync();
 
-    await Wait.until(() => expect(PartReads.text(Required.of(part.rows[1]), ".nol-teamrun-fallback-model-stack .nol-teamrun-fallback-line")).toBe("Opus 5"));
+    await Wait.until(() => expect(PartReads.text(Required.of(part.rows[1]), ".nol-teamrun-fallback-model-stack .nol-select-value")).toBe("Opus 5"));
 
     expect(part.host.fallbacks().map(t => [t.model, t.effort])).toEqual([["opus-5", "high"], ["gpt-5", null]]);
   });
@@ -291,7 +329,7 @@ describe("SustainSettingsComponent", () => {
 
     await part.turnOnAsync();
 
-    await Wait.until(() => expect(part.rows.slice(1).map(t => PartReads.texts(t, ".nol-teamrun-fallback-model-stack .nol-teamrun-fallback-line")))
+    await Wait.until(() => expect(part.rows.slice(1).map(t => PartReads.texts(t, ".nol-teamrun-fallback-model-stack .nol-select-value")))
       .toEqual([[Resources.formatUnlisted("old-model"), Resources.formatUnlisted(Resources.formatEffort("turbo"))], ["gpt-5-mini", Resources.formatEffort("high")]]));
   });
 
@@ -426,6 +464,31 @@ describe("SustainSettingsComponent", () => {
     await Wait.until(() => expect(part.host.fallbacks().map(t => t.model)).toEqual([null]));
 
     expect(shown).toBe("gpt-5-mini");
+  });
+
+  it("changes a saved entry's effort and model in place, clearing the effort with the model and keeping its account as text", async () => {
+    part = await SustainSettingsPart.createAsync();
+    part.host.fallbacks.set([new TeammateFallback("a5", "gpt-5", "high"), new TeammateFallback("a5", "gpt-5-mini", "high")]);
+    await part.turnOnAsync();
+    const shown = (): (string | null)[][] => part.host.fallbacks().map(t => [t.providerId, t.model, t.effort]);
+    await Wait.until(() => expect(PartReads.texts(Required.of(part.rows[1]), ".nol-teamrun-fallback-model-stack .nol-select-value"))
+      .toEqual(["gpt-5", Resources.formatEffort("high")]));
+
+    await SelectChoice.chooseAsync(part.choice(1, ".nol-teamrun-fallback-effort"), Resources.formatEffort("medium"));
+    await Wait.until(() => expect(shown()).toEqual([["a5", "gpt-5", "medium"], ["a5", "gpt-5-mini", "high"]]));
+    await SelectChoice.chooseAsync(part.choice(1, ".nol-teamrun-fallback-model"), Resources.formatDefaultModel("gpt-5"));
+
+    await Wait.until(() => expect(shown()).toEqual([["a5", null, null], ["a5", "gpt-5-mini", "high"]]));
+    expect(part.root.querySelector(".nol-teamrun-fallback-connection")).toBeNull();
+  });
+
+  it("offers no model or effort for a saved entry whose account is gone or can't be read", async () => {
+    part = await SustainSettingsPart.createAsync();
+    part.host.fallbacks.set([new TeammateFallback("gone"), new TeammateFallback("g1"), new TeammateFallback("a5")]);
+
+    await part.turnOnAsync();
+
+    expect(part.rows.slice(1).map(t => t.querySelectorAll("nol-select").length)).toEqual([0, 0, 2]);
   });
 
   it("moves the focus with an entry moved up, to its Down once it reaches the top", async () => {
