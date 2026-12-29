@@ -274,7 +274,8 @@ import type {
   OrganizationUpdateParams,
   WrittenTime,
   LinkTarget,
-  UnreadCommits
+  UnreadCommits,
+  CheckedRun, PrivateFoldersParams, WorkCheck, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams
 } from "@noldova/teamrun.protocol";
 
 /**
@@ -5259,6 +5260,12 @@ export declare class Resources {
   public static readonly workCheckAgain: string;
   /** What stands before the files a checker is only told the names of. */
   public static readonly workCheckLeft: string;
+  /** What the build is called in a check's result. */
+  public static readonly workCheckBuild: string;
+  /** What the tests are called in a check's result. */
+  public static readonly workCheckTests: string;
+  /** The most characters of a command's output that a check keeps. */
+  public static readonly maximumCheckedOutput: number;
   /** What a checker is told when more files may have changed. */
   public static readonly workCheckIncomplete: string;
   /** What stands under a text that was cut. */

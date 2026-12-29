@@ -92,7 +92,7 @@ export class WorkChecksTests {
 
     Assert.areEqual("Done Bob Ada 1 3 0 3", WorkChecksTests.lineOf(check));
     Assert.areEqual("It still has no name.|you decide the name|null|null;It is slower now.|null|null|null",
-      check.points.map(t => [t.text, t.reply, t.file, t.line].map(u => String(u)).join("|")).join(";"));
+      check.points.map(t => [t.text, t.reply, t.path, t.line].map(u => String(u)).join("|")).join(";"));
     Assert.areEqual(2, messages.length);
     Assert.areEqual("Bob", messages[1]?.sender?.name);
     Assert.areEqual("I checked your change and found 2 faults:\n\n1. It loses the last item. (`src/cart.ts`, line 2)\n2. It has no name.",
@@ -379,6 +379,21 @@ export class WorkChecksTests {
     Assert.areEqual("TeamRun can't read which folders are private, so it doesn't offer this work to another teammate. true",
       `${String(unreadable.refusal)} ${isUnreadableOffered}`);
     Assert.areEqual(0, work.other.requests.length);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  public async showsTheCheckerNothingMoreOnceTheFolderIsPrivate(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    work.answer([CheckedChat.fault], []);
+    const reply = await work.replyAsync();
+    host.adapter.steps = [() => WorkChecksTests.writeList(join(host.directory.home, "private-folders.json"), [work.folder])];
+
+    const check = await work.checkAsync(reply);
+
+    Assert.areEqual("Failed This folder is private, so TeamRun doesn't offer its work to another teammate.", `${check.state} ${check.step}`);
+    Assert.areEqual(1, work.other.requests.length);
     await host.engine.shutdown();
   }
 

@@ -207,6 +207,7 @@ export class WorkChecks {
 
     const session = new CheckerSession(this.services, this.callbacks, this.planUsage, running, folder.path);
     const wish = Object.isNull(reply.inReplyTo) ? null : await messages.findAsync(reply.inReplyTo);
+    await this.requireOpenAsync(folder.path);
     let reading = await session.askAsync(CheckQuestions.reading(change, WorkChecks.textOf(wish), WorkChecks.textOf(reply)));
     const found = reading.faults.map((t, i) => new CheckerFault(i + 1, t.file, t.line, t.text));
     let open: readonly CheckerFault[] = found;
@@ -221,6 +222,7 @@ export class WorkChecks {
       this.show(running, { step: Resources.workCheckLooksAgain });
       const text = WorkChecks.textOf(answer);
       const told = WorkChecks.isSame(before, change.marks) ? `${text}${Resources.workCheckPartSeparator}${Resources.workCheckNoFileChanged}` : text;
+      await this.requireOpenAsync(folder.path);
       reading = await session.askAsync(CheckQuestions.confirming(writer, found, told, change));
       open = WorkChecks.openOf(found, reading, text);
       this.show(running, { found: found.length + open.filter(t => t.number > found.length).length });
@@ -247,6 +249,12 @@ export class WorkChecks {
       return Resources.formatWorkCheckPrivate(standing);
     return Object.isNull(this.services.checkpoints) || Object.isNull(await this.services.messages.findCheckpointAsync(reply.id))
       ? Resources.workCheckFilesNotKept : null;
+  }
+
+  private async requireOpenAsync(folder: string): Promise<void> {
+    const standing = await this.privates.standingOfAsync(folder);
+    if (standing.state !== PrivateStandingState.Open)
+      throw new WorkCheckException(Resources.formatWorkCheckPrivate(standing));
   }
 
   private get isHeld(): boolean {
