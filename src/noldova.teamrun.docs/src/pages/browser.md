@@ -177,6 +177,11 @@ Text isn't copied from a page on which you filled in a password, a card's number
 Ctrl+= and Ctrl+-, on macOS Cmd+= and Cmd+-, make the page larger or smaller, and so does **Zoom** in the tab's **More** menu.
 Ctrl+0, on macOS Cmd+0, goes back to the usual size.
 
+On a Mac, move two fingers apart on the trackpad to magnify a page, up to 4 times, without changing its zoom.
+Move them together, or press Cmd+0, to go back.
+A page that handles the gesture itself, such as a map, keeps it.
+It works the same on a page or canvas in a chat.
+
 While you zoom, a small panel at the page's top right shows the zoom, with **Zoom out**, **Zoom in** and **Reset**, which goes back to the usual size.
 It closes by itself 2 seconds after your last step.
 To keep it open, move the pointer onto it, or the keyboard's focus to one of its buttons.
