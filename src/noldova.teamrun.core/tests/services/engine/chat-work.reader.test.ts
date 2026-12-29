@@ -78,8 +78,8 @@ export class ChatWorkReaderTests {
 
   private static async insertAsync(host: CoreHost, chat: Chat, sequence: number, name: string, status: MessageStatus): Promise<void> {
     const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
-    await host.messages.insertAsync(new Message(`${chat.id}-${sequence}`, chat.id, sequence, MessageAuthor.Provider, null, status, [], provenance, "t", "t",
-      status === MessageStatus.Completed ? "t" : null, [], name, name));
+    await host.messages.insertAsync(new Message(`${chat.id}-${sequence}`, chat.id, sequence, MessageAuthor.Provider, null, status, [], provenance, "t",
+      status === MessageStatus.Pending ? null : "t", status === MessageStatus.Completed ? "t" : null, [], name, name));
   }
 
   private static async workAsync(host: CoreHost, chat: Chat): Promise<ChatWork> {
