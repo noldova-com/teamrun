@@ -236,6 +236,25 @@ export class MovedWakesTests {
   }
 
   @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async startsNothingForATurnWithoutAReasonOnceItsAccountIsTurnedOff(sustains: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const team = await MovedWakesTests.arrangeAsync(host);
+    await host.teammates.updateAsync(TeammateUpdateParams.of(team.alice.id,
+      { sustain: sustains, fallbacks: [new TeammateFallback(team.spare.id, null, null)] }));
+    const old = await MovedWakesTests.askAsync(host, team, "ask one");
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(team.work.id, false));
+
+    const wake = await old.onWakeAsync(new TurnWake(null, null));
+    await host.engine.waitForIdle();
+
+    Assert.isNull(wake);
+    Assert.areEqual("Work null", MovedWakesTests.ranOn(host));
+    Assert.areEqual(1, (await MovedWakesTests.repliesAsync(host, team)).length);
+  }
+
+  @TestMethod
   public async tellsTheNewSessionOnceWhichOfTheTeammatesOwnCommandsStillRun(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const team = await MovedWakesTests.arrangeAsync(host);
