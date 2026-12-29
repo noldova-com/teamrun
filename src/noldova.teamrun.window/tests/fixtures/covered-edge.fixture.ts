@@ -69,7 +69,8 @@ export class CoveredEdge {
       paint.remove();
       moved.style.zoom = "";
       moved.style.marginTop = "";
-      AppearanceFixture.reset();
+      if (!document.body.classList.contains(CoveredEdge.FADED))
+        AppearanceFixture.reset();
     }
     expect(shown).toEqual([]);
   }

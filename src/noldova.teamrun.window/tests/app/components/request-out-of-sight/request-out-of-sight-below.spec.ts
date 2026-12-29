@@ -15,6 +15,7 @@ import { Resources } from "../../../../src/resources";
 import { AppAsk } from "../../../fixtures/app-ask.fixture";
 import { ChatNameWalk } from "../../../fixtures/chat-name-walk.fixture";
 import { CoveredEdge } from "../../../fixtures/covered-edge.fixture";
+import { PaintedPixels } from "../../../fixtures/painted-pixels.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { RequestsOfTeam } from "../../../fixtures/requests-of-team.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -199,6 +200,35 @@ describe("RequestOutOfSightComponent for the teammates below", () => {
     expect(getComputedStyle(card).backgroundColor).toBe("rgba(0, 0, 0, 0)");
     expect(getComputedStyle(viewport).clipPath).not.toBe("none");
     expect(viewport.getBoundingClientRect().bottom - over).toBeLessThanOrEqual(card.getBoundingClientRect().top + 1);
+  });
+
+  it("shows nothing of the messages under an opened request that lies over them in a see-through window, and shows them whole once scrolling makes room", async () => {
+    CoveredEdge.fade();
+    onTestFinished(() => CoveredEdge.unfade());
+    requests.wait("Bob", long, 20);
+    await requests.openAsync(1);
+    await requests.pressAsync(requests.toggle());
+    const card = Required.of(requests.feed.all("nol-teamrun-request-out-of-sight .card")[0]);
+    const viewport = Required.of(requests.feed.view.viewport());
+    const over = (): number => Number.parseFloat(Required.of(requests.feed.all("nol-teamrun-history")[0]).style.getPropertyValue(Resources.requestOverProperty));
+    const reddish = (element: HTMLElement): Promise<number> => PaintedPixels.reddishAtEdgeAsync(element, false, Math.floor(element.getBoundingClientRect().height));
+    const paint = document.createElement("style");
+    paint.textContent = "nol-teamrun-history-message { background: rgb(255, 0, 0) !important; }";
+    onTestFinished(() => paint.remove());
+    const unpainted = await reddish(card);
+
+    expect(over()).toBeGreaterThan(20);
+    expect(bottomOf(Required.of(lastRow()))).toBeGreaterThan(topOf(card) + 20);
+    document.head.append(paint);
+    expect(await reddish(card)).toBe(unpainted);
+
+    viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 10 }));
+    await requests.feed.view.settleAsync();
+    await Wait.until(() => expect(over()).toBe(0));
+    const last = Required.of(requests.feed.all("nol-teamrun-history-message").at(-1));
+    expect(bottomOf(last)).toBeLessThanOrEqual(topOf(card) + 1);
+    expect(await reddish(last)).toBeGreaterThan(0);
+    expect(await reddish(card)).toBe(unpainted);
   });
 
   it("stays in its place right above the message box while 50 messages come", async () => {

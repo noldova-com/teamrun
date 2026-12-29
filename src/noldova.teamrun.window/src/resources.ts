@@ -111,6 +111,7 @@ export class Resources {
   public static readonly timeWrappedAttribute: string = "data-time-wrapped";
   public static readonly countLeftOutAttribute: string = "data-count-left-out";
   public static readonly workBelowAttribute: string = "data-work-below";
+  public static readonly workLiveProperty: string = "--nol-teamrun-work-live";
   public static readonly timeWordsSelector: string = ":is(.work-count, .work-last) .work-fixed";
   public static readonly groupedFrom: string = " from ";
   public static readonly cutNamesLineSelector: string = ".work-head, .activity-line";
