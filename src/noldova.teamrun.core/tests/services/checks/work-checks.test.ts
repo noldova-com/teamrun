@@ -300,7 +300,7 @@ export class WorkChecksTests {
   public async endsBeforeARewindAndLeavesNothingBehind(step: string): Promise<void> {
     await using host = await CoreHost.createInDataRootAsync();
     const work = await CheckedChat.createAsync(host);
-    const reply = await WorkChecksTests.reachAsync(work, step);
+    await WorkChecksTests.reachAsync(work, step);
     const [asked] = await work.messagesAsync();
     Assert.isDefined(asked);
     const turns = host.adapter.requests.length;
