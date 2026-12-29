@@ -210,9 +210,9 @@ export class WorkChecks {
     this.showChange(running, change);
 
     const session = new CheckerSession(this.services, this.callbacks, this.planUsage, running, folder.path);
-    const wish = Object.isNull(reply.inReplyTo) ? null : await messages.findAsync(reply.inReplyTo);
+    const wishes = await Promise.all([reply.inReplyTo].filter(t => t !== null).map(t => messages.findAsync(t)));
     await this.requireOpenAsync(folder.path);
-    let reading = await session.askAsync(CheckQuestions.reading(change, WorkChecks.textOf(wish), WorkChecks.textOf(reply)));
+    let reading = await session.askAsync(CheckQuestions.reading(change, WorkChecks.textOf(wishes), WorkChecks.textOf([reply])));
     const found = reading.faults.map((t, i) => new CheckerFault(i + 1, t.file, t.line, t.text));
     let open: readonly CheckerFault[] = found;
     this.show(running, { what: reading.what, why: reading.why, found: found.length });
@@ -224,7 +224,7 @@ export class WorkChecks {
       change = await reader.readAsync(folder, checkpoint, [reply, ...answers], running.signal);
       this.showChange(running, change);
       this.show(running, { step: Resources.workCheckLooksAgain });
-      const text = answers.map(t => WorkChecks.textOf(t)).join(Resources.workCheckPartSeparator);
+      const text = WorkChecks.textOf(answers);
       const told = WorkChecks.isSame(before, change.marks) ? `${text}${Resources.workCheckPartSeparator}${Resources.workCheckNoFileChanged}` : text;
       await this.requireOpenAsync(folder.path);
       reading = await session.askAsync(CheckQuestions.confirming(writer, found, told, change));
@@ -289,12 +289,12 @@ export class WorkChecks {
     const running = this.running.get(row.check.messageId);
     if (!Object.isUndefined(running))
       return row.withCheck(running.check);
-    const kept = await this.store.findAsync(row.check.messageId) ?? row;
+    const kept = await this.store.readAgainAsync(row);
     return kept.check.isRunning ? kept.withCheck(kept.check.with({ state: WorkCheckState.Failed, step: Resources.workCheckClosed })) : kept;
   }
 
   private async candidatesAsync(reply: Message): Promise<readonly CheckCandidate[]> {
-    const writerKind = reply.provenance?.requested.kind ?? null;
+    const writerKind = reply.provenance?.requested.kind;
     const candidates: CheckCandidate[] = [];
     for (const teammate of await this.services.teammates.listAsync()) {
       const candidate = teammate.id === reply.teammateId ? null : await this.candidateOfAsync(teammate, reply.chatId, writerKind);
@@ -304,7 +304,7 @@ export class WorkChecks {
     return [...candidates.filter(t => !t.isSameProvider), ...candidates.filter(t => t.isSameProvider)];
   }
 
-  private async candidateOfAsync(teammate: Teammate, chatId: string, writerKind: string | null): Promise<CheckCandidate | null> {
+  private async candidateOfAsync(teammate: Teammate, chatId: string, writerKind: string | undefined): Promise<CheckCandidate | null> {
     const { providerId } = await this.services.chats.teammateInAsync(teammate, chatId);
     const provider = await this.services.providers.findAsync(providerId);
     if (Object.isNull(provider) || !this.callbacks.canReply(provider) || !this.services.registry.has(provider.kind))
@@ -357,7 +357,7 @@ export class WorkChecks {
     return now.size === before.size && [...now].every(([path, mark]) => mark !== Resources.unreadFileMark && before.has(path) && before.get(path) === mark);
   }
 
-  private static textOf(message: Message | null): string {
-    return message?.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.workCheckPartSeparator) ?? String.empty;
+  private static textOf(messages: readonly (Message | null)[]): string {
+    return messages.filter(t => t !== null).flatMap(t => t.details).filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.workCheckPartSeparator);
   }
 }

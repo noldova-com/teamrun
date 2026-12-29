@@ -5268,6 +5268,8 @@ export declare class Resources {
   public static readonly maximumCheckedOutput: number;
   /** What a checker is told when more files may have changed. */
   public static readonly workCheckIncomplete: string;
+  /** What the window asks when more than one folder left the list of private folders without a click. */
+  public static readonly privateFoldersGone: string;
   /** What stands under a text that was cut. */
   public static readonly workCheckShortened: string;
   /** What stands before the faults in a message that sends work back. */

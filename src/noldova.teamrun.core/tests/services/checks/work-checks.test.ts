@@ -11,10 +11,10 @@ import { join } from "node:path";
 
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { TurnOutcome } from "@noldova/teamrun.core";
+import { Resources, TurnDetail, TurnOutcome } from "@noldova/teamrun.core";
 import {
-  ChatIdParams, ChatMemberModeParams, ChatRewindParams, Harness, type Message, MessageIdParams, MessageSendParams, PlanWindow, PlanWindowName,
-  PrivateFoldersParams, TeammateCreateParams, TeammateUpdateParams, type WorkCheck, WorkCheckSendBackParams, WorkCheckStartParams
+  ChatIdParams, ChatMemberModeParams, ChatMemberParams, ChatRewindParams, DetailKind, Harness, type Message, MessageIdParams, MessageSendParams, PlanWindow,
+  PlanWindowName, PrivateFoldersParams, TeammateCreateParams, TeammateUpdateParams, type WorkCheck, WorkCheckSendBackParams, WorkCheckStartParams
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -585,6 +585,69 @@ export class WorkChecksTests {
     Assert.areEqual("Not shown to Bob: .env.", one.limits.join());
     Assert.areEqual("Not shown to Bob: a.pem, b.pem, c.pem and 1 more.", many.limits.join());
     Assert.isFalse(work.other.requests.some(t => t.prompt.includes("made-up")));
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  public async saysWhenTheReplyMayHaveChangedMore(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    work.answer([]);
+    host.adapter.extraDetails = [new TurnDetail(DetailKind.Note, "Incomplete", { [Resources.partialEvidenceField]: true }, null)];
+
+    const check = await work.checkAsync(await work.replyAsync());
+
+    Assert.areEqual(Resources.workCheckIncomplete, check.limits.join());
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  public async endsWhenTheAuthorCantBeAsked(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    work.answer([CheckedChat.fault]);
+    const reply = await work.replyAsync();
+    work.other.holdTurn = () => host.chats.removeMemberAsync(new ChatMemberParams(work.chat.id, work.author.id));
+
+    const check = await work.checkAsync(reply);
+
+    Assert.areEqual("Failed true", `${check.state} ${check.step.includes("not a member of the chat")}`);
+    Assert.areEqual(1, host.adapter.requests.length);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  public async leavesNoCheckRunningWhenItsStartCantBeSaved(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    work.write({ "package.json": WorkChecksTests.manifest });
+    work.answer([]);
+    const reply = await work.replyAsync();
+    const { commandsKey } = await work.readAsync(reply);
+    await WorkChecksTests.executeAsync(host, "ALTER TABLE trustedCommands RENAME TO away", []);
+
+    await Assert.throwsAsync(() => host.engine.startWorkCheckAsync(new WorkCheckStartParams(reply.id, work.checker.id, true, commandsKey)), Error);
+    await WorkChecksTests.executeAsync(host, "ALTER TABLE away RENAME TO trustedCommands", []);
+    const before = (await work.listAsync()).checks.length;
+    const check = await work.checkAsync(reply);
+
+    Assert.areEqual("0 Done", `${before} ${check.state}`);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  public async asksAboutAllFoldersThatLeftTheListAtOnce(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    const reply = await work.replyAsync();
+    const file = join(host.directory.home, "private-folders.json");
+    WorkChecksTests.writeList(file, [work.folder, join(work.folder, "src")]);
+    await work.readAsync(reply);
+    WorkChecksTests.writeList(file, []);
+
+    const asked = await work.readAsync(reply);
+
+    Assert.areEqual(`${Resources.privateFoldersGone} 2`, `${String(asked.refusal)} ${asked.goneFolders.length}`);
     await host.engine.shutdown();
   }
 

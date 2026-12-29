@@ -28,8 +28,11 @@ export class WorkCheckStore {
   }
 
   public async findAsync(messageId: string): Promise<KeptCheck | null> {
-    const [row] = await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectWorkCheck, [messageId]));
-    return Object.isUndefined(row) ? null : WorkCheckStore.read(row.readString(Resources.jsonColumn));
+    return (await this.rowsOfAsync(messageId)).at(0) ?? null;
+  }
+
+  public async readAgainAsync(kept: KeptCheck): Promise<KeptCheck> {
+    return (await this.rowsOfAsync(kept.check.messageId)).reduce((_, t) => t, kept);
   }
 
   public async saveAsync(kept: KeptCheck): Promise<void> {
@@ -51,6 +54,11 @@ export class WorkCheckStore {
 
   public trustAsync(folder: string, commandsKey: string): Promise<void> {
     return this.executeAsync(Resources.saveTrustedCommands, [folder, commandsKey]);
+  }
+
+  private async rowsOfAsync(messageId: string): Promise<readonly KeptCheck[]> {
+    const rows = await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectWorkCheck, [messageId]));
+    return rows.map(t => WorkCheckStore.read(t.readString(Resources.jsonColumn)));
   }
 
   private async executeAsync(text: string, values: readonly string[]): Promise<void> {
