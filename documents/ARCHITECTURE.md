@@ -2693,7 +2693,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   When a mode change stops work, the adapter waits for both commands and sub-agents to finish saving their results, even if neither list still shows a running task.
   Before another server takes the thread, the adapter releases the queued wake under the thread lock and keeps its result in memory for that provider and thread.
   The result stays there until Codex accepts a message on the resumed thread, including across a cancelled or failed start, a retry, `/compact` or `/review`.
-  For `/archive`, the chat shows the result in a note.
+  When `/fork` succeeds, the original session is missing or the person runs `/archive`, the chat shows the result once in a note.
+  A command or sub-agent stays busy until it finishes saving its result and queuing its wake, even if the turn or a terminal listing ends first.
   Following the wake later starts no extra turn.
   After sign-in or sign-out, the adapter retires the other server so the next turn on it reads the current account.
   Moving a profile or releasing a provider removes both servers from the cache.

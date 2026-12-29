@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, ForkRequest, type IProviderApiKeys, NodeTimer, SessionCarry, type SignInCheck, SessionTokens, SharedMcpFailureKind,
-  SharedMcpValues, type TaskEnd, TimeoutException, TitleTurn, type TurnDetail, TurnOutcome, TurnRequest, type TurnResult, type TurnStart, TurnSteer, TurnTools, WakeReach,
+  SharedMcpValues, TimeoutException, TitleTurn, type TurnDetail, TurnOutcome, TurnRequest, type TurnResult, type TurnStart, TurnSteer, TurnTools, WakeReach,
   WakeTurn } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { ApiKeyVendor, ApprovalKind, AuthStatus, ChatMemberSettings, DetailKind, InstructionKey, MessageAttachment, type Provider,
@@ -46,6 +46,7 @@ import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
 import { RealCodex } from "../../fixtures/real-codex.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
+import { SavingTaskListener } from "../../fixtures/saving-task-listener.fixture.js";
 import { FlakyStopStarter } from "../../fixtures/flaky-stop-starter.fixture.js";
 import { FollowableWakeTurn } from "../../fixtures/followable-wake-turn.fixture.js";
 import { RefusedStopStarter } from "../../fixtures/refused-stop-starter.fixture.js";
@@ -55,15 +56,6 @@ import { TestProgram } from "../../fixtures/test-program.fixture.js";
 import { TokenRecordingTurnListener } from "../../fixtures/token-recording-turn-listener.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 import { WatchingProcessStarter } from "../../fixtures/watching-process-starter.fixture.js";
-
-class SavingTaskListener extends RecordingTurnListener {
-  public readonly saved: PromiseWithResolvers<void> = Promise.withResolvers<void>();
-
-  public override async onTaskEndedAsync(end: TaskEnd): Promise<void> {
-    await super.onTaskEndedAsync(end);
-    await this.saved.promise;
-  }
-}
 
 class ResumeNoteStoppingListener extends RecordingTurnListener {
   public readonly stop: AbortController = new AbortController();
@@ -4210,6 +4202,55 @@ export class CodexAdapterTests {
       const note = notes.find(t => t.includes(name) && t.includes("permission mode changed"));
       Assert.isTrue(Object.isString(note) && input.includes(note));
     }
+  }
+
+  @TestMethod
+  @TestData("fork", "resumable")
+  @TestData("missing", "gone")
+  @TestData("retry", "vanishing")
+  public async showsTheKeptResultWhenTheChatReplacesItsThread(action: string, thread: string): Promise<void> {
+    await using host = new CodexTestHost();
+    const end = host.directory.resolve("work-ended");
+    const environment = { ...host.environment, TEAMRUN_FAKE_CODEX_STORED: thread, TEAMRUN_FAKE_CODEX_SUB_AGENT_END: end };
+    const adapter = host.createAdapter(environment);
+    const provider = host.createProvider().withOwnMcpServers(false);
+    const marker = join(provider.profileDir, "vanished");
+    if (action === "retry") {
+      mkdirSync(provider.profileDir, { recursive: true });
+      writeFileSync(marker, "");
+    }
+    const signal = new AbortController().signal;
+    const first = new RecordingTurnListener();
+    const wake = new FollowableWakeTurn();
+    first.wakeTurn = wake;
+    await adapter.runTurn(host.createRequest("subAgentWakes", provider, thread), first, signal);
+    writeFileSync(end, "completed");
+    await wake.followableAsync();
+    const other = provider.withOwnMcpServers(true);
+    if (action === "retry")
+      rmSync(marker);
+    const next = new RecordingTurnListener();
+    if (action === "fork") {
+      const review = CodexAdapterTests.commandRequest(host, "/review", thread, other);
+      Assert.areEqual(TurnOutcome.Completed, (await adapter.runTurn(review, new RecordingTurnListener(), signal)).outcome);
+    }
+    else
+      environment.TEAMRUN_FAKE_CODEX_STORED = "";
+    const request = action === "fork" ? CodexAdapterTests.commandRequest(host, "/fork", thread, other) : host.createRequest("role-payload", other, thread);
+    const reply = await adapter.runTurn(request, next, signal);
+    Assert.areEqual(TurnOutcome.Completed, reply.outcome, reply.error ?? action);
+    Assert.areEqual(action === "fork" ? "fork-resumable" : "thread-1", reply.nativeSessionId);
+    const result = "notes.txt says hello.";
+    Assert.areEqual(1, next.details.filter(t => t.kind === DetailKind.Note && t.text.includes(result)).length, action);
+    Assert.areEqual(1, next.texts.join("").split(result).length - 1);
+    const follower = new RecordingTurnListener();
+    await wake.follow(follower, signal);
+    Assert.isFalse(follower.texts.some(t => t.includes(result)));
+    const original = new RecordingTurnListener();
+    const returned = await adapter.runTurn(host.createRequest("role-payload", provider, thread), original, signal);
+    Assert.areEqual(TurnOutcome.Completed, returned.outcome, returned.error ?? action);
+    Assert.areEqual(thread, returned.nativeSessionId);
+    Assert.isFalse(original.texts.some(t => t.includes(result)));
   }
 
   @TestMethod

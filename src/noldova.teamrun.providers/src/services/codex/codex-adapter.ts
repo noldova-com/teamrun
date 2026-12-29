@@ -485,6 +485,8 @@ export class CodexAdapter implements IProviderAdapter {
       loss = await this.useTrialServerAsync(request.provider, ticket, signal, t => this.tryResumeAsync(t, request, signal));
       this.delivery.check(ticket);
       signal.throwIfAborted();
+      if (!Object.isNull(loss))
+        await this.showResultsAsync(request.provider, String(request.resumeNativeSessionId), listener);
     }
     catch (error) {
       if (signal.aborted)
@@ -609,17 +611,15 @@ export class CodexAdapter implements IProviderAdapter {
         try {
           signal.throwIfAborted();
           if (command.name === Resources.codexArchiveCommand) {
-            const key = this.resultKey(client, threadId);
             await this.takeWakesAsync(client, threadId);
-            const results = this.pendingResults.get(key) ?? [];
-            for (const text of results)
-              await listener.onDetailAsync(new TurnDetail(DetailKind.Note, text, null, null));
-            this.pendingResults.delete(key);
+            await this.showResultsAsync(request.provider, threadId, listener);
           }
           await this.unloadPreviousAsync(client, threadId);
-          return command.name === Resources.codexForkCommand
-            ? await this.forkOnServerAsync(client, request.provider, ticket, signal, t => this.runOnThread(t, request, command, threadId, signal))
-            : await this.runOnThread(client, request, command, threadId, signal);
+          if (command.name !== Resources.codexForkCommand)
+            return await this.runOnThread(client, request, command, threadId, signal);
+          const fork = await this.forkOnServerAsync(client, request.provider, ticket, signal, t => this.runOnThread(t, request, command, threadId, signal));
+          await this.showResultsAsync(request.provider, threadId, listener);
+          return fork;
         }
         finally {
           release();
@@ -823,7 +823,7 @@ export class CodexAdapter implements IProviderAdapter {
       this.toldInstructions.set(turn.threadId, request.instructions);
     const before = this.totals.get(turn.threadId) ?? (resumes ? null : TokenTotals.zero);
     const prompt = resumes ? request.prompt : request.freshPrompt ?? request.prompt;
-    const resultKey = resumes ? this.resultKey(client, started.threadId) : null;
+    const resultKey = resumes ? CodexAdapter.resultKey(request.provider?.id, started.threadId) : null;
     const results = Object.isNull(resultKey) ? [] : this.pendingResults.get(resultKey) ?? [];
     const input = request.compacts ? null : CodexAdapter.inputOf(prompt, request.attachments, [...notes, ...results]);
     const stale = resumes && !Object.isNull(resumed) && !Object.isNull(request.instructions) && resumed.instructions !== request.instructions
@@ -1419,10 +1419,9 @@ export class CodexAdapter implements IProviderAdapter {
         const commands = work.tasks.stopAll();
         await Promise.all([commands, work.subAgents.stopAll(commands, this.timings.interruptTimeout)]);
       }
-      if (!work.tasks.isIdle || !work.subAgents.isIdle) {
-        const remaining = [...work.tasks.activeCommands, ...work.subAgents.activeDescriptions];
+      const remaining = stop ? [...work.tasks.activeCommands, ...work.subAgents.activeDescriptions] : names;
+      if (remaining.length > 0)
         await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatCodexWaitingForTasks(remaining), null, null));
-      }
       this.log?.write(Resources.formatCodexWaitForWork(work.tasks.threadId));
       waiting.push(work.tasks.whenIdle(), work.subAgents.whenIdle());
     }
@@ -1504,12 +1503,20 @@ export class CodexAdapter implements IProviderAdapter {
     this.turnEnds.set(running, ends);
   }
 
-  private resultKey(client: AppServerClient, threadId: string): string {
-    return JSON.stringify([this.clientProviders.get(client), threadId]);
+  private static resultKey(providerId: string | undefined, threadId: string): string {
+    return JSON.stringify([providerId, threadId]);
+  }
+
+  private async showResultsAsync(provider: Provider | null, threadId: string, listener: ITurnListener): Promise<void> {
+    const key = CodexAdapter.resultKey(provider?.id, threadId);
+    const results = this.pendingResults.get(key) ?? [];
+    for (const text of results)
+      await listener.onDetailAsync(new TurnDetail(DetailKind.Note, text, null, null));
+    this.pendingResults.delete(key);
   }
 
   private async takeWakesAsync(client: AppServerClient, threadId: string): Promise<void> {
-    const key = this.resultKey(client, threadId);
+    const key = CodexAdapter.resultKey(this.clientProviders.get(client), threadId);
     for (const take of this.queuedWakes.values()) {
       const result = await take(client, threadId);
       if (!Object.isNull(result)) {
@@ -2224,6 +2231,7 @@ export class CodexAdapter implements IProviderAdapter {
         return null;
       const started = await this.startThread(client, paramsOf(reissue()));
       await new SessionLoss(resumeId, CodexAdapter.describeFor(request.provider, error)).tellAsync(listener);
+      await this.showResultsAsync(request.provider, resumeId, listener);
       return started;
     }
   }

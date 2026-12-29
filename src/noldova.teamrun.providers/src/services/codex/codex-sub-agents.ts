@@ -47,6 +47,7 @@ export class CodexSubAgents implements INotificationHandler, IExitHandler, IServ
   private readonly interrupted: Set<string> = new Set();
   private readonly results: Map<string, string> = new Map();
   private readonly idle: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+  private saving: number = 0;
   private accepting: boolean = true;
   private closed: boolean = false;
   private stopped: boolean = false;
@@ -70,7 +71,7 @@ export class CodexSubAgents implements INotificationHandler, IExitHandler, IServ
   }
 
   public get isIdle(): boolean {
-    return this.closed || (!this.accepting && ![...this.agents.values()].some(t => t.agent.isRunning));
+    return this.saving === 0 && (this.closed || (!this.accepting && ![...this.agents.values()].some(t => t.agent.isRunning)));
   }
 
   public get isStopped(): boolean {
@@ -172,7 +173,7 @@ export class CodexSubAgents implements INotificationHandler, IExitHandler, IServ
       await this.endAsync(entry, SubAgentStatus.Stopped, {});
     this.dropWaiting();
     this.closed = true;
-    this.idle.resolve();
+    this.settleIfIdle();
   }
 
   public leave(): CodexLeftAgents {
@@ -415,17 +416,23 @@ export class CodexSubAgents implements INotificationHandler, IExitHandler, IServ
   }
 
   private async endAsync(entry: ICodexSubAgent, status: SubAgentStatus, changes: Parameters<SubAgent["with"]>[0]): Promise<void> {
-    const wakes = !this.stopped && status !== SubAgentStatus.Stopped;
-    if (wakes)
-      this.listener.onWakeOwed?.(entry.itemId);
-    await this.updateAsync(entry, { ...changes, status });
-    this.stopping.delete(entry.itemId);
-    if (this.tasks.delete(entry.itemId))
-      await this.listener.onTaskEndedAsync(new TaskEnd(entry.itemId, Resources.subAgentTaskStatuses[status]));
-    if (wakes)
-      await this.woken(TurnWake.subAgent(entry.itemId, entry.agent.description, true), Resources.formatCodexSubAgentResult(entry.agent.description, status,
-        changes.summary ?? this.results.get(entry.itemId) ?? null));
-    this.settleIfIdle();
+    this.saving += 1;
+    try {
+      const wakes = !this.stopped && status !== SubAgentStatus.Stopped;
+      if (wakes)
+        this.listener.onWakeOwed?.(entry.itemId);
+      await this.updateAsync(entry, { ...changes, status });
+      this.stopping.delete(entry.itemId);
+      if (this.tasks.delete(entry.itemId))
+        await this.listener.onTaskEndedAsync(new TaskEnd(entry.itemId, Resources.subAgentTaskStatuses[status]));
+      if (wakes)
+        await this.woken(TurnWake.subAgent(entry.itemId, entry.agent.description, true), Resources.formatCodexSubAgentResult(entry.agent.description, status,
+          changes.summary ?? this.results.get(entry.itemId) ?? null));
+    }
+    finally {
+      this.saving -= 1;
+      this.settleIfIdle();
+    }
   }
 
   private async updateAsync(entry: ICodexSubAgent, changes: Parameters<SubAgent["with"]>[0]): Promise<void> {
