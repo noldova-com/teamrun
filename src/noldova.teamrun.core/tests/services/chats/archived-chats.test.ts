@@ -200,7 +200,9 @@ export class ArchivedChatsTests {
   }
 
   private static async awayAsync(host: CoreHost): Promise<readonly Chat[]> {
-    return ChatListPart.fromJson(await host.chats.listArchivedAsync(new ChatListArchivedParams())).chats;
+    const response = await host.dispatcher.dispatch(new Request("r1", MethodName.ChatListArchived, new ChatListArchivedParams().toJson()));
+    Assert.isFalse(response.hasErrors);
+    return ChatListPart.fromJson(response.payload).chats;
   }
 
   private static async answerAsync(host: CoreHost, method: MethodName, chatId: string): Promise<unknown> {
