@@ -1700,21 +1700,45 @@ export class ReplySustainTests {
   }
 
   @TestMethod
-  public async takesTheTeammatesOwnContextWindowWhenAChatOnAnotherProviderFallsBackToItsOwnAccount(): Promise<void> {
+  @TestData("fake-large", null, null)
+  @TestData("model-b", 400_000, 400_000)
+  @TestData(null, 400_000, 400_000)
+  public async leavesAModelPickedForOneChatItsOwnContextWindowOnEveryAccount(model: string | null, atHome: number | null, away: number | null): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    const windows = new ProviderContextWindows([], 100_000, 1_000_000, false);
+    host.adapter.models = ["model-b", "fake-small", "fake-large"];
+    host.adapter.contextWindows = { "model-b": windows, "fake-small": windows, "fake-large": windows };
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { contextWindow: 400_000 }, work.id));
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, bob.id));
+    await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, bob.id, new ChatMemberSettings(model, "high")));
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
+
+    await ReplySustainTests.ask(host, chat, bob, "one");
+
+    Assert.areEqual([`${work.id} ${model ?? "model-b"} ${String(atHome)}`, `${spare.id} ${model ?? "fake-small"} ${String(away)}`].join("|"),
+      host.adapter.requests.map(t => `${String(t.provider?.id)} ${String(t.requested.model)} ${String(t.requested.contextWindow)}`).join("|"));
+  }
+
+  @TestMethod
+  @TestData(null, 400_000)
+  @TestData("fake-small", null)
+  public async takesTheTeammatesContextWindowWhenAChatOnAnotherProviderFallsBackToItsAccount(model: string | null, expected: number | null): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
     const third = await host.createProviderAsync("fake", "Third");
     host.adapter.models = ["model-b", "fake-small"];
-    host.adapter.contextWindows = { "model-b": new ProviderContextWindows([], 100_000, 1_000_000, false) };
+    const windows = new ProviderContextWindows([], 100_000, 1_000_000, false);
+    host.adapter.contextWindows = { "model-b": windows, "fake-small": windows };
     await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { contextWindow: 400_000 }, work.id));
     await host.chats.addMemberAsync(new ChatMemberParams(chat.id, bob.id));
-    await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, bob.id, new ChatMemberSettings("fake-small", null, null, third.id)));
+    await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, bob.id, new ChatMemberSettings(model, null, null, third.id)));
     host.adapter.limits.set(third.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
     host.adapter.limits.set(spare.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
 
     await ReplySustainTests.ask(host, chat, bob, "one");
 
-    Assert.areEqual([`${third.id} null`, `${work.id} 400000`].join("|"),
+    Assert.areEqual([`${third.id} null`, `${work.id} ${String(expected)}`].join("|"),
       host.adapter.requests.map(t => `${String(t.provider?.id)} ${String(t.requested.contextWindow)}`).join("|"));
   }
 

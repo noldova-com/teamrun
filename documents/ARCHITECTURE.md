@@ -5009,6 +5009,7 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   On an entry of another kind the entry's model and effort run, and the chat keeps its choice for the way back.
   An entry's turn keeps the teammate's own context window where the entry's model offers it (`ChatEngine.windowOnAsync`).
   Where it doesn't, the turn takes the largest one the model offers below it (`ProviderContextWindows.largestUpTo`), and the model's own when there is none; a list of models that can't be read or is partial keeps the choice.
+  Another model picked for the chat runs with its own window there too.
   The room for a handover to an entry is counted with the same settings.
   A wake and a reminder take their settings the same way, and the entry recorded in `worksOn` stays the listed one, whatever model ran there.
   In the window, `TeammateAccountReader.nextSettings` answers the same for the message box, a chat member's menu and the tooltip; with the next reply on another kind of provider, both menus offer the teammate's list instead of models and efforts.

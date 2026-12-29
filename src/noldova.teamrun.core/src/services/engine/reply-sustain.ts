@@ -202,9 +202,15 @@ export class ReplySustain {
     const mode = await this.chatModeOfAsync(teammate, kind, chatId, outside);
     const held = await this.heldOnAsync(teammate, entry, provider, chatId);
     const { model, effort, speed } = held ?? new ChatMemberSettings(entry.model, entry.effort);
-    const window = await this.windowOnAsync(provider, model, (await this.teammates.findAsync(teammate.id))?.contextWindow ?? null);
+    const window = await this.windowOnAsync(provider, model, await this.chosenWindowAsync(teammate.id, chatId, !Object.isNull(held)));
     const requested = new RequestedSettings(kind, model, effort, speed, mode, false, window);
     return new NextSettings(provider.id, requested.withPlanFirst(await this.plansFirstAsync(chatId, kind, teammate.id)), true, !Object.isNull(held));
+  }
+
+  private async chosenWindowAsync(teammateId: string, chatId: string, isHeld: boolean): Promise<number | null> {
+    const teammate = await this.teammates.findAsync(teammateId);
+    const picked = isHeld ? (await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammateId)))?.settings?.model ?? null : null;
+    return Object.isNull(picked) || picked === teammate?.model ? teammate?.contextWindow ?? null : null;
   }
 
   private async heldOnAsync(teammate: Teammate, entry: TeammateFallback, provider: Provider, chatId: string): Promise<ChatMemberSettings | null> {
