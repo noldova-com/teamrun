@@ -77,7 +77,7 @@ export class ReplyPlaces {
     for (const item of this.items()) {
       const { id, chatId, teammateId } = item.message;
       if (chatId === source.chatId && teammateId === source.teammateId && (id !== source.id || precedesReply) && item.isStarted && !item.isEnded
-        && !item.hasTurnEnded && Object.isNull(item.wake) && this.state.replyRuns.get(item)?.hasWorked !== true)
+        && !item.hasTurnEnded && Object.isNull(item.wake) && (item.standsAside || this.state.replyRuns.get(item)?.hasWorked !== true))
         item.standAside(wakeId);
     }
   }

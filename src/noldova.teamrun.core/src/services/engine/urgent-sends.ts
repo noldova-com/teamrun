@@ -340,7 +340,7 @@ export class UrgentSends {
   private readerOf(item: ReplyWork): ReplyWork {
     const running = this.findGroup(item.message.chatId)?.filter(t => t !== item && t.isStarted && !t.isEnded
       && t.message.teammateId === item.message.teammateId && this.state.replyRuns.has(t));
-    return running?.find(t => !t.standsAside) ?? running?.at(0) ?? item;
+    return running?.find(t => !t.standsAside && this.state.replyRuns.get(t)?.isTurnOpen === true) ?? running?.at(0) ?? item;
   }
 
   private static asksOnce(item: ReplyWork): boolean {

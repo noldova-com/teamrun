@@ -486,7 +486,9 @@ export class ReplyPlacesTests {
   }
 
   @TestMethod
-  public async keepsAHeldReplyWaitingWhenOneWakeEndsWhileTheNextOneOpens(): Promise<void> {
+  @TestData(true)
+  @TestData(false)
+  public async keepsAHeldReplyWaitingWhenOneWakeEndsWhileTheNextOneOpens(reportsBefore: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await BusyChat.createAsync(host);
     const { sent } = await chat.startAsync("zero");
@@ -501,15 +503,21 @@ export class ReplyPlacesTests {
     const first = await waker.onWakeAsync(new TurnWake("task-1", "npm test"));
     Assert.isNotNull(first);
     const { id: ended } = Listed.at((await chat.messagesAsync()).filter(t => t.author === MessageAuthor.Provider && t.id !== held), 1);
+    const steers: string[] = [];
+    const reportAsync = async (): Promise<void> => {
+      listener.onSteerable?.(t => Promise.resolve(steers.push(t.text) > 0));
+      await listener.onDetailAsync(new TurnDetail(DetailKind.Text, "I look at it.", null, "a-1"));
+    };
+    if (reportsBefore)
+      await reportAsync();
     const opening = Promise.withResolvers<void>();
     const reached = ReplyPlacesTests.onReadAfterAMove(host, sent.id, () => opening.promise);
     const opened = waker.onWakeAsync(new TurnWake("task-2", "npm test"));
     await reached;
     await ReplyPlacesTests.stopWakeAsync(host, first, ended);
     const between = await host.messages.findAsync(held);
-    const steers: string[] = [];
-    listener.onSteerable?.(t => Promise.resolve(steers.push(t.text) > 0));
-    await listener.onDetailAsync(new TurnDetail(DetailKind.Text, "I look at it.", null, "a-1"));
+    if (!reportsBefore)
+      await reportAsync();
     const working = await host.messages.findAsync(held);
     opening.resolve();
     const second = await opened;
@@ -528,6 +536,43 @@ export class ReplyPlacesTests {
     Assert.areEqual("Pending,Pending,Pending", [between, working, beside].map(t => t?.status).join());
     Assert.areEqual(0, steers.length);
     Assert.areEqual("zero,,first,,woken,one,held", await ReplyPlacesTests.placesAsync(chat, held, woken));
+    Assert.areEqual(1, ReplyPlacesTests.mostWorkingIn(host, chat));
+    await ReplyPlacesTests.showsTheStoredRowsAsync(host, chat);
+  }
+
+  @TestMethod
+  public async givesAnUrgentMessageToTheNextWakeWhileTheOneBeforeItStillCleansUp(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await BusyChat.createAsync(host);
+    await chat.startAsync("zero");
+    await host.engine.waitForIdle();
+    const waker = host.adapter.lastListener;
+    host.adapter.detailTexts = [];
+    const release = chat.hold("first");
+    const { id: held } = Listed.at((await chat.startAsync("first")).replies, 0);
+    Assert.isNotNull(waker);
+    await chat.startOutsiderAsync();
+    const first = await waker.onWakeAsync(new TurnWake("task-1", "npm test"));
+    Assert.isNotNull(first);
+    const { id: ended } = Listed.at((await chat.messagesAsync()).filter(t => t.author === MessageAuthor.Provider && t.id !== held), 1);
+    const cleaning = ReplyPlacesTests.holdRead(host, ended, t => t?.status === MessageStatus.Completed);
+    first.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    await cleaning.reached;
+    const second = await waker.onWakeAsync(new TurnWake("task-2", "npm test"));
+    Assert.isNotNull(second);
+    const steers: string[] = [];
+    second.onSteerable(t => Promise.resolve(steers.push(String(t.text.split("#").at(-1))) > 0));
+
+    await chat.sendUrgentAsync("two");
+    await host.until("the urgent message in the second wake's reply", () => steers.length > 0);
+    const waiting = await host.messages.findAsync(held);
+    cleaning.release();
+    second.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    await host.until("the held reply's turn", async () => (await host.messages.findAsync(held))?.status === MessageStatus.Running);
+    release();
+    await chat.endsAsync(2);
+
+    Assert.areEqual("two|Pending", `${steers.join()}|${waiting?.status}`);
     Assert.areEqual(1, ReplyPlacesTests.mostWorkingIn(host, chat));
     await ReplyPlacesTests.showsTheStoredRowsAsync(host, chat);
   }
