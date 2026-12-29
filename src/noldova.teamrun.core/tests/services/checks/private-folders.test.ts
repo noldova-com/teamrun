@@ -1,0 +1,164 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { PrivateFolderReader, PrivateFolders } from "@noldova/teamrun.core";
+
+import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { PrivateFolderHost } from "../../fixtures/private-folder-host.fixture.js";
+
+@TestClass
+export class PrivateFoldersTests {
+  @TestMethod
+  public async asksNothingAndWritesNothingWithoutAList(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const places = new PrivateFolderHost(host.directory);
+    const { file, shop } = places;
+    const folders = places.foldersOf(host);
+
+    Assert.areEqual("Open", await PrivateFoldersTests.standingAsync(folders, shop));
+    Assert.throws(() => readFileSync(file), Error);
+  }
+
+  @TestMethod
+  public async keepsAFolderPrivateThatLeftTheListWithoutAClickAlsoAfterARestart(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const places = new PrivateFolderHost(host.directory);
+    const { file, shop, garden } = places;
+    const folders = places.foldersOf(host);
+    PrivateFoldersTests.write(file, [shop]);
+    const listed = await PrivateFoldersTests.standingAsync(folders, shop);
+    PrivateFoldersTests.write(file, []);
+
+    const inside = await PrivateFoldersTests.standingAsync(folders, join(shop, "src"));
+    const around = await PrivateFoldersTests.standingAsync(folders, realpathSync(host.directory.home));
+    const again = await PrivateFoldersTests.standingAsync(new PrivateFolders(host.context, host.timer), shop);
+
+    Assert.areEqual("Private", listed);
+    Assert.areEqual(`Asked ${shop}|Asked ${shop}|Asked ${shop}`, [inside, around, again].join("|"));
+    Assert.areEqual("Open", await PrivateFoldersTests.standingAsync(folders, garden));
+  }
+
+  @TestMethod
+  public async putsAFolderBackOrLetsItGoAsThePersonAnswers(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const places = new PrivateFolderHost(host.directory);
+    const { file, shop } = places;
+    const folders = places.foldersOf(host);
+    PrivateFoldersTests.write(file, [shop]);
+    await folders.standingOfAsync(shop);
+    PrivateFoldersTests.write(file, []);
+
+    await folders.keepAsync((await folders.standingOfAsync(shop)).gone);
+    const kept = await PrivateFoldersTests.standingAsync(folders, shop);
+    PrivateFoldersTests.write(file, []);
+    await folders.freeAsync((await folders.standingOfAsync(shop)).gone);
+    const freed = await PrivateFoldersTests.standingAsync(folders, shop);
+    PrivateFoldersTests.write(file, []);
+    const later = await PrivateFoldersTests.standingAsync(folders, shop);
+
+    Assert.areEqual("Private|Open|Open", [kept, freed, later].join("|"));
+  }
+
+  @TestMethod
+  public async asksNothingAboutAFolderThatAClickTookOff(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const places = new PrivateFolderHost(host.directory);
+    const { file, shop } = places;
+    const folders = places.foldersOf(host);
+    PrivateFoldersTests.write(file, [shop]);
+    await folders.standingOfAsync(shop);
+    PrivateFoldersTests.write(file, [], [{ folder: shop, at: "2026-12-29T10:00:00.000Z" }]);
+
+    const marked = await PrivateFoldersTests.standingAsync(folders, shop);
+    PrivateFoldersTests.write(file, []);
+
+    Assert.areEqual("Open|Open", [marked, await PrivateFoldersTests.standingAsync(folders, shop)].join("|"));
+  }
+
+  @TestMethod
+  public async asksNothingWhileAnotherEntryStillCoversTheFolder(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const places = new PrivateFolderHost(host.directory);
+    const { file, shop, garden } = places;
+    const folders = places.foldersOf(host);
+    PrivateFoldersTests.write(file, [join(shop, "src"), shop]);
+    await folders.standingOfAsync(shop);
+    PrivateFoldersTests.write(file, [shop]);
+
+    Assert.areEqual("Private", await PrivateFoldersTests.standingAsync(folders, join(shop, "src")));
+    Assert.areEqual("Open", await PrivateFoldersTests.standingAsync(folders, garden));
+  }
+
+  @TestMethod
+  public async putsAListThatIsGoneBackAsItWas(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const places = new PrivateFolderHost(host.directory);
+    const { file, shop, garden } = places;
+    const folders = places.foldersOf(host);
+    PrivateFoldersTests.write(file, [shop]);
+    await folders.standingOfAsync(garden);
+    rmSync(file);
+
+    const standings = [await PrivateFoldersTests.standingAsync(folders, shop), await PrivateFoldersTests.standingAsync(folders, garden)];
+
+    Assert.areEqual("Private|Open", standings.join("|"));
+    Assert.areEqual(shop, (await new PrivateFolderReader(host.directory.path).readAsync()).folders.join());
+  }
+
+  @TestMethod
+  @TestData("half a file")
+  @TestData("a gone list that can't be made again")
+  public async countsEveryFolderAsPrivateWhenItCantTell(what: string): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const places = new PrivateFolderHost(host.directory);
+    const { file, shop, garden } = places;
+    const folders = places.foldersOf(host);
+    PrivateFoldersTests.write(file, [shop]);
+    await folders.standingOfAsync(shop);
+    if (what === "half a file")
+      writeFileSync(file, "{ \"version\"");
+    else {
+      rmSync(file);
+      mkdirSync(`${file}.lock`);
+      host.timer.jump(1);
+    }
+    const standing = PrivateFoldersTests.standingAsync(folders, garden);
+    for (let step = 0; what !== "half a file" && step < 40; step++) {
+      await host.timer.delayed;
+      host.timer.advance(50);
+    }
+
+    Assert.areEqual("Unreadable", await standing);
+  }
+
+  @TestMethod
+  public async countsAFolderAsPrivateWhenItsPathCantBeRead(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const places = new PrivateFolderHost(host.directory);
+    const { file, shop } = places;
+    const folders = places.foldersOf(host);
+    PrivateFoldersTests.write(file, [shop]);
+    await folders.standingOfAsync(shop);
+    PrivateFoldersTests.write(file, []);
+
+    Assert.areEqual("Unreadable", await PrivateFoldersTests.standingAsync(folders, `${shop}\0`));
+  }
+
+  private static write(file: string, folders: readonly string[], freed: readonly object[] = []): void {
+    writeFileSync(file, JSON.stringify({ version: 1, folders, freed }));
+  }
+
+  private static async standingAsync(folders: PrivateFolders, folder: string): Promise<string> {
+    const { state, gone } = await folders.standingOfAsync(folder);
+    return [state, ...gone].join(" ");
+  }
+}

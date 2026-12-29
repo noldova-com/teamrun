@@ -10,7 +10,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { CheckCommandReader } from "@noldova/teamrun.core";
+import { CheckCommandReader, CheckCommands, Resources } from "@noldova/teamrun.core";
 
 import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.fixture.js";
 
@@ -86,5 +86,12 @@ export class CheckCommandReaderTests {
 
     Assert.areEqual(10, new Set(keys).size);
     Assert.areEqual(keys.at(-1), (await CheckCommandReader.readAsync(other.path)).key);
+  }
+
+  @TestMethod
+  public namesEachCommandsStep(): void {
+    Assert.areEqual("make,make check", new CheckCommands("make", "make check", "k").steps.map(([, command]) => command).join());
+    Assert.areEqual(Resources.workCheckBuild, new CheckCommands("make", null, "k").steps.map(([name]) => name).join());
+    Assert.areEqual(Resources.workCheckTests, new CheckCommands(null, "make check", "k").steps.map(([name]) => name).join());
   }
 }

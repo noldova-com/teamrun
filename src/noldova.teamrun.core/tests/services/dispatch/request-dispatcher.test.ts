@@ -23,6 +23,9 @@ import { ChatPosition, ModelListSource, ObservedSettings, PanelAnsweredParams, P
   PlanWindowName, Provenance, ReadingPositionSaveParams, ReplyUsage, RunOutput, TeammateChatSettings, TeammateLastReply, TeammateUsage, TeammateWork, UsageResetAnswer, UsageResetParams, WindowFocusedParams, WindowIdParams } from "@noldova/teamrun.protocol";
 import { SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServer, SharedMcpServerDefinition, SharedMcpServerIdParams, SharedMcpServerListing,
   SharedMcpServerUpdateParams, SharedMcpSetting, SharedMcpSignInStarted, SharedMcpTeammateSetParams, SharedMcpTransport } from "@noldova/teamrun.protocol";
+import {
+  PrivateFoldersParams, WorkCheck, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams, WorkCheckState
+} from "@noldova/teamrun.protocol";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { InstructionsService } from "@noldova/teamrun.core";
 import { Instruction, InstructionEditParams, InstructionKey, InstructionKeyParams } from "@noldova/teamrun.protocol";
@@ -141,6 +144,7 @@ import { DetailKind, MessageAuthor, MessageDetail, MessageStatus, ReplyPlan, Wri
 import { OwnMcpServer, OwnMcpServerState } from "@noldova/teamrun.protocol";
 import { BoundingWork } from "../../fixtures/bounding-work.fixture.js";
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
+import { CheckedChat } from "../../fixtures/checked-chat.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 import { FakeProviderKindInstallation } from "../../fixtures/fake-provider-kind-installation.fixture.js";
@@ -230,6 +234,36 @@ class TaskTeam {
 export class RequestDispatcherTests {
   private static readonly mine: string = Resources.defaultOrganizationId;
   private static readonly unplaced: string = "unplaced";
+
+  @TestMethod
+  public async servesTheChecksOfReplies(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    work.answer([], []);
+    const reply = await work.replyAsync();
+    const params = new MessageIdParams(reply.id).toJson();
+    const chat = new ChatIdParams(work.chat.id).toJson();
+    const start = new WorkCheckStartParams(reply.id, work.checker.id, false, "").toJson();
+
+    const options = WorkCheckOptions.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WorkCheckRead, params));
+    const started = WorkCheck.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WorkCheckStart, start));
+    await work.endedAsync(reply);
+    const stopped = await RequestDispatcherTests.succeed(host, MethodName.WorkCheckStop, params);
+    const accepted = await RequestDispatcherTests.succeed(host, MethodName.WorkCheckAccept, params);
+    const listed = WorkChecksPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WorkCheckList, chat));
+    const sent = await RequestDispatcherTests.succeed(host, MethodName.WorkCheckSendBack, new WorkCheckSendBackParams(reply.id, "Once more.").toJson());
+    await host.engine.waitForIdle();
+    const folders = new PrivateFoldersParams([work.folder]).toJson();
+    const kept = await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderKeep, folders);
+    const hidden = WorkChecksPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WorkCheckList, chat));
+    const freed = await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderFree, folders);
+
+    Assert.areEqual(work.checker.id, options.candidates.map(t => t.teammateId).join());
+    Assert.areEqual(WorkCheckState.Running, started.state);
+    Assert.areEqual("Accepted true 0 false", [listed.checks.map(t => t.state).join(), listed.isOffered, hidden.checks.length, hidden.isOffered].join(" "));
+    Assert.isTrue([stopped, accepted, sent, kept, freed].every(t => Object.isNull(t)));
+    await host.engine.shutdown();
+  }
 
   @TestMethod
   public async routesAProvidersOwnMcpServerListing(): Promise<void> {

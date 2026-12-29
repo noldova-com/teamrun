@@ -208,8 +208,8 @@ export class CoreHost implements AsyncDisposable {
 
   public static async createAsync(supportsFork: boolean = false, supportsSignIn: boolean = false, signInTimeout?: number, readHopLimit?: () => number,
     readCommand?: () => Promise<TeammateCommand | null>, tools: ITurnToolSessions | null = null, runsCommands: boolean = true, readTitleModel?: () => string,
-    readIdleCompaction?: () => boolean, readTurnLimit?: () => number, readMemoryFollowsTeammate?: () => boolean, location?: string): Promise<CoreHost> {
-    const directory = new TemporaryDataDirectory();
+    readIdleCompaction?: () => boolean, readTurnLimit?: () => number, readMemoryFollowsTeammate?: () => boolean, location?: string,
+    directory: TemporaryDataDirectory = new TemporaryDataDirectory()): Promise<CoreHost> {
     try {
       const log = new RecordingLog();
       const context = await TestDatabase.openAsync(directory.path, log, location);
@@ -225,6 +225,11 @@ export class CoreHost implements AsyncDisposable {
       directory[Symbol.dispose]();
       throw error;
     }
+  }
+
+  public static createInDataRootAsync(runsCommands: boolean = true): Promise<CoreHost> {
+    return CoreHost.createAsync(undefined, undefined, undefined, undefined, undefined, undefined, runsCommands, undefined, undefined, undefined, undefined,
+      undefined, new TemporaryDataDirectory("teamrun", "modules", "teamrun"));
   }
 
   public static createInMemoryAsync(): Promise<CoreHost> {

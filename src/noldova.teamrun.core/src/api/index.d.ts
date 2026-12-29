@@ -4034,6 +4034,51 @@ export interface IChatEngine {
    * @returns The reminders that still wait in the chat.
    */
   cancelReminderAsync(params: ReminderCancelParams): Promise<ChatRemindersPayload>;
+  /**
+   * Lists the checks of a chat's replies, each with the files that changed since; one that TeamRun was closed during reads as failed.
+   * @param params The chat.
+   */
+  listWorkChecksAsync(params: ChatIdParams): Promise<WorkChecksPayload>;
+  /**
+   * Reads who can check a reply's work and what would build and test it, or why no check can start.
+   * @param params The reply.
+   */
+  readWorkCheckAsync(params: MessageIdParams): Promise<WorkCheckOptions>;
+  /**
+   * Starts a check of a reply's work and goes on with it after the answer.
+   * @param params The reply, the checker and the commands the person agreed to.
+   * @throws {ServiceException} When no check can start.
+   */
+  startWorkCheckAsync(params: WorkCheckStartParams): Promise<WorkCheck>;
+  /**
+   * Stops a check with everything it started; one that doesn't run changes nothing.
+   * @param params The reply.
+   */
+  stopWorkCheckAsync(params: MessageIdParams): Promise<void>;
+  /**
+   * Notes that the person accepts checked work.
+   * @param params The reply.
+   * @throws {ServiceException} While the check runs, or when there is none.
+   */
+  acceptWorkCheckAsync(params: MessageIdParams): Promise<void>;
+  /**
+   * Sends checked work back to its author, once, and ends the check.
+   * @param params The reply and the person's words.
+   * @throws {ServiceException} While the check runs or the work is on its way, or when there is none.
+   */
+  sendWorkBackAsync(params: WorkCheckSendBackParams): Promise<void>;
+  /**
+   * Puts folders back on the list of private folders.
+   * @param params The folders.
+   * @throws {ServiceException} When the list can't be changed.
+   */
+  keepPrivateFoldersAsync(params: PrivateFoldersParams): Promise<void>;
+  /**
+   * Notes that folders are no longer private.
+   * @param params The folders.
+   * @throws {ServiceException} When the list can't be changed.
+   */
+  freePrivateFoldersAsync(params: PrivateFoldersParams): Promise<void>;
 
   /**
    * Lists the reminders the running turn's teammate has waiting in the turn's chat, also those it set in an earlier session.
@@ -5198,6 +5243,10 @@ export declare class Resources {
   public static readonly maximumNamedLeftFiles: number;
   /** The paths of files that usually hold secrets, whose text a checker isn't shown. */
   public static readonly secretFilePattern: RegExp;
+  /** How many milliseconds the build and the tests of a check have together. */
+  public static readonly workCheckRunLimit: number;
+  /** How many milliseconds a check waits before it looks at the author's reply again. */
+  public static readonly workCheckWait: number;
   /** Why a check can't start when the checkpoint from before the reply is gone. */
   public static readonly workCheckFilesGone: string;
   /** What a checker is told about everything that comes from the work. */
@@ -12566,6 +12615,11 @@ export declare class TurnRequest {
   public readonly instructionEdits: ReadonlyMap<string, string>;
   /** Whether a length limit must fail even an isolated turn. */
   public readonly requiresCompleteAnswer: boolean;
+  /**
+   * Whether the provider's own rules for reading files keep the turn from files that usually hold secrets; `false` by default. An adapter
+   * whose provider has no such rules ignores it.
+   */
+  public readonly leavesSecretFiles: boolean;
   /** The requested JSON form for an isolated answer, or null for plain text. */
   public readonly answerSchema: JsonObject | null;
 
@@ -12598,6 +12652,7 @@ export declare class TurnRequest {
    * @param selectServers Selects the shared MCP servers for the turn once its plan is approved, until its signal ends that; none by default.
    * @param answerSchema The JSON schema to use for a structured answer from an isolated provider.
    * @param requiresCompleteAnswer Reject a truncated answer to a question from another program.
+   * @param leavesSecretFiles Whether the provider's rules keep the turn from files that usually hold secrets; `false` by default.
    * @throws ArgumentException when a text is blank.
    */
   public constructor(
@@ -12627,7 +12682,21 @@ export declare class TurnRequest {
     instructionEdits?: ReadonlyMap<string, string>,
     selectServers?: (signal: AbortSignal) => Promise<SharedMcpSelection>,
     answerSchema?: JsonObject | null,
-    requiresCompleteAnswer?: boolean);
+    requiresCompleteAnswer?: boolean,
+    leavesSecretFiles?: boolean);
+
+  /**
+   * Makes the request of a turn that only reads: without TeamRun's tools, shared servers, sub-agents, extra folders or memory, and away from
+   * files that usually hold secrets where the provider has rules for that.
+   * @param provider The provider, or `null`.
+   * @param workingDirectory The folder it reads; must not be blank.
+   * @param prompt The question; must not be blank.
+   * @param requested The settings, with a mode that only reads.
+   * @param resumeNativeSessionId The session to resume, or `null`.
+   * @param freshPrompt The question for a fresh session.
+   */
+  public static reading(provider: Provider | null, workingDirectory: string, prompt: string, requested: RequestedSettings, resumeNativeSessionId: string | null,
+    freshPrompt: string): TurnRequest;
 
   /**
    * Routes the sender token that the provider's process still holds from an earlier turn to this turn's reply until the reply ends, so a
@@ -20876,6 +20945,51 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   public listRemindersAsync(params: ChatIdParams): Promise<ChatRemindersPayload>;
   /** @inheritdoc */
   public cancelReminderAsync(params: ReminderCancelParams): Promise<ChatRemindersPayload>;
+  /**
+   * Lists the checks of a chat's replies, each with the files that changed since; one that TeamRun was closed during reads as failed.
+   * @param params The chat.
+   */
+  public listWorkChecksAsync(params: ChatIdParams): Promise<WorkChecksPayload>;
+  /**
+   * Reads who can check a reply's work and what would build and test it, or why no check can start.
+   * @param params The reply.
+   */
+  public readWorkCheckAsync(params: MessageIdParams): Promise<WorkCheckOptions>;
+  /**
+   * Starts a check of a reply's work and goes on with it after the answer.
+   * @param params The reply, the checker and the commands the person agreed to.
+   * @throws {ServiceException} When no check can start.
+   */
+  public startWorkCheckAsync(params: WorkCheckStartParams): Promise<WorkCheck>;
+  /**
+   * Stops a check with everything it started; one that doesn't run changes nothing.
+   * @param params The reply.
+   */
+  public stopWorkCheckAsync(params: MessageIdParams): Promise<void>;
+  /**
+   * Notes that the person accepts checked work.
+   * @param params The reply.
+   * @throws {ServiceException} While the check runs, or when there is none.
+   */
+  public acceptWorkCheckAsync(params: MessageIdParams): Promise<void>;
+  /**
+   * Sends checked work back to its author, once, and ends the check.
+   * @param params The reply and the person's words.
+   * @throws {ServiceException} While the check runs or the work is on its way, or when there is none.
+   */
+  public sendWorkBackAsync(params: WorkCheckSendBackParams): Promise<void>;
+  /**
+   * Puts folders back on the list of private folders.
+   * @param params The folders.
+   * @throws {ServiceException} When the list can't be changed.
+   */
+  public keepPrivateFoldersAsync(params: PrivateFoldersParams): Promise<void>;
+  /**
+   * Notes that folders are no longer private.
+   * @param params The folders.
+   * @throws {ServiceException} When the list can't be changed.
+   */
+  public freePrivateFoldersAsync(params: PrivateFoldersParams): Promise<void>;
   /** @inheritdoc */
   public listOwnRemindersAsync(params: OwnReminderListParams): Promise<ChatRemindersPayload>;
   /** @inheritdoc */
@@ -26639,6 +26753,8 @@ export declare class CheckCommands {
   public constructor(build: string | null, test: string | null, key: string);
   /** The commands there are, in the order they run. */
   public get all(): readonly string[];
+  /** What each command does, `"build"` or `"tests"`, with the command, in the order they run. */
+  public get steps(): readonly (readonly [string, string])[];
 }
 
 /** One fault a checker named. */
@@ -26690,12 +26806,18 @@ export declare class PrivateFolderList {
   public readonly state: PrivateListState;
   /** The folders on it; none unless it was read. */
   public readonly folders: readonly string[];
+  /** The folders a click took off the list. */
+  public readonly freed: readonly FreedFolder[];
+  /** Everything in the file, also what TeamRun doesn't know. */
+  public readonly fields: JsonObject;
   /**
    * Initializes the list.
    * @param state Whether it was read.
    * @param folders The folders; none by default.
+   * @param freed The folders a click took off; none by default.
+   * @param fields Everything in the file; nothing by default.
    */
-  public constructor(state: PrivateListState, folders?: readonly string[]);
+  public constructor(state: PrivateListState, folders?: readonly string[], freed?: readonly FreedFolder[], fields?: JsonObject);
 }
 
 /** What a reply changed, as a checker is shown it. */
@@ -26847,6 +26969,23 @@ export declare class PrivateFolderReader {
    * @returns Whether it is private; always when the list couldn't be read or a path can't be followed.
    */
   public isPrivateAsync(folder: string, list: PrivateFolderList): Promise<boolean>;
+  /**
+   * Tells whether a folder is another one or lies above it, by the paths and by the real paths.
+   * @param outer The folder that may hold the other.
+   * @param inner The other folder.
+   */
+  public holdsAsync(outer: string, inner: string): Promise<boolean>;
+  /**
+   * Tells whether two paths lead to the same folder.
+   * @param one A folder.
+   * @param other Another folder.
+   */
+  public isSameAsync(one: string, other: string): Promise<boolean>;
+  /**
+   * Reads a path's real path; for one that isn't on the disk, by its nearest part that is.
+   * @param path An absolute path.
+   */
+  public static realAsync(path: string): Promise<string>;
 }
 
 /** Reads what a reply changed, for a check. */
@@ -26867,4 +27006,156 @@ export declare class WorkChangeReader {
    * @throws {WorkCheckException} When the checkpoint can't be compared any more.
    */
   public readAsync(folder: WorkFolder, checkpoint: string, replies: readonly Message[], signal: AbortSignal): Promise<WorkChange>;
+}
+
+/** Creates the tables for the checks of replies, the commands the person agreed to, and the private folders TeamRun saw last. */
+export declare class WorkChecksMigration extends SqlMigration {
+  /** Uses the fixed migration id. */
+  public constructor();
+  /** Creates the tables. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** How a folder stands to the list of private folders. */
+export declare enum PrivateStandingState {
+  /** It isn't private. */
+  Open = "Open",
+  /** It is private. */
+  Private = "Private",
+  /** It was private, and left the list without a click; it counts as private until the person answers. */
+  Asked = "Asked",
+  /** The list can't be read, so it counts as private. */
+  Unreadable = "Unreadable"
+}
+
+/** A folder a click took off the list of private folders. */
+export declare class FreedFolder {
+  /** The folder. */
+  public readonly folder: string;
+  /** When, as an ISO 8601 UTC time. */
+  public readonly at: string;
+  /**
+   * Initializes the entry.
+   * @param folder The folder.
+   * @param at When.
+   */
+  public constructor(folder: string, at: string);
+}
+
+/** How a folder stands to the list of private folders, with the folders the person is asked about. */
+export declare class PrivateStanding {
+  /** How it stands. */
+  public readonly state: PrivateStandingState;
+  /** The folders that left the list without a click; none unless the person is asked. */
+  public readonly gone: readonly string[];
+  /**
+   * Initializes the standing.
+   * @param state How it stands.
+   * @param gone The folders the person is asked about; none by default.
+   */
+  public constructor(state: PrivateStandingState, gone?: readonly string[]);
+}
+
+/** Builds and tests checked work, both within one limit of time. */
+export declare class CheckRunner {
+  /**
+   * Initializes the runner.
+   * @param starter What starts a command, or `null` when TeamRun can't.
+   * @param timer Tells the time.
+   */
+  public constructor(starter: ICommandStarter | null, timer: ITimer);
+  /**
+   * Runs the commands one after the other and stops at the first that fails, at the limit, or when the signal ends it, each time with every
+   * program they started. A run counts as passed only when none of the files changed since it began.
+   * @param folder The folder to run in.
+   * @param files The files of the work.
+   * @param commands The commands the person agreed to, or `null` to run nothing.
+   * @param signal Ends the run.
+   * @param showAsync Told what runs now.
+   * @returns How it ended.
+   */
+  public runAsync(folder: string, files: readonly string[], commands: CheckCommands | null, signal: AbortSignal,
+    showAsync: (run: CheckedRun) => Promise<void>): Promise<CheckedRun>;
+}
+
+/** Listens to a checker's turn: keeps its last text, and refuses whatever it asks for. */
+export declare class CheckerTurn implements ITurnListener {
+  /**
+   * Initializes the listener.
+   * @param recordPlan Told how much of the provider's plan is used.
+   */
+  public constructor(recordPlan: (windows: readonly PlanWindow[], readAt: string) => void);
+  /** The checker's last text, or empty. */
+  public get answer(): string;
+  public onStartedAsync(): Promise<void>;
+  public onDetailAsync(detail: TurnDetail): Promise<void>;
+  public onThinking(): void;
+  public onCompacting(): void;
+  public onApprovalRequested(ask: ApprovalAsk): Promise<string>;
+  public onQuestionsAsked(): Promise<readonly QuestionAnswer[] | null>;
+  public onQuestionsPostedAsync(): Promise<void>;
+  public onObservedAsync(): Promise<void>;
+  public onUsageAsync(): Promise<void>;
+  public onPlanUsageAsync(windows: readonly PlanWindow[], readAt: string): Promise<void>;
+  public onPlanLeftAsync(): Promise<void>;
+  public onTaskStartedAsync(): Promise<void>;
+  public onTaskOutput(): void;
+  public onTaskEndedAsync(): Promise<void>;
+  public onWakeAsync(): Promise<WakeTurn | null>;
+  public onSharedServerFailedAsync(): Promise<void>;
+}
+
+/** Changes the list of private folders, one app at a time, and keeps what TeamRun doesn't know in it. */
+export declare class PrivateFolderWriter {
+  /**
+   * Initializes the writer.
+   * @param reader Reads the list.
+   * @param timer Tells how long to wait for another app.
+   */
+  public constructor(reader: PrivateFolderReader, timer: ITimer);
+  /**
+   * Puts folders on the list, each with its real path.
+   * @param folders The folders.
+   * @throws {ServiceException} When the list can't be read or saved, or another app holds it for 2 seconds.
+   */
+  public addAsync(folders: readonly string[]): Promise<void>;
+  /**
+   * Takes folders off the list and notes that a click did it.
+   * @param folders The folders.
+   * @throws {ServiceException} When the list can't be read or saved, or another app holds it for 2 seconds.
+   */
+  public removeAsync(folders: readonly string[]): Promise<void>;
+  /**
+   * Makes the list again when it is gone.
+   * @param folders The folders TeamRun saw on it last.
+   * @throws {ServiceException} When the list can't be read or saved, or another app holds it for 2 seconds.
+   */
+  public restoreAsync(folders: readonly string[]): Promise<void>;
+}
+
+/** Tells which folders are private, and remembers the list, so that a folder that leaves it without a click stays private until the person answers. */
+export declare class PrivateFolders {
+  /**
+   * Initializes the folders.
+   * @param context The database, whose folder tells where the list is.
+   * @param timer Tells how long to wait for another app.
+   */
+  public constructor(context: DatabaseContext, timer: ITimer);
+  /**
+   * Tells how a folder stands to the list. A list that is gone is put back first.
+   * @param folder The folder.
+   */
+  public standingOfAsync(folder: string): Promise<PrivateStanding>;
+  /**
+   * Puts folders back on the list.
+   * @param folders The folders.
+   * @throws {ServiceException} When the list can't be changed.
+   */
+  public keepAsync(folders: readonly string[]): Promise<void>;
+  /**
+   * Notes that folders are no longer private.
+   * @param folders The folders.
+   * @throws {ServiceException} When the list can't be changed.
+   */
+  public freeAsync(folders: readonly string[]): Promise<void>;
 }

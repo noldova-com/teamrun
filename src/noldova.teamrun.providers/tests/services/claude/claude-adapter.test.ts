@@ -78,6 +78,24 @@ export class ClaudeAdapterTests {
   private static readonly TIPS: Settings["spinnerTipsOverride"] = { excludeDefault: true, tips: ["TeamRun"] };
 
   @TestMethod
+  public async keepsSecretFilesClosedOnlyForATurnThatLeavesThem(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const plain = host.createRequest("Read", host.createProvider());
+    const rules: string[] = [];
+    for (const request of [TurnRequest.reading(plain.provider, plain.workingDirectory, plain.prompt, plain.requested, null, "Read"), plain]) {
+      host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-read", "none", null, []), SdkMessages.success("s-read", "done")]);
+      await adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal);
+      rules.push((host.factory.lastOptions?.disallowedTools ?? []).filter(t => t.startsWith("Read(")).join());
+    }
+    await adapter.shutdown();
+
+    Assert.areEqual(Resources.claudeSecretFileRules.join(), rules[0]);
+    Assert.isTrue(["Read(**/*.env)", "Read(//**/*.env)", "Read(**/.ssh/**)"].every(t => Resources.claudeSecretFileRules.includes(t)));
+    Assert.areEqual("", rules[1]);
+  }
+
+  @TestMethod
   public async turnsItsOwnSubAgentToolsOffForATurnThatDelegatesNothingAndLeavesThemOnOtherwise(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();

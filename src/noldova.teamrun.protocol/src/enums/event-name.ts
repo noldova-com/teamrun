@@ -47,6 +47,7 @@ export enum EventName {
   UsedTeammatesChanged = "UsedTeammatesChanged",
   BackgroundTasksCleared = "BackgroundTasksCleared",
   RemindersChanged = "RemindersChanged",
+  WorkChecksChanged = "WorkChecksChanged",
   PlansCleared = "PlansCleared",
   PanelRequested = "PanelRequested",
   WindowReloadRequested = "WindowReloadRequested",

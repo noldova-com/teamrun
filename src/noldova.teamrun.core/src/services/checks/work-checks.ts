@@ -1,0 +1,351 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+import "@noldova/context.core";
+import {
+  ChatIdParams, CheckCandidate, CheckedPoint, CheckedRunState, DetailKind, ErrorCode, Event, EventName, type Message, MessageIdParams, MessageSender,
+  MessageSendParams, type Teammate, WorkCheck, WorkCheckOptions, type WorkCheckSendBackParams, WorkChecksPayload, type WorkCheckStartParams, WorkCheckState
+} from "@noldova/teamrun.protocol";
+import { ServiceException } from "@noldova/teamrun.services";
+
+import { PrivateStandingState } from "../../enums/private-standing-state.js";
+import { WorkCheckException } from "../../exceptions/work-check.exception.js";
+import type { ICommandStarter } from "../../interfaces/i-command-starter.js";
+import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
+import type { IPlanUsageService } from "../../interfaces/i-plan-usage.service.js";
+import type { ITimer } from "../../interfaces/i-timer.js";
+import type { CheckCommands } from "../../models/check-commands.js";
+import { CheckerFault } from "../../models/checker-fault.js";
+import type { CheckerReading } from "../../models/checker-reading.js";
+import { KeptCheck } from "../../models/kept-check.js";
+import type { PrivateStanding } from "../../models/private-standing.js";
+import { RunningCheck } from "../../models/running-check.js";
+import type { WorkChange } from "../../models/work-change.js";
+import type { WorkFolder } from "../../models/work-folder.js";
+import { Resources } from "../../resources.js";
+import type { EngineServices } from "../engine/engine-services.js";
+import type { TurnState } from "../engine/turn-state.js";
+import { AuthorRound } from "./author-round.js";
+import { CheckCommandReader } from "./check-command.reader.js";
+import { CheckQuestions } from "./check-questions.js";
+import { CheckRunner } from "./check-runner.js";
+import { CheckerSession } from "./checker-session.js";
+import { FileMarks } from "./file-marks.js";
+import type { PrivateFolders } from "./private-folders.js";
+import { WorkChangeReader } from "./work-change.reader.js";
+import { WorkCheckStore } from "./work-check-store.js";
+
+export class WorkChecks {
+  private readonly services: EngineServices;
+  private readonly state: TurnState;
+  private readonly callbacks: IEngineCallbacks;
+  private readonly privates: PrivateFolders;
+  private readonly starter: ICommandStarter | null;
+  private readonly timer: ITimer;
+  private readonly planUsage: IPlanUsageService | null;
+  private readonly store: WorkCheckStore;
+  private readonly running: Map<string, RunningCheck> = new Map();
+  private readonly sending: Set<string> = new Set();
+  private publishing: Promise<void> = Promise.resolve();
+
+  public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, privates: PrivateFolders, starter: ICommandStarter | null,
+    timer: ITimer, planUsage: IPlanUsageService | null) {
+    this.services = services;
+    this.state = state;
+    this.callbacks = callbacks;
+    this.privates = privates;
+    this.starter = starter;
+    this.timer = timer;
+    this.planUsage = planUsage;
+    this.store = new WorkCheckStore(services.context);
+  }
+
+  public async listAsync({ chatId }: ChatIdParams): Promise<WorkChecksPayload> {
+    const checks: WorkCheck[] = [];
+    for (const row of await this.store.listAsync(chatId)) {
+      const { check, folder, marks } = await this.settledAsync(row);
+      checks.push(check.isRunning ? check : check.with({ changedSince: await FileMarks.changedSinceAsync(folder, marks) }));
+    }
+    const { path } = await this.callbacks.requireWorkFolderAsync(await this.callbacks.requireChatAsync(chatId), false);
+    return new WorkChecksPayload(chatId, checks, (await this.privates.standingOfAsync(path)).state !== PrivateStandingState.Private);
+  }
+
+  public async readAsync({ messageId }: MessageIdParams): Promise<WorkCheckOptions> {
+    const reply = await this.callbacks.requireMessageAsync(messageId);
+    const folder = await this.callbacks.requireWorkFolderAsync(await this.callbacks.requireChatAsync(reply.chatId), false);
+    const standing = await this.privates.standingOfAsync(folder.path);
+    const refusal = await this.refusalOfAsync(reply, standing);
+    if (!Object.isNull(refusal))
+      return new WorkCheckOptions(messageId, refusal, [], [], String.empty, false, standing.gone);
+    const commands = await CheckCommandReader.readAsync(folder.path);
+    return new WorkCheckOptions(messageId, null, await this.candidatesAsync(reply), commands.all, commands.key,
+      commands.all.length > 0 && await this.store.trustsAsync(folder.path, commands.key));
+  }
+
+  public async startAsync(params: WorkCheckStartParams): Promise<WorkCheck> {
+    const reply = await this.callbacks.requireMessageAsync(params.messageId);
+    const folder = await this.callbacks.requireWorkFolderAsync(await this.callbacks.requireChatAsync(reply.chatId), true);
+    const refusal = await this.refusalOfAsync(reply, await this.privates.standingOfAsync(folder.path));
+    if (!Object.isNull(refusal))
+      throw new ServiceException(ErrorCode.Conflict, refusal, [reply.id]);
+    const checker = (await this.candidatesAsync(reply)).find(t => t.teammateId === params.teammateId);
+    if (Object.isUndefined(checker))
+      throw new ServiceException(ErrorCode.Unavailable, Resources.workCheckNoChecker, [params.teammateId]);
+    const commands = await CheckCommandReader.readAsync(folder.path);
+    if (params.runsCommands && commands.key !== params.commandsKey)
+      throw new ServiceException(ErrorCode.Conflict, Resources.workCheckCommandsOutdated, [reply.id]);
+    const isRun = params.runsCommands && commands.all.length > 0;
+    await this.requireNewAsync(reply.id);
+    const check = new WorkCheck(reply.chatId, reply.id, checker.teammateId, checker.name, checker.provider, this.callbacks.nameOf(reply),
+      WorkCheckState.Running, new Date().toISOString(), Resources.workCheckReads);
+    const running = this.begin(check);
+    try {
+      if (isRun)
+        await this.store.trustAsync(folder.path, commands.key);
+      await this.store.saveAsync(new KeptCheck(check, folder.path));
+    }
+    catch (error) {
+      this.end(running);
+      throw error;
+    }
+    void this.followAsync(running, reply, folder, isRun ? commands : null);
+    this.publish(reply.chatId);
+    return check;
+  }
+
+  public async stopAsync({ messageId }: MessageIdParams): Promise<void> {
+    await this.running.get(messageId)?.stopAsync();
+  }
+
+  public async stopChatAsync(chatId: string): Promise<void> {
+    await Promise.all([...this.running.values()].filter(t => t.check.chatId === chatId).map(t => t.stopAsync()));
+  }
+
+  public async stopAllAsync(): Promise<void> {
+    await Promise.all([...this.running.values()].map(t => t.stopAsync()));
+    await this.publishing;
+  }
+
+  public async acceptAsync({ messageId }: MessageIdParams): Promise<void> {
+    const kept = await this.requireEndedAsync(messageId);
+    await this.store.saveAsync(kept.withCheck(kept.check.with({ state: WorkCheckState.Accepted })));
+    this.publish(kept.check.chatId);
+  }
+
+  public async sendBackAsync({ messageId, text }: WorkCheckSendBackParams): Promise<void> {
+    if (this.sending.has(messageId))
+      throw new ServiceException(ErrorCode.Conflict, Resources.workCheckSentBack, [messageId]);
+    this.sending.add(messageId);
+    try {
+      const { check, open } = await this.requireEndedAsync(messageId);
+      const { chatId, teammateId } = await this.callbacks.requireMessageAsync(messageId);
+      const failed = check.runs.filter(t => t.state === CheckedRunState.Failed).map(t => `${t.text}${Resources.lineSeparator}${t.output}`);
+      await this.callbacks.sendMessageAsync(new MessageSendParams(chatId, CheckQuestions.sentBack(text, open, failed), null, null, [], [], teammateId), null,
+        null, undefined);
+      await this.store.deleteAsync(messageId);
+      this.publish(chatId);
+    }
+    finally {
+      this.sending.delete(messageId);
+    }
+  }
+
+  private begin(check: WorkCheck): RunningCheck {
+    if (this.running.has(check.messageId))
+      throw new ServiceException(ErrorCode.Conflict, Resources.workCheckRuns, [check.messageId]);
+    if (this.isHeld)
+      throw new ServiceException(ErrorCode.Conflict, Resources.workCheckHeld, [check.messageId]);
+    const running = new RunningCheck(check);
+    this.running.set(check.messageId, running);
+    return running;
+  }
+
+  private async followAsync(running: RunningCheck, reply: Message, folder: WorkFolder, commands: CheckCommands | null): Promise<void> {
+    const kept = await this.runAsync(running, reply, folder, commands).catch((error: unknown) => new KeptCheck(running.check.with({
+      state: running.signal.aborted ? WorkCheckState.Stopped : WorkCheckState.Failed, runs: [], step: this.endingOf(running, error)
+    }), folder.path));
+    try {
+      await this.store.saveAsync(kept);
+    }
+    catch (error) {
+      this.services.log?.write(Resources.formatWorkCheckNotSaved(Resources.formatFailureKind(error)));
+    }
+    this.end(running);
+    this.publish(reply.chatId);
+  }
+
+  private end(running: RunningCheck): void {
+    this.running.delete(running.check.messageId);
+    running.end();
+  }
+
+  private endingOf({ signal }: RunningCheck, error: unknown): string {
+    if (signal.aborted)
+      return this.state.closing ? Resources.workCheckClosed : Resources.workCheckStopped;
+    if (error instanceof WorkCheckException || error instanceof ServiceException)
+      return error.message;
+    this.services.log?.write(Resources.formatWorkCheckFailed(Resources.formatFailureKind(error)));
+    return Resources.workCheckFailed;
+  }
+
+  private async runAsync(running: RunningCheck, reply: Message, folder: WorkFolder, commands: CheckCommands | null): Promise<KeptCheck> {
+    const { checkpoints, messages } = this.services;
+    const checkpoint = await messages.findCheckpointAsync(reply.id);
+    if (Object.isNull(checkpoints) || Object.isNull(checkpoint))
+      throw new WorkCheckException(Resources.workCheckFilesNotKept);
+    const reader = new WorkChangeReader(checkpoints);
+    let change = await reader.readAsync(folder, checkpoint, [reply], running.signal);
+    if (change.changes.length === 0 && change.left.length === 0)
+      throw new WorkCheckException(Resources.workCheckNoChange);
+    if (change.changes.every(t => change.left.includes(t.path)))
+      throw new WorkCheckException(Resources.workCheckNothingShown);
+    this.showChange(running, change);
+
+    const session = new CheckerSession(this.services, this.callbacks, this.planUsage, running, folder.path);
+    const wish = Object.isNull(reply.inReplyTo) ? null : await messages.findAsync(reply.inReplyTo);
+    let reading = await session.askAsync(CheckQuestions.reading(change, WorkChecks.textOf(wish), WorkChecks.textOf(reply)));
+    const found = reading.faults.map((t, i) => new CheckerFault(i + 1, t.file, t.line, t.text));
+    let open: readonly CheckerFault[] = found;
+    this.show(running, { what: reading.what, why: reading.why, found: found.length });
+    if (found.length > 0) {
+      const { writer } = running.check;
+      this.show(running, { step: Resources.formatWorkCheckAuthorLooks(found.length, writer) });
+      const before = change.marks;
+      const answer = await new AuthorRound(this.callbacks, this.timer, running, reply).askAsync(found);
+      change = await reader.readAsync(folder, checkpoint, [reply, answer], running.signal);
+      this.showChange(running, change);
+      this.show(running, { step: Resources.workCheckLooksAgain });
+      const text = WorkChecks.textOf(answer);
+      const told = WorkChecks.isSame(before, change.marks) ? `${text}${Resources.workCheckPartSeparator}${Resources.workCheckNoFileChanged}` : text;
+      reading = await session.askAsync(CheckQuestions.confirming(writer, found, told, change));
+      open = WorkChecks.openOf(found, reading, text);
+      this.show(running, { found: found.length + open.filter(t => t.number > found.length).length });
+    }
+    this.show(running, {
+      step: Resources.workCheckHasRead, what: reading.what, why: reading.why, unsure: reading.unsure,
+      points: open.map(t => new CheckedPoint(t.text, t.reply, String.isNullOrEmpty(t.file) ? null : t.file, t.line))
+    });
+    const run = await new CheckRunner(this.starter, this.timer).runAsync(folder.path, [...change.marks.keys()], commands, running.signal, t => {
+      this.show(running, { runs: [t] });
+      return Promise.resolve();
+    });
+    running.signal.throwIfAborted();
+    return new KeptCheck(running.check.with({ state: WorkCheckState.Done, at: new Date().toISOString(), step: String.empty, runs: [run] }), folder.path,
+      change.marks, open);
+  }
+
+  private async refusalOfAsync(reply: Message, standing: PrivateStanding): Promise<string | null> {
+    if (this.isHeld)
+      return Resources.workCheckHeld;
+    if (Object.isNull(reply.endedAt))
+      return Resources.workCheckReplyRuns;
+    if (standing.state !== PrivateStandingState.Open)
+      return Resources.formatWorkCheckPrivate(standing);
+    return Object.isNull(this.services.checkpoints) || Object.isNull(await this.services.messages.findCheckpointAsync(reply.id))
+      ? Resources.workCheckFilesNotKept : null;
+  }
+
+  private get isHeld(): boolean {
+    return this.state.closing || this.state.agentStops.isStopped;
+  }
+
+  private async requireNewAsync(messageId: string): Promise<void> {
+    const kept = await this.store.findAsync(messageId);
+    if (Object.isNull(kept) || ![WorkCheckState.Done, WorkCheckState.Accepted].includes(kept.check.state))
+      return;
+    if ((await FileMarks.changedSinceAsync(kept.folder, kept.marks)).length === 0)
+      throw new ServiceException(ErrorCode.Conflict, Resources.workCheckNotNew, [messageId]);
+  }
+
+  private async requireEndedAsync(messageId: string): Promise<KeptCheck> {
+    const kept = await this.store.findAsync(messageId);
+    if (Object.isNull(kept))
+      throw new ServiceException(ErrorCode.NotFound, Resources.workCheckNotFound, [messageId]);
+    const settled = await this.settledAsync(kept);
+    if (settled.check.isRunning)
+      throw new ServiceException(ErrorCode.Conflict, Resources.workCheckRuns, [messageId]);
+    return settled;
+  }
+
+  private async settledAsync(row: KeptCheck): Promise<KeptCheck> {
+    if (!row.check.isRunning)
+      return row;
+    const running = this.running.get(row.check.messageId);
+    if (!Object.isUndefined(running))
+      return row.withCheck(running.check);
+    const kept = await this.store.findAsync(row.check.messageId) ?? row;
+    return kept.check.isRunning ? kept.withCheck(kept.check.with({ state: WorkCheckState.Failed, step: Resources.workCheckClosed })) : kept;
+  }
+
+  private async candidatesAsync(reply: Message): Promise<readonly CheckCandidate[]> {
+    const writerKind = reply.provenance?.requested.kind ?? null;
+    const candidates: CheckCandidate[] = [];
+    for (const teammate of await this.services.teammates.listAsync()) {
+      const candidate = teammate.id === reply.teammateId ? null : await this.candidateOfAsync(teammate, reply.chatId, writerKind);
+      if (!Object.isNull(candidate))
+        candidates.push(candidate);
+    }
+    return [...candidates.filter(t => !t.isSameProvider), ...candidates.filter(t => t.isSameProvider)];
+  }
+
+  private async candidateOfAsync(teammate: Teammate, chatId: string, writerKind: string | null): Promise<CheckCandidate | null> {
+    const { providerId } = await this.services.chats.teammateInAsync(teammate, chatId);
+    const provider = await this.services.providers.findAsync(providerId);
+    if (Object.isNull(provider) || !this.callbacks.canReply(provider) || !this.services.registry.has(provider.kind))
+      return null;
+    const adapter = this.services.registry.get(provider.kind);
+    return Object.isNull(CheckerSession.readingModeOf(adapter)) ? null
+      : new CheckCandidate(teammate.id, teammate.name, adapter.descriptor.displayName, provider.kind === writerKind);
+  }
+
+  private showChange(running: RunningCheck, change: WorkChange): void {
+    this.show(running, {
+      files: change.marks.size, added: change.added, removed: change.removed,
+      limits: [...change.left.length === 0 ? [] : [Resources.formatWorkCheckNotShown(running.check.checker, change.left)],
+        ...change.isComplete ? [] : [Resources.workCheckIncomplete]]
+    });
+  }
+
+  private show(running: RunningCheck, changes: Partial<WorkCheck>): void {
+    running.signal.throwIfAborted();
+    running.check = running.check.with(changes);
+    this.publish(running.check.chatId);
+  }
+
+  private publish(chatId: string): void {
+    this.publishing = this.publishing.then(() => this.publishAsync(chatId));
+  }
+
+  private async publishAsync(chatId: string): Promise<void> {
+    try {
+      this.services.events.publish(new Event(EventName.WorkChecksChanged, (await this.listAsync(new ChatIdParams(chatId))).toJson()));
+    }
+    catch (error) {
+      this.services.log?.write(Resources.formatWorkCheckNotShownInChat(Resources.formatFailureKind(error)));
+    }
+  }
+
+  private static openOf(found: readonly CheckerFault[], { faults }: CheckerReading, answer: string): readonly CheckerFault[] {
+    const answers = CheckQuestions.readAnswers(answer);
+    let last = found.length;
+    return faults.map(t => {
+      const known = found.find(u => u.number === t.number);
+      if (Object.isUndefined(known))
+        return new CheckerFault(++last, t.file, t.line, t.text);
+      const reply = answers.find(u => u.number === t.number && !u.isFixed);
+      return new CheckerFault(known.number, known.file, known.line, t.text, reply?.text ?? null);
+    });
+  }
+
+  private static isSame(before: ReadonlyMap<string, string | null>, now: ReadonlyMap<string, string | null>): boolean {
+    return now.size === before.size && [...now].every(([path, mark]) => mark !== Resources.unreadFileMark && before.has(path) && before.get(path) === mark);
+  }
+
+  private static textOf(message: Message | null): string {
+    return message?.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.workCheckPartSeparator) ?? String.empty;
+  }
+}

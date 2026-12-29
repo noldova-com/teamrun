@@ -3096,6 +3096,14 @@ export class Resources {
     completed: SubAgentStatus.Completed, failed: SubAgentStatus.Failed, stopped: SubAgentStatus.Stopped
   };
   public static readonly claudeAgentTools: readonly string[] = ["Agent", "Task"];
+  public static readonly secretFileNames: readonly string[] = [".ssh/**", ".aws/**", ".gnupg/**", ".kube/**", ".docker/config.json", "*.env",
+    "*.env.*", "*.envrc", ".npmrc", ".yarnrc.yml", ".netrc", "_netrc", ".pgpass", ".pypirc", ".git-credentials", ".htpasswd",
+    ".dockercfg", "id_rsa*", "id_dsa*", "id_ecdsa*",
+    "id_ed25519*",
+    "*.pem", "*.key", "*.p12", "*.pfx", "*.jks", "*.keystore", "*.ppk", "*.kdbx", "*.tfvars", "*.tfstate",
+    ...["credential", "credentials", "secret", "secrets", "service-account"].flatMap(t => [String.empty, ".json", ".yaml", ".yml", ".toml", ".ini", ".txt",
+      ".xml", ".properties", ".csv", ".conf", ".cfg"].map(u => `*${t}${u}`))];
+  public static readonly claudeSecretFileRules: readonly string[] = Resources.secretFileNames.flatMap(t => [`Read(**/${t})`, `Read(//**/${t})`]);
   public static readonly claudeDelegationTools: readonly string[] = [...Resources.claudeAgentTools, "Workflow", "RemoteTrigger", "Skill"];
   public static readonly claudeSubagentTypeField: string = "subagent_type";
   public static readonly claudeRunInBackgroundField: string = "run_in_background";

@@ -151,6 +151,31 @@ export class PrivateFolderReaderTests {
     Assert.isFalse(await reader.isPrivateAsync(home.path, list));
   }
 
+  @TestMethod
+  public async readsTheFoldersThatWereFreedAndSkipsWhatIsNone(): Promise<void> {
+    using home = new TemporaryDataDirectory();
+    const reader = new PrivateFolderReader(join(home.path, "teamrun", "modules", "teamrun"));
+    const shop = join(home.path, "shop");
+    const freed = [{ folder: shop, at: "2026-12-29T08:00:00.000Z" }, { folder: "shop", at: "now" }, { folder: shop }, { folder: 7, at: "now" }, "shop"];
+    writeFileSync(reader.file, JSON.stringify({ version: 1, folders: [], freed }));
+    const list = await reader.readAsync();
+    writeFileSync(reader.file, JSON.stringify({ version: 1, folders: [], freed: "shop" }));
+    const other = await reader.readAsync();
+
+    Assert.areEqual(`${shop} 2026-12-29T08:00:00.000Z`, list.freed.map(t => `${t.folder} ${t.at}`).join());
+    Assert.areEqual("Read 0", `${other.state} ${other.freed.length}`);
+  }
+
+  @TestMethod
+  public async tellsOneFolderFromAnotherThatHoldsIt(): Promise<void> {
+    using home = new TemporaryDataDirectory();
+    const reader = new PrivateFolderReader(join(home.path, "teamrun", "modules", "teamrun"));
+    const [shop, inside] = [join(home.path, "shop"), join(home.path, "shop", "src")];
+
+    Assert.areEqual("true,false,true,false", [await reader.holdsAsync(shop, inside), await reader.holdsAsync(inside, shop),
+      await reader.isSameAsync(shop, shop), await reader.isSameAsync(shop, inside)].join());
+  }
+
   private static hasDrive(letter: string): boolean {
     return existsSync(`${letter}:\\`);
   }

@@ -19,9 +19,10 @@ export class WorkCheckOptions {
   public readonly commands: readonly string[];
   public readonly commandsKey: string;
   public readonly isTrusted: boolean;
+  public readonly goneFolders: readonly string[];
 
   public constructor(messageId: string, refusal: string | null, candidates: readonly CheckCandidate[], commands: readonly string[],
-    commandsKey: string, isTrusted: boolean) {
+    commandsKey: string, isTrusted: boolean, goneFolders: readonly string[] = []) {
     ArgumentException.throwIfNullOrWhitespace(messageId, Resources.messageIdField);
 
     this.messageId = messageId;
@@ -30,6 +31,7 @@ export class WorkCheckOptions {
     this.commands = [...commands];
     this.commandsKey = commandsKey;
     this.isTrusted = isTrusted;
+    this.goneFolders = [...goneFolders];
   }
 
   public static fromJson(value: unknown, path?: string): WorkCheckOptions {
@@ -42,13 +44,14 @@ export class WorkCheckOptions {
       reader.readObjectArray(Resources.candidatesField).map(t => CheckCandidate.fromReader(t)),
       reader.readStringArray(Resources.commandsField),
       reader.readString(Resources.commandsKeyField),
-      reader.readBoolean(Resources.isTrustedField));
+      reader.readBoolean(Resources.isTrustedField),
+      reader.readStringArray(Resources.goneFoldersField));
   }
 
   public toJson(): JsonObject {
     return {
       messageId: this.messageId, refusal: this.refusal, candidates: this.candidates.map(t => t.toJson()), commands: [...this.commands],
-      commandsKey: this.commandsKey, isTrusted: this.isTrusted
+      commandsKey: this.commandsKey, isTrusted: this.isTrusted, goneFolders: [...this.goneFolders]
     };
   }
 }

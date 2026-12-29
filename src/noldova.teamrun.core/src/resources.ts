@@ -17,12 +17,14 @@ import {
 
 import { ChangeEntity } from "./enums/change-entity.js";
 import { PermissionAnswer } from "./enums/permission-answer.js";
+import { PrivateStandingState } from "./enums/private-standing-state.js";
 import { SessionOpening } from "./enums/session-opening.js";
 import { SharedMcpFailureKind } from "./enums/shared-mcp-failure-kind.js";
 import { DiskRoomException } from "./exceptions/disk-room.exception.js";
 import type { CommandExit } from "./models/command-exit.js";
 import { CommandLauncher } from "./models/command-launcher.js";
 import type { LoweredMode } from "./models/lowered-mode.js";
+import type { PrivateStanding } from "./models/private-standing.js";
 import type { SharedMcpFailure } from "./models/shared-mcp-failure.js";
 import { RenamedJsonField } from "./models/renamed-json-field.js";
 import { SearchedText } from "./models/searched-text.js";
@@ -207,6 +209,51 @@ export class Resources {
   public static readonly privateFoldersVersionField: string = "version";
   public static readonly privateFoldersVersion: number = 1;
   public static readonly privateFoldersUnicodeForm: string = "NFC";
+  public static readonly freedField: string = "freed";
+  public static readonly folderField: string = "folder";
+  public static readonly privateFoldersLockSuffix: string = ".lock";
+  public static readonly privateFoldersPartialSuffix: string = ".tmp";
+  public static readonly privateFoldersLockWait: number = 2_000;
+  public static readonly privateFoldersLockStep: number = 50;
+  public static readonly privateFoldersLockAge: number = 10_000;
+  public static readonly ownFileMode: number = 0o600;
+  public static readonly seenPrivateList: string = "";
+  public static readonly privateFoldersUnreadable: string = "TeamRun can't read the list of private folders, so it doesn't change it.";
+  public static readonly privateFoldersBusy: string = "Another app is changing the list of private folders. Please try again.";
+  public static readonly privateFoldersNotSaved: string = "The list of private folders couldn't be saved. Please try again.";
+  public static readonly privateFolderGone: string = "This folder was private. Is that no longer so?";
+  public static readonly privateFoldersGone: string = "These folders were private. Is that no longer so?";
+  public static readonly workCheckPrivate: string = "This folder is private, so TeamRun doesn't offer its work to another teammate.";
+  public static readonly workCheckPrivateUnreadable: string = "TeamRun can't read which folders are private, so it doesn't offer this work to another "
+    + "teammate.";
+  public static readonly selectSeenPrivateFolders: string = "SELECT folder FROM seenPrivateFolders ORDER BY folder";
+  public static readonly insertSeenPrivateFolder: string = "INSERT OR IGNORE INTO seenPrivateFolders (folder) VALUES (?)";
+  public static readonly deleteSeenPrivateFolder: string = "DELETE FROM seenPrivateFolders WHERE folder = ?";
+  public static readonly workChecksMigrationId: string = "20261229170000_WorkChecks";
+  public static readonly createWorkChecks: readonly string[] = [
+    "CREATE TABLE workChecks (messageId TEXT NOT NULL PRIMARY KEY, chatId TEXT NOT NULL REFERENCES chats (id), json TEXT NOT NULL)",
+    "CREATE INDEX IX_workChecks_chatId ON workChecks (chatId)",
+    "CREATE TABLE trustedCommands (folder TEXT NOT NULL PRIMARY KEY, commandsKey TEXT NOT NULL)",
+    "CREATE TABLE seenPrivateFolders (folder TEXT NOT NULL PRIMARY KEY)"];
+  public static readonly selectWorkChecks: string = "SELECT json FROM workChecks WHERE chatId = ? ORDER BY messageId";
+  public static readonly selectWorkCheck: string = "SELECT json FROM workChecks WHERE messageId = ?";
+  public static readonly saveWorkCheck: string = "INSERT INTO workChecks (messageId, chatId, json) VALUES (?, ?, ?) "
+    + "ON CONFLICT (messageId) DO UPDATE SET json = excluded.json";
+  public static readonly deleteWorkCheck: string = "DELETE FROM workChecks WHERE messageId = ?";
+  public static readonly deleteWorkChecks: string = "DELETE FROM workChecks WHERE chatId = ?";
+  public static readonly selectTrustedCommands: string = "SELECT folder FROM trustedCommands WHERE folder = ? AND commandsKey = ?";
+  public static readonly saveTrustedCommands: string = "INSERT INTO trustedCommands (folder, commandsKey) VALUES (?, ?) "
+    + "ON CONFLICT (folder) DO UPDATE SET commandsKey = excluded.commandsKey";
+  public static readonly checkField: string = "check";
+  public static readonly marksField: string = "marks";
+  public static readonly markField: string = "mark";
+  public static readonly openField: string = "open";
+  public static readonly workCheckBuild: string = "build";
+  public static readonly workCheckTests: string = "tests";
+  public static readonly workCheckRunLimit: number = 30 * 60_000;
+  public static readonly workCheckWait: number = 500;
+  public static readonly maximumCheckedOutput: number = 4_000;
+  public static readonly maximumShownLeftFiles: number = 3;
   public static readonly packageManifestFile: string = "package.json";
   public static readonly scriptsField: string = "scripts";
   public static readonly buildScript: string = "build";
@@ -283,6 +330,26 @@ export class Resources {
     + "did\n2. Left: why you left it";
   public static readonly workCheckOpenFaults: string = "The check left this open:";
   public static readonly workCheckFailedRun: string = "The build or the tests said:";
+  public static readonly workCheckNoFileChanged: string = "(No file changed in this round.)";
+  public static readonly workCheckReads: string = "is reading the change";
+  public static readonly workCheckLooksAgain: string = "looks at the answers";
+  public static readonly workCheckHasRead: string = "has read it all";
+  public static readonly workCheckNothingRun: string = "Nothing was built or tested.";
+  public static readonly workCheckChangedMeanwhile: string = "Files changed during the build or the tests, so TeamRun can't say how this change does.";
+  public static readonly workCheckNoChecker: string = "This teammate can't check the work now.";
+  public static readonly workCheckCommandsOutdated: string = "The command for the build or the tests changed. Please look at it again.";
+  public static readonly workCheckNotNew: string = "This change is checked already.";
+  public static readonly workCheckRuns: string = "The check still runs.";
+  public static readonly workCheckHeld: string = "TeamRun holds all teammates now, so no check can start.";
+  public static readonly workCheckReplyRuns: string = "The reply is still being written.";
+  public static readonly workCheckNotFound: string = "This check isn't there any more.";
+  public static readonly workCheckSentBack: string = "This work is on its way back already.";
+  public static readonly workCheckFilesNotKept: string = "The files from before this reply weren't kept, so TeamRun can't tell what changed.";
+  public static readonly workCheckNoChange: string = "The files are the same as before this reply.";
+  public static readonly workCheckNothingShown: string = "TeamRun can't show the text of any file that this reply changed, so there is nothing to check.";
+  public static readonly workCheckClosed: string = "TeamRun was closed during it.";
+  public static readonly workCheckStopped: string = "It was stopped.";
+  public static readonly workCheckFailed: string = "Something went wrong in TeamRun, so the check ended.";
 
   public static readonly millisecondsPerSecond: number = 1_000;
   public static readonly subAgentResultLimit: number = 20_000;
@@ -5912,6 +5979,78 @@ export class Resources {
 
   public static formatWorkCheckFile(path: string, kind: string, diff: string): string {
     return `File ${JSON.stringify(path)} (${kind})\n${diff}`;
+  }
+
+  public static formatWorkCheckPrivate({ state, gone }: PrivateStanding): string {
+    if (state === PrivateStandingState.Asked)
+      return gone.length === 1 ? Resources.privateFolderGone : Resources.privateFoldersGone;
+    return state === PrivateStandingState.Private ? Resources.workCheckPrivate : Resources.workCheckPrivateUnreadable;
+  }
+
+  public static formatWorkCheckAuthorLooks(count: number, writer: string): string {
+    return `found ${Resources.formatWorkCheckFaultCount(count)}, and ${writer} looks at ${count === 1 ? "it" : "them"}`;
+  }
+
+  public static formatWorkCheckNotShown(checker: string, left: readonly string[]): string {
+    const more = left.length - Resources.maximumShownLeftFiles;
+    return `Not shown to ${checker}: ${left.slice(0, Resources.maximumShownLeftFiles).join(", ")}${more > 0 ? ` and ${more} more` : String.empty}.`;
+  }
+
+  public static formatWorkCheckGone(name: string): string {
+    return `${name} can't answer now.`;
+  }
+
+  public static formatWorkCheckBroken(name: string): string {
+    return `${name} didn't finish the answer.`;
+  }
+
+  public static formatWorkCheckUnread(name: string): string {
+    return `${name} gave no answer that TeamRun can read.`;
+  }
+
+  public static formatWorkCheckRoundBroken(name: string): string {
+    return `${name} didn't finish the round.`;
+  }
+
+  public static formatWorkCheckRunning(name: string): string {
+    return `The ${name} ${name === Resources.workCheckTests ? "run" : "runs"} now.`;
+  }
+
+  public static formatWorkCheckPassed(passed: readonly string[]): string {
+    return `The ${passed.join(" and the ")} passed.`;
+  }
+
+  public static formatWorkCheckPassedBefore(passed: readonly string[]): string {
+    return passed.length === 0 ? String.empty : `${Resources.formatWorkCheckPassed(passed)} `;
+  }
+
+  public static formatWorkCheckRunFailed(name: string, passed: readonly string[]): string {
+    return `${Resources.formatWorkCheckPassedBefore(passed)}The ${name} failed.`;
+  }
+
+  public static formatWorkCheckNotStarted(name: string, passed: readonly string[]): string {
+    return `${Resources.formatWorkCheckPassedBefore(passed)}The ${name} couldn't start.`;
+  }
+
+  public static formatWorkCheckLimit(name: string, passed: readonly string[]): string {
+    return `${Resources.formatWorkCheckPassedBefore(passed)}The limit of 30 minutes was reached, so TeamRun stopped the ${name}.`;
+  }
+
+  public static formatWorkCheckCommandsChanged(passed: readonly string[]): string {
+    return passed.length === 0 ? "Nothing was built or tested, as the work changed the commands for it."
+      : `${Resources.formatWorkCheckPassedBefore(passed)}The tests didn't run, as the command for them changed.`;
+  }
+
+  public static formatWorkCheckNotSaved(reason: string): string {
+    return `A check of a teammate's work couldn't be saved: ${reason}.`;
+  }
+
+  public static formatWorkCheckFailed(reason: string): string {
+    return `A check of a teammate's work ended early: ${reason}.`;
+  }
+
+  public static formatWorkCheckNotShownInChat(reason: string): string {
+    return `The checks of a chat couldn't be shown: ${reason}.`;
   }
 
   public static formatWorkCheckMoreLeft(count: number): string {

@@ -1281,7 +1281,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       allowDangerouslySkipPermissions: mode === Resources.bypassPermissionMode,
       perTaskStopAffordance: true,
       disallowedTools: [...!ownServers && Object.isNull(request.tools) && request.sharedServers.length === 0 ? [Resources.claudeMcpToolPattern] : [],
-        ...request.delegates ? [] : Resources.claudeDelegationTools]
+        ...request.delegates ? [] : Resources.claudeDelegationTools, ...request.leavesSecretFiles ? Resources.claudeSecretFileRules : []]
     };
     if (!Object.isNull(request.requested.model))
       options.model = request.requested.model;

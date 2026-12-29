@@ -27,7 +27,9 @@ export class CoreApiTests {
       "CronSchedule", "ReminderReport", "SessionReminder", "SessionReminders", "SessionRemindersMigration", "TurnReminder",
       "InstructionEditsMigration", "InstructionEditStore", "InstructionsService", "StoredInstructionEdit", "StoredMessageReader",
       "CheckpointRestore", "ChatFolders", "ChatScratchFolders", "ChatScratchService", "ScratchRulesService", "ScratchActivity", "ScratchMeter", "LinkTargets", "NetworkMounts", "CountedFiles", "UnusedFilesService", "RealPlaces", "ScratchTrashOutcome", "AcpAgentOffer", "AcpAgentsMigration", "AcpAgentsService", "AcpStoredAgent", "ChatNamesMigration", "ChatLayoutNamesMigration", "ChatWakesMigration", "ChatTitlesMigration", "ComputerUseGrantsService", "ComputerUseGrantTimings", "NodeTimer", "AppLook", "RememberedAppGrant", "ReplyEvidence", "WindowsService", "WorkFolder", "WorkingTreeChange", "CommandWrites", "CommandTargets", "ToolPaths", "ToolWindows", "FileSnapshot", "DiffRun", "MemberSettingsLine", "SessionChangedLine", "OfferedChoice", "DiffHunk", "LineDiff", "DriveTargets", "DriveList", "KnownDrive", "KnownDrives", "ShareWalk", "ReachedFolder", "FolderProbe", "FolderState", "SessionCarry", "ReplyStop", "SteerOutcome", "FolderCheckTimings",
-      "PrivateListState", "WorkCheckException", "CheckCommands", "CheckerFault", "CheckerReading", "PrivateFolderList", "WorkChange", "WriterAnswer", "CheckCommandReader", "CheckQuestions", "FileMarks", "PrivateFolderReader", "WorkChangeReader"
+      "PrivateListState", "PrivateStandingState", "FreedFolder", "PrivateStanding", "CheckRunner", "CheckerTurn", "PrivateFolderWriter", "PrivateFolders",
+      "WorkChecksMigration", "WorkCheckException", "CheckCommands", "CheckerFault", "CheckerReading", "PrivateFolderList", "WorkChange",
+      "WriterAnswer", "CheckCommandReader", "CheckQuestions", "FileMarks", "PrivateFolderReader", "WorkChangeReader"
     ];
     Assert.areEqual(expected.sort().join(","), Object.keys(api).sort().join(","));
   }

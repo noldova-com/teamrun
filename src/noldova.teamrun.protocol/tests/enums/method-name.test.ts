@@ -146,6 +146,14 @@ export class MethodNameTests {
     Assert.areEqual("WaitingMessageAdd", MethodName.WaitingMessageAdd);
     Assert.areEqual("ReminderList", MethodName.ReminderList);
     Assert.areEqual("ReminderCancel", MethodName.ReminderCancel);
+    Assert.areEqual("WorkCheckList", MethodName.WorkCheckList);
+    Assert.areEqual("WorkCheckRead", MethodName.WorkCheckRead);
+    Assert.areEqual("WorkCheckStart", MethodName.WorkCheckStart);
+    Assert.areEqual("WorkCheckStop", MethodName.WorkCheckStop);
+    Assert.areEqual("WorkCheckAccept", MethodName.WorkCheckAccept);
+    Assert.areEqual("WorkCheckSendBack", MethodName.WorkCheckSendBack);
+    Assert.areEqual("PrivateFolderKeep", MethodName.PrivateFolderKeep);
+    Assert.areEqual("PrivateFolderFree", MethodName.PrivateFolderFree);
     Assert.areEqual("OwnReminderList", MethodName.OwnReminderList);
     Assert.areEqual("OwnReminderCancel", MethodName.OwnReminderCancel);
     Assert.areEqual("WaitingMessageList", MethodName.WaitingMessageList);

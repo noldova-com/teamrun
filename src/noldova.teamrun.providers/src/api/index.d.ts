@@ -5550,6 +5550,8 @@ export declare class Resources {
    * The names of Claude Code's tool that starts a sub-agent: `Agent`, and `Task` from its earlier versions.
    */
   public static readonly claudeAgentTools: readonly string[];
+  /** The rules that keep Claude Code from reading files that usually hold secrets, in the chat's folder and elsewhere on the computer. */
+  public static readonly claudeSecretFileRules: readonly string[];
   /**
    * The Claude tools a turn that delegates nothing turns off: `claudeAgentTools`, and `Workflow`, `RemoteTrigger` and `Skill`, each of which can start
    * an agent.
