@@ -5401,8 +5401,9 @@ export class Resources {
     return `Updated to ${version} on ${date}`;
   }
 
-  public static formatVersionNote(version: string | null, updates: string): string {
-    return Object.isNull(version) ? updates : `Version ${version}${Resources.titleSeparator}${updates}`;
+  public static formatVersionNote(version: string | null, updates: string | null): string | null {
+    const known = Object.isNull(version) ? null : `Version ${version}`;
+    return Object.isNull(known) || Object.isNull(updates) ? known ?? updates : `${known}${Resources.titleSeparator}${updates}`;
   }
 
   public static formatKindUpdate(version: string): string {

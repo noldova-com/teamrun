@@ -45,7 +45,7 @@ describe("PlanReads", () => {
     expect(reads.readIfOlder(work, 9, 10)).toBe(false);
     expect(reads.readIfOlder(work, 10, 10)).toBe(true);
 
-    reads.readAgain(home, 20);
+    void reads.readAgain(home, 20);
     expect(reads.readIfOlder(home, 29, 10)).toBe(false);
     reads.note(home.id, 30);
     expect(reads.readIfOlder(home, 39, 10)).toBe(false);
@@ -59,17 +59,35 @@ describe("PlanReads", () => {
       answers.push(answer);
       await answer.promise;
     });
-    reads.readAgain(work, 0);
-    reads.readAgain(home, 0);
-    reads.readAgain(home, 0);
+    void reads.readAgain(work, 0);
+    void reads.readAgain(home, 0);
+    void reads.readAgain(home, 0);
     reads.readOnce(home, 0);
     expect(asked).toEqual(["work true"]);
 
     answers[0]?.resolve(null);
     await Wait.until(() => expect(asked).toEqual(["work true", "home true"]));
-    reads.readAgain(work, 0);
+    void reads.readAgain(work, 0);
     expect(asked).toEqual(["work true", "home true"]);
     answers[1]?.resolve(null);
     await Wait.until(() => expect(asked).toEqual(["work true", "home true", "work true"]));
+  });
+
+  it("ends a read asked for again only once it ran, with the ones before it, and starts anew after that", async () => {
+    const answers = new Map([work, home].map((t): [string, DeferredResponse] => [t.id, new DeferredResponse()]));
+    const ended: string[] = [];
+    reads = new PlanReads(async t => {
+      await answers.get(t.id)?.promise;
+      ended.push(t.id);
+    });
+    const both = Promise.all([reads.readAgain(work, 0), reads.readAgain(home, 0)]).then(() => ended.push("both"));
+
+    answers.get("work")?.resolve(null);
+    await Wait.until(() => expect(ended).toEqual(["work"]));
+    answers.get("home")?.resolve(null);
+    await both;
+    await reads.readAgain(work, 0);
+
+    expect(ended).toEqual(["work", "home", "both", "work"]);
   });
 });

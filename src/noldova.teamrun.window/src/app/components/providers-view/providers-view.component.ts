@@ -92,14 +92,19 @@ export class ProvidersViewComponent {
       .map(kind => this.builder.groupOf(kind, NameOrder.sort(providers.filter(t => t.kind === kind), t => t.label)));
   });
   protected readonly yourGroups: Signal<readonly ProviderListGroup[]> = computed(() => this.groups().filter(t => t.rows.some(u => u.provider.enabled))
-    .map(t => new ProviderListGroup(t.kind, t.name, t.rows.filter(u => u.provider.enabled), [], this.noteOf(t.kind, t.installation), t.installation,
-      this.updatedOf(t.installation))));
-  protected readonly disabledGroups: Signal<readonly ProviderListGroup[]> = computed(() => this.groups().filter(t => t.rows.some(u => !u.provider.enabled))
-    .map(t => new ProviderListGroup(t.kind, t.name, t.rows.filter(u => !u.provider.enabled), [])));
+    .map(t => this.headed(t, t.rows.filter(u => u.provider.enabled))));
+  protected readonly disabledGroups: Signal<readonly ProviderListGroup[]> = computed(() => {
+    const headed = new Set(this.yourGroups().map(t => t.kind));
+    return this.groups().filter(t => t.rows.some(u => !u.provider.enabled)).map(t => {
+      const rows = t.rows.filter(u => !u.provider.enabled);
+      return headed.has(t.kind) || t.installation?.state === ProviderKindInstallState.Installing ? new ProviderListGroup(t.kind, t.name, rows, [])
+        : this.headed(t, rows);
+    });
+  });
   protected readonly disabledCount: Signal<number> = computed(() => this.disabledGroups().reduce((sum, t) => sum + t.count, 0));
   protected readonly disabledOpen: Signal<boolean> = computed(() => this.layout.layout().isGroupCollapsed(ProjectsGroup.OpenDisabledProviders));
   protected readonly installs: Signal<readonly ProviderInstallLine[]> = computed(() => this.installing()
-    .filter(t => !this.groups().some(u => u.kind === t.installation.kind)));
+    .filter(t => !this.yourGroups().some(u => u.kind === t.installation.kind)));
   protected readonly rows: Signal<readonly ProviderRow[]> = computed(() => this.groups().flatMap(t => t.rows));
   protected readonly found: Signal<readonly ProviderFoundRow[]> = computed(() => {
     const providers = this.store.providers();
@@ -322,9 +327,8 @@ export class ProvidersViewComponent {
   protected async checkAll(): Promise<void> {
     this.checking.set(true);
     this.dropResetNotes(() => true);
-    for (const provider of this.withPlans())
-      this.store.plans.readAgain(provider, this.clock.now());
-    await Promise.all([this.store.checkInstallations(this.report), this.checkSignIns(this.checkable(), this.report)]);
+    const plans = this.withPlans().map(t => this.store.plans.readAgain(t, this.clock.now()));
+    await Promise.all([...plans, this.store.checkInstallations(this.report), this.checkSignIns(this.checkable(), this.report)]);
     this.now.set(this.clock.now());
     this.checking.set(false);
   }
@@ -525,6 +529,11 @@ export class ProvidersViewComponent {
       target.focus();
   }
 
+  private headed(group: ProviderGroup, rows: readonly ProviderRow[]): ProviderListGroup {
+    return new ProviderListGroup(group.kind, group.name, rows, [], this.noteOf(group.kind, group.installation), group.installation,
+      this.updatedOf(group.installation));
+  }
+
   private noteOf(kind: string, installation: ProviderKindInstallation | null): string | null {
     if (!Object.isNull(installation) && installation.state === ProviderKindInstallState.Installing)
       return Resources.formatInstalling(installation);
@@ -532,7 +541,7 @@ export class ProvidersViewComponent {
       return Resources.formatKindUpdate(installation.update);
     const tool = this.store.tools().get(kind);
     if (installation?.state !== ProviderKindInstallState.Installed)
-      return tool?.updateHint ?? null;
+      return Resources.formatVersionNote(tool?.version ?? null, tool?.updateHint ?? null);
     return Resources.formatVersionNote(installation.version ?? tool?.version ?? null, tool?.updateHint ?? this.ownUpdates());
   }
 

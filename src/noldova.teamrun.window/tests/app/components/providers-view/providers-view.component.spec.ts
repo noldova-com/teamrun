@@ -986,6 +986,21 @@ describe("ProvidersViewComponent", () => {
       expect([statusOf("Desk c1"), isTurning()]).toEqual([signedOut, false]);
     });
 
+  it("turns its refresh's arrow until the last usage read it asked for ends, after every check ended", async () => {
+    const read = new DeferredResponse();
+    await withPlan(42);
+    context.answer(MethodName.PlanUsageRead, () => read.promise);
+
+    button(".nol-teamrun-check-all").click();
+    await Wait.until(() => expect(checkedIds()).toEqual(["a1", "a2"]));
+    await settle();
+    expect([isTurning(), button(".nol-teamrun-check-all").disabled, store.isBusy()]).toEqual([true, true, false]);
+    read.resolve(plan(60).toJson());
+    await settle();
+
+    expect([isTurning(), button(".nol-teamrun-check-all").disabled]).toEqual([false, false]);
+  });
+
   it("offers its refresh only while a provider can be checked and nothing else runs, and only turns its arrow, with no words, while it checks", async () => {
     const checked = new DeferredResponse();
     providers = [home];
@@ -1051,6 +1066,23 @@ describe("ProvidersViewComponent", () => {
       await reopen();
 
       expect(checkedIds()).toEqual(["n1", "n1"]);
+    });
+
+    it("checks a found provider once as it is added, while that check still runs", async () => {
+      const checked = new DeferredResponse();
+      providers = [checkedAt("n1", "Desk", 0)];
+      await create(t => t.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([spare]).toJson())
+        .answer(MethodName.ProviderCheck, () => checked.promise));
+
+      button(".nol-teamrun-add-found", foundRow(spare)).click();
+      await Wait.until(() => expect(nameOf("grok-spare")).toBe("Your providers"));
+      await settle();
+      expect(checkedIds()).toEqual(["new-grok-spare"]);
+      checked.resolve(Required.of(providers.find(t => t.id === "new-grok-spare"))
+        .withCheck(AuthStatus.LoggedOut, null, "1.0", new Date(start).toISOString(), null).toJson());
+      await settle();
+
+      expect([checkedIds(), statusOf("grok-spare")]).toEqual([["new-grok-spare"], Resources.providerStatusLabels[AuthStatus.LoggedOut]]);
     });
 
     it("keeps the rows and their actions usable while a check is slow, and says nothing when one can't run", async () => {
@@ -2301,6 +2333,45 @@ describe("ProvidersViewComponent", () => {
         .toEqual([[Resources.noEnabledProviders], [], ["false", true, ["2"]]]);
     });
 
+    it("keeps a kind's update, its progress and Cancel in one place while its last enabled provider is disabled and enabled again", async () => {
+      const update = new ProviderKindInstallation("antigravity", ProviderKindInstallState.Installed, null, 0, 0, "1.20.0", "1.21.0");
+      const updating = new ProviderKindInstallation("antigravity", ProviderKindInstallState.Installing, null, 420, 1000, "1.20.0", null, true);
+      await createWithInstall(update, t => t.answer(MethodName.ProviderKindInstall, () => updating.toJson()));
+      const cancels = (): number => element().querySelectorAll(".nol-teamrun-cancel-install").length;
+      const updates = (): number => element().querySelectorAll(".nol-teamrun-update").length;
+      const enabled = [headNote("antigravity"), installLines(), cancels(), updates()];
+      button(".nol-teamrun-update", headOf("antigravity")).click();
+      await settle();
+      const running = [headNote("antigravity"), installLines(), cancels(), updates()];
+
+      await choose(".nol-teamrun-disable", row("Space"));
+      const folded = [nameOf("Space"), body()?.hidden, headNote("antigravity"), installLines(), cancels(), updates()];
+      const line = button(".nol-teamrun-install-line .nol-teamrun-cancel-install").getBoundingClientRect().height > 0;
+      await choose(".nol-teamrun-enable", row("Space"));
+      const again = [nameOf("Space"), headNote("antigravity"), installLines(), cancels(), updates()];
+
+      expect([enabled, running, folded, line, again]).toEqual([
+        [["version 1.21.0 is available"], [], 0, 1],
+        [["Updating… 42%"], [], 1, 0],
+        ["Disabled", true, [], ["Updating Antigravity… 42%"], 1, 0],
+        true,
+        ["Your providers", ["Updating… 42%"], [], 1, 0]]);
+    });
+
+    it("heads a kind whose providers are all disabled with its update there, and one with an enabled provider only in Your providers", async () => {
+      providers.push(spaceProvider.withEnabled(false), off("d1", "codex", "Client"));
+      await create(t => t.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), grok.toJson(), antigravity.toJson()])
+        .answer(MethodName.ProviderKindInstallationList, () => ["antigravity", "codex"]
+          .map(u => new ProviderKindInstallation(u, ProviderKindInstallState.Installed, null, 0, 0, "1.20.0", "1.21.0").toJson())));
+      const notes = (part: string): string[] => texts(`[aria-label='${part}'] .nol-teamrun-group-note`);
+
+      disabledTitle().click();
+      await settle();
+
+      expect([notes("Your providers"), notes("Disabled"), headActions("antigravity"), element().querySelectorAll(".nol-teamrun-update").length])
+        .toEqual([["version 1.21.0 is available"], ["version 1.21.0 is available"], ["Update to 1.21.0"], 2]);
+    });
+
     it("stays as the person left it, in TeamRun's layout beside the other folds", async () => {
       providers.push(off("d1", "grok", "Zoo"));
       const saved: unknown[] = [];
@@ -3036,6 +3107,14 @@ describe("ProvidersViewComponent", () => {
       await settle();
       expect([headNote("antigravity"), accountOf("Space")]).toEqual([["version 1.21.0 is available"], "The download failed its check."]);
     });
+
+  it("heads a kind TeamRun installs no program for with the version of the one it found, with that program's own hint when it has one", async () => {
+    providers.push(signedIn("c3", "claude", "Night"));
+    await create(t => t.answer(MethodName.ProviderToolList, () => [new ProviderTool("codex", true, "2.4.0", null, null, "update with codex upgrade").toJson(),
+      new ProviderTool("grok", true, "1.0.4").toJson(), new ProviderTool("claude", false).toJson()]));
+
+    expect([headNote("codex"), headNote("grok"), headNote("claude")]).toEqual([["Version 2.4.0 · update with codex upgrade"], ["Version 1.0.4"], []]);
+  });
 
   it("links which sites TeamRun checks for newer tools and when to the docs in the link colour, with how the person opened it, and not with the right button",
     async () => {

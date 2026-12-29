@@ -12,7 +12,7 @@ export class PlanReads {
   private readonly read: (provider: Provider, isAgain: boolean) => Promise<void>;
   private readonly readAt: Map<string, number> = new Map();
   private readonly waiting: Map<string, Provider> = new Map();
-  private isReading: boolean = false;
+  private reading: Promise<void> | null = null;
 
   public constructor(read: (provider: Provider, isAgain: boolean) => Promise<void>) {
     this.read = read;
@@ -30,15 +30,15 @@ export class PlanReads {
     const readAt = this.readAt.get(provider.id);
     const isOlder = Object.isUndefined(readAt) || now - readAt >= milliseconds;
     if (isOlder)
-      this.readAgain(provider, now);
+      void this.readAgain(provider, now);
     return isOlder;
   }
 
-  public readAgain(provider: Provider, now: number): void {
+  public async readAgain(provider: Provider, now: number): Promise<void> {
     this.note(provider.id, now);
     this.waiting.set(provider.id, provider);
-    if (!this.isReading)
-      void this.readWaiting();
+    this.reading ??= this.readWaiting();
+    await this.reading;
   }
 
   public note(providerId: string, now: number): void {
@@ -46,7 +46,6 @@ export class PlanReads {
   }
 
   private async readWaiting(): Promise<void> {
-    this.isReading = true;
     try {
       for (const [id, provider] of this.waiting) {
         this.waiting.delete(id);
@@ -54,7 +53,7 @@ export class PlanReads {
       }
     }
     finally {
-      this.isReading = false;
+      this.reading = null;
     }
   }
 }
