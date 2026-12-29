@@ -1028,6 +1028,38 @@ describe("ProvidersViewComponent", () => {
     });
 
   it.each([["with resets", true], ["without them", false]] as const)(
+    "asks once in a refresh for each account's usage, also when none is reported and another account's check ends later, and again in the next: %s",
+    async (_name, offersUsageResets) => {
+      const signedInOf = (id: string): Provider =>
+        new Provider(id, "codex", id, `D:\\profiles\\${id}`, AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp);
+      const early = signedInOf("early");
+      const late = signedInOf("late");
+      const known = signedInOf("known");
+      const checks = new Map([early, late, known].map((t): [string, DeferredResponse] => [t.id, new DeferredResponse()]));
+      providers = [...[early, late].map(t => t.withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null)), known];
+      await create(t => t.answer(MethodName.ProviderKindList, () => [{ ...SampleData.codex.toJson(), offersUsageResets }])
+        .answer(MethodName.PlanUsageRead, () => null)
+        .answer(MethodName.ProviderCheck, u => checks.get(ProviderIdParams.fromJson(u).providerId)?.promise ?? null));
+      const readsOf = (): readonly string[] => context.allParametersOf(MethodName.PlanUsageRead).map(t => String(PlanUsageParams.fromJson(t).providerId));
+      await settle();
+      const before = readsOf().length;
+
+      button(".nol-teamrun-check-all").click();
+      await Wait.until(() => expect(readsOf().slice(before)).toEqual(["known"]));
+      for (const [provider, asked] of [[early, ["known", "early"]], [late, ["known", "early", "late"]], [known, ["known", "early", "late"]]] as const) {
+        checks.get(provider.id)?.resolve(provider.toJson());
+        await settle();
+        expect(readsOf().slice(before)).toEqual(asked);
+      }
+      expect(isTurning()).toBe(false);
+      button(".nol-teamrun-check-all").click();
+      await Wait.until(() => expect(readsOf()).toHaveLength(before + 6));
+      await settle();
+
+      expect([readsOf().slice(before + 3).toSorted(), isTurning()]).toEqual([["early", "known", "late"], false]);
+    });
+
+  it.each([["with resets", true], ["without them", false]] as const)(
     "turns its refresh's arrow until the usage of an account it found signed in arrived, asked for once, %s", async (_name, offersUsageResets) => {
       const read = new DeferredResponse();
       const install = new DeferredResponse();

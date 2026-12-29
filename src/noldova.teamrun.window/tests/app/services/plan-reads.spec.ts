@@ -73,40 +73,80 @@ describe("PlanReads", () => {
     await Wait.until(() => expect(asked).toEqual(["work true", "home true", "work true"]));
   });
 
-  it("waits for every read of one provider that runs or waits, failed ones too, and for none without one", async () => {
-    const answers: DeferredResponse[] = [];
-    const ended: string[] = [];
-    const failures: unknown[] = [];
-    const record = (event: PromiseRejectionEvent): void => {
-      failures.push(event.reason);
-      event.preventDefault();
-    };
-    window.addEventListener("unhandledrejection", record);
-    onTestFinished(() => window.removeEventListener("unhandledrejection", record));
-    reads = new PlanReads(async () => {
-      const answer = new DeferredResponse();
-      answers.push(answer);
-      await answer.promise;
-    });
-    await reads.whenRead(home.id);
-    void reads.readAgain(work, 0);
-    void reads.readAgain(home, 0);
-    const queued = reads.whenRead(home.id).then(() => ended.push("home"));
-    reads.readOnce(work, 0);
-    const both = reads.whenRead(work.id).then(() => ended.push("work"));
-
+  describe("whose answers come later", () => {
     const refused = new Error("The read failed.");
-    answers[1]?.reject(refused);
-    await Wait.until(() => expect(failures).toEqual([refused]));
-    expect([ended, answers.length]).toEqual([[], 2]);
-    answers[0]?.resolve(null);
-    await both;
-    expect(ended).toEqual(["work"]);
-    await Wait.until(() => expect(answers).toHaveLength(3));
-    answers[2]?.resolve(null);
-    await queued;
+    let answers: DeferredResponse[];
+    let ended: string[];
+    const note = (name: string, read: Promise<void>): Promise<unknown> => read.then(() => ended.push(name), () => ended.push(`${name} failed`));
 
-    expect(ended).toEqual(["work", "home"]);
+    beforeEach(() => {
+      answers = [];
+      ended = [];
+      reads = new PlanReads(async t => {
+        asked.push(t.id);
+        const answer = new DeferredResponse();
+        answers.push(answer);
+        await answer.promise;
+      });
+    });
+
+    it("waits for every read of one provider that runs or waits, failed ones too, and for none without one", async () => {
+      await reads.whenRead(home.id);
+      const first = note("first", reads.readAgain(work, 0));
+      const second = note("second", reads.readAgain(home, 0));
+      const queued = note("home", reads.whenRead(home.id));
+      reads.readOnce(work, 0);
+      const both = note("work", reads.whenRead(work.id));
+
+      answers[1]?.reject(refused);
+      await answers[1]?.promise.catch(() => undefined);
+      expect([ended, asked]).toEqual([[], ["work", "work"]]);
+      answers[0]?.resolve(null);
+      await Promise.all([first, both]);
+      expect(ended).toEqual(["first", "work"]);
+      await Wait.until(() => expect(asked).toEqual(["work", "work", "home"]));
+      answers[2]?.resolve(null);
+      await Promise.all([second, queued]);
+
+      expect(ended).toEqual(["first", "work", "second", "home"]);
+    });
+
+    it("reads the providers that wait also after a read before them failed, and ends each wait with its own read", async () => {
+      const first = note("work", reads.readAgain(work, 0));
+      const second = note("home", reads.readAgain(home, 0));
+      const waited = note("home read", reads.whenRead(home.id));
+
+      answers[0]?.reject(refused);
+      await first;
+      await Wait.until(() => expect(asked).toEqual(["work", "home"]));
+      expect(ended).toEqual(["work failed"]);
+      answers[1]?.resolve(null);
+      await Promise.all([second, waited]);
+      expect(ended).toEqual(["work failed", "home", "home read"]);
+      const again = note("work again", reads.readAgain(work, 0));
+      expect(asked).toEqual(["work", "home", "work"]);
+      answers[2]?.resolve(null);
+      await again;
+
+      expect(ended.at(-1)).toBe("work again");
+    });
+
+    it.each([["ended", false], ["failed", true]] as const)("forgets a provider once its last read %s, and not before", async (_name, isFailing) => {
+      const first = note("first", reads.readAgain(work, 0));
+      reads.readOnce(work, 0);
+      const both = reads.whenRead(work.id);
+      answers[0]?.resolve(null);
+      await first;
+      expect([...reads["runs"].keys()]).toEqual([work.id]);
+
+      if (isFailing)
+        answers[1]?.reject(refused);
+      else
+        answers[1]?.resolve(null);
+      await both;
+
+      expect(reads["runs"].size).toBe(0);
+    });
   });
 
   it("ends a read asked for again only once it ran, with the ones before it, and starts anew after that", async () => {

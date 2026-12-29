@@ -11,9 +11,9 @@ import type { Provider } from "@noldova/teamrun.protocol";
 export class PlanReads {
   private readonly read: (provider: Provider, isAgain: boolean) => Promise<void>;
   private readonly readAt: Map<string, number> = new Map();
-  private readonly waiting: Map<string, Provider> = new Map();
+  private readonly waiting: Map<string, Promise<void>> = new Map();
   private readonly runs: Map<string, Promise<void>> = new Map();
-  private reading: Promise<void> | null = null;
+  private last: Promise<void> | null = null;
 
   public constructor(read: (provider: Provider, isAgain: boolean) => Promise<void>) {
     this.read = read;
@@ -37,14 +37,11 @@ export class PlanReads {
 
   public async readAgain(provider: Provider, now: number): Promise<void> {
     this.note(provider.id, now);
-    this.waiting.set(provider.id, provider);
-    this.reading ??= this.readWaiting();
-    await this.reading;
+    await (this.waiting.get(provider.id) ?? this.queue(provider));
   }
 
   public async whenRead(providerId: string): Promise<void> {
-    if (this.waiting.has(providerId))
-      await this.reading;
+    await Promise.allSettled([this.waiting.get(providerId)]);
     await this.runs.get(providerId);
   }
 
@@ -52,25 +49,29 @@ export class PlanReads {
     this.readAt.set(providerId, now);
   }
 
-  private async run(provider: Provider, isAgain: boolean): Promise<void> {
+  private run(provider: Provider, isAgain: boolean): Promise<void> {
     const read = this.read(provider, isAgain);
     const ended: Promise<void> = Promise.allSettled([this.runs.get(provider.id), read]).then(() => {
       if (this.runs.get(provider.id) === ended)
         this.runs.delete(provider.id);
     });
     this.runs.set(provider.id, ended);
-    await read;
+    return read;
   }
 
-  private async readWaiting(): Promise<void> {
-    try {
-      for (const [id, provider] of this.waiting) {
-        this.waiting.delete(id);
-        await this.run(provider, true);
-      }
-    }
-    finally {
-      this.reading = null;
-    }
+  private queue(provider: Provider): Promise<void> {
+    const before = this.last;
+    const read = Object.isNull(before) ? this.run(provider, true) : Promise.allSettled([before]).then(() => {
+      this.waiting.delete(provider.id);
+      return this.run(provider, true);
+    });
+    if (!Object.isNull(before))
+      this.waiting.set(provider.id, read);
+    this.last = read;
+    void Promise.allSettled([read]).then(() => {
+      if (this.last === read)
+        this.last = null;
+    });
+    return read;
   }
 }

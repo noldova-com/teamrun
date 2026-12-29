@@ -199,6 +199,7 @@ export class ProvidersViewComponent {
   private readonly signInsOpened: Set<string> = new Set();
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
   private readonly plansOpened: Set<string> = new Set();
+  private plansAsked: Set<string> | null = null;
   private readonly updateChoice: Signal<JsonValue | undefined> = this.settingOf(Resources.providerUpdatesSetting);
   private readonly updateChecks: Signal<JsonValue | undefined> = this.settingOf(Resources.updateChecksSetting);
   private readonly ownUpdates: Signal<string> = computed(() => {
@@ -264,6 +265,9 @@ export class ProvidersViewComponent {
   }
 
   private readPlan(provider: Provider, offersResets: boolean): void {
+    if (this.plansAsked?.has(provider.id) === true)
+      return;
+    this.plansAsked?.add(provider.id);
     const now = this.clock.now();
     if (offersResets && !this.plansOpened.has(provider.id)) {
       this.plansOpened.add(provider.id);
@@ -274,9 +278,9 @@ export class ProvidersViewComponent {
   }
 
   private async waitForNewPlans(known: readonly Provider[]): Promise<void> {
-    const added = this.withPlans().filter(t => !known.some(u => u.id === t.id));
-    if (added.length === 0 || this.destroyRef.destroyed)
+    if (this.destroyRef.destroyed)
       return;
+    const added = this.withPlans().filter(t => !known.some(u => u.id === t.id));
     await new Promise<void>(resolve => afterNextRender(() => resolve(), { injector: this.injector }));
     await Promise.all(added.map(t => this.store.plans.whenRead(t.id)));
   }
@@ -336,9 +340,11 @@ export class ProvidersViewComponent {
     this.checking.set(true);
     this.dropResetNotes(() => true);
     const known = this.withPlans();
+    this.plansAsked = new Set(known.map(t => t.id));
     const plans = known.map(t => this.store.plans.readAgain(t, this.clock.now()));
     await Promise.all([...plans, this.store.checkInstallations(this.report), this.checkSignIns(this.checkable(), this.report)]);
     await this.waitForNewPlans(known);
+    this.plansAsked = null;
     this.now.set(this.clock.now());
     this.checking.set(false);
   }
