@@ -5131,6 +5131,10 @@ export declare class Resources {
   public static readonly automationSkippedWaiting: string;
   /** Why a run counts as stopped: its reply is gone. */
   public static readonly automationReplyGone: string;
+  /** Why a run failed when its reply doesn't say it, or when the start broke off. */
+  public static readonly automationReplyFailed: string;
+  /** Why a run failed: nobody replied, as the teammate's provider is signed out or turned off. */
+  public static readonly automationNoReply: string;
   /** The refusal of one more automation than TeamRun keeps. */
   public static readonly automationsFull: string;
   /** The refusal of a rule that runs once, whose time has passed. */
