@@ -6435,6 +6435,8 @@ export declare class Resources {
   public static readonly heldField: string;
   public static readonly cancelledField: string;
   public static readonly leftField: string;
+  public static readonly endedAtField: string;
+  public static readonly startedAtField: string;
   public static readonly reminderCutLength: number;
   public static readonly reminderCheckInterval: number;
   public static readonly reminderLead: number;
@@ -19369,10 +19371,12 @@ export declare class SessionReminder {
    * @param isHeld Whether the person stopped the teammate's reply, and the teammate hasn't run since.
    * @param isCancelled Whether the person cancelled it while its session keeps it; `false` by default.
    * @param isLeft Whether a rewind took the chat out of its session, so TeamRun starts its turn; `false` by default.
+   * @param endedAt When its last run started or its session stopped listing it, or `null`, the default, while it waits. An ended one only stays known.
+   * @param startedAt When TeamRun started its latest run itself, or `null`, the default, when the session did or it hasn't run.
    */
   public constructor(id: string, chatId: string, teammateId: string | null, kind: string, sessionId: string, sourceMessageId: string, setByMessageId: string,
     hop: number, turns: number, createdAt: number, reportedAt: number, reminder: TurnReminder, isMissed?: boolean, isHeld?: boolean, isCancelled?: boolean,
-    isLeft?: boolean);
+    isLeft?: boolean, endedAt?: number | null, startedAt?: number | null);
 
   /** Reads a stored reminder. */
   public static fromJson(value: unknown): SessionReminder;
@@ -19393,6 +19397,8 @@ export declare class SessionReminder {
   public readonly isHeld: boolean;
   public readonly isCancelled: boolean;
   public readonly isLeft: boolean;
+  public readonly endedAt: number | null;
+  public readonly startedAt: number | null;
 
   public get dueAt(): number;
 
@@ -19451,7 +19457,28 @@ export declare class SessionReminder {
    */
   public asks(prompt: string): boolean;
 
-  /** Tells whether a provider may run the reminder now: from two minutes before its time, and a repeating one until 35 minutes after its last time. */
+  /**
+   * The reminder after its last run, or once its session stopped listing it: it waits no more, and stays known since a provider may still run it.
+   * @param now The time in milliseconds since 1970.
+   */
+  public ended(now: number): SessionReminder;
+
+  /**
+   * The reminder after a run.
+   * @param startedAt When TeamRun started that run itself, or `null` when the session did.
+   */
+  public startedBySelf(startedAt: number | null): SessionReminder;
+
+  /** Tells whether TeamRun started its latest run itself, less than 35 minutes ago, so that its session may still start the same run. */
+  public wasStartedBySelf(now: number): boolean;
+
+  /** Tells whether its next run may start now: from two minutes before its time. */
+  public isDueAt(now: number): boolean;
+
+  /**
+   * Tells whether a provider may run the reminder now: from two minutes before its time, a repeating one until 35 minutes after its last time, and an
+   * ended one until 35 minutes after its end and its time.
+   */
   public mayRunAt(now: number): boolean;
 
   /**
@@ -19485,7 +19512,7 @@ export declare class SessionReminders {
    */
   public constructor(context: DatabaseContext, messages: IMessagesService, log: ILog | null, changed: () => void, events?: IEventSink | null);
 
-  /** Lists all stored reminders, also those the person cancelled. */
+  /** Lists all waiting reminders, also those the person cancelled, without the ended ones. */
   public listAsync(transaction?: SqlTransaction): Promise<readonly SessionReminder[]>;
 
   /** Lists the stored reminders the person didn't cancel. */
@@ -19515,7 +19542,7 @@ export declare class SessionReminders {
   /**
    * Tells whether the turn that a session is about to start with a text is a cancelled reminder's. Of reminders with one of these texts, the one that is
    * due first decides, without the runs whose time passed before the session was opened. A repeating one moves to its next run, where it's refused
-   * again.
+   * again. The turn of a reminder whose run TeamRun started itself is refused too, unless another run with such a text is due.
    */
   public refusesAsync(source: Message, prompts: readonly string[], now: number, openedAtOf: (sessionId: string) => number | null): Promise<boolean>;
 
@@ -19528,13 +19555,14 @@ export declare class SessionReminders {
 
   /**
    * Lists the replies that set a reminder whose turn a provider may start now, since it doesn't name the one it starts: also of repeating ones that
-   * moved to their next run less than 35 minutes after their time, and of cancelled ones.
+   * moved to their next run less than 35 minutes after their time, of cancelled ones, and of ended ones for 35 minutes.
    */
   public possibleOwnerIdsAsync(source: Message, now: number): Promise<readonly string[]>;
 
   /**
-   * Stores a report: new reminders are added, known ones updated, and cancelled ones and those its session kept and no longer lists removed. One
-   * whose time passed while the session was starting stays, as missed.
+   * Stores a report: new reminders are added, known ones updated, and cancelled ones and those its session kept and no longer lists removed, or ended
+   * where they may have run. One whose time passed while the session was starting stays, as missed. An ended one that the session still lists waits
+   * again under the reply that set it, unless TeamRun started its run itself.
    */
   public keepAsync(source: Message, kind: string, hop: number, turns: number, report: ReminderReport): Promise<void>;
 
@@ -19553,8 +19581,14 @@ export declare class SessionReminders {
   public leaveAsync(chatId: string, sessions: ReadonlySet<string>, transaction: SqlTransaction): Promise<void>;
   public updateAsync(reminder: SessionReminder, transaction?: SqlTransaction): Promise<void>;
 
-  /** Moves a repeating reminder to its next run, and removes a one-time one, as it's stored now. One that is due at another time by now stays. */
-  public moveOnAsync(reminder: SessionReminder, now: number, transaction: SqlTransaction): Promise<void>;
+  /**
+   * Moves a repeating reminder to its next run, and ends a one-time one, as it's stored now. One that is due at another time by now stays.
+   * @param reminder The reminder as it was read.
+   * @param now The time in milliseconds since 1970.
+   * @param transaction The transaction.
+   * @param isStartedBySelf Whether TeamRun starts the run itself, so that the session's own is refused; `false` by default.
+   */
+  public moveOnAsync(reminder: SessionReminder, now: number, transaction: SqlTransaction, isStartedBySelf?: boolean): Promise<void>;
 
   /** Moves a reminder on without starting a reply, unless it was cancelled, held, released or moved since it was read. */
   public passOverAsync(reminder: SessionReminder, now: number): Promise<void>;

@@ -1294,7 +1294,7 @@ export class ReminderClockTests {
 
   private static async remindersAsync(host: CoreHost): Promise<readonly SessionReminder[]> {
     const rows = await host.context.database.connection.queryAsync(new SqlQuery("SELECT json FROM sessionReminders ORDER BY json ->> '$.reminderId'"));
-    return rows.map(t => SessionReminder.fromJson(JSON.parse(t.readString("json"))));
+    return rows.map(t => SessionReminder.fromJson(JSON.parse(t.readString("json")))).filter(t => Object.isNull(t.endedAt));
   }
 
   private static async storedAsync(host: CoreHost): Promise<string> {
