@@ -568,6 +568,35 @@ export class WorkChecksTests {
   }
 
   @TestMethod
+  @TestData("the first reading", "asked again", 1)
+  @TestData("the first reading", "waiting for its provider", 0)
+  @TestData("the second reading", "asked again", 2)
+  @TestData("the second reading", "waiting for its provider", 1)
+  public async asksTheCheckerNothingMoreOnceTheFolderIsPrivateMeanwhile(step: string, when: string, turns: number): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    const isSecond = step === "the second reading";
+    work.other.turnTexts = [...isSecond ? [[CheckedChat.answerOf([CheckedChat.fault])]] : [], ["Looks good."], [CheckedChat.answerOf([])]];
+    const reply = await work.replyAsync();
+    const hide = (): void => WorkChecksTests.writeList(join(host.directory.home, "private-folders.json"), [work.folder]);
+    const usingAsync = host.registry.usingAsync.bind(host.registry);
+    if (when === "asked again")
+      work.other.holdTurn = () => Promise.resolve(work.other.requests.length === turns ? hide() : undefined);
+    else
+      host.registry.usingAsync = (adapter, ask, signal) => usingAsync(adapter, () => {
+        if (adapter === work.other && work.other.requests.length === turns)
+          hide();
+        return ask();
+      }, signal);
+
+    const check = await work.checkAsync(reply);
+
+    Assert.areEqual(`${step}, ${when}: Failed This folder is private, so TeamRun doesn't offer its work to another teammate. ${turns}`,
+      `${step}, ${when}: ${check.state} ${check.step} ${work.other.requests.length}`);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
   public async showsTheCheckerNothingMoreOnceTheFolderIsPrivate(): Promise<void> {
     await using host = await CoreHost.createInDataRootAsync();
     const work = await CheckedChat.createAsync(host);

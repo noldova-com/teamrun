@@ -27369,10 +27369,10 @@ export declare class PrivateFolderWriter {
   public addAsync(folders: readonly string[]): Promise<void>;
   /**
    * Takes folders off the list and notes that a click did it.
-   * @param folders The folders.
+   * @param chooseAsync Tells which folders go, from the list as it is while no other app can change it; with none, nothing is written.
    * @throws {ServiceException} When the list can't be read or saved, or another app holds it for 2 seconds.
    */
-  public removeAsync(folders: readonly string[]): Promise<void>;
+  public removeAsync(chooseAsync: (list: PrivateFolderList) => Promise<readonly string[]>): Promise<void>;
   /**
    * Makes the list again when it is gone.
    * @param folders The folders TeamRun saw on it last.
@@ -27401,9 +27401,9 @@ export declare class PrivateFolders {
    */
   public keepAsync(folders: readonly string[]): Promise<void>;
   /**
-   * Notes that folders are no longer private.
-   * @param folders The folders.
-   * @throws {ServiceException} When the list can't be changed.
+   * Notes that folders that left the list are no longer private, as the person answered. One answered already stays as it is.
+   * @param folders The folders the person was asked about.
+   * @throws {ServiceException} When the list holds one of them again, isn't there, or can't be changed.
    */
   public freeAsync(folders: readonly string[]): Promise<void>;
 }

@@ -244,9 +244,9 @@ export class WorkChecks {
       throw new WorkCheckException(Resources.workCheckNothingShown);
     this.showChange(running, change);
 
-    const session = new CheckerSession(this.services, this.callbacks, this.planUsage, running, folder.path);
+    const session = new CheckerSession(this.services, this.callbacks, this.planUsage, running, folder.path,
+      () => this.requireOpenAsync(folder.path));
     const wishes = await Promise.all([reply.inReplyTo].filter(t => t !== null).map(t => messages.findAsync(t)));
-    await this.requireOpenAsync(folder.path);
     let reading = await session.askAsync(CheckQuestions.reading(change, WorkChecks.textOf(wishes), WorkChecks.textOf([reply])));
     const found = reading.faults.map((t, i) => new CheckerFault(i + 1, t.file, t.line, t.text));
     let open: readonly CheckerFault[] = found;
@@ -261,7 +261,6 @@ export class WorkChecks {
       this.show(running, { step: Resources.workCheckLooksAgain });
       const text = WorkChecks.textOf(answers);
       const told = WorkChecks.isSame(before, change.marks) ? `${text}${Resources.workCheckPartSeparator}${Resources.workCheckNoFileChanged}` : text;
-      await this.requireOpenAsync(folder.path);
       reading = await session.askAsync(CheckQuestions.confirming(writer, found, told, change));
       open = WorkChecks.openOf(found, reading, text);
       this.show(running, { found: found.length + open.filter(t => t.number > found.length).length });

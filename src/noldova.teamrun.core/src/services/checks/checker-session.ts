@@ -28,15 +28,18 @@ export class CheckerSession {
   private readonly planUsage: IPlanUsageService | null;
   private readonly running: RunningCheck;
   private readonly folder: string;
+  private readonly requireOpenAsync: () => Promise<void>;
   private session: string | null = null;
   private providerId: string | null = null;
 
-  public constructor(services: EngineServices, callbacks: IEngineCallbacks, planUsage: IPlanUsageService | null, running: RunningCheck, folder: string) {
+  public constructor(services: EngineServices, callbacks: IEngineCallbacks, planUsage: IPlanUsageService | null, running: RunningCheck, folder: string,
+    requireOpenAsync: () => Promise<void>) {
     this.services = services;
     this.callbacks = callbacks;
     this.planUsage = planUsage;
     this.running = running;
     this.folder = folder;
+    this.requireOpenAsync = requireOpenAsync;
   }
 
   public static readingModeOf(adapter: IProviderAdapter): string | null {
@@ -79,7 +82,10 @@ export class CheckerSession {
     });
     const request = TurnRequest.reading(ReadOnlyLaunch.providerOf(provider), this.folder, Object.isNull(this.session) ? freshPrompt : question, requested,
       this.session, freshPrompt);
-    const result = await this.services.registry.usingAsync(adapter, () => adapter.runTurn(request, turn, signal), signal);
+    const result = await this.services.registry.usingAsync(adapter, async () => {
+      await this.requireOpenAsync();
+      return adapter.runTurn(request, turn, signal);
+    }, signal);
     signal.throwIfAborted();
     if (result.outcome !== TurnOutcome.Completed)
       throw new WorkCheckException(result.error ?? Resources.formatWorkCheckBroken(checker));
