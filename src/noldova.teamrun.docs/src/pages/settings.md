@@ -322,3 +322,9 @@ See [What each provider can do](provider-features.md).
 - **Mode**, on the **Appearance** page, chooses light or dark, or follows your system, as it does by default.
 - **Message text size**, on the **Appearance** page, sets the size of a whole chat: its messages, steps, cards, icons, buttons and the gaps between them, and the message box.
   Code inside a sentence starts from **Code text size** and grows with the message; code blocks, diffs and a command's output follow **Code text size** alone; the row above the messages, menus, tooltips and the rest of the window follow **Interface text size**.
+- **Window opacity**, on the **Appearance** page and 100 by default, sets how opaque the background of every TeamRun window is, in percent; below 100, what is behind the window shows through it.
+  Text, messages, cards, menus and the message box keep their full color.
+  It belongs to this computer only, and is offered where the system can draw a see-through window: macOS, Windows 11 version 22H2 (build 22621) or later, and Linux in a Wayland session.
+  While forced colors are on, such as a Windows contrast theme, the window stays opaque whatever the slider says.
+- **Blur**, beside it and on by default, shows below 100 on macOS and Windows, and blurs what is behind the window; off, what is behind shows clear.
+  On macOS, a window that opened at 100 stays blurred until you close it and open it again.

@@ -51,6 +51,7 @@ export class RequestRoom {
     this.lower();
     this.unwatch();
     this.give(0);
+    this.host.style.removeProperty(Resources.requestOverProperty);
   }
 
   private lower(): void {
@@ -64,6 +65,7 @@ export class RequestRoom {
       this.give(this.wanted);
     else if (rest < 0)
       this.give(isFree ? this.wanted : this.given - Math.min(-rest, Math.floor(this.follows() ? grown : this.distance())));
+    this.host.style.setProperty(Resources.requestOverProperty, `${Math.max(0, this.wanted - this.given)}px`);
     if (this.given === this.wanted)
       this.unwatch();
     else

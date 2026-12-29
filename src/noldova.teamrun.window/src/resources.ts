@@ -111,6 +111,7 @@ export class Resources {
   public static readonly timeWrappedAttribute: string = "data-time-wrapped";
   public static readonly countLeftOutAttribute: string = "data-count-left-out";
   public static readonly workBelowAttribute: string = "data-work-below";
+  public static readonly workLiveProperty: string = "--nol-teamrun-work-live";
   public static readonly timeWordsSelector: string = ":is(.work-count, .work-last) .work-fixed";
   public static readonly groupedFrom: string = " from ";
   public static readonly cutNamesLineSelector: string = ".work-head, .activity-line";
@@ -1732,6 +1733,7 @@ export class Resources {
   public static readonly requestOutOfSightLabel: string = "Waiting for your answer";
   public static readonly requestSightInset: number = 24;
   public static readonly requestSightMargin: string = `-${Resources.requestSightInset}px 0px`;
+  public static readonly requestOverProperty: string = "--nol-teamrun-request-over";
   public static readonly requestRoomProperty: string = "--nol-teamrun-request-room";
   public static readonly scrollDownKeys: readonly string[] = ["ArrowDown", "PageDown", "End", " "];
   public static readonly keyTakersSelector: string = "input, textarea, select, [contenteditable]";

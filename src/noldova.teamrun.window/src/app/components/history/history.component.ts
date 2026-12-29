@@ -104,6 +104,7 @@ export class HistoryComponent implements IRowReveal {
   private readonly tasks: BackgroundTaskStoreService = inject(BackgroundTaskStoreService);
   private readonly clipped: ClippedContentService = inject(ClippedContentService);
   private readonly formatter: FormatterService = inject(FormatterService);
+  protected readonly dragBars: Signal<DragBarsComponent | undefined> = viewChild(DragBarsComponent);
   private readonly list: Signal<VirtualListComponent<Message> | undefined> = viewChild<VirtualListComponent<Message>>(VirtualListComponent);
   protected readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector: Injector = inject(Injector);
