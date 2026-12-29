@@ -101,6 +101,7 @@ test("the Window opacity slider makes every part of the window equally see-throu
         await showChatAsync(page);
       for (const look of LOOKS) {
         await page.emulateMedia({ colorScheme: look });
+        await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), TeamRunApp.pollOf()).toBe(look);
         await expect.poll(() => wrongAsync(page, opacity), { ...TeamRunApp.pollOf(), message: `${place} at ${opacity} percent in ${look}` }).toEqual([]);
       }
     }
