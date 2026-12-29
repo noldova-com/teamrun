@@ -9901,7 +9901,7 @@ export declare class Resources {
   public static formatAccountModeUnfit(account: string): string;
 
   /**
-   * The note on a reply that Sustain moved back from another provider once an account of the teammate's own provider had usage again.
+   * The note on a reply that Sustain moved back from another provider once an account of the teammate's own provider could be used again.
    */
   public static formatSustainReturned(account: string, teammate: string): string;
   public static formatUsageHandedOff(from: string, to: string): string;

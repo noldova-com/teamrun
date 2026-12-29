@@ -440,13 +440,11 @@ export class ComposerComponent {
       && store.enabledProviders().length > 0);
     this.isElsewhere = computed(() => store.teammate(this.settingsId())?.isOnAnotherProvider(this.memberSettings()) === true);
     this.responderProvider = computed(() => store.providers().find(t => t.id === this.responder()?.providerId));
-    this.stopReason = computed(() => {
+    const responderStop = computed(() => {
       const responder = this.responder();
-      if (Object.isNull(responder) || !store.loaded())
-        return null;
-      const reason = store.providerStopReason(responder.providerId);
-      return reason === TeammateStopReason.SignedOut ? null : reason;
+      return Object.isNull(responder) || !store.loaded() ? null : store.stopReasonOf(responder, this.conversationId());
     });
+    this.stopReason = computed(() => responderStop() === TeammateStopReason.SignedOut ? null : responderStop());
     this.locked = computed(() => {
       const responder = this.responder();
       return !Object.isNull(responder) && !store.membersOf(this.conversationId()).some(t => t.teammateId === responder.id);
@@ -499,7 +497,7 @@ export class ComposerComponent {
       const candidates = new TeammateCandidates();
       const options = (section: string) => (teammate: Teammate): IMentionCandidateOptions =>
         ({ initials: TeammateName.initials(teammate.name), color: store.teammateColorOf(teammate.id), section,
-          unavailable: !Object.isNull(store.providerStopReason(teammate.providerId)) });
+          unavailable: !Object.isNull(store.stopReasonOf(teammate, this.conversationId())) });
       return [
         ...candidates.of(members, options(Resources.conversationMembersLabel)),
         ...candidates.of(store.teammates().filter(t => !members.some(u => u.id === t.id)), options(Resources.otherTeammatesLabel))
@@ -513,7 +511,7 @@ export class ComposerComponent {
       return Object.isNull(next) || !Object.isNull(away()) ? this.chosenProvider() : next.provider.id;
     });
     this.chosenStatus = computed(() => store.providers().find(t => t.id === this.chosenProvider())?.authStatus ?? null);
-    this.isSignedOut = computed(() => !this.several() && this.chosenStatus() === AuthStatus.LoggedOut && this.catalog().saysSignedOut);
+    this.isSignedOut = computed(() => !this.several() && responderStop() === TeammateStopReason.SignedOut && this.catalog().saysSignedOut);
     this.chosenModel = computed(() => this.shownSettings()?.model ?? null);
     this.chosenEffort = computed(() => this.shownSettings()?.effort ?? null);
     this.thread = computed(() => this.threadOf(this.chosenKind(), this.catalogProvider(), this.responder()?.id ?? null, this.chosenModel(),
@@ -562,7 +560,8 @@ export class ComposerComponent {
     effect(() => {
       const members = this.memberTeammates().filter(t => Object.isNull(store.providerStopReason(t.providerId)));
       const next = this.accounts()?.next?.provider;
-      const wanted = [...members, ...this.addressed(), ...hasImages() ? parties() : []].map(t => new CatalogSource(store.providerOf(t).kind, t.providerId));
+      const wanted = [...members, ...[...this.addressed(), ...hasImages() ? parties() : []].filter(t => this.isListable(t.providerId))]
+        .map(t => new CatalogSource(store.providerOf(t).kind, t.providerId));
       if (!Object.isUndefined(next))
         wanted.push(new CatalogSource(next.kind, next.id));
       const loaded = untracked(() => this.catalogs());
@@ -687,7 +686,7 @@ export class ComposerComponent {
       return modes;
     });
     this.unreadRecipients = computed(() => this.addressed()
-      .filter(t => store.providers().some(u => u.id === t.providerId) && Object.isUndefined(this.catalogOf(t))));
+      .filter(t => this.isListable(t.providerId) && Object.isUndefined(this.catalogOf(t))));
     this.chatPlanFirstOffered = computed(() => this.addressed().map(t => this.catalogOf(t)).some(t => !Object.isUndefined(t) && !Object.isNull(t.planMode)));
     this.chatPlanFirst = computed(() => store.conversation(this.conversationId())?.planFirst === true);
     this.warns = computed(() => this.several() ? [...this.recipientModes().values()].some(t => t.unrestricted) : this.unrestricted() && !this.planFirst());
@@ -744,11 +743,12 @@ export class ComposerComponent {
       return parts.join(Resources.titleSeparator);
     });
 
+    const listsModels = computed(() => this.isListable(this.catalogProvider()));
     effect(() => {
       this.chosenKind();
       this.catalogProvider();
       this.catalogFolder();
-      this.stopReason();
+      listsModels();
       untracked(() => this.loadModels());
     });
     effect(() => {
@@ -1367,7 +1367,7 @@ export class ComposerComponent {
     const provider = this.catalogProvider();
     if (!refresh)
       this.catalog.set(ComposerComponent.emptyCatalog());
-    if (Object.isNull(kind) || !Object.isNull(this.stopReason())) {
+    if (Object.isNull(kind) || !this.isListable(provider)) {
       this.modelsLoading.set(false);
       return;
     }
@@ -1409,6 +1409,10 @@ export class ComposerComponent {
   private accountLabelOf(provider: Provider): string {
     const label = ProviderChoice.ofProvider(provider, this.store.kinds()).fullLabel;
     return provider.enabled ? label : Resources.formatDisabledProviderOption(label);
+  }
+
+  private isListable(providerId: string | null): boolean {
+    return [null, TeammateStopReason.SignedOut].includes(this.store.providerStopReason(providerId));
   }
 
   private catalogOf(teammate: Teammate): ModelCatalog | undefined {
