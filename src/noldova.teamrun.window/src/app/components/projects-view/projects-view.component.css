@@ -123,20 +123,11 @@
 .nol-teamrun-organization-list .nol-teamrun-row,
 .nol-teamrun-projects > p.nol-teamrun-row {
   width: auto;
-  margin-inline-start: var(--nol-teamrun-group-indent);
+  margin-inline-start: calc(var(--nol-teamrun-group-indent) + var(--nol-teamrun-level, 0) * var(--nol-teamrun-nested-step));
 }
 
-.nol-teamrun-drop-list .nol-teamrun-nested,
-.nol-teamrun-organization-list .nol-teamrun-nested {
-  margin-inline-start: calc(var(--nol-teamrun-group-indent) + var(--nol-teamrun-nested-step));
-}
-
-.nol-teamrun-organization-list .nol-teamrun-nested-twice {
-  margin-inline-start: calc(var(--nol-teamrun-group-indent) + 2 * var(--nol-teamrun-nested-step));
-}
-
-.nol-teamrun-organization-list .nol-teamrun-nested-thrice {
-  margin-inline-start: calc(var(--nol-teamrun-group-indent) + 3 * var(--nol-teamrun-nested-step));
+.nol-teamrun-nested {
+  --nol-teamrun-level: 1;
 }
 
 .nol-teamrun-project-row .nol-teamrun-twistie,
@@ -256,9 +247,45 @@
   pointer-events: none;
 }
 
+.nol-teamrun-row[data-nol-teamrun-drop] {
+  position: relative;
+}
+
+.nol-teamrun-row[data-nol-teamrun-drop="Into"] {
+  outline: var(--nol-border-width) solid var(--nol-accent);
+  outline-offset: calc(-1 * var(--nol-border-width));
+
+  @media (forced-colors: active) {
+    outline: calc(2 * var(--nol-border-width)) solid Highlight;
+  }
+}
+
+.nol-teamrun-row:is([data-nol-teamrun-drop="Before"], [data-nol-teamrun-drop="After"])::before {
+  --nol-teamrun-drop-line: calc(2 * var(--nol-border-width));
+
+  position: absolute;
+  inset-block-start: calc(var(--nol-row-gap) / -2 - var(--nol-teamrun-drop-line) / 2);
+  inset-inline: 0;
+  height: var(--nol-teamrun-drop-line);
+  background-color: var(--nol-accent);
+  content: "";
+
+  @media (forced-colors: active) {
+    background-color: Highlight;
+  }
+}
+
+.nol-teamrun-row[data-nol-teamrun-drop="After"]::before {
+  inset-block: auto calc(var(--nol-row-gap) / -2 - var(--nol-teamrun-drop-line) / 2);
+}
+
 .cdk-drag-animating,
 .nol-teamrun-projects:has(.cdk-drag-placeholder) .nol-teamrun-drag-item:not(.cdk-drag-placeholder) {
   transition: transform 150ms ease-out;
+}
+
+.cdk-drag-animating.nol-teamrun-dropped {
+  transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
