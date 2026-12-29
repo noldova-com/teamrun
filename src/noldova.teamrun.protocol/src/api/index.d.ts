@@ -9160,6 +9160,8 @@ export declare enum InstructionKey {
   HandoverCut = "HandoverCut",
   /** The mark where a handover cuts a tool result. */
   HandoverResultCut = "HandoverResultCut",
+  /** The mark that a handover shortened a reply. */
+  HandoverReplyCut = "HandoverReplyCut",
   /** The mark at the end of a sub-agent's result that was cut. */
   SubAgentResultCut = "SubAgentResultCut",
   /** The opening of a session after TeamRun's own compaction. */

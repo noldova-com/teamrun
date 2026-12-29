@@ -806,6 +806,7 @@ export class Resources {
     [InstructionKey.HandoverLeftOut]: "Messages left out of a handover",
     [InstructionKey.HandoverCut]: "A summary cut in a handover",
     [InstructionKey.HandoverResultCut]: "A tool result cut in a handover",
+    [InstructionKey.HandoverReplyCut]: "A long reply shortened in a handover",
     [InstructionKey.SubAgentResultCut]: "A sub-agent's result cut",
     [InstructionKey.Compacted]: "This session was compacted",
     [InstructionKey.OrganizationRole]: "Place in the organization",
@@ -915,6 +916,7 @@ export class Resources {
     [InstructionKey.HandoverLeftOut]: "When a chat is handed over to a new session",
     [InstructionKey.HandoverCut]: "When a handover cuts a long summary",
     [InstructionKey.HandoverResultCut]: "When a handover cuts a long tool result",
+    [InstructionKey.HandoverReplyCut]: "When a handover shortens a long reply",
     [InstructionKey.SubAgentResultCut]: "When a sub-agent's result is longer than TeamRun passes on",
     [InstructionKey.Compacted]: "After TeamRun's own compaction",
     [InstructionKey.OrganizationRole]: "When the person sends from the Organization view",
@@ -1942,7 +1944,9 @@ export class Resources {
   public static readonly handoverProviderRoomShare: number = 4;
   public static readonly handoverImageTokens: number = 8_192;
   public static readonly handoverFileTokens: number = 4_096;
-  public static readonly handoverMaximumBytes: number = 64_000;
+  public static readonly handoverBytesPerToken: number = 3;
+  public static readonly handoverNewestShare: number = 8;
+  public static readonly handoverEndingBytes: number = 200;
   public static readonly handoverResultBytes: number = 2_000;
   public static readonly toolUseIdField: string = "toolUseId";
   public static readonly sustainStoppedBeforeWriting: string =
@@ -3068,10 +3072,17 @@ export class Resources {
     return `Left out: ${Resources.formatHandoverSpans(ranges, "message")}`;
   }
 
-  public static formatHandoverCarriedAnswer(asked: boolean, continued: boolean): string | null {
+  public static formatHandoverCarriedShort(ranges: readonly HandoverRange[]): string {
+    return `${Resources.formatHandoverSpans(ranges, "Message")}, with tool calls shortened to what was run and how it ended`;
+  }
+
+  public static formatHandoverCarriedAnswer(asked: boolean, continued: boolean, shortened: number = 0, leftOut: number = 0): string | null {
+    const cuts = [...shortened === 0 ? [] : [`${shortened} older ${shortened === 1 ? "step" : "steps"} shortened`],
+      ...leftOut === 0 ? [] : [`the oldest ${leftOut === 1 ? "part" : `${leftOut} parts`} left out`]];
+    const ending = cuts.length === 0 ? String.empty : `, with ${cuts.join(" and ")}`;
     if (asked)
-      return continued ? "The message this answers, and what the stopped reply wrote" : "The message this answers";
-    return continued ? "What the stopped reply wrote" : null;
+      return continued ? `The message this answers, and what the stopped reply wrote${ending}` : "The message this answers";
+    return continued ? `What the stopped reply wrote${ending}` : null;
   }
 
   public static formatHandoverReads(kind: string): string {
@@ -3134,12 +3145,17 @@ export class Resources {
       new Map([[Resources.bytesVariable, `${left}`], [Resources.messageVariable, `${sequence}`]]));
   }
 
+  public static formatHandoverReplyCut(sequence: number, chatId: string, edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
+    return Resources.formatInstruction(InstructionKey.HandoverReplyCut, edits,
+      new Map([[Resources.messageVariable, `${sequence}`], [Resources.chatIdVariable, chatId]]));
+  }
+
   public static formatHandoverTool(line: string): string {
     return `Tool: ${line}`;
   }
 
   public static formatSustainAllOut(entries: readonly string[]): string {
-    return `Every Sustain entry is out: ${entries.join(", ")}.`;
+    return `Every Sustain entry is out: ${entries.join(", ")}. Once one has room again, send a message, and the work goes on from here.`;
   }
 
   public static formatAccountsFull(names: readonly string[]): string {
@@ -5722,6 +5738,9 @@ export class Resources {
         return `${token(Resources.countVariable)} chats you sent work to sent no result back, so this chat wasn't woken by them:${Resources.lineSeparator}${token(Resources.chatsVariable)}`;
       case InstructionKey.HandoverResultCut:
         return `[${token(Resources.bytesVariable)} bytes of this result are left out; message ${token(Resources.messageVariable)} holds it whole.]`;
+      case InstructionKey.HandoverReplyCut:
+        return "[This reply is shortened: a step may show only what was run and how it ended, and the oldest may be left out. "
+          + `\`list-messages ${token(Resources.chatIdVariable)}\` reads it whole in message ${token(Resources.messageVariable)}.]`;
       case InstructionKey.SubAgentResultCut:
         return `[${token(Resources.countVariable)} more characters cut]`;
       case InstructionKey.TranscriptLabels:
