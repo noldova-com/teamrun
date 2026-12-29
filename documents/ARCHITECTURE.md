@@ -67,6 +67,9 @@ Every other file in the data directory is read as before.
 Pages asks through its host, `IPagesHost.isHeld`, and the move of a chat's folder reads one file after another without holding the runtime.
 Git's own files in a repository, the providers' session, memory and profile files, and the model files in the models folder are opened without asking, since the app or the provider names them, not a person or a teammate.
 
+The folders a person marks as private are in `private-folders.json`, in the folder above the app's data root, so other Noldova apps of the same person can share the list.
+Core's `PrivateFolderReader` only reads it: a folder on the list, one inside it and one that holds it are private, and every folder is while the file can't be read.
+
 Core also has a testing entry, `@noldova/teamrun.core/testing`, which `src/api/testing.ts` and its declarations `src/api/testing.d.ts` give.
 It holds the test doubles in Core's `src/testing/`, `ManualTimer` and `ManualDelay`, which Core's and Providers' specs share; the main entry never exports them, and a spec checks that.
 The build copies every declarations file in a package's `src/api/` beside its compiled entries, so the testing entry needs only its export and its place in `files` in Core's `package.json`.
