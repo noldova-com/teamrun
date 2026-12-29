@@ -884,8 +884,11 @@ Product names and trademarks, such as the providers' names above, belong to thei
   All come from what the window already holds, its pending requests and organizations, so opening a chat reads nothing for them.
   The oldest by its time stands at the message box, and how many more wait beside it opens the others above it.
   Each row (`nol-teamrun-waiting-row`) offers **Allow** by the waiting line's rule: it compares its text with its room when it is drawn, when either changes and again at the press, and a text cut at one width stays cut until the row gets wider.
+  The open card spans the column and uses inline size containment so its longest line cannot widen the grid or squeeze out the teammate's name.
+  While the note for the same reply is in view, the hand stays beside the name and time in the note and the row leaves the hand's place empty.
+  Each waiting hand is observed separately at half visibility because the inset for a card can hide an entire icon from the observer.
   A row takes no answer in its first half second, and none in the half second after the rows above the message box, the count of those that wait or the opened request change, since another answer may then lie under the pointer.
-  `RequestSightService` watches each request's card in the list's viewport with one `IntersectionObserver`, and a new request is judged only after a look at the list, so a card in view never flashes the row.
+  `RequestSightService` watches request cards in the list's viewport with one `IntersectionObserver`, and a new request is judged only after a look at the list, so a card in view never flashes the row.
   While a chat opens, the cards' own places in the list decide, read once after the list has measured its rows and before that frame is painted, and a request with no card drawn counts as out of sight, so the row is there in the first frame.
   Until then the row is drawn but hidden (`isUnplaced`).
   Its room comes with the next render, so for the first frame `RequestRoom.lift` moves the list up by the row's height.

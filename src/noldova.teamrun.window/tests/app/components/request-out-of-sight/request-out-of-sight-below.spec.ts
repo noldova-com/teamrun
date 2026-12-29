@@ -11,6 +11,7 @@ import { DefaultTheme } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { onTestFinished } from "vitest";
 
+import { AppAsk } from "../../../fixtures/app-ask.fixture";
 import { ChatNameWalk } from "../../../fixtures/chat-name-walk.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { RequestsOfTeam } from "../../../fixtures/requests-of-team.fixture";
@@ -40,6 +41,64 @@ describe("RequestOutOfSightComponent for the teammates below", () => {
   });
 
   afterEach(() => requests.feed.release());
+
+  it("keeps just the hand beside the name and time while the teammate's note is visible", async () => {
+    const id = requests.wait("Bob", "npm test", 20);
+    requests.feed.noted("wentAhead", "Bob waits.", 59, { chatId: "org-bob", messageId: `r-${id}`, teammateName: "Bob" });
+    await requests.openAsync(1);
+    const hand = Required.of(requests.feed.all("nol-teamrun-waiting-row .glyph")[0]);
+    await Wait.until(() => expect(getComputedStyle(hand).visibility).toBe("hidden"));
+    const note = Required.of(requests.feed.all(".nol-teamrun-waiting-glyph")[0]);
+    expect(getComputedStyle(note).visibility).toBe("visible");
+    for (const part of [".nol-teamrun-waiting-name", ".nol-teamrun-waiting-time"])
+      expect(topOf(Required.of(requests.feed.all(part)[0]))).toBeLessThan(bottomOf(note));
+    await requests.feed.scrollToAsync("m2");
+    await Wait.until(() => expect(getComputedStyle(hand).visibility).toBe("visible"));
+  });
+
+  const commands = ["x".repeat(400), "word ".repeat(80), "many lines\n".repeat(40)];
+  for (const width of [320, 700, 1400]) {
+    it.each([...commands, ApprovalKind.Question, ApprovalKind.FileChange, ApprovalKind.Permission])(
+      `fits the folded and open request from another chat in ${width}px, case %#`, async words => {
+        const app = AppAsk.approval(AppAsk.details("ClickOnly", "none", commands.join(" ")));
+        if (words === ApprovalKind.Question)
+          requests.wait("Zoe", unit.text, 20, ApprovalKind.Question, null, [unit]);
+        else if (words === ApprovalKind.FileChange)
+          requests.wait("Leo", "src/" + "x".repeat(400), 20, ApprovalKind.FileChange);
+        else if (words === ApprovalKind.Permission)
+          requests.wait("Bob", words, 20, ApprovalKind.Permission, app.payload);
+        else
+          requests.wait("Bob", words, 20, ApprovalKind.Command, { command: words, reason: "r".repeat(400) });
+        await requests.openAsync(1);
+        requests.feed.view.element().style.width = `${width}px`;
+        await requests.feed.view.settleAsync();
+        const rows = Required.of(requests.feed.all("nol-teamrun-request-out-of-sight .rows")[0]);
+        expect(rows.scrollWidth).toBeLessThanOrEqual(rows.clientWidth + 1);
+        await requests.pressAsync(requests.toggle());
+        const card = Required.of(requests.feed.all("nol-teamrun-waiting-row nol-teamrun-request-card")[0]);
+        const bounds = rows.getBoundingClientRect();
+        expect(Math.abs(card.getBoundingClientRect().left - bounds.left)).toBeLessThanOrEqual(1);
+        expect(Math.abs(card.getBoundingClientRect().right - bounds.right)).toBeLessThanOrEqual(1);
+        expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth + 1);
+        expect(Required.of(requests.feed.all("nol-teamrun-waiting-row .name")[0]).clientWidth).toBeGreaterThan(0);
+        if (words === ApprovalKind.Permission)
+          expect(card.querySelector("nol-teamrun-app-request")).not.toBeNull();
+      });
+
+    it.each(commands)(`fits a command of this chat in ${width}px, case %#`, async command => {
+      requests.ask(command, 20);
+      requests.talk(30, 21);
+      await requests.openAsync(1);
+      requests.feed.view.element().style.width = `${width}px`;
+      await requests.feed.view.settleAsync();
+      const rows = Required.of(requests.feed.all("nol-teamrun-request-out-of-sight .rows")[0]);
+      expect(rows.scrollWidth).toBeLessThanOrEqual(rows.clientWidth + 1);
+      await requests.pressAsync(requests.toggle());
+      const card = Required.of(requests.feed.all("nol-teamrun-waiting-row nol-permission-card")[0]);
+      expect(Math.abs(card.getBoundingClientRect().width - rows.clientWidth)).toBeLessThanOrEqual(1);
+      expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth + 1);
+    });
+  }
 
   it("shows a request of a teammate two levels below, and one answer there reaches the teammate and takes the row away", async () => {
     const id = requests.wait("Dan", "git push origin trails", 20);

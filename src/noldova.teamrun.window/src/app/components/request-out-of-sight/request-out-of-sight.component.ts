@@ -38,7 +38,7 @@ export class RequestOutOfSightComponent {
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly organizations: OrganizationCatalog = OrganizationCatalog.of(this.context);
   private readonly formatter: FormatterService = inject(FormatterService);
-  private readonly sight: RequestSightService = inject(RequestSightService);
+  protected readonly sight: RequestSightService = inject(RequestSightService);
   private readonly injector: Injector = inject(Injector);
   private readonly changeDetector: ChangeDetectorRef = inject(ChangeDetectorRef);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;

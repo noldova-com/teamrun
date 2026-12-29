@@ -9,7 +9,7 @@
 import {
   afterNextRender, afterRenderEffect, Component, computed, DestroyRef, effect, ElementRef, inject, Injector,
   input, type InputSignal, linkedSignal, type Signal, signal,
-  type WritableSignal
+  viewChild, type WritableSignal
 } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
@@ -30,6 +30,7 @@ import type { WaitingNote } from "../../models/waiting-note";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ClockService } from "../../services/clock.service";
 import { ConversationActions } from "../../services/conversation-actions";
+import { RequestSightService } from "../../services/request-sight.service";
 import { TimeFormatService } from "../../services/time-format.service";
 import { KeepsTabDirective } from "../keeps-tab.directive";
 import { RequestCardComponent } from "../request-card/request-card.component";
@@ -49,6 +50,7 @@ export class WaitingLineComponent implements ICopiedLine {
   private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly injector: Injector = inject(Injector);
   private readonly clock: ClockService = inject(ClockService);
+  private readonly hand: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("hand");
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly width: WritableSignal<number> = signal(0);
   private readonly cutWidths: WritableSignal<ReadonlyMap<string, number>> = signal(new Map());
@@ -98,6 +100,12 @@ export class WaitingLineComponent implements ICopiedLine {
 
   public constructor() {
     RequestReads.follow(this.store, () => [this.note()]);
+    const sight = inject(RequestSightService, { optional: true });
+    afterRenderEffect(cleanup => {
+      const { messageId } = this.note();
+      if (!Object.isNull(sight) && !Object.isNull(messageId) && this.isWaiting())
+        cleanup(sight.watchHand(this.hand().nativeElement, messageId));
+    });
     this.host.addEventListener("click", t => this.ignoreEarlyAnswer(t), { capture: true });
     const sizes = new ResizeObserver(() => this.width.set(this.host.clientWidth));
     sizes.observe(this.host);

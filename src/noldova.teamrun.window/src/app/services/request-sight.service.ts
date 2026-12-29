@@ -13,6 +13,18 @@ import { Resources } from "../../resources";
 
 @Injectable()
 export class RequestSightService implements OnDestroy {
+  private readonly hands: Map<Element, string> = new Map();
+  private readonly visibleHands: WritableSignal<ReadonlySet<Element>> = signal<ReadonlySet<Element>>(new Set<Element>());
+  // The card inset would miss a hand at the edge of the list.
+  private readonly handObserver: IntersectionObserver = new IntersectionObserver(entries => {
+    const seen = new Set(this.visibleHands());
+    for (const entry of entries)
+      if (entry.intersectionRatio >= 0.5 && this.hands.has(entry.target))
+        seen.add(entry.target);
+      else
+        seen.delete(entry.target);
+    this.visibleHands.set(seen);
+  }, { threshold: 0.5 });
   private readonly requests: Map<Element, string> = new Map<Element, string>();
   private readonly seen: Set<Element> = new Set<Element>();
   private readonly inViewSignal: WritableSignal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set<string>());
@@ -24,7 +36,24 @@ export class RequestSightService implements OnDestroy {
   public readonly looks: Signal<number> = this.looksSignal.asReadonly();
 
   public ngOnDestroy(): void {
+    this.handObserver.disconnect();
     this.observer?.disconnect();
+  }
+
+  public hasHand(messageId: string): boolean {
+    return [...this.visibleHands()].some(t => this.hands.get(t) === messageId);
+  }
+
+  public watchHand(element: Element, messageId: string): () => void {
+    this.hands.set(element, messageId);
+    this.handObserver.observe(element);
+    return () => {
+      this.handObserver.unobserve(element);
+      this.hands.delete(element);
+      const seen = new Set(this.visibleHands());
+      if (seen.delete(element))
+        this.visibleHands.set(seen);
+    };
   }
 
   public watch(element: Element, approvalId: string): () => void {
