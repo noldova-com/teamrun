@@ -11,8 +11,8 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { AutomationSend, Resources, TaskStart, type TurnRequest, UsageLimit } from "@noldova/teamrun.core";
 import {
   type Chat, ChatMemberModeParams, ChatMemberParams, CommandStartParams, ErrorCode, Harness, type Message, MessageAuthor, MessageIdParams, MessageListParams,
-  MessageSendParams, type MessageSendResult, MessageStatus, ProviderEnabledParams, ProviderKind, SenderAutomation, SenderEnvironment, SubAgentStartParams, type Teammate,
-  TeammateCreateParams, TeammateFallback, TeammateUpdateParams
+  MessageSendParams, type MessageSendResult, MessageStatus, ProviderEnabledParams, ProviderKind, SenderAutomation, SenderEnvironment, SubAgentStartParams,
+  type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
