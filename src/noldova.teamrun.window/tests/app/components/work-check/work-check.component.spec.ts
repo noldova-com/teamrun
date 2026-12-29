@@ -90,7 +90,8 @@ describe("WorkCheckComponent", () => {
     const text = (menu()?.textContent ?? "").replaceAll(/\s+/gu, " ");
     expect(rows().map(t => t.textContent?.includes(checker.name) === true ? checker.name : t.textContent?.includes("Ben") === true ? "Ben" : "Build and test"))
       .toEqual([checker.name, "Ben", "Build and test"]);
-    for (const part of ["Claude Code, as Ada", "npm run build, npm test", "The checker only reads, and it can read this folder, as any teammate can.",
+    for (const part of ["Claude Code, as Ada", "npm run build, npm test",
+      "It may look at other files in this folder, but not at files that usually hold secrets.",
       "Ada fixes or answers what it finds, once."])
       expect(text).toContain(part);
     expect(row("Build and test").getAttribute("aria-checked")).toBe("false");
@@ -119,7 +120,7 @@ describe("WorkCheckComponent", () => {
 
   it.each([
     { given: new WorkCheckOptions("m1", "This folder is private.", [], [], "", false), said: "This folder is private." },
-    { given: new WorkCheckOptions("m1", null, [], ["npm test"], "k1", false), said: "No other teammate can check it now." }
+    { given: new WorkCheckOptions("m1", "Nobody can check it now.", [], [], "", false), said: "Nobody can check it now." }
   ])("says $said", async ({ given, said }) => {
     context.answer(MethodName.WorkCheckRead, () => given.toJson());
     await createAsync([]);
