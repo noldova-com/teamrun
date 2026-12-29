@@ -7,7 +7,7 @@
  */
 
 import type { DialogRef } from "@angular/cdk/dialog";
-import { CdkDrag, type CdkDragDrop, CdkDragHandle, CdkDropList, moveItemInArray } from "@angular/cdk/drag-drop";
+import { CdkDrag, type CdkDragDrop, CdkDragHandle, type CdkDragMove, CdkDropList, moveItemInArray } from "@angular/cdk/drag-drop";
 import { CdkScrollable } from "@angular/cdk/scrolling";
 import { NgTemplateOutlet } from "@angular/common";
 import { ChangeDetectorRef, Component, DestroyRef, ElementRef, Injector, type Signal, type WritableSignal, computed, inject, signal, viewChildren } from "@angular/core";
@@ -34,11 +34,15 @@ import {
 import { Resources } from "../../../resources";
 import { ProjectsGroup } from "../../enums/projects-group";
 import { TeammateStatus } from "../../enums/teammate-status";
+import type { IOrganizationRows } from "../../interfaces/i-organization-rows";
 import type { AccountMoveRow } from "../../models/account-move-row";
 import { ConfirmRequest } from "../../models/confirm-request";
 import { KeepShortcut } from "../../models/keep-shortcut";
 import { OrganizationExplorer } from "../../models/organization-explorer";
 import type { OrganizationExplorerDepartment } from "../../models/organization-explorer-department";
+import { OrganizationExplorerRow } from "../../models/organization-explorer-row";
+import type { OrganizationPlaceChoice } from "../../models/organization-place-choice";
+import { OrganizationRowDrop } from "../../models/organization-row-drop";
 import { SecondClick } from "../../models/second-click";
 import { TreeFocus } from "../../models/tree-focus";
 import { AccountMoves } from "../../services/account-moves";
@@ -51,6 +55,7 @@ import { CommandTargetsService } from "../../services/command-targets.service";
 import { ConversationActions } from "../../services/conversation-actions";
 import { OrganizationActions } from "../../services/organization-actions";
 import { OrganizationCatalog } from "../../services/organization-catalog";
+import { OrganizationRowDrag } from "../../services/organization-row-drag";
 import { PersonFlagStoreService } from "../../services/person-flag-store.service";
 import { ProjectsLayoutService } from "../../services/projects-layout.service";
 import { TeammateStatusStoreService } from "../../services/teammate-status-store.service";
@@ -103,6 +108,7 @@ export class ProjectsViewComponent {
   protected readonly projectsTree: TreeFocus = new TreeFocus(this.treeItems, this.store.shownConversationId, this.injector);
   protected readonly chatsTree: TreeFocus = new TreeFocus(this.treeItems, this.store.shownConversationId, this.injector);
   protected readonly organizationsTree: TreeFocus = new TreeFocus(this.treeItems, this.store.shownConversationId, this.injector);
+  private readonly rowDrag: OrganizationRowDrag = new OrganizationRowDrag(() => this.treeItems().filter(t => t.owner() === this.organizationsTree));
   protected readonly moveShortcuts: string = navigator.platform.startsWith(Resources.macPlatformPrefix) ? Resources.macTreeMoveShortcuts : Resources.treeMoveShortcuts;
   protected readonly groups: typeof ProjectsGroup = ProjectsGroup;
   protected readonly teammateShortcuts: string = `${this.moveShortcuts} ${KeepShortcut.current()}`;
@@ -234,6 +240,10 @@ export class ProjectsViewComponent {
 
   protected hasFlag(teammateId: string): boolean {
     return this.flags.ofTeammate(teammateId).length > 0;
+  }
+
+  protected teammateKeyOf(parent: IOrganizationRows, teammate: Teammate): string {
+    return OrganizationExplorerRow.teammateKeyOf(parent, teammate.id);
   }
 
   protected foldedStatusOf(organizationId: string, department: OrganizationExplorerDepartment): TeammateStatus | null {
@@ -415,16 +425,14 @@ export class ProjectsViewComponent {
       keys => void this.catalog.moveAsync(organization.id, keys.indexOf(organization.key)));
   }
 
-  protected moveDepartment(organization: OrganizationExplorer, parent: OrganizationExplorer | OrganizationExplorerDepartment,
-    department: OrganizationExplorerDepartment, step: number): void {
+  protected moveDepartment(organization: OrganizationExplorer, parent: IOrganizationRows, department: OrganizationExplorerDepartment, step: number): void {
     this.moveRow(this.organizationsTree, department.id, department.name, parent.departments.map(t => t.id), step,
-      ids => this.arrangeDepartments(organization, parent, department.id, ids));
+      ids => this.arrangeIn(organization, department.id, ids));
   }
 
-  protected moveTeammate(organization: OrganizationExplorer, listKey: string, group: readonly Teammate[], teammate: Teammate, step: number): void {
-    const listed = group.map(t => t.id);
-    this.moveRow(this.organizationsTree, teammate.id, teammate.name, [...listed], step, ids => this.arrangeTeammates(organization, listKey, teammate.id, listed, ids),
-      listKey + Resources.imageKeySeparator + teammate.id);
+  protected moveTeammate(organization: OrganizationExplorer, parent: IOrganizationRows, teammate: Teammate, step: number): void {
+    const key = this.teammateKeyOf(parent, teammate);
+    this.moveRow(this.organizationsTree, teammate.id, teammate.name, parent.teammates.map(t => t.id), step, ids => this.arrangeIn(organization, key, ids), key);
   }
 
   protected moveProject(project: Project, step: number): void {
@@ -479,17 +487,30 @@ export class ProjectsViewComponent {
       void this.catalog.moveAsync(event.item.data, ProjectsViewComponent.arranged(event, this.organizations()).indexOf(event.item.data));
   }
 
-  protected dropDepartment(organization: OrganizationExplorer, parent: OrganizationExplorer | OrganizationExplorerDepartment,
-    event: CdkDragDrop<unknown, unknown, string>): void {
-    const ids = parent.departments.map(t => t.id);
-    if (ids.indexOf(event.item.data) !== event.currentIndex)
-      this.arrangeDepartments(organization, parent, event.item.data, ProjectsViewComponent.placed(ids, event.item.data, event.currentIndex));
+  protected aimRow(organization: OrganizationExplorer, event: CdkDragMove<string>): void {
+    this.rowDrag.aim(organization, event.source.data, event.pointerPosition.y);
   }
 
-  protected dropTeammate(organization: OrganizationExplorer, listKey: string, teammates: readonly Teammate[], event: CdkDragDrop<unknown, unknown, string>): void {
-    const ids = teammates.map(t => t.id);
-    if (ids.includes(event.item.data) && ids.indexOf(event.item.data) !== event.currentIndex)
-      this.arrangeTeammates(organization, listKey, event.item.data, ids, ProjectsViewComponent.placed(ids, event.item.data, event.currentIndex));
+  protected dropRow(organization: OrganizationExplorer): void {
+    this.releaseRows();
+    const drop = this.rowDrag.end();
+    if (!Object.isNull(drop))
+      this.placeRow(organization, drop);
+  }
+
+  protected unitChoicesOf(organization: OrganizationExplorer, key: string): readonly OrganizationPlaceChoice[] {
+    const row = organization.rowOf(key);
+    return Object.isNull(row) ? [] : organization.choicesFor(row);
+  }
+
+  protected moveToUnit(organization: OrganizationExplorer, key: string, choice: OrganizationPlaceChoice): void {
+    const row = organization.rowOf(key);
+    const drop = Object.isNull(row) ? null : OrganizationRowDrop.into(organization, row, organization.rowsUnder(choice.parent));
+    if (Object.isNull(drop))
+      return;
+    this.placeRow(organization, drop);
+    this.announceMove(Resources.formatRowMovedInto(drop.row.name, drop.container.name));
+    this.organizationsTree.focusLater(drop.row.keyIn(drop.container));
   }
 
   protected dropProject(event: CdkDragDrop<unknown, unknown, string>): void {
@@ -596,6 +617,18 @@ export class ProjectsViewComponent {
       dialog.componentRef?.setInput("request", ProjectsViewComponent.forgetRequest(project.name, checkpoints));
   }
 
+  private placeRow(organization: OrganizationExplorer, drop: OrganizationRowDrop): void {
+    const { row, container, placed } = drop;
+    if (!drop.isMove) {
+      this.arrange(organization, row, placed);
+      return;
+    }
+    this.layout.orderOrganizationRows(row.orderKeyIn(container), placed);
+    if (this.isCollapsed(container.key))
+      this.layout.toggleProject(container.key);
+    void this.saveRowAsync(organization, row, organization.orderIn(container.parent, row, placed), container.parent);
+  }
+
   private confirm(request: ConfirmRequest, action: () => Promise<void>): DialogRef<unknown, ConfirmDialogComponent> {
     const dialog = this.dialogs.open(ConfirmDialogComponent, ".nol-teamrun-cancel");
     dialog.componentRef?.setInput("request", request);
@@ -637,23 +670,22 @@ export class ProjectsViewComponent {
     return placed;
   }
 
-  private arrangeDepartments(organization: OrganizationExplorer, parent: OrganizationExplorer | OrganizationExplorerDepartment, departmentId: string,
-    placed: readonly string[]): void {
-    this.arrangeRows(organization, Resources.formatDepartmentsKey(parent.id), departmentId, parent.departments.map(t => t.id), placed,
-      t => OrganizationParent.department(t), t => this.catalog.moveDepartmentAsync(organization.id, departmentId, t));
+  private arrangeIn(organization: OrganizationExplorer, key: string, placed: readonly string[]): void {
+    const row = organization.rowOf(key);
+    if (!Object.isNull(row))
+      this.arrange(organization, row, placed);
   }
 
-  private arrangeTeammates(organization: OrganizationExplorer, listKey: string, teammateId: string, listed: readonly string[], placed: readonly string[]): void {
-    this.arrangeRows(organization, listKey, teammateId, listed, placed, t => OrganizationParent.teammate(t),
-      t => this.catalog.placeTeammateAsync(organization.id, teammateId, t));
+  private arrange(organization: OrganizationExplorer, row: OrganizationExplorerRow, placed: readonly string[]): void {
+    const nodeOf = (id: string): OrganizationParent => row.nodeOf(id);
+    const order = organization.siblingIndexOf(row.id, placed, nodeOf);
+    this.layout.orderOrganizationRows(row.orderKeyIn(row.container), placed);
+    if (order !== organization.siblingIndexOf(row.id, row.siblingsIn(row.container), nodeOf))
+      void this.saveRowAsync(organization, row, order);
   }
 
-  private arrangeRows(organization: OrganizationExplorer, listKey: string, id: string, listed: readonly string[], placed: readonly string[],
-    nodeOf: (id: string) => OrganizationParent, saveAsync: (order: number) => Promise<void>): void {
-    const order = organization.siblingIndexOf(id, placed, nodeOf);
-    this.layout.orderOrganizationRows(listKey, placed);
-    if (order !== organization.siblingIndexOf(id, listed, nodeOf))
-      void saveAsync(order);
+  private saveRowAsync(organization: OrganizationExplorer, row: OrganizationExplorerRow, order: number, parent: OrganizationParent | null = null): Promise<void> {
+    return row.isTeammate ? this.catalog.placeTeammateAsync(organization.id, row.id, order, parent) : this.catalog.moveDepartmentAsync(organization.id, row.id, order, parent);
   }
 
   private moveRow(tree: TreeFocus, id: string, label: string, ids: string[], step: number, order: (ids: string[]) => void, key: string = id): void {

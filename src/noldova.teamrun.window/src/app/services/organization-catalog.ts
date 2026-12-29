@@ -72,19 +72,19 @@ export class OrganizationCatalog {
     this.set(this.organizationsSignal());
   }
 
-  public placeTeammateAsync(organizationId: string, teammateId: string, order: number): Promise<void> {
-    return this.arrangeAsync(organizationId, OrganizationParent.teammate(teammateId), (organization, parent) => {
+  public placeTeammateAsync(organizationId: string, teammateId: string, order: number, to: OrganizationParent | null = null): Promise<void> {
+    return this.arrangeAsync(organizationId, OrganizationParent.teammate(teammateId), to, (organization, parent) => {
       const orders = OrganizationCatalog.ordersOf(organization.placementsUnder(parent).map(t => t.teammateId), teammateId, order);
       return organization.withTree(organization.departments,
-        organization.placements.map(t => new TeammatePlacement(t.teammateId, t.parent, orders.get(t.teammateId) ?? t.order)));
+        organization.placements.map(t => new TeammatePlacement(t.teammateId, t.teammateId === teammateId ? parent : t.parent, orders.get(t.teammateId) ?? t.order)));
     }, parent => OrganizationActions.placeTeammate(this.context, organizationId, teammateId, parent, order));
   }
 
-  public moveDepartmentAsync(organizationId: string, departmentId: string, order: number): Promise<void> {
-    return this.arrangeAsync(organizationId, OrganizationParent.department(departmentId), (organization, parent) => {
+  public moveDepartmentAsync(organizationId: string, departmentId: string, order: number, to: OrganizationParent | null = null): Promise<void> {
+    return this.arrangeAsync(organizationId, OrganizationParent.department(departmentId), to, (organization, parent) => {
       const orders = OrganizationCatalog.ordersOf(organization.departmentsUnder(parent).map(t => t.id), departmentId, order);
       return organization.withTree(organization.departments.map(t =>
-        new Department(t.id, t.name, t.typeId, t.parent, t.leaderId, orders.get(t.id) ?? t.order, t.createdAt, t.updatedAt, t.color)), organization.placements);
+        new Department(t.id, t.name, t.typeId, t.id === departmentId ? parent : t.parent, t.leaderId, orders.get(t.id) ?? t.order, t.createdAt, t.updatedAt, t.color)), organization.placements);
     }, parent => OrganizationActions.moveDepartment(this.context, organizationId, departmentId, parent, order));
   }
 
@@ -116,10 +116,11 @@ export class OrganizationCatalog {
     return new Map(placed.map((t, i) => [t, i]));
   }
 
-  private async arrangeAsync(organizationId: string, node: OrganizationParent, arranged: (organization: Organization, parent: OrganizationParent) => Organization,
+  private async arrangeAsync(organizationId: string, node: OrganizationParent, to: OrganizationParent | null,
+    arranged: (organization: Organization, parent: OrganizationParent) => Organization,
     send: (parent: OrganizationParent) => Promise<void>): Promise<void> {
     const organization = this.organizationsSignal().find(t => t.id === organizationId);
-    const parent = organization?.parentOf(node) ?? null;
+    const parent = to ?? organization?.parentOf(node) ?? null;
     if (Object.isUndefined(organization) || Object.isNull(parent))
       return;
     this.change(arranged(organization, parent));

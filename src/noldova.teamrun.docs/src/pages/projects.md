@@ -20,7 +20,7 @@ The Explorer lists:
 You can drag every row into the order you want: pinned chats, organizations, units, teammates, projects and chats.
 Only the chats under an organization's units and teammates keep their place.
 A row goes to any place in its own list, and the Explorer scrolls while you hold it at the top or bottom edge.
-A teammate stays in its unit, and whom it reports to doesn't change; a project's chat can also go to another project.
+A project's chat can also go to another project, and a teammate or a unit to another place in its organization, as [Build your organization](organization-build.md#organizations) says.
 **Move row up** and **Move row down**, Ctrl+Shift+↑ and ↓ (Cmd+Shift on macOS), move the selected row the same way.
 The order survives a restart.
 

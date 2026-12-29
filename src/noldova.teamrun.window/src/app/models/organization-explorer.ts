@@ -10,15 +10,19 @@ import "@noldova/context.core";
 import { type Organization, OrganizationNodeKind, OrganizationParent, type Teammate } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
+import type { IOrganizationRows } from "../interfaces/i-organization-rows";
 import { MixedRows } from "./mixed-rows";
 import { OrganizationExplorerDepartment } from "./organization-explorer-department";
+import { OrganizationExplorerRow } from "./organization-explorer-row";
+import { OrganizationPlaceChoice } from "./organization-place-choice";
 import type { ProjectsLayout } from "./projects-layout";
 
-export class OrganizationExplorer {
+export class OrganizationExplorer implements IOrganizationRows {
   public readonly id: string;
   public readonly name: string;
   public readonly folder: string | null;
   public readonly key: string;
+  public readonly parent: OrganizationParent = OrganizationParent.person;
   public readonly teammates: readonly Teammate[];
   public readonly departments: readonly OrganizationExplorerDepartment[];
   private readonly organization: Organization;
@@ -48,6 +52,30 @@ export class OrganizationExplorer {
       departmentsUnder(parent), t => OrganizationParent.department(t), layout.organizationOrderOf(Resources.formatDepartmentsKey(id)));
     return new OrganizationExplorer(organization, teammatesIn(null, Resources.formatOrganizationExplorerKey(organization.id)),
       departmentsIn(OrganizationParent.person, organization.id));
+  }
+
+  public rowOf(key: string): OrganizationExplorerRow | null {
+    return OrganizationExplorerRow.under(this).find(t => t.key === key) ?? null;
+  }
+
+  public canHold(node: OrganizationParent, parent: OrganizationParent): boolean {
+    return Object.isNull(this.organization.moveError(node, parent));
+  }
+
+  public choicesFor(row: OrganizationExplorerRow): readonly OrganizationPlaceChoice[] {
+    const under = (rows: IOrganizationRows, path: readonly string[]): readonly OrganizationPlaceChoice[] => [
+      ...rows === row.container || !this.canHold(row.node, rows.parent) ? []
+        : [new OrganizationPlaceChoice(rows.parent, path.length === 0 ? rows.name : path.join(Resources.departmentPathSeparator))],
+      ...rows.departments.flatMap(t => under(t, [...path, t.name]))];
+    return under(this, []);
+  }
+
+  public rowsUnder(parent: OrganizationParent): IOrganizationRows {
+    return OrganizationExplorerRow.under(this).find(t => !Object.isNull(t.unit) && t.node.equals(parent))?.unit ?? this;
+  }
+
+  public orderIn(parent: OrganizationParent, row: OrganizationExplorerRow, placed: readonly string[]): number {
+    return placed.slice(0, placed.indexOf(row.id)).filter(t => this.organization.parentOf(row.nodeOf(t))?.equals(parent) === true).length;
   }
 
   public siblingIndexOf(id: string, order: readonly string[], nodeOf: (id: string) => OrganizationParent): number {

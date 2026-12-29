@@ -16,7 +16,7 @@ import { TeammateFixture } from "../../fixtures/teammate.fixture";
 
 describe("OrganizationExplorer", () => {
 
-  it("lists the teammates outside any department and each department under its path in tree order, each one's teammates in placement order with a teammate's own reports right after it, leaving out teammates with no place", () => {
+  it("lists the teammates outside any department and each unit under its parent by its own name, each one's teammates in placement order with a teammate's own reports right after it, leaving out teammates with no place", () => {
     const [ada, bea, cy, dee, eve] = [TeammateFixture.plain("ada", "Ada"), TeammateFixture.plain("bea", "Bea"), TeammateFixture.plain("cy", "Cy"), TeammateFixture.plain("dee", "Dee"), TeammateFixture.plain("eve", "Eve")];
     const organization = SampleData.organizationOf([
       new Department("design", "Design", "department", OrganizationParent.person, null, 0, "c", "u"),
@@ -30,8 +30,8 @@ describe("OrganizationExplorer", () => {
 
     expect([explorer.id, explorer.name, explorer.folder, explorer.key]).toEqual([organization.id, "My organization", null, `organization:${organization.id}`]);
     expect(explorer.teammates.map(t => t.id)).toEqual(["ada"]);
-    expect(explorer.departments.map(t => [t.id, t.path, t.type?.id ?? null, t.teammates.map(u => u.id)]))
-      .toEqual([["design", "Design", "department", ["eve", "dee", "bea"]], ["ui", "Design › UI", "department", ["cy"]], ["ops", "Ops", "department", []]]);
+    expect([...explorer.departments, ...explorer.departments.flatMap(t => t.departments)].map(t => [t.id, t.name, t.type?.id ?? null, t.teammates.map(u => u.id), t.departments.map(u => u.id)]))
+      .toEqual([["design", "Design", "department", ["eve", "dee", "bea"], ["ui"]], ["ops", "Ops", "department", [], []], ["ui", "UI", "department", ["cy"], []]]);
   });
 
   it("mixes a department's teammates and the departments as the layout orders them, with those under one parent in the organization's order, and a new one after the row it follows there", () => {
@@ -48,8 +48,8 @@ describe("OrganizationExplorer", () => {
       return [departments.map(t => t.id), departments.find(t => t.id === "design")?.teammates.map(t => t.id)];
     };
 
-    expect(listed([])).toEqual([["design", "ops", "ui"], ["ada", "dan", "eve", "bea", "cy"]]);
-    expect(listed(["ada", "bea", "dan", "cy", "eve"])).toEqual([["design", "ops", "ui"], ["ada", "bea", "dan", "cy", "eve"]]);
-    expect(listed(["dan", "cy", "ada", "bea"])).toEqual([["design", "ops", "ui"], ["dan", "eve", "ada", "bea", "cy"]]);
+    expect(listed([])).toEqual([["design", "ops"], ["ada", "dan", "eve", "bea", "cy"]]);
+    expect(listed(["ada", "bea", "dan", "cy", "eve"])).toEqual([["design", "ops"], ["ada", "bea", "dan", "cy", "eve"]]);
+    expect(listed(["dan", "cy", "ada", "bea"])).toEqual([["design", "ops"], ["dan", "eve", "ada", "bea", "cy"]]);
   });
 });

@@ -6,9 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { NodeType, Teammate } from "@noldova/teamrun.protocol";
+import { type NodeType, OrganizationParent, type Teammate } from "@noldova/teamrun.protocol";
 
-export class OrganizationExplorerDepartment {
+import type { IOrganizationRows } from "../interfaces/i-organization-rows";
+
+export class OrganizationExplorerDepartment implements IOrganizationRows {
   public readonly id: string;
   public readonly name: string;
   public readonly type: NodeType | null;
@@ -28,6 +30,10 @@ export class OrganizationExplorerDepartment {
 
   public get key(): string {
     return this.id;
+  }
+
+  public get parent(): OrganizationParent {
+    return OrganizationParent.department(this.id);
   }
 
   public get everyTeammate(): readonly Teammate[] {
