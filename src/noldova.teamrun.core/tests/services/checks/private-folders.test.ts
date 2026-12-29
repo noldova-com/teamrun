@@ -111,6 +111,22 @@ export class PrivateFoldersTests {
   }
 
   @TestMethod
+  public async looksAgainWhenTheListChangedWhileItLooked(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const places = new PrivateFolderHost(host.directory);
+    const { file, shop, garden } = places;
+    const folders = places.foldersOf(host);
+    PrivateFoldersTests.write(file, [garden]);
+    const goneAsync: (this: PrivateFolders, ...values: unknown[]) => Promise<readonly string[]> = Reflect.get(PrivateFolders.prototype, "goneAsync");
+    Reflect.set(folders, "goneAsync", (...values: unknown[]) => {
+      PrivateFoldersTests.write(file, [garden, shop]);
+      return goneAsync.apply(folders, values);
+    });
+
+    Assert.areEqual("Private", await PrivateFoldersTests.standingAsync(folders, shop));
+  }
+
+  @TestMethod
   public async asksNothingAboutAFolderThatAClickTookOff(): Promise<void> {
     await using host = await CoreHost.createInDataRootAsync();
     const places = new PrivateFolderHost(host.directory);

@@ -653,8 +653,10 @@ export class WorkChecksTests {
   @TestMethod
   @TestData("the first reading", "asked again", 1)
   @TestData("the first reading", "waiting for its provider", 0)
+  @TestData("the first reading", "starting its program", 0)
   @TestData("the second reading", "asked again", 2)
   @TestData("the second reading", "waiting for its provider", 1)
+  @TestData("the second reading", "starting its program", 1)
   public async asksTheCheckerNothingMoreOnceTheFolderIsPrivateMeanwhile(step: string, when: string, turns: number): Promise<void> {
     await using host = await CoreHost.createInDataRootAsync();
     const work = await CheckedChat.createAsync(host);
@@ -665,6 +667,8 @@ export class WorkChecksTests {
     const usingAsync = host.registry.usingAsync.bind(host.registry);
     if (when === "asked again")
       work.other.holdTurn = () => Promise.resolve(work.other.requests.length === turns ? hide() : undefined);
+    else if (when === "starting its program")
+      work.other.holdStart = () => Promise.resolve(work.other.requests.length === turns ? hide() : undefined);
     else
       host.registry.usingAsync = (adapter, ask, signal) => usingAsync(adapter, () => {
         if (adapter === work.other && work.other.requests.length === turns)
@@ -676,6 +680,23 @@ export class WorkChecksTests {
 
     Assert.areEqual(`${step}, ${when}: Failed This folder is private, so TeamRun doesn't offer its work to another teammate. ${turns}`,
       `${step}, ${when}: ${check.state} ${check.step} ${work.other.requests.length}`);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  public async sendsNoChangeAloneOnceTheFolderIsPrivateWhileItsProviderStarts(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    work.other.checksWith(CheckerReach.Material);
+    work.other.runsIsolated();
+    work.answer([]);
+    const reply = await work.replyAsync();
+    work.other.holdStart = () => Promise.resolve(WorkChecksTests.writeList(join(host.directory.home, "private-folders.json"), [work.folder]));
+
+    const check = await work.checkAsync(reply);
+
+    Assert.areEqual("Failed This folder is private, so TeamRun doesn't offer its work to another teammate. 0",
+      `${check.state} ${check.step} ${work.other.requests.length}`);
     await host.engine.shutdown();
   }
 

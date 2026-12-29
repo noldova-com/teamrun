@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { createServer, type IncomingMessage, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import type { AddressInfo, Socket } from "node:net";
 
 import type { ILocalChatServerAnswer } from "../interfaces/i-local-chat-server-answer.js";
 
@@ -19,6 +19,7 @@ export class LocalChatServer implements AsyncDisposable {
   private readonly answers: ILocalChatServerAnswer[] = [];
 
   public readonly bodies: Record<string, unknown>[] = [];
+  public readonly quiet: Set<Socket> = new Set();
   public readonly facts: Map<string, string> = new Map();
   public models: readonly string[] = [LocalChatServer.MODEL];
   public movedTo: string | null = null;
@@ -34,6 +35,7 @@ export class LocalChatServer implements AsyncDisposable {
 
   private constructor() {
     this.server = createServer((request, response) => {
+      this.quiet.delete(request.socket);
       void this.answerAsync(request).then(async ([status, type, body]) => {
         response.statusCode = status;
         response.setHeader("content-type", type);
@@ -43,6 +45,7 @@ export class LocalChatServer implements AsyncDisposable {
         response.end(body);
       });
     });
+    this.server.on("connection", socket => this.quiet.add(socket));
   }
 
   public static async start(): Promise<LocalChatServer> {

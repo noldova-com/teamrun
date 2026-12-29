@@ -52,6 +52,7 @@ import { IsolatedPath } from "../../fixtures/isolated-path.fixture.js";
 import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
 import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
 import { ProgramRecorder } from "../../fixtures/program-recorder.fixture.js";
+import { PromptHookStep } from "../../fixtures/prompt-hook-step.fixture.js";
 import { RealProgram } from "../../fixtures/real-program.fixture.js";
 import { RecordingModelServer } from "../../fixtures/recording-model-server.fixture.js";
 import { ScriptedMessagesServer } from "../../fixtures/scripted-messages-server.fixture.js";
@@ -109,8 +110,80 @@ export class ClaudeAdapterTests {
   }
 
   private static gateSteps(changes: Partial<SDKSystemMessage> = {}): FakeQueryStep[] {
+    return [new PromptHookStep("Ready to check?"), ...ClaudeAdapterTests.unblockedSteps({ num_turns: 0 }, changes)];
+  }
+
+  private static unblockedSteps(result: object, changes: Partial<SDKSystemMessage> = {}): FakeQueryStep[] {
     return [{ ...SdkMessages.init("s-read", "none", null, []), tools: ["Grep", "Read", "Glob"], permissionMode: "plan", ...changes },
-      SdkMessages.success("s-read", ""), SdkMessages.sessionState("s-read", "idle")];
+      { ...SdkMessages.success("s-read", ""), ...result }, SdkMessages.sessionState("s-read", "idle")];
+  }
+
+  private static gatedQuery(...after: readonly FakeQueryStep[]): FakeClaudeQuery {
+    return new FakeClaudeQuery([new WaitForInputStep(), ...ClaudeAdapterTests.gateSteps(), new WaitForInputStep(), ...after]);
+  }
+
+  private static readingOf(host: ClaudeTestHost, resume: string | null = null, confirm: (() => Promise<void>) | null = null): TurnRequest {
+    const plain = host.createRequest("The change");
+    return TurnRequest.reading(null, plain.workingDirectory, "The change", plain.requested, resume, "The change", confirm);
+  }
+
+  @TestMethod
+  @TestData("a turn", true, { num_turns: 1 })
+  @TestData("no count", true, { num_turns: undefined })
+  @TestData("no blocked question", false, { num_turns: 0 })
+  public async sendsNothingWhenTheFirstQuestionWasNotBlocked(what: string, isBlocked: boolean, result: object): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    host.factory.next = new FakeClaudeQuery([new WaitForInputStep(), ...isBlocked ? [new PromptHookStep("Ready to check?")] : [],
+      ...ClaudeAdapterTests.unblockedSteps(result), new WaitForCloseStep()]);
+
+    const error = await Assert.throwsAsync(() => adapter.runTurn(ClaudeAdapterTests.readingOf(host), new RecordingTurnListener(), new AbortController().signal),
+      WorkCheckException);
+    await adapter.shutdown();
+
+    Assert.areEqual(`${what}: Claude Code didn't start the way a check needs it, so TeamRun sent it nothing. Ready to check?`,
+      `${what}: ${error.message} ${host.factory.promptTexts.join()}`);
+  }
+
+  @TestMethod
+  public async sendsOnlyTheFirstQuestionWhenTheChangeMayNoLongerGoOnceTheProgramHasStarted(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const started = new GateStep();
+    const query = new FakeClaudeQuery([new WaitForInputStep(), started, ...ClaudeAdapterTests.gateSteps(), new WaitForCloseStep()]);
+    host.factory.next = query;
+    let isPrivate = false;
+
+    const running = Assert.throwsAsync(() => adapter.runTurn(ClaudeAdapterTests.readingOf(host, null, () => isPrivate
+      ? Promise.reject(new WorkCheckException("The folder is private.")) : Promise.resolve()), new RecordingTurnListener(), new AbortController().signal),
+    WorkCheckException);
+    await started.reached;
+    isPrivate = true;
+    started.open();
+    const error = await running;
+    await adapter.shutdown();
+
+    Assert.areEqual("The folder is private. Ready to check?", `${error.message} ${host.factory.promptTexts.join()}`);
+    Assert.isTrue(query.closeCount > 0);
+  }
+
+  @TestMethod
+  public async asksAgainWhetherTheChangeMayGoWhenTheProgramStartsAgain(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    host.factory.next = ClaudeAdapterTests.gatedQuery(new FailureStep(new Error("The program ended.")));
+    host.factory.queued.push(ClaudeAdapterTests.gatedQuery(SdkMessages.init("s-read", "none", null, []), SdkMessages.success("s-read", "done")));
+    const seen: string[] = [];
+
+    const error = await Assert.throwsAsync(() => adapter.runTurn(ClaudeAdapterTests.readingOf(host, "s-read", () => {
+      seen.push(host.factory.promptTexts.join());
+      return seen.length === 1 ? Promise.resolve() : Promise.reject(new WorkCheckException("The folder is private."));
+    }), new RecordingTurnListener(), new AbortController().signal), WorkCheckException);
+    await adapter.shutdown();
+
+    Assert.areEqual("The folder is private.", error.message);
+    Assert.areEqual("Ready to check?|Ready to check?,The change,Ready to check?", seen.join("|"));
+    Assert.areEqual("Ready to check?,The change,Ready to check?", host.factory.promptTexts.join());
   }
 
   @TestMethod

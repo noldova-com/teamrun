@@ -17,6 +17,7 @@ import { GateStep } from "./gate-step.fixture.js";
 import { MessageStateStep } from "./message-state-step.fixture.js";
 import { SdkMessages } from "./sdk-messages.fixture.js";
 import { StampedStep } from "./stamped-step.fixture.js";
+import { PromptHookStep } from "./prompt-hook-step.fixture.js";
 import { ToolAskStep } from "./tool-ask-step.fixture.js";
 import { WaitForCloseStep } from "./wait-for-close-step.fixture.js";
 import { WaitForInputStep } from "./wait-for-input-step.fixture.js";
@@ -24,7 +25,7 @@ import { WaitForStopStep } from "./wait-for-stop-step.fixture.js";
 import { WaitForInterruptStep } from "./wait-for-interrupt-step.fixture.js";
 
 export type FakeQueryStep = SDKMessage | ToolAskStep | FailureStep | WaitForInterruptStep | WaitForStopStep | WaitForInputStep | WaitForCloseStep | StampedStep
-  | MessageStateStep | GateStep;
+  | MessageStateStep | GateStep | PromptHookStep;
 
 export class FakeClaudeQuery implements IClaudeQuery {
   public readonly steps: readonly FakeQueryStep[];
@@ -128,6 +129,11 @@ export class FakeClaudeQuery implements IClaudeQuery {
       if (step instanceof GateStep) {
         step.arrive();
         await step.opened;
+        continue;
+      }
+      if (step instanceof PromptHookStep) {
+        await this.options?.hooks?.UserPromptSubmit?.[0]?.hooks[0]?.({ hook_event_name: "UserPromptSubmit", prompt: step.prompt, session_id: "s-hook",
+          transcript_path: "", cwd: "" }, undefined, { signal: new AbortController().signal });
         continue;
       }
       if (step instanceof WaitForCloseStep) {

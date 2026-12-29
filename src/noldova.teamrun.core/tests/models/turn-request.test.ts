@@ -157,11 +157,13 @@ export class TurnRequestTests {
 
   @TestMethod
   public readsWithoutToolsServersOrSecretFilesInEveryCopy(): void {
-    const request = TurnRequest.reading(null, "D:/work", "Read", TurnRequestTests.requested, "session-1", "Context and read");
+    const confirm = (): Promise<void> => Promise.resolve();
+    const request = TurnRequest.reading(null, "D:/work", "Read", TurnRequestTests.requested, "session-1", "Context and read", confirm);
     const copies = [request, request.withServers(SharedMcpSelection.none), request.withRequested(TurnRequestTests.requested), request.withoutSession()];
 
     Assert.areEqual("Read,session-1,Context and read,false,true", [request.prompt, request.resumeNativeSessionId, request.freshPrompt, request.delegates,
       copies.every(t => t.leavesSecretFiles)].join(","));
+    Assert.isTrue(copies.every(t => t.confirmSending === confirm));
     Assert.isNull(request.tools);
     Assert.areEqual(0, request.sharedServers.length + request.attachments.length + request.extraDirectories.length);
     Assert.isFalse(new TurnRequest(null, "D:/work", "Read", TurnRequestTests.requested, null).leavesSecretFiles);

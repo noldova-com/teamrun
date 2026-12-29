@@ -509,6 +509,29 @@ export class LocalAdapterTests {
   }
 
   @TestMethod
+  public async asksWhetherTheQuestionMayGoOnceTheServerIsReached(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "Read." });
+    let before = -1;
+
+    const result = await turn.askIsolatedAsync({ isolated: true, prompt: "Check this change.", confirmSending: async () => {
+      await Wait.until(() => turn.server.quiet.size === 1, "The question had no connection yet.");
+      before = turn.server.bodies.length;
+    } });
+
+    Assert.areEqual(`${TurnOutcome.Completed} 0 1`, `${String(result?.outcome)} ${before} ${turn.server.bodies.length}`);
+  }
+
+  @TestMethod
+  public async sendsNoQuestionThatMayNoLongerGo(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "Read." });
+
+    const result = await turn.askIsolatedAsync({ isolated: true, prompt: "Check this change.",
+      confirmSending: () => Promise.reject(new Error("The folder is private.")) });
+
+    Assert.areEqual(`${TurnOutcome.Failed} The folder is private. 0`, `${String(result?.outcome)} ${String(result?.error)} ${turn.server.bodies.length}`);
+  }
+
+  @TestMethod
   public async sendsTheIsolatedAnswerSchemaToTheLocalModelOnce(): Promise<void> {
     await using turn = await LocalTurn.startAsync({ text: "[]" });
     const schema = { type: "array", items: { type: "string" } };
@@ -2697,7 +2720,8 @@ class LocalTurn implements AsyncDisposable {
       options.instructions ?? null, options.freshPrompt ?? null, options.environment ?? {}, false, options.tools ?? null, [], null, undefined,
       SharedMcpValues.none, options.instructionsWithoutTools ?? null, options.isolated === true, null, false, options.scratchDirectory ?? null,
       options.extraDirectories ?? [], undefined, undefined, Object.isUndefined(options.summaryHeading) ? undefined
-        : new Map([[InstructionKey.LocalSummary, options.summaryHeading]]), undefined, options.answerSchema, options.requiresCompleteAnswer);
+        : new Map([[InstructionKey.LocalSummary, options.summaryHeading]]), undefined, options.answerSchema, options.requiresCompleteAnswer, false,
+      options.confirmSending);
   }
 
   private providerOf(options: ILocalTurnOptions): Provider | null {
