@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import {
-  ChatIdParams, type CheckCandidate, EventName, MessageIdParams, MethodName, type PrivateFolder, PrivateFoldersParams, type WorkCheck,
+  ChatIdParams, type CheckCandidate, EventName, MessageIdParams, MethodName, type PrivateFolder, type WorkCheck,
   WorkCheckAcceptParams, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams
 } from "@noldova/teamrun.protocol";
 
@@ -93,7 +93,7 @@ export class WorkCheckStoreService {
   }
 
   public async keepFolderAsync(folder: PrivateFolder): Promise<void> {
-    await this.requestAsync(MethodName.PrivateFolderKeep, PrivateFoldersParams.keeping(folder).toJson());
+    await this.requestAsync(MethodName.PrivateFolderKeep, folder.toJson());
   }
 
   public async freeFolderAsync(folder: PrivateFolder): Promise<void> {

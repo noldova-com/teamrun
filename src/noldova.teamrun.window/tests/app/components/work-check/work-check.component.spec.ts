@@ -11,7 +11,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  CheckCandidate, EventName, MethodName, PrivateFolder, PrivateFoldersParams, WorkCheck, WorkCheckAcceptParams, WorkCheckOptions,
+  CheckCandidate, EventName, MethodName, PrivateFolder, WorkCheck, WorkCheckAcceptParams, WorkCheckOptions,
   WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams, WorkCheckState
 } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
@@ -154,15 +154,32 @@ describe("WorkCheckComponent", () => {
       await openAsync();
 
       expect([...Required.of(menu()).querySelectorAll("nol-menu-group")].map(t => (t.textContent ?? "").trim().replaceAll(/\s+/gu, " ")))
-        .toEqual([expect.stringMatching(/^\/work\/shop ?Keep private ?No longer private$/u),
-          expect.stringMatching(/^\/work\/site, which leads to \/disk\/site ?Keep private ?No longer private$/u)]);
+        .toEqual([expect.stringMatching(/^shop ?\/work\/shop ?Keep private ?No longer private$/u),
+          expect.stringMatching(/^site ?\/work\/site, which leads to \/disk\/site ?Keep private ?No longer private$/u)]);
+      expect(rows().map(t => t.getAttribute("aria-description")))
+        .toEqual(["/work/shop", "/work/shop", "/work/site, which leads to /disk/site", "/work/site, which leads to /disk/site"]);
       AccessibilityFixture.expectNamed(Required.of(menu()));
+    });
+
+    it("wraps a long path, so the menu shows its end", async () => {
+      const path = `C:\\Users\\sam\\${"Documents\\".repeat(20)}tax-2026`;
+      context.answer(MethodName.WorkCheckRead, () => new WorkCheckOptions("m1", "This folder was private.", [], [], "", false,
+        [new PrivateFolder(path, path, [path])]).toJson());
+      await createAsync([]);
+      await openAsync();
+
+      const group = Required.of(menu()?.querySelector("nol-menu-group"));
+      const text = Required.of(group.querySelector<HTMLElement>(".nol-menu-note-text"));
+      const [box, around] = [text.getBoundingClientRect(), Required.of(menu()).getBoundingClientRect()];
+      expect([group.querySelector(".nol-menu-label")?.textContent, text.textContent]).toEqual(["tax-2026", path]);
+      expect(text.scrollWidth).toBeLessThanOrEqual(text.clientWidth);
+      expect(box.height).toBeGreaterThan(parseFloat(getComputedStyle(text).lineHeight) * 1.5);
+      expect([box.left >= around.left, box.right <= around.right]).toEqual([true, true]);
     });
 
     it("keeps the one that was asked about, says so and keeps the focus there", async () => {
       await answerAsync(2);
-      await Wait.until(() => expect(context.allParametersOf(MethodName.PrivateFolderKeep))
-        .toEqual([new PrivateFoldersParams(["/work/site", "/disk/site"]).toJson()]));
+      await Wait.until(() => expect(context.allParametersOf(MethodName.PrivateFolderKeep)).toEqual([site.toJson()]));
       await fixture.whenStable();
       button("Have it checked")?.focus();
       context.answer(MethodName.WorkCheckList, () => new WorkChecksPayload("c1", [], false).toJson());

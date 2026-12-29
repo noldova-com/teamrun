@@ -14,7 +14,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { CheckerReach, PrivateFolders, type PrivateStanding, ReplyInProgressException, Resources, TurnDetail, TurnOutcome } from "@noldova/teamrun.core";
 import {
   ChatIdParams, ChatMemberModeParams, ChatMemberParams, ChatRewindParams, CheckCandidate, DetailKind, Harness, type Message, MessageIdParams,
-  MessageSendParams, PlanWindow, PlanWindowName, PrivateFoldersParams, ProviderKind, TeammateCreateParams, TeammateUpdateParams, type WorkCheck,
+  MessageSendParams, PlanWindow, PlanWindowName, ProviderKind, TeammateCreateParams, TeammateUpdateParams, type WorkCheck,
   WorkCheckAcceptParams, WorkCheckSendBackParams, WorkCheckStartParams
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -722,7 +722,7 @@ export class WorkChecksTests {
     const isAskedOffered = (await work.listAsync()).isOffered;
     const refused = await Assert.throwsAsync(() => work.startAsync(reply), ServiceException);
     for (const folder of asked.goneFolders)
-      await host.engine.keepPrivateFoldersAsync(PrivateFoldersParams.keeping(folder));
+      await host.engine.keepPrivateFolderAsync(folder);
     const kept = (await work.listAsync()).isOffered;
     WorkChecksTests.writeList(file, []);
     for (const folder of asked.goneFolders)

@@ -7,7 +7,6 @@
  */
 import { randomUUID } from "node:crypto";
 import { open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
 
 import "@noldova/context.core";
 import { ErrorCode } from "@noldova/teamrun.protocol";
@@ -32,12 +31,14 @@ export class PrivateFolderWriter {
     this.lock = `${reader.file}${Resources.privateFoldersLockSuffix}`;
   }
 
-  public addAsync(folders: readonly string[]): Promise<void> {
+  public addAsync(chooseAsync: (list: PrivateFolderList) => Promise<readonly string[]>): Promise<void> {
     return this.changeAsync(async list => {
-      const added = (await Promise.all(folders.map(async t => [resolve(t), await PrivateFolderReader.realAsync(resolve(t))]))).flat();
+      const added = await chooseAsync(list);
+      if (added.length === 0)
+        return null;
       if (!added.every(PrivateFolderReader.isFolderPath))
         throw new ServiceException(ErrorCode.InvalidParams, Resources.privateFolderIsDrive, []);
-      return PrivateFolderWriter.textOf(list, [...list.folders, ...added], await this.stillFreedAsync(list, folders));
+      return PrivateFolderWriter.textOf(list, [...list.folders, ...added], await this.stillFreedAsync(list, added));
     });
   }
 

@@ -79,12 +79,12 @@ export class PrivateFoldersPageComponent {
     return this.changeAsync(async () => {
       const folder = await this.context.chooseFolderAsync();
       if (!Object.isNull(folder))
-        await this.requestAsync(MethodName.PrivateFolderKeep, new PrivateFoldersParams([folder]).toJson());
+        await this.requestAsync(MethodName.PrivateFolderAdd, new PrivateFoldersParams([folder]).toJson());
     });
   }
 
   protected keepAsync(folder: PrivateFolder): Promise<void> {
-    return this.changeAsync(() => this.requestAsync(MethodName.PrivateFolderKeep, PrivateFoldersParams.keeping(folder).toJson()));
+    return this.changeAsync(() => this.requestAsync(MethodName.PrivateFolderKeep, folder.toJson()));
   }
 
   protected freeAsync(folder: PrivateFolder): Promise<void> {

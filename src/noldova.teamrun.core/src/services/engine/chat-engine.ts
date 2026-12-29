@@ -790,8 +790,12 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return this.privateFolders.removeAsync(folder);
   }
 
-  public keepPrivateFoldersAsync({ folders }: PrivateFoldersParams): Promise<void> {
-    return this.privateFolders.keepAsync(folders);
+  public addPrivateFoldersAsync({ folders }: PrivateFoldersParams): Promise<void> {
+    return this.privateFolders.addAsync(folders);
+  }
+
+  public keepPrivateFolderAsync(folder: PrivateFolder): Promise<void> {
+    return this.privateFolders.keepAsync(folder);
   }
 
   public freePrivateFolderAsync(folder: PrivateFolder): Promise<void> {

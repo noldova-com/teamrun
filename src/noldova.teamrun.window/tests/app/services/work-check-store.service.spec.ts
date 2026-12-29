@@ -7,7 +7,7 @@
  */
 
 import {
-  ChatIdParams, CheckCandidate, EventName, MessageIdParams, MethodName, PrivateFolder, PrivateFoldersParams, WorkCheck, WorkCheckAcceptParams, WorkCheckOptions,
+  ChatIdParams, CheckCandidate, EventName, MessageIdParams, MethodName, PrivateFolder, WorkCheck, WorkCheckAcceptParams, WorkCheckOptions,
   WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams, WorkCheckState
 } from "@noldova/teamrun.protocol";
 
@@ -95,7 +95,7 @@ describe("WorkCheckStoreService", () => {
     await store.freeFolderAsync(folder);
 
     expect([context.allParametersOf(MethodName.PrivateFolderKeep), context.allParametersOf(MethodName.PrivateFolderFree)])
-      .toEqual([[new PrivateFoldersParams(["/link", "/work/shop"]).toJson()], [folder.toJson()]]);
+      .toEqual([[folder.toJson()], [folder.toJson()]]);
   });
 
   it("asks the runtime for the choices, the start, the stop, the acceptance and the way back", async () => {

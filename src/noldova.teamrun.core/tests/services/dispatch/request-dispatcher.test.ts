@@ -255,10 +255,12 @@ export class RequestDispatcherTests {
     await host.engine.waitForIdle();
     const folders = new PrivateFoldersParams([work.folder]).toJson();
     const told = [host.listener.count(EventName.StateInvalidated)];
-    const kept = await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderKeep, folders);
+    const added = await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderAdd, folders);
     told.push(host.listener.count(EventName.StateInvalidated));
     const hidden = WorkChecksPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WorkCheckList, chat));
     const { folders: [shown] } = PrivateFoldersPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderList, null));
+    const kept = await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderKeep, shown?.toJson() ?? null);
+    told.push(host.listener.count(EventName.StateInvalidated));
     const removed = await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderRemove, shown?.toJson() ?? null);
     told.push(host.listener.count(EventName.StateInvalidated));
     const read = PrivateFoldersPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderList, null));
@@ -269,8 +271,8 @@ export class RequestDispatcherTests {
     Assert.areEqual(WorkCheckState.Running, started.state);
     Assert.areEqual("Accepted true 0 false", [listed.checks.map(t => t.state).join(), listed.isOffered, hidden.checks.length, hidden.isOffered].join(" "));
     Assert.areEqual("true 0 0", [read.isReadable, read.folders.length, read.goneFolders.length].join(" "));
-    Assert.areEqual("1 1 1", told.slice(1).map((t, i) => t - (told[i] ?? 0)).join(" "));
-    Assert.isTrue([stopped, accepted, sent, kept, removed, freed].every(t => Object.isNull(t)));
+    Assert.areEqual("1 1 1 1", told.slice(1).map((t, i) => t - (told[i] ?? 0)).join(" "));
+    Assert.isTrue([stopped, accepted, sent, added, kept, removed, freed].every(t => Object.isNull(t)));
     await host.engine.shutdown();
   }
 

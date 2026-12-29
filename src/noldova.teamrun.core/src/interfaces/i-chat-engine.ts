@@ -133,7 +133,8 @@ export interface IChatEngine {
   sendWorkBackAsync(params: WorkCheckSendBackParams): Promise<void>;
   listPrivateFoldersAsync(): Promise<PrivateFoldersPayload>;
   removePrivateFolderAsync(folder: PrivateFolder): Promise<void>;
-  keepPrivateFoldersAsync(params: PrivateFoldersParams): Promise<void>;
+  addPrivateFoldersAsync(params: PrivateFoldersParams): Promise<void>;
+  keepPrivateFolderAsync(folder: PrivateFolder): Promise<void>;
   freePrivateFolderAsync(folder: PrivateFolder): Promise<void>;
   cancelOwnReminderAsync(params: OwnReminderCancelParams): Promise<ChatRemindersPayload>;
   editWaitingAsync(params: WaitingMessageEditParams, fromOutside?: boolean): Promise<WaitingMessage>;

@@ -16,6 +16,7 @@ import { AvatarSize, ButtonComponent, ButtonVariant, MenuComponent, MenuGroupCom
   MenuTriggerDirective } from "@noldova/ui.components.angular";
 
 import { ChatStoreService } from "../../services/chat-store.service";
+import { ConversationActions } from "../../services/conversation-actions";
 import { OrganizationStoreService } from "../../services/organization-store.service";
 import { TimeFormatService } from "../../services/time-format.service";
 import { WorkCheckStoreService } from "../../services/work-check-store.service";
@@ -83,7 +84,11 @@ export class WorkCheckComponent {
     return this.store.teammateColor(checkerId);
   }
 
-  protected labelOf({ folder, place }: PrivateFolder): string {
+  protected nameOf({ folder }: PrivateFolder): string {
+    return ConversationActions.folderNameOf(folder);
+  }
+
+  protected pathOf({ folder, place }: PrivateFolder): string {
     return place === folder ? folder : `${folder}, which leads to ${place}`;
   }
 
