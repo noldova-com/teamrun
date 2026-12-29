@@ -151,6 +151,30 @@ export class AccountOrderTests {
   }
 
   @TestMethod
+  @TestData("a2", "a3", "a2", "a3")
+  @TestData("a2", "a1", "a2", "a1")
+  @TestData("a2", "a3", "a2,a3", "a2")
+  @TestData("a2", "x1", "a2", "a2")
+  @TestData("a2", null, "a2", "a2")
+  @TestData("a2", "a3", "", "a2")
+  @TestData(null, "a3", "a2", null)
+  public keepsTheAccountTheTeammateWentOnWithOnlyWhileItPassesTheOneInUseOver(inUse: string | null, on: string | null, passedOver: string,
+    expected: string | null): void {
+    const order = new AccountOrder("claude", true, ["a1", "a2", "a3"], [], false, inUse);
+
+    Assert.areEqual(expected, order.accountFor(Object.isNull(on) ? null : new TeammateFallback(on), passedOver.split(",")));
+  }
+
+  @TestMethod
+  public worksOnTheAccountItWentOnWithWithItsOwnModelWhileTheOneInUseLacksIt(): void {
+    const order = new AccountOrder("claude", true, ["a1", "a2", "a3"], [], false, "a2");
+    const alice = AccountOrderTests.teammate("a1").withWorksOn(new TeammateFallback("a3", "another"));
+
+    Assert.areEqual("a3,model-a", [alice.inOrder(order, [], ["a2"]).worksOn].map(t => [t?.providerId, t?.model].join()).join());
+    Assert.areEqual("a2", alice.inOrder(order).worksOn?.providerId);
+  }
+
+  @TestMethod
   @TestData("a2", null, "a2,a3")
   @TestData("a3", null, "a2")
   @TestData("a2", "a3", "a2")

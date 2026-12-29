@@ -20,14 +20,14 @@ export class AccountOrders {
   private readonly context: DatabaseContext;
   private readonly providers: IProvidersService;
   private readonly readsLimits: (provider: Provider) => boolean;
-  private readonly offersAsync: (provider: Provider, model: string, transaction?: SqlTransaction) => Promise<boolean>;
+  private readonly offers: (provider: Provider, model: string, transaction?: SqlTransaction) => boolean;
 
   public constructor(context: DatabaseContext, providers: IProvidersService, readsLimits: (provider: Provider) => boolean,
-    offersAsync: (provider: Provider, model: string, transaction?: SqlTransaction) => Promise<boolean>) {
+    offers: (provider: Provider, model: string, transaction?: SqlTransaction) => boolean) {
     this.context = context;
     this.providers = providers;
     this.readsLimits = readsLimits;
-    this.offersAsync = offersAsync;
+    this.offers = offers;
   }
 
   public async listAsync(transaction?: SqlTransaction, removedId: string | null = null): Promise<readonly AccountOrder[]> {
@@ -48,12 +48,9 @@ export class AccountOrders {
     if (Object.isNull(order))
       return teammate;
     const accounts = (await this.providers.listAsync(transaction)).filter(t => order.accounts.includes(t.id));
-    const lacking: string[] = [];
-    if (!Object.isNull(teammate.model))
-      for (const provider of accounts)
-        if (!await this.offersAsync(provider, teammate.model, transaction))
-          lacking.push(provider.id);
-    return teammate.inOrder(order, this.unreadOf(accounts), lacking);
+    const { model } = teammate;
+    const lacking = Object.isNull(model) ? [] : accounts.filter(t => !this.offers(t, model, transaction));
+    return teammate.inOrder(order, this.unreadOf(accounts), lacking.map(t => t.id));
   }
 
   private fit(order: AccountOrder, providers: readonly Provider[]): AccountOrder {

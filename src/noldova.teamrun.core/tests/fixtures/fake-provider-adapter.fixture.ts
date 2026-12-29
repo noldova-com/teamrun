@@ -112,6 +112,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public listModelsPartial: boolean = false;
   public readonly listedFolders: (string | null)[] = [];
   public listModelsHold: Promise<void> | null = null;
+  public readonly accountModelHolds: Map<string, Promise<void>> = new Map<string, Promise<void>>();
   public listModelsSecret: Promise<void> | null = null;
   public readonly refreshes: boolean[] = [];
   public signedIn: boolean | null = true;
@@ -279,7 +280,8 @@ export class FakeProviderAdapter implements IProviderAdapter {
       ChangeSignal.notify();
       return read.then(() => list);
     }
-    return Object.isNull(this.listModelsHold) ? Promise.resolve(list) : this.listModelsHold.then(() => list);
+    const hold = this.accountModelHolds.get(provider?.id ?? String.empty) ?? this.listModelsHold;
+    return Object.isNull(hold) ? Promise.resolve(list) : hold.then(() => list);
   }
 
   public async runTurn(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult> {

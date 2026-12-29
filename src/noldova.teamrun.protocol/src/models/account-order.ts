@@ -12,6 +12,7 @@ import { JsonReader, type JsonObject } from "@noldova/context.json";
 
 import { Resources } from "../resources.js";
 import type { Provider } from "./provider.js";
+import type { TeammateFallback } from "./teammate-fallback.js";
 import type { Teammate } from "./teammate.js";
 
 export class AccountOrder {
@@ -75,6 +76,12 @@ export class AccountOrder {
   public passedOverBy(teammate: Teammate, unread: readonly string[], lacking: readonly string[]): readonly string[] {
     const chosen = teammate.worksOnChosen ? teammate.worksOn?.providerId : null;
     return this.accounts.filter(t => t !== chosen && (t !== this.inUse && unread.includes(t) || t !== teammate.providerId && lacking.includes(t)));
+  }
+
+  public accountFor(worksOn: TeammateFallback | null, passedOver: readonly string[]): string | null {
+    const isKept = !Object.isNull(worksOn) && !Object.isNull(this.inUse) && passedOver.includes(this.inUse)
+      && this.accounts.includes(worksOn.providerId) && !passedOver.includes(worksOn.providerId);
+    return isKept ? worksOn.providerId : this.inUse;
   }
 
   public fittedTo(providerIds: readonly string[], unread: readonly string[] = []): AccountOrder {
