@@ -11,6 +11,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonReader, type JsonObject } from "@noldova/context.json";
 
 import { Resources } from "../resources.js";
+import { AnsweredFlag } from "./answered-flag.js";
 import { MessageAttachment } from "./message-attachment.js";
 
 export class Draft {
@@ -20,19 +21,17 @@ export class Draft {
   public readonly missing: readonly string[];
   public readonly revision: number;
   public readonly updatedAt: string;
-  public readonly answeredFlagIds: readonly string[];
+  public readonly answeredFlags: readonly AnsweredFlag[];
 
   public constructor(
     chatId: string, text: string, attachments: readonly MessageAttachment[], missing: readonly string[], revision: number, updatedAt: string,
-    answeredFlagIds: readonly string[] = []) {
+    answeredFlags: readonly AnsweredFlag[] = []) {
     ArgumentException.throwIfNullOrWhitespace(chatId, Resources.chatIdField);
     ArgumentException.throwIfNullOrWhitespace(updatedAt, Resources.updatedAtField);
     if (!Number.isSafeInteger(revision) || revision < 1)
       throw new ArgumentException(Resources.draftRevisionInvalid, Resources.revisionField);
     for (const name of missing)
       ArgumentException.throwIfNullOrWhitespace(name, Resources.missingField);
-    for (const id of answeredFlagIds)
-      ArgumentException.throwIfNullOrWhitespace(id, Resources.answeredFlagIdsField);
 
     this.chatId = chatId;
     this.text = text;
@@ -40,7 +39,7 @@ export class Draft {
     this.missing = [...missing];
     this.revision = revision;
     this.updatedAt = updatedAt;
-    this.answeredFlagIds = [...answeredFlagIds];
+    this.answeredFlags = [...answeredFlags];
   }
 
   public static fromJson(value: unknown, path?: string): Draft {
@@ -55,7 +54,7 @@ export class Draft {
       reader.readStringArray(Resources.missingField),
       reader.readInteger(Resources.revisionField),
       reader.readNonBlankString(Resources.updatedAtField),
-      reader.hasField(Resources.answeredFlagIdsField) ? reader.readStringArray(Resources.answeredFlagIdsField) : []);
+      reader.hasField(Resources.answeredFlagsField) ? reader.readObjectArray(Resources.answeredFlagsField).map(t => AnsweredFlag.fromReader(t)) : []);
   }
 
   public toJson(): JsonObject {
@@ -66,7 +65,7 @@ export class Draft {
       [Resources.missingField]: [...this.missing],
       [Resources.revisionField]: this.revision,
       [Resources.updatedAtField]: this.updatedAt,
-      ...(this.answeredFlagIds.length === 0 ? {} : { [Resources.answeredFlagIdsField]: [...this.answeredFlagIds] })
+      ...(this.answeredFlags.length === 0 ? {} : { [Resources.answeredFlagsField]: this.answeredFlags.map(t => t.toJson()) })
     };
   }
 }

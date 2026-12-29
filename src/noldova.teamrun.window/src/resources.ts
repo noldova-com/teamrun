@@ -11,8 +11,8 @@ import { GitHubNames } from "@noldova/git.github.protocol";
 import { CheckState, MergeMethod, type MergeRule, MergeRuleKind, PullRequestAction, PullRequestBlock, ReferenceState,
   ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
-import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, type FilesNotPutBack,
-  MessageDelivery, type OrganizationTarget, SteerHold, LinkTargetKind, MessageStatus, MethodName, ModelNames, type NodeType, PermissionRisk, type PersonFlag,
+import { type AnsweredFlag, ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, AuthStatus,
+  DetailKind, type FilesNotPutBack, MessageDelivery, type OrganizationTarget, SteerHold, LinkTargetKind, MessageStatus, MethodName, ModelNames, type NodeType, PermissionRisk, type PersonFlag,
   PlanStepStatus as ReplyPlanStepStatus, PlanWindowName, type ProviderKindInstallation, ProviderModel, ProviderUse, ReplyPanel, Resources as ProtocolResources,
   SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, TextCut, UnusedFilesKind, UsageResetAnswer,
   type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
@@ -2320,8 +2320,6 @@ export class Resources {
     "TeamRun couldn't send the message because of a fault of its own. Your text is still in the message box.";
   public static readonly heldMessageLeft: string = "You left the chat before the message went out, so it's still in its message box.";
   public static readonly heldMessageStopped: string = "A reply was stopped before the message went out, so it's back in the message box.";
-  public static readonly answeredFlagsUnread: string =
-    "TeamRun couldn't read the questions this message answers, so it's still in the message box. Send it again to try once more.";
   public static readonly heldMessageTeammatesUnread: string =
     "TeamRun couldn't read the chat's teammates, so the message is back in the message box. Send it again to try once more.";
   public static readonly heldMessageModelsUnread: string =
@@ -3545,7 +3543,7 @@ export class Resources {
     return `Move ${entry} down`;
   }
 
-  public static formatFlagQuote(flag: PersonFlag): string {
+  public static formatFlagQuote(flag: AnsweredFlag | PersonFlag): string {
     return `${Resources.flagQuoteStart}${flag.line}`;
   }
 

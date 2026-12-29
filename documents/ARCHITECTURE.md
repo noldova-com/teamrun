@@ -514,10 +514,11 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The merge compares whole lines: lines changed here replace the same lines in the newer draft, found by the unchanged lines just above and below them, and go below it when that place can't be told: the newer draft no longer has those lines, or it or the draft the box showed has them more than once.
   So a line both sides changed stays in both versions, and a line that only looks like it stays as it is.
   Files are matched by the path they were saved under, so a saved file removed here stays removed after the merge although the newer draft is read again.
-  A draft also names the flags its text answers, `answeredFlagIds`: those **Answer** put there and whose quotes it still holds, in each save and in the text Desktop keeps when a quit can't save.
-  When the window reads such a draft, it first waits for its first read of the flags, and takes up again only those still open whose quote is still in the text, so a quote that was only pasted answers none.
+  A draft also names the flags its text answers, `answeredFlags`: those **Answer** put there and whose quotes it still holds, each with its id and the line it quotes, in each save and in the text Desktop keeps when a quit can't save.
+  When the window reads such a draft, it takes up again those whose quote is still in the text, so a quote that was only pasted answers none.
+  The line is there so that the window can follow each quote, also one cut and pasted again by hand, while it can't read the flags: it then takes every flag the draft names as open, and Send never waits for the flags, since Core ends only those still open.
+  Once a read of the flags succeeds, it drops the ones that have ended.
   The draft it read says which flags the text answers, not what the window remembers of the chat, since another window may have changed the draft.
-  When the flags can't be read, the draft keeps the ids as they are, in each save too, until a read succeeds, and Send reads the flags first; while that fails, the message stays in the box and says so.
   Each save and discard carries Desktop's key of the window, `windowKey`, and an id of its own.
   Core applies it, raises the draft's revision and records it as that window's last write, with its id, its revision and its stored files in order, all in one transaction; the `draftWrites` table keeps one such row per chat and window.
   A save or a discard without an answer may have reached Core, so the draft counts as unsaved, and the window reads the draft before it writes again, naming that write.
@@ -1802,7 +1803,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A flag whose chat the window doesn't know is left out, since nothing could open it.
   The Chat details setting Questions from other chats (`teamrun.otherChatFlags`, 1 to 100, 3 by default, read through `ChatDetails.otherChatFlags`) says how many show before Show more, and the list scrolls past eight and a half lines.
   In a short chat the history gives way first and then these lists, which scroll earlier, so the message box and Send stay in sight.
-  **Answer** quotes a flag's line in the composer and remembers the flag by its id for that chat while the window is open; a message with that quote carries that flag's id alone (`MessageSendParams.answeredFlagIds`), not another's with the same line or of one the person quoted by hand, and **Done** ends a flag at once.
+  **Answer** quotes a flag's line in the composer and links the flag, by its id and that line, to the chat's draft; a message with that quote carries that flag's id alone (`MessageSendParams.answeredFlagIds`), not another's with the same line or of one the person quoted by hand, and **Done** ends a flag at once.
   A flag can carry the answer its teammate suggests (`PersonFlag.suggestedAnswer`), one line of at most 200 characters that shows, without control or invisible characters.
   A flag raised now has a line under the same rule (`PersonFlag.requireSeenLine`), so the person sees all of what they send; one stored earlier is still read as it is.
   **Answer** then puts the quote and that answer under the draft as one edit of the field, so Undo takes it out, selects only the answer, scrolls the field to its end, and closes the name list that a name at its end would open, so Enter sends it.
@@ -1810,8 +1811,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Under code that isn't finished, the quote and the answer would be code and a name wouldn't count, so they go above the draft instead (`AnswerSuggestion`).
   Nothing in it acts before the person sends it.
   The composer drops the id once the quote leaves its text, by typing, sending, cancelling an edit or anything else that replaces the text, so the same quote pasted later answers nothing; an undo or redo that itself brings the quote back takes the id up again while the flag is open.
-  The quote is part of the chat's draft like typed text, so the id stays while that draft is read, apart from the ids answered meanwhile until the read ends; an edit drops only the ids whose quotes it took out of its own box.
-  When the read ends while no tab shows the chat, the next tab that shows it ends the read for the ids, so a send from it still answers them.
+  The quote is part of the chat's draft like typed text, and the draft names the flag beside it, so the link comes back with the draft, also after a restart; an edit drops only the flags whose quotes it took out of its own box.
   A send takes only the ids of the quotes in its message and puts them back when it fails, so one answered in the chat's other tab meanwhile stays.
   The engine ends the flags a message answers in the transaction that stores it in the chat, once a direct send or a queued one goes to the teammate or a running turn took the steer, and publishes `PersonFlagsChanged`; until then they stay open, so removing the waiting message or editing the quote out changes nothing.
   The engine gives a person's message to the teammates that raised the open flags it answers, beside those it names and otherwise instead of the chat's chosen teammate, so the flags' ids decide it and the added name only shows the person who gets it (`SendPlanner.planSendAsync`).

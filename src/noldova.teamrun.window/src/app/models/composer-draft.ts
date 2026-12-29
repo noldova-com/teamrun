@@ -7,7 +7,8 @@
  */
 
 import "@noldova/context.core";
-import { type AttachmentInput, type Draft, DraftSaveParams, type DraftWriteId, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { type AnsweredFlag, type AttachmentInput, type Draft, DraftSaveParams, type DraftWriteId,
+  Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { AttachmentLimitException } from "../exceptions/attachment-limit.exception";
@@ -18,13 +19,13 @@ export class ComposerDraft {
   public readonly conversationId: string;
   public readonly text: string;
   public readonly attachments: readonly ComposerAttachment[];
-  public readonly answeredFlagIds: readonly string[];
+  public readonly answeredFlags: readonly AnsweredFlag[];
 
-  public constructor(conversationId: string, text: string, attachments: readonly ComposerAttachment[], answeredFlagIds: readonly string[] = []) {
+  public constructor(conversationId: string, text: string, attachments: readonly ComposerAttachment[], answeredFlags: readonly AnsweredFlag[] = []) {
     this.conversationId = conversationId;
     this.text = text;
     this.attachments = [...attachments];
-    this.answeredFlagIds = [...new Set(answeredFlagIds)];
+    this.answeredFlags = answeredFlags.filter((t, i) => !ComposerDraft.answers(answeredFlags.slice(0, i), t));
   }
 
   public get isEmpty(): boolean {
@@ -38,16 +39,16 @@ export class ComposerDraft {
   }
 
   public static from(stored: Draft): ComposerDraft {
-    return new ComposerDraft(stored.chatId, stored.text, stored.attachments.map(t => new SavedAttachment(t)), stored.answeredFlagIds);
+    return new ComposerDraft(stored.chatId, stored.text, stored.attachments.map(t => new SavedAttachment(t)), stored.answeredFlags);
   }
 
-  public answering(flagIds: readonly string[]): ComposerDraft {
-    return new ComposerDraft(this.conversationId, this.text, this.attachments, [...this.answeredFlagIds, ...flagIds]);
+  public answering(flags: readonly AnsweredFlag[]): ComposerDraft {
+    return new ComposerDraft(this.conversationId, this.text, this.attachments, [...this.answeredFlags, ...flags]);
   }
 
   public below(above: ComposerDraft): ComposerDraft {
     return new ComposerDraft(this.conversationId, ComposerDraft.join(above.text, this.text), [...above.attachments, ...this.attachments],
-      [...above.answeredFlagIds, ...this.answeredFlagIds]);
+      [...above.answeredFlags, ...this.answeredFlags]);
   }
 
   public merged(before: ComposerDraft, after: ComposerDraft): ComposerDraft {
@@ -64,9 +65,9 @@ export class ComposerDraft {
       .map(t => after.attachments.find(u => ComposerDraft.isOne(t, u)) ?? t),
       ...after.attachments.filter(t => !ComposerDraft.holds(before.attachments, t) && !ComposerDraft.holds(this.attachments, t))];
     const text = this.text === before.text ? after.text : this.replaced(old, start, end, now.slice(start, now.length - end));
-    const flagIds = [...this.answeredFlagIds.filter(t => !before.answeredFlagIds.includes(t) || after.answeredFlagIds.includes(t)),
-      ...after.answeredFlagIds.filter(t => !before.answeredFlagIds.includes(t))];
-    return new ComposerDraft(this.conversationId, text, attachments, flagIds);
+    const flags = [...this.answeredFlags.filter(t => !ComposerDraft.answers(before.answeredFlags, t) || ComposerDraft.answers(after.answeredFlags, t)),
+      ...after.answeredFlags.filter(t => !ComposerDraft.answers(before.answeredFlags, t))];
+    return new ComposerDraft(this.conversationId, text, attachments, flags);
   }
 
   public isSame(other: ComposerDraft): boolean {
@@ -76,7 +77,11 @@ export class ComposerDraft {
   }
 
   private answersSame(other: ComposerDraft): boolean {
-    return this.answeredFlagIds.length === other.answeredFlagIds.length && this.answeredFlagIds.every(t => other.answeredFlagIds.includes(t));
+    return this.answeredFlags.length === other.answeredFlags.length && this.answeredFlags.every(t => ComposerDraft.answers(other.answeredFlags, t));
+  }
+
+  private static answers(flags: readonly AnsweredFlag[], flag: AnsweredFlag): boolean {
+    return flags.some(t => t.id === flag.id);
   }
 
   private replaced(old: readonly string[], start: number, end: number, added: readonly string[]): string {
@@ -111,7 +116,7 @@ export class ComposerDraft {
     const inputs: AttachmentInput[] = [];
     for (const attachment of this.attachments)
       inputs.push(await input(attachment));
-    return new DraftSaveParams(this.conversationId, this.text, inputs, revision, write, this.answeredFlagIds);
+    return new DraftSaveParams(this.conversationId, this.text, inputs, revision, write, this.answeredFlags);
   }
 
   private static placeOf(lines: readonly string[], pattern: readonly string[]): number {

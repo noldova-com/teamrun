@@ -11,7 +11,7 @@ import { TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { FailureCode, KeptText } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { AttachmentInput, ChatIdParams, DraftSaveParams, ErrorCode, EventName, MethodName, PersonFlagList, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { AttachmentInput, ChatIdParams, DraftSaveParams, ErrorCode, EventName, MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { DraftNotSavedException } from "../../../src/app/exceptions/draft-not-saved.exception";
 import { DraftUnreadableException } from "../../../src/app/exceptions/draft-unreadable.exception";
@@ -21,7 +21,6 @@ import { PickedAttachment } from "../../../src/app/models/picked-attachment";
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
 import { ComposerDraftService } from "../../../src/app/services/composer-draft.service";
 import { Resources } from "../../../src/resources";
-import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import { DraftBox } from "../../fixtures/draft-box.fixture";
 import { DraftCase } from "../../fixtures/draft-case.fixture";
 import { DraftRequests } from "../../fixtures/draft-requests.fixture";
@@ -776,24 +775,19 @@ describe("ComposerDraftService", () => {
   });
 
   it("hands over the flags an unsent message answers, and saves them with it once it is put back", async () => {
-    const flag = SampleFlags.of("f1", "Which branch?");
-    const text = `> ${flag.line}\n\nFrom main.`;
-    const flags = new DeferredResponse();
+    const flags = SampleFlags.answered(SampleFlags.of("f1", "Which branch?"));
+    const text = "> Which branch?\n\nFrom main.";
     const box = await DraftBox.openAsync(services.provide());
-    box.draft.edit(new ComposerDraft("c1", text, [], ["f1"]));
+    box.draft.edit(new ComposerDraft("c1", text, [], flags));
     const [handed] = [...context.textReaders.values()].map(t => t());
     context = SampleData.createContext();
-    context.answer(MethodName.PersonFlagList, () => flags.promise);
     stored = new StoredDrafts(context);
     context.keptTexts = [Required.of(handed)];
 
     const opened = new DraftBox(startAgain());
-    await Wait.until(() => expect(context.count(MethodName.PersonFlagList)).toBe(1));
-    const early = opened.text;
-    flags.resolve(new PersonFlagList([flag]).toJson());
 
     await Wait.until(() => expect(stored.textOf("c1")).toBe(text));
-    expect([early, opened.text, opened.draft.take().answeredFlagIds, stored.flagsOf("c1")]).toEqual(["", text, ["f1"], ["f1"]]);
+    expect([opened.text, opened.draft.take().answeredFlags, stored.flagsOf("c1")]).toEqual([text, flags, flags]);
   });
 
   it("keeps a message on the device while its chat's draft can't be read, also when something typed meanwhile is cleared, and puts it back at the next read", async () => {

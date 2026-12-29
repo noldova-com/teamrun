@@ -32,11 +32,10 @@ export class DraftTests {
 
   @TestMethod
   public carriesTheFlagsItsTextAnswersOnlyWhenThereAreAny(): void {
-    const json = { ...DraftTests.json, answeredFlagIds: ["f1", "f2"] };
+    const json = { ...DraftTests.json, answeredFlags: [{ id: "f1", line: "Which branch?" }, { id: "f2", line: "Which price?" }] };
 
     Assert.areEqual(JSON.stringify(json), JSON.stringify(Draft.fromJson(json).toJson()));
-    Assert.areEqual(0, Draft.fromJson(DraftTests.json).answeredFlagIds.length);
-    Assert.throws(() => new Draft("conv-1", "", [], [], 1, "now", [" "]), ArgumentException);
+    Assert.areEqual(0, Draft.fromJson(DraftTests.json).answeredFlags.length);
   }
 
   @TestMethod

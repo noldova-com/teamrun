@@ -22,7 +22,6 @@ import type { ComposerDraft } from "../models/composer-draft";
 import { KeptMessage } from "../models/kept-message";
 import { ChatStoreService } from "./chat-store.service";
 import { ClockService } from "./clock.service";
-import { PersonFlagStoreService } from "./person-flag-store.service";
 
 export class ComposerDraftService implements IComposerDrafts {
   public static readonly interval: InjectionToken<number> = new InjectionToken<number>(Resources.draftSaveIntervalToken,
@@ -181,8 +180,7 @@ export class ComposerDraftService implements IComposerDrafts {
     if (!Object.isUndefined(found))
       return found;
     const draft = new ChatDraft(conversationId, this.store, this.clock, this.saveInterval, t => this.registerUnsaved(conversationId, t),
-      t => void this.tryKeptAsync(() => this.forgetAsync(t)), () => void this.drafts.delete(conversationId),
-      () => PersonFlagStoreService.of(this.context).firstRead);
+      t => void this.tryKeptAsync(() => this.forgetAsync(t)), () => void this.drafts.delete(conversationId));
     this.drafts.set(conversationId, draft);
     return draft;
   }

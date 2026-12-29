@@ -974,7 +974,7 @@ export class ComposerComponent {
   protected editWaiting(waiting: WaitingMessage): void {
     this.filesRefused.set(false);
     this.editingSignal.set(waiting);
-    this.flags.answerAgain(waiting.chatId, waiting.message.answeredFlagIds);
+    this.flags.answerWaiting(waiting.chatId, waiting.message.answeredFlagIds);
     this.fill(waiting.message.text);
     this.box().nativeElement.focus();
   }
@@ -1006,7 +1006,7 @@ export class ComposerComponent {
     this.flags.answer(flag, this.text());
     const answer = Object.isNull(flag.suggestedAnswer) ? this.flagAnswerOf(flag, answered.map(t => Resources.formatFlagQuote(t)), text)
       : this.suggestionOf(flag, flag.suggestedAnswer, text, text).text;
-    this.draft.edit(new ComposerDraft(conversationId, answer, attachments, this.flags.answeredIdsIn(flag.chatId, answer)));
+    this.draft.edit(new ComposerDraft(conversationId, answer, attachments, this.flags.answeredIn(flag.chatId, answer)));
   }
 
   protected onInput(event: Event): void {
@@ -1530,7 +1530,7 @@ export class ComposerComponent {
   }
 
   private composed(attachments: readonly ComposerAttachment[] = []): ComposerDraft {
-    return new ComposerDraft(this.shownConversationId, this.value(), attachments, this.flags.answeredIdsIn(this.shownConversationId, this.text()));
+    return new ComposerDraft(this.shownConversationId, this.value(), attachments, this.flags.answeredIn(this.shownConversationId, this.text()));
   }
 
   private close(): void {
@@ -1563,9 +1563,9 @@ export class ComposerComponent {
     this.draft = this.drafts.open(conversationId, this.draftView);
     this.preparing.set(false);
     this.sending = null;
-    const { text, attachments, answeredFlagIds } = this.draft.take();
+    const { text, attachments, answeredFlags } = this.draft.take();
     this.value.set(MessageQuote.withoutMentions(text));
-    this.flags.restoreAnswered(conversationId, answeredFlagIds, this.text());
+    this.flags.restoreAnswered(conversationId, answeredFlags, this.text());
     this.attachments.set(attachments);
     this.attachmentError.set(null);
     this.clearSignOutNotes();
@@ -1613,14 +1613,14 @@ export class ComposerComponent {
     const length = box.value.length;
     const below = box.scrollHeight - box.clientHeight - box.scrollTop;
     const shown = this.attachments();
-    const { text, attachments, answeredFlagIds } = this.draft.take();
+    const { text, attachments, answeredFlags } = this.draft.take();
     const missing = this.draft.takeMissing();
     this.attachments.set(attachments);
     this.showPreviews(attachments.filter(t => !shown.includes(t) && Object.isNull(t.previewUrl())));
     if (!Object.isNull(missing))
       this.attachmentError.set(missing.length === 0 ? null : Resources.formatDraftFilesMissing(missing));
     this.fill(text);
-    this.flags.restoreAnswered(this.shownConversationId, answeredFlagIds, this.text());
+    this.flags.restoreAnswered(this.shownConversationId, answeredFlags, this.text());
     this.changes.detectChanges();
     const added = box.value.length - length;
     if (added === 0)
@@ -1704,8 +1704,6 @@ export class ComposerComponent {
     const conversationId = this.conversationId();
     if (!this.canSend())
       return;
-    if (Object.isNull(this.editing()) && this.flags.isUnverified(conversationId) && !await this.verifyFlags(conversationId))
-      return;
 
     this.clearSignOutNotes();
     const resets = this.resetTargetsOf();
@@ -1729,7 +1727,7 @@ export class ComposerComponent {
     const editing = this.editing();
     const draft = Object.isNull(editing) ? this.draft : new ClosedDraft();
     const answersQuestion = editing?.message.answersQuestion === true;
-    const answered = answersQuestion ? [] : this.flags.takeAnswered(conversationId, text).map(t => t.id);
+    const answered = answersQuestion ? [] : this.flags.takeAnswered(conversationId, text);
     const shown = this.draft;
     const mentions = answersQuestion ? [] : MentionResolver.resolve(text, this.teammateMentions());
     const target = new SendTarget(conversationId, this.activeResponderId(), delivery ?? this.replyingDelivery(), this.fanOut()?.start() ?? null, editing, shown,
@@ -1755,7 +1753,7 @@ export class ComposerComponent {
       const earlier = place?.earlier ?? null;
       if (!Object.isNull(earlier))
         await earlier;
-      if (await this.deliver(target, text, attachments, drafted.map(t => t.key), mentions.map(t => t.teammateId), answered)) {
+      if (await this.deliver(target, text, attachments, drafted.map(t => t.key), mentions.map(t => t.teammateId), answered.map(t => t.id))) {
         if (Object.isNull(target.fanOut))
           this.context.keepDocument(Resources.conversationDocumentName, conversationId);
         const last = mentions.at(-1)?.teammateId;
@@ -1794,16 +1792,6 @@ export class ComposerComponent {
 
   private static isRead(hold: SendHold): boolean {
     return hold === SendHold.ReadsModels || hold === SendHold.ReadsChat;
-  }
-
-  private async verifyFlags(conversationId: string): Promise<boolean> {
-    await this.flags.verify();
-    if (this.conversationId() !== conversationId || !this.canSend())
-      return false;
-    if (!this.flags.isUnverified(conversationId))
-      return true;
-    this.sendFailures.note(conversationId, Resources.answeredFlagsUnread);
-    return false;
   }
 
   private async waitForReads(): Promise<string | null> {

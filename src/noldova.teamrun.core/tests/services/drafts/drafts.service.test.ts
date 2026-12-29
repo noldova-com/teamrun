@@ -18,7 +18,8 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { AttachmentStore, ChatsService, DraftsService, FolderCheckTimings, FolderProbe, ProjectsService, SaveUnfinishedException } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import {
-  AttachmentInput, ChatCreateParams, ChatIdParams, ChatListParams, Draft, DraftDiscardParams, DraftReadParams, DraftSaveParams, DraftWriteId, ErrorCode, MessageAttachment,
+  AnsweredFlag, AttachmentInput, ChatCreateParams, ChatIdParams, ChatListParams, Draft, DraftDiscardParams, DraftReadParams, DraftSaveParams,
+  DraftWriteId, ErrorCode, MessageAttachment,
   ProjectIdParams, ProjectOpenParams
 } from "@noldova/teamrun.protocol";
 
@@ -465,7 +466,8 @@ export class DraftsServiceTests {
       const project = await new ProjectsService(context, chats, null, null, folders, null).openAsync(new ProjectOpenParams(join(directory.path, "alpha")));
       chatId = (await chats.createAsync(new ChatCreateParams(project.id, null))).id;
       const saved = await new DraftsService(context, new AttachmentStore(directory.path), log).saveAsync(
-        new DraftSaveParams(chatId, "Keep me", [DraftsServiceTests.upload("a.txt", "a")], null, null, ["f1", "f2"]));
+        new DraftSaveParams(chatId, "Keep me", [DraftsServiceTests.upload("a.txt", "a")], null, null,
+          [new AnsweredFlag("f1", "Which branch?"), new AnsweredFlag("f2", "Which price?")]));
       path = DraftsServiceTests.pathOf(saved, 0);
     }
     await using reopened = await TestDatabase.openAsync(directory.path);
@@ -474,7 +476,7 @@ export class DraftsServiceTests {
 
     Assert.areEqual("Keep me", draft?.text);
     Assert.areEqual(1, draft?.revision);
-    Assert.areEqual("f1,f2", draft?.answeredFlagIds.join(","));
+    Assert.areEqual("f1 Which branch?,f2 Which price?", draft?.answeredFlags.map(t => `${t.id} ${t.line}`).join(","));
     Assert.areEqual(path, draft?.attachments[0]?.path);
     Assert.areEqual("a", readFileSync(path, "utf8"));
     Assert.areEqual(0, log.lines.length);

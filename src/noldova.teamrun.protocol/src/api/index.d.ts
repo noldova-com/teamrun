@@ -10229,10 +10229,10 @@ export declare class DraftSaveParams {
    */
   public readonly write: DraftWriteId | null;
   /**
-   * The ids of the chat's flags that Answer put into the text, whose quotes the text still held when it was saved. A flag may have ended
+   * The chat's flags that Answer put into the text, whose quotes the text still held when it was saved. A flag may have ended
    * since. Omitted from JSON when empty.
    */
-  public readonly answeredFlagIds: readonly string[];
+  public readonly answeredFlags: readonly AnsweredFlag[];
   /**
    * Initializes the parameters.
    * @param chatId Nonblank chat id.
@@ -10240,14 +10240,14 @@ export declare class DraftSaveParams {
    * @param attachments The files; none by default.
    * @param revision Non-negative safe integer revision, or `null`, the default.
    * @param write Which write this is, or `null`, the default.
-   * @param answeredFlagIds The nonblank ids of the flags the text answers; none by default.
+   * @param answeredFlags The flags the text answers; none by default.
    * @throws ArgumentException when an id is blank, there are more than 10 files or the revision is not a non-negative safe integer.
    */
   public constructor(chatId: string, text: string, attachments?: readonly AttachmentInput[], revision?: number | null, write?: DraftWriteId | null,
-    answeredFlagIds?: readonly string[]);
+    answeredFlags?: readonly AnsweredFlag[]);
   /**
    * Decodes the parameters.
-   * @param value Object with chatId, text, attachments, an optional nullable revision and write, and optional answeredFlagIds.
+   * @param value Object with chatId, text, attachments, an optional nullable revision and write, and optional answeredFlags.
    * @param path Diagnostic field path; defaults to the JSON root.
    * @returns The parameters.
    * @throws JsonException for missing or incorrectly typed fields.
@@ -10256,7 +10256,7 @@ export declare class DraftSaveParams {
   public static fromJson(value: unknown, path?: string): DraftSaveParams;
   /**
    * Encodes the parameters.
-   * @returns The chatId, text, attachments, revision and write wire fields, and answeredFlagIds when there are any.
+   * @returns The chatId, text, attachments, revision and write wire fields, and answeredFlags when there are any.
    */
   public toJson(): JsonObject;
 }
@@ -17825,10 +17825,10 @@ export declare class Draft {
    */
   public readonly updatedAt: string;
   /**
-   * The ids of the chat's flags that Answer put into the text, whose quotes the text still held when it was saved. A flag may have ended
+   * The chat's flags that Answer put into the text, whose quotes the text still held when it was saved. A flag may have ended
    * since. Omitted from JSON when empty.
    */
-  public readonly answeredFlagIds: readonly string[];
+  public readonly answeredFlags: readonly AnsweredFlag[];
   /**
    * Initializes a draft.
    * @param chatId Nonblank chat id.
@@ -17837,15 +17837,15 @@ export declare class Draft {
    * @param missing The nonblank names of the files that are gone.
    * @param revision Positive safe integer revision.
    * @param updatedAt Nonblank timestamp.
-   * @param answeredFlagIds The nonblank ids of the flags the text answers; none by default.
+   * @param answeredFlags The flags the text answers; none by default.
    * @throws ArgumentException when a string is blank or the revision is not a positive safe integer.
    */
   public constructor(
     chatId: string, text: string, attachments: readonly MessageAttachment[], missing: readonly string[], revision: number, updatedAt: string,
-    answeredFlagIds?: readonly string[]);
+    answeredFlags?: readonly AnsweredFlag[]);
   /**
    * Decodes a draft.
-   * @param value Object with chatId, text, attachments, missing, revision and updatedAt, and optional answeredFlagIds.
+   * @param value Object with chatId, text, attachments, missing, revision and updatedAt, and optional answeredFlags.
    * @param path Diagnostic field path; defaults to the JSON root.
    * @returns The draft; does not access the filesystem.
    * @throws JsonException for missing or incorrectly typed fields.
@@ -17862,6 +17862,39 @@ export declare class Draft {
   /**
    * Encodes the draft.
    * @returns The wire fields, without file bytes.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Names a flag that a draft's text answers, with the line its quote shows, so the quote is known also while the flags can't be read.
+ */
+export declare class AnsweredFlag {
+  /**
+   * The flag's id.
+   */
+  public readonly id: string;
+  /**
+   * The flag's line, as the text quotes it.
+   */
+  public readonly line: string;
+  /**
+   * Initializes the name.
+   * @param id Nonblank flag id.
+   * @param line Nonblank line.
+   * @throws ArgumentException when either is blank.
+   */
+  public constructor(id: string, line: string);
+  /**
+   * Reads the flag from a reader over an untrusted object.
+   * @param reader The reader.
+   * @returns The flag.
+   * @throws JsonException for missing, blank or incorrectly typed fields.
+   */
+  public static fromReader(reader: JsonReader): AnsweredFlag;
+  /**
+   * Encodes the flag.
+   * @returns The id and line wire fields.
    */
   public toJson(): JsonObject;
 }

@@ -281,6 +281,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.CommandMoveResult);
     Assert.isDefined(api.LinkedFileReadParams);
     Assert.isDefined(api.LinkedFile);
+    Assert.isDefined(api.AnsweredFlag);
     Assert.isDefined(api.Draft);
     Assert.isDefined(api.DraftDiscardParams);
     Assert.isDefined(api.DraftReadParams);

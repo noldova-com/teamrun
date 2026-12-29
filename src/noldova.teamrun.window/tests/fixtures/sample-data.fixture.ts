@@ -168,7 +168,7 @@ export class SampleData {
     const directory = `D:/data/attachments/drafts/${params.chatId}/`;
     const attachments = params.attachments.map(t =>
       new MessageAttachment(t.name, t.mediaType, 0, t.path?.startsWith(directory) ? t.path : `${directory}${t.name}`));
-    return new Draft(params.chatId, params.text, attachments, [], revision, SampleData.timestamp, params.answeredFlagIds);
+    return new Draft(params.chatId, params.text, attachments, [], revision, SampleData.timestamp, params.answeredFlags);
   }
 
   public static keepCreatedEmpty(context: FakeWindowPartContext, create: (parameters: JsonValue) => Chat): FakeWindowPartContext {

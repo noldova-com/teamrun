@@ -6,13 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { PersonFlag } from "@noldova/teamrun.protocol";
+import type { AnsweredFlag } from "@noldova/teamrun.protocol";
 
 export class TakenOutFlag {
-  public readonly flag: PersonFlag;
+  public readonly flag: AnsweredFlag;
   public readonly quotesBefore: number;
 
-  public constructor(flag: PersonFlag, quotesBefore: number) {
+  public constructor(flag: AnsweredFlag, quotesBefore: number) {
     this.flag = flag;
     this.quotesBefore = quotesBefore;
   }

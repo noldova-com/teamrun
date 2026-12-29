@@ -11,7 +11,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
 import {
-  AttachmentInput, type Draft, DraftDiscardParams, DraftReadParams, DraftSaveParams, MessageAttachment, MethodName
+  type AnsweredFlag, AttachmentInput, type Draft, DraftDiscardParams, DraftReadParams, DraftSaveParams, MessageAttachment, MethodName
 } from "@noldova/teamrun.protocol";
 
 import { DeferredResponse } from "./deferred-response.fixture";
@@ -46,8 +46,8 @@ export class StoredDrafts {
     return this.rows.draftOf(chatId)?.text ?? null;
   }
 
-  public flagsOf(chatId: string): readonly string[] {
-    return this.rows.draftOf(chatId)?.answeredFlagIds ?? [];
+  public flagsOf(chatId: string): readonly AnsweredFlag[] {
+    return this.rows.draftOf(chatId)?.answeredFlags ?? [];
   }
 
   public filesOf(chatId: string): readonly string[] {
@@ -63,8 +63,8 @@ export class StoredDrafts {
     return Object.isUndefined(data) ? null : atob(data);
   }
 
-  public store(chatId: string, text: string, files: readonly AttachmentInput[] = [], answeredFlagIds: readonly string[] = []): Draft {
-    return this.keep(new DraftSaveParams(chatId, text, files, null, null, answeredFlagIds));
+  public store(chatId: string, text: string, files: readonly AttachmentInput[] = [], answeredFlags: readonly AnsweredFlag[] = []): Draft {
+    return this.keep(new DraftSaveParams(chatId, text, files, null, null, answeredFlags));
   }
 
   public drop(chatId: string): void {

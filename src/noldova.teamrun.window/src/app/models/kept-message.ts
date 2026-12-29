@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { KeptText } from "@noldova/desktop.protocol";
-import type { DraftState } from "@noldova/teamrun.protocol";
+import { AnsweredFlag, type DraftState } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { ComposerDraft } from "./composer-draft";
@@ -22,17 +22,17 @@ export class KeptMessage {
 
   public readonly conversationId: string;
   public readonly text: string;
-  public readonly answeredFlagIds: readonly string[];
+  public readonly answeredFlags: readonly AnsweredFlag[];
 
   public constructor(key: string, conversationId: string, text: string, revision: number, writeId: string | null, held: readonly string[],
-    answeredFlagIds: readonly string[] = []) {
+    answeredFlags: readonly AnsweredFlag[] = []) {
     this.key = key;
     this.conversationId = conversationId;
     this.text = text;
     this.revision = revision;
     this.writeId = writeId;
     this.held = held;
-    this.answeredFlagIds = answeredFlagIds;
+    this.answeredFlags = answeredFlags;
   }
 
   public get keys(): readonly string[] {
@@ -44,7 +44,7 @@ export class KeptMessage {
     return new KeptMessage(kept.key, reader.readString(Resources.keptMessageChatField), reader.readString(Resources.keptDraftTextField),
       reader.readInteger(Resources.keptMessageRevisionField), reader.readNullableString(Resources.keptMessageWriteField),
       reader.readStringArray(Resources.keptMessageHeldField),
-      reader.hasField(Resources.keptMessageFlagsField) ? reader.readStringArray(Resources.keptMessageFlagsField) : []);
+      reader.hasField(Resources.keptMessageFlagsField) ? reader.readObjectArray(Resources.keptMessageFlagsField).map(t => AnsweredFlag.fromReader(t)) : []);
   }
 
   public static withoutHeld(kept: readonly KeptMessage[]): readonly KeptMessage[] {
@@ -55,13 +55,13 @@ export class KeptMessage {
   public on(draft: ComposerDraft, state: DraftState): ComposerDraft {
     if (String.isNullOrWhitespace(this.text))
       return draft;
-    const replaced = new ComposerDraft(draft.conversationId, this.text, draft.attachments, this.answeredFlagIds);
+    const replaced = new ComposerDraft(draft.conversationId, this.text, draft.attachments, this.answeredFlags);
     if (this.isFrom(state) && draft.text === (state.draft?.text ?? String.empty))
       return replaced;
     if (KeptMessage.holds(draft.text, this.text))
-      return draft.answering(this.answeredFlagIds);
-    return KeptMessage.holds(this.text, draft.text) ? replaced.answering(draft.answeredFlagIds)
-      : new ComposerDraft(draft.conversationId, this.text, [], this.answeredFlagIds).below(draft);
+      return draft.answering(this.answeredFlags);
+    return KeptMessage.holds(this.text, draft.text) ? replaced.answering(draft.answeredFlags)
+      : new ComposerDraft(draft.conversationId, this.text, [], this.answeredFlags).below(draft);
   }
 
   public toKept(name: string, hasFiles: boolean): KeptText {
@@ -71,7 +71,7 @@ export class KeptMessage {
       [Resources.keptMessageRevisionField]: this.revision,
       [Resources.keptMessageWriteField]: this.writeId,
       [Resources.keptMessageHeldField]: [...this.held],
-      [Resources.keptMessageFlagsField]: [...this.answeredFlagIds]
+      [Resources.keptMessageFlagsField]: this.answeredFlags.map(t => t.toJson())
     }), hasFiles);
   }
 

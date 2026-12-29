@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonReader, type JsonObject } from "@noldova/context.json";
 
+import { AnsweredFlag } from "../answered-flag.js";
 import { AttachmentInput } from "../attachment-input.js";
 import { DraftWriteId } from "../draft-write-id.js";
 import { Resources } from "../../resources.js";
@@ -20,24 +21,22 @@ export class DraftSaveParams {
   public readonly attachments: readonly AttachmentInput[];
   public readonly revision: number | null;
   public readonly write: DraftWriteId | null;
-  public readonly answeredFlagIds: readonly string[];
+  public readonly answeredFlags: readonly AnsweredFlag[];
 
   public constructor(chatId: string, text: string, attachments: readonly AttachmentInput[] = [], revision: number | null = null,
-    write: DraftWriteId | null = null, answeredFlagIds: readonly string[] = []) {
+    write: DraftWriteId | null = null, answeredFlags: readonly AnsweredFlag[] = []) {
     ArgumentException.throwIfNullOrWhitespace(chatId, Resources.chatIdField);
     if (attachments.length > Resources.maximumAttachments)
       throw new ArgumentException(Resources.draftAttachmentsTooMany, Resources.attachmentsField);
     if (!Object.isNull(revision) && (!Number.isSafeInteger(revision) || revision < 0))
       throw new ArgumentException(Resources.draftBaseRevisionInvalid, Resources.revisionField);
-    for (const id of answeredFlagIds)
-      ArgumentException.throwIfNullOrWhitespace(id, Resources.answeredFlagIdsField);
 
     this.chatId = chatId;
     this.text = text;
     this.attachments = [...attachments];
     this.revision = revision;
     this.write = write;
-    this.answeredFlagIds = [...answeredFlagIds];
+    this.answeredFlags = [...answeredFlags];
   }
 
   public static fromJson(value: unknown, path?: string): DraftSaveParams {
@@ -49,7 +48,7 @@ export class DraftSaveParams {
       reader.readObjectArray(Resources.attachmentsField).map(t => AttachmentInput.fromReader(t)),
       reader.hasField(Resources.revisionField) ? reader.readNullableInteger(Resources.revisionField) : null,
       Object.isNull(write) ? null : DraftWriteId.fromReader(write),
-      reader.hasField(Resources.answeredFlagIdsField) ? reader.readStringArray(Resources.answeredFlagIdsField) : []);
+      reader.hasField(Resources.answeredFlagsField) ? reader.readObjectArray(Resources.answeredFlagsField).map(t => AnsweredFlag.fromReader(t)) : []);
   }
 
   public toJson(): JsonObject {
@@ -59,7 +58,7 @@ export class DraftSaveParams {
       [Resources.attachmentsField]: this.attachments.map(t => t.toJson()),
       [Resources.revisionField]: this.revision,
       [Resources.writeField]: this.write?.toJson() ?? null,
-      ...(this.answeredFlagIds.length === 0 ? {} : { [Resources.answeredFlagIdsField]: [...this.answeredFlagIds] })
+      ...(this.answeredFlags.length === 0 ? {} : { [Resources.answeredFlagsField]: this.answeredFlags.map(t => t.toJson()) })
     };
   }
 }
