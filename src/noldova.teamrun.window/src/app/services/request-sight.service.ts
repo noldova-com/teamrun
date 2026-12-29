@@ -15,7 +15,6 @@ import { Resources } from "../../resources";
 export class RequestSightService implements OnDestroy {
   private readonly hands: Map<Element, string> = new Map();
   private readonly visibleHands: WritableSignal<ReadonlySet<Element>> = signal<ReadonlySet<Element>>(new Set<Element>());
-  // The card inset would miss a hand at the edge of the list.
   private readonly handObserver: IntersectionObserver = new IntersectionObserver(entries => {
     const seen = new Set(this.visibleHands());
     for (const entry of entries)
