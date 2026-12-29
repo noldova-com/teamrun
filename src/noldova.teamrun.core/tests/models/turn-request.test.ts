@@ -170,8 +170,8 @@ export class TurnRequestTests {
   @TestMethod
   public leavesSecretFilesWithoutItsImagesToo(): void {
     const image = new MessageAttachment("chart.png", "image/png", 4, "D:/data/chart.png");
-    const request = new TurnRequest(null, "D:/work", "Look", TurnRequestTests.requested, null, [image], null, null, {}, false, null, [], null, undefined, undefined,
-      null, false, null, false, null, [], null, false, undefined, undefined, null, false, true);
+    const request = new TurnRequest(null, "D:/work", "Look", TurnRequestTests.requested, null, [image], null, null, {}, false, null, [], null, undefined,
+      undefined, null, false, null, false, null, [], null, false, undefined, undefined, null, false, true);
 
     Assert.isTrue(request.withoutImages().leavesSecretFiles);
   }
