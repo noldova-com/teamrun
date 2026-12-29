@@ -2537,8 +2537,11 @@ Product names and trademarks, such as the providers' names above, belong to thei
   `AutomationsService` keeps the automations and their runs in the `automations` and `automationRuns` tables through `AutomationStore`, at most 50 automations and the newest 50 runs.
   Its clock checks at each due time, and at least every 30 seconds.
   A run starts through `ChatEngine.sendAutomationAsync`, in the chat the rule names or in a chat of the automation's own, whose session starts anew with each run.
-  Of the times that passed while TeamRun was closed or the computer slept, the last one runs once, and the earlier ones are listed as missed.
-  At most two runs work at once; a time that comes while the automation's own run still works, or waits for the person, is listed as skipped, and one whose chat is busy or whose account has no usage left waits.
+  Its message, the run, the next time and, in the automation's own chat, the end of the earlier session and its reminders are saved in one transaction, so a refused or broken-off start leaves the chat as it was and the time due.
+  A run follows its reply to the account or teammate that takes it over, and ends with the last of them; its ending and the failures in a row are saved together.
+  Of the times that passed while TeamRun was closed or the computer slept, the last one runs once, and the earlier ones are listed as missed, also when the person starts it by hand or its own run still works.
+  A rule for one time is used up by that time, also when the computer's zone changes and the time comes again there.
+  At most two runs work at once; a time that comes while the automation's own run still works, or waits for the person, is listed as skipped, and one whose chat is busy or whose account, and every teammate it could hand over to in that chat, has no usage left waits.
   After three failures in a row, the automation is turned off with the reason.
   Holding them all cancels the running replies and keeps new ones from starting until the hold ends, also after a restart; stopping all agents keeps new ones from starting too.
   `ComputerZone` reads the computer's time zone in a new process, since a running one keeps the zone it started with: when a rule is saved or turned on, every five minutes, and before a due run, so the next time follows a changed zone.

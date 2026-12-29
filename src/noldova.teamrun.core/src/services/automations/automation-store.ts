@@ -52,18 +52,21 @@ export class AutomationStore {
       [automation.id, JSON.stringify(automation.toJson()), new Date().toISOString()]));
   }
 
-  public async putRunAsync(run: AutomationRun, transaction?: SqlTransaction): Promise<void> {
-    await (transaction ?? this.context.database.connection).executeAsync(new SqlQuery(Resources.upsertAutomationRun,
+  private async putRunAsync(run: AutomationRun, transaction: SqlTransaction): Promise<void> {
+    await transaction.executeAsync(new SqlQuery(Resources.upsertAutomationRun,
       [run.id, run.automationId, JSON.stringify(run.toJson()), new Date().toISOString()]));
   }
 
-  public async putBothAsync(automation: StoredAutomation, runs: readonly AutomationRun[]): Promise<void> {
-    await this.context.database.connection.runInTransactionAsync(async transaction => {
-      await this.putAsync(automation, transaction);
-      for (const run of runs)
-        await this.putRunAsync(run, transaction);
-      await transaction.executeAsync(new SqlQuery(Resources.deleteOldAutomationRuns, [Resources.automationRunsKept]));
-    });
+  public async putBothAsync(automation: StoredAutomation | null, runs: readonly AutomationRun[], open?: SqlTransaction): Promise<void> {
+    if (Object.isUndefined(open)) {
+      await this.context.database.connection.runInTransactionAsync(t => this.putBothAsync(automation, runs, t));
+      return;
+    }
+    if (!Object.isNull(automation))
+      await this.putAsync(automation, open);
+    for (const run of runs)
+      await this.putRunAsync(run, open);
+    await open.executeAsync(new SqlQuery(Resources.deleteOldAutomationRuns, [Resources.automationRunsKept]));
   }
 
   public async removeAsync(id: string): Promise<void> {

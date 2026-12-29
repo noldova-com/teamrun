@@ -5129,6 +5129,10 @@ export declare class Resources {
   public static readonly automationStartedByPerson: string;
   /** Why a run was skipped: the last one still waited for the person. */
   public static readonly automationSkippedWaiting: string;
+  /** Why a run was skipped: the last one still worked. */
+  public static readonly automationSkippedWorking: string;
+  /** How many failures in a row turn an automation off. */
+  public static readonly automationFailuresAllowed: number;
   /** Why a run counts as stopped: its reply is gone. */
   public static readonly automationReplyGone: string;
   /** Why a run failed when its reply doesn't say it, or when the start broke off. */
@@ -20866,7 +20870,9 @@ export declare class AutomationSend {
   /** The automation's name, which the message shows as its sender. */
   public readonly name: string;
   public readonly automation: SenderAutomation;
-  public constructor(chatId: string, teammateId: string, text: string, name: string, automation: SenderAutomation);
+  /** Whether the teammate's session and reminders in the chat end with this message, so that the run knows nothing of an earlier one. */
+  public readonly startsAnew: boolean;
+  public constructor(chatId: string, teammateId: string, text: string, name: string, automation: SenderAutomation, startsAnew: boolean);
 }
 
 /** Says that a teammate's account and every one it hands over to is used up, and until when, where that is known. */
@@ -20907,12 +20913,15 @@ export interface IAutomationEngine {
   /** Whether the app's own Stop agents is on. */
   readonly areAgentsStopped: boolean;
   createChatAsync(params: ChatCreateParams): Promise<Chat>;
-  resetSessionAsync(params: ChatSessionResetParams): Promise<Message>;
   cancelAsync(params: MessageIdParams): Promise<Message>;
   /** Whether a teammate works in the chat, or something holds it. */
   isChatBusyAsync(chatId: string): Promise<boolean>;
-  /** Sends a run's message; refused once `stopped` aborts. */
-  sendAutomationAsync(send: AutomationSend, stopped: AbortSignal): Promise<MessageSendResult>;
+  /**
+   * Sends a run's message; refused once `stopped` aborts. `keepAsync` saves what belongs to the run in the message's own transaction, so a refused
+   * or broken-off send leaves nothing behind, the ended session included.
+   */
+  sendAutomationAsync(send: AutomationSend, stopped: AbortSignal,
+    keepAsync: (reply: Message, transaction: SqlTransaction) => Promise<void>): Promise<MessageSendResult>;
   /** The open replies one automation started, those of the teammates its run called included; with null, those of every automation. */
   listAutomationRepliesAsync(automationId: string | null): Promise<readonly Message[]>;
   /** The mode to save: the chosen one, or the teammate's own; refused when it allows more than the teammate has there. */
@@ -21645,7 +21654,8 @@ export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILast
   public isChatBusyAsync(chatId: string): Promise<boolean>;
 
   /** @inheritdoc */
-  public sendAutomationAsync(send: AutomationSend, stopped: AbortSignal): Promise<MessageSendResult>;
+  public sendAutomationAsync(send: AutomationSend, stopped: AbortSignal,
+    keepAsync: (reply: Message, transaction: SqlTransaction) => Promise<void>): Promise<MessageSendResult>;
 
   /** @inheritdoc */
   public listAutomationRepliesAsync(automationId: string | null): Promise<readonly Message[]>;

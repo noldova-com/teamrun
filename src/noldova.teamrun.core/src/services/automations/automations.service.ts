@@ -8,9 +8,9 @@
 
 import "@noldova/context.core";
 import {
-  AutomationHoldParams, type AutomationIdParams, AutomationRule, AutomationRun, AutomationRunState, type AutomationSaveParams, AutomationsPayload,
-  type AutomationSwitchParams, ChatCreateParams, ChatIdParams, ChatMemberParams, ChatSessionResetParams, DetailKind, ErrorCode, Event, EventName,
-  type Message, MessageIdParams, MessageStatus
+  AutomationHoldParams, type AutomationIdParams, AutomationRepeat, AutomationRule, AutomationRun, AutomationRunState, type AutomationSaveParams,
+  AutomationsPayload, type AutomationSwitchParams, ChatCreateParams, ChatIdParams, ChatMemberParams, DetailKind, ErrorCode, Event, EventName,
+  type Message, type MessageDetail, MessageIdParams, MessageStatus, Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -26,6 +26,7 @@ import type { ITeammatesService } from "../../interfaces/i-teammates.service.js"
 import type { ITimer } from "../../interfaces/i-timer.js";
 import { AutomationSend } from "../../models/automation-send.js";
 import { Guid } from "../../models/guid.js";
+import { JsonObjects } from "../../models/json-objects.js";
 import { StoredAutomation } from "../../models/stored-automation.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
@@ -121,6 +122,7 @@ export class AutomationsService implements IAutomationsService {
       const automation = await this.requireAsync(params.automationId);
       if (await this.isHeldAsync())
         throw new ServiceException(ErrorCode.Conflict, Resources.automationsAreHeld, []);
+      await this.settleAsync();
       const runs = await this.store.listRunsAsync();
       if (runs.some(t => t.automationId === automation.id && t.isOpen))
         throw new ServiceException(ErrorCode.Conflict, Resources.automationStillWorks, []);
@@ -130,8 +132,11 @@ export class AutomationsService implements IAutomationsService {
         throw new ServiceException(ErrorCode.Conflict, Resources.automationChatBusy, []);
       const now = this.timer.now();
       const { dueAt } = automation;
-      await this.launchAsync(Object.isNull(dueAt) || dueAt > now ? automation : AutomationsService.movedOn(automation, dueAt, now), now,
-        Resources.automationStartedByPerson);
+      if (Object.isNull(dueAt) || dueAt > now)
+        await this.launchAsync(automation, [], now, Resources.automationStartedByPerson);
+      else
+        await this.launchAsync(AutomationsService.movedOn(automation, dueAt, now), AutomationsService.missedOf(automation, dueAt, now), now,
+          Resources.automationStartedByPerson);
     });
   }
 
@@ -241,24 +246,35 @@ export class AutomationsService implements IAutomationsService {
       if (next === run)
         continue;
       isChanged = true;
-      await this.store.putRunAsync(next);
-      const automation = (await this.store.listAsync()).find(t => t.id === run.automationId);
-      if (!Object.isUndefined(automation) && !next.isOpen)
-        await this.store.putAsync(next.state === AutomationRunState.Failed ? AutomationsService.failed(automation, next.reason)
-          : next.state === AutomationRunState.Done ? automation.with({ failures: 0 }) : automation);
+      const automation = (await this.store.listAsync()).find(t => t.id === run.automationId) ?? null;
+      await this.store.putBothAsync(Object.isNull(automation) ? null : AutomationsService.countedAfter(automation, next), [next]);
     }
     return isChanged;
   }
 
+  private static countedAfter(automation: StoredAutomation, { state, reason }: AutomationRun): StoredAutomation {
+    switch (state) {
+      case AutomationRunState.Failed:
+        return AutomationsService.failed(automation, reason);
+      case AutomationRunState.Done:
+        return automation.with({ failures: 0 });
+      default:
+        return automation;
+    }
+  }
+
   private async lastReplyAsync(replyId: string): Promise<Message | null> {
     const reply = await this.messages.findAsync(replyId);
-    if (reply?.status !== MessageStatus.Moved)
+    if (Object.isNull(reply) || reply.status !== MessageStatus.Moved && Object.isNull(AutomationsService.handOffOf(reply)))
       return reply;
-    let lastId = replyId;
-    for (const later of await this.messages.listOutlinesAsync(reply.chatId, reply.sequence))
-      if (later.inReplyTo === reply.inReplyTo && later.teammateId === reply.teammateId)
-        lastId = later.id;
-    return await this.messages.findAsync(lastId);
+    const next = (await this.messages.listOutlinesAsync(reply.chatId, reply.sequence)).find(t => t.inReplyTo === reply.inReplyTo);
+    return Object.isUndefined(next) ? reply : await this.lastReplyAsync(next.id);
+  }
+
+  private static handOffOf(reply: Message): MessageDetail | null {
+    const last = reply.details.at(-1);
+    return reply.status === MessageStatus.Completed && JsonObjects.is(last?.payload)
+      && last.payload[ProtocolResources.sourceField] === ProtocolResources.usageHandOffSource ? last : null;
   }
 
   private static settledOf(run: AutomationRun, reply: Message | null, now: number): AutomationRun {
@@ -271,9 +287,11 @@ export class AutomationsService implements IAutomationsService {
         return run.state === AutomationRunState.Working ? run : run.withState(AutomationRunState.Working, null);
       case MessageStatus.AwaitingApproval:
         return run.state === AutomationRunState.WaitsForPerson ? run : run.withState(AutomationRunState.WaitsForPerson, null);
-      case MessageStatus.Completed:
+      case MessageStatus.Completed: {
+        const handOff = AutomationsService.handOffOf(reply);
+        return Object.isNull(handOff) ? run.withState(AutomationRunState.Done, end) : run.withState(AutomationRunState.Failed, end, handOff.text);
+      }
       case MessageStatus.Moved:
-        return run.withState(AutomationRunState.Done, end);
       case MessageStatus.Cancelled:
       case MessageStatus.Interrupted:
         return run.withState(AutomationRunState.Stopped, end);
@@ -296,8 +314,9 @@ export class AutomationsService implements IAutomationsService {
     const runs = await this.store.listRunsAsync();
     const open = runs.find(t => t.automationId === automation.id && t.isOpen);
     if (!Object.isUndefined(open)) {
-      await this.store.putBothAsync(AutomationsService.movedOn(automation, dueAt, now), [AutomationsService.unstarted(automation, AutomationRunState.Skipped,
-        dueAt, open.state === AutomationRunState.WaitsForPerson ? Resources.automationSkippedWaiting : Resources.automationSkippedWorking)]);
+      const reason = open.state === AutomationRunState.WaitsForPerson ? Resources.automationSkippedWaiting : Resources.automationSkippedWorking;
+      const skipped = AutomationsService.unstarted(automation, AutomationRunState.Skipped, AutomationsService.lastDueOf(automation, dueAt, now), reason);
+      await this.store.putBothAsync(AutomationsService.movedOn(automation, dueAt, now), [...AutomationsService.missedOf(automation, dueAt, now), skipped]);
       return true;
     }
     if (runs.filter(t => t.isOpen).length >= Resources.automationsAtOnce || await this.isTargetBusyAsync(automation))
@@ -315,41 +334,37 @@ export class AutomationsService implements IAutomationsService {
   }
 
   private async launchDueAsync(automation: StoredAutomation, dueAt: number, now: number): Promise<void> {
-    const times = AutomationsService.timesUntil(automation, dueAt, now);
-    const last = times.at(-1) ?? dueAt;
-    if (times.length > 0)
-      await this.store.putRunAsync(AutomationsService.unstarted(automation, AutomationRunState.Missed, dueAt, Resources.formatAutomationMissed(times.length)));
-    await this.launchAsync(AutomationsService.movedOn(automation, last, now), last,
+    const last = AutomationsService.lastDueOf(automation, dueAt, now);
+    await this.launchAsync(AutomationsService.movedOn(automation, dueAt, now), AutomationsService.missedOf(automation, dueAt, now), last,
       now - last > Resources.automationLateAfter ? Resources.automationLate : null);
   }
 
-  private async launchAsync(automation: StoredAutomation, dueAt: number, reason: string | null): Promise<void> {
-    const now = this.timer.now();
+  private async launchAsync(automation: StoredAutomation, missed: readonly AutomationRun[], dueAt: number, reason: string | null): Promise<void> {
     const { rule } = automation;
-    await this.store.putAsync(automation);
     const id = Guid.createVersion7().toString();
-    const startedAt = new Date(now).toISOString();
-    let chatId = rule.chatId ?? automation.ownChatId;
+    const startedAt = new Date(this.timer.now()).toISOString();
+    const runOf = (state: AutomationRunState, endedAt: string | null, text: string | null, chatId: string | null, replyId: string | null): AutomationRun =>
+      new AutomationRun(id, automation.id, rule.name, state, new Date(dueAt).toISOString(), startedAt, endedAt, text, chatId, replyId);
     try {
-      chatId = await this.chatOfAsync(automation);
-      const result = await this.engine.sendAutomationAsync(new AutomationSend(chatId, rule.teammateId, rule.text, rule.name, automation.sender),
-        this.holding.signal);
-      const [reply] = result.replies;
-      if (Object.isUndefined(reply))
-        throw new ServiceException(ErrorCode.Conflict, Resources.automationNoReply, []);
-      await this.store.putBothAsync(automation.with({ ownChatId: Object.isNull(rule.chatId) ? chatId : null }), [new AutomationRun(id, automation.id, rule.name,
-        AutomationRunState.Working, new Date(dueAt).toISOString(), startedAt, null, reason, chatId, reply.id)]);
-      if (this.holding.signal.aborted)
-        await this.cancelRepliesAsync(automation.id);
+      const chatId = await this.chatOfAsync(automation);
+      const ownChatId = Object.isNull(rule.chatId) ? chatId : null;
+      await this.engine.sendAutomationAsync(new AutomationSend(chatId, rule.teammateId, rule.text, rule.name, automation.sender,
+        !Object.isNull(ownChatId) && ownChatId === automation.ownChatId), this.holding.signal, (reply, transaction) =>
+        this.store.putBothAsync(automation.with({ ownChatId }), [...missed, runOf(AutomationRunState.Working, null, reason, chatId, reply.id)], transaction));
     }
     catch (error) {
       this.log?.write(Resources.formatAutomationNotStarted(automation.id, Resources.formatFailureKind(error)));
-      const isStopped = this.holding.signal.aborted;
-      const text = isStopped ? null : error instanceof ServiceException ? error.message : Resources.automationReplyFailed;
-      const kept = await this.requireAsync(automation.id);
-      await this.store.putBothAsync(isStopped ? kept : AutomationsService.failed(kept, text), [new AutomationRun(id, automation.id, rule.name,
-        isStopped ? AutomationRunState.Stopped : AutomationRunState.Failed, new Date(dueAt).toISOString(), startedAt, startedAt, text, chatId, null)]);
+      if (!(await this.store.listRunsAsync()).some(t => t.id === id)) {
+        const isStopped = this.holding.signal.aborted;
+        const text = isStopped ? null : error instanceof ServiceException ? error.message : Resources.automationReplyFailed;
+        const { ownChatId } = await this.requireAsync(automation.id);
+        const kept = automation.with({ ownChatId });
+        await this.store.putBothAsync(isStopped ? kept : AutomationsService.failed(kept, text), [...missed,
+          runOf(isStopped ? AutomationRunState.Stopped : AutomationRunState.Failed, startedAt, text, rule.chatId ?? ownChatId, null)]);
+      }
     }
+    if (this.holding.signal.aborted)
+      await this.cancelRepliesAsync(automation.id);
   }
 
   private requireNext(rule: AutomationRule, zone: string): number | null {
@@ -363,17 +378,28 @@ export class AutomationsService implements IAutomationsService {
     return rule.time?.nextAfter(after, zone) ?? null;
   }
 
-  private static timesUntil({ rule, zone }: StoredAutomation, dueAt: number, now: number): readonly number[] {
-    const times: number[] = [];
-    for (let next = AutomationsService.nextOf(rule, dueAt, zone); !Object.isNull(next) && next <= now; next = AutomationsService.nextOf(rule, next, zone))
-      times.push(next);
+  private static dueUntil({ rule, zone }: StoredAutomation, dueAt: number, now: number): readonly number[] {
+    const times = [dueAt];
+    if (rule.time?.repeat !== AutomationRepeat.Once)
+      for (let next = AutomationsService.nextOf(rule, dueAt, zone); !Object.isNull(next) && next <= now; next = AutomationsService.nextOf(rule, next, zone))
+        times.push(next);
     return times;
   }
 
-  private static movedOn(automation: StoredAutomation, last: number, now: number): StoredAutomation {
-    const { time } = automation.rule;
-    const dueAt = time?.nextAfter(Object.isNull(time.hours) ? now : last, automation.zone) ?? null;
-    return automation.with({ dueAt, isOn: automation.isOn && !Object.isNull(dueAt) });
+  private static lastDueOf(automation: StoredAutomation, dueAt: number, now: number): number {
+    return Math.max(...AutomationsService.dueUntil(automation, dueAt, now));
+  }
+
+  private static missedOf(automation: StoredAutomation, dueAt: number, now: number): readonly AutomationRun[] {
+    const missed = AutomationsService.dueUntil(automation, dueAt, now).length - 1;
+    return missed === 0 ? [] : [AutomationsService.unstarted(automation, AutomationRunState.Missed, dueAt, Resources.formatAutomationMissed(missed))];
+  }
+
+  private static movedOn(automation: StoredAutomation, dueAt: number, now: number): StoredAutomation {
+    const { rule, zone } = automation;
+    const last = AutomationsService.lastDueOf(automation, dueAt, now);
+    const next = rule.time?.repeat === AutomationRepeat.Once ? null : AutomationsService.nextOf(rule, last, zone);
+    return automation.with({ dueAt: next, isOn: automation.isOn && !Object.isNull(next) });
   }
 
   private async chatOfAsync(automation: StoredAutomation): Promise<string> {
@@ -381,12 +407,10 @@ export class AutomationsService implements IAutomationsService {
     if (!Object.isNull(rule.chatId))
       return rule.chatId;
     if (!Object.isNull(ownChatId) && !Object.isNull(await this.chats.findAsync(ownChatId))
-      && !Object.isNull(await this.chats.findMemberAsync(new ChatMemberParams(ownChatId, rule.teammateId)))) {
-      await this.engine.resetSessionAsync(new ChatSessionResetParams(ownChatId, rule.teammateId));
+      && !Object.isNull(await this.chats.findMemberAsync(new ChatMemberParams(ownChatId, rule.teammateId))))
       return ownChatId;
-    }
     const chat = await this.engine.createChatAsync(new ChatCreateParams(rule.projectId, rule.name, rule.teammateId));
-    await this.store.putAsync(automation.with({ ownChatId: chat.id }));
+    await this.store.putAsync((await this.requireAsync(automation.id)).with({ ownChatId: chat.id }));
     this.events.publish(new Event(EventName.StateInvalidated, null));
     return chat.id;
   }

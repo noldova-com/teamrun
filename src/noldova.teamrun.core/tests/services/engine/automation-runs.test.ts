@@ -719,7 +719,7 @@ export class AutomationRunsTests {
   private static async sendAsync(host: CoreHost, chat: Chat, teammate: Teammate, mode: AutomationMode, id: string = "a1",
     stopped: AbortSignal = new AbortController().signal): Promise<MessageSendResult> {
     return await host.engine.sendAutomationAsync(new AutomationSend(chat.id, teammate.id, "Look at what is new", "Morning check",
-      new SenderAutomation(id, mode.kind, mode.id, mode.level)), stopped);
+      new SenderAutomation(id, mode.kind, mode.id, mode.level), false), stopped, () => Promise.resolve());
   }
 
   private static async runAsync(host: CoreHost, chat: Chat, teammate: Teammate, mode: AutomationMode): Promise<void> {
