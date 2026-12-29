@@ -9,7 +9,7 @@
 import { userEvent } from "vitest/browser";
 
 describe("The user actions of a test that ran out of time", () => {
-  const typed = "typed by the test before";
+  let isOver = false;
   let field: HTMLInputElement;
   let steps: Promise<void> | null = null;
 
@@ -21,8 +21,9 @@ describe("The user actions of a test that ran out of time", () => {
   });
 
   const typeAsync = async (into: HTMLInputElement): Promise<void> => {
-    await userEvent.type(into, typed);
-    await userEvent.keyboard("!");
+    await userEvent.type(into, "typed by the test before");
+    while (!isOver)
+      await userEvent.keyboard("!");
   };
 
   it.fails("runs out of time while it types", { timeout: 1 }, async () => {
@@ -31,10 +32,27 @@ describe("The user actions of a test that ran out of time", () => {
   });
 
   it("don't reach the next test's page", async () => {
-    await expect(steps).rejects.toThrow("came from a test that is over");
+    onTestFinished(() => {
+      isOver = true;
+    });
+
+    await expect(steps).rejects.toThrow("came from a test that ran out of time");
 
     await userEvent.keyboard("?");
 
     expect(field.value).toBe("?");
+  });
+
+  describe("beside a suite's own hook", () => {
+    let isHovered = false;
+
+    beforeAll(async () => {
+      await userEvent.hover(document.body);
+      isHovered = true;
+    });
+
+    it("leave that hook's actions alone after a test that ended in time", () => {
+      expect(isHovered).toBe(true);
+    });
   });
 });

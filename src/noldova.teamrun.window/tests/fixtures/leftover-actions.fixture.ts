@@ -27,7 +27,7 @@ export class LeftoverActions {
   private readonly commands: IBrowserCommands;
   private readonly send: IBrowserCommands["triggerCommand"];
   private readonly running: Set<Promise<unknown>> = new Set();
-  private isTestOver: boolean = false;
+  private hasLeftovers: boolean = false;
 
   public constructor(commands: IBrowserCommands) {
     this.commands = commands;
@@ -37,11 +37,11 @@ export class LeftoverActions {
   }
 
   public start(): void {
-    this.isTestOver = false;
+    this.hasLeftovers = false;
   }
 
-  public async endAsync(): Promise<void> {
-    this.isTestOver = true;
+  public async endAsync(hasTimedOut: boolean): Promise<void> {
+    this.hasLeftovers = hasTimedOut || this.running.size > 0;
     await Promise.allSettled(this.running);
   }
 
@@ -50,8 +50,8 @@ export class LeftoverActions {
   }
 
   private async actAsync(command: string, args: unknown[], error: Error | undefined): Promise<unknown> {
-    if (this.isTestOver)
-      throw new Error(`"${command}" came from a test that is over, so it isn't sent to the next test's page.`);
+    if (this.hasLeftovers)
+      throw new Error(`"${command}" came from a test that ran out of time, so it isn't sent to the next test's page.`);
     const action = this.send.call(this.commands, command, args, error);
     this.running.add(action);
     try {

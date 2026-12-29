@@ -10,9 +10,9 @@ import { LeftoverActions } from "./fixtures/leftover-actions.fixture";
 
 const actions = new LeftoverActions(window.__vitest_browser_runner__.commands);
 
-beforeEach(() => {
+beforeEach(({ signal }) => {
   actions.start();
-  return () => actions.endAsync();
+  return () => actions.endAsync(signal.aborted);
 });
 
 afterAll(() => actions.release());
