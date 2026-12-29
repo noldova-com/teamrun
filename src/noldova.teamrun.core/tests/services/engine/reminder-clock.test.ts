@@ -765,6 +765,42 @@ export class ReminderClockTests {
   }
 
   @TestMethod
+  @TestData("one-time")
+  @TestData("repeating")
+  @TestData("one-time and repeating")
+  public async holdsTheRemindersOfAnOpenSessionOnAFallbackWhenNoAccountCanReply(kinds: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const alice = await ReminderClockTests.teammateAsync(host, "Alice");
+    const spare = await host.createProviderAsync("fake", "Spare");
+    await host.teammates.updateAsync(TeammateUpdateParams.of(alice.id, { sustain: true, fallbacks: [new TeammateFallback(spare.id, null, null)] }));
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(alice.providerId, false));
+    const isShown = kinds.includes("one-time");
+    const isKept = kinds.includes("repeating");
+    const reminders = [...isShown ? [ReminderClockTests.once("c0ffee02")] : [], ...isKept ? [ReminderClockTests.repeating()] : []];
+    await ReminderClockTests.setAsync(host, chat, alice, ...reminders);
+    const listener = host.adapter.lastListener;
+    host.adapter.sessionOpenedAt = () => 0;
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(spare.id, false));
+    await ReminderClockTests.passAsync(host, 10);
+
+    const wake = await listener?.onWakeAsync(new TurnWake(null, null)) ?? null;
+    const missed = (await ReminderClockTests.remindersAsync(host)).filter(t => t.isMissed).length;
+    await ReminderClockTests.passAsync(host, 1);
+    await host.engine.waitForIdle();
+
+    const shown = (await ReminderClockTests.messagesAsync(host, chat)).slice(2);
+    Assert.isNull(wake);
+    Assert.areEqual("Spare", host.adapter.requests.map(t => String(t.provider?.label)).join(","));
+    Assert.areEqual(kinds.split(" and ").length, missed);
+    Assert.areEqual(isShown ? "its provider is turned off" : "",
+      shown.map(t => JsonReader.fromValue(JSON.parse(ReminderClockTests.viewOf(t))).readString("ending")).join(","));
+    Assert.areEqual(isKept ? "c0ffee01,later" : "later", await ReminderClockTests.storedAsync(host));
+    Assert.isTrue((await ReminderClockTests.remindersAsync(host)).every(t => !t.isMissed && t.dueAt > host.timer.now()));
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
   public async waitsWhileAgentsAreStoppedAndStartsTheMissedReminderAfterResuming(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

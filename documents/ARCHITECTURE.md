@@ -2121,7 +2121,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
 - A disabled provider keeps its row, profile folder, last sign-in check and teammates; `ProviderSetEnabled` sets whether it is enabled, records the change in the change feed and publishes `ProviderUpdated`, and disabling it ends a sign-in it is running, in Core or in a terminal, with no sign-in check after.
   While it is disabled, its sign-in check, sign-in, sign-out and model catalog are refused with `Unavailable`.
   So is a send that names it as the provider, or, from a teammate, names none while it is the provider in its kind's usual folder, and a person's send to one of its teammates; a teammate's send to one of them starts no reply from that teammate.
-  A read of its plan use returns nothing without asking its provider, and a wake-up its provider asks for starts no reply.
+  A read of its plan use returns nothing without asking its provider, and a wake-up its provider asks for starts no reply on it.
+  What woke it goes on with the account the teammate's next message would use, or is held or shown in the chat when none can reply (`WakeTurns`).
   A reply already running when its provider is disabled runs to its end, and so does a wake-up reply already waiting behind it, since that provider's turn is already running.
   Any other reply on it still waiting to start in that chat, one naming it or one with no provider while it is its kind's usual one, fails with the provider-disabled text.
   The window offers it in no teammate or composer picker, shows its teammates greyed, with "(provider disabled)" after their names, and names it with "(disabled)" in the composer's model menu.
@@ -2538,7 +2539,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A reply that chose the query before the wake aborted checks again once it has read the stored keys and switched the mode, and starts a new one when the chat has closed meanwhile.
   The chat keeps every mode a switch that timed out may or may not have reached, so a later switch counts them too; when the query can only still be in plan, the reply or wake goes on with a note, since plan allows less.
   A turn the provider starts by itself in a session the teammate's next message wouldn't use runs nothing there (`WakeTurns.hasOutlivedLaunchAsync`): when that message would go to another account, or the session reaches more than a launch now would (`TurnWake.exceeds`, which Claude Code and Codex set from their `LaunchReach`), no reply is stored, and what woke it comes to the chat as a `ChatWake`, which the teammate answers in the session it uses now, once.
-  When the account it ran on is off and no other can reply, a command's or sub-agent's end still comes to the chat as a `ChatWake`, which shows it with the reason and starts no reply.
+  When the account it ran on is off and no other can reply, a command's or sub-agent's end still comes to the chat as a `ChatWake`, which shows it with the reason and starts no reply; the reminders due then are marked missed, so `ReminderClock` holds them.
   A command or sub-agent brings how it ended with its last lines or its whole result (`EndedWork`), a reminder brings its whole text and moves to its next run, and an idle compaction is left out.
   A session that still runs a command or sub-agent stays open after the move, so its end is brought too; a local model's wake names every command whose end is reported (`LocalChatCommands.wake`), since no later turn of that session would tell of the others.
   A reply that starts another session than the teammate's last one begins with the teammate's commands that still run (`Resources.formatRunningCommands`).
