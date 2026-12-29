@@ -34,7 +34,7 @@ export class OpeningLeftovers {
     try {
       if (!await OpeningFolder.isEndedRunAsync(folder))
         this.log(`left ${folder} alone: it isn't known to be an earlier run's`);
-      else if (this.readProcesses().some(t => t.command.includes(path.basename(folder))))
+      else if (OpeningFolder.isUsed(folder, this.readProcesses()))
         this.log(`left ${folder} alone: a program still uses it`);
       else {
         await OpeningFolder.deleteAsync(folder);
