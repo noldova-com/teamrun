@@ -45,17 +45,17 @@ export class HandoverTests {
 
   @TestMethod
   public shortensTurnsThatDoNotFitWholeBeforeItLeavesOlderOnesOutAndNamesThemApart(): void {
-    const turns = [new HandoverTurn(1, "a".repeat(10)), new HandoverTurn(2, "b".repeat(300), true, true, [], "b".repeat(20)),
-      new HandoverTurn(3, "c".repeat(300), true, true, [], "c".repeat(20)), new HandoverTurn(4, "d".repeat(10))];
+    const turns = [new HandoverTurn(1, "a".repeat(200)), new HandoverTurn(2, "b".repeat(6_000), true, true, [], "b".repeat(400)),
+      new HandoverTurn(3, "c".repeat(6_000), true, true, [], "c".repeat(400)), new HandoverTurn(4, "d".repeat(200))];
     const line = Resources.formatHandoverLeftOut(["2"], "chat");
 
-    const both = Handover.choose("chat", turns, 12 + 22 + 22 + 10);
-    const one = Handover.choose("chat", turns, 12 + 22 + 12 + Handover.bytesOf(line));
+    const both = Handover.choose("chat", turns, 202 + 402 + 402 + 200);
+    const one = Handover.choose("chat", turns, 202 + 402 + 202 + Handover.bytesOf(line));
 
-    Assert.areEqual(["a".repeat(10), "b".repeat(20), "c".repeat(20), "d".repeat(10)].join(Resources.transcriptSeparator), both?.text);
+    Assert.areEqual(["a".repeat(200), "b".repeat(400), "c".repeat(400), "d".repeat(200)].join(Resources.transcriptSeparator), both?.text);
     Assert.areEqual(["Ana's first message, the original request", "Message 4 whole", "Messages 2 to 3, with tool calls shortened to what was run and how it ended"].join("|"),
       Handover.carriedOf(turns, both?.kept ?? new Set(), "Ana", null, both?.covered, both?.shortened).join("|"));
-    Assert.areEqual(["a".repeat(10), "c".repeat(20), "d".repeat(10), line].join(Resources.transcriptSeparator), one?.text);
+    Assert.areEqual(["a".repeat(200), "c".repeat(400), "d".repeat(200), line].join(Resources.transcriptSeparator), one?.text);
     Assert.areEqual(["Ana's first message, the original request", "Message 4 whole", "Message 3, with tool calls shortened to what was run and how it ended",
       "Left out: message 2"].join("|"), Handover.carriedOf(turns, one?.kept ?? new Set(), "Ana", null, one?.covered, one?.shortened).join("|"));
   }

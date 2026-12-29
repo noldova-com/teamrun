@@ -751,6 +751,29 @@ export class ParticipantContextTests {
     Assert.isNull(none);
   }
 
+  @TestMethod
+  public async handsOverAShortStoppedReplyWholeAndLeavesOlderMessagesOutWhenTheChatIsLong(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    for (let sequence = 0; sequence < 20; sequence++)
+      await host.messages.insertAsync(ParticipantContextTests.user(chat.id, sequence, `Earlier ${sequence} ${"e".repeat(5_000)}`));
+    const sent = ParticipantContextTests.user(chat.id, 20, "Build it");
+    const step = `run\n${"o".repeat(1_500)}\nexit 0`;
+    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    const stopped = new Message("r2", chat.id, 21, MessageAuthor.Provider, sent.id, MessageStatus.Failed,
+      [new MessageDetail(0, DetailKind.Command, step, { tool: "Bash" }, "t")], provenance, "t", "t", "t", [], "alice", "Alice");
+    for (const message of [sent, stopped])
+      await host.messages.insertAsync(message);
+
+    const handover = await new ParticipantContext(host.messages, host.teammates, host.chats)
+      .createHandoverAsync(ParticipantContextTests.reply(chat.id, 22, sent.id), sent, stopped, [], 40_000, null);
+
+    const text = handover?.text ?? String.empty;
+    Assert.isTrue(Handover.bytesOf(text) <= Handover.budgetOf(40_000, [], []));
+    Assert.areEqual("true false true true false true", [text.includes(step), text.includes(Resources.formatHandoverStoppedCut(21, chat.id)), handover?.leftOut,
+      text.includes("Earlier 0 "), text.includes("Earlier 1 "), text.includes("Earlier 19 ")].join(" "));
+  }
+
   private static user(chatId: string, sequence: number, text: string, sender: MessageSender | null = null): Message {
     return new Message(`u${sequence}`, chatId, sequence, MessageAuthor.User, null, MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Text, text, null, "t")], null, "t", null, "t", [], null, null, [], sender);

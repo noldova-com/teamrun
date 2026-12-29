@@ -356,7 +356,7 @@ export class ReplySustain {
         }) : Promise.resolve(null);
       }
       const handover = await context.createHandoverAsync(reply, item.trigger, item.continued, item.handOffs,
-        await this.messages.findWindowTokensAsync(provider.id, requested.model), item.instructions, await summary, this.promptBytesOf(provider));
+        await this.messages.findWindowTokensAsync(provider.id, requested.model), item.instructions, await summary, await this.promptBytesOfAsync(provider.id));
       if (goesOn)
         return new MovedSettings(sustained, requested, handover, await notes.settledAsync(), noted, kept, keptPrompt);
       if (!Object.isNull(handover) || isUnmoved || await this.triedElseRecordNoRoomAsync(item, teammateId, new TeammateFallback(provider.id, requested.model)))
@@ -410,7 +410,7 @@ export class ReplySustain {
         return null;
       }
       const window = await this.messages.findWindowTokensAsync(entry.providerId, entry.model);
-      const most = this.promptBytesOf(await this.providers.findAsync(entry.providerId));
+      const most = await this.promptBytesOfAsync(entry.providerId);
       if (!Object.isNull(await context.createHandoverAsync(stopped, asked, stopped, item.handOffs, window, item.instructions, summary, most)))
         break;
       const account = await this.sustain.accountOfAsync(entry);
@@ -548,8 +548,8 @@ export class ReplySustain {
       return null;
     const chatId = item.message.chatId;
     const window = await this.messages.findWindowTokensAsync(provider.id, requested.model);
-    const asked = Object.isNull(read) ? await context.createSummaryPromptAsync(item.message, item.trigger, item.continued, window, this.promptBytesOf(provider))
-      : null;
+    const asked = Object.isNull(read)
+      ? await context.createSummaryPromptAsync(item.message, item.trigger, item.continued, window, await this.promptBytesOfAsync(provider.id)) : null;
     if (Object.isNull(asked))
       return read;
     const kept = await this.summaries.findAsync(chatId, teammateId, asked.through);
@@ -559,8 +559,9 @@ export class ReplySustain {
     return await this.summaries.writeAsync(chatId, teammateId, asked.through, provider, requested, asked.text, item.run.signal, notice);
   }
 
-  private promptBytesOf(provider: Provider | null): number | undefined {
-    return Object.isNull(provider) || !this.registry.has(provider.kind) ? undefined : this.registry.get(provider.kind).promptMaximumBytes;
+  private async promptBytesOfAsync(providerId: string): Promise<number | undefined> {
+    const kind = (await this.providers.findAsync(providerId))?.kind;
+    return this.registry.all().find(t => t.descriptor.id === kind)?.promptMaximumBytes;
   }
 
   private async saveEarlyAsync(message: Message): Promise<void> {

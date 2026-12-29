@@ -17639,6 +17639,15 @@ export declare class Handover {
   public static leastOf(chatId: string, turns: readonly HandoverTurn[], edits: ReadonlyMap<string, string>): number;
 
   /**
+   * The bytes of the whole history, with nothing shortened or left out.
+   * @param chatId The chat its left-out line names, when a summary stands for turns.
+   * @param turns The chat's turns, oldest first.
+   * @param summary The summary the history carries in place of the turns it covers, or null for none.
+   * @param edits The person's edits of TeamRun's texts.
+   */
+  public static totalOf(chatId: string, turns: readonly HandoverTurn[], summary: HandoverSummary | null, edits: ReadonlyMap<string, string>): number;
+
+  /**
    * Cuts a tool result longer than `handoverResultBytes` to its start and end, with a line naming its message and how much was left out.
    * @param result The result.
    * @param sequence The sequence number of the message that holds it whole.

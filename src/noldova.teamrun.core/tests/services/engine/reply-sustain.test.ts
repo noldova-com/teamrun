@@ -1455,7 +1455,7 @@ export class ReplySustainTests {
   public async handsOverTheFirstMessageAndTheNewestTurnsThatFitTheTargetsWindowAndNamesTheTurnsLeftOut(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, true);
-    const pad = "p".repeat(1_500);
+    const pad = "p".repeat(4_500);
     host.adapter.usage = new ReplyUsage(10, 10, null, new ContextUsage(100, 20_000, null));
     for (const text of [`first ${pad}`, `second ${pad}`, `third ${pad}`])
       await ReplySustainTests.ask(host, chat, bob, text);
@@ -2367,7 +2367,7 @@ export class ReplySustainTests {
   private static async prepareSummaryRoomAsync(host: CoreHost, chat: Chat, provider: Provider): Promise<void> {
     host.adapter.readCompaction = (): Promise<string | null> => Promise.resolve(null);
     host.adapter.runsIsolated();
-    await ReplySustainTests.fillWindow(host, chat, provider, Resources.handoverProviderRoomTokens + 8_000);
+    await ReplySustainTests.fillWindow(host, chat, provider, Resources.handoverProviderRoomTokens + Math.ceil(8_000 / Resources.handoverBytesPerToken));
   }
 
   private static async assertRanWithoutMoveNoteAsync(host: CoreHost, chat: Chat, summarizer: Provider, ran: Provider): Promise<void> {
