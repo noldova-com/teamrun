@@ -109,7 +109,7 @@ export class ReplyAccountsTests {
     host.adapter.contextWindows = { "model-b": new ProviderContextWindows([], 100_000, 1_000_000, false),
       "fake-small": new ProviderContextWindows([], null, largest, false) };
     const bob = await ReplyAccountsTests.teammateAsync(host, "Bob", work, [spare]);
-    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { contextWindow: 400_000 }));
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { contextWindow: 400_000 }, work.id));
     const chat = await ReplyAccountsTests.chatWithAsync(host, bob);
     if (how === "removed")
       await host.engine.deleteProviderAsync(new ProviderIdParams(work.id));
