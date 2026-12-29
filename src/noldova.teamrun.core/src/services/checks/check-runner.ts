@@ -69,7 +69,9 @@ export class CheckRunner {
         this.output = `${this.output}${text}`.slice(-Resources.maximumCheckedOutput);
       }, signal);
       const stopped = Promise.withResolvers<void>();
-      const stop = (): void => running.stopAsync().then(stopped.resolve, stopped.reject);
+      const stop = (): void => {
+        running.stopAsync().then(stopped.resolve, stopped.reject);
+      };
       signal.addEventListener(Resources.abortEvent, stop, { once: true });
       const exit = await running.exited;
       signal.removeEventListener(Resources.abortEvent, stop);

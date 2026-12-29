@@ -7,8 +7,8 @@
  */
 import "@noldova/context.core";
 import {
-  ChatIdParams, CheckCandidate, CheckedPoint, CheckedRunState, DetailKind, ErrorCode, Event, EventName, type Message, MessageIdParams, MessageSender,
-  MessageSendParams, type Teammate, WorkCheck, WorkCheckOptions, type WorkCheckSendBackParams, WorkChecksPayload, type WorkCheckStartParams, WorkCheckState
+  ChatIdParams, CheckCandidate, CheckedPoint, CheckedRunState, DetailKind, ErrorCode, Event, EventName, type Message, MessageIdParams, MessageSendParams,
+  type Teammate, WorkCheck, WorkCheckOptions, type WorkCheckSendBackParams, WorkChecksPayload, type WorkCheckStartParams, WorkCheckState
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
