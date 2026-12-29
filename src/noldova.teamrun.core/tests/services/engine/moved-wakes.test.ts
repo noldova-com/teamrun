@@ -12,8 +12,8 @@ import { ChatEngine, type ITurnListener, ReminderReport, Resources, TaskEnd, Tas
   UsageLimit } from "@noldova/teamrun.core";
 import {
   BackgroundTaskStatus, type Chat, ChatIdParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, DetailKind, Harness, type Message, MessageAuthor,
-  MessageListParams, MessageSendParams, ObservedSettings, type Provider, ReminderCancelParams, SubAgent, SubAgentStatus, type Teammate, TeammateCreateParams,
-  TeammateFallback, TeammateUpdateParams
+  MessageListParams, MessageSendParams, ObservedSettings, type Provider, ProviderEnabledParams, ReminderCancelParams, SubAgent, SubAgentStatus,
+  type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -181,6 +181,58 @@ export class MovedWakesTests {
     Assert.isNull(wake);
     Assert.areEqual("Spare fake-large high", woken.map(t => `${String(t.provider?.label)} ${String(t.requested.model)} ${String(t.requested.effort)}`).join("|"));
     await host.engine.shutdown();
+  }
+
+  @TestMethod
+  @TestData("command")
+  @TestData("one-time reminder")
+  @TestData("repeating reminder")
+  public async startsTheTurnOnTheNextAccountOnceTheOldOneIsTurnedOff(reason: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const team = await MovedWakesTests.arrangeAsync(host);
+    await host.teammates.updateAsync(TeammateUpdateParams.of(team.alice.id, { sustain: true, fallbacks: [new TeammateFallback(team.spare.id, null, null)] }));
+    const old = await MovedWakesTests.startAsync(host, team, new TaskStart("item-1", "npm test", () => Promise.resolve()));
+    const due = host.timer.now();
+    if (reason !== "command")
+      await old.onRemindersAsync?.(new ReminderReport("session-1", 0, due,
+        [new TurnReminder("c0ffee01", "0 7 * * *", reason === "repeating reminder", "Check the runs", true, due)]));
+    await old.onTaskEndedAsync(new TaskEnd("item-1", BackgroundTaskStatus.Completed, 0));
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(team.work.id, false));
+
+    const wake = await old.onWakeAsync(reason === "command" ? new TurnWake("item-1", "npm test") : new TurnWake(null, null));
+    await host.engine.waitForIdle();
+
+    const { prompt } = Listed.at(host.adapter.requests, -1);
+    Assert.isNull(wake);
+    Assert.areEqual("Work,Spare", host.adapter.requests.map(t => String(t.provider?.label)).join(","));
+    Assert.isTrue(prompt.includes(reason === "command" ? "exited with code 0, with no output." : "Check the runs"), prompt);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async showsACommandsResultInTheChatWithTheReasonWhenNoAccountCanReply(sustains: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const team = await MovedWakesTests.arrangeAsync(host);
+    await host.teammates.updateAsync(TeammateUpdateParams.of(team.alice.id,
+      { sustain: sustains, fallbacks: [new TeammateFallback(team.spare.id, null, null)] }));
+    const old = await MovedWakesTests.startAsync(host, team, new TaskStart("item-1", "npm test", () => Promise.resolve(), null, true, "Run the tests"));
+    old.onTaskOutput("item-1", "last line\n");
+    await old.onTaskEndedAsync(new TaskEnd("item-1", BackgroundTaskStatus.Failed, 3));
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(team.work.id, false));
+    if (sustains)
+      await host.providers.setEnabledAsync(new ProviderEnabledParams(team.spare.id, false));
+
+    const wake = await old.onWakeAsync(new TurnWake("item-1", "npm test", false, "Run the tests"));
+    await host.engine.waitForIdle();
+
+    const shown = Listed.at(await host.messages.listAsync(new MessageListParams(team.chat.id, null)), -1);
+    Assert.isNull(wake);
+    Assert.areEqual("Work null", MovedWakesTests.ranOn(host));
+    const [text, reason] = shown.details.map(t => t.text ?? "");
+    Assert.isTrue(text?.includes('"Run the tests" (item-1) exited with code 3. Its last lines:\nlast line') === true, text);
+    Assert.areEqual("This chat wasn't woken: the provider that asked for it is turned off or signed out.", reason);
   }
 
   @TestMethod

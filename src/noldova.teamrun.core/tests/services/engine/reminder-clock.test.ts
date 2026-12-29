@@ -19,11 +19,11 @@ import {
   type TurnRequest, TurnResult, TurnWake
 } from "@noldova/teamrun.core";
 import {
-  type Chat, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, type ChatReminder, ChatRemindersPayload, ChatSessionResetParams, CommandStartParams,
-  ErrorCode, EventName, Harness, type Message, MessageAuthor,
+  type Chat, ChatIdParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams, type ChatReminder, ChatRemindersPayload,
+  ChatSessionResetParams, CommandStartParams, ErrorCode, EventName, Harness, type Message, MessageAuthor,
   MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, ObservedSettings, OwnReminderCancelParams, OwnReminderListParams,
   ProviderEnabledParams, ReminderCancelParams, RequestedSettings,
-  Resources as ProtocolResources, SenderEnvironment, type Teammate, TeammateCreateParams
+  Resources as ProtocolResources, SenderEnvironment, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -710,6 +710,35 @@ export class ReminderClockTests {
     Assert.areEqual(1, host.adapter.requests.length);
     const shown = (await ReminderClockTests.messagesAsync(host, chat)).at(-1);
     Assert.areEqual("its provider is turned off", JsonReader.fromValue(JSON.parse(ReminderClockTests.viewOf(shown))).readString("ending"));
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  @TestData("one-time", true)
+  @TestData("one-time", false)
+  @TestData("repeating", true)
+  @TestData("repeating", false)
+  public async startsAReminderOnTheTeammatesNextAccountWhileItsOwnIsOffAndOpensNoSessionThere(kind: string, sustains: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const alice = await ReminderClockTests.teammateAsync(host, "Alice");
+    const spare = await host.createProviderAsync("fake", "Spare");
+    await ReminderClockTests.setAsync(host, chat, alice, kind === "repeating" ? ReminderClockTests.repeating() : ReminderClockTests.once());
+    const opened = ReminderClockTests.openedOn(host);
+    if (sustains)
+      await host.teammates.updateAsync(TeammateUpdateParams.of(alice.id, { sustain: true, fallbacks: [new TeammateFallback(spare.id, null, null)] }));
+    else
+      await host.chats.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, alice.id, new ChatMemberSettings(null, null, null, spare.id)));
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(alice.providerId, false));
+
+    await ReminderClockTests.passAsync(host, 9);
+    await ReminderClockTests.passAsync(host, 11);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("Alice,Spare", host.adapter.requests.map(t => String(t.provider?.label)).join(","));
+    Assert.isTrue(host.adapter.requests.at(-1)?.prompt.includes("Check the runs") === true);
+    Assert.areEqual(0, opened.length);
+    Assert.areEqual(kind === "repeating" ? "c0ffee01,later" : "later", await ReminderClockTests.storedAsync(host));
     await host.engine.shutdown();
   }
 

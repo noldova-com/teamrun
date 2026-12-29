@@ -206,6 +206,8 @@ export class WakeTurns {
     if (provider?.enabled === false) {
       if (!Object.isNull(reminder))
         await this.reminders.updateAsync(reminder.missed());
+      else if (!WakeTurns.isUnexplained(wake))
+        await this.keepForLaterAsync(source, wake, stoppedTaskIds, null);
       return null;
     }
     if (wake.compaction && !Object.isNull(provider) && await this.sustain.isEntryOutAsync(new TeammateFallback(provider.id, provenance.requested.model)))

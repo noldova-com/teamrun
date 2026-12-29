@@ -2508,7 +2508,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
 - **Stop and pause win over a reminder.**
   Stopping a teammate's reply holds its reminders until its next turn reports them again or a later reply of it ends as completed, whether a message or the provider itself started that reply.
   A completed reply also frees the reminders of an earlier session that no turn reports any more.
-  A provider that is off holds its reminders while it is.
+  A reminder whose provider is off starts on the account that a message to its teammate would run on now (`ReplyAccounts.nextInAsync`), and the clock opens no session on the one that is off.
+  Only when no account can reply is it held.
   A held one-time reminder shows in the chat at its time, with its time, its words and why it started no reply, and is then done; a held repeating one moves to its next run without a word.
   While all agents are stopped, a reminder waits, and starts once they are resumed.
   A session that can't be opened, because the chat's folder is missing, a launch check refuses it, it fails or it ends at once, is written to the log with the reason, and its reminder then starts as a missed one, whose reply shows any error.
@@ -2523,6 +2524,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A reply that chose the query before the wake aborted checks again once it has read the stored keys and switched the mode, and starts a new one when the chat has closed meanwhile.
   The chat keeps every mode a switch that timed out may or may not have reached, so a later switch counts them too; when the query can only still be in plan, the reply or wake goes on with a note, since plan allows less.
   A turn the provider starts by itself in a session the teammate's next message wouldn't use runs nothing there (`WakeTurns.hasOutlivedLaunchAsync`): when that message would go to another account, or the session reaches more than a launch now would (`TurnWake.exceeds`, which Claude Code and Codex set from their `LaunchReach`), no reply is stored, and what woke it comes to the chat as a `ChatWake`, which the teammate answers in the session it uses now, once.
+  When the account it ran on is off and no other can reply, a command's or sub-agent's end still comes to the chat as a `ChatWake`, which shows it with the reason and starts no reply.
   A command or sub-agent brings how it ended with its last lines or its whole result (`EndedWork`), a reminder brings its whole text and moves to its next run, and an idle compaction is left out.
   A session that still runs a command or sub-agent stays open after the move, so its end is brought too; a local model's wake names every command whose end is reported (`LocalChatCommands.wake`), since no later turn of that session would tell of the others.
   A reply that starts another session than the teammate's last one begins with the teammate's commands that still run (`Resources.formatRunningCommands`).

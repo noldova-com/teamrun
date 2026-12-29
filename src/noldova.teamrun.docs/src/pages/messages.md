@@ -475,7 +475,8 @@ A reminder that came due while TeamRun was closed or the computer slept starts i
 **Background tasks** lists the reminders that wait, and you can [cancel one](approving.md#reminders-that-wait) there.
 You can also ask the teammate to cancel one: it finds all its reminders in the chat, also those it set before its session was renewed.
 
-When you stopped the teammate's last reply or turned its provider off, a one-time reminder shows in the chat with its time and the reason, and starts no reply.
+When a provider is turned off, its teammate's reminders start on the next account of the teammate's [Sustain](sustain.md) list.
+When you stopped the teammate's last reply, or no account it has can reply, a one-time reminder shows in the chat with its time and the reason, and starts no reply.
 A repeating reminder ends by itself, 7 or 30 days after it was set, depending on the version of Claude Code that set it.
 
 ![A reply that says 1 reminder on the line under the teammate's name, and a row that says Reminder for 12:08 PM and that its provider is turned off](/screenshots/messages-reminders-closed.png)
