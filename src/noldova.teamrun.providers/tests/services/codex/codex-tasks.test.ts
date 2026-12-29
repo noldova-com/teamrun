@@ -8,6 +8,7 @@
 
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod, Timeout } from "@noldova/context.testing";
 import { TurnOutcome, TurnRequest, type TurnResult, WakeTurn } from "@noldova/teamrun.core";
 import { BackgroundTaskStatus, DetailKind, RequestedSettings } from "@noldova/teamrun.protocol";
@@ -16,11 +17,43 @@ import { AppServerException, type CodexAdapter, CodexTasks, Resources } from "@n
 import { CodexTestHost } from "../../fixtures/codex-test-host.fixture.js";
 import { LimitWaits } from "../../fixtures/limit-waits.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
+import { SavingTaskListener } from "../../fixtures/saving-task-listener.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 import { WaitingCodex } from "../../fixtures/waiting-codex.fixture.js";
 
 @TestClass
 export class CodexTasksTests {
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async keepsTheCommandBusyUntilItsResultIsSaved(listing: boolean): Promise<void> {
+    await using host = new CodexTestHost();
+    const client = host.createClient();
+    await client.start();
+    const listener = new SavingTaskListener();
+    const threadId = "thread-1";
+    const tasks = new CodexTasks(client, threadId, listener, 5_000, () => Promise.resolve());
+    const start = (id: string): Promise<void> => tasks.handleNotificationAsync(Resources.itemStartedNotification,
+      JsonReader.fromValue({ threadId, item: { id, type: "commandExecution", status: "inProgress", command: "npm test", processId: "1" } }));
+    await start("command");
+    await tasks.handleNotificationAsync(Resources.terminalInteractionNotification, JsonReader.fromValue({ threadId, itemId: "command", processId: "1" }));
+    if (listing)
+      await start("pending");
+    const saving = tasks.handleNotificationAsync(Resources.itemCompletedNotification,
+      JsonReader.fromValue({ threadId, item: { id: "command", status: "completed", exitCode: 0 } }));
+    await listener.untilAsync(() => listener.taskEnds.length === 1);
+    tasks.finishTurn();
+    await tasks.stopAll();
+    const idle = tasks.isIdle;
+    const first = Promise.race([tasks.whenIdle().then(() => "idle"), listener.saved.promise.then(() => "saved")]);
+    listener.saved.resolve();
+    await saving;
+    await tasks.whenIdle();
+    Assert.isFalse(idle);
+    Assert.areEqual("saved", await first);
+    Assert.isTrue(tasks.isIdle);
+  }
+
   @TestMethod
   public async showsABackgroundTerminalAndKeepsTheThreadUntilItEndsAfterTheReply(): Promise<void> {
     await using host = new CodexTestHost();

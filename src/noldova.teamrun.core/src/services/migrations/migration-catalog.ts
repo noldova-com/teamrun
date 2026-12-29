@@ -14,6 +14,7 @@ import { SustainAttemptReasonsMigration } from "../../models/migrations/sustain-
 import { SustainAttemptsMigration } from "../../models/migrations/sustain-attempts-migration.js";
 import { AcpAgentsMigration } from "../../models/migrations/acp-agents-migration.js";
 import { ApprovalScopesMigration } from "../../models/migrations/approval-scopes-migration.js";
+import { ArchivedChatsMigration } from "../../models/migrations/archived-chats-migration.js";
 import { BackgroundTasksMigration } from "../../models/migrations/background-tasks-migration.js";
 import { ChatLayoutNamesMigration } from "../../models/migrations/chat-layout-names-migration.js";
 import { ChatNamesMigration } from "../../models/migrations/chat-names-migration.js";
@@ -106,5 +107,5 @@ export class MigrationCatalog {
     new OrganizationChatRespondersMigration(), new ChatInheritancesMigration(),
     new OwedComparisonsMigration(), new TeammateIssuesMigration(), new SpaceMovesMigration(),
     new FreedOrganizationChatsMigration(), new PushTextsMigration(), new IssueDecisionsMigration(), new HeldRepliesMigration(),
-    new RefusedWindowsMigration(), new AutomationsMigration()];
+    new RefusedWindowsMigration(), new ArchivedChatsMigration(), new AutomationsMigration()];
 }

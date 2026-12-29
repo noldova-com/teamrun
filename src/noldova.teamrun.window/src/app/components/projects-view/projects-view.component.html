@@ -214,6 +214,14 @@ LICENSE file in the root directory of this source tree.
       }
     </div>
   }
+  @if (store.archivedConversations().length > 0) {
+    <button type="button" class="nol-teamrun-row nol-teamrun-action nol-teamrun-archive" [class.nol-teamrun-archive-news]="hasArchivedNews()"
+      [attr.aria-label]="resources.formatArchivedChats(store.archivedConversations().length, hasArchivedNews())" (click)="openArchive()">
+      <span class="nol-teamrun-glyph material-symbols-rounded" aria-hidden="true">{{ resources.archivedChatsIcon }}</span>
+      <span class="nol-teamrun-label">{{ resources.archivedChatsTitle }}</span>
+      <span class="nol-teamrun-archive-count">{{ store.archivedConversations().length }}</span>
+    </button>
+  }
 <ng-template #teammateRow let-teammate let-organization="organization" let-parentKey="parentKey" let-group="group" let-deep="deep">
   <div cdkDragHandle class="nol-teamrun-row nol-teamrun-teammate-row" [class.nol-teamrun-nested]="!deep" [class.nol-teamrun-nested-twice]="deep"
     [class.nol-teamrun-selected]="isChatMarked(organization.id, teammate)" [attr.aria-selected]="isChatMarked(organization.id, teammate)" [nolTeamrunTreeItem]="organizationsTree"
@@ -329,6 +337,8 @@ LICENSE file in the root directory of this source tree.
           }
         }
         <button nol-menu-item [icon]="resources.extraFoldersIcon" [label]="resources.addExtraFolderLabel" (triggered)="placement.addFolder(conversation)"></button>
+        <nol-menu-separator />
+        <button nol-menu-item [icon]="resources.archiveIcon" [label]="resources.archiveLabel" (triggered)="archive(conversation, tree)"></button>
         <button nol-menu-item [icon]="resources.forgetIcon" [label]="resources.deleteConversationLabel" (triggered)="remove(conversation, tree)"></button>
       </nol-menu>
     </ng-template>

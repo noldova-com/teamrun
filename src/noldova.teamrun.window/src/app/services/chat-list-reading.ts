@@ -8,16 +8,16 @@
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { type Chat, type ChatListMark, ChatListPart, ChatListPartParams } from "@noldova/teamrun.protocol";
+import { type Chat, type ChatListMark, ChatListPart } from "@noldova/teamrun.protocol";
 
 export class ChatListReading {
-  private readonly requestAsync: (parameters: JsonValue) => Promise<JsonValue>;
+  private readonly requestAsync: (after: ChatListMark | null) => Promise<JsonValue>;
   private readonly read: Map<string, Chat> = new Map();
   private next: ChatListMark | null = null;
 
   public readonly projectId: string | null;
 
-  public constructor(projectId: string | null, requestAsync: (parameters: JsonValue) => Promise<JsonValue>) {
+  public constructor(projectId: string | null, requestAsync: (after: ChatListMark | null) => Promise<JsonValue>) {
     this.projectId = projectId;
     this.requestAsync = requestAsync;
   }
@@ -43,7 +43,7 @@ export class ChatListReading {
   }
 
   private async readPartAsync(after: ChatListMark | null): Promise<ChatListMark | null> {
-    const part = ChatListPart.fromJson(await this.requestAsync(new ChatListPartParams(this.projectId, after).toJson()));
+    const part = ChatListPart.fromJson(await this.requestAsync(after));
     for (const chat of part.chats)
       this.read.set(chat.id, chat);
     return part.next;

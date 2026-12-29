@@ -21,7 +21,7 @@ export class AutomationsMigrationTests {
     migration.apply(builder);
 
     const statements = builder.toOperations().map(t => t.render(new SQLiteDialect()));
-    Assert.areEqual("20261229050000_Automations", migration.id);
+    Assert.areEqual("20261229180000_Automations", migration.id);
     Assert.areEqual(3, statements.length);
     Assert.isTrue(statements.every(t => /^CREATE (?:TABLE|INDEX) /u.test(t) && /automation(?:s|Runs)/u.test(t)), statements.join("; "));
   }

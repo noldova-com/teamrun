@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Chat, ChatListMark, ChatListPart, ChatListPartParams } from "@noldova/teamrun.protocol";
+import { Chat, ChatListMark, ChatListPart } from "@noldova/teamrun.protocol";
 
 import { ChatListReading } from "../../../src/app/services/chat-list-reading";
 import { Listed } from "../../fixtures/listed.fixture";
@@ -19,11 +19,11 @@ describe("ChatListReading", () => {
   }
 
   it("reads the parts one after another, then the first again, and gives the oldest chat first", async () => {
-    const asked: ChatListPartParams[] = [];
+    const asked: (string | null)[] = [];
     const [oldest, middle, newest] = [Listed.at(chats, 0), Listed.at(chats, 1), Listed.at(chats, 2)];
     const parts = [new ChatListPart([newest], markOf(newest)), new ChatListPart([middle], markOf(middle)), new ChatListPart([oldest], null),
       new ChatListPart([newest], markOf(newest))];
-    const reading = new ChatListReading("p1", async t => Listed.at(parts, asked.push(ChatListPartParams.fromJson(t)) - 1).toJson());
+    const reading = new ChatListReading("p1", async t => Listed.at(parts, asked.push(t?.id ?? null) - 1).toJson());
 
     await reading.readFirstAsync();
     const first = [reading.isWhole, ...reading.chats.map(t => t.id)];
@@ -31,7 +31,7 @@ describe("ChatListReading", () => {
 
     expect(first).toEqual([false, "c03"]);
     expect([reading.isWhole, ...reading.chats.map(t => t.id)]).toEqual([true, "c01", "c02", "c03"]);
-    expect(asked.map(t => [t.projectId, t.after?.id ?? null])).toEqual([["p1", null], ["p1", "c03"], ["p1", "c02"], ["p1", null]]);
+    expect(asked).toEqual([null, "c03", "c02", null]);
   });
 
   it("gives a chat that changes between two parts, and so moves out of the parts still to come, as it is after the change", async () => {
