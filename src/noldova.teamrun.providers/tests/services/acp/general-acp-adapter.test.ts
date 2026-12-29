@@ -99,6 +99,22 @@ export class GeneralAcpAdapterTests {
   }
 
   @TestMethod
+  @TestData("ask", "mode=ask\n")
+  @TestData("plan", "")
+  public async putsASessionThatGoesOnWithNoModeChosenInTheDefaultItLearnsFromANewOne(standard: string, sets: string): Promise<void> {
+    await using host = new GrokTestHost();
+    const changes = join(host.directory.path, "sets.txt");
+    const answerOf = (current: string): string => JSON.stringify({ currentModeId: current, availableModes: ["ask", "plan"].map(t => ({ id: t, name: t })) });
+    const adapter = host.createAcpAdapter(new GeneralAcpAgent("devin", "Devin", host.command, {}, { ...host.environment, TEAMRUN_FAKE_ACP_SETS: changes,
+      TEAMRUN_FAKE_ACP_RESUMED_MODES: answerOf("plan"), TEAMRUN_FAKE_ACP_MODES: answerOf(standard) }, host.directory.path));
+
+    const result = await adapter.runTurn(host.request("hello", "saved"), new RecordingTurnListener(), new AbortController().signal);
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, "saved", standard, sets]),
+      JSON.stringify([result.outcome, result.nativeSessionId, adapter.defaultMode, existsSync(changes) ? readFileSync(changes, "utf8") : String.empty]));
+  }
+
+  @TestMethod
   public async refusesAModeItsSessionDoesntListOnEveryMessageAndGoesOnInOneItLists(): Promise<void> {
     await using host = new GrokTestHost();
     const prompts = join(host.directory.path, "prompts.txt");

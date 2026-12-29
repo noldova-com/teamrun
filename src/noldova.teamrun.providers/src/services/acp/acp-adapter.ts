@@ -1136,7 +1136,9 @@ export class AcpAdapter implements IProviderAdapter {
     const option = options.find(t => t.category === Resources.acpModeCategory);
     const modes = this.readModes(started);
     const omitsModes = Object.isUndefined(option) && Object.isNull(modes);
-    if (omitsModes && resumed && !Object.isNull(chosen) && this.agent.modes.length === 0)
+    const needsModes = omitsModes && !Object.isNull(chosen) && this.agent.modes.length === 0;
+    const needsDefault = !omitsModes && this.descriptor.learnsModes && Object.isNull(chosen) && Object.isNull(this.agent.defaultMode);
+    if (resumed && (needsModes || needsDefault))
       await learnModesAsync();
     const defaultMode = this.agent.modes.find(t => t.id === this.agent.defaultMode);
     const listed = Object.isUndefined(option) ? modes?.readObjectArray(Resources.acpAvailableModesField).map(t => t.readNonBlankString(Resources.idField)) ?? []
