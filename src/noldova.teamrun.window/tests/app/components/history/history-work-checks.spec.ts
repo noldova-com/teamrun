@@ -30,8 +30,9 @@ describe("HistoryComponent with the checks of replies' work", () => {
 
   const checkOf = (messageId: string): WorkCheck =>
     new WorkCheck("c1", messageId, "ben", "Ben", "Codex", "Lead", WorkCheckState.Done, SampleData.timestamp);
-  const shown = (): readonly string[] => feed.all("nol-teamrun-work-check").map(t =>
-    `${t.closest<HTMLElement>("[data-message-id]")?.dataset["messageId"]} ${Object.isNull(t.querySelector("nol-checked-card")) ? t.textContent.trim() : "card"}`);
+  const shown = (): readonly string[] => feed.all("nol-teamrun-work-check").map(t => [
+    t.closest<HTMLElement>("[data-message-id]")?.dataset["messageId"], Object.isNull(t.querySelector("nol-checked-card")) ? t.textContent.trim() : "card"
+  ].join(" "));
   const tellAsync = async (checks: readonly WorkCheck[], isOffered: boolean): Promise<void> => {
     feed.context.emit(EventName.WorkChecksChanged, new WorkChecksPayload("c1", checks, isOffered).toJson());
     await feed.view.settleAsync();

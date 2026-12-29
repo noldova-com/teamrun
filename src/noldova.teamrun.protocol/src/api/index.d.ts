@@ -1532,8 +1532,8 @@ export declare enum MethodName {
   WorkCheckRead = "WorkCheckRead",
   /**
    * Starts a check of a reply's work and publishes `WorkChecksChanged` at every step. Parameters: `WorkCheckStartParams`. Result: `WorkCheck`;
-   * `Conflict` while one runs, for a change that is checked already, for changed commands, for a teammate that
-   * answers with another provider or model than it was shown with, and where `WorkCheckRead` tells a refusal, and `Unavailable` for a teammate that can't check.
+   * `Conflict` while one runs, for a change that is checked already, for changed commands, for a teammate that answers with another provider or model
+   * than it was shown with, and where `WorkCheckRead` tells a refusal, and `Unavailable` for a teammate that can't check.
    */
   WorkCheckStart = "WorkCheckStart",
   /** Stops a running check with everything it started, and answers once it has ended. Parameters: `MessageIdParams`. Result: `null`. */
