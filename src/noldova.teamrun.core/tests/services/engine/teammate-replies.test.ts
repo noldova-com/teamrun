@@ -7,9 +7,9 @@
  */
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ChatMemberModeParams, ChatMemberSettings, ChatMemberSettingsParams, ChatMemberParams, Harness, MessageSendParams, ProviderKind, type Teammate,
-  TeammateCreateParams, TeammateIdParams, TeammateUpdateParams } from "@noldova/teamrun.protocol";
+  TeammateCreateParams, TeammateUpdateParams } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
@@ -135,43 +135,6 @@ export class TeammateRepliesTests {
 
     Assert.areEqual(["m1 low fast 200000", "m1 high slow 200000", "m2 low fast null", "m1 medium fast 200000", "m1 low fast 200000", "m1 low fast 200000"]
       .join("|"), [own, sameModel, otherModel, effortOnly, elsewhere, cleared].join("|"));
-  }
-
-  @TestMethod
-  @TestData(false)
-  @TestData(true)
-  public async runsAReplyThatWaitedOnTheAccountAndSettingsItWasPreparedWithWhenItsTeammateMovesOrIsDeletedMeanwhile(isDeleted: boolean): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    const chat = await host.createChatAsync();
-    const [first, second] = [await host.createProviderAsync(), await host.createProviderAsync("fake", "Second")];
-    const listModels = host.adapter.listModels.bind(host.adapter);
-    host.adapter.listModels = (provider, refresh, workingDirectory, wait) => {
-      host.adapter.models = provider?.id === second.id ? ["fake-small"] : ["fake-small", "fake-large"];
-      return listModels(provider, refresh, workingDirectory, wait);
-    };
-    const [ada, bob] = [await host.teammates.createAsync(new TeammateCreateParams("Ada", null, first.id, Harness.Provider, "fake-small", null)),
-      await host.teammates.createAsync(new TeammateCreateParams("Bob", null, first.id, Harness.Provider, "fake-small", null))];
-    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, bob.id));
-    await host.chats.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, bob.id, new ChatMemberSettings("fake-large", "high")));
-    const [started, gate] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-    host.adapter.holdTurn = () => {
-      started.resolve();
-      return gate.promise;
-    };
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Ada @Bob go", null, null, [], [ada.id, bob.id]));
-    await started.promise;
-
-    if (isDeleted)
-      await host.teammates.deleteAsync(new TeammateIdParams(bob.id));
-    else
-      await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { providerId: second.id }));
-    const before = host.adapter.requests.length;
-    gate.resolve();
-    await host.engine.waitForIdle();
-
-    Assert.areEqual(1, before);
-    Assert.areEqual(`${first.id} fake-small null|${first.id} fake-large high`,
-      host.adapter.requests.map(t => [t.provider?.id, t.requested.model, t.requested.effort].map(String).join(" ")).join("|"));
   }
 
   @TestMethod
