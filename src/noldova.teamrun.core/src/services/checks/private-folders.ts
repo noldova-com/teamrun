@@ -57,7 +57,7 @@ export class PrivateFolders {
       return new PrivateFoldersPayload(false);
     await this.rememberListAsync(list, seen);
     try {
-      const gone = await this.goneAsync(list, seen, null);
+      const gone = await this.goneAsync(list, seen);
       return new PrivateFoldersPayload(true, await this.groupedAsync(list.folders), await this.groupedAsync(gone));
     }
     catch {
@@ -74,7 +74,7 @@ export class PrivateFolders {
     if (await this.reader.isPrivateAsync(folder, list))
       return new PrivateStanding(PrivateStandingState.Private);
     try {
-      const gone = await this.groupedAsync(await this.goneAsync(list, seen, folder));
+      const gone = await this.touchingAsync(folder, await this.groupedAsync(await this.goneAsync(list, seen)));
       return new PrivateStanding(gone.length === 0 ? PrivateStandingState.Open : PrivateStandingState.Asked, gone);
     }
     catch {
@@ -82,24 +82,45 @@ export class PrivateFolders {
     }
   }
 
-  public async keepAsync(folders: readonly string[]): Promise<void> {
-    await this.requireFollowedAsync();
-    await this.writer.addAsync(folders);
+  public async addAsync(folders: readonly string[]): Promise<void> {
+    await this.writer.addAsync(async () => {
+      await this.requireFollowedAsync();
+      return await PrivateFolderReader.withPlacesAsync(folders);
+    });
+  }
+
+  public async keepAsync(folder: PrivateFolder): Promise<void> {
+    const paths = [...folder.entries, folder.place];
+    await this.writer.addAsync(async list => {
+      await this.requireFollowedAsync();
+      if (await this.isWaitingAsync(list, folder))
+        return paths;
+      if (await this.isAnyAsync(paths, async t => !await this.isHeldAsync(list, t)))
+        throw new ServiceException(ErrorCode.Conflict, Resources.privateFoldersChanged, paths);
+      return [];
+    });
   }
 
   public async freeAsync(folder: PrivateFolder): Promise<void> {
-    await this.requireFollowedAsync();
-    await this.writer.removeAsync(list => this.waitingAsync(list, folder));
-    await this.forgetAsync(folder.entries);
+    const { entries } = folder;
+    await this.writer.removeAsync(async list => {
+      await this.requireFollowedAsync();
+      if (await this.isWaitingAsync(list, folder))
+        return entries;
+      if (!await this.isFreedAsync(list, folder))
+        throw new ServiceException(ErrorCode.Conflict, Resources.privateFoldersChanged, [...entries]);
+      return [];
+    });
+    await this.forgetAsync(entries);
   }
 
-  public async removeAsync({ place, entries }: PrivateFolder): Promise<void> {
-    await this.requireFollowedAsync();
+  public async removeAsync(folder: PrivateFolder): Promise<void> {
+    const { entries } = folder;
     await this.writer.removeAsync(async list => {
-      const now = (await this.groupedAsync(list.folders)).find(t => t.place === place);
-      if (Object.isUndefined(now) || now.entries.length !== entries.length || !now.entries.every(t => entries.includes(t)))
+      await this.requireFollowedAsync();
+      if (!PrivateFolders.hasExactly(await this.groupedAsync(list.folders), folder))
         throw new ServiceException(ErrorCode.Conflict, Resources.privateFolderNotListed, [...entries]);
-      return now.entries;
+      return entries;
     });
     await this.forgetAsync(entries);
   }
@@ -109,12 +130,27 @@ export class PrivateFolders {
       throw new ServiceException(ErrorCode.Unavailable, Resources.privateFoldersUnreadable, []);
   }
 
-  private async waitingAsync(list: PrivateFolderList, { place, entries }: PrivateFolder): Promise<readonly string[]> {
-    if (list.state !== PrivateListState.Read || (await this.groupedAsync(entries)).some(t => t.place !== place)
-      || await this.isAnyAsync(entries, t => this.isAnyAsync(list.folders, u => this.reader.holdsAsync(u, t))))
-      throw new ServiceException(ErrorCode.Conflict, Resources.privateFoldersChanged, [...entries]);
+  private async isWaitingAsync(list: PrivateFolderList, folder: PrivateFolder): Promise<boolean> {
+    return list.state === PrivateListState.Read
+      && PrivateFolders.hasExactly(await this.groupedAsync(await this.goneAsync(list, await this.seenAsync())), folder);
+  }
+
+  private async isFreedAsync(list: PrivateFolderList, { place, entries }: PrivateFolder): Promise<boolean> {
     const seen = await this.seenAsync();
-    return entries.filter(t => seen.includes(t));
+    return list.state === PrivateListState.Read && !entries.some(t => seen.includes(t))
+      && (await this.groupedAsync(entries)).every(t => t.place === place) && !await this.isAnyAsync(entries, t => this.isHeldAsync(list, t));
+  }
+
+  private isHeldAsync(list: PrivateFolderList, path: string): Promise<boolean> {
+    return this.isAnyAsync(list.folders, t => this.reader.holdsAsync(t, path));
+  }
+
+  private async touchingAsync(folder: string, groups: readonly PrivateFolder[]): Promise<readonly PrivateFolder[]> {
+    const touching: PrivateFolder[] = [];
+    for (const group of groups)
+      if (await this.isAnyAsync(group.entries, async t => await this.reader.holdsAsync(t, folder) || await this.reader.holdsAsync(folder, t)))
+        touching.push(group);
+    return touching;
   }
 
   private async listAsync(seen: readonly string[]): Promise<PrivateFolderList> {
@@ -130,14 +166,14 @@ export class PrivateFolders {
     }
   }
 
-  private async goneAsync(list: PrivateFolderList, seen: readonly string[], folder: string | null): Promise<readonly string[]> {
+  private async goneAsync(list: PrivateFolderList, seen: readonly string[]): Promise<readonly string[]> {
     const gone: string[] = [];
     for (const known of seen.filter(t => t !== Resources.seenPrivateList)) {
-      if (await this.isAnyAsync(list.folders, t => this.reader.holdsAsync(t, known)))
+      if (await this.isHeldAsync(list, known))
         continue;
       if (list.freed.some(t => t.folder === known))
         await this.forgetAsync([known]);
-      else if (Object.isNull(folder) || await this.reader.holdsAsync(known, folder) || await this.reader.holdsAsync(folder, known))
+      else
         gone.push(known);
     }
     return gone;
@@ -157,6 +193,11 @@ export class PrivateFolders {
       if (await test(folder))
         return true;
     return false;
+  }
+
+  private static hasExactly(groups: readonly PrivateFolder[], { place, entries }: PrivateFolder): boolean {
+    const now = groups.find(t => t.place === place)?.entries ?? [];
+    return now.length > 0 && now.length === entries.length && now.every(t => entries.includes(t));
   }
 
   private async seenAsync(): Promise<readonly string[]> {

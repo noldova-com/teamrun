@@ -1548,8 +1548,12 @@ export declare enum MethodName {
   /** Reads the list of private folders. Parameters: `null`. Result: `PrivateFoldersPayload`. */
   PrivateFolderList = "PrivateFolderList",
   /**
-   * Puts folders on the list of private folders, new ones or ones that left it. Parameters: `PrivateFoldersParams`. Result: `null`; a whole drive is
-   * `InvalidParams`.
+   * Puts new folders on the list of private folders. Parameters: `PrivateFoldersParams`. Result: `null`; a whole drive is `InvalidParams`.
+   */
+  PrivateFolderAdd = "PrivateFolderAdd",
+  /**
+   * Puts a folder back on the list that left it without a click. Parameters: `PrivateFolder`, as `PrivateFolderList` or `WorkCheckRead` gave it.
+   * Result: `null`; `Conflict` when the entries to ask about, or the place they lead to, changed meanwhile.
    */
   PrivateFolderKeep = "PrivateFolderKeep",
   /**
@@ -1558,8 +1562,8 @@ export declare enum MethodName {
    */
   PrivateFolderRemove = "PrivateFolderRemove",
   /**
-   * Notes that a folder that left the list is no longer private. Parameters: `PrivateFolder`, as `PrivateFolderList` gave it. Result: `null`;
-   * `Conflict` when the list holds it again, or its entries lead elsewhere now.
+   * Notes that a folder that left the list is no longer private. Parameters: `PrivateFolder`, as `PrivateFolderList` or `WorkCheckRead` gave it.
+   * Result: `null`; `Conflict` when the list holds it again, or the entries to ask about, or the place they lead to, changed meanwhile.
    */
   PrivateFolderFree = "PrivateFolderFree",
   /**
@@ -23886,9 +23890,9 @@ export declare class WorkCheckSendBackParams {
   public toJson(): JsonObject;
 }
 
-/** Folders the person puts on the list of private folders, or keeps on it after they left it without a click. */
+/** Folders the person puts on the list of private folders. */
 export declare class PrivateFoldersParams {
-  /** The folders, as `PrivateFolder` names them, or as the person chose them. */
+  /** The folders, as the person chose them. */
   public readonly folders: readonly string[];
 
   /**
@@ -23896,12 +23900,6 @@ export declare class PrivateFoldersParams {
    * @param folders The folders.
    */
   public constructor(folders: readonly string[]);
-
-  /**
-   * Names what keeps a folder private that the person was asked about: its entries and the place they led to when it was shown.
-   * @param folder The folder.
-   */
-  public static keeping(folder: PrivateFolder): PrivateFoldersParams;
 
   /**
    * Reads the value from JSON.

@@ -11,7 +11,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  CheckCandidate, EventName, MethodName, PrivateFolder, PrivateFoldersParams, WorkCheck, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload,
+  CheckCandidate, EventName, MethodName, PrivateFolder, WorkCheck, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload,
   WorkCheckStartParams, WorkCheckState
 } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
@@ -160,8 +160,7 @@ describe("WorkCheckComponent", () => {
 
     it("keeps the one that was asked about, says so and keeps the focus there", async () => {
       await answerAsync(2);
-      await Wait.until(() => expect(context.allParametersOf(MethodName.PrivateFolderKeep))
-        .toEqual([new PrivateFoldersParams(["/work/site", "/disk/site"]).toJson()]));
+      await Wait.until(() => expect(context.allParametersOf(MethodName.PrivateFolderKeep)).toEqual([site.toJson()]));
       await fixture.whenStable();
       button("Have it checked")?.focus();
       context.answer(MethodName.WorkCheckList, () => new WorkChecksPayload("c1", [], false).toJson());

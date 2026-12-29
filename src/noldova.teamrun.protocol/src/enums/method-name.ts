@@ -190,6 +190,7 @@ export enum MethodName {
   WorkCheckAccept = "WorkCheckAccept",
   WorkCheckSendBack = "WorkCheckSendBack",
   PrivateFolderList = "PrivateFolderList",
+  PrivateFolderAdd = "PrivateFolderAdd",
   PrivateFolderKeep = "PrivateFolderKeep",
   PrivateFolderRemove = "PrivateFolderRemove",
   PrivateFolderFree = "PrivateFolderFree",

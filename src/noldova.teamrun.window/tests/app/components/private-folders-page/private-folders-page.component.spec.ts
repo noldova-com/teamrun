@@ -86,24 +86,24 @@ describe("PrivateFoldersPageComponent", () => {
 
   it("adds the folder the person chooses, and nothing when they choose none", async () => {
     list = new PrivateFoldersPayload(true);
-    context.answer(MethodName.PrivateFolderKeep, () => null);
+    context.answer(MethodName.PrivateFolderAdd, () => null);
     await createAsync();
     expect(texts("p")).toContain("No folder is on the list.");
     button("Add a folder…").click();
     await Wait.until(() => expect(context.folderChoices).toBe(1));
     await Wait.until(() => expect(button("Add a folder…").getAttribute("aria-disabled")).toBe("false"));
-    expect(context.count(MethodName.PrivateFolderKeep)).toBe(0);
+    expect(context.count(MethodName.PrivateFolderAdd)).toBe(0);
 
     context.chosenFolder = photos;
     list = new PrivateFoldersPayload(true, [folderOf(photos)]);
     button("Add a folder…").click();
 
     await Wait.until(() => expect(texts("li .folder")).toEqual([`family-photos${photos}`]));
-    expect(context.allParametersOf(MethodName.PrivateFolderKeep)).toEqual([new PrivateFoldersParams([photos]).toJson()]);
+    expect(context.allParametersOf(MethodName.PrivateFolderAdd)).toEqual([new PrivateFoldersParams([photos]).toJson()]);
   });
 
   it.each([
-    { name: "Keep private", method: MethodName.PrivateFolderKeep, sent: new PrivateFoldersParams([tax, tax]).toJson() },
+    { name: "Keep private", method: MethodName.PrivateFolderKeep, sent: folderOf(tax).toJson() },
     { name: "No longer private", method: MethodName.PrivateFolderFree, sent: folderOf(tax).toJson() }
   ])("asks about a folder that left the list without a click, and answers with $name", async ({ name, method, sent }) => {
     list = new PrivateFoldersPayload(true, [folderOf(photos)], [folderOf(tax)]);
@@ -135,7 +135,7 @@ describe("PrivateFoldersPageComponent", () => {
     Required.of(element().querySelector<HTMLButtonElement>(".remove")).click();
 
     await Wait.until(() => expect(context.allParametersOf(MethodName.PrivateFolderRemove)).toEqual([linked.toJson()]));
-    expect(context.allParametersOf(MethodName.PrivateFolderKeep)).toEqual([new PrivateFoldersParams([...asked.entries, asked.place]).toJson()]);
+    expect(context.allParametersOf(MethodName.PrivateFolderKeep)).toEqual([asked.toJson()]);
   });
 
   it("says why a change failed beside the list as it is now, until the next change", async () => {

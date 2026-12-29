@@ -97,6 +97,10 @@ export class PrivateFolderReader {
     return path;
   }
 
+  public static async withPlacesAsync(folders: readonly string[]): Promise<readonly string[]> {
+    return (await Promise.all(folders.map(async t => [resolve(t), await PrivateFolderReader.realAsync(resolve(t))]))).flat();
+  }
+
   public static async followsAsync(folders: readonly string[]): Promise<boolean> {
     try {
       await Promise.all(folders.map(PrivateFolderReader.realAsync));
