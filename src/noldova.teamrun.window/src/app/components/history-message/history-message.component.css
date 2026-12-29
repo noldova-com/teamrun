@@ -36,6 +36,15 @@
   user-select: text;
 }
 
+.return-note {
+  margin: var(--nol-space-3) 0 var(--nol-space-4);
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
+  font-size: var(--nol-text-label);
+  line-height: var(--nol-line-label);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 .activity-line {
   --nol-teamrun-row-gap: var(--nol-space-2);
 

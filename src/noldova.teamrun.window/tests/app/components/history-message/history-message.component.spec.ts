@@ -36,6 +36,7 @@ import {
   ChatIdParams,
   ChatListParams,
   ChatRenameParams,
+  ChatReturn,
   ChatRewindParams,
   ChatRewindResult,
   CommandMoveParams,
@@ -3607,6 +3608,26 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelector(".resume-note")).toBeNull();
   });
 
+  it("says above the reply to the message that brought the chat back from the archive who sent it, and above no other reply, where the reply's text begins and with room around it", async () => {
+    const back = (messageId: string): JsonObject => SampleData.conversation.withArchive(null, new ChatReturn(messageId, "Reviewer")).toJson();
+    AppearanceFixture.apply();
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "The names are in.")]));
+    context.answer(MethodName.ChatUnarchive, () => back("another"));
+    await store().unarchiveConversation(SampleData.conversation.id);
+    await fixture.whenStable();
+    const other = element().querySelector(".return-note");
+    context.answer(MethodName.ChatUnarchive, () => back(Required.of(SampleData.reply.inReplyTo)));
+    await store().unarchiveConversation(SampleData.conversation.id);
+
+    await Wait.until(() => expect(textOf(".return-note")).toBe("Back from the archive: Reviewer sent a message here"));
+    expect(other).toBeNull();
+    await Wait.until(() => expect(element().querySelector(".nol-markdown-paragraph")).not.toBeNull(), MarkdownWait.coldImport);
+    const [said, text] = [box(".return-note"), box(".nol-markdown-paragraph")];
+    const start = Number.parseFloat(getComputedStyle(one(".return-note")).paddingInlineStart);
+    AppearanceFixture.expectPixels(said.left + start, text.left);
+    expect(text.top - said.bottom).toBeGreaterThanOrEqual(12);
+  });
+
   it("says each Sustain move as a note above the reply, in order, led by its glyph, and keeps the notes out of its Activity", async () => {
     const moved = "Moved to Codex, Spare, gpt-5 because Work reached its usage limit; new session with a handover";
     const allOut = "No Sustain entry is left: Codex, Work resets at 18:00, Codex, Spare hasn't said when it resets.";
@@ -4422,13 +4443,15 @@ describe("HistoryMessageComponent", () => {
       expect(links()).toEqual([]);
     });
 
-    it("opens nothing for a teamrun-chat link to a chat the window doesn't hold", async () => {
+    it("opens the tab of a chat the window doesn't hold from its teamrun-chat link, so that the tab says whether it was deleted", async () => {
       render(replyWith(MessageStatus.Completed, `See [the gone chat](teamrun-chat:${unknown}).`));
       await Wait.until(() => expect(links()).toEqual(["the gone chat"]), MarkdownWait.coldImport);
       const opened = context.openedDocuments.length;
 
       await click(element().querySelector<HTMLElement>("a.nol-markdown-link"));
-      expect([context.openedDocuments.length, context.links]).toEqual([opened, []]);
+      expect(context.openedDocuments.slice(opened)).toEqual([
+        { name: Resources.conversationDocumentName, instance: unknown, title: Resources.untitledConversation, options: { breadcrumb: [] } }]);
+      expect(context.links).toEqual([]);
     });
   });
 

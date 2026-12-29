@@ -32,3 +32,9 @@
 .composer {
   flex: 0 1 auto;
 }
+
+.deleted {
+  margin: 0;
+  padding: var(--nol-document-padding-block) var(--nol-content-padding-inline);
+  color: var(--nol-text-muted);
+}

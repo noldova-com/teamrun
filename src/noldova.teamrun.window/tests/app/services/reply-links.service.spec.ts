@@ -52,7 +52,7 @@ describe("ReplyLinksService", () => {
       ReplyLinksService.nameOf("/repo/")]).toEqual(["notes.md", "notes.md", "notes.md", "/repo/"]);
   });
 
-  it("opens a web link through the window, a chat link as its chat, and nothing for an unknown chat", () => {
+  it("opens a web link through the window, a chat link as its chat, and nothing for a link that names no chat id", () => {
     links.openLink("https://example.com", LinkGesture.Plain);
     links.openLink(`${Resources.chatLinkPrefix}c1`, LinkGesture.Plain);
     links.openLink(`${Resources.chatLinkPrefix}missing`, LinkGesture.Plain);

@@ -179,6 +179,11 @@ export class ProtocolApiTests {
     Assert.isDefined(api.Chat);
     Assert.isDefined(api.ChatCreateParams);
     Assert.isDefined(api.ChatDeleteParams);
+    Assert.isDefined(api.ChatArchive);
+    Assert.isDefined(api.ChatReturn);
+    Assert.isDefined(api.ChatArchiveParams);
+    Assert.isDefined(api.ChatListArchivedParams);
+    Assert.isDefined(api.ChatWork);
     Assert.isDefined(api.ChatCancelParams);
     Assert.isDefined(api.ChatStoppedReply);
     Assert.isDefined(api.ChatIdParams);

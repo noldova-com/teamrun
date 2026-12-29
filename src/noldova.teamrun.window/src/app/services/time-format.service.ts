@@ -94,6 +94,17 @@ export class TimeFormatService {
     return WrittenTime.rewrite(text, WrittenTime.ofPayload(payload), t => ProtocolResources.formatWrittenTime(this.timeOn(t.at, writtenAt), t.isOn(writtenAt)));
   }
 
+  public agoOrDate(at: string | number, now: number): string {
+    const midnightOf = (time: Date): number => new Date(time.getFullYear(), time.getMonth(), time.getDate()).getTime();
+    const time = new Date(at);
+    const days = Math.round((midnightOf(new Date(now)) - midnightOf(time)) / Resources.dayMilliseconds);
+    if (days < 1)
+      return Resources.formatSentenceStart(Resources.formatSince(Math.max(0, now - time.getTime())));
+    if (days === 1)
+      return Resources.yesterdayLabel;
+    return days < Resources.daysPerWeek ? Resources.formatDaysAgo(days) : this.date(at);
+  }
+
   public upcoming(at: string | number, now: number): string {
     const time = new Date(at);
     const today = new Date(now);

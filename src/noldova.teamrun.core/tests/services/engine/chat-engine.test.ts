@@ -673,7 +673,7 @@ export class ChatEngineTests {
     const organizationId = Resources.defaultOrganizationId;
     const create = (name: string, parent: OrganizationParent, leaderId?: string): Promise<Department> =>
       host.organization.createAsync(new DepartmentCreateParams(organizationId, name, type, parent, leaderId));
-    const add = (teammate: Teammate, department: Department): Promise<void> =>
+    const add = (teammate: Teammate, department: Department): Promise<boolean> =>
       host.organization.setMemberAsync(new DepartmentMemberSetParams(organizationId, teammate.id, department.id));
     const core = await create("Core", OrganizationParent.person, opus.id);
     await add(mia, core);
