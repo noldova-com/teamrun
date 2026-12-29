@@ -15,7 +15,8 @@ import type { EffortLevel, McpServerConfig, McpServerStatus, Options, Permission
   from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
-import { CheckerReach, Resources as CoreResources, type ForkRequest, type ILog, type IProviderAdapter, type IProviderApiKeys, type IProviderKindInstallation,
+import { CheckerReach,
+  Resources as CoreResources, type ForkRequest, type ILog, type IProviderAdapter, type IProviderApiKeys, type IProviderKindInstallation,
   type ISecretWait, type ITimer, type ITurnListener, NodeTimer, PlanReading, ProfileSearch, SessionCarry, SharedMcpFailure, SharedMcpFailureKind,
   SharedMcpRefusal, SignInCheck,
   TimeoutException, TurnDetail, type TurnReminder, type TurnRequest, TurnOutcome, TurnResult, type TurnTools } from "@noldova/teamrun.core";
@@ -1252,7 +1253,8 @@ export class ClaudeAdapter implements IProviderAdapter {
       cwd: request.workingDirectory,
       env: environment,
       pathToClaudeCodeExecutable: command.executable,
-      settingSources: request.isolated || request.leavesSecretFiles ? [] : [...trusted ? Resources.claudeChatSettingSources : Resources.claudeUntrustedSettingSources],
+      settingSources: request.isolated || request.leavesSecretFiles ? []
+        : [...trusted ? Resources.claudeChatSettingSources : Resources.claudeUntrustedSettingSources],
       strictMcpConfig: !ownServers,
       mcpServers: {},
       systemPrompt: ClaudeAdapter.createSystemPrompt(request.instructions),
