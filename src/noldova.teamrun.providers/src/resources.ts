@@ -3869,6 +3869,14 @@ export class Resources {
     return `Claude's chat on session ${sessionId} didn't compact while idle, since its wake couldn't start: ${reason}`;
   }
 
+  public static formatCodexWaitForWork(threadId: string): string {
+    return `Waiting for background work on Codex thread ${threadId} before switching servers.`;
+  }
+
+  public static formatCodexModeStop(name: string): string {
+    return `Stopped ${Resources.oneLineOf(name)} because the permission mode changed.`;
+  }
+
   public static formatCodexWakePrompt(prompt: string, results: readonly string[]): string {
     return [prompt, ...results].join(Resources.blockSeparator);
   }

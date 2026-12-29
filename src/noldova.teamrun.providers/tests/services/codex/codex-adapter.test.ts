@@ -472,6 +472,71 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  public async releasesTheOtherAccountsServerAsSoonAsItsRunningTurnEnds(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider().withOwnMcpServers(true);
+    const listener = new RecordingTurnListener();
+    const controller = new AbortController();
+    const request = host.createRequest("streamOnInterrupt", provider.withOwnMcpServers(false), null, null, null, null, "read-only");
+    const turn = adapter.runTurn(request, listener, controller.signal);
+    await Wait.untilOrSettled(() => listener.details.length === 1, turn);
+    const old = host.programs.started[0]?.processId ?? -1;
+    await adapter.signOut(provider);
+    Assert.isFalse(host.programs.ended.includes(old));
+    controller.abort();
+    Assert.areEqual(TurnOutcome.Interrupted, (await turn).outcome);
+    await host.programs.endOf(old);
+    Assert.areEqual(1, adapter.clientCount);
+  }
+
+  @TestMethod
+  public async signsOutWhenTheOtherServerFailsToStart(): Promise<void> {
+    await using host = new CodexTestHost();
+    const provider = host.createProvider().withOwnMcpServers(true);
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_INIT: "release" });
+    const release = join(provider.profileDir, "initialize-release");
+    mkdirSync(provider.profileDir, { recursive: true });
+    writeFileSync(release, "\n");
+    await adapter.listModels(provider);
+    writeFileSync(release, "");
+    const listing = adapter.listModels(provider.withOwnMcpServers(false)).then(() => "listed", (error: unknown) => error);
+    await Wait.untilOrSettled(() => existsSync(join(provider.profileDir, "initialize-held")), listing);
+    Assert.areEqual(2, adapter.clientCount);
+    const signingOut = adapter.signOut(provider);
+    await Wait.untilOrSettled(() => adapter.clientCount === 1, signingOut);
+    writeFileSync(release, "fail\n");
+    await signingOut;
+    Assert.isInstanceOf(await listing, AppServerException);
+    Assert.areEqual(1, adapter.clientCount);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async replacesTheOtherServerWhenTheAccountChanges(signIn: boolean): Promise<void> {
+    await using host = new CodexTestHost();
+    const provider = host.createProvider().withOwnMcpServers(true);
+    const restricted = provider.withOwnMcpServers(false);
+    const adapter = host.createAdapter(signIn ? { ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "none" } : host.environment);
+    await adapter.listModels(restricted);
+    const first = host.programs.started[0]?.processId ?? -1;
+    if (!signIn) {
+      const request = host.createRequest("complete", restricted, null, null, null, null, "read-only");
+      const started = await adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal);
+      Assert.areEqual(TurnOutcome.Completed, started.outcome);
+    }
+    if (signIn)
+      await adapter.signIn(provider, new AbortController().signal, { openLink: (): void => undefined });
+    else
+      await adapter.signOut(provider);
+    await host.programs.endOf(first);
+    Assert.areEqual(1, adapter.clientCount);
+    await adapter.listModels(restricted);
+    Assert.areEqual(3, host.programs.started.length);
+  }
+
+  @TestMethod
   public async keepsEachRealCodexChatOnItsServerWhileBothModesReplyAsync(): Promise<void> {
     await using codex = await RealCodex.start();
     await using model = await ScriptedResponsesServer.start();
@@ -504,7 +569,11 @@ export class CodexAdapterTests {
         for (const message of ["Second", "Third"])
           await Promise.all([reply(message + " ordinary message", false, ordinary), reply(message + " read-only message", true, reading)]);
         await reply("Change to read-only", true, ordinary);
+        await adapter.closeSessions([String(ordinary)]);
         await reply("Change back to ordinary", false, ordinary);
+        const archive = CodexAdapterTests.commandRequest(host, "/archive", ordinary, provider.withOwnMcpServers(false));
+        const archived = await adapter.runTurn(archive, new RecordingTurnListener(), controller.signal);
+        Assert.areEqual(TurnOutcome.Completed, archived.outcome);
         Assert.areEqual(2, adapter.clientCount);
       }
       finally {
@@ -3361,20 +3430,21 @@ export class CodexAdapterTests {
     const run = (prompt: string, model: string | null, mode: string, threadId: string | null, listener: RecordingTurnListener): Promise<TurnResult> =>
       adapter.runTurn(host.createRequest(prompt, host.createProvider(), threadId, model, null, null, mode), listener, new AbortController().signal);
     try {
-      const held = await run("background", null, "read-only", null, background);
+      const held = await run("background", null, "auto", null, background);
       await host.programs.untilAsync(() => background.taskStarts.length === 1, "The listener did not see a task start.");
       const starting = run("unansweredStart", "gpt-astra", "full-access", held.nativeSessionId, new RecordingTurnListener());
       await Wait.untilOrSettled(() => existsSync(host.directory.resolve("profile", "start-unanswered")), starting);
       host.timer.release();
       const unanswered = await starting;
       const [listener, last] = [new RecordingTurnListener(), new RecordingTurnListener()];
-      const next = await run("collaboration", null, "read-only", held.nativeSessionId, listener);
-      await run("collaboration", null, "read-only", held.nativeSessionId, last);
+      const next = await run("collaboration", null, "auto", held.nativeSessionId, listener);
+      await run("collaboration", null, "auto", held.nativeSessionId, last);
       await background.taskStarts[0]?.stop();
 
       const [echoed, settled] = [listener, last].map(t => JsonReader.parse(t.texts.join("")));
       Assert.areEqual(TurnOutcome.Failed, unanswered.outcome);
-      Assert.areEqual(JSON.stringify([["on-request", "user", { type: "readOnly", networkAccess: false }],
+      Assert.areEqual(JSON.stringify([["on-request", "user", { type: "workspaceWrite", writableRoots: [], networkAccess: false,
+        excludeTmpdirEnvVar: false, excludeSlashTmp: false }],
         { model: "gpt-5.6-sol", effort: "low", serviceTier: null, cwd: host.directory.path }]), JSON.stringify([echoed?.toJson()["turnPolicy"], echoed?.toJson()["turnSettings"]]));
       Assert.areEqual("gpt-5.6-sol/low", `${String(next.observed.model)}/${String(next.observed.effort)}`);
       Assert.areEqual(JSON.stringify([[null, null, null], {}]), JSON.stringify([settled?.toJson()["turnPolicy"], settled?.toJson()["turnSettings"]]));
@@ -4085,6 +4155,67 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async stopsTheThreadsCommandAndAgentForAChangedPermissionMode(readOnly: boolean): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider();
+    const first = new RecordingTurnListener();
+    const next = new RecordingTurnListener();
+    const signal = new AbortController().signal;
+    const start = host.createRequest("backgroundWithSubAgent", provider.withOwnMcpServers(!readOnly), null, null, null, null, readOnly ? "read-only" : "auto");
+    const threadId = (await adapter.runTurn(start, first, signal)).nativeSessionId;
+    await host.programs.untilAsync(() => first.taskStarts.length === 2, "Both the command and the agent must be running.");
+    const request = host.createRequest("role-payload", provider.withOwnMcpServers(readOnly), threadId, null, null, null, readOnly ? "auto" : "read-only");
+    const result = await adapter.runTurn(request, next, signal);
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual(threadId, result.nativeSessionId);
+    Assert.areEqual(2, first.taskEnds.length);
+    const notes = next.details.filter(t => t.kind === DetailKind.Note).map(t => t.text);
+    const input = next.details.find(t => t.kind === DetailKind.Text)?.text ?? "";
+    for (const name of ["npm run dev", "Read notes.txt."]) {
+      const note = notes.find(t => t.includes(name) && t.includes("permission mode changed"));
+      Assert.isTrue(Object.isString(note) && input.includes(note));
+    }
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async waitsForWorkInsteadOfStoppingItForATemporaryPlan(cancel: boolean): Promise<void> {
+    await using host = new CodexTestHost();
+    const log = new RecordingLog();
+    const adapter = host.createAdapter(host.environment, host.command, host.timings, host.timer, log);
+    const provider = host.createProvider().withOwnMcpServers(true);
+    const background = new RecordingTurnListener();
+    const controller = new AbortController();
+    const start = host.createRequest("background", provider);
+    const thread = (await adapter.runTurn(start, background, controller.signal)).nativeSessionId;
+    await host.programs.untilAsync(() => background.taskStarts.length === 1, "The command must be running.");
+    const request = host.createRequest("collaboration", provider.withOwnMcpServers(false), thread);
+    const next = new RecordingTurnListener();
+    const reply = adapter.runTurn(request.withRequested(request.requested.withPlanFirst(true)), next, controller.signal);
+    const waits = (): boolean => log.lines.includes(Resources.formatCodexWaitForWork(String(thread)));
+    try {
+      await Wait.untilOrSettled(waits, reply);
+      Assert.isTrue(waits());
+      Assert.areEqual(0, next.starts.length);
+      Assert.areEqual(0, background.taskEnds.length);
+      if (cancel) {
+        controller.abort();
+        Assert.areEqual(TurnOutcome.Interrupted, (await reply).outcome);
+        Assert.areEqual(0, background.taskEnds.length);
+      }
+    }
+    finally {
+      await background.taskStarts[0]?.stop();
+    }
+    if (!cancel)
+      Assert.areEqual(TurnOutcome.Completed, (await reply).outcome);
+  }
+
+  @TestMethod
   public async runsATurnOnAThreadWhoseBackgroundTaskStillRunsWithoutReloadingItWhenTheServedToolsChanged(): Promise<void> {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter();
@@ -4402,7 +4533,8 @@ export class CodexAdapterTests {
     const run = async (mode: string, threadId: string | null): Promise<string | null> => {
       const listener = new RecordingTurnListener();
       const result = await adapter.runTurn(request("collaboration", mode, threadId), listener, new AbortController().signal);
-      policies.push(JSON.stringify(JsonReader.parse(String(listener.texts[0])).toJson()["turnPolicy"]));
+      const answer = listener.details.find(t => t.kind === DetailKind.Text);
+      policies.push(JSON.stringify(JsonReader.parse(answer?.text ?? "").toJson()["turnPolicy"]));
       return result.nativeSessionId;
     };
     try {
@@ -7006,7 +7138,7 @@ export class CodexAdapterTests {
       adapter.runTurn(new TurnRequest(null, host.directory.path, prompt, new RequestedSettings("codex", null, null, null, mode), threadId, [], null, null, {}, false, null, [], null,
         () => false, SharedMcpValues.none, null, false, prompt === "/review" ? prompt : null), listener, new AbortController().signal);
     try {
-      const held = await run("background", "auto", null, background);
+      const held = await run("background", "plan", null, background);
       await host.programs.untilAsync(() => background.taskStarts.length === 1, "The listener did not see a task start.");
       const review = new RecordingTurnListener();
       const refused = await run("/review", "read-only", held.nativeSessionId, review);

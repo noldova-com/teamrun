@@ -8969,6 +8969,18 @@ export declare class Resources {
   public static formatProcessEnvironmentPath(processId: number): string;
 
   /**
+   * @param threadId The thread waiting for its previous server.
+   * @returns A diagnostic for the wait.
+   */
+  public static formatCodexWaitForWork(threadId: string): string;
+
+  /**
+   * @param name The command or sub-agent description.
+   * @returns The note for the chat and the next prompt.
+   */
+  public static formatCodexModeStop(name: string): string;
+
+  /**
    * Formats the prompt of a Codex wake's turn: the instruction, then each ended sub-agent's result, since Codex may hand a result over only
    * after the turn started.
    * @param prompt The instruction the turn starts with, as the person left it in Settings.
@@ -13193,6 +13205,9 @@ export declare class CodexSubAgents implements INotificationHandler, IExitHandle
   public constructor(client: AppServerClient, turn: CodexTurn, threads: Map<string, JsonObject>, listener: ITurnListener, itemReader: CodexItemReader,
     requestTimeout: number, woken: (wake: TurnWake, result: string) => Promise<void>, platform?: string, sweep?: IOrphanSweep | null, log?: ILog | null);
 
+  /** The descriptions of running sub-agents. */
+  public get activeDescriptions(): readonly string[];
+
   /**
    * Whether the turn ended and no sub-agent still runs, or the app-server exited.
    */
@@ -13355,6 +13370,9 @@ export declare class CodexTasks implements INotificationHandler, IExitHandler {
    */
   public constructor(client: AppServerClient, threadId: string, listener: ITurnListener, requestTimeout: number,
     woken: (wake: TurnWake, result: string, isMoved: boolean) => Promise<void>);
+
+  /** The commands running or waiting to be listed. */
+  public get activeCommands(): readonly string[];
 
   /**
    * Whether the turn ended and no task is running or waiting to be listed, or the app-server exited.

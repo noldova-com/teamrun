@@ -2658,7 +2658,13 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A thread held only by its tasks or sub-agents stays subscribed while the app-server sends a notification for the thread or one of its sub-agents' threads at least every 4 hours (`silenceLimit`), and the limit waits while a later turn runs on the thread; after 4 hours of none, its tasks are stopped through `thread/backgroundTerminals/terminate` and its sub-agents as Stop stops them, and the thread is released once they end.
   For each Codex provider profile the adapter starts up to two app-servers on demand, one with the provider's own MCP servers and apps enabled and one with them disabled.
   Read-only turns use the latter even when the provider has its own servers on.
-  When a chat switches between them, the adapter releases the idle thread on the previous server before resuming the same thread on the other server.
+  Before a chat resumes or archives a thread on the other server, the adapter waits for its release and unloads it on the previous server.
+  Unsubscribing alone can leave the writer lock in place, so the adapter remembers those threads and archives and restores the one that needs to move under its thread lock.
+  When the person switches between read-only and ordinary permissions, the adapter stops the thread's background commands and sub-agents and waits for them to end.
+  A note in the chat and in the next prompt names each stopped task and explains why it stopped.
+  A temporary read-only turn for Plan First waits for the work to end instead.
+  Cancelling that wait leaves the work running.
+  After sign-in or sign-out, the adapter retires the other server so the next turn on it reads the current account.
   Moving a profile or releasing a provider removes both servers from the cache.
   The adapter keeps each app-server while a turn, a held thread or a request uses it, and for 30 minutes after the last ends (the provider timings' `idleLimit`), then stops it; the next turn starts a new app-server and resumes its thread there, as after a restart.
   An app-server that stopped, such as after a line past the message size limit, is dropped by the next turn, request or check before it uses it, even when its exit hasn't been seen, and that turn starts a new app-server.
