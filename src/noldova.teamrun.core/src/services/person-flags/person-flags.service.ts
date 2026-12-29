@@ -15,14 +15,17 @@ import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { IPersonFlagsService } from "../../interfaces/i-person-flags.service.js";
 import { Guid } from "../../models/guid.js";
 import { Resources } from "../../resources.js";
+import { ArchivedChats } from "../chats/archived-chats.js";
 import type { DatabaseContext } from "../database-context.js";
 
 export class PersonFlagsService implements IPersonFlagsService {
   private readonly context: DatabaseContext;
+  private readonly archived: ArchivedChats;
   private readonly events: IEventSink;
 
   public constructor(context: DatabaseContext, events: IEventSink) {
     this.context = context;
+    this.archived = new ArchivedChats(context);
     this.events = events;
   }
 
@@ -38,6 +41,7 @@ export class PersonFlagsService implements IPersonFlagsService {
       if (open.length >= ProtocolResources.maximumPersonFlags)
         throw new ServiceException(ErrorCode.Conflict, Resources.formatPersonFlagLimit(open), open.map(t => t.id));
       await this.context.personFlags.addAsync(flag, transaction);
+      await this.archived.takeBackAsync(flag.chatId, transaction);
       return await this.context.personFlags.ofChatAsync(reply.chatId, transaction);
     });
     this.publish(left);

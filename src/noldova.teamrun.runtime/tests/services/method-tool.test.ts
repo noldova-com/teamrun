@@ -26,6 +26,7 @@ import {
   Chat,
   ChatPlace,
   ChatStoppedReply,
+  ChatWork,
   Department,
   DetailKind,
   ErrorCode,
@@ -193,6 +194,7 @@ export class MethodToolTests {
     const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
     const cases: readonly ToolCase[] = [
       new ToolCase("teamrun_forget_project", { project_id: "p2" }),
+      new ToolCase("teamrun_archive_chat", { chat_id: "c3", anyway: true }),
       new ToolCase("teamrun_delete_chat", { chat_id: "c3" }),
       new ToolCase("teamrun_remove_teammate_from_chat", { chat_id: "c2", teammate_id: "t2" }),
       new ToolCase("teamrun_cancel_replies", { chat_id: "c2" }),
@@ -209,6 +211,7 @@ export class MethodToolTests {
     Assert.areEqual(JSON.stringify([
       ["teamrun.forgetProject", "p2", "Forget the project \"Docs\" and delete its chat", "High", ["AllowOnce", "Deny"],
         [["Project", "Text", "Docs"], ["Folder", "Code", "/work/docs"], ["Chats", "Text", "1"]]],
+      ["teamrun.archiveChat", "c3", "Archive the chat \"Guide\"", "Medium", ["AllowOnce", "Deny"], [["Chat", "Text", "Guide"], ["Project", "Text", "Docs"]]],
       ["teamrun.deleteChat", "c3", "Delete the chat \"Guide\"", "High", ["AllowOnce", "Deny"], [["Chat", "Text", "Guide"], ["Project", "Text", "Docs"]]],
       ["teamrun.removeTeammateFromChat", "c2.t2", "Remove Bo from the chat \"Bugs\"", "Medium", ["AllowOnce", "Deny"],
         [["Teammate", "Text", "Bo"], ["Chat", "Text", "Bugs"]]],
@@ -467,6 +470,52 @@ export class MethodToolTests {
 
     Assert.areEqual(6, handler.payloads.length);
     Assert.areEqual(5, permissions.requests.length);
+  }
+
+  @TestMethod
+  public async writesAnOpenRemindersTimeInThePersonsFormatOnTheCardAndAsStoredToTheTeammate(): Promise<void> {
+    const services = new ChangeServices();
+    const dueAt = new Date(2026, 11, 29, 15, 0).toISOString();
+    services.works.set("c3", new ChatWork([], [], 0, dueAt));
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+    const tool = MethodToolTests.toolOf("teamrun_archive_chat", services, new RecordingMethod(() => Promise.resolve(null)));
+    const askAsync = async (): Promise<void> => {
+      await tool.handleAsync(MethodToolTests.callOf("c1/t1", { chat_id: "c3", anyway: true }, permissions));
+    };
+
+    const failure = await Assert.throwsAsync(() => tool.handleAsync(MethodToolTests.callOf("c1/t1", { chat_id: "c3" }, permissions)), ToolFailureException);
+    await askAsync();
+    services.settings.write("desktop.dateTimeFormat", "yyyy-MM-dd HH:mm");
+    await askAsync();
+
+    Assert.isTrue(failure.failure.message.includes(`a reminder is due at ${dueAt}.`), failure.failure.message);
+    Assert.areEqual("a reminder is due at Dec 29, 2026, 3:00 PM|a reminder is due at 2026-12-29 15:00",
+      permissions.requests.map(t => t.details.find(u => u.label === "Still open")?.value).join("|"));
+  }
+
+  @TestMethod
+  public async refusesToArchiveAChatWithOpenWorkBeforeAskingAndNamesTheWorkToThePersonWhenItIsArchivedAnyway(): Promise<void> {
+    const services = new ChangeServices();
+    services.works.set("c3", new ChatWork(["Ann"], [], 1, null));
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+    const tool = MethodToolTests.toolOf("teamrun_archive_chat", services, handler);
+    const call = MethodToolTests.callOf("c1/t1", { chat_id: "c3" }, permissions);
+
+    const failure = await Assert.throwsAsync(() => tool.handleAsync(call), ToolFailureException);
+    const asked = [permissions.requests.length, handler.payloads.length].join();
+    await tool.handleAsync(MethodToolTests.callOf("c1/t1", { chat_id: "c3", anyway: true }, permissions));
+    for (const chatId of ["c2", "missing"])
+      await tool.handleAsync(MethodToolTests.callOf("c1/t1", { chat_id: chatId }, permissions));
+
+    const work = "Ann still replies and a background task still runs";
+    Assert.areEqual(`Refused The chat isn't archived yet: in it, ${work}. That goes on when the chat is archived anyway, so ask for it with "anyway".`,
+      `${failure.failure.code} ${failure.failure.message}`);
+    Assert.isFalse(call.hasMarkedSending);
+    Assert.areEqual("0,0", asked);
+    Assert.areEqual("c3,c2,missing", handler.payloads.map(t => t["chatId"]).join());
+    Assert.areEqual(JSON.stringify([[["Chat", "Guide"], ["Project", "Docs"], ["Still open", work]], [["Chat", "Bugs"], ["Project", "Site"]]]),
+      JSON.stringify(permissions.requests.map(t => t.details.map(u => [u.label, u.value]))));
   }
 
   @TestMethod

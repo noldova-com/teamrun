@@ -991,6 +991,12 @@ export declare enum MethodName {
    * Parameters: `ProviderEnabledParams`. Result: `Provider`.
    */
   ProviderSetEnabled = "ProviderSetEnabled",
+  /** Lists the orders of accounts the person set, at most one for a kind of provider. Parameters: none. Result: `AccountOrder[]`. */
+  AccountOrderList = "AccountOrderList",
+  /** Saves a kind's order of accounts and keeps the account in use. Parameters: `AccountOrder`. Result: `AccountOrder`. */
+  AccountOrderSet = "AccountOrderSet",
+  /** Puts every teammate that follows the order on one of its accounts. Parameters: `ProviderIdParams`. Result: `AccountOrder`. */
+  AccountOrderUse = "AccountOrderUse",
   /**
    * Runs the adapter's sign-in check and records what it observed. Parameters:
    * `ProviderIdParams`. Result: `Provider`.
@@ -1106,6 +1112,34 @@ export declare enum MethodName {
    * file. Parameters: `ChatListParams`. Result: an array of `Chat`.
    */
   ChatListEmpty = "ChatListEmpty",
+  /**
+   * Lists the archived chats of every project and those without one, the one archived last first, in parts. Parameters: `ChatListArchivedParams`.
+   * Result: `ChatListPart`, whose `next` holds the time the last chat was archived as `updatedAt`.
+   */
+  ChatListArchived = "ChatListArchived",
+  /**
+   * Archives a chat: `ChatListPart` and `ChatListEmpty` leave it out, and nothing of it is deleted. A message to it or a question in it takes it
+   * back. The chat of a teammate that is in an organization is refused, and so is one `ChatWorkRead` finds work in, as `Conflict`, unless the
+   * parameters say `anyway`; its work then goes on. Parameters: `ChatArchiveParams`. Result: `Chat`.
+   */
+  ChatArchive = "ChatArchive",
+  /**
+   * Takes a chat back from the archive; one that isn't archived stays as it is. Parameters: `ChatIdParams`. Result: `Chat`.
+   */
+  ChatUnarchive = "ChatUnarchive",
+  /**
+   * Reads what still goes on in a chat: who replies or waits for an answer, its running background tasks, and its next reminder.
+   * Parameters: `ChatIdParams`. Result: `ChatWork`.
+   */
+  ChatWorkRead = "ChatWorkRead",
+  /**
+   * Notes that the person looks at an archived chat, so that it no longer has news. Parameters: `ChatIdParams`. Result: `Chat`.
+   */
+  ChatArchiveSeen = "ChatArchiveSeen",
+  /**
+   * Reads one chat, archived or not. Parameters: `ChatIdParams`. Result: `Chat`; one that doesn't exist, such as a deleted one, is `NotFound`.
+   */
+  ChatRead = "ChatRead",
   /**
    * Creates a chat in a project. With a place, the chat sits under that unit or teammate: a unit's chat starts with its lead and
    * direct members and its lead as the responder, and a teammate's chat with that teammate as the responder. Parameters: `ChatCreateParams`.
@@ -4235,6 +4269,22 @@ export declare class Resources {
    * The field with what the default teammate left in a chat: `inheritance`.
    */
   public static readonly inheritanceField: string;
+  /**
+   * The field with a chat's place in the archive: `archive`.
+   */
+  public static readonly archiveField: string;
+  /**
+   * The field with the message that took a chat back from the archive: `returnedBy`.
+   */
+  public static readonly returnedByField: string;
+  /**
+   * The field with when the person last looked at an archived chat: `seenAt`.
+   */
+  public static readonly seenAtField: string;
+  /**
+   * The field with whether a reply ended in an archived chat since: `hasNews`.
+   */
+  public static readonly hasNewsField: string;
 
   /**
    * The field with the teammate who waits for its mode in a chat the default teammate left: `heirId`.
@@ -6643,6 +6693,15 @@ export declare class Chat {
    * and once a teammate went on. Written only when set.
    */
   public readonly inheritance: ChatInheritance | null;
+  /**
+   * The chat's place in the archive, or `null` for a chat that isn't archived. Written only when set.
+   */
+  public readonly archive: ChatArchive | null;
+  /**
+   * The message from another chat or the command line that last took the chat back from the archive, or `null` when the person did, or when it is
+   * archived again. Written only when set.
+   */
+  public readonly returnedBy: ChatReturn | null;
 
   /**
    * Initializes the chat.
@@ -6671,7 +6730,7 @@ export declare class Chat {
    * @param ownFolder The folder TeamRun keeps for the chat, or `null` (the default).
    * @param pageWorkspaces The Browser workspaces the chat had before it moved, the latest first; none by default.
    * @throws ArgumentException when the id, a given project id, the title, a timestamp, a given folder, a given attached folder, a given
-   * own folder, an extra folder, an approved teammate, a GitHub account or a Browser workspace is blank.
+   * own folder, an extra folder, an approved teammate, a GitHub account, or a Browser workspace is blank.
    */
   public constructor(
     id: string,
@@ -6697,7 +6756,12 @@ export declare class Chat {
     defaultResponder?: ChatResponder | null,
     ownFolder?: string | null,
     pageWorkspaces?: readonly string[],
-    inheritance?: ChatInheritance | null);
+    inheritance?: ChatInheritance | null,
+    archive?: ChatArchive | null,
+    returnedBy?: ChatReturn | null);
+
+  /** Whether the chat is archived. */
+  public get isArchived(): boolean;
 
   /**
    * The Browser workspace a page the chat opens now belongs to: its project's id, or `Resources.projectlessPageProfile` without a project.
@@ -6905,6 +6969,72 @@ export declare class Chat {
    * @returns The copy.
    */
   public withModeAsked(inheritance: ChatInheritance): Chat;
+
+  /**
+   * Returns a copy that is archived, or no longer is; `updatedAt` stays, since nothing in the chat changes.
+   * @param archive Its place in the archive, or `null` to take it back.
+   * @param returnedBy The message that takes it back, or `null` (the default).
+   * @returns The copy.
+   */
+  public withArchive(archive: ChatArchive | null, returnedBy?: ChatReturn | null): Chat;
+}
+
+/**
+ * The message that took a chat back from the archive.
+ */
+export declare class ChatReturn {
+  /** The message's id. */
+  public readonly messageId: string;
+  /** Who sent it. */
+  public readonly senderName: string;
+
+  /**
+   * Initializes the return.
+   * @throws ArgumentException when a value is blank.
+   */
+  public constructor(messageId: string, senderName: string);
+
+  /**
+   * Reads the return from a reader over its JSON.
+   * @throws JsonException when the value does not match.
+   */
+  public static fromReader(reader: JsonReader): ChatReturn;
+
+  /** Renders the wire shape. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * An archived chat's place in the archive.
+ */
+export declare class ChatArchive {
+  /** When the chat was archived, as an ISO 8601 time. */
+  public readonly at: string;
+  /** When the person last looked at it since, or `at`. */
+  public readonly seenAt: string;
+  /** Whether a reply ended in it after `seenAt`. */
+  public readonly hasNews: boolean;
+
+  /**
+   * Initializes the place.
+   * @throws ArgumentException when a time is blank.
+   */
+  public constructor(at: string, seenAt?: string, hasNews?: boolean);
+
+  /**
+   * Reads the place from a reader over its JSON.
+   * @throws JsonException when the value does not match.
+   */
+  public static fromReader(reader: JsonReader): ChatArchive;
+
+  /** Returns the place with news when a reply that ended at `endedAt` ended after `seenAt`, else itself. */
+  public withReply(endedAt: string): ChatArchive;
+
+  /** Returns the place without news, looked at `seenAt`. */
+  public seen(seenAt: string): ChatArchive;
+
+  /** Renders the wire shape. */
+  public toJson(): JsonObject;
 }
 
 /**
@@ -11805,6 +11935,88 @@ export declare class ChatRenameParams {
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `chatId`, `title`.
    */
+  public toJson(): JsonObject;
+}
+
+/**
+ * What still goes on in a chat, the result of `ChatWorkRead`.
+ */
+export declare class ChatWork {
+  /** The names of those whose replies are open, each once, without `askers`. */
+  public readonly repliers: readonly string[];
+  /** The names of those whose replies wait for the person's answer, each once. */
+  public readonly askers: readonly string[];
+  /** How many background tasks and helpers run. */
+  public readonly taskCount: number;
+  /** When the next reminder is due, or `null` without one. */
+  public readonly reminderAt: string | null;
+
+  /**
+   * Initializes the work.
+   * @throws ArgumentOutOfRangeException when `taskCount` is negative.
+   */
+  public constructor(repliers: readonly string[], askers: readonly string[], taskCount: number, reminderAt: string | null);
+
+  /** Whether nothing goes on. */
+  public get isEmpty(): boolean;
+
+  /**
+   * Reads the work from a parsed JSON value.
+   * @throws JsonException when the value does not match.
+   */
+  public static fromJson(value: unknown, path?: string): ChatWork;
+
+  /** Renders the wire shape. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `ChatArchive`.
+ */
+export declare class ChatArchiveParams {
+  /** The `Chat` id. */
+  public readonly chatId: string;
+  /** Whether the chat is archived also while something still goes on in it. */
+  public readonly anyway: boolean;
+
+  /**
+   * Initializes the parameters.
+   * @param chatId The `Chat` id.
+   * @param anyway Whether the chat is archived also while something still goes on in it; `false` by default.
+   * @throws ArgumentException when `chatId` is blank.
+   */
+  public constructor(chatId: string, anyway?: boolean);
+
+  /**
+   * Reads the parameters from a parsed JSON value; `anyway` may be missing.
+   * @throws JsonException when the value does not match.
+   */
+  public static fromJson(value: unknown, path?: string): ChatArchiveParams;
+
+  /** Renders the wire shape. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `ChatListArchived`: the place to go on from.
+ */
+export declare class ChatListArchivedParams {
+  /** The last part's `next`, or `null` for the first part. */
+  public readonly after: ChatListMark | null;
+
+  /**
+   * Initializes the parameters.
+   * @param after The place to go on from; `null` by default.
+   */
+  public constructor(after?: ChatListMark | null);
+
+  /**
+   * Reads the parameters from a parsed JSON value.
+   * @throws JsonException when the value does not match.
+   */
+  public static fromJson(value: unknown, path?: string): ChatListArchivedParams;
+
+  /** Renders the wire shape. */
   public toJson(): JsonObject;
 }
 
@@ -18466,6 +18678,10 @@ export declare class Teammate {
   public readonly worksOnChosen: boolean;
   /** Usage reported for the latest question from another program, or null before any report. */
   public readonly askUsage: ReplyUsage | null;
+  /** On a copy that follows an order of accounts, the teammate's own list, which comes after the order's accounts; else `null`. */
+  public readonly ownList: SustainList | null;
+  /** On a copy that follows an order of accounts, the provider ids of the order's accounts it doesn't go to by itself; else empty. */
+  public readonly passedOver: readonly string[];
   /** created At. */
   public readonly createdAt: string;
   /** updated At. */
@@ -18492,7 +18708,9 @@ export declare class Teammate {
     temporary?: boolean,
     worksOn?: TeammateFallback | null,
     worksOnChosen?: boolean,
-    askUsage?: ReplyUsage | null);
+    askUsage?: ReplyUsage | null,
+    ownList?: SustainList | null,
+    passedOver?: readonly string[]);
   /**
    * The entries Sustain may take after the teammate's first one: `fallbacks`, with `ownEntry` before them where the chat chose another provider; empty
    * while `fallbacks` is empty.
@@ -18518,6 +18736,25 @@ export declare class Teammate {
    * context window, and its own account, model and effort as `ownEntry`.
    */
   public inChat(chosen: ChatMemberSettings | null): Teammate;
+  /**
+   * Returns the teammate as it follows an order of accounts: on the account in use, with the order's other accounts before its own list, kept as `ownList`.
+   * An entry of its list on an account of the order stays only with another model, which can have a limit of its own.
+   * @param order The order, or `null` for none.
+   * @param unread The provider ids of the accounts whose limits can't be read; none by default.
+   * @param lacking The provider ids of the accounts that don't offer the teammate's model; none by default.
+   * @returns The teammate itself when it doesn't follow the order.
+   */
+  public inOrder(order: AccountOrder | null, unread?: readonly string[], lacking?: readonly string[]): Teammate;
+  /** Whether an entry is on an account of the order in `passedOver`; one of its own list never is. */
+  public passesOver(entry: TeammateFallback): boolean;
+  /**
+   * The entries a teammate that follows an order can stay on when none has usage left, best first: the one it works on, its own, then the others,
+   * without those it passes over.
+   * @param own The teammate's own entry, with the chat's settings.
+   */
+  public restingEntries(own: TeammateFallback): readonly TeammateFallback[];
+  /** Returns the entry of `ownList` with the same provider, model and effort, or `null` when there is none or the teammate follows no order. */
+  public ownListEntry(entry: TeammateFallback | null): TeammateFallback | null;
   /** Whether the chat's settings name another provider than the teammate's own. */
   public isOnAnotherProvider(chosen: ChatMemberSettings | null): boolean;
 
@@ -18626,6 +18863,65 @@ export declare class TeammateMoveResult {
   public toJson(): JsonObject;
 }
 
+/** One order of the accounts of a kind of provider, which all teammates on them follow, one account at a time. */
+export declare class AccountOrder {
+  /** The kind of the providers. */
+  public readonly kind: string;
+  /** Whether teammates follow it. */
+  public readonly enabled: boolean;
+  /** The provider ids of all its accounts in the person's order, those left out included. */
+  public readonly providerIds: readonly string[];
+  /** The provider ids of the accounts teammates never go on with. */
+  public readonly leftOut: readonly string[];
+  /** Whether the account whose usage resets soonest goes next, rather than the next one of the list. */
+  public readonly resetsSoonestFirst: boolean;
+  /** The provider id of the account in use, or `null` when no account is in the order. */
+  public readonly inUse: string | null;
+  /**
+   * Creates an immutable value.
+   * @throws ArgumentException when the kind or a provider id is blank.
+   */
+  public constructor(kind: string, enabled: boolean, providerIds: readonly string[], leftOut?: readonly string[], resetsSoonestFirst?: boolean,
+    inUse?: string | null);
+  /** The provider ids of the accounts teammates go on with, in the person's order. */
+  public get accounts(): readonly string[];
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): AccountOrder;
+  /** Reads a wire value from a reader. */
+  public static fromReader(reader: JsonReader): AccountOrder;
+  /** Puts the providers of each kind with an enabled order in that order, in the places that kind has. */
+  public static sort(providers: readonly Provider[], orders: readonly AccountOrder[]): readonly Provider[];
+  /** Whether a teammate follows it: enabled, with two accounts or more, one of them the teammate's own. */
+  public isFollowedBy(teammate: Teammate): boolean;
+  /** The other accounts, from the one after an account round to the one before it. */
+  public after(providerId: string): readonly string[];
+  /** Returns the order with some of its fields changed. */
+  public with(changes: Partial<Pick<AccountOrder, "enabled" | "providerIds" | "leftOut" | "resetsSoonestFirst" | "inUse">>): AccountOrder;
+  /**
+   * Returns the order with exactly these providers: gone ones dropped, new ones at the end, left out while the order is enabled.
+   * When the account in use is gone or left out, the next one of the list whose limits can be read takes its place, the first again after the last.
+   * @param providerIds The ids of the kind's providers.
+   * @param unread The ids of those whose limits can't be read, which stay in use only where the person chose them; none by default.
+   */
+  public fittedTo(providerIds: readonly string[], unread?: readonly string[]): AccountOrder;
+  /**
+   * The accounts of the order a teammate doesn't go to by itself: one whose limits can't be read unless it is in use, and one that doesn't offer the
+   * teammate's model unless it is the teammate's own; an account chosen by hand for the teammate is never among them.
+   * @param unread The provider ids of the accounts whose limits can't be read.
+   * @param lacking The provider ids of the accounts that don't offer the teammate's model.
+   */
+  public passedOverBy(teammate: Teammate, unread: readonly string[], lacking: readonly string[]): readonly string[];
+  /**
+   * The account a teammate works on: the one in use, or, while the teammate passes that one over, the account of the order it went on with.
+   * @param worksOn The entry the teammate went on with, or null.
+   * @param passedOver The provider ids of the accounts the teammate passes over, as `passedOverBy` gives them.
+   * @returns The account's provider id, or null when no account is in use.
+   */
+  public accountFor(worksOn: TeammateFallback | null, passedOver: readonly string[]): string | null;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
 /** One entry of a teammate's list as Sustain weighs it for the next turn. */
 export declare class SustainEntry {
   /** The account, model and effort. */
@@ -18653,8 +18949,10 @@ export declare class SustainOrder {
    * @param takeOvers The entries after it, in the list's order.
    * @param ownElsewhere The teammate's own entry where the chat has another one, which goes first among the entries of another kind than the chat's; else `null`.
    * @param resetsSoonestFirst Whether the entry whose usage resets soonest goes first, rather than the next one of the list.
+   * @param ownList The entries that go after all others, in their own way, where the teammate follows an order of accounts; `null` by default.
    */
-  public constructor(own: SustainEntry, takeOvers: readonly SustainEntry[], ownElsewhere: TeammateFallback | null, resetsSoonestFirst: boolean);
+  public constructor(own: SustainEntry, takeOvers: readonly SustainEntry[], ownElsewhere: TeammateFallback | null, resetsSoonestFirst: boolean,
+    ownList?: SustainList | null);
   /**
    * Orders the entries that can take a turn; the first one takes the next.
    * Those of the own entry's kind go before the others. Within a kind, the account in use goes first, so the teammate stays there until its usage is used
@@ -18667,6 +18965,18 @@ export declare class SustainOrder {
    * @returns The entries left, empty when none is.
    */
   public leftFrom(current: string | null, pinned?: readonly string[], worksOn?: readonly TeammateFallback[]): readonly SustainEntry[];
+}
+
+/** A teammate's own Sustain list where it follows an order of accounts. */
+export declare class SustainList {
+  /** The entries, in the list's order. */
+  public readonly entries: readonly TeammateFallback[];
+  /** Whether the entry whose usage resets soonest goes first, rather than the next one of the list. */
+  public readonly resetsSoonestFirst: boolean;
+  /** The entry the teammate went on with, one of `entries`, or `null` while it is on none of them; it goes first while it has usage left. */
+  public readonly worksOn: TeammateFallback | null;
+  /** Creates an immutable value; `worksOn` is `null` by default. */
+  public constructor(entries: readonly TeammateFallback[], resetsSoonestFirst: boolean, worksOn?: TeammateFallback | null);
 }
 
 /** One of a teammate's Sustain fallback entries: an account, by its provider id, with a model and an effort. */

@@ -17,6 +17,7 @@ import { DialogService } from "@noldova/ui.components.angular";
 import { Resources } from "../../resources";
 import { ChatAction } from "../enums/chat-action";
 import { ImageOpenMode } from "../enums/image-open-mode";
+import { ChatIds } from "../models/chat-ids";
 import { ImageViewerData } from "../models/image-viewer-data";
 import { ViewedImage } from "../models/viewed-image";
 import { ImageDialogComponent } from "../components/image-dialog/image-dialog.component";
@@ -44,9 +45,13 @@ export class ReplyLinksService {
       void this.context.openLinkAsync(url, { gesture });
       return;
     }
-    const chat = this.store.conversation(url.slice(Resources.chatLinkPrefix.length));
-    if (Object.isNull(chat))
+    const chatId = url.slice(Resources.chatLinkPrefix.length);
+    const chat = this.store.conversation(chatId);
+    if (Object.isNull(chat)) {
+      if (ChatIds.of(chatId).found.some(([, id]) => id === chatId))
+        this.context.openDocument(Resources.conversationDocumentName, chatId, Resources.untitledConversation, { breadcrumb: [] });
       return;
+    }
     if (gesture === LinkGesture.Plain)
       ConversationActions.openClicked(this.context, this.store, chat);
     else

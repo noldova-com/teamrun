@@ -46,6 +46,7 @@ import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
 import { RealCodex } from "../../fixtures/real-codex.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
+import { SavingTaskListener } from "../../fixtures/saving-task-listener.fixture.js";
 import { FlakyStopStarter } from "../../fixtures/flaky-stop-starter.fixture.js";
 import { FollowableWakeTurn } from "../../fixtures/followable-wake-turn.fixture.js";
 import { RefusedStopStarter } from "../../fixtures/refused-stop-starter.fixture.js";
@@ -4201,6 +4202,152 @@ export class CodexAdapterTests {
       const note = notes.find(t => t.includes(name) && t.includes("permission mode changed"));
       Assert.isTrue(Object.isString(note) && input.includes(note));
     }
+  }
+
+  @TestMethod
+  @TestData("fork", "resumable")
+  @TestData("missing", "gone")
+  @TestData("retry", "vanishing")
+  public async showsTheKeptResultWhenTheChatReplacesItsThread(action: string, thread: string): Promise<void> {
+    await using host = new CodexTestHost();
+    const end = host.directory.resolve("work-ended");
+    const environment = { ...host.environment, TEAMRUN_FAKE_CODEX_STORED: thread, TEAMRUN_FAKE_CODEX_SUB_AGENT_END: end };
+    const adapter = host.createAdapter(environment);
+    const provider = host.createProvider().withOwnMcpServers(false);
+    const marker = join(provider.profileDir, "vanished");
+    if (action === "retry") {
+      mkdirSync(provider.profileDir, { recursive: true });
+      writeFileSync(marker, "");
+    }
+    const signal = new AbortController().signal;
+    const first = new RecordingTurnListener();
+    const wake = new FollowableWakeTurn();
+    first.wakeTurn = wake;
+    await adapter.runTurn(host.createRequest("subAgentWakes", provider, thread), first, signal);
+    writeFileSync(end, "completed");
+    await wake.followableAsync();
+    const other = provider.withOwnMcpServers(true);
+    if (action === "retry")
+      rmSync(marker);
+    const next = new RecordingTurnListener();
+    if (action === "fork") {
+      const review = CodexAdapterTests.commandRequest(host, "/review", thread, other);
+      Assert.areEqual(TurnOutcome.Completed, (await adapter.runTurn(review, new RecordingTurnListener(), signal)).outcome);
+    }
+    else
+      environment.TEAMRUN_FAKE_CODEX_STORED = "";
+    const request = action === "fork" ? CodexAdapterTests.commandRequest(host, "/fork", thread, other) : host.createRequest("role-payload", other, thread);
+    const reply = await adapter.runTurn(request, next, signal);
+    Assert.areEqual(TurnOutcome.Completed, reply.outcome, reply.error ?? action);
+    Assert.areEqual(action === "fork" ? "fork-resumable" : "thread-1", reply.nativeSessionId);
+    const result = "notes.txt says hello.";
+    Assert.areEqual(1, next.details.filter(t => t.kind === DetailKind.Note && t.text.includes(result)).length, action);
+    Assert.areEqual(1, next.texts.join("").split(result).length - 1);
+    const follower = new RecordingTurnListener();
+    await wake.follow(follower, signal);
+    Assert.isFalse(follower.texts.some(t => t.includes(result)));
+    const original = new RecordingTurnListener();
+    const returned = await adapter.runTurn(host.createRequest("role-payload", provider, thread), original, signal);
+    Assert.areEqual(TurnOutcome.Completed, returned.outcome, returned.error ?? action);
+    Assert.areEqual(thread, returned.nativeSessionId);
+    Assert.isFalse(original.texts.some(t => t.includes(result)));
+  }
+
+  @TestMethod
+  @TestData("/compact", TurnOutcome.Completed)
+  @TestData("/review", TurnOutcome.Completed)
+  @TestData("reject", TurnOutcome.Failed)
+  @TestData("stop", TurnOutcome.Interrupted)
+  @TestData("retry", TurnOutcome.Completed)
+  public async keepsTheQueuedResultUntilATurnAcceptsInput(action: string, expected: TurnOutcome): Promise<void> {
+    await using host = new CodexTestHost();
+    const end = host.directory.resolve("work-ended");
+    const retry = action === "retry";
+    const thread = retry ? "vanishing" : "kept";
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_STORED: thread + ",another", TEAMRUN_FAKE_CODEX_SUB_AGENT_END: end });
+    const provider = host.createProvider().withOwnMcpServers(false);
+    const marker = join(provider.profileDir, "vanished");
+    if (retry) {
+      mkdirSync(provider.profileDir, { recursive: true });
+      writeFileSync(marker, "");
+    }
+    const signal = new AbortController().signal;
+    const first = new RecordingTurnListener();
+    const wake = new FollowableWakeTurn();
+    first.wakeTurn = wake;
+    await adapter.runTurn(host.createRequest("subAgentWakes", provider, thread), first, signal);
+    writeFileSync(end, "completed");
+    await wake.followableAsync();
+    if (retry)
+      rmSync(marker);
+
+    const other = provider.withOwnMcpServers(true);
+    const listener = action === "stop" ? new StartStoppingListener() : new RecordingTurnListener();
+    const request = action === "/compact"
+      ? new TurnRequest(other, host.directory.path, action, new RequestedSettings("codex", null, null), thread, [], null, null, {}, true)
+      : action === "/review" ? CodexAdapterTests.commandRequest(host, action, thread, other)
+        : host.createRequest(retry ? "role-payload" : action, other, thread);
+    const result = await adapter.runTurn(request, listener, listener instanceof StartStoppingListener ? listener.stop.signal : signal);
+    Assert.areEqual(expected, result.outcome, result.error ?? action);
+    const occurrences = (turn: RecordingTurnListener): number => turn.texts.join("").split("notes.txt says hello.").length - 1;
+    Assert.areEqual(retry ? 1 : 0, occurrences(listener), action);
+    if (retry)
+      Assert.isTrue(existsSync(marker));
+    for (const [profile, id, count] of [[host.createProvider("other", "other-profile"), thread, 0], [other, "another", 0],
+      [other, thread, retry ? 0 : 1], [other, thread, 0]] as const) {
+      const next = new RecordingTurnListener();
+      const answer = await adapter.runTurn(host.createRequest("role-payload", profile, id), next, signal);
+      Assert.areEqual(TurnOutcome.Completed, answer.outcome, answer.error ?? id);
+      Assert.areEqual(count, occurrences(next), id);
+    }
+    const follower = new RecordingTurnListener();
+    await wake.follow(follower, signal);
+    Assert.areEqual(0, occurrences(follower));
+  }
+
+  @TestMethod
+  @TestData(false, false)
+  @TestData(true, false)
+  @TestData(true, true)
+  public async waitsForTheEndToBeSavedWhenTheModeChangesAsWorkFinishes(command: boolean, lateList: boolean): Promise<void> {
+    await using host = new CodexTestHost();
+    const end = host.directory.resolve("work-ended");
+    const log = new RecordingLog();
+    const environment = { ...host.environment, TEAMRUN_FAKE_CODEX_STORED: "kept", TEAMRUN_FAKE_CODEX_LIST: lateList ? "held" : "",
+      TEAMRUN_FAKE_CODEX_COMMAND_END: end, TEAMRUN_FAKE_CODEX_SUB_AGENT_END: end };
+    const adapter = host.createAdapter(environment, host.command, host.timings, host.timer, log);
+    const first = new SavingTaskListener();
+    first.wakeTurn = new WakeTurn({});
+    const provider = host.createProvider().withOwnMcpServers(true);
+    const signal = new AbortController().signal;
+    const start = host.createRequest(command ? "background" : "subAgentWakes", provider, "kept", null, null, null, "auto");
+    await adapter.runTurn(start, first, signal);
+    if (lateList) {
+      await host.programs.untilAsync(() => existsSync(join(provider.profileDir, "list")), "Codex did not request the terminal list.");
+      Assert.areEqual(0, first.taskStarts.length);
+      writeFileSync(join(provider.profileDir, "list-release"), "");
+    }
+    await host.programs.untilAsync(() => first.taskStarts.length === 1, "The listener did not see the background task start.");
+    writeFileSync(end, "completed");
+    await first.untilAsync(() => first.taskEnds.length === 1);
+    const next = new RecordingTurnListener();
+    const request = host.createRequest("role-payload", provider.withOwnMcpServers(false), "kept", null, null, null, "read-only");
+    const reply = adapter.runTurn(request, next, signal);
+    const waits = (): boolean => log.lines.includes(Resources.formatCodexWaitForWork("kept"));
+    try {
+      await Wait.untilOrSettled(waits, reply);
+      Assert.isTrue(waits(), "The new server must wait while the result is being saved.");
+      Assert.areEqual(0, next.starts.length);
+    }
+    finally {
+      first.saved.resolve();
+    }
+    Assert.areEqual(TurnOutcome.Completed, (await reply).outcome);
+    Assert.isTrue(existsSync(join(provider.profileDir, "unsubscribed")));
+    Assert.isFalse(next.details.some(t => t.kind === DetailKind.Note && t.text.includes("Background tasks")));
+    const result = command ? "> done" : "notes.txt says hello.";
+    Assert.areEqual(1, next.texts.join("").split(result).length - 1);
+    await first.wakeTurn.follow(new RecordingTurnListener(), signal);
   }
 
   @TestMethod

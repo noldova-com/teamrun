@@ -11,8 +11,9 @@ import { constants } from "node:fs";
 import "@noldova/context.core";
 import { ChangeOperation } from "@noldova/context.data";
 import {
-  ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, type BackgroundTask, BackgroundTaskStatus, DetailKind, InstructionKey, MessageAuthor,
-  MessageStatus, type Provider, type PersonFlag, PlanStepStatus, PlanWindowName, ReplyPanel, Resources as ProtocolResources, SubAgentStatus, UnusedFilesKind
+  ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, type BackgroundTask, BackgroundTaskStatus, type ChatWork, DetailKind,
+  InstructionKey, MessageAuthor, MessageStatus, type Provider, type PersonFlag, PlanStepStatus, PlanWindowName, ReplyPanel, Resources as ProtocolResources,
+  SubAgentStatus, UnusedFilesKind
 } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "./enums/change-entity.js";
@@ -570,6 +571,20 @@ export class Resources {
     "DROP TABLE heldReplies",
     "DROP TABLE endedReplies"
   ];
+  public static readonly archivedChatsMigrationId: string = "20261229150000_ArchivedChats";
+  public static readonly addArchivedAt: string = "ALTER TABLE chats ADD COLUMN archivedAt TEXT";
+  public static readonly createListedChatsIndex: string =
+    "CREATE INDEX IX_chats_projectId_updatedAt_id_listed ON chats (projectId, updatedAt, id) WHERE archivedAt IS NULL";
+  public static readonly createArchivedChatsIndex: string = "CREATE INDEX IX_chats_archivedAt_id ON chats (archivedAt, id) WHERE archivedAt IS NOT NULL";
+  public static readonly archivedAtColumn: string = "archivedAt";
+  public static readonly selectArchivedChat: string = "SELECT json FROM chats WHERE id = ? AND archivedAt IS NOT NULL";
+  public static readonly selectArchivedChatOfApproval: string =
+    "SELECT json FROM chats WHERE id = (SELECT chatId FROM approvals WHERE id = ?) AND archivedAt IS NOT NULL";
+  public static readonly updateChatArchive: string = "UPDATE chats SET json = ?, archivedAt = ? WHERE id = ?";
+  public static readonly selectFirstArchivedChats: string =
+    "SELECT id, archivedAt, json FROM chats WHERE archivedAt IS NOT NULL ORDER BY archivedAt DESC, id DESC LIMIT ?";
+  public static readonly selectNextArchivedChats: string =
+    "SELECT id, archivedAt, json FROM chats WHERE archivedAt IS NOT NULL AND (archivedAt, id) < (?, ?) ORDER BY archivedAt DESC, id DESC LIMIT ?";
   public static readonly issueDecisionsMigrationId: string = "20261227100000_IssueDecisions";
   public static readonly createIssueDecisions: string =
     "CREATE TABLE issueDecisions (issue TEXT NOT NULL PRIMARY KEY, teammateId TEXT, host TEXT NOT NULL, path TEXT NOT NULL, number INTEGER NOT NULL, "
@@ -1076,6 +1091,13 @@ export class Resources {
   public static readonly backupWait: number = 60_000;
   public static readonly selectAnyOpenReply: string =
     `SELECT 1 FROM messages INDEXED BY IX_messages_chatId_sequence_open WHERE ${Resources.isOpenReply} LIMIT 1`;
+  public static readonly accountOrdersMigrationId: string = "20261229160000_AccountOrders";
+  public static readonly accountOrdersTable: string = "accountOrders";
+  public static readonly selectAccountOrders: string = "SELECT json FROM accountOrders ORDER BY kind";
+  public static readonly saveAccountOrder: string =
+    "INSERT INTO accountOrders (kind, json) VALUES (?, ?) ON CONFLICT (kind) DO UPDATE SET json = excluded.json";
+  public static readonly accountNotInOrder: string = "This account isn't in an order of accounts that is switched on.";
+  public static readonly accountReachedLimit: string = "reached its usage limit";
   public static readonly providerUpdatesMigrationId: string = "20261222220000_ProviderUpdates";
   public static readonly providerUpdatesTable: string = "providerUpdates";
   public static readonly selectProviderUpdates: string = "SELECT json FROM providerUpdates ORDER BY kind";
@@ -1831,6 +1853,7 @@ export class Resources {
     + "CASE WHEN parentId IS NULL THEN json_object('kind', 'Person', 'id', NULL) ELSE json_object('kind', 'Department', 'id', parentId) END), "
     + "'$.parentId')";
   public static readonly selectTeammatePlacements: string = "SELECT json FROM teammatePlacements WHERE organizationId = ? ORDER BY rowid";
+  public static readonly selectTeammatePlacement: string = "SELECT json FROM teammatePlacements WHERE organizationId = ? AND teammateId = ?";
   public static readonly insertTeammatePlacement: string = "INSERT INTO teammatePlacements (organizationId, teammateId, json) VALUES (?, ?, ?)";
   public static readonly updateTeammatePlacement: string = "UPDATE teammatePlacements SET json = ? WHERE organizationId = ? AND teammateId = ?";
   public static readonly deleteTeammatePlacement: string = "DELETE FROM teammatePlacements WHERE organizationId = ? AND teammateId = ?";
@@ -2196,16 +2219,17 @@ export class Resources {
   public static readonly selectOrganizationChat: string = "SELECT json FROM chats WHERE json_extract(json, '$.organizationChat.organizationId') = ? "
     + "AND json_extract(json, '$.organizationChat.teammateId') = ? ORDER BY createdAt, rowid LIMIT 1";
   public static readonly selectChatsByProject: string = "SELECT json FROM chats WHERE projectId IS ? ORDER BY createdAt, rowid";
-  public static readonly selectFirstChats: string = "SELECT id, updatedAt, json FROM chats WHERE projectId IS ? ORDER BY updatedAt DESC, id DESC LIMIT ?";
+  public static readonly selectFirstChats: string =
+    "SELECT id, updatedAt, json FROM chats WHERE projectId IS ? AND archivedAt IS NULL ORDER BY updatedAt DESC, id DESC LIMIT ?";
   public static readonly selectNextChats: string =
-    "SELECT id, updatedAt, json FROM chats WHERE projectId IS ? AND (updatedAt, id) < (?, ?) ORDER BY updatedAt DESC, id DESC LIMIT ?";
+    "SELECT id, updatedAt, json FROM chats WHERE projectId IS ? AND archivedAt IS NULL AND (updatedAt, id) < (?, ?) ORDER BY updatedAt DESC, id DESC LIMIT ?";
   public static readonly chatListPartSize: number = 1000;
   public static readonly selectAttachedFolders: string = "SELECT json_extract(json, '$.attachedFolder') AS folder FROM chats "
     + "WHERE projectId IS NULL AND json_extract(json, '$.attachedFolder') IS NOT NULL GROUP BY folder ORDER BY MIN(createdAt), MIN(rowid)";
   public static readonly selectRecentChats: string = "SELECT chats.json FROM chats "
     + "JOIN (SELECT chatId, MAX(rowid) AS latest FROM messages GROUP BY chatId) AS last ON last.chatId = chats.id ORDER BY last.latest DESC LIMIT ?";
   public static readonly selectChatsWithoutMessagesByProject: string =
-    "SELECT json FROM chats c WHERE projectId IS ? AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.chatId = c.id) ORDER BY createdAt, rowid";
+    "SELECT json FROM chats c WHERE projectId IS ? AND archivedAt IS NULL AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.chatId = c.id) ORDER BY createdAt, rowid";
   public static readonly updateChat: string = "UPDATE chats SET json = ?, updatedAt = ? WHERE id = ?";
   public static readonly updateChatProject: string = "UPDATE chats SET projectId = ?, json = ?, updatedAt = ? WHERE id = ?";
   public static readonly selectChatsByTitle: string =
@@ -2606,6 +2630,8 @@ export class Resources {
   public static readonly nativeTurnIdParameterName: string = "nativeTurnId";
   public static readonly lastTurnIdParameterName: string = "lastTurnId";
   public static readonly ellipsis: string = "…";
+  public static readonly organizationChatNotArchived: string =
+    "This is the chat of a teammate in an organization. It can be archived once the teammate is no longer in the organization.";
   public static readonly runningReplyWork: string = "a teammate's background work";
   public static readonly chatMoveChange: string = "move to a project";
   public static readonly chatAttachChange: string = "attach a folder";
@@ -3017,6 +3043,10 @@ export class Resources {
 
   public static formatSustainWithoutHandover(session: string): string {
     return session.replace(Resources.sustainWithHandover, "");
+  }
+
+  public static formatOrderMoved(kind: string, to: string, why: string | null): string {
+    return Object.isNull(why) ? `All ${kind} teammates now use ${to}` : `All ${kind} teammates moved to ${to} because ${why}`;
   }
 
   public static formatSustainFollowed(account: string, teammate: string): string {
@@ -4899,6 +4929,19 @@ export class Resources {
     return running.length === 1
       ? `This chat can't ${change} while ${names} is still running in its folder. Stop it or wait for it to end, then try again.`
       : `This chat can't ${change} while ${names} are still running in its folder. Stop them or wait for them to end, then try again.`;
+  }
+
+  public static formatChatWork(work: ChatWork): string {
+    return Resources.formatNames([
+      ...work.repliers.length === 0 ? [] : [`${Resources.formatNames(work.repliers)} still ${work.repliers.length === 1 ? "replies" : "reply"}`],
+      ...work.askers.length === 0 ? [] : [`${Resources.formatNames(work.askers)} ${work.askers.length === 1 ? "waits" : "wait"} for an answer`],
+      ...work.taskCount === 0 ? [] : [work.taskCount === 1 ? "a background task still runs" : `${work.taskCount} background tasks still run`],
+      ...Object.isNull(work.reminderAt) ? [] : [`a reminder is due at ${work.reminderAt}`]
+    ]);
+  }
+
+  public static formatChatWorkGoesOn(work: ChatWork): string {
+    return `The chat isn't archived yet: in it, ${Resources.formatChatWork(work)}. That goes on when the chat is archived anyway, so ask for it with "anyway".`;
   }
 
   public static formatRunningCommand(command: string): string {

@@ -578,13 +578,25 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A chat whose draft the window couldn't read says so in its composer, and each save of what is typed there reads the draft again first, saving nothing while that read fails; when the read finds no draft it saves what is typed, and when it finds one it puts what is typed below it, as for text typed during a read, so a draft the window never showed is never replaced; a read that fails because the chat was deleted meanwhile keeps nothing.
   The window keeps one unsaved draft per chat, so a chat's draft that couldn't be saved stays pending while another chat's is typed and saved.
   While a message is sent its text is kept apart from the chat's draft, and a send that succeeds removes only that text, so a draft that reached the window meanwhile stays and shows in the box.
-  A window that missed the event drops the chat the same way: a resync keeps each chat it no longer lists, in a project it still lists, until Core answers about it, and drops the ones Core no longer has, and a tab whose chat the window doesn't list, such as one restored when the window opens, asks Core, which answers `NotFound` for a deleted chat.
+  A window that missed the event drops the chat the same way: a resync keeps each chat it no longer lists, in a project it still lists, until Core answers about it, and drops the ones Core no longer has, and a tab whose chat the window doesn't list, such as one restored when the window opens, asks Core with `ChatRead`, which answers `NotFound` for a deleted chat.
+  Such a tab stays and shows only "This chat was deleted.", with no message box and nothing read for it; a chat deleted while its tab is open closes it.
+  Another host of TeamRun's packages does the same to drop its own links: it asks `ChatRead` for one chat, archived or not, and follows `ChatDeleted`.
+- An archived chat keeps its row, with `Chat.archive` in its JSON and the time in the column `archivedAt`, so every query that names a chat still finds it; only `ChatListPart` and `ChatListEmpty` leave it out, through an index of the rows that aren't archived, and `ChatListArchived` gives the archived ones in parts, the one archived last first.
+  What needs the person brings a chat back, and what only ends in it doesn't.
+  `ArchivedChats` takes a chat back in the transaction that writes what brings it back: a message of the person, of another chat or of the command line, a question or permission request, a flag for the person (`PersonFlagAdd`), or a reminder that fires, also one the engine delivers as a message.
+  The engine's own messages of what ended, a background command, a sub-agent or an answer from another chat that this chat waited for, leave it archived, and the reply they start shows as news.
+  `Chat.returnedBy` keeps the message from another chat or the command line that last brought it back, until the chat is archived again, and the reply to that message says so above its text.
+  A reply that ends after the person last looked sets `ChatArchive.hasNews`, and `ChatArchiveSeen` takes it away.
+  `ChatArchive` answers `Conflict` while a reply, a question, a background task or a reminder is open in the chat, unless its parameters say `anyway`, and looks for open replies and questions again in the transaction that archives.
+  The window asks `ChatWorkRead` first to name them, and asks the person again when Core answers `Conflict`.
+  A teammate's Organization chat is refused only while its organization places the teammate, and placing the teammate again takes the chat back.
+  The window holds archived chats beside the others and leaves them out of every list; it reads them only once the Explorer shows, so opening takes as long as without them, and reads one again when a message, a reply's end, a question or a flag comes in it.
   When Core can't answer about a chat, the chat stays listed, and the resync finishes before it shows why.
 - The window's one search, Noldova Desktop's `desktop.search`, gets two sources from `TeamRunSearchSources`: Chats, `teamrun.chats`, and Messages, `teamrun.messages`.
   Chats answers from Core's `ChatFind`: before the person types, its recent items are the 20 latest updated chats, and while they type, the chats whose title contains the text, the latest first; a row's detail is its project and its teammates in the order they joined, and its total counts every chat that matches.
   Messages answers from Core's `MessageSearch` and has no recent items: a row is a snippet around the text, its detail who wrote it, its chat and how long ago, and opening it opens the chat at that message.
   Each hit carries its message's author, sender name, teammate name, provider and provider kind, and the row names the author as the chat does, through `FormatterService.authorName`: the sender's name, such as TeamRun or a teammate's for a woken-in message, or You for the person's own; the teammate's name or the provider's line for a reply; and TeamRun for TeamRun's own notes.
-  Both leave out the chats the window knows were deleted, their total lowered by as many, and a row whose chat was deleted since opens nothing.
+  Both leave out the chats the window knows were deleted, their total lowered by as many, and mark an archived chat's rows "Archived"; a row whose chat was deleted since opens the line that says so.
   Both ask Core only once the person stops typing for 150 ms: Noldova Desktop asks every source at each keystroke and gives up the earlier ask, and a source given up within those 150 ms asks Core nothing.
   TeamRun has no search button of its own: Search chats, `teamrun.searchConversations`, has no key and runs `desktop.search` with `{ "source": "teamrun.chats" }`, which opens the one search under the Chats filter and is the one Noldova Desktop command a window part may run.
   A click previews a conversation as the `teamrun.conversation` document and a double click keeps it open, with the project's name as its breadcrumb.
@@ -826,7 +838,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   - `teamrun.chatActionFailed`, keyed `<action>/<target>`, such as `RenameChat/c1`: any other action that failed, titled by the action, such as "Couldn't rename the chat", and an action on a provider by its name too: the provider's label as the Providers list shows it when the failure comes, so two providers of one kind differ, such as "Couldn't sign in to Work", the label given it for an added provider, the kind's name as the window lists it for an install, which acts on a kind, such as "Couldn't install Claude Code's tool", or "the provider" for one the window doesn't list, with the reason as its text and Open chat when it acted on a chat; it stays until the person dismisses it, the same action on the same target fails again, or the chat it acted on is deleted.
     Its `OpenAttachment` notice, "Couldn't open the attached file", for an attached file Core no longer has, is at info severity, since the file is gone rather than the action failing.
     Its `Rewind` notice keyed `Rewind/<message>`, "Rewound the chat, but not its files", comes after a rewind whose restore was refused, at error severity, with the refusal as its text and Open chat: the chat did rewind, so only its files are named.
-- Open chat is `teamrun.openChat` with the chat's `chatId`, or its `conversationId` from a notice an earlier version posted, and Enable provider is `teamrun.enableProvider` with its `providerId`; a deleted chat opens nothing.
+  - `teamrun.chatArchived`, keyed by the chat's id: "Archived “Huts map”" with Undo, `teamrun.undoArchive` with the `chatId`.
+    It goes through `showMomentaryNotification`, so it shows only in the window that archived the chat, for a few seconds, never in the list of notifications, and not while Do not disturb is on.
+- Open chat is `teamrun.openChat` with the chat's `chatId`, or its `conversationId` from a notice an earlier version posted, and Enable provider is `teamrun.enableProvider` with its `providerId`; a deleted chat opens the line that says it was deleted.
 - A notice Noldova Desktop refuses to post is written to TeamRun's log by its kind and the failure's name, without its text.
 - A notice's handle that arrives after the notice was dismissed is dismissed only while no newer notice of that kind and key was posted, since Noldova Desktop gives the newer one the same id.
 
@@ -2690,8 +2704,11 @@ Product names and trademarks, such as the providers' names above, belong to thei
   When a reply or `/archive` needs a different server, including after an account change, the chat names the work that must finish and points to Background tasks before waiting.
   Cancelling that wait leaves the work running.
   If the work ends while a reply waits, a queued wake keeps its server alive until it runs or hands over the result.
-  Before another server takes the thread, the adapter releases the queued wake under the thread lock and passes its result to the next reply.
-  For `/archive`, the chat shows the result in a note.
+  When a mode change stops work, the adapter waits for both commands and sub-agents to finish saving their results, even if neither list still shows a running task.
+  Before another server takes the thread, the adapter releases the queued wake under the thread lock and keeps its result in memory for that provider and thread.
+  The result stays there until Codex accepts a message on the resumed thread, including across a cancelled or failed start, a retry, `/compact` or `/review`.
+  When `/fork` succeeds, the original session is missing or the person runs `/archive`, the chat shows the result once in a note.
+  A command or sub-agent stays busy until it finishes saving its result and queuing its wake, even if the turn or a terminal listing ends first.
   Following the wake later starts no extra turn.
   After sign-in or sign-out, the adapter retires the other server so the next turn on it reads the current account.
   Moving a profile or releasing a provider removes both servers from the cache.
@@ -4028,6 +4045,7 @@ Antigravity's old ACP server 1.3.0 named it in `_meta.mcp` as `server` and `tool
 | `teamrun_create_chat` | Starts an empty chat in a project, or a chat without a project, in a folder of its own, when it names none; with `organization_id` and `unit_id` or `teammate_id`, the chat sits under that unit or teammate, refused when the place is incomplete or the caller isn't placed in that organization. | `new-chat` | No. |
 | `teamrun_rename_chat` | Renames a chat. | `rename-chat` | No. |
 | `teamrun_move_chat` | Moves a chat to a project, also an empty chat without a project. A chat without a project whose folder holds files is `Refused`, since only the person copies those files, with Move to project… in the window, which asks first; a count that fails is `Refused` too. The move sends `expectedFiles` 0, and Core, holding the folder, refuses it with `Conflict` when a file landed after the count. | `move-chat` | Yes, medium, also for the caller's own chat, since the chat's replies then run in the project's folder: the card names the chat, the project and its folder; refused for a chat whose folder holds files. |
+| `teamrun_archive_chat`, `teamrun_unarchive_chat` | Archives a chat, or takes it back; nothing of it is deleted. A chat in which something still goes on is refused with what that is before the person is asked, unless the call says `anyway`, and then the request names it. | `archive-chat`, `unarchive-chat` | Archiving asks, medium; taking back doesn't. |
 | `teamrun_delete_chat` | Deletes a chat and its messages. | `delete-chat` | Yes, high; for a chat without a project whose folder holds files, the ask names how many it removes, and a count that fails, such as on an unreadable subfolder, is `Refused` and deletes nothing. The delete sends the count the person allowed as `expectedFiles`, and Core refuses it with `Conflict`, deleting nothing, when the folder holds another number by then. |
 | `teamrun_add_teammate_to_chat`, `teamrun_remove_teammate_from_chat` | Adds a teammate to a chat, or removes one. | None | Removing asks, medium. |
 | `teamrun_give_issue` | Gives a teammate an issue, by its address or as `owner/repository#12` on GitHub, so that it shows beside the teammate before any work, or takes it from the teammate that has it when it names none, through `TeammateIssueGive`; it refuses one that isn't there or is closed, and a pull request; it sends no message. | None | No. |
@@ -5064,6 +5082,36 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   In the window, `TeammateAccountReader.nextSettings` answers the same for the message box, a chat member's menu and the tooltip; with the next reply on another kind of provider, both menus offer the teammate's list instead of models and efforts.
   With it on another account of the same kind, both menus list that account's models and defaults, and every choice there starts from the settings shown, not from the chat's saved ones.
   An account and its limit are told apart by the provider's `limitPools` and the entry's model (`ChatStoreService.limitPoolOf`), never by a usage reading, which may not be there yet.
+
+### An order of a provider's accounts
+
+A person with two or more accounts of one provider can put them in an order, and every teammate on one of them then works on the same account until it is used up.
+
+- `AccountOrder` is that order, one per provider kind: whether it is on, its accounts by place, those left out, whether the one that resets soonest goes first, and the account in use.
+  Core keeps it as JSON in the `accountOrders` table, `AccountOrderList`, `AccountOrderSet` and `AccountOrderUse` read, save and switch it, and nothing turns it on but the person.
+- `AccountOrder.fittedTo` fits a kept order to the providers there are each time it is read: a removed account leaves it, and one added while the order is on starts left out.
+  When the account in use is removed or left out, the next one of the list takes its place, and the first one after the last.
+- A teammate follows the order of its kind when its own account is in it and not left out, the order has at least two such accounts, and its chat chose no other account.
+  `Teammate.inOrder` gives the copy that follows it, which Core's `AccountOrders.followingAsync` finds and every choice of an account goes by: Sustain counts as on, the order's other accounts come first with the teammate's own model and effort, and the account in use is the one it works on.
+  The copy is never stored, so turning the order off leaves each teammate as it was.
+- The teammate's own Sustain list, when Sustain is on, comes after the order: `ownList` names its entries, and `SustainOrder` takes them only once every account of the order is out, in the list's own way.
+  An entry of the list on an account of the order with the same model is left out, so no account is tried twice.
+  `ReplySustain` stores the entry the teammate went on with as its `worksOn`, so it stays there while that entry has usage and the order's accounts are all out, and clears it once a reply runs on the order again.
+- The order leaves its account only when that one is used up, turned off or signed out, and doesn't go back once it has usage again.
+  `ReplySustain.keepWorksOnAsync` moves the order on as a reply starts on another of its accounts, and `AccountOrders.moveOnAsync` does so only from the account the reply left, so several replies that stop at once move it once.
+- An account that doesn't offer the teammate's model is skipped; when none of the accounts left offers it, the teammate stays where it is, and its stopped line says why as always.
+  When that account is the one in use, only that teammate takes the next one, and the order stays.
+  `ReplySustain` stores the account the teammate went on with as its `worksOn`, and `AccountOrder.accountFor` keeps the teammate on it while it has usage and the one in use is still skipped.
+  A list of models that can't be read or is partial refuses nothing.
+  No reply waits for another account's model list: Core goes by the lists it knows and reads a missing one in the background, and an account whose list it doesn't know yet counts as one that offers the model.
+- The order never moves by itself to an account whose limits TeamRun can't read, on a server address of its own or of a kind with `reportsLimits` off, as such an account is often paid per use; a teammate's Sustain list refuses it too.
+  The person can still switch to it by hand, and the order then stays there.
+  `AccountOrder.passedOverBy` names both kinds of accounts for a teammate, `Teammate.passedOver` holds them, and `SustainRouter` and `ProviderRemovals` leave them out.
+- The chat's line then names the order's move, such as "All Claude Code teammates moved to Work because Home reached its usage limit", in place of the teammate's own.
+- An account the person chose by hand, by Move to for a teammate or in a chat, holds for that teammate until it is used up; its next turn then follows the order.
+  An edit that leaves the teammate's own account and its Sustain switch as they are keeps it, with Sustain off as well.
+- `ProviderRemovals` goes by the order too: a teammate whose own account is removed goes on with the order's next one, with Sustain off as well.
+  The entries of its list with that account and model then leave the list, since they are its own now.
 
 ### The mode on another kind
 

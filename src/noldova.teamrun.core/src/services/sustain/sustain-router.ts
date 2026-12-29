@@ -35,7 +35,25 @@ export class SustainRouter {
 
   public async chooseAsync(teammate: Teammate, own: TeammateFallback, tried: ReadonlySet<string> = new Set<string>(), current: string | null = null,
     transaction?: SqlTransaction, pinned: readonly TeammateFallback[] = []): Promise<TeammateFallback> {
-    return await this.nextAsync(teammate, own, tried, current, transaction, pinned) ?? own;
+    return await this.nextAsync(teammate, own, tried, current, transaction, pinned) ?? await this.restingAsync(teammate, own, transaction);
+  }
+
+  private async restingAsync(teammate: Teammate, own: TeammateFallback, transaction: SqlTransaction | undefined): Promise<TeammateFallback> {
+    if (Object.isNull(teammate.ownList))
+      return own;
+    const entries = teammate.restingEntries(own);
+    for (const entry of entries)
+      if (await this.usableAsync(entry.providerId, transaction))
+        return entry;
+    return entries.includes(own) ? own : entries[0] ?? own;
+  }
+
+  private async canTakeAsync(teammate: Teammate, entry: TeammateFallback, pinned: readonly TeammateFallback[], transaction?: SqlTransaction): Promise<boolean> {
+    return SustainRouter.isOpen(teammate, entry, pinned) && await this.usableAsync(entry.providerId, transaction);
+  }
+
+  private static isOpen(teammate: Teammate, entry: TeammateFallback, pinned: readonly TeammateFallback[]): boolean {
+    return !teammate.passesOver(entry) || pinned.some(t => t.providerId === entry.providerId);
   }
 
   public async nextAsync(teammate: Teammate, own: TeammateFallback, tried: ReadonlySet<string>, current: string | null = null,
@@ -44,13 +62,14 @@ export class SustainRouter {
       return own;
     const entries: SustainEntry[] = [];
     for (const entry of teammate.takeOvers)
-      entries.push(await this.entryOfAsync(entry, tried, await this.usableAsync(entry.providerId, transaction), transaction));
-    const first = await this.entryOfAsync(own, tried, await this.usableAsync(own.providerId, transaction), transaction);
+      entries.push(await this.entryOfAsync(entry, tried, await this.canTakeAsync(teammate, entry, pinned, transaction), transaction));
+    const first = await this.entryOfAsync(own, tried, await this.canTakeAsync(teammate, own, pinned, transaction), transaction);
     const accounts: string[] = [];
     for (const entry of pinned)
       accounts.push((await this.accountOfAsync(entry, transaction)).key);
     const worksOn = Object.isNull(teammate.worksOn) ? pinned : [...pinned, teammate.worksOn];
-    return new SustainOrder(first, entries, teammate.ownEntry, teammate.resetsSoonestFirst).leftFrom(current, accounts, worksOn)[0]?.entry ?? null;
+    const order = new SustainOrder(first, entries, teammate.ownEntry, teammate.resetsSoonestFirst, teammate.ownList);
+    return order.leftFrom(current, accounts, worksOn)[0]?.entry ?? null;
   }
 
   public async currentOfAsync(teammate: Teammate, member: ChatMember | null, transaction?: SqlTransaction): Promise<string | null> {
@@ -72,7 +91,7 @@ export class SustainRouter {
   }
 
   public async holdsChoiceAsync(teammate: Teammate, chosen: TeammateFallback): Promise<boolean> {
-    if (!await this.usableAsync(chosen.providerId) || await this.isEntryOutAsync(chosen))
+    if (!await this.hasRoomAsync(chosen))
       return false;
     const { key } = await this.accountOfAsync(chosen);
     for (const entry of [new TeammateFallback(teammate.providerId, teammate.model), ...teammate.takeOvers])
@@ -99,11 +118,17 @@ export class SustainRouter {
     return kept ?? this.usageOf(account)?.usedUpUntil ?? null;
   }
 
-  public async isOutAsync(teammate: Teammate, unkept: ReadonlySet<string> = new Set<string>()): Promise<boolean> {
-    if (!await this.isEntryOutAsync(new TeammateFallback(teammate.providerId, teammate.model)))
+  public async hasRoomAsync(entry: TeammateFallback): Promise<boolean> {
+    return await this.usableAsync(entry.providerId) && !await this.isEntryOutAsync(entry);
+  }
+
+  public async isOutAsync(teammate: Teammate, unkept: ReadonlySet<string> = new Set<string>(),
+    pinned: readonly TeammateFallback[] = []): Promise<boolean> {
+    const own = new TeammateFallback(teammate.providerId, teammate.model);
+    if (SustainRouter.isOpen(teammate, own, pinned) && !await this.isEntryOutAsync(own))
       return false;
     for (const entry of teammate.sustain ? teammate.takeOvers.filter(t => !unkept.has(t.providerId)) : [])
-      if (await this.usableAsync(entry.providerId) && !await this.isEntryOutAsync(entry))
+      if (await this.canTakeAsync(teammate, entry, pinned) && !await this.isEntryOutAsync(entry))
         return false;
     return true;
   }

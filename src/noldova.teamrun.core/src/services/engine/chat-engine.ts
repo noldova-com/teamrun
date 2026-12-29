@@ -12,6 +12,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import {
+  type AccountOrder,
   AuthStatus,
   ChatMemberParams,
   RequestedSettings,
@@ -38,6 +39,8 @@ import {
   type RunningSettings,
   type RunningSettingsParams,
   type ChatRemindersPayload,
+  type ChatArchiveParams,
+  type ChatWork,
   type OwnReminderCancelParams,
   type OwnReminderListParams,
   type ReminderCancelParams,
@@ -203,6 +206,7 @@ import { ReplyTurns } from "./reply-turns.js";
 import { OwedWakes } from "./owed-wakes.js";
 import { RestoreSettlement } from "./restore-settlement.js";
 import { RunKeeper } from "./run-keeper.js";
+import { ChatWorkReader } from "./chat-work.reader.js";
 import { RunningWork } from "./running-work.js";
 import { UnreachedLines } from "./unreached-lines.js";
 import { UrgentSends } from "./urgent-sends.js";
@@ -242,6 +246,7 @@ import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-regis
 import { DatabaseDamage } from "../messages/database-damage.js";
 import { NodeTimer } from "../node-timer.js";
 import { AccountLimits } from "../sustain/account-limits.js";
+import { AccountOrders } from "../sustain/account-orders.js";
 import { SustainRouter } from "../sustain/sustain-router.js";
 import { SustainAttempts } from "../sustain/sustain-attempts.js";
 import { HandoverSummaries } from "../sustain/handover-summaries.js";
@@ -325,6 +330,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private readonly waitingSends: WaitingSends;
   private readonly childRuns: ChildRuns;
   private readonly runningWork: RunningWork;
+  private readonly chatWork: ChatWorkReader;
   private readonly owedWakes: OwedWakes;
   private readonly replyOrigins: ReplyOrigins;
   private readonly lastingWorks: LastingWorks;
@@ -341,6 +347,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private readonly sendPlanner: SendPlanner;
   private readonly teammateHandOffs: TeammateHandOffs;
   private readonly accounts: ReplyAccounts;
+  private readonly orders: AccountOrders;
   private readonly teammateReplies: TeammateReplies;
   private readonly urgentSends: UrgentSends;
   private readonly waitingNotes: WaitingNotes;
@@ -503,7 +510,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       async (t, transaction) => this.canReply(await this.providers.findAsync(t, transaction)), timer,
       async (t, model, transaction) => this.limitPoolOf(await this.providers.findAsync(t, transaction), model),
       async (t, transaction) => (await this.providers.findAsync(t, transaction))?.kind ?? String.empty);
-    this.accounts = new ReplyAccounts(services, sustain, callbacks);
+    this.orders = new AccountOrders(context, providers, t => this.readsLimits(t), (t, model, transaction) => this.offers(t, model, transaction));
+    this.accounts = new ReplyAccounts(services, sustain, this.orders, callbacks);
     this.teammateReplies = new TeammateReplies(services, this.accounts, callbacks);
     this.keptReplies = new KeptReplies(services);
     this.owedComparisons = new OwedComparisons(services, this.state.agentStops);
@@ -548,13 +556,14 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     this.waitingNotes = new WaitingNotes(services, this.state, callbacks, this.waitingSends, this.urgentSends, timer);
     this.childRuns = new ChildRuns(services, this.state, callbacks, tasks, commandStarter, this.keptSessions, this.wakes, this.stoppedCommands);
     this.runningWork = new RunningWork(services, this.state, tasks);
+    this.chatWork = new ChatWorkReader(messages, this.runningWork, this.reminders, callbacks.nameOf);
     this.lastingWorks = new LastingWorks(services, this.state, callbacks, tasks, this.childRuns, this.wakes);
     this.replySustain = new ReplySustain(services, this.state, timer, planUsage, new SustainAttempts(context), this.summaries, sustain,
-      this.accounts, this.keptSessions, this.wakes, callbacks);
+      this.accounts, this.orders, this.keptSessions, this.wakes, callbacks);
     this.replySettings = new ReplySettingsReader(services, this.state, callbacks, this.replySustain);
-    this.accountMoves = new AccountMoves(services, sustain, timer, callbacks);
-    this.providerRemovals = new ProviderRemovals(services, sustain, this.accounts, callbacks);
-    this.usageHandOffs = new UsageHandOffs(services, this.state, sustain, this.accounts, callbacks, this.wakes, readHopLimit, readTurnLimit);
+    this.accountMoves = new AccountMoves(services, sustain, this.orders, timer, callbacks);
+    this.providerRemovals = new ProviderRemovals(services, sustain, this.accounts, this.orders, callbacks);
+    this.usageHandOffs = new UsageHandOffs(services, this.state, sustain, this.accounts, this.orders, callbacks, this.wakes, readHopLimit, readTurnLimit);
     const turns: IReplyTurnsCallbacks = {
       releaseAdopted: item => this.releaseAdopted(item),
       waitAgainAsync: (item, work) => this.waitAgainAsync(item, work)
@@ -955,6 +964,18 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return new UpdatedTeammate(updated, [...answers]);
   }
 
+  public listAccountOrdersAsync(): Promise<readonly AccountOrder[]> {
+    return this.orders.listAsync();
+  }
+
+  public saveAccountOrderAsync(order: AccountOrder): Promise<AccountOrder> {
+    return this.orders.saveAsync(order);
+  }
+
+  public useAccountAsync(params: ProviderIdParams): Promise<AccountOrder> {
+    return this.orders.useAsync(params.providerId);
+  }
+
   public moveTeammatesAsync(params: TeammateMoveToParams): Promise<readonly TeammateMoveResult[]> {
     return this.accountMoves.moveAsync(params);
   }
@@ -1242,6 +1263,17 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   public owesWake(chatId: string): boolean {
     return this.owedWakes.owesChat(chatId);
+  }
+
+  public async readChatWorkAsync(params: ChatIdParams): Promise<ChatWork> {
+    return await this.chatWork.readAsync((await this.requireChatAsync(params.chatId)).id);
+  }
+
+  public async archiveChatAsync(params: ChatArchiveParams): Promise<Chat> {
+    if (params.anyway)
+      return await this.chats.archiveAsync(params.chatId);
+    await this.chatWork.requireNoneAsync(params.chatId);
+    return await this.chats.archiveAsync(params.chatId, t => this.chatWork.requireNoRepliesAsync(params.chatId, t));
   }
 
   public requireNothingRunningAsync(chatId: string, change: string): Promise<void> {
@@ -1693,6 +1725,17 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return OfferedSettings.refusalOf(provider.label, list, own.model, settings, own.effort, own.speed)
       ?? new OfferedChoice(new ChatMemberSettings(ProviderModel.exactIdIn(list.models, settings.model), settings.effort, settings.speed, settings.providerId,
         settings.usesDefaultEffort, settings.usesDefaultSpeed), own.model, new ModelNames(list.models));
+  }
+
+  private readsLimits(provider: Provider): boolean {
+    return Object.isNull(provider.serverAddress) && this.registry.has(provider.kind) && this.registry.get(provider.kind).descriptor.reportsLimits;
+  }
+
+  private offers(provider: Provider, model: string, transaction?: SqlTransaction): boolean {
+    if (Object.isUndefined(transaction) && this.canReply(provider))
+      void this.keptModels.ofAsync(provider);
+    const models = this.keptModels.knownOf(provider);
+    return models.length === 0 || !Object.isUndefined(ProviderModel.findIn(models, model));
   }
 
   private async offeredOnAsync(provider: Provider, settings: ChatMemberSettings): Promise<ChatMemberSettings | null> {
@@ -2917,6 +2960,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       const stored = Object.isNull(note) ? shown : shown.withDetail(note);
       const moved = await this.places.makeRoomAsync(room, Object.isNull(item) ? 1 : 2, transaction);
       await this.messages.insertAsync(stored, transaction);
+      if (wake.kind === ChatWakeKind.Reminder)
+        await this.chats.unarchiveAsync(chat.id, transaction);
       if (!Object.isNull(item))
         await this.messages.insertAsync(item.message, transaction);
       for (const each of together.map(t => t.id === current.id ? current : t))
