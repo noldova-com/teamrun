@@ -4970,6 +4970,9 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   That holds with Sustain off too, and for a chat that names its own provider, where that account's default model and effort run instead.
   With Sustain off, a waiting reply of a teammate with nothing chosen for the chat keeps the settings it was sent with, also when the teammate is edited meanwhile.
   On an entry of another kind the entry's model and effort run, and the chat keeps its choice for the way back.
+  An entry's turn keeps the teammate's own context window where the entry's model offers it (`ChatEngine.windowOnAsync`).
+  Where it doesn't, the turn takes the largest one the model offers below it (`ProviderContextWindows.largestUpTo`), and the model's own when there is none; a list of models that can't be read or is partial keeps the choice.
+  The room for a handover to an entry is counted with the same settings.
   A wake and a reminder take their settings the same way, and the entry recorded in `worksOn` stays the listed one, whatever model ran there.
   In the window, `TeammateAccountReader.nextSettings` answers the same for the message box, a chat member's menu and the tooltip; with the next reply on another kind of provider, both menus offer the teammate's list instead of models and efforts.
   With it on another account of the same kind, both menus list that account's models and defaults, and every choice there starts from the settings shown, not from the chat's saved ones.

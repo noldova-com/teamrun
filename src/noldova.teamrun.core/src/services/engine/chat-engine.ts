@@ -463,6 +463,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
         requested.planFirst)),
       answersOutsideAsync: (reply, transaction) => this.answersOutsideAsync(reply, transaction),
       offeredOnAsync: (provider, settings) => this.offeredOnAsync(provider, settings),
+      windowOnAsync: (provider, model, contextWindow) => this.windowOnAsync(provider, model, contextWindow),
       plansFirstAsync: (chatId, kind, teammateId, transaction) => this.plansFirstAsync(chatId, kind, teammateId, transaction),
       prepareTeammateReplyAsync: (teammate, trigger, sequence, createdAt, hop, turns, chain, continued, transaction) =>
         this.teammateReplies.prepareTeammateReplyAsync(teammate, trigger, sequence, createdAt, hop, turns, chain, continued, transaction),
@@ -1657,6 +1658,14 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const offered = [settings, withoutSpeed].find(t => Object.isNull(OfferedSettings.refusalOf(provider.label, list, null, t)));
     return Object.isUndefined(offered) ? null
       : new ChatMemberSettings(ProviderModel.exactIdIn(list.models, offered.model), offered.effort, offered.speed);
+  }
+
+  private async windowOnAsync(provider: Provider, model: string | null, contextWindow: number | null): Promise<number | null> {
+    if (Object.isNull(contextWindow))
+      return null;
+    const list = await this.listModelsAsync(provider).catch(() => null);
+    return Object.isNull(list) || list.partial ? contextWindow
+      : ProviderModel.findIn(list.models, model)?.contextWindows?.largestUpTo(contextWindow) ?? null;
   }
 
   private canReply(provider: Provider | null): boolean {

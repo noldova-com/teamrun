@@ -12,7 +12,7 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { AccountLimits, ChatEngine, FullAccounts, Handover, InstructionsService, type ISecretWait, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, SignInCheck, TaskStart, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnStart, TurnWake, UsageLimit, type WakeTurn } from "@noldova/teamrun.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { AbilityCell, type Approval, ApprovalDecideParams, AuthStatus, ChatMemberModeParams, ContextUsage, type Chat, ChatIdParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams, ChatRewindParams, DetailKind, EventName, Harness, InstructionEditParams, InstructionKey, Message, MessageAuthor, MessageDelivery, MessageDetail, MessageIdParams, MessageIdsParams, MessageListParams, MessageSendParams, MessageStatus, MethodName, ObservedSettings, PlanWindow,
-  PlanWindowName, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderIdParams, ProviderIdentity, ProviderKind, type Provider, ReplyAction, ReplyUsage, Request, RequestedSettings, SubAgent, SubAgentStatus, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams, WrittenTime }
+  PlanWindowName, ProviderAbilities, ProviderAbility, ProviderContextWindows, ProviderEnabledParams, ProviderIdParams, ProviderIdentity, ProviderKind, type Provider, ReplyAction, ReplyUsage, Request, RequestedSettings, SubAgent, SubAgentStatus, type Teammate, TeammateCreateParams, TeammateFallback, TeammateMoveToParams, TeammateUpdateParams, WaitingMessageAddParams, WrittenTime }
   from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -1653,6 +1653,106 @@ export class ReplySustainTests {
     Assert.areEqual(`${work.id}|100000|null`, `${request?.provider?.id}|${request?.requested.contextWindow}|${request?.resumeNativeSessionId ?? null}`);
     Assert.areEqual("true false true", ["first", "second", "third"].map(t => prompt.includes(`${t} ${pad}`)).join(" "));
     Assert.isTrue(Handover.bytesOf(prompt) <= Handover.budgetOf(100_000, [], []));
+  }
+
+  @TestMethod
+  @TestData("the same model", 400_000, 400_000)
+  @TestData("a model with that window", 400_000, 400_000)
+  @TestData("a model with smaller windows", 400_000, 200_000)
+  @TestData("a model with larger windows", 400_000, null)
+  @TestData("a model without a choice", 400_000, null)
+  @TestData("an unreadable list", 400_000, 400_000)
+  @TestData("a partial list", 400_000, 400_000)
+  @TestData("the same model", null, null)
+  public async keepsTheTeammatesContextWindowOnAnotherAccountAndOnTheWayBack(entry: string, chosen: number | null, expected: number | null): Promise<void> {
+    for (const way of ["limit", "everywhere", "chat"]) {
+      await using host = await CoreHost.createAsync();
+      const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
+      const windows = new ProviderContextWindows([], 100_000, 1_000_000, false);
+      const [smaller, larger] = [new ProviderContextWindows([], null, 200_000, false), new ProviderContextWindows([], 500_000, 1_000_000, false)];
+      const there = entry === "the same model" ? "model-b" : "fake-small";
+      host.adapter.models = ["model-b", "fake-small"];
+      host.adapter.contextWindows = entry === "a model without a choice" ? { "model-b": windows }
+        : { "model-b": windows, "fake-small": entry === "a model with smaller windows" ? smaller : entry === "a model with larger windows" ? larger : windows };
+      host.adapter.listModelsPartial = entry === "a partial list";
+      host.adapter.listModelsFailure = entry === "an unreadable list" ? new Error("Signed out") : null;
+      const fallbacks = [new TeammateFallback(spare.id, there, "low")];
+      await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { contextWindow: chosen, fallbacks }, work.id));
+      await host.chats.addMemberAsync(new ChatMemberParams(chat.id, bob.id));
+
+      if (way === "limit")
+        host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
+      await ReplySustainTests.ask(host, chat, bob, "one");
+      if (way !== "limit")
+        await host.engine.moveTeammatesAsync(new TeammateMoveToParams([bob.id], way === "chat" ? chat.id : null, spare.id));
+      await ReplySustainTests.ask(host, chat, bob, "two");
+      const last = (await ReplySustainTests.repliesAsync(host, chat)).at(-1);
+      host.adapter.limits.delete(work.id);
+      host.timer.jump(ReplySustainTests.hour + 1);
+      await host.engine.moveTeammatesAsync(new TeammateMoveToParams([bob.id], way === "chat" ? chat.id : null, work.id));
+      await ReplySustainTests.ask(host, chat, bob, "three");
+
+      const [first, away, back] = [`${work.id} model-b ${String(chosen)}`, `${spare.id} ${there} ${String(expected)}`, `${work.id} model-b ${String(chosen)}`];
+      Assert.areEqual((way === "limit" ? [first, away, away, back] : [first, away, back]).join("|"),
+        host.adapter.requests.map(t => `${String(t.provider?.id)} ${String(t.requested.model)} ${String(t.requested.contextWindow)}`).join("|"), way);
+      Assert.areEqual(expected, last?.provenance?.requested.contextWindow ?? null, way);
+    }
+  }
+
+  @TestMethod
+  public async takesTheTeammatesOwnContextWindowWhenAChatOnAnotherProviderFallsBackToItsOwnAccount(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    const third = await host.createProviderAsync("fake", "Third");
+    host.adapter.models = ["model-b", "fake-small"];
+    host.adapter.contextWindows = { "model-b": new ProviderContextWindows([], 100_000, 1_000_000, false) };
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { contextWindow: 400_000 }, work.id));
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, bob.id));
+    await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, bob.id, new ChatMemberSettings("fake-small", null, null, third.id)));
+    host.adapter.limits.set(third.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
+    host.adapter.limits.set(spare.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
+
+    await ReplySustainTests.ask(host, chat, bob, "one");
+
+    Assert.areEqual([`${third.id} null`, `${work.id} 400000`].join("|"),
+      host.adapter.requests.map(t => `${String(t.provider?.id)} ${String(t.requested.contextWindow)}`).join("|"));
+  }
+
+  @TestMethod
+  public async sizesTheHandoverToAnotherAccountByTheWindowTheReplyGetsThere(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    host.adapter.models = ["model-b", "fake-small"];
+    host.adapter.contextWindows = { "fake-small": new ProviderContextWindows([], null, null, false) };
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { contextWindow: 100_000 }, work.id));
+    const pad = "p".repeat(100_000);
+    host.adapter.usage = new ReplyUsage(10, 10, null, new ContextUsage(100, 1_000_000, null));
+    for (const text of [`first ${pad}`, `second ${pad}`, `third ${pad}`])
+      await ReplySustainTests.ask(host, chat, bob, text);
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+
+    await ReplySustainTests.ask(host, chat, bob, "four");
+
+    const request = host.adapter.requests.at(-1);
+    const prompt = request?.prompt ?? String.empty;
+    Assert.areEqual(`${spare.id} 100000`, `${String(request?.provider?.id)} ${String(request?.requested.contextWindow)}`);
+    Assert.areEqual("false true", ["second", "third"].map(t => prompt.includes(`${t} ${pad}`)).join(" "));
+    Assert.isTrue(Handover.bytesOf(prompt) <= Handover.budgetOf(100_000, [], []));
+  }
+
+  @TestMethod
+  public async findsNoRoomOnAnotherAccountWhenTheTeammatesChosenWindowIsTooSmallThere(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    host.adapter.contextWindows = { "fake-small": new ProviderContextWindows([], null, null, false) };
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { contextWindow: Resources.handoverProviderRoomTokens }, work.id));
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+
+    await ReplySustainTests.ask(host, chat, bob, "one");
+
+    Assert.areEqual(work.id, host.adapter.requests.map(t => t.provider?.id).join(","));
+    const error = (await ReplySustainTests.errorsAsync(host, chat)).at(-1);
+    Assert.isTrue(error?.includes(Resources.formatSustainEntryNoRoom(ReplySustainTests.stopped("Spare"))) === true, error);
   }
 
   @TestMethod
