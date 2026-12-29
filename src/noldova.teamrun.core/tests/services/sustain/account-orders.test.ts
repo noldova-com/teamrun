@@ -474,6 +474,23 @@ export class AccountOrdersTests {
   }
 
   @TestMethod
+  public async skipsNoAccountForATeammateOnItsProvidersDefaultModel(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare, third] = await AccountOrdersTests.providersAsync(host);
+    host.adapter.accountModels.set(spare.id, ["fake-small"]);
+    await AccountOrdersTests.readModelsAsync(host, [spare]);
+    await AccountOrdersTests.orderAsync(host, [work, spare, third]);
+    const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, work.id, Harness.Provider, null, null));
+    const chat = await host.createChatAsync();
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+
+    await AccountOrdersTests.askAsync(host, chat, bob);
+
+    Assert.areEqual("Work,Spare", AccountOrdersTests.accountsOf(host));
+    Assert.areEqual("Spare", await AccountOrdersTests.inUseAsync(host));
+  }
+
+  @TestMethod
   public async sendsATeammateOfARemovedAccountOnToOneThatOffersItsModel(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [work, spare, third] = await AccountOrdersTests.providersAsync(host);
