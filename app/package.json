@@ -93,6 +93,7 @@
       },
       "permissionsModule": "teamrun",
       "hideMacLayoutButton": true,
+      "windowOpacity": true,
       "windowsSigning": {
         "endpoint": "https://wus3.codesigning.azure.net/",
         "account": "noldova-signing",

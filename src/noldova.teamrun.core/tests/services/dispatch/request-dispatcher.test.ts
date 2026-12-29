@@ -17,7 +17,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { AppLook, ApprovalAsk, ChatEngine, type IAcpAgentsService, type ITurnListener, PlanReading, ProfileSearch,
   ProviderKindVersions, RememberedAppGrant, ReminderReport, RequestDispatcher, Resources, SharedMcpAccess, SignInCheck, TaskEnd, TaskStart, TurnDetail, TurnReminder
 } from "@noldova/teamrun.core";
-import { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ChatRemindersPayload, OwnReminderCancelParams, OwnReminderListParams, ReminderCancelParams, ComputerUseGrant, ComputerUseGrantIdParams, ProviderContextWindows, ProviderSignInCommand,
+import { AccountOrder, AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ChatRemindersPayload, OwnReminderCancelParams, OwnReminderListParams, ReminderCancelParams, ComputerUseGrant, ComputerUseGrantIdParams, ProviderContextWindows, ProviderSignInCommand,
   type ITeammateChanges, TeammateFallback } from "@noldova/teamrun.protocol";
 import { ChatPosition, ModelListSource, ObservedSettings, PanelAnsweredParams, PanelName, PanelOutcome, PanelRequestedPayload, PlanUsage, PlanUsageParams, PlanWindow,
   PlanWindowName, Provenance, ReadingPositionSaveParams, ReplyUsage, RunOutput, TeammateChatSettings, TeammateLastReply, TeammateUsage, TeammateWork, UsageResetAnswer, UsageResetParams, WindowFocusedParams, WindowIdParams } from "@noldova/teamrun.protocol";
@@ -1555,6 +1555,23 @@ export class RequestDispatcherTests {
     Assert.areEqual("Personal", updated.label);
     Assert.areEqual(1, host.listener.count(EventName.StateInvalidated));
     Assert.areEqual(1, host.listener.count(EventName.ProviderUpdated));
+  }
+
+  @TestMethod
+  public async savesAnOrderOfAccountsListsItAndUsesOneOfThemAndInvalidatesTheState(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.reportLimits();
+    const [work, spare] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("fake", "Spare")];
+    const none = await RequestDispatcherTests.succeed(host, MethodName.AccountOrderList, null);
+
+    const saved = AccountOrder.fromJson(await RequestDispatcherTests.succeed(host, MethodName.AccountOrderSet,
+      new AccountOrder("fake", true, [spare.id, work.id]).toJson()));
+    const used = AccountOrder.fromJson(await RequestDispatcherTests.succeed(host, MethodName.AccountOrderUse, new ProviderIdParams(work.id).toJson()));
+
+    Assert.areEqual("[]", JSON.stringify(none));
+    Assert.areEqual([spare.id, work.id].join(), [saved.inUse, used.inUse].join());
+    Assert.areEqual(JSON.stringify([used.toJson()]), JSON.stringify(await RequestDispatcherTests.succeed(host, MethodName.AccountOrderList, null)));
+    Assert.areEqual(2, host.listener.count(EventName.StateInvalidated));
   }
 
   @TestMethod

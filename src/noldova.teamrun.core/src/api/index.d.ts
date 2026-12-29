@@ -24,6 +24,7 @@ import type { ServiceException, ServiceResponseInfo } from "@noldova/teamrun.ser
 import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ImageHeader, IMcpToolHost, McpToolCallParams, McpToolListParams, MessageStatus, ModelListSource,
   ProviderSignInCommand, UsageResetAnswer, UsageResetParams, UsageResets } from "@noldova/teamrun.protocol";
 import type {
+  AccountOrder,
   ApiKey,
   ApiKeyCreateParams,
   Instruction,
@@ -4450,6 +4451,18 @@ export interface IChatEngine {
    * allows as little as the teammate's own or the one in a chat.
    */
   updateTeammateAsync(params: TeammateUpdateParams, checked: Teammate): Promise<UpdatedTeammate>;
+
+  /** Lists the orders of accounts, each with the providers there are now. */
+  listAccountOrdersAsync(): Promise<readonly AccountOrder[]>;
+
+  /** Saves a kind's order of accounts and keeps the account in use while it's in the order. */
+  saveAccountOrderAsync(order: AccountOrder): Promise<AccountOrder>;
+
+  /**
+   * Puts every teammate that follows the order on one of its accounts.
+   * @throws ServiceException `InvalidParams` when the account isn't in an enabled order.
+   */
+  useAccountAsync(params: ProviderIdParams): Promise<AccountOrder>;
 
   /**
    * Moves teammates, or one chat's teammates, to another account of their own Sustain lists, as `MethodName.TeammateMoveTo` describes it.
@@ -11797,6 +11810,14 @@ export declare class InitialMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
+/** Adds the table of the orders of accounts. */
+export declare class AccountOrdersMigration extends SqlMigration {
+  /** Creates the migration. */
+  public constructor();
+  /** @inheritdoc */
+  public override apply(builder: MigrationBuilder): void;
+}
+
 /**
  * The migrations of this version of TeamRun, in id order.
  */
@@ -18056,6 +18077,9 @@ export declare class SustainRouter {
    */
   public isPinnedAsync(teammate: Teammate, member: ChatMember | null, entry: TeammateFallback): Promise<boolean>;
 
+  /** Tells whether an entry can take a turn now: usable, with usage left. */
+  public hasRoomAsync(entry: TeammateFallback): Promise<boolean>;
+
   /**
    * Tells whether an account chosen by hand still counts: it can take a turn, has usage left and is the teammate's own or in its list, by account and limit.
    * @param teammate The teammate as it answers where the choice was made.
@@ -18106,11 +18130,13 @@ export declare class SustainRouter {
   /**
    * Tells whether a teammate can't go on: its own account is out and Sustain is off or has no usable fallback with usage left.
    * A fallback that can't keep the teammate's mode in the chat counts as none.
+   * An account of an order that the teammate passes over counts as none too, unless the person chose it.
    * @param teammate The teammate.
    * @param unkept The providers of the fallbacks that can't keep the teammate's mode in the chat.
+   * @param pinned The entries chosen by hand, as `pinnedOf` gives them; none by default.
    * @returns Whether it is out.
    */
-  public isOutAsync(teammate: Teammate, unkept?: ReadonlySet<string>): Promise<boolean>;
+  public isOutAsync(teammate: Teammate, unkept?: ReadonlySet<string>, pinned?: readonly TeammateFallback[]): Promise<boolean>;
 
 }
 
@@ -21333,6 +21359,18 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    */
   public updateTeammateAsync(params: TeammateUpdateParams, checked: Teammate): Promise<UpdatedTeammate>;
 
+  /** Lists the orders of accounts, each with the providers there are now. */
+  public listAccountOrdersAsync(): Promise<readonly AccountOrder[]>;
+
+  /** Saves a kind's order of accounts and keeps the account in use while it's in the order. */
+  public saveAccountOrderAsync(order: AccountOrder): Promise<AccountOrder>;
+
+  /**
+   * Puts every teammate that follows the order on one of its accounts.
+   * @throws ServiceException `InvalidParams` when the account isn't in an enabled order.
+   */
+  public useAccountAsync(params: ProviderIdParams): Promise<AccountOrder>;
+
   /**
    * See {@link IChatEngine.moveTeammatesAsync}.
    */
@@ -22048,15 +22086,15 @@ export interface ITeammatesService {
 
   /**
    * Keeps the entry a teammate works on, in its `worksOn`.
-   * @param teammate The teammate as the entry was chosen for it; nothing changes when it has another own account or works on another entry since, or with
-   * Sustain off.
+   * @param teammate The teammate as the entry was chosen for it; nothing changes when it has another own account, works on another entry or has
+   * Sustain turned off since.
    * @param entry The entry.
    * @param transaction The transaction to write in; one of its own by default.
    * @param isChosen Whether the person chose the account by hand, so the teammate stays on it, also on another kind of provider, while
    * `SustainRouter.holdsChoiceAsync` holds; `false` by default, which ends an earlier choice. A choice counts whatever the teammate works on since.
    * @returns Whether it changed.
    */
-  setWorksOnAsync(teammate: Teammate, entry: TeammateFallback, transaction?: SqlTransaction, isChosen?: boolean): Promise<boolean>;
+  setWorksOnAsync(teammate: Teammate, entry: TeammateFallback | null, transaction?: SqlTransaction, isChosen?: boolean): Promise<boolean>;
 
   /**
    * Saves a teammate as another part of the same transaction changed it, such as a provider's deletion.
@@ -22120,7 +22158,7 @@ export declare class TeammatesService implements ITeammatesService {
   /**
    * @inheritdoc
    */
-  public setWorksOnAsync(teammate: Teammate, entry: TeammateFallback, transaction?: SqlTransaction, isChosen?: boolean): Promise<boolean>;
+  public setWorksOnAsync(teammate: Teammate, entry: TeammateFallback | null, transaction?: SqlTransaction, isChosen?: boolean): Promise<boolean>;
 
   /**
    * Saves a teammate as another part of the same transaction changed it, such as a provider's deletion.

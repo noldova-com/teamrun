@@ -473,6 +473,27 @@ export class MethodToolTests {
   }
 
   @TestMethod
+  public async writesAnOpenRemindersTimeInThePersonsFormatOnTheCardAndAsStoredToTheTeammate(): Promise<void> {
+    const services = new ChangeServices();
+    const dueAt = new Date(2026, 11, 29, 15, 0).toISOString();
+    services.works.set("c3", new ChatWork([], [], 0, dueAt));
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+    const tool = MethodToolTests.toolOf("teamrun_archive_chat", services, new RecordingMethod(() => Promise.resolve(null)));
+    const askAsync = async (): Promise<void> => {
+      await tool.handleAsync(MethodToolTests.callOf("c1/t1", { chat_id: "c3", anyway: true }, permissions));
+    };
+
+    const failure = await Assert.throwsAsync(() => tool.handleAsync(MethodToolTests.callOf("c1/t1", { chat_id: "c3" }, permissions)), ToolFailureException);
+    await askAsync();
+    services.settings.write("desktop.dateTimeFormat", "yyyy-MM-dd HH:mm");
+    await askAsync();
+
+    Assert.isTrue(failure.failure.message.includes(`a reminder is due at ${dueAt}.`), failure.failure.message);
+    Assert.areEqual("a reminder is due at Dec 29, 2026, 3:00 PM|a reminder is due at 2026-12-29 15:00",
+      permissions.requests.map(t => t.details.find(u => u.label === "Still open")?.value).join("|"));
+  }
+
+  @TestMethod
   public async refusesToArchiveAChatWithOpenWorkBeforeAskingAndNamesTheWorkToThePersonWhenItIsArchivedAnyway(): Promise<void> {
     const services = new ChangeServices();
     services.works.set("c3", new ChatWork(["Ann"], [], 1, null));

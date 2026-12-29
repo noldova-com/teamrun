@@ -11,8 +11,9 @@ import { resolve } from "node:path";
 
 import { FolderState, type IChatsService, type IOrganizationService, type IProjectsService, type IProvidersService, type ITeammatesService } from "@noldova/teamrun.core";
 import { AuthStatus, Chat, ChatMember, ChatWork, Harness, type Organization, Project, Provider, Teammate } from "@noldova/teamrun.protocol";
-import { ChangeSubjects } from "@noldova/teamrun.runtime";
+import { ChangeSubjects, WrittenTimes } from "@noldova/teamrun.runtime";
 
+import { DeclaredSettings } from "./declared-settings.fixture.js";
 import { FakeChatsService } from "./fake-chats-service.fixture.js";
 import { FakeOrganizationService } from "./fake-organization-service.fixture.js";
 import { FakeProjectsService } from "./fake-projects-service.fixture.js";
@@ -46,6 +47,7 @@ export class ChangeServices {
   public readonly folderStates: Map<string, FolderState> = new Map([[resolve("/work/gone"), FolderState.Missing], [resolve("/work/far"), FolderState.Unreachable]]);
   public readonly checkedFolders: string[] = [];
   public readonly works: Map<string, ChatWork> = new Map();
+  public readonly settings: DeclaredSettings = new DeclaredSettings();
   public readonly links: Map<string, string> = new Map();
   public readonly drives: Map<string, string> = new Map();
   public readonly readLinks: string[] = [];
@@ -90,6 +92,7 @@ export class ChangeServices {
 
   public createSubjects(): ChangeSubjects {
     return new ChangeSubjects(this.projectsService, this.chatsService, this.teammatesService, this.providersService, this.organizationService,
-      { readChatWorkAsync: t => Promise.resolve(this.works.get(t.chatId) ?? new ChatWork([], [], 0, null)) }, this.platform, t => this.realPathOfAsync(t));
+      { readChatWorkAsync: t => Promise.resolve(this.works.get(t.chatId) ?? new ChatWork([], [], 0, null)) }, new WrittenTimes(this.settings), this.platform,
+      t => this.realPathOfAsync(t));
   }
 }

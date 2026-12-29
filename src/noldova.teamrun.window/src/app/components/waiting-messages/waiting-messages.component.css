@@ -53,6 +53,26 @@
   .nol-teamrun-waiting::after {
     visibility: visible;
   }
+
+  :host-context(.nol-window-faded) .nol-teamrun-waiting-list {
+    animation: nol-teamrun-waiting-cut linear both;
+    animation-timeline: view(block 0px var(--nol-teamrun-waiting-strip));
+    animation-range: entry-crossing 0% entry-crossing 100%;
+  }
+}
+
+:host-context(.nol-window-faded) .nol-teamrun-waiting::after {
+  background-color: transparent;
+}
+
+@keyframes nol-teamrun-waiting-cut {
+  from {
+    clip-path: inset(-100vh -100vw 100%);
+  }
+
+  to {
+    clip-path: inset(-100vh -100vw 0%);
+  }
 }
 
 .nol-teamrun-waiting-notices {
