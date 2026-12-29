@@ -7,7 +7,7 @@
  */
 
 import { NgComponentOutlet } from "@angular/common";
-import { afterNextRender, Component, computed, createEnvironmentInjector, DestroyRef, effect, ElementRef, EnvironmentInjector, inject, input, type InputSignal, type Signal,
+import { afterRenderEffect, Component, computed, createEnvironmentInjector, DestroyRef, effect, ElementRef, EnvironmentInjector, inject, input, type InputSignal, type Signal,
   type Type, untracked, viewChild } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
@@ -42,13 +42,14 @@ import { QuoteButtonComponent } from "../quote-button/quote-button.component";
     "[attr.data-nol-teamrun-conversation]": "instance()",
     "(focusin)": "activate()",
     "(pointerdown)": "activate(); leaveFocus($event)",
-    "(keydown)": "composer().stopOnEscape($event)",
+    "(keydown)": "composer()?.stopOnEscape($event)",
     "(document:keydown)": "stopOnPageEscape($event)",
     "(document:pointerdown)": "noteInteraction($event)",
     "(document:focusin)": "noteInteraction($event)"
   }
 })
 export class ConversationComponent {
+  protected readonly resources: typeof Resources = Resources;
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly isShown: Signal<boolean> = inject(WindowPartTokens.shown);
   private readonly store: ChatStoreService = inject(ChatStoreService);
@@ -56,8 +57,8 @@ export class ConversationComponent {
   private readonly links: ReplyLinksService = inject(ReplyLinksService);
   private readonly announcements: ReplyAnnouncements = new ReplyAnnouncements(inject(Announcer),
     t => this.formatter.authorLabel(t, this.store.kinds(), this.store.providers()));
-  private readonly composerBox: Signal<ElementRef<HTMLElement>> = viewChild.required<ComposerComponent, ElementRef<HTMLElement>>(ComposerComponent, { read: ElementRef });
-  private readonly historyBox: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("historyBox");
+  private readonly composerBox: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ComposerComponent, ElementRef<HTMLElement>>(ComposerComponent, { read: ElementRef });
+  private readonly historyBox: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("historyBox");
   private shownTitle: string | null = null;
   private shownPlace: string | null = null;
   private placeMissed: boolean = false;
@@ -66,7 +67,8 @@ export class ConversationComponent {
   public readonly instance: InputSignal<string> = input.required<string>();
   public readonly title: InputSignal<string> = input<string>(String.empty);
 
-  protected readonly composer: Signal<ComposerComponent> = viewChild.required(ComposerComponent);
+  protected readonly composer: Signal<ComposerComponent | undefined> = viewChild(ComposerComponent);
+  protected readonly isDeleted: Signal<boolean> = computed(() => this.store.isDeleted(this.instance()));
   protected readonly history: Type<HistoryComponent> = HistoryComponent;
   protected readonly environment: EnvironmentInjector = createEnvironmentInjector([provideMarkdown(), provideCodeHighlighting({ preload: Resources.preloadedCodeLanguages })],
     inject(EnvironmentInjector));
@@ -75,9 +77,12 @@ export class ConversationComponent {
   public constructor() {
     const stopAnnouncing = this.store.onReplyEnded(t => this.announcements.ended(t));
     const destroy = inject(DestroyRef);
-    afterNextRender(() => {
-      const watch = new BoxAboveWatch(this.composerBox().nativeElement, this.historyBox().nativeElement);
-      destroy.onDestroy(() => watch.stop());
+    afterRenderEffect(onCleanup => {
+      const [composer, history] = [this.composerBox(), this.historyBox()];
+      if (Object.isUndefined(composer) || Object.isUndefined(history))
+        return;
+      const watch = new BoxAboveWatch(composer.nativeElement, history.nativeElement);
+      onCleanup(() => watch.stop());
     });
     destroy.onDestroy(() => {
       stopAnnouncing();
@@ -102,7 +107,7 @@ export class ConversationComponent {
     effect(() => {
       const instance = this.instance();
       if (this.store.loaded())
-        untracked(() => void this.store.confirmConversation(instance));
+        untracked(() => void this.confirmAsync(instance));
     });
     effect(() => {
       const instance = this.instance();
@@ -128,7 +133,7 @@ export class ConversationComponent {
 
   protected stopOnPageEscape(event: KeyboardEvent): void {
     if (event.target === document.body && this.interactedInTeamRun && this.isShown() && this.store.screenConversationId() === this.instance())
-      this.composer().stopOnEscape(event);
+      this.composer()?.stopOnEscape(event);
   }
 
   protected noteInteraction(event: globalThis.Event): void {
@@ -153,6 +158,13 @@ export class ConversationComponent {
       this.links.openChatFile(path, sourceChatId, this.store.folderOf(sourceChatId));
     else
       this.links.openFile(path, message, this.store.folderOf(sourceChatId));
+  }
+
+  private async confirmAsync(instance: string): Promise<void> {
+    if (this.store.hasConversation(instance))
+      return;
+    if (await this.store.confirmConversation(instance) && this.store.hasConversation(instance) && this.isShown() && this.instance() === instance)
+      this.show(instance);
   }
 
   private show(instance: string): void {

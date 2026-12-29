@@ -155,7 +155,8 @@ export class ChatTerminals {
       await this.owners.showAsync(ChatTerminals.ownerOf(conversationId));
     }
     catch (error) {
-      this.store.reportFailure(ChatAction.ShowTerminals, this.store.windowId, ChatTerminals.messageOf(error), conversationId);
+      if (Object.isNull(conversationId) || await this.store.confirmConversation(conversationId))
+        this.store.reportFailure(ChatAction.ShowTerminals, this.store.windowId, ChatTerminals.messageOf(error), conversationId);
     }
   }
 
@@ -170,7 +171,8 @@ export class ChatTerminals {
       }));
     }
     catch (error) {
-      this.store.reportFailure(ChatAction.ShowRunOutputs, conversationId, ChatTerminals.messageOf(error), conversationId);
+      if (await this.store.confirmConversation(conversationId))
+        this.store.reportFailure(ChatAction.ShowRunOutputs, conversationId, ChatTerminals.messageOf(error), conversationId);
       return [];
     }
   }

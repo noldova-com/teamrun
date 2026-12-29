@@ -32,7 +32,6 @@ import {
 } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
-import { ChatAction } from "../../enums/chat-action";
 import { ProjectsGroup } from "../../enums/projects-group";
 import { TeammateStatus } from "../../enums/teammate-status";
 import type { AccountMoveRow } from "../../models/account-move-row";
@@ -44,7 +43,9 @@ import { SecondClick } from "../../models/second-click";
 import { TreeFocus } from "../../models/tree-focus";
 import { AccountMoves } from "../../services/account-moves";
 import { BrowserAvailability } from "../../services/browser-availability";
+import { ChatArchiving } from "../../services/chat-archiving";
 import { ChatPlacement } from "../../services/chat-placement";
+import { ChatRemoval } from "../../services/chat-removal";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { CommandTargetsService } from "../../services/command-targets.service";
 import { ConversationActions } from "../../services/conversation-actions";
@@ -85,6 +86,8 @@ export class ProjectsViewComponent {
   private readonly dialogs: DialogService = inject(DialogService);
   protected readonly placement: ChatPlacement = new ChatPlacement(this.context, this.store, this.dialogs);
   private readonly times: TimeFormatService = inject(TimeFormatService);
+  private readonly archiving: ChatArchiving = new ChatArchiving(this.context, this.store, this.dialogs, this.times);
+  protected readonly hasArchivedNews: Signal<boolean> = computed(() => this.store.archivedConversations().some(t => t.archive?.hasNews === true));
   protected readonly accountMoves: AccountMoves = new AccountMoves(this.store, inject(UsageFormatterService));
   protected readonly menuMembers: WritableSignal<readonly ChatMember[]> = signal([]);
   private readonly unfoldedProjects: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -517,20 +520,29 @@ export class ProjectsViewComponent {
     });
   }
 
+  protected async archive(conversation: Chat, tree: TreeFocus): Promise<void> {
+    const neighbour = tree.neighbourOf(conversation.id);
+    if (await this.archiving.archiveAsync(conversation))
+      this.focusAfter(tree, neighbour);
+  }
+
+  private focusAfter(tree: TreeFocus, neighbour: string | undefined): void {
+    tree.focusIfLostLater(neighbour, () => this.host.nativeElement.querySelector<HTMLElement>(".nol-teamrun-action"));
+  }
+
+  protected openArchive(): void {
+    this.store.leaveOrganization();
+    ConversationActions.openArchive(this.context);
+  }
+
   protected async remove(conversation: Chat, tree: TreeFocus): Promise<void> {
-    const count = Object.isNull(conversation.projectId) ? await this.store.countFolderFilesAsync(conversation.id, ChatAction.DeleteChat) : 0;
-    if (Object.isNull(count))
+    const request = await ChatRemoval.requestAsync(this.store, conversation);
+    if (Object.isNull(request))
       return;
-    const kept = Object.isNull(conversation.attachedFolder) ? String.empty
-      : ` ${Resources.formatAttachedFolderKept(ConversationActions.folderNameOf(conversation.attachedFolder))}`;
-    const request = count === 0
-      ? new ConfirmRequest(Resources.deleteTitle, `${Resources.formatDeleteText(conversation.title)}${kept}`, Resources.deleteConversationLabel, null, true)
-      : new ConfirmRequest(Resources.deleteTitle, `${Resources.formatDeleteWithFilesText(conversation.title, count)}${kept}`, Resources.deleteConversationLabel,
-        Resources.moveToFolderLabel, true);
     const dialog = this.confirm(request, async () => {
       const neighbour = tree.neighbourOf(conversation.id);
       await this.store.deleteConversation(conversation.id);
-      tree.focusIfLostLater(neighbour, () => this.host.nativeElement.querySelector<HTMLElement>(".nol-teamrun-action"));
+      this.focusAfter(tree, neighbour);
     });
     dialog.componentInstance?.other.subscribe(() => {
       dialog.close();
@@ -652,7 +664,8 @@ export class ProjectsViewComponent {
   }
 
   private isListed(conversation: Chat): boolean {
-    return Object.isNull(conversation.place) && (Object.isNull(conversation.organizationChat) || this.hasLeft(conversation.organizationChat));
+    return !conversation.isArchived && Object.isNull(conversation.place)
+      && (Object.isNull(conversation.organizationChat) || this.hasLeft(conversation.organizationChat));
   }
 
   private hasLeft(chat: OrganizationChat): boolean {
