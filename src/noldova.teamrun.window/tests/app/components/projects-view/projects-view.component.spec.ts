@@ -3564,27 +3564,32 @@ describe("ProjectsViewComponent", () => {
     });
 
     it("draws the drop line in the gap beside the marked row and the outline on the unit a row goes into, in the kit's accent", async () => {
-      await createOrganization();
-      const probe = document.createElement("span");
-      probe.style.color = "var(--nol-accent)";
-      element().append(probe);
-      const accent = getComputedStyle(probe).color;
+      AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+      try {
+        await createOrganization();
+        const probe = document.createElement("span");
+        probe.style.color = "var(--nol-accent)";
+        element().append(probe);
+        const accent = getComputedStyle(probe).color;
 
-      const release = await holdDragAsync(teammateRow("Mia"), teammateRow("Agy"), 0.3);
-      const line = getComputedStyle(teammateRow("Agy"), "::before");
-      const drawn = [line.backgroundColor, line.position];
-      const middle = Number.parseFloat(line.top) + Number.parseFloat(line.height) / 2;
-      await release();
-      await dropFinished();
-      const releaseInto = await holdDragAsync(organizationRow("Marketing"), organizationRow("DevOps"), 0.5);
-      const outline = getComputedStyle(organizationRow("DevOps"));
-      const around = [outline.outlineColor, outline.outlineStyle];
-      await releaseInto();
-      await dropFinished();
-      probe.remove();
+        const release = await holdDragAsync(teammateRow("Mia"), teammateRow("Agy"), 0.3);
+        const line = getComputedStyle(teammateRow("Agy"), "::before");
+        const drawn = [line.backgroundColor, line.position];
+        const middle = Number.parseFloat(line.top) + Number.parseFloat(line.height) / 2;
+        await release();
+        await dropFinished();
+        const releaseInto = await holdDragAsync(organizationRow("Marketing"), organizationRow("DevOps"), 0.5);
+        const outline = getComputedStyle(organizationRow("DevOps"));
+        const around = [outline.outlineColor, outline.outlineStyle];
+        await releaseInto();
+        await dropFinished();
+        probe.remove();
 
-      expect([drawn, around]).toEqual([[accent, "absolute"], [accent, "solid"]]);
-      AppearanceFixture.expectPixels(middle, -AppearanceFixture.measureLook("row-gap") / 2);
+        expect([drawn, around]).toEqual([[accent, "absolute"], [accent, "solid"]]);
+        AppearanceFixture.expectPixels(middle, -AppearanceFixture.measureLook("row-gap") / 2);
+      } finally {
+        AppearanceFixture.reset();
+      }
     });
 
     it("moves nothing when the row is released below the organizations", async () => {
@@ -3684,7 +3689,7 @@ describe("ProjectsViewComponent", () => {
     });
 
     it("steps each level in by the same measure, keeps a name room on the fourth in a narrow panel, and shows a cut name whole in its tooltip", async () => {
-      const long = "Customer questions and returns of the garden shop";
+      const long = "Customer questions, returns and repairs of the garden shop and its two branches";
       const deep = organization.withTree([...organization.departments, departmentOf("team", "Team", "infra", null, 0), departmentOf("long", long, "team", null, 0)],
         [...organization.placements, placementOf("zed", "long", 0)]);
       await createOrganization(t => t.answer(MethodName.OrganizationList, () => [deep.toJson()]));
@@ -4473,8 +4478,9 @@ describe("ProjectsViewComponent", () => {
       await Wait.until(() => expect(context.count(MethodName.ChatFolderAttach)).toBe(1));
       const attached = ChatFolderAttachParams.fromJson(requestOf(MethodName.ChatFolderAttach));
 
-      expect(menus).toEqual([[Resources.moveToProjectLabel, Resources.attachFolderLabel],
-        [Resources.moveToProjectLabel, Resources.replaceFolderLabel, Resources.detachFolderLabel], [Resources.moveToAnotherProjectLabel]]);
+      expect(menus).toEqual([[Resources.moveToProjectLabel, Resources.moveToUnitLabel, Resources.attachFolderLabel],
+        [Resources.moveToProjectLabel, Resources.moveToUnitLabel, Resources.replaceFolderLabel, Resources.detachFolderLabel],
+        [Resources.moveToAnotherProjectLabel, Resources.moveToUnitLabel]]);
       expect(moves).toEqual([[SampleData.project.name, SampleData.otherProject.name, Resources.moveToFolderLabel],
         [SampleData.project.name, SampleData.otherProject.name, Resources.moveToFolderLabel]]);
       expect(kept).toBe(0);
