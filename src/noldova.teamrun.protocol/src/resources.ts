@@ -172,6 +172,8 @@ export class Resources {
   public static readonly fallbacksField: string = "fallbacks";
   public static readonly fallbackEditsField: string = "fallbackEdits";
   public static readonly resetsSoonestFirstField: string = "resetsSoonestFirst";
+  public static readonly leftOutField: string = "leftOut";
+  public static readonly inUseField: string = "inUse";
   public static readonly temporaryField: string = "temporary";
   public static readonly worksOnField: string = "worksOn";
   public static readonly askUsageField: string = "askUsage";
@@ -550,6 +552,11 @@ export class Resources {
   public static readonly droppedField: string = "dropped";
   public static readonly textField: string = "text";
   public static readonly dueAtField: string = "dueAt";
+  public static readonly repliersField: string = "repliers";
+  public static readonly askersField: string = "askers";
+  public static readonly taskCountField: string = "taskCount";
+  public static readonly reminderAtField: string = "reminderAt";
+  public static readonly anywayField: string = "anyway";
   public static readonly scheduleField: string = "schedule";
   public static readonly repeatsField: string = "repeats";
   public static readonly reminderIdField: string = "reminderId";
@@ -757,6 +764,10 @@ export class Resources {
   public static readonly startField: string = "start";
   public static readonly forkedSessionField: string = "forkedSession";
   public static readonly inheritanceField: string = "inheritance";
+  public static readonly archiveField: string = "archive";
+  public static readonly returnedByField: string = "returnedBy";
+  public static readonly seenAtField: string = "seenAt";
+  public static readonly hasNewsField: string = "hasNews";
   public static readonly heirIdField: string = "heirId";
   public static readonly planApprovedField: string = "planApproved";
   public static readonly sessionKeptField: string = "sessionKept";

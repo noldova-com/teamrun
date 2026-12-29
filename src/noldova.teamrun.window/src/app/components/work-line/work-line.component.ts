@@ -257,6 +257,7 @@ export class WorkLineComponent implements ICopiedLine {
     || this.showsWork() && (this.isNamed() || !Object.isNull(this.statsLabel())));
   protected readonly showsTools: Signal<boolean> = computed(() => ChatDetails.footerAlways() || this.groupActivity?.isApproached(this.tools.messages(), this.part()?.joinedStart) === true);
   private readonly list: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("entries");
+  private readonly live: Signal<ElementRef<HTMLElement> | undefined> = viewChild<LineWorkComponent, ElementRef<HTMLElement>>(LineWorkComponent, { read: ElementRef });
   private readonly head: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("head");
   protected readonly names: Signal<readonly string[]> = computed(() => Resources.cutNamesOf(this.tally().names));
   protected readonly besideNames: Signal<string> = computed(() => [this.worker(), this.count(), this.sent(), this.worked(), this.failures(), this.requests(), this.time(), this.working().length,
@@ -332,9 +333,12 @@ export class WorkLineComponent implements ICopiedLine {
         this.stepPlaces = [];
         return;
       }
+      const live = this.live()?.nativeElement;
       untracked(() => this.measure(list));
       const sizes = new ResizeObserver(() => {
         this.measure(list);
+        if (!Object.isUndefined(live))
+          this.host.style.setProperty(Resources.workLiveProperty, `${live.offsetHeight}px`);
         this.stepPlaces = [...list.querySelectorAll(Resources.loneStepSelector)].flatMap(t => StepPlace.of(t, this.host));
       });
       [this.host, list, ...list.children].forEach(t => sizes.observe(t));

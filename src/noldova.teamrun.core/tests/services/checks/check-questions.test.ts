@@ -147,8 +147,8 @@ export class CheckQuestionsTests {
     const [bare, other] = [JSON.stringify(clean), JSON.stringify(faulty)];
     const answers = [
       `${CheckQuestionsTests.block(clean)}\nNo, this: ${other}`, `${other}\nNo, this:\n${CheckQuestionsTests.block(clean)}`, `${bare}\n${other}`,
-      `${CheckQuestionsTests.block(clean)}\n\`\`\`json\n${other},\n\`\`\``, `[${bare}]`, `[1, ${bare}]`, `[[1], ${bare}]`, `[${bare}, [1]]`, `[[1], ${bare}, [2]]`,
-      `["]", ${bare}, "["]`, `[[1], [[2], [3]], ${bare}, [[4], 5]]`, `5" ["]", ${bare}, "[", []]`,
+      `${CheckQuestionsTests.block(clean)}\n\`\`\`json\n${other},\n\`\`\``, `[${bare}]`, `[1, ${bare}]`, `[[1], ${bare}]`, `[${bare}, [1]]`,
+      `[[1], ${bare}, [2]]`, `["]", ${bare}, "["]`, `[[1], [[2], [3]], ${bare}, [[4], 5]]`, `5" ["]", ${bare}, "[", []]`,
       CheckQuestionsTests.block([clean]), `{ "what": "One.", "faults": [${JSON.stringify(CheckQuestionsTests.fault)}], "faults": [] }`
     ];
 

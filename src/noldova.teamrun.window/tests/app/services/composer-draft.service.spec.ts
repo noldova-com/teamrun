@@ -874,7 +874,7 @@ describe("ComposerDraftService", () => {
   });
 
   it("removes a message kept for a chat that is gone, and shows it nowhere", async () => {
-    context.refuse(MethodName.ChatListMembers, ErrorCode.NotFound, "The chat was not found.", "c9");
+    context.refuse(MethodName.ChatRead, ErrorCode.NotFound, "The chat was not found.", "c9");
     context.keptTexts = [kept("c9", "kept")];
 
     const drafts = services.provide();

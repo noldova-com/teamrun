@@ -2774,7 +2774,7 @@ describe("OrganizationViewComponent", () => {
 
     afterEach(() => AppearanceFixture.reset());
 
-    it("draws the view on the panel's colour, which shows through its borderless canvas and its frame, the canvas's half-pixel dots a rem apart, the messages behind a 1px line in the border colour, in light and dark", async () => {
+    it("paints nothing behind itself, its borderless canvas and its frame, over the card the window draws, the canvas's half-pixel dots a rem apart, the messages behind a 1px line in the border colour, in light and dark", async () => {
       await create();
       await Wait.until(() => {
         const messages = one("aside.messages");
@@ -2784,7 +2784,7 @@ describe("OrganizationViewComponent", () => {
           probe.style.color = `var(--nol-${name})`;
           return getComputedStyle(probe).color;
         };
-        const expected = [colour("panel"), colour("border")];
+        const border = colour("border");
         const dot = colour("menu-border");
         probe.remove();
         const style = getComputedStyle(messages);
@@ -2792,11 +2792,11 @@ describe("OrganizationViewComponent", () => {
         const rem = getComputedStyle(document.documentElement).fontSize;
 
         const between: string[] = [];
-        for (let part: Element | null = one(".chart > nol-canvas"); !Object.isNull(part) && part !== element(); part = part.parentElement)
+        for (let part: Element | null = one(".chart > nol-canvas"); !Object.isNull(part) && part !== element().parentElement; part = part.parentElement)
           between.push(getComputedStyle(part).backgroundColor);
         expect(new Set(between)).toEqual(new Set(["rgba(0, 0, 0, 0)"]));
-        expect([getComputedStyle(element()).backgroundColor, style.borderLeftColor, style.borderLeftStyle,
-          style.borderLeftWidth, style.borderTopWidth, style.borderRightWidth, style.borderTopLeftRadius]).toEqual([...expected, "solid", "1px", "0px", "0px", "0px"]);
+        expect([style.borderLeftColor, style.borderLeftStyle,
+          style.borderLeftWidth, style.borderTopWidth, style.borderRightWidth, style.borderTopLeftRadius]).toEqual([border, "solid", "1px", "0px", "0px", "0px"]);
         expect([canvas.backgroundImage, canvas.backgroundSize, canvas.borderTopWidth, canvas.borderLeftWidth, canvas.borderTopLeftRadius])
           .toEqual([`radial-gradient(${dot} 0.5px, rgba(0, 0, 0, 0) 0.5px)`, `${rem} ${rem}`, "0px", "0px", "0px"]);
       });

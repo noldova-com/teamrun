@@ -8,7 +8,9 @@
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import {
+  AccountOrdersMigration,
   ApiKeysMigration,
+  ArchivedChatsMigration,
   ChatInheritancesMigration,
   ClearedPlansMigration,
   CoalescedChangesMigration,
@@ -59,51 +61,53 @@ import {
 @TestClass
 export class MigrationCatalogTests {
   @TestMethod
-  public startsWithTheInitialSchemaAndEndsWithTheNewestMigrationsUpToTheRefusedWindows(): void {
-    Assert.areEqual(73, MigrationCatalog.all.length);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-1), RefusedWindowsMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-2), HeldRepliesMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-3), IssueDecisionsMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-4), PushTextsMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-5), FreedOrganizationChatsMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-6), SpaceMovesMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-7), TeammateIssuesMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-8), OwedComparisonsMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-9), ChatInheritancesMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-10), OrganizationChatRespondersMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-11), NotPutBackMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-12), WrittenFoldersMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-13), KeptRepliesMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-14), ProviderUpdatesMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-15), SessionRemindersMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-16), OwedRemovalsMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-17), MessageContentsMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-18), MessageFactsMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-19), LimitPoolsMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-20), DraftWritesMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-21), MessageChangeIdsMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-22), BranchPushesMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-23), PersonFlagsMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-24), OpenReplyStepsMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-25), HistoryIndexesMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-26), CoalescedChangesMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-27), OwedReclaimsMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-28), InstructionEditsMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-29), NodeTypeColorsMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-30), RemovedApiKeyDigestsMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-31), ListedApprovalsIndexMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-32), CreatedPullRequestsMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-33), PlanRepliesIndexMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-34), OrganizationChatTitlesMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-35), ReplyPanelIndexesMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-36), ApiKeysMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-37), PlacementNameOrderMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-38), ClearedPlansMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-39), NodeTypesMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-40), UniqueIndexNamesMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-41), OrganizationsMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-42), OrganizationMessagesDropMigration);
-    Assert.isInstanceOf(MigrationCatalog.all.at(-43), TeammatePlacementsMigration);
+  public startsWithTheInitialSchemaAndEndsWithTheNewestMigrationsUpToTheOrdersOfAccounts(): void {
+    Assert.areEqual(75, MigrationCatalog.all.length);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-1), AccountOrdersMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-2), ArchivedChatsMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-3), RefusedWindowsMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-4), HeldRepliesMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-5), IssueDecisionsMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-6), PushTextsMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-7), FreedOrganizationChatsMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-8), SpaceMovesMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-9), TeammateIssuesMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-10), OwedComparisonsMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-11), ChatInheritancesMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-12), OrganizationChatRespondersMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-13), NotPutBackMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-14), WrittenFoldersMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-15), KeptRepliesMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-16), ProviderUpdatesMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-17), SessionRemindersMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-18), OwedRemovalsMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-19), MessageContentsMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-20), MessageFactsMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-21), LimitPoolsMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-22), DraftWritesMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-23), MessageChangeIdsMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-24), BranchPushesMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-25), PersonFlagsMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-26), OpenReplyStepsMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-27), HistoryIndexesMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-28), CoalescedChangesMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-29), OwedReclaimsMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-30), InstructionEditsMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-31), NodeTypeColorsMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-32), RemovedApiKeyDigestsMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-33), ListedApprovalsIndexMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-34), CreatedPullRequestsMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-35), PlanRepliesIndexMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-36), OrganizationChatTitlesMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-37), ReplyPanelIndexesMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-38), ApiKeysMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-39), PlacementNameOrderMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-40), ClearedPlansMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-41), NodeTypesMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-42), UniqueIndexNamesMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-43), OrganizationsMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-44), OrganizationMessagesDropMigration);
+    Assert.isInstanceOf(MigrationCatalog.all.at(-45), TeammatePlacementsMigration);
     Assert.isInstanceOf(MigrationCatalog.all[0], InitialMigration);
     Assert.areEqual(Resources.initialMigrationId, MigrationCatalog.all[0]?.id);
   }
