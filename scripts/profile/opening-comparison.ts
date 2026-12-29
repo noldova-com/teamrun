@@ -32,6 +32,7 @@ export class OpeningComparison {
   private static readonly SEEDED: string = "seeded";
   private static readonly RELEASED: string = "released";
   private static readonly CURRENT: string = "current";
+  private static readonly END_LIMIT: number = 30_000;
 
   private readonly root: string;
   private readonly runner: ProcessRunner;
@@ -56,7 +57,7 @@ export class OpeningComparison {
     const folder = path.join(this.root, ...OpeningComparison.FOLDER);
     const temporary = TemporaryFolder.locateRoot(process.platform);
     await new OpeningLeftovers(temporary, () => RunningProcess.readAll(), t => this.log(t)).removeAsync();
-    const work = await OpeningFolder.createAsync(temporary);
+    const work = await OpeningFolder.createAsync(temporary, () => RunningProcess.readAll(), OpeningComparison.END_LIMIT, t => this.log(t));
     const table = new OpeningTable(released.version);
     try {
       const releasedRoot = path.join(folder, released.version);
@@ -70,7 +71,7 @@ export class OpeningComparison {
       this.log(`wrote the made-up chats with TeamRun ${released.version}`);
       await seeded.settleAsync();
       for (const version of [earlier, current]) {
-        await seeded.copyDataAsync(version);
+        await work.copyAsync(seeded.data, version.data);
         await version.settleAsync();
       }
       for (let start = 1; start <= options.starts; start++)
