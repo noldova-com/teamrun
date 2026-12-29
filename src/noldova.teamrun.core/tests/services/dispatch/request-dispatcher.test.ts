@@ -150,6 +150,7 @@ import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixtur
 import { FakeProviderKindInstallation } from "../../fixtures/fake-provider-kind-installation.fixture.js";
 import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fixture.js";
 import { OldChat } from "../../fixtures/old-chat.fixture.js";
+import { PrivateFolderHost } from "../../fixtures/private-folder-host.fixture.js";
 import { RecordingApiKeysService } from "../../fixtures/recording-api-keys-service.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { StoredFacts } from "../../fixtures/stored-facts.fixture.js";
@@ -256,6 +257,7 @@ export class RequestDispatcherTests {
     const folders = new PrivateFoldersParams([work.folder]).toJson();
     const kept = await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderKeep, folders);
     const hidden = WorkChecksPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WorkCheckList, chat));
+    writeFileSync(new PrivateFolderHost(host.directory).file, JSON.stringify({ version: 1, folders: [] }));
     const freed = await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderFree, folders);
 
     Assert.areEqual(work.checker.id, options.candidates.map(t => t.teammateId).join());
