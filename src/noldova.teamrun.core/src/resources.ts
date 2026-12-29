@@ -762,7 +762,7 @@ export class Resources {
     [InstructionKey.HandoverLeftOut]: "Messages left out of a handover",
     [InstructionKey.HandoverCut]: "A summary cut in a handover",
     [InstructionKey.HandoverResultCut]: "A tool result cut in a handover",
-    [InstructionKey.HandoverStoppedCut]: "A stopped reply shortened in a handover",
+    [InstructionKey.HandoverReplyCut]: "A long reply shortened in a handover",
     [InstructionKey.SubAgentResultCut]: "A sub-agent's result cut",
     [InstructionKey.Compacted]: "This session was compacted",
     [InstructionKey.OrganizationRole]: "Place in the organization",
@@ -872,7 +872,7 @@ export class Resources {
     [InstructionKey.HandoverLeftOut]: "When a chat is handed over to a new session",
     [InstructionKey.HandoverCut]: "When a handover cuts a long summary",
     [InstructionKey.HandoverResultCut]: "When a handover cuts a long tool result",
-    [InstructionKey.HandoverStoppedCut]: "When a handover shortens a long reply that stopped at a usage limit",
+    [InstructionKey.HandoverReplyCut]: "When a handover shortens a long reply",
     [InstructionKey.SubAgentResultCut]: "When a sub-agent's result is longer than TeamRun passes on",
     [InstructionKey.Compacted]: "After TeamRun's own compaction",
     [InstructionKey.OrganizationRole]: "When the person sends from the Organization view",
@@ -3098,8 +3098,8 @@ export class Resources {
       new Map([[Resources.bytesVariable, `${left}`], [Resources.messageVariable, `${sequence}`]]));
   }
 
-  public static formatHandoverStoppedCut(sequence: number, chatId: string, edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
-    return Resources.formatInstruction(InstructionKey.HandoverStoppedCut, edits,
+  public static formatHandoverReplyCut(sequence: number, chatId: string, edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
+    return Resources.formatInstruction(InstructionKey.HandoverReplyCut, edits,
       new Map([[Resources.messageVariable, `${sequence}`], [Resources.chatIdVariable, chatId]]));
   }
 
@@ -5674,8 +5674,8 @@ export class Resources {
         return `${token(Resources.countVariable)} chats you sent work to sent no result back, so this chat wasn't woken by them:${Resources.lineSeparator}${token(Resources.chatsVariable)}`;
       case InstructionKey.HandoverResultCut:
         return `[${token(Resources.bytesVariable)} bytes of this result are left out; message ${token(Resources.messageVariable)} holds it whole.]`;
-      case InstructionKey.HandoverStoppedCut:
-        return "[This reply is shortened: older steps show only what was run and how it ended, and the oldest may be left out. "
+      case InstructionKey.HandoverReplyCut:
+        return "[This reply is shortened: a step may show only what was run and how it ended, and the oldest may be left out. "
           + `\`list-messages ${token(Resources.chatIdVariable)}\` reads it whole in message ${token(Resources.messageVariable)}.]`;
       case InstructionKey.SubAgentResultCut:
         return `[${token(Resources.countVariable)} more characters cut]`;

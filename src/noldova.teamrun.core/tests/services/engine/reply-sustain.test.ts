@@ -1631,6 +1631,49 @@ export class ReplySustainTests {
   }
 
   @TestMethod
+  public async sizesTheHandoverByTheWindowChosenForTheTeammateWhenTheModelReportedALargerOne(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { contextWindow: 100_000 }));
+    const pad = "p".repeat(100_000);
+    host.adapter.usage = new ReplyUsage(10, 10, null, new ContextUsage(100, 1_000_000, null));
+    for (const text of [`first ${pad}`, `second ${pad}`, `third ${pad}`])
+      await ReplySustainTests.ask(host, chat, bob, text);
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
+    await ReplySustainTests.ask(host, chat, bob, "four");
+    host.adapter.limits.delete(work.id);
+    host.timer.jump(ReplySustainTests.hour + 1);
+    await ReplySustainTests.takeBackAsync(host, bob);
+    await ReplySustainTests.dropKeptAsync(host, work);
+
+    await ReplySustainTests.ask(host, chat, bob, "five");
+
+    const request = host.adapter.requests.at(-1);
+    const prompt = request?.prompt ?? String.empty;
+    Assert.areEqual(`${work.id}|100000|null`, `${request?.provider?.id}|${request?.requested.contextWindow}|${request?.resumeNativeSessionId ?? null}`);
+    Assert.areEqual("true false true", ["first", "second", "third"].map(t => prompt.includes(`${t} ${pad}`)).join(" "));
+    Assert.isTrue(Handover.bytesOf(prompt) <= Handover.budgetOf(100_000, [], []));
+  }
+
+  @TestMethod
+  public async findsNoRoomOnTheTeammatesOwnAccountWhenItsChosenWindowIsTooSmall(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { contextWindow: Resources.handoverProviderRoomTokens }));
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
+    await ReplySustainTests.ask(host, chat, bob, "one");
+    host.adapter.limits.delete(work.id);
+    host.timer.jump(ReplySustainTests.hour + 1);
+    host.adapter.limits.set(spare.id, new UsageLimit(null));
+
+    await ReplySustainTests.ask(host, chat, bob, "two");
+
+    Assert.areEqual([work.id, spare.id, spare.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
+    const error = (await ReplySustainTests.errorsAsync(host, chat)).at(-1);
+    Assert.isTrue(error?.includes(Resources.formatSustainEntryNoRoom(ReplySustainTests.stopped("Work"))) === true, error);
+  }
+
+  @TestMethod
   public async handsOverTheLeftSessionsCompactionSummaryInPlaceOfTheChatItSummarizes(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);

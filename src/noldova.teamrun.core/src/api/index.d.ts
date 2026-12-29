@@ -10010,9 +10010,9 @@ export declare class Resources {
   public static formatHandoverCut(left: number, sequence: number, edits?: ReadonlyMap<string, string>): string;
 
   /**
-   * The line before a stopped reply a handover shortened, naming its message and how the teammate reads it whole.
+   * The line before a reply a handover shortened, naming its message and how the teammate reads it whole.
    */
-  public static formatHandoverStoppedCut(sequence: number, chatId: string, edits?: ReadonlyMap<string, string>): string;
+  public static formatHandoverReplyCut(sequence: number, chatId: string, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The compaction summary in a handover, under a line saying it is the session's own summary of the chat before the messages after it.

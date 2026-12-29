@@ -280,16 +280,25 @@ export class ParticipantContext {
   private stoppedTextOf(continued: Message, stopped: HandoverReply, steers: readonly Message[], lines: ReadonlyMap<string, string>, room: number,
     turns: readonly HandoverTurn[], summary: HandoverSummary | null, teammates: ReadonlyMap<string, Teammate>, edits: ReadonlyMap<string, string>): string {
     const whole = ParticipantContext.continuedOf(continued, this.shownOf(continued, stopped, steers, lines, teammates), edits);
-    const note = Resources.formatHandoverStoppedCut(continued.sequence, continued.chatId, edits);
+    const note = Resources.formatHandoverReplyCut(continued.sequence, continued.chatId, edits);
     const bare = ParticipantContext.continuedOf(continued, ParticipantContext.joined([note, this.shownOf(continued, null, steers, lines, teammates)]), edits);
     const history = Handover.totalOf(continued.chatId, turns, summary, edits);
     const least = Handover.leastOf(continued.chatId, turns, edits);
-    const most = room - Handover.bytesOf(bare) - 2 * Handover.bytesOf(Resources.transcriptSeparator) - least;
+    const limit = room - Handover.bytesOf(Resources.transcriptSeparator) - least;
+    let most = limit - Handover.bytesOf(bare) - Handover.bytesOf(Resources.transcriptSeparator);
     if (Handover.bytesOf(Resources.transcriptSeparator + whole) + history <= room)
       return whole;
-    stopped.fit(Math.max(most + least - history, Math.floor(most / 2)), most);
-    return stopped.isCut
-      ? ParticipantContext.continuedOf(continued, ParticipantContext.joined([note, this.shownOf(continued, stopped, steers, lines, teammates)]), edits) : whole;
+    let wanted = Math.max(most + least - history, Math.floor(most / 2));
+    for (;;) {
+      stopped.fit(wanted, most);
+      const shown = ParticipantContext.joined([note, this.shownOf(continued, stopped, steers, lines, teammates)]);
+      const text = stopped.isCut ? ParticipantContext.continuedOf(continued, shown, edits) : whole;
+      const over = Handover.bytesOf(text) - limit;
+      if (over <= 0 || most < 0)
+        return text;
+      most -= over;
+      wanted = most;
+    }
   }
 
   private shownOf(continued: Message, stopped: HandoverReply | null, steers: readonly Message[], lines: ReadonlyMap<string, string>,
@@ -571,9 +580,10 @@ export class ParticipantContext {
       const body = this.dividedOf(t, own, lines, u => this.handoverTextOf(u, HandoverForm.Cut, teammates, edits));
       const uncut = this.dividedOf(t, own, lines, u => this.handoverTextOf(u, HandoverForm.Whole, teammates));
       const short = this.dividedOf(t, own, lines, u => this.handoverTextOf(u, HandoverForm.Line, teammates));
+      const note = Resources.formatHandoverReplyCut(t.sequence, reply.chatId, edits);
       const prefix = this.prefixOf(t, titles, recipients.get(t.id), answered.has(t.id));
       return body.length === 0 ? [] : [new HandoverTurn(t.sequence, prefix + body, t.author !== MessageAuthor.User && body !== uncut,
-        ParticipantContext.hasTools(t), own.map(u => u.sequence), short === body ? null : prefix + short)];
+        ParticipantContext.hasTools(t), own.map(u => u.sequence), short === body ? null : prefix + ParticipantContext.joined([note, short]))];
     });
   }
 

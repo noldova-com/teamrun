@@ -621,7 +621,7 @@ export class ResourcesTests {
       [InstructionKey.WakeChatDeletedMany, "The chat {chat id} lost {count}."],
       [InstructionKey.WakesLost, "{count} chats:\n{chats}"],
       [InstructionKey.HandoverResultCut, "[cut {bytes} of {message}]"],
-      [InstructionKey.HandoverStoppedCut, "[{message} of {chat id}]"],
+      [InstructionKey.HandoverReplyCut, "[{message} of {chat id}]"],
       [InstructionKey.SubAgentResultCut, "[{count} cut]"]]);
 
     Assert.areEqual("m1 from @Ann:\nDone.|@Ann said nothing in m1.|m1 of @Ann failed!", [Resources.formatWakeReply("Ann", "m1", null, "Done.", edits),
@@ -631,7 +631,7 @@ export class ResourcesTests {
     Assert.areEqual("The chat c1 lost 2.", Resources.formatWakeChatDeleted("c1", 2, edits));
     Assert.areEqual("1 chats:\n- a", Resources.formatWakesLost(["- a"], edits));
     Assert.areEqual("[cut 9 of 4]", Resources.formatHandoverCut(9, 4, edits));
-    Assert.areEqual("[4 of c1]", Resources.formatHandoverStoppedCut(4, "c1", edits));
+    Assert.areEqual("[4 of c1]", Resources.formatHandoverReplyCut(4, "c1", edits));
     Assert.areEqual("\n\n[5 cut]", Resources.formatSubAgentResultCut(5, edits));
   }
 
