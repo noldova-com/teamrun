@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { ChatMemberParams, Event, EventName, type Teammate } from "@noldova/teamrun.protocol";
+import { ChatMemberParams, Event, EventName, type Teammate, TeammateFallback } from "@noldova/teamrun.protocol";
 
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
@@ -15,6 +15,7 @@ import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import type { AnswerLimit } from "../../models/answer-limit.js";
+import { AutomationUsage } from "../../models/automation-usage.js";
 import type { ReplyWork } from "../../models/reply-work.js";
 import { UsageHandOff } from "../../models/usage-hand-off.js";
 import { Resources } from "../../resources.js";
@@ -122,6 +123,22 @@ export class UsageHandOffs {
       this.events.publish(new Event(EventName.StateInvalidated, null));
     item.end();
     return true;
+  }
+
+  public async usageOfAsync(teammateId: string, chatId: string | null, limit: AnswerLimit): Promise<AutomationUsage | null> {
+    const called = await this.teammates.findAsync(teammateId);
+    if (Object.isNull(called) || await this.hasUsageAsync(called, chatId, limit))
+      return null;
+    for (const candidate of await this.teammates.listAsync())
+      if (called.usageHandOffs.includes(candidate.id) && await this.hasUsageAsync(candidate, chatId, limit)
+        && (Object.isNull(chatId) || (await this.accounts.nextInAsync(candidate, chatId, limit)).canReply))
+        return null;
+    const teammate = Object.isNull(chatId) ? called : await this.chats.teammateInAsync(called, chatId);
+    return new AutomationUsage(await this.sustain.resetOfAsync(new TeammateFallback(teammate.providerId, teammate.model)));
+  }
+
+  private async hasUsageAsync(teammate: Teammate, chatId: string | null, limit: AnswerLimit): Promise<boolean> {
+    return !await (Object.isNull(chatId) ? this.sustain.isOutAsync(teammate) : this.isOutAsync(teammate, chatId, limit));
   }
 
   private async isOutAsync(called: Teammate, chatId: string, limit: AnswerLimit): Promise<boolean> {

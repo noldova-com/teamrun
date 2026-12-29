@@ -1,0 +1,632 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { SqlQuery } from "@noldova/context.data.sql";
+import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { ApprovalAsk, AutomationsService, Resources, TurnOutcome, UsageLimit } from "@noldova/teamrun.core";
+import {
+  ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, AutomationHoldParams, AutomationIdParams, AutomationRepeat, AutomationRule,
+  AutomationRunState, AutomationSaveParams, AutomationsPayload, AutomationSwitchParams, AutomationTime, type Chat, ChatCreateParams, ChatIdParams,
+  ChatMemberParams, ErrorCode, EventName, Harness, MessageAuthor, MessageIdParams, MessageSendParams, MessageStatus, MethodName, ProviderEnabledParams, Request, SenderEnvironment,
+  type Teammate, TeammateCreateParams, TeammateIdParams, TeammateUpdateParams
+} from "@noldova/teamrun.protocol";
+import { ServiceException } from "@noldova/teamrun.services";
+
+import { CoreHost } from "../../fixtures/core-host.fixture.js";
+
+interface RuleChoices {
+  readonly id?: string;
+  readonly name?: string;
+  readonly mode?: string;
+  readonly projectId?: string;
+  readonly chatId?: string;
+  readonly time?: AutomationTime;
+}
+
+@TestClass
+export class AutomationsServiceTests {
+  private static readonly HOUR: number = 3_600_000;
+
+  @TestMethod
+  public async startsAtItsTimeInAChatOfItsOwnAndSkipsTheNextWhileTheRunStillWorks(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
+    const ended = Promise.withResolvers<void>();
+    host.adapter.holdTurn = () => ended.promise;
+    const saved = await AutomationsServiceTests.saveAsync(host, teammate);
+
+    await host.automations.checkAsync();
+    Assert.areEqual(0, host.adapter.requests.length);
+    const announced = host.listener.count(EventName.StateInvalidated);
+    host.timer.advance(AutomationsServiceTests.HOUR);
+    await host.automations.checkAsync();
+    await host.until("The run's turn", () => host.adapter.requests.length === 1);
+    host.timer.advance(AutomationsServiceTests.HOUR);
+    await host.automations.checkAsync();
+    ended.resolve();
+    await host.engine.waitForIdle();
+    await host.automations.checkAsync();
+
+    const { automations, runs } = await host.automations.listAsync();
+    Assert.areEqual(1, host.adapter.requests.length);
+    Assert.areEqual([AutomationRunState.Skipped, AutomationRunState.Done].join(), runs.map(t => t.state).join());
+    Assert.areEqual("Morning check", (await host.chats.findAsync(runs[1]?.chatId ?? ""))?.title);
+    Assert.areEqual(new Date(3 * AutomationsServiceTests.HOUR).toISOString(), automations[0]?.nextAt);
+    Assert.isTrue(automations[0]?.isOn === true && saved.automations[0]?.modeName === "ask");
+    Assert.isTrue(host.listener.count(EventName.AutomationsChanged) > 0);
+    Assert.areEqual(announced + 1, host.listener.count(EventName.StateInvalidated), "The window reads its chats again once the automation has made one.");
+  }
+
+  @TestMethod
+  public async runsAMissedTimeOnceAndListsTheEarlierOnes(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+
+    host.timer.advance(5 * AutomationsServiceTests.HOUR + 1_000_000);
+    await host.automations.checkAsync();
+    await host.engine.waitForIdle();
+    await host.automations.checkAsync();
+
+    const { automations, runs } = await host.automations.listAsync();
+    Assert.areEqual(1, host.adapter.requests.length);
+    Assert.areEqual([AutomationRunState.Done, AutomationRunState.Missed].join(), runs.map(t => t.state).join());
+    Assert.areEqual(Resources.formatAutomationMissed(4), runs[1]?.reason);
+    Assert.areEqual(new Date(6 * AutomationsServiceTests.HOUR).toISOString(), automations[0]?.nextAt);
+  }
+
+  @TestMethod
+  public async keepsTheNewestRunsAndTheOneStillWorking(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.holdUntilAbort = true;
+    await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+
+    host.timer.advance(AutomationsServiceTests.HOUR);
+    await host.automations.checkAsync();
+    await host.until("The run's turn", () => host.adapter.requests.length === 1);
+    for (let hour = 0; hour < Resources.automationRunsKept + 5; hour++) {
+      host.timer.advance(AutomationsServiceTests.HOUR);
+      await host.automations.checkAsync();
+    }
+
+    const { runs } = await host.automations.listAsync();
+    Assert.areEqual([...Array.from({ length: Resources.automationRunsKept }, () => AutomationRunState.Skipped), AutomationRunState.Working].join(),
+      runs.map(t => t.state === AutomationRunState.Skipped ? t.state : [t.state, t.reason].filter(u => !Object.isNull(u)).join(": ")).join());
+    await host.automations.holdAsync(new AutomationHoldParams(true));
+    await host.engine.waitForIdle();
+  }
+
+  @TestMethod
+  public async keepsARunToTheModeItWasSavedWithAndToALowerOneSinceThen(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
+    await AutomationsServiceTests.saveAsync(host, teammate);
+
+    await AutomationsServiceTests.setModeAsync(host, teammate, "all");
+    await AutomationsServiceTests.nextRunAsync(host);
+    await AutomationsServiceTests.setModeAsync(host, teammate, "read");
+    await AutomationsServiceTests.nextRunAsync(host);
+
+    Assert.areEqual("ask,read", host.adapter.requests.map(t => t.requested.mode).join());
+  }
+
+  @TestMethod
+  public async runsInTheLowerModeChosenForIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "all");
+    await AutomationsServiceTests.saveAsync(host, teammate, { mode: "read" });
+
+    await AutomationsServiceTests.nextRunAsync(host);
+
+    Assert.areEqual("read", host.adapter.requests[0]?.requested.mode);
+  }
+
+  @TestMethod
+  public async refusesAModeAboveTheTeammatesOwnAndOneTheProviderDoesNotHave(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
+
+    for (const mode of ["edit", "all", "plan", "missing"]) {
+      const error = await Assert.throwsAsync(() => AutomationsServiceTests.saveAsync(host, teammate, { mode }), ServiceException);
+      Assert.areEqual(ErrorCode.InvalidParams, error.info.name);
+    }
+    Assert.areEqual(0, (await host.automations.listAsync()).automations.length);
+  }
+
+  @TestMethod
+  public async keepsARunInAnExistingChatToItsModeAndLeavesThePersonsOwnMessageAlone(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
+    const chat = await AutomationsServiceTests.chatAsync(host, teammate);
+    await AutomationsServiceTests.saveAsync(host, teammate, { chatId: chat.id });
+    await AutomationsServiceTests.setModeAsync(host, teammate, "all");
+
+    await AutomationsServiceTests.nextRunAsync(host);
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Hello", null, null, [], [], teammate.id));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("ask,all", host.adapter.requests.map(t => t.requested.mode).join());
+  }
+
+  @TestMethod
+  public async tellsARunFromAReplyToThePerson(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
+    const own: boolean[] = [];
+    host.adapter.holdTurn = async request => {
+      own.push(await host.engine.startedByItselfAsync(SenderEnvironment.read(request.environment) ?? ""));
+    };
+    const chat = await AutomationsServiceTests.chatAsync(host, teammate);
+    await AutomationsServiceTests.saveAsync(host, teammate, { chatId: chat.id });
+
+    await AutomationsServiceTests.nextRunAsync(host);
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Hello", null, null, [], [], teammate.id));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("true,false", own.join());
+  }
+
+  @TestMethod
+  public async stopsTheRunningOnesAndHoldsEveryStartUntilResumed(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
+    host.adapter.holdUntilAbort = true;
+    const { automations: [first] } = await AutomationsServiceTests.saveAsync(host, teammate);
+    host.timer.advance(AutomationsServiceTests.HOUR);
+    await host.automations.checkAsync();
+    await host.until("The run's turn", () => host.adapter.requests.length === 1);
+
+    const held = await host.automations.holdAsync(new AutomationHoldParams(true));
+    await host.engine.waitForIdle();
+    host.timer.advance(AutomationsServiceTests.HOUR);
+    await host.automations.checkAsync();
+    const refused = await Assert.throwsAsync(() => host.automations.runNowAsync(new AutomationIdParams(first?.id ?? "")), ServiceException);
+    const whileHeld = host.adapter.requests.length;
+    host.adapter.holdUntilAbort = false;
+    const resumed = await host.automations.holdAsync(new AutomationHoldParams(false));
+    await host.automations.checkAsync();
+    await host.engine.waitForIdle();
+
+    Assert.isTrue(held.isHeld && !resumed.isHeld);
+    Assert.areEqual(ErrorCode.Conflict, refused.info.name);
+    Assert.areEqual(1, whileHeld);
+    Assert.areEqual(2, host.adapter.requests.length);
+    const { runs } = await host.automations.listAsync();
+    Assert.isTrue(runs.some(t => t.state === AutomationRunState.Stopped));
+  }
+
+  @TestMethod
+  public async startsNothingWhileTheAppsAgentsAreStopped(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+    await host.engine.stopAgentsAsync();
+
+    await AutomationsServiceTests.nextRunAsync(host);
+    const stopped = host.adapter.requests.length;
+    await host.engine.resumeAgentsAsync();
+    await host.automations.checkAsync();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("0,1", [stopped, host.adapter.requests.length].join());
+  }
+
+  @TestMethod
+  public async runsTwoAtOnceAtMost(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
+    const ended = Promise.withResolvers<void>();
+    host.adapter.holdTurn = () => ended.promise;
+    for (const name of ["One", "Two", "Three"])
+      await AutomationsServiceTests.saveAsync(host, teammate, { name });
+
+    host.timer.advance(AutomationsServiceTests.HOUR);
+    await host.automations.checkAsync();
+    await host.until("Two turns", () => host.adapter.requests.length === 2);
+    const open = (await host.automations.listAsync()).runs.filter(t => t.isOpen).length;
+    ended.resolve();
+    await host.engine.waitForIdle();
+    await host.automations.checkAsync();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(2, open);
+    Assert.areEqual(3, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async turnsItselfOffAfterThreeFailuresInARow(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+    host.adapter.outcome = TurnOutcome.Failed;
+    host.adapter.error = "No answer";
+
+    for (let run = 0; run < 4; run++)
+      await AutomationsServiceTests.nextRunAsync(host);
+
+    const { automations, runs } = await host.automations.listAsync();
+    Assert.areEqual(3, runs.filter(t => t.state === AutomationRunState.Failed).length);
+    Assert.isFalse(automations[0]?.isOn ?? true);
+    Assert.areEqual(Resources.formatAutomationTurnedOff(3, "The provider's turn failed: No answer"), automations[0]?.note);
+  }
+
+  @TestMethod
+  public async runsAOneTimeRuleOnceAndRefusesItOnceItsTimeHasPassed(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
+    const { automations: [saved] } = await AutomationsServiceTests.saveAsync(host, teammate, { time: AutomationsServiceTests.once("1970-01-03") });
+    const id = saved?.id ?? "";
+
+    host.timer.advance(96 * AutomationsServiceTests.HOUR);
+    await host.automations.checkAsync();
+    await host.engine.waitForIdle();
+    await host.automations.checkAsync();
+
+    const { automations: [after] } = await host.automations.listAsync();
+    Assert.isTrue(after?.isOn === false && Object.isNull(after.nextAt));
+    Assert.areEqual(1, host.adapter.requests.length);
+    Assert.areEqual(`Done: ${Resources.automationLate}`, await AutomationsServiceTests.runsAsync(host));
+    Assert.areEqual([Resources.automationTimePassed, Resources.automationTimePassed, Resources.automationTimePassed].join(), [
+      await AutomationsServiceTests.refusalAsync(() => AutomationsServiceTests.saveAsync(host, teammate, { time: AutomationsServiceTests.once("1970-01-03") })),
+      await AutomationsServiceTests.refusalAsync(() => AutomationsServiceTests.saveAsync(host, teammate, { id, time: AutomationsServiceTests.once("1970-01-03") })),
+      await AutomationsServiceTests.refusalAsync(() => host.automations.switchAsync(new AutomationSwitchParams(id, true)))].join());
+    Assert.isFalse((await host.automations.switchAsync(new AutomationSwitchParams(id, false))).automations[0]?.isOn ?? true);
+  }
+
+  @TestMethod
+  public async movesTheNextTimeToTheZoneTheComputerHasNow(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
+    const daily = new AutomationTime(AutomationRepeat.Daily, "09:00", null, [], null);
+    const later = 30 * AutomationsServiceTests.HOUR + 1;
+    const times = new Map<string, string | null>();
+    for (const [name, time] of [["Daily", daily], ["Hourly", undefined], ["Passed", AutomationsServiceTests.once("1970-01-03")]] as const) {
+      const { automations } = await AutomationsServiceTests.saveAsync(host, teammate, { name, ...Object.isUndefined(time) ? {} : { time } });
+      const saved = automations.find(t => t.rule.name === name);
+      times.set(name, saved?.nextAt ?? null);
+      await AutomationsServiceTests.movedZoneAsync(host, saved?.id ?? "", name === "Passed" ? 200 * AutomationsServiceTests.HOUR : later);
+    }
+    const announced = host.listener.count(EventName.AutomationsChanged);
+
+    await host.automations.checkAsync();
+    const moved = new Map((await host.automations.listAsync()).automations.map(t => [t.rule.name, t.nextAt]));
+    const told = host.listener.count(EventName.AutomationsChanged) - announced;
+    await host.automations.checkAsync();
+
+    Assert.areEqual(times.get("Daily") ?? "", moved.get("Daily") ?? "");
+    Assert.areEqual(new Date(later).toISOString(), moved.get("Hourly") ?? "", "Hours between two starts are the same in every zone.");
+    Assert.areEqual(times.get("Passed") ?? "", moved.get("Passed") ?? "");
+    Assert.areEqual(1, told);
+    Assert.areEqual(announced + 1, host.listener.count(EventName.AutomationsChanged), "The zone is taken over once.");
+  }
+
+  @TestMethod
+  public async runsATimeThatHasPassedInTheNewZoneOnceAtOnce(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { automations: [saved] } = await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"),
+      { time: AutomationsServiceTests.once("1970-01-03") });
+    host.timer.advance(96 * AutomationsServiceTests.HOUR);
+    await AutomationsServiceTests.movedZoneAsync(host, saved?.id ?? "", 100 * AutomationsServiceTests.HOUR);
+
+    await host.automations.checkAsync();
+    await host.engine.waitForIdle();
+    await host.automations.checkAsync();
+
+    Assert.areEqual(1, host.adapter.requests.length);
+    Assert.isFalse((await host.automations.listAsync()).automations[0]?.isOn ?? true);
+  }
+
+  @TestMethod
+  public async runsOneThatIsDueOnlyOnceWhenThePersonStartsItNow(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { automations: [saved] } = await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+    const params = new AutomationIdParams(saved?.id ?? "");
+
+    const early = (await host.automations.runNowAsync(params)).automations[0]?.nextAt;
+    await host.engine.waitForIdle();
+    await host.automations.checkAsync();
+    host.timer.advance(AutomationsServiceTests.HOUR);
+    await host.automations.runNowAsync(params);
+    await host.engine.waitForIdle();
+    await host.automations.checkAsync();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(new Date(AutomationsServiceTests.HOUR).toISOString(), early ?? "", "A start by hand leaves the next time as it is.");
+    Assert.areEqual(2, host.adapter.requests.length);
+    Assert.areEqual(["Done", "Done"].map(t => `${t}: ${Resources.automationStartedByPerson}`).join("; "), await AutomationsServiceTests.runsAsync(host));
+  }
+
+  @TestMethod
+  public async refusesAStartByHandWhileItWorksTwoWorkOrItsChatIsBusy(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
+    const chat = await AutomationsServiceTests.chatAsync(host, teammate);
+    host.adapter.holdUntilAbort = true;
+    const ids = new Map<string, AutomationIdParams>();
+    for (const name of ["One", "Two", "Three", "Four"]) {
+      const { automations } = await AutomationsServiceTests.saveAsync(host, teammate, name === "Four" ? { name, chatId: chat.id } : { name });
+      ids.set(name, new AutomationIdParams(automations.find(t => t.rule.name === name)?.id ?? ""));
+    }
+    const start = (name: string): Promise<AutomationsPayload> => host.automations.runNowAsync(ids.get(name) ?? new AutomationIdParams("none"));
+
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Hello", null, null, [], [], teammate.id));
+    const refusals = [await AutomationsServiceTests.refusalAsync(() => start("Four"))];
+    await start("One");
+    refusals.push(await AutomationsServiceTests.refusalAsync(() => start("One")));
+    await start("Two");
+    refusals.push(await AutomationsServiceTests.refusalAsync(() => start("Three")), await AutomationsServiceTests.refusalAsync(() => start("None")));
+    const stopped = await host.automations.stopAsync(ids.get("One") ?? new AutomationIdParams("none"));
+
+    Assert.areEqual([Resources.automationChatBusy, Resources.automationStillWorks, Resources.automationsBusy, Resources.automationGone].join(), refusals.join());
+    Assert.areEqual(1, stopped.runs.filter(t => t.isOpen).length);
+    await host.automations.holdAsync(new AutomationHoldParams(true));
+    await host.engine.cancelAsync(await AutomationsServiceTests.openReplyAsync(host, chat));
+    await host.engine.waitForIdle();
+  }
+
+  @TestMethod
+  public async waitsForAnAccountWithUsageLeftAndSaysUntilWhen(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
+    const until = new Date(5 * AutomationsServiceTests.HOUR).toISOString();
+    host.adapter.limits.set(teammate.providerId, new UsageLimit(until));
+    const chat = await AutomationsServiceTests.chatAsync(host, teammate);
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Hello", null, null, [], [], teammate.id));
+    await host.engine.waitForIdle();
+    host.adapter.limits.clear();
+    const asked = host.adapter.requests.length;
+    await AutomationsServiceTests.saveAsync(host, teammate);
+    await AutomationsServiceTests.saveAsync(host, teammate, { name: "In the chat", chatId: chat.id });
+
+    await AutomationsServiceTests.nextRunAsync(host);
+    const { automations } = await host.automations.listAsync();
+    const whileOut = host.adapter.requests.length - asked;
+    const spare = await host.createProviderAsync("fake", "Spare");
+    const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, spare.id, Harness.Provider, null, null, null, "ask", null));
+    await host.teammates.updateAsync(TeammateUpdateParams.of(teammate.id, { usageHandOffs: [bob.id] }));
+    await host.automations.checkAsync();
+    await host.engine.waitForIdle();
+    await host.automations.checkAsync();
+
+    Assert.areEqual([Resources.formatAutomationUsedUp(until), Resources.formatAutomationUsedUp(until)].join(), automations.map(t => t.note).join());
+    Assert.areEqual(0, whileOut);
+    Assert.areEqual(2, host.adapter.requests.length - asked, "Both start once the teammate it hands over to can answer.");
+    Assert.isTrue((await host.automations.listAsync()).automations.every(t => Object.isNull(t.note)));
+  }
+
+  @TestMethod
+  public async showsThatARunWaitsForThePersonAndSkipsTheNextTimeMeanwhile(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+    host.adapter.approvalAsk = new ApprovalAsk("ask", ApprovalKind.Command, "command", "Run it", null,
+      [new ApprovalOption("yes", "Yes", ApprovalOutcome.Accepted, ApprovalScope.Once)]);
+    host.timer.advance(AutomationsServiceTests.HOUR);
+    await host.automations.checkAsync();
+    const reply = (await host.automations.listAsync()).runs[0]?.replyId ?? "";
+    await host.until("the question", async () => (await host.approvals.listPendingAsync(reply)).length === 1);
+
+    host.timer.advance(AutomationsServiceTests.HOUR);
+    await host.automations.checkAsync();
+    const waiting = await AutomationsServiceTests.runsAsync(host);
+    const [approval] = await host.approvals.listPendingAsync(reply);
+    await host.engine.decideAsync(new ApprovalDecideParams(approval?.id ?? "", "yes"));
+    await host.engine.waitForIdle();
+    await host.automations.checkAsync();
+
+    Assert.areEqual(`Skipped: ${Resources.automationSkippedWaiting}; WaitsForPerson: -`, waiting);
+    Assert.areEqual(`Skipped: ${Resources.automationSkippedWaiting}; Done: -`, await AutomationsServiceTests.runsAsync(host));
+  }
+
+  @TestMethod
+  public async refusesATeammateAProjectAndAChatThatAreGoneAndAChatWithoutTheTeammate(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
+    const other = await host.createChatAsync();
+    const spare = await host.createProviderAsync("fake", "Spare");
+    const gone = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, spare.id, Harness.Provider, null, null, null, "ask", null));
+    await host.teammates.deleteAsync(new TeammateIdParams(gone.id));
+
+    Assert.areEqual([Resources.automationTeammateGone, Resources.automationProjectGone, Resources.automationChatGone, Resources.automationNotInChat].join(), [
+      await AutomationsServiceTests.refusalAsync(() => AutomationsServiceTests.saveAsync(host, gone)),
+      await AutomationsServiceTests.refusalAsync(() => AutomationsServiceTests.saveAsync(host, teammate, { projectId: "none" })),
+      await AutomationsServiceTests.refusalAsync(() => AutomationsServiceTests.saveAsync(host, teammate, { chatId: "none" })),
+      await AutomationsServiceTests.refusalAsync(() => AutomationsServiceTests.saveAsync(host, teammate, { chatId: other.id }))].join());
+  }
+
+  @TestMethod
+  public async keepsFiftyAtMostAndReadsPastOneItCannotRead(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
+    for (let number = 0; number < 50; number++)
+      await AutomationsServiceTests.saveAsync(host, teammate, { name: `Check ${String(number)}` });
+
+    const refused = await AutomationsServiceTests.refusalAsync(() => AutomationsServiceTests.saveAsync(host, teammate));
+    const [first] = (await host.automations.listAsync()).automations;
+    await host.context.database.connection.executeAsync(new SqlQuery("UPDATE automations SET json = '{}' WHERE id = ?", [first?.id ?? ""]));
+    const written = host.log.lines.length;
+    await host.automations.listAsync();
+    const { automations } = await host.automations.listAsync();
+
+    Assert.areEqual(Resources.automationsFull, refused);
+    Assert.areEqual(49, automations.length);
+    Assert.areEqual(1, host.log.lines.slice(written).filter(t => t.includes(first?.id ?? "none")).length, "The log names it once.");
+  }
+
+  @TestMethod
+  public async goesOnInItsOwnChatAndMakesANewOneWhenThatIsGoneOrItsProjectChanged(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
+    const project = await host.openProjectAsync();
+    const { automations: [saved] } = await AutomationsServiceTests.saveAsync(host, teammate);
+    const id = saved?.id ?? "";
+    const chatOf = async (): Promise<string> => (await host.automations.listAsync()).runs[0]?.chatId ?? "";
+
+    await AutomationsServiceTests.nextRunAsync(host);
+    const first = await chatOf();
+    await AutomationsServiceTests.saveAsync(host, teammate, { id, name: "Evening check" });
+    await AutomationsServiceTests.nextRunAsync(host);
+    const second = await chatOf();
+    await host.chats.deleteAsync(new ChatIdParams(second));
+    await AutomationsServiceTests.nextRunAsync(host);
+    const third = await chatOf();
+    await AutomationsServiceTests.saveAsync(host, teammate, { id, projectId: project.id });
+    await AutomationsServiceTests.nextRunAsync(host);
+    const fourth = await chatOf();
+
+    Assert.areEqual(first, second);
+    Assert.areEqual(3, new Set([second, third, fourth]).size);
+    Assert.areEqual(project.id, (await host.chats.findAsync(fourth))?.projectId ?? "");
+    Assert.isTrue(host.adapter.requests.every(t => Object.isNull(t.resumeNativeSessionId)), "Each run starts without what an earlier one said.");
+  }
+
+  @TestMethod
+  public async saysWhyARunCouldNotStart(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
+    await AutomationsServiceTests.saveAsync(host, teammate);
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(teammate.providerId, false));
+
+    await AutomationsServiceTests.nextRunAsync(host);
+
+    const { runs: [run] } = await host.automations.listAsync();
+    Assert.areEqual(AutomationRunState.Failed, run?.state);
+    Assert.isTrue((run?.reason ?? "").length > 0);
+    Assert.areEqual(0, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async listsARunWhoseReplyIsGoneAsStopped(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+    host.timer.advance(AutomationsServiceTests.HOUR);
+    await host.automations.checkAsync();
+    await host.engine.waitForIdle();
+    await host.chats.deleteAsync(new ChatIdParams((await host.automations.listAsync()).runs[0]?.chatId ?? ""));
+
+    await host.automations.checkAsync();
+
+    Assert.areEqual(`Stopped: ${Resources.automationReplyGone}`, await AutomationsServiceTests.runsAsync(host));
+  }
+
+  @TestMethod
+  public async startsByItsOwnClockAndNothingOnceTheClockStops(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+
+    host.automations.start();
+    host.automations.start();
+    await host.until("the clock's wait", () => host.timer.pending > 0);
+    host.timer.advance(AutomationsServiceTests.HOUR);
+    await host.until("the run", async () => (await host.automations.listAsync()).runs.length === 1);
+    await host.until("its end", async () => {
+      host.timer.advance(Resources.automationFollowInterval);
+      return (await host.automations.listAsync()).runs[0]?.state === AutomationRunState.Done;
+    });
+    await host.automations.stopClockAsync();
+    await AutomationsServiceTests.nextRunAsync(host);
+
+    Assert.areEqual(1, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async goesOnCheckingAfterACheckThatFailed(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    let reads = 0;
+    const automations = new AutomationsService(host.context, host.engine, host.chats, host.messages, host.projects, host.teammates,
+      { read: (): string => { reads++; throw new Error("No zone"); } }, host.events, host.timer, host.log);
+
+    automations.start();
+    await host.until("the clock's wait", () => host.timer.pending > 0);
+    host.timer.advance(Resources.automationCheckInterval);
+    await host.until("another check", () => reads > 1);
+    await automations.stopClockAsync();
+
+    Assert.isTrue(host.log.lines.some(t => t.startsWith("The automations couldn't be checked: ")));
+  }
+
+  @TestMethod
+  public async deletesAnAutomationWithItsRunningReply(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
+    host.adapter.holdUntilAbort = true;
+    const { automations: [automation] } = await AutomationsServiceTests.saveAsync(host, teammate);
+    host.timer.advance(AutomationsServiceTests.HOUR);
+    await host.automations.checkAsync();
+    await host.until("The run's turn", () => host.adapter.requests.length === 1);
+    const [run] = (await host.automations.listAsync()).runs;
+
+    const response = await host.dispatcher.dispatch(new Request("1", MethodName.AutomationRemove, new AutomationIdParams(automation?.id ?? "").toJson()));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(0, AutomationsPayload.fromJson(response.payload).automations.length);
+    Assert.areEqual(MessageStatus.Cancelled, (await host.messages.findAsync(run?.replyId ?? ""))?.status);
+  }
+
+  private static async teammateAsync(host: CoreHost, mode: string): Promise<Teammate> {
+    host.adapter.modeIds = ["read", "ask", "edit", "all", "plan"];
+    host.adapter.readOnlyModes = ["read", "plan"];
+    host.adapter.asksBeforeEditsModes = ["ask"];
+    host.adapter.editsUnaskedModes = ["edit"];
+    host.adapter.unrestrictedModes = ["all"];
+    host.adapter.planMode = "plan";
+    const provider = await host.createProviderAsync();
+    return await host.teammates.createAsync(new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, null, null, null, mode, null));
+  }
+
+  private static async setModeAsync(host: CoreHost, teammate: Teammate, mode: string): Promise<void> {
+    await host.teammates.updateAsync(new TeammateUpdateParams(teammate.id, undefined, undefined, undefined, undefined, undefined, undefined, undefined, mode,
+      teammate.providerId));
+  }
+
+  private static async chatAsync(host: CoreHost, teammate: Teammate): Promise<Chat> {
+    const chat = await host.engine.createChatAsync(new ChatCreateParams(null, "Plan", teammate.id));
+    Assert.isNotNull(await host.chats.findMemberAsync(new ChatMemberParams(chat.id, teammate.id)));
+    return chat;
+  }
+
+  private static ruleOf(teammate: Teammate, choices: RuleChoices): AutomationRule {
+    return new AutomationRule(choices.name ?? "Morning check", teammate.id, choices.projectId ?? null, choices.chatId ?? null, "Look at what is new",
+      choices.mode ?? null, choices.time ?? new AutomationTime(AutomationRepeat.Hours, null, null, [], 1), null);
+  }
+
+  private static async saveAsync(host: CoreHost, teammate: Teammate, choices: RuleChoices = {}): Promise<AutomationsPayload> {
+    return await host.automations.saveAsync(new AutomationSaveParams(choices.id ?? null, AutomationsServiceTests.ruleOf(teammate, choices)));
+  }
+
+  private static once(date: string): AutomationTime {
+    return new AutomationTime(AutomationRepeat.Once, "09:00", date, [], null);
+  }
+
+  private static async startAsync(host: CoreHost): Promise<void> {
+    host.timer.advance(AutomationsServiceTests.HOUR);
+    await host.automations.checkAsync();
+    await host.until("The run's turn", () => host.adapter.requests.length === 1);
+  }
+
+  private static async openReplyAsync(host: CoreHost, chat: Chat): Promise<MessageIdParams> {
+    return new MessageIdParams((await host.messages.listOpenAsync()).find(t => t.chatId === chat.id && t.author === MessageAuthor.Provider)?.id ?? "");
+  }
+
+  private static async refusalAsync(work: () => Promise<unknown>): Promise<string> {
+    return (await Assert.throwsAsync(work, ServiceException)).info.message;
+  }
+
+  private static async runsAsync(host: CoreHost): Promise<string> {
+    return (await host.automations.listAsync()).runs.map(t => `${t.state}: ${t.reason ?? "-"}`).join("; ");
+  }
+
+  private static async movedZoneAsync(host: CoreHost, id: string, dueAt: number): Promise<void> {
+    await host.context.database.connection.executeAsync(new SqlQuery(
+      "UPDATE automations SET json = json_set(json, '$.zone', 'Asia/Tokyo', '$.dueAt', ?) WHERE id = ?", [dueAt, id]));
+  }
+
+  private static async nextRunAsync(host: CoreHost): Promise<void> {
+    host.timer.advance(AutomationsServiceTests.HOUR);
+    await host.automations.checkAsync();
+    await host.engine.waitForIdle();
+    await host.automations.checkAsync();
+  }
+}

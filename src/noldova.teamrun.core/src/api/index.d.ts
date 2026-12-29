@@ -5044,6 +5044,14 @@ export declare class Resources {
   public static readonly handOffEditsUnaskedLevel: number;
   /** The permission level of an unrestricted mode, and of one the provider doesn't list. */
   public static readonly handOffUnrestrictedLevel: number;
+  /** How many runs are kept besides those still open. */
+  public static readonly automationRunsKept: number;
+  /** The line of a run for times that passed while nothing could start. */
+  public static formatAutomationMissed(count: number): string;
+  /** The note of an automation that waits for an account's usage. */
+  public static formatAutomationUsedUp(until: string | null): string;
+  /** The note of an automation that turned itself off. */
+  public static formatAutomationTurnedOff(failures: number, reason: string | null): string;
   /** Why a run doesn't start while a command runs in its chat in a mode the run can't have. */
   public static readonly automationEndsTasks: string;
   /**
@@ -20566,16 +20574,83 @@ export declare class AutomationSend {
   public constructor(chatId: string, teammateId: string, text: string, name: string, automation: SenderAutomation);
 }
 
+/** Says that a teammate's account and every one it hands over to is used up, and until when, where that is known. */
+export declare class AutomationUsage {
+  public readonly until: string | null;
+  public constructor(until: string | null);
+}
+
+/** Creates the `automations` and `automationRuns` tables, each row its JSON, with an index on a run's automation. */
+export declare class AutomationsMigration extends SqlMigration {
+  public constructor();
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** The time zone the computer has now. */
+export interface IComputerZone {
+  /** Its IANA name, such as `Europe/Berlin`. After it, `Date` works in the same zone. */
+  read(): string;
+}
+
+/** Reads the computer's time zone fresh each time; a `TZ` in the environment stays the one that counts. */
+export declare class ComputerZone implements IComputerZone {
+  /** @inheritdoc */
+  public read(): string;
+}
+
 /** What the automations need of the engine. */
 export interface IAutomationEngine {
+  /** Whether the app's own Stop agents is on. */
+  readonly areAgentsStopped: boolean;
+  createChatAsync(params: ChatCreateParams): Promise<Chat>;
+  resetSessionAsync(params: ChatSessionResetParams): Promise<Message>;
+  cancelAsync(params: MessageIdParams): Promise<Message>;
+  /** Whether a teammate works in the chat, or something holds it. */
+  isChatBusyAsync(chatId: string): Promise<boolean>;
   /** Sends a run's message; refused once `stopped` aborts. */
   sendAutomationAsync(send: AutomationSend, stopped: AbortSignal): Promise<MessageSendResult>;
   /** The open replies one automation started, those of the teammates its run called included; with null, those of every automation. */
   listAutomationRepliesAsync(automationId: string | null): Promise<readonly Message[]>;
   /** The mode to save: the chosen one, or the teammate's own; refused when it allows more than the teammate has there. */
   automationModeAsync(teammateId: string, chatId: string | null, mode: string | null): Promise<AutomationMode>;
+  /** Null while the teammate, or one it hands over to, can answer within the automation's mode. */
+  automationUsageAsync(teammateId: string, chatId: string | null, automation: SenderAutomation): Promise<AutomationUsage | null>;
   /** Whether the running reply of this token belongs to a run an automation started. */
   startedByItselfAsync(senderToken: string): Promise<boolean>;
+}
+
+/** The automations as the person sees and changes them; each call answers with all of them. */
+export interface IAutomationsService {
+  listAsync(): Promise<AutomationsPayload>;
+  saveAsync(params: AutomationSaveParams): Promise<AutomationsPayload>;
+  removeAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
+  switchAsync(params: AutomationSwitchParams): Promise<AutomationsPayload>;
+  runNowAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
+  stopAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
+  holdAsync(params: AutomationHoldParams): Promise<AutomationsPayload>;
+}
+
+/**
+ * Keeps the automations and starts their runs while TeamRun is open. A run that finds its last one still open is skipped, at most two run at once,
+ * a missed time runs once, and three failures in a row turn an automation off.
+ * A time of day counts in the zone the computer has now, also when that changed since. Publishes `AutomationsChanged` after each change.
+ */
+export declare class AutomationsService implements IAutomationsService {
+  public constructor(context: DatabaseContext, engine: IAutomationEngine, chats: IChatsService, messages: IMessagesService, projects: IProjectsService,
+    teammates: ITeammatesService, zone: IComputerZone, events: IEventSink, timer: ITimer, log: ILog | null);
+  /** Starts the clock. */
+  public start(): void;
+  /** Stops the clock; nothing starts from then on. */
+  public stopClockAsync(): Promise<void>;
+  /** Looks once at what is due. */
+  public checkAsync(): Promise<void>;
+  public listAsync(): Promise<AutomationsPayload>;
+  public saveAsync(params: AutomationSaveParams): Promise<AutomationsPayload>;
+  public removeAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
+  public switchAsync(params: AutomationSwitchParams): Promise<AutomationsPayload>;
+  public runNowAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
+  public stopAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
+  public holdAsync(params: AutomationHoldParams): Promise<AutomationsPayload>;
 }
 
 /**
@@ -21238,6 +21313,12 @@ export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILast
   public shutdown(): Promise<void>;
 
   /** @inheritdoc */
+  public get areAgentsStopped(): boolean;
+
+  /** @inheritdoc */
+  public isChatBusyAsync(chatId: string): Promise<boolean>;
+
+  /** @inheritdoc */
   public sendAutomationAsync(send: AutomationSend, stopped: AbortSignal): Promise<MessageSendResult>;
 
   /** @inheritdoc */
@@ -21245,6 +21326,9 @@ export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILast
 
   /** @inheritdoc */
   public automationModeAsync(teammateId: string, chatId: string | null, mode: string | null): Promise<AutomationMode>;
+
+  /** @inheritdoc */
+  public automationUsageAsync(teammateId: string, chatId: string | null, automation: SenderAutomation): Promise<AutomationUsage | null>;
 
   /** @inheritdoc */
   public startedByItselfAsync(senderToken: string): Promise<boolean>;
@@ -21318,7 +21402,8 @@ export declare class RequestDispatcher {
     scratchRules?: IScratchRulesService | null,
     unusedFiles?: IUnusedFilesService | null,
     notPutBack?: INotPutBackService | null,
-    issues?: ITeammateIssuesService | null);
+    issues?: ITeammateIssuesService | null,
+    automations?: IAutomationsService | null);
 
   /**
    * Answers one request; never throws.

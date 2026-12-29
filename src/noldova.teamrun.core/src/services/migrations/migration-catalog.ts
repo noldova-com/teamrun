@@ -74,6 +74,7 @@ import { PlanRepliesIndexMigration } from "../../models/migrations/plan-replies-
 import { ProviderUpdatesMigration } from "../../models/migrations/provider-updates-migration.js";
 import { SessionRemindersMigration } from "../../models/migrations/session-reminders-migration.js";
 import { PushTextsMigration } from "../../models/migrations/push-texts-migration.js";
+import { AutomationsMigration } from "../../models/migrations/automations-migration.js";
 import { HeldRepliesMigration } from "../../models/migrations/held-replies-migration.js";
 import { IssueDecisionsMigration } from "../../models/migrations/issue-decisions-migration.js";
 import { RefusedWindowsMigration } from "../../models/migrations/refused-windows-migration.js";
@@ -105,5 +106,5 @@ export class MigrationCatalog {
     new OrganizationChatRespondersMigration(), new ChatInheritancesMigration(),
     new OwedComparisonsMigration(), new TeammateIssuesMigration(), new SpaceMovesMigration(),
     new FreedOrganizationChatsMigration(), new PushTextsMigration(), new IssueDecisionsMigration(), new HeldRepliesMigration(),
-    new RefusedWindowsMigration()];
+    new RefusedWindowsMigration(), new AutomationsMigration()];
 }

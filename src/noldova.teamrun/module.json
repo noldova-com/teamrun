@@ -31,7 +31,9 @@
       "teamrun.messageDetailsAfter", "teamrun.messageDetailsPage", "teamrun.messageContentRead", "teamrun.messageCutRead", "teamrun.computerUseGrantList", "teamrun.computerUseGrantRevoke", "teamrun.outsideConnectionRead", "teamrun.outsideTokenReset", "teamrun.teammateWorkRead",
       "teamrun.waitingMessageAdd", "teamrun.waitingMessageList", "teamrun.waitingMessageEdit", "teamrun.waitingMessageRemove",
       "teamrun.waitingMessageSendNow",
-      "teamrun.pageOpen", "teamrun.pageRead", "teamrun.pageRestore", "teamrun.pageList", "teamrun.pageEditedList", "teamrun.canvasOpen"
+      "teamrun.pageOpen", "teamrun.pageRead", "teamrun.pageRestore", "teamrun.pageList", "teamrun.pageEditedList", "teamrun.canvasOpen",
+      "teamrun.automationList", "teamrun.automationSave", "teamrun.automationRemove", "teamrun.automationSwitch", "teamrun.automationRunNow",
+      "teamrun.automationStop", "teamrun.automationHold"
     ],
     "events": [
       "teamrun.stateInvalidated", "teamrun.stateResyncRequested", "teamrun.messageCreated", "teamrun.messageUpdated",
@@ -43,7 +45,7 @@
       "teamrun.panelRequested", "teamrun.windowReloadRequested", "teamrun.waitingMessagesChanged", "teamrun.remindersChanged", "teamrun.personFlagsChanged", "teamrun.organizationChanged", "teamrun.organizationRemoved", "teamrun.organizationLayoutUpdated",
       "teamrun.messageSending", "teamrun.messageSendAbandoned", "teamrun.messagesMoved", "teamrun.pageShown", "teamrun.pageUpdated", "teamrun.pageStopped", "teamrun.pageAnswered",
       "teamrun.apiKeysChanged", "teamrun.instructionsChanged", "teamrun.dailyBackupChanged", "teamrun.outsideConnectionChanged",
-      "teamrun.notPutBackChanged"
+      "teamrun.notPutBackChanged", "teamrun.automationsChanged"
     ],
     "commands": [
       "teamrun.showTeammates", "teamrun.showProviders", "teamrun.showMcpServers", "teamrun.showComputerUseGrants", "teamrun.showOutsideSessions", "teamrun.showOrganizationChat", "teamrun.hideOrganizationChat",

@@ -11,6 +11,10 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
 import { ServiceException, ServiceResponseInfo } from "@noldova/teamrun.services";
 import {
+  AutomationHoldParams,
+  AutomationIdParams,
+  AutomationSaveParams,
+  AutomationSwitchParams,
   AttachmentInput,
   AttachmentReadParams,
   WrittenImageReadParams,
@@ -175,6 +179,7 @@ import type { IChatEngine } from "../../interfaces/i-chat-engine.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IDraftsService } from "../../interfaces/i-drafts.service.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
+import type { IAutomationsService } from "../../interfaces/i-automations.service.js";
 import type { IPlanUsageService } from "../../interfaces/i-plan-usage.service.js";
 import type { IProjectsService } from "../../interfaces/i-projects.service.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
@@ -243,6 +248,7 @@ export class RequestDispatcher {
   private readonly unusedFiles: IUnusedFilesService | null;
   private readonly notPutBack: INotPutBackService | null;
   private readonly issues: ITeammateIssuesService | null;
+  private readonly automations: IAutomationsService | null;
 
   public constructor(
     kinds: IProviderKindsService,
@@ -273,7 +279,8 @@ export class RequestDispatcher {
     scratchRules: IScratchRulesService | null = null,
     unusedFiles: IUnusedFilesService | null = null,
     notPutBack: INotPutBackService | null = null,
-    issues: ITeammateIssuesService | null = null) {
+    issues: ITeammateIssuesService | null = null, automations: IAutomationsService | null = null) {
+    this.automations = automations;
     this.log = log;
     this.apiKeys = apiKeys;
     this.instructions = instructions;
@@ -737,6 +744,20 @@ export class RequestDispatcher {
       case MethodName.PullRequestTextSave:
         await RequestDispatcher.require(this.issues, method).saveTextAsync(PullRequestTextParams.fromJson(payload));
         return null;
+      case MethodName.AutomationList:
+        return (await RequestDispatcher.require(this.automations, method).listAsync()).toJson();
+      case MethodName.AutomationSave:
+        return (await RequestDispatcher.require(this.automations, method).saveAsync(AutomationSaveParams.fromJson(payload))).toJson();
+      case MethodName.AutomationRemove:
+        return (await RequestDispatcher.require(this.automations, method).removeAsync(AutomationIdParams.fromJson(payload))).toJson();
+      case MethodName.AutomationSwitch:
+        return (await RequestDispatcher.require(this.automations, method).switchAsync(AutomationSwitchParams.fromJson(payload))).toJson();
+      case MethodName.AutomationRunNow:
+        return (await RequestDispatcher.require(this.automations, method).runNowAsync(AutomationIdParams.fromJson(payload))).toJson();
+      case MethodName.AutomationStop:
+        return (await RequestDispatcher.require(this.automations, method).stopAsync(AutomationIdParams.fromJson(payload))).toJson();
+      case MethodName.AutomationHold:
+        return (await RequestDispatcher.require(this.automations, method).holdAsync(AutomationHoldParams.fromJson(payload))).toJson();
       case MethodName.TeammateIssueList:
         return (await RequestDispatcher.require(this.issues, method).listAsync()).toJson();
       case MethodName.TeammateIssueGive:

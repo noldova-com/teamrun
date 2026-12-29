@@ -1,0 +1,87 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import type { DataRecord } from "@noldova/context.data";
+import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
+import { JsonReader } from "@noldova/context.json";
+import { AutomationRun } from "@noldova/teamrun.protocol";
+
+import type { ILog } from "../../interfaces/i-log.js";
+import { StoredAutomation } from "../../models/stored-automation.js";
+import { Resources } from "../../resources.js";
+import type { DatabaseContext } from "../database-context.js";
+
+export class AutomationStore {
+  private readonly context: DatabaseContext;
+  private readonly log: ILog | null;
+  private readonly skipped: Set<string> = new Set();
+
+  public constructor(context: DatabaseContext, log: ILog | null) {
+    this.context = context;
+    this.log = log;
+  }
+
+  public async listAsync(): Promise<readonly StoredAutomation[]> {
+    return this.read(await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectAutomations, [])), t => StoredAutomation.fromJson(t))
+      .toSorted((t, u) => t.rule.name.localeCompare(u.rule.name) || t.id.localeCompare(u.id));
+  }
+
+  public async listRunsAsync(): Promise<readonly AutomationRun[]> {
+    return this.read(await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectAutomationRuns, [])),
+      t => AutomationRun.fromReader(JsonReader.fromValue(t)));
+  }
+
+  public async isHeldAsync(): Promise<boolean> {
+    const [record] = await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectPreference, [Resources.automationsHeldPreference]));
+    return !Object.isUndefined(record) && JsonReader.parse(record.readString(Resources.jsonColumn)).readBoolean(Resources.isHeldField);
+  }
+
+  public async holdAsync(isHeld: boolean): Promise<void> {
+    await this.context.database.connection.executeAsync(new SqlQuery(Resources.upsertPreference,
+      [Resources.automationsHeldPreference, JSON.stringify({ [Resources.isHeldField]: isHeld }), new Date().toISOString()]));
+  }
+
+  public async putAsync(automation: StoredAutomation, transaction?: SqlTransaction): Promise<void> {
+    await (transaction ?? this.context.database.connection).executeAsync(new SqlQuery(Resources.upsertAutomation,
+      [automation.id, JSON.stringify(automation.toJson()), new Date().toISOString()]));
+  }
+
+  public async putRunAsync(run: AutomationRun, transaction?: SqlTransaction): Promise<void> {
+    await (transaction ?? this.context.database.connection).executeAsync(new SqlQuery(Resources.upsertAutomationRun,
+      [run.id, run.automationId, JSON.stringify(run.toJson()), new Date().toISOString()]));
+  }
+
+  public async putBothAsync(automation: StoredAutomation, runs: readonly AutomationRun[]): Promise<void> {
+    await this.context.database.connection.runInTransactionAsync(async transaction => {
+      await this.putAsync(automation, transaction);
+      for (const run of runs)
+        await this.putRunAsync(run, transaction);
+      await transaction.executeAsync(new SqlQuery(Resources.deleteOldAutomationRuns, [Resources.automationRunsKept]));
+    });
+  }
+
+  public async removeAsync(id: string): Promise<void> {
+    await this.context.database.connection.executeAsync(new SqlQuery(Resources.deleteAutomation, [id]));
+  }
+
+  private read<T>(rows: readonly DataRecord[], readRow: (value: unknown) => T): readonly T[] {
+    return rows.flatMap(t => {
+      try {
+        return [readRow(JsonReader.parse(t.readString(Resources.jsonColumn)).toJson())];
+      }
+      catch (error) {
+        const id = t.readString(Resources.idColumn);
+        if (!this.skipped.has(id))
+          this.log?.write(Resources.formatAutomationSkipped(id, Resources.formatFailureKind(error)));
+        this.skipped.add(id);
+        return [];
+      }
+    });
+  }
+}

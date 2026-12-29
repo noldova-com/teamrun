@@ -227,5 +227,12 @@ export enum MethodName {
   DailyBackupRead = "DailyBackupRead",
   DailyBackupLetGo = "DailyBackupLetGo",
   RestorableBackupRead = "RestorableBackupRead",
-  ModelListWaitList = "ModelListWaitList"
+  ModelListWaitList = "ModelListWaitList",
+  AutomationList = "AutomationList",
+  AutomationSave = "AutomationSave",
+  AutomationRemove = "AutomationRemove",
+  AutomationSwitch = "AutomationSwitch",
+  AutomationRunNow = "AutomationRunNow",
+  AutomationStop = "AutomationStop",
+  AutomationHold = "AutomationHold"
 }

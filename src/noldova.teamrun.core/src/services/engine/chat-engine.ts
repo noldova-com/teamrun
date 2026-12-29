@@ -87,6 +87,7 @@ import {
   type McpToolCallParams,
   type McpToolListParams,
   ReplyPlan,
+  type SenderAutomation,
   SenderEnvironment,
   Resources as ProtocolResources,
   type Provider,
@@ -152,6 +153,7 @@ import type { ITeammatesService } from "../../interfaces/i-teammates.service.js"
 import type { ITurnToolSessions } from "../../interfaces/i-turn-tool-sessions.js";
 import { AutomationMode } from "../../models/automation-mode.js";
 import type { AutomationSend } from "../../models/automation-send.js";
+import type { AutomationUsage } from "../../models/automation-usage.js";
 import type { IAutomationEngine } from "../../interfaces/i-automation-engine.js";
 import { AnswerLimit } from "../../models/answer-limit.js";
 import type { ActiveRun } from "../../models/active-run.js";
@@ -1618,6 +1620,14 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     await this.ownCompactions.idleAsync();
   }
 
+  public get areAgentsStopped(): boolean {
+    return this.state.agentStops.isStopped;
+  }
+
+  public async isChatBusyAsync(chatId: string): Promise<boolean> {
+    return !await this.isIdleAsync(chatId) || await this.isHeldAsync(chatId);
+  }
+
   public async sendAutomationAsync(send: AutomationSend, stopped: AbortSignal): Promise<MessageSendResult> {
     const sender = new MessageSender(send.chatId, null, send.name, false, false, send.automation);
     const teammate = await this.requireTeammateAsync(send.teammateId);
@@ -1652,6 +1662,10 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     if (!Object.isNull(mode) && mode !== current && ModeLevels.mostOf(adapter, mode) > level)
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatAutomationModeTooHigh(teammate.name), [teammateId]);
     return new AutomationMode(ModeLevels.mostOf(adapter, id), id, adapter.modes.find(t => t.id === id)?.name ?? null);
+  }
+
+  public automationUsageAsync(teammateId: string, chatId: string | null, automation: SenderAutomation): Promise<AutomationUsage | null> {
+    return this.usageHandOffs.usageOfAsync(teammateId, chatId, new AnswerLimit(false, automation));
   }
 
   public async startedByItselfAsync(senderToken: string): Promise<boolean> {

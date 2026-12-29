@@ -92,6 +92,11 @@ export class Resources {
   public static readonly automationRepositoryInvalid: string = "The repository must be an owner and a name, such as owner/name.";
   public static readonly automationNameInvalid: string = "The name must be 1 to 60 characters without @ or line breaks.";
   public static readonly automationTextTooLong: string = "The text is longer than 20,000 characters.";
+  public static readonly automationsField: string = "automations";
+  public static readonly runsField: string = "runs";
+  public static readonly isHeldField: string = "isHeld";
+  public static readonly automationsWord: string = "automations";
+  public static readonly automationTwice: string = "An automation is listed twice.";
   public static readonly outsideSenderAutomation: string = "An outside sender is no automation.";
   public static readonly automationLevelInvalid: string = "The mode level must be a whole number from 0.";
   public static readonly automationOnePlace: string = "It writes into an existing chat or has its own chat in a project, never both.";
