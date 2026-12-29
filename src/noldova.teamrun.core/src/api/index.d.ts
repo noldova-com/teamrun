@@ -931,6 +931,8 @@ export interface IProviderAdapter {
    * `Resources.takeWaitingTool` too. Absent or `false` for a provider that takes nothing in, or that may answer the note with a turn of its own.
    */
   readonly takesNotes?: boolean;
+  /** The most a prompt TeamRun builds for the provider takes, in UTF-8 bytes; absent where only the model's window limits it. */
+  readonly promptMaximumBytes?: number;
 
   /**
    * Whether a summary TeamRun has the provider's model write for a compaction may take as long as it needs, since a slow model writes it, such as one
@@ -9931,9 +9933,19 @@ export declare class Resources {
   public static readonly handoverFileTokens: number;
 
   /**
-   * The most a handover's history takes, in UTF-8 bytes.
+   * The UTF-8 bytes a handover counts as one token, fewer than most texts have, so it stays within the window.
    */
-  public static readonly handoverMaximumBytes: number;
+  public static readonly handoverBytesPerToken: number;
+
+  /**
+   * The share of a stopped reply's room, one part in this many, whose newest steps are shortened only after all the others.
+   */
+  public static readonly handoverNewestShare: number;
+
+  /**
+   * The most a shortened step keeps of its result's last line, in UTF-8 bytes.
+   */
+  public static readonly handoverEndingBytes: number;
 
   /**
    * The longest tool result a handover keeps whole, in UTF-8 bytes; a longer one keeps half of this from each end.
@@ -9969,6 +9981,12 @@ export declare class Resources {
    * What a handover carried: the messages it left out, by sequence ranges.
    */
   public static formatHandoverCarriedLeftOut(ranges: readonly HandoverRange[]): string;
+
+  /**
+   * What a handover carried: the messages whose tool calls it shortened to what was run and how it ended, by sequence ranges.
+   */
+  public static formatHandoverCarriedShort(ranges: readonly HandoverRange[]): string;
+
   /**
    * What a handover carried: the summary, by the provider kind that wrote it, whether it is the session's last compaction summary or one written
    * for the handover, and the messages it covers.
@@ -9976,9 +9994,10 @@ export declare class Resources {
   public static formatHandoverCarriedSummary(author: string, isCompaction: boolean, from: number, to: number): string;
 
   /**
-   * What a handover carried: the message it answers and, for a continuation, what the stopped reply wrote; null when it carries neither.
+   * What a handover carried: the message it answers and, for a continuation, what the stopped reply wrote, with how many of its steps were
+   * shortened and how many of its parts left out; null when it carries neither.
    */
-  public static formatHandoverCarriedAnswer(asked: boolean, continued: boolean): string | null;
+  public static formatHandoverCarriedAnswer(asked: boolean, continued: boolean, shortened?: number, leftOut?: number): string | null;
 
   /**
    * The line after what a handover carried when it left messages out: the target's kind reads them with `list-messages`.
@@ -9989,6 +10008,11 @@ export declare class Resources {
    * The line in place of the middle of a tool result a handover cut.
    */
   public static formatHandoverCut(left: number, sequence: number, edits?: ReadonlyMap<string, string>): string;
+
+  /**
+   * The line before a stopped reply a handover shortened, naming its message and how the teammate reads it whole.
+   */
+  public static formatHandoverStoppedCut(sequence: number, chatId: string, edits?: ReadonlyMap<string, string>): string;
 
   /**
    * The compaction summary in a handover, under a line saying it is the session's own summary of the chat before the messages after it.
@@ -10037,7 +10061,8 @@ export declare class Resources {
 
   /**
    * The end of a reply's stopped line when no Sustain entry is left: why each entry was passed over, in the list's order, such as
-   * "Every Sustain entry is out: Claude · Work resets at 18:00, Codex · Team on Nov 14 at 09:00."
+   * "Every Sustain entry is out: Claude · Work resets at 18:00, Codex · Team on Nov 14 at 09:00.", and that a message sent once one has room
+   * again goes on with the work.
    */
   public static formatSustainAllOut(entries: readonly string[]): string;
 
@@ -17217,8 +17242,98 @@ export declare class HandoverTurn {
    * The sequence numbers of the messages its text shows inside it, those sent into the reply.
    */
   public readonly placed: readonly number[];
+  /**
+   * The message with its tool calls shortened to what was run and how it ended, or null when that saves nothing.
+   */
+  public readonly short: string | null;
 
-  public constructor(sequence: number, text: string, cut?: boolean, tools?: boolean, placed?: readonly number[]);
+  public constructor(sequence: number, text: string, cut?: boolean, tools?: boolean, placed?: readonly number[], short?: string | null);
+}
+
+/**
+ * How much of a tool call's result a handover writes.
+ */
+export declare enum HandoverForm {
+  /** All of it. */
+  Whole = "Whole",
+  /** Its start and end, as `Handover.cut` gives them. */
+  Cut = "Cut",
+  /** Its last line, as `Handover.endingOf` gives it. */
+  Line = "Line"
+}
+
+/**
+ * One part of a reply as a handover writes it: a text, or a tool call, its result, or both.
+ */
+export declare class HandoverStep {
+  /**
+   * The sequence number of the detail it comes from.
+   */
+  public readonly sequence: number;
+  /**
+   * What the reply said, always written whole, or null for a tool call.
+   */
+  public readonly said: string | null;
+  /**
+   * The line that says what was run, or null.
+   */
+  public readonly ran: string | null;
+  /**
+   * The tool call's result, or null.
+   */
+  public readonly result: string | null;
+
+  public constructor(sequence: number, said: string | null, ran?: string | null, result?: string | null);
+
+  /**
+   * Returns the step's text.
+   * @param form How much of its result to write.
+   * @param message The sequence number of the message that holds it whole.
+   * @param edits The person's edits of TeamRun's texts.
+   */
+  public textOf(form: HandoverForm, message: number, edits: ReadonlyMap<string, string>): string;
+}
+
+/**
+ * What a handover carries of the reply that stopped at a usage limit: every step whole until `fit` shortens it.
+ */
+export declare class StoppedReply {
+  /**
+   * @param steps The reply's steps, oldest first.
+   * @param message The reply's sequence number.
+   * @param edits The person's edits of TeamRun's texts.
+   */
+  public constructor(steps: readonly HandoverStep[], message: number, edits: ReadonlyMap<string, string>);
+
+  /**
+   * How many of its steps are shortened.
+   */
+  public get shortened(): number;
+
+  /**
+   * How many of its steps are left out.
+   */
+  public get leftOut(): number;
+
+  /**
+   * Whether any step is shortened or left out.
+   */
+  public get isCut(): boolean;
+
+  /**
+   * Returns a step's text as it is carried, empty for one left out.
+   * @param sequence The step's sequence number.
+   */
+  public textOf(sequence: number): string;
+
+  /**
+   * Shortens the oldest steps first, results cut before they are reduced to their last line, until the steps take the wanted bytes. The newest
+   * steps, within `Resources.handoverNewestShare` of the room, are shortened only when the rest doesn't fit the room, and then the oldest steps
+   * and texts are left out.
+   * @param wanted The bytes the steps should take, which leaves the chat's messages theirs.
+   * @param room The most bytes they may take.
+   */
+  public fit(wanted: number, room: number): void;
 }
 
 /**
@@ -17270,8 +17385,12 @@ export declare class HandoverHistory {
    * summary or one without an author, whose turns count as left out.
    */
   public readonly covered: ReadonlySet<number>;
+  /**
+   * The indexes of the kept turns it carries by their `short` text.
+   */
+  public readonly shortened: ReadonlySet<number>;
 
-  public constructor(text: string, kept: ReadonlySet<number>, covered?: ReadonlySet<number>);
+  public constructor(text: string, kept: ReadonlySet<number>, covered?: ReadonlySet<number>, shortened?: ReadonlySet<number>);
 }
 
 /**
@@ -17303,7 +17422,7 @@ export declare class HandoverPrompt {
    */
   public readonly carried: readonly string[];
   /**
-   * Whether it left messages out that neither its history nor its summary carries.
+   * Whether it left out or shortened messages that its summary doesn't cover, or steps of the stopped reply.
    */
   public readonly leftOut: boolean;
 
@@ -17459,18 +17578,20 @@ export declare class ChatSummary {
  */
 export declare class Handover {
   /**
-   * The bytes a handover's history may take: the window, less the provider's room and what the prompt carries besides, at most `maximum`;
+   * The bytes a handover's history may take: the window, less the provider's room and the files, at `Resources.handoverBytesPerToken` bytes a
+   * token and at most `maximumBytes`, less the prompt's other texts;
    * below zero when the prompt's other texts alone overrun the window, which `build` takes as no room.
    * @param windowTokens The target's window, or null when no reply on its provider's kind and model reported one.
    * @param reserved The prompt's other texts, such as the teammate's instructions and the message it answers.
    * @param attachments The attachments of the message it answers.
-   * @param maximum The most the history may take, `handoverMaximumBytes` for a handover; a summary's request takes the whole window.
+   * @param maximumBytes The most the prompt may take, `IProviderAdapter.promptMaximumBytes`; no limit when absent.
    */
-  public static budgetOf(windowTokens: number | null, reserved: readonly string[], attachments: readonly MessageAttachment[], maximum?: number): number;
+  public static budgetOf(windowTokens: number | null, reserved: readonly string[], attachments: readonly MessageAttachment[], maximumBytes?: number): number;
 
   /**
    * Chooses the chat's first turn, then the compaction summary, cut to its start and end when it alone doesn't fit, then turns after it from the
-   * newest back until the next older one doesn't fit, and ends with a line naming those left out, the summarized turns included.
+   * newest back, each by its `short` text when it doesn't fit whole, until the next older one doesn't fit, and ends with a line naming those left
+   * out, the summarized turns included.
    * @param chatId The chat the left-out line names.
    * @param turns The chat's turns, oldest first.
    * @param budget The bytes the history may take, its separators and the left-out line included.
@@ -17498,9 +17619,24 @@ export declare class Handover {
    * @param first The name of the first turn's author, or null when it has none.
    * @param summary The summary the history carries, or null; one without an author is not named, and the turns it covers count as left out.
    * @param covered The indexes of the turns the summary covers, as `choose` says.
+   * @param shortened The indexes of the kept turns the history carries by their `short` text, named apart.
    */
   public static carriedOf(turns: readonly HandoverTurn[], kept: ReadonlySet<number>, first: string | null, summary?: HandoverSummary | null,
-    covered?: ReadonlySet<number>): string[];
+    covered?: ReadonlySet<number>, shortened?: ReadonlySet<number>): string[];
+
+  /**
+   * The last line of a tool result, which says how it ended, its end alone when it is longer than `Resources.handoverEndingBytes`.
+   * @param result The result.
+   */
+  public static endingOf(result: string): string;
+
+  /**
+   * The bytes of the shortest history: the line that leaves every turn out.
+   * @param chatId The chat the line names.
+   * @param turns The chat's turns, oldest first.
+   * @param edits The person's edits of TeamRun's texts.
+   */
+  public static leastOf(chatId: string, turns: readonly HandoverTurn[], edits: ReadonlyMap<string, string>): number;
 
   /**
    * Cuts a tool result longer than `handoverResultBytes` to its start and end, with a line naming its message and how much was left out.
@@ -26078,10 +26214,12 @@ export declare class ParticipantContext {
    * @param summary The summary of the chat and who wrote it, or null; what it carried names it and the messages it covers; with it, the history is the chat's first message, the summary,
    * and the messages from the last reply of the teammate's, the continued one included, that holds a compaction note of its own, not a
    * sub-agent's, on.
-   * @returns The prompt with what it carried, or null when even the handover's left-out line doesn't fit.
+   * @param maximumBytes The most the prompt may take, or no limit but the window's.
+   * @returns The prompt with what it carried, the stopped reply shortened as `StoppedReply.fit` says when it and the history don't fit, or null
+   * when even the handover's left-out line doesn't fit.
    */
   public createHandoverAsync(reply: Message, sent: Message, continued: Message | null, handOffs: readonly Message[], windowTokens: number | null,
-    instructions: string | null, summary?: ChatSummary | null): Promise<HandoverPrompt | null>;
+    instructions: string | null, summary?: ChatSummary | null, maximumBytes?: number): Promise<HandoverPrompt | null>;
 
   /**
    * Builds the prompt of TeamRun's own summary of the chat a compaction covers, for a session whose provider's summary can't be read.
@@ -26089,10 +26227,12 @@ export declare class ParticipantContext {
    * @param sent The message it answers, left out of the summary.
    * @param continued The reply that stopped at a usage limit, or null.
    * @param windowTokens The window of the entry the request runs on, or null.
+   * @param maximumBytes The most the prompt may take, or no limit but the window's.
    * @returns The prompt and the last sequence number the summary covers, before the point `compactedAsync` finds, with the prompt's chat chosen as a
    * handover's history is, to the window's budget; or null without a point, or when not even the left-out line fits.
    */
-  public createSummaryPromptAsync(reply: Message, sent: Message, continued: Message | null, windowTokens: number | null): Promise<SummaryPrompt | null>;
+  public createSummaryPromptAsync(reply: Message, sent: Message, continued: Message | null, windowTokens: number | null, maximumBytes?: number)
+    : Promise<SummaryPrompt | null>;
 
   /**
    * Builds the prompt of TeamRun's own summary of the teammate's session after one of its replies, for a session TeamRun compacts itself. A message

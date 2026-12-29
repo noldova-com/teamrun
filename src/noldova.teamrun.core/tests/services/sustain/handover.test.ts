@@ -14,13 +14,13 @@ import { InstructionKey, MessageAttachment } from "@noldova/teamrun.protocol";
 @TestClass
 export class HandoverTests {
   @TestMethod
-  public leavesTheProviderItsRoomAndThePromptItsTextsAndFilesAndTakesAtMostItsMaximumAndGoesBelowZeroWhenTheyOverrun(): void {
+  public leavesTheProviderItsRoomAndThePromptItsTextsAndFilesInBytesAndTakesAtMostItsMaximumAndGoesBelowZeroWhenTheyOverrun(): void {
     const files = [new MessageAttachment("chart.png", "image/png", 4, "D:/data/chart.png"), new MessageAttachment("notes.txt", "text/plain", 4, "D:/data/notes.txt")];
 
     const budgets = [Handover.budgetOf(null, ["abc"], []), Handover.budgetOf(40_000, ["é"], []), Handover.budgetOf(80_000, [], []),
-      Handover.budgetOf(40_000, [], files), Handover.budgetOf(16_000, ["x"], [])];
+      Handover.budgetOf(40_000, [], files), Handover.budgetOf(16_000, ["x"], []), Handover.budgetOf(null, ["abc"], [], 1_000)];
 
-    Assert.areEqual("64000,23998,60000,11712,-1", budgets.join(","));
+    Assert.areEqual("287997,71998,180000,35136,-1,997", budgets.join(","));
   }
 
   @TestMethod
@@ -41,6 +41,32 @@ export class HandoverTests {
     const history = Handover.build("chat", turns, 404 + Handover.bytesOf(line));
 
     Assert.areEqual(["a".repeat(200), "d".repeat(200), line].join(Resources.transcriptSeparator), history);
+  }
+
+  @TestMethod
+  public shortensTurnsThatDoNotFitWholeBeforeItLeavesOlderOnesOutAndNamesThemApart(): void {
+    const turns = [new HandoverTurn(1, "a".repeat(10)), new HandoverTurn(2, "b".repeat(300), true, true, [], "b".repeat(20)),
+      new HandoverTurn(3, "c".repeat(300), true, true, [], "c".repeat(20)), new HandoverTurn(4, "d".repeat(10))];
+    const line = Resources.formatHandoverLeftOut(["2"], "chat");
+
+    const both = Handover.choose("chat", turns, 12 + 22 + 22 + 10);
+    const one = Handover.choose("chat", turns, 12 + 22 + 12 + Handover.bytesOf(line));
+
+    Assert.areEqual(["a".repeat(10), "b".repeat(20), "c".repeat(20), "d".repeat(10)].join(Resources.transcriptSeparator), both?.text);
+    Assert.areEqual(["Ana's first message, the original request", "Message 4 whole", "Messages 2 to 3, with tool calls shortened to what was run and how it ended"].join("|"),
+      Handover.carriedOf(turns, both?.kept ?? new Set(), "Ana", null, both?.covered, both?.shortened).join("|"));
+    Assert.areEqual(["a".repeat(10), "c".repeat(20), "d".repeat(10), line].join(Resources.transcriptSeparator), one?.text);
+    Assert.areEqual(["Ana's first message, the original request", "Message 4 whole", "Message 3, with tool calls shortened to what was run and how it ended",
+      "Left out: message 2"].join("|"), Handover.carriedOf(turns, one?.kept ?? new Set(), "Ana", null, one?.covered, one?.shortened).join("|"));
+  }
+
+  @TestMethod
+  public endsAShortenedResultWithItsLastLineAndTheEndOfALongOne(): void {
+    const long = "s".repeat(500) + "e".repeat(Resources.handoverEndingBytes);
+
+    Assert.areEqual(["exit 1", "only", `${Resources.ellipsis}${"e".repeat(Resources.handoverEndingBytes)}`, String.empty].join("|"),
+      [["first", "exit 1", "", ""].join(Resources.lineSeparator), "only", ["first", long].join(Resources.lineSeparator), String.empty]
+        .map(t => Handover.endingOf(t)).join("|"));
   }
 
   @TestMethod
@@ -82,6 +108,11 @@ export class HandoverTests {
     Assert.areEqual(["The message this answers", "The message this answers, and what the stopped reply wrote", "What the stopped reply wrote", "null"].join("|"),
       [Resources.formatHandoverCarriedAnswer(true, false), Resources.formatHandoverCarriedAnswer(true, true), Resources.formatHandoverCarriedAnswer(false, true),
         Resources.formatHandoverCarriedAnswer(false, false)].map(t => String(t)).join("|"));
+    Assert.areEqual(["The message this answers, and what the stopped reply wrote, with 1 older step shortened",
+      "What the stopped reply wrote, with 12 older steps shortened and the oldest 3 parts left out",
+      "What the stopped reply wrote, with the oldest part left out"].join("|"),
+    [Resources.formatHandoverCarriedAnswer(true, true, 1), Resources.formatHandoverCarriedAnswer(false, true, 12, 3),
+      Resources.formatHandoverCarriedAnswer(false, true, 0, 1)].join("|"));
     Assert.areEqual("Codex reads what was left out with list-messages, as it reads any chat.", Resources.formatHandoverReads("Codex"));
     Assert.areEqual("Left out: message 4", Resources.formatHandoverCarriedLeftOut([new HandoverRange(4, 4)]));
   }

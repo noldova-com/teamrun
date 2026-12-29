@@ -288,7 +288,8 @@ export class ParticipantContextTests {
     const instructions = "Review carefully";
     const handover = await context.createHandoverAsync(reply, bobs, null, [dans], null, instructions);
     const whole = handover?.text ?? String.empty;
-    const window = Resources.handoverProviderRoomTokens + Handover.bytesOf(instructions) + Handover.bytesOf(whole);
+    const window = Resources.handoverProviderRoomTokens
+      + Math.ceil((Handover.bytesOf(instructions) + Handover.bytesOf(whole)) / Resources.handoverBytesPerToken);
 
     const fitting = await context.createHandoverAsync(reply, bobs, null, [dans], window, instructions);
     const cut = await context.createHandoverAsync(reply, bobs, null, [dans], window - 1, instructions);
@@ -322,10 +323,14 @@ export class ParticipantContextTests {
     const reply = ParticipantContextTests.answer(chat.id, 4, sent.id, carol.id, "Carol");
     const context = new ParticipantContext(host.messages, host.teammates, host.chats);
     const whole = await context.createHandoverAsync(reply, sent, null, [], null, null);
-    const window = Resources.handoverProviderRoomTokens + Handover.bytesOf(whole?.text ?? String.empty);
+    const window = Resources.handoverProviderRoomTokens + Math.ceil(Handover.bytesOf(whole?.text ?? String.empty) / Resources.handoverBytesPerToken);
 
-    const short = await context.createHandoverAsync(reply, sent, null, [], window - 100, null);
+    const shortened = await context.createHandoverAsync(reply, sent, null, [], window - 100, null);
+    const short = await context.createHandoverAsync(reply, sent, null, [], window - 650, null);
 
+    Assert.areEqual(["Ana's first message, the original request", "Message 2 whole", "Message 1, with tool calls shortened to what was run and how it ended",
+      "The message this answers"].join("|"), shortened?.carried.join("|"));
+    Assert.isTrue(shortened?.leftOut === true && shortened.text.includes(`${Resources.ellipsis}${"x".repeat(Resources.handoverEndingBytes)}`));
     Assert.areEqual(["Messages 0 to 2 whole, with tool calls as one line each; the result of 1 cut to its start and end", "The message this answers"].join("|"),
       whole?.carried.join("|"));
     Assert.areEqual(["Ana's first message, the original request", "Message 2 whole", "Left out: message 1", "The message this answers"].join("|"),
@@ -709,6 +714,41 @@ export class ParticipantContextTests {
       Object.isNull(text) ? [] : [new MessageDetail(0, DetailKind.Text, text, null, "t")],
       new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), session, ran),
       "t", ran ? "t1" : null, status === MessageStatus.Pending ? null : "t2", [], teammateId, teammateId);
+  }
+
+  @TestMethod
+  public async fitsAStoppedReplyIntoAnyWindowThatHoldsTheMessageItAnswersAndSaysHowToReadItWhole(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const earlier = ParticipantContextTests.user(chat.id, 0, `Earlier ${"e".repeat(5_000)}`);
+    const sent = ParticipantContextTests.user(chat.id, 1, `Build it ${"b".repeat(500)}`);
+    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    const steps = Array.from({ length: 300 }, (_, index) => new MessageDetail(index + 1, DetailKind.Command,
+      `run ${index}\n${"o".repeat(9_000)}\nexit ${index}`, { tool: "Bash" }, "t"));
+    const stopped = new Message("r2", chat.id, 2, MessageAuthor.Provider, sent.id, MessageStatus.Failed,
+      [new MessageDetail(0, DetailKind.Text, "I start with the parser.", null, "t"), ...steps], provenance, "t", "t", "t", [], "alice", "Alice");
+    const steer = ParticipantContextTests.steer(chat.id, 3, "Mind the tabs", stopped.id);
+    for (const message of [earlier, sent, stopped, steer])
+      await host.messages.insertAsync(message);
+    const reply = ParticipantContextTests.reply(chat.id, 4, sent.id);
+    const context = new ParticipantContext(host.messages, host.teammates, host.chats);
+    const instructions = "Review carefully";
+    const note = Resources.formatHandoverStoppedCut(2, chat.id);
+    const seen: string[] = [];
+
+    for (const window of [17_000, 40_000, 200_000, 1_000_000, 4_000_000]) {
+      const handover = await context.createHandoverAsync(reply, sent, stopped, [], window, instructions);
+      const text = handover?.text ?? String.empty;
+      Assert.isTrue(Handover.bytesOf(text) <= Handover.budgetOf(window, [instructions], []) && text.length > 0, `${window}: ${Handover.bytesOf(text)}`);
+      Assert.isTrue(text.includes("b".repeat(500)) && text.includes("Mind the tabs"), `${window}`);
+      seen.push([window, text.includes(note), handover?.leftOut, text.includes("I start with the parser."), text.includes("e".repeat(5_000)),
+        text.includes("exit 299"), text.includes(`run 0\nexit 0`), text.includes(`run 299\n${"o".repeat(9_000)}\nexit 299`)].join(" "));
+    }
+    const none = await context.createHandoverAsync(reply, sent, stopped, [], Resources.handoverProviderRoomTokens + 100, instructions);
+
+    Assert.areEqual(["17000 true true false false true false false", "40000 true true true true true true false", "200000 true true true true true true true",
+      "1000000 true true true true true false true", "4000000 false false true true true false true"].join("|"), seen.join("|"));
+    Assert.isNull(none);
   }
 
   private static user(chatId: string, sequence: number, text: string, sender: MessageSender | null = null): Message {

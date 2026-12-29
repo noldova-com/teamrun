@@ -75,6 +75,7 @@ export enum InstructionKey {
   HandoverLeftOut = "HandoverLeftOut",
   HandoverCut = "HandoverCut",
   HandoverResultCut = "HandoverResultCut",
+  HandoverStoppedCut = "HandoverStoppedCut",
   SubAgentResultCut = "SubAgentResultCut",
   Compacted = "Compacted",
   OrganizationRole = "OrganizationRole",
