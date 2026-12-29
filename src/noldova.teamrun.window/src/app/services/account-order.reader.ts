@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { AccountOrder, type Provider, SustainOrder, TeammateFallback } from "@noldova/teamrun.protocol";
+import { AccountOrder, SustainOrder, TeammateFallback } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { AccountOrderView } from "../models/account-order-view";
