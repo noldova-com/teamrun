@@ -65,6 +65,10 @@ export class CodexSubAgents implements INotificationHandler, IExitHandler, IServ
     this.terminals = new CodexTerminals(client, platform === Resources.linuxPlatform ? sweep : null, log);
   }
 
+  public get activeDescriptions(): readonly string[] {
+    return [...this.agents.values()].filter(t => t.agent.isRunning).map(t => t.agent.description);
+  }
+
   public get isIdle(): boolean {
     return this.closed || (!this.accepting && ![...this.agents.values()].some(t => t.agent.isRunning));
   }
