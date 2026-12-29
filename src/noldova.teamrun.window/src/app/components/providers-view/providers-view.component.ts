@@ -199,7 +199,7 @@ export class ProvidersViewComponent {
   private readonly signInsOpened: Set<string> = new Set();
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
   private readonly plansOpened: Set<string> = new Set();
-  private plansAsked: Set<string> | null = null;
+  private plansAsked: Map<string, number> | null = null;
   private readonly updateChoice: Signal<JsonValue | undefined> = this.settingOf(Resources.providerUpdatesSetting);
   private readonly updateChecks: Signal<JsonValue | undefined> = this.settingOf(Resources.updateChecksSetting);
   private readonly ownUpdates: Signal<string> = computed(() => {
@@ -265,9 +265,11 @@ export class ProvidersViewComponent {
   }
 
   private readPlan(provider: Provider, offersResets: boolean): void {
-    if (this.plansAsked?.has(provider.id) === true)
+    const account = this.store.plans.accountOf(provider.id);
+    const asked = this.plansAsked?.get(provider.id);
+    if (!Object.isUndefined(asked) && (asked === account || this.store.planUsagesOf(provider.kind, provider.id).length > 0))
       return;
-    this.plansAsked?.add(provider.id);
+    this.plansAsked?.set(provider.id, account);
     const now = this.clock.now();
     if (offersResets && !this.plansOpened.has(provider.id)) {
       this.plansOpened.add(provider.id);
@@ -277,12 +279,11 @@ export class ProvidersViewComponent {
     this.store.plans.readOnce(provider, now);
   }
 
-  private async waitForNewPlans(known: readonly Provider[]): Promise<void> {
+  private async waitForNewPlans(): Promise<void> {
     if (this.destroyRef.destroyed)
       return;
-    const added = this.withPlans().filter(t => !known.some(u => u.id === t.id));
     await new Promise<void>(resolve => afterNextRender(() => resolve(), { injector: this.injector }));
-    await Promise.all(added.map(t => this.store.plans.whenRead(t.id)));
+    await Promise.all(this.withPlans().map(t => this.store.plans.whenRead(t.id)));
   }
 
   private tick(): void {
@@ -340,10 +341,10 @@ export class ProvidersViewComponent {
     this.checking.set(true);
     this.dropResetNotes(() => true);
     const known = this.withPlans();
-    this.plansAsked = new Set(known.map(t => t.id));
+    this.plansAsked = new Map(known.map(t => [t.id, this.store.plans.accountOf(t.id)]));
     const plans = known.map(t => this.store.plans.readAgain(t, this.clock.now()));
     await Promise.all([...plans, this.store.checkInstallations(this.report), this.checkSignIns(this.checkable(), this.report)]);
-    await this.waitForNewPlans(known);
+    await this.waitForNewPlans();
     this.plansAsked = null;
     this.now.set(this.clock.now());
     this.checking.set(false);

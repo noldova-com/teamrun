@@ -13,6 +13,7 @@ export class PlanReads {
   private readonly readAt: Map<string, number> = new Map();
   private readonly waiting: Map<string, Promise<void>> = new Map();
   private readonly runs: Map<string, Promise<void>> = new Map();
+  private readonly accounts: Map<string, number> = new Map();
   private last: Promise<void> | null = null;
 
   public constructor(read: (provider: Provider, isAgain: boolean) => Promise<void>) {
@@ -35,9 +36,17 @@ export class PlanReads {
     return isOlder;
   }
 
-  public async readAgain(provider: Provider, now: number): Promise<void> {
+  public readAgain(provider: Provider, now: number): Promise<void> {
     this.note(provider.id, now);
-    await (this.waiting.get(provider.id) ?? this.queue(provider));
+    return this.waiting.get(provider.id) ?? this.queue(provider);
+  }
+
+  public accountOf(providerId: string): number {
+    return this.accounts.get(providerId) ?? 0;
+  }
+
+  public changeAccount(providerId: string): void {
+    this.accounts.set(providerId, this.accountOf(providerId) + 1);
   }
 
   public async whenRead(providerId: string): Promise<void> {

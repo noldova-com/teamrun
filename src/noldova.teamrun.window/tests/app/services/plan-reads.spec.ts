@@ -131,6 +131,30 @@ describe("PlanReads", () => {
       expect(ended.at(-1)).toBe("work again");
     });
 
+    it("goes on to the next provider after a read that nobody waits for failed", async () => {
+      expect(reads.readIfOlder(work, 0, 10)).toBe(true);
+      const second = note("home", reads.readAgain(home, 0));
+
+      answers[0]?.reject(refused);
+      await Wait.until(() => expect(asked).toEqual(["work", "home"]));
+      answers[1]?.resolve(null);
+      await second;
+
+      expect(ended).toEqual(["home"]);
+    });
+
+    it("lets who asks for a read again hear that it failed", async () => {
+      const first = reads.readAgain(work, 0);
+      const second = reads.readAgain(home, 0);
+      const heard = Promise.allSettled([first, second]);
+
+      answers[0]?.reject(refused);
+      await Wait.until(() => expect(asked).toEqual(["work", "home"]));
+      answers[1]?.reject(refused);
+
+      expect((await heard).map(t => t.status)).toEqual(["rejected", "rejected"]);
+    });
+
     it.each([["ended", false], ["failed", true]] as const)("forgets a provider once its last read %s, and not before", async (_name, isFailing) => {
       const first = note("first", reads.readAgain(work, 0));
       reads.readOnce(work, 0);
