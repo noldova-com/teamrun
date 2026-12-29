@@ -92,7 +92,10 @@ import {
   ChatListPartParams,
   OwnReminderCancelParams,
   OwnReminderListParams,
+  PrivateFoldersParams,
   ReminderCancelParams,
+  WorkCheckSendBackParams,
+  WorkCheckStartParams,
   RunningSettingsParams,
   ChatMoveParams,
   ChatRenameParams,
@@ -883,6 +886,27 @@ export class RequestDispatcher {
         return (await this.engine.listRemindersAsync(ChatIdParams.fromJson(payload))).toJson();
       case MethodName.ReminderCancel:
         return (await this.engine.cancelReminderAsync(ReminderCancelParams.fromJson(payload))).toJson();
+      case MethodName.WorkCheckList:
+        return (await this.engine.listWorkChecksAsync(ChatIdParams.fromJson(payload))).toJson();
+      case MethodName.WorkCheckRead:
+        return (await this.engine.readWorkCheckAsync(MessageIdParams.fromJson(payload))).toJson();
+      case MethodName.WorkCheckStart:
+        return (await this.engine.startWorkCheckAsync(WorkCheckStartParams.fromJson(payload))).toJson();
+      case MethodName.WorkCheckStop:
+        await this.engine.stopWorkCheckAsync(MessageIdParams.fromJson(payload));
+        return null;
+      case MethodName.WorkCheckAccept:
+        await this.engine.acceptWorkCheckAsync(MessageIdParams.fromJson(payload));
+        return null;
+      case MethodName.WorkCheckSendBack:
+        await this.engine.sendWorkBackAsync(WorkCheckSendBackParams.fromJson(payload));
+        return null;
+      case MethodName.PrivateFolderKeep:
+        await this.engine.keepPrivateFoldersAsync(PrivateFoldersParams.fromJson(payload));
+        return null;
+      case MethodName.PrivateFolderFree:
+        await this.engine.freePrivateFoldersAsync(PrivateFoldersParams.fromJson(payload));
+        return null;
       case MethodName.OwnReminderList:
         return (await this.engine.listOwnRemindersAsync(OwnReminderListParams.fromJson(payload))).toJson();
       case MethodName.OwnReminderCancel:

@@ -404,5 +404,6 @@ export class ProtocolApiTests {
     Assert.isDefined(api.WorkChecksPayload);
     Assert.isDefined(api.WorkCheckStartParams);
     Assert.isDefined(api.WorkCheckSendBackParams);
+    Assert.isDefined(api.PrivateFoldersParams);
   }
 }

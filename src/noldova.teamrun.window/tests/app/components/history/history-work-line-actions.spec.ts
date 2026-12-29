@@ -56,6 +56,15 @@ describe("HistoryComponent's work line, as the person acts on it", () => {
       expect(writer.texts).toEqual(["Part 1 is done."]);
     });
 
+  it("shows no button for a check of the reply's work and asks for none", async () => {
+    await new WorkingGroup(feed, [ended, ended], [WorkingGroup.quiet]).openAsync();
+    const names = feed.all("button").map(t => `${t.getAttribute("aria-label") ?? ""} ${t.textContent}`);
+
+    expect(names.length).toBeGreaterThan(1);
+    expect(names.filter(t => /\bcheck/i.test(t))).toEqual([]);
+    expect([MethodName.WorkCheckList, MethodName.WorkCheckRead, MethodName.WorkCheckStart].flatMap(t => feed.context.allParametersOf(t))).toEqual([]);
+  });
+
   it("takes a reply that waits for its turn out of the queue from its Remove on the opened line", async () => {
     LineActions.queue(feed);
     feed.context.answer(MethodName.MessageCancel, () => feed.messageAt(7).toJson());

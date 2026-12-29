@@ -64,7 +64,8 @@ import type {
   TurnWake,
   UsageLimit,
   WakeReach,
-  WakeTurn
+  WakeTurn,
+  CheckerReach
 } from "@noldova/teamrun.core";
 import type { Exception } from "@noldova/context.exceptions";
 import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
@@ -5579,6 +5580,8 @@ export declare class Resources {
    * The names of Claude Code's tool that starts a sub-agent: `Agent`, and `Task` from its earlier versions.
    */
   public static readonly claudeAgentTools: readonly string[];
+  /** The rules that keep Claude Code from reading files that usually hold secrets, in the chat's folder and elsewhere on the computer. */
+  public static readonly claudeSecretFileRules: readonly string[];
   /**
    * The Claude tools a turn that delegates nothing turns off: `claudeAgentTools`, and `Workflow`, `RemoteTrigger` and `Skill`, each of which can start
    * an agent.
@@ -10398,6 +10401,9 @@ export declare class ClaudeAdapter implements IProviderAdapter {
   /** @inheritdoc */
   public askIsolated(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null>;
 
+  /** @inheritdoc */
+  public checkerReachAsync(): Promise<CheckerReach>;
+
   /**
    * Runs one turn. Fails without starting when the executable is missing or the effort is not
    * one Claude Code accepts. An abort interrupts the session and, after the abort grace, aborts
@@ -11957,8 +11963,10 @@ export declare class ClaudeChat {
    * @param message The turn's message, with its uuid.
    * @param environment The environment of the processes the turn's reply starts, such as its sender token.
    * @param interrupted Called when the turn's interrupt reaches Claude Code.
+   * @param confirm Asks right before the message goes whether it may, or `null`, the default; a rejection closes the chat with nothing sent.
    */
-  public run(turn: ClaudeTurn, message: SDKUserMessage, environment: Readonly<Record<string, string>>, interrupted: () => void): Promise<void>;
+  public run(turn: ClaudeTurn, message: SDKUserMessage, environment: Readonly<Record<string, string>>, interrupted: () => void,
+    confirm?: (() => Promise<void>) | null): Promise<void>;
 
   /**
    * Asks the turn the frames go to whether a tool may run: the turn that started the sub-agent asking, also after that turn ended, since Core keeps its
@@ -16283,6 +16291,9 @@ export declare class LocalAdapter implements IProviderAdapter {
   public listModels(provider: Provider | null): Promise<ProviderModelList>;
   public runTurn(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult>;
   public askIsolated(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null>;
+
+  /** @inheritdoc */
+  public checkerReachAsync(): Promise<CheckerReach>;
   /**
    * Waits for a turn running on the session, then rewrites its file: the system message, the summary as one user message,
    * and the latest whole turns that fit the budget, counting four characters a token.
