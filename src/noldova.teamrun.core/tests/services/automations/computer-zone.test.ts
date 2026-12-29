@@ -15,24 +15,18 @@ import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 export class ComputerZoneTests {
   @TestMethod
   public async readsTheZoneANewProcessHasAndLeavesThisOneAsItWas(): Promise<void> {
-    const [own, before] = [process.env["TZ"], new Date(0).getHours()];
-    const zone = new ComputerZone();
+    const environment = { ...process.env };
+    const zone = new ComputerZone(null, process.execPath, environment);
+    const own = (): string => `${String(process.env["TZ"])} ${new Date(0).getHours()}`;
+    const before = own();
     const read: string[] = [];
-    try {
-      for (const name of ["Asia/Tokyo", "UTC"]) {
-        process.env["TZ"] = name;
-        read.push(await zone.readAsync());
-      }
-    }
-    finally {
-      if (own === undefined)
-        delete process.env["TZ"];
-      else
-        process.env["TZ"] = own;
+    for (const name of ["Asia/Tokyo", "UTC"]) {
+      environment["TZ"] = name;
+      read.push(await zone.readAsync());
     }
 
     Assert.areEqual("Asia/Tokyo,UTC", read.join());
-    Assert.areEqual(`${String(own)} ${before}`, `${String(process.env["TZ"])} ${new Date(0).getHours()}`);
+    Assert.areEqual(before, own());
   }
 
   @TestMethod

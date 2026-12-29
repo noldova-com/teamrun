@@ -20663,8 +20663,9 @@ export declare class ComputerZone implements IComputerZone {
   /**
    * @param log Says when the zone couldn't be read; `null` for none.
    * @param program The program that runs as Node; this process's own by default.
+   * @param environment The environment the program starts with; this process's own by default.
    */
-  public constructor(log?: ILog | null, program?: string);
+  public constructor(log?: ILog | null, program?: string, environment?: NodeJS.ProcessEnv);
   /** The zone it reads, or the last one it read, first this process's own, when it can't read it. */
   public readAsync(): Promise<string>;
 }

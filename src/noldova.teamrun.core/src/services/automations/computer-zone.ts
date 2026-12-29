@@ -18,17 +18,19 @@ import { Resources } from "../../resources.js";
 export class ComputerZone implements IComputerZone {
   private readonly log: ILog | null;
   private readonly program: string;
+  private readonly environment: NodeJS.ProcessEnv;
   private last: string = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-  public constructor(log: ILog | null = null, program: string = process.execPath) {
+  public constructor(log: ILog | null = null, program: string = process.execPath, environment: NodeJS.ProcessEnv = process.env) {
     this.log = log;
     this.program = program;
+    this.environment = environment;
   }
 
   public async readAsync(): Promise<string> {
     try {
       const { stdout } = await promisify(execFile)(this.program, [Resources.printArgument, Resources.zoneScript], {
-        env: { ...process.env, [Resources.electronRunAsNodeVariable]: Resources.enabledValue }, timeout: Resources.zoneTimeout, windowsHide: true,
+        env: { ...this.environment, [Resources.electronRunAsNodeVariable]: Resources.enabledValue }, timeout: Resources.zoneTimeout, windowsHide: true,
         encoding: Resources.utf8Encoding
       });
       this.last = Intl.DateTimeFormat(undefined, { timeZone: stdout.trim() }).resolvedOptions().timeZone;
