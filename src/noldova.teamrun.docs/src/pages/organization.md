@@ -65,7 +65,7 @@ Each teammate's card shows its name, its role if it has one, and what's happenin
 | **For you, no rush** | It has something for you to decide or look at that can wait. A blue dot marks it, and fades in and out while the teammate works. |
 | **Idle** | Nothing is running. |
 | **Can't work** | It can't run until you fix something, such as a provider that was removed, turned off or signed out. A red ring marks it, and the card says what to fix. |
-| **Usage limit** | Its provider's plan is used up, and [Sustain](sustain.md) can't move it elsewhere. A red ring marks it, with when the limit ends if the provider says so. |
+| **Usage limit** | Its provider's plan is used up, and [Sustain](sustain.md) can't move it elsewhere. A red ring marks it, with the limit's name and when it ends if the provider says so, such as "5-hour limit until 2:00 PM". |
 
 A reply that failed doesn't change that: the teammate goes back to Idle.
 What a teammate flags for you is on [Write to your teammates](messages.md#flags-for-you).
@@ -80,6 +80,7 @@ Choose **Cards show** in the header to choose the fields for every card, under *
 - **Status**
 - **Current activity:** the chat's name on one line, ending in `…` when it doesn't fit, with its time beside it, or under it when both don't fit.
 - **Usage today:** how much of its plan's first limit is used, such as `42%`, turning to the warning colour from 80%.
+  Once that limit stops the teammate, the card says when the account is back instead: in its **Status**, or here when the card doesn't show **Status**.
   Only providers that report plan usage show it; see [What each provider can do](provider-features.md).
 - **Last message:** the start of its latest finished reply, up to two lines, as plain text without its Markdown marks.
 - **Model and effort**, by the provider's own ids, such as `gpt-5.5 · high`.

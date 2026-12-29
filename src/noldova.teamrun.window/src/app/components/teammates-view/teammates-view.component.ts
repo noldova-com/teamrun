@@ -94,8 +94,13 @@ export class TeammatesViewComponent {
     return this.connectionName(provider.kind, provider);
   }
 
+  protected questionUsageOf(teammate: Teammate): string | null {
+    return Object.isNull(teammate.askUsage) ? null : this.usage.questionUsage(teammate.askUsage);
+  }
+
   protected usedUpOf(teammate: Teammate): string | null {
-    return this.usage.usedUpLabel(this.store.planUsageOfProvider(teammate.providerId, teammate.model));
+    const usage = this.store.planUsageOfProvider(teammate.providerId, teammate.model);
+    return this.usage.usedUpLabel(usage, this.store.poolNameOf(usage));
   }
 
   protected summary(teammate: Teammate): string {

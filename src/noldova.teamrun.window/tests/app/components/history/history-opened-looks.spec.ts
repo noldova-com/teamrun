@@ -10,9 +10,10 @@ import { TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { DetailKind, MessageDetail, MessageStatus, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { ThemeMode } from "@noldova/ui.components.angular";
-import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
+import { AppearanceFixture, FixtureTheme, PointerFixture } from "@noldova/ui.components.angular/testing";
 
 import { Resources } from "../../../../src/resources";
+import { LineSteps } from "../../../fixtures/line-steps.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OpenedLook } from "../../../fixtures/opened-look.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
@@ -68,6 +69,26 @@ describe("HistoryComponent with what its lines open", () => {
     const stepRow = one("button.call-row:has(+ .raw-output)");
     expect(lines.map(t => OpenedLook.drop(Required.of(t.closest("nol-teamrun-wake-line")?.querySelector(".wake-line")), t)))
       .toEqual(lines.map(() => OpenedLook.drop(stepRow, one(".calls .raw-output"))));
+  });
+
+  it.each([ThemeMode.Light, ThemeMode.Dark])("gives the icons of an opened entry's steps the icon color, and the text's while the pointer is on their row (%s)", async mode => {
+    feed = new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false).own("Go.", 0).from("Bob", "Hello.", 1).replyWith(LineSteps.timed(LineSteps.longRan, 1), 1).own("Then?", 5);
+    await feed.openAsync();
+    await feed.clickAsync(".work-open");
+    feed.all("button.work-row[aria-expanded=false]").forEach(t => t.click());
+    await Wait.until(() => expect(feed.all(".work-body button.call-row")).toHaveLength(2));
+    AppearanceFixture.apply(FixtureTheme.theme, mode);
+    const colors = (): readonly string[] => feed.all(".work-body .call-glyph").map(t => getComputedStyle(t).color);
+    const [still, pointed] = ["icon-color", "text"].map(t => AppearanceFixture.readColor(FixtureTheme.theme, mode, t));
+    (await AppearanceFixture.parkPointerAsync()).remove();
+    const shown = [colors()];
+    for (const row of feed.all(".work-body button.call-row")) {
+      await PointerFixture.hoverAsync(row);
+      shown.push(colors());
+    }
+    (await AppearanceFixture.parkPointerAsync()).remove();
+
+    expect(shown).toEqual([[still, still], [pointed, still], [still, pointed]]);
   });
 
   it("scrolls output of more than ten lines, reached by the keyboard, and starts a failed one at its end", async () => {

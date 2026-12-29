@@ -80,6 +80,7 @@ import { ModeGateItem } from "../../models/mode-gate-item.js";
 import { ModeGateVerdict } from "../../models/mode-gate-verdict.js";
 import type { MovableCommand } from "../../models/movable-command.js";
 import type { MoveNote } from "../../models/move-note.js";
+import type { MovedMessages } from "../../models/moved-messages.js";
 import type { PermissionAsk } from "../../models/permission-ask.js";
 import type { QuestionAsk } from "../../models/question-ask.js";
 import type { ReminderReport } from "../../models/reminder-report.js";
@@ -189,6 +190,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly windows: ToolWindows = new ToolWindows();
   private readonly runningTools: RunningTools = new RunningTools();
   private toolStarted: (() => void) | null = null;
+  private workedAt: string | null = null;
+  private waits: () => boolean = () => false;
   private steerTo: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null = null;
   private heldFor: SteerHold | null = null;
   private failedTurn: TurnResult | null = null;
@@ -369,15 +372,42 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   public get steerHold(): SteerHold | null {
-    return this.heldFor;
+    return this.waits() ? null : this.heldFor;
   }
 
   public get isSteerable(): boolean {
-    return !Object.isNull(this.steerTo);
+    return !Object.isNull(this.steerTo) && !this.waits();
   }
 
   public get usesTool(): boolean {
     return this.isTurnOpen && this.runningTools.isAny;
+  }
+
+  public get hasWorked(): boolean {
+    return !Object.isNull(this.workedAt);
+  }
+
+  public followWait(waits: () => boolean): void {
+    this.waits = waits;
+  }
+
+  public async waitTurnAsync(): Promise<void> {
+    if (this.isTurnOpen)
+      await this.updateAsync(t => this.waits() ? t.withoutStart() : t);
+  }
+
+  public renumber(moved: MovedMessages): void {
+    this.message = moved.placed(this.message);
+    this.shown.renumber(moved);
+  }
+
+  public async startAgainAsync(now: string): Promise<string> {
+    const startedAt = this.run.startAgain(this.message.startedAt ?? this.workedAt ?? now);
+    if (this.isTurnOpen)
+      await this.updateAsync(t => t.status === MessageStatus.Pending ? t.withStart(startedAt) : t);
+    if (this.isSteerable || !Object.isNull(this.steerHold))
+      this.tellSteering(!Object.isNull(this.steerHold));
+    return startedAt;
   }
 
   public watchTools(started: () => void): void {
@@ -788,6 +818,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   private async takeDetailAsync(reported: TurnDetail, isStreamed: boolean): Promise<void> {
     if (!this.finished) {
+      if (reported.kind !== DetailKind.Note)
+        this.noteWork();
       this.noteReport(reported);
       await this.noteDetailAsync(reported, isStreamed);
       return;
@@ -804,6 +836,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       if (await this.isStoredAsync())
         await this.noteDetailAsync(this.rowOf(detail), isStreamed);
     });
+  }
+
+  private noteWork(): void {
+    this.workedAt ??= ReplyRun.now();
   }
 
   private async followAfterTurnAsync(follow: () => Promise<void>): Promise<void> {
@@ -841,6 +877,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   public onThinking(): void {
     if (this.finished || this.thinkingReported)
       return;
+    this.noteWork();
     this.thinkingReported = true;
     this.events.publish(new Event(EventName.ReplyThinking, new MessageIdParams(this.message.id).toJson()));
   }
@@ -1151,9 +1188,13 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const isHoldChanged = this.heldFor !== hold;
     this.steerTo = steer;
     this.heldFor = hold;
-    if ((!Object.isNull(steer) || isHoldChanged) && !Object.isNull(this.steerable))
-      void this.steerable(isHoldChanged).catch((error: unknown) =>
-        this.log?.write(Resources.formatWaitingMessageNotSent(this.message.chatId, Resources.formatFailureKind(error))));
+    if (!Object.isNull(steer) || isHoldChanged)
+      this.tellSteering(isHoldChanged);
+  }
+
+  private tellSteering(isHoldChanged: boolean): void {
+    void this.steerable?.(isHoldChanged).catch((error: unknown) =>
+      this.log?.write(Resources.formatWaitingMessageNotSent(this.message.chatId, Resources.formatFailureKind(error))));
   }
 
   public async steer(steer: TurnSteer, isAllowed: () => boolean = () => true): Promise<SteerOutcome> {
@@ -1169,6 +1210,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return this.run.signal.aborted || (Object.isNull(this.steerTo) && Object.isNull(this.heldFor)) ? SteerOutcome.Refused : SteerOutcome.Held;
     if (this.modeGeneration !== verdict.generation)
       return await this.steer(steer, isAllowed);
+    if (this.waits())
+      return SteerOutcome.Held;
     if (!isAllowed())
       return SteerOutcome.Refused;
     try {
@@ -1329,7 +1372,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       await this.messages.setCheckpointFolderAsync(this.message.id, this.folder.id);
     const startedAt = this.run.startOnce(ReplyRun.now());
     if (!this.provenanceStored || this.message.status !== MessageStatus.Running || this.message.startedAt !== startedAt)
-      await this.updateAsync(t => t.withStart(startedAt));
+      await this.updateAsync(t => this.waits() ? t.withoutStart() : t.withStart(startedAt));
     this.provenanceStored = true;
   }
 
@@ -1602,7 +1645,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (outcome === TurnOutcome.Failed) {
       this.failedTurn = result;
       this.failedAgain = await this.isFailedAgainAsync(result);
-      if (!Object.isNull(result.limit) && !Object.isNull(this.pool) && !this.leftItsAccount)
+      if (!Object.isNull(result.limit) && !this.leftItsAccount)
         this.planUsage?.stop(this.provenance.requested.kind, this.provenance.providerId, this.pool, result.limit.resetsAt);
       if (Object.isNull(result.limit)) {
         await this.failTurnAsync(result);
@@ -1876,8 +1919,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       await this.approvals.updateAsync(this.cancelledApproval(approval, ReplyRun.now(), signal));
       return await decision;
     }
-    if (this.isTurnOpen)
+    if (this.isTurnOpen) {
+      this.noteWork();
       await this.updateStatusAsync(MessageStatus.AwaitingApproval, null);
+    }
     this.events.publish(new Event(EventName.ApprovalCreated, approval.toJson()));
     const withdrawals: Promise<void>[] = [];
     const withdraw = (): void => {
@@ -2486,7 +2531,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   private updateStatusAsync(status: MessageStatus, endedAt: string | null): Promise<void> {
-    return this.updateAsync(t => t.withStatus(status, endedAt));
+    return this.updateAsync(t => this.begun(t).withStatus(status, endedAt));
   }
 
   private async updateProvenanceAsync(isStreamed: boolean): Promise<void> {
@@ -2494,6 +2539,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       await this.untilNotedAsync();
     const provenance = this.provenance;
     await this.updateAsync(t => t.withProvenance(provenance), isStreamed);
+  }
+
+  private begun(message: Message): Message {
+    return Object.isNull(message.startedAt) && !Object.isNull(this.workedAt) ? message.withStart(this.workedAt) : message;
   }
 
   private async updateAsync(apply: (message: Message) => Message, isStreamed: boolean = false): Promise<void> {

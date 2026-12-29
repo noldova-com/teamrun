@@ -8,6 +8,7 @@
 
 import { type IPermissionDetail, PermissionDetailKind, ToolFailureCode, ToolFailureException } from "@noldova/desktop.runtime";
 import "@noldova/context.core";
+import type { JsonObject } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { MethodName } from "@noldova/teamrun.protocol";
 import { type ChangeSubjects, type ChangeView, Resources, RuntimePartException, type TeamRunChange, TeamRunChanges } from "@noldova/teamrun.runtime";
@@ -120,20 +121,46 @@ export class ChangeSubjectsTests {
   }
 
   @TestMethod
-  public async showsAMoveToAnotherProviderPuttingTheModeBackToTheDefaultAndNoModeLineWhenTheTeammateHasNoModeOrKeepsItsProvider(): Promise<void> {
-    const subjects = new ChangeServices().createSubjects();
+  public async showsThatTheModeComesAlongToAnotherKindAsTheClosestAndNoModeLineOnTheSameKindOrWithoutAMode(): Promise<void> {
+    const services = new ChangeServices();
+    services.providers.push(ChangeServices.providerOf("v8", "claude", "Second account", null));
+    const subjects = services.createSubjects();
 
     const moved = await ChangeSubjectsTests.modeLinesOfMoveAsync(subjects, "t1", "v2");
     const kept = await ChangeSubjectsTests.modeLinesOfMoveAsync(subjects, "t1", "v1");
+    const account = await ChangeSubjectsTests.modeLinesOfMoveAsync(subjects, "t1", "v8");
     const plain = await ChangeSubjectsTests.modeLinesOfMoveAsync(subjects, "t2", "v2");
 
     Assert.areEqual(
-      JSON.stringify([[Resources.modeLabel, Resources.defaultModeValue, PermissionDetailKind.AgentText]]),
+      JSON.stringify([[Resources.modeLabel, Resources.closestModeValue, PermissionDetailKind.AgentText]]),
       JSON.stringify(moved.map(t => [t.label, t.value, t.kind]))
     );
-    Assert.areEqual(JSON.stringify(["Permission mode", "back to the default"]), JSON.stringify([Resources.modeLabel, Resources.defaultModeValue]));
-    Assert.areEqual("[]", JSON.stringify(kept));
-    Assert.areEqual("[]", JSON.stringify(plain));
+    Assert.areEqual(JSON.stringify(["Permission mode", "the closest that allows no more"]), JSON.stringify([Resources.modeLabel, Resources.closestModeValue]));
+    Assert.areEqual("[[],[],[]]", JSON.stringify([kept, account, plain]));
+  }
+
+  @TestMethod
+  public async showsWhoMovesToWhichAccountAndNothingForAnUnknownTeammateChatOrProvider(): Promise<void> {
+    const subjects = new ChangeServices().createSubjects();
+
+    const both = await ChangeSubjectsTests.moveViewOfAsync(subjects, { [Resources.teammateIdsArgument]: ["t1", "t2"], [Resources.providerIdArgument]: "v2" });
+    const everyone = await ChangeSubjectsTests.moveViewOfAsync(subjects,
+      { [Resources.chatIdArgument]: "c1", [Resources.providerIdArgument]: "v3", [Resources.modelArgument]: "m2" });
+    const missing = [
+      await ChangeSubjectsTests.moveViewOfAsync(subjects, { [Resources.teammateIdsArgument]: ["t1", "t9"], [Resources.providerIdArgument]: "v2" }),
+      await ChangeSubjectsTests.moveViewOfAsync(subjects, { [Resources.chatIdArgument]: "c9", [Resources.providerIdArgument]: "v2" }),
+      await ChangeSubjectsTests.moveViewOfAsync(subjects, { [Resources.teammateIdsArgument]: ["t1"], [Resources.providerIdArgument]: "v9" })];
+    const nobody = await Assert.throwsAsync(
+      () => ChangeSubjectsTests.moveViewOfAsync(subjects, { [Resources.providerIdArgument]: "v2" }), ToolFailureException);
+
+    Assert.areEqual("Move 2 teammates to Codex", both?.title);
+    Assert.areEqual(JSON.stringify([[Resources.teammatesLabel, "Ada, Bo"], [Resources.providerLabel, "Codex"]]),
+      JSON.stringify(ChangeSubjectsTests.pairsOf(both)));
+    Assert.areEqual("Move Ada to Ollama", everyone?.title);
+    Assert.areEqual(JSON.stringify([[Resources.teammateLabel, "Ada"], [Resources.chatLabel, "Release"], [Resources.providerLabel, "Ollama"],
+      [Resources.serverLabel, "http://192.168.1.20:11434"], [Resources.modelLabel, "m2"]]), JSON.stringify(ChangeSubjectsTests.pairsOf(everyone)));
+    Assert.isTrue(missing.every(t => Object.isNull(t)));
+    Assert.areEqual(ToolFailureCode.Refused, nobody.failure.code);
   }
 
   @TestMethod
@@ -148,7 +175,7 @@ export class ChangeSubjectsTests {
       { [Resources.teammateIdArgument]: "t1", [Resources.providerIdArgument]: "v1", [Resources.modelArgument]: "m2" });
     const other = await subjects.clearedOfAsync(ChangeSubjectsTests.changeOf(MethodName.TeammateCreate), { [Resources.providerIdArgument]: "v2" });
 
-    Assert.areEqual(JSON.stringify({ [Resources.speedField]: null, [Resources.modeField]: null, [Resources.contextWindowField]: null,
+    Assert.areEqual(JSON.stringify({ [Resources.speedField]: null, [Resources.contextWindowField]: null,
       [Resources.expectedProviderIdField]: "v1" }), JSON.stringify(provider));
     Assert.areEqual("{}", JSON.stringify(named));
     Assert.areEqual(JSON.stringify({ [Resources.expectedProviderIdField]: "v1" }), JSON.stringify(own));
@@ -173,6 +200,11 @@ export class ChangeSubjectsTests {
     const view = await subjects.viewOfAsync(update, update.payloadOf(input, await subjects.clearedOfAsync(update, input)));
     Assert.isNotNull(view);
     return view.details.filter(t => t.label === Resources.modeLabel);
+  }
+
+  private static moveViewOfAsync(subjects: ChangeSubjects, input: JsonObject): Promise<ChangeView | null> {
+    const move = ChangeSubjectsTests.changeOf(MethodName.TeammateMoveTo);
+    return subjects.viewOfAsync(move, move.payloadOf(input));
   }
 
   private static changeOf(method: MethodName): TeamRunChange {

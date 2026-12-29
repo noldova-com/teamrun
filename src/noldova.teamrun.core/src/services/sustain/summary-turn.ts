@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { ApprovalOutcome, DetailKind, type QuestionAnswer } from "@noldova/teamrun.protocol";
+import { ApprovalOutcome, DetailKind, type PlanWindow, type QuestionAnswer, type ReplyUsage } from "@noldova/teamrun.protocol";
 
 import { DenyingTurn } from "../../enums/denying-turn.js";
 import { TurnOutcome } from "../../enums/turn-outcome.js";
@@ -27,10 +27,22 @@ import { SecretWait } from "../secret-wait.js";
 export class SummaryTurn implements ITurnListener {
   private readonly texts: Map<string, string> = new Map<string, string>();
 
+  private reported: ReplyUsage | null = null;
+  private readonly recordPlan: ((windows: readonly PlanWindow[], readAt: string) => void) | null;
+
   public readonly secretWait: ISecretWait | null;
 
-  public constructor(secretWait: ISecretWait | null = null) {
+  public constructor(secretWait: ISecretWait | null = null, recordPlan: ((windows: readonly PlanWindow[], readAt: string) => void) | null = null) {
+    this.recordPlan = recordPlan;
     this.secretWait = secretWait;
+  }
+
+  public get text(): string {
+    return [...this.texts.values()].filter(t => t.length > 0).join(Resources.transcriptSeparator).trim();
+  }
+
+  public get usage(): ReplyUsage | null {
+    return this.reported;
   }
 
   public static async ask(adapter: IProviderAdapter, request: TurnRequest, signal: AbortSignal, notice: SecretWaitNotice | null = null): Promise<string | null> {
@@ -38,7 +50,7 @@ export class SummaryTurn implements ITurnListener {
     const result = await adapter.askIsolated?.(request, turn, signal);
     if (Object.isNullOrUndefined(result))
       return null;
-    const text = [...turn.texts.values()].filter(t => t.length > 0).join(Resources.transcriptSeparator).trim();
+    const text = turn.text;
     if (result.outcome !== TurnOutcome.Completed || text.length === 0)
       throw new OwnSummaryUnansweredException(result.outcome);
     return text;
@@ -77,11 +89,13 @@ export class SummaryTurn implements ITurnListener {
     return Promise.resolve();
   }
 
-  public onUsageAsync(): Promise<void> {
+  public onUsageAsync(usage: ReplyUsage | null = null): Promise<void> {
+    this.reported = usage;
     return Promise.resolve();
   }
 
-  public onPlanUsageAsync(): Promise<void> {
+  public onPlanUsageAsync(windows: readonly PlanWindow[] = [], readAt: string = String.empty): Promise<void> {
+    this.recordPlan?.(windows, readAt);
     return Promise.resolve();
   }
 

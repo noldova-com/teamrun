@@ -36,6 +36,7 @@ export interface IProviderAdapter {
   readonly takesTeamRunTools?: boolean;
   readonly answersPersonByTool?: boolean;
   readonly takesNotes?: boolean;
+  readonly promptMaximumBytes?: number;
   readonly hasSlowSummaries?: boolean;
   readonly planMode?: string | null;
   readonly planExitKind?: string | null;

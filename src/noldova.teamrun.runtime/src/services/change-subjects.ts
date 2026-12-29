@@ -15,7 +15,7 @@ import "@noldova/context.core";
 import { FolderState, type IChatsService, type IOrganizationService, type IProjectsService, type IProvidersService,
   type ITeammatesService, ReachedFolder } from "@noldova/teamrun.core";
 import { type Chat, ChatPlace, ChatIdParams, ChatMemberParams, MethodName, type Organization, OrganizationNodeKind, OrganizationParent, ProfileFolderPath, ProjectIdParams,
-  type Teammate } from "@noldova/teamrun.protocol";
+  Resources as ProtocolResources, type Teammate, TeammateMoveToParams } from "@noldova/teamrun.protocol";
 
 import { RuntimePartException } from "../exceptions/runtime-part.exception.js";
 import { ChangeDetail } from "../models/change-detail.js";
@@ -59,6 +59,7 @@ export class ChangeSubjects {
       [MethodName.ChatFolderRemove, (t, chatId) => this.folderOfAsync(t, (chat, folder) => this.removedFolderOfAsync(chat, folder, chatId))],
       [MethodName.TeammateCreate, t => this.newTeammateOfAsync(t)],
       [MethodName.TeammateUpdate, t => this.changedTeammateOfAsync(t)],
+      [MethodName.TeammateMoveTo, t => this.movedTeammatesOfAsync(t)],
       [MethodName.TeammateDelete, t => this.teammateOfAsync(t)],
       [MethodName.OrganizationCreate, t => Promise.resolve(ChangeSubjects.newOrganizationOf(t))],
       [MethodName.OrganizationUpdate, t => this.inOrganizationAsync(t, async u => ChangeSubjects.organizationView(u, Resources.formatRenameOrganizationRequest,
@@ -93,7 +94,7 @@ export class ChangeSubjects {
     const changesModel = changesProvider || reader.hasField(Resources.modelArgument);
     return {
       ...changesModel ? { [Resources.speedField]: null } : {},
-      ...changesProvider ? { [Resources.modeField]: null, [Resources.contextWindowField]: null } : {},
+      ...changesProvider ? { [Resources.contextWindowField]: null } : {},
       ...Object.isNull(teammate) ? {} : { [Resources.expectedProviderIdField]: teammate.providerId }
     };
   }
@@ -378,6 +379,7 @@ export class ChangeSubjects {
       ChangeSubjects.optional(label, valueOf(field, now), kindOf(field, now));
     const window = reader.hasField(Resources.contextWindowField) ? reader.readNullableInteger(Resources.contextWindowField) : teammate.contextWindow;
     const server = Object.isNull(provider) ? null : provider.serverAddress;
+    const own = await this.providers.findAsync(teammate.providerId);
     return new ChangeView(teammate.id, Resources.formatUpdateTeammateRequest(teammate.name), [
       ChangeSubjects.detail(Resources.teammateLabel, teammate.name),
       ...shown(Resources.nameLabel, Resources.nameField, teammate.name),
@@ -386,11 +388,39 @@ export class ChangeSubjects {
       ...ChangeSubjects.optional(Resources.serverLabel, server, PermissionDetailKind.Code),
       ...shown(Resources.modelLabel, Resources.modelField, teammate.model),
       ...shown(Resources.effortLabel, Resources.effortField, teammate.effort),
-      ...reader.hasField(Resources.modeField) && Object.isNull(reader.readNullableString(Resources.modeField)) && !Object.isNull(teammate.mode)
-        ? [ChangeSubjects.detail(Resources.modeLabel, Resources.defaultModeValue, PermissionDetailKind.AgentText)] : [],
+      ...own?.kind === provider?.kind || Object.isNull(teammate.mode) ? []
+        : [ChangeSubjects.detail(Resources.modeLabel, Resources.closestModeValue, PermissionDetailKind.AgentText)],
       ...ChangeSubjects.optional(Resources.contextWindowLabel, ChangeSubjects.windowOf(window),
         window === teammate.contextWindow ? PermissionDetailKind.Text : PermissionDetailKind.AgentText)
     ], JSON.stringify([ChangeSubjects.stateOf(teammate), server]), null, null, providerId === teammate.providerId ? null : ToolRisk.High);
+  }
+
+  private async movedTeammatesOfAsync(payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null> {
+    const { [Resources.teammateIdsField]: ids, [Resources.chatIdField]: chatId } = payload;
+    if (Object.isUndefined(ids) && Object.isUndefined(chatId))
+      throw new ToolFailureException(new ToolFailure(ToolFailureCode.Refused, ProtocolResources.teammateMoveUnnamed));
+    const params = TeammateMoveToParams.fromJson(payload);
+    const provider = await this.providers.findAsync(params.providerId);
+    const chat = Object.isNull(params.chatId) ? null : await this.chats.findAsync(params.chatId);
+    if (Object.isNull(provider) || Object.isNull(chat) !== Object.isNull(params.chatId))
+      return null;
+    const named = params.teammateIds.length > 0 || Object.isNull(chat) ? params.teammateIds
+      : (await this.chats.listMembersAsync(new ChatIdParams(chat.id))).map(t => t.teammateId);
+    const teammates: Teammate[] = [];
+    for (const id of named) {
+      const teammate = await this.teammates.findAsync(id);
+      if (Object.isNull(teammate))
+        return null;
+      teammates.push(teammate);
+    }
+    const names = teammates.map(t => t.name);
+    return new ChangeView(named.join(Resources.nameSeparator), Resources.formatMoveTeammatesRequest(names, provider.label), [
+      ChangeSubjects.detail(names.length === 1 ? Resources.teammateLabel : Resources.teammatesLabel, names.join(Resources.listSeparator)),
+      ...ChangeSubjects.optional(Resources.chatLabel, chat?.title ?? null, PermissionDetailKind.Text),
+      ChangeSubjects.detail(Resources.providerLabel, provider.label),
+      ...ChangeSubjects.optional(Resources.serverLabel, provider.serverAddress, PermissionDetailKind.Code),
+      ...ChangeSubjects.optional(Resources.modelLabel, params.model ?? null, PermissionDetailKind.AgentText)
+    ], JSON.stringify([teammates.map(t => ChangeSubjects.stateOf(t)), chat?.title ?? null, provider.label, provider.serverAddress]));
   }
 
   private async teammateOfAsync(payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null> {
@@ -540,7 +570,7 @@ export class ChangeSubjects {
 
   private static stateOf(teammate: Teammate): string {
     return JSON.stringify([teammate.name, teammate.role, teammate.providerId, teammate.harness, teammate.model, teammate.effort, teammate.speed,
-      teammate.contextWindow]);
+      teammate.mode, teammate.contextWindow]);
   }
 
   private static windowOf(tokens: number | null): string | null {

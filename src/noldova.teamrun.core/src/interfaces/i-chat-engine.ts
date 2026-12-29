@@ -28,6 +28,7 @@ import type {
   Project,
   Provider,
   ProviderIdParams,
+  ProviderRemovalEffect,
   ProviderUpdateParams,
   AttachmentContent,
   AttachmentInput,
@@ -75,11 +76,14 @@ import type {
   WaitingMessagesTakeParams,
   Teammate,
   TeammateUpdateParams,
+  TeammateMoveResult,
+  TeammateMoveToParams,
   WrittenImageReadParams
 } from "@noldova/teamrun.protocol";
 
 import type { IKnownModels } from "./i-known-models.js";
 import type { IOpenedFile } from "./i-opened-file.js";
+import type { UpdatedTeammate } from "../models/updated-teammate.js";
 
 export interface IChatEngine {
   prepareAttachment(input: AttachmentInput): MessageAttachment;
@@ -141,9 +145,11 @@ export interface IChatEngine {
   placeChatAsync(params: ChatPlaceParams): Promise<Chat>;
   resetSessionAsync(params: ChatSessionResetParams): Promise<Message>;
   setMemberSettingsAsync(params: ChatMemberSettingsParams): Promise<ChatMember>;
+  previewProviderRemovalAsync(params: ProviderIdParams): Promise<readonly ProviderRemovalEffect[]>;
   deleteProviderAsync(params: ProviderIdParams): Promise<void>;
   updateProviderAsync(params: ProviderUpdateParams): Promise<Provider>;
-  updateTeammateAsync(params: TeammateUpdateParams, checked: Teammate): Promise<Teammate>;
+  updateTeammateAsync(params: TeammateUpdateParams, checked: Teammate): Promise<UpdatedTeammate>;
+  moveTeammatesAsync(params: TeammateMoveToParams): Promise<readonly TeammateMoveResult[]>;
   readOrganizationPlaceAsync(teammateId: string): Promise<readonly JsonObject[]>;
   openReportChatAsync(params: OrganizationReportParams): Promise<JsonObject>;
   owesWake(chatId: string): boolean;

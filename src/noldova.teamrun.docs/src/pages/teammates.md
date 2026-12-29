@@ -13,7 +13,7 @@ The **Teammates** tab lists everyone you've made, with each one's **Name**, **Pr
 Each teammate's row has **Edit**, **New chat** (a new chat with that teammate) and **Delete teammate**.
 A row can also say:
 
-- **Used up, resets** and a time, while its provider's plan is used up;
+- **Used up, back at** and a time, while its provider's plan is used up (see [When a limit is used up](providers.md#when-a-limit-is-used-up));
 - **Not offered right now**, when the provider no longer lists its model: choose another model;
 - **Unavailable**, when its provider can't run it, such as a provider that was removed.
 
@@ -61,11 +61,15 @@ A change here doesn't reach that chat, so Edit teammate names it under the setti
 A new provider is different, since each provider has models and permission modes of its own.
 A chat on the teammate's own provider then forgets its model, effort and speed, and a permission mode chosen there becomes the new provider's closest one that allows no more.
 If the teammate has already answered in that chat, a line there says that its next reply starts a new session, or goes on in the one it had with that provider before.
+When a teammate is moved without a mode being chosen, such as by another teammate, its own mode comes along the same way, and between two accounts of one provider it stays as it is.
+A line in the chat says when the new mode allows less than before.
 If the new provider has no mode that strict, TeamRun names the chat and changes nothing: choose a mode there that allows more first.
 
 ![Permission mode in Edit teammate for Reviewer, with a note that the chat Trail notes keeps its own choice: Read Only](/screenshots/teammates-chat-choice.png)
 
 A changed **Role** counts from the teammate's next reply, in the chats you already have too.
+
+To use another account of a teammate's [Sustain list](sustain.md#moving-a-teammate-yourself) in all its chats, choose **Move to provider** in its row's menu in the Explorer; nothing in its settings changes.
 
 You rename a teammate here only, not in the Organization view.
 
@@ -84,6 +88,8 @@ You rename a teammate here only, not in the Organization view.
   **Use Reviewer's own settings**, with the teammate's name, goes back to its own model, effort, speed and provider.
   To let it use another provider in this chat, use the [picker beside the message box](messages.md#choose-the-model-effort-and-speed).
   The chat's history says who changed what, and when.
+- **Move the chat to another account:** in the Explorer, open the chat's row menu and choose **Move to provider**.
+  Each teammate that has the account in its [Sustain list](sustain.md#moving-a-teammate-yourself) goes on there, in this chat only.
 - **Start one afresh:** open its avatar's menu and choose **Reset session**.
   The teammate starts a new session in the chat, without what it remembered of it.
   The chat's history marks the place with a line such as "Reviewer's context reset by you · 10:42".

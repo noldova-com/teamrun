@@ -36,6 +36,7 @@ export interface IMessagesService {
   findResumableSessionAsync(chatId: string, kind: string, providerId: string | null, transaction?: SqlTransaction): Promise<string | null>;
   findLastMentionedAsync(chatId: string): Promise<string | null>;
   findWindowTokensAsync(providerId: string, model: string | null): Promise<number | null>;
+  findOwnWindowTokensAsync(providerId: string, model: string | null): Promise<number | null>;
   findAttachmentAsync(chatId: string, path: string, transaction?: SqlTransaction): Promise<MessageAttachment | null>;
   findCheckpointAsync(messageId: string, transaction?: SqlTransaction): Promise<string | null>;
   findEarlierCheckpointRefusalAsync(chatId: string, sequence: number, transaction?: SqlTransaction): Promise<string | null>;
@@ -54,7 +55,8 @@ export interface IMessagesService {
   isPlanWaitingAsync(reply: Message, transaction: SqlTransaction): Promise<boolean>;
   nextSequenceAsync(chatId: string, transaction?: SqlTransaction): Promise<number>;
   hasStartedAsync(chatId: string, transaction?: SqlTransaction): Promise<boolean>;
-  findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction): Promise<WaitingPlace>;
+  findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction,
+    asideIds?: readonly string[]): Promise<WaitingPlace>;
   makeRoomAsync(place: WaitingPlace, count: number, transaction: SqlTransaction): Promise<MovedMessages>;
   insertAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
   updateAsync(message: Message, transaction?: SqlTransaction): Promise<void>;

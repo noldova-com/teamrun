@@ -14,6 +14,7 @@ import { ProviderChoice } from "../../../../src/app/models/provider-choice";
 import { FormatterService } from "../../../../src/app/services/formatter.service";
 import { Resources } from "../../../../src/resources";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { PointedRow } from "../../../fixtures/pointed-row.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SelectChoice } from "../../../fixtures/select-choice.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
@@ -47,6 +48,15 @@ describe("UsageHandOffsComponent", () => {
       part.button(0, ".nol-teamrun-usage-hand-off-remove").getAttribute("aria-label"), name.right <= remove.left, remove.right <= (row?.right ?? 0)])
       .toEqual([["Bob", "Alice"], [Resources.formatEffort(null), Resources.formatEffort(null)], ["1", "2"], [model, model], true, true, false, false,
         Resources.formatRemove("Bob"), true, true]);
+  });
+
+  it("moves, hides and covers nothing in a row under the pointer", async () => {
+    PointedRow.applyLook();
+    part = await UsageHandOffsPart.createAsync(["t2", "t1"]);
+    expect(part.rows).toHaveLength(2);
+
+    for (const row of part.rows)
+      expect(await PointedRow.changesAsync(PartReads.elementOf(row))).toEqual([]);
   });
 
   it("adds the next teammate other than itself, and holds Add once every other teammate is in", async () => {

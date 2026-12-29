@@ -149,7 +149,7 @@ export class ReplyTurns {
     });
     const { sustained, handover, posted, noted, kept, keptPrompt } = movedTo;
     let requested = movedTo.requested;
-    await this.replySustain.keepWorksOnAsync(item, worksOn, requested);
+    await this.replySustain.keepWorksOnAsync(item, worksOn, sustained?.entry ?? null);
     const fork = member?.forkedSession ?? null;
     const matches = !Object.isNull(fork) && (fork.nativeSessionId === kept || fork.matches(requested.kind, String(item.provider?.id)));
     const resume = !Object.isNull(kept) ? kept : Object.isNull(item.continued) ? await this.replySustain.sessionOnAsync(member, item.provider) : null;
@@ -277,7 +277,7 @@ export class ReplyTurns {
   }
 
   private async noteRefusalAsync(item: ReplyWork, run: ReplyRun): Promise<void> {
-    await this.replySustain.noteLimitAsync(item.provider, run);
+    await this.replySustain.noteLimitAsync(run);
     if (run.isSignInRefused && !Object.isNull(item.provider))
       this.track(item.message.chatId, this.noteSignInRefusedAsync(item.provider.id, run));
   }
@@ -356,10 +356,8 @@ export class ReplyTurns {
   public async failIfUnableAsync(item: ReplyWork, folder: WorkFolder, state: FolderState, isAttached: boolean): Promise<void> {
     if (item.isEnded)
       return;
-    const provenance = item.provenance;
-    const provider = Object.isNull(provenance.providerId) ? await this.providers.findUsualAsync(provenance.requested.kind)
-      : await this.providers.findAsync(provenance.providerId);
-    const reason = provider?.enabled === false ? Resources.formatProviderDisabled(provider.label)
+    const turnedOff = await this.replySustain.turnedOffAsync(item);
+    const reason = !Object.isNull(turnedOff) ? Resources.formatProviderDisabled(turnedOff.label)
       : state === FolderState.Present ? null
         : state === FolderState.Missing
           ? isAttached ? Resources.formatAttachedFolderMissing(folder.path) : Resources.formatWorkFolderMissing(folder.path)

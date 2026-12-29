@@ -6,6 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+.nol-teamrun-waiting-glyph.on-row {
+  visibility: hidden;
+}
+
 :host {
   display: block;
 }
@@ -100,7 +104,7 @@
 
 .nol-teamrun-answer-folder-glyph {
   flex: none;
-  color: var(--nol-text-muted);
+  color: var(--nol-icon-color);
   font-size: var(--nol-icon);
 }
 

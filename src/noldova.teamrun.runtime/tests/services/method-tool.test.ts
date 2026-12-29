@@ -104,6 +104,25 @@ export class MethodToolTests {
   }
 
   @TestMethod
+  public async movesSeveralTeammatesAfterOneQuestionAndNeverSendsAPermissionMode(): Promise<void> {
+    const answers = [{
+      teammateId: "t1", worksOn: { providerId: "v2", model: null, effort: null }, reason: null, resetsAt: null, message: "Ada goes on with Codex."
+    }];
+    const handler = new RecordingMethod(() => Promise.resolve(answers));
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+    const tool = MethodToolTests.toolOf("teamrun_move_teammates", new ChangeServices(), handler);
+
+    const moved = await tool.handleAsync(MethodToolTests.callOf("c1/t1", { teammate_ids: ["t1", "t2"], provider_id: "v2" }, permissions));
+    await tool.handleAsync(MethodToolTests.callOf("c1/t1", { chat_id: "c2", provider_id: "v2", model: "gpt" }, permissions));
+
+    Assert.areEqual(JSON.stringify([{ teammateIds: ["t1", "t2"], providerId: "v2" }, { chatId: "c2", providerId: "v2", model: "gpt" }]),
+      JSON.stringify(handler.payloads));
+    Assert.areEqual(JSON.stringify(answers), moved.content.at(0)?.value);
+    Assert.areEqual(2, permissions.requests.length);
+    Assert.isFalse(JSON.stringify(permissions.requests.map(t => t.details)).includes(RuntimeResources.modeLabel));
+  }
+
+  @TestMethod
   public async givesATeammateAnIssueAndTakesItAwayWhenNoneIsNamedWithoutAsking(): Promise<void> {
     const handler = new RecordingMethod(() => Promise.resolve(null));
     const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
@@ -258,7 +277,7 @@ export class MethodToolTests {
   }
 
   @TestMethod
-  public async sendsOnlyWhatAnUpdateNamesClearingTheSpeedWithAModelOrProviderAndTheModeOnlyWithAMoveToAnotherProviderReadOnTheTeammatesProvider(): Promise<void> {
+  public async sendsOnlyWhatAnUpdateNamesClearingTheSpeedWithAModelOrProviderAndNeverNamingAModeReadOnTheTeammatesProvider(): Promise<void> {
     const services = new ChangeServices();
     const handler = new RecordingMethod(() => Promise.resolve(null));
     const tool = MethodToolTests.toolOf("teamrun_update_teammate", services, handler);
@@ -271,7 +290,7 @@ export class MethodToolTests {
 
     Assert.areEqual(JSON.stringify([
       { speed: null, expectedProviderId: "v1", model: "m2", teammateId: "t1" },
-      { speed: null, mode: null, contextWindow: null, expectedProviderId: "v1", providerId: "v2", teammateId: "t1" },
+      { speed: null, contextWindow: null, expectedProviderId: "v1", providerId: "v2", teammateId: "t1" },
       { expectedProviderId: "v1", providerId: "v1", teammateId: "t1" },
       { name: "Ghost", teammateId: "t9" }
     ]), JSON.stringify(handler.payloads));

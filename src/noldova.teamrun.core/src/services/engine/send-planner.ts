@@ -13,7 +13,7 @@ import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import { AuthStatus, type Chat, type ChatMember, ChatMemberParams, type Department, DetailKind, ErrorCode, Event, EventName, MentionResolver, Message,
   type MessageAttachment, MessageAuthor, MessageDetail, MessageListParams, MessageSender, type MessageSendParams, MessageSendResult, MessageStatus,
-  type Organization, OrganizationParent, type PersonFlag, type Provider, Resources as ProtocolResources, type Teammate, TeammateFallback, TeammateMention,
+  type Organization, OrganizationParent, type PersonFlag, type Provider, Resources as ProtocolResources, type Teammate, TeammateMention,
   UrgentDelivery, UsedTeammatesPayload } from "@noldova/teamrun.protocol";
 
 import { ChatWakeKind } from "../../enums/chat-wake-kind.js";
@@ -24,7 +24,6 @@ import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
-import type { IProvidersService } from "../../interfaces/i-providers.service.js";
 import type { ISendMark } from "../../interfaces/i-send-mark.js";
 import type { ISendPlannerCallbacks } from "../../interfaces/i-send-planner-callbacks.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
@@ -44,13 +43,13 @@ import type { OrganizationService } from "../organization/organization.service.j
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
 import { AttachmentNames } from "../removals/attachment-names.js";
 import { AttachmentRemovals } from "../removals/attachment-removals.js";
-import type { SustainRouter } from "../sustain/sustain-router.js";
 import { UsedTeammates } from "../teammates/used-teammates.js";
 import type { AttachmentStore } from "./attachment-store.js";
 import type { ChatTitles } from "./chat-titles.js";
 import type { ChatWakes } from "./chat-wakes.js";
 import { CommandWrites } from "./command-writes.js";
 import type { EngineServices } from "./engine-services.js";
+import type { ReplyAccounts } from "./reply-accounts.js";
 import { MentionCheck } from "./mention-check.js";
 import type { PermissionAsks } from "./permission-asks.js";
 import { ReplyOrder } from "./reply-order.js";
@@ -67,7 +66,6 @@ export class SendPlanner {
   private readonly context: DatabaseContext;
   private readonly chats: IChatsService;
   private readonly messages: IMessagesService;
-  private readonly providers: IProvidersService;
   private readonly teammates: ITeammatesService;
   private readonly registry: ProviderKindRegistry;
   private readonly events: IEventSink;
@@ -82,12 +80,11 @@ export class SendPlanner {
   private readonly organization: OrganizationService;
   private readonly used: UsedTeammates;
   private readonly wakes: ChatWakes;
-  private readonly sustain: SustainRouter;
+  private readonly accounts: ReplyAccounts;
   private readonly completions: Map<string, Promise<void>>;
   private readonly followed: Map<ReplyWork, Promise<ReplyRun>>;
   private readonly readHopLimit: () => number;
   private readonly readTurnLimit: () => number;
-  private readonly canReply: IEngineCallbacks["canReply"];
   private readonly chatModeOfAsync: IEngineCallbacks["chatModeOfAsync"];
   private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
   private readonly findGroup: IEngineCallbacks["findGroup"];
@@ -107,13 +104,13 @@ export class SendPlanner {
   private readonly deliverUrgentAsync: ISendPlannerCallbacks["deliverUrgentAsync"];
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, sends: ISendPlannerCallbacks, teammateReplies: TeammateReplies,
-    permissions: PermissionAsks, titles: ChatTitles, organization: OrganizationService, wakes: ChatWakes, sustain: SustainRouter, completions: Map<string, Promise<void>>,
-    followed: Map<ReplyWork, Promise<ReplyRun>>, savingSends: SavingSends, readHopLimit: () => number, readTurnLimit: () => number) {
+    permissions: PermissionAsks, titles: ChatTitles, organization: OrganizationService, wakes: ChatWakes, accounts: ReplyAccounts,
+    completions: Map<string, Promise<void>>, followed: Map<ReplyWork, Promise<ReplyRun>>, savingSends: SavingSends,
+    readHopLimit: () => number, readTurnLimit: () => number) {
     this.context = services.context;
     this.used = new UsedTeammates(services.context);
     this.chats = services.chats;
     this.messages = services.messages;
-    this.providers = services.providers;
     this.teammates = services.teammates;
     this.registry = services.registry;
     this.events = services.events;
@@ -127,12 +124,11 @@ export class SendPlanner {
     this.titles = titles;
     this.organization = organization;
     this.wakes = wakes;
-    this.sustain = sustain;
+    this.accounts = accounts;
     this.completions = completions;
     this.followed = followed;
     this.readHopLimit = readHopLimit;
     this.readTurnLimit = readTurnLimit;
-    this.canReply = callbacks.canReply;
     this.chatModeOfAsync = callbacks.chatModeOfAsync;
     this.plansFirstAsync = callbacks.plansFirstAsync;
     this.findGroup = callbacks.findGroup;
@@ -512,8 +508,12 @@ export class SendPlanner {
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatModeRequired(asked.name), [chat.id, asked.id]);
     let signedOut: ReadonlySet<string> = new Set();
     if (Object.isNull(sender)) {
-      await this.refuseDisabledAsync(participants, transaction);
-      signedOut = await this.refuseSignedOutAsync(participants, folder.path, transaction);
+      const unable: Teammate[] = [];
+      for (const participant of participants)
+        if (!(await this.accounts.nextInAsync(participant, chat.id, false, transaction)).canReply)
+          unable.push(participant);
+      await this.refuseDisabledAsync(unable, transaction);
+      signedOut = await this.refuseSignedOutAsync(unable, participants.length, folder.path, transaction);
     }
     const hop = Object.isNull(origin) ? 0 : origin.hop + 1;
     const turns = Object.isNull(origin) ? 1 : origin.turns + 1;
@@ -531,8 +531,8 @@ export class SendPlanner {
       starts.push(Resources.sendStopsAtLimit);
     else {
       for (const participant of plan.participants) {
-        const provider = await this.startingProviderOfAsync(participant, plan.chat.id, transaction);
-        if (Object.isNull(provider) || !this.canReply(provider))
+        const { provider, canReply } = await this.accounts.nextInAsync(participant, plan.chat.id, false, transaction);
+        if (Object.isNull(provider) || !canReply)
           continue;
         const mode = await this.chatModeOfAsync(participant, provider.kind, plan.chat.id, false, transaction);
         const planFirst = await this.plansFirstAsync(plan.chat.id, provider.kind, participant.id, transaction);
@@ -548,14 +548,6 @@ export class SendPlanner {
     return new SendAsk(plan.chat.id, title, Resources.formatSendMessageRequest(title),
       starts.length === 0 ? Resources.sendStartsNoOne : starts.join(Resources.sendStartsSeparator), folder,
       responders.join(Resources.lineSeparator), SendPlanner.digestOf(JSON.stringify(bound)));
-  }
-
-  public async startingProviderOfAsync(called: Teammate, chatId: string, transaction?: SqlTransaction): Promise<Provider | null> {
-    const teammate = await this.chats.teammateInAsync(called, chatId, transaction);
-    const member = await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammate.id), transaction);
-    const current = await this.sustain.currentOfAsync(teammate, member, transaction);
-    const entry = await this.sustain.chooseAsync(teammate, new TeammateFallback(teammate.providerId, teammate.model), new Set<string>(), current, transaction);
-    return this.providers.findAsync(entry.providerId, transaction);
   }
 
   private responderOf(name: string, provider: Provider, mode: string | null, planFirst: boolean): string {
@@ -595,15 +587,15 @@ export class SendPlanner {
     }
   }
 
-  private async refuseSignedOutAsync(participants: readonly Teammate[], folder: string, transaction?: SqlTransaction): Promise<ReadonlySet<string>> {
+  private async refuseSignedOutAsync(unable: readonly Teammate[], asked: number, folder: string, transaction?: SqlTransaction): Promise<ReadonlySet<string>> {
     const signedOut: Provider[] = [];
-    for (const participant of participants) {
+    for (const participant of unable) {
       const provider = await this.findProviderAsync(participant.providerId, transaction);
       if (!Object.isNull(provider) && (signedOut.some(t => t.id === provider.id) || await this.isSignedOutAsync(provider, folder)))
         signedOut.push(provider);
     }
     const first = signedOut.at(0);
-    if (!Object.isUndefined(first) && signedOut.length === participants.length)
+    if (!Object.isUndefined(first) && signedOut.length === asked)
       throw this.signedOutRefusalOf(first);
     return new Set(signedOut.map(t => t.id));
   }

@@ -15,7 +15,9 @@ import { WindowPartTokens } from "@noldova/desktop.window";
 import { HostAccount, HostSignIn } from "@noldova/git.hosting.protocol";
 import {
   AbilityCell, AbilitySource, AttachedFolderState, AuthStatus, Chat, ChatFolderAttachParams, ChatMemberSettings, ChatMissingFolders, ChatListParams, ChatMember, ChatPlace, ChatResponder, ChatResponderParams, DataFolder, EventName, Harness, LimitPool, Message, MessageAuthor, MessageStatus, MethodName,
-  ObservedSettings, Organization, OrganizationChat, OrganizationParent, PlanUsage, PlanWindow, PlanWindowName, Provenance, Provider, ProviderAbilities, ProviderAbility, ProviderKind, ProviderModel, PullRequestsMatch, RequestedSettings, Teammate,
+  ObservedSettings, Organization, OrganizationChat, OrganizationParent, PlanUsage, PlanWindow, PlanWindowName,
+  Provenance, Provider, ProviderAbilities, ProviderAbility, ProviderKind, ProviderListModelsParams,
+  ProviderModel, ProviderSpeed, PullRequestsMatch, RequestedSettings, Teammate,
   TeammateFallback, TeammateIssueList, TeammatePullRequestList
 } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
@@ -210,7 +212,7 @@ describe("ConversationMembersComponent", () => {
     await Wait.until(() => expect(member("Alice").getAttribute("aria-label")).toBe("Alice"));
     PointerEventsFixture.enter(member("Alice"));
     await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim())
-      .toBe(`Alice · Codex · Work · gpt-5 · High · ${Resources.usedUpLabel}`));
+      .toBe(`Alice · Codex · Work · gpt-5 · High · 5-hour limit used up`));
     PointerEventsFixture.leave(member("Alice"));
     await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")).toBeNull());
     context.emit(EventName.PlanUsageUpdated, new PlanUsage("codex", "a1", windows, "2026-10-22T09:00:00.000Z").toJson());
@@ -246,6 +248,72 @@ describe("ConversationMembersComponent", () => {
     expect(await aliceTooltip()).toBe("Alice · Codex · Work · gpt-5 · High");
   });
 
+  it("names and offers in a member's tooltip and menu what its next reply uses on another account", async () => {
+    await parkPointerAsync();
+    const others = [new Provider("a2", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, "t"),
+      new Provider("a4", "claude", "Tuesday", "D:/tuesday", AuthStatus.LoggedIn, null, null, null, null, "t")];
+    const show = async (entry: TeammateFallback): Promise<string | undefined> => {
+      await create(t => {
+        data.teammates = data.teammates.map(u => u.id !== "alice" ? u : new Teammate(u.id, u.name, u.role, u.providerId, u.harness, "gpt-5", "high", "t", "t",
+          null, null, null, [], true, [entry]));
+        data.members = data.members.map(u => u.teammateId !== "alice" ? u : u.withSettings(new ChatMemberSettings("gpt-5-mini", "low")));
+        ChatSettingsMenu.answerModelsOn(t);
+        t.answer(MethodName.ProviderKindList, () => [SampleData.codex, SampleData.claude].map(u => ({ ...u.toJson(), reportsLimits: true })));
+        t.answer(MethodName.ProviderList, () => [SampleData.provider, ...others].map(u => u.toJson()));
+        t.answer(MethodName.PlanUsageList, () => [new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, 100, null)],
+          "2026-10-22T09:00:00.000Z", null, true).toJson()]);
+      });
+      const tooltip = await aliceTooltip();
+      member("Alice").click();
+      await settle();
+      menuItem(Resources.chatSettingsLabel).click();
+      await settle();
+      return tooltip;
+    };
+
+    expect(await show(new TeammateFallback("a2", "gpt-spare", "low"))).toBe("Alice · Codex · Personal · GPT-5 mini · Low");
+    expect(ChatSettingsMenu.shownRowsOf(labelOf).filter(t => t.checked === "true").map(t => t.label)).toEqual(["GPT-5 mini", "Low"]);
+    menuItem("GPT-5").click();
+    await settle();
+    expect(store.membersOf(SampleData.conversation.id).find(t => t.teammateId === "alice")?.settings?.model).toBe("gpt-5");
+    fixture.destroy();
+    ChatStoreService.release(context);
+    TestBed.resetTestingModule();
+
+    expect(await show(new TeammateFallback("a4", "opus", "max"))).toBe("Alice · Claude Code · Tuesday · opus · Max");
+    expect(document.querySelector(".nol-teamrun-member-away")?.textContent?.trim()).toBe(Resources.formatSettingsFromSustain("Claude Code"));
+    expect(ChatSettingsMenu.groupLabels()).toEqual([]);
+    menuItem(Resources.changeInTeammateLabel).click();
+    await Wait.until(() => expect(document.activeElement?.matches(".nol-teamrun-fallback-model button")).toBe(true));
+    [...document.querySelectorAll<HTMLButtonElement>("nol-teamrun-teammate-dialog button")].find(t => t.textContent?.trim() === Resources.cancelLabel)?.click();
+    await Wait.until(() => expect(document.querySelector("nol-teamrun-teammate-dialog")).toBeNull());
+  });
+
+  it("offers in a member's menu the next account's own models, and keeps the entry's effort when the speed changes", async () => {
+    await parkPointerAsync();
+    const spare = new Provider("a2", "codex", "Personal", "D:/personal", AuthStatus.LoggedIn, null, null, null, null, "t");
+    await create(t => {
+      data.teammates = data.teammates.map(u => u.id !== "alice" ? u : new Teammate(u.id, u.name, u.role, u.providerId, u.harness, "gpt-5", "high", "t", "t",
+        null, null, null, [], true, [new TeammateFallback("a2", "gpt-spare", "low")]));
+      data.members = data.members.map(u => u.teammateId !== "alice" ? u : u.withSettings(new ChatMemberSettings("gpt-5", null, null, null, true)));
+      t.answer(MethodName.ProviderModelCatalog, u => SampleData.catalog([ProviderListModelsParams.fromJson(u).providerId === "a2"
+        ? new ProviderModel("gpt-spare", "GPT Spare", "", ["low", "medium"], true, null, true, "medium", {}, [new ProviderSpeed("fast", "Fast")])
+        : new ProviderModel("gpt-5", "GPT-5", "", ["low", "high"], true, null, true, "high")]));
+      t.answer(MethodName.ProviderList, () => [SampleData.provider, spare].map(u => u.toJson()));
+      t.answer(MethodName.PlanUsageList, () => [new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, 100, null)],
+        "2026-10-22T09:00:00.000Z", null, true).toJson()]);
+    });
+    await Wait.until(async () => expect(await aliceTooltip()).toBe("Alice · Codex · Personal · GPT Spare · Low"));
+
+    await ChatSettingsMenu.openAsync("Alice", member, settle);
+    const labels = ChatSettingsMenu.shownRowsOf(labelOf).map(t => t.label);
+    menuItem("Fast").click();
+    await settle();
+
+    expect(["GPT Spare", "Low", "Medium", "GPT-5", "High"].map(t => labels.includes(t))).toEqual([true, true, true, false, false]);
+    expect(ChatSettingsMenu.sentOf(context)).toEqual([`${SampleData.conversation.id}/alice gpt-spare low fast`]);
+  });
+
   it("keeps a running reply's model and effort in the member's tooltip when they change for the next one, until it ends", async () => {
     await parkPointerAsync();
     await create();
@@ -255,14 +323,14 @@ describe("ConversationMembersComponent", () => {
     const chooseAsync = (settings: ChatMemberSettings): Promise<boolean> => store.setMemberSettings(SampleData.conversation.id, "alice", settings);
 
     context.emit(EventName.MessageCreated, running.toJson());
-    await chooseAsync(new ChatMemberSettings("gpt-5", "low"));
+    await chooseAsync(new ChatMemberSettings("gpt-5", "medium"));
     const afterEffort = await aliceTooltip();
-    await chooseAsync(new ChatMemberSettings("gpt-next", "low"));
+    await chooseAsync(new ChatMemberSettings("gpt-5-mini", "medium"));
     const afterModel = await aliceTooltip();
     context.emit(EventName.MessageUpdated, SampleData.withStatus(running, MessageStatus.Completed).toJson());
 
     expect([afterEffort, afterModel, await aliceTooltip()])
-      .toEqual(["Alice · Codex · Work · gpt-5 · High", "Alice · Codex · Work · gpt-5 · High", "Alice · Codex · Work · gpt-next · Low"]);
+      .toEqual(["Alice · Codex · Work · gpt-5 · High", "Alice · Codex · Work · gpt-5 · High", "Alice · Codex · Work · gpt-5-mini · Medium"]);
   });
 
   it("names in a member's tooltip the model and effort chosen in this chat, and says when that model's plan is used up", async () => {
@@ -281,7 +349,7 @@ describe("ConversationMembersComponent", () => {
     PointerEventsFixture.enter(member("Alice"));
 
     await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim())
-      .toBe(`Alice · Codex · Work · Other · Low · ${Resources.usedUpLabel}`));
+      .toBe(`Alice · Codex · Work · Other · Low · Other 5-hour limit used up`));
     PointerEventsFixture.leave(member("Alice"));
   });
 
@@ -438,6 +506,31 @@ describe("ConversationMembersComponent", () => {
     expect(menuItems().map(labelOf)).toEqual(["Bob", "Dave (provider disabled)", Resources.formatUnavailable("Offline"), Resources.showTeammatesTitle]);
     expect(["Bob", "Dave (provider disabled)"].map(t => menuItem(t)).map(t => [getComputedStyle(t).opacity, leadOf(t).classList.contains("nol-avatar-unavailable")]))
       .toEqual([["1", false], ["1", true]]);
+  });
+
+  it("marks a teammate's own disabled provider where the chat's mode fits no other account of its list, and not where it does", async () => {
+    const shown = async (unfit: readonly string[]): Promise<readonly unknown[]> => {
+      await create(t => {
+        t.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), off.toJson()]);
+        data.teammates.push(new Teammate("carol", "Carol", null, "a2", Harness.Provider, null, null, "t", "t",
+          null, null, null, [], true, [new TeammateFallback("a1")]));
+        data.members.push(new ChatMember(SampleData.conversation.id, "carol", "t", null, false).withUnfitProviders(unfit));
+      });
+      const carol = Required.of(element().querySelector<HTMLElement>(".nol-teamrun-member[aria-label^='Carol']"));
+      const name = carol.getAttribute("aria-label");
+      await userEvent.hover(carol);
+      await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")).not.toBeNull());
+      const tooltip = document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent ?? String.empty;
+      await userEvent.unhover(carol);
+      await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")).toBeNull());
+      ChatStoreService.release(context);
+      fixture.destroy();
+      TestBed.resetTestingModule();
+      return [name, tooltip.includes(Resources.providerDisabledLabel), tooltip.includes(Resources.unavailableTeammateLabel)];
+    };
+
+    expect(await shown(["a1"])).toEqual(["Carol (provider disabled)", true, false]);
+    expect(await shown([])).toEqual(["Carol", false, false]);
   });
 
   it("starts each of Add's rows with its teammate's avatar, with the initials and colours its member avatar shows once added", async () => {

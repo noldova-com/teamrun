@@ -25,6 +25,7 @@ import {
   ChatPlanFirstParams,
   TeammateCreateParams,
   TeammateUpdateParams,
+  TeammateMoveToParams,
   type Teammate,
   TeammateIdParams,
   TeammateIssueGiveParams,
@@ -159,6 +160,7 @@ import {
   Response,
   ReplyPanel,
   TeammateFallback,
+  TeammateFallbackEdit,
   WindowFocusedParams,
   WindowIdParams
 } from "@noldova/teamrun.protocol";
@@ -197,7 +199,7 @@ import { MovingModels } from "../teammates/moving-models.js";
 
 export class RequestDispatcher {
   private static readonly catalogMutations: ReadonlySet<string> = new Set([
-    MethodName.TeammateCreate, MethodName.TeammateUpdate, MethodName.TeammateDelete, MethodName.ChatAddMember,
+    MethodName.TeammateCreate, MethodName.TeammateUpdate, MethodName.TeammateMoveTo, MethodName.TeammateDelete, MethodName.ChatAddMember,
     MethodName.ChatRemoveMember, MethodName.ChatSetMemberMode, MethodName.ChatSetMemberSettings,
     MethodName.ChatSetPlanFirst,
     MethodName.ProjectOpen, MethodName.ProjectForget, MethodName.ChatCreate, MethodName.ChatRename, MethodName.ChatTouch,
@@ -373,8 +375,12 @@ export class RequestDispatcher {
         if (isMoved || next.contextWindow !== current.contextWindow)
           await this.requireContextWindow(next.providerId, next.model, next.contextWindow);
         await this.requireSustain(next.providerId, next.model, next.effort, next.sustain, next.fallbacks, next.usageHandOffs, current.fallbacks);
-        return this.narrowedLaunches(params, await this.regatedAsync(params.teammateId, null, () => this.engine.updateTeammateAsync(params, current))).toJson();
+        const updated = await this.regatedAsync(params.teammateId, null, () => this.engine.updateTeammateAsync(params, current));
+        this.narrowedLaunches(params, updated.teammate);
+        return updated.toJson();
       }
+      case MethodName.TeammateMoveTo:
+        return (await this.engine.moveTeammatesAsync(TeammateMoveToParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.TeammateDelete: {
         const params = TeammateIdParams.fromJson(payload);
         const departed = await this.teammates.deleteAsync(params);
@@ -595,6 +601,8 @@ export class RequestDispatcher {
         return (await this.providers.discoverAsync(ProviderProfileDiscoverParams.fromJson(payload))).toJson();
       case MethodName.ProviderOwnMcpServerList:
         return (await this.providers.listOwnMcpServersAsync(ProviderIdParams.fromJson(payload))).toJson();
+      case MethodName.ProviderRemovalPreview:
+        return (await this.engine.previewProviderRemovalAsync(ProviderIdParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.ProviderDelete:
         await this.engine.deleteProviderAsync(ProviderIdParams.fromJson(payload));
         return null;
@@ -927,15 +935,22 @@ export class RequestDispatcher {
   private async exactUpdateAsync(params: TeammateUpdateParams, ownProviderId: string): Promise<TeammateUpdateParams> {
     const model = Object.isUndefined(params.model) ? undefined : await this.kinds.exactModelAsync(params.providerId ?? ownProviderId, params.model);
     const fallbacks = Object.isUndefined(params.fallbacks) ? undefined : await this.exactFallbacksAsync(params.fallbacks);
+    const edits: TeammateFallbackEdit[] = [];
+    for (const edit of params.fallbackEdits)
+      edits.push(new TeammateFallbackEdit(edit.from, await this.exactFallbackAsync(edit.to)));
     return new TeammateUpdateParams(params.teammateId, params.name, params.role, params.providerId, params.harness, model, params.effort, params.speed, params.mode,
-      params.expectedProviderId, params.contextWindow, params.usageHandOffs, params.sustain, fallbacks, params.resetsSoonestFirst);
+      params.expectedProviderId, params.contextWindow, params.usageHandOffs, params.sustain, fallbacks, params.resetsSoonestFirst, edits);
   }
 
   private async exactFallbacksAsync(fallbacks: readonly TeammateFallback[]): Promise<readonly TeammateFallback[]> {
     const exact: TeammateFallback[] = [];
     for (const fallback of fallbacks)
-      exact.push(new TeammateFallback(fallback.providerId, await this.kinds.exactModelAsync(fallback.providerId, fallback.model), fallback.effort));
+      exact.push(await this.exactFallbackAsync(fallback));
     return exact;
+  }
+
+  private async exactFallbackAsync(fallback: TeammateFallback): Promise<TeammateFallback> {
+    return new TeammateFallback(fallback.providerId, await this.kinds.exactModelAsync(fallback.providerId, fallback.model), fallback.effort);
   }
 
   private async requireOffered(providerId: string, ownModel: string | null, settings: ChatMemberSettings): Promise<void> {

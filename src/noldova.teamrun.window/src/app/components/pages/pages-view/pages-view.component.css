@@ -77,7 +77,7 @@
   flex: none;
   width: var(--nol-icon);
   margin-block-start: 0.0625rem;
-  color: var(--nol-text);
+  color: var(--nol-icon-color);
   font-size: var(--nol-icon);
   line-height: 1;
 }
@@ -152,7 +152,7 @@
 }
 
 .empty-glyph {
-  color: var(--nol-text-muted);
+  color: var(--nol-icon-color);
   font-size: 2.25rem;
 }
 

@@ -125,7 +125,7 @@
   width: var(--nol-icon);
   margin-top: 0.0625rem;
   overflow: hidden;
-  color: var(--nol-text-muted);
+  color: var(--nol-icon-color);
   font-size: var(--nol-icon);
 }
 
@@ -161,6 +161,12 @@
 
 .usage:not(.nol-meter-warning) {
   --nol-meter-color: var(--nol-text-muted);
+}
+
+.usage-stop {
+  color: var(--nol-text-muted);
+  font-size: var(--nol-text-small);
+  line-height: var(--nol-line-label);
 }
 
 .last {

@@ -393,6 +393,10 @@
   flex-shrink: 0;
 }
 
+.nol-teamrun-composer-glyph:not(.nol-teamrun-composer-risky) {
+  color: var(--nol-icon-color);
+}
+
 .nol-teamrun-composer-label,
 .nol-teamrun-composer-short {
   min-width: 0;
@@ -417,6 +421,10 @@
 
 :host(.nol-teamrun-composer-unanswered) .nol-teamrun-composer-picker {
   color: var(--nol-accent);
+}
+
+:host(.nol-teamrun-composer-unanswered) .nol-teamrun-composer-picker .nol-teamrun-composer-glyph {
+  color: inherit;
 }
 
 :host(.nol-teamrun-composer-unanswered) .nol-teamrun-composer-picker.nol-teamrun-composer-unknown {

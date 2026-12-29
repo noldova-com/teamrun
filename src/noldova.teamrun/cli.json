@@ -192,6 +192,21 @@
       ]
     },
     {
+      "name": "teamrun.ask",
+      "summary": "Asks a teammate for a text answer outside a chat.",
+      "description": "Reads the question from standard input. The teammate answers without tools or access to files or chats. If the provider cannot do that, the command fails.",
+      "arguments": [
+        { "name": "text", "description": "A single - to read the question from standard input." }
+      ],
+      "options": [
+        { "name": "teammate", "description": "The teammate's name or id.", "type": "Text", "required": true },
+        { "name": "schema", "description": "A JSON schema for the answer, given as text.", "type": "Text" }
+      ],
+      "examples": [
+        { "arguments": "--teammate Reviewer -", "description": "Asks Reviewer the question piped to the command." }
+      ]
+    },
+    {
       "name": "teamrun.send",
       "summary": "Sends a message to a chat.",
       "description": "Sends the message as the app does, with @mentions naming teammates, and prints the ids of the message and of the replies it started, without waiting for them. When it names no teammate, the teammate who answers in the chat does. Run from a teammate's process in a chat, it sends as that teammate and chat, only a teammate @mentioned at the start of the message or of a line answers, not one named inside a sentence, and a chat whose reply is running starts it after.",
@@ -333,6 +348,23 @@
       "description": "Prints each teammate's id, name, harness, provider with its email, model, effort, speed and mode, the chats it is in, and whether it is answering now, then its role, what is set for it in a chat instead, its last reply's usage in each chat and its provider's plan use. The JSON gives the same fields, leaving out the figures a provider doesn't report, and never a credential or the profile folder.",
       "arguments": [],
       "options": []
+    },
+    {
+      "name": "teamrun.moveTeammates",
+      "summary": "Moves teammates to another provider of their own Sustain lists.",
+      "description": "Does what Move to provider does in the window's menus: moves the teammates in all their chats, also those moved on their own before, except those where the person chose another provider, or only in the chat given with --chat, where naming no teammate moves everyone in it. Prints for each teammate where it works now or why it wasn't moved: Sustain is off, the provider isn't in its list, or it is used up, turned off or signed out. A running reply ends where it started, and the teammate stays on the new provider until that is used up.",
+      "arguments": [
+        { "name": "providerId", "description": "The id of the provider to move them to." },
+        { "name": "teammateIds", "description": "The ids of the teammates; everyone in the chat of --chat when left out.", "required": false, "variadic": true }
+      ],
+      "options": [
+        { "name": "chat", "description": "The id of the chat to move them in.", "type": "Text" },
+        { "name": "model", "description": "The entry's model, when a list has the provider more than once.", "type": "Text" }
+      ],
+      "examples": [
+        { "arguments": "a1 t1 t2", "description": "Moves teammates t1 and t2 to provider a1 in all their chats." },
+        { "arguments": "a1 --chat c41a", "description": "Moves everyone in chat c41a who has provider a1 in its list, in that chat only." }
+      ]
     },
     {
       "name": "teamrun.flagForPerson",

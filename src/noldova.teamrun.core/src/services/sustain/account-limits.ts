@@ -9,10 +9,11 @@
 import "@noldova/context.core";
 import type { DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
-import type { PlanUsage } from "@noldova/teamrun.protocol";
+import { type PlanUsage, PlanWindowName } from "@noldova/teamrun.protocol";
 
 import { LimitStop } from "../../models/limit-stop.js";
 import { LimitedAccount } from "../../models/limited-account.js";
+import { RefusedWindow } from "../../models/refused-window.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 
@@ -23,8 +24,9 @@ export class AccountLimits {
     this.context = context;
   }
 
-  public async recordAsync(account: LimitedAccount, seenAt: string, resetsAt: string | null, transaction?: SqlTransaction): Promise<void> {
-    await (transaction ?? this.context.database.connection).executeAsync(new SqlQuery(Resources.upsertAccountLimit, [account.providerId, account.pool ?? String.empty, seenAt, resetsAt]));
+  public async recordAsync(account: LimitedAccount, seenAt: string, resetsAt: string | null, refused: RefusedWindow | null = null): Promise<void> {
+    await this.context.database.connection.executeAsync(new SqlQuery(Resources.upsertAccountLimit,
+      [account.providerId, account.pool ?? String.empty, seenAt, resetsAt, refused?.name ?? null, refused?.percent ?? null]));
   }
 
   public async forgetAsync(account: LimitedAccount): Promise<void> {
@@ -32,10 +34,10 @@ export class AccountLimits {
   }
 
   public async listStopsAsync(): Promise<ReadonlyMap<LimitedAccount, LimitStop>> {
-    const rows = await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectPoolLimits, []));
+    const rows = await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectAccountLimits, []));
     return new Map(rows.map((t): [LimitedAccount, LimitStop] => [
-      new LimitedAccount(t.readString(Resources.providerIdColumn), t.readString(Resources.poolColumn)),
-      new LimitStop(t.readString(Resources.seenAtColumn), t.readNullableString(Resources.resetsAtColumn))
+      AccountLimits.accountOf(t),
+      new LimitStop(t.readString(Resources.seenAtColumn), t.readNullableString(Resources.resetsAtColumn), AccountLimits.refusedOf(t))
     ]));
   }
 
@@ -60,5 +62,16 @@ export class AccountLimits {
     const rows = await (transaction ?? this.context.database.connection)
       .queryAsync(new SqlQuery(Resources.selectAccountLimit, [account.providerId, account.pool ?? String.empty]));
     return rows[0];
+  }
+
+  private static refusedOf(row: DataRecord): RefusedWindow | null {
+    const stored = row.readNullableString(Resources.refusedWindowColumn);
+    const name = Object.values(PlanWindowName).find(t => t === stored);
+    return Object.isUndefined(name) ? null : new RefusedWindow(name, row.readInteger(Resources.refusedPercentColumn));
+  }
+
+  private static accountOf(row: DataRecord): LimitedAccount {
+    const pool = row.readString(Resources.poolColumn);
+    return new LimitedAccount(row.readString(Resources.providerIdColumn), pool === String.empty ? null : pool);
   }
 }

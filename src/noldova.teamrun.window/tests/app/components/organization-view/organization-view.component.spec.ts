@@ -14,8 +14,8 @@ import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import {
-  Approval, ApprovalStatus, Chat, ChatListParams, Department, DetailKind, EventName, Harness, Message, MessageAuthor, MessagePageParams, MessageSender,
-  MessageSendingPayload, MessageStatus, MethodName, NodeType, Organization, OrganizationChat, OrganizationLayoutSaveParams, OrganizationParent, PlanUsage,
+  Approval, ApprovalStatus, Chat, ChatListParams, Department, DetailKind, EventName, Harness, LimitPool, Message, MessageAuthor, MessagePageParams,
+  MessageSender, MessageSendingPayload, MessageStatus, MethodName, NodeType, Organization, OrganizationChat, OrganizationLayoutSaveParams, OrganizationParent, PlanUsage,
   PlanWindow, PlanWindowName, Teammate, TeammateIdParams, TeammateLastReply, TeammatePlacement, TeammateWork
 } from "@noldova/teamrun.protocol";
 import { DefaultTheme, SelectComponent, ThemeMode } from "@noldova/ui.components.angular";
@@ -478,6 +478,13 @@ describe("OrganizationViewComponent", () => {
 
     await Wait.until(() => expect([shows("Alice"), shows("Bob")]).toEqual([["Idle", "40%", "gpt-5 · high"], ["Idle", "40%"]]));
     expect([one(".usage", card("Alice")).getAttribute("role"), one(".usage", card("Alice")).getAttribute("aria-valuenow")]).toEqual(["meter", "0.4"]);
+    const refused = new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, 97, null)], "2026-10-22T10:00:00.000Z", null, true);
+    context.emit(EventName.PlanUsageUpdated, refused.toJson());
+    await Wait.until(() => expect([texts(".status", card("Alice")), texts(".usage-stop", card("Alice")), texts(".usage", card("Alice"))])
+      .toEqual([["Usage limit"], [], []]));
+    const left = new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, 40, null)], "2026-10-22T11:00:00.000Z");
+    context.emit(EventName.PlanUsageUpdated, left.toJson());
+    await Wait.until(() => expect(shows("Alice")[1]).toBe("40%"));
     expect(saves[1])
       .toEqual(expect.objectContaining({ cardsShow: { Status: true, Now: true, Usage: true, Last: false, Model: true, Git: false, PullRequests: false, Documents: false,
       Artifacts: false } }));
@@ -2767,7 +2774,7 @@ describe("OrganizationViewComponent", () => {
 
     afterEach(() => AppearanceFixture.reset());
 
-    it("paints nothing behind itself, over the card the window draws, its borderless canvas on the panel's colour, the canvas's half-pixel dots a rem apart, the messages behind a 1px line in the border colour, in light and dark", async () => {
+    it("paints nothing behind itself, its borderless canvas and its frame, over the card the window draws, the canvas's half-pixel dots a rem apart, the messages behind a 1px line in the border colour, in light and dark", async () => {
       await create();
       await Wait.until(() => {
         const messages = one("aside.messages");
@@ -2777,15 +2784,19 @@ describe("OrganizationViewComponent", () => {
           probe.style.color = `var(--nol-${name})`;
           return getComputedStyle(probe).color;
         };
-        const expected = [colour("panel"), colour("border")];
+        const border = colour("border");
         const dot = colour("menu-border");
         probe.remove();
         const style = getComputedStyle(messages);
         const canvas = getComputedStyle(one(".chart > nol-canvas"));
         const rem = getComputedStyle(document.documentElement).fontSize;
 
-        expect([getComputedStyle(element()).backgroundColor, getComputedStyle(one(".chart > nol-canvas")).backgroundColor, style.borderLeftColor, style.borderLeftStyle,
-          style.borderLeftWidth, style.borderTopWidth, style.borderRightWidth, style.borderTopLeftRadius]).toEqual(["rgba(0, 0, 0, 0)", ...expected, "solid", "1px", "0px", "0px", "0px"]);
+        const between: string[] = [];
+        for (let part: Element | null = one(".chart > nol-canvas"); !Object.isNull(part) && part !== element().parentElement; part = part.parentElement)
+          between.push(getComputedStyle(part).backgroundColor);
+        expect(new Set(between)).toEqual(new Set(["rgba(0, 0, 0, 0)"]));
+        expect([style.borderLeftColor, style.borderLeftStyle,
+          style.borderLeftWidth, style.borderTopWidth, style.borderRightWidth, style.borderTopLeftRadius]).toEqual([border, "solid", "1px", "0px", "0px", "0px"]);
         expect([canvas.backgroundImage, canvas.backgroundSize, canvas.borderTopWidth, canvas.borderLeftWidth, canvas.borderTopLeftRadius])
           .toEqual([`radial-gradient(${dot} 0.5px, rgba(0, 0, 0, 0) 0.5px)`, `${rem} ${rem}`, "0px", "0px", "0px"]);
       });
@@ -2870,6 +2881,59 @@ describe("OrganizationViewComponent", () => {
         AppearanceFixture.expectPixels(text.left - track.right, space(2));
         expect(text.right).toBeLessThanOrEqual(box.right - inset + 0.5);
         expect(track.width).toBeGreaterThan(box.width - 2 * inset - 2 * space(6));
+      });
+    });
+
+    it.each([PlanWindowName.FiveHour, PlanWindowName.Weekly])("says in whole words on a card that the %s limit is used up and when it's back", async name => {
+      const back = new Date(Date.now() + 2 * Resources.dayMilliseconds).toISOString();
+      await create(context => context
+        .answer(MethodName.OrganizationLayoutRead, () => ({ cardsShow: { Usage: true } }))
+        .answer(MethodName.PlanUsageList, () =>
+          [new PlanUsage("codex", "a1", [new PlanWindow(name, 99, back)], "2026-10-22T09:00:00.000Z", null, true, back).toJson()]));
+      await Wait.until(() => {
+        const text = one(".usage-stop", card("Alice"));
+        const box = card("Alice").getBoundingClientRect();
+        const inset = Number.parseFloat(getComputedStyle(card("Alice")).borderLeftWidth) + AppearanceFixture.measureLook("space-3");
+        const words = document.createRange();
+        words.selectNodeContents(text);
+        const drawn = words.getBoundingClientRect();
+
+        expect(text.textContent).toMatch(name === PlanWindowName.FiveHour ? /^5-hour limit used up, back \S+ \S+/u : /^Used up, back \S+ \S+/u);
+        expect(text.scrollWidth).toBeLessThanOrEqual(text.clientWidth);
+        AppearanceFixture.expectPixels(drawn.left, box.left + inset);
+        expect(drawn.right).toBeLessThanOrEqual(box.right - inset + 0.5);
+        expect(drawn.bottom).toBeLessThanOrEqual(box.bottom - inset + 0.5);
+      });
+    });
+
+    it.each([
+      ["in its status, and not twice, while it shows both", { Status: true, Usage: true }, ".status .label", ".usage-stop",
+        /^Claude and GPT 5-hour limit until \S+ \S+/u],
+      ["in its usage while it shows no status", { Usage: true }, ".usage-stop", ".status", /^Claude and GPT 5-hour limit used up, back \S+ \S+/u]
+    ] as const)("names on a card in whole words the limit and the pool that are used up: %s", async (_name, cardsShow, shown, absent, words) => {
+      const back = new Date(Date.now() + 2 * Resources.dayMilliseconds).toISOString();
+      const pools = [new LimitPool("gemini", "Gemini", "gemini-"), new LimitPool("3p", "Claude and GPT", String.empty)].map(t => t.toJson());
+      const window = new PlanWindow(PlanWindowName.FiveHour, 97, back, null, null, false, null, "3p");
+      await create(context => context.answer(MethodName.OrganizationLayoutRead, () => ({ cardsShow }))
+        .answer(MethodName.ProviderKindList, () => [{ ...SampleData.codex.toJson(), limitPools: pools }])
+        .answer(MethodName.PlanUsageList, () => [new PlanUsage("codex", "a1", [window], "2026-10-22T09:00:00.000Z", null, true, back).toJson()]));
+      await Wait.until(() => {
+        const text = one(shown, card("Alice"));
+        const box = card("Alice").getBoundingClientRect();
+        const inset = Number.parseFloat(getComputedStyle(card("Alice")).borderLeftWidth) + AppearanceFixture.measureLook("space-3");
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        const [drawn, lines] = [range.getBoundingClientRect(), range.getClientRects()];
+
+        expect(text.textContent).toMatch(words);
+        expect(all(absent, card("Alice"))).toEqual([]);
+        expect([text.scrollWidth <= text.clientWidth, lines.length > 1]).toEqual([true, true]);
+        expect(drawn.right).toBeLessThanOrEqual(box.right - inset + 0.5);
+        expect(drawn.bottom).toBeLessThanOrEqual(box.bottom - inset + 0.5);
+        for (const dot of all(".status .dot", card("Alice")).map(t => t.getBoundingClientRect())) {
+          const first = Required.of(lines[0]);
+          expect(Math.abs((dot.top + dot.bottom) / 2 - (first.top + first.bottom) / 2)).toBeLessThanOrEqual(1);
+        }
       });
     });
   });

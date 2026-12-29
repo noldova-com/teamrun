@@ -15,6 +15,14 @@ import type { ProcessOrigin } from "@noldova/teamrun.providers";
 import { SaveStep } from "./enums/save-step.js";
 
 export class Resources {
+  public static readonly askFolder: string = "questions";
+  public static readonly askSchemaField: string = "schema";
+  public static readonly askUnsupported: JsonObject = { error: "IsolationUnavailable", text: "This provider cannot answer a question without tools." };
+  public static readonly askSignIn: JsonObject = { error: "NotSignedIn", text: "Sign in to the teammate's provider first." };
+  public static readonly askLimit: JsonObject = { error: "UsageExhausted", text: "The teammate's provider has no usage left." };
+  public static readonly askCancelled: JsonObject = { error: "Cancelled", text: "The question was cancelled." };
+  public static readonly askFailed: JsonObject = { error: "AskFailed", text: "The provider did not answer the question." };
+
   public static readonly acpAgentsFolderName: string = "acp-agents";
   public static readonly acpRegistryFileName: string = "registry.json";
   public static readonly acpIconsFolderName: string = "icons";
@@ -129,6 +137,7 @@ export class Resources {
   public static readonly countColumn: string = "count";
   public static readonly requestId: string = "runtime";
   public static readonly nameSeparator: string = ".";
+  public static readonly listSeparator: string = ", ";
   public static readonly migrationIdSeparator: string = "_";
   public static readonly migrationIdWordSeparator: string = "-";
   public static readonly environmentNamePattern: RegExp = /^[^=\0]+$/;
@@ -463,6 +472,7 @@ export class Resources {
   public static readonly cancelRepliesTool: string = "teamrun_cancel_replies";
   public static readonly createTeammateTool: string = "teamrun_create_teammate";
   public static readonly updateTeammateTool: string = "teamrun_update_teammate";
+  public static readonly moveTeammatesTool: string = "teamrun_move_teammates";
   public static readonly deleteTeammateTool: string = "teamrun_delete_teammate";
   public static readonly organizationPlaceTool: string = "teamrun_organization_place";
   public static readonly messageReportTool: string = "teamrun_message_report";
@@ -498,6 +508,7 @@ export class Resources {
   public static readonly cancelRepliesTitle: string = "Stop a chat's replies";
   public static readonly createTeammateTitle: string = "Create a teammate";
   public static readonly updateTeammateTitle: string = "Change a teammate";
+  public static readonly moveTeammatesTitle: string = "Move teammates to another provider";
   public static readonly deleteTeammateTitle: string = "Delete a teammate";
   public static readonly organizationPlaceTitle: string = "See your place in your organizations";
   public static readonly messageReportTitle: string = "Message a report";
@@ -549,8 +560,21 @@ export class Resources {
   public static readonly cancelRepliesDescription: string = "Stops a chat's working replies and the helpers that work on after an ended one; another chat's only after the person allows it. "
     + "Answers with the id and the teammate of each reply it stopped, and in helpersStopped of each ended reply whose helpers it stopped, without their steps.";
   public static readonly createTeammateDescription: string = "Adds a teammate, after the person allows it.";
+  public static readonly moveTeammatesDescription: string = "Moves teammates to another provider of their own Sustain list, as Move to provider does "
+    + "in the window's menus, after the person allows it, and answers for each where it works now or why it wasn't moved. "
+    + "With teammate_ids alone, each moves in all its chats, also those moved on their own before, except those "
+    + "where the person chose another provider; with chat_id, only in that chat, and without teammate_ids, everyone in it. "
+    + "It takes no provider outside a teammate's list and none that is used up, turned off or signed out. "
+    + "A running reply ends where it started, the next one starts on the new provider, and the teammate stays there until that provider is used up. "
+    + "Its permission mode, own provider and list stay as they are.";
+  public static readonly moveTeammatesTeammateIdsDescription: string = "The ids of the teammates, as teamrun_list_teammates gives them. "
+    + "Leave it out with chat_id to move everyone in that chat.";
+  public static readonly moveTeammatesTeammateIdDescription: string = "The id of a teammate.";
+  public static readonly moveTeammatesChatIdDescription: string = "The id of the chat to move them in; all their chats when left out.";
+  public static readonly moveTeammatesProviderIdDescription: string = "The id of the provider, as teamrun_list_providers gives it.";
+  public static readonly moveTeammatesModelDescription: string = "The entry's model, only when a list has the provider more than once with different models.";
   public static readonly updateTeammateDescription: string = "Changes a teammate's name, role, provider, model, effort or context_window (null for the provider's own), after the person allows it; "
-    + "what is left out stays.";
+    + "what is left out stays. Its permission mode comes along to another provider, as the closest there that allows no more.";
   public static readonly deleteTeammateDescription: string = "Deletes a teammate, after the person allows it.";
   public static readonly readOrganizationDescription: string = "Gives the whole of each organization you belong to, or of organization_id: "
     + "its unit types, its units with their type, parent and lead, and its teammates with their unit and whom they report to, in the order the "
@@ -586,6 +610,7 @@ export class Resources {
   public static readonly folderArgument: string = "folder";
   public static readonly titleArgument: string = "title";
   public static readonly teammateIdArgument: string = "teammate_id";
+  public static readonly teammateIdsArgument: string = "teammate_ids";
   public static readonly organizationIdArgument: string = "organization_id";
   public static readonly unitIdArgument: string = "unit_id";
   public static readonly textArgument: string = "text";
@@ -749,6 +774,7 @@ export class Resources {
   public static readonly chatIdField: string = "chatId";
   public static readonly expectedFilesField: string = "expectedFiles";
   public static readonly teammateIdField: string = "teammateId";
+  public static readonly teammateIdsField: string = "teammateIds";
   public static readonly organizationIdField: string = "organizationId";
   public static readonly departmentIdField: string = "departmentId";
   public static readonly placeTeammateIdField: string = "placeTeammateId";
@@ -799,7 +825,7 @@ export class Resources {
   public static readonly effortLabel: string = "Effort";
   public static readonly speedLabel: string = "Speed";
   public static readonly modeLabel: string = "Permission mode";
-  public static readonly defaultModeValue: string = "back to the default";
+  public static readonly closestModeValue: string = "the closest that allows no more";
   public static readonly contextWindowLabel: string = "Context window";
   public static readonly organizationLabel: string = "Organization";
   public static readonly unitLabel: string = "Unit";
@@ -899,6 +925,11 @@ export class Resources {
   public static readonly toolTextPartLength: number = 80_000;
   public static readonly toolAnswerBytes: number = 2 * 1024 * 1024 - 128 * 1024;
   public static readonly toolAnswerCut: string = "The rest of this answer was left out, because one answer holds at most about 2 MB. Ask for less at once where the tool allows it.";
+
+  public static formatQuestion(question: string, schema: JsonObject | null): string {
+    const form = Object.isNull(schema) ? "Answer with text only." : `Answer with one JSON value matching this schema: ${JSON.stringify(schema)}`;
+    return `${form}\n\n${question}`;
+  }
 
   public static formatCreatedPullRequestUnread(reason: string): string {
     return `The pull request a teammate opened wasn't kept: its answer couldn't be read (${reason}).`;
@@ -1104,6 +1135,10 @@ export class Resources {
 
   public static formatUpdateTeammateRequest(name: string): string {
     return `Change the teammate ${name}`;
+  }
+
+  public static formatMoveTeammatesRequest(names: readonly string[], provider: string): string {
+    return `Move ${names.length === 1 ? names[0] : `${names.length} teammates`} to ${provider}`;
   }
 
   public static formatContextWindowTokens(tokens: number): string {

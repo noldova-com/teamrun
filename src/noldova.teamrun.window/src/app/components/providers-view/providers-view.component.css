@@ -40,6 +40,20 @@
   margin-inline-end: var(--nol-space-1);
 }
 
+.nol-teamrun-disabled-line {
+  display: flex;
+  align-items: center;
+  gap: var(--nol-space-1);
+  margin-block: var(--nol-space-6) var(--nol-space-2);
+  margin-inline-start: calc(var(--nol-space-2) * -1);
+}
+
+.nol-teamrun-disabled-count {
+  color: var(--nol-text-muted);
+  font-size: var(--nol-text-small);
+  line-height: var(--nol-line-label);
+}
+
 .nol-teamrun-part-body[hidden] {
   display: none;
 }

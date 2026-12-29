@@ -129,6 +129,9 @@ import {
   SignInLinkPayload,
   Teammate,
   TeammateCreateParams, TeammateFallback,
+  TeammateMoveRefusal,
+  TeammateMoveResult,
+  TeammateMoveToParams,
   TeammateUpdateParams,
   TeammateUsage,
   WaitingListParams,
@@ -324,6 +327,43 @@ describe("ChatStoreService", () => {
     await Wait.until(() => expect(context.methods).toEqual(["teamrun.readingPositionList", "teamrun.providerKindList", "teamrun.providerList", "teamrun.providerSignInList", "teamrun.teammateList",
       "teamrun.usedTeammateList", "teamrun.projectList", "teamrun.attachedFolderList", "teamrun.modelListWaitList", "teamrun.chatListPart", "teamrun.chatListPart", "teamrun.messageListOpen", "teamrun.approvalListPending",
       "teamrun.providerKindInstallationList", "teamrun.planUsageList", "teamrun.teammateUsageList"]));
+  });
+
+  it("moves teammates to an entry of their list, everywhere or in one chat, and says who was refused and why", async () => {
+    const results = [new TeammateMoveResult("alice", new TeammateFallback("a2", "gpt-5"), null, null, "Alice goes on with Spare"),
+      new TeammateMoveResult("bob", null, TeammateMoveRefusal.UsedUp, null, "Bob stays: Spare is used up"),
+      new TeammateMoveResult("cleo", null, TeammateMoveRefusal.NotListed, null, "Cleo stays: Spare isn't in the list")];
+    let answered = results.slice(0, 1);
+    const sent: TeammateMoveToParams[] = [];
+    context.answer(MethodName.TeammateMoveTo, t => {
+      sent.push(TeammateMoveToParams.fromJson(t));
+      return answered.map(u => u.toJson());
+    });
+    await store.initialize();
+    const all = ["alice", "bob", "cleo"];
+    const entry = new TeammateFallback("a2", "gpt-5");
+
+    const moved = await store.moveToAccount(all, entry, null);
+    const quiet = context.noticeText();
+    answered = results;
+    await store.moveToAccount(all, entry, "c1");
+
+    expect([moved, quiet]).toEqual([true, null]);
+    expect(sent.map(t => [t.teammateIds.join(), t.chatId, t.providerId, t.model]))
+      .toEqual([null, "c1"].map(t => ["alice,bob,cleo", t, "a2", "gpt-5"]));
+    expect(context.noticeText()).toBe("Bob stays: Spare is used up\nCleo stays: Spare isn't in the list");
+  });
+
+  it("reads another chat's members without keeping them, and none when they can't be read", async () => {
+    context.answer(MethodName.ChatListMembers, t => SampleData.membersOf(ChatIdParams.fromJson(t).chatId));
+    await store.initialize();
+
+    const read = await store.readChatMembers("c9");
+    context.fail(MethodName.ChatListMembers, "Gone.");
+    const failed = await store.readChatMembers("c9");
+
+    expect(read.map(t => [t.chatId, t.teammateId])).toEqual([["c9", "alice"]]);
+    expect([failed, store.membersOf("c9"), context.noticeText()]).toEqual([[], [], null]);
   });
 
   it("turns a chat's Plan first on and off, keeping the chat the runtime part sends back", async () => {
@@ -615,6 +655,74 @@ describe("ChatStoreService", () => {
         .toEqual([0, [{ teammateId: "alice", providerId: "a1", expectedProviderId: "a1" }], "a1", []]);
     });
 
+    it("takes a teammate back to its own account, or to the chat's own choice, from the one its session is on or the chat was moved to", async () => {
+      const alice = new Teammate("alice", "Alice", "Review", "a1", Harness.Provider, "gpt-5", "high", "t", "t", null, null, null, [], true,
+        [new TeammateFallback("a3")]);
+      const there = (chosen: ChatMemberSettings | null, session: string | null): ChatMember =>
+        new ChatMember("c1", "alice", "t", "s1", false, null, chosen, session);
+      const home = alice.withWorksOn(new TeammateFallback("a1"));
+      const picked = new ChatMemberSettings("gpt-5", "high", null, "a3");
+      const cases = [[alice, there(null, "a3")], [home, there(null, "a1").withWorksOn(new TeammateFallback("a3"))], [alice, there(null, null)],
+        [home, there(null, "a3")], [alice, there(picked, "a3")], [alice, there(picked, "a3").withWorksOn(new TeammateFallback("a1"))],
+        [alice, there(picked, "a3").withWorksOn(new TeammateFallback("a3"))]] as const;
+      const elsewhere: boolean[] = [];
+      for (const [teammate, member] of cases) {
+        ChatStoreService.release(context);
+        data.teammates = [teammate];
+        data.members = [member];
+        store = ChatStoreService.of(context);
+        await store.initialize();
+        await store.selectConversation("c1");
+        elsewhere.push(store.isWorkingElsewhere("c1", teammate, member.settings));
+      }
+
+      expect(elsewhere).toEqual([true, true, false, false, false, true, false]);
+    });
+
+    it("brings a chat moved by itself back to the provider chosen in it", async () => {
+      const sent: unknown[] = [];
+      context.answer(MethodName.TeammateMoveTo, t => {
+        const params = TeammateMoveToParams.fromJson(t);
+        sent.push([params.teammateIds.join(), params.chatId, params.providerId, params.model]);
+        return [new TeammateMoveResult("alice", new TeammateFallback("a3", "gpt-mini", "low"), null, null, "Alice goes on with Personal").toJson()];
+      });
+      ChatStoreService.release(context);
+      data.teammates = [new Teammate("alice", "Alice", "Review", "a1", Harness.Provider, "gpt-5", "high", "t", "t", null, null, null, [], true,
+        [new TeammateFallback("a1", "gpt-other")])];
+      data.members = [new ChatMember("c1", "alice", "t", "s1", false, null, new ChatMemberSettings("gpt-mini", "low", null, "a3"), "a1")
+        .withWorksOn(new TeammateFallback("a1", "gpt-5", "high"))];
+      store = ChatStoreService.of(context);
+      await store.initialize();
+      await store.selectConversation("c1");
+
+      expect(await store.moveMember("c1", "alice", personal)).toBe(true);
+      expect([sent, chosen()]).toEqual([[["alice", "c1", "a3", "gpt-mini"]], []]);
+    });
+
+    it("brings back only the chat that was moved by itself, and the teammate in all its chats otherwise", async () => {
+      const sent: unknown[] = [];
+      context.answer(MethodName.TeammateMoveTo, t => {
+        const params = TeammateMoveToParams.fromJson(t);
+        sent.push([params.teammateIds.join(), params.chatId, params.providerId, params.model]);
+        data.members = data.members.map(u => u.withWorksOn(new TeammateFallback("a1", "gpt-5", "high")));
+        return [new TeammateMoveResult("alice", new TeammateFallback("a1", "gpt-5", "high"), null, null, "Alice goes on with Work").toJson()];
+      });
+      data.teammates = [new Teammate("alice", "Alice", "Review", "a1", Harness.Provider, "gpt-5", "high", "t", "t", null, null, null, [], true,
+        [new TeammateFallback("a3")]).withWorksOn(new TeammateFallback("a3"))];
+      const updates: number[] = [];
+      for (const place of [new TeammateFallback("a3"), null]) {
+        ChatStoreService.release(context);
+        data.members = [new ChatMember("c1", "alice", "t", "s1", false, null, null, "a3").withWorksOn(place)];
+        store = ChatStoreService.of(context);
+        await store.initialize();
+        await store.selectConversation("c1");
+        await store.moveMember("c1", "alice", work);
+        updates.push(context.count(MethodName.TeammateUpdate));
+      }
+
+      expect([sent, updates]).toEqual([[["alice", "c1", "a1", "gpt-5"]], [0, 1]]);
+    });
+
     it("goes back to the teammate's own settings after a move that still saves, and saves nothing once the chat has none", async () => {
       holds = 1;
       const moved = store.moveMember("c1", "alice", personal);
@@ -653,6 +761,12 @@ describe("ChatStoreService", () => {
       expect(chosen()).toEqual([settings("medium", null), { chatId: "c1", teammateId: "alice", settings: null }]);
     });
 
+    it("saves a choice like the teammate's own while it must hold on another provider", async () => {
+      expect(await store.chooseInChat("c1", "alice", new ChatMemberSettings("gpt-5", "high", null), true)).toBe(true);
+
+      expect(chosen()).toEqual([settings("high", null)]);
+    });
+
     it("saves the next choice after one that Core refused", async () => {
       context.fail(MethodName.ChatSetMemberSettings, "Busy");
       expect(await store.moveMember("c1", "alice", personal)).toBe(false);
@@ -676,6 +790,17 @@ describe("ChatStoreService", () => {
       held.resolve(catalog);
       expect([await moved, chosen()]).toEqual([false, []]);
     });
+  });
+
+  it("lists the enabled providers by their kinds' names, a kind it doesn't know by its id, then by label, for every list that offers one", async () => {
+    const provider = (id: string, kind: string, label: string): Provider =>
+      new Provider(id, kind, label, `D:\\profiles\\${id}`, AuthStatus.LoggedIn, null, "1.0", SampleData.timestamp, null, SampleData.timestamp);
+    context.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), SampleData.claude.toJson()])
+      .answer(MethodName.ProviderList, () => [provider("p1", "codex", "Alpha"), provider("p2", "claude", "Work"), provider("p3", "beta", "Desk"),
+        provider("p4", "claude", "home")].map(t => t.toJson()));
+    await store.initialize();
+
+    expect(store.enabledProviders().map(t => t.id)).toEqual(["p3", "p4", "p2", "p1"]);
   });
 
   it("lists providers by label and teammates by name, ignoring case with an accented name beside its letter, and keeps them sorted as they change", async () => {
@@ -5893,6 +6018,37 @@ describe("ChatStoreService", () => {
       expect(context.count(MethodName.ProviderCheck)).toBe(1);
     });
 
+    it("checks a sign-in again with the check asked for that already runs, while one asked for by hand always starts", async () => {
+      await store.initialize();
+      const answers: DeferredResponse[] = [];
+      context.answer(MethodName.ProviderCheck, () => {
+        const answer = new DeferredResponse();
+        answers.push(answer);
+        return answer.promise;
+      });
+      const known = Required.of(store.providers().find(t => t.id === "c1"));
+      const answer = (status: AuthStatus): JsonValue => known.withCheck(status, null, "1.0", SampleData.timestamp, null).toJson();
+      const first = store.recheckSignIn("c1");
+      const early = store.checkProvider("c1");
+      const asked = store.checkProvider("c1");
+      const joined = store.recheckSignIn("c1");
+      expect(answers).toHaveLength(3);
+
+      answers[0]?.resolve(answer(AuthStatus.LoggedIn));
+      answers[1]?.resolve(answer(AuthStatus.LoggedIn));
+      await Promise.all([first, early]);
+      const late = store.recheckSignIn("c1");
+      expect(answers).toHaveLength(3);
+      answers[2]?.resolve(answer(AuthStatus.Expired));
+      await Promise.all([asked, joined, late]);
+
+      expect(store.providers().find(t => t.id === "c1")?.authStatus).toBe(AuthStatus.Expired);
+      const after = store.recheckSignIn("c1");
+      expect(answers).toHaveLength(4);
+      answers[3]?.resolve(answer(AuthStatus.LoggedIn));
+      await after;
+    });
+
     it("says nothing and keeps what it knows when checking a sign-in again fails", async () => {
       await store.initialize();
       const known = store.providers();
@@ -5903,6 +6059,9 @@ describe("ChatStoreService", () => {
       expect(context.count(MethodName.ProviderCheck)).toBe(1);
       expect(store.providers()).toEqual(known);
       expect(context.noticeText()).toBeNull();
+      const said: string[] = [];
+      await store.recheckSignIn("c1", t => said.push(t));
+      expect(said).toHaveLength(1);
     });
 
     it("checks the sign-in however the terminal ends, even detached", async () => {
@@ -7742,6 +7901,9 @@ describe("ChatStoreService", () => {
         t => expect(t.membersOf("c1").map(u => u.teammateId)).toEqual(["alice"])),
       new FailureCase(MethodName.ChatSetPlanFirst, async t => expect(await t.setPlanFirst("c1", true)).toBe(false),
         t => expect(t.conversation("c1")?.planFirst).toBe(false)),
+      new FailureCase(MethodName.TeammateMoveTo,
+        async t => expect(await t.moveToAccount(["alice"], new TeammateFallback("a2"), "c1")).toBe(false),
+        t => expect(t.teammates()[0]?.worksOn).toBeNull()),
       new FailureCase(MethodName.ChatSessionReset, async t => expect(await t.resetSession("c1", "bob")).toBe(false), t => expect(t.membersOf("c1").map(u => u.teammateId)).toEqual(["alice"])),
       new FailureCase(MethodName.TeammateCreate, t => t.saveTeammate(new TeammateCreateParams("Carol", null, "a1", Harness.Provider, null, null)),
         t => expect(t.teammates().map(u => u.name)).toEqual(["Alice"])),
@@ -7882,6 +8044,22 @@ describe("ChatStoreService", () => {
       context.emit(EventName.PlanUsageUpdated, plan(85, "2026-10-22T10:00:00.000Z").toJson());
       context.emit(EventName.PlanUsageUpdated, plan(5, "2026-10-22T10:00:00.000Z", null).toJson());
       expect([store.planUsageOf("claude", "a1", null)?.windows[0]?.usedPercent, store.planUsageOf("claude", null, null)?.windows[0]?.usedPercent]).toEqual([85, 5]);
+    });
+
+    it("clears the default sign-in's plan alone, and counts a changed account only for the provider whose plan was cleared", async () => {
+      await store.initialize();
+      const percents = (): readonly (number | null | undefined)[] => ["a1", null].map(t => store.planUsageOf("claude", t, null)?.windows[0]?.usedPercent);
+      context.emit(EventName.PlanUsageUpdated, plan(30, "2026-10-22T09:00:00.000Z").toJson());
+      context.emit(EventName.PlanUsageUpdated, plan(5, "2026-10-22T09:00:00.000Z", null).toJson());
+      expect(percents()).toEqual([30, 5]);
+
+      context.emit(EventName.PlanUsageCleared, new PlanUsageParams("claude", null).toJson());
+      expect(percents()).toEqual([30, undefined]);
+      expect(store.plans.accountOf("a1")).toBe(0);
+
+      context.emit(EventName.PlanUsageCleared, new PlanUsageParams("claude", "a1").toJson());
+      expect(percents()).toEqual([undefined, undefined]);
+      expect(store.plans.accountOf("a1")).toBe(1);
     });
 
     it("keeps the window working when Core can't list usage", async () => {

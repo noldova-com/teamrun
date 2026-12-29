@@ -9,7 +9,7 @@
 import {
   afterNextRender, afterRenderEffect, Component, computed, DestroyRef, effect, ElementRef, inject, Injector,
   input, type InputSignal, linkedSignal, type Signal, signal,
-  type WritableSignal
+  viewChild, type WritableSignal
 } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
@@ -30,6 +30,7 @@ import type { WaitingNote } from "../../models/waiting-note";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ClockService } from "../../services/clock.service";
 import { ConversationActions } from "../../services/conversation-actions";
+import { RequestSightService } from "../../services/request-sight.service";
 import { TimeFormatService } from "../../services/time-format.service";
 import { KeepsTabDirective } from "../keeps-tab.directive";
 import { RequestCardComponent } from "../request-card/request-card.component";
@@ -49,6 +50,7 @@ export class WaitingLineComponent implements ICopiedLine {
   private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly injector: Injector = inject(Injector);
   private readonly clock: ClockService = inject(ClockService);
+  private readonly hand: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("hand");
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly width: WritableSignal<number> = signal(0);
   private readonly cutWidths: WritableSignal<ReadonlyMap<string, number>> = signal(new Map());
@@ -75,6 +77,7 @@ export class WaitingLineComponent implements ICopiedLine {
     const { messageId } = this.note();
     return !Object.isNull(messageId) && this.store.pendingApprovalsOf(messageId).length > 0;
   });
+  protected readonly rowHasHand: Signal<boolean>;
   protected readonly glyph: Signal<string> = computed(() => this.isWaiting() ? Resources.waitingGlyph : Resources.usageStoppedGlyph);
   protected readonly time: Signal<string> = computed(() => this.times.time(this.note().createdAt));
   protected readonly rows: Signal<readonly AnswerLineRow[]> = computed(() => {
@@ -98,6 +101,14 @@ export class WaitingLineComponent implements ICopiedLine {
 
   public constructor() {
     RequestReads.follow(this.store, () => [this.note()]);
+    const sight = inject(RequestSightService, { optional: true });
+    const waitingId = computed(() => this.isWaiting() ? this.note().messageId : null);
+    this.rowHasHand = computed(() => sight?.rowHasHand(waitingId()) ?? false);
+    afterRenderEffect(cleanup => {
+      const messageId = waitingId();
+      if (!Object.isNull(sight) && !Object.isNull(messageId))
+        cleanup(sight.watchHand(this.hand().nativeElement, messageId));
+    });
     this.host.addEventListener("click", t => this.ignoreEarlyAnswer(t), { capture: true });
     const sizes = new ResizeObserver(() => this.width.set(this.host.clientWidth));
     sizes.observe(this.host);

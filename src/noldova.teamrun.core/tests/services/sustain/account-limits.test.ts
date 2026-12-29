@@ -7,8 +7,9 @@
  */
 
 import "@noldova/context.core";
+import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AccountLimits, LimitedAccount } from "@noldova/teamrun.core";
+import { AccountLimits, LimitedAccount, RefusedWindow } from "@noldova/teamrun.core";
 import { PlanUsage, PlanWindow, PlanWindowName } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -71,6 +72,35 @@ export class AccountLimitsTests {
     Assert.areEqual(new Date(5000).toISOString(), await limits.resetOfAsync(gemini));
     Assert.isNull(await limits.resetOfAsync(others));
     Assert.isFalse(await limits.isOutAsync(gemini, 5000, null));
+  }
+
+  @TestMethod
+  public async keepsTheWindowAnAccountWasRefusedForAndReplacesItWithTheNextLimit(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const limits = new AccountLimits(host.context);
+    const [work, spare] = [new LimitedAccount("work"), new LimitedAccount("spare")];
+    await limits.recordAsync(work, new Date(1000).toISOString(), new Date(5000).toISOString(), new RefusedWindow(PlanWindowName.FiveHour, 97));
+    await limits.recordAsync(spare, new Date(1000).toISOString(), null, new RefusedWindow(PlanWindowName.Weekly, 60));
+
+    const kept = await limits.listStopsAsync();
+    await limits.recordAsync(work, new Date(2000).toISOString(), new Date(9000).toISOString());
+    const replaced = await limits.listStopsAsync();
+
+    Assert.areEqual("spare Weekly 60,work FiveHour 97",
+      [...kept].map(([account, stop]) => `${account.key} ${stop.refused?.name} ${stop.refused?.percent}`).join());
+    Assert.areEqual("Weekly,-", [...replaced.values()].map(t => t.refused?.name ?? "-").join());
+  }
+
+  @TestMethod
+  public async readsALimitForAWindowItDoesNotKnowAsOneWithoutItsWindow(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const limits = new AccountLimits(host.context);
+    const refused = new RefusedWindow(PlanWindowName.FiveHour, 97);
+    await limits.recordAsync(new LimitedAccount("work"), new Date(1000).toISOString(), new Date(5000).toISOString(), refused);
+    await host.context.database.connection.executeAsync(new SqlQuery("UPDATE accountLimits SET refusedWindow = 'Other'", []));
+
+    Assert.areEqual(`${new Date(5000).toISOString()} null`,
+      [...(await limits.listStopsAsync()).values()].map(t => `${t.resetsAt} ${t.refused}`).join());
   }
 
   private static usage(providerId: string, readAt: number, usedPercent: number): PlanUsage {

@@ -24,6 +24,7 @@ import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { FocusPlace } from "../../../fixtures/focus-place.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { PointedRow } from "../../../fixtures/pointed-row.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -88,6 +89,24 @@ describe("PullRequestRowComponent", () => {
     await page.elementLocator(button).hover();
 
     await Wait.until(() => expect(tooltip()).toBe(title));
+  });
+
+  it("moves, hides and covers nothing in a row under the pointer", async () => {
+    context.answerModule("git-github.readPullRequestActions", () => actionsOf(null, [MergeMethod.Squash]).toJson());
+    element().style.width = "300px";
+    await page.elementLocator(PartReads.one(element(), ".title")).hover();
+    await Wait.until(() => more());
+
+    const changes = new HostChanges(128, 46, 3, "b1", "main", "a".repeat(40));
+    for (const name of ["Fix the map", title]) {
+      const { item } = fixture.componentInstance.item();
+      fixture.componentRef.setInput("item", new ChatPullRequest(new HostItem(item.reference, item.kind, item.state, name, item.url, null, 1, null, 0, changes), null,
+        ReviewDecision.Waiting, []));
+      fixture.componentRef.setInput("hasLines", true);
+      await fixture.whenStable();
+      PartReads.one(element(), ".removed");
+      expect(await PointedRow.changesAsync(PartReads.one(element(), ".row"))).toEqual([]);
+    }
   });
 
   it("shows no button to an account that may do nothing, nor on a pull request that has ended", async () => {

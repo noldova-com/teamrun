@@ -40,6 +40,9 @@ LICENSE file in the root directory of this source tree.
               @if (usedUpOf(teammate); as usedUp) {
                 <span class="nol-teamrun-model-note nol-teamrun-used-up">{{ usedUp }}</span>
               }
+              @if (questionUsageOf(teammate); as usage) {
+                <div class="nol-teamrun-model-note nol-teamrun-question-usage">{{ usage }}</div>
+              }
             </td>
             <td class="nol-teamrun-model">
               <span class="nol-teamrun-model-name">{{ modelName(teammate) }}</span>

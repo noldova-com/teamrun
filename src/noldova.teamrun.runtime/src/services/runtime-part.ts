@@ -171,6 +171,7 @@ import { StoppedBackupNotice } from "./stopped-backup-notice.js";
 import { SubAgentTool } from "./sub-agent-tool.js";
 import { SubAgentTools } from "./sub-agent-tools.js";
 import { TeammateCommandFolder } from "./teammate-command-folder.js";
+import { TeammateAskMethod } from "./teammate-ask-method.js";
 import { WindowClients } from "./window-clients.js";
 import { TeamRunChanges } from "./teamrun-changes.js";
 import { TeamRunPagesHost } from "./teamrun-pages-host.js";
@@ -197,7 +198,7 @@ export class RuntimePart implements IRuntimePart {
   ]);
   private static readonly AWAITED: ReadonlySet<string> = new Set([MethodName.ChatRewind, MethodName.ChatMove, MethodName.ChatScratchClean, MethodName.ScratchRulesRun,
     MethodName.UnusedFilesClean, MethodName.UnusedCheckpointsDelete, MethodName.UnusedCheckpointsFinish]);
-  private static readonly UNDISPATCHED: ReadonlySet<string> = new Set([MethodName.OutsideConnectionRead, MethodName.OutsideTokenReset,
+  private static readonly UNDISPATCHED: ReadonlySet<string> = new Set([MethodName.TeammateAsk, MethodName.OutsideConnectionRead, MethodName.OutsideTokenReset,
     MethodName.DailyBackupRead, MethodName.DailyBackupLetGo, MethodName.RestorableBackupRead]);
   private static readonly MAIN_PROCESS_ONLY: ReadonlySet<string> = new Set([MethodName.ApprovalDecide, MethodName.WindowFocused, MethodName.WindowClosed,
     MethodName.WindowReload, MethodName.PanelAnswered, MethodName.ChatSetMemberMode, MethodName.ChatSetPlanFirst, MethodName.MessageApprovePlan,
@@ -413,7 +414,7 @@ export class RuntimePart implements IRuntimePart {
     const apiKeys = new ApiKeysService(database, apiKeyStore, registry, providers, context.secrets, events, context.log);
     const organization = new OrganizationService(database);
     const teammates = new TeammatesService(database, providers, chats, organization);
-    const planUsage = new PlanUsageService(events);
+    const planUsage = new PlanUsageService(events, undefined, context.log);
     this.planUsage = planUsage;
     const updateChecks = new ToolUpdateChecks(context.settings);
     const kinds = new ProviderKindsService(registry, providers, events, updateChecks, planUsage, teammates, context.log,
@@ -444,7 +445,7 @@ export class RuntimePart implements IRuntimePart {
       new RuntimeToolSessions(context.tools, approvedTools, url, windows, new NodeTimer(), calls, new CreatedPullRequests(chats, events, context.log)),
       checkpoints, sharedServers, null, new RuntimeCommandStarter(starter),
       TitleModelSetting.readerOf(context.settings), IdleCompactionSetting.readerOf(context.settings), undefined, HopLimitSetting.turnsReaderOf(context.settings),
-      ClaudeMemorySetting.readerOf(context.settings), returned => diskWaits.followReturnAsync(returned));
+      ClaudeMemorySetting.readerOf(context.settings), returned => diskWaits.followReturnAsync(returned), kinds);
     this.engine = engine;
     this.sessionStops = context.tools.onSessionStopped((session, reason) => void engine.stopSessionAsync(session, reason)
       .catch((error: unknown) => context.log.write(Resources.formatSessionStopFailed(CoreResources.formatFailureKind(error)))));
@@ -540,6 +541,8 @@ export class RuntimePart implements IRuntimePart {
       () => this.endpoints(context.log), context.log, context.appWindows, events);
     this.outside = outside;
     await outside.startAsync();
+    context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.TeammateAsk),
+      new TeammateAskMethod(teammates, providers, registry, planUsage, join(database.dataDirectory, Resources.askFolder)));
     context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.OutsideConnectionRead), new OutsideConnectionMethod(() => outside.readAsync()));
     context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.OutsideTokenReset), new OutsideConnectionMethod(() => outside.resetAsync()));
     context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.DailyBackupRead), new DailyBackupMethod(context.dailyBackup));

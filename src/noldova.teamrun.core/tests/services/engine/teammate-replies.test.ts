@@ -8,8 +8,8 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ChatMemberModeParams, ChatMemberSettings, ChatMemberSettingsParams, ChatMemberParams, Harness, MessageSendParams, ProviderKind, type Teammate,
-  TeammateCreateParams, TeammateUpdateParams } from "@noldova/teamrun.protocol";
+import { ChatMemberModeParams, ChatMemberSettings, ChatMemberSettingsParams, ChatMemberParams, Harness, MessageSendParams, ProviderContextWindows,
+  ProviderKind, type Teammate, TeammateCreateParams, TeammateUpdateParams } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
@@ -106,6 +106,11 @@ export class TeammateRepliesTests {
     const chat = await host.createChatAsync();
     const other = await host.createChatAsync();
     const provider = await host.createProviderAsync();
+    host.adapter.models = ["m1", "m2"];
+    host.adapter.effortLevels = ["low", "medium", "high"];
+    host.adapter.speeds = { m1: ["fast", "slow"], m2: ["fast"] };
+    const windows = new ProviderContextWindows([], 100_000, null, false);
+    host.adapter.contextWindows = { m1: windows, m2: windows };
     const ada = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, "m1", "low", "fast", null, 200000));
     await host.chats.addMemberAsync(new ChatMemberParams(chat.id, ada.id));
     const choose = async (settings: ChatMemberSettings | null): Promise<void> => {

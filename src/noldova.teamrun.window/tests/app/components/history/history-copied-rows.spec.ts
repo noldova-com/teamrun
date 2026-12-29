@@ -172,7 +172,7 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
       .replyWith([noted(0, "Monday is full, Lead goes on with Tuesday", { source: "sustain", full: "Monday", resetsAt: SampleData.timestamp,
         session: "A new session started there.", handover: "The chat so far", carried: ["The first message"],
         reads: "Claude reads the rest." }), said(1, "After.")], 2).own("Then?", 3)
-      .replyWith([noted(0, "Monday has usage again, Lead goes back to it", { source: "sustain", session: "The same session goes on there." }),
+      .replyWith([noted(0, "Monday can be used again, Lead goes back to it", { source: "sustain", session: "The same session goes on there." }),
         said(1, "Done.")], 4).own("Good.", 5);
 
     await expectSameAsync();

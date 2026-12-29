@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ModelListWaits, PlanReading, ProviderKindRegistry, ProviderKindsService, ProviderKindVersions, Resources } from "@noldova/teamrun.core";
+import { AccountLimits, ModelListWaits, PlanReading, ProviderKindRegistry, ProviderKindsService, ProviderKindVersions, Resources } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { ChatIdParams, ChatInheritance, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ErrorCode, EventName, Harness, PlanUsageParams, PlanWindow, PlanWindowName, type Provider, ProviderEnabledParams,
   ModelListSource, ProviderContextWindows, ProviderKindInstallation, ProviderKindInstallParams, ProviderKindInstallState, ProviderListModelsParams, ProviderTool, RequestedSettings,
@@ -508,10 +508,12 @@ export class ProviderKindsServiceTests {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();
     host.adapter.useUsageResetAsync = () => Promise.resolve(UsageResetAnswer.Used);
-    host.planUsage.forgetLimitAsync = () => Promise.reject(new Error("The database is locked."));
+    const limits = new AccountLimits(host.context);
+    limits.forgetAsync = () => Promise.reject(new Error("The database is locked."));
+    await host.planUsage.restoreAsync(limits, []);
 
     Assert.areEqual(UsageResetAnswer.Used, await host.kinds.useUsageResetAsync(new UsageResetParams("fake", provider.id, "r1")));
-    Assert.isTrue(host.log.lines.includes(`${provider.label}'s usage limit from before its reset is still kept: The database is locked.`));
+    Assert.isTrue(host.log.lines.includes(Resources.formatLimitNotSaved(provider.id, "Error")));
   }
 
   @TestMethod

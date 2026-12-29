@@ -57,6 +57,27 @@ describe("HistoryComponent with the running tasks of a line", () => {
     await feed.openAsync();
     await Wait.until(() => expect(feed.shownTexts(chip)).toEqual([label]));
   };
+  const atEachWidthAsync = async (widths: readonly string[], state: string, check: (width: string) => void): Promise<void> => {
+    for (const width of widths) {
+      feed.view.element().style.width = width;
+      await feed.view.settleAsync();
+      try {
+        check(width);
+      }
+      catch (error: unknown) {
+        throw new Error(`The line is wrong at ${width} wide, ${state}.`, { cause: error });
+      }
+    }
+  };
+  const closedThenOpenedAsync = async (widths: readonly string[], check: (width: string, isOpen: boolean) => void): Promise<void> => {
+    const checkState = (width: string, isOpen: boolean): void => {
+      expect(Required.of(feed.all(".work-open")[0]).getAttribute("aria-expanded")).toBe(String(isOpen));
+      check(width, isOpen);
+    };
+    await atEachWidthAsync(widths, "closed", t => checkState(t, false));
+    await feed.clickAsync(".work-open");
+    await atEachWidthAsync(widths, "opened", t => checkState(t, true));
+  };
   const partsOf = (extra: string, isOpen: boolean): readonly string[] => Required.of(extras.get(extra)).filter(t => !isOpen || t !== ".work-waiting");
   const isReachable = (part: HTMLElement): boolean => {
     const box = part.getBoundingClientRect();
@@ -80,28 +101,28 @@ describe("HistoryComponent with the running tasks of a line", () => {
 
   describe.each([...kinds.keys()])("with %s", label => {
     describe.each(besideChip)("and %s", extra => {
-      it.each([MessageStatus.Running, MessageStatus.Completed].flatMap(status => ["900px", "40rem", "32rem", "30rem", "26rem", "18rem"]
-        .flatMap(width => [false, true].map(isOpen => [status, width, isOpen] as const))))(
-        "keeps the chip whole at the row's end, after Stop, with every button in reach, in a %s reply, %s wide, opened: %s", async (status, width, isOpen) => {
-          await openAsync(label, status, width, extra);
-          if (isOpen)
-            await feed.clickAsync(".work-open");
-          const line = Required.of(feed.all("nol-teamrun-work-line")[0]).getBoundingClientRect();
-          const shown = Required.of(feed.all(chip)[0]);
-          const stops = feed.all(".work-stop").map(t => t.getBoundingClientRect())
-            .map(t => t.right <= shown.getBoundingClientRect().left || t.bottom <= shown.getBoundingClientRect().top);
-          const buttons = [...partsOf(extra, isOpen), `${chip} button`].map(t => feed.all(t));
-          const words = feed.all("nol-teamrun-work-line .sent-toggle, nol-teamrun-line-work .work-words").filter(t => t.getBoundingClientRect().width > 0);
+      it.each([MessageStatus.Running, MessageStatus.Completed])(
+        "keeps the chip whole at the row's end, after Stop, with every button in reach, in a %s reply, at each width, closed and opened", async status => {
+          await openAsync(label, status, "900px", extra);
+          await closedThenOpenedAsync(["900px", "40rem", "32rem", "30rem", "26rem", "18rem"], (width, isOpen) => {
+            const line = Required.of(feed.all("nol-teamrun-work-line")[0]).getBoundingClientRect();
+            const shown = Required.of(feed.all(chip)[0]);
+            const stops = feed.all(".work-stop").map(t => t.getBoundingClientRect())
+              .map(t => t.right <= shown.getBoundingClientRect().left || t.bottom <= shown.getBoundingClientRect().top);
+            const buttons = [...partsOf(extra, isOpen), `${chip} button`].map(t => feed.all(t));
+            const words = feed.all("nol-teamrun-work-line .sent-toggle, nol-teamrun-line-work .work-words").filter(t => t.getBoundingClientRect().width > 0);
 
-          AppearanceFixture.expectPixels(shown.getBoundingClientRect().right, line.right);
-          expect(feed.all(".work-waiting")).toHaveLength(extra === "a waiting message" && !isOpen ? 1 : 0);
-          expect(stops).toEqual(status === MessageStatus.Running || label.includes("agent") ? [true] : []);
-          expect(buttons.map(t => [t.length > 0, t.every(u => isReachable(u))])).toEqual(buttons.map(() => [true, true]));
-          expect(feed.all(`${chip} button`).filter(t => t.scrollWidth > t.clientWidth)).toEqual([]);
-          expect(covered([...words, ...feed.all(".work-head .sent-chevron, .work-stop"), ...buttons.slice(0, -1).flat(), shown])).toEqual([]);
-          expect(feed.all("nol-teamrun-line-work .work-words").filter(t => getComputedStyle(t).display === "none").length)
-            .toBe(status === MessageStatus.Running && width === "18rem" && !(isOpen && label.includes("agent")) ? 1 : 0);
-          expect(feed.all("nol-teamrun-line-work .work-words").map(t => t.textContent)).not.toContain(label);
+            expect(feed.shownTexts(chip)).toEqual([label]);
+            AppearanceFixture.expectPixels(shown.getBoundingClientRect().right, line.right);
+            expect(feed.all(".work-waiting")).toHaveLength(extra === "a waiting message" && !isOpen ? 1 : 0);
+            expect(stops).toEqual(status === MessageStatus.Running || label.includes("agent") ? [true] : []);
+            expect(buttons.map(t => [t.length > 0, t.every(u => isReachable(u))])).toEqual(buttons.map(() => [true, true]));
+            expect(feed.all(`${chip} button`).filter(t => t.scrollWidth > t.clientWidth)).toEqual([]);
+            expect(covered([...words, ...feed.all(".work-head .sent-chevron, .work-stop"), ...buttons.slice(0, -1).flat(), shown])).toEqual([]);
+            expect(feed.all("nol-teamrun-line-work .work-words").filter(t => getComputedStyle(t).display === "none").length)
+              .toBe(status === MessageStatus.Running && width === "18rem" && !(isOpen && label.includes("agent")) ? 1 : 0);
+            expect(feed.all("nol-teamrun-line-work .work-words").map(t => t.textContent)).not.toContain(label);
+          });
         });
     });
 
@@ -131,11 +152,9 @@ describe("HistoryComponent with the running tasks of a line", () => {
     await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim()).toBe(Resources.formatOngoing(title)));
   });
 
-  it.each([...extras.keys()].flatMap(extra => ["32rem", "26rem", "22rem", "18rem"]
-    .flatMap(width => [false, true].flatMap(isOpen => (extra.startsWith("Copy") ? [false, true] : [false])
-      .map(hasTask => [extra, width, isOpen, hasTask] as const)))))(
-    "keeps Stop in reach in a reply that works with %s, %s wide, opened: %s, running task: %s", async (extra, width, isOpen, hasTask) => {
-      feed.view.element().style.width = width;
+  it.each([...extras.keys()].flatMap(extra => (extra.startsWith("Copy") ? [false, true] : [false]).map(hasTask => [extra, hasTask] as const)))(
+    "keeps Stop in reach in a reply that works with %s, running task: %s, at each width, closed and opened", async (extra, hasTask) => {
+      feed.view.element().style.width = "32rem";
       if (hasTask)
         feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([task("b1", "m5")]));
       feed.set(Resources.emptyRepliesSetting, ["."]).set(Resources.messageFooterSetting, Resources.messageFooterAlways)
@@ -143,45 +162,49 @@ describe("HistoryComponent with the running tasks of a line", () => {
         .from("Alice", "Second.", 2).put(5, "m4", LineSteps.timed(LineSteps.ran, 2), MessageStatus.Running, 2);
       addExtra(extra, 6);
       await feed.openAsync();
-      if (isOpen)
-        await feed.clickAsync(".work-open");
       const chipOnName = ".nol-message-header .nol-teamrun-running-tasks";
       if (hasTask)
         await Wait.until(() => expect(feed.shownTexts(chipOnName)).toEqual(["1 task running"]));
-      const buttons = [".work-stop", ...partsOf(extra, isOpen), ...hasTask ? [`${chipOnName} button`] : []].map(t => feed.all(t));
-      const words = feed.all("nol-teamrun-work-line .sent-toggle, nol-teamrun-line-work .work-words").filter(t => t.getBoundingClientRect().width > 0);
+      await closedThenOpenedAsync(["32rem", "26rem", "22rem", "18rem"], (width, isOpen) => {
+        const buttons = [".work-stop", ...partsOf(extra, isOpen), ...hasTask ? [`${chipOnName} button`] : []].map(t => feed.all(t));
+        const words = feed.all("nol-teamrun-work-line .sent-toggle, nol-teamrun-line-work .work-words").filter(t => t.getBoundingClientRect().width > 0);
 
-      expect(buttons.map(t => [t.length, t.every(u => isReachable(u))])).toEqual(buttons.map(() => [1, true]));
-      if (extra.startsWith("Copy")) {
-        const live = Required.of(feed.all(".work-live")[0]);
-        if (width === "18rem" && extra === "Copy and the token counts") {
-          const status = Required.of(live.querySelector<HTMLElement>(".work-words"));
-          expect(status.textContent).toBe(Resources.thinkingLabel);
-          expect(status.clientWidth).toBeGreaterThanOrEqual(status.scrollWidth);
+        expect(feed.shownTexts(chipOnName)).toEqual(hasTask ? ["1 task running"] : []);
+        expect(buttons.map(t => [t.length, t.every(u => isReachable(u))])).toEqual(buttons.map(() => [1, true]));
+        if (extra.startsWith("Copy")) {
+          const live = Required.of(feed.all(".work-live")[0]);
+          if (width === "18rem" && extra === "Copy and the token counts") {
+            const status = Required.of(live.querySelector<HTMLElement>(".work-words"));
+            expect(status.textContent).toBe(Resources.thinkingLabel);
+            expect(status.clientWidth).toBeGreaterThanOrEqual(status.scrollWidth);
+          }
+          const arrow = Required.of(feed.all(".work-head .sent-chevron")[0]);
+          const dot = Required.of(live.querySelector(".work-dot, .work-dot-place")).getBoundingClientRect();
+          if (dot.top < arrow.getBoundingClientRect().bottom)
+            expect(DotGap.ofRem(arrow, dot.left)).toBeCloseTo(DotGap.rems, 2);
+          const controls = [...live.querySelectorAll<HTMLElement>(".work-copy, .work-stats, .work-stop")];
+          expect(controls).toEqual([".work-copy", ".work-stats", ".work-stop"].map(t => Required.of(feed.all(t)[0])));
+          const [copy, stats, stop] = controls.map(t => t.getBoundingClientRect());
+          expect(Required.of(copy).right).toBeLessThanOrEqual(Required.of(stats).left);
+          AppearanceFixture.expectPixels(Required.of(stats).right + parseFloat(getComputedStyle(live).columnGap), Required.of(stop).left);
+          AppearanceFixture.expectPixels(Required.of(stop).right, live.getBoundingClientRect().right);
         }
-        const arrow = Required.of(feed.all(".work-head .sent-chevron")[0]);
-        const dot = Required.of(live.querySelector(".work-dot, .work-dot-place")).getBoundingClientRect();
-        if (dot.top < arrow.getBoundingClientRect().bottom)
-          expect(DotGap.ofRem(arrow, dot.left)).toBeCloseTo(DotGap.rems, 2);
-        const controls = [...live.querySelectorAll<HTMLElement>(".work-copy, .work-stats, .work-stop")];
-        expect(controls).toEqual([".work-copy", ".work-stats", ".work-stop"].map(t => Required.of(feed.all(t)[0])));
-        const [copy, stats, stop] = controls.map(t => t.getBoundingClientRect());
-        expect(Required.of(copy).right).toBeLessThanOrEqual(Required.of(stats).left);
-        AppearanceFixture.expectPixels(Required.of(stats).right + parseFloat(getComputedStyle(live).columnGap), Required.of(stop).left);
-        AppearanceFixture.expectPixels(Required.of(stop).right, live.getBoundingClientRect().right);
-      }
-      expect(covered([...words, ...feed.all(".work-head .sent-chevron, .work-live .work-dot, .work-live .work-dot-place"), ...buttons.flat()])).toEqual([]);
+        expect(covered([...words, ...feed.all(".work-head .sent-chevron, .work-live .work-dot, .work-live .work-dot-place"), ...buttons.flat()])).toEqual([]);
+      });
     });
 
-  it.each([...kinds.keys()].flatMap(label => besideChip.flatMap(extra => ["52rem", "40rem", "25rem"].map(width => [label, extra, width] as const))))(
-    "keeps %s with %s in reach %s wide with the largest message text", async (label, extra, width) => {
+  it.each([...kinds.keys()].flatMap(label => besideChip.map(extra => [label, extra] as const)))(
+    "keeps %s with %s in reach at each width with the largest message text", async (label, extra) => {
       SizedChat.paint(TextSizeCase.default.withMessage(18));
-      await openAsync(label, MessageStatus.Running, width, extra);
-      const shown = Required.of(feed.all(chip)[0]);
-      const buttons = [".work-stop", ...Required.of(extras.get(extra)), `${chip} button`].map(t => feed.all(t));
+      await openAsync(label, MessageStatus.Running, "52rem", extra);
+      await atEachWidthAsync(["52rem", "40rem", "25rem"], "closed", () => {
+        const shown = Required.of(feed.all(chip)[0]);
+        const buttons = [".work-stop", ...Required.of(extras.get(extra)), `${chip} button`].map(t => feed.all(t));
 
-      expect(buttons.map(t => [t.length > 0, t.every(u => isReachable(u))])).toEqual(buttons.map(() => [true, true]));
-      expect(covered([...feed.all(".work-head .sent-chevron"), ...buttons.slice(0, -1).flat(), shown])).toEqual([]);
+        expect(feed.shownTexts(chip)).toEqual([label]);
+        expect(buttons.map(t => [t.length > 0, t.every(u => isReachable(u))])).toEqual(buttons.map(() => [true, true]));
+        expect(covered([...feed.all(".work-head .sent-chevron"), ...buttons.slice(0, -1).flat(), shown])).toEqual([]);
+      });
     });
 
   it.each([MessageStatus.Running, MessageStatus.Completed])(

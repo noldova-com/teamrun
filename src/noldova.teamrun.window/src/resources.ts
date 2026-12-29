@@ -13,8 +13,8 @@ import { CheckState, MergeMethod, type MergeRule, MergeRuleKind, PullRequestActi
 import { GitNames } from "@noldova/git.protocol";
 import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, AuthStatus, DetailKind, type FilesNotPutBack,
   MessageDelivery, type OrganizationTarget, SteerHold, LinkTargetKind, MessageStatus, MethodName, ModelNames, type NodeType, PermissionRisk, type PersonFlag,
-  PlanStepStatus as ReplyPlanStepStatus, PlanWindowName, type ProviderKindInstallation, ProviderModel, ReplyPanel, Resources as ProtocolResources, SharedMcpSetting,
-  SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, TextCut, UnusedFilesKind, UsageResetAnswer,
+  PlanStepStatus as ReplyPlanStepStatus, PlanWindowName, type ProviderKindInstallation, ProviderModel, ProviderUse, ReplyPanel, Resources as ProtocolResources,
+  SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, TextCut, UnusedFilesKind, UsageResetAnswer,
   type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
 import { TerminalShellKind } from "@noldova/terminal.window";
 import { type IconName, PlanStepStatus, ToolCallStatus } from "@noldova/ui.components.angular";
@@ -32,6 +32,7 @@ import { CiLabel } from "./app/models/ci-label";
 import { GrantColumnShares } from "./app/models/grant-column-shares";
 import { LowRiskReadWords } from "./app/models/low-risk-read-words";
 import { PanStep } from "./app/models/pan-step";
+import type { ProviderRemovalLine } from "./app/models/provider-removal-line";
 import type { PullRequestQuestion } from "./app/models/pull-request-question";
 import { RelativeTimeUnit } from "./app/models/relative-time-unit";
 import { TeammateColumnShares } from "./app/models/teammate-column-shares";
@@ -845,6 +846,8 @@ export class Resources {
   public static readonly renameTitle: string = "Rename chat";
   public static readonly renameFieldLabel: string = "Title";
   public static readonly deleteTitle: string = "Delete chat";
+  public static readonly moveToLabel: string = "Move to provider";
+  public static readonly moveToIcon: IconName = "sync_alt";
   public static readonly moveToProjectLabel: string = "Move to project…";
   public static readonly moveToAnotherProjectLabel: string = "Move to another project…";
   public static readonly moveToFolderLabel: string = "Move to a folder…";
@@ -1099,6 +1102,7 @@ export class Resources {
   public static readonly timeWorkedLabel: string = "Time worked";
   public static readonly timeInBackgroundLabel: string = "Time in background";
   public static readonly quietReplyLabel: string = "No text";
+  public static readonly latestQuestionLabel: string = "Last question from another program";
   public static readonly noTokensReportedLabel: string = "No token counts";
   public static readonly noTokensReportedText: string = "The provider reported no token counts for this reply.";
   public static readonly noTokensReportedByAnyText: string = "The provider reported no token counts for these replies.";
@@ -1158,7 +1162,9 @@ export class Resources {
     [PlanWindowName.Credits]: "credits",
     [PlanWindowName.Quota]: "quota"
   };
-  public static readonly fullProviderLabel: string = "full";
+  public static readonly usedUpStateLabel: string = "used up";
+  public static readonly partLimitWindows: readonly PlanWindowName[] = [PlanWindowName.FiveHour, PlanWindowName.Daily, PlanWindowName.WeeklyOpus,
+    PlanWindowName.WeeklySonnet, PlanWindowName.MonthlyPremiumRequests, PlanWindowName.MonthlyChatRequests, PlanWindowName.MonthlyCompletions];
   public static readonly noProviderUsageLabel: string = "no usage reported";
   public static readonly providerPartSeparator: string = ", ";
   public static readonly replyErrorGlyph: IconName = "error";
@@ -1291,6 +1297,8 @@ export class Resources {
     ["teamrun_cancel_replies", new ToolStepWords("Stopping a chat's replies", "Stopped a chat's replies", "stop a chat's replies")],
     ["teamrun_create_teammate", new ToolStepWords("Adding a teammate", "Added a teammate", "add a teammate")],
     ["teamrun_update_teammate", new ToolStepWords("Changing a teammate", "Changed a teammate", "change a teammate")],
+    ["teamrun_move_teammates", new ToolStepWords("Moving teammates to another provider", "Moved teammates to another provider",
+      "move teammates to another provider")],
     ["teamrun_delete_teammate", new ToolStepWords("Deleting a teammate", "Deleted a teammate", "delete a teammate")],
     ["teamrun_create_organization", new ToolStepWords("Creating an organization", "Created an organization", "create an organization")],
     ["teamrun_rename_organization", new ToolStepWords("Renaming an organization", "Renamed an organization", "rename an organization")],
@@ -2342,6 +2350,7 @@ export class Resources {
     [ChatAction.SetMemberMode]: "Couldn't change the teammate's permissions in the chat",
     [ChatAction.SetMemberSettings]: "Couldn't change the teammate's model or effort in the chat",
     [ChatAction.SetPlanFirst]: "Couldn't change Plan first in the chat",
+    [ChatAction.MoveToAccount]: "Couldn't move the teammate",
     [ChatAction.ResetSession]: "Couldn't reset the teammate's session in the chat",
     [ChatAction.MoveChat]: "Couldn't move the chat",
     [ChatAction.AttachFolder]: "Couldn't attach the folder to the chat",
@@ -2583,8 +2592,9 @@ export class Resources {
   public static readonly yourProvidersTitle: string = "Your providers";
   public static readonly foundProvidersTitle: string = "Found on this computer";
   public static readonly foundProvidersBodyId: string = "nol-teamrun-found-providers-body";
-  public static readonly providerKindOrder: readonly string[] = ["codex", "claude", "copilot", "cursor", "grok", "opencode", "antigravity"];
-  public static readonly checkAllLabel: string = "Check every provider again";
+  public static readonly disabledProvidersTitle: string = "Disabled";
+  public static readonly disabledProvidersBodyId: string = "nol-teamrun-disabled-providers-body";
+  public static readonly checkAllLabel: string = "Check sign-ins, usage and updates";
   public static readonly checkUpdatesLabel: string = "Check for updates";
   public static readonly toolUpdateChecksNote: string = "TeamRun checks each provider's own site for newer versions when updates are allowed.";
   public static readonly updateSitesLabel: string = "Which sites and when";
@@ -2663,6 +2673,15 @@ export class Resources {
   public static readonly firstTeammateNames: ReadonlyMap<string, string> =
     new Map([["claude", "Claude"], ["codex", "Codex"], ["copilot", "Copilot"], ["grok", "Grok"], ["opencode", "OpenCode"], ["cursor", "Cursor"], ["fx", "fx"], ["antigravity", "Antigravity"], ["pi", "Pi"], ["muse", "Muse Code"]]);
   public static readonly editProviderLabel: string = "Edit provider";
+  public static readonly kindUpdatesItself: string = "updates by itself";
+  public static readonly kindAsksToUpdate: string = "asks before it updates";
+  public static readonly kindUpdateChecksOff: string = "update checks are off";
+  public static readonly providerUpdatesSetting: string = "teamrun.providerUpdates";
+  public static readonly providerUpdatesAsk: string = "Ask";
+  public static readonly updateChecksSetting: string = "desktop.updateChecks";
+  public static readonly updateChecksOnRequest: string = "OnRequest";
+  public static readonly signInCheckMilliseconds: number = 300_000;
+  public static readonly noEnabledProviders: string = "None is enabled.";
   public static readonly noProviders: string = "None yet. Add one found below, or choose Add provider.";
   public static readonly noProvidersBesideFound: string = "None yet.";
   public static readonly namesNotice: string = "Product names and trademarks belong to their owners.";
@@ -3073,6 +3092,8 @@ export class Resources {
   public static readonly fallbackActionSlots: readonly number[] = [0, 1, 2];
   public static readonly sustainGroupLabel: string = "When usage runs out";
   public static readonly sustainSwitchLabel: string = "Continue elsewhere when a limit is hit";
+  public static readonly changeInTeammateLabel: string = "Change in the teammate";
+  public static readonly sustainListSelector: string = ".nol-teamrun-fallback-model button, .nol-teamrun-fallback-remove";
   public static readonly sustainHint: string = "Sustain: the teammate stays on an entry until its usage runs out, then goes on with another that has usage left.";
   public static readonly sustainUnreadKindsGroup: string = "Can't read usage limits yet";
   public static readonly fallbackOrderTitle: string = "Fallback order";
@@ -3564,8 +3585,12 @@ export class Resources {
     return `${label}${works ? ", still working" : String.empty}${Object.isNull(lines) ? String.empty : `: ${lines}`}`;
   }
 
-  public static formatUsageLimitUntil(time: string): string {
-    return `Usage limit until ${time}`;
+  public static formatUsageLimitUntil(limit: string | null, time: string | null): string {
+    return `${limit ?? "Usage"} limit${Object.isNull(time) ? String.empty : ` until ${time}`}`;
+  }
+
+  public static formatStaysThere(names: readonly string[]): string {
+    return `${Resources.formatNames(names)} ${names.length === 1 ? "stays: it isn't in its list" : "stay: it isn't in their lists"}`;
   }
 
   public static formatStopReason(reason: TeammateStopReason, provider: string): string {
@@ -4430,7 +4455,7 @@ export class Resources {
     return `Other versions of ${names} are`;
   }
 
-  private static formatSentenceStart(text: string): string {
+  public static formatSentenceStart(text: string): string {
     return `${text.slice(0, 1).toUpperCase()}${text.slice(1)}`;
   }
 
@@ -4719,6 +4744,10 @@ export class Resources {
     return `${Resources.permissionsAndPickerLabel}: ${mode}, ${summary}`;
   }
 
+  public static formatSettingsFromSustain(provider: string): string {
+    return `While it works on ${provider}, the model and effort come from its Sustain list.`;
+  }
+
   public static formatAppliesInChat(name: string): string {
     return `Applies to ${Resources.formatMention(name)} in this chat.`;
   }
@@ -4923,8 +4952,12 @@ export class Resources {
     return isUp ? `${label} is first, so it can't move up` : `${label} is last, so it can't move down`;
   }
 
-  public static formatProvenance(kind: string | null, model: string | null, effort: string | null): string {
-    return [kind, model, effort].filter(t => !Object.isNull(t)).join(Resources.titleSeparator);
+  public static formatChosenWindow(size: string): string {
+    return `${size} context window`;
+  }
+
+  public static formatProvenance(kind: string | null, model: string | null, effort: string | null, window: string | null = null): string {
+    return [kind, model, effort, window].filter(t => !Object.isNull(t)).join(Resources.titleSeparator);
   }
 
   public static formatContextGauge(percent: number): string {
@@ -4981,6 +5014,10 @@ export class Resources {
 
   public static formatPlanShort(label: string, figure: string): string {
     return `${label} ${figure}`;
+  }
+
+  public static formatWhenLastRead(figure: string): string {
+    return `${figure} when last read`;
   }
 
   public static formatPercentUsed(percent: number): string {
@@ -5047,8 +5084,16 @@ export class Resources {
     return Object.isNull(command) ? Resources.signInUnfinished : `Sign-in didn't finish: the terminal closed before ${command} ended.`;
   }
 
-  public static formatUsedUp(time: string): string {
-    return `${Resources.usedUpLabel}, ${Resources.formatResets(time)}`;
+  public static formatBackAt(time: string): string {
+    return `back at ${time}`;
+  }
+
+  public static formatBackOn(day: string): string {
+    return `back ${day}`;
+  }
+
+  public static formatPartUsedUp(limit: string): string {
+    return `${limit} ${Resources.usedUpStateLabel}`;
   }
 
   public static formatPoolLimit(pool: string, limit: string): string {
@@ -5061,10 +5106,6 @@ export class Resources {
 
   public static formatLimitUsedUp(limit: string): string {
     return `${limit} limit used up`;
-  }
-
-  public static formatUsedUpNote(what: string, time: string): string {
-    return `${what}${Resources.titleSeparator}${Resources.formatResets(time)}`;
   }
 
   public static formatWasUsedUp(time: string): string {
@@ -5081,10 +5122,6 @@ export class Resources {
 
   public static formatProviderLine(provider: string, state: string): string {
     return `${provider}: ${state}.`;
-  }
-
-  public static formatFullUntil(time: string): string {
-    return `${Resources.fullProviderLabel} until ${time}`;
   }
 
   public static formatResets(time: string): string {
@@ -5379,7 +5416,12 @@ export class Resources {
   }
 
   public static formatUpdatedNote(version: string, date: string): string {
-    return `updated to ${version} on ${date}`;
+    return `Updated to ${version} on ${date}`;
+  }
+
+  public static formatVersionNote(version: string | null, updates: string | null): string | null {
+    const known = Object.isNull(version) ? null : `Version ${version}`;
+    return Object.isNull(known) || Object.isNull(updates) ? known ?? updates : `${known}${Resources.titleSeparator}${updates}`;
   }
 
   public static formatKindUpdate(version: string): string {
@@ -5562,10 +5604,6 @@ export class Resources {
       return `${minutes} min ago`;
     const hours = Math.floor(minutes / Resources.hourMinutes);
     return hours < Resources.dayHours ? `${hours} h ago` : `${Math.floor(hours / Resources.dayHours)} d ago`;
-  }
-
-  public static formatChecked(ago: string): string {
-    return `Checked ${ago}`;
   }
 
   public static formatSearched(ago: string): string {
@@ -5797,12 +5835,28 @@ export class Resources {
     return `${count} more, ${provider} doesn't say when ${count === 1 ? "it ends" : "they end"}`;
   }
 
-  public static formatRemoveQuestion(teammates: readonly string[]): string {
-    const named = teammates.map(t => `@${t}`);
-    if (named.length === 0)
-      return Resources.removeQuestion;
-    const users = named.length > 1 ? `${named.slice(0, -1).join(", ")} and ${named.at(-1)} use` : `${named.join("")} uses`;
-    return `${Resources.removeQuestion} ${users} it and will stop answering until you give them another provider.`;
+  public static formatRemoveQuestion(lines: readonly ProviderRemovalLine[]): string {
+    return [Resources.removeQuestion, ...lines.map(t => Resources.formatRemovalLine(t))].join(" ");
+  }
+
+  private static formatRemovalLine({ use, names, goesOnWith }: ProviderRemovalLine): string {
+    const who = Resources.formatNames(names.map(t => Resources.formatMention(t)));
+    const isOne = names.length === 1;
+    const goes = isOne ? "goes" : "go";
+    if (use === ProviderUse.Listed) {
+      const listed = `${who} only ${isOne ? "has" : "have"} it in their Sustain list`;
+      return Object.isNull(goesOnWith) ? `${listed}.` : `${listed} and ${isOne ? "stays" : "stay"} on ${goesOnWith}.`;
+    }
+    if (Object.isNull(goesOnWith))
+      return `${who} ${isOne ? "uses" : "use"} it and will stop answering until you give them another provider.`;
+    switch (use) {
+      case ProviderUse.Own:
+        return `${who} ${isOne ? "uses" : "use"} it and ${goes} on with ${goesOnWith}.`;
+      case ProviderUse.WorksOn:
+        return `${who} ${isOne ? "works" : "work"} on it now and ${goes} on with ${goesOnWith}.`;
+      case ProviderUse.Chat:
+        return `${who} ${isOne ? "uses" : "use"} it in a chat and ${goes} on with ${goesOnWith} there.`;
+    }
   }
 
   public static formatNewFolder(dataFolder: string | null, kind: string, name: string): string {

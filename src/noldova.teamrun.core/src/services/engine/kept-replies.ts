@@ -14,7 +14,6 @@ import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import { KeptReply } from "../../models/kept-reply.js";
-import { KeptSenders } from "../../models/kept-senders.js";
 import type { ReplyWork } from "../../models/reply-work.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
@@ -72,8 +71,8 @@ export class KeptReplies {
     const waiting = new Map(open.filter(t => t.status === MessageStatus.Pending).map(t => [t.id, t]));
     const found = new Map<Message, KeptReply>();
     for (const row of await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectKeptReplies))) {
-      const reply = new KeptReply(row.readString(Resources.replyIdColumn), row.readInteger(Resources.hopColumn), row.readInteger(Resources.turnsColumn),
-        row.readString(Resources.chainColumn), KeptSenders.read(row.readString(Resources.sendersColumn)));
+      const reply = KeptReply.read(row.readString(Resources.replyIdColumn), row.readInteger(Resources.hopColumn), row.readInteger(Resources.turnsColumn),
+        row.readString(Resources.chainColumn), row.readString(Resources.sendersColumn));
       this.kept.set(reply.replyId, reply.senders.handOffs.length);
       const message = waiting.get(reply.replyId);
       if (Object.isUndefined(message))
@@ -90,6 +89,6 @@ export class KeptReplies {
 
   private static async insertAsync(reply: KeptReply, transaction: SqlTransaction): Promise<void> {
     await transaction.executeAsync(new SqlQuery(Resources.keepReply,
-      [reply.replyId, reply.hop, reply.turns, reply.chain, JSON.stringify(reply.senders.toJson())]));
+      [reply.replyId, reply.hop, reply.turns, reply.chain, reply.format()]));
   }
 }

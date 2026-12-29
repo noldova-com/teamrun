@@ -36,6 +36,7 @@ import {
   MessageSendParams,
   MessageStatus,
   ProviderIdParams,
+  ProviderKind,
   RequestedSettings,
   SenderEnvironment,
   type Teammate,
@@ -532,6 +533,70 @@ export class OutsideMessagesTests {
 
     Assert.areEqual("ask,edit,ask,bypass", host.adapter.requests.map(t => String(t.requested.mode)).join(","));
     Assert.areEqual("bypass", (await host.chats.findMemberAsync(member))?.mode);
+  }
+
+  @TestMethod
+  public async runsTheReplyToAPostAndItsWakeInTheDefaultModeOfAProviderThatLearnsItsModesAndKeepsTheModesThePersonSet(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.descriptor = ProviderKind.fromJson({ ...host.adapter.descriptor.toJson(), learnsModes: true });
+    host.adapter.modeIds = ["ask", "auto"];
+    const alice = await OutsideMessagesTests.teammateAsync(host, "auto", "Alice");
+    const chat = await host.createChatAsync();
+    const member = new ChatMemberParams(chat.id, alice.id);
+    await host.chats.addMemberAsync(member);
+    const modes = (): string => host.adapter.requests.splice(0).map(t => String(t.requested.mode)).join(",");
+    const postAsync = async (): Promise<string> => {
+      await host.engine.sendOutsideAsync(null, "Go", "Codex", chat.id);
+      await host.engine.waitForIdle();
+      return modes();
+    };
+    let started = false;
+    host.adapter.holdTurn = async (request: TurnRequest) => {
+      const token = SenderEnvironment.read(request.environment);
+      if (!started && !Object.isNull(token)) {
+        started = true;
+        await host.engine.startCommandAsync(new CommandStartParams(token, "npm test", "Run the tests"));
+      }
+    };
+
+    const first = await postAsync();
+    OutsideMessagesTests.at(host.commands.started, 0).end(0);
+    await host.adapter.requested(1);
+    await host.engine.waitForIdle();
+    const wake = modes();
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, alice.id, "auto"));
+    const chosen = await postAsync();
+    host.adapter.modeIds = [];
+    const unlisted = await postAsync();
+    host.adapter.modeIds = ["ask", "auto"];
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+    const inside = modes();
+    await host.engine.sendOutsideAsync(alice.id, "One", "Codex");
+    await host.engine.waitForIdle();
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(String((await OutsideMessagesTests.chatsAsync(host))[alice.id]), alice.id, "auto"));
+    await host.engine.sendOutsideAsync(alice.id, "Two", "Codex");
+    await host.engine.waitForIdle();
+    const own = modes();
+
+    Assert.areEqual("ask|ask|ask|null|auto|ask,auto", [first, wake, chosen, unlisted, inside, own].join("|"));
+    Assert.areEqual("auto,auto", [(await host.teammates.findAsync(alice.id))?.mode, (await host.chats.findMemberAsync(member))?.mode].join(","));
+  }
+
+  @TestMethod
+  public async postsWhileATaskRunsWhereATeammateThatChoseNoModeKeepsIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.descriptor = ProviderKind.fromJson({ ...host.adapter.descriptor.toJson(), learnsModes: true });
+    host.adapter.modeIds = ["ask", "auto"];
+    const alice = await OutsideMessagesTests.teammateAsync(host, null, "Alice");
+    const chat = await host.createChatAsync();
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, alice.id));
+    await host.tasks.startAsync(chat.id, "m1", "fake", new TaskStart("t1", "npm run dev", () => Promise.resolve()), alice.id);
+
+    await host.engine.sendOutsideAsync(null, "One", "Codex", chat.id);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("null", host.adapter.requests.map(t => String(t.requested.mode)).join(","));
   }
 
   @TestMethod

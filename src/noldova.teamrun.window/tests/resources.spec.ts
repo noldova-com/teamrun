@@ -8,11 +8,12 @@
 
 import "@noldova/context.core";
 import { MergeRule, MergeRuleKind } from "@noldova/git.hosting.protocol";
-import { MessageStatus, NodeType, PersonFlag, ProviderKindInstallation, ProviderKindInstallState } from "@noldova/teamrun.protocol";
+import { MessageStatus, NodeType, PersonFlag, ProviderKindInstallation, ProviderKindInstallState, ProviderUse } from "@noldova/teamrun.protocol";
 
 import { ChatAction } from "../src/app/enums/chat-action";
 import { TeammateStatus } from "../src/app/enums/teammate-status";
 import { TeammateStopReason } from "../src/app/enums/teammate-stop-reason";
+import { ProviderRemovalLine } from "../src/app/models/provider-removal-line";
 import { WakeEnding } from "../src/app/models/wake-ending";
 import { Resources } from "../src/resources";
 
@@ -116,6 +117,11 @@ describe("Resources", () => {
     expect(Object.keys(Resources.speedReasons)).toEqual(["free", "preference", "extra_usage_disabled", "network_error", "not_first_party", "disabled_by_env",
       "model_not_allowed", "sdk_opt_in_required", "cooldown", "tier_not_served"]);
     expect(Object.values(Resources.speedReasons).every(t => /^[A-Z].*\.$/.test(t))).toBe(true);
+  });
+
+  it("says how long ago in minutes, then in whole hours, then in whole days", () => {
+    expect([0, 1, 59, 60, 23 * 60 + 59, 24 * 60, 50 * 60].map(t => Resources.formatAgo(t)))
+      .toEqual(["just now", "1 min ago", "59 min ago", "1 h ago", "23 h ago", "1 d ago", "2 d ago"]);
   });
 
   it("names a task by its whole command up to 200 characters, and ends a longer one with one ellipsis after a whole character", () => {
@@ -321,6 +327,7 @@ describe("Resources", () => {
 
   it("words a reply's activity for one and for many", () => {
     expect(Resources.formatProvenance("codex", null, "high")).toBe("codex · high");
+    expect(Resources.formatProvenance(null, "gpt-5", null, Resources.formatChosenWindow("1M"))).toBe("gpt-5 · 1M context window");
     expect([1, 2].map(t => Resources.formatCommandCount(t))).toEqual(["ran 1 command", "ran 2 commands"]);
     expect([1, 2].map(t => Resources.formatEditCount(t))).toEqual(["edited 1 file", "edited 2 files"]);
     expect([1, 2].map(t => Resources.formatReadCount(t))).toEqual(["read 1 file", "read 2 files"]);
@@ -393,15 +400,30 @@ describe("Resources", () => {
     expect(Resources.formatToolInstallFailed("Grok CLI")).toBe("The install command ended without installing Grok CLI. Choose Add to run it again.");
   });
 
+  it("says in the question before a provider's removal who uses it and where each one goes", () => {
+    const [one, more] = [["Reviewer"], ["Reviewer", "Tester", "Writer"]];
+    const said = (use: ProviderUse, names: readonly string[], next: string | null): string =>
+      Resources.formatRemoveQuestion([new ProviderRemovalLine(use, names, next)]).slice(Resources.removeQuestion.length + 1);
+
+    expect([said(ProviderUse.Own, one, "Spare"), said(ProviderUse.Own, more, "Spare")])
+      .toEqual(["@Reviewer uses it and goes on with Spare.", "@Reviewer, @Tester and @Writer use it and go on with Spare."]);
+    expect([said(ProviderUse.WorksOn, one, "Spare"), said(ProviderUse.WorksOn, more, "Spare")])
+      .toEqual(["@Reviewer works on it now and goes on with Spare.", "@Reviewer, @Tester and @Writer work on it now and go on with Spare."]);
+    expect([said(ProviderUse.Chat, one, "Spare"), said(ProviderUse.Chat, more, "Spare")])
+      .toEqual(["@Reviewer uses it in a chat and goes on with Spare there.", "@Reviewer, @Tester and @Writer use it in a chat and go on with Spare there."]);
+    expect([said(ProviderUse.Listed, one, "Spare"), said(ProviderUse.Listed, more, "Spare"), said(ProviderUse.Listed, one, null)]).toEqual([
+      "@Reviewer only has it in their Sustain list and stays on Spare.", "@Reviewer, @Tester and @Writer only have it in their Sustain list and stay on Spare.",
+      "@Reviewer only has it in their Sustain list."]);
+    expect([said(ProviderUse.Own, one, null), said(ProviderUse.WorksOn, more, null)]).toEqual([
+      "@Reviewer uses it and will stop answering until you give them another provider.",
+      "@Reviewer, @Tester and @Writer use it and will stop answering until you give them another provider."]);
+  });
+
   it("words the Teammates, Providers and MCP servers views' questions, row actions, hints and failures", () => {
     expect(Resources.formatRowAction("Edit", "Alice")).toBe("Edit Alice");
     expect(Resources.formatOwnMcpServersUnread("codex was not found")).toBe("TeamRun couldn't read its configuration: codex was not found");
     expect(Resources.formatDeleteTeammate("Alice")).toBe("Delete @Alice? Their memberships will be removed. Existing messages will keep their name.");
     expect(Resources.formatRemoveQuestion([])).toBe("Remove it? Its folder and sign-in stay on this computer.");
-    expect(Resources.formatRemoveQuestion(["Reviewer"]))
-      .toBe("Remove it? Its folder and sign-in stay on this computer. @Reviewer uses it and will stop answering until you give them another provider.");
-    expect(Resources.formatRemoveQuestion(["Reviewer", "Tester", "Writer"]))
-      .toBe("Remove it? Its folder and sign-in stay on this computer. @Reviewer, @Tester and @Writer use it and will stop answering until you give them another provider.");
     expect(Resources.profileHintFor("codex")).toBe(
       "Choose the Codex profile that holds your CLI sign-in (usually the .codex folder in your home directory). TeamRun can sign Codex in too: choose Sign in in the provider's menu.");
     expect(Resources.profileHintFor("claude")).toBe("Choose your Claude CLI profile folder (usually .claude). A Claude desktop login does not necessarily " +

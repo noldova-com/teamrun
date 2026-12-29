@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type ChatMemberSettings, MessageStatus, SustainOrder, type Teammate, TeammateFallback } from "@noldova/teamrun.protocol";
+import { type ChatMember, ChatMemberSettings, MessageStatus, SustainOrder, type Teammate, TeammateFallback } from "@noldova/teamrun.protocol";
 
 import { AccountUse } from "../models/account-use";
 import { TeammateAccounts } from "../models/teammate-accounts";
@@ -21,30 +21,68 @@ export class TeammateAccountReader {
   }
 
   public read(conversationId: string, teammate: Teammate, settings: ChatMemberSettings): TeammateAccounts | null {
-    const [own] = this.usesOf(new TeammateFallback(teammate.providerId, settings.model, settings.effort));
+    const { model, effort } = this.ownSettings(conversationId, teammate, settings);
+    const [own] = this.usesOf(new TeammateFallback(teammate.providerId, model, effort));
     if (Object.isUndefined(own))
       return null;
     const running = this.runningOf(conversationId, teammate.id).at(0);
-    const takeOvers = teammate.sustain ? this.takeOversOf(conversationId, teammate) : [];
-    const worksOn = Object.isNull(teammate.worksOn) ? undefined : this.usesOf(teammate.worksOn).at(0);
-    const current = running?.account ?? worksOn?.account ?? this.store.sessionProviderOf(conversationId, teammate.id);
+    const takeOvers = this.store.takeOversOf(teammate, conversationId).flatMap(t => this.usesOf(t));
+    const chosen = this.memberOf(conversationId, teammate)?.worksOn ?? null;
+    const here = this.accountOf(chosen);
+    const everywhere = this.accountOf(teammate.worksOn);
+    const pinned = [here, teammate.worksOnChosen ? everywhere : null].filter(t => !Object.isNull(t));
+    const current = running?.account ?? everywhere ?? this.store.sessionProviderOf(conversationId, teammate.id);
     const uses = [own, ...takeOvers];
-    const order = new SustainOrder(own.sustainEntry, takeOvers.map(t => t.sustainEntry), teammate.ownEntry, teammate.resetsSoonestFirst);
-    const next = order.leftFrom(current).flatMap(t => uses.filter(u => u.entry === t.entry));
+    const order = new SustainOrder(own.sustainEntry(Object.isNull(this.store.providerStopReason(teammate.providerId))),
+      takeOvers.map(t => t.sustainEntry(true)), teammate.ownEntry, teammate.resetsSoonestFirst);
+    const worksOn = [chosen, teammate.worksOn].filter(t => !Object.isNull(t));
+    const next = order.leftFrom(current, pinned, worksOn).flatMap(t => uses.filter(u => u.entry === t.entry));
     const listed = [...Object.isUndefined(running) ? [] : [running], ...next, ...uses].filter((t, index, all) => all.findIndex(u => u.isSameAs(t)) === index);
-    const inUse = running ?? next.at(0) ?? own;
-    return new TeammateAccounts(inUse, listed.filter(t => !t.isSameAs(inUse)));
+    const first = next.at(0) ?? own;
+    const inUse = running ?? first;
+    return new TeammateAccounts(inUse, listed.filter(t => !t.isSameAs(inUse)), first === own ? null : first);
   }
 
-  private takeOversOf(conversationId: string, teammate: Teammate): readonly AccountUse[] {
-    const unfit = this.store.membersOf(conversationId).find(t => t.teammateId === teammate.id)?.unfitProviderIds ?? [];
-    return teammate.takeOvers.filter(t => Object.isNull(this.store.providerStopReason(t.providerId)) && !unfit.includes(t.providerId))
-      .flatMap(t => this.usesOf(t));
+  public nextSettings(conversationId: string, teammate: Teammate, settings: ChatMemberSettings, accounts: TeammateAccounts | null): ChatMemberSettings {
+    const next = accounts?.next ?? null;
+    if (Object.isNull(next))
+      return this.ownSettings(conversationId, teammate, settings);
+    const { provider, pool, entry } = next;
+    const listed = new ChatMemberSettings(entry.model, entry.effort, null, provider.id);
+    const chosen = this.memberOf(conversationId, teammate)?.settings ?? null;
+    if (Object.isNull(chosen) || this.isOfAnotherKind(teammate, next))
+      return listed;
+    const wanted = Object.isNull(chosen.model) ? chosen.filledFrom(listed) : settings;
+    const catalog = this.store.modelCatalogs.loadedOf(provider.kind, provider.id);
+    const held = this.store.limitPoolOf(provider.kind, wanted.model) !== pool ? null : Object.isUndefined(catalog) ? wanted : catalog.offeredOf(wanted);
+    return Object.isNull(held) ? listed
+      : new ChatMemberSettings(held.model, held.effort, held.speed, provider.id, held.usesDefaultEffort, held.usesDefaultSpeed);
+  }
+
+  private ownSettings(conversationId: string, teammate: Teammate, settings: ChatMemberSettings): ChatMemberSettings {
+    const provider = this.store.providers().find(t => t.id === teammate.providerId);
+    if (Object.isUndefined(provider) || Object.isNullOrUndefined(this.memberOf(conversationId, teammate)?.settings))
+      return settings;
+    const catalog = this.store.modelCatalogs.loadedOf(provider.kind, provider.id);
+    return Object.isUndefined(catalog) ? settings : catalog.offeredOf(settings)
+      ?? (Object.isNull(teammate.ownEntry) ? teammate.settingsWith(null) : new ChatMemberSettings(null, null, null, teammate.providerId));
+  }
+
+  public isOfAnotherKind(teammate: Teammate, use: AccountUse): boolean {
+    return this.store.providers().find(t => t.id === teammate.providerId)?.kind !== use.provider.kind;
+  }
+
+  private memberOf(conversationId: string, teammate: Teammate): ChatMember | undefined {
+    return this.store.membersOf(conversationId).find(t => t.teammateId === teammate.id);
+  }
+
+  private accountOf(entry: TeammateFallback | null): string | null {
+    return Object.isNull(entry) ? null : this.usesOf(entry).at(0)?.account ?? null;
   }
 
   private usesOf(entry: TeammateFallback): readonly AccountUse[] {
     return this.store.providers().filter(t => t.id === entry.providerId)
-      .map(t => new AccountUse(t, this.store.planUsageOf(t.kind, t.id, entry.model), entry));
+      .map(t => new AccountUse(t, this.store.planUsageOf(t.kind, t.id, entry.model), entry, this.store.limitPoolOf(t.kind, entry.model)));
   }
 
   private runningOf(conversationId: string, teammateId: string): readonly AccountUse[] {

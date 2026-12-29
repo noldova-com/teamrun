@@ -89,7 +89,10 @@ export class Resources {
   public static readonly commandLineSenderNotOutside: string = "A command-line sender is an outside sender labelled as the command line.";
   public static readonly invalidTeammateName: string = "A teammate name must be 1 to 100 characters, where a separate accent or vowel sign counts as one: letters, digits, dash or underscore, with single spaces between words.";
   public static readonly teammateWorkFolderUnlisted: string = "The folder a teammate last worked in must be one of its folders.";
+  public static readonly fallbackEditUnlisted: string = "An edited fallback must keep its account and be in the new list of fallbacks.";
+  public static readonly fallbackEditedTwice: string = "A fallback can be edited only once in an update.";
   public static readonly invalidHarness: string = "The teammate harness is not supported.";
+  public static readonly teammateMoveUnnamed: string = "A move names at least one teammate or a chat.";
   public static readonly emptyTeammateUpdate: string = "A teammate update must change at least one field.";
   public static readonly teammateUpdateProviderUnread: string = "A teammate update that sets its model, effort, speed or mode must name the provider it read, or a new one.";
   public static readonly invalidTeammateAuthor: string = "A named author requires a teammate id and name on a provider message.";
@@ -146,9 +149,14 @@ export class Resources {
   public static readonly usageHandOffsField: string = "usageHandOffs";
   public static readonly sustainField: string = "sustain";
   public static readonly fallbacksField: string = "fallbacks";
+  public static readonly fallbackEditsField: string = "fallbackEdits";
   public static readonly resetsSoonestFirstField: string = "resetsSoonestFirst";
   public static readonly temporaryField: string = "temporary";
   public static readonly worksOnField: string = "worksOn";
+  public static readonly askUsageField: string = "askUsage";
+  public static readonly worksOnChosenField: string = "worksOnChosen";
+  public static readonly goesOnWithField: string = "goesOnWith";
+  public static readonly useField: string = "use";
   public static readonly contextWindowsField: string = "contextWindows";
   public static readonly unavailableReasonField: string = "unavailableReason";
   public static readonly configuredEffortField: string = "configuredEffort";
@@ -624,6 +632,7 @@ export class Resources {
   public static readonly limitPoolsField: string = "limitPools";
   public static readonly offersUsageResetsField: string = "offersUsageResets";
   public static readonly learnsModesField: string = "learnsModes";
+  public static readonly loweredModesField: string = "loweredModes";
   public static readonly modelPrefixField: string = "modelPrefix";
   public static readonly carriesSessionsField: string = "carriesSessions";
   public static readonly sessionsCheckedField: string = "sessionsChecked";
@@ -765,6 +774,7 @@ export class Resources {
   public static readonly readAtField: string = "readAt";
   public static readonly usedUpField: string = "usedUp";
   public static readonly usedUpUntilField: string = "usedUpUntil";
+  public static readonly refusedWindowField: string = "refusedWindow";
   public static readonly timesField: string = "times";
   public static readonly atField: string = "at";
   public static readonly defaultShortDateFormat: string = "d MMM";
@@ -772,6 +782,7 @@ export class Resources {
   public static readonly datePatternQuote: string = "'";
   public static readonly yearAndWeekdayTokens: readonly string[] = ["yyyy", "yy", "EEEE", "EEE"];
   public static readonly fullPercent: number = 100;
+  public static readonly stopResetTolerance: number = 60_000;
   public static readonly taskIdField: string = "taskId";
   public static readonly clearedAtField: string = "clearedAt";
   public static readonly messageIdsField: string = "messageIds";
@@ -830,6 +841,7 @@ export class Resources {
   public static readonly endReasonField: string = "endReason";
   public static readonly leftField: string = "left";
   public static readonly fromField: string = "from";
+  public static readonly toField: string = "to";
   public static readonly fromPersonField: string = "fromPerson";
   public static readonly fromOthersField: string = "fromOthers";
   public static readonly afterTaskIdField: string = "afterTaskId";
@@ -992,6 +1004,7 @@ export class Resources {
   public static readonly planWindowPoolsMixed: string = "A plan usage's windows are all of one pool.";
   public static readonly invalidWrittenTime: string = "A written time names a date and time that can be read.";
   public static readonly usedUpUntilWithoutUsedUp: string = "A plan usage names when it stops being used up only while it is used up.";
+  public static readonly refusedWindowWithoutUsedUp: string = "A plan usage names the window it was refused for only while it is used up.";
   public static readonly backgroundTaskEndMismatch: string = "A running background task has no end time; an ended one has it.";
   public static readonly backgroundTaskExitMismatch: string = "A running background task has no exit code.";
   public static readonly versionTextInvalid: string = "A protocol version is two non-negative decimal integers separated by a dot.";

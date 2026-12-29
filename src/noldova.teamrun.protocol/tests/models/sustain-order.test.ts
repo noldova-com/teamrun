@@ -23,6 +23,26 @@ export class SustainOrderTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public staysOnTheEntryInUseWhereTheListNamesItsAccountTwiceAndElseOnTheFirst(resetsSoonestFirst: boolean): void {
+    const [low, high] = ["low", "high"].map(t => new TeammateFallback("a2", "model-a", t));
+    Assert.isDefined(low);
+    Assert.isDefined(high);
+    const entries = [low, high].map(t => new SustainEntry(t, "a2/", "claude", true, 3));
+    const order = new SustainOrder(SustainOrderTests.entry("a1", 2), entries, null, resetsSoonestFirst);
+    const effortsOf = (worksOn: readonly TeammateFallback[], pinned: readonly string[] = []): string =>
+      order.leftFrom("a2/", pinned, worksOn).map(t => t.entry.effort ?? t.entry.providerId).join(" ");
+    const gone = new TeammateFallback("a2", "model-z");
+
+    Assert.areEqual("low high a1", effortsOf([]));
+    Assert.areEqual("low high a1", effortsOf([gone]));
+    Assert.areEqual("high low a1", effortsOf([high]));
+    Assert.areEqual("high low a1", effortsOf([high, low], ["a2/"]));
+    Assert.areEqual("low high a1", effortsOf([low, high], ["a2/"]));
+  }
+
+  @TestMethod
   public goesOnWithTheEntryThatResetsSoonestOfAllOnceTheOneInUseIsUsedUpTheOwnOneIncluded(): void {
     const order = (own: number, spare: number): string => SustainOrderTests.idsOf(new SustainOrder(SustainOrderTests.entry("a1", own),
       [SustainOrderTests.entry("a2", 1, false), SustainOrderTests.entry("a3", spare)], null, true).leftFrom("a2"));
@@ -92,6 +112,19 @@ export class SustainOrderTests {
     const entries = ["a2", "a3"].map(t => SustainOrderTests.entry(t, Number.POSITIVE_INFINITY));
 
     Assert.areEqual("a2,a3", SustainOrderTests.idsOf(new SustainOrder(SustainOrderTests.entry("a1", 1, false), entries, null, true).leftFrom("a1")));
+  }
+
+  @TestMethod
+  public putsTheFirstAccountChosenByHandThatHasUsageFirstAlsoOnAnotherKind(): void {
+    const [left, out] = [true, false].map(t => new SustainOrder(SustainOrderTests.entry("a1", 5),
+      [SustainOrderTests.entry("a2", 4), SustainOrderTests.entry("c1", 1, t, "codex")], null, true));
+    Assert.isDefined(left);
+    Assert.isDefined(out);
+
+    Assert.areEqual("c1,a1,a2", SustainOrderTests.idsOf(left.leftFrom("a1", ["c1/"])));
+    Assert.areEqual("a2,a1", SustainOrderTests.idsOf(out.leftFrom("a1", ["c1/", "a2/"])));
+    Assert.areEqual("a2,a1,c1", SustainOrderTests.idsOf(left.leftFrom("a1", ["a2/", "c1/"])));
+    Assert.areEqual("a1,a2,c1", SustainOrderTests.idsOf(left.leftFrom("a1", ["gone/"])));
   }
 
   private static entry(id: string, resetsAt: number, isLeft: boolean = true, kind: string = "claude"): SustainEntry {

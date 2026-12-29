@@ -24,6 +24,20 @@
     [menu-end];
 }
 
+.nol-teamrun-provider-part {
+  display: contents;
+}
+
+.nol-teamrun-provider-part[hidden] {
+  display: none;
+}
+
+.nol-teamrun-provider-part > .nol-teamrun-list-empty,
+.nol-teamrun-between {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
 .nol-teamrun-group-head {
   display: flex;
   grid-column: 1 / -1;
@@ -184,7 +198,7 @@
 
 .nol-teamrun-resets-chevron {
   flex: none;
-  color: var(--nol-text-muted);
+  color: var(--nol-icon-color);
   font-size: var(--nol-icon);
   line-height: 1;
 }
@@ -353,6 +367,10 @@ nol-chip.nol-teamrun-same-account {
 .nol-teamrun-meter-warning > .nol-teamrun-meter-bar,
 .nol-teamrun-meter-text.nol-teamrun-meter-warning {
   color: var(--nol-avatar-amber-text);
+}
+
+.nol-teamrun-item-warning .nol-teamrun-meter-text.nol-teamrun-meter-warning {
+  color: var(--nol-warning);
 }
 
 .nol-teamrun-meter-critical > .nol-teamrun-meter-bar,

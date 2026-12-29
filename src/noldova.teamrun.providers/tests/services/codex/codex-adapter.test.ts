@@ -3051,6 +3051,7 @@ export class CodexAdapterTests {
     Assert.isFalse("backgroundSubAgentsNote" in adapter);
     Assert.isFalse("answersPersonByTool" in adapter);
     Assert.isTrue(adapter.takesNotes);
+    Assert.areEqual(1_000_000, adapter.promptMaximumBytes);
     Assert.isTrue(adapter.takesTeamRunTools);
     Assert.areEqual("plan", adapter.planMode);
     Assert.areEqual("workspace-write+on-request+user|read-only+on-request+user|workspace-write+on-request+user|danger-full-access+never+user|read-only+on-request+user|workspace-write+on-request+user",

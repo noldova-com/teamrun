@@ -18,9 +18,9 @@ export class CliPartTests {
     const context = await RecordingCliContext.activateAsync();
 
     Assert.areEqual([
-      "listProjects", "openFolder", "forgetProject", "listChats", "newChat", "renameChat", "deleteChat", "moveChat", "search", "listMessages", "readCut", "readContent", "send",
+      "listProjects", "openFolder", "forgetProject", "listChats", "newChat", "renameChat", "deleteChat", "moveChat", "search", "listMessages", "readCut", "readContent", "ask", "send",
       "chat", "cancel", "rewind", "listApprovals", "listProviders", "checkProvider", "addProvider", "removeProvider", "listModels", "liveCheck", "listTeammates",
-      "flagForPerson", "removeFlag", "ownSettings"
+      "moveTeammates", "flagForPerson", "removeFlag", "ownSettings"
     ].map(t => `teamrun.${t}`).join(","), [...context.commands.keys()].join(","));
     await new CliPart().deactivateAsync();
     Assert.areEqual(0, context.requests.length);

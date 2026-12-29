@@ -159,6 +159,7 @@ Only that teammate answers in it, whoever a message comes from and whomever it n
   Its card's details (**Works in**) show its project or attached folder, and otherwise **Its own folder**, also when it works in the organization's default folder.
 - **Change where it works:** from the teammate's row menu in the Explorer, or its card's menu in the tree: **Move to project…**, **Attach a folder…**, **Replace the folder…** or **Detach the folder**.
   See [Projects and folders](projects.md).
+  The same menu's **Move to provider** changes [the account it works on](sustain.md#moving-a-teammate-yourself).
 
 Organization chats don't show under Chats, Pinned or a project in the Explorer; they live under their organization.
 When a teammate leaves the organization, its chat moves to Chats, or to its project, and returns to the teammate's row if you add the teammate again.

@@ -12,7 +12,7 @@ import {
 } from "@angular/core";
 
 import "@noldova/context.core";
-import { NameOrder, type Provider, type ProviderKind, ProviderModel, TeammateFallback } from "@noldova/teamrun.protocol";
+import { type Provider, type ProviderKind, ProviderModel, TeammateFallback } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent,
   ButtonVariant,
@@ -59,6 +59,7 @@ export class SustainSettingsComponent {
   public readonly sustain: ModelSignal<boolean> = model(false);
   public readonly fallbacks: ModelSignal<readonly TeammateFallback[]> = model<readonly TeammateFallback[]>([]);
   public readonly resetsSoonestFirst: ModelSignal<boolean> = model(true);
+  public readonly origins: ModelSignal<ReadonlyMap<TeammateFallback, TeammateFallback>> = model<ReadonlyMap<TeammateFallback, TeammateFallback>>(new Map());
 
   protected readonly headingId: string = "nol-teamrun-sustain-heading";
   protected readonly reasonId: string = Resources.sustainReasonId;
@@ -75,7 +76,12 @@ export class SustainSettingsComponent {
   });
   protected readonly inUse: Signal<number> = computed(() => {
     const worksOn = this.worksOn();
-    return Object.isNull(worksOn) ? -1 : this.fallbacks().findIndex(t => t.equals(worksOn));
+    if (Object.isNull(worksOn))
+      return -1;
+    const entries = this.fallbacks().map(t => this.origins().get(t) ?? t);
+    const listed = entries.findIndex(t => t.equals(worksOn));
+    const isOnce = worksOn.providerId !== this.providerId() && entries.filter(t => t.providerId === worksOn.providerId).length === 1;
+    return listed < 0 && isOnce ? entries.findIndex(t => t.providerId === worksOn.providerId) : listed;
   });
   protected readonly isOwnInUse: Signal<boolean> = computed(() => this.inUse() < 0 && this.worksOn()?.providerId === this.providerId());
   protected readonly unavailable: Signal<string | null> = computed(() => {
@@ -87,7 +93,7 @@ export class SustainSettingsComponent {
   });
   protected readonly listedProviders: Signal<readonly Provider[]> = computed(() => {
     const reading = new Set([...this.kinds()].filter(([, kind]) => kind.reportsLimits).map(([id]) => id));
-    return NameOrder.sort([...this.providers().values()].filter(t => reading.has(t.id) && Object.isNull(t.serverAddress)), t => this.providerLabel(t.id));
+    return this.store().providersByKind().filter(t => reading.has(t.id) && Object.isNull(t.serverAddress));
   });
   protected readonly nextEntry: Signal<readonly TeammateFallback[]> = computed(() => {
     const entries = [new TeammateFallback(this.providerId(), this.model(), this.effort()), ...this.fallbacks()];
@@ -119,6 +125,10 @@ export class SustainSettingsComponent {
   protected toggleSustain(): void {
     if (!this.disabled() && Object.isNull(this.unavailable()))
       this.sustain.set(!this.sustain());
+  }
+
+  protected canChange(entry: TeammateFallback): boolean {
+    return this.listedProviders().some(t => t.id === entry.providerId);
   }
 
   protected providerOptions(entry: TeammateFallback): readonly (SelectOption | SelectGroup)[] {
@@ -194,9 +204,11 @@ export class SustainSettingsComponent {
   }
 
   private replace(index: number, change: (entry: TeammateFallback) => TeammateFallback): void {
-    const entries = this.fallbacks().map((t, i) => i === index ? change(t) : t);
-    this.added.set(new Set([...this.added(), ...entries.slice(index, index + 1)]));
-    this.fallbacks.set(entries);
+    const before = this.fallbacks();
+    const entries = before.map((t, i) => i === index ? change(t) : t);
+    if (before.slice(index, index + 1).some(t => this.added().has(t)))
+      this.added.set(new Set([...this.added(), ...entries.slice(index, index + 1)]));
+    this.show(entries);
   }
 
   private loadCatalog(providerId: string): void {
@@ -211,7 +223,20 @@ export class SustainSettingsComponent {
     this.catalogs.set(new Map([...this.catalogs(), [providerId, catalog]]));
     const isMoving = (entry: TeammateFallback): boolean => entry.providerId === providerId && catalog.exactModelOf(entry.model) !== entry.model;
     if (this.fallbacks().some(isMoving))
-      this.fallbacks.set(this.fallbacks().map(t => isMoving(t) ? new TeammateFallback(providerId, catalog.exactModelOf(t.model), t.effort) : t));
+      this.show(this.fallbacks().map(t => isMoving(t) ? new TeammateFallback(providerId, catalog.exactModelOf(t.model), t.effort) : t));
+  }
+
+  private show(entries: readonly TeammateFallback[]): void {
+    const worksOn = this.worksOn();
+    const inUse = this.inUse();
+    const origins = new Map(this.origins());
+    for (const [index, before] of this.fallbacks().entries()) {
+      const entry = entries[index];
+      if (!Object.isUndefined(entry) && entry !== before && !this.added().has(before))
+        origins.set(entry, origins.get(before) ?? (index === inUse && !Object.isNull(worksOn) ? worksOn : before));
+    }
+    this.origins.set(origins);
+    this.fallbacks.set(entries);
   }
 
   private providerLabel(providerId: string): string {

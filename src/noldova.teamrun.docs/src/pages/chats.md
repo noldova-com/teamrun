@@ -68,6 +68,7 @@ Open a chat's **More** (⋯) menu in the Explorer, or right-click it.
 | Rename it | **Rename**, or press F2 on its row. Type a **Title** and **Save**. |
 | Move it to a project | **Move to project…** (or **Move to another project…**), then the project, or **Move to a folder…** to open a folder as a project and move it there. |
 | Work in a folder of yours, in place | **Attach a folder…**, for a chat without a project. See [Projects and folders](projects.md). |
+| Send its teammates on to another provider | **Move to provider**, for teammates with a Sustain list. See [Moving a teammate yourself](sustain.md#moving-a-teammate-yourself). |
 | Delete it | **Delete**, then confirm. |
 
 You can also drag chats into the order you want, or into another project, and use Ctrl+Shift+↑ and ↓ (Cmd+Shift on macOS) to move the selected row.

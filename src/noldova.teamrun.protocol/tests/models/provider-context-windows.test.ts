@@ -61,6 +61,16 @@ export class ProviderContextWindowsTests {
   }
 
   @TestMethod
+  @TestData(100_000, 1_000_000, 400_000)
+  @TestData(null, null, 400_000)
+  @TestData(100_000, 200_000, 200_000)
+  @TestData(400_000, 400_000, 400_000)
+  @TestData(500_000, 1_000_000, null)
+  public findsTheLargestSizeUpToAnother(minimum: number | null, maximum: number | null, expected: number | null): void {
+    Assert.areEqual(expected, new ProviderContextWindows([], minimum, maximum, false).largestUpTo(400_000));
+  }
+
+  @TestMethod
   public rejectsInvalidValuesWithTheirPath(): void {
     Assert.areEqual("$.minimum", Assert.throws(() => ProviderContextWindows.fromJson({ presets: [], minimum: "1", maximum: 2 }), JsonException).path);
     Assert.areEqual("$.presets", Assert.throws(() => ProviderContextWindows.fromJson({ minimum: 1, maximum: 2 }), JsonException).path);

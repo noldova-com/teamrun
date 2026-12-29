@@ -45,6 +45,7 @@ import {
   EventName,
   FileChangeSummary,
   Harness,
+  LimitPool,
   Message,
   LinkedFolderListParams,
   LinkedFile,
@@ -226,7 +227,10 @@ describe("HistoryMessageComponent", () => {
     fixture.detectChanges();
   };
   const frames = async (done: () => boolean): Promise<void> => {
-    for (let frame = 0; frame < 600 && !done(); frame++) {
+    const end = performance.now() + FrameWait.hangGuard;
+    for (let frame = 0; !done(); frame++) {
+      if (frame >= 600 && performance.now() >= end)
+        throw new Error(`Still waiting after ${frame} frames for ${done}, with the step title "${textOf(".activity-step-title")}".`);
       await new Promise(resolve => requestAnimationFrame(resolve));
       fixture.detectChanges();
     }
@@ -1464,6 +1468,25 @@ describe("HistoryMessageComponent", () => {
       expect(box(".activity-step").bottom).toBeLessThanOrEqual(Math.min(box(".nol-message-content").bottom, box(".nol-message-footer").top) + 0.5);
       expect(Math.abs(middleOf(icon) - middleOf(box(".activity-step-title")))).toBeLessThanOrEqual(1);
       expect(icon.width / rem).toBeCloseTo(1, 2);
+    });
+
+    it("draws the icon at the icon's size where the spinner's is another, in a step that opens and in one that doesn't", async () => {
+      AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+      onTestFinished(() => AppearanceFixture.reset());
+      const sizes = (selector: string): readonly number[] => {
+        const icon = one(`${selector} .activity-step-glyph`);
+        return [icon.getBoundingClientRect().width, Number.parseFloat(getComputedStyle(icon).fontSize)];
+      };
+      const icon = AppearanceFixture.measureLook("icon");
+      render(running(ls));
+      const opens = sizes(".step-live-toggle");
+      fixture.destroy();
+      render(running(detail(0, DetailKind.Reasoning, "Checking the build.")));
+      const plain = sizes(".step-live-words");
+
+      expect(icon).not.toBe(AppearanceFixture.measureLook("spinner"));
+      for (const size of [...opens, ...plain])
+        AppearanceFixture.expectPixels(size, icon);
     });
 
     it("keeps a long title on one line, cut with an ellipsis inside the reply, with the whole title still in the page", async () => {
@@ -2975,7 +2998,7 @@ describe("HistoryMessageComponent", () => {
     expect([plain, notUsedUp]).toEqual([[], []]);
     expect(unknown).toEqual([Resources.formatUsedUpTurn("Codex · Work", Resources.usedUpLabel)]);
     expect(notes()).toEqual([Resources.formatUsedUpTurn("Codex · Work", TestBed.inject(UsageFormatterService).usedUpState(until))]);
-    expect(notes()[0]).toMatch(/^Codex · Work: used up, resets [^.]+\.$/);
+    expect(notes()[0]).toMatch(/^Codex · Work: used up, back [^.]+\.$/);
     expect(texts.map(t => Required.of(t.textContent).trim())).toEqual([notes()[0], "The provider's turn failed: You've hit your limit."]);
     const first = Required.of(texts[0]).getBoundingClientRect();
     const second = Required.of(texts[1]).getBoundingClientRect();
@@ -2985,6 +3008,16 @@ describe("HistoryMessageComponent", () => {
 
     await show(failed({ usedUp: true, usedUpUntil: new Date(clock.now() - 3_600_000).toISOString() }));
     expect(notes()[0]).toMatch(/^Codex · Work: was used up until [^.]+[.]$/);
+  });
+
+  it("names the limit pool of the reply's model above its error where the provider's limits hold for groups of models", async () => {
+    const limitPools = [new LimitPool("other", "Other", "gpt-other"), new LimitPool("rest", "Rest", String.empty)].map(t => t.toJson());
+    context.answer(MethodName.ProviderKindList, () => [{ ...SampleData.codex.toJson(), limitPools }]);
+
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Failed,
+      [detail(0, DetailKind.Error, "The limit is reached.", { usedUp: true, usedUpUntil: null })]));
+
+    await Wait.until(() => expect(textOf(".reply-error-used-up")).toBe("Codex \u00B7 Work \u00B7 Rest: used up."));
   });
 
   it("says once that a reply failed for its model, in its red error, with no model button and no Failed chip", async () => {

@@ -38,6 +38,7 @@ export class MethodNameTests {
     Assert.areEqual("ProviderToolList", MethodName.ProviderToolList);
     Assert.areEqual("ProviderKindInstall", MethodName.ProviderKindInstall);
     Assert.areEqual("ProviderKindInstallCancel", MethodName.ProviderKindInstallCancel);
+    Assert.areEqual("ProviderRemovalPreview", MethodName.ProviderRemovalPreview);
     Assert.areEqual("ProviderDelete", MethodName.ProviderDelete);
     Assert.areEqual("ProjectList", MethodName.ProjectList);
     Assert.areEqual("ProjectOpen", MethodName.ProjectOpen);
@@ -99,6 +100,7 @@ export class MethodNameTests {
     Assert.areEqual("MessageSearch", MethodName.MessageSearch);
     Assert.areEqual("MessageList", MethodName.MessageList);
     Assert.areEqual("MessageShapeList", MethodName.MessageShapeList);
+    Assert.areEqual("TeammateAsk", MethodName.TeammateAsk);
     Assert.areEqual("MessageSend", MethodName.MessageSend);
     Assert.areEqual("MessageContentRead", MethodName.MessageContentRead);
     Assert.areEqual("ApprovalContentRead", MethodName.ApprovalContentRead);

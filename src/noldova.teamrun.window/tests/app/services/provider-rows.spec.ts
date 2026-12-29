@@ -120,9 +120,9 @@ describe("ProviderRows", () => {
     expect([counted?.next?.resetId, counted?.next?.question, counted?.choices, counted?.more]).toEqual([null, "Use one free reset now? You'll have 1 left. You can't undo this.", [], null]);
   });
 
-  it("orders kinds by the fixed order, then as the store lists them, then by name, each once, and names a kind it doesn't know by its id", () => {
+  it("orders kinds by name, each once, and names a kind it doesn't know by its id", () => {
     expect([rows.kindsInOrder(["zed", "pi", "claude", "codex", "claude", "abc"]), rows.kindNameOf("pi"), rows.kindNameOf("zed")])
-      .toEqual([["codex", "claude", "pi", "abc", "zed"], "Pi", "zed"]);
+      .toEqual([["abc", "claude", "codex", "pi", "zed"], "Pi", "zed"]);
   });
 
   it("notes a turned-off or unchecked provider, shows a signed-in provider's check error as an error, and marks a later provider on the same account", () => {
@@ -138,7 +138,7 @@ describe("ProviderRows", () => {
       .toEqual(["codex", "Codex", null, [
         [Resources.providerStatusLabels[AuthStatus.LoggedIn], ProviderIdentity.describeAccount(AuthStatus.LoggedIn, ann), false, false, false, null],
         [Resources.providerStatusLabels[AuthStatus.LoggedIn], "ann@example.com", false, false, false, "Work"],
-        [Resources.disabledProviderLabel, Resources.disabledProviderLabel, true, false, false, null],
+        [Resources.disabledProviderLabel, "Ann@example.com", true, false, false, null],
         [Resources.providerStatusLabels[AuthStatus.Error], "Check failed", true, true, true, null],
         [Resources.providerStatusLabels[AuthStatus.Unknown], Resources.providerStatusLabels[AuthStatus.Unknown], true, false, false, null]]]);
     expect([group.rows[0]?.plan, group.rows[4]?.plan]).toEqual(["Pro Plus", Resources.noPlanTag]);
@@ -335,7 +335,7 @@ describe("ProviderRows", () => {
       .toEqual([true, true]);
   });
 
-  it("tags a plan from the identity or else the plan usage, names known plans, shows the usage's limits or that it reports none, and warns when a limit is used up",
+  it("tags a plan from the identity or else the plan usage, names known plans, shows the usage's limits or that it reports none, and marks a used-up account",
     async () => {
       const windows = [new PlanWindow(PlanWindowName.FiveHour, 30, null), new PlanWindow(PlanWindowName.Weekly, 20, null),
         new PlanWindow(PlanWindowName.WeeklyCredits, 10, null)];
@@ -360,12 +360,28 @@ describe("ProviderRows", () => {
         [Resources.noPlanTag, 0, null], [Resources.noPlanTag, 0, null], ["custom_Tier", 0, Resources.formatNoLimits("Codex")], [Resources.noPlanTag, 1, null]]);
       expect([others.length, group.rows[0]?.accountDetail]).toEqual([1,
         ["a1@example.com", ...others, Resources.formatProfileFolder("D:\\profiles\\a1")].join(Resources.titleSeparator)]);
-      expect([group.rows[5]?.status, group.rows[5]?.dot, group.rows[5]?.account, group.rows[5]?.isNote, group.rows[5]?.warning]).toEqual([
-        Resources.providerStatusLabels[AuthStatus.LoggedIn], Resources.warningStatusDot, "a6@example.com", false, usage.usedUpNote(usedUp)]);
-      expect(group.rows[5]?.warning).not.toBeNull();
+      expect([group.rows[5]?.status, group.rows[5]?.dot, group.rows[5]?.account, group.rows[5]?.isNote, group.rows[5]?.isUsedUp,
+        group.rows[5]?.warning, group.rows[0]?.isUsedUp]).toEqual([
+        Resources.providerStatusLabels[AuthStatus.LoggedIn], Resources.warningStatusDot, "a6@example.com", false, true, null, false]);
     });
 
-  it("shows the limits of each of a kind's pools in their order, by the pool's name, with one plan tag, and warns of the used-up pool alone", async () => {
+  it("marks a refused account as used up below 100% until a report shows room, on the limit that stopped it, with its last figure in the tooltip", async () => {
+    const reset = "2999-10-27T09:00:00.000Z";
+    const refused = (percent: number, usedUp: boolean): PlanUsage => new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, percent, reset),
+      new PlanWindow(PlanWindowName.Weekly, 40, "2999-10-29T09:00:00.000Z")], readAt, null, usedUp, usedUp ? reset : null);
+    const shown = async (read: PlanUsage): Promise<readonly unknown[]> => {
+      context.emit(EventName.PlanUsageUpdated, read.toJson());
+      await Wait.until(() => expect(store.planUsageOf("codex", "a1", null)).toEqual(read));
+      const row = rows.groupOf("codex", [RowProvider.of("a1", "codex", "Work", AuthStatus.LoggedIn, new ProviderIdentity("a1@example.com"))]).rows[0];
+      return [row?.isUsedUp, row?.limits.map(t => `${t.label} ${t.percent}`),
+        row?.limits[0]?.description.startsWith(`5-hour: ${read.windows[0]?.usedPercent}% used`)];
+    };
+
+    expect(await shown(refused(97, true))).toEqual([true, ["5h 0", "Week 60"], true]);
+    expect(await shown(refused(96, false))).toEqual([false, ["5h 4", "Week 60"], true]);
+  });
+
+  it("shows the limits of each of a kind's pools in their order, by the pool's name, with one plan tag, and marks the account when one pool is used up", async () => {
     const pooled = (pool: string, ...used: number[]): PlanUsage => new PlanUsage("antigravity", "g1", [PlanWindowName.FiveHour, PlanWindowName.Weekly]
       .map((t, index) => new PlanWindow(t, used[index] ?? 0, null, null, null, false, null, pool)), readAt, "Google AI Pro", used.includes(100));
     const antigravity = ProviderKind.fromJson({ ...new ProviderKind("antigravity", "Antigravity", true).toJson(),
@@ -379,8 +395,8 @@ describe("ProviderRows", () => {
 
     const row = rows.groupOf("antigravity", [RowProvider.of("g1", "antigravity", "Work", AuthStatus.LoggedIn)]).rows[0];
 
-    expect([row?.plan, row?.limits.map(t => `${t.label} ${t.percent}`), row?.warning]).toEqual(["Google AI Pro",
-      ["Gemini 5h 0", "Gemini week 75", "Claude and GPT 5h 90", "Claude and GPT week 100"], "Gemini: 5-hour limit used up"]);
+    expect([row?.plan, row?.limits.map(t => `${t.label} ${t.percent}`), row?.isUsedUp]).toEqual(["Google AI Pro",
+      ["Gemini 5h 0", "Gemini week 75", "Claude and GPT 5h 90", "Claude and GPT week 100"], true]);
   });
 
   it("names every plan Codex sends as words, and one it doesn't know by its code's words", () => {

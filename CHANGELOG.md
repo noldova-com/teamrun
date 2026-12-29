@@ -7,6 +7,55 @@ That pull request also adds the release's notes for people who use the app to th
 
 ## Unreleased
 
+## 0.0.47
+
+### Added
+
+- **Move teammates to another provider by hand:** choose **Move to provider** in the menu of a teammate or of a chat in the Explorer, and they go on with another provider of their Sustain lists, such as to spend a week's usage before it resets (#3125).
+  A reply that is running ends where it started, and the next one runs on the new provider until that one is used up.
+  Permission modes, each teammate's own provider and its list stay as they are.
+  A provider that is used up, turned off, signed out or not in a teammate's list isn't taken, and you see why.
+  Teammates can move several teammates at once with their tool `teamrun_move_teammates`, after you allow it, and you can with `teamrun teamrun move-teammates` on the command line.
+- **Developer tools in the browser:** right-click a page and choose **Inspect**, or choose **Developer tools** in the tab's **More** menu, and the page's developer tools open in a window of their own (#3076).
+  The key is F12 on Windows and Linux, and Cmd+Option+I on macOS.
+  Only you can open them: no teammate can.
+- **The browser shows the zoom while you zoom:** a small panel at the page's top right shows it, with **Zoom out**, **Zoom in** and **Reset** (#3082).
+  It closes by itself soon after your last step.
+
+### Changed
+
+- **A teammate stays on an account until it is used up:** with **Continue elsewhere when a limit is hit** on, a teammate that went on with another account now stays there until that one is used up too, and no longer goes back as soon as its own account resets (#3124).
+  That holds in all its chats but those where you chose its provider yourself.
+  Then it goes on with the account whose usage resets soonest, its own included, or with the next one in your list when you turned that option off.
+  If TeamRun switched it to another kind of provider by itself, such as from Claude Code to Codex, it still comes back as soon as one of its own kind's accounts has usage.
+  Choose another account yourself, and the next reply runs there.
+  The teammate's dialog marks the account in use.
+- **Going on with another account is one quiet line:** when a teammate's account is full and it goes on with another one, the chat shows one reply with a line such as "6:36 PM · Monday is full, Builder goes on with Tuesday", in place of a failed reply, the provider's limit text and a notification (#3097).
+  **Show details** says whether the same session went on or a new one started, and when the full account resets, if the provider says so.
+  When every account is full, one notification says so for all the teammates that stop for it, with the time the first one is back when a provider gives it.
+
+### Fixed
+
+- **Pop-up windows of websites open with their page:** a window that a site opens, such as one for signing in, no longer stays empty (#3144).
+- **Background results and reminders reach a teammate that moved to another account:** when a command, a sub-agent or a reminder from before the move wakes it, it goes on by itself on the account it uses now, with the whole result (#3095).
+  It also knows which of its commands still run after the move.
+- **The status bar shows the account a teammate works on now:** when a teammate goes on with another account at a usage limit, the status bar shows that account's usage and no longer the full one's (#3096).
+  With more than one account of a provider, the account's name stands before the numbers, such as "Work · Week 77%", and the tooltip lists every account the teammate may use, a line each, with its usage and reset when the provider gives them.
+  A member's tooltip names the account and model it goes on with.
+  That tooltip and the message box say Used up only when no account is left, and the context gauge stays when the teammate changes accounts.
+- **A crash while TeamRun closes:** closing TeamRun now gives a worker that shortens a long message up to five seconds to finish.
+  Stopping that worker while it compressed could crash the background process (#3115).
+- **Swipes on a Mac go back and forward at once:** in the browser, a swipe sideways with two fingers works as soon as you lift your fingers, not about a second later, and two quick swipes go two pages (#3144).
+- **Zooming with Cmd and the mouse wheel on a Mac:** turn a smooth wheel one notch at a time and the page zooms one step at a time, and a busy page no longer zooms too far (#3144).
+- **The address field keeps the focus:** when you choose it just as a page gets the focus, what you type no longer goes to the page (#3144).
+- **Reload asks before it sends a form again:** it now also asks right after the form's page failed to load, where it did nothing, and while another page is still loading (#3144).
+- **Parts of a page from another site no longer get stuck:** such a part could stay empty for good when the browser got no answer while setting it up (#3144).
+  The browser now stops waiting and lets it load.
+- **TeamRun shows its window when you start it from a Windows console:** it could run and stay hidden (#3144).
+- **zsh keeps its history on a Mac:** what you typed in TeamRun's terminal is still there after TeamRun closes, together with the history of your other terminals (#3144).
+  Before, it was lost unless your `.zshrc` set `HISTFILE`.
+- **zsh startup files see `ZDOTDIR` as in any other terminal:** set, exported or unset (#3144).
+
 ## 0.0.46
 
 ### Added

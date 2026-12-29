@@ -40,6 +40,7 @@ import {
   type TeammateChatSettings,
   TeammateCreateParams,
   type TeammateFallback,
+  TeammateFallbackEdit,
   TeammateName,
   TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
@@ -100,6 +101,7 @@ export class TeammateDialogComponent {
   protected readonly sustainRefusal: Signal<string | null> = computed(() => this.refusedSustain() && this.readsLimits() ? this.error() : null);
   protected readonly handOffsRefusal: Signal<string | null> = computed(() => this.refusedHandOffs() && this.readsLimits() ? this.error() : null);
   protected readonly fallbacks: WritableSignal<readonly TeammateFallback[]> = linkedSignal(() => this.teammate()?.fallbacks ?? []);
+  protected readonly fallbackOrigins: WritableSignal<ReadonlyMap<TeammateFallback, TeammateFallback>> = signal(new Map<TeammateFallback, TeammateFallback>());
   protected readonly resetsSoonestFirst: WritableSignal<boolean> = linkedSignal(() => this.teammate()?.resetsSoonestFirst ?? true);
   protected readonly usageHandOffs: WritableSignal<readonly string[]> = linkedSignal(() => this.teammate()?.usageHandOffs ?? []);
   protected readonly savedHandOffs: Signal<readonly string[]> = computed(() => this.readsLimits() ? this.usageHandOffs() : []);
@@ -132,6 +134,10 @@ export class TeammateDialogComponent {
 
   protected readonly title: Signal<string> = computed(() => this.first() ? Resources.firstTeammateTitle
     : Object.isNull(this.teammate()) ? Resources.addTeammateLabel : Resources.editTeammateLabel);
+  protected readonly worksOn: Signal<TeammateFallback | null> = computed(() => {
+    const teammate = this.teammate();
+    return Object.isNull(teammate) || teammate.providerId !== this.providerId() ? null : teammate.worksOn;
+  });
   protected readonly provider: Signal<Provider | undefined> = computed(() => this.store().providers().find(t => t.id === this.providerId()));
   protected readonly selectedModel: Signal<ProviderModel | undefined> = computed(() => ProviderModel.findIn(this.catalog()?.models ?? [], this.model()));
   protected readonly descriptor: Signal<ProviderKind | undefined> = computed(() => this.store().kinds().find(t => t.id === this.provider()?.kind));
@@ -185,7 +191,7 @@ export class TeammateDialogComponent {
   protected readonly providerOptions: Signal<readonly SelectOption[]> = computed(() => {
     const saved = this.shownProviders().filter(([t]) => t.enabled || t.id === this.providerId())
       .map(([provider, label]) => new SelectOption(provider.id, provider.enabled ? label : Resources.formatDisabledProviderOption(label),
-        this.usage.usedUpLabel(this.store().planUsageOfProvider(provider.id, provider.id === this.providerId() ? this.model() : null))));
+        this.usedUpOf(provider)));
     const unavailable = Object.isUndefined(this.provider()) && this.providerId().length > 0 ? [new SelectOption(this.providerId(), Resources.unavailableTeammateLabel)] : [];
     return [...unavailable, ...saved];
   });
@@ -308,6 +314,11 @@ export class TeammateDialogComponent {
       if (this.catalog()?.awaitsTurn === true && t.provenance?.providerId === this.providerId())
         this.loadModels(true, true);
     })));
+  }
+
+  private usedUpOf(provider: Provider): string | null {
+    const usage = this.store().planUsageOfProvider(provider.id, provider.id === this.providerId() ? this.model() : null);
+    return this.usage.usedUpLabel(usage, this.store().poolNameOf(usage));
   }
 
   protected editName(event: globalThis.Event): void {
@@ -446,7 +457,7 @@ export class TeammateDialogComponent {
       this.finish(await store.updateTeammate(original.id, TeammateUpdateParams.changing(original, {
         name, role, providerId: this.providerId(), harness: Harness.Provider, model: this.model(), effort: this.savedEffort(), speed: this.savedSpeed(), mode: this.mode(),
         contextWindow: this.savedWindow(), usageHandOffs: this.savedHandOffs(), sustain: this.sustain(), fallbacks: this.fallbacks(),
-        resetsSoonestFirst: this.resetsSoonestFirst()
+        fallbackEdits: this.fallbackEdits(), resetsSoonestFirst: this.resetsSoonestFirst()
       }), this.report));
       return;
     }
@@ -455,6 +466,15 @@ export class TeammateDialogComponent {
     if (!Object.isNull(teammate))
       this.created.emit(teammate);
     this.finish(!Object.isNull(teammate));
+  }
+
+  private fallbackEdits(): readonly TeammateFallbackEdit[] {
+    const origins = this.fallbackOrigins();
+    const edits = this.fallbacks().flatMap(t => {
+      const origin = origins.get(t) ?? t;
+      return origin.equals(t) ? [] : [new TeammateFallbackEdit(origin, t)];
+    });
+    return edits.filter((t, index) => edits.findIndex(u => u.from.equals(t.from)) === index);
   }
 
   private setWindow(tokens: number | null): void {

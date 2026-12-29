@@ -60,6 +60,13 @@ Once you're signed in, TeamRun keeps only whether you are, and the email or user
 
 ## Your providers
 
+The providers you have enabled come first, by kind and then by name.
+The others stand below, under **Disabled** with their number.
+Press that title to open or fold them; it stays as you left it.
+To move a provider from one part to the other, choose **Disable** or **Enable** in its **⋯** menu.
+
+![Your providers with four kinds and their usage, and the opened Disabled part below with three more](/screenshots/providers-list.png)
+
 Each provider's row shows:
 
 - a status: **Connected**, **Not checked**, **Sign-in required**, **Sign-in expired**, **Connection error**, **Not installed** or **Disabled**;
@@ -71,15 +78,41 @@ Each provider's row shows:
 A **Not installed** provider offers **Install** beside its menu, the same install as Add provider's, with its progress on the kind's heading.
 Once it's installed, TeamRun checks the provider again, and a signed-out one offers **Sign in** in its place.
 
-**Check every provider again** checks them all, and the heading says when they were last checked.
+When you open **Providers**, TeamRun checks the sign-ins of your enabled providers by itself, unless it did so in the last five minutes.
+You can go on meanwhile, and a row changes only when there is something new to say.
+To check at once, press the arrow beside **Your providers**, **Check sign-ins, usage and updates**.
+It turns until all three are done.
 
-![A Codex row in Your providers, with its account, plan and two usage meters](/screenshots/providers-rows.png)
+Beside a kind's name stands the version of its tool and how it gets a newer one:
+
+- **updates by itself:** TeamRun installs new versions; point at the line to see when it last did;
+- **asks before it updates:** you chose **Ask** under [**Update providers**](#automatic-updates);
+- **update checks are off:** Noldova Desktop looks for updates only when you ask;
+- another text, such as "update with brew upgrade", for a tool that TeamRun doesn't update.
+
+When you have disabled every provider of a kind, this stands beside its name under **Disabled**, and an update that is running shows at the top of **Your providers**.
+
+![A Codex row in Your providers, with its account, plan and usage](/screenshots/providers-rows.png)
+
+### When a limit is used up
+
+Once a limit is used up, TeamRun says so and when the account is back, such as "Used up, back at 9:00 AM", with the day when that isn't today.
+You see it in the status bar, on the provider's row, beside the teammate's name and on its card in the organization.
+
+It can say **used up** while the last figure is below 100%, such as 99%: a provider can refuse a reply before its own meter is full.
+TeamRun goes by that refusal, since the account can't work until the limit resets.
+The last figure stays in the tooltip.
+When the newest reading leaves that limit out, or TeamRun has just started, the tooltip adds that the figure is an earlier one, such as "5-hour: 99% used when last read".
+
+A limit of a few hours, or one for a single group of models, is named, such as "5-hour limit used up, back at 2:00 PM".
+Where a provider counts groups of models apart, such as Antigravity, the group is named too, such as "Gemini 5-hour limit used up".
+The words go away by themselves when the limit resets, or earlier, once the provider reports less use.
 
 ### Using a free reset
 
 Sometimes Codex gives you a free reset.
 TeamRun shows each reset with the name Codex gives it, or as "Full reset" when Codex gives none.
-TeamRun looks for a new one when you open **Providers**, every few minutes while it's open, and when you press **Check every provider again**.
+TeamRun looks for a new one when you open **Providers**, every few minutes while it's open, and when you press **Check sign-ins, usage and updates**.
 
 ![A Codex row with a used-up limit, a free reset and the Use it button](/screenshots/providers-full-reset.png)
 
@@ -110,7 +143,8 @@ The **⋯** at a row's end has only what applies:
 - **Check again**;
 - **Show profile folder**;
 - **Disable**: TeamRun stops checking it and reading its usage, and its teammates can't reply until you **Enable** it again;
-- **Remove…**: asks first, and names the teammates who use it.
+- **Remove…**: asks first, names each teammate that uses the provider, and says where each one goes on or that they will stop answering.
+  A teammate with [Sustain](sustain.md) on goes on with the next provider in their list, as [Removing a provider](sustain.md#removing-a-provider) says.
   Its folder and sign-in stay on your computer.
 
 A different profile folder clears the last sign-in check.
@@ -220,6 +254,8 @@ TeamRun looks for newer versions when Noldova Desktop's **Check for updates** se
 Until Noldova Desktop tells TeamRun this device's choice, TeamRun counts it as **Automatically**, so with **Only at start** or **Only when I ask** it may still look once before your choice arrives ([desktop#96](https://github.com/noldova-com/desktop/issues/96)).
 
 ## Claude Code
+
+Claude needs Claude Code 2.1.290 or later to write titles and handover summaries.
 
 - **Install:** TeamRun installs Claude Code from Claude Code's own releases, as its own installer does, and checks the download first.
 - **Sign in:** **Sign in** runs `claude auth login` in a terminal.

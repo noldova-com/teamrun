@@ -65,13 +65,7 @@ export class ProviderRows {
   }
 
   public kindsInOrder(kinds: readonly string[]): string[] {
-    const listed = this.store.kinds().map(t => t.id);
-    const rankOf = (kind: string): number => {
-      const fixed = Resources.providerKindOrder.indexOf(kind);
-      const shown = listed.indexOf(kind);
-      return fixed >= 0 ? fixed : shown >= 0 ? Resources.providerKindOrder.length + shown : Number.MAX_SAFE_INTEGER;
-    };
-    return [...NameOrder.sort([...new Set(kinds)], t => t)].sort((a, b) => rankOf(a) - rankOf(b));
+    return [...NameOrder.sort([...new Set(kinds)], t => this.kindNameOf(t))];
   }
 
   public kindNameOf(kind: string): string {
@@ -84,7 +78,9 @@ export class ProviderRows {
     if (this.store.isRetiredKind(provider.kind))
       return this.noted(provider, Resources.unsupportedProviderLabel, Resources.quietStatusDot, false, Resources.unsupportedProviderHint);
     if (!provider.enabled)
-      return this.noted(provider, Resources.disabledProviderLabel, Resources.quietStatusDot, false, Resources.disabledProviderHint);
+      return this.noted(provider, Resources.disabledProviderLabel, Resources.quietStatusDot, false, Resources.disabledProviderHint,
+        provider.identity?.account ?? ProviderIdentity.describeAccount(provider.authStatus, provider.identity)
+          ?? Resources.providerStatusLabels[provider.authStatus]);
     if (installation?.state === ProviderKindInstallState.Unavailable)
       return this.noted(provider, Resources.notInstalledLabel, Resources.failedStatusDot, true, null, installation.reason!);
     if (installation?.state === ProviderKindInstallState.NotInstalled)
@@ -126,10 +122,8 @@ export class ProviderRows {
         ProviderRows.unencryptedWarningOf(provider));
     if (Object.isNull(account))
       return this.noted(provider, status, dot, dot !== Resources.quietStatusDot, null);
-    const usedUp = this.store.planUsagesOf(provider.kind, provider.id).map(t => this.usage.usedUpNote(t, this.store.limitPoolNameOf(t.kind, t.pool)))
-      .filter(t => !Object.isNull(t));
-    if (usedUp.length > 0)
-      return this.row(provider, status, Resources.warningStatusDot, account, false, false, false, null, null, null, usedUp.join(Resources.titleSeparator));
+    if (this.store.planUsagesOf(provider.kind, provider.id).some(t => t.usedUp))
+      return this.row(provider, status, Resources.warningStatusDot, account, false, false, false, null, null, null, null, null, true);
     const key = ProviderRows.accountKey(provider.identity);
     const same = earlier.find(t => !Object.isNull(key) && ProviderRows.accountKey(t.identity) === key)?.label ?? null;
     return this.row(provider, status, dot, account, false, false, false, null, null, same, null);
@@ -148,7 +142,8 @@ export class ProviderRows {
   }
 
   private row(provider: Provider, status: string, dot: string, account: string, isNote: boolean, isFailed: boolean, isError: boolean,
-    announcement: string | null, hint: string | null, sameAccountAs: string | null, warning: string | null, command: string | null = null): ProviderRow {
+    announcement: string | null, hint: string | null, sameAccountAs: string | null, warning: string | null, command: string | null = null,
+    isUsedUp: boolean = false): ProviderRow {
     const plans = provider.enabled ? this.store.planUsagesOf(provider.kind, provider.id) : [];
     const known = isNote ? ProviderIdentity.describeAccount(provider.authStatus, provider.identity) ?? "" : "";
     const runs = provider.binaryPath ?? this.store.installations().get(provider.kind)?.foundPath ?? null;
@@ -162,7 +157,7 @@ export class ProviderRows {
       : Resources.formatProviderApiKeyInUse(this.store.apiKeys()?.find(t => t.id === provider.apiKeyId)?.label ?? null, this.usesKeyHelper(provider),
         this.usesKeyHelper(provider) && !this.platform.startsWith(Resources.windowsPlatformPrefix));
     return new ProviderRow(provider, status, dot, account, detail, isNote, isFailed, isError, announcement, sameAccountAs, tag, limits, limitsNote, warning,
-      command, apiKey, provider.authStatus === AuthStatus.LoggedIn ? this.resetOf(provider, plans) : null);
+      command, apiKey, provider.authStatus === AuthStatus.LoggedIn ? this.resetOf(provider, plans) : null, isUsedUp);
   }
 
   private resetOf(provider: Provider, plans: readonly PlanUsage[]): ResetOffer | null {

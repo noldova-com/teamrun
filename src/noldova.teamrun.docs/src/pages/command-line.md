@@ -93,6 +93,54 @@ If a list entry contains shortened text, `read-cut` gives you another `read-cont
 The path is in single quotes, which both a POSIX shell, such as Bash or zsh, and PowerShell read as written.
 Only a single quote inside a path differs: on macOS and Linux it appears as `'\''` for a POSIX shell, and on Windows twice, as `''`, for PowerShell.
 
+## Ask a question outside a chat
+
+Pipe a question to `ask` and give the teammate's name or id.
+
+```sh
+printf '%s\n' 'Why did the command say "missing argument"?' | teamrun teamrun ask --teammate Reviewer -
+```
+
+The teammate answers in text, even if you normally let them run commands.
+The question gives them no tools, files, permissions or other chats.
+TeamRun creates no chat and keeps neither the question nor the answer in the teammate's usage record.
+Under **Teammates**, the connection shows the last question's usage when the provider reports it.
+
+Claude Code 2.1.290 or later, Local and Pi's built-in providers support this command.
+Claude and remote Pi models send the question and any answer schema to the chosen provider.
+Local models process the question on this computer.
+Only send text you are willing to share with that provider.
+Codex, Copilot and other ACP agents cannot guarantee this isolation, so TeamRun refuses the question without trying another provider.
+
+Use `--json` to get one result with `text` and `askUsage`.
+The latter is null if the provider reports no usage.
+Use `--schema` to require a single JSON value in the answer text.
+
+```sh
+printf '%s\n' 'List two ways to sort numbers.' | teamrun teamrun ask --teammate Reviewer --schema '{"type":"array","items":{"type":"string"}}' -
+```
+
+The schema may use `type`, `description`, `enum`, `properties`, `required`, boolean `additionalProperties` and a single schema for `items`.
+TeamRun rejects other keywords, schemas larger than 16,384 UTF-8 bytes and schemas nested more than 12 levels before asking.
+It checks the answer locally and never asks again automatically.
+
+Use `--no-start` to require an already running app and `--timeout` to shorten the wait.
+A question ends after at most ten minutes, even if you specify a longer timeout.
+Ctrl+C cancels the question, as does the calling program ending.
+The command reports these errors in JSON when you use `--json`.
+
+| Code | Exit | Meaning |
+| --- | --- | --- |
+| `IsolationUnavailable` | 1 | The provider is unavailable or cannot answer without tools. |
+| `NotSignedIn` | 1 | The provider needs a sign-in. |
+| `UsageExhausted` | 1 | The provider has no usage left. |
+| `InvalidAnswer` | 1 | The reply did not match the schema. |
+| `AskFailed` | 1 | The provider failed to return an answer. |
+| `CallerUnavailable` | 1 | Windows could not identify the calling program. |
+| `Cancelled` | 1 | The program that asked ended. |
+| `Cancelled` | 6 | You interrupted the command. |
+| `DeadlineExceeded` | 6 | The timeout expired. |
+
 ## Send a message
 
 `send` sends a message to a chat as the window does, and prints the message's and the reply's ids without waiting for the reply.
@@ -167,12 +215,17 @@ teamrun teamrun open-folder ~/work/site
 | `remove-provider` | Removes a provider. Its profile folder stays. |
 | `list-models` | Lists a provider's models, with their efforts and the default. |
 | `list-teammates` | Lists teammates, with their provider, account, model, effort, speed, mode, chats and usage, and the chats where you chose other settings. Never a sign-in or a folder. |
+| `move-teammates` | Moves teammates to another provider of their [Sustain](sustain.md) lists, and prints for each where it works now or why it wasn't moved. `--chat` moves them in that chat only, or everyone in it when you name no teammate. `--model` picks the entry when a list has the provider more than once. |
 | `live-check` | Sends one test message to a provider, with a chat and a teammate made for it, and deletes both after. `--prompt` sets the message. |
 
 ```sh
 teamrun teamrun add-provider codex Work
 teamrun teamrun live-check --provider a1
+teamrun teamrun move-teammates a1 t1 t2
+teamrun teamrun move-teammates a1 --chat c41a
 ```
+
+The ids come from `list-providers`, `list-teammates` and `list-chats`.
 
 If you stop `live-check` before it ends, the reply keeps running in its chat, **Live check**: find it with `list-chats`, stop it with `cancel`, and delete it with `delete-chat`.
 Its teammate, named **Live check** and a short id, stays too: delete it in [Teammates](teammates.md#change-or-delete-a-teammate).

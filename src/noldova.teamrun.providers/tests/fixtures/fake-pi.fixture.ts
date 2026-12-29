@@ -325,7 +325,8 @@ export class FakePi {
     this.write({ type: "message_update", usage: {}, assistantMessageEvent: { type: "thinking_delta", contentIndex: 0, delta: "Thinking" } });
     this.write({ type: "message_update", usage: {}, assistantMessageEvent: { type: "text_delta", contentIndex: 1, delta: "Hello" } });
     this.write({ type: "message_update", usage: {}, assistantMessageEvent: { type: "text_delta", contentIndex: 1, delta: images > 0 ? ` with ${String(images)} image` : " there" } });
-    this.write({ type: "message_end", message: { role: "assistant", stopReason: "stop", usage: { input: 100, output: 20, cacheRead: 30, cacheWrite: 5, totalTokens: 155,
+    this.write({ type: "message_end", message: { role: "assistant", stopReason: this.scenario === "length" ? "length" : "stop",
+      usage: { input: 100, output: 20, cacheRead: 30, cacheWrite: 5, totalTokens: 155,
       cost: { input: 0.1, output: 0.2, total: 0.3 } } } });
   }
 

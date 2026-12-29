@@ -32,6 +32,7 @@ import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReadError } from "../../../fixtures/part-read-error.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { PointedRow } from "../../../fixtures/pointed-row.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
@@ -134,6 +135,19 @@ describe("OrganizationDetailsComponent", () => {
     ChatStoreService.release(context);
   });
 
+  it("moves, hides and covers nothing in a teammate's card under the pointer", async () => {
+    PointedRow.applyLook();
+    await create();
+    const cards = all("nol-teamrun-organization-card").filter(t => {
+      const box = t.getBoundingClientRect();
+      return t.contains(document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2));
+    });
+    expect(cards.length).toBeGreaterThan(1);
+
+    for (const item of cards)
+      expect(await PointedRow.changesAsync(item)).toEqual([]);
+  });
+
   it("opens a card's details when the card takes the keyboard focus: its status, whom it reports to, its model, usage and last words, and what runs now", async () => {
     await create(context => context
       .answer(MethodName.PlanUsageList, () => [new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, 40, null)], SampleData.timestamp).toJson()])
@@ -224,7 +238,7 @@ describe("OrganizationDetailsComponent", () => {
     expect([texts(".head .place", popover()), fact("Reports to")]).toEqual([[], "Offline"]);
   });
 
-  it.each([[null, "100% used \u00B7 Limit"], [20, "100% used \u00B7 Limit"], [100, "100% used \u00B7 5h"]] as const)(
+  it.each([[null, "Used up"], [20, "Used up \u00B7 5h 20%"], [100, "5-hour limit used up"]] as const)(
     "shows a used-up account as used up whatever its windows say: %s%%", async (used, shown) => {
       const windows = Object.isNull(used) ? [] : [new PlanWindow(PlanWindowName.FiveHour, used, null)];
       await create(context => context.answer(MethodName.PlanUsageList, () =>

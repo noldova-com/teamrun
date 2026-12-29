@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { AccountLimits, LimitedAccount, SustainRouter } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
-import { ChatMemberSettings, Harness, PlanUsage, PlanWindow, PlanWindowName, Teammate, TeammateFallback } from "@noldova/teamrun.protocol";
+import { ChatMember, ChatMemberSettings, Harness, PlanUsage, PlanWindow, PlanWindowName, Teammate, TeammateFallback } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 
@@ -79,6 +79,28 @@ export class SustainRouterTests {
 
     Assert.areEqual("soon,soon,tied,late,unread", [await choice(["late", "soon", "tied"]), await choice(["soon", "late"]), await choice(["unread", "tied", "soon"]),
       await choice(["unset", "late"]), await choice(["unread", "unset"])].join(","));
+  }
+
+  @TestMethod
+  public async namesAChatsAccountChosenByHandBeforeTheTeammatesAndNoneWhileSustainIsOff(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { router } = new RouterSetup(host, []);
+    const member = new ChatMember("chat-1", "teammate-1", new Date(0).toISOString(), null, false);
+    const [chosen, followed, off] = [[true, true], [true, false], [false, true]].map(([sustain = false, isChosen = false]) =>
+      SustainRouterTests.teammate(sustain, true, ["spare", "other"]).withWorksOn(new TeammateFallback("spare"), isChosen));
+    Assert.isDefined(chosen);
+    Assert.isDefined(followed);
+    Assert.isDefined(off);
+    const moved = member.withWorksOn(new TeammateFallback("other"));
+    const idsOf = (teammate: Teammate, at: ChatMember | null): string => router.pinnedOf(teammate, at).map(t => t.providerId).join();
+
+    Assert.areEqual("other,spare", idsOf(chosen, moved));
+    Assert.areEqual("other", idsOf(followed, moved));
+    Assert.areEqual("spare", idsOf(chosen, null));
+    Assert.areEqual(String.empty, idsOf(followed, member));
+    Assert.areEqual(String.empty, idsOf(off, moved));
+    Assert.areEqual("true,false", [await router.isPinnedAsync(chosen, moved, new TeammateFallback("spare", "model-a")),
+      await router.isPinnedAsync(followed, moved, new TeammateFallback("spare"))].join());
   }
 
   @TestMethod

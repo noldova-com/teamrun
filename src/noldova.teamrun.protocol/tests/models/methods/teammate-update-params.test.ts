@@ -9,7 +9,7 @@
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { type ITeammateChanges, Teammate, TeammateFallback, TeammateUpdateParams, Harness } from "@noldova/teamrun.protocol";
+import { type ITeammateChanges, Teammate, TeammateFallback, TeammateFallbackEdit, TeammateUpdateParams, Harness } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class TeammateUpdateParamsTests {
@@ -232,7 +232,8 @@ export class TeammateUpdateParamsTests {
 
   @TestMethod
   public takesTheTeammateToItsOwnEntryWhenAProviderIsChosenAndKeepsTheOneItWorksOnOtherwise(): void {
-    const teammate = new Teammate("teammate-1", "Alice", null, "a1", Harness.Provider, "model-a", "high", "2026-12-28T00:00:00.000Z", "2026-12-28T00:00:00.000Z", null, null,
+    const teammate = new Teammate("teammate-1", "Alice", null, "a1", Harness.Provider, "model-a", "high",
+      "2026-12-28T00:00:00.000Z", "2026-12-28T00:00:00.000Z", null, null,
       null, [], true, [new TeammateFallback("a2", "model-b")]).withWorksOn(new TeammateFallback("a2", "model-b"));
     const worksOn = (changes: ITeammateChanges): string => {
       const entry = TeammateUpdateParams.of("teammate-1", changes).applyTo(teammate, "t").worksOn;
@@ -241,6 +242,9 @@ export class TeammateUpdateParamsTests {
 
     Assert.areEqual("a2 model-b |a1 model-a high|a3 model-c low|  ", [worksOn({ name: "Bea" }), worksOn({ providerId: "a1" }),
       worksOn({ providerId: "a3", model: "model-c", effort: "low" }), worksOn({ sustain: false })].join("|"));
+    const chosen = teammate.withWorksOn(new TeammateFallback("a2"), true);
+    Assert.areEqual("true,false,false", [{ name: "Bea" }, { providerId: "a1" }, { sustain: false }]
+      .map(t => TeammateUpdateParams.of("teammate-1", t).applyTo(chosen, "t").worksOnChosen).join(","));
   }
 
   @TestMethod
@@ -290,5 +294,62 @@ export class TeammateUpdateParamsTests {
     for (const fallbacks of differing)
       Assert.areEqual(JSON.stringify({ teammateId: "teammate-1", fallbacks: fallbacks.map(t => t.toJson()) }),
         JSON.stringify(TeammateUpdateParams.changing(teammate, { fallbacks })?.toJson()));
+  }
+
+  @TestMethod
+  public letsTheEntryATeammateWorksOnFollowItsEditAndLeavesEveryOtherOne(): void {
+    const [before, sibling] = [new TeammateFallback("a2", "model-b", "low"), new TeammateFallback("a2", "model-b", "high")];
+    const [after, other] = [new TeammateFallback("a2", "model-c", "low"), new TeammateFallback("a3")];
+    const teammate = new Teammate("teammate-1", "Alice", null, "a1", Harness.Provider, "model-a", "high",
+      "2026-12-28T00:00:00.000Z", "2026-12-28T00:00:00.000Z", null, null,
+      null, [], true, [before, sibling, other]);
+    const params = TeammateUpdateParams.of("teammate-1", { fallbacks: [after, sibling, other], fallbackEdits: [new TeammateFallbackEdit(before, after)] });
+    const worksOn = (entry: TeammateFallback): string => {
+      const now = params.applyTo(teammate.withWorksOn(entry, true), "t");
+      return [now.worksOn?.model, now.worksOn?.effort, now.worksOnChosen].join(" ");
+    };
+
+    Assert.areEqual("model-c low true|model-b high true|  true", [worksOn(before), worksOn(sibling), worksOn(other)].join("|"));
+    Assert.isNull(params.followed(null));
+    Assert.isTrue(params.followed(sibling) === sibling);
+  }
+
+  @TestMethod
+  public rejectsEditsOfEntriesTheNewListDoesNotHave(): void {
+    const [before, after] = [new TeammateFallback("a2", "model-b"), new TeammateFallback("a2", "model-c")];
+    const [other, moved] = [new TeammateFallback("a2", "model-d"), new TeammateFallback("a3", "model-b")];
+    const refusal = (changes: ITeammateChanges): string => {
+      const failure = Assert.throws(() => TeammateUpdateParams.of("teammate-1", changes), ArgumentException);
+      return `${failure.parameterName}: ${failure.message}`;
+    };
+    const edit = (from: TeammateFallback, to: TeammateFallback): TeammateFallbackEdit => new TeammateFallbackEdit(from, to);
+
+    for (const changes of [{ name: "Bea", fallbackEdits: [edit(before, after)] }, { fallbacks: [other], fallbackEdits: [edit(before, after)] },
+      { fallbacks: [moved], fallbackEdits: [edit(before, moved)] }])
+      Assert.isTrue(refusal(changes).startsWith("fallbackEdits: An edited fallback must keep its account and be in the new list of fallbacks."), refusal(changes));
+    const twice = refusal({ fallbacks: [after, other], fallbackEdits: [edit(before, after), edit(before, other)] });
+    Assert.isTrue(twice.startsWith("fallbackEdits: A fallback can be edited only once in an update."), twice);
+  }
+
+  @TestMethod
+  public carriesTheEditedFallbacksThroughJsonAlsoWhereTwoEntriesTraded(): void {
+    const [before, after] = [new TeammateFallback("a2", "model-b"), new TeammateFallback("a2", "model-c")];
+    const edit = new TeammateFallbackEdit(before, after);
+    const teammate = new Teammate("teammate-1", "Alice", null, "a1", Harness.Provider, "model-a", "high",
+      "2026-12-28T00:00:00.000Z", "2026-12-28T00:00:00.000Z", null, null,
+      null, [], true, [before]);
+    const json = { teammateId: "teammate-1", fallbacks: [after.toJson()], fallbackEdits: [{ from: before.toJson(), to: after.toJson() }] };
+    const changed = TeammateUpdateParams.changing(teammate, { fallbacks: [after], fallbackEdits: [edit] });
+
+    Assert.areEqual(JSON.stringify(json), JSON.stringify(changed?.toJson()));
+    Assert.areEqual(JSON.stringify(json), JSON.stringify(TeammateUpdateParams.fromJson(json).toJson()));
+    Assert.isNull(TeammateUpdateParams.changing(teammate, { fallbacks: [before], fallbackEdits: [] }));
+    const both = TeammateUpdateParams.of("teammate-1", { fallbacks: [before, after] }).applyTo(teammate, teammate.updatedAt).withWorksOn(before);
+    const traded = TeammateUpdateParams.changing(both, { fallbacks: [before, after], fallbackEdits: [new TeammateFallbackEdit(after, before), edit] });
+    Assert.areEqual("model-b,model-c", traded?.fallbacks?.map(t => t.model).join());
+    Assert.areEqual("model-c", traded?.applyTo(both, both.updatedAt).worksOn?.model);
+    Assert.areEqual(0, TeammateUpdateParams.of("teammate-1", { name: "Bea" }).fallbackEdits.length);
+    Assert.areEqual("$.fallbackEdits.0.to",
+      Assert.throws(() => TeammateUpdateParams.fromJson({ ...json, fallbackEdits: [{ from: before.toJson() }] }), JsonException).path);
   }
 }

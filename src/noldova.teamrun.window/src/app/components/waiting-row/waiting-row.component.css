@@ -10,6 +10,10 @@
   display: contents;
 }
 
+:host(.has-visible-note) .glyph {
+  visibility: hidden;
+}
+
 .glyph {
   grid-column: 1;
   width: var(--nol-icon);
@@ -85,6 +89,7 @@ button.name:is(:hover, :focus-visible) {
 
 .folder-glyph {
   margin-inline-end: var(--nol-space-1);
+  color: var(--nol-icon-color);
   font-size: var(--nol-icon);
   line-height: 1;
   vertical-align: middle;
@@ -121,7 +126,7 @@ button.name:is(:hover, :focus-visible) {
 .request {
   grid-column: 1 / -1;
   min-width: 0;
-  padding-inline-start: calc(var(--nol-icon) + var(--nol-space-2));
+  contain: inline-size;
 }
 
 .request ::ng-deep .nol-permission-card-options {

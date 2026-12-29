@@ -9,7 +9,7 @@ This page covers what a reply shows and how you answer it.
 ## What a reply shows
 
 The header names the teammate who answered.
-Hover over its name or avatar to see the provider, model and effort.
+Hover over its name or avatar to see the provider, model and effort, and the [context window](messages.md#context-window) when you chose one.
 
 ### Its name row
 
@@ -115,7 +115,7 @@ A link in a reply that came back from another chat names the file in that chat's
 ### When a reply ends
 
 A finished reply's name row shows its time and, when it ran steps, how long it worked, and **Copy message** and **Show stats** beside them when you point at or focus the reply.
-**Reply stats** shows what the provider reported: **Tokens in**, **From cache**, **Written to cache**, **Tokens out**, **Reasoning**, **Cost**, **Context**, **Time worked** and **Time in background**, and the model and effort.
+**Reply stats** shows what the provider reported: **Tokens in**, **From cache**, **Written to cache**, **Tokens out**, **Reasoning**, **Cost**, **Context**, **Time worked** and **Time in background**, and the model and effort, with the context window when you chose one.
 A figure the provider doesn't report is left out; some providers report none, as [What each provider can do](provider-features.md) shows.
 After TeamRun restarts, a Claude teammate's first reply in a chat can show no tokens or cost; its next one shows its own again.
 
@@ -559,7 +559,7 @@ A failed reply shows its reason in the chat, in the provider's own words, with t
 The red error says it once: the reply's header doesn't add **Failed**.
 
 - When the provider doesn't offer the chosen model, the error says so; choose another model in the message box or in the teammate's dialog.
-- When the provider's plan is used up, a line above the error says so, such as `Codex · Work: used up, resets` *a time*.
+- When the provider's plan is used up, a line above the error says so, such as `Codex · Work: used up, back at` *a time*.
   To keep working, see [When usage runs out](sustain.md).
   Grok's answer that its usage balance is exhausted counts as a used-up plan too.
   A reply stopped at a usage limit keeps what the provider said after the stopped line.

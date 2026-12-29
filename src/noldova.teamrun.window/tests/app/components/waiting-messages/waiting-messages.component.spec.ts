@@ -30,6 +30,7 @@ import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { FocusRing } from "../../../fixtures/focus-ring.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
+import { PointedRow } from "../../../fixtures/pointed-row.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { TextCover } from "../../../fixtures/text-cover.fixture";
 import { WaitingMessagesFixture as Waiting } from "../../../fixtures/waiting-messages.fixture";
@@ -89,6 +90,16 @@ describe("WaitingMessagesComponent", () => {
     expect([height > line, gap > 0, long > line]).toEqual([true, true, true]);
     expect(rows.map(t => t.height)).toEqual([height, height, long + height - line, height]);
     expect(rows.slice(1).map((t, index) => t.top - (rows[index]?.bottom ?? 0))).toEqual([gap, gap, gap]);
+  });
+
+  it("moves, hides and covers nothing in a row under the pointer", async () => {
+    PointedRow.applyLook();
+    await list.renderAsync();
+    await list.listAsync("c1", Waiting.waiting("w1", "look again"), Waiting.waiting("w2", "then the map", MessageDelivery.Queue, [file]));
+    await Wait.until(() => expect(list.bubbles.map(t => t.querySelector(".nol-message-content")?.textContent?.trim())).toEqual(["look again", "then the map"]), MarkdownWait.coldImport);
+
+    for (const row of list.rows)
+      expect(await PointedRow.changesAsync(row)).toEqual([]);
   });
 
   it("shows nothing until a message waits, then each one as your bubble with its whole text, or its file count in plain text when it has only files, its other files and Waiting under it, for its own chat only", async () => {

@@ -293,7 +293,7 @@ export class MemberSessionsTests {
 
     let alice = moved.alice;
     for (const provider of [moved.spare, moved.work, moved.spare])
-      alice = await host.engine.updateTeammateAsync(TeammateUpdateParams.of(alice.id, { name: "Ana", providerId: provider.id, model: "fake-small" }), alice);
+      alice = (await host.engine.updateTeammateAsync(TeammateUpdateParams.of(alice.id, { name: "Ana", providerId: provider.id, model: "fake-small" }), alice)).teammate;
     await host.engine.updateTeammateAsync(TeammateUpdateParams.of(alice.id, { providerId: moved.spare.id, effort: "high" }), alice);
 
     const lines = await MemberSessionsTests.changesAsync(host, moved);

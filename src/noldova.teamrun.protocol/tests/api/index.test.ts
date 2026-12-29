@@ -33,6 +33,11 @@ export class ProtocolApiTests {
     Assert.isDefined(api.TeammateUsage);
     Assert.isDefined(api.SustainEntry);
     Assert.isDefined(api.SustainOrder);
+    Assert.isDefined(api.ProviderUse);
+    Assert.isDefined(api.ProviderRemovalEffect);
+    Assert.isDefined(api.TeammateMoveRefusal);
+    Assert.isDefined(api.TeammateMoveResult);
+    Assert.isDefined(api.TeammateMoveToParams);
     Assert.isDefined(api.TeammateChatSettings);
     Assert.isDefined(api.ChatReplySettings);
     Assert.isDefined(api.ModelNames);

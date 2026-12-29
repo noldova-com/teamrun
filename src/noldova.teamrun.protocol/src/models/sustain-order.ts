@@ -24,12 +24,20 @@ export class SustainOrder {
     this.resetsSoonestFirst = resetsSoonestFirst;
   }
 
-  public leftFrom(current: string | null): readonly SustainEntry[] {
-    const at = this.entries.findIndex(t => t.isOn(current));
-    const after = [...this.entries.slice(at + 1), ...this.entries.slice(0, at + 1)].filter(t => t.isLeft);
+  public leftFrom(current: string | null, pinned: readonly string[] = [], worksOn: readonly TeammateFallback[] = []): readonly SustainEntry[] {
+    const inUse = this.entryOn(current, worksOn);
+    const start = Object.isUndefined(inUse) ? 0 : this.entries.indexOf(inUse);
+    const after = [...this.entries.slice(start), ...this.entries.slice(0, start)].filter(t => t.isLeft);
     const ordered = this.resetsSoonestFirst ? after.toSorted((a, b) => SustainEntry.compareResets(a, b)) : after;
-    const isAway = at < 0 || this.entries.slice(at, at + 1).some(t => !this.isHome(t));
-    return ordered.toSorted((a, b) => this.rankOf(a, current, isAway) - this.rankOf(b, current, isAway));
+    const isAway = Object.isUndefined(inUse) || !this.isHome(inUse);
+    const sorted = ordered.toSorted((a, b) => this.rankOf(a, current, isAway) - this.rankOf(b, current, isAway));
+    const first = pinned.map(t => sorted.find(u => u === this.entryOn(t, worksOn)) ?? sorted.find(u => u.isOn(t))).find(t => !Object.isUndefined(t));
+    return Object.isUndefined(first) ? sorted : [first, ...sorted.filter(t => t !== first)];
+  }
+
+  private entryOn(account: string | null, worksOn: readonly TeammateFallback[]): SustainEntry | undefined {
+    const entries = this.entries.filter(t => t.isOn(account));
+    return worksOn.map(t => entries.find(u => u.entry.equals(t))).find(t => !Object.isUndefined(t)) ?? entries[0];
   }
 
   private rankOf(entry: SustainEntry, current: string | null, isAway: boolean): number {
