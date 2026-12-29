@@ -46,6 +46,24 @@ export class ReplySustainTests {
   }
 
   @TestMethod
+  public async showsAnAccountUsedUpAsSoonAsItRefusesAReplyBelowItsLimitAndAgainWithRoomOnceItResets(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    const reset = new Date(host.timer.now() + ReplySustainTests.hour).toISOString();
+    const shown = (): string => host.planUsage.list().filter(t => t.providerId === work.id)
+      .map(t => `${t.windows[0]?.usedPercent} ${t.usedUp} ${t.usedUpUntil}`).join();
+    host.planUsage.record("fake", work.id, [new PlanWindow(PlanWindowName.Weekly, 99, reset)], new Date(host.timer.now()).toISOString());
+    const before = shown();
+    host.adapter.limits.set(work.id, new UsageLimit(reset));
+
+    await ReplySustainTests.ask(host, chat, bob, "one");
+    const refused = shown();
+    host.timer.jump(ReplySustainTests.hour + 1);
+
+    Assert.areEqual(["99 false null", `99 true ${reset}`, "99 false null"].join("|"), [before, refused, shown()].join("|"));
+  }
+
+  @TestMethod
   public async staysOnTheAccountItMovedToInEveryChatAndThroughARestart(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat: first, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
@@ -249,13 +267,15 @@ export class ReplySustainTests {
   @TestData("none", "Spare")
   @TestData("account", "Work")
   @TestData("plan", "Work")
-  public async keepsNoLimitOfAnAccountOrPlanLeftWhileTheLimitsProviderIsRead(left: string, next: string): Promise<void> {
+  @TestData("less", "Work")
+  public async keepsNoLimitOfAnAccountOrPlanLeftOrARefusalAReadEndedWhileTheLimitsProviderIsRead(left: string, next: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     await host.planUsage.restoreAsync(new AccountLimits(host.context), []);
     const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
     await host.providers.checkAsync(new ProviderIdParams(work.id));
-    host.planUsage.record("fake", work.id, [], new Date(0).toISOString(), "pro");
-    host.adapter.limits.set(work.id, new UsageLimit(new Date(host.timer.now() + ReplySustainTests.hour).toISOString()));
+    const reset = new Date(host.timer.now() + ReplySustainTests.hour).toISOString();
+    host.planUsage.record("fake", work.id, [new PlanWindow(PlanWindowName.FiveHour, 99, reset)], new Date(0).toISOString(), "pro");
+    host.adapter.limits.set(work.id, new UsageLimit(reset));
     const findAsync = host.providers.findAsync.bind(host.providers);
     let isChanged = false;
     host.providers.findAsync = async (id, transaction) => {
@@ -270,6 +290,8 @@ export class ReplySustainTests {
       }
       else if (left === "plan")
         host.planUsage.record("fake", work.id, [], new Date().toISOString(), "plus");
+      else if (left === "less")
+        host.planUsage.record("fake", work.id, [new PlanWindow(PlanWindowName.FiveHour, 40, reset)], new Date().toISOString());
       return found;
     };
 
@@ -345,7 +367,9 @@ export class ReplySustainTests {
     const [error] = await ReplySustainTests.errorsAsync(host, chat);
     Assert.isTrue(error?.includes(Resources.formatUsageLimitResets(Resources.formatSustainResetTime(later, new Date()))) ?? false, String(error));
     Assert.areEqual(`true ${later}`, host.planUsage.list().map(t => `${t.usedUp} ${t.usedUpUntil}`).join());
-    Assert.areEqual(0, (await new AccountLimits(host.context).listStopsAsync()).size, "Sustain kept a stop of its own");
+    await host.planUsage.whenKeptAsync();
+    Assert.areEqual(`${work.id}/gemini ${later}`, [...await new AccountLimits(host.context).listStopsAsync()]
+      .map(([account, stop]) => `${account.key} ${stop.resetsAt}`).join(), "Sustain kept a stop of its own");
   }
 
   @TestMethod
@@ -560,20 +584,39 @@ export class ReplySustainTests {
     const reset = new Date(host.timer.now() + ReplySustainTests.hour).toISOString();
     host.adapter.limits.set(work.id, new UsageLimit(reset));
     await ReplySustainTests.ask(host, chat, bob, "one");
+    host.timer.jump(ReplySustainTests.hour + 1);
+    const next = new Date(host.timer.now() + ReplySustainTests.hour).toISOString();
     host.adapter.limits.set(work.id, new UsageLimit(null));
     await ReplySustainTests.ask(host, chat, bob, "two");
     const before = await ReplySustainTests.errorsAsync(host, chat);
-    await host.adapter.lastListener?.onPlanUsageAsync([new PlanWindow(PlanWindowName.FiveHour, 100, reset)], new Date(host.timer.now()).toISOString());
+    await host.adapter.lastListener?.onPlanUsageAsync([new PlanWindow(PlanWindowName.FiveHour, 100, next)], new Date(host.timer.now() + 1).toISOString());
 
-    const resets = Resources.formatUsageLimitResets(Resources.formatSustainResetTime(reset, new Date()));
-    const stopped = ReplySustainTests.said(Resources.formatUsageLimitStopped(ReplySustainTests.stopped("Work"), resets));
+    const stoppedUntil = (time: string): string => ReplySustainTests.said(Resources.formatUsageLimitStopped(ReplySustainTests.stopped("Work"),
+      Resources.formatUsageLimitResets(time)));
+    const stopped = stoppedUntil(Resources.formatSustainResetTime(reset, new Date()));
     Assert.areEqual([stopped, ReplySustainTests.said(Resources.formatUsageLimitStopped(ReplySustainTests.stopped("Work"), null))].join("|"), before.join("|"));
-    Assert.areEqual([stopped, stopped].join("|"), (await ReplySustainTests.errorsAsync(host, chat)).join("|"));
+    const errors = await ReplySustainTests.errorsAsync(host, chat);
+    Assert.areEqual([stopped, stoppedUntil(Resources.formatSustainResetTime(next, new Date()))].join("|"), errors.join("|"));
     const payloads = (await ReplySustainTests.repliesAsync(host, chat)).flatMap(t => t.details.filter(d => d.kind === DetailKind.Error))
       .map(t => ReplySustainTests.objectOf(t.payload));
     Assert.areEqual("true,true", payloads.map(t => String(t[Resources.sustainStoppedField])).join(","));
-    const marked = ReplySustainTests.said(Resources.formatUsageLimitStopped(ReplySustainTests.stopped("Work"), Resources.formatUsageLimitResets(`<${reset}>`)));
-    Assert.areEqual([marked, marked].join("|"), (await ReplySustainTests.markedErrorsAsync(host, chat)).join("|"));
+    Assert.areEqual([stoppedUntil(`<${reset}>`), stoppedUntil(`<${next}>`)].join("|"), (await ReplySustainTests.markedErrorsAsync(host, chat)).join("|"));
+  }
+
+  @TestMethod
+  public async namesTheResetAnEarlierRefusalGaveWhereTheNextOneGivesNone(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, false);
+    const reset = new Date(host.timer.now() + ReplySustainTests.hour).toISOString();
+    host.adapter.limits.set(work.id, new UsageLimit(reset));
+    await ReplySustainTests.ask(host, chat, bob, "one");
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+
+    await ReplySustainTests.ask(host, chat, bob, "two");
+
+    const [first, second] = await ReplySustainTests.errorsAsync(host, chat);
+    Assert.isTrue(first?.includes(Resources.formatUsageLimitResets(Resources.formatSustainResetTime(reset, new Date()))) ?? false, String(first));
+    Assert.areEqual(first, second);
   }
 
   @TestMethod

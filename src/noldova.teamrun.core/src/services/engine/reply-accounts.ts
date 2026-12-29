@@ -21,15 +21,19 @@ export class ReplyAccounts {
   private readonly sustain: SustainRouter;
   private readonly canReply: IEngineCallbacks["canReply"];
   private readonly unkeptFallbacksAsync: IEngineCallbacks["unkeptFallbacksAsync"];
+  private readonly limitRefusalAsync: IEngineCallbacks["limitRefusalAsync"];
 
   public constructor(services: EngineServices, sustain: SustainRouter, callbacks: IEngineCallbacks) {
     this.services = services;
     this.sustain = sustain;
     this.canReply = callbacks.canReply;
     this.unkeptFallbacksAsync = callbacks.unkeptFallbacksAsync;
+    this.limitRefusalAsync = callbacks.limitRefusalAsync;
   }
 
   public async nextInAsync(called: Teammate, chatId: string, limit: AnswerLimit, transaction?: SqlTransaction): Promise<NextAccount> {
+    if (!Object.isNull(await this.limitRefusalAsync(called, chatId, limit, transaction)))
+      return new NextAccount(null, false);
     return this.accountOfAsync(await this.choiceInAsync(called, chatId, limit, null, [], transaction), transaction);
   }
 

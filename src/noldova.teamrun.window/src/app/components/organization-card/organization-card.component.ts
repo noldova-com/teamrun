@@ -9,7 +9,7 @@
 import { Component, computed, effect, inject, type InputSignal, input, output, type OutputEmitterRef, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { type Chat, type Department, OrganizationParent, type Project, type Teammate } from "@noldova/teamrun.protocol";
+import { type Chat, type Department, OrganizationParent, type PlanUsage, type Project, type Teammate } from "@noldova/teamrun.protocol";
 import { DialogService, IconButtonComponent, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective,
   MeterComponent, PopoverTriggerDirective, SelectComponent, SelectOption } from "@noldova/ui.components.angular";
 
@@ -68,8 +68,12 @@ export class OrganizationCardComponent {
   protected readonly layout: OrganizationLayoutService = inject(OrganizationLayoutService);
   protected readonly fields: Signal<ReadonlySet<OrganizationCardField>> = computed(() => this.layout.layout().fieldsOf(this.teammate().id));
   protected readonly showsWork: Signal<boolean> = computed(() => Resources.organizationWorkFields.some(t => this.fields().has(t)));
+  protected readonly showsUsage: Signal<boolean> = computed(() => this.fields().has(OrganizationCardField.Usage)
+    && !(this.fields().has(OrganizationCardField.Status) && this.statuses.statusOf(this.teammate().id)() === TeammateStatus.UsageLimit));
+  protected readonly plan: Signal<PlanUsage | null> = computed(() => this.store.planUsageOfProvider(this.teammate().providerId, this.teammate().model));
+  protected readonly stop: Signal<string | null> = computed(() => this.formatter.usedUpLabel(this.plan(), this.store.poolNameOf(this.plan())));
   protected readonly usage: Signal<OrganizationCardUsage | null> = computed(() => {
-    const plan = this.store.planUsageOfProvider(this.teammate().providerId, this.teammate().model);
+    const plan = this.plan();
     for (const meter of Object.isNull(plan) ? [] : this.formatter.limitsOf(plan))
       if (!Object.isNull(meter.percent))
         return new OrganizationCardUsage(meter, (Resources.wholePercent - meter.percent) / Resources.wholePercent);

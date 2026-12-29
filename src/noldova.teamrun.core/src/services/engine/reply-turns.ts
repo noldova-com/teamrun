@@ -277,7 +277,7 @@ export class ReplyTurns {
   }
 
   private async noteRefusalAsync(item: ReplyWork, run: ReplyRun): Promise<void> {
-    await this.replySustain.noteLimitAsync(item.provider, run);
+    await this.replySustain.noteLimitAsync(run);
     if (run.isSignInRefused && !Object.isNull(item.provider))
       this.track(item.message.chatId, this.noteSignInRefusedAsync(item.provider.id, run));
   }
@@ -322,7 +322,7 @@ export class ReplyTurns {
     const leaveScratch = await this.context.scratchActivity.enterAsync(reply.chatId, item.run.signal);
     let use: Disposable | null = null;
     try {
-      const [servers, refusal] = await this.launchChecksAsync(item, folder, run, requested, null);
+      const [servers, refusal] = await this.launchChecksAsync(item, folder, run, requested, null, [reminder.setByMessageId]);
       if (!Object.isNull(refusal))
         return SessionOpening.Refused;
       const hasTools = !Object.isNull(this.tools) && adapter.takesTeamRunTools === true;
@@ -390,9 +390,9 @@ export class ReplyTurns {
   }
 
   private async launchChecksAsync(item: ReplyWork, folder: WorkFolder, run: ReplyRun, requested: RequestedSettings,
-    known: string | null | undefined): Promise<[LaunchServers, string | null]> {
+    known: string | null | undefined, ownerIds: readonly string[] = []): Promise<[LaunchServers, string | null]> {
     const reply = item.message;
-    const ceilingRefusal = await this.modeCeilingRefusalAsync(reply, requested, ModeGatePath.TurnStart);
+    const ceilingRefusal = await this.modeCeilingRefusalAsync(reply, requested, ModeGatePath.TurnStart, ownerIds);
     const readOnly = ReadOnlyLaunch.isReadOnly(requested, this.registry.get(requested.kind)) || !Object.isNull(ceilingRefusal);
     const servers = await ReadOnlyLaunch.serversAsync(readOnly, item.provider,
       provider => this.sharedOfAsync(provider, reply.teammateId, folder.path, reply.chatId, run, item.run.signal));

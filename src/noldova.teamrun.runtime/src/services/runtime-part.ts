@@ -414,7 +414,7 @@ export class RuntimePart implements IRuntimePart {
     const apiKeys = new ApiKeysService(database, apiKeyStore, registry, providers, context.secrets, events, context.log);
     const organization = new OrganizationService(database);
     const teammates = new TeammatesService(database, providers, chats, organization);
-    const planUsage = new PlanUsageService(events);
+    const planUsage = new PlanUsageService(events, undefined, context.log);
     this.planUsage = planUsage;
     const updateChecks = new ToolUpdateChecks(context.settings);
     const kinds = new ProviderKindsService(registry, providers, events, updateChecks, planUsage, teammates, context.log,

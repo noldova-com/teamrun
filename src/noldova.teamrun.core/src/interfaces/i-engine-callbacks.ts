@@ -70,8 +70,9 @@ export interface IEngineCallbacks {
   nextSettingsAsync(member: ChatMember): Promise<NextSettings | null>;
   chatModeOfAsync(teammate: Teammate, kind: string, chatId: string, limit: AnswerLimit, transaction?: SqlTransaction): Promise<string | null>;
   unkeptFallbacksAsync(teammate: Teammate, chatId: string, limit: AnswerLimit, transaction?: SqlTransaction): Promise<ReadonlySet<string>>;
-  modeCeilingRefusalAsync(reply: Message, requested: RequestedSettings, path: ModeGatePath): Promise<string | null>;
-  answerLimitAsync(reply: Message, transaction?: SqlTransaction): Promise<AnswerLimit>;
+  modeCeilingRefusalAsync(reply: Message, requested: RequestedSettings, path: ModeGatePath, ownerIds?: readonly string[]): Promise<string | null>;
+  answerLimitAsync(reply: Message, transaction?: SqlTransaction, ownerIds?: readonly string[]): Promise<AnswerLimit>;
+  limitRefusalAsync(teammate: Teammate, chatId: string, limit: AnswerLimit, transaction?: SqlTransaction): Promise<string | null>;
   plansFirstAsync(chatId: string, kind: string, teammateId: string | null, transaction?: SqlTransaction): Promise<boolean>;
   offeredOnAsync(provider: Provider, settings: ChatMemberSettings): Promise<ChatMemberSettings | null>;
   windowOnAsync(teammate: Teammate, provider: Provider, model: string | null): Promise<number | null>;
@@ -84,8 +85,8 @@ export interface IEngineCallbacks {
   cancelPendingAsync(item: ReplyWork): Promise<void>;
   findWorkFolderAsync(chat: Chat, prepare: boolean, transaction?: SqlTransaction): Promise<WorkFolder | null>;
   findProviderAsync(id: string | null, transaction?: SqlTransaction): Promise<Provider | null>;
-  wakeRequestedAsync(source: Message, requested: RequestedSettings, transaction?: SqlTransaction): Promise<RequestedSettings>;
-  wakeReachAsync(source: Message, provenance: Provenance): Promise<WakeReach>;
+  wakeRequestedAsync(source: Message, requested: RequestedSettings, ownerIds: readonly string[]): Promise<RequestedSettings>;
+  wakeReachAsync(source: Message, provenance: Provenance, ownerIds: readonly string[]): Promise<WakeReach>;
   adoptSender(token: string, own: string): boolean;
   holdWake(messageId: string, chatId: string, folder: string): () => void;
   interruptUnstartedAsync(reply: Message): Promise<void>;

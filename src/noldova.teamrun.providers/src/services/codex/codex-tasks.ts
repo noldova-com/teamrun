@@ -52,6 +52,10 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
     this.woken = woken;
   }
 
+  public get activeCommands(): readonly string[] {
+    return [...this.running.values(), ...this.pending.values()].map(t => t.command);
+  }
+
   public get isIdle(): boolean {
     return this.closed || (!this.accepting && this.pending.size === 0 && this.running.size === 0);
   }

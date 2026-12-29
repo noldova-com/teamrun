@@ -73,6 +73,7 @@ export class Resources {
   public static readonly modeNameField: string = "modeName";
   public static readonly automationIdField: string = "automationId";
   public static readonly automationField: string = "automation";
+  public static readonly modeIdField: string = "modeId";
   public static readonly modeLevelField: string = "modeLevel";
   public static readonly automationWord: string = "automation";
   public static readonly replyIdField: string = "replyId";
@@ -815,6 +816,7 @@ export class Resources {
   public static readonly readAtField: string = "readAt";
   public static readonly usedUpField: string = "usedUp";
   public static readonly usedUpUntilField: string = "usedUpUntil";
+  public static readonly refusedWindowField: string = "refusedWindow";
   public static readonly timesField: string = "times";
   public static readonly atField: string = "at";
   public static readonly defaultShortDateFormat: string = "d MMM";
@@ -822,6 +824,7 @@ export class Resources {
   public static readonly datePatternQuote: string = "'";
   public static readonly yearAndWeekdayTokens: readonly string[] = ["yyyy", "yy", "EEEE", "EEE"];
   public static readonly fullPercent: number = 100;
+  public static readonly stopResetTolerance: number = 60_000;
   public static readonly taskIdField: string = "taskId";
   public static readonly clearedAtField: string = "clearedAt";
   public static readonly messageIdsField: string = "messageIds";
@@ -1043,6 +1046,7 @@ export class Resources {
   public static readonly planWindowPoolsMixed: string = "A plan usage's windows are all of one pool.";
   public static readonly invalidWrittenTime: string = "A written time names a date and time that can be read.";
   public static readonly usedUpUntilWithoutUsedUp: string = "A plan usage names when it stops being used up only while it is used up.";
+  public static readonly refusedWindowWithoutUsedUp: string = "A plan usage names the window it was refused for only while it is used up.";
   public static readonly backgroundTaskEndMismatch: string = "A running background task has no end time; an ended one has it.";
   public static readonly backgroundTaskExitMismatch: string = "A running background task has no exit code.";
   public static readonly versionTextInvalid: string = "A protocol version is two non-negative decimal integers separated by a dot.";

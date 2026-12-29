@@ -77,6 +77,14 @@ export class ResourcesTests {
   }
 
   @TestMethod
+  public namesTheCodexWorkThatDelaysAReplyAndSaysWhereToStopIt(): void {
+    Assert.areEqual("Waiting for npm test, review to finish. You can stop the work in Background tasks.",
+      Resources.formatCodexWaitingForTasks(["npm\n  test", "review"]));
+    Assert.areEqual("Waiting for background work to finish. You can stop the work in Background tasks.",
+      Resources.formatCodexWaitingForTasks([]));
+  }
+
+  @TestMethod
   public quotesACodexCommandsOutputOnOneNamedLineAndOnlyItsEndWhenItIsLong(): void {
     const long = Resources.formatCodexCommandResult("npm test", null, `${"a".repeat(10)}${"b".repeat(Resources.maximumCodexResultLength)}`);
 

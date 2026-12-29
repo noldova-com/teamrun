@@ -14,22 +14,41 @@ import { Resources } from "../resources.js";
 
 export class SenderAutomation {
   public readonly automationId: string;
-  public readonly modeLevel: number;
+  public readonly kind: string;
+  public readonly modeId: string | null;
+  public readonly modeLevel: number | null;
 
-  public constructor(automationId: string, modeLevel: number) {
+  public constructor(automationId: string, kind: string, modeId: string | null, modeLevel: number | null) {
     ArgumentException.throwIfNullOrWhitespace(automationId, Resources.automationIdField);
-    if (!Number.isInteger(modeLevel) || modeLevel < 0)
+    ArgumentException.throwIfNullOrWhitespace(kind, Resources.kindField);
+    if (!Object.isNull(modeLevel) && (!Number.isInteger(modeLevel) || modeLevel < 0))
       throw new ArgumentException(Resources.automationLevelInvalid, Resources.modeLevelField);
 
     this.automationId = automationId;
+    this.kind = kind;
+    this.modeId = modeId;
     this.modeLevel = modeLevel;
   }
 
   public static fromReader(reader: JsonReader): SenderAutomation {
-    return new SenderAutomation(reader.readNonBlankString(Resources.automationIdField), reader.readInteger(Resources.modeLevelField));
+    return new SenderAutomation(reader.readNonBlankString(Resources.automationIdField), reader.readNonBlankString(Resources.kindField),
+      reader.readNullableString(Resources.modeIdField), reader.readNullableInteger(Resources.modeLevelField));
+  }
+
+  public get isLevelOnly(): boolean {
+    return Object.isNull(this.modeId) && !Object.isNull(this.modeLevel);
+  }
+
+  public hasModeOf(other: SenderAutomation): boolean {
+    return this.kind === other.kind && this.modeId === other.modeId && this.modeLevel === other.modeLevel;
+  }
+
+  public withLevelOnly(modeLevel: number): SenderAutomation {
+    return new SenderAutomation(this.automationId, this.kind, null, modeLevel);
   }
 
   public toJson(): JsonObject {
-    return { [Resources.automationIdField]: this.automationId, [Resources.modeLevelField]: this.modeLevel };
+    return { [Resources.automationIdField]: this.automationId, [Resources.kindField]: this.kind, [Resources.modeIdField]: this.modeId,
+      [Resources.modeLevelField]: this.modeLevel };
   }
 }

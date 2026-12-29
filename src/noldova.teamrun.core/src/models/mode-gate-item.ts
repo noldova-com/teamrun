@@ -19,9 +19,10 @@ export class ModeGateItem {
   public readonly planning: boolean;
   public readonly leftPlan: boolean;
   public readonly planner: HelperPlanner | null;
+  public readonly ownerIds: readonly string[];
 
   public constructor(path: ModeGatePath, reply: Message, kind: string, mode: string | null, planning: boolean, leftPlan: boolean = false,
-    planner: HelperPlanner | null = null) {
+    planner: HelperPlanner | null = null, ownerIds: readonly string[] = []) {
     this.path = path;
     this.reply = reply;
     this.kind = kind;
@@ -29,5 +30,6 @@ export class ModeGateItem {
     this.planning = planning;
     this.leftPlan = leftPlan;
     this.planner = planner;
+    this.ownerIds = [...ownerIds];
   }
 }

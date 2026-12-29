@@ -98,6 +98,8 @@ export class WakeTurns {
   private readonly endedTaskAsync: IEngineCallbacks["endedTaskAsync"];
   private readonly runningTasksAsync: IEngineCallbacks["runningTasksAsync"];
   private readonly taskOwnersOf: IEngineCallbacks["taskOwnersOf"];
+  private readonly answerLimitAsync: IEngineCallbacks["answerLimitAsync"];
+  private readonly limitRefusalAsync: IEngineCallbacks["limitRefusalAsync"];
   private readonly sharedOfAsync: IEngineCallbacks["sharedOfAsync"];
   private readonly requireChatAsync: IEngineCallbacks["requireChatAsync"];
   private readonly extraFoldersOfAsync: IEngineCallbacks["extraFoldersOfAsync"];
@@ -150,6 +152,8 @@ export class WakeTurns {
     this.endedTaskAsync = callbacks.endedTaskAsync;
     this.runningTasksAsync = callbacks.runningTasksAsync;
     this.taskOwnersOf = callbacks.taskOwnersOf;
+    this.answerLimitAsync = callbacks.answerLimitAsync;
+    this.limitRefusalAsync = callbacks.limitRefusalAsync;
     this.sharedOfAsync = callbacks.sharedOfAsync;
     this.requireChatAsync = callbacks.requireChatAsync;
     this.extraFoldersOfAsync = callbacks.extraFoldersOfAsync;
@@ -198,7 +202,10 @@ export class WakeTurns {
     const member = await this.chats.findMemberAsync(new ChatMemberParams(source.chatId, teammate.id));
     if (Object.isNull(member) || (wake.compaction && Object.isNull(member.nativeSessionId)))
       return null;
-    if ((!Object.isNull(reminder) || !WakeTurns.isUnexplained(wake)) && await this.hasOutlivedLaunchAsync(source, provenance, wake)) {
+    const ownerIds = Object.isNull(reminder) ? this.ownerIdsOf(source, wake.endedTaskIds) : [reminder.setByMessageId];
+    if ((!Object.isNull(reminder) || !WakeTurns.isUnexplained(wake)) && (
+      !Object.isNull(await this.limitRefusalAsync(teammate, source.chatId, await this.answerLimitAsync(source, undefined, ownerIds)))
+      || await this.hasOutlivedLaunchAsync(source, provenance, wake, ownerIds))) {
       await (Object.isNull(reminder) ? this.keepForLaterAsync(source, wake, stoppedTaskIds, null) : this.deliverAsync(source, reminder));
       return null;
     }
@@ -218,20 +225,20 @@ export class WakeTurns {
       ...Object.isNull(wake.command) ? {} : { [ProtocolResources.commandField]: wake.command },
       ...wake.isSubAgent ? { [ProtocolResources.kindField]: ProtocolResources.wakeSubAgentTask } : {},
       ...Object.isNull(wake.description) ? {} : { [ProtocolResources.descriptionField]: wake.description },
-      ...ChatWakes.startedByOf(source.id, Object.isNull(reminder) ? this.taskOwnersOf(source.chatId, wake.endedTaskIds) : [reminder.setByMessageId])
+      ...ChatWakes.startedByOf(source.id, ownerIds)
     };
     const text = wake.compaction ? Resources.idleCompactionNote : !Object.isNull(reminder) ? Resources.reminderNote
       : Resources.formatWakeNote(wake.description, wake.command, wake.isSubAgent);
     const note = new MessageDetail(0, DetailKind.Note, text, payload, now);
     const token = randomBytes(Resources.senderTokenBytes).toString("base64url");
-    const requested = await this.wakeRequestedAsync(source, provenance.requested);
+    const requested = await this.wakeRequestedAsync(source, provenance.requested, ownerIds);
     const plansFirst = (): Promise<boolean> => this.plansFirstAsync(source.chatId, requested.kind, source.teammateId);
     const planFirst = await plansFirst();
     const checked = requested.withPlanFirst(planFirst);
-    if (!Object.isNull(await this.modeCeilingRefusalAsync(source, checked, ModeGatePath.Wake)))
+    if (!Object.isNull(await this.modeCeilingRefusalAsync(source, checked, ModeGatePath.Wake, ownerIds)))
       return null;
     const turn = new WakeTurn(SenderEnvironment.of(token), planFirst, t => this.adoptSender(t, token), requested.mode,
-      () => this.wakeReachAsync(source, provenance), plansFirst, () => this.context.instructionEdits.readTextsAsync(), planAccount);
+      () => this.wakeReachAsync(source, provenance, ownerIds), plansFirst, () => this.context.instructionEdits.readTextsAsync(), planAccount);
     const steps = this.replyHops.get(source.chatId);
     const step = steps?.get(source.id);
     if (Object.isUndefined(steps) || Object.isUndefined(step) || this.state.closing)
@@ -282,7 +289,7 @@ export class WakeTurns {
     this.state.opening.add(item);
     if (!wake.waitsItsTurn)
       this.places.openWake(item);
-    const refused = await this.checkOpeningAsync(item, source, checked, reminder).catch(async (error: unknown) => {
+    const refused = await this.checkOpeningAsync(item, source, checked, reminder, ownerIds).catch(async (error: unknown) => {
       activity.leave(lease);
       await this.settleSafelyAsync(source.chatId, () => this.abandonAsync(item));
       throw error;
@@ -315,11 +322,19 @@ export class WakeTurns {
     return item;
   }
 
-  private async checkOpeningAsync(item: ReplyWork, source: Message, checked: RequestedSettings, reminder: SessionReminder | null): Promise<string | null> {
+  private ownerIdsOf(source: Message, taskIds: readonly string[]): readonly string[] {
+    return taskIds.flatMap(t => {
+      const owners = this.taskOwnersOf(source.chatId, [t]);
+      return owners.length === 0 ? [source.id] : owners;
+    });
+  }
+
+  private async checkOpeningAsync(item: ReplyWork, source: Message, checked: RequestedSettings, reminder: SessionReminder | null,
+    ownerIds: readonly string[]): Promise<string | null> {
     await this.places.showWaitingAsync(item);
     if (!Object.isNull(reminder))
       await this.reminders.tellAsync(source.chatId);
-    return this.modeCeilingRefusalAsync(source, checked, ModeGatePath.Wake);
+    return this.modeCeilingRefusalAsync(source, checked, ModeGatePath.Wake, ownerIds);
   }
 
   private async abandonAsync(item: ReplyWork): Promise<void> {
@@ -408,9 +423,9 @@ export class WakeTurns {
     return this.state.agentStops.isUpdating ? Resources.updatedTaskEnding : Resources.stoppedTaskEnding;
   }
 
-  private async hasOutlivedLaunchAsync(source: Message, provenance: Provenance, wake: TurnWake): Promise<boolean> {
+  private async hasOutlivedLaunchAsync(source: Message, provenance: Provenance, wake: TurnWake, ownerIds: readonly string[]): Promise<boolean> {
     try {
-      const reach = await this.wakeReachAsync(source, provenance);
+      const reach = await this.wakeReachAsync(source, provenance, ownerIds);
       const hasMoved = !Object.isNull(reach.provider) && !Object.isNull(provenance.providerId) && reach.provider.id !== provenance.providerId;
       return hasMoved || wake.exceeds(reach);
     }

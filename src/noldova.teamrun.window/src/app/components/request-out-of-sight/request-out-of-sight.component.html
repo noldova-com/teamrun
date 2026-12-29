@@ -10,7 +10,7 @@ LICENSE file in the root directory of this source tree.
   <section #card class="card" [class.unplaced]="isUnplaced()" [class.list]="openId() === null" [attr.aria-label]="resources.requestOutOfSightLabel">
     <div #rows class="rows" role="list">
       @for (request of shown(); track request.id) {
-        <nol-teamrun-waiting-row role="listitem" [request]="request" [historyChatId]="chatId()" [others]="$last ? hidden().length - 1 : 0" [isListOpen]="isListOpen()"
+        <nol-teamrun-waiting-row role="listitem" [class.has-visible-note]="sight.hasHand(request.approval.messageId)" [request]="request" [historyChatId]="chatId()" [others]="$last ? hidden().length - 1 : 0" [isListOpen]="isListOpen()"
           [isOpen]="openId() === request.id" [place]="place()" [rows]="rows" (toggled)="toggle(request.id)" (listToggled)="toggleList()" />
       }
     </div>
