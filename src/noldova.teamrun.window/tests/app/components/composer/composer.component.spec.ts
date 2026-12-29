@@ -98,6 +98,7 @@ import { page, userEvent } from "vitest/browser";
 
 import { ComposerComponent } from "../../../../src/app/components/composer/composer.component";
 import { ChatAction } from "../../../../src/app/enums/chat-action";
+import { EditOutcome } from "../../../../src/app/enums/edit-outcome";
 import { ImageOpenMode } from "../../../../src/app/enums/image-open-mode";
 import { SendHold } from "../../../../src/app/enums/send-hold";
 import { SendKey } from "../../../../src/app/enums/send-key";
@@ -6821,6 +6822,22 @@ describe("ComposerComponent", () => {
       await listed();
 
       expect([editingNote(), box().value, added(), context.noticeText()]).toEqual([undefined, left, [], null]);
+    });
+
+    it.each(Object.values(EditOutcome))("ends an edit unless its save failed, and keeps its text unless it was saved: %s", async outcome => {
+      await running();
+      await listed(waiting("w1", "first"));
+      await key("ArrowUp");
+      if (outcome === EditOutcome.Sent)
+        context.refuse(MethodName.WaitingMessageEdit, ErrorCode.Conflict, "Being sent.", "w1", ProtocolResources.messageSentRefusal);
+      if (outcome === EditOutcome.Failed)
+        context.fail(MethodName.WaitingMessageEdit, "Disconnected");
+
+      await write("first, changed");
+
+      const isFailed = outcome === EditOutcome.Failed;
+      const left = [isFailed ? Resources.editingWaitingNote : undefined, outcome === EditOutcome.Saved ? "" : "first, changed", isFailed];
+      await Wait.until(() => expect([editingNote(), box().value, context.noticeText() !== null]).toEqual(left));
     });
 
     it("keeps an open edit while its message is being sent, doesn't open one then, and edits it again once the reply refuses it", async () => {
