@@ -677,18 +677,32 @@ export class CodexTasksTests {
   }
 
   @TestMethod
-  public async waitsForTheOldServersTaskBeforeResumingAndReleasingTheThreadAfterAnUpdate(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async waitsForTheOldServersTaskBeforeResumingAndReleasingTheThreadAfterAnUpdate(late: boolean): Promise<void> {
     await using host = new CodexTestHost();
     const versionFile = host.directory.resolve("codex-version");
     host.installCodex(versionFile, "1.0.0");
-    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_VERSION_FILE: versionFile, TEAMRUN_FAKE_CODEX_STORED: "kept" });
+    const provider = host.createProvider();
+    const environment: NodeJS.ProcessEnv = { ...host.environment, TEAMRUN_FAKE_CODEX_VERSION_FILE: versionFile, TEAMRUN_FAKE_CODEX_STORED: "kept" };
+    const adapter = host.createAdapter(environment);
     const listener = new RecordingTurnListener();
+    const releaseList = host.directory.resolve("profile", "list-release");
+    const signal = new AbortController().signal;
+    const unsubscribes = async (): Promise<string> => {
+      const last = new RecordingTurnListener();
+      const resumed = await adapter.runTurn(host.createRequest("role-payload", provider, "kept"), last, signal);
+      Assert.areEqual(TurnOutcome.Completed, resumed.outcome);
+      Assert.areEqual("kept", resumed.nativeSessionId);
+      return JSON.stringify(JSON.parse(last.details.find(t => t.kind === DetailKind.Text)?.text ?? "{}").unsubscribes);
+    };
     try {
-      await adapter.runTurn(host.createRequest("background", null, "kept"), listener, new AbortController().signal);
+      await adapter.runTurn(host.createRequest("background", provider, "kept"), listener, signal);
       await host.programs.untilAsync(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
+      environment["TEAMRUN_FAKE_CODEX_LIST"] = "held";
       host.installCodex(versionFile, "1.1.0");
       const next = new RecordingTurnListener();
-      const reply = adapter.runTurn(host.createRequest("complete", null, "kept"), next, new AbortController().signal);
+      const reply = adapter.runTurn(host.createRequest("complete", provider, "kept"), next, signal);
       const waits = (): boolean => next.details.some(t => t.kind === DetailKind.Note && t.text.includes("npm run dev"));
       try {
         await Wait.untilOrSettled(waits, reply);
@@ -703,15 +717,26 @@ export class CodexTasksTests {
       Assert.areEqual(TurnOutcome.Completed, result.outcome);
       Assert.areEqual("kept", result.nativeSessionId);
       await host.programs.untilAsync(() => host.programs.ended.length === 1, "The task's program did not end.");
+      await host.programs.untilAsync(() => existsSync(host.directory.resolve("profile", "list")), "The replacement server did not list terminals.");
+      if (late) {
+        host.idleTimer.advance(host.timings.idleLimit);
+        Assert.areEqual("[]", await unsubscribes());
+      }
+      writeFileSync(releaseList, "");
+      const idle = (): boolean => LimitWaits.are(host.idleTimer, [host.timings.idleLimit]);
+      await host.programs.untilAsync(idle, "The terminal list did not finish before the last thread hold expired.");
       host.idleTimer.advance(host.timings.idleLimit);
-      const last = new RecordingTurnListener();
-      await adapter.runTurn(host.createRequest("role-payload", null, "kept"), last, new AbortController().signal);
-      const released = JSON.parse(last.details.find(t => t.kind === DetailKind.Text)?.text ?? "{}").unsubscribes;
+      await host.programs.untilAsync(idle, "The released thread did not leave the replacement app-server idle.");
 
-      Assert.areEqual(JSON.stringify(["kept"]), JSON.stringify(released));
+      Assert.areEqual(JSON.stringify(["kept"]), await unsubscribes());
+      Assert.areEqual(2, host.programs.started.length);
       Assert.areEqual(1, adapter.clientCount);
     }
-    finally { await adapter.shutdown(); }
+    finally {
+      if (!existsSync(releaseList))
+        writeFileSync(releaseList, "");
+      await adapter.shutdown();
+    }
   }
 
   @TestMethod
