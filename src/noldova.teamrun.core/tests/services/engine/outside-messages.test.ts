@@ -705,7 +705,7 @@ export class OutsideMessagesTests {
   @TestData("two at the same minute", false, 5.5, true, 5.5, "ask ask")
   @TestData("one let in early", false, 5.2, true, 7, "ask ask")
   @TestData("two of the person's", false, 5.2, false, 5.6, "bypass bypass")
-  @TestData("an outside one far ahead", false, 5.2, true, 600, "bypass bypass")
+  @TestData("an outside one far ahead, then a turn that no reminder is due for", false, 5.2, true, 600, "bypass ask")
   public async startsATurnThatSeveralRemindersCouldHaveStartedInTheLowestOfTheirModes(name: string, repeatingFromOutside: boolean, repeatingAt: number,
     onceFromOutside: boolean, onceAt: number, modes: string): Promise<void> {
     await using host = await CoreHost.createAsync();
