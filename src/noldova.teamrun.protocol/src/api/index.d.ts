@@ -6091,7 +6091,12 @@ export declare class AutomationTime {
   public constructor(repeat: AutomationRepeat, time: string | null, date: string | null, days: readonly number[], hours: number | null);
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromReader(reader: JsonReader): AutomationTime;
-  /** The first start after a time in milliseconds, or `null` when none is left. */
+  /**
+   * The first start after a time, or `null` when none is left.
+   * @param time A time in milliseconds. `Hours` has no time of day of its own and counts from this time, so pass its last start, or now for its first one.
+   * @returns The start in milliseconds. For `Hours` it is the time plus the hours and can have passed, such as after a sleep: ask again with the
+   * result until it is still ahead. For the other repeats, pass now to get the first start still ahead.
+   */
   public nextAfter(time: number): number | null;
   /** Returns the wire representation. */
   public toJson(): JsonObject;
@@ -6133,7 +6138,7 @@ export declare class AutomationRule {
   public readonly name: string;
   /** The `Teammate` that answers. */
   public readonly teammateId: string;
-  /** The `Project` of its own chat, or `null` for none. */
+  /** The `Project` of its own chat, or `null` for none and for an existing chat. */
   public readonly projectId: string | null;
   /** The existing `Chat` it writes into, or `null` for a chat of its own. */
   public readonly chatId: string | null;
@@ -6149,7 +6154,7 @@ export declare class AutomationRule {
    * Initializes a validated instance.
    * @param name Its name, 1 to 60 characters.
    * @param teammateId The `Teammate` that answers.
-   * @param projectId The `Project` of its own chat, or `null` for none.
+   * @param projectId The `Project` of its own chat, or `null` for none and for an existing chat.
    * @param chatId The existing `Chat` it writes into, or `null` for a chat of its own.
    * @param text The text the teammate gets.
    * @param mode The permission mode it was saved with, or `null` for the one the teammate has when it is saved.

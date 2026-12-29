@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { spawnSync } from "node:child_process";
+import { type SpawnSyncReturns, spawnSync } from "node:child_process";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
@@ -79,6 +79,35 @@ export class AutomationTimeTests {
   }
 
   @TestMethod
+  public countsHoursFromTheTimeItGetsAndTheOtherRepeatsFromTheirTimeOfDayAfterASleep(): void {
+    const hourly = new AutomationTime(AutomationRepeat.Hours, null, null, [], 4);
+    const lastStart = AutomationTimeTests.at(2026, 12, 28, 9);
+    const [wokenAfterOne, wokenAfterSeveral] = [AutomationTimeTests.at(2026, 12, 28, 14), AutomationTimeTests.at(2026, 12, 31, 22)];
+
+    Assert.areEqual(AutomationTimeTests.at(2026, 12, 28, 13), hourly.nextAfter(lastStart));
+    Assert.areEqual(AutomationTimeTests.at(2026, 12, 28, 17), AutomationTimeTests.aheadOf(hourly, lastStart, wokenAfterOne));
+    Assert.areEqual(AutomationTimeTests.at(2027, 1, 1, 1), AutomationTimeTests.aheadOf(hourly, lastStart, wokenAfterSeveral));
+    Assert.areEqual(AutomationTimeTests.at(2026, 12, 29, 9), AutomationTimeTests.daily.nextAfter(wokenAfterOne));
+    Assert.areEqual(AutomationTimeTests.at(2027, 1, 1, 9), AutomationTimeTests.daily.nextAfter(wokenAfterSeveral));
+  }
+
+  @TestMethod
+  public startsOnTheChosenWeekdayWhenTheClocksChangePastMidnight(): void {
+    const script = `import { AutomationRepeat, AutomationTime } from "@noldova/teamrun.protocol";
+      const startsOf = (day, from) => {
+        const time = new AutomationTime(AutomationRepeat.Weekdays, "23:30", null, [day], null);
+        const first = time.nextAfter(Date.parse(from));
+        return [first, time.nextAfter(first)].map(t => new Date(t).toISOString()).join();
+      };
+      process.stdout.write([startsOf(6, "2027-03-22T12:00:00Z"), startsOf(6, "2027-03-28T01:10:00Z"), startsOf(0, "2027-03-22T12:00:00Z")].join("|"));`;
+
+    const run = AutomationTimeTests.runIn("America/Nuuk", script);
+
+    Assert.areEqual(["2027-03-28T01:30:00.000Z,2027-04-04T00:30:00.000Z", "2027-03-28T01:30:00.000Z,2027-04-04T00:30:00.000Z",
+      "2027-03-29T00:30:00.000Z,2027-04-05T00:30:00.000Z"].join("|"), run.stdout, run.stderr);
+  }
+
+  @TestMethod
   public keepsTheTimeOfDayWhenTheClocksChangeAndStartsOnceInTheHourThatIsSkippedOrComesTwice(): void {
     const script = `import { AutomationRepeat, AutomationTime } from "@noldova/teamrun.protocol";
       const startsOf = (clock, from) => {
@@ -89,12 +118,23 @@ export class AutomationTimeTests {
       };
       process.stdout.write([startsOf("09:00", "2026-03-07T12:00:00Z"), startsOf("02:30", "2026-03-07T06:00:00Z"), startsOf("01:30", "2026-10-31T04:00:00Z")].join("|"));`;
 
-    const run = spawnSync(process.execPath, ["--input-type=module", "--eval", script],
-      { cwd: fileURLToPath(new URL(".", import.meta.url)), encoding: "utf8", env: { ...process.env, TZ: "America/New_York" } });
+    const run = AutomationTimeTests.runIn("America/New_York", script);
 
     Assert.areEqual(["2026-03-07T14:00:00.000Z,2026-03-08T13:00:00.000Z,2026-03-09T13:00:00.000Z",
       "2026-03-07T07:30:00.000Z,2026-03-08T07:30:00.000Z,2026-03-09T06:30:00.000Z",
       "2026-10-31T05:30:00.000Z,2026-11-01T05:30:00.000Z,2026-11-02T06:30:00.000Z"].join("|"), run.stdout, run.stderr);
+  }
+
+  private static aheadOf(time: AutomationTime, lastStart: number, now: number): number | null {
+    let next = time.nextAfter(lastStart);
+    while (!Object.isNull(next) && next <= now)
+      next = time.nextAfter(next);
+    return next;
+  }
+
+  private static runIn(timeZone: string, script: string): SpawnSyncReturns<string> {
+    return spawnSync(process.execPath, ["--input-type=module", "--eval", script],
+      { cwd: fileURLToPath(new URL(".", import.meta.url)), encoding: "utf8", env: { ...process.env, TZ: timeZone } });
   }
 
   private static at(year: number, month: number, day: number, hour: number, minute: number = 0): number {

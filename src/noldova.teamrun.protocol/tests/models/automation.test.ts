@@ -34,6 +34,7 @@ export class AutomationTests {
     const refused: readonly [string, () => unknown][] = [
       ["name", ruleOf({ name: " " })], ["name", ruleOf({ name: "a".repeat(61) })], ["name", ruleOf({ name: "Two\nlines" })], ["name", ruleOf({ name: "@Ana" })],
       ["teammateId", ruleOf({ teammateId: " " })], ["projectId", ruleOf({ projectId: " " })], ["chatId", ruleOf({ chatId: " " })],
+      ["projectId", ruleOf({ projectId: "p1", chatId: "c1" })],
       ["text", ruleOf({ text: " " })], ["text", ruleOf({ text: "a".repeat(20_001) })], ["mode", ruleOf({ mode: " " })],
       ["timeRule", ruleOf({ watch: AutomationTests.watch })], ["timeRule", ruleOf({ time: null })],
       ["id", (): unknown => new Automation(" ", ruleOf({})(), true, null, null, null)]

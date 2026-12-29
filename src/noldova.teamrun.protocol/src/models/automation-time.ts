@@ -54,8 +54,10 @@ export class AutomationTime {
       return at > time ? at : null;
     }
     const from = new Date(time);
-    const starts = Array.from({ length: Resources.daysInWeek + 1 }, (_, ahead) => new Date(from.getFullYear(), from.getMonth(), from.getDate() + ahead, hour, minute));
-    return Math.min(...starts.filter(t => t.getTime() > time && (this.repeat === AutomationRepeat.Daily || this.days.includes(t.getDay()))).map(t => t.getTime()));
+    const starts = Array.from({ length: Resources.daysInWeek + 2 }, (_, index) => index - 1)
+      .filter(t => this.repeat === AutomationRepeat.Daily || this.days.includes((from.getDay() + t + Resources.daysInWeek) % Resources.daysInWeek))
+      .map(t => new Date(from.getFullYear(), from.getMonth(), from.getDate() + t, hour, minute).getTime());
+    return Math.min(...starts.filter(t => t > time));
   }
 
   public toJson(): JsonObject {

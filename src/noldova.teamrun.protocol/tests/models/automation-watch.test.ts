@@ -15,8 +15,8 @@ import { AutomationEventKind, AutomationWatch } from "@noldova/teamrun.protocol"
 export class AutomationWatchTests {
   @TestMethod
   public readsBackWhatItWrites(): void {
-    for (const event of Object.values(AutomationEventKind)) {
-      const watch = new AutomationWatch(event, "noldova-com/app.site_1", true);
+    for (const [event, repository] of Object.values(AutomationEventKind).flatMap(t => [[t, "noldova-com/app.site_1"], [t, "ana_acme/notes"]] as const)) {
+      const watch = new AutomationWatch(event, repository, true);
 
       Assert.areEqual(JSON.stringify(watch.toJson()), JSON.stringify(AutomationWatch.fromReader(JsonReader.fromValue(watch.toJson())).toJson()));
     }
@@ -24,7 +24,7 @@ export class AutomationWatchTests {
 
   @TestMethod
   public refusesWhatIsNoOwnerAndNameAndAnEventItDoesNotKnow(): void {
-    for (const repository of ["", "app", "/app", "noldova-com/", "noldova-com/app/issues", "noldova-com/..", "noldova-com/.", "-com/app", "noldova com/app", "noldova-com/app?x=1",
+    for (const repository of ["", "app", "/app", "noldova-com/", "noldova-com/app/issues", "noldova-com/..", "noldova-com/.", "-com/app", "_com/app", "noldova com/app", "noldova-com/app?x=1",
       "noldova-com/app\n", "https://github.com/noldova-com/app"])
       Assert.areEqual("repository", Assert.throws(() => new AutomationWatch(AutomationEventKind.IssueOpened, repository, false), ArgumentException).parameterName);
     Assert.throws(() => AutomationWatch.fromReader(JsonReader.fromValue({ event: "Starred", repository: "noldova-com/app", isOnlyMine: false })), JsonException);

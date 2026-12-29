@@ -80,7 +80,7 @@ export class Resources {
   public static readonly automationDateSeparator: string = "-";
   public static readonly automationTimePattern: RegExp = /^(?:[01]\d|2[0-3]):[0-5]\d$/u;
   public static readonly automationDatePattern: RegExp = /^\d{4}-\d{2}-\d{2}$/u;
-  public static readonly automationRepositoryPattern: RegExp = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/u;
+  public static readonly automationRepositoryPattern: RegExp = /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,38})\/(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/u;
   public static readonly automationNamePattern: RegExp = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}@]{1,60}$/u;
   public static readonly minimumAutomationHours: number = 1;
   public static readonly maximumAutomationHours: number = 168;
@@ -94,6 +94,7 @@ export class Resources {
   public static readonly automationTextTooLong: string = "The text is longer than 20,000 characters.";
   public static readonly outsideSenderAutomation: string = "An outside sender is no automation.";
   public static readonly automationLevelInvalid: string = "The mode level must be a whole number from 0.";
+  public static readonly automationOnePlace: string = "It writes into an existing chat or has its own chat in a project, never both.";
   public static readonly automationOneTrigger: string = "It starts either at a time or on an event, never both or neither.";
   public static readonly millisecondsInHour: number = 3_600_000;
   public static readonly daysInWeek: number = 7;

@@ -33,6 +33,8 @@ export class AutomationRule {
       ArgumentException.throwIfNullOrWhitespace(projectId, Resources.projectIdField);
     if (!Object.isNull(chatId))
       ArgumentException.throwIfNullOrWhitespace(chatId, Resources.chatIdField);
+    if (!Object.isNull(projectId) && !Object.isNull(chatId))
+      throw new ArgumentException(Resources.automationOnePlace, Resources.projectIdField);
     ArgumentException.throwIfNullOrWhitespace(text, Resources.textField);
     if (text.length > Resources.maximumAutomationTextLength)
       throw new ArgumentException(Resources.automationTextTooLong, Resources.textField);
