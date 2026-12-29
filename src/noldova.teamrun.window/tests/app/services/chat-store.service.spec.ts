@@ -4854,6 +4854,26 @@ describe("ChatStoreService", () => {
     expect([context.count(MethodName.MessageCancel), context.shownNotices(Resources.messageNotSentNotice)]).toEqual([0, []]);
   });
 
+  it.each([
+    { when: "is being sent", code: ErrorCode.Conflict, ids: ["w1", ProtocolResources.messageSentRefusal] },
+    { when: "was sent", code: ErrorCode.NotFound, ids: ["w1"] }
+  ])("says that Stop came too late for a message Core left waiting that $when", async ({ code, ids }) => {
+    const params = new MessageSendParams("c1", "Hello", SampleData.provenance.requested, "a1");
+    const waiting = new WaitingMessage("w1", MessageDelivery.Queue, params, SampleData.timestamp);
+    const saving = new DeferredResponse();
+    context.answer(MethodName.MessageSend, () => saving.promise).answer(MethodName.ChatCancel, () => []);
+    context.refuse(MethodName.WaitingMessageRemove, code, "It already went.", ...ids);
+    await store.initialize();
+    const sending = store.send("Hello", "c1");
+    await store.takeBack("c1");
+    saving.resolve(MessageSendOutcome.ofWaiting(waiting).toJson());
+    const isSent = await sending;
+
+    expect([isSent, context.count(MethodName.WaitingMessageRemove)]).toEqual([true, 1]);
+    expect(context.shownNotices(Resources.chatActionFailedNotice).map(t => t.title)).toEqual([Resources.chatActionTitles[ChatAction.StopReplies]]);
+    expect(context.noticeText()).toBe("It already went.");
+  });
+
   it("offers Stop for a queued message that waits long to go out, takes only that message back, and offers none once it went", async () => {
     context.answer(MethodName.ChatCancel, () => []);
     await store.initialize();

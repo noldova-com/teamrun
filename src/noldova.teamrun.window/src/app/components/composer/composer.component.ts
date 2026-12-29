@@ -770,7 +770,7 @@ export class ComposerComponent {
       untracked(() => this.restore(id));
     });
     effect(() => {
-      if (!Object.isNull(this.editing()) || Object.isNull(this.editingSignal()) || this.preparing())
+      if (!this.showsEndedEdit() || this.preparing())
         return;
       untracked(() => {
         const left = this.editedDraft();
@@ -1121,6 +1121,10 @@ export class ComposerComponent {
   protected cancelEditing(): void {
     this.endEdit();
     this.box().nativeElement.focus();
+  }
+
+  private showsEndedEdit(): boolean {
+    return Object.isNull(this.editing()) && !Object.isNull(this.editingSignal());
   }
 
   private endEdit(): void {
@@ -1717,7 +1721,7 @@ export class ComposerComponent {
 
   private async send(delivery: MessageDelivery | null = null): Promise<void> {
     const conversationId = this.conversationId();
-    if (!this.canSend())
+    if (!this.canSend() || this.showsEndedEdit())
       return;
 
     this.clearSignOutNotes();

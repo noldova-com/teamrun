@@ -2105,7 +2105,9 @@ export class ChatStoreService {
 
   private async stopSent({ result, waiting }: MessageSendOutcome, conversationId: string): Promise<void> {
     if (!Object.isNull(waiting))
-      await this.removeWaiting(waiting);
+      await this.perform(async () => {
+        await this.request(MethodName.WaitingMessageRemove, new WaitingMessageIdParams(waiting.id).toJson());
+      }, this.actionFailed(ChatAction.StopReplies, conversationId, conversationId), conversationId);
     if (!Object.isNull(result))
       await this.perform(async () => {
         await Promise.all(result.replies.map(t => this.stopReply(t.id)));

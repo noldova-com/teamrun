@@ -6840,6 +6840,30 @@ describe("ComposerComponent", () => {
       await Wait.until(() => expect([editingNote(), box().value, context.noticeText() !== null]).toEqual(left));
     });
 
+    it.each([
+      { way: "Save", text: "first, changed" },
+      { way: "Enter", text: "first, changed" },
+      { way: "Save", text: "first" },
+      { way: "Enter", text: "first" }
+    ])("sends no second message when $way comes right as the edited message leaves the list, its text now: $text", async ({ way, text }) => {
+      await running();
+      await listed(waiting("w1", "first"));
+      await key("ArrowUp");
+      await type(text);
+      const before = sent().length;
+
+      context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("c1", []).toJson());
+      const shown = editingNote();
+      if (way === "Save")
+        present(root().querySelector<HTMLButtonElement>(".nol-teamrun-composer-save-edit")).click();
+      else
+        box().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      await fixture.whenStable();
+
+      expect(shown).toBe(Resources.editingWaitingNote);
+      expect([sent().length - before, added(), edited(), editingNote(), box().value]).toEqual([0, [], [], undefined, text === "first" ? "" : text]);
+    });
+
     it("keeps an open edit while its message is being sent, doesn't open one then, and edits it again once the reply refuses it", async () => {
       await running();
       await listed(waiting("w1", "first").withGoing());
