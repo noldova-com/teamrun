@@ -24,6 +24,50 @@ import { WaitingCodex } from "../../fixtures/waiting-codex.fixture.js";
 @TestClass
 export class CodexTasksTests {
   @TestMethod
+  @TestData(false, false)
+  @TestData(false, true)
+  @TestData(true, false)
+  @TestData(true, true)
+  public async stopsACommandWhileItsListingIsBeingHandled(refuseFirst: boolean, finishBeforePromotion: boolean): Promise<void> {
+    await using host = new CodexTestHost();
+    const client = host.createClient({ ...host.environment, TEAMRUN_FAKE_CODEX_LIST: "oneCommand", TEAMRUN_FAKE_CODEX_TERMINATE: refuseFirst ? "failOnce" : "" });
+    await client.start();
+    const listener = new RecordingTurnListener();
+    const threadId = "thread-1";
+    const tasks = new CodexTasks(client, threadId, listener, 5_000, () => Promise.resolve());
+    await tasks.handleNotificationAsync(Resources.itemStartedNotification, JsonReader.fromValue({ threadId,
+      item: { id: "server", type: "commandExecution", status: "inProgress", command: "npm run dev", processId: "p-1" } }));
+    const release = Promise.withResolvers<void>();
+    const held = client.runInOrderAsync(() => release.promise);
+    const before = client.settledAsync();
+    try {
+      await tasks.handleNotificationAsync(Resources.itemStartedNotification, JsonReader.fromValue({ threadId, item: { id: "said", type: "agentMessage" } }));
+      if (refuseFirst)
+        tasks.interrupt(null);
+      await host.programs.untilAsync(() => client.settledAsync() !== before, "The terminal list did not queue the command.");
+      Assert.areEqual(0, listener.taskStarts.length);
+      if (!refuseFirst)
+        tasks.interrupt(null);
+      if (finishBeforePromotion)
+        tasks.finishTurn();
+    }
+    finally {
+      release.resolve();
+      await held;
+    }
+    if (!finishBeforePromotion) {
+      await client.settledAsync();
+      tasks.finishTurn();
+    }
+
+    await Wait.until(() => tasks.isIdle, () => "Stop left commands running: " + JSON.stringify(tasks.activeCommands));
+    const listed = await tasks.readListedAsync(new AbortController().signal);
+    Assert.areEqual(0, listed?.size);
+    Assert.areEqual(JSON.stringify([["server", BackgroundTaskStatus.Stopped]]), JSON.stringify(listener.taskEnds.map(t => [t.taskId, t.status])));
+    Assert.areEqual(0, listener.owedTasks.length);
+  }
+
+  @TestMethod
   public async listsAgainForACommandStartedDuringTheFirstListing(): Promise<void> {
     await using host = new CodexTestHost();
     const client = host.createClient({ ...host.environment, TEAMRUN_FAKE_CODEX_LIST: "joined" });
