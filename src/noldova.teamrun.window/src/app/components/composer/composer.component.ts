@@ -1014,7 +1014,7 @@ export class ComposerComponent {
   protected onInput(event: Event): void {
     if (!(event instanceof InputEvent) || !Resources.historyInputTypes.includes(event.inputType))
       return;
-    this.flags.takeUp(this.shownConversationId, this.box().nativeElement.value);
+    this.flags.takeUp(this.shownConversationId, this.box().nativeElement.value, event.inputType === Resources.historyRedoInputType);
     this.changed();
   }
 

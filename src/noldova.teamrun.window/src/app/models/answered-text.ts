@@ -8,12 +8,12 @@
 
 import type { AnsweredFlag } from "@noldova/teamrun.protocol";
 
-export class TakenOutFlag {
-  public readonly flag: AnsweredFlag;
-  public readonly quotesBefore: number;
+export class AnsweredText {
+  public readonly text: string;
+  public readonly flags: readonly AnsweredFlag[];
 
-  public constructor(flag: AnsweredFlag, quotesBefore: number) {
-    this.flag = flag;
-    this.quotesBefore = quotesBefore;
+  public constructor(text: string, flags: readonly AnsweredFlag[]) {
+    this.text = text;
+    this.flags = flags;
   }
 }

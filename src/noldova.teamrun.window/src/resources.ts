@@ -2675,7 +2675,9 @@ export class Resources {
   public static readonly textAreaTag: "textarea" = "textarea";
   public static readonly scopeAttributePrefix: string = "_ngcontent";
   public static readonly codeProbeName: string = "end";
-  public static readonly historyInputTypes: readonly string[] = ["historyUndo", "historyRedo"];
+  public static readonly answeredHistoryLength: number = 1_000_000;
+  public static readonly historyRedoInputType: string = "historyRedo";
+  public static readonly historyInputTypes: readonly string[] = ["historyUndo", Resources.historyRedoInputType];
   public static readonly showFlagLabel: string = "Show what's for you";
   public static readonly showFlagIcon: IconName = "chat";
   public static readonly imageRole: string = "img";

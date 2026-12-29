@@ -2074,6 +2074,41 @@ describe("ComposerComponent", () => {
       });
 
     it.each([
+      { what: "pasting it by hand was undone and redone", ends: ["undo", "redo"], ids: ["f2"] },
+      { what: "deleting it once pasted by hand was undone", ends: ["delete", "undo"], ids: ["f2"] },
+      { what: "pasting it by hand and the cut itself were undone", ends: ["undo", "undo"], ids: ["f1", "f2"] }
+    ])("answers $ids after a start, though the flags can't be read, when one of two quotes was cut and $what", async ({ ends, ids }) => {
+      const quote = `> ${branch.line}\n\n`;
+      const text = `${quote}> ${price.line}\n\n@Alice @Bob\n\nFrom main.`;
+      const stored = new StoredDrafts(context);
+      stored.store("c1", text, [], SampleFlags.answered(branch, price));
+      listNoFlags();
+      await prepare();
+      await render();
+      await Wait.until(() => expect(box().value).toBe(text));
+      const change = async (command: string, inserted: string | undefined = undefined): Promise<string> => {
+        box().focus();
+        if (command === "delete")
+          box().setSelectionRange(0, quote.length);
+        document.execCommand(command, false, inserted);
+        await fixture.whenStable();
+        return box().value;
+      };
+
+      const cut = await change("delete");
+      box().setSelectionRange(0, 0);
+      const pasted = await change("insertText", quote);
+      for (const command of ends)
+        await change(command);
+      const ended = box().value;
+      await startAgain(stored, listNoFlags);
+      await send();
+
+      await Wait.until(() => expect(answering().map(t => t.split(",").sort())).toEqual([ids]));
+      expect([cut, pasted, ended]).toEqual([text.slice(quote.length), text, text]);
+    });
+
+    it.each([
       { how: "pressed twice", isLeft: false },
       { how: "pressed once the chat was left and shown again", isLeft: true }
     ])("sends an unsent answer once, for its flag, while the flags are still being read, with Enter $how", async ({ isLeft }) => {
