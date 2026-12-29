@@ -192,7 +192,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private toolStarted: (() => void) | null = null;
   private workBegun: (() => void) | null = null;
   private workedAt: string | null = null;
-  private waits: boolean = false;
+  private waits: () => boolean = () => false;
   private steerTo: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null = null;
   private heldFor: SteerHold | null = null;
   private failedTurn: TurnResult | null = null;
@@ -388,14 +388,13 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return !Object.isNull(this.workedAt);
   }
 
-  public waitTurn(): void {
-    this.waits = true;
+  public followWait(waits: () => boolean): void {
+    this.waits = waits;
   }
 
   public async waitTurnAsync(): Promise<void> {
-    this.waitTurn();
     if (this.isTurnOpen)
-      await this.updateAsync(t => t.withoutStart());
+      await this.updateAsync(t => this.waits() && !this.hasWorked ? t.withoutStart() : t);
   }
 
   public watchWork(begun: () => void): void {
@@ -407,11 +406,11 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.shown.renumber(moved);
   }
 
-  public async startAgainAsync(now: string): Promise<void> {
-    this.waits = false;
-    const startedAt = this.run.startAgain(this.workedAt ?? now);
+  public async startAgainAsync(now: string): Promise<string> {
+    const startedAt = this.run.startAgain(this.message.startedAt ?? this.workedAt ?? now);
     if (this.isTurnOpen)
-      await this.updateAsync(t => t.status === MessageStatus.AwaitingApproval ? t.withStart(startedAt).withStatus(t.status, null) : t.withStart(startedAt));
+      await this.updateAsync(t => t.status === MessageStatus.Pending ? t.withStart(startedAt) : t);
+    return startedAt;
   }
 
   public watchTools(started: () => void): void {
@@ -1373,7 +1372,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       await this.messages.setCheckpointFolderAsync(this.message.id, this.folder.id);
     const startedAt = this.run.startOnce(ReplyRun.now());
     if (!this.provenanceStored || this.message.status !== MessageStatus.Running || this.message.startedAt !== startedAt)
-      await this.updateAsync(t => this.waits ? t.withoutStart() : t.withStart(startedAt));
+      await this.updateAsync(t => this.waits() ? t.withoutStart() : t.withStart(startedAt));
     this.provenanceStored = true;
   }
 
@@ -2543,7 +2542,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   private begun(message: Message): Message {
-    return this.waits && !Object.isNull(this.workedAt) ? message.withStart(this.workedAt) : message;
+    return Object.isNull(message.startedAt) && !Object.isNull(this.workedAt) ? message.withStart(this.workedAt) : message;
   }
 
   private async updateAsync(apply: (message: Message) => Message, isStreamed: boolean = false): Promise<void> {

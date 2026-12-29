@@ -248,15 +248,16 @@ export class WakeTurns {
       }
       return this.openWakeAsync(source, wake, stoppedTaskIds, planAccount);
     }
+    const wakeId = Guid.createVersion7().toString();
     const placed = await this.context.database.connection.runInTransactionAsync(async transaction => {
       const current = await this.chats.findAsync(source.chatId, transaction);
       if (Object.isNull(current) || current.projectId !== chat.projectId || Object.isNull(await this.messages.findAsync(source.id, transaction))
         || (wake.followsStop && (wake.precedesReply || await this.isMessageNextAsync(current, source, transaction))))
         return null;
       if (!wake.waitsItsTurn)
-        this.places.letAhead(source, wake.precedesReply);
+        this.places.letAhead(source, wake.precedesReply, wakeId);
       const place = wake.waitsItsTurn ? await this.places.lastAsync(source.chatId, transaction) : await this.places.beforeWaitingAsync(source.chatId, transaction);
-      const created = new Message(Guid.createVersion7().toString(), source.chatId, place.sequence,
+      const created = new Message(wakeId, source.chatId, place.sequence,
         MessageAuthor.Provider, source.id, MessageStatus.Pending, [note],
         new Provenance(provider?.id ?? null, requested, new ObservedSettings(null, null, null, null), null, false),
         now, null, null, [], teammate.id, teammate.name, [], null, false, null, false, source.isChatStarted);
@@ -267,8 +268,9 @@ export class WakeTurns {
       if (!Object.isNull(reminder))
         await this.reminders.moveOnAsync(reminder, this.timer.now(), transaction);
       return new PlacedMessage(stored, moved);
-    }).catch((error: unknown) => {
+    }).catch(async (error: unknown) => {
       activity.leave(lease);
+      await this.settleSafelyAsync(source.chatId, () => this.places.letGoOnAsync(wakeId));
       throw error;
     });
     if (Object.isNull(placed)) {
@@ -276,24 +278,19 @@ export class WakeTurns {
       return null;
     }
     this.places.tell(placed.moved, [placed.message]);
-    await this.places.showWaitingAsync(source);
-    if (!Object.isNull(reminder))
-      await this.reminders.tellAsync(source.chatId);
     const item = new ReplyWork(placed.message, provider, teammate.role, source, step.hop, turn, null, null, step.turns);
     this.state.opening.add(item);
-    const refused = await this.modeCeilingRefusalAsync(source, checked, ModeGatePath.Wake).catch(async (error: unknown) => {
-      this.state.opening.delete(item);
+    if (!wake.waitsItsTurn)
+      this.places.openWake(item);
+    const refused = await this.checkOpeningAsync(item, source, checked, reminder).catch(async (error: unknown) => {
       activity.leave(lease);
-      await this.interruptUnstartedAsync(item.message);
-      await this.places.endWakeAsync(item);
+      await this.settleSafelyAsync(source.chatId, () => this.abandonAsync(item));
       throw error;
-    });
-    this.state.opening.delete(item);
+    }).finally(() => this.state.opening.delete(item));
     const heldByStop = Object.isNull(refused) && agentStops.isStopped;
     if (this.state.closing || heldByStop || !Object.isNull(refused)) {
       activity.leave(lease);
-      await this.interruptUnstartedAsync(item.message);
-      await this.places.endWakeAsync(item);
+      await this.abandonAsync(item);
       if (heldByStop)
         await (Object.isNull(reminder) ? this.keepForLaterAsync(source, wake, stoppedTaskIds, this.stoppedEnding) : this.reminders.keepMissedAsync(reminder));
       return null;
@@ -314,7 +311,24 @@ export class WakeTurns {
     }
 
     this.runGroup(reply.id, item, folder, lease);
+    await this.places.endWakeAsync(item);
     return item;
+  }
+
+  private async checkOpeningAsync(item: ReplyWork, source: Message, checked: RequestedSettings, reminder: SessionReminder | null): Promise<string | null> {
+    await this.places.showWaitingAsync(item);
+    if (!Object.isNull(reminder))
+      await this.reminders.tellAsync(source.chatId);
+    return this.modeCeilingRefusalAsync(source, checked, ModeGatePath.Wake);
+  }
+
+  private async abandonAsync(item: ReplyWork): Promise<void> {
+    try {
+      await this.interruptUnstartedAsync(item.message);
+    }
+    finally {
+      await this.places.endWakeAsync(item);
+    }
   }
 
   private async isMessageNextAsync(chat: Chat, source: Message, transaction: SqlTransaction): Promise<boolean> {

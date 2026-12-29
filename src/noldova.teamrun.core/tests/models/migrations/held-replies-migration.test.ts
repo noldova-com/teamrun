@@ -7,10 +7,10 @@
  */
 
 import { SqlQuery } from "@noldova/context.data.sql";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { HeldRepliesMigration, MigrationCatalog, Resources } from "@noldova/teamrun.core";
-import { ChatPosition, DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, ObservedSettings, Provenance, ReadingPositionSaveParams,
-  RequestedSettings } from "@noldova/teamrun.protocol";
+import { ChatPosition, DetailKind, Message, MessageAuthor, MessageDetail, MessageListParams, MessageStatus, ObservedSettings, Provenance,
+  ReadingPositionSaveParams, RequestedSettings } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 
@@ -55,19 +55,46 @@ export class HeldRepliesMigrationTests {
     Assert.areEqual(5, (await host.readingPositions.listAsync()).find(t => t.chatId === chat.id)?.sequence);
   }
 
+  @TestMethod
+  @TestData(MessageStatus.Cancelled, MessageStatus.Completed, true)
+  @TestData(MessageStatus.Completed, MessageStatus.Failed, true)
+  @TestData(MessageStatus.Interrupted, MessageStatus.Moved, true)
+  @TestData(MessageStatus.Running, MessageStatus.Completed, false)
+  @TestData(MessageStatus.Completed, MessageStatus.Running, false)
+  public async movesAReplyThatWaitedHoweverItAndTheOtherOneEnded(held: MessageStatus, woken: MessageStatus, isMoved: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const { asked, reply } = HeldRepliesMigrationTests;
+    for (const row of [asked("q", 0, null), reply("held", 1, "q", false, 5, 7, held), reply("woken", 2, "q", true, 1, 3, woken), asked("one", 3, "woken"),
+      asked("two", 4, "held")])
+      await host.messages.insertAsync(row(chat.id));
+
+    await host.context.database.connection.runInTransactionAsync(async t => {
+      for (const statement of Resources.moveHeldReplies)
+        await t.executeAsync(new SqlQuery(statement));
+    });
+    const rows = await host.messages.listAsync(new MessageListParams(chat.id, null));
+
+    Assert.areEqual(isMoved ? "0 q,1 woken,2 one,3 held,4 two" : "0 q,1 held,2 woken,3 one,4 two", await HeldRepliesMigrationTests.placesAsync(host, chat.id));
+    Assert.areEqual(`held ${held}|npm test ended,woken ${woken}`, rows.filter(t => t.author === MessageAuthor.Provider)
+      .toSorted((t, u) => t.id < u.id ? -1 : 1).map(t => `${t.details.map(u => u.text).join()} ${t.status}`).join("|"));
+  }
+
   private static asked(name: string, sequence: number, into: string | null): (chatId: string) => Message {
     return chatId => new Message(`${chatId} ${name}`, chatId, sequence, MessageAuthor.User, null, MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Text, name, Object.isNull(into) ? null : { steeredInto: `${chatId} ${into}` }, HeldRepliesMigrationTests.at(0))], null,
       HeldRepliesMigrationTests.at(0), null, HeldRepliesMigrationTests.at(0));
   }
 
-  private static reply(name: string, sequence: number, answers: string, isWoken: boolean, begun: number | null, ended: number): (chatId: string) => Message {
+  private static reply(name: string, sequence: number, answers: string, isWoken: boolean, begun: number | null, ended: number,
+    status: MessageStatus = MessageStatus.Completed): (chatId: string) => Message {
     const note = new MessageDetail(0, DetailKind.Note, "npm test ended", null, HeldRepliesMigrationTests.at(0));
     const steps = Object.isNull(begun) ? [] : [new MessageDetail(isWoken ? 1 : 0, DetailKind.Text, name, null, HeldRepliesMigrationTests.at(begun))];
-    return chatId => new Message(`${chatId} ${name}`, chatId, sequence, MessageAuthor.Provider, `${chatId} ${answers}`, MessageStatus.Completed,
+    return chatId => new Message(`${chatId} ${name}`, chatId, sequence, MessageAuthor.Provider, `${chatId} ${answers}`, status,
       isWoken ? [note, ...steps] : steps,
       new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false),
-      HeldRepliesMigrationTests.at(0), HeldRepliesMigrationTests.at(0), HeldRepliesMigrationTests.at(ended), [], "tm-ada", "Ada");
+      HeldRepliesMigrationTests.at(0), HeldRepliesMigrationTests.at(0),
+      status === MessageStatus.Running ? null : HeldRepliesMigrationTests.at(ended), [], "tm-ada", "Ada");
   }
 
   private static at(second: number): string {

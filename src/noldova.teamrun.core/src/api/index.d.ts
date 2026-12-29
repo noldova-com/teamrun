@@ -6673,7 +6673,10 @@ export declare class Resources {
   public static readonly writtenFoldersMigrationId: string;
   /** The id of {@link HeldRepliesMigration}. */
   public static readonly heldRepliesMigrationId: string;
-  /** Moves each finished reply whose first step came after a background task's reply below it had ended, to below that reply and the messages it took in. */
+  /**
+   * Moves each ended reply, completed or not, whose first step came after a background task's reply below it had ended, to below that reply and the
+   * messages it took in.
+   */
   public static readonly moveHeldReplies: readonly string[];
   /** Adds the column `writtenFolders` to `messageFacts`, null for every message already saved. */
   public static readonly addWrittenFolders: string;
@@ -19682,20 +19685,22 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public renumber(moved: MovedMessages): void;
 
   /**
-   * Keeps the reply waiting its turn, so its start shows no work, until `startAgainAsync`.
+   * Sets what tells whether the reply waits its turn, so its start shows no work until `startAgainAsync`.
+   * @param waits Read at each start.
    */
-  public waitTurn(): void;
+  public followWait(waits: () => boolean): void;
 
   /**
-   * Saves and shows that the reply waits its turn again, as `waitTurn` keeps it; saves nothing once it ended.
+   * Saves and shows that the reply waits its turn again, unless it has worked by then; saves nothing once it ended.
    */
   public waitTurnAsync(): Promise<void>;
 
   /**
    * Ends the reply's wait, and saves and shows its new start, when it began its work if it has; saves nothing once it ended.
    * @param now The time of the call, in ISO 8601.
+   * @returns The start the reply has now.
    */
-  public startAgainAsync(now: string): Promise<void>;
+  public startAgainAsync(now: string): Promise<string>;
 
   /**
    * Why the turn can't take a message now although it may later, or `null`; always `null` after the run ends.
@@ -25453,14 +25458,32 @@ export declare class ReplyWork {
   public get standsAside(): boolean;
 
   /**
-   * Lets a turn the provider began on its own go before this reply.
+   * The ids of the replies to turns the provider began on its own that go before this one; it stands aside while there is any.
    */
-  public standAside(): void;
+  public get wakesAhead(): readonly string[];
 
   /**
-   * Ends `standsAside` once the provider works on this reply.
+   * Whether the reply's turn has ended, though the reply itself may still be settling.
    */
-  public standBack(): void;
+  public get hasTurnEnded(): boolean;
+
+  /**
+   * Lets a turn the provider began on its own go before this reply.
+   * @param wakeId The id of that turn's reply.
+   */
+  public standAside(wakeId: string): void;
+
+  /**
+   * Ends this reply's wait for one of the replies in `wakesAhead`.
+   * @param wakeId The id of that reply.
+   */
+  public standBack(wakeId: string): void;
+
+  /**
+   * Notes that a turn of the reply begins or has ended.
+   * @param isEnded Whether it has ended.
+   */
+  public noteTurn(isEnded: boolean): void;
 
   /**
    * Makes the reply's message one that waits its turn, with no start.

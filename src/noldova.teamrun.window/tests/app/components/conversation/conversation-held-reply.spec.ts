@@ -45,8 +45,8 @@ describe("ConversationComponent while a reply waits for the reply to a backgroun
     new Message(id, "c1", sequence, MessageAuthor.User, null, MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Text, value, Object.isNull(into) ? null : { steeredInto: into }, at(seconds))], null, at(seconds), null, at(seconds));
   const reply = (id: string, sequence: number, details: readonly MessageDetail[], started: number, ended: number | null): Message =>
-    new Message(id, "c1", sequence, MessageAuthor.Provider, "q", Object.isNull(ended) ? MessageStatus.Running : MessageStatus.Completed, details, SampleData.provenance,
-      at(started), at(started), Object.isNull(ended) ? null : at(ended), [], "builder", "Builder");
+    new Message(id, "c1", sequence, MessageAuthor.Provider, "q", Object.isNull(ended) ? MessageStatus.Running : MessageStatus.Completed, details,
+      SampleData.provenance, at(id === "held" ? 1 : started), at(started), Object.isNull(ended) ? null : at(ended), [], "builder", "Builder");
   const question = asked("q", 0, "Run the checks.", 0, null);
   const held = (sequence: number, details: readonly MessageDetail[] = [], started: number = 1, ended: number | null = null): Message =>
     reply("held", sequence, details, started, ended);
@@ -65,7 +65,8 @@ describe("ConversationComponent while a reply waits for the reply to a backgroun
 
   const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const topOf = (value: string): number => {
-    const found = [...element().querySelectorAll<HTMLElement>("nol-teamrun-history-message *")].filter(t => t.childElementCount === 0 && t.textContent.trim() === value);
+    const found = [...element().querySelectorAll<HTMLElement>("nol-teamrun-history-message *")]
+      .filter(t => t.childElementCount === 0 && t.textContent.trim() === value);
     return found[0]?.getBoundingClientRect().top ?? Number.NaN;
   };
   const onScreen = (values: readonly (string | undefined)[]): readonly (string | undefined)[] => {
@@ -79,7 +80,8 @@ describe("ConversationComponent while a reply waits for the reply to a backgroun
   };
   const openAsync = async (messages: readonly Message[]): Promise<void> => {
     context = SampleData.createContext()
-      .answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id ? [new Chat("c1", "p1", "Checks", at(0), at(0)).toJson()] : [])
+      .answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id
+        ? [new Chat("c1", "p1", "Checks", at(0), at(0)).toJson()] : [])
       .answer(MethodName.ApprovalList, () => [])
       .answer(MethodName.TeammateList, () => [new Teammate("builder", "Builder", null, "a1", Harness.Provider, null, null, "t", "t").toJson()])
       .answer(MethodName.MessagePage, () => SampleData.page(messages, false, false).toJson());
@@ -103,12 +105,6 @@ describe("ConversationComponent while a reply waits for the reply to a backgroun
     await Wait.until(() => expect(store.selectedConversationId()).toBe("c1"));
     await Wait.until(() => expect(onScreen([written[0]])).toHaveLength(1), MarkdownWait.coldImport);
   };
-  const store = (sent: readonly Message[], moved: readonly Message[]): void => {
-    context.emit(EventName.MessagesMoved, new MessagesMovedPayload("c1", [...sent, ...moved]).toJson());
-    for (const message of sent)
-      context.emit(EventName.MessageCreated, message.toJson());
-  };
-
   afterEach(() => {
     ChatDetails.release(context);
     ChatStoreService.release(context);
@@ -117,24 +113,32 @@ describe("ConversationComponent while a reply waits for the reply to a backgroun
   it("shows the person's messages in the order they were written, each above its answer, as Core sends them", async () => {
     await openAsync([question, held(1)]);
     const seen = [working()];
+    const update = (message: Message): void => context.emit(EventName.MessageUpdated, message.toJson());
+    const create = (message: Message): void => context.emit(EventName.MessageCreated, message.toJson());
+    const move = (...messages: readonly Message[]): void => context.emit(EventName.MessagesMoved, new MessagesMovedPayload("c1", messages).toJson());
+    const opened = reply("woken", 1, [note], 5, null).withoutStart();
     const steps: readonly (() => void)[] = [
-      () => context.emit(EventName.MessageUpdated, waiting(1).toJson()),
-      () => store([reply("woken", 1, [note], 5, null)], [waiting(2)]),
-      () => store([one], [waiting(3)]),
-      () => store([two], [waiting(4)]),
-      () => context.emit(EventName.MessageUpdated, reply("woken", 1, [note, ...answers], 5, null).toJson()),
-      () => context.emit(EventName.MessageUpdated, reply("woken", 1, [note, ...answers], 5, 70).toJson()),
-      () => context.emit(EventName.MessageUpdated, held(4, [], 71).toJson()),
-      () => context.emit(EventName.MessageCreated, three.toJson()),
-      () => context.emit(EventName.MessageUpdated, held(4, ended, 71).toJson())];
+      () => move(opened, held(2)),
+      () => update(waiting(2)),
+      () => create(opened),
+      () => update(reply("woken", 1, [note], 5, null)),
+      () => move(one, waiting(3)),
+      () => create(one),
+      () => move(two, waiting(4)),
+      () => create(two),
+      () => update(reply("woken", 1, [note, ...answers], 5, null)),
+      () => update(reply("woken", 1, [note, ...answers], 5, 70)),
+      () => update(held(4, [], 71)),
+      () => create(three),
+      () => update(held(4, ended, 71))];
     for (const step of steps) {
       step();
       await fixture.whenStable();
       seen.push(working());
     }
-    context.emit(EventName.MessageUpdated, held(4, ended, 71, 130).toJson());
+    update(held(4, ended, 71, 130));
 
-    expect(seen).toEqual(["1/1", "0/0", "1/1", "1/1", "1/1", "1/1", "0/1", "1/1", "1/1", "1/1"]);
+    expect(seen).toEqual(["1/1", "0/0", "0/0", "0/0", "1/1", "1/1", "1/1", "1/1", "1/1", "1/1", "0/1", "1/1", "1/1", "1/1"]);
     await Wait.until(() => expect(onScreen(inOrder)).toEqual(inOrder), MarkdownWait.coldImport);
     const worked = new RegExp(Resources.formatWorkedFor("(?:\\d+[hms] ?)+"), "giu");
     await Wait.until(() => expect((element().textContent.match(worked) ?? []).map(t => t.trim()))
