@@ -282,7 +282,7 @@ export class ParticipantContext {
     const whole = ParticipantContext.continuedOf(continued, this.shownOf(continued, stopped, steers, lines, teammates), edits);
     const note = Resources.formatHandoverStoppedCut(continued.sequence, continued.chatId, edits);
     const bare = ParticipantContext.continuedOf(continued, ParticipantContext.joined([note, this.shownOf(continued, null, steers, lines, teammates)]), edits);
-    const history = Handover.bytesOf(Handover.build(continued.chatId, turns, Number.MAX_SAFE_INTEGER, summary, edits) ?? String.empty);
+    const history = Handover.bytesOf(Handover.choose(continued.chatId, turns, Number.MAX_SAFE_INTEGER, summary, edits)?.text ?? String.empty);
     const least = Handover.leastOf(continued.chatId, turns, edits);
     const most = room - Handover.bytesOf(bare) - 2 * Handover.bytesOf(Resources.transcriptSeparator) - least;
     if (Handover.bytesOf(Resources.transcriptSeparator + whole) + history <= room)
