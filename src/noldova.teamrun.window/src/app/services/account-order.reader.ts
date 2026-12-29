@@ -42,9 +42,9 @@ export class AccountOrderReader {
     }));
     const [first, ...others] = uses
       .map(t => t.sustainEntry(!stops.has(t.provider.id) && (t.provider.id === order.inUse || this.store.readsLimits(t.provider))));
-    const sorted = Object.isUndefined(first) ? null : new SustainOrder(first, others, null, order.resetsSoonestFirst);
+    const sorted = isShort || Object.isUndefined(first) ? null : new SustainOrder(first, others, null, order.resetsSoonestFirst);
     const current = uses.find(t => t.provider.id === order.inUse)?.account ?? null;
-    const [now, next] = (isShort ? [] : sorted?.leftFrom(current) ?? []).flatMap(t => providers.filter(u => u.id === t.entry.providerId));
+    const [now, next] = (sorted?.leftFrom(current) ?? []).flatMap(t => providers.filter(u => u.id === t.entry.providerId));
     const resets = uses.flatMap(t => {
       const text = Object.isNull(t.usage) || t.usage.usedUp ? null : this.usage.resetTimes(t.usage);
       return Object.isNull(text) ? [] : [[t.provider.id, text] as const];
