@@ -15,7 +15,8 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { ApprovalAsk, ChatEngine, Resources, TurnDetail, TurnOutcome, TurnWake, UsageLimit } from "@noldova/teamrun.core";
 import {
   type Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, type Chat, ChatIdParams, ChatInheritance,
-  ChatMemberModeParams, ChatMemberParams, ChatSessionResetParams, CommandStartParams, DetailKind, Harness, Message, MessageDelivery,
+  ChatMemberModeParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams,
+  ChatSessionResetParams, CommandStartParams, DetailKind, Harness, Message, MessageDelivery,
   MessageIdParams, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, PermissionPayload, ReplyAction, RequestedSettings,
   SenderEnvironment, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams
 } from "@noldova/teamrun.protocol";
@@ -49,6 +50,37 @@ export class KeptRepliesTests {
     Assert.isTrue(Listed.at(host.adapter.requests, 0).prompt.includes("While it updates"));
     Assert.areEqual(MessageStatus.Completed, await KeptRepliesTests.statusAsync(host, sent));
     Assert.areEqual(0, await KeptRepliesTests.rowsAsync(host));
+  }
+
+  @TestMethod
+  @TestData(true, false, "fake-small medium")
+  @TestData(false, false, "gone max")
+  @TestData(true, true, "gone max")
+  @TestData(false, true, "fake-small medium")
+  public async checksAKeptReplyByTheChoiceItWasPreparedWithOrByTheChatsWhenAnOlderVersionKeptIt(isChosen: boolean, isOlder: boolean,
+    expected: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const provider = await host.createProviderAsync();
+    const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, provider.id, Harness.Provider, "gone", "max"));
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, alice.id));
+    const chooseAsync = async (isOwn: boolean): Promise<unknown> => host.chats.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, alice.id,
+      isOwn ? new ChatMemberSettings("gone", "max") : null));
+    await chooseAsync(isChosen);
+    host.engine.prepareUpdate();
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [alice.id]));
+    await KeptRepliesTests.keptAsync(host, 1);
+    await chooseAsync(!isChosen);
+    await host.teammates.updateAsync(TeammateUpdateParams.of(alice.id, { model: "fake-small", effort: "medium" }, provider.id));
+    await host.engine.shutdown();
+    if (isOlder)
+      await host.context.database.connection.executeAsync(new SqlQuery("UPDATE keptReplies SET senders = json_remove(senders, '$.isChosenHere')"));
+
+    const engine = await KeptRepliesTests.startAgainAsync(host, false, null, host.kinds);
+    await engine.waitForIdle();
+    await engine.shutdown();
+
+    Assert.areEqual(expected, host.adapter.requests.map(t => `${String(t.requested.model)} ${String(t.requested.effort)}`).join());
   }
 
   @TestMethod
@@ -1108,9 +1140,11 @@ export class KeptRepliesTests {
     return engine;
   }
 
-  private static async startAgainAsync(host: CoreHost, isUpdating: boolean = false, restoredFrom: Date | null = null): Promise<ChatEngine> {
+  private static async startAgainAsync(host: CoreHost, isUpdating: boolean = false, restoredFrom: Date | null = null,
+    kinds: CoreHost["kinds"] | null = null): Promise<ChatEngine> {
     const engine = new ChatEngine(host.context, host.projects, host.chats, host.messages, host.approvals, host.providers, host.teammates, host.registry,
-      host.events, null, undefined, host.log);
+      host.events, null, undefined, host.log, undefined, null, null, null, null, null, null, null, undefined, undefined, undefined, undefined, undefined,
+      undefined, kinds);
     if (isUpdating)
       engine.prepareUpdate();
     if (!Object.isNull(restoredFrom))

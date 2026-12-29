@@ -6111,7 +6111,7 @@ export declare class Resources {
   public static readonly messageContentsMigrationId: string;
   /** The id of {@link KeptRepliesMigration}. */
   public static readonly keptRepliesMigrationId: string;
-  /** Keeps a reply that waits for an update: its id, hop, turns, chain and, as JSON, its senders. */
+  /** Keeps a reply that waits for an update: its id, hop, turns, chain and, as JSON, its senders and whether it was prepared with a choice for the chat. */
   public static readonly keepReply: string;
   /** Reads the replies that wait for an update. */
   public static readonly selectKeptReplies: string;

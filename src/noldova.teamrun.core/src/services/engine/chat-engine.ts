@@ -2419,7 +2419,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   private async startKeptInAsync(chatId: string, waiting: ReadonlyMap<Message, KeptReply>): Promise<void> {
     const work: ReplyWork[] = [];
     await this.goOnAsync(chatId);
-    for (const [kept, { hop, turns, chain, senders }] of waiting) {
+    for (const [kept, { hop, turns, chain, senders, isChosenHere }] of waiting) {
       const reply = await this.answeredAsync(kept);
       if (Object.isNull(reply.teammateId))
         throw new ServiceException(ErrorCode.InvalidParams, Resources.teammateRequired, [chatId]);
@@ -2429,7 +2429,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       const provider = await this.findProviderAsync(ReplyProvenance.of(reply).providerId);
       const trigger = await this.requireMessageAsync(String(reply.inReplyTo));
       const item = new ReplyWork(reply, provider, teammate?.role ?? null, trigger, hop, null, chain, null, turns,
-        await this.teammateReplies.isChosenHereAsync(chatId, reply.teammateId));
+        isChosenHere ?? await this.teammateReplies.isChosenHereAsync(chatId, reply.teammateId));
       const handOffs: Message[] = [];
       for (const handOff of senders.handOffs)
         handOffs.push(await this.messages.findAsync(handOff.id) ?? handOff);
