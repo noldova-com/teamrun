@@ -9,7 +9,7 @@
 :host {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: var(--nol-space-4);
   min-width: 0;
 }
 
@@ -48,7 +48,7 @@ li {
   gap: var(--nol-space-2);
   padding: var(--nol-space-3);
   border-radius: var(--nol-radius-medium);
-  background-color: color-mix(in srgb, var(--nol-text) 6%, transparent);
+  background-color: var(--nol-raised);
 }
 
 .acts {

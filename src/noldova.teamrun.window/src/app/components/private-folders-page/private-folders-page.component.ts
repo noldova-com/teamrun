@@ -31,6 +31,7 @@ export class PrivateFoldersPageComponent {
   private readonly injector: Injector = inject(Injector);
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly add: Signal<ElementRef<HTMLElement> | undefined> = viewChild("add", { read: ElementRef });
+  private readonly retry: Signal<ElementRef<HTMLElement> | undefined> = viewChild("retry", { read: ElementRef });
   private readonly leaving: AbortController = new AbortController();
   private reads: number = 0;
 
@@ -55,7 +56,11 @@ export class PrivateFoldersPageComponent {
     return ConversationActions.folderNameOf(folder);
   }
 
-  protected async readAsync(): Promise<void> {
+  protected retryAsync(): Promise<void> {
+    return this.changeAsync(() => Promise.resolve());
+  }
+
+  private async readAsync(): Promise<void> {
     const read = ++this.reads;
     try {
       const list = PrivateFoldersPayload.fromJson(await this.requestAsync(MethodName.PrivateFolderList, null));
@@ -79,7 +84,7 @@ export class PrivateFoldersPageComponent {
   }
 
   protected keepAsync(folder: PrivateFolder): Promise<void> {
-    return this.changeAsync(() => this.requestAsync(MethodName.PrivateFolderKeep, new PrivateFoldersParams([...folder.entries, folder.place]).toJson()));
+    return this.changeAsync(() => this.requestAsync(MethodName.PrivateFolderKeep, PrivateFoldersParams.keeping(folder).toJson()));
   }
 
   protected freeAsync(folder: PrivateFolder): Promise<void> {
@@ -109,7 +114,7 @@ export class PrivateFoldersPageComponent {
 
   private keepFocus(): void {
     if (!this.host.nativeElement.contains(document.activeElement))
-      this.add()?.nativeElement.focus();
+      (this.add() ?? this.retry())?.nativeElement.focus();
   }
 
   private requestAsync(method: MethodName, parameters: JsonValue): Promise<JsonValue> {

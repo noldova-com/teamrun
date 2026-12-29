@@ -8,13 +8,13 @@ LICENSE file in the root directory of this source tree.
 
 @if (check(); as work) {
   @if (isAccepted()) {
-    <p class="line">
-      <nol-teamrun-teammate-avatar [teammate]="checker()" [size]="byline" [decorative]="true" />
+    <p class="line" tabindex="-1">
+      <nol-teamrun-teammate-avatar [teammate]="teammateOf(work.checkerId)" [size]="byline" [decorative]="true" />
       <span>{{ work.checker }} checked it, and you accepted it.</span>
     </p>
   } @else {
-    <nol-checked-card [work]="work" [time]="time()" [initials]="initials()" [color]="color()" [problem]="problem()" (accepted)="accept()" (stopped)="stop()"
-      (sentBack)="sendBack($event)" (shown)="shown.emit()">
+    <nol-checked-card [work]="work" [time]="timeOf(work)" [initials]="initialsOf(work)" [color]="colorOf(work)" [problem]="problem()"
+      (accepted)="accept()" (stopped)="stop()" (sentBack)="sendBack($event)" (shown)="shown.emit()">
       @if (canRepeat()) {
         <button type="button" nol-button nolCheckedAgain [variant]="secondary" [nolMenuTriggerFor]="checkMenu"
           (cdkMenuOpened)="readAsync()">Check again</button>
@@ -26,17 +26,25 @@ LICENSE file in the root directory of this source tree.
   @if (problem(); as text) {
     <p class="soft" role="alert">{{ text }}</p>
   }
+} @else if (isKept()) {
+  <p class="soft" tabindex="-1">This folder stays private.</p>
 }
 <ng-template #checkMenu>
   <nol-menu>
     @if (options(); as offered) {
       @if (offered.refusal; as refusal) {
         <nol-menu-note>{{ refusal }}</nol-menu-note>
+        @for (folder of offered.goneFolders; track folder.folder) {
+          <nol-menu-group [label]="labelOf(folder)">
+            <button nol-menu-item label="Keep private" (triggered)="keep(folder)"></button>
+            <button nol-menu-item label="No longer private" (triggered)="free(folder)"></button>
+          </nol-menu-group>
+        }
       } @else {
         <nol-menu-group label="Who checks it">
           @for (candidate of offered.candidates; track candidate.teammateId) {
             <button nol-menu-item [label]="candidate.name" [value]="candidate.isSameProvider ? candidate.provider + ', as ' + writer() : candidate.provider"
-              (triggered)="start(candidate)">
+              (triggered)="start(candidate, offered)">
               <nol-teamrun-teammate-avatar nolMenuItemLead [teammate]="teammateOf(candidate.teammateId)" [decorative]="true" />
             </button>
           }

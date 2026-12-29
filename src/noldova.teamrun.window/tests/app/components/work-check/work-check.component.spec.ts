@@ -11,7 +11,8 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  CheckCandidate, EventName, MethodName, WorkCheck, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams, WorkCheckState
+  CheckCandidate, EventName, MethodName, PrivateFolder, PrivateFoldersParams, WorkCheck, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload,
+  WorkCheckStartParams, WorkCheckState
 } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
@@ -128,6 +129,99 @@ describe("WorkCheckComponent", () => {
 
     await Wait.until(() => expect(menu()?.textContent).toContain(said));
     expect(rows()).toEqual([]);
+  });
+
+  describe("with folders that left the list without a click", () => {
+    const site = new PrivateFolder("/work/site", "/disk/site", ["/work/site"]);
+    const asked = new WorkCheckOptions("m1", "These folders were private.", [], [], "", false,
+      [new PrivateFolder("/work/shop", "/work/shop", ["/work/shop"]), site]);
+    const answerAsync = async (index: number): Promise<void> => {
+      await createAsync([]);
+      Required.of(button("Have it checked")).focus();
+      await openAsync();
+      Required.of(rows()[index]).click();
+      await Wait.until(() => expect(menu()).toBeNull());
+    };
+
+    beforeEach(() => {
+      context.answer(MethodName.WorkCheckRead, () => asked.toJson());
+      context.answer(MethodName.PrivateFolderKeep, () => null).answer(MethodName.PrivateFolderFree, () => null);
+    });
+
+    it("names each folder and where it leads, with both answers", async () => {
+      await createAsync([]);
+      await openAsync();
+
+      expect([...Required.of(menu()).querySelectorAll("nol-menu-group")].map(t => (t.textContent ?? "").trim().replaceAll(/\s+/gu, " ")))
+        .toEqual([expect.stringMatching(/^\/work\/shop ?Keep private ?No longer private$/u),
+          expect.stringMatching(/^\/work\/site, which leads to \/disk\/site ?Keep private ?No longer private$/u)]);
+      AccessibilityFixture.expectNamed(Required.of(menu()));
+    });
+
+    it("keeps the one that was asked about, says so and keeps the focus there", async () => {
+      await answerAsync(2);
+      await Wait.until(() => expect(context.allParametersOf(MethodName.PrivateFolderKeep))
+        .toEqual([new PrivateFoldersParams(["/work/site", "/disk/site"]).toJson()]));
+      await fixture.whenStable();
+      button("Have it checked")?.focus();
+      context.answer(MethodName.WorkCheckList, () => new WorkChecksPayload("c1", [], false).toJson());
+      context.emit(EventName.StateInvalidated, null);
+
+      await Wait.until(() => expect(document.activeElement?.textContent).toBe("This folder stays private."));
+      expect(getComputedStyle(element()).display).toBe("block");
+    });
+
+    it("lets only the one go that was asked about, or says why not", async () => {
+      context.fail(MethodName.PrivateFolderFree, "The list changed.");
+      await answerAsync(3);
+
+      await Wait.until(() => expect(element().querySelector("[role='alert']")?.textContent).toBe("The list changed."));
+      expect([context.allParametersOf(MethodName.PrivateFolderFree), context.count(MethodName.PrivateFolderKeep)]).toEqual([[site.toJson()], 0]);
+    });
+  });
+
+  it("takes only the newest answer to who can check it", async () => {
+    const [late, failing] = [new DeferredResponse(), new DeferredResponse()];
+    await createAsync([]);
+    for (const response of [late, failing]) {
+      context.answer(MethodName.WorkCheckRead, () => response.promise);
+      await press("Have it checked");
+      await Wait.until(() => expect(menu()?.textContent).toContain("Looking who can check it."));
+      await userEvent.keyboard("{Escape}");
+      await Wait.until(() => expect(menu()).toBeNull());
+    }
+    context.answer(MethodName.WorkCheckRead, () => options.toJson());
+    await openAsync();
+    row("Build and test").click();
+    await Wait.until(() => expect(row("Build and test").getAttribute("aria-checked")).toBe("true"));
+
+    late.resolve(new WorkCheckOptions("m1", null, [], ["npm test"], "k0", false).toJson());
+    failing.reject(new Error("Too late."));
+    await failing.promise.catch(() => undefined);
+    await fixture.whenStable();
+
+    expect([rows().length, row("Build and test").getAttribute("aria-checked"), element().querySelector("[role='alert']")]).toEqual([3, "true", null]);
+  });
+
+  it("keeps the focus from the start to the accepted line", async () => {
+    const tell = (check: WorkCheck): void => context.emit(EventName.WorkChecksChanged, new WorkChecksPayload("c1", [check], true).toJson());
+    await createAsync([]);
+    const start = Required.of(button("Have it checked"));
+    start.focus();
+    await userEvent.keyboard("{Enter}");
+    await Wait.until(() => expect(menu()?.contains(document.activeElement)).toBe(true));
+    await userEvent.keyboard("{Home}{Enter}");
+    await Wait.until(() => expect(document.activeElement).toBe(start));
+
+    tell(done.with({ state: WorkCheckState.Running, step: "Reading" }));
+    await Wait.until(() => expect(document.activeElement).toBe(Required.of(button("Show the change"))));
+    button("Stop the check")?.focus();
+    tell(done);
+    await Wait.until(() => expect(document.activeElement).toBe(button("Show the change")));
+    button("Accept")?.focus();
+    tell(done.with({ state: WorkCheckState.Accepted }));
+
+    await Wait.until(() => expect(document.activeElement).toBe(Required.of(element().querySelector(".line"))));
   });
 
   it("starts with the box ticked for trusted commands, and without one where there are none", async () => {

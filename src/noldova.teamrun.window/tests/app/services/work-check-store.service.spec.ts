@@ -7,7 +7,7 @@
  */
 
 import {
-  ChatIdParams, EventName, MessageIdParams, MethodName, WorkCheck, WorkCheckOptions, WorkCheckSendBackParams,
+  ChatIdParams, EventName, MessageIdParams, MethodName, PrivateFolder, PrivateFoldersParams, WorkCheck, WorkCheckOptions, WorkCheckSendBackParams,
   WorkChecksPayload, WorkCheckStartParams, WorkCheckState
 } from "@noldova/teamrun.protocol";
 
@@ -71,24 +71,31 @@ describe("WorkCheckStoreService", () => {
     expect(stateOf()).toBe(WorkCheckState.Accepted);
   });
 
-  it("reads a chat again that it couldn't read, and leaves out a failure that came too late", async () => {
-    context.fail(MethodName.WorkCheckList, "The disk is full.");
+  it.each([
+    { name: "an event", tell: (): void => context.emit(EventName.WorkChecksChanged, payload(WorkCheckState.Done).toJson()) },
+    { name: "an engine resync", tell: (): void => EngineResync.request(context) }
+  ])("follows a chat it couldn't read, on $name", async ({ tell }) => {
+    const failing = new DeferredResponse();
+    context.answer(MethodName.WorkCheckList, () => failing.promise);
     store.watch("c1");
-    await Wait.until(() => expect(context.count(MethodName.WorkCheckList)).toBe(1));
-    const late = new DeferredResponse();
-    context.answer(MethodName.WorkCheckList, () => late.promise);
-    await Wait.until(() => {
-      store.watch("c1");
-      expect(context.count(MethodName.WorkCheckList)).toBe(2);
-    });
+    failing.reject(new Error("The runtime is restarting."));
+    await failing.promise.catch(() => undefined);
+    for (let turn = 0; turn < 10; turn++)
+      await Promise.resolve();
+    context.answer(MethodName.WorkCheckList, () => payload(WorkCheckState.Done).toJson());
+    tell();
 
-    context.emit(EventName.WorkChecksChanged, payload(WorkCheckState.Done).toJson());
-    late.reject(new Error("Too late."));
-    await late.promise.catch(() => undefined);
-    await Promise.resolve();
-    store.watch("c1");
+    await Wait.until(() => expect(stateOf()).toBe(WorkCheckState.Done));
+  });
 
-    expect([stateOf(), context.count(MethodName.WorkCheckList)]).toEqual([WorkCheckState.Done, 2]);
+  it("answers for a folder with exactly what was shown", async () => {
+    const folder = new PrivateFolder("/link", "/work/shop", ["/link"]);
+    context.answer(MethodName.PrivateFolderKeep, () => null).answer(MethodName.PrivateFolderFree, () => null);
+    await store.keepFolderAsync(folder);
+    await store.freeFolderAsync(folder);
+
+    expect([context.allParametersOf(MethodName.PrivateFolderKeep), context.allParametersOf(MethodName.PrivateFolderFree)])
+      .toEqual([[new PrivateFoldersParams(["/link", "/work/shop"]).toJson()], [folder.toJson()]]);
   });
 
   it("asks the runtime for the choices, the start, the stop, the acceptance and the way back", async () => {

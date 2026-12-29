@@ -18,7 +18,7 @@ LICENSE file in the root directory of this source tree.
       <p class="soft">{{ counts() }}</p>
     }
   </div>
-  <div class="rows" [attr.aria-live]="work().isRunning ? 'polite' : null">
+  <div class="rows" aria-live="polite">
     <div class="row">
       <nol-avatar [name]="work().checker" [initials]="initials()" [color]="color()" [size]="byline" [decorative]="true" />
       <p><span class="name">{{ work().checker }}</span>&ngsp;<span class="soft">{{ work().provider }}</span> {{ said() }}</p>
@@ -39,7 +39,7 @@ LICENSE file in the root directory of this source tree.
         <p>{{ run.text }}</p>
       </div>
       @if (run.output !== "") {
-        <pre class="output" tabindex="0" aria-label="What the command said">{{ run.output }}</pre>
+        <pre class="output" role="group" tabindex="0" aria-label="What the command said">{{ run.output }}</pre>
       }
     }
     @for (question of work().unsure; track $index) {
@@ -69,17 +69,18 @@ LICENSE file in the root directory of this source tree.
     @if (isSending()) {
       <button type="button" nol-button [variant]="primary" [attr.aria-disabled]="draft().trim() === '' ? 'true' : null" (click)="sendBack()">Send back</button>
       <button type="button" nol-button [variant]="secondary" (click)="leave()">Cancel</button>
-    } @else if (work().isRunning) {
-      <button type="button" nol-button [variant]="secondary" (click)="stopped.emit()">Stop the check</button>
-      <button type="button" nol-button [variant]="secondary" (click)="shown.emit()">Show the change</button>
     } @else {
-      @if (isDone()) {
-        <button type="button" nol-button [variant]="isClean() ? primary : secondary" (click)="accepted.emit()">
-          {{ isClean() ? "Accept" : "Accept as it is" }}
-        </button>
+      @if (work().isRunning) {
+        <button type="button" nol-button [variant]="secondary" (click)="stopped.emit()">Stop the check</button>
+      } @else {
+        @if (isDone()) {
+          <button type="button" nol-button [variant]="isClean() ? primary : secondary" (click)="accepted.emit()">
+            {{ isClean() ? "Accept" : "Accept as it is" }}
+          </button>
+        }
+        <button #back type="button" nol-button [variant]="secondary" (click)="isSending.set(true)">Send back</button>
+        <ng-content select="[nolCheckedAgain]" />
       }
-      <button type="button" nol-button [variant]="secondary" (click)="isSending.set(true)">Send back</button>
-      <ng-content select="[nolCheckedAgain]" />
       <button type="button" nol-button [variant]="secondary" (click)="shown.emit()">Show the change</button>
     }
   </div>

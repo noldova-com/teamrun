@@ -62,6 +62,8 @@ describe("PrivateFoldersPageComponent", () => {
     expect(texts("p").at(-1)).toBe("This list is a file on your computer. Programs you run, and teammates with full access, can change it. "
       + "If a folder leaves it without your click, it stays private here until you answer.");
     expect([...element().querySelectorAll(".remove")].map(t => t.getAttribute("aria-label"))).toEqual(["Remove family-photos", "Remove tax-2026"]);
+    expect([...element().querySelectorAll(".remove")].map(t => element().querySelector(`[id="${t.getAttribute("aria-describedby")}"]`)?.textContent))
+      .toEqual([photos, tax]);
     expect(element().querySelector(".question")).toBeNull();
     AccessibilityFixture.expectNamed(element());
   });
@@ -157,6 +159,21 @@ describe("PrivateFoldersPageComponent", () => {
     list = new PrivateFoldersPayload(true, [folderOf(tax)]);
     button("Try again").click();
     await Wait.until(() => expect(texts("li .folder")).toEqual([`tax-2026${tax}`]));
+    expect(texts("[role='alert']")).toEqual([]);
+  });
+
+  it("keeps the keyboard on the page when the list can't be read after a change, and drops the old problem once it can", async () => {
+    context.fail(MethodName.PrivateFolderRemove, "TeamRun doesn't change it.");
+    await createAsync();
+    list = new PrivateFoldersPayload(false);
+    Required.of(element().querySelector<HTMLButtonElement>(".remove")).focus();
+    await userEvent.keyboard("{Enter}");
+    await Wait.until(() => expect(document.activeElement?.textContent?.trim()).toBe("Try again"));
+    expect(texts("[role='alert']")).toHaveLength(2);
+
+    list = new PrivateFoldersPayload(true, [folderOf(tax)]);
+    await userEvent.keyboard("{Enter}");
+    await Wait.until(() => expect(document.activeElement?.textContent?.trim()).toBe("Add a folder…"));
     expect(texts("[role='alert']")).toEqual([]);
   });
 

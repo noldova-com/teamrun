@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, effect, ElementRef, input, type InputSignal, output, type OutputEmitterRef, type Signal, signal, viewChild,
-  type WritableSignal } from "@angular/core";
+import { afterNextRender, Component, computed, effect, ElementRef, inject, Injector, input, type InputSignal, output, type OutputEmitterRef, type Signal,
+  signal, viewChild, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
 import { CheckedRunState, type WorkCheck, WorkCheckState } from "@noldova/teamrun.protocol";
@@ -21,6 +21,8 @@ import { AvatarComponent, AvatarSize, ButtonComponent, ButtonVariant, CardCompon
 })
 export class CheckedCardComponent {
   private readonly words: Signal<ElementRef<HTMLTextAreaElement> | undefined> = viewChild("words", { read: ElementRef });
+  private readonly back: Signal<ElementRef<HTMLElement> | undefined> = viewChild("back", { read: ElementRef });
+  private readonly injector: Injector = inject(Injector);
 
   public readonly work: InputSignal<WorkCheck> = input.required<WorkCheck>();
   public readonly time: InputSignal<string> = input.required<string>();
@@ -90,5 +92,6 @@ export class CheckedCardComponent {
   protected leave(): void {
     this.isSending.set(false);
     this.draft.set(String.empty);
+    afterNextRender(() => this.back()?.nativeElement.focus(), { injector: this.injector });
   }
 }

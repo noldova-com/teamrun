@@ -27349,13 +27349,13 @@ export declare class PrivateStanding {
   /** How it stands. */
   public readonly state: PrivateStandingState;
   /** The folders that left the list without a click; none unless the person is asked. */
-  public readonly gone: readonly string[];
+  public readonly gone: readonly PrivateFolder[];
   /**
    * Initializes the standing.
    * @param state How it stands.
    * @param gone The folders the person is asked about; none by default.
    */
-  public constructor(state: PrivateStandingState, gone?: readonly string[]);
+  public constructor(state: PrivateStandingState, gone?: readonly PrivateFolder[]);
 }
 
 /** Builds and tests checked work, both within one limit of time. */

@@ -23740,7 +23740,7 @@ export declare class WorkCheckOptions {
   /** Whether the person agreed to these commands in this folder before. */
   public readonly isTrusted: boolean;
   /** The folders that left the list of private folders without a click, which the person is asked about first; none otherwise. */
-  public readonly goneFolders: readonly string[];
+  public readonly goneFolders: readonly PrivateFolder[];
 
   /**
    * Initializes the value.
@@ -23754,7 +23754,7 @@ export declare class WorkCheckOptions {
    * @throws {ArgumentException} When `messageId` is blank.
    */
   public constructor(messageId: string, refusal: string | null, candidates: readonly CheckCandidate[], commands: readonly string[], commandsKey: string,
-    isTrusted: boolean, goneFolders?: readonly string[]);
+    isTrusted: boolean, goneFolders?: readonly PrivateFolder[]);
 
   /**
    * Reads the value from JSON.
@@ -23888,7 +23888,7 @@ export declare class WorkCheckSendBackParams {
 
 /** Folders the person puts on the list of private folders, or keeps on it after they left it without a click. */
 export declare class PrivateFoldersParams {
-  /** The folders, as `PrivateFolder` or `WorkCheckOptions.goneFolders` names them, or as the person chose them. */
+  /** The folders, as `PrivateFolder` names them, or as the person chose them. */
   public readonly folders: readonly string[];
 
   /**
@@ -23896,6 +23896,12 @@ export declare class PrivateFoldersParams {
    * @param folders The folders.
    */
   public constructor(folders: readonly string[]);
+
+  /**
+   * Names what keeps a folder private that the person was asked about: its entries and the place they led to when it was shown.
+   * @param folder The folder.
+   */
+  public static keeping(folder: PrivateFolder): PrivateFoldersParams;
 
   /**
    * Reads the value from JSON.

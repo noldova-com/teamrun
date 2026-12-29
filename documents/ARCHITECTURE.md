@@ -1457,7 +1457,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Before each question TeamRun reads both again, what the provider can keep to and the private folders, and ends the check when either no longer allows it.
   The adapter calls `TurnRequest.confirmSending`, which reads the private folders, on every start, with no other wait before it sends.
   A list that changes while it is read is read again, at most `Resources.privateFoldersLooks` times; then it counts as unreadable and the check ends.
-  The page Private folders, `PrivateFoldersPageComponent`, shows that list, adds and removes folders, and asks about each one that left it without a click.
+  The page Private folders, `PrivateFoldersPageComponent`, shows that list, adds and removes folders, and asks about each one that left it without a click; the list that opens at "Have it checked" asks the same about the folders of its chat.
+  A change there publishes `StateInvalidated`, so each window reads again where it offers a check.
   Each change goes through `PrivateFolderWriter`, which reads the list again under its lock: a whole drive is refused with `InvalidParams`, and a list that can't be read, or a path on it or in a question that can't be followed, leaves the list as it is.
   The entries that lead to one real place are one row of the page, a `PrivateFolder`; names that differ only in letter case or Unicode form stay apart unless the disk says they are one.
   Remove takes off exactly the entries of its row, and is refused with `Conflict` when they, or the place they lead to, changed since the page read them; "No longer private" is bound to its question the same way.

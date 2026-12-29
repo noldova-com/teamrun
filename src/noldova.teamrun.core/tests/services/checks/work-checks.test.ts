@@ -680,10 +680,11 @@ export class WorkChecksTests {
     const asked = await work.readAsync(reply);
     const isAskedOffered = (await work.listAsync()).isOffered;
     const refused = await Assert.throwsAsync(() => work.startAsync(reply), ServiceException);
-    await host.engine.keepPrivateFoldersAsync(new PrivateFoldersParams(asked.goneFolders));
+    for (const folder of asked.goneFolders)
+      await host.engine.keepPrivateFoldersAsync(PrivateFoldersParams.keeping(folder));
     const kept = (await work.listAsync()).isOffered;
     WorkChecksTests.writeList(file, []);
-    for (const folder of (await host.engine.listPrivateFoldersAsync()).goneFolders)
+    for (const folder of asked.goneFolders)
       await host.engine.freePrivateFolderAsync(folder);
     const freed = await work.readAsync(reply);
     writeFileSync(file, "half");
@@ -691,7 +692,7 @@ export class WorkChecksTests {
     const isUnreadableOffered = (await work.listAsync()).isOffered;
 
     Assert.areEqual("false|This folder is private, so TeamRun doesn't offer its work to another teammate.", hidden.join("|"));
-    Assert.areEqual(`This folder was private. Is that no longer so? ${work.folder}`, `${String(asked.refusal)} ${asked.goneFolders.join()}`);
+    Assert.areEqual(`This folder was private. Is that no longer so? ${work.folder}`, `${String(asked.refusal)} ${asked.goneFolders.map(t => t.folder).join()}`);
     Assert.areEqual(asked.refusal, refused.message);
     Assert.areEqual("true false null", `${isAskedOffered} ${kept} ${String(freed.refusal)}`);
     Assert.areEqual("TeamRun can't read which folders are private, so it doesn't offer this work to another teammate. true",

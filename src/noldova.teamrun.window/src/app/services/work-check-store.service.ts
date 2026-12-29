@@ -12,7 +12,8 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import {
-  ChatIdParams, EventName, MessageIdParams, MethodName, type WorkCheck, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams
+  ChatIdParams, EventName, MessageIdParams, MethodName, type PrivateFolder, PrivateFoldersParams, type WorkCheck, WorkCheckOptions,
+  WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams
 } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
@@ -91,6 +92,14 @@ export class WorkCheckStoreService {
     await this.requestAsync(MethodName.WorkCheckSendBack, new WorkCheckSendBackParams(messageId, text).toJson());
   }
 
+  public async keepFolderAsync(folder: PrivateFolder): Promise<void> {
+    await this.requestAsync(MethodName.PrivateFolderKeep, PrivateFoldersParams.keeping(folder).toJson());
+  }
+
+  public async freeFolderAsync(folder: PrivateFolder): Promise<void> {
+    await this.requestAsync(MethodName.PrivateFolderFree, folder.toJson());
+  }
+
   private async loadAsync(chatId: string): Promise<void> {
     const ticket = ++this.generation;
     this.loads.set(chatId, ticket);
@@ -100,8 +109,7 @@ export class WorkCheckStoreService {
         this.put(payload);
     }
     catch {
-      if (this.loads.get(chatId) === ticket)
-        this.loads.delete(chatId);
+      return;
     }
   }
 

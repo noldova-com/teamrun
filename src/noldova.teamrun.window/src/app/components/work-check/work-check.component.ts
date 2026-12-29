@@ -6,15 +6,17 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, effect, inject, input, type InputSignal, output, type OutputEmitterRef, type Signal, signal,
-  type WritableSignal } from "@angular/core";
+import { afterNextRender, Component, computed, effect, ElementRef, inject, Injector, input, type InputSignal, output, type OutputEmitterRef, type Signal,
+  signal, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
-import { type CheckCandidate, type Teammate, TeammateName, type WorkCheck, type WorkCheckOptions, WorkCheckState } from "@noldova/teamrun.protocol";
+import { type CheckCandidate, type PrivateFolder, type Teammate, TeammateName, type WorkCheck, type WorkCheckOptions,
+  WorkCheckState } from "@noldova/teamrun.protocol";
 import { AvatarSize, ButtonComponent, ButtonVariant, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuNoteComponent,
   MenuTriggerDirective } from "@noldova/ui.components.angular";
 
 import { ChatStoreService } from "../../services/chat-store.service";
+import { OrganizationStoreService } from "../../services/organization-store.service";
 import { TimeFormatService } from "../../services/time-format.service";
 import { WorkCheckStoreService } from "../../services/work-check-store.service";
 import { CheckedCardComponent } from "../checked-card/checked-card.component";
@@ -29,12 +31,15 @@ import { TeammateAvatarComponent } from "../teammate-avatar/teammate-avatar.comp
   providers: [WorkCheckStoreService.provider],
   templateUrl: "./work-check.component.html",
   styleUrl: "./work-check.component.css",
-  host: { "class": "nol-teamrun-work-check", "[class.empty]": "check() === null && !isOffered()" }
+  host: { "class": "nol-teamrun-work-check", "[class.empty]": "check() === null && !isOffered() && !isKept()" }
 })
 export class WorkCheckComponent {
   private readonly checks: WorkCheckStoreService = inject(WorkCheckStoreService);
   private readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly times: TimeFormatService = inject(TimeFormatService);
+  private readonly injector: Injector = inject(Injector);
+  private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
+  private reads: number = 0;
 
   public readonly chatId: InputSignal<string> = input.required<string>();
   public readonly messageId: InputSignal<string> = input.required<string>();
@@ -46,14 +51,11 @@ export class WorkCheckComponent {
   protected readonly options: WritableSignal<WorkCheckOptions | null> = signal(null);
   private readonly isBusy: WritableSignal<boolean> = signal(false);
   protected readonly builds: WritableSignal<boolean> = signal(false);
+  protected readonly isKept: WritableSignal<boolean> = signal(false);
   protected readonly problem: WritableSignal<string | null> = signal(null);
   protected readonly isOffered: Signal<boolean> = computed(() => this.checks.isOffered(this.chatId()));
   protected readonly check: Signal<WorkCheck | null> = computed(() => this.checks.checkOf(this.chatId(), this.messageId()));
   protected readonly isAccepted: Signal<boolean> = computed(() => this.check()?.state === WorkCheckState.Accepted);
-  protected readonly checker: Signal<Teammate | null> = computed(() => this.teammateOf(this.check()?.checkerId ?? null));
-  protected readonly time: Signal<string> = computed(() => this.times.time(this.check()?.at ?? 0));
-  protected readonly initials: Signal<string> = computed(() => TeammateName.initials(this.check()?.checker ?? String.empty));
-  protected readonly color: Signal<number | null> = computed(() => this.store.teammateColor(this.check()?.checkerId ?? null));
   protected readonly canRepeat: Signal<boolean> = computed(() => {
     const check = this.check();
     return !Object.isNull(check) && this.isOffered() && !check.isRunning && (check.state !== WorkCheckState.Done || check.changedSince.length > 0);
@@ -61,29 +63,64 @@ export class WorkCheckComponent {
 
   public constructor() {
     effect(() => this.checks.watch(this.chatId()));
+    effect(() => {
+      this.check();
+      this.isOffered();
+      if (this.host.nativeElement.contains(document.activeElement))
+        afterNextRender(() => this.keepFocus(), { injector: this.injector });
+    });
   }
 
-  protected teammateOf(id: string | null): Teammate | null {
+  protected timeOf({ at }: WorkCheck): string {
+    return this.times.time(at);
+  }
+
+  protected initialsOf({ checker }: WorkCheck): string {
+    return TeammateName.initials(checker);
+  }
+
+  protected colorOf({ checkerId }: WorkCheck): number | null {
+    return this.store.teammateColor(checkerId);
+  }
+
+  protected labelOf({ folder, place }: PrivateFolder): string {
+    return place === folder ? folder : `${folder}, which leads to ${place}`;
+  }
+
+  protected teammateOf(id: string): Teammate | null {
     return this.store.teammates().find(t => t.id === id) ?? null;
   }
 
   protected async readAsync(): Promise<void> {
+    const read = ++this.reads;
     this.options.set(null);
     this.problem.set(null);
     try {
       const options = await this.checks.readAsync(this.messageId());
+      if (read !== this.reads)
+        return;
       this.builds.set(options.isTrusted);
       this.options.set(options);
     }
     catch (error) {
-      this.note(error);
+      if (read === this.reads)
+        this.problem.set(OrganizationStoreService.messageOf(error));
     }
   }
 
-  protected start(candidate: CheckCandidate): void {
-    const options = this.options();
-    if (!Object.isNull(options))
-      void this.runAsync(() => this.checks.startAsync(this.messageId(), candidate.teammateId, this.builds(), options.commandsKey));
+  protected start({ teammateId }: CheckCandidate, { commandsKey }: WorkCheckOptions): void {
+    void this.runAsync(() => this.checks.startAsync(this.messageId(), teammateId, this.builds(), commandsKey));
+  }
+
+  protected keep(folder: PrivateFolder): void {
+    void this.runAsync(async () => {
+      await this.checks.keepFolderAsync(folder);
+      this.isKept.set(true);
+    });
+  }
+
+  protected free(folder: PrivateFolder): void {
+    void this.runAsync(() => this.checks.freeFolderAsync(folder));
   }
 
   protected stop(): void {
@@ -107,14 +144,16 @@ export class WorkCheckComponent {
       await ask();
     }
     catch (error) {
-      this.note(error);
+      this.problem.set(OrganizationStoreService.messageOf(error));
     }
     finally {
       this.isBusy.set(false);
     }
   }
 
-  private note(error: unknown): void {
-    this.problem.set(error instanceof Error ? error.message : String(error));
+  private keepFocus(): void {
+    const host = this.host.nativeElement;
+    if (!host.contains(document.activeElement))
+      ([...host.querySelectorAll("button")].at(-1) ?? host.querySelector<HTMLElement>("p[tabindex]"))?.focus();
   }
 }

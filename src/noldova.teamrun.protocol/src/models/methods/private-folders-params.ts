@@ -8,12 +8,17 @@
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import { Resources } from "../../resources.js";
+import type { PrivateFolder } from "../private-folder.js";
 
 export class PrivateFoldersParams {
   public readonly folders: readonly string[];
 
   public constructor(folders: readonly string[]) {
     this.folders = [...folders];
+  }
+
+  public static keeping({ place, entries }: PrivateFolder): PrivateFoldersParams {
+    return new PrivateFoldersParams([...entries, place]);
   }
 
   public static fromJson(value: unknown, path?: string): PrivateFoldersParams {

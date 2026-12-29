@@ -12,11 +12,13 @@ import "@noldova/context.core";
 import { CheckedPoint, CheckedRun, CheckedRunState, WorkCheck, WorkCheckState } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
+import { userEvent } from "vitest/browser";
 
 import { CheckedCardComponent } from "../../../../src/app/components/checked-card/checked-card.component";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("CheckedCardComponent", () => {
   const base = new WorkCheck("c1", "m1", "ben", "Ben", "Codex", "Ada", WorkCheckState.Done, SampleData.timestamp);
@@ -98,6 +100,7 @@ describe("CheckedCardComponent", () => {
   it("offers Stop while it runs, a plain Accept only for work without anything open and none for an unfinished check, and says each press", async () => {
     await showAsync(base.with({ state: WorkCheckState.Running }));
     expect([buttons(), element().querySelector(".rows")?.getAttribute("aria-live")]).toEqual([["Stop the check", "Show the change"], "polite"]);
+    const rows = element().querySelector(".rows");
     await press("Stop the check");
 
     for (const work of [full, base.with({ changedSince: ["a.ts"] }),
@@ -110,7 +113,8 @@ describe("CheckedCardComponent", () => {
       expect(buttons()).toEqual(["Send back", "Show the change"]);
     }
     await showAsync(base);
-    expect([buttons(), element().querySelector(".rows")?.hasAttribute("aria-live")]).toEqual([["Accept", "Send back", "Show the change"], false]);
+    expect([buttons(), element().querySelector(".rows") === rows, rows?.getAttribute("aria-live")])
+      .toEqual([["Accept", "Send back", "Show the change"], true, "polite"]);
     await press("Accept");
     await press("Show the change");
 
@@ -137,6 +141,33 @@ describe("CheckedCardComponent", () => {
     await type("Keep the name.");
     await press("Send back");
     expect(said).toEqual(["Keep the name."]);
+  });
+
+  it.each(["{Escape}", "{Tab}{Tab}{Enter}"])("goes back to Send back when the person leaves the field with %s", async keys => {
+    await press("Send back");
+    await Wait.until(() => expect(document.activeElement).toBe(words()));
+    await userEvent.keyboard(keys);
+
+    await Wait.until(() => expect(document.activeElement?.textContent?.trim()).toBe("Send back"));
+    expect(words()).toBeNull();
+  });
+
+  it("keeps the focus on Show the change when the check ends", async () => {
+    await showAsync(base.with({ state: WorkCheckState.Running }));
+    const show = Required.of([...element().querySelectorAll("button")].at(-1));
+    show.focus();
+    await showAsync(base);
+
+    expect([document.activeElement, show.textContent?.trim()]).toEqual([show, "Show the change"]);
+  });
+
+  it("names a command's output, and shows and reaches every control by keyboard, also in forced colors", async () => {
+    await showAsync(full);
+    const output = Required.of(element().querySelector(".output"));
+
+    expect([output.getAttribute("role"), output.getAttribute("aria-label")]).toEqual(["group", "What the command said"]);
+    expect(await AccessibilityFixture.expectKeyboardAsync(element())).toBeGreaterThan(0);
+    expect(await AccessibilityFixture.expectVisibleForcedAsync(element())).toBeGreaterThan(0);
   });
 
   it("says a problem aloud", async () => {

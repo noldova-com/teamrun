@@ -218,7 +218,8 @@ export class RequestDispatcher {
     MethodName.ProviderSetEnabled, MethodName.AccountOrderSet, MethodName.AccountOrderUse, MethodName.ProviderDelete,
     MethodName.SharedMcpServerCreate, MethodName.SharedMcpServerUpdate,
     MethodName.SharedMcpServerDelete, MethodName.SharedMcpProviderSet, MethodName.SharedMcpTeammateSet, MethodName.SharedMcpSecretSet,
-    MethodName.SharedMcpSignOut, MethodName.OrganizationDelete, MethodName.ApiKeyRemove, MethodName.ProviderApiKeySet
+    MethodName.SharedMcpSignOut, MethodName.OrganizationDelete, MethodName.ApiKeyRemove, MethodName.ProviderApiKeySet,
+    MethodName.PrivateFolderKeep, MethodName.PrivateFolderRemove, MethodName.PrivateFolderFree
   ]);
   private static readonly modeChanges: ReadonlySet<string> = new Set([
     MethodName.TeammateUpdate, MethodName.TeammateDelete, MethodName.ChatRemoveMember,

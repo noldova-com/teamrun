@@ -59,7 +59,7 @@ export class PrivateFoldersTests {
     await folders.standingOfAsync(shop);
     PrivateFoldersTests.write(file, []);
 
-    await folders.keepAsync((await folders.standingOfAsync(shop)).gone);
+    await folders.keepAsync((await folders.standingOfAsync(shop)).gone.flatMap(t => t.entries));
     const kept = await PrivateFoldersTests.standingAsync(folders, shop);
     PrivateFoldersTests.write(file, []);
     await folders.standingOfAsync(shop);
@@ -80,7 +80,7 @@ export class PrivateFoldersTests {
     PrivateFoldersTests.write(file, [shop]);
     await first.standingOfAsync(shop);
     PrivateFoldersTests.write(file, []);
-    const [mine, theirs] = [new PrivateFolder(shop, shop, [shop]), (await second.standingOfAsync(shop)).gone];
+    const [mine, theirs] = [new PrivateFolder(shop, shop, [shop]), (await second.standingOfAsync(shop)).gone.flatMap(t => t.entries)];
 
     await second.keepAsync(theirs);
     const refused = await Assert.throwsAsync(() => first.freeAsync(mine), ServiceException);
@@ -469,6 +469,6 @@ export class PrivateFoldersTests {
 
   private static async standingAsync(folders: PrivateFolders, folder: string): Promise<string> {
     const { state, gone } = await folders.standingOfAsync(folder);
-    return [state, ...gone].join(" ");
+    return [state, ...gone.map(t => t.folder)].join(" ");
   }
 }

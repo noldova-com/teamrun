@@ -74,7 +74,7 @@ export class PrivateFolders {
     if (await this.reader.isPrivateAsync(folder, list))
       return new PrivateStanding(PrivateStandingState.Private);
     try {
-      const gone = await this.goneAsync(list, seen, folder);
+      const gone = await this.groupedAsync(await this.goneAsync(list, seen, folder));
       return new PrivateStanding(gone.length === 0 ? PrivateStandingState.Open : PrivateStandingState.Asked, gone);
     }
     catch {

@@ -37,13 +37,13 @@ LICENSE file in the root directory of this source tree.
           <li>
             <div class="folder">
               <p>{{ nameOf(folder.folder) }}</p>
-              <p class="soft">{{ folder.folder }}</p>
+              <p class="soft" [id]="'nol-private-folder-' + $index">{{ folder.folder }}</p>
               @if (folder.place !== folder.folder) {
                 <p class="soft">Leads to {{ folder.place }}</p>
               }
             </div>
             <button type="button" nol-button class="remove" [variant]="secondary" [attr.aria-label]="'Remove ' + nameOf(folder.folder)"
-              [attr.aria-disabled]="isBusy()" (click)="removeAsync(folder)">Remove</button>
+              [attr.aria-describedby]="'nol-private-folder-' + $index" [attr.aria-disabled]="isBusy()" (click)="removeAsync(folder)">Remove</button>
           </li>
         }
       </ul>
@@ -63,6 +63,6 @@ LICENSE file in the root directory of this source tree.
 }
 @if (canRetry()) {
   <div>
-    <button type="button" nol-button [variant]="secondary" (click)="readAsync()">Try again</button>
+    <button #retry type="button" nol-button [variant]="secondary" [attr.aria-disabled]="isBusy()" (click)="retryAsync()">Try again</button>
   </div>
 }
