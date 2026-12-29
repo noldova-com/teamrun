@@ -12,7 +12,7 @@ import { userEvent } from "vitest/browser";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { Chat, ChatArchive, ChatIdParams, ChatListPart, ChatListParams, MethodName } from "@noldova/teamrun.protocol";
-import { PointerFixture } from "@noldova/ui.components.angular/testing";
+import { AppearanceFixture, PointerFixture } from "@noldova/ui.components.angular/testing";
 
 import { ArchivedChatsViewComponent } from "../../../../src/app/components/archived-chats-view/archived-chats-view.component";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
@@ -67,7 +67,10 @@ describe("ArchivedChatsViewComponent", () => {
     archived = [huts, photos, long];
   });
 
-  afterEach(() => ChatStoreService.release(context));
+  afterEach(() => {
+    ChatStoreService.release(context);
+    AppearanceFixture.reset();
+  });
 
   it("lists the archived chats of every project, the one archived last first, with their project, and marks unread ones by their text alone", async () => {
     await create();
@@ -82,6 +85,7 @@ describe("ArchivedChatsViewComponent", () => {
   });
 
   it("keeps a row's text, project and time in place while the pointer is on it, ends a long title before the buttons, and shows them only then or with the keyboard on the row", async () => {
+    AppearanceFixture.apply();
     await create();
     const boxes = (): number[][] => rows().flatMap(t => [...t.querySelectorAll(".cell, .title")]).map(t => t.getBoundingClientRect()).map(t => [t.left, t.top, t.width, t.height]);
     const shown = (): string[] => rows().map(t => getComputedStyle(Required.of(t.querySelector(".actions"))).opacity);

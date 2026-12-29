@@ -954,28 +954,32 @@ describe("ConversationComponent", () => {
     await Wait.until(() => expect(selection()).toEqual([SampleData.project.id, "c1"]));
   });
 
-  it("forgets a restored tab whose chat Core no longer has once the conversations load, without an error", async () => {
-    context.refuse(MethodName.ChatListMembers, ErrorCode.NotFound, "Conversation gone was not found.", "gone");
+  it("keeps a restored tab whose chat Core no longer has and says so once the conversations load, without an error", async () => {
+    context.refuse(MethodName.ChatRead, ErrorCode.NotFound, "Conversation gone was not found.", "gone");
     fixture.componentRef.setInput("instance", "gone");
     await Wait.until(() => expect(store().loaded()).toBe(true));
     await settle();
 
-    await Wait.until(() => expect(context.forgottenDocuments).toEqual([{ name: Resources.conversationDocumentName, instance: "gone" }]));
-    expect(context.count(MethodName.ChatListMembers)).toBe(1);
+    await Wait.until(() => expect(element().querySelector(".deleted")?.textContent).toBe("This chat was deleted."));
+    expect(context.count(MethodName.ChatRead)).toBe(1);
     expect(store().isDeleted("gone")).toBe(true);
-    expect(context.noticeText()).toBeNull();
+    expect([context.noticeText(), context.forgottenDocuments]).toEqual([null, []]);
   });
 
-  it("names a tab whose conversation the store does not know by the title it opened with", async () => {
-    fixture.componentRef.setInput("instance", "gone");
+  it("leaves a tab whose conversation the store does not know as it opened until Core answers, then shows its chat", async () => {
+    const read = new DeferredResponse();
+    context.answer(MethodName.ChatRead, () => read.promise);
+    fixture.componentRef.setInput("instance", "late");
     fixture.componentRef.setInput("title", "Kept");
     await Wait.until(() => expect(store().loaded()).toBe(true));
     shown.set(true);
     await settle();
 
-    await Wait.until(() => expect(context.count(MethodName.ChatListMembers)).toBe(1));
+    await Wait.until(() => expect(context.count(MethodName.ChatRead)).toBe(1));
     expect(store().selectedConversationId()).toBeNull();
     expect(context.updates).toEqual([]);
+    read.resolve(SampleData.chatOf("late"));
+    await Wait.until(() => expect(store().selectedConversationId()).toBe("late"));
     expect(context.forgottenDocuments).toEqual([]);
   });
 

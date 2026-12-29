@@ -330,7 +330,7 @@ describe("ChatStoreService", () => {
     await store.initialize();
     await Wait.until(() => expect(context.methods).toEqual(["teamrun.readingPositionList", "teamrun.providerKindList", "teamrun.providerList", "teamrun.providerSignInList", "teamrun.teammateList",
       "teamrun.usedTeammateList", "teamrun.projectList", "teamrun.attachedFolderList", "teamrun.modelListWaitList", "teamrun.chatListPart", "teamrun.chatListPart", "teamrun.messageListOpen", "teamrun.approvalListPending",
-      "teamrun.providerKindInstallationList", "teamrun.planUsageList", "teamrun.teammateUsageList"]));
+      "teamrun.providerKindInstallationList", "teamrun.planUsageList", "teamrun.chatListArchived", "teamrun.teammateUsageList"]));
   });
 
   it("moves teammates to an entry of their list, everywhere or in one chat, and says who was refused and why", async () => {
@@ -2292,7 +2292,7 @@ describe("ChatStoreService", () => {
     const selecting = store.selectConversation("c4");
     await Wait.until(() => expect(context.count(MethodName.MessagePage)).toBe(pages + 1));
 
-    context.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project)]);
+    context.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project)]).answer(MethodName.ChatRead, () => elsewhere.toJson());
     context.emit(EventName.StateInvalidated, null);
     await Wait.until(() => expect(store.conversation("c4")).toBeNull());
     page.resolve(SampleData.page([], false, false).toJson());
@@ -3244,7 +3244,8 @@ describe("ChatStoreService", () => {
     await store.initialize();
     await store.selectConversation("c2");
     store.rememberPosition("c1", new ReadingPosition("m1", 0, 10));
-    context.answer(MethodName.ChatList, () => []);
+    context.answer(MethodName.ChatList, () => [])
+      .answer(MethodName.ChatRead, t => (ChatIdParams.fromJson(t).chatId === "c2" ? second : SampleData.conversation).toJson());
     context.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.otherProject)]);
     context.emit(EventName.StateInvalidated, null);
     await Wait.until(() => expect(store.selectedConversationId()).toBeNull());
@@ -3965,7 +3966,11 @@ describe("ChatStoreService", () => {
   it("asks Core about each chat a resync no longer lists, keeps one Core still has, and drops one it doesn't, telling the watchers before it forgets the tab", async () => {
     const kept = new Chat("c2", "p1", "Created meanwhile", SampleData.timestamp, SampleData.timestamp);
     context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), kept.toJson()]);
-    gone("c1");
+    context.answer(MethodName.ChatRead, t => {
+      if (ChatIdParams.fromJson(t).chatId === "c1")
+        throw new RefusedError("Conversation c1 was not found.", ErrorCode.NotFound, "c1");
+      return kept.toJson();
+    });
     await store.initialize();
     await store.selectConversation("c1");
     const deleted: string[] = [];
@@ -3993,9 +3998,9 @@ describe("ChatStoreService", () => {
     const lists = context.count(MethodName.ChatListPart);
     const listed: boolean[] = [];
     context.answer(MethodName.ChatList, () => listing.promise).answer(MethodName.ChatCreate, () => second.toJson())
-      .answer(MethodName.ChatListMembers, () => {
+      .answer(MethodName.ChatRead, () => {
         listed.push(!Object.isNull(store.conversation("c2")));
-        return [];
+        return second.toJson();
       });
     context.emit(EventName.StateInvalidated, null);
     await Wait.until(() => expect(context.count(MethodName.ChatListPart)).toBe(lists + 2));
@@ -4015,7 +4020,7 @@ describe("ChatStoreService", () => {
 
   it("keeps a chat a resync no longer lists when Core can't say whether it still has it, and shows why", async () => {
     await store.initialize();
-    context.answer(MethodName.ChatList, () => []).fail(MethodName.ChatListMembers, "The runtime stopped.");
+    context.answer(MethodName.ChatList, () => []).fail(MethodName.ChatRead, "The runtime stopped.");
 
     context.emit(EventName.StateInvalidated, null);
 
@@ -4316,19 +4321,19 @@ describe("ChatStoreService", () => {
       context.answer(MethodName.ChatListPart, t => {
         const { projectId, after } = ChatListPartParams.fromJson(t);
         return Object.isNull(projectId) ? new ChatListPart([], null).toJson() : Object.isNull(after) ? first.promise : rest.promise;
-      }).answer(MethodName.ChatListMembers, () => []).answer(MethodName.ChatCreate, () => created.toJson());
+      }).answer(MethodName.ChatRead, () => created.toJson()).answer(MethodName.ChatCreate, () => created.toJson());
       const loading = store.initialize();
       await Wait.until(() => expect(context.count(MethodName.ChatListPart)).toBe(2));
       await store.createConversation("New", "p1");
-      const before = context.count(MethodName.ChatListMembers);
+      const before = context.count(MethodName.ChatRead);
 
       first.resolve(new ChatListPart([late], new ChatListMark(late.updatedAt, late.id)).toJson());
       await Wait.until(() => expect(shown()).toEqual(["c-late Late", "c-new New"]));
-      const asked = context.count(MethodName.ChatListMembers) - before;
+      const asked = context.count(MethodName.ChatRead) - before;
       rest.resolve(new ChatListPart([early], null).toJson());
       await loading;
 
-      expect([asked, context.count(MethodName.ChatListMembers) > before]).toEqual([0, true]);
+      expect([asked, context.count(MethodName.ChatRead) > before]).toEqual([0, true]);
       expect(shown()).toEqual(["c-early Early", "c-late Late", "c-new New"]);
     });
   });
@@ -8707,11 +8712,11 @@ describe("ChatStoreService", () => {
 
     it("posts a chat whose existence couldn't be checked, and asks again from Try again", async () => {
       await store.initialize();
-      context.fail(MethodName.ChatListMembers, "The runtime stopped.");
+      context.fail(MethodName.ChatRead, "The runtime stopped.");
 
       expect(await store.confirmConversation("elsewhere")).toBe(true);
       expect(context.shownNotices(Resources.loadFailedNotice).map(t => [local(t.key), t.open])).toEqual([["chat/elsewhere", openChat("elsewhere")]]);
-      context.answer(MethodName.ChatListMembers, () => []);
+      context.answer(MethodName.ChatRead, () => SampleData.chatOf("elsewhere"));
       await store.reload();
 
       await Wait.until(() => expect(loads()).toEqual([]));

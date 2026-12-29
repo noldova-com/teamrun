@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, effect, inject, input, type InputSignal, output, type OutputEmitterRef, type Signal, untracked } from "@angular/core";
+import { Component, computed, effect, inject, input, type InputSignal, output, type OutputEmitterRef, type Signal, signal, untracked } from "@angular/core";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import type { Chat } from "@noldova/teamrun.protocol";
@@ -23,7 +23,7 @@ import { ChatStoreService } from "../../services/chat-store.service";
 })
 export class ArchivedNoteComponent {
   private readonly store: ChatStoreService = inject(ChatStoreService);
-  private readonly isOnScreen: Signal<boolean> = inject(WindowPartTokens.shown);
+  private readonly isOnScreen: Signal<boolean> = inject(WindowPartTokens.shown, { optional: true }) ?? signal(true);
   private readonly chat: Signal<Chat | null> = computed(() => {
     const chatId = this.chatId();
     return Object.isNull(chatId) ? null : this.store.conversation(chatId);

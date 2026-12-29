@@ -3010,7 +3010,7 @@ export class ChatStoreService {
     let exists = true;
     const isAsked = await this.attempt(async () => {
       try {
-        this.storeConversation(Chat.fromJson(await this.request(MethodName.ChatRead, new ChatIdParams(conversationId).toJson())));
+        await this.readListedAsync(conversationId);
       }
       catch (error) {
         if (!ChatStoreService.isRefusalOver(error, ErrorCode.NotFound, conversationId))
@@ -4457,9 +4457,15 @@ export class ChatStoreService {
     this.forgetDeleted(conversationId, keepsTab);
   }
 
+  private async readListedAsync(conversationId: string): Promise<void> {
+    const conversation = Chat.fromJson(await this.request(MethodName.ChatRead, new ChatIdParams(conversationId).toJson()));
+    if (Object.isNull(conversation.projectId) || untracked(this.projectsSignal).some(t => t.id === conversation.projectId))
+      this.storeConversation(conversation);
+  }
+
   private async readConversation(conversationId: string): Promise<void> {
     try {
-      this.storeConversation(Chat.fromJson(await this.request(MethodName.ChatRead, new ChatIdParams(conversationId).toJson())));
+      await this.readListedAsync(conversationId);
     }
     catch (error) {
       if (!ChatStoreService.isRefusalOver(error, ErrorCode.NotFound, conversationId))

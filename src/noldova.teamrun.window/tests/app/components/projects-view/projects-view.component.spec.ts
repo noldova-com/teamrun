@@ -429,10 +429,10 @@ describe("ProjectsViewComponent", () => {
     await create();
     conversations = [SampleData.conversation, other, new Chat("c9", "p1", "From elsewhere", "2026-09-13T08:00:00.000Z", "2026-09-13T08:00:00.000Z")];
     context.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project)]);
-    context.answer(MethodName.ChatListMembers, t => {
+    context.answer(MethodName.ChatRead, t => {
       if (ChatIdParams.fromJson(t).chatId === second.id)
         throw new RefusedError(`Conversation ${second.id} was not found.`, ErrorCode.NotFound, second.id);
-      return [];
+      return other.toJson();
     });
 
     context.emit(EventName.StateInvalidated, null);
@@ -2483,7 +2483,7 @@ describe("ProjectsViewComponent", () => {
       await focusOn(conversationRow(second.title));
 
       await press("ContextMenu");
-      expect([menuItems().length, document.activeElement]).toEqual([5, find<HTMLButtonElement>("button[nol-menu-item]", Resources.pinLabel, document)]);
+      expect([menuItems().length, document.activeElement]).toEqual([6, find<HTMLButtonElement>("button[nol-menu-item]", Resources.pinLabel, document)]);
       await userEvent.keyboard("{Escape}");
       await Wait.until(() => expect(document.activeElement).toBe(conversationRow(second.title)));
       await focusOn(projectRow(SampleData.project.name));

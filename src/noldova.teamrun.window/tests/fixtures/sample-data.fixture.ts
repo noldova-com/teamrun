@@ -183,6 +183,7 @@ export class SampleData {
         return chat.toJson();
       })
       .answer(MethodName.ChatListEmpty, t => created.filter(u => u.projectId === ChatListParams.fromJson(t).projectId).map(u => u.toJson()))
+      .answer(MethodName.ChatRead, t => created.find(u => u.id === ChatIdParams.fromJson(t).chatId)?.toJson() ?? SampleData.chatOf(ChatIdParams.fromJson(t).chatId))
       .answer(MethodName.ChatTouch, t => SampleData.touched(created.find(u => u.id === ChatIdParams.fromJson(t).chatId)!).toJson());
   }
 
