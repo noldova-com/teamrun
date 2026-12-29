@@ -78,7 +78,7 @@ export class AccountOrder {
     return this.accounts.filter(t => t !== chosen && (t !== this.inUse && unread.includes(t) || t !== teammate.providerId && lacking.includes(t)));
   }
 
-  public placeOf(worksOn: TeammateFallback | null, passedOver: readonly string[]): string | null {
+  public accountFor(worksOn: TeammateFallback | null, passedOver: readonly string[]): string | null {
     const isKept = !Object.isNull(worksOn) && !Object.isNull(this.inUse) && passedOver.includes(this.inUse)
       && this.accounts.includes(worksOn.providerId) && !passedOver.includes(worksOn.providerId);
     return isKept ? worksOn.providerId : this.inUse;

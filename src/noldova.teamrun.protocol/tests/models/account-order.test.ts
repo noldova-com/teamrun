@@ -162,7 +162,7 @@ export class AccountOrderTests {
     expected: string | null): void {
     const order = new AccountOrder("claude", true, ["a1", "a2", "a3"], [], false, inUse);
 
-    Assert.areEqual(expected, order.placeOf(Object.isNull(on) ? null : new TeammateFallback(on), passedOver.split(",")));
+    Assert.areEqual(expected, order.accountFor(Object.isNull(on) ? null : new TeammateFallback(on), passedOver.split(",")));
   }
 
   @TestMethod

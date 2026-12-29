@@ -182,7 +182,7 @@ export class Teammate {
     const listed = this.sustain ? this.fallbacks.filter(t => !order.accounts.includes(t.providerId) || t.model !== this.model) : [];
     const listedOn = this.worksOnChosen ? null : listed.find(t => this.isWorkingOn(t)) ?? null;
     const passedOver = order.passedOverBy(this, unread, lacking);
-    const worksOn = Object.isNull(listedOn) ? order.placeOf(this.worksOn, passedOver) : order.inUse;
+    const worksOn = Object.isNull(listedOn) ? order.accountFor(this.worksOn, passedOver) : order.inUse;
     const inUse = Object.isNull(worksOn) ? null : new TeammateFallback(worksOn, this.model, this.effort);
     return new Teammate(this.id, this.name, this.role, this.providerId, this.harness, this.model, this.effort, this.createdAt, this.updatedAt, this.speed,
       this.mode, this.contextWindow, this.usageHandOffs, true, [...others, ...listed], order.resetsSoonestFirst, null, this.temporary,

@@ -18705,7 +18705,7 @@ export declare class AccountOrder {
    * @param passedOver The provider ids of the accounts the teammate passes over, as `passedOverBy` gives them.
    * @returns The account's provider id, or null when no account is in use.
    */
-  public placeOf(worksOn: TeammateFallback | null, passedOver: readonly string[]): string | null;
+  public accountFor(worksOn: TeammateFallback | null, passedOver: readonly string[]): string | null;
   /** Returns the wire representation. */
   public toJson(): JsonObject;
 }
