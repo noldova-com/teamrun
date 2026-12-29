@@ -14,8 +14,9 @@ import type { JsonValue } from "@noldova/context.json";
 import { Assert } from "@noldova/context.testing";
 import { CheckerReach, Resources, TurnDetail } from "@noldova/teamrun.core";
 import {
-  type Chat, ChatIdParams, ChatMemberParams, DetailKind, EventName, Harness, type Message, MessageAuthor, MessageIdParams, MessageListParams,
-  MessageSendParams, type Teammate, TeammateCreateParams, type WorkCheck, type WorkCheckOptions, type WorkChecksPayload, WorkCheckStartParams
+  type Chat, ChatIdParams, ChatMemberParams, CheckCandidate, DetailKind, EventName, Harness, type Message, MessageAuthor, MessageIdParams,
+  MessageListParams, MessageSendParams, type Teammate, TeammateCreateParams, type WorkCheck, WorkCheckAcceptParams, type WorkCheckOptions,
+  WorkCheckSendBackParams, type WorkChecksPayload, WorkCheckStartParams
 } from "@noldova/teamrun.protocol";
 
 import { ChangeSignal } from "./change-signal.fixture.js";
@@ -110,8 +111,22 @@ export class CheckedChat {
   }
 
   public async startAsync(reply: Message, runsCommands: boolean = false): Promise<WorkCheck> {
-    const { commandsKey } = await this.readAsync(reply);
-    return this.host.engine.startWorkCheckAsync(new WorkCheckStartParams(reply.id, this.checker.id, runsCommands, commandsKey));
+    return this.host.engine.startWorkCheckAsync(await this.startOfAsync(reply, runsCommands));
+  }
+
+  public async startOfAsync(reply: Message, runsCommands: boolean = false, key: string | null = null): Promise<WorkCheckStartParams> {
+    const { candidates, commandsKey } = await this.readAsync(reply);
+    const shown = candidates.find(t => t.teammateId === this.checker.id);
+    const checker = shown ?? new CheckCandidate(this.checker.id, this.checker.name, this.other.descriptor.displayName, false, this.checker.providerId, null);
+    return new WorkCheckStartParams(reply.id, checker, runsCommands, key ?? commandsKey);
+  }
+
+  public async acceptAsync(reply: Message): Promise<void> {
+    await this.host.engine.acceptWorkCheckAsync(new WorkCheckAcceptParams(reply.id, (await this.checkOfAsync(reply)).at));
+  }
+
+  public async sendBackAsync(reply: Message, text: string = "Please finish it."): Promise<void> {
+    await this.host.engine.sendWorkBackAsync(new WorkCheckSendBackParams(reply.id, (await this.checkOfAsync(reply)).at, text));
   }
 
   public readAsync(reply: Message): Promise<WorkCheckOptions> {

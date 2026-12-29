@@ -444,6 +444,30 @@ export class PrivateFoldersTests {
   }
 
   @TestMethod
+  public async asksAboutTheFolderALinkOnTheListLedToBefore(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const places = new PrivateFolderHost(host.directory);
+    const { file, shop, garden } = places;
+    const link = `${shop}-link`;
+    [shop, garden].forEach(t => mkdirSync(t));
+    symlinkSync(shop, link, "junction");
+    PrivateFoldersTests.write(file, [link]);
+    await places.foldersOf(host).readAsync();
+    unlinkSync(link);
+    symlinkSync(garden, link, "junction");
+
+    const folders = places.foldersOf(host);
+    const standings = [await PrivateFoldersTests.standingAsync(folders, shop), await PrivateFoldersTests.standingAsync(folders, garden)];
+    const [asked] = (await folders.readAsync()).goneFolders;
+    Assert.isDefined(asked);
+    await folders.freeAsync(asked);
+
+    Assert.areEqual(`Asked ${shop}|Private`, standings.join("|"));
+    Assert.areEqual("Open", await PrivateFoldersTests.standingAsync(folders, shop));
+    Assert.areEqual("Private", await PrivateFoldersTests.standingAsync(folders, garden));
+  }
+
+  @TestMethod
   public async asksAboutAFolderEvenWhenARemovedLinkLeadsThereNow(): Promise<void> {
     await using host = await CoreHost.createInDataRootAsync();
     const places = new PrivateFolderHost(host.directory);

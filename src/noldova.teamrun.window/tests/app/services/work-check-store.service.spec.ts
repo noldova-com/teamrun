@@ -7,8 +7,8 @@
  */
 
 import {
-  ChatIdParams, EventName, MessageIdParams, MethodName, PrivateFolder, PrivateFoldersParams, WorkCheck, WorkCheckOptions, WorkCheckSendBackParams,
-  WorkChecksPayload, WorkCheckStartParams, WorkCheckState
+  ChatIdParams, CheckCandidate, EventName, MessageIdParams, MethodName, PrivateFolder, PrivateFoldersParams, WorkCheck, WorkCheckAcceptParams, WorkCheckOptions,
+  WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams, WorkCheckState
 } from "@noldova/teamrun.protocol";
 
 import { EngineResync } from "../../../src/app/services/engine-resync";
@@ -99,20 +99,23 @@ describe("WorkCheckStoreService", () => {
   });
 
   it("asks the runtime for the choices, the start, the stop, the acceptance and the way back", async () => {
-    const options = new WorkCheckOptions("m1", null, [], ["npm test"], "k1", false);
+    const ben = new CheckCandidate("ben", "Ben", "Codex", false, "p1", null);
+    const work = new WorkCheck("c1", "m1", "ben", "Ben", "Codex", "Ada", WorkCheckState.Done, SampleData.timestamp);
+    const options = new WorkCheckOptions("m1", null, [ben], ["npm test"], "k1", false);
     context.answer(MethodName.WorkCheckRead, () => options.toJson());
     for (const method of [MethodName.WorkCheckStart, MethodName.WorkCheckStop, MethodName.WorkCheckAccept, MethodName.WorkCheckSendBack])
       context.answer(method, () => null);
 
     expect(await store.readAsync("m1")).toEqual(options);
-    await store.startAsync("m1", "ben", true, "k1");
+    await store.startAsync("m1", ben, true, "k1");
     await store.stopAsync("m1");
-    await store.acceptAsync("m1");
-    await store.sendBackAsync("m1", "Keep the total.");
+    await store.acceptAsync(work);
+    await store.sendBackAsync(work, "Keep the total.");
 
     expect([MethodName.WorkCheckRead, MethodName.WorkCheckStart, MethodName.WorkCheckStop, MethodName.WorkCheckAccept, MethodName.WorkCheckSendBack]
-      .map(t => context.allParametersOf(t))).toEqual([[new MessageIdParams("m1").toJson()], [new WorkCheckStartParams("m1", "ben", true, "k1").toJson()],
-      [new MessageIdParams("m1").toJson()], [new MessageIdParams("m1").toJson()], [new WorkCheckSendBackParams("m1", "Keep the total.").toJson()]]);
+      .map(t => context.allParametersOf(t))).toEqual([[new MessageIdParams("m1").toJson()], [new WorkCheckStartParams("m1", ben, true, "k1").toJson()],
+      [new MessageIdParams("m1").toJson()], [new WorkCheckAcceptParams("m1", work.at).toJson()],
+      [new WorkCheckSendBackParams("m1", work.at, "Keep the total.").toJson()]]);
   });
 
   it("listens no more once its window part has closed", () => {

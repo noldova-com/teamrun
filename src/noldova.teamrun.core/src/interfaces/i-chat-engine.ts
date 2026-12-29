@@ -24,6 +24,7 @@ import type {
   WorkCheckOptions,
   WorkCheckSendBackParams,
   WorkChecksPayload,
+  WorkCheckAcceptParams,
   WorkCheckStartParams,
   ChatSessionResetParams,
   ChatMemberSettingsParams,
@@ -128,7 +129,7 @@ export interface IChatEngine {
   readWorkCheckAsync(params: MessageIdParams): Promise<WorkCheckOptions>;
   startWorkCheckAsync(params: WorkCheckStartParams): Promise<WorkCheck>;
   stopWorkCheckAsync(params: MessageIdParams): Promise<void>;
-  acceptWorkCheckAsync(params: MessageIdParams): Promise<void>;
+  acceptWorkCheckAsync(params: WorkCheckAcceptParams): Promise<void>;
   sendWorkBackAsync(params: WorkCheckSendBackParams): Promise<void>;
   listPrivateFoldersAsync(): Promise<PrivateFoldersPayload>;
   removePrivateFolderAsync(folder: PrivateFolder): Promise<void>;

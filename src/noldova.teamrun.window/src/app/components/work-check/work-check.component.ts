@@ -108,8 +108,8 @@ export class WorkCheckComponent {
     }
   }
 
-  protected start({ teammateId }: CheckCandidate, { commandsKey }: WorkCheckOptions): void {
-    void this.runAsync(() => this.checks.startAsync(this.messageId(), teammateId, this.builds(), commandsKey));
+  protected start(checker: CheckCandidate, { commandsKey }: WorkCheckOptions): void {
+    void this.runAsync(() => this.checks.startAsync(this.messageId(), checker, this.builds(), commandsKey));
   }
 
   protected keep(folder: PrivateFolder): void {
@@ -127,12 +127,12 @@ export class WorkCheckComponent {
     void this.runAsync(() => this.checks.stopAsync(this.messageId()));
   }
 
-  protected accept(): void {
-    void this.runAsync(() => this.checks.acceptAsync(this.messageId()));
+  protected accept(work: WorkCheck): void {
+    void this.runAsync(() => this.checks.acceptAsync(work));
   }
 
-  protected sendBack(text: string): void {
-    void this.runAsync(() => this.checks.sendBackAsync(this.messageId(), text));
+  protected sendBack(work: WorkCheck, text: string): void {
+    void this.runAsync(() => this.checks.sendBackAsync(work, text));
   }
 
   private async runAsync(ask: () => Promise<void>): Promise<void> {

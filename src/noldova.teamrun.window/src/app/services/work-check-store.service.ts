@@ -12,8 +12,8 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import {
-  ChatIdParams, EventName, MessageIdParams, MethodName, type PrivateFolder, PrivateFoldersParams, type WorkCheck, WorkCheckOptions,
-  WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams
+  ChatIdParams, type CheckCandidate, EventName, MessageIdParams, MethodName, type PrivateFolder, PrivateFoldersParams, type WorkCheck,
+  WorkCheckAcceptParams, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams
 } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
@@ -76,20 +76,20 @@ export class WorkCheckStoreService {
     return WorkCheckOptions.fromJson(await this.requestAsync(MethodName.WorkCheckRead, new MessageIdParams(messageId).toJson()));
   }
 
-  public async startAsync(messageId: string, teammateId: string, runsCommands: boolean, commandsKey: string): Promise<void> {
-    await this.requestAsync(MethodName.WorkCheckStart, new WorkCheckStartParams(messageId, teammateId, runsCommands, commandsKey).toJson());
+  public async startAsync(messageId: string, checker: CheckCandidate, runsCommands: boolean, commandsKey: string): Promise<void> {
+    await this.requestAsync(MethodName.WorkCheckStart, new WorkCheckStartParams(messageId, checker, runsCommands, commandsKey).toJson());
   }
 
   public async stopAsync(messageId: string): Promise<void> {
     await this.requestAsync(MethodName.WorkCheckStop, new MessageIdParams(messageId).toJson());
   }
 
-  public async acceptAsync(messageId: string): Promise<void> {
-    await this.requestAsync(MethodName.WorkCheckAccept, new MessageIdParams(messageId).toJson());
+  public async acceptAsync({ messageId, at }: WorkCheck): Promise<void> {
+    await this.requestAsync(MethodName.WorkCheckAccept, new WorkCheckAcceptParams(messageId, at).toJson());
   }
 
-  public async sendBackAsync(messageId: string, text: string): Promise<void> {
-    await this.requestAsync(MethodName.WorkCheckSendBack, new WorkCheckSendBackParams(messageId, text).toJson());
+  public async sendBackAsync({ messageId, at }: WorkCheck, text: string): Promise<void> {
+    await this.requestAsync(MethodName.WorkCheckSendBack, new WorkCheckSendBackParams(messageId, at, text).toJson());
   }
 
   public async keepFolderAsync(folder: PrivateFolder): Promise<void> {

@@ -357,6 +357,7 @@ export class Resources {
   public static readonly workCheckCommandsOutdated: string = "The command for the build or the tests changed. Please look at it again.";
   public static readonly workCheckNotNew: string = "This change is checked already.";
   public static readonly workCheckRuns: string = "The check still runs.";
+  public static readonly workCheckNewer: string = "A newer check took this one's place. Please look at it first.";
   public static readonly workCheckHeld: string = "TeamRun holds all teammates now, so no check can start.";
   public static readonly workCheckReplyRuns: string = "The reply is still being written.";
   public static readonly workCheckNotFound: string = "This check isn't there any more.";
@@ -6062,6 +6063,10 @@ export class Resources {
 
   public static formatWorkCheckNotKept(provider: string): string {
     return `TeamRun can't keep ${provider} from reading private files, so it can't check this work.`;
+  }
+
+  public static formatWorkCheckAnswersElse(name: string): string {
+    return `${name} answers with another provider or model now. Please choose again.`;
   }
 
   public static formatWorkCheckMoved(name: string): string {

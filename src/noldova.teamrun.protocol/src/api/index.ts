@@ -460,6 +460,7 @@ export { CheckCandidate } from "../models/check-candidate.js";
 export { WorkCheckOptions } from "../models/work-check-options.js";
 export { WorkChecksPayload } from "../models/work-checks-payload.js";
 export { WorkCheckStartParams } from "../models/methods/work-check-start-params.js";
+export { WorkCheckAcceptParams } from "../models/methods/work-check-accept-params.js";
 export { WorkCheckSendBackParams } from "../models/methods/work-check-send-back-params.js";
 export { PrivateFoldersParams } from "../models/methods/private-folders-params.js";
 export { PrivateFolder } from "../models/private-folder.js";

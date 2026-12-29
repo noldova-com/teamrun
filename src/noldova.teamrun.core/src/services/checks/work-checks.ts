@@ -8,7 +8,8 @@
 import "@noldova/context.core";
 import {
   ChatIdParams, CheckCandidate, CheckedPoint, CheckedRunState, DetailKind, ErrorCode, Event, EventName, type Message, MessageIdParams, MessageSendParams,
-  type Teammate, WorkCheck, WorkCheckOptions, type WorkCheckSendBackParams, WorkChecksPayload, type WorkCheckStartParams, WorkCheckState
+  type Teammate, WorkCheck, type WorkCheckAcceptParams, WorkCheckOptions, type WorkCheckSendBackParams, WorkChecksPayload, type WorkCheckStartParams,
+  WorkCheckState
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -113,9 +114,9 @@ export class WorkChecks {
     await this.publishing;
   }
 
-  public acceptAsync({ messageId }: MessageIdParams): Promise<void> {
+  public acceptAsync({ messageId, at }: WorkCheckAcceptParams): Promise<void> {
     return this.inTurnAsync(messageId, async () => {
-      const kept = await this.requireEndedAsync(messageId);
+      const kept = await this.requireEndedAsync(messageId, at);
       if (![WorkCheckState.Done, WorkCheckState.Accepted].includes(kept.check.state))
         throw new ServiceException(ErrorCode.Conflict, Resources.workCheckUnfinished, [messageId]);
       await this.store.saveAsync(kept.withCheck(kept.check.with({ state: WorkCheckState.Accepted })));
@@ -123,9 +124,9 @@ export class WorkChecks {
     });
   }
 
-  public sendBackAsync({ messageId, text }: WorkCheckSendBackParams): Promise<void> {
+  public sendBackAsync({ messageId, at, text }: WorkCheckSendBackParams): Promise<void> {
     return this.inTurnAsync(messageId, async () => {
-      const { check, open } = await this.requireEndedAsync(messageId);
+      const { check, open } = await this.requireEndedAsync(messageId, at);
       const { chatId, teammateId } = await this.callbacks.requireMessageAsync(messageId);
       const failed = check.runs.filter(t => t.state === CheckedRunState.Failed).map(t => `${t.text}${Resources.lineSeparator}${t.output}`);
       await this.callbacks.sendMessageAsync(new MessageSendParams(chatId, CheckQuestions.sentBack(text, open, failed), null, null, [], [], teammateId, null,
@@ -157,12 +158,14 @@ export class WorkChecks {
     const refusal = await this.refusalOfAsync(reply, await this.privates.standingOfAsync(folder.path));
     if (!Object.isNull(refusal))
       throw new ServiceException(ErrorCode.Conflict, refusal, [reply.id]);
-    const chosen = (await this.possibleAsync(reply)).find(t => t.candidate.teammateId === params.teammateId);
+    const chosen = (await this.possibleAsync(reply)).find(t => t.candidate.teammateId === params.checker.teammateId);
     if (Object.isUndefined(chosen))
-      throw new ServiceException(ErrorCode.Unavailable, Resources.workCheckNoChecker, [params.teammateId]);
+      throw new ServiceException(ErrorCode.Unavailable, Resources.workCheckNoChecker, [params.checker.teammateId]);
     const checker = chosen.candidate;
+    if (!checker.answersAs(params.checker))
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatWorkCheckAnswersElse(checker.name), [checker.teammateId]);
     if (chosen.reach === CheckerReach.None)
-      throw new ServiceException(ErrorCode.Unavailable, Resources.formatWorkCheckNotKept(checker.provider), [params.teammateId]);
+      throw new ServiceException(ErrorCode.Unavailable, Resources.formatWorkCheckNotKept(checker.provider), [checker.teammateId]);
     const commands = await CheckCommandReader.readAsync(folder.path);
     if (params.runsCommands && commands.key !== params.commandsKey)
       throw new ServiceException(ErrorCode.Conflict, Resources.workCheckCommandsOutdated, [reply.id]);
@@ -323,7 +326,7 @@ export class WorkChecks {
       throw new ServiceException(ErrorCode.Conflict, Resources.workCheckNotNew, [messageId]);
   }
 
-  private async requireEndedAsync(messageId: string): Promise<KeptCheck> {
+  private async requireEndedAsync(messageId: string, at: string): Promise<KeptCheck> {
     const kept = await this.store.findAsync(messageId);
     if (Object.isNull(kept))
       throw new ServiceException(ErrorCode.NotFound, Resources.workCheckNotFound, [messageId]);
@@ -331,6 +334,8 @@ export class WorkChecks {
     const settled = await this.settledAsync(kept);
     if (settled.check.isRunning)
       throw new ServiceException(ErrorCode.Conflict, Resources.workCheckRuns, [messageId]);
+    if (settled.check.at !== at)
+      throw new ServiceException(ErrorCode.Conflict, Resources.workCheckNewer, [messageId]);
     return settled;
   }
 
@@ -361,7 +366,8 @@ export class WorkChecks {
     if (Object.isNull(provider) || !this.callbacks.canReply(provider) || !this.services.registry.has(provider.kind))
       return null;
     const adapter = this.services.registry.get(provider.kind);
-    return new PossibleChecker(new CheckCandidate(teammate.id, teammate.name, adapter.descriptor.displayName, provider.kind === writerKind),
+    const { model } = await this.callbacks.teammateSettingsOfAsync(teammate, provider.kind, chatId, false);
+    return new PossibleChecker(new CheckCandidate(teammate.id, teammate.name, adapter.descriptor.displayName, provider.kind === writerKind, provider.id, model),
       await CheckerSession.reachOfAsync(adapter));
   }
 

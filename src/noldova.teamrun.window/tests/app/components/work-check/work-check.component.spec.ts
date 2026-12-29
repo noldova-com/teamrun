@@ -11,8 +11,8 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  CheckCandidate, EventName, MethodName, PrivateFolder, PrivateFoldersParams, WorkCheck, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload,
-  WorkCheckStartParams, WorkCheckState
+  CheckCandidate, EventName, MethodName, PrivateFolder, PrivateFoldersParams, WorkCheck, WorkCheckAcceptParams, WorkCheckOptions,
+  WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams, WorkCheckState
 } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
@@ -31,8 +31,9 @@ import { Wait } from "../../../fixtures/wait.fixture";
 describe("WorkCheckComponent", () => {
   const checker = SampleData.teammate;
   const done = new WorkCheck("c1", "m1", checker.id, checker.name, "Codex", "Ada", WorkCheckState.Done, SampleData.timestamp);
-  const options = new WorkCheckOptions("m1", null, [new CheckCandidate(checker.id, checker.name, "Codex", false), new CheckCandidate("ben", "Ben",
-    "Claude Code", true)], ["npm run build", "npm test"], "k1", false);
+  const ada = new CheckCandidate(checker.id, checker.name, "Codex", false, "p1", null);
+  const ben = new CheckCandidate("ben", "Ben", "Claude Code", true, "p2", "large");
+  const options = new WorkCheckOptions("m1", null, [ada, ben], ["npm run build", "npm test"], "k1", false);
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<WorkCheckComponent>;
 
@@ -101,7 +102,7 @@ describe("WorkCheckComponent", () => {
     row("Build and test").click();
     await Wait.until(() => expect(row("Build and test").getAttribute("aria-checked")).toBe("true"));
     row("Ben").click();
-    await Wait.until(() => expect(context.allParametersOf(MethodName.WorkCheckStart)).toEqual([new WorkCheckStartParams("m1", "ben", true, "k1").toJson()]));
+    await Wait.until(() => expect(context.allParametersOf(MethodName.WorkCheckStart)).toEqual([new WorkCheckStartParams("m1", ben, true, "k1").toJson()]));
     expect(menu()).toBeNull();
   });
 
@@ -116,7 +117,7 @@ describe("WorkCheckComponent", () => {
     await userEvent.keyboard("{Home}{Enter}");
 
     await Wait.until(() => expect(context.allParametersOf(MethodName.WorkCheckStart))
-      .toEqual([new WorkCheckStartParams("m1", checker.id, true, "k1").toJson()]));
+      .toEqual([new WorkCheckStartParams("m1", ada, true, "k1").toJson()]));
   });
 
   it.each([
@@ -269,7 +270,8 @@ describe("WorkCheckComponent", () => {
     await sending.promise;
 
     expect([context.count(MethodName.WorkCheckStop), context.count(MethodName.WorkCheckAccept)]).toEqual([1, 1]);
-    expect(context.allParametersOf(MethodName.WorkCheckSendBack)).toEqual([new WorkCheckSendBackParams("m1", "Keep the total.").toJson()]);
+    expect(context.allParametersOf(MethodName.WorkCheckSendBack)).toEqual([new WorkCheckSendBackParams("m1", done.at, "Keep the total.").toJson()]);
+    expect(context.allParametersOf(MethodName.WorkCheckAccept)).toEqual([new WorkCheckAcceptParams("m1", done.at).toJson()]);
     expect(element().querySelector("[role='alert']")).toBeNull();
   });
 

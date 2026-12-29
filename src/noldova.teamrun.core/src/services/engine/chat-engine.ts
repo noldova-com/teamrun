@@ -51,6 +51,7 @@ import {
   type WorkCheckOptions,
   type WorkCheckSendBackParams,
   type WorkChecksPayload,
+  type WorkCheckAcceptParams,
   type WorkCheckStartParams,
   type ChatRewindParams,
   ChatRewindResult,
@@ -773,7 +774,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return this.workChecks.stopAsync(params);
   }
 
-  public acceptWorkCheckAsync(params: MessageIdParams): Promise<void> {
+  public acceptWorkCheckAsync(params: WorkCheckAcceptParams): Promise<void> {
     return this.workChecks.acceptAsync(params);
   }
 

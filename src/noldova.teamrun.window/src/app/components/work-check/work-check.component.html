@@ -14,7 +14,7 @@ LICENSE file in the root directory of this source tree.
     </p>
   } @else {
     <nol-checked-card [work]="work" [time]="timeOf(work)" [initials]="initialsOf(work)" [color]="colorOf(work)" [problem]="problem()"
-      (accepted)="accept()" (stopped)="stop()" (sentBack)="sendBack($event)" (shown)="shown.emit()">
+      (accepted)="accept(work)" (stopped)="stop()" (sentBack)="sendBack(work, $event)" (shown)="shown.emit()">
       @if (canRepeat()) {
         <button type="button" nol-button nolCheckedAgain [variant]="secondary" [nolMenuTriggerFor]="checkMenu"
           (cdkMenuOpened)="readAsync()">Check again</button>

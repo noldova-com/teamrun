@@ -96,6 +96,7 @@ import {
   PrivateFoldersParams,
   ReminderCancelParams,
   WorkCheckSendBackParams,
+  WorkCheckAcceptParams,
   WorkCheckStartParams,
   RunningSettingsParams,
   ChatMoveParams,
@@ -898,7 +899,7 @@ export class RequestDispatcher {
         await this.engine.stopWorkCheckAsync(MessageIdParams.fromJson(payload));
         return null;
       case MethodName.WorkCheckAccept:
-        await this.engine.acceptWorkCheckAsync(MessageIdParams.fromJson(payload));
+        await this.engine.acceptWorkCheckAsync(WorkCheckAcceptParams.fromJson(payload));
         return null;
       case MethodName.WorkCheckSendBack:
         await this.engine.sendWorkBackAsync(WorkCheckSendBackParams.fromJson(payload));

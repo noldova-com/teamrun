@@ -281,7 +281,7 @@ import type {
   LinkTarget,
   UnreadCommits,
   CheckedRun, PrivateFolder, PrivateFoldersParams, PrivateFoldersPayload,
-  WorkCheck, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams
+  WorkCheck, WorkCheckAcceptParams, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams
 } from "@noldova/teamrun.protocol";
 
 /**
@@ -4103,14 +4103,14 @@ export interface IChatEngine {
   stopWorkCheckAsync(params: MessageIdParams): Promise<void>;
   /**
    * Notes that the person accepts checked work.
-   * @param params The reply.
-   * @throws {ServiceException} While the check runs, or when there is none.
+   * @param params The reply and the check the person saw.
+   * @throws {ServiceException} While the check runs, or when there is none or a newer one.
    */
-  acceptWorkCheckAsync(params: MessageIdParams): Promise<void>;
+  acceptWorkCheckAsync(params: WorkCheckAcceptParams): Promise<void>;
   /**
    * Sends checked work back to its author, once, and ends the check.
-   * @param params The reply and the person's words.
-   * @throws {ServiceException} While the check runs or the work is on its way, or when there is none.
+   * @param params The reply, the check the person saw and the person's words.
+   * @throws {ServiceException} While the check runs or the work is on its way, or when there is none or a newer one.
    */
   sendWorkBackAsync(params: WorkCheckSendBackParams): Promise<void>;
   /** Reads the list of private folders, with the folders to ask the person about. */
@@ -21171,14 +21171,14 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   public stopWorkCheckAsync(params: MessageIdParams): Promise<void>;
   /**
    * Notes that the person accepts checked work.
-   * @param params The reply.
-   * @throws {ServiceException} While the check runs, or when there is none.
+   * @param params The reply and the check the person saw.
+   * @throws {ServiceException} While the check runs, or when there is none or a newer one.
    */
-  public acceptWorkCheckAsync(params: MessageIdParams): Promise<void>;
+  public acceptWorkCheckAsync(params: WorkCheckAcceptParams): Promise<void>;
   /**
    * Sends checked work back to its author, once, and ends the check.
-   * @param params The reply and the person's words.
-   * @throws {ServiceException} While the check runs or the work is on its way, or when there is none.
+   * @param params The reply, the check the person saw and the person's words.
+   * @throws {ServiceException} While the check runs or the work is on its way, or when there is none or a newer one.
    */
   public sendWorkBackAsync(params: WorkCheckSendBackParams): Promise<void>;
   /** Reads the list of private folders, with the folders to ask the person about. */

@@ -1532,17 +1532,20 @@ export declare enum MethodName {
   WorkCheckRead = "WorkCheckRead",
   /**
    * Starts a check of a reply's work and publishes `WorkChecksChanged` at every step. Parameters: `WorkCheckStartParams`. Result: `WorkCheck`;
-   * `Conflict` while one runs, for a change that is checked already, for changed commands, and where `WorkCheckRead` tells a refusal, and
-   * `Unavailable` for a teammate that can't check.
+   * `Conflict` while one runs, for a change that is checked already, for changed commands, for a teammate that
+   * answers with another provider or model than it was shown with, and where `WorkCheckRead` tells a refusal, and `Unavailable` for a teammate that can't check.
    */
   WorkCheckStart = "WorkCheckStart",
   /** Stops a running check with everything it started, and answers once it has ended. Parameters: `MessageIdParams`. Result: `null`. */
   WorkCheckStop = "WorkCheckStop",
-  /** Notes that the person accepts checked work; commits nothing. Parameters: `MessageIdParams`. Result: `null`; `Conflict` while it runs. */
+  /**
+   * Notes that the person accepts checked work; commits nothing. Parameters: `WorkCheckAcceptParams`. Result: `null`; `Conflict` while it runs, or
+   * when a newer check took its place.
+   */
   WorkCheckAccept = "WorkCheckAccept",
   /**
    * Sends checked work back to its author, with the person's words and what the check left open, and ends the check. Parameters:
-   * `WorkCheckSendBackParams`. Result: `null`; `Conflict` while it runs or is on its way back already.
+   * `WorkCheckSendBackParams`. Result: `null`; `Conflict` while it runs, is on its way back already, or a newer check took its place.
    */
   WorkCheckSendBack = "WorkCheckSendBack",
   /** Reads the list of private folders. Parameters: `null`. Result: `PrivateFoldersPayload`. */
@@ -23695,6 +23698,10 @@ export declare class CheckCandidate {
   public readonly provider: string;
   /** Whether the reply's author has the same provider. */
   public readonly isSameProvider: boolean;
+  /** The id of its provider. */
+  public readonly providerId: string;
+  /** The model it answers with, or `null` for its provider's own choice. */
+  public readonly model: string | null;
 
   /**
    * Initializes the value.
@@ -23702,9 +23709,17 @@ export declare class CheckCandidate {
    * @param name Its name.
    * @param provider The name of its provider.
    * @param isSameProvider Whether the reply's author has the same provider.
+   * @param providerId The id of its provider.
+   * @param model The model it answers with, or `null` for its provider's own choice.
    * @throws {ArgumentException} When `teammateId` is blank.
    */
-  public constructor(teammateId: string, name: string, provider: string, isSameProvider: boolean);
+  public constructor(teammateId: string, name: string, provider: string, isSameProvider: boolean, providerId: string, model: string | null);
+
+  /**
+   * Tells whether the teammate answers with the same provider and model.
+   * @param other The teammate at another time.
+   */
+  public answersAs(other: CheckCandidate): boolean;
 
   /**
    * Reads the value from JSON.
@@ -23816,8 +23831,8 @@ export declare class WorkChecksPayload {
 export declare class WorkCheckStartParams {
   /** The reply's id. */
   public readonly messageId: string;
-  /** The checker's id. */
-  public readonly teammateId: string;
+  /** The checker, as `WorkCheckRead` gave it. */
+  public readonly checker: CheckCandidate;
   /** Whether the person wants the build and the tests to run. */
   public readonly runsCommands: boolean;
   /** The key of the commands the person saw. */
@@ -23826,12 +23841,12 @@ export declare class WorkCheckStartParams {
   /**
    * Initializes the value.
    * @param messageId The reply's id.
-   * @param teammateId The checker's id.
+   * @param checker The checker, as `WorkCheckRead` gave it.
    * @param runsCommands Whether the person wants the build and the tests to run.
    * @param commandsKey The key of the commands the person saw.
-   * @throws {ArgumentException} When `messageId` or `teammateId` is blank.
+   * @throws {ArgumentException} When `messageId` is blank.
    */
-  public constructor(messageId: string, teammateId: string, runsCommands: boolean, commandsKey: string);
+  public constructor(messageId: string, checker: CheckCandidate, runsCommands: boolean, commandsKey: string);
 
   /**
    * Reads the value from JSON.
@@ -23852,20 +23867,57 @@ export declare class WorkCheckStartParams {
   public toJson(): JsonObject;
 }
 
+/** Names the check the person accepts. */
+export declare class WorkCheckAcceptParams {
+  /** The reply's id. */
+  public readonly messageId: string;
+  /** The time of the check the person saw, its `at`. */
+  public readonly at: string;
+
+  /**
+   * Initializes the value.
+   * @param messageId The reply's id.
+   * @param at The time of the check the person saw, its `at`.
+   * @throws {ArgumentException} When `messageId` or `at` is blank.
+   */
+  public constructor(messageId: string, at: string);
+
+  /**
+   * Reads the value from JSON.
+   * @param value The JSON value.
+   * @param path The JSON path errors name.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromJson(value: unknown, path?: string): WorkCheckAcceptParams;
+
+  /**
+   * Reads the value from a reader.
+   * @param reader The reader.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromReader(reader: JsonReader): WorkCheckAcceptParams;
+
+  /** Returns the JSON object. */
+  public toJson(): JsonObject;
+}
+
 /** What sends checked work back to its author. */
 export declare class WorkCheckSendBackParams {
   /** The reply's id. */
   public readonly messageId: string;
+  /** The time of the check the person saw, its `at`. */
+  public readonly at: string;
   /** The person's words, or empty. */
   public readonly text: string;
 
   /**
    * Initializes the value.
    * @param messageId The reply's id.
+   * @param at The time of the check the person saw, its `at`.
    * @param text The person's words, or empty.
-   * @throws {ArgumentException} When `messageId` is blank.
+   * @throws {ArgumentException} When `messageId` or `at` is blank.
    */
-  public constructor(messageId: string, text: string);
+  public constructor(messageId: string, at: string, text: string);
 
   /**
    * Reads the value from JSON.

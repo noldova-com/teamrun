@@ -99,9 +99,9 @@ export class PrivateFolders {
       const now = (await this.groupedAsync(list.folders)).find(t => t.place === place);
       if (Object.isUndefined(now) || now.entries.length !== entries.length || !now.entries.every(t => entries.includes(t)))
         throw new ServiceException(ErrorCode.Conflict, Resources.privateFolderNotListed, [...entries]);
-      return now.entries;
+      return [...now.entries, place];
     });
-    await this.forgetAsync(entries);
+    await this.forgetAsync([...entries, place]);
   }
 
   private async requireFollowedAsync(): Promise<void> {
@@ -165,8 +165,19 @@ export class PrivateFolders {
   }
 
   private async rememberListAsync(list: PrivateFolderList, seen: readonly string[]): Promise<void> {
-    if (list.state === PrivateListState.Read)
-      await this.rememberAsync([Resources.seenPrivateList, ...list.folders].filter(t => !seen.includes(t)));
+    if (list.state !== PrivateListState.Read)
+      return;
+    const known = [Resources.seenPrivateList, ...list.folders, ...await this.realOfAsync(list.folders)];
+    await this.rememberAsync(known.filter(t => !seen.includes(t)));
+  }
+
+  private async realOfAsync(folders: readonly string[]): Promise<readonly string[]> {
+    try {
+      return await Promise.all(folders.map(PrivateFolderReader.realAsync));
+    }
+    catch {
+      return [];
+    }
   }
 
   private rememberAsync(folders: readonly string[]): Promise<void> {

@@ -24,7 +24,7 @@ import { ChatPosition, ModelListSource, ObservedSettings, PanelAnsweredParams, P
 import { SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServer, SharedMcpServerDefinition, SharedMcpServerIdParams, SharedMcpServerListing,
   SharedMcpServerUpdateParams, SharedMcpSetting, SharedMcpSignInStarted, SharedMcpTeammateSetParams, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import {
-  PrivateFoldersParams, PrivateFoldersPayload, WorkCheck, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams, WorkCheckState
+  PrivateFoldersParams, PrivateFoldersPayload, WorkCheck, WorkCheckAcceptParams, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckState
 } from "@noldova/teamrun.protocol";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { InstructionsService } from "@noldova/teamrun.core";
@@ -243,15 +243,15 @@ export class RequestDispatcherTests {
     const reply = await work.replyAsync();
     const params = new MessageIdParams(reply.id).toJson();
     const chat = new ChatIdParams(work.chat.id).toJson();
-    const start = new WorkCheckStartParams(reply.id, work.checker.id, false, "").toJson();
+    const start = (await work.startOfAsync(reply)).toJson();
 
     const options = WorkCheckOptions.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WorkCheckRead, params));
     const started = WorkCheck.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WorkCheckStart, start));
-    await work.endedAsync(reply);
+    const { at } = await work.endedAsync(reply);
     const stopped = await RequestDispatcherTests.succeed(host, MethodName.WorkCheckStop, params);
-    const accepted = await RequestDispatcherTests.succeed(host, MethodName.WorkCheckAccept, params);
+    const accepted = await RequestDispatcherTests.succeed(host, MethodName.WorkCheckAccept, new WorkCheckAcceptParams(reply.id, at).toJson());
     const listed = WorkChecksPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WorkCheckList, chat));
-    const sent = await RequestDispatcherTests.succeed(host, MethodName.WorkCheckSendBack, new WorkCheckSendBackParams(reply.id, "Once more.").toJson());
+    const sent = await RequestDispatcherTests.succeed(host, MethodName.WorkCheckSendBack, new WorkCheckSendBackParams(reply.id, at, "Once more.").toJson());
     await host.engine.waitForIdle();
     const folders = new PrivateFoldersParams([work.folder]).toJson();
     const told = [host.listener.count(EventName.StateInvalidated)];
