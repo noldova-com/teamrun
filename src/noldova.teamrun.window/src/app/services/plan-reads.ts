@@ -12,7 +12,7 @@ export class PlanReads {
   private readonly read: (provider: Provider, isAgain: boolean) => Promise<void>;
   private readonly readAt: Map<string, number> = new Map();
   private readonly waiting: Map<string, Provider> = new Map();
-  private readonly runs: Map<string, Promise<unknown>> = new Map();
+  private readonly runs: Map<string, Promise<void>> = new Map();
   private reading: Promise<void> | null = null;
 
   public constructor(read: (provider: Provider, isAgain: boolean) => Promise<void>) {
@@ -52,10 +52,14 @@ export class PlanReads {
     this.readAt.set(providerId, now);
   }
 
-  private run(provider: Provider, isAgain: boolean): Promise<void> {
+  private async run(provider: Provider, isAgain: boolean): Promise<void> {
     const read = this.read(provider, isAgain);
-    this.runs.set(provider.id, Promise.allSettled([this.runs.get(provider.id), read]));
-    return read;
+    const ended: Promise<void> = Promise.allSettled([this.runs.get(provider.id), read]).then(() => {
+      if (this.runs.get(provider.id) === ended)
+        this.runs.delete(provider.id);
+    });
+    this.runs.set(provider.id, ended);
+    await read;
   }
 
   private async readWaiting(): Promise<void> {

@@ -273,9 +273,12 @@ export class ProvidersViewComponent {
     this.store.plans.readOnce(provider, now);
   }
 
-  private async readNewPlan(provider: Provider): Promise<void> {
-    this.readPlan(provider, this.resetKinds().has(provider.kind));
-    await this.store.plans.whenRead(provider.id);
+  private async waitForNewPlans(known: readonly Provider[]): Promise<void> {
+    const added = this.withPlans().filter(t => !known.some(u => u.id === t.id));
+    if (added.length === 0 || this.destroyRef.destroyed)
+      return;
+    await new Promise<void>(resolve => afterNextRender(() => resolve(), { injector: this.injector }));
+    await Promise.all(added.map(t => this.store.plans.whenRead(t.id)));
   }
 
   private tick(): void {
@@ -335,7 +338,7 @@ export class ProvidersViewComponent {
     const known = this.withPlans();
     const plans = known.map(t => this.store.plans.readAgain(t, this.clock.now()));
     await Promise.all([...plans, this.store.checkInstallations(this.report), this.checkSignIns(this.checkable(), this.report)]);
-    await Promise.all(this.withPlans().filter(t => !known.some(u => u.id === t.id)).map(t => this.readNewPlan(t)));
+    await this.waitForNewPlans(known);
     this.now.set(this.clock.now());
     this.checking.set(false);
   }

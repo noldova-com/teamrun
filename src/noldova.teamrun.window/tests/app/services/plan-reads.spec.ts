@@ -76,6 +76,13 @@ describe("PlanReads", () => {
   it("waits for every read of one provider that runs or waits, failed ones too, and for none without one", async () => {
     const answers: DeferredResponse[] = [];
     const ended: string[] = [];
+    const failures: unknown[] = [];
+    const record = (event: PromiseRejectionEvent): void => {
+      failures.push(event.reason);
+      event.preventDefault();
+    };
+    window.addEventListener("unhandledrejection", record);
+    onTestFinished(() => window.removeEventListener("unhandledrejection", record));
     reads = new PlanReads(async () => {
       const answer = new DeferredResponse();
       answers.push(answer);
@@ -88,12 +95,14 @@ describe("PlanReads", () => {
     reads.readOnce(work, 0);
     const both = reads.whenRead(work.id).then(() => ended.push("work"));
 
+    const refused = new Error("The read failed.");
+    answers[1]?.reject(refused);
+    await Wait.until(() => expect(failures).toEqual([refused]));
+    expect([ended, answers.length]).toEqual([[], 2]);
     answers[0]?.resolve(null);
-    await Wait.until(() => expect(answers).toHaveLength(3));
-    expect(ended).toEqual([]);
-    answers[1]?.resolve(null);
     await both;
     expect(ended).toEqual(["work"]);
+    await Wait.until(() => expect(answers).toHaveLength(3));
     answers[2]?.resolve(null);
     await queued;
 
