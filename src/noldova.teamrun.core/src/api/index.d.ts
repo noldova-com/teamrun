@@ -19652,7 +19652,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public get isTurnOpen(): boolean;
 
   /**
-   * Whether the turn offers a steer now; never after the run ends.
+   * Whether the turn takes a steer now; never after the run ends, nor while the reply waits for a turn its provider began on its own.
    */
   public get isSteerable(): boolean;
 
@@ -19671,12 +19671,6 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * Whether the turn has shown any work yet, a step other than a note or that it thinks.
    */
   public get hasWorked(): boolean;
-
-  /**
-   * Tells that the provider works on the turn, at each step but a note, at its thinking and when it says whether it takes a steer.
-   * @param begun Called before the step is kept.
-   */
-  public watchWork(begun: () => void): void;
 
   /**
    * Takes the reply's new sequence after a move in its chat.
@@ -19703,7 +19697,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public startAgainAsync(now: string): Promise<string>;
 
   /**
-   * Why the turn can't take a message now although it may later, or `null`; always `null` after the run ends.
+   * Why the turn can't take a message now although it may later, or `null`; always `null` after the run ends and while the reply waits for a turn its
+   * provider began on its own.
    */
   public get steerHold(): SteerHold | null;
 

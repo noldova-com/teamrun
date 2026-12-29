@@ -8,12 +8,13 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ApprovalAsk, TurnDetail, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
+import { ApprovalAsk, TurnDetail, TurnOutcome, TurnResult, TurnWake, type WakeTurn } from "@noldova/teamrun.core";
 import { ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ChatSessionResetParams, DetailKind, EventName, Message,
-  MessageAuthor, MessageDelivery, MessagesMovedPayload, MessageStatus, ObservedSettings, PersonAnswerParams,
+  MessageAuthor, MessageDelivery, MessageIdsParams, MessagesMovedPayload, MessageStatus, ObservedSettings, PersonAnswerParams,
   SenderEnvironment } from "@noldova/teamrun.protocol";
 
 import { BusyChat } from "../../fixtures/busy-chat.fixture.js";
+import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { HeldRead } from "../../fixtures/held-read.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
@@ -463,8 +464,8 @@ export class ReplyPlacesTests {
     const wake = await waker.onWakeAsync(new TurnWake("task-1", "npm test"));
     Assert.isNotNull(wake);
     const { id: woken } = Listed.at((await chat.messagesAsync()).filter(t => t.author === MessageAuthor.Provider && t.id !== held), 1);
-    const settling = ReplyPlacesTests.holdRead(host, woken, t => t?.status === MessageStatus.Completed);
-    wake.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    const settling = ReplyPlacesTests.holdRead(host, woken, t => t?.status === MessageStatus.Cancelled);
+    const settled = ReplyPlacesTests.stopWakeAsync(host, wake, woken);
     await settling.reached;
     const ending = ReplyPlacesTests.holdRead(host, held, () => !host.engine.runningReplies.some(t => t.messageId === held));
     await listener.onDetailAsync(new TurnDetail(DetailKind.Text, "Both are done.", null, "a-1"));
@@ -472,7 +473,7 @@ export class ReplyPlacesTests {
     await ending.reached;
     const saved = (await chat.messagesAsync()).find(t => t.id === held);
     settling.release();
-    await chat.goOnAsync();
+    await settled;
     const kept = (await chat.messagesAsync()).find(t => t.id === held);
     ending.release();
     await host.engine.waitForIdle();
@@ -504,14 +505,18 @@ export class ReplyPlacesTests {
     const reached = ReplyPlacesTests.onReadAfterAMove(host, sent.id, () => opening.promise);
     const opened = waker.onWakeAsync(new TurnWake("task-2", "npm test"));
     await reached;
-    first.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
-    await host.until("the end of the first wake", async () => (await host.messages.findAsync(ended))?.status === MessageStatus.Completed);
-    await chat.goOnAsync();
+    await ReplyPlacesTests.stopWakeAsync(host, first, ended);
     const between = await host.messages.findAsync(held);
+    const steers: string[] = [];
+    listener.onSteerable?.(t => Promise.resolve(steers.push(t.text) > 0));
+    await listener.onDetailAsync(new TurnDetail(DetailKind.Text, "I look at it.", null, "a-1"));
+    const working = await host.messages.findAsync(held);
     opening.resolve();
     const second = await opened;
     Assert.isNotNull(second);
     const { id: woken } = Listed.at((await chat.messagesAsync()).filter(t => t.author === MessageAuthor.Provider && t.id !== held), 2);
+    await host.until("the second wake's reply", async () => (await host.messages.findAsync(woken))?.status === MessageStatus.Running);
+    const beside = await host.messages.findAsync(held);
     second.onSteerable(() => Promise.resolve(true));
     await chat.writeAsync("one", MessageDelivery.Steer);
     await host.until("the stored one", async () => (await chat.rowsAsync()).includes("one"));
@@ -520,8 +525,90 @@ export class ReplyPlacesTests {
     release();
     await host.engine.waitForIdle();
 
-    Assert.areEqual(MessageStatus.Pending, between?.status);
+    Assert.areEqual("Pending,Pending,Pending", [between, working, beside].map(t => t?.status).join());
+    Assert.areEqual(0, steers.length);
     Assert.areEqual("zero,,first,,woken,one,held", await ReplyPlacesTests.placesAsync(chat, held, woken));
+    Assert.areEqual(1, ReplyPlacesTests.mostWorkingIn(host, chat));
+    await ReplyPlacesTests.showsTheStoredRowsAsync(host, chat);
+  }
+
+  @TestMethod
+  public async letsAHeldReplyThatTakesASteerGoOnOnlyOnceTheNextWakeIsRefused(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await BusyChat.createAsync(host);
+    const { sent } = await chat.startAsync("zero");
+    await host.engine.waitForIdle();
+    const waker = host.adapter.lastListener;
+    host.adapter.detailTexts = [];
+    const release = chat.hold("first");
+    const { id: held } = Listed.at((await chat.startAsync("first")).replies, 0);
+    const listener = host.adapter.lastListener;
+    Assert.isNotNull(waker);
+    Assert.isNotNull(listener);
+    const first = await waker.onWakeAsync(new TurnWake("task-1", "npm test"));
+    Assert.isNotNull(first);
+    const { id: ended } = Listed.at((await chat.messagesAsync()).filter(t => t.author === MessageAuthor.Provider && t.id !== held), 1);
+    const opening = Promise.withResolvers<void>();
+    const reached = ReplyPlacesTests.onReadAfterAMove(host, sent.id, () => opening.promise);
+    const refused = Assert.throwsAsync(() => waker.onWakeAsync(new TurnWake("task-2", "npm test")), Error);
+    await reached;
+    await ReplyPlacesTests.stopWakeAsync(host, first, ended);
+    listener.onSteerable?.(() => Promise.resolve(true));
+    await listener.onDetailAsync(new TurnDetail(DetailKind.Text, "I look at it.", null, "a-1"));
+    const between = await host.messages.findAsync(held);
+    opening.reject(new Error("The message can't be read."));
+    const failure = await refused;
+    const states = (await chat.messagesAsync()).filter(t => t.author === MessageAuthor.Provider).map(t => t.status).toSorted().join();
+    const after = await host.messages.findAsync(held);
+    release();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("The message can't be read.", failure.message);
+    Assert.areEqual("Pending,Running", [between, after].map(t => t?.status).join());
+    Assert.areEqual("Cancelled,Completed,Interrupted,Running", states);
+    Assert.areEqual(MessageStatus.Completed, (await host.messages.findAsync(held))?.status);
+    Assert.areEqual(1, ReplyPlacesTests.mostWorkingIn(host, chat));
+    await ReplyPlacesTests.showsTheStoredRowsAsync(host, chat);
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async handsMessagesToTheReplyThatRunsAndNeverToTheHeldOneWhileItWaits(wakeTakes: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await BusyChat.createAsync(host);
+    await chat.startAsync("zero");
+    await host.engine.waitForIdle();
+    const waker = host.adapter.lastListener;
+    host.adapter.detailTexts = [];
+    const release = chat.hold("first");
+    const { id: held } = Listed.at((await chat.startAsync("first")).replies, 0);
+    const listener = host.adapter.lastListener;
+    Assert.isNotNull(waker);
+    Assert.isNotNull(listener);
+    await chat.startOutsiderAsync();
+    const wake = await waker.onWakeAsync(new TurnWake("task-1", "npm test"));
+    Assert.isNotNull(wake);
+    const steered: string[] = [];
+    const takeAsync = async (name: string, text: string): Promise<boolean> => {
+      steered.push(`${name} ${text.split("#").at(-1)} ${(await host.messages.findAsync(held))?.status}`);
+      return ChangeSignal.after(Promise.resolve(true));
+    };
+    listener.onSteerable?.(t => takeAsync("held", t.text));
+    if (wakeTakes)
+      wake.onSteerable(t => takeAsync("wake", t.text));
+
+    await chat.writeAsync("one", MessageDelivery.Steer);
+    await chat.sendUrgentAsync("two");
+    if (wakeTakes)
+      await host.until("both messages in the wake's reply", () => steered.length === 2);
+    wake.end(new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("fake", null, null, null), null));
+    await host.until("both messages taken in", () => steered.length === 2);
+    await host.until("the held reply's turn", async () => (await host.messages.findAsync(held))?.status === MessageStatus.Running);
+    release();
+    await chat.endsAsync(2);
+
+    Assert.areEqual(wakeTakes ? "wake one Pending,wake two Pending" : "held one Running,held two Running", steered.toSorted().join());
     Assert.areEqual(1, ReplyPlacesTests.mostWorkingIn(host, chat));
     await ReplyPlacesTests.showsTheStoredRowsAsync(host, chat);
   }
@@ -605,6 +692,12 @@ export class ReplyPlacesTests {
       return stored;
     };
     return held;
+  }
+
+  private static async stopWakeAsync(host: CoreHost, wake: WakeTurn, messageId: string): Promise<void> {
+    const stopped = host.engine.stopRunningAsync(new MessageIdsParams([messageId]));
+    wake.end(new TurnResult(TurnOutcome.Interrupted, null, new ObservedSettings("fake", null, null, null), null));
+    await stopped;
   }
 
   private static onReadAfterAMove(host: CoreHost, messageId: string, actAsync: () => Promise<unknown>): Promise<void> {

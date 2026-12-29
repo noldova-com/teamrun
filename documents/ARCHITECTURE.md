@@ -2833,11 +2833,12 @@ Product names and trademarks, such as the providers' names above, belong to thei
   `MessagesMoved` then brings the window every row from the first changed place to the chat's end, before `MessageCreated`, and the store places them in one step, so a reader further up sees no text move.
   Nothing else moves a row: a reply that has started its work never moves, and neither does anything before it, so a number kept for one, such as a summary's `throughSequence` or a flag's `messageSequence`, stays right.
   Two replies of one teammate can count as running at once, though its session does one turn at a time: when a background task's end reaches the session before a turn's prompt does, Claude Code answers the task's end first and holds the turn back.
-  So a wake that runs at once goes ahead of the teammate's reply that has reported no step, thinking or place for a steer yet (`ReplyPlaces.letAhead`): that reply is Pending again and counts as a waiting row, so the chat shows one working reply of the teammate and one Stop, and everything the wake's reply takes in is stored above it.
+  So a wake that runs at once goes ahead of the teammate's reply that has reported no step or thinking yet (`ReplyPlaces.letAhead`): that reply is Pending again and counts as a waiting row, so the chat shows one working reply of the teammate and one Stop, and everything the wake's reply takes in is stored above it.
   A reply of the teammate that starts while such a wake opens or runs waits in the same way (`ReplyPlaces.letWakeEnd`).
   Each waiting reply knows every wake it waits for (`ReplyWork.wakesAhead`), from the moment that wake goes ahead until it ends, is refused or fails to open.
   It goes below everything settled and runs again, from when it began its work, once the last of them has ended (`ReplyPlaces.endWakeAsync`).
-  Until then the session's tools stay with the wake's reply (`ClaudeChat.lendToWake`), so a tool call such as `teamrun_answer_person` finds the reply that makes it.
+  Until then it takes no steer, whatever its provider offers (`ReplyRun.isSteerable`): a message that goes into the teammate's work goes into the reply that runs, and one that still waits is offered again once the held reply runs.
+  The session's tools stay with the wake's reply too (`ClaudeChat.lendToWake`), so a tool call such as `teamrun_answer_person` finds the reply that makes it.
   A chat stored before keeps the order it had, but for such replies: `HeldRepliesMigration` moves each ended one, completed or not, whose first step came after a wake's reply below it had ended to below that reply and the messages it took in.
   While a reply asks the person, a waiting message goes ahead only when none of the teammates it addresses has such a reply, and one held back also holds the person's later messages to the same teammates.
   The teammates a waiting message addresses include those who raised the flags it answers, also when it names others.

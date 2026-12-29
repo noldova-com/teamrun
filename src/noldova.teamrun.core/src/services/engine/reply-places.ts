@@ -111,11 +111,6 @@ export class ReplyPlaces {
       await this.standBackAsync(item, [wakeId]);
   }
 
-  public async passUnstartedAsync(item: ReplyWork): Promise<void> {
-    const started = [...this.openWakes].filter(t => t.isStarted).map(t => t.message.id);
-    await this.standBackAsync(item, item.wakesAhead.filter(t => !started.includes(t)));
-  }
-
   private async standBackAsync(item: ReplyWork, wakeIds: readonly string[]): Promise<void> {
     const { id, chatId } = item.message;
     const moved = await this.context.database.connection.runInTransactionAsync(async transaction => {

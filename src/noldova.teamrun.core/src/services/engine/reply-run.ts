@@ -190,7 +190,6 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly windows: ToolWindows = new ToolWindows();
   private readonly runningTools: RunningTools = new RunningTools();
   private toolStarted: (() => void) | null = null;
-  private workBegun: (() => void) | null = null;
   private workedAt: string | null = null;
   private waits: () => boolean = () => false;
   private steerTo: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null = null;
@@ -373,11 +372,11 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   public get steerHold(): SteerHold | null {
-    return this.heldFor;
+    return this.waits() ? null : this.heldFor;
   }
 
   public get isSteerable(): boolean {
-    return !Object.isNull(this.steerTo);
+    return !Object.isNull(this.steerTo) && !this.waits();
   }
 
   public get usesTool(): boolean {
@@ -394,11 +393,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public async waitTurnAsync(): Promise<void> {
     if (this.isTurnOpen)
-      await this.updateAsync(t => this.waits() && !this.hasWorked ? t.withoutStart() : t);
-  }
-
-  public watchWork(begun: () => void): void {
-    this.workBegun = begun;
+      await this.updateAsync(t => this.waits() ? t.withoutStart() : t);
   }
 
   public renumber(moved: MovedMessages): void {
@@ -410,6 +405,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const startedAt = this.run.startAgain(this.message.startedAt ?? this.workedAt ?? now);
     if (this.isTurnOpen)
       await this.updateAsync(t => t.status === MessageStatus.Pending ? t.withStart(startedAt) : t);
+    if (this.isSteerable || !Object.isNull(this.steerHold))
+      this.tellSteering(!Object.isNull(this.steerHold));
     return startedAt;
   }
 
@@ -843,7 +840,6 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   private noteWork(): void {
     this.workedAt ??= ReplyRun.now();
-    this.workBegun?.();
   }
 
   private async followAfterTurnAsync(follow: () => Promise<void>): Promise<void> {
@@ -1192,11 +1188,13 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     const isHoldChanged = this.heldFor !== hold;
     this.steerTo = steer;
     this.heldFor = hold;
-    if (!Object.isNull(steer) || !Object.isNull(hold))
-      this.workBegun?.();
-    if ((!Object.isNull(steer) || isHoldChanged) && !Object.isNull(this.steerable))
-      void this.steerable(isHoldChanged).catch((error: unknown) =>
-        this.log?.write(Resources.formatWaitingMessageNotSent(this.message.chatId, Resources.formatFailureKind(error))));
+    if (!Object.isNull(steer) || isHoldChanged)
+      this.tellSteering(isHoldChanged);
+  }
+
+  private tellSteering(isHoldChanged: boolean): void {
+    void this.steerable?.(isHoldChanged).catch((error: unknown) =>
+      this.log?.write(Resources.formatWaitingMessageNotSent(this.message.chatId, Resources.formatFailureKind(error))));
   }
 
   public async steer(steer: TurnSteer, isAllowed: () => boolean = () => true): Promise<SteerOutcome> {
@@ -1212,6 +1210,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return this.run.signal.aborted || (Object.isNull(this.steerTo) && Object.isNull(this.heldFor)) ? SteerOutcome.Refused : SteerOutcome.Held;
     if (this.modeGeneration !== verdict.generation)
       return await this.steer(steer, isAllowed);
+    if (this.waits())
+      return SteerOutcome.Held;
     if (!isAllowed())
       return SteerOutcome.Refused;
     try {
