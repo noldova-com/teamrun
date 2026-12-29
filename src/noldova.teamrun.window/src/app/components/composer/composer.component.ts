@@ -743,11 +743,12 @@ export class ComposerComponent {
       return parts.join(Resources.titleSeparator);
     });
 
+    const listsModels = computed(() => this.isListable(this.catalogProvider()));
     effect(() => {
       this.chosenKind();
       this.catalogProvider();
       this.catalogFolder();
-      this.isListable(this.catalogProvider());
+      listsModels();
       untracked(() => this.loadModels());
     });
     effect(() => {

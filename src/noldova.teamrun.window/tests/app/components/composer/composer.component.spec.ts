@@ -11572,7 +11572,7 @@ describe("ComposerComponent", () => {
         .toBe("Work · Codex · Rest, in use: week 40%.\nWork · Codex · Other: week 30%.\nTuesday · Claude Code: week 20%."));
       own = SampleData.provider.withEnabled(false);
       context.emit(EventName.ProviderUpdated, own.toJson());
-      await Wait.until(() => expect(statusItem().state().tooltip).toBe("Work · Codex (disabled), in use: week 40%.\nTuesday · Claude Code: week 20%."));
+      await Wait.until(() => expect(statusItem().state().tooltip).toBe("Tuesday · Claude Code, in use: week 20%.\nWork · Codex (disabled): week 40%."));
     });
 
     it("names a provider that is turned off as disabled in the status bar's tooltip", async () => {
