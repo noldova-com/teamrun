@@ -191,7 +191,7 @@ export class ArchivedChatsTests {
   }
 
   private static async askAsync(host: CoreHost, chat: Chat): Promise<void> {
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Go on", null, null, []));
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Go on", null, null, []), new RequestedSettings("fake", null, null), null));
     await host.engine.waitForIdle();
   }
 

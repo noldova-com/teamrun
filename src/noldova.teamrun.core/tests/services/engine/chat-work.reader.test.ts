@@ -11,7 +11,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { ReminderReport, Resources, TurnReminder, type TurnRequest } from "@noldova/teamrun.core";
 import {
   Chat, ChatArchiveParams, ChatIdParams, ChatWork, CommandStartParams, ErrorCode, Message, MessageAuthor, MessageSendParams, MessageStatus, MethodName,
-  Request, SenderEnvironment
+  ObservedSettings, Provenance, Request, RequestedSettings, SenderEnvironment
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -45,7 +45,8 @@ export class ChatWorkReaderTests {
       if (!Object.isNull(token))
         await host.engine.startCommandAsync(new CommandStartParams(token, "npm test", "Run the tests"));
     };
-    const sent = await host.engine.sendAsync(new MessageSendParams(chat.id, "Go", null, null, []));
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Go", null, null, []),
+      new RequestedSettings("fake", null, null), null));
     await host.engine.waitForIdle();
     const reply = await host.messages.findAsync(sent.replies[0]?.id ?? "none");
     await host.adapter.lastListener?.onRemindersAsync?.(new ReminderReport(reply?.provenance?.nativeSessionId ?? "none", 0, host.timer.now(),
@@ -76,7 +77,8 @@ export class ChatWorkReaderTests {
   }
 
   private static async insertAsync(host: CoreHost, chat: Chat, sequence: number, name: string, status: MessageStatus): Promise<void> {
-    await host.messages.insertAsync(new Message(`${chat.id}-${sequence}`, chat.id, sequence, MessageAuthor.Provider, null, status, [], null, "t", "t",
+    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    await host.messages.insertAsync(new Message(`${chat.id}-${sequence}`, chat.id, sequence, MessageAuthor.Provider, null, status, [], provenance, "t", "t",
       status === MessageStatus.Completed ? "t" : null, [], name, name));
   }
 
