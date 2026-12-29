@@ -351,13 +351,16 @@ describe("ChatTerminals", () => {
   });
 
   it("posts no failure over a chat that was deleted meanwhile, and one with no chat on screen without Open chat", async () => {
-    const [shown, listed] = [Promise.withResolvers<void>(), Promise.withResolvers<JsonValue>()];
-    const show = vi.spyOn(TerminalOwners.prototype, "showAsync").mockImplementation(t => t === "teamrun.chat/c2" ? shown.promise
+    let loseShown: (reason: Error) => void = () => undefined;
+    let loseListed: (reason: Error) => void = () => undefined;
+    const shown = new Promise<void>((_resolve, reject) => loseShown = reject);
+    const listed = new Promise<JsonValue>((_resolve, reject) => loseListed = reject);
+    const show = vi.spyOn(TerminalOwners.prototype, "showAsync").mockImplementation(t => t === "teamrun.chat/c2" ? shown
       : Object.isNull(t) ? Promise.reject(new Error("No panel.")) : Promise.resolve());
     context.answer(MethodName.RunOutputList, t => {
       if (ChatIdParams.fromJson(t).chatId === "c3")
         throw new Error("The database is locked.");
-      return listed.promise;
+      return listed;
     });
     await store.conversationInView("c2");
     terminals = ChatTerminals.provide(context, store, null,
@@ -367,8 +370,8 @@ describe("ChatTerminals", () => {
     context.answerModule("terminal.closeOwner", () => null).emit(EventName.ChatDeleted, new ChatIdParams("c2").toJson());
     store.conversationOutOfView("c2");
     await Wait.until(() => expect(notices().map(t => [t.text, t.open])).toEqual([["No panel.", null]]));
-    shown.reject(new Error("The chat's panel is gone."));
-    listed.reject(new Error("The chat's Runs are gone."));
+    loseShown(new Error("The chat's panel is gone."));
+    loseListed(new Error("The chat's Runs are gone."));
     await store.conversationInView("c3");
     await Wait.until(() => expect(notices().map(t => t.text)).toEqual(["No panel.", "The database is locked."]));
 
