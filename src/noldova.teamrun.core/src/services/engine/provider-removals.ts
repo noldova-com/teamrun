@@ -90,7 +90,7 @@ export class ProviderRemovals {
     const worksOn = await this.worksOnAsync(teammate, moved.teammate, passed, provider.id, transaction);
     const after = moved.teammate.withWorksOn(worksOn, worksOn === teammate.worksOn && teammate.worksOnChosen);
     const unfit = await this.unfitAsync(teammate, members, transaction);
-    return new LeavingTeammate(teammate, after, ProviderUse.Own, await this.answeringAsync(after, unfit, provider.id, transaction), moved.chatModes);
+    return new LeavingTeammate(teammate, after, ProviderUse.Own, await this.answeringAsync(after, unfit, transaction), moved.chatModes);
   }
 
   private async ownMovedAsync(teammate: Teammate, provider: Provider, next: Provider, entry: TeammateFallback,
@@ -122,7 +122,7 @@ export class ProviderRemovals {
         passed.add(providerId);
     const worksOn = await this.worksOnAsync(teammate, listed, passed, provider.id, transaction);
     const after = ProviderRemovals.isOn(teammate.worksOn, provider.id) ? listed.withWorksOn(worksOn) : listed;
-    return new LeavingTeammate(teammate, after, use, await this.answeringAsync(after, passed, provider.id, transaction));
+    return new LeavingTeammate(teammate, after, use, await this.answeringAsync(after, passed, transaction));
   }
 
   private async worksOnAsync(before: Teammate, after: Teammate, passed: ReadonlySet<string>, leftId: string,
@@ -141,9 +141,7 @@ export class ProviderRemovals {
     return new Set([...unkept[0] ?? []].filter(t => unkept.every(u => u.has(t))));
   }
 
-  private async answeringAsync(after: Teammate, passed: ReadonlySet<string>, leftId: string, transaction: SqlTransaction): Promise<TeammateFallback | null> {
-    if (after.providerId === leftId)
-      return null;
+  private async answeringAsync(after: Teammate, passed: ReadonlySet<string>, transaction: SqlTransaction): Promise<TeammateFallback | null> {
     const own = ProviderRemovals.ownOf(after);
     const entry = await this.sustain.chooseAsync(after, own, passed, await this.sustain.currentOfAsync(after, null, transaction), transaction,
       this.sustain.pinnedOf(after, null));

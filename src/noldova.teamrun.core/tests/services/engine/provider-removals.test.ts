@@ -274,7 +274,7 @@ export class ProviderRemovalsTests {
   }
 
   @TestMethod
-  public async runsAWaitingReplyAsPreparedOnTheRemovedAccountItsChatChoseWhileSustainIsOff(): Promise<void> {
+  public async runsAWaitingReplyOnTheTeammatesOwnAccountOnceTheOneItsChatChoseIsRemovedWhileSustainIsOff(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [work, spare, third] = await ProviderRemovalsTests.providersAsync(host);
     const listModels = host.adapter.listModels.bind(host.adapter);
@@ -302,7 +302,7 @@ export class ProviderRemovalsTests {
 
     const request = host.adapter.requests.at(-1);
     Assert.areEqual("Third", before);
-    Assert.areEqual("Spare,fake-large,high", [request?.provider?.label, request?.requested.model, request?.requested.effort].join());
+    Assert.areEqual("Work,model-b,low", [request?.provider?.label, request?.requested.model, request?.requested.effort].join());
   }
 
   @TestMethod
