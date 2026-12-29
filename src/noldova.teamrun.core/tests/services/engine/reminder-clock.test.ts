@@ -61,10 +61,13 @@ export class ReminderClockTests {
     await ReminderClockTests.passAsync(host, 1);
     host.adapter.sessionOpenedAt = () => 7 * ReminderClockTests.minute;
     await ReminderClockTests.passAsync(host, 4);
+    const { archive } = await host.chats.archiveAsync(chat.id);
     const wake = await Listed.at(listeners, 0).onWakeAsync(new TurnWake(null, null));
     wake?.end(new TurnResult(TurnOutcome.Completed, "session-1", new ObservedSettings("fake", null, null, null), null));
     await host.engine.waitForIdle();
 
+    Assert.isNotNull(archive);
+    Assert.isNull((await host.chats.findAsync(chat.id))?.archive);
     Assert.areEqual("0,1", [early, opened.length].join(","));
     Assert.areEqual("true,false", [...isScratchUsed, host.context.scratchActivity.isUsed(chat.id)].join(","));
     Assert.areEqual(reply.provenance?.nativeSessionId, Listed.at(opened, 0).resumeNativeSessionId);
@@ -98,6 +101,25 @@ export class ReminderClockTests {
     Assert.areEqual(JSON.stringify([alice.id, MessageStatus.Completed, "Started by a reminder."]),
       JSON.stringify([answer?.teammateId, answer?.status, answer?.details[0]?.text]));
     Assert.areEqual("later", await ReminderClockTests.storedAsync(host));
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  public async bringsAnArchivedChatBackWithoutNamingAMessageOfAnotherChat(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const alice = await ReminderClockTests.teammateAsync(host, "Alice");
+    await ReminderClockTests.setAsync(host, chat, alice, ReminderClockTests.once());
+    await host.chats.archiveAsync(chat.id);
+
+    await ReminderClockTests.passAsync(host, 60);
+    await ReminderClockTests.passAsync(host, 60);
+    await host.engine.waitForIdle();
+
+    const back = await host.chats.findAsync(chat.id);
+    Assert.areEqual(4, (await ReminderClockTests.messagesAsync(host, chat)).length);
+    Assert.isFalse(back?.isArchived ?? true);
+    Assert.isNull(back?.returnedBy ?? null);
     await host.engine.shutdown();
   }
 

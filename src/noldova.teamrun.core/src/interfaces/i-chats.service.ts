@@ -22,6 +22,7 @@ import type {
   ChatMemberParams,
   ChatCreateParams,
   ChatIdParams,
+  ChatListArchivedParams,
   ChatListParams,
   ChatListPartParams,
   ChatMoveParams,
@@ -80,6 +81,10 @@ export interface IChatsService extends IGitHubAccountAnswers {
   removeTeammateMembersAsync(teammateId: string, transaction?: SqlTransaction): Promise<void>;
   listAsync(params: ChatListParams, transaction?: SqlTransaction): Promise<readonly Chat[]>;
   listPartAsync(params: ChatListPartParams): Promise<JsonObject>;
+  listArchivedAsync(params: ChatListArchivedParams): Promise<JsonObject>;
+  archiveAsync(chatId: string, requireAsync?: (transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
+  unarchiveAsync(chatId: string, transaction?: SqlTransaction): Promise<Chat>;
+  seeArchivedAsync(chatId: string): Promise<Chat>;
   listRecentAsync(limit: number): Promise<readonly Chat[]>;
   listEmptyAsync(params: ChatListParams): Promise<readonly Chat[]>;
   touchAsync(params: ChatIdParams, transaction?: SqlTransaction): Promise<Chat>;

@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonValue } from "@noldova/context.json";
 import { type IWindowPartContext, RuntimeRequestException } from "@noldova/desktop.window";
-import { type Chat, EventName, MethodName, Teammate } from "@noldova/teamrun.protocol";
+import { type Chat, ChatListPartParams, EventName, MethodName, Teammate } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { ListNotArrayException } from "../exceptions/list-not-array.exception";
@@ -92,7 +92,8 @@ export class OrganizationTabChats {
 
   private async readOnceAsync(): Promise<void> {
     try {
-      const reading = new ChatListReading(null, t => this.context.requestAsync(Resources.formatQualifiedName(MethodName.ChatListPart), t));
+      const reading = new ChatListReading(null,
+        t => this.context.requestAsync(Resources.formatQualifiedName(MethodName.ChatListPart), new ChatListPartParams(null, t).toJson()));
       const [listedTeammates] = await Promise.all([this.listAsync(MethodName.TeammateList, null), reading.readFirstAsync()]);
       await reading.readRestAsync();
       const teammates = listedTeammates.map(t => Teammate.fromJson(t));

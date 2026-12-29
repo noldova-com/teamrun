@@ -11,6 +11,8 @@ import type { JsonValue } from "@noldova/context.json";
 import { RuntimeRequestException, type SearchSourceContribution, TextRange } from "@noldova/desktop.window";
 import {
   Chat,
+  ChatArchive,
+  ChatArchiveParams,
   ChatFindHit,
   ChatFindResult,
   ChatIdParams,
@@ -34,6 +36,7 @@ import { ChatStoreService } from "../../../src/app/services/chat-store.service";
 import { OrganizationCatalog } from "../../../src/app/services/organization-catalog";
 import { TeamRunSearchSources } from "../../../src/app/services/teamrun-search-sources";
 import { Resources } from "../../../src/resources";
+import { Required } from "../../fixtures/required.fixture";
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
@@ -95,7 +98,7 @@ describe("TeamRunSearchSources", () => {
     expect(context.parametersOf(MethodName.ChatFind)).toEqual({ query: "", limit: Resources.searchLimit });
   });
 
-  it("finds chats by title with the match marked and Core's total, and leaves out and opens nothing for a chat deleted since", async () => {
+  it("finds chats by title with the match marked and Core's total, leaves out a chat deleted since, and opens one found before it was deleted", async () => {
     await load();
     const answer = await sources().chats.searchAsync("TERM", signal);
 
@@ -110,7 +113,7 @@ describe("TeamRunSearchSources", () => {
     await answer.results[0]?.openAsync();
 
     expect([later.total, ...later.results.map(t => t.id)]).toEqual([6, "c3"]);
-    expect(context.openedDocuments.length).toBe(1);
+    expect(context.openedDocuments.map(t => t.instance)).toEqual(["c2", "c2"]);
   });
 
   it("finds messages as snippets with the match marked, who wrote them as the chat names them, in which chat and how long ago, and has no recent items", async () => {
@@ -145,7 +148,7 @@ describe("TeamRunSearchSources", () => {
       .toEqual([["c4", "Builder"], ["m3", "You in Untitled · just now"]]);
   });
 
-  it("opens a message's chat at that message with the searched words to find its text by, and nothing once its chat is deleted", async () => {
+  it("opens a message's chat at that message with the searched words to find its text by, and also once its chat is deleted", async () => {
     await load();
     const [found, other] = (await sources().messages.searchAsync("terminal", signal)).results;
 
@@ -155,7 +158,21 @@ describe("TeamRunSearchSources", () => {
     await Wait.until(() => expect(store.focus()).toEqual(new MessageFocus("c2", "m1", 0, false, null, "terminal")));
     context.emit(EventName.ChatDeleted, new ChatIdParams("c3").toJson());
     await other?.openAsync();
-    expect(context.openedDocuments.length).toBe(1);
+    expect(context.openedDocuments.map(t => t.instance)).toEqual(["c2", "c3"]);
+  });
+
+  it("marks a chat and a message of an archived chat, and no other", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.parse("2026-11-07T12:00:00.000Z"));
+    await load();
+    context.answer(MethodName.ChatArchive, t => Required.of(store.conversation(ChatArchiveParams.fromJson(t).chatId))
+      .withArchive(new ChatArchive(SampleData.timestamp)).toJson());
+    await store.archiveConversation("c2", false);
+
+    const [chats, messages] = [await sources().chats.searchAsync("term", signal), await sources().messages.searchAsync("terminal", signal)];
+
+    expect(chats.results.map(t => [t.id, t.detail.startsWith("Archived · ")])).toEqual([["c2", true], ["c3", false]]);
+    expect(messages.results.slice(0, 2).map(t => t.detail)).toEqual(["Archived · Builder in Second · 2 days ago", "You in Notes · just now"]);
   });
 
   it("shows an Organization chat's whole title among the latest and the found chats, and opens it with the tab of its teammate", async () => {
