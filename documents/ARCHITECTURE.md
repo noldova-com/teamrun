@@ -2113,7 +2113,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Claude Code must support treating file mentions as plain text.
   TeamRun sets `CLAUDE_CODE_DISABLE_ATTACHMENTS=1` for the isolated turn.
   If TeamRun cannot verify Claude Code 2.1.290 or later, the question is refused, the opening words remain the title and handover continues without a model summary.
-  The same goes for a Codex before 0.179, whose version its running app-server tells, so nothing more is started to ask for it.
+  A Codex before 0.179, whose version its running app-server tells, is skipped the same way, and nothing more is started to ask for it.
+  When the skipped provider was only the chosen title model, the chat's own model is still asked for the title, and the opening words stay when no model gives one.
   What each provider allows for titles and summaries:
 
   | Provider | No tools | Out of its session list |
