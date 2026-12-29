@@ -420,7 +420,8 @@ export class WorkChecksTests {
     Assert.areEqual("fulfilled,rejected", sends.map(t => t.status).join());
     Assert.areEqual("This check isn't there any more.", later.message);
     Assert.areEqual(3, messages.length);
-    Assert.areEqual("Please finish it.\n\nThe check left this open:\n1. It is still lost. (`src/cart.ts`, line 2)\n\nThe build or the tests said:\n"
+    Assert.areEqual(`Please finish it.\n\n${Resources.workCheckSentData}\n\nThe check left this open:\n`
+      + "````\n1. It is still lost. (`src/cart.ts`, line 2)\n````\n\nThe build or the tests said:\n"
       + "````\nThe build failed.\ncart.ts: error\n````", CheckedChat.textOf(messages[2]));
     Assert.areEqual(0, (await work.listAsync()).checks.length);
     await host.engine.shutdown();
