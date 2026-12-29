@@ -13,19 +13,22 @@ import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { AnswerLimit } from "../../models/answer-limit.js";
 import { NextAccount } from "../../models/next-account.js";
 import { SustainChoice } from "../../models/sustain-choice.js";
+import type { AccountOrders } from "../sustain/account-orders.js";
 import type { SustainRouter } from "../sustain/sustain-router.js";
 import type { EngineServices } from "./engine-services.js";
 
 export class ReplyAccounts {
   private readonly services: EngineServices;
   private readonly sustain: SustainRouter;
+  private readonly orders: AccountOrders;
   private readonly canReply: IEngineCallbacks["canReply"];
   private readonly unkeptFallbacksAsync: IEngineCallbacks["unkeptFallbacksAsync"];
   private readonly limitRefusalAsync: IEngineCallbacks["limitRefusalAsync"];
 
-  public constructor(services: EngineServices, sustain: SustainRouter, callbacks: IEngineCallbacks) {
+  public constructor(services: EngineServices, sustain: SustainRouter, orders: AccountOrders, callbacks: IEngineCallbacks) {
     this.services = services;
     this.sustain = sustain;
+    this.orders = orders;
     this.canReply = callbacks.canReply;
     this.unkeptFallbacksAsync = callbacks.unkeptFallbacksAsync;
     this.limitRefusalAsync = callbacks.limitRefusalAsync;
@@ -47,7 +50,7 @@ export class ReplyAccounts {
   public async choiceInAsync(called: Teammate, chatId: string, limit: AnswerLimit, prepared: ChatMemberSettings | null, tried: Iterable<string>,
     transaction?: SqlTransaction): Promise<SustainChoice> {
     const member = await this.services.chats.findMemberAsync(new ChatMemberParams(chatId, called.id), transaction);
-    const teammate = called.inChat(member?.settings ?? null);
+    const teammate = await this.orders.followingAsync(called.inChat(member?.settings ?? null), transaction);
     const { model, effort } = prepared ?? teammate.settingsWith(member?.settings ?? null);
     const own = new TeammateFallback(teammate.providerId, model, effort);
     return this.chooseInAsync(teammate, own, member, chatId, limit, tried, transaction);

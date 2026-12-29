@@ -201,6 +201,8 @@ export class Resources {
   public static readonly fallbacksField: string = "fallbacks";
   public static readonly fallbackEditsField: string = "fallbackEdits";
   public static readonly resetsSoonestFirstField: string = "resetsSoonestFirst";
+  public static readonly leftOutField: string = "leftOut";
+  public static readonly inUseField: string = "inUse";
   public static readonly temporaryField: string = "temporary";
   public static readonly worksOnField: string = "worksOn";
   public static readonly askUsageField: string = "askUsage";

@@ -11,7 +11,7 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { AutomationMode, AutomationSend, ChatEngine, type ITurnListener, ReminderReport, Resources, TaskStart, TurnOutcome, TurnReminder, type TurnRequest, TurnResult, TurnWake, UsageLimit } from "@noldova/teamrun.core";
 import {
-  type Chat, ChatIdParams, ChatMemberModeParams, ChatMemberParams, CommandStartParams, ErrorCode, Harness, type Message, MessageAuthor, MessageIdParams, MessageListParams,
+  AccountOrder, type Chat, ChatIdParams, ChatMemberModeParams, ChatMemberParams, CommandStartParams, ErrorCode, Harness, type Message, MessageAuthor, MessageIdParams, MessageListParams,
   MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, OrganizationChat, OrganizationParent, ProviderEnabledParams, ProviderKind, SenderAutomation, SenderEnvironment, SubAgentStartParams,
   type Teammate, TeammateCreateParams, TeammateFallback, TeammatePlaceParams, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
@@ -393,6 +393,21 @@ export class AutomationRunsTests {
 
     Assert.areEqual(why === "full" ? "ask" : "", AutomationRunsTests.modesOf(host));
     Assert.areEqual("ask", AutomationRunsTests.modesOf(host, other));
+  }
+
+  @TestMethod
+  public async keepsTheNextAccountOfTheSharedOrderWithinTheSameMode(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.reportLimits();
+    const { chat, ada } = await AutomationRunsTests.arrangeAsync(host, "all");
+    const spare = await host.createProviderAsync("fake", "Spare");
+    await host.engine.saveAccountOrderAsync(new AccountOrder("fake", true, [ada.providerId, spare.id], [], false, ada.providerId));
+    host.adapter.limits.set(ada.providerId, new UsageLimit(new Date(Date.now() + 3_600_000).toISOString()));
+
+    await AutomationRunsTests.runAsync(host, chat, ada, AutomationRunsTests.asks);
+
+    Assert.areEqual("ask,ask", AutomationRunsTests.modesOf(host));
+    Assert.areEqual(spare.id, (await host.engine.listAccountOrdersAsync()).at(0)?.inUse);
   }
 
   @TestMethod

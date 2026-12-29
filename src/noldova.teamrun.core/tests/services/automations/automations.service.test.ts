@@ -11,7 +11,7 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ApprovalAsk, AutomationsService, Resources, TurnOutcome, UsageLimit } from "@noldova/teamrun.core";
 import {
-  ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, AutomationHoldParams, AutomationIdParams, AutomationRepeat,
+  AccountOrder, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, AutomationHoldParams, AutomationIdParams, AutomationRepeat,
   AutomationRule, AutomationRunState, AutomationSaveParams, AutomationsPayload, AutomationSwitchParams, AutomationTime, type Chat, ChatCreateParams,
   ChatIdParams, ChatMemberParams, ErrorCode, EventName, Harness, MessageAuthor, MessageIdParams, MessageSendParams, MessageStatus, MethodName,
   ProviderEnabledParams, Request, SenderEnvironment, type Teammate, TeammateCreateParams, TeammateIdParams, TeammateUpdateParams
@@ -448,6 +448,29 @@ export class AutomationsServiceTests {
     Assert.areEqual(0, whileOut);
     Assert.areEqual(2, host.adapter.requests.length - asked, "Both start once the teammate it hands over to can answer.");
     Assert.isTrue((await host.automations.listAsync()).automations.every(t => Object.isNull(t.note)));
+  }
+
+  @TestMethod
+  public async startsWithTheNextAccountOfTheSharedOrderWhenItsOwnIsUsedUp(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.reportLimits();
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
+    host.adapter.limits.set(teammate.providerId, new UsageLimit(new Date(5 * AutomationsServiceTests.HOUR).toISOString()));
+    const chat = await AutomationsServiceTests.chatAsync(host, teammate);
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "Hello", null, null, [], [], teammate.id));
+    await host.engine.waitForIdle();
+    const asked = host.adapter.requests.length;
+    const spare = await host.createProviderAsync("fake", "Spare");
+    await host.engine.saveAccountOrderAsync(new AccountOrder("fake", true, [teammate.providerId, spare.id]));
+    await AutomationsServiceTests.saveAsync(host, teammate);
+
+    await AutomationsServiceTests.nextRunAsync(host);
+
+    const { automations, runs } = await host.automations.listAsync();
+    Assert.areEqual("ask", host.adapter.requests.slice(asked).map(t => t.requested.mode).join());
+    Assert.areEqual(AutomationRunState.Done, runs.map(t => t.state).join());
+    Assert.isNull(automations[0]?.note);
+    Assert.areEqual(spare.id, (await host.engine.listAccountOrdersAsync()).at(0)?.inUse);
   }
 
   @TestMethod

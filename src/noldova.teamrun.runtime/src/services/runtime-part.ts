@@ -518,13 +518,14 @@ export class RuntimePart implements IRuntimePart {
     }
     await this.registerToolsAsync(context, methods, windows);
     pages.register(context.moduleId, new FittedTools(context.tools));
-    RuntimePart.registerChanges(context, methods, new ChangeSubjects(projects, chats, teammates, providers, organization, engine), chats, engine, teammates,
-      organization);
+    const times = new WrittenTimes(context.settings);
+    RuntimePart.registerChanges(context, methods, new ChangeSubjects(projects, chats, teammates, providers, organization, engine, times), chats, engine,
+      teammates, organization);
     const work = new ReplyWork(context, engine);
     this.work = work;
     const awake = new ReplyAwake(context, context.settings, engine);
     this.awake = awake;
-    const failures = new ReplyFailureNotices(context, windows, new WrittenTimes(context.settings));
+    const failures = new ReplyFailureNotices(context, windows, times);
     this.failures = failures;
     const closer = new ChatTerminalsCloser(() => context.getService(Resources.terminalOwnersServiceName, RuntimeTerminalOwners), context.log);
     const lasting = new LastingWorkReport(context, engine);

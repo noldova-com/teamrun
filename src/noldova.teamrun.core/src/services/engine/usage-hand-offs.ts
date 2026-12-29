@@ -20,6 +20,7 @@ import type { ReplyWork } from "../../models/reply-work.js";
 import { UsageHandOff } from "../../models/usage-hand-off.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
+import type { AccountOrders } from "../sustain/account-orders.js";
 import type { SustainRouter } from "../sustain/sustain-router.js";
 import type { ChatWakes } from "./chat-wakes.js";
 import type { EngineServices } from "./engine-services.js";
@@ -40,12 +41,14 @@ export class UsageHandOffs {
   private readonly readHopLimit: () => number;
   private readonly readTurnLimit: () => number;
   private readonly accounts: ReplyAccounts;
+  private readonly orders: AccountOrders;
   private readonly cancelPendingAsync: IEngineCallbacks["cancelPendingAsync"];
   private readonly prepareTeammateReplyAsync: IEngineCallbacks["prepareTeammateReplyAsync"];
   private readonly unkeptFallbacksAsync: IEngineCallbacks["unkeptFallbacksAsync"];
   private readonly answerLimitAsync: IEngineCallbacks["answerLimitAsync"];
 
-  public constructor(services: EngineServices, state: TurnState, sustain: SustainRouter, accounts: ReplyAccounts, callbacks: IEngineCallbacks, wakes: ChatWakes,
+  public constructor(services: EngineServices, state: TurnState, sustain: SustainRouter, accounts: ReplyAccounts, orders: AccountOrders,
+    callbacks: IEngineCallbacks, wakes: ChatWakes,
     readHopLimit: () => number, readTurnLimit: () => number) {
     this.context = services.context;
     this.chats = services.chats;
@@ -59,6 +62,7 @@ export class UsageHandOffs {
     this.readHopLimit = readHopLimit;
     this.readTurnLimit = readTurnLimit;
     this.accounts = accounts;
+    this.orders = orders;
     this.cancelPendingAsync = callbacks.cancelPendingAsync;
     this.prepareTeammateReplyAsync = callbacks.prepareTeammateReplyAsync;
     this.unkeptFallbacksAsync = callbacks.unkeptFallbacksAsync;
@@ -138,11 +142,15 @@ export class UsageHandOffs {
   }
 
   private async hasUsageAsync(teammate: Teammate, chatId: string | null, limit: AnswerLimit): Promise<boolean> {
-    return !await (Object.isNull(chatId) ? this.sustain.isOutAsync(teammate) : this.isOutAsync(teammate, chatId, limit));
+    if (!Object.isNull(chatId))
+      return !await this.isOutAsync(teammate, chatId, limit);
+    const following = await this.orders.followingAsync(teammate);
+    return !await this.sustain.isOutAsync(following, new Set(), this.sustain.pinnedOf(following, null));
   }
 
   private async isOutAsync(called: Teammate, chatId: string, limit: AnswerLimit): Promise<boolean> {
-    const teammate = await this.chats.teammateInAsync(called, chatId);
-    return await this.sustain.isOutAsync(teammate, await this.unkeptFallbacksAsync(teammate, chatId, limit));
+    const teammate = await this.orders.followingAsync(await this.chats.teammateInAsync(called, chatId));
+    const member = await this.chats.findMemberAsync(new ChatMemberParams(chatId, called.id));
+    return await this.sustain.isOutAsync(teammate, await this.unkeptFallbacksAsync(teammate, chatId, limit), this.sustain.pinnedOf(teammate, member));
   }
 }

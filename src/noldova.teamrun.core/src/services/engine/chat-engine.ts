@@ -12,6 +12,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import {
+  type AccountOrder,
   AuthStatus,
   ChatMemberParams,
   RequestedSettings,
@@ -253,6 +254,7 @@ import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-regis
 import { DatabaseDamage } from "../messages/database-damage.js";
 import { NodeTimer } from "../node-timer.js";
 import { AccountLimits } from "../sustain/account-limits.js";
+import { AccountOrders } from "../sustain/account-orders.js";
 import { SustainRouter } from "../sustain/sustain-router.js";
 import { SustainAttempts } from "../sustain/sustain-attempts.js";
 import { HandoverSummaries } from "../sustain/handover-summaries.js";
@@ -353,6 +355,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
   private readonly sendPlanner: SendPlanner;
   private readonly teammateHandOffs: TeammateHandOffs;
   private readonly accounts: ReplyAccounts;
+  private readonly orders: AccountOrders;
   private readonly teammateReplies: TeammateReplies;
   private readonly urgentSends: UrgentSends;
   private readonly waitingNotes: WaitingNotes;
@@ -516,7 +519,8 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
       async (t, transaction) => this.canReply(await this.providers.findAsync(t, transaction)), timer,
       async (t, model, transaction) => this.limitPoolOf(await this.providers.findAsync(t, transaction), model),
       async (t, transaction) => (await this.providers.findAsync(t, transaction))?.kind ?? String.empty);
-    this.accounts = new ReplyAccounts(services, sustain, callbacks);
+    this.orders = new AccountOrders(context, providers, t => this.readsLimits(t), (t, model, transaction) => this.offers(t, model, transaction));
+    this.accounts = new ReplyAccounts(services, sustain, this.orders, callbacks);
     this.teammateReplies = new TeammateReplies(services, this.accounts, callbacks);
     this.keptReplies = new KeptReplies(services);
     this.owedComparisons = new OwedComparisons(services, this.state.agentStops);
@@ -566,11 +570,11 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     this.chatWork = new ChatWorkReader(messages, this.runningWork, this.reminders, callbacks.nameOf);
     this.lastingWorks = new LastingWorks(services, this.state, callbacks, tasks, this.childRuns, this.wakes);
     this.replySustain = new ReplySustain(services, this.state, timer, planUsage, new SustainAttempts(context), this.summaries, sustain,
-      this.accounts, this.keptSessions, this.wakes, callbacks);
+      this.accounts, this.orders, this.keptSessions, this.wakes, callbacks);
     this.replySettings = new ReplySettingsReader(services, this.state, callbacks, this.replySustain);
-    this.accountMoves = new AccountMoves(services, sustain, timer, callbacks);
-    this.providerRemovals = new ProviderRemovals(services, sustain, this.accounts, callbacks);
-    this.usageHandOffs = new UsageHandOffs(services, this.state, sustain, this.accounts, callbacks, this.wakes, readHopLimit, readTurnLimit);
+    this.accountMoves = new AccountMoves(services, sustain, this.orders, timer, callbacks);
+    this.providerRemovals = new ProviderRemovals(services, sustain, this.accounts, this.orders, callbacks);
+    this.usageHandOffs = new UsageHandOffs(services, this.state, sustain, this.accounts, this.orders, callbacks, this.wakes, readHopLimit, readTurnLimit);
     const turns: IReplyTurnsCallbacks = {
       releaseAdopted: item => this.releaseAdopted(item),
       waitAgainAsync: (item, work) => this.waitAgainAsync(item, work)
@@ -969,6 +973,18 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     for (const line of lines)
       this.places.tellInserted(line);
     return new UpdatedTeammate(updated, [...answers]);
+  }
+
+  public listAccountOrdersAsync(): Promise<readonly AccountOrder[]> {
+    return this.orders.listAsync();
+  }
+
+  public saveAccountOrderAsync(order: AccountOrder): Promise<AccountOrder> {
+    return this.orders.saveAsync(order);
+  }
+
+  public useAccountAsync(params: ProviderIdParams): Promise<AccountOrder> {
+    return this.orders.useAsync(params.providerId);
   }
 
   public moveTeammatesAsync(params: TeammateMoveToParams): Promise<readonly TeammateMoveResult[]> {
@@ -1774,6 +1790,17 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     return OfferedSettings.refusalOf(provider.label, list, own.model, settings, own.effort, own.speed)
       ?? new OfferedChoice(new ChatMemberSettings(ProviderModel.exactIdIn(list.models, settings.model), settings.effort, settings.speed, settings.providerId,
         settings.usesDefaultEffort, settings.usesDefaultSpeed), own.model, new ModelNames(list.models));
+  }
+
+  private readsLimits(provider: Provider): boolean {
+    return Object.isNull(provider.serverAddress) && this.registry.has(provider.kind) && this.registry.get(provider.kind).descriptor.reportsLimits;
+  }
+
+  private offers(provider: Provider, model: string, transaction?: SqlTransaction): boolean {
+    if (Object.isUndefined(transaction) && this.canReply(provider))
+      void this.keptModels.ofAsync(provider);
+    const models = this.keptModels.knownOf(provider);
+    return models.length === 0 || !Object.isUndefined(ProviderModel.findIn(models, model));
   }
 
   private async offeredOnAsync(provider: Provider, settings: ChatMemberSettings): Promise<ChatMemberSettings | null> {

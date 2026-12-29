@@ -158,7 +158,8 @@ export class TeammateUpdateParams {
     const kept = <T>(value: T | undefined, own: T): T => Object.isUndefined(value) ? own : value;
     const providerId = kept(this.providerId, teammate.providerId);
     const [model, effort, sustain] = [kept(this.model, teammate.model), kept(this.effort, teammate.effort), kept(this.sustain, teammate.sustain)];
-    const worksOn = !sustain ? null : Object.isUndefined(this.providerId) ? this.followed(teammate.worksOn) : new TeammateFallback(providerId, model, effort);
+    const isKept = sustain || !teammate.sustain && teammate.worksOnChosen && Object.isUndefined(this.providerId);
+    const worksOn = !isKept ? null : Object.isUndefined(this.providerId) ? this.followed(teammate.worksOn) : new TeammateFallback(providerId, model, effort);
     return new Teammate(teammate.id, kept(this.name, teammate.name), kept(this.role, teammate.role), providerId,
       kept(this.harness, teammate.harness), model, effort, teammate.createdAt, updatedAt,
       kept(this.speed, teammate.speed), kept(this.mode, teammate.mode), kept(this.contextWindow, teammate.contextWindow),

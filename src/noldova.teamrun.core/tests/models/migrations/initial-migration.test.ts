@@ -48,7 +48,7 @@ export class InitialMigrationTests {
     const indexes = await InitialMigrationTests.namesAsync(context.database.connection, "index");
 
     Assert.areEqual([
-      "__changes", "__migrations", "accountLimits", "acpAgents", "apiKeys", "approvals", "automationRuns", "automations", "backgroundTasks",
+      "__changes", "__migrations", "accountLimits", "accountOrders", "acpAgents", "apiKeys", "approvals", "automationRuns", "automations", "backgroundTasks",
       "branchPushes", "chatTeammates", "chatWakes", "chats",
       "clearedPlans", "createdPullRequests", "departments", "draftWrites", "drafts", "earlierIssues", "earlierPushes", "handoverSummaries", "instructionEdits",
       "issueDecisions",

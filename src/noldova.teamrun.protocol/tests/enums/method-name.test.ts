@@ -19,6 +19,9 @@ export class MethodNameTests {
     Assert.areEqual("ProviderCreate", MethodName.ProviderCreate);
     Assert.areEqual("ProviderUpdate", MethodName.ProviderUpdate);
     Assert.areEqual("ProviderSetEnabled", MethodName.ProviderSetEnabled);
+    Assert.areEqual("AccountOrderList", MethodName.AccountOrderList);
+    Assert.areEqual("AccountOrderSet", MethodName.AccountOrderSet);
+    Assert.areEqual("AccountOrderUse", MethodName.AccountOrderUse);
     Assert.areEqual("ProviderCheck", MethodName.ProviderCheck);
     Assert.areEqual("ProviderSignIn", MethodName.ProviderSignIn);
     Assert.areEqual("ProviderSignInCancel", MethodName.ProviderSignInCancel);

@@ -57,9 +57,11 @@ import { ClipboardWriter, ThemeMode, VirtualListAlign, VirtualListComponent, Vir
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 import { AppearanceFixture, CodeHighlightingFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
+import { onTestFinished } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { ArrivingMessage } from "../../../fixtures/arriving-message.fixture";
+import { CoveredEdge } from "../../../fixtures/covered-edge.fixture";
 import { CutText } from "../../../fixtures/cut-text.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
@@ -4315,11 +4317,19 @@ describe("HistoryComponent over 10,000 messages with files and edits", () => {
     }
     const dragged = shown();
     const [still, avatar] = lefts();
+    const opacityOf = (selector: string): string => getComputedStyle(Required.of(all(selector)[0])).opacity;
+    const opaque = [opacityOf(".nol-virtual-list-under"), opacityOf(".nol-virtual-list-rows")];
+    CoveredEdge.fade();
+    onTestFinished(() => CoveredEdge.unfade());
+    const covered = [opacityOf(".nol-virtual-list-under"), opacityOf(".nol-virtual-list-rows")];
+    const grounds = new Set(["nol-teamrun-drag-bars .layer", ".nol-virtual-list-rows", ".nol-virtual-list-slot"].flatMap(all).map(t => getComputedStyle(t).backgroundColor));
     await Wait.until(() => expect(shown()).toEqual([0, 1, 1]), { timeout: 5_000 });
     document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
     await Wait.until(() => expect(shown()).toEqual([0, 0, 0]), { timeout: 5_000 });
+    const uncovered = opacityOf(".nol-virtual-list-rows");
 
     expect([wheeled, pressed, dragged[0], dragged[2]]).toEqual([[0, 0, 0], [0, 0, 1], 1, 1]);
+    expect([opaque, covered, uncovered, [...grounds]]).toEqual([["1", "1"], ["0", "0"], "1", ["rgba(0, 0, 0, 0)"]]);
     expect(still).toBe(avatar);
   });
 
