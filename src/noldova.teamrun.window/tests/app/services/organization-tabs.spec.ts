@@ -205,7 +205,7 @@ describe("OrganizationTabs", () => {
     await Wait.until(() => expect(titles()).toEqual([["s1", "Builder"], ["g2", "Writer"]]));
     context.updates.length = 0;
 
-    context.answer(MethodName.ChatListMembers, () => {
+    context.answer(MethodName.ChatRead, () => {
       throw new RefusedError("The chat is gone.", ErrorCode.NotFound, "s1");
     });
     chats = [inGarden, writer];

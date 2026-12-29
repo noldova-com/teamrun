@@ -23,6 +23,7 @@ import { FollowableWakeTurn } from "../../fixtures/followable-wake-turn.fixture.
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
+import { SavingTaskListener } from "../../fixtures/saving-task-listener.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 
 class StageStoppingListener extends RecordingTurnListener {
@@ -52,6 +53,23 @@ class StageStoppingListener extends RecordingTurnListener {
 
 @TestClass
 export class CodexSubAgentsTests {
+  @TestMethod
+  public async keepsTheSubAgentBusyUntilItsResultIsSaved(): Promise<void> {
+    const listener = new SavingTaskListener();
+    const agents = CodexSubAgentsTests.create(listener);
+    const saving = CodexSubAgentsTests.replayAsync(agents, CodexSubAgentRecording.completed);
+    await listener.untilAsync(() => listener.taskEnds.length === 1);
+    agents.finishTurn();
+    const idle = agents.isIdle;
+    const first = Promise.race([agents.whenIdle().then(() => "idle"), listener.saved.promise.then(() => "saved")]);
+    listener.saved.resolve();
+    await saving;
+    await agents.whenIdle();
+    Assert.isFalse(idle);
+    Assert.areEqual("saved", await first);
+    Assert.isTrue(agents.isIdle);
+  }
+
   @TestMethod
   public async readsASpawnedSubAgentsTypeModelItemsToolUsesTokensTimeAndSummaryFromItsChildThreadAsATaskWithNoStopOfItsOwn(): Promise<void> {
     const listener = new RecordingTurnListener();

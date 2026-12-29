@@ -1107,6 +1107,34 @@ export declare enum MethodName {
    */
   ChatListEmpty = "ChatListEmpty",
   /**
+   * Lists the archived chats of every project and those without one, the one archived last first, in parts. Parameters: `ChatListArchivedParams`.
+   * Result: `ChatListPart`, whose `next` holds the time the last chat was archived as `updatedAt`.
+   */
+  ChatListArchived = "ChatListArchived",
+  /**
+   * Archives a chat: `ChatListPart` and `ChatListEmpty` leave it out, and nothing of it is deleted. A message to it or a question in it takes it
+   * back. The chat of a teammate that is in an organization is refused, and so is one `ChatWorkRead` finds work in, as `Conflict`, unless the
+   * parameters say `anyway`; its work then goes on. Parameters: `ChatArchiveParams`. Result: `Chat`.
+   */
+  ChatArchive = "ChatArchive",
+  /**
+   * Takes a chat back from the archive; one that isn't archived stays as it is. Parameters: `ChatIdParams`. Result: `Chat`.
+   */
+  ChatUnarchive = "ChatUnarchive",
+  /**
+   * Reads what still goes on in a chat: who replies or waits for an answer, its running background tasks, and its next reminder.
+   * Parameters: `ChatIdParams`. Result: `ChatWork`.
+   */
+  ChatWorkRead = "ChatWorkRead",
+  /**
+   * Notes that the person looks at an archived chat, so that it no longer has news. Parameters: `ChatIdParams`. Result: `Chat`.
+   */
+  ChatArchiveSeen = "ChatArchiveSeen",
+  /**
+   * Reads one chat, archived or not. Parameters: `ChatIdParams`. Result: `Chat`; one that doesn't exist, such as a deleted one, is `NotFound`.
+   */
+  ChatRead = "ChatRead",
+  /**
    * Creates a chat in a project. With a place, the chat sits under that unit or teammate: a unit's chat starts with its lead and
    * direct members and its lead as the responder, and a teammate's chat with that teammate as the responder. Parameters: `ChatCreateParams`.
    * Result: `Chat`.
@@ -4235,6 +4263,22 @@ export declare class Resources {
    * The field with what the default teammate left in a chat: `inheritance`.
    */
   public static readonly inheritanceField: string;
+  /**
+   * The field with a chat's place in the archive: `archive`.
+   */
+  public static readonly archiveField: string;
+  /**
+   * The field with the message that took a chat back from the archive: `returnedBy`.
+   */
+  public static readonly returnedByField: string;
+  /**
+   * The field with when the person last looked at an archived chat: `seenAt`.
+   */
+  public static readonly seenAtField: string;
+  /**
+   * The field with whether a reply ended in an archived chat since: `hasNews`.
+   */
+  public static readonly hasNewsField: string;
 
   /**
    * The field with the teammate who waits for its mode in a chat the default teammate left: `heirId`.
@@ -6643,6 +6687,15 @@ export declare class Chat {
    * and once a teammate went on. Written only when set.
    */
   public readonly inheritance: ChatInheritance | null;
+  /**
+   * The chat's place in the archive, or `null` for a chat that isn't archived. Written only when set.
+   */
+  public readonly archive: ChatArchive | null;
+  /**
+   * The message from another chat or the command line that last took the chat back from the archive, or `null` when the person did, or when it is
+   * archived again. Written only when set.
+   */
+  public readonly returnedBy: ChatReturn | null;
 
   /**
    * Initializes the chat.
@@ -6671,7 +6724,7 @@ export declare class Chat {
    * @param ownFolder The folder TeamRun keeps for the chat, or `null` (the default).
    * @param pageWorkspaces The Browser workspaces the chat had before it moved, the latest first; none by default.
    * @throws ArgumentException when the id, a given project id, the title, a timestamp, a given folder, a given attached folder, a given
-   * own folder, an extra folder, an approved teammate, a GitHub account or a Browser workspace is blank.
+   * own folder, an extra folder, an approved teammate, a GitHub account, or a Browser workspace is blank.
    */
   public constructor(
     id: string,
@@ -6697,7 +6750,12 @@ export declare class Chat {
     defaultResponder?: ChatResponder | null,
     ownFolder?: string | null,
     pageWorkspaces?: readonly string[],
-    inheritance?: ChatInheritance | null);
+    inheritance?: ChatInheritance | null,
+    archive?: ChatArchive | null,
+    returnedBy?: ChatReturn | null);
+
+  /** Whether the chat is archived. */
+  public get isArchived(): boolean;
 
   /**
    * The Browser workspace a page the chat opens now belongs to: its project's id, or `Resources.projectlessPageProfile` without a project.
@@ -6905,6 +6963,72 @@ export declare class Chat {
    * @returns The copy.
    */
   public withModeAsked(inheritance: ChatInheritance): Chat;
+
+  /**
+   * Returns a copy that is archived, or no longer is; `updatedAt` stays, since nothing in the chat changes.
+   * @param archive Its place in the archive, or `null` to take it back.
+   * @param returnedBy The message that takes it back, or `null` (the default).
+   * @returns The copy.
+   */
+  public withArchive(archive: ChatArchive | null, returnedBy?: ChatReturn | null): Chat;
+}
+
+/**
+ * The message that took a chat back from the archive.
+ */
+export declare class ChatReturn {
+  /** The message's id. */
+  public readonly messageId: string;
+  /** Who sent it. */
+  public readonly senderName: string;
+
+  /**
+   * Initializes the return.
+   * @throws ArgumentException when a value is blank.
+   */
+  public constructor(messageId: string, senderName: string);
+
+  /**
+   * Reads the return from a reader over its JSON.
+   * @throws JsonException when the value does not match.
+   */
+  public static fromReader(reader: JsonReader): ChatReturn;
+
+  /** Renders the wire shape. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * An archived chat's place in the archive.
+ */
+export declare class ChatArchive {
+  /** When the chat was archived, as an ISO 8601 time. */
+  public readonly at: string;
+  /** When the person last looked at it since, or `at`. */
+  public readonly seenAt: string;
+  /** Whether a reply ended in it after `seenAt`. */
+  public readonly hasNews: boolean;
+
+  /**
+   * Initializes the place.
+   * @throws ArgumentException when a time is blank.
+   */
+  public constructor(at: string, seenAt?: string, hasNews?: boolean);
+
+  /**
+   * Reads the place from a reader over its JSON.
+   * @throws JsonException when the value does not match.
+   */
+  public static fromReader(reader: JsonReader): ChatArchive;
+
+  /** Returns the place with news when a reply that ended at `endedAt` ended after `seenAt`, else itself. */
+  public withReply(endedAt: string): ChatArchive;
+
+  /** Returns the place without news, looked at `seenAt`. */
+  public seen(seenAt: string): ChatArchive;
+
+  /** Renders the wire shape. */
+  public toJson(): JsonObject;
 }
 
 /**
@@ -11812,6 +11936,88 @@ export declare class ChatRenameParams {
    * Renders the JSON object `fromJson` accepts.
    * @returns The object with `chatId`, `title`.
    */
+  public toJson(): JsonObject;
+}
+
+/**
+ * What still goes on in a chat, the result of `ChatWorkRead`.
+ */
+export declare class ChatWork {
+  /** The names of those whose replies are open, each once, without `askers`. */
+  public readonly repliers: readonly string[];
+  /** The names of those whose replies wait for the person's answer, each once. */
+  public readonly askers: readonly string[];
+  /** How many background tasks and helpers run. */
+  public readonly taskCount: number;
+  /** When the next reminder is due, or `null` without one. */
+  public readonly reminderAt: string | null;
+
+  /**
+   * Initializes the work.
+   * @throws ArgumentOutOfRangeException when `taskCount` is negative.
+   */
+  public constructor(repliers: readonly string[], askers: readonly string[], taskCount: number, reminderAt: string | null);
+
+  /** Whether nothing goes on. */
+  public get isEmpty(): boolean;
+
+  /**
+   * Reads the work from a parsed JSON value.
+   * @throws JsonException when the value does not match.
+   */
+  public static fromJson(value: unknown, path?: string): ChatWork;
+
+  /** Renders the wire shape. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `ChatArchive`.
+ */
+export declare class ChatArchiveParams {
+  /** The `Chat` id. */
+  public readonly chatId: string;
+  /** Whether the chat is archived also while something still goes on in it. */
+  public readonly anyway: boolean;
+
+  /**
+   * Initializes the parameters.
+   * @param chatId The `Chat` id.
+   * @param anyway Whether the chat is archived also while something still goes on in it; `false` by default.
+   * @throws ArgumentException when `chatId` is blank.
+   */
+  public constructor(chatId: string, anyway?: boolean);
+
+  /**
+   * Reads the parameters from a parsed JSON value; `anyway` may be missing.
+   * @throws JsonException when the value does not match.
+   */
+  public static fromJson(value: unknown, path?: string): ChatArchiveParams;
+
+  /** Renders the wire shape. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `ChatListArchived`: the place to go on from.
+ */
+export declare class ChatListArchivedParams {
+  /** The last part's `next`, or `null` for the first part. */
+  public readonly after: ChatListMark | null;
+
+  /**
+   * Initializes the parameters.
+   * @param after The place to go on from; `null` by default.
+   */
+  public constructor(after?: ChatListMark | null);
+
+  /**
+   * Reads the parameters from a parsed JSON value.
+   * @throws JsonException when the value does not match.
+   */
+  public static fromJson(value: unknown, path?: string): ChatListArchivedParams;
+
+  /** Renders the wire shape. */
   public toJson(): JsonObject;
 }
 

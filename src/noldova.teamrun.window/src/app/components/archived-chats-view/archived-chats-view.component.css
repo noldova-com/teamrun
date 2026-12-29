@@ -1,0 +1,116 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+.search {
+  margin-block-end: var(--nol-space-3);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nol-row-gap);
+  color: var(--nol-text);
+}
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) minmax(0, 3fr) calc(2 * var(--nol-icon-button-target) + var(--nol-space-1));
+  column-gap: var(--nol-space-3);
+  align-items: center;
+  box-sizing: border-box;
+  height: var(--nol-row-height);
+  margin-inline: calc(-1 * var(--nol-space-2));
+  padding-inline: var(--nol-space-2);
+  border-radius: var(--nol-row-radius);
+}
+
+.names,
+.none {
+  color: var(--nol-text-muted);
+}
+
+.none {
+  margin: 0;
+}
+
+.cell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title,
+.more {
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.title {
+  display: block;
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0;
+  outline: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title::after {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--nol-row-radius);
+  content: "";
+}
+
+.title:focus-visible::after,
+.more:focus-visible {
+  outline: var(--nol-border-width) solid var(--nol-accent);
+  outline-offset: calc(-1 * var(--nol-border-width));
+
+  @media (forced-colors: active) {
+    outline-color: Highlight;
+  }
+}
+
+.chat:hover,
+.more:hover {
+  background-color: var(--nol-hover);
+}
+
+.unread {
+  color: var(--nol-text-strong);
+  font-weight: var(--nol-weight-emphasis);
+}
+
+.more {
+  display: block;
+  color: var(--nol-text-muted);
+}
+
+.actions {
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--nol-space-1);
+  opacity: 0;
+}
+
+.chat:is(:hover, :focus-within) .actions {
+  opacity: 1;
+}
+
+.delete:hover {
+  color: var(--nol-error);
+}

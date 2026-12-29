@@ -140,6 +140,7 @@ import { TeammateAccountReader } from "../../services/teammate-account.reader";
 import { TeammateCandidates } from "../../services/teammate-candidates";
 import { UnrestrictedModeConfirmation } from "../../services/unrestricted-mode-confirmation";
 import { UsageFormatterService } from "../../services/usage-formatter.service";
+import { ArchivedNoteComponent } from "../archived-note/archived-note.component";
 import { ConfirmDialogComponent } from "../confirm-dialog/confirm-dialog.component";
 import { ContextGaugeComponent } from "../context-gauge/context-gauge.component";
 import { FirstTeammateComponent } from "../first-teammate/first-teammate.component";
@@ -154,6 +155,7 @@ import { WaitingMessagesComponent } from "../waiting-messages/waiting-messages.c
 @Component({
   selector: "nol-teamrun-composer",
   imports: [
+    ArchivedNoteComponent,
     ButtonComponent,
     ContextGaugeComponent,
     ContextMenuTriggerDirective,

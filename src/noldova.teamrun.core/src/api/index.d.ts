@@ -81,9 +81,12 @@ import type {
   PersonFlagIdParams,
   PersonFlagsPayload,
   Chat,
+  ChatArchiveParams,
   ChatCreateParams,
   ChatIdParams,
+  ChatReturn,
   ChatListParams,
+  ChatListArchivedParams,
   ChatListPartParams,
  ChatReplySettings,
  ProviderModel,
@@ -103,6 +106,7 @@ import type {
   ChatRewindResult,
   ChatReminder,
   ChatRemindersPayload,
+  ChatWork,
   OwnReminderCancelParams,
   OwnReminderListParams,
   ReminderCancelParams,
@@ -2343,6 +2347,39 @@ export interface IChatsService extends IGitHubAccountAnswers {
   listPartAsync(params: ChatListPartParams): Promise<JsonObject>;
 
   /**
+   * Lists the archived chats, the one archived last first, in parts of `Resources.chatListPartSize`.
+   * @param params The place to go on from.
+   * @returns The JSON of a `ChatListPart`, whose `next` holds the time the last chat was archived.
+   */
+  listArchivedAsync(params: ChatListArchivedParams): Promise<JsonObject>;
+
+  /**
+   * Archives a chat; one that is archived keeps its time.
+   * @param chatId The chat.
+   * @param requireAsync Throws, in the transaction that archives, when the chat can't be archived now; nothing by default.
+   * @returns The chat.
+   * @throws ServiceException when the chat doesn't exist, or belongs to a teammate that is in the organization.
+   */
+  archiveAsync(chatId: string, requireAsync?: (transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
+
+  /**
+   * Takes a chat back from the archive; one that isn't archived stays as it is.
+   * @param chatId The chat.
+   * @param transaction The transaction to write in; its own by default.
+   * @returns The chat.
+   * @throws ServiceException when the chat doesn't exist.
+   */
+  unarchiveAsync(chatId: string, transaction?: SqlTransaction): Promise<Chat>;
+
+  /**
+   * Notes that the person looks at an archived chat, so that it no longer has news; one that isn't archived stays as it is.
+   * @param chatId The chat.
+   * @returns The chat.
+   * @throws ServiceException when the chat doesn't exist.
+   */
+  seeArchivedAsync(chatId: string): Promise<Chat>;
+
+  /**
    * Lists the conversations of every project and those without one that hold a message, the one with the latest message first.
    * @param limit How many to list at most.
    * @returns The conversations.
@@ -4399,6 +4436,22 @@ export interface IChatEngine {
    * @param chatId The conversation id.
    */
   owesWake(chatId: string): boolean;
+
+  /**
+   * Reads what still goes on in a chat: its open replies, those that wait for an answer, its running background tasks and its next reminder.
+   * @param params The chat.
+   * @throws ServiceException `NotFound` when the chat doesn't exist.
+   */
+  readChatWorkAsync(params: ChatIdParams): Promise<ChatWork>;
+
+  /**
+   * Archives a chat. Without `anyway` it is refused while `readChatWorkAsync` finds anything in the chat, and the transaction that archives it
+   * looks for open replies and questions again.
+   * @param params The chat, and whether it is archived with its open work.
+   * @returns The chat.
+   * @throws ServiceException `Conflict`, naming what goes on; `NotFound` when the chat doesn't exist.
+   */
+  archiveChatAsync(params: ChatArchiveParams): Promise<Chat>;
 
   /**
    * Refuses a change to a conversation's folder while work the conversation started still runs in it: a background task, a TeamRun helper, or
@@ -6549,6 +6602,8 @@ export declare class Resources {
   public static readonly moveDepartmentParentsIntoJson: string;
   /** Selects every placement's JSON in one organization. */
   public static readonly selectTeammatePlacements: string;
+  /** Selects the placement of one teammate in an organization. */
+  public static readonly selectTeammatePlacement: string;
   /** Inserts a placement into an organization. */
   public static readonly insertTeammatePlacement: string;
   /** Updates a placement's JSON in an organization. */
@@ -7705,6 +7760,50 @@ export declare class Resources {
    * Selects a project's conversations' JSON, oldest first: `projectId`.
    */
   public static readonly selectChatsByProject: string;
+  /**
+   * Id of the migration for archived chats.
+   */
+  public static readonly archivedChatsMigrationId: string;
+  /**
+   * Adds the column with when a chat was archived.
+   */
+  public static readonly addArchivedAt: string;
+  /**
+   * Creates the index over the chats that aren't archived.
+   */
+  public static readonly createListedChatsIndex: string;
+  /**
+   * Creates the index over the archived chats.
+   */
+  public static readonly createArchivedChatsIndex: string;
+  /**
+   * Column with when a chat was archived: `archivedAt`.
+   */
+  public static readonly archivedAtColumn: string;
+  /**
+   * Selects a chat's JSON when it is archived: `id`.
+   */
+  public static readonly selectArchivedChat: string;
+  /**
+   * Selects the JSON of the archived chat a message is in: the message's `id`.
+   */
+  public static readonly selectArchivedChatOfApproval: string;
+  /**
+   * Writes a chat's JSON and when it was archived: `json`, `archivedAt`, `id`.
+   */
+  public static readonly updateChatArchive: string;
+  /**
+   * Selects the archived chats, the one archived last first: the limit.
+   */
+  public static readonly selectFirstArchivedChats: string;
+  /**
+   * Selects the archived chats after a place in that order: the place's `archivedAt` and `id`, the limit.
+   */
+  public static readonly selectNextArchivedChats: string;
+  /**
+   * Refusal to archive the chat of a teammate in an organization.
+   */
+  public static readonly organizationChatNotArchived: string;
   /**
    * Selects a project's conversations changed last, the newest change first: `projectId`, the limit.
    */
@@ -10964,6 +11063,15 @@ export declare class Resources {
    */
   public static formatChatWorkRunning(change: string, running: readonly string[]): string;
 
+  /**
+   * Names what still goes on in a chat, as the end of a sentence; the work must not be empty.
+   */
+  public static formatChatWork(work: ChatWork): string;
+
+  /**
+   * Refuses to archive a chat something still goes on in, naming it.
+   */
+  public static formatChatWorkGoesOn(work: ChatWork): string;
   /**
    * Names a running background task by its command, for {@link formatChatWorkRunning}.
    */
@@ -16066,6 +16174,26 @@ export declare class ChatsService implements IChatsService {
   /**
    * @inheritdoc
    */
+  public listArchivedAsync(params: ChatListArchivedParams): Promise<JsonObject>;
+
+  /**
+   * @inheritdoc
+   */
+  public archiveAsync(chatId: string, requireAsync?: (transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
+
+  /**
+   * @inheritdoc
+   */
+  public unarchiveAsync(chatId: string, transaction?: SqlTransaction): Promise<Chat>;
+
+  /**
+   * @inheritdoc
+   */
+  public seeArchivedAsync(chatId: string): Promise<Chat>;
+
+  /**
+   * @inheritdoc
+   */
   public listRecentAsync(limit: number): Promise<readonly Chat[]>;
 
   /**
@@ -21062,6 +21190,16 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   public owesWake(chatId: string): boolean;
 
   /**
+   * See {@link IConversationEngine.readChatWorkAsync}.
+   */
+  public readChatWorkAsync(params: ChatIdParams): Promise<ChatWork>;
+
+  /**
+   * See {@link IConversationEngine.archiveChatAsync}.
+   */
+  public archiveChatAsync(params: ChatArchiveParams): Promise<Chat>;
+
+  /**
    * See {@link IConversationEngine.requireNothingRunningAsync}.
    */
   public requireNothingRunningAsync(chatId: string, change: string): Promise<void>;
@@ -21563,9 +21701,10 @@ export interface IOrganizationService {
   /**
    * Puts a teammate in a department, last among its teammates, or with no department last among the teammates directly under the
    * person, as `placeAsync` does; a teammate already there stays where it is.
+   * @returns Whether the teammate's Organization chat came back from the archive.
    * @throws ServiceException `NotFound` for an unknown teammate or department.
    */
-  setMemberAsync(params: DepartmentMemberSetParams): Promise<void>;
+  setMemberAsync(params: DepartmentMemberSetParams): Promise<boolean>;
 
   /**
    * Adds a node type to an organization, last among its types, and records the organization's change in the change feed.
@@ -21588,11 +21727,13 @@ export interface IOrganizationService {
   /**
    * Places a teammate under a parent at an order among the teammates there, numbering the siblings it left and joined from 0 again,
    * or takes it out of the organization, and records each change in the change feed. A teammate that no longer sits directly in a
-   * department it leads stops leading it; what sits under a teammate taken out moves to its parent.
+   * department it leads stops leading it; what sits under a teammate taken out moves to its parent. A teammate that wasn't in the
+   * organization gets its Organization chat there back from the archive.
+   * @returns Whether that chat came back.
    * @throws ServiceException `NotFound` for an unknown teammate, parent department or unplaced parent teammate, `InvalidParams`
    * when the parent is the teammate or under it.
    */
-  placeAsync(params: TeammatePlaceParams): Promise<void>;
+  placeAsync(params: TeammatePlaceParams): Promise<boolean>;
 
   /**
    * Reads an organization's Organization view layout, or `null` when none is kept.
@@ -21657,7 +21798,7 @@ export declare class OrganizationService implements IOrganizationService {
   public deleteAsync(params: DepartmentIdParams): Promise<void>;
 
   /** See {@link IOrganizationService.setMemberAsync}. */
-  public setMemberAsync(params: DepartmentMemberSetParams): Promise<void>;
+  public setMemberAsync(params: DepartmentMemberSetParams): Promise<boolean>;
 
   /** See {@link IOrganizationService.createNodeTypeAsync}. */
   public createNodeTypeAsync(params: NodeTypeCreateParams): Promise<NodeType>;
@@ -21669,7 +21810,7 @@ export declare class OrganizationService implements IOrganizationService {
   public deleteNodeTypeAsync(params: NodeTypeIdParams): Promise<void>;
 
   /** See {@link IOrganizationService.placeAsync}. */
-  public placeAsync(params: TeammatePlaceParams): Promise<void>;
+  public placeAsync(params: TeammatePlaceParams): Promise<boolean>;
 
   /**
    * Reads an organization's Organization view layout, or `null` when none is kept.
@@ -24928,6 +25069,61 @@ export declare class RefusedWindowsMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
+/** Adds the column with when a chat was archived, and an index each for the listed and the archived chats. */
+export declare class ArchivedChatsMigration extends SqlMigration {
+  public constructor();
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** Archives chats and takes them back, in the caller's transaction. */
+export declare class ArchivedChats {
+  /**
+   * Initializes the archive.
+   * @param context The database.
+   */
+  public constructor(context: DatabaseContext);
+
+  /**
+   * Archives a chat; one that is archived keeps its time.
+   * @param chat The chat.
+   * @param transaction The transaction to write in.
+   * @returns The chat.
+   */
+  public archiveAsync(chat: Chat, transaction: SqlTransaction): Promise<Chat>;
+
+  /**
+   * Takes a chat back.
+   * @param chatId The chat.
+   * @param transaction The transaction to write in.
+   * @param returnedBy The message that takes it back, or `null` (the default).
+   * @returns The chat, or `null` when it isn't archived.
+   */
+  public takeBackAsync(chatId: string, transaction: SqlTransaction, returnedBy?: ChatReturn | null): Promise<Chat | null>;
+
+  /**
+   * Takes back the chat a question was asked in.
+   * @param approvalId The question, already stored.
+   * @param transaction The transaction to write in.
+   * @returns The chat, or `null` when it isn't archived.
+   */
+  public takeBackOfApprovalAsync(approvalId: string, transaction: SqlTransaction): Promise<Chat | null>;
+
+  /**
+   * Notes news in an archived chat when a reply ended in it after the person last looked; another chat stays as it is.
+   * @param chatId The chat.
+   * @param endedAt When the reply ended.
+   * @param transaction The transaction to write in.
+   */
+  public noteReplyAsync(chatId: string, endedAt: string, transaction: SqlTransaction): Promise<void>;
+
+  /**
+   * Notes that the person looks at an archived chat, so that it no longer has news.
+   * @param chatId The chat.
+   * @param transaction The transaction to write in.
+   */
+  public seeAsync(chatId: string, transaction: SqlTransaction): Promise<void>;
+}
+
 /** Creates the table for the issues somebody gave to a teammate or took away. */
 export declare class IssueDecisionsMigration extends SqlMigration {
   public constructor();
@@ -24981,7 +25177,7 @@ export interface IPersonFlagsService {
   /** Lists every chat's open flags, the oldest first. */
   listAsync(): Promise<readonly PersonFlag[]>;
   /**
-   * Raises a flag for the reply's teammate, with the answer it suggests, if any.
+   * Raises a flag for the reply's teammate, with the answer it suggests, if any, and takes its chat back from the archive.
    * @throws ServiceException `Conflict` when the teammate already has `maximumPersonFlags` open flags; the message lists them.
    */
   addAsync(reply: Message, line: string, suggestedAnswer?: string | null): Promise<PersonFlag>;

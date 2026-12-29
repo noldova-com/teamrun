@@ -60,7 +60,7 @@ export class InitialMigrationTests {
       "providers", "pullRequestPushes", "pullRequestTexts", "pushTexts", "readingPositions", "removedApiKeyDigests", "runOutputs", "sessionReminders", "settledIssues", "sharedMcpServers", "spaceMoves", "sqlite_sequence", "sustainAttempts", "teammatePlacements", "teammatePullRequests",
       "teammates", "waitingMessages"
     ].join(","), tables.join(","));
-    Assert.areEqual(31, indexes.filter(t => t.startsWith("IX_")).length);
+    Assert.areEqual(33, indexes.filter(t => t.startsWith("IX_")).length);
     Assert.areEqual("UX_messages_chatId_sequence,UX_projects_rootPath,UX_sharedMcpServers_name,UX_teammates_name", indexes.filter(t => t.startsWith("UX_")).join(","));
     const orphan = "INSERT INTO chats (id, projectId, json, createdAt, updatedAt) VALUES ('c', 'missing', '{}', 't', 't')";
     await Assert.throwsAsync(() => context.database.connection.executeAsync(new SqlQuery(orphan)), Error);

@@ -20,7 +20,7 @@ import {
 } from "@noldova/desktop.runtime";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
 import "@noldova/context.core";
-import type { IChatsService, ISenderTokens } from "@noldova/teamrun.core";
+import { type IChatsService, type ISenderTokens, Resources as CoreResources } from "@noldova/teamrun.core";
 import { ChatFolderAttachParams, MethodName, Organization, OrganizationParent, Resources as ProtocolResources, TeammatePlaceParams } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -143,6 +143,11 @@ export class MethodTool implements IToolHandler {
         const chat = await this.chats.findAsync(String(payload[Resources.chatIdField]));
         const count = !Object.isNull(chat) && Object.isNull(chat.projectId) ? await this.subjects.countFilesOfAsync(chat.id) : 0;
         return count > 0 ? Resources.chatFilesMoveRefused : null;
+      }
+      case ChangeGuard.OpenWork: {
+        const work = payload[Resources.anywayField] === true ? null
+          : await this.subjects.openWorkOfAsync(String(payload[Resources.chatIdField]));
+        return Object.isNull(work) ? null : CoreResources.formatChatWorkGoesOn(work);
       }
       default:
         return null;

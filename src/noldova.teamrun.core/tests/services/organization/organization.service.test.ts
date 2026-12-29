@@ -318,7 +318,7 @@ export class OrganizationServiceTests {
     const kid = await OrganizationServiceTests.teammateAsync(host, "Kid");
     const cy = await OrganizationServiceTests.teammateAsync(host, "Cy");
     const dee = await OrganizationServiceTests.teammateAsync(host, "Dee");
-    const place = (teammate: Teammate, parent: OrganizationParent | null, order: number): Promise<void> =>
+    const place = (teammate: Teammate, parent: OrganizationParent | null, order: number): Promise<boolean> =>
       host.organization.placeAsync(new TeammatePlaceParams(OrganizationServiceTests.mine, teammate.id, parent, order));
     const underBoss = OrganizationParent.teammate(boss.id);
 
