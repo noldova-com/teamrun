@@ -306,8 +306,9 @@ export class AutomationRunsTests {
     host.adapter.modeIds = ["all"];
 
     ended.resolve();
-    await host.engine.waitForIdle();
+    const error = await Assert.throwsAsync(() => host.engine.waitForIdle(), ServiceException);
 
+    Assert.areEqual(Resources.formatAutomationModeUnkept(host.adapter.descriptor.displayName), error.message);
     Assert.areEqual("all,ask", AutomationRunsTests.modesOf(host));
     Assert.areEqual([MessageStatus.Completed, MessageStatus.Failed].join(), (await repliesAsync()).map(t => t.status).join());
   }
