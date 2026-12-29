@@ -37,6 +37,7 @@ import { SendFailureService } from "../../../../src/app/services/send-failure.se
 import { Resources } from "../../../../src/resources";
 import { CutTooltip } from "../../../fixtures/cut-tooltip.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
+import { IconColor } from "../../../fixtures/icon-color.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { MessageGlyphs } from "../../../fixtures/message-glyphs.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
@@ -1362,6 +1363,7 @@ describe("OrganizationChatComponent", () => {
       AppearanceFixture.expectPixels(card.bottom, composer.bottom - space(3));
       expect([reach.color, reach.fontSize]).toEqual(expected);
       expect(reach.fontSize).not.toBe(getComputedStyle(Required.of(element().querySelector("nol-teamrun-composer textarea"))).fontSize);
+      await IconColor.expectAsync(Required.of(element().querySelector(".nol-teamrun-organization-chat-icon")));
     }
     finally {
       AppearanceFixture.reset();

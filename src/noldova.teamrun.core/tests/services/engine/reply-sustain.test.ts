@@ -2268,7 +2268,9 @@ export class ReplySustainTests {
   }
 
   @TestMethod
-  public async handsOverTheWholeChatWithoutASummaryOrALogWhereTheTargetRunsNoIsolatedTurn(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async handsOverTheWholeChatWithoutASummaryOrALogWhereTheTargetRunsNoIsolatedTurn(refused: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
     host.adapter.readCompaction = (): Promise<string | null> => Promise.resolve(null);
@@ -2276,10 +2278,17 @@ export class ReplySustainTests {
     host.adapter.extraDetails = [new TurnDetail(DetailKind.Note, "Context compacted", { [Resources.compactionField]: true }, "compact-1")];
     await ReplySustainTests.ask(host, chat, bob, "compacting-ask");
     host.adapter.extraDetails = [];
+    let attempts = 0;
+    if (refused)
+      host.adapter.askIsolated = async () => {
+        attempts++;
+        return null;
+      };
     host.adapter.limits.set(work.id, new UsageLimit(null));
 
     await ReplySustainTests.ask(host, chat, bob, "limit-ask");
 
+    Assert.areEqual(refused ? 1 : 0, attempts);
     const request = host.adapter.requests.at(-1);
     const prompt = request?.prompt ?? String.empty;
     Assert.areEqual(`${spare.id}|0`, `${request?.provider?.id}|${host.adapter.requests.filter(t => t.isolated).length}`);

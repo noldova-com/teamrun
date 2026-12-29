@@ -342,6 +342,8 @@ describe("TeammateWorkComponent", () => {
         AppearanceFixture.expectPixels(box(icon).width, AppearanceFixture.measureLook("icon"));
         AppearanceFixture.expectPixels(box(icon).height, AppearanceFixture.measureLook("icon"));
         AppearanceFixture.expectPixels(box(icon).left, box(element).left);
+        if (forcedColors !== "active")
+          expect(getComputedStyle(icon).color).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "icon-color"));
         const text = icon.nextElementSibling;
         if (!Object.isNull(text))
           AppearanceFixture.expectPixels(box(text).left - box(icon).right, rem() * 0.375);

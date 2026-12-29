@@ -318,6 +318,8 @@ export class ChatStoreService {
   private readonly sessionResetsSignal: WritableSignal<readonly SessionResetNote[]> = signal([]);
   private readonly steersSignal: WritableSignal<readonly Message[]> = signal([]);
   private readonly planReads: Set<string> = new Set();
+  private readonly askedChecks: Map<string, Promise<void>> = new Map();
+  private readonly checksAskedAt: Map<string, number> = new Map();
   private readonly membersSignal: WritableSignal<readonly ChatMember[]> = signal([]);
   private readonly membersLoadedSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly membersKnownSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -457,7 +459,11 @@ export class ChatStoreService {
   public readonly kindsLoaded: Signal<boolean> = this.kindsLoadedSignal.asReadonly();
   public readonly loadingKinds: Signal<boolean> = computed(() => this.kindLoadsSignal() > 0);
   public readonly providers: Signal<readonly Provider[]> = computed(() => NameOrder.sort(this.providersSignal(), t => t.label));
-  public readonly enabledProviders: Signal<readonly Provider[]> = computed(() => this.providers().filter(t => t.enabled));
+  public readonly providersByKind: Signal<readonly Provider[]> = computed(() => {
+    const kinds = this.kinds();
+    return NameOrder.sort(this.providers(), t => kinds.find(u => u.id === t.kind)?.displayName ?? t.kind, t => t.label);
+  });
+  public readonly enabledProviders: Signal<readonly Provider[]> = computed(() => this.providersByKind().filter(t => t.enabled));
   public readonly foundKindNames: Signal<readonly string[]> = computed(() => this.kinds()
     .filter(t => this.foundKindsSignal().has(t.id) || this.installations().get(t.id)?.state === ProviderKindInstallState.Installed).map(t => t.displayName));
   public readonly apiKeys: Signal<readonly ApiKey[] | null> = computed(() => {
@@ -2645,19 +2651,32 @@ export class ChatStoreService {
 
   public async checkProvider(providerId: string, report: (message: string) => void = this.providerFailed(ChatAction.CheckProvider, providerId)): Promise<boolean> {
     return this.perform(async () => {
-      const params = new ProviderIdParams(providerId);
-      const provider = Provider.fromJson(await this.request(MethodName.ProviderCheck, params.toJson()));
-      this.setProviders(ChatStoreService.upsert(this.providersSignal(), provider));
+      this.checksAskedAt.set(providerId, Date.now());
+      const check = this.readSignIn(providerId);
+      this.askedChecks.set(providerId, check);
+      try {
+        await check;
+      }
+      finally {
+        if (this.askedChecks.get(providerId) === check)
+          this.askedChecks.delete(providerId);
+      }
     }, report);
   }
 
-  public async recheckSignIn(providerId: string): Promise<void> {
+  public checkAskedAt(providerId: string): number {
+    return this.checksAskedAt.get(providerId) ?? 0;
+  }
+
+  public async recheckSignIn(providerId: string, report: (message: string) => void = () => undefined): Promise<void> {
     if (this.signingIn().has(providerId) || this.terminalSignIns().has(providerId))
       return;
-    await this.attempt(async () => {
-      const provider = Provider.fromJson(await this.request(MethodName.ProviderCheck, new ProviderIdParams(providerId).toJson()));
-      this.setProviders(ChatStoreService.upsert(this.providersSignal(), provider));
-    }, () => undefined);
+    await this.attempt(() => this.askedChecks.get(providerId) ?? this.readSignIn(providerId), report);
+  }
+
+  private async readSignIn(providerId: string): Promise<void> {
+    const provider = Provider.fromJson(await this.request(MethodName.ProviderCheck, new ProviderIdParams(providerId).toJson()));
+    this.setProviders(ChatStoreService.upsert(this.providersSignal(), provider));
   }
 
   public canSignOut(provider: Provider): boolean {

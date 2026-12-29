@@ -28,6 +28,7 @@ import { FocusRing } from "../../../fixtures/focus-ring.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OwnCorners } from "../../../fixtures/own-corners.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { PointedRow } from "../../../fixtures/pointed-row.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { ResultLengthCase } from "../../../fixtures/result-length-case.fixture";
 import { RowSize } from "../../../fixtures/row-size.fixture";
@@ -38,6 +39,7 @@ import { StepCalls } from "../../../fixtures/step-calls.fixture";
 import type { StepInputs } from "../../../fixtures/step-inputs.fixture";
 import { ThemeCase } from "../../../fixtures/theme-case.fixture";
 import { ThoughtWidthCase } from "../../../fixtures/thought-width-case.fixture";
+import { TokenColor } from "../../../fixtures/token-color.fixture";
 import { ToolCallCards } from "../../../fixtures/tool-call-cards.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { ActivityBlockComponent } from "../../../../src/app/components/activity-block/activity-block.component";
@@ -226,6 +228,16 @@ describe("ActivityBlockComponent", () => {
     expect(rows.rows().map(t => [t.localName, t.getAttribute("aria-expanded")])).toEqual([["button", "false"], ["div", null]]);
     expect(element.querySelectorAll("nol-tool-call")).toHaveLength(0);
   });
+
+  it.each([["commands", message], ["a thought and a failed step", steps], ["a denied step", denied], ["a step that can't be read", unreadable]])(
+    "moves, hides and covers nothing in a row of %s under the pointer", async (_name, shown) => {
+      PointedRow.applyLook();
+      const rows = new CallRows(render(new ReplyExpansion(), shown).nativeElement as HTMLElement).rows();
+
+      expect(rows.length).toBeGreaterThan(0);
+      for (const row of rows)
+        expect(await PointedRow.changesAsync(row)).toEqual([]);
+    });
 
   it("shows a step TeamRun can't read as a line with the info icon and no state, in its place among the steps", () => {
     const rows = [...(render(new ReplyExpansion(), unreadable).nativeElement as HTMLElement).querySelectorAll<HTMLElement>(".calls > li")];
@@ -870,7 +882,7 @@ describe("ActivityBlockComponent", () => {
     });
   });
 
-  it("says only how a sub-agent's own step ended when it failed, with no sign, depth or line of its own", async () => {
+  it("says only how a sub-agent's own step ended when it failed, its icon in the icon color, with no sign, depth or line of its own", async () => {
     TestBed.configureTestingModule({ providers: [provideMarkdown()] });
     AppearanceFixture.apply();
     onTestFinished(() => AppearanceFixture.reset());
@@ -886,7 +898,7 @@ describe("ActivityBlockComponent", () => {
 
     const shown = childrenOf(root).map(t => [...t.querySelectorAll<HTMLElement>(".nol-tool-call-ending, .nol-tool-call-state > :not(.nol-tool-call-hidden-text)")].map(u => u.textContent.trim()));
     const icons = (): (boolean | number)[][] => childrenOf(root).map(t => [".nol-tool-call-kind", ".nol-tool-call-title"].map(u => Required.of(t.querySelector(u)))).map(([icon, title]) =>
-      [getComputedStyle(Required.of(icon)).color === getComputedStyle(Required.of(title)).color, Required.of(title).getBoundingClientRect().left - Required.of(icon).getBoundingClientRect().right]);
+      [getComputedStyle(Required.of(icon)).color === TokenColor.read("--nol-icon-color", Required.of(icon)), Required.of(title).getBoundingClientRect().left - Required.of(icon).getBoundingClientRect().right]);
     const own = (): DOMRect[] => [".call-glyph", ".call-title"].map(t => Required.of(root.querySelector(t)).getBoundingClientRect());
     expect(shown).toEqual([[], ["· Failed (exit code 1)"]]);
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));

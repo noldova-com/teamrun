@@ -28,7 +28,7 @@
   height: var(--nol-icon);
   margin-top: 0.0625rem;
   overflow: hidden;
-  color: var(--nol-text-muted);
+  color: var(--nol-icon-color);
   font-size: var(--nol-icon);
   line-height: 1;
 }

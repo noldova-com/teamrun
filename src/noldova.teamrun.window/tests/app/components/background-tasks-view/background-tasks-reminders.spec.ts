@@ -23,6 +23,7 @@ import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { PointedRow } from "../../../fixtures/pointed-row.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -85,6 +86,16 @@ describe("BackgroundTasksViewComponent's reminders", () => {
     clock.advance(16 * 60 * minute);
     await Wait.until(() => expect(texts(".reminder-due")[1]).toBe("Claude Code · 9:00 AM"));
     AccessibilityFixture.expectNamed(element());
+  });
+
+  it("moves, hides and covers nothing in a reminder's row under the pointer", async () => {
+    PointedRow.applyLook();
+    await createAsync();
+    const rows = [...element().querySelectorAll<HTMLElement>("nol-teamrun-reminder-row")];
+    expect(rows).toHaveLength(2);
+
+    for (const row of rows)
+      expect(await PointedRow.changesAsync(row)).toEqual([]);
   });
 
   it("opens a reminder to its whole text and how often it repeats, one row high while folded", async () => {

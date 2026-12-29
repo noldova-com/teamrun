@@ -2767,7 +2767,7 @@ describe("OrganizationViewComponent", () => {
 
     afterEach(() => AppearanceFixture.reset());
 
-    it("draws the view, its borderless canvas and its messages on the panel's colour, the canvas's half-pixel dots a rem apart, the messages behind a 1px line in the border colour, in light and dark", async () => {
+    it("draws the view on the panel's colour, which shows through its borderless canvas and its frame, the canvas's half-pixel dots a rem apart, the messages behind a 1px line in the border colour, in light and dark", async () => {
       await create();
       await Wait.until(() => {
         const messages = one("aside.messages");
@@ -2784,8 +2784,12 @@ describe("OrganizationViewComponent", () => {
         const canvas = getComputedStyle(one(".chart > nol-canvas"));
         const rem = getComputedStyle(document.documentElement).fontSize;
 
-        expect([getComputedStyle(element()).backgroundColor, getComputedStyle(one(".chart > nol-canvas")).backgroundColor, style.borderLeftColor, style.borderLeftStyle,
-          style.borderLeftWidth, style.borderTopWidth, style.borderRightWidth, style.borderTopLeftRadius]).toEqual([...expected.slice(0, 1), ...expected, "solid", "1px", "0px", "0px", "0px"]);
+        const between: string[] = [];
+        for (let part: Element | null = one(".chart > nol-canvas"); !Object.isNull(part) && part !== element(); part = part.parentElement)
+          between.push(getComputedStyle(part).backgroundColor);
+        expect(new Set(between)).toEqual(new Set(["rgba(0, 0, 0, 0)"]));
+        expect([getComputedStyle(element()).backgroundColor, style.borderLeftColor, style.borderLeftStyle,
+          style.borderLeftWidth, style.borderTopWidth, style.borderRightWidth, style.borderTopLeftRadius]).toEqual([...expected, "solid", "1px", "0px", "0px", "0px"]);
         expect([canvas.backgroundImage, canvas.backgroundSize, canvas.borderTopWidth, canvas.borderLeftWidth, canvas.borderTopLeftRadius])
           .toEqual([`radial-gradient(${dot} 0.5px, rgba(0, 0, 0, 0) 0.5px)`, `${rem} ${rem}`, "0px", "0px", "0px"]);
       });

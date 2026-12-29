@@ -100,6 +100,7 @@ import { HeadingRow } from "../../../fixtures/heading-row.fixture";
 import { KeptRowCase } from "../../../fixtures/kept-row-case.fixture";
 import { Listed } from "../../../fixtures/listed.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { PointedRow } from "../../../fixtures/pointed-row.fixture";
 import { PointerPoint } from "../../../fixtures/pointer-point.fixture";
 import { RefusedError } from "../../../fixtures/refused-error.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -350,6 +351,18 @@ describe("ProjectsViewComponent", () => {
     expect(projectNames()).toEqual([SampleData.project.name, SampleData.otherProject.name]);
     expect(nested()).toEqual([second.title, SampleData.conversation.title]);
     expect(texts(".nol-teamrun-conversation-list > .nol-teamrun-muted")).toEqual([Resources.noConversations]);
+  });
+
+  it("moves, hides and covers nothing in a project's, a chat's and a teammate's row under the pointer", async () => {
+    PointedRow.applyLook();
+    await createOrganization();
+    element().style.width = "16rem";
+    const rows = [...element().querySelectorAll<HTMLElement>(".nol-teamrun-project-row, .nol-teamrun-conversation-row, .nol-teamrun-organization-row, .nol-teamrun-teammate-row")];
+    for (const kind of ["project", "conversation", "organization", "teammate"])
+      expect(rows.some(t => t.matches(`.nol-teamrun-${kind}-row`))).toBe(true);
+
+    for (const row of rows)
+      expect(await PointedRow.changesAsync(row)).toEqual([]);
   });
 
   it("shows a project's name as typed, keeping its case and spacing like a chat's title", async () => {
@@ -3088,7 +3101,7 @@ describe("ProjectsViewComponent", () => {
         : [theme("text-muted"), theme("text-muted"), theme("text"), theme("text")]);
     });
 
-    it("stands each group's caret a quarter rem after its title, at the kit's section-header caret size in the title's text colour and centred on it, pointing down while open and turned a quarter while closed", async () => {
+    it("stands each group's caret a quarter rem after its title, at the kit's section-header caret size in the icon colour, or in the title's when forced, and centred on it, pointing down while open and turned a quarter while closed", async () => {
       conversations = [SampleData.conversation, second, scratch];
       await create();
       await choose(conversationRow(second.title), Resources.pinLabel);
@@ -3097,13 +3110,14 @@ describe("ProjectsViewComponent", () => {
       const height = box(projects).height;
 
       expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
+      (await AppearanceFixture.parkPointerAsync()).remove();
       for (const label of [Resources.pinnedTitle, Resources.projectsViewTitle, Resources.chatsTitle]) {
         const caret = part(header(label), ".nol-section-header-caret");
         const title = part(header(label), ".nol-section-header-label");
         AppearanceFixture.expectPixels(box(caret).left - box(title).right, space(1));
         AppearanceFixture.expectPixels(box(caret).width, AppearanceFixture.measureLook("section-header-caret"));
         AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(caret).fontSize), AppearanceFixture.measureLook("section-header-caret"));
-        expect(getComputedStyle(caret).color).toBe(getComputedStyle(title).color);
+        expect(getComputedStyle(caret).color).toBe(forcedColors === "active" ? getComputedStyle(title).color : AppearanceFixture.readColor(FixtureTheme.theme, mode, "icon-color"));
         AppearanceFixture.expectPixels(box(caret).top + box(caret).height / 2, box(title).top + box(title).height / 2);
         expect(getComputedStyle(caret).rotate).toBe("none");
       }

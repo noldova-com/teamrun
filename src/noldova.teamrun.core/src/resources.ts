@@ -22,6 +22,7 @@ import { SharedMcpFailureKind } from "./enums/shared-mcp-failure-kind.js";
 import { DiskRoomException } from "./exceptions/disk-room.exception.js";
 import type { CommandExit } from "./models/command-exit.js";
 import { CommandLauncher } from "./models/command-launcher.js";
+import type { LoweredMode } from "./models/lowered-mode.js";
 import type { SharedMcpFailure } from "./models/shared-mcp-failure.js";
 import { RenamedJsonField } from "./models/renamed-json-field.js";
 import { SearchedText } from "./models/searched-text.js";
@@ -2610,6 +2611,7 @@ export class Resources {
   public static readonly sessionCompactedReason: string = "compacted, a new session takes over";
   public static readonly sessionProviderResetReason: string = "its provider was deleted or its folder changed";
   public static readonly sessionTeammateChangedReason: string = "the teammate's provider changed";
+  public static readonly unlistedDefaultMode: string = "its provider's default";
   public static readonly sessionProviderChangedReason: string = "the chat's provider for the teammate changed";
   public static readonly sessionMemberLeftReason: string = "the teammate left the chat";
   public static readonly sessionUnsentReason: string = "its first message was never sent, so the one before it goes on";
@@ -5250,6 +5252,23 @@ export class Resources {
   public static formatSessionProviderChanged(name: string, provider: string, isKept: boolean): string {
     const next = isKept ? `goes on in the session ${name} had there, or starts a new one when that no longer fits` : "starts a new session";
     return `${name}'s provider changed to ${provider}, so the next reply in this chat ${next}.`;
+  }
+
+  public static formatModeLoweredLine(name: string, lowered: LoweredMode): string {
+    return `${Resources.formatModeLowered(name, lowered)} You can raise it again under Permissions; a teammate can't.`;
+  }
+
+  public static formatModeLoweredAnswer(name: string, lowered: LoweredMode): string {
+    return `${Resources.formatModeLowered(name, lowered)} Only the person can raise it again.`;
+  }
+
+  public static formatChatModeLoweredAnswer(name: string, lowered: LoweredMode): string {
+    return `In at least one chat, ${Resources.formatModeLoweredAnswer(name, lowered)}`;
+  }
+
+  private static formatModeLowered(name: string, lowered: LoweredMode): string {
+    const closest = Object.isNull(lowered.closestOf) ? "" : `, the closest ${lowered.closestOf} has that allows no more`;
+    return `${name}'s permission mode went from ${lowered.before} to ${lowered.after}${closest}.`;
   }
 
   public static formatSessionProviderRemoved(name: string, removed: string, next: string): string {

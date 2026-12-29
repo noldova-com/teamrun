@@ -7281,6 +7281,7 @@ export declare class Resources {
   public static readonly piAssistantRole: string;
   public static readonly piUserRole: string;
   public static readonly piErrorStopReason: string;
+  public static readonly piLengthStopReason: string;
   public static readonly piHandledDisposition: string;
   public static readonly piImageType: string;
   public static readonly piBase64Encoding: BufferEncoding;
@@ -7323,6 +7324,7 @@ export declare class Resources {
   public static readonly piChooseModel: string;
   public static readonly piSignInUnavailable: string;
   public static readonly piNoResult: string;
+  public static readonly piIncompleteAnswer: string;
   public static readonly piCompacted: string;
   public static readonly piForkCancelled: string;
   public static readonly piAlreadyStarted: string;
@@ -16626,9 +16628,10 @@ export declare class PiTurn {
    * @param scratch The chat's scratch folder, or `null`, the default; a file tool's confirm whose absolute `path` lies in it is answered
    * without asking.
    * @param timer Closes a timed dialog's card the margin before Pi gives up on it.
+   * @param requiresCompleteAnswer Fail if Pi stops at the output limit instead of finishing the answer.
    */
   public constructor(listener: ITurnListener, stream: DeltaStream, reply: (message: JsonObject) => void, approvedTools?: readonly string[],
-    scratch?: string | null, timer?: ITimer);
+    scratch?: string | null, timer?: ITimer, requiresCompleteAnswer?: boolean);
 
   /** How the turn ended, or `null` while it runs. */
   public get outcome(): TurnOutcome | null;

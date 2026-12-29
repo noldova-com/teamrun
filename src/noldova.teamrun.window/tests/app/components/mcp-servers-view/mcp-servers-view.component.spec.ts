@@ -1225,6 +1225,7 @@ describe("McpServersViewComponent", () => {
 
       it("starts every shared row's dot, name, chips and chevron in one column each, all on its first line, in line with the heading and the list's end", async () => {
         await shown();
+        (await AppearanceFixture.parkPointerAsync()).remove();
         const rows = [...element().querySelectorAll<HTMLElement>(".nol-teamrun-shared-mcp-row")];
         const list = rect(part(element(), ".nol-teamrun-shared-mcp-list"));
         const starts = (selector: string): number[] => rows.map(t => rect(part(t, selector)).left);
@@ -1234,6 +1235,8 @@ describe("McpServersViewComponent", () => {
         for (const shared of rows) {
           AppearanceFixture.expectPixels(rect(part(shared, ".nol-teamrun-status-dot")).left, list.left);
           AppearanceFixture.expectPixels(rect(part(shared, ".nol-teamrun-mcp-chevron")).right, list.right);
+          if (forcedColors !== "active")
+            expect(getComputedStyle(part(shared, ".nol-teamrun-mcp-chevron")).color).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "icon-color"));
           FirstLine.expectShared(shared, ".nol-teamrun-item-name", [".nol-teamrun-status-dot", ".nol-teamrun-shared-mcp-on", ".nol-teamrun-mcp-chevron"]);
         }
         AppearanceFixture.expectPixels(list.left, rect(part(element(), ".nol-teamrun-shared-mcp-head .nol-teamrun-mcp-heading")).left);

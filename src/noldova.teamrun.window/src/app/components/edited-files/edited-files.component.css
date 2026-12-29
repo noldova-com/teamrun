@@ -70,7 +70,7 @@ button.header:is(:hover, [data-nol-state="Hover"]),
 .chevron {
   flex-shrink: 0;
   margin-inline-start: auto;
-  color: var(--nol-text-muted);
+  color: var(--nol-icon-color);
 }
 
 .files {
@@ -173,7 +173,7 @@ button.header:is(:hover, [data-nol-state="Hover"]),
 
 .glyph {
   flex-shrink: 0;
-  color: var(--nol-text-muted);
+  color: var(--nol-icon-color);
 }
 
 .directory {

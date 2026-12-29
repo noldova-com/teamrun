@@ -26,6 +26,7 @@ import { Resources } from "../../../../src/resources";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { HoverTooltip } from "../../../fixtures/hover-tooltip.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { PointedRow } from "../../../fixtures/pointed-row.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SampleFlags } from "../../../fixtures/sample-flags.fixture";
@@ -88,6 +89,16 @@ describe("PersonFlagsComponent", () => {
     expect([lines(), [...element().querySelectorAll("button")].map(t => t.textContent?.trim()), element().querySelector("section")?.getAttribute("aria-label"),
       element().querySelector(".dot")?.closest("[aria-hidden='true']")?.localName])
       .toEqual([[branch.line], [branch.line, "Answer", "Done"], "For you, no rush", "nol-teamrun-teammate-status"]);
+  });
+
+  it("moves, hides and covers nothing in a row under the pointer", async () => {
+    PointedRow.applyLook();
+    await render(branch, slow, price);
+    await click(more());
+    expect(rows().length).toBeGreaterThan(2);
+
+    for (const row of rows())
+      expect(await PointedRow.changesAsync(row)).toEqual([]);
   });
 
   it("shows the newest alone with how many more there are, opens the rest above it, and closes them again", async () => {

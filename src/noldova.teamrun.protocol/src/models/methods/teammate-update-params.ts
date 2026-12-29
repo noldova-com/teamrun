@@ -164,7 +164,7 @@ export class TeammateUpdateParams {
       kept(this.speed, teammate.speed), kept(this.mode, teammate.mode), kept(this.contextWindow, teammate.contextWindow),
       kept(this.usageHandOffs, teammate.usageHandOffs), sustain, kept(this.fallbacks, teammate.fallbacks),
       kept(this.resetsSoonestFirst, teammate.resetsSoonestFirst), null, teammate.temporary, worksOn,
-      Object.isUndefined(this.providerId) && teammate.worksOnChosen);
+      Object.isUndefined(this.providerId) && teammate.worksOnChosen, teammate.askUsage);
   }
 
   public followed(entry: TeammateFallback | null): TeammateFallback | null {

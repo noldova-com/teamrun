@@ -38,6 +38,25 @@ export class ChatTitlesTests {
   }
 
   @TestMethod
+  public async keepsTheOpeningWordsWhenTheAdapterDeclinesAnIsolatedTurn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, "Opening words"));
+    const asked = Promise.withResolvers<void>();
+    host.adapter.askIsolated = async () => {
+      asked.resolve();
+      return null;
+    };
+    const titles = ChatTitlesTests.titles(host);
+
+    await titles.beginAsync(chat.id, "Opening words", ChatTitlesTests.chatModel());
+    await asked.promise;
+    await titles.shutdown();
+
+    Assert.areEqual("Opening words", (await host.chats.findAsync(chat.id))?.title);
+    Assert.areEqual(0, host.adapter.requests.length);
+  }
+
+  @TestMethod
   public async asksTheChatsModelInAnIsolatedTurnAndTakesTheTitleWithoutMovingTheChat(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
