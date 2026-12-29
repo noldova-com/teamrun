@@ -163,9 +163,11 @@ export class ReplySustain {
     if (!Object.isNull(choice))
       return this.offeredHereAsync(choice.teammate, await this.renewedOfAsync(item, choice.teammate) ?? await this.startedRequestedAsync(item.message));
     const started = await this.startedRequestedAsync(item.message);
-    const called = await this.teammates.findAsync(item.message.teammateId);
-    const teammate = Object.isNull(called) ? null : await this.chats.teammateInAsync(called, item.message.chatId);
-    return Object.isNull(teammate) || teammate.providerId !== item.provenance.providerId ? started : this.offeredHereAsync(teammate, started);
+    const teammate = await this.teammates.findAsync(item.message.teammateId);
+    if (Object.isNull(teammate)
+      || Object.isNullOrUndefined((await this.chats.findMemberAsync(new ChatMemberParams(item.message.chatId, teammate.id)))?.settings))
+      return started;
+    return this.offeredHereAsync(teammate.inChat(new ChatMemberSettings(null, null, null, item.provenance.providerId)), started);
   }
 
   private async choiceOfAsync(chosen: Teammate, prepared: RequestedSettings, chatId: string, outside: boolean,
