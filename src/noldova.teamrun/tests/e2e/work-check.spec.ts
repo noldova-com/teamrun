@@ -89,7 +89,7 @@ test("a person has a reply's work checked by a teammate on a local model, its au
 
       const card = panel.locator("nol-checked-card");
       await expect(card).toContainText(/It found 1 fault, and .+ settled it\./u, { timeout: 120_000 });
-      await expect(card.locator(".icon.Passed")).toHaveCount(2, { timeout: 60_000 });
+      await expect(card).toContainText("The build and the tests passed.", { timeout: 60_000 });
       await expect(card).toContainText("1 file, 1 line added, 1 removed");
       expect(server.requests.length).toBeGreaterThanOrEqual(2);
       expect(server.requests[0]).toContain("items.length");

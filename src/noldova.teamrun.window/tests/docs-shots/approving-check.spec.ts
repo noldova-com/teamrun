@@ -27,7 +27,7 @@ describe("the approving page's docs shots of a check", () => {
   const work = new WorkCheck("c1", "m1", "tester", "Tester", "Qwen", "Builder", WorkCheckState.Done, SampleData.timestamp, "",
     "The cart keeps its total when an item is removed.", "The old total stayed on the page.", 2, 34, 6, 2,
     [new CheckedPoint("An empty cart shows a total of 0 instead of the note.", "The design shows a 0 there, so I left it.", "src/cart.ts", 41)],
-    [new CheckedRun("npm run build", CheckedRunState.Passed, ""), new CheckedRun("npm test", CheckedRunState.Passed, "")]);
+    [new CheckedRun("The build and the tests passed.", CheckedRunState.Passed, "")]);
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<WorkCheckComponent>;
 
