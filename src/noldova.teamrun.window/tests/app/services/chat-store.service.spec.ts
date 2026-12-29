@@ -130,6 +130,7 @@ import {
   ReplySummary,
   ReplyUsage,
   RequestedSettings,
+  Resources as ProtocolResources,
   SignInLinkPayload,
   Teammate,
   TeammateCreateParams, TeammateFallback,
@@ -153,6 +154,7 @@ import { LaunchArgumentRefusedException, LaunchedTerminal, TerminalEnd, Terminal
 import { LinkGesture } from "@noldova/ui.components.angular";
 
 import { ChatAction } from "../../../src/app/enums/chat-action";
+import { EditOutcome } from "../../../src/app/enums/edit-outcome";
 import { SendKey } from "../../../src/app/enums/send-key";
 import { TerminalStep } from "../../../src/app/enums/terminal-step";
 import { FileGrantException } from "../../../src/app/exceptions/file-grant.exception";
@@ -7123,7 +7125,7 @@ describe("ChatStoreService", () => {
       await store.initialize();
       await store.selectConversation("c1");
 
-      expect(await store.editWaiting(kept, "Changed", [], ["bob"], ["f1"])).toBe(true);
+      expect(await store.editWaiting(kept, "Changed", [], ["bob"], ["f1"])).toBe(EditOutcome.Saved);
       const edited = WaitingMessageEditParams.fromJson(context.parametersOf(MethodName.WaitingMessageEdit));
       expect([edited.id, edited.message.text, edited.message.providerId, edited.message.responderTeammateId, ...edited.message.mentionedTeammateIds,
         ...edited.message.answeredFlagIds]).toEqual(["w1", "Changed", "a1", "alice", "bob", "f1"]);
@@ -7132,7 +7134,7 @@ describe("ChatStoreService", () => {
       expect(await store.sendWaitingNow(kept)).toBe(true);
       expect(WaitingMessageIdParams.fromJson(context.parametersOf(MethodName.WaitingMessageSendNow)).id).toBe("w1");
 
-      const failed = async (method: MethodName, act: () => Promise<boolean>): Promise<string> => {
+      const failed = async (method: MethodName, act: () => Promise<boolean | EditOutcome>): Promise<string> => {
         context.fail(method, "It already went.");
         const done = await act();
         return `${done}|${context.shownNotices(Resources.chatActionFailedNotice).at(-1)?.title}|${context.noticeText()}`;
@@ -7141,7 +7143,30 @@ describe("ChatStoreService", () => {
         await failed(MethodName.WaitingMessageEdit, () => store.editWaiting(kept, "Again", [], [], [])),
         await failed(MethodName.WaitingMessageRemove, () => store.removeWaiting(kept)),
         await failed(MethodName.WaitingMessageSendNow, () => store.sendWaitingNow(kept))
-      ]).toEqual([ChatAction.EditWaiting, ChatAction.RemoveWaiting, ChatAction.SendWaitingNow].map(t => `false|${Resources.chatActionTitles[t]}|It already went.`));
+      ]).toEqual([ChatAction.EditWaiting, ChatAction.RemoveWaiting, ChatAction.SendWaitingNow]
+        .map((t, index) => `${index === 0 ? EditOutcome.Failed : false}|${Resources.chatActionTitles[t]}|It already went.`));
+    });
+
+    it.each([
+      { when: "is being sent", code: ErrorCode.Conflict, ids: ["w1", ProtocolResources.messageSentRefusal], isSent: true },
+      { when: "was sent", code: ErrorCode.NotFound, ids: ["w1"], isSent: true },
+      { when: "can't be changed until the reply's answer is stored", code: ErrorCode.Conflict, ids: ["w1"], isSent: false },
+      { when: "is of a chat that is gone", code: ErrorCode.NotFound, ids: ["c1"], isSent: false }
+    ])("shows a refused edit, removal or send now as a failure only when it is one: the message $when", async ({ code, ids, isSent }) => {
+      const kept = waiting("w1", "First");
+      const reply = SampleData.withStatus(SampleData.reply, MessageStatus.Pending);
+      await store.initialize();
+      await store.selectConversation("c1");
+      for (const method of [MethodName.WaitingMessageEdit, MethodName.WaitingMessageRemove, MethodName.WaitingMessageSendNow])
+        context.refuse(method, code, "Refused.", ...ids);
+      context.refuse(MethodName.MessageSteer, code, "Refused.", ...ids.map(t => t === "w1" ? reply.id : t));
+      const outcomes: string[] = [];
+      for (const act of [() => store.editWaiting(kept, "Again", [], [], []), () => store.removeWaiting(kept),
+        () => store.sendWaitingNow(kept), () => store.steerWaiting(reply)])
+        outcomes.push(`${await act()}|${context.shownNotices(Resources.chatActionFailedNotice).length > 0}`);
+
+      expect(outcomes).toEqual(isSent ? [`${EditOutcome.Sent}|false`, "true|false", "true|false", "true|false"]
+        : [`${EditOutcome.Failed}|true`, "false|true", "false|true", "false|true"]);
     });
   });
 

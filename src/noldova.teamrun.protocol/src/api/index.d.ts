@@ -2423,6 +2423,10 @@ export declare class Resources {
    */
   public static readonly attachmentLinkRefusal: string;
   /**
+   * Argument of a refused change to a waiting message that is being sent, or to a waiting reply that no longer waits: `messageSent`.
+   */
+  public static readonly messageSentRefusal: string;
+  /**
    * Invalid attachment source diagnostic.
    */
   public static readonly attachmentSourceRequired: string;
@@ -2843,6 +2847,10 @@ export declare class Resources {
    * Name of the field that says why a steered message still waits: `hold`.
    */
   public static readonly holdField: string;
+  /**
+   * Name of the field that says a waiting message is being sent: `going`.
+   */
+  public static readonly goingField: string;
   /**
    * The toolUseIdField protocol value.
    */
@@ -20730,12 +20738,14 @@ export declare class WaitingMessage {
   public readonly clips: readonly ContentClip[];
   /** Why a steered message still waits while a reply runs, as the engine tells it now, or `null`; never stored. */
   public readonly hold: SteerHold | null;
+  /** Whether the engine is sending it now and can no longer change, send or remove it; never stored. */
+  public readonly isGoing: boolean;
   /**
    * Initializes the waiting message.
    * @throws ArgumentException when `id`, `createdAt` or a given `failure` is blank, or `message` has a sender token.
    */
   public constructor(id: string, delivery: MessageDelivery, message: MessageSendParams, createdAt: string, failure?: string | null, fromOutside?: boolean,
-    clips?: readonly ContentClip[], hold?: SteerHold | null);
+    clips?: readonly ContentClip[], hold?: SteerHold | null, isGoing?: boolean);
   /** The `Chat` id, the message's. */
   public get chatId(): string;
   /** The waiting message with another delivery, keeping its failure, its clips and whether it is from outside. */
@@ -20746,9 +20756,11 @@ export declare class WaitingMessage {
   public withFailure(failure: string): WaitingMessage;
   /** The waiting message with why it still waits. */
   public withHold(hold: SteerHold | null): WaitingMessage;
+  /** The waiting message as one that is being sent. */
+  public withGoing(): WaitingMessage;
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): WaitingMessage;
-  /** Returns the wire representation, with `id`, `chatId`, `delivery`, `message`, `createdAt`, `failure` when it failed, `fromOutside` when it is, `clips` when any and `hold` when held. */
+  /** Returns the wire representation, with `id`, `chatId`, `delivery`, `message`, `createdAt`, `failure` when it failed, `fromOutside` when it is, `clips` when any, `hold` when held and `going` while it is being sent. */
   public toJson(): JsonObject;
 }
 

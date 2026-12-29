@@ -6781,6 +6781,70 @@ describe("ComposerComponent", () => {
       expect([edited(), added()]).toEqual([[], ["Steer:c1:first, changed"]]);
     });
 
+    it("closes an edit whose text wasn't changed once its message is sent, and puts nothing in the field", async () => {
+      await running();
+      await listed(waiting("w1", "first"));
+      await key("ArrowUp");
+
+      await listed();
+
+      expect([editingNote(), box().value, edited(), context.noticeText()]).toEqual([undefined, "", [], null]);
+    });
+
+    it.each([
+      { when: "before the click on Save", code: ErrorCode.NotFound, ids: ["w1"], isListed: false, text: "first, changed" },
+      { when: "between the click and the answer, and leaves the list before it", code: ErrorCode.NotFound, ids: ["w1"], isListed: false,
+        text: "first, changed" },
+      { when: "while it is still listed as being sent", code: ErrorCode.Conflict, ids: ["w1", ProtocolResources.messageSentRefusal], isListed: true,
+        text: "first, changed" },
+      { when: "while it is still listed as being sent, its text unchanged", code: ErrorCode.Conflict, ids: ["w1", ProtocolResources.messageSentRefusal],
+        isListed: true, text: "first" }
+    ])("closes an edit without an error when its message is sent $when, and keeps changed text once", async ({ when, code, ids, isListed, text }) => {
+      const answer = new DeferredResponse();
+      const stored = new StoredDrafts(context);
+      stored.store("c1", "");
+      await running();
+      await listed(waiting("w1", "first"));
+      await key("ArrowUp");
+      await type(text);
+      context.answer(MethodName.WaitingMessageEdit, () => answer.promise);
+
+      await key("Enter");
+      await Wait.until(() => expect(context.count(MethodName.WaitingMessageEdit)).toBe(1));
+      if (isListed)
+        await listed(waiting("w1", "first").withGoing());
+      else if (when.startsWith("between"))
+        await listed();
+      answer.reject(new RefusedError("TeamRun is sending this message right now.", code, ...ids));
+      const left = text === "first" ? "" : text;
+      await Wait.until(() => expect([editingNote(), box().value]).toEqual([undefined, left]));
+      await listed();
+
+      expect([editingNote(), box().value, added(), context.noticeText()]).toEqual([undefined, left, [], null]);
+    });
+
+    it("keeps an open edit while its message is being sent, doesn't open one then, and edits it again once the reply refuses it", async () => {
+      await running();
+      await listed(waiting("w1", "first").withGoing());
+      await key("ArrowUp");
+      const going = editingNote();
+      await listed(waiting("w1", "first"));
+      await key("ArrowUp");
+      await type("first, changed");
+      context.refuse(MethodName.WaitingMessageEdit, ErrorCode.Conflict, "Being sent.", "w1", ProtocolResources.messageSentRefusal);
+      await listed(waiting("w1", "first").withGoing());
+      const open = [editingNote(), box().value];
+      await key("Enter");
+      await Wait.until(() => expect(editingNote()).toBeUndefined());
+      const closed = box().value;
+      await listed(waiting("w1", "first"));
+      await type("");
+      await key("ArrowUp");
+
+      expect([going, open, closed]).toEqual([undefined, [Resources.editingWaitingNote, "first, changed"], "first, changed"]);
+      expect([editingNote(), box().value]).toEqual([Resources.editingWaitingNote, "first"]);
+    });
+
     it("keeps the text of an edit whose message no longer waits as the chat's unsent message, below one a save finds meanwhile", async () => {
       const stored = new StoredDrafts(context);
       stored.store("c1", "old");

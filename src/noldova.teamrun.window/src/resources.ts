@@ -1411,6 +1411,7 @@ export class Resources {
   public static readonly compactingLabel: string = "Compacting context…";
   public static readonly stoppingLabel: string = "Stopping…";
   public static readonly waitingTurnWord: string = "Waiting";
+  public static readonly waitingGoingNote: string = "This message is being sent.";
   public static readonly waitingNoticeIcon: IconName = "pause_circle";
   public static readonly waitingNoticesLabel: string = "Waiting for Resume";
   public static readonly waitingNoticeState: string = " · Waits for Resume";

@@ -81,6 +81,7 @@ import {
 } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
+import { EditOutcome } from "../../enums/edit-outcome";
 import { ImageOpenMode } from "../../enums/image-open-mode";
 import { SendHold } from "../../enums/send-hold";
 import { SendKey } from "../../enums/send-key";
@@ -263,13 +264,15 @@ export class ComposerComponent {
     computed(() => this.viewer.openMode() === ImageOpenMode.Popup ? ImageOpenMode.Tab : ImageOpenMode.Popup);
   protected readonly value: WritableSignal<string> = signal(String.empty);
   private readonly editingSignal: WritableSignal<WaitingMessage | null> = signal(null);
+  private readonly sentEdit: WritableSignal<string | null> = signal(null);
   private readonly holdsEdit: Signal<boolean> = computed(() => {
     const editing = this.editingSignal();
     return !Object.isNull(editing) && !String.isNullOrWhitespace(this.value()) && this.value().trim() !== editing.message.text.trim();
   });
   protected readonly editing: Signal<WaitingMessage | null> = computed(() => {
     const editing = this.editingSignal();
-    return !Object.isNull(editing) && this.store.waitingOf(this.conversationId()).some(t => t.id === editing.id) ? editing : null;
+    return !Object.isNull(editing) && editing.id !== this.sentEdit() && this.store.waitingOf(this.conversationId()).some(t => t.id === editing.id)
+      ? editing : null;
   });
   protected readonly deliveries: readonly MessageDelivery[] = Object.values(MessageDelivery);
   protected readonly isMac: boolean = navigator.platform.startsWith(Resources.macPlatformPrefix);
@@ -770,7 +773,11 @@ export class ComposerComponent {
       if (!Object.isNull(this.editing()) || Object.isNull(this.editingSignal()) || this.preparing())
         return;
       untracked(() => {
-        const left = this.composed();
+        const left = this.editedDraft();
+        if (Object.isNull(left)) {
+          this.endEdit();
+          return;
+        }
         this.editingSignal.set(null);
         this.value.set(String.empty);
         this.chatDrafts.append(left);
@@ -975,6 +982,7 @@ export class ComposerComponent {
 
   protected editWaiting(waiting: WaitingMessage): void {
     this.filesRefused.set(false);
+    this.sentEdit.set(null);
     this.editingSignal.set(waiting);
     this.flags.answerWaiting(waiting.chatId, waiting.message.answeredFlagIds);
     this.fill(waiting.message.text);
@@ -1111,16 +1119,20 @@ export class ComposerComponent {
   }
 
   protected cancelEditing(): void {
+    this.endEdit();
+    this.box().nativeElement.focus();
+  }
+
+  private endEdit(): void {
     this.editingSignal.set(null);
     this.fill(String.empty);
     this.showArrived();
-    this.box().nativeElement.focus();
   }
 
   private editLastWaiting(event: KeyboardEvent): void {
     const last = this.store.waitingOf(this.conversationId()).at(-1);
     if (this.restoring() || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || this.text().length > 0 || this.attachments().length > 0 || Object.isUndefined(last)
-      || last.clips.length > 0)
+      || last.isGoing || last.clips.length > 0)
       return;
     event.preventDefault();
     this.editWaiting(last);
@@ -1948,11 +1960,14 @@ export class ComposerComponent {
   private async saveEdit(editing: WaitingMessage, { typed, draft }: SendTarget, text: string, mentioned: readonly string[],
     answered: readonly string[]): Promise<boolean> {
     const saving = this.store.editWaiting(editing, text, editing.message.attachments, mentioned, answered);
-    this.chatDrafts.watchEdit(typed, saving, () => draft !== this.draft);
-    const saved = await saving;
-    if (saved && this.editingSignal() === editing)
+    const isUnchanged = typed.text.trim() === editing.message.text.trim();
+    this.chatDrafts.watchEdit(typed, saving.then(t => t === EditOutcome.Saved || t === EditOutcome.Sent && isUnchanged), () => draft !== this.draft);
+    const outcome = await saving;
+    if (outcome === EditOutcome.Sent)
+      this.sentEdit.set(editing.id);
+    if (outcome === EditOutcome.Saved && this.editingSignal() === editing)
       this.editingSignal.set(null);
-    return saved;
+    return outcome === EditOutcome.Saved;
   }
 
   private commandMentionsOf(command: string): readonly MentionSpan[] | null {

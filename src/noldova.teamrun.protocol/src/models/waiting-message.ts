@@ -25,9 +25,10 @@ export class WaitingMessage {
   public readonly fromOutside: boolean;
   public readonly clips: readonly ContentClip[];
   public readonly hold: SteerHold | null;
+  public readonly isGoing: boolean;
 
   public constructor(id: string, delivery: MessageDelivery, message: MessageSendParams, createdAt: string, failure: string | null = null,
-    fromOutside: boolean = false, clips: readonly ContentClip[] = [], hold: SteerHold | null = null) {
+    fromOutside: boolean = false, clips: readonly ContentClip[] = [], hold: SteerHold | null = null, isGoing: boolean = false) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     ArgumentException.throwIfNullOrWhitespace(createdAt, Resources.createdAtField);
     if (!Object.isNull(message.senderToken))
@@ -43,6 +44,7 @@ export class WaitingMessage {
     this.fromOutside = fromOutside;
     this.clips = [...clips];
     this.hold = hold;
+    this.isGoing = isGoing;
   }
 
   public get chatId(): string {
@@ -62,7 +64,12 @@ export class WaitingMessage {
   }
 
   public withHold(hold: SteerHold | null): WaitingMessage {
-    return hold === this.hold ? this : new WaitingMessage(this.id, this.delivery, this.message, this.createdAt, this.failure, this.fromOutside, this.clips, hold);
+    return hold === this.hold ? this
+      : new WaitingMessage(this.id, this.delivery, this.message, this.createdAt, this.failure, this.fromOutside, this.clips, hold, this.isGoing);
+  }
+
+  public withGoing(): WaitingMessage {
+    return new WaitingMessage(this.id, this.delivery, this.message, this.createdAt, this.failure, this.fromOutside, this.clips, this.hold, true);
   }
 
   public static fromJson(value: unknown, path?: string): WaitingMessage {
@@ -79,7 +86,8 @@ export class WaitingMessage {
       reader.hasField(Resources.failureField) ? reader.readNonBlankString(Resources.failureField) : null,
       reader.hasField(Resources.fromOutsideField) && reader.readBoolean(Resources.fromOutsideField),
       reader.hasField(Resources.clipsField) ? reader.readObjectArray(Resources.clipsField).map(t => ContentClip.fromReader(t)) : [],
-      reader.hasField(Resources.holdField) ? reader.readOneOf(Resources.holdField, Object.values(SteerHold)) : null);
+      reader.hasField(Resources.holdField) ? reader.readOneOf(Resources.holdField, Object.values(SteerHold)) : null,
+      reader.hasField(Resources.goingField) && reader.readBoolean(Resources.goingField));
   }
 
   public toJson(): JsonObject {
@@ -92,7 +100,8 @@ export class WaitingMessage {
       ...(Object.isNull(this.failure) ? {} : { [Resources.failureField]: this.failure }),
       ...(this.fromOutside ? { [Resources.fromOutsideField]: true } : {}),
       ...(this.clips.length === 0 ? {} : { [Resources.clipsField]: this.clips.map(t => t.toJson()) }),
-      ...(Object.isNull(this.hold) ? {} : { [Resources.holdField]: this.hold })
+      ...(Object.isNull(this.hold) ? {} : { [Resources.holdField]: this.hold }),
+      ...(this.isGoing ? { [Resources.goingField]: true } : {})
     };
   }
 }

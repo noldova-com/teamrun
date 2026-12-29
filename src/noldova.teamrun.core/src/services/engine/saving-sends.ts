@@ -100,6 +100,10 @@ export class SavingSends {
     return [...this.undoing.keys()].some(t => t.queued?.waitingId === waitingId);
   }
 
+  public canReturn(waitingId: string): boolean {
+    return this.listOpen().some(t => t.queued?.waitingId === waitingId);
+  }
+
   public async findOpenReplyAsync(chatId: string, transaction?: SqlTransaction): Promise<Message | null> {
     const takenBack = new Set([...this.undoing.keys()].flatMap(t => t.replies).map(t => t.id));
     return takenBack.size === 0 ? this.messages.findOpenReplyAsync(chatId, transaction)

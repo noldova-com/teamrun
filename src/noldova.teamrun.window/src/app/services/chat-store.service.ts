@@ -9,7 +9,7 @@
 import { type FactoryProvider, InjectionToken, type Signal, type WritableSignal, computed, inject, signal, untracked } from "@angular/core";
 
 import "@noldova/context.core";
-import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
+import { JsonException, JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { CommandRun, FailureCode, NotificationAction, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
 import { type IWindowPartContext, LinkPlace, RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import { type LaunchedTerminal, TerminalLaunch, TerminalLauncher, type TerminalShellKind } from "@noldova/terminal.window";
@@ -191,6 +191,7 @@ import { LinkGesture } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources";
 import { ChatAction } from "../enums/chat-action";
+import { EditOutcome } from "../enums/edit-outcome";
 import { HistoryRead } from "../enums/history-read";
 import { SendKey } from "../enums/send-key";
 import { TeammateStopReason } from "../enums/teammate-stop-reason";
@@ -2139,19 +2140,23 @@ export class ChatStoreService {
     return added;
   }
 
-  public editWaiting(waiting: WaitingMessage, text: string, attachments: readonly AttachmentInput[], mentioned: readonly string[],
-    answeredFlagIds: readonly string[]): Promise<boolean> {
+  public async editWaiting(waiting: WaitingMessage, text: string, attachments: readonly AttachmentInput[], mentioned: readonly string[],
+    answeredFlagIds: readonly string[]): Promise<EditOutcome> {
     const message = waiting.message;
     const params = new MessageSendParams(message.chatId, text, message.requested, message.providerId, attachments,
       mentioned, message.responderTeammateId, null, false, answeredFlagIds, false, message.answersQuestion);
-    return this.perform(async () => {
-      await this.request(MethodName.WaitingMessageEdit, new WaitingMessageEditParams(waiting.id, params).toJson());
+    let isSaved = false;
+    const isAnswered = await this.perform(async () => {
+      isSaved = await this.changeWaiting(MethodName.WaitingMessageEdit, waiting.id, new WaitingMessageEditParams(waiting.id, params).toJson());
     }, this.actionFailed(ChatAction.EditWaiting, waiting.id, waiting.chatId), waiting.chatId);
+    if (!isAnswered)
+      return EditOutcome.Failed;
+    return isSaved ? EditOutcome.Saved : EditOutcome.Sent;
   }
 
   public removeWaiting(waiting: WaitingMessage): Promise<boolean> {
     return this.perform(async () => {
-      await this.request(MethodName.WaitingMessageRemove, new WaitingMessageIdParams(waiting.id).toJson());
+      await this.changeWaiting(MethodName.WaitingMessageRemove, waiting.id, new WaitingMessageIdParams(waiting.id).toJson());
     }, this.actionFailed(ChatAction.RemoveWaiting, waiting.id, waiting.chatId), waiting.chatId);
   }
 
@@ -2179,8 +2184,20 @@ export class ChatStoreService {
 
   public sendWaitingNow(waiting: WaitingMessage): Promise<boolean> {
     return this.perform(async () => {
-      await this.request(MethodName.WaitingMessageSendNow, new WaitingMessageIdParams(waiting.id).toJson());
+      await this.changeWaiting(MethodName.WaitingMessageSendNow, waiting.id, new WaitingMessageIdParams(waiting.id).toJson());
     }, this.actionFailed(ChatAction.SendWaitingNow, waiting.id, waiting.chatId), waiting.chatId);
+  }
+
+  private async changeWaiting(method: MethodName, id: string, params: JsonObject): Promise<boolean> {
+    try {
+      await this.request(method, params);
+      return true;
+    }
+    catch (error) {
+      if (ChatStoreService.isAlreadySent(error, id))
+        return false;
+      throw error;
+    }
   }
 
   public awaitsPlanApproval(message: Message): boolean {
@@ -2295,7 +2312,7 @@ export class ChatStoreService {
     this.steeringSignal.update(t => new Set([...t, reply.id]));
     try {
       return await this.perform(async () => {
-        await this.request(MethodName.MessageSteer, new MessageIdParams(reply.id).toJson());
+        await this.changeWaiting(MethodName.MessageSteer, reply.id, new MessageIdParams(reply.id).toJson());
       }, this.actionFailed(ChatAction.SteerMessage, reply.id, reply.chatId));
     }
     finally {
@@ -5109,6 +5126,12 @@ export class ChatStoreService {
 
   private static isRefusalOver(error: unknown, code: ErrorCode, id: string): boolean {
     return ChatStoreService.refusedIds(error, code).includes(id);
+  }
+
+  private static isAlreadySent(error: unknown, id: string): boolean {
+    return ChatStoreService.isRefusalOver(error, ErrorCode.NotFound, id)
+      || ChatStoreService.isRefusalOver(error, ErrorCode.Conflict, id)
+        && ChatStoreService.isRefusalOver(error, ErrorCode.Conflict, ProtocolResources.messageSentRefusal);
   }
 
   private static refusedIds(error: unknown, code: ErrorCode): readonly string[] {
