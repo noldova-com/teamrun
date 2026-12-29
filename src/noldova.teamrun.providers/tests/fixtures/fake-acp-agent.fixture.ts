@@ -440,6 +440,8 @@ export class FakeAcpAgent {
         if (!Object.isUndefined(commands))
           this.update({ sessionUpdate: "available_commands_update", availableCommands: commands.split(",").map(t => ({ name: t, description: `Runs ${t}` })) });
         const session = process.env["TEAMRUN_FAKE_ACP_SESSION"];
+        if (method !== "session/new")
+          this.options = FakeAcpAgent.objects(process.env["TEAMRUN_FAKE_ACP_RESUMED_OPTIONS"]) ?? this.options;
         if (!Object.isNull(this.options))
           this.respond(id, { ...Object.isUndefined(session) ? {} : JsonReader.parse(session).toJson(), sessionId: this.sessionId, configOptions: this.options });
         else {
