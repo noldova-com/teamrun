@@ -508,6 +508,31 @@ describe("ConversationMembersComponent", () => {
       .toEqual([["1", false], ["1", true]]);
   });
 
+  it("marks a teammate's own disabled provider where the chat's mode fits no other account of its list, and not where it does", async () => {
+    const shown = async (unfit: readonly string[]): Promise<readonly unknown[]> => {
+      await create(t => {
+        t.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), off.toJson()]);
+        data.teammates.push(new Teammate("carol", "Carol", null, "a2", Harness.Provider, null, null, "t", "t",
+          null, null, null, [], true, [new TeammateFallback("a1")]));
+        data.members.push(new ChatMember(SampleData.conversation.id, "carol", "t", null, false).withUnfitProviders(unfit));
+      });
+      const carol = Required.of(element().querySelector<HTMLElement>(".nol-teamrun-member[aria-label^='Carol']"));
+      const name = carol.getAttribute("aria-label");
+      await userEvent.hover(carol);
+      await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")).not.toBeNull());
+      const tooltip = document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent ?? String.empty;
+      await userEvent.unhover(carol);
+      await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")).toBeNull());
+      ChatStoreService.release(context);
+      fixture.destroy();
+      TestBed.resetTestingModule();
+      return [name, tooltip.includes(Resources.providerDisabledLabel), tooltip.includes(Resources.unavailableTeammateLabel)];
+    };
+
+    expect(await shown(["a1"])).toEqual(["Carol (provider disabled)", true, false]);
+    expect(await shown([])).toEqual(["Carol", false, false]);
+  });
+
   it("starts each of Add's rows with its teammate's avatar, with the initials and colours its member avatar shows once added", async () => {
     await create(() => data.teammates.push(data.reviewer));
 

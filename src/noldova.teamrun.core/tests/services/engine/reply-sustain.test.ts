@@ -137,6 +137,23 @@ export class ReplySustainTests {
   }
 
   @TestMethod
+  public async saysItsOwnAccountCanBeUsedAgainOnceThatIsTurnedOnAgain(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    ReplySustainTests.otherKind(host, ["accept", "look"], new ModeMarks(["accept"], ["look"]), null);
+    ReplySustainTests.ownModes(host, ["edit", "read"], new ModeMarks(["edit"], ["read"]));
+    const { chat, work, bob } = await ReplySustainTests.arrangeKindsAsync(host, "read");
+    await ReplySustainTests.ask(host, chat, bob, "one");
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(work.id, false));
+    await ReplySustainTests.ask(host, chat, bob, "two");
+    await host.providers.setEnabledAsync(new ProviderEnabledParams(work.id, true));
+
+    await ReplySustainTests.ask(host, chat, bob, "three");
+
+    Assert.areEqual("Fake provider · Work is turned off, Bob goes on with Fake provider · Spare|Fake provider · Work can be used again, Bob goes back to it",
+      (await ReplySustainTests.notesAsync(host, chat)).join("|"));
+  }
+
+  @TestMethod
   public async resumesTheSameSessionUnderTheOtherAccountOfTheSameProviderAndCarriesItBackOnceThatOneIsUsedUp(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
@@ -1005,9 +1022,9 @@ export class ReplySustainTests {
   }
 
   @TestMethod
-  public async startsNoContinuationWhenTheTeammatesOwnAccountCanNoLongerReply(): Promise<void> {
+  public async continuesOnTheNextEntryWhenTheTeammatesOwnAccountCanNoLongerReply(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
     host.adapter.limits.set(work.id, new UsageLimit(null));
     host.adapter.afterDetails = async (): Promise<void> => {
       await host.providers.setEnabledAsync(new ProviderEnabledParams(work.id, false));
@@ -1015,8 +1032,8 @@ export class ReplySustainTests {
 
     await ReplySustainTests.ask(host, chat, bob, "one");
 
-    Assert.areEqual(work.id, host.adapter.requests.map(t => t.provider?.id).join(","));
-    Assert.areEqual(1, (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.teammateId === bob.id).length);
+    Assert.areEqual([work.id, spare.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
+    Assert.areEqual(`${MessageStatus.Moved},${MessageStatus.Completed}`, (await ReplySustainTests.repliesAsync(host, chat)).map(t => t.status).join(","));
   }
 
   @TestMethod

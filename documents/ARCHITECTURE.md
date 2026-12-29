@@ -4978,6 +4978,10 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   An entry on another limit pool of the teammate's own account counts as another kind there, since it changes the model: a teammate that went from Antigravity's Gemini models to its Claude ones in one account comes back once its own model has usage again.
 - `SustainOrder` in the protocol is that one order: Core's `SustainRouter` and the window's `TeammateAccountReader` both go by it, so the status bar names the account the next turn takes.
   Two entries of one account and limit share their usage, so the saved entry itself, the chat's before `Teammate.worksOn`, tells which of them is in use; without one it is the first of the list.
+- `ReplyAccounts` in Core is the one answer to which account a teammate's next reply in a chat takes, and whether it can reply: with the chat's own provider, model, `worksOn` and mode, and the teammate's list.
+  The send's check and its question, a reply's preparation and start, a hand-off, a usage hand-off, a wake-up's reach and a removed provider's line all ask it, so none of them refuses a teammate that another would start.
+  An account that is turned off or signed out, the teammate's own too, is passed over like one without usage, so a teammate is refused only when no entry can reply.
+  A teammate whose own provider was deleted or is of a kind TeamRun doesn't have still can't start, since its mode there can't be known.
 - The entry a teammate works on is `Teammate.worksOn`, in its own JSON, so it holds in all its chats and through a restart, goes out on the change feed and is removed with the teammate.
   `ReplySustain.keepWorksOnAsync` keeps it as a turn starts, a wake, a reminder or a background command's result as much as a message, unless that entry is out; a teammate without one, such as one stored before it, goes by the account the chat's session is on, and otherwise by its own entry.
 - The person's own choice of an account counts at once: `TeammateUpdateParams.applyTo` sets `worksOn` to the teammate's own entry when the update names a provider, the same one too, and the chat's move back to the teammate's own provider sets it as well, so the next turn runs there; turning Sustain off clears it.
@@ -4993,11 +4997,11 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   With Sustain on, the first entry left that can reply and has a mode within the teammate's own (`ChatEngine.movedTeammateAsync`, which also gives each chat's mode) becomes the teammate's own; one that can't reply is taken only when no other fits.
   A teammate whose `worksOn` is on another provider keeps it; else `worksOn` becomes the entry `SustainRouter` takes next, so Core and the window name the same one, and a chat's own `worksOn` on the deleted provider is cleared.
   With Sustain off or no entry that fits, the teammate keeps the deleted provider's id and stops, as `TeammateStopReason.ProviderDeleted` says.
-  A reply prepared for the deleted provider that hasn't started takes the new own entry's settings when it starts (`ReplySustain.renewedOfAsync`).
+  A reply prepared for the deleted provider that hasn't started takes the new own entry's settings when it starts (`ReplySustain.renewedOfAsync`), also when Sustain was switched off meanwhile, and fails with that account's reason when it is turned off and no other entry can reply (`ReplySustain.turnedOffAsync`).
   The question names the entry `SustainRouter` gives for the reply after the removal, from the account in use and the one chosen by hand, which can differ from `worksOn`: once an account of the teammate's own kind has usage again, the next reply returns to it.
   A teammate's chosen context window goes along by the rule for an entry's turn; `ProviderRemovals.windowsAsync` works it out before that transaction, since it can ask a provider for its models, and the question needs none.
-  Neither the question nor a line names an entry unless the teammate's own provider is still there afterwards and can reply (`ProviderRemovals.canStartAsync`), since a teammate answers nowhere without it.
-  Each chat's line names the entry its next reply takes there, asked of `SustainRouter` with the chat's own `worksOn` and mode.
+  Neither the question nor a line names an entry when the teammate keeps the deleted provider as its own, since it answers nowhere without one.
+  Each chat's line names the entry its next reply takes there, asked of `ReplyAccounts` (below).
   The sessions aren't put aside, so the next reply writes no second line after `SessionChangedLine.ofRemovedProvider`; only one that names no provider is, since it would count as the new provider's.
   A choice holds while its account has usage, can reply and is in the teammate's list (`SustainRouter.holdsChoiceAsync`), also where one chat's mode doesn't fit it.
   Once it doesn't, the next turn drops it: a chat's `worksOn` goes and the chat goes on as any other, and `Teammate.worksOn` becomes the entry that turn runs on, without `worksOnChosen`, also when that is the same account's other limit.
@@ -5098,7 +5102,7 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   The window's `TimeFormatService` and, for the notification of a failed reply, the runtime's `WrittenTimes` replace those words with the time in the person's format, as "at 6:00 PM", or with its short date on another day than the note, as "on Nov 14, 9:00 AM"; a note stored without `times` keeps its words.
   A reply saved before this shows its earlier note with source `sustain`, "No Sustain entry is left: …", as a muted line with an `info` glyph.
 - An account that has usage again by then, such as the teammate's own whose reset passed during the moved turn, counts like any other for the continuation, unless the chain already tried it.
-- A continuation is prepared like any reply of the teammate's: when the teammate's own account can no longer reply, such as one turned off during the failed turn, no continuation starts.
+- A continuation is prepared like any reply of the teammate's, so it also starts when the teammate's own account can no longer reply, such as one turned off during the failed turn, as long as another entry can.
 - The window shows each note with source `sustain` as a muted line at the top of its reply, below the header and above its Activity, as it shows a resume note, and keeps it out of the Activity.
 
 ### The two ways
@@ -5155,7 +5159,7 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   The session texts are "The same session goes on there.", "A new session started there, with a handover of the chat.", the same with "since the earlier one was still running a task", and "Its earlier session there goes on, with what was said since."
   When the provider can't open the session that was to go on, it is "Its session couldn't go on there, so a new one started, with a handover of the chat."
   A new session that was sent no handover, such as one a provider started in place of a session carried over, says none: ", with a handover of the chat" is left out.
-- A return from another kind of provider reads "Monday has usage again, Builder goes back to it", with the session's text and no reset.
+- A return from another kind of provider reads "Monday can be used again, Builder goes back to it", whether it was out of usage, turned off or signed out, with the session's text and no reset.
 - A chat whose session was on another account than the one the teammate works on now, though that one has usage left, such as after a move in another chat or the person's own choice, reads "Builder goes on with Tuesday", also with the session's text and no reset.
 - The window puts the note's time before it, "6:36 PM · …", and its "Show details" opens the reset, the session's text and what the handover carried, each only when the note has it.
   `list-messages`, the command line and a copied chat give the same words; a note stored before this keeps its own, "Moved to …", and opens only its handover.

@@ -82,6 +82,10 @@ With Sustain off, or with no entry after the first, nothing takes over there eit
 
 To choose any other entry yourself, use [Move to provider](#moving-a-teammate-yourself).
 
+An entry that is turned off or signed out is passed over, the teammate's own too.
+So a teammate goes on where it works now when you turn its own account off, and one that was on its own account goes on with the next entry.
+It can't answer only when no entry in its list can, and nothing asks you to sign in while another entry works.
+
 A model, effort or speed you chose [for one chat](messages.md) holds on every account of the same provider that offers it, turn after turn.
 Where the account doesn't offer that model or effort, or the model counts against another limit of the account than the entry's own, the entry's model and effort are used.
 A speed the account doesn't offer is left out.
@@ -124,7 +128,7 @@ When its mode in a chat fits none of that provider's modes, it doesn't move, and
 When you [remove a provider](providers.md#the-rows-menu), its teammates move to the next provider in their Sustain list, as they do when its usage is spent.
 
 - **It was the teammate's own:** the first entry left that can answer becomes their own provider, with that entry's model and effort, and leaves the list.
-  A teammate that already worked on another entry stays there.
+  A teammate that already worked on another entry goes on there, and returns to a provider of its own kind once one has usage again, unless you moved it there yourself.
 - **The teammate worked on it now:** they go on with the entry Sustain would take next.
 - **It was only in the list:** the entry goes, and nothing else changes.
 
@@ -221,7 +225,7 @@ No memories are copied, either way.
 The reply shows a quiet line where the teammate moved, with its time, such as:
 
 - "6:36 PM · Monday is full, Builder goes on with Tuesday"
-- "9:00 AM · Monday has usage again, Builder goes back to it", for a return from another kind of provider
+- "9:00 AM · Monday can be used again, Builder goes back to it", for a return from another kind of provider
 - "9:00 AM · Builder goes on with Tuesday", when it moved in another chat or you chose another account
 - "9:00 AM · Monday is turned off, Builder goes on with Tuesday", or "is signed out", when that account can't reply
 
