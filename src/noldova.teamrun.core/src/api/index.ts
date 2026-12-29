@@ -511,7 +511,7 @@ export { FreedFolder } from "../models/freed-folder.js";
 export { PrivateStanding } from "../models/private-standing.js";
 export { CheckRunner } from "../services/checks/check-runner.js";
 export { CheckerTurn } from "../services/checks/checker-turn.js";
-export { PrivateFolderWriter } from "../services/checks/private-folder.writer.js";
+export { PrivateFolderWriter } from "../services/checks/private-folder-writer.js";
 export { PrivateFolders } from "../services/checks/private-folders.js";
 export { PrivateFolderReader } from "../services/checks/private-folder.reader.js";
 export { WorkChangeReader } from "../services/checks/work-change.reader.js";

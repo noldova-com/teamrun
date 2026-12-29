@@ -16,7 +16,7 @@ import { PrivateStanding } from "../../models/private-standing.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
 import { PrivateFolderReader } from "./private-folder.reader.js";
-import { PrivateFolderWriter } from "./private-folder.writer.js";
+import { PrivateFolderWriter } from "./private-folder-writer.js";
 
 export class PrivateFolders {
   private readonly context: DatabaseContext;
