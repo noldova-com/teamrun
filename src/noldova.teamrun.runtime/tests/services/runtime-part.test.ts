@@ -2576,20 +2576,25 @@ export class RuntimePartTests {
   }
 
   @TestMethod
-  public async searchesThroughTheThreadOfNoldovaDesktopsDatabase(): Promise<void> {
+  public async searchesAndReadsEarlierMessagesThroughTheThreadOfNoldovaDesktopsDatabase(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new ReadingModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
     const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
-    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const context = new RecordingPartContext(directory.path, database, directory.path,
+      new Map<string, object>([...checkpoints.services, ["git.repositories", { readRemoteAsync: () => Promise.resolve(null) }]]));
     await part.activateAsync(context);
+    await database.whenEmptyAsync("earlierIssues");
+    await database.whenEmptyAsync("earlierPushes");
+    const earlier = database.background.splice(0);
 
     await RuntimePartTests.callAsync(context, "teamrun.messageSearch", { query: "nowhere", limit: 50 });
     await RuntimePartTests.callAsync(context, "teamrun.chatSearch", { query: "nowhere", limit: 50 });
     await part.deactivateAsync();
 
+    Assert.areEqual([Resources.selectEarlierReplies, Resources.selectEarlierIssueMessages].sort().join("|"), earlier.sort().join("|"));
     Assert.areEqual([Resources.selectPhraseStep, Resources.selectChatsByTitle, Resources.selectChatsMatching].join("|"), database.background.join("|"));
-    Assert.isFalse(database.own.some(t => database.background.includes(t)));
+    Assert.isFalse(database.own.some(t => [...earlier, ...database.background].includes(t)));
   }
 
   @TestMethod
