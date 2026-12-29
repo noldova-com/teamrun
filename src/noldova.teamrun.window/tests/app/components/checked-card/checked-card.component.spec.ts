@@ -143,6 +143,17 @@ describe("CheckedCardComponent", () => {
     expect(said).toEqual(["Keep the name."]);
   });
 
+  it("takes the words from its field alone, not from an input event of something in it", async () => {
+    await press("Send back");
+    await type("Keep the total.");
+
+    Required.of(words()).appendChild(document.createElement("span")).dispatchEvent(new Event("input", { bubbles: true }));
+    await fixture.whenStable();
+    await press("Send back");
+
+    expect(said).toEqual(["Keep the total."]);
+  });
+
   it.each(["{Escape}", "{Tab}{Tab}{Enter}"])("goes back to Send back when the person leaves the field with %s", async keys => {
     await press("Send back");
     await Wait.until(() => expect(document.activeElement).toBe(words()));
