@@ -13,6 +13,7 @@ import { promisify } from "node:util";
 
 import "@noldova/context.core";
 import { CliCommandException } from "@noldova/desktop.cli";
+import { AppImageSource } from "@noldova/desktop.runtime";
 
 import { Resources } from "../resources.js";
 
@@ -28,10 +29,12 @@ export class CommandCaller {
   public async findAsync(parent: number, signal: AbortSignal): Promise<number> {
     if (this.environment[Resources.runAsNodeVariable] !== "1")
       return parent;
-    const image = this.environment[Resources.appImageVariable];
-    if (this.platform === Resources.linuxPlatform && !Object.isUndefined(image)) {
+    if (this.platform === Resources.linuxPlatform) {
+      const image = AppImageSource.find(this.environment, process.execPath);
+      if (Object.isNull(image))
+        return parent;
       const caller = CommandCaller.parentOfRelay(parent);
-      return CommandCaller.runsImage(caller, image) ? CommandCaller.parentOfRelay(caller) : caller;
+      return CommandCaller.runsImage(caller, image.file) ? CommandCaller.parentOfRelay(caller) : caller;
     }
     if (this.platform !== Resources.windowsPlatform)
       return parent;

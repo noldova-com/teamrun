@@ -9,7 +9,7 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { PassThrough } from "node:stream";
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -189,24 +189,34 @@ esac
   }
 
   @TestMethod
-  public async watchesTheCallerBehindTheWindowsScriptOrAppImageRelay(): Promise<void> {
+  @TestData(true)
+  @TestData(false)
+  public async watchesOnlyTheCallerBehindTeamRunsOwnLauncher(own: boolean): Promise<void> {
     if (process.platform !== "win32" && process.platform !== "linux")
       return;
+    using root = new TemporaryDataDirectory();
+    const script = own ? "teamrun.cmd" : "report.cmd";
+    const wait = "process.stdin.resume(); process.stdout.write('ready')";
+    writeFileSync(join(root.path, script), `@echo off\r\n"${process.execPath}" -e "${wait}"\r\n`);
     const relay = process.platform === "win32"
-      ? spawn(process.env["ComSpec"] ?? "cmd.exe", ["/d", "/c", "set /p waiting="], { windowsHide: true })
-      : spawn(process.execPath, ["-e", "process.stdin.resume()"]);
+      ? spawn(process.env["ComSpec"] ?? "cmd.exe", ["/d", "/c", `.\\${script}`], { cwd: root.path, windowsHide: true })
+      : spawn(process.execPath, ["-e", wait]);
     try {
-      await once(relay, "spawn");
+      const [ready] = await Promise.race([once(relay.stdout, "data", { signal: AbortSignal.timeout(10000) }),
+        once(relay.stderr, "data"), once(relay, "exit")]);
+      Assert.areEqual("ready", String(ready));
       const ppid = relay.pid;
       Assert.isDefined(ppid);
       const input = new PassThrough();
       const context = new RecordingCliContext();
       const probes: number[] = [];
-      await new CliPart({ SystemRoot: process.env["SystemRoot"], APPIMAGE: "/tmp/TeamRun.AppImage", ELECTRON_RUN_AS_NODE: "1" }, input, process.platform, {
+      const environment = { SystemRoot: process.env["SystemRoot"], ELECTRON_RUN_AS_NODE: "1",
+        APPIMAGE: own ? "/tmp/TeamRun.AppImage" : "/tmp/Editor.AppImage", APPDIR: own ? dirname(process.execPath) : "/tmp/editor" };
+      await new CliPart(environment, input, process.platform, {
         ppid,
         kill: pid => {
           probes.push(pid);
-          if (pid === process.pid)
+          if (pid === process.pid || (!own && probes.length === 2))
             throw Object.assign(new Error("Caller ended"), { code: "ESRCH" });
           return true;
         }
@@ -215,7 +225,7 @@ esac
       const failure = await Assert.throwsAsync(() => context.runAsync("teamrun.ask", { teammate: "Alice", text: "-" },
         AbortSignal.timeout(15000)), CliCommandException);
       Assert.areEqual("Cancelled", failure.code);
-      Assert.isTrue(probes.includes(process.pid));
+      Assert.areEqual(own ? [ppid, process.pid].join(",") : [ppid, ppid].join(","), probes.join(","));
       Assert.isNull(relay.exitCode);
       Assert.isTrue(input.destroyed);
       Assert.areEqual(0, context.requests.length);

@@ -956,6 +956,23 @@ export class PiAdapterTests {
   }
 
   @TestMethod
+  @TestData("length", true, false, TurnOutcome.Failed)
+  @TestData("length", true, true, TurnOutcome.Failed)
+  @TestData("length", false, false, TurnOutcome.Completed)
+  @TestData("text", true, false, TurnOutcome.Completed)
+  public async requiresWholePiAnswersForOtherPrograms(scenario: string, complete: boolean, structured: boolean, expected: TurnOutcome): Promise<void> {
+    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: scenario });
+    const request = new TurnRequest(host.createProvider(), host.directory.path, "Question",
+      new RequestedSettings("pi", "anthropic/sonnet-9", null, null, null), null, [], null, null, {}, false, null, [], null,
+      undefined, SharedMcpValues.none, null, true, null, false, null, [], null, false, undefined, undefined, structured ? { type: "string" } : null, complete);
+
+    const result = await host.createAdapter().askIsolated(request, new RecordingTurnListener(), new AbortController().signal);
+
+    Assert.areEqual(expected, result?.outcome);
+    Assert.areEqual(1, host.commands("prompt").length);
+  }
+
+  @TestMethod
   @TestData("text", "anthropic/sonnet-9", "Hello there", "Name this chat")
   @TestData("text", "anthropic/sonnet-9", "Hello there", "Read a file, run a command and send a message.")
   @TestData("error", "anthropic/sonnet-9", null, "Name this chat")

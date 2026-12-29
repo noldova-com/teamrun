@@ -837,7 +837,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   If isolation is unavailable the request ends with `IsolationUnavailable`.
   It never starts an ordinary turn.
   The command watches its parent until the answer arrives.
-  For the Windows command script it also watches the program that started `cmd.exe /c`.
+  On Windows it watches the parent of `cmd.exe` only when `/c` starts the TeamRun command directly.
+  On Linux, `AppImageSource.find` checks that the executable runs inside the AppImage's `APPDIR` before the command looks past its parent.
   The AppImage command watches the caller behind the relay, skipping the extra AppImage process when it waits for an extracted app.
   The caller's exit aborts the same signal that carries Ctrl+C to the provider.
   A failed or interrupted turn returns no partial answer.

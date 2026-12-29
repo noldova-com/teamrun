@@ -8,6 +8,7 @@
 
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
+import { posix } from "node:path";
 import { PassThrough } from "node:stream";
 import { mock } from "node:test";
 
@@ -29,7 +30,8 @@ export class AppImageAskCommandTests {
     const context = new RecordingCliContext();
     const probes: number[] = [];
     const input = new PassThrough();
-    await new CliPart({ APPIMAGE: "/TeamRun.AppImage", ELECTRON_RUN_AS_NODE: "1" }, input, "linux", {
+    const environment = { APPIMAGE: "/TeamRun.AppImage", APPDIR: posix.dirname(posix.resolve(process.execPath)), ELECTRON_RUN_AS_NODE: "1" };
+    await new CliPart(environment, input, "linux", {
       ppid: 41,
       kill: pid => {
         probes.push(pid);

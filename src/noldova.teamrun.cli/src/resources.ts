@@ -55,7 +55,6 @@ export class Resources {
   public static readonly callerLookupTimeout: number = 10000;
   public static readonly callerUnavailableCode: string = "CallerUnavailable";
   public static readonly callerUnavailable: string = "TeamRun could not identify the program that asked.";
-  public static readonly appImageVariable: string = "APPIMAGE";
   public static readonly runAsNodeVariable: string = "ELECTRON_RUN_AS_NODE";
   public static readonly linuxPlatform: string = "linux";
   public static readonly processParentPattern: RegExp = /\) \S (\d+) /;
@@ -240,10 +239,12 @@ export class Resources {
   public static readonly durationField: string = "durationMilliseconds";
 
   public static formatCallerArguments(pid: number): readonly string[] {
-    const query = `SELECT ParentProcessId FROM Win32_Process WHERE ProcessId=${pid} AND Name='cmd.exe' AND CommandLine LIKE '% /c%'`;
+    const query = `SELECT ParentProcessId, CommandLine FROM Win32_Process WHERE ProcessId=${pid} AND Name='cmd.exe'`;
+    const launcher = String.raw`^(?:"[^"]+"|\S+)(?:\s+/[dsq])*\s+/c\s+"?(?:"(?:[^"]*[\\/])?teamrun(?:\.cmd)?"|(?:[^\s"]*[\\/])?teamrun(?:\.cmd)?)(?=\s|$)`;
     return ["-NoProfile", "-NonInteractive", "-Command",
       "$ErrorActionPreference='Stop'; $cim=[Microsoft.Management.Infrastructure.CimSession]::Create([NullString]::Value); " +
-      `try { foreach ($p in $cim.QueryInstances('root/cimv2','WQL',"${query}")) { $p.CimInstanceProperties['ParentProcessId'].Value } } ` +
+      `try { foreach ($p in $cim.QueryInstances('root/cimv2','WQL',"${query}")) { ` +
+      `if ($p.CimInstanceProperties['CommandLine'].Value -match '${launcher}') { $p.CimInstanceProperties['ParentProcessId'].Value } } } ` +
       "finally { $cim.Dispose() }"];
   }
 
