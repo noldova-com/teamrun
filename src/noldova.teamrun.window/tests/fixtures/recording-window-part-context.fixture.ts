@@ -422,6 +422,10 @@ export class RecordingWindowPartContext implements IWindowPartContext {
     throw new Error("The fixture finds no window commands.");
   }
 
+  public showMomentaryNotification(): never {
+    throw new Error("The fixture shows no notification for the moment.");
+  }
+
   public postNotificationAsync(post: NotificationPost): Promise<NotificationHandle> {
     if (!declaration.contributes.notifications.includes(post.kind.text))
       return Promise.reject(new Error(`TeamRun's module.json does not declare the notification ${post.kind.text}.`));
