@@ -21,6 +21,8 @@ It is off for a new teammate.
 
 ![The fallback order of a teammate, with the model and effort of the entry in use changed in its own fields](/screenshots/sustain-edit-entry.png)
 
+To put all teammates on one of your accounts at a time, without a list for each, see [One account at a time](providers.md#one-account-at-a-time).
+
 Your list stays when you turn Sustain off, so turning it back on needs nothing else.
 
 Each entry after the first says what a move to it does:

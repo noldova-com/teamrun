@@ -5041,6 +5041,10 @@ A person with two or more accounts of one provider can put them in an order, and
 - The chat's line then names the order's move, such as "All Claude Code teammates moved to Work because Home reached its usage limit", in place of the teammate's own.
 - An account the person chose by hand, by Move to for a teammate or in a chat, holds for that teammate until it is used up; its next turn then follows the order.
 - `ProviderRemovals` goes by the order too: a teammate whose own account is removed goes on with the order's next one, with Sustain off as well.
+- On the Providers page, `AccountOrderReader` reads a kind's order as an `AccountOrderView`, which `ProviderListGroup` carries to `ProviderListComponent`: the switch beside the kind's name, the line under it, each account's In use, Next or Left out and its resets, the row's Use now or Include and arrows (`rowTools`), and the box under the kind's rows (`kindFooter`).
+  It gives none for a kind with fewer than two enabled accounts or whose limits TeamRun can't read, so a person with one account sees nothing of it.
+- Every list of providers follows an order that is on (`AccountOrder.sort`), and `ChatStoreService.following` gives a teammate as it works by the order, which its account in use, its state and Move to go by.
+- A reply that went on by itself doesn't show the limit's own message, and one that had written nothing else shows no row; the message stays on a reply no account could take over.
 
 ### The mode on another kind
 
