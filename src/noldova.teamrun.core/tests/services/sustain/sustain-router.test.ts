@@ -188,14 +188,14 @@ export class SustainRouterTests {
   }
 
   @TestMethod
-  @TestData("", "work,spare,extra", "spare")
-  @TestData("spare", "work,spare,extra", "work")
-  @TestData("spare,work,extra", "work,spare,extra", "work")
+  @TestData("", "work,spare,extra", "spare", "", "")
+  @TestData("spare", "work,spare,extra", "work", "", "")
+  @TestData("spare,work,extra", "work,spare,extra", "work", "", "")
   @TestData("", "work,spare,extra", "extra", "spare", "work")
   @TestData("spare,extra", "work,spare,extra", "extra", "spare", "work")
   @TestData("", "work", "work", "spare,extra", "work")
-  public async staysWhereTheOrderIsOrOnTheOwnAccountWhenNoneIsLeft(unusable: string, out: string, expected: string, lacking: string = String.empty,
-    unread: string = String.empty): Promise<void> {
+  public async staysWhereTheOrderIsOrOnTheOwnAccountWhenNoneIsLeft(unusable: string, out: string, expected: string, lacking: string,
+    unread: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const setup = new RouterSetup(host, []);
     for (const id of unusable.split(","))
