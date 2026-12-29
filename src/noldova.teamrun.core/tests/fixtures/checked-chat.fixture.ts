@@ -13,7 +13,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { Assert } from "@noldova/context.testing";
 import { TurnDetail } from "@noldova/teamrun.core";
 import {
-  type Chat, ChatIdParams, DetailKind, EventName, Harness, type Message, MessageAuthor, MessageIdParams, MessageListParams, MessageSendParams, type Teammate,
+  type Chat, ChatIdParams, ChatMemberParams, DetailKind, EventName, Harness, type Message, MessageAuthor, MessageIdParams, MessageListParams, MessageSendParams, type Teammate,
   TeammateCreateParams, type WorkCheck, type WorkCheckOptions, type WorkChecksPayload, WorkCheckStartParams
 } from "@noldova/teamrun.protocol";
 
@@ -54,7 +54,9 @@ export class CheckedChat {
     host.registry.register(other);
     const project = await host.openProjectAsync();
     const author = await CheckedChat.addAsync(host, "Ada", "fake");
-    return new CheckedChat(host, project.rootPath, await host.createChatAsync(project), author, await CheckedChat.addAsync(host, "Bob", "other"), other);
+    const chat = await host.createChatAsync(project);
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, author.id));
+    return new CheckedChat(host, project.rootPath, chat, author, await CheckedChat.addAsync(host, "Bob", "other"), other);
   }
 
   private static async addAsync(host: CoreHost, name: string, kind: string): Promise<Teammate> {
