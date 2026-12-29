@@ -7,6 +7,7 @@
  */
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { By } from "@angular/platform-browser";
 import { userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
@@ -196,12 +197,15 @@ describe("ArchivedChatsViewComponent", () => {
     await userEvent.fill(search, " chat 12 ");
     await Wait.until(() => expect(titles()).toEqual(["Chat 12"]));
     const isKept = element().querySelector(".search") === search;
+    fixture.debugElement.query(By.css(".search")).triggerEventHandler("input", { target: document.createElement("div") });
+    await settle();
+    const kept = titles();
     await userEvent.fill(search, Resources.noProjectLabel);
     await Wait.until(() => expect(titles()).toEqual(["Chat 7"]));
     await userEvent.fill(search, "nothing like it");
     await Wait.until(() => expect(titles()).toEqual([]));
 
-    expect(isKept).toBe(true);
+    expect([isKept, kept]).toEqual([true, ["Chat 12"]]);
     expect(element().querySelector(".none")?.textContent).toBe(Resources.noArchivedChatsFound);
   });
 

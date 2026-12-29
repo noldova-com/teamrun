@@ -82,6 +82,11 @@ export class ArchivedChatsViewComponent {
     return chat.archive?.hasNews === true ? Resources.formatUnreadChat(chat.title) : chat.title;
   }
 
+  protected search(event: Event): void {
+    if (event.target instanceof HTMLInputElement)
+      this.query.set(event.target.value);
+  }
+
   protected showMore(): void {
     this.limit.update(t => t + Resources.archivedChatsShown);
   }

@@ -9,8 +9,8 @@ LICENSE file in the root directory of this source tree.
 <div #view class="nol-teamrun-settings-view">
   <nol-configuration-table [heading]="resources.archivedChatsTitle" [explanation]="resources.archivedChatsHint">
     @if (isLong()) {
-      <input #words nol-text-field class="search" type="search" name="search" [attr.aria-label]="resources.archivedChatsSearchLabel"
-        [placeholder]="resources.archivedChatsSearchLabel" [value]="query()" (input)="query.set(words.value)">
+      <input nol-text-field class="search" type="search" name="search" [attr.aria-label]="resources.archivedChatsSearchLabel"
+        [placeholder]="resources.archivedChatsSearchLabel" [value]="query()" (input)="search($event)">
     }
     <div class="list">
       <div class="list" role="table" [attr.aria-label]="resources.archivedChatsTitle">
