@@ -2831,10 +2831,12 @@ export class RuntimePartTests {
     Assert.isInstanceOf(account, ToolResult);
     Assert.isInstanceOf(kind, ToolResult);
     Assert.areEqual(JSON.stringify([spare, "all"]), JSON.stringify(["providerId", "mode"].map(t => JsonReader.parse(RuntimePartTests.valueOf(account)).readString(t))));
-    Assert.areEqual(1, account.content.length);
+    Assert.isFalse(JsonReader.parse(RuntimePartTests.valueOf(account)).hasField("loweredModes"));
+    Assert.areEqual("1,1", [account, kind].map(t => t.content.length).join(","));
     Assert.areEqual("ask", JsonReader.parse(RuntimePartTests.valueOf(kind)).readString("mode"));
-    Assert.areEqual("Bob's permission mode went from Everything to Ask, the closest Reporting provider has that allows no more. Only the person can raise it again.",
-      String(kind.content.at(1)?.value));
+    Assert.isTrue(RuntimePartTests.valueOf(kind).endsWith(
+      `"loweredModes":["Bob's permission mode went from Everything to Ask, the closest Reporting provider has that allows no more. `
+      + `Only the person can raise it again."]}`));
     Assert.areEqual("false,true", asked.map(t => t.includes("the closest that allows no more")).join(","));
   }
 

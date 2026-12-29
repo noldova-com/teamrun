@@ -8,11 +8,11 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { Resources } from "@noldova/teamrun.core";
+import { Resources, type UpdatedTeammate } from "@noldova/teamrun.core";
 import {
   type Chat, ChatMemberModeParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, DetailKind, Harness, type ITeammateChanges,
   MessageListParams, type Provider,
-  ProviderEnabledParams, ProviderIdParams, type Teammate, TeammateCreateParams, TeammateUpdateParams
+  ProviderEnabledParams, ProviderIdParams, ProviderKind, type Teammate, TeammateCreateParams, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -49,35 +49,138 @@ export class TeammateMoveTests {
     const [work, spare, far] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("fake", "Spare"),
       await host.createProviderAsync("cloud", "Far")];
     const alice = await TeammateMoveTests.teammateAsync(host, work, "all");
-    const chats = [await TeammateMoveTests.chatAsync(host, alice, null, null), await TeammateMoveTests.chatAsync(host, alice, null, "look"),
-      await TeammateMoveTests.chatAsync(host, alice, spare, null)];
+    const chats = [await TeammateMoveTests.chatAsync(host, alice, null, null), await TeammateMoveTests.chatAsync(host, alice, null, "look")];
 
-    const account = await TeammateMoveTests.moveAsync(host, alice, { providerId: spare.id });
+    const account = await TeammateMoveTests.updateAsync(host, alice, { providerId: spare.id });
     const same = await TeammateMoveTests.notesAsync(host, chats);
-    const moved = await TeammateMoveTests.moveAsync(host, account, { providerId: far.id });
-    const lowered = await host.engine.loweredModeOfAsync(account, moved);
+    const moved = await TeammateMoveTests.updateAsync(host, account.teammate, { providerId: far.id });
 
     const start = `${alice.name}'s permission mode went from all to check, the closest ${cloud.descriptor.displayName} has that allows no more.`;
-    Assert.areEqual("all,check", [account, moved].map(t => String(t.mode)).join(","));
-    Assert.areEqual("||", same);
-    Assert.areEqual(`${start} You can raise it again under Permissions; a teammate can't.||`, await TeammateMoveTests.notesAsync(host, chats));
-    Assert.areEqual(`${start} Only the person can raise it again.`, lowered?.answerOf(alice.name));
-    Assert.isNull(await host.engine.loweredModeOfAsync(alice, account));
+    Assert.areEqual("all,check", [account, moved].map(t => String(t.teammate.mode)).join(","));
+    Assert.areEqual("|", same);
+    Assert.areEqual(`${start} You can raise it again under Permissions; a teammate can't.|`, await TeammateMoveTests.notesAsync(host, chats));
+    Assert.areEqual("0,1", [account, moved].map(t => t.loweredModes.length).join(","));
+    Assert.areEqual(`${start} Only the person can raise it again.`, moved.loweredModes.join());
+    Assert.isFalse(Object.hasOwn(account.toJson(), "loweredModes"));
+    Assert.areEqual(JSON.stringify(moved.loweredModes), JSON.stringify(moved.toJson()["loweredModes"]));
   }
 
   @TestMethod
-  public async comparesTheKindsDefaultsForATeammateWithoutAModeOfItsOwn(): Promise<void> {
+  public async answersWithEachModeOnlyAChatLostOnceAndNamesNoChat(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const cloud = TeammateMoveTests.cloudOf(host);
-    host.adapter.modeIds = ["all", "ask"];
+    host.adapter.modeIds = ["ask", "look", "edits", "all"];
+    host.adapter.editsUnaskedModes = ["edits"];
     const [work, far] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("cloud", "Far")];
-    const alice = await TeammateMoveTests.teammateAsync(host, work, null);
+    const alice = await TeammateMoveTests.teammateAsync(host, work, "all");
+    const chats = [await TeammateMoveTests.chatAsync(host, alice, null, "edits"), await TeammateMoveTests.chatAsync(host, alice, null, "edits"),
+      await TeammateMoveTests.chatAsync(host, alice, null, null)];
 
-    const moved = await TeammateMoveTests.moveAsync(host, alice, { providerId: far.id, mode: null });
-    const lowered = await host.engine.loweredModeOfAsync(alice, moved);
+    const moved = await TeammateMoveTests.updateAsync(host, alice, { providerId: far.id });
 
-    Assert.isNull(moved.mode);
-    Assert.areEqual(["all", "check", cloud.descriptor.displayName].join(), [lowered?.before, lowered?.after, lowered?.kind].join());
+    const text = `${alice.name}'s permission mode went from edits to check, the closest ${cloud.descriptor.displayName} has that allows no more.`;
+    const line = `${text} You can raise it again under Permissions; a teammate can't.`;
+    Assert.areEqual("free", moved.teammate.mode);
+    Assert.areEqual(`In at least one chat, ${text} Only the person can raise it again.`, moved.loweredModes.join("|"));
+    Assert.areEqual(`${line}|${line}|`, await TeammateMoveTests.notesAsync(host, chats));
+  }
+
+  @TestMethod
+  public async saysWhichModeAChatOnItsOwnAccountLosesAsTheTeammateMovesThereOrAway(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    TeammateMoveTests.giveModes(host.adapter, "look", "ask", "all");
+    host.adapter.modeIds = ["edits", "ask", "look", "all"];
+    host.adapter.editsUnaskedModes = ["edits"];
+    const [work, spare, third] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("fake", "Spare"),
+      await host.createProviderAsync("fake", "Third")];
+    const [alice, bob] = [await TeammateMoveTests.teammateAsync(host, work, "ask"), await TeammateMoveTests.teammateAsync(host, work, "all")];
+    const onto = [await TeammateMoveTests.chatAsync(host, alice, spare, null), await TeammateMoveTests.chatAsync(host, alice, third, null),
+      await TeammateMoveTests.chatAsync(host, alice, spare, "edits"), await TeammateMoveTests.chatAsync(host, alice, null, null)];
+    const away = await TeammateMoveTests.chatAsync(host, bob, spare, null);
+
+    const lowered = await TeammateMoveTests.updateAsync(host, alice, { providerId: spare.id });
+    const there = await TeammateMoveTests.updateAsync(host, bob, { providerId: spare.id });
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(away.id, bob.id, null));
+    const left = await TeammateMoveTests.updateAsync(host, there.teammate, { providerId: third.id });
+
+    const [first, last] = [`${alice.name}'s permission mode went from edits to ask.`, `${bob.name}'s permission mode went from all to edits.`];
+    const [line, answer] = ["You can raise it again under Permissions; a teammate can't.", "Only the person can raise it again."];
+    Assert.areEqual(`${first} ${line}|||`, await TeammateMoveTests.notesAsync(host, onto));
+    Assert.areEqual(`In at least one chat, ${first} ${answer}`, lowered.loweredModes.join("|"));
+    Assert.areEqual(0, there.loweredModes.length);
+    Assert.areEqual(`${last} ${line}`, await TeammateMoveTests.notesAsync(host, [away]));
+    Assert.areEqual(`In at least one chat, ${last} ${answer}`, left.loweredModes.join("|"));
+  }
+
+  @TestMethod
+  public async claimsNoClosestModeWhenThePersonChoseTheModeOrTheDefault(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    TeammateMoveTests.cloudOf(host);
+    const [work, far] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("cloud", "Far")];
+    const texts: string[] = [];
+
+    for (const mode of ["read", null]) {
+      const teammate = await TeammateMoveTests.teammateAsync(host, work, "all");
+      const chat = await TeammateMoveTests.chatAsync(host, teammate, null, null);
+      const moved = await TeammateMoveTests.updateAsync(host, teammate, { providerId: far.id, mode });
+      const name = `${teammate.name}'s permission mode `;
+      texts.push(...moved.loweredModes.map(t => t.replace(name, "")), (await TeammateMoveTests.notesAsync(host, [chat])).replace(name, ""));
+    }
+
+    const [line, answer] = ["You can raise it again under Permissions; a teammate can't.", "Only the person can raise it again."];
+    Assert.areEqual(["went from all to read.", "went from all to check."].flatMap(t => [`${t} ${answer}`, `${t} ${line}`]).join("|"), texts.join("|"));
+  }
+
+  @TestMethod
+  public async answersWithItsOwnChangeWhenAnotherFollowsAtOnce(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const cloud = TeammateMoveTests.cloudOf(host);
+    const [work, far] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("cloud", "Far")];
+    const alice = await TeammateMoveTests.teammateAsync(host, work, "ask");
+    cloud.modeIds = ["read"];
+
+    const first = TeammateMoveTests.updateAsync(host, alice, { providerId: far.id });
+    const second = host.teammates.updateAsync(TeammateUpdateParams.of(alice.id, { mode: "free" }, far.id));
+    const later = await second;
+    const held = await first;
+
+    Assert.areEqual("read,free", [held.teammate.mode, later.mode].map(t => String(t)).join(","));
+    Assert.isTrue(held.loweredModes.join().startsWith(`${alice.name}'s permission mode went from ask to read,`));
+  }
+
+  @TestMethod
+  public async keepsOrTranslatesAModeOfAKindWhoseModesAreNotReadYet(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const cloud = TeammateMoveTests.cloudOf(host);
+    host.adapter.descriptor = ProviderKind.fromJson({ ...host.adapter.descriptor.toJson(), learnsModes: true });
+    const [work, spare, third] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("fake", "Spare"),
+      await host.createProviderAsync("fake", "Third")];
+    const far = await host.createProviderAsync("cloud", "Far");
+    const [alice, bob] = [await TeammateMoveTests.teammateAsync(host, work, "all"), await TeammateMoveTests.teammateAsync(host, work, null)];
+    const pinned = await TeammateMoveTests.chatAsync(host, alice, spare, null);
+    const chats = [await TeammateMoveTests.chatAsync(host, alice, null, "ask"), pinned];
+    const there = await TeammateMoveTests.moveAsync(host, alice, { providerId: spare.id });
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(pinned.id, alice.id, null));
+    host.adapter.modeIds = [];
+
+    const account = await TeammateMoveTests.updateAsync(host, there, { providerId: third.id });
+    const kept = await TeammateMoveTests.modesAsync(host, chats, alice);
+    cloud.modeIds = ["free"];
+    const refused = await Assert.throwsAsync(() => TeammateMoveTests.updateAsync(host, account.teammate, { providerId: far.id, mode: null }), ServiceException);
+    const left = await TeammateMoveTests.modesAsync(host, chats, alice);
+    cloud.modeIds = ["free", "check", "read"];
+    const moved = await TeammateMoveTests.updateAsync(host, account.teammate, { providerId: far.id });
+    const unnamed = await TeammateMoveTests.updateAsync(host, bob, { providerId: far.id });
+
+    const closest = `, the closest ${cloud.descriptor.displayName} has that allows no more. Only the person can raise it again.`;
+    Assert.areEqual("all,ask,all", [String(account.teammate.mode), kept].join(","));
+    Assert.areEqual(0, account.loweredModes.length);
+    Assert.isTrue(refused.info.message.startsWith(`${cloud.descriptor.displayName} has no mode that allows as little as ${alice.name}'s mode in the chat`));
+    Assert.areEqual("ask,all", left);
+    Assert.areEqual("read,read,all", [String(moved.teammate.mode), await TeammateMoveTests.modesAsync(host, chats, alice)].join(","));
+    Assert.areEqual([`${alice.name}'s permission mode went from all`, `In at least one chat, ${alice.name}'s permission mode went from ask`]
+      .map(t => `${t} to read${closest}`).join("|"), moved.loweredModes.join("|"));
+    Assert.areEqual(`${bob.name}'s permission mode went from its provider's default to read${closest}`, unnamed.loweredModes.join("|"));
   }
 
   @TestMethod
@@ -89,10 +192,10 @@ export class TeammateMoveTests {
     const chat = await TeammateMoveTests.chatAsync(host, alice, null, null);
     host.registry.unregister(cloud.descriptor.id);
 
-    const moved = await TeammateMoveTests.moveAsync(host, alice, { providerId: far.id });
+    const away = await TeammateMoveTests.updateAsync(host, alice, { providerId: far.id });
+    const back = await TeammateMoveTests.updateAsync(host, away.teammate, { providerId: work.id, mode: "look" });
 
-    Assert.isNull(await host.engine.loweredModeOfAsync(alice, moved));
-    Assert.isNull(await host.engine.loweredModeOfAsync(moved, alice));
+    Assert.areEqual(0, away.loweredModes.length + back.loweredModes.length);
     Assert.areEqual(String.empty, await TeammateMoveTests.notesAsync(host, [chat]));
   }
 
@@ -271,7 +374,11 @@ export class TeammateMoveTests {
     return host.teammates.updateAsync(TeammateUpdateParams.of(created.id, { mode }, provider.id));
   }
 
-  private static moveAsync(host: CoreHost, teammate: Teammate, changes: ITeammateChanges): Promise<Teammate> {
+  private static async moveAsync(host: CoreHost, teammate: Teammate, changes: ITeammateChanges): Promise<Teammate> {
+    return (await TeammateMoveTests.updateAsync(host, teammate, changes)).teammate;
+  }
+
+  private static updateAsync(host: CoreHost, teammate: Teammate, changes: ITeammateChanges): Promise<UpdatedTeammate> {
     return host.engine.updateTeammateAsync(TeammateUpdateParams.of(teammate.id, changes), teammate);
   }
 

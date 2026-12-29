@@ -96,7 +96,6 @@ import type {
   SpaceMove,
   ITurnToolSession,
   ITurnToolSessions,
-  ILoweredModes,
   IWindowsService,
   KnownDrives,
   ProviderKindRegistry,
@@ -1554,7 +1553,7 @@ export declare class Resources {
   public static readonly noLeadValue: string;
   /** The Provider detail's value when the teammate's provider was deleted and the change keeps it: "No provider". */
   public static readonly noProviderValue: string;
-  /** The Permission mode detail's value when a move to another provider puts the teammate's mode back to the provider's default: "back to the default". */
+  /** The Permission mode detail's value when a move to another kind of provider gives the teammate the closest mode there: "the closest that allows no more". */
   public static readonly closestModeValue: string;
   /** The `Stale` failure's message when what the person allowed changed before TeamRun acted: "What the person allowed changed before TeamRun acted, so nothing changed." */
   public static readonly changedBeforeAllowed: string;
@@ -3207,25 +3206,6 @@ export declare class IssueGiveTool implements IToolHandler {
    * @param call The call.
    * @returns The giver's answer, or a line that the issue was given unread.
    * @throws {ToolFailureException} `Refused` when GitHub shows the repository but not the issue, when it is closed or a pull request; and the giver's failures.
-   */
-  public handleAsync(call: ToolCall): Promise<ToolResult>;
-}
-
-/** Handles `teamrun_update_teammate`: adds to the answer that a move to another provider left the teammate with a mode that allows less. */
-export declare class TeammateUpdateTool implements IToolHandler {
-  /**
-   * Initializes the handler.
-   * @param updater The tool that asks the person and updates the teammate.
-   * @param teammates Reads the teammate before and after the update.
-   * @param modes Compares its modes.
-   */
-  public constructor(updater: IToolHandler, teammates: ITeammatesService, modes: ILoweredModes);
-
-  /**
-   * Updates the teammate.
-   * @param call The call.
-   * @returns The updater's answer, followed by the mode the teammate had and the one it has when the new one allows less.
-   * @throws {ToolFailureException} The updater's failures.
    */
   public handleAsync(call: ToolCall): Promise<ToolResult>;
 }

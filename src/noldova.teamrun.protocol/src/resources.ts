@@ -628,6 +628,7 @@ export class Resources {
   public static readonly limitPoolsField: string = "limitPools";
   public static readonly offersUsageResetsField: string = "offersUsageResets";
   public static readonly learnsModesField: string = "learnsModes";
+  public static readonly loweredModesField: string = "loweredModes";
   public static readonly modelPrefixField: string = "modelPrefix";
   public static readonly carriesSessionsField: string = "carriesSessions";
   public static readonly sessionsCheckedField: string = "sessionsChecked";
