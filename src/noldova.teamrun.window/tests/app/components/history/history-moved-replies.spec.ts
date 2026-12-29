@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { TestBed } from "@angular/core/testing";
+
 import "@noldova/context.core";
 import type { JsonObject } from "@noldova/context.json";
 import { DetailKind, MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
@@ -59,9 +61,11 @@ describe("HistoryComponent with a reply that went on with another account", () =
     await movedAsync(false, [limit]);
     const alone = [feed.shownTexts(".nol-message-author").length, feed.view.element().textContent?.includes(limit.text)];
     feed.release();
+    TestBed.resetTestingModule();
     await movedAsync(false, [step(0, 1), new MessageDetail(1, DetailKind.Error, limit.text, null, OtherChatsFeed.at(2))]);
     const after = [feed.shownTexts(".nol-message-author").length, feed.view.element().textContent?.includes(limit.text)];
     feed.release();
+    TestBed.resetTestingModule();
     feed = new OtherChatsFeed().own("Check the release.", 0).replyWith([limit], 1, MessageStatus.Failed);
     await feed.openAsync();
     await feed.view.settleAsync();

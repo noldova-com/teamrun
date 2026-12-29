@@ -54,7 +54,7 @@ describe("ProvidersViewComponent with one order for a provider's accounts", () =
   const labels = (): (string | undefined)[] => rows().map(t => part(".nol-teamrun-item-name", t).textContent?.trim());
   const chips = (): (string | undefined)[] => rows().map(t => t.querySelector(".nol-teamrun-order-chip")?.textContent?.trim());
   const line = (): string | undefined => element().querySelector(".nol-teamrun-order-line")?.textContent?.trim();
-  const saved = (): AccountOrder[] => context.requests.filter(t => t.method === MethodName.AccountOrderSet.toString()).map(t => AccountOrder.fromJson(t.parameters));
+  const saved = (): AccountOrder[] => context.allParametersOf(MethodName.AccountOrderSet).map(t => AccountOrder.fromJson(t));
   const settle = async (): Promise<void> => {
     await fixture.whenStable();
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
@@ -86,9 +86,9 @@ describe("ProvidersViewComponent with one order for a provider's accounts", () =
     fixture = TestBed.createComponent(ProvidersViewComponent);
     fixture.autoDetectChanges();
     element().style.width = "60rem";
-    await Wait.until(() => expect(rows()).toHaveLength(providers.filter(t => t.enabled).length));
+    await Wait.until(() => expect(rows()).toHaveLength(providers.length));
     if (reportsLimits)
-      await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-your-providers .nol-teamrun-limit")).toHaveLength(rows().length * 2));
+      await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-your-providers .nol-teamrun-limit")).toHaveLength(providers.filter(t => t.enabled).length * 2));
     await settle();
   };
 
@@ -181,7 +181,7 @@ describe("ProvidersViewComponent with one order for a provider's accounts", () =
     expect(row("Main").querySelector(".nol-teamrun-order-resets")).toBeNull();
     await click(Required.of(home));
 
-    expect(context.requests.filter(t => t.method === MethodName.AccountOrderUse.toString()).map(t => t.parameters)).toEqual([new ProviderIdParams("p2").toJson()]);
+    expect(context.allParametersOf(MethodName.AccountOrderUse)).toEqual([new ProviderIdParams("p2").toJson()]);
     expect(chips()).toEqual(["Next", "In use", undefined]);
   });
 
