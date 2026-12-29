@@ -23,6 +23,13 @@ describe("ProviderRow", () => {
       true, false, true, "Signed in.", "Home", "Pro", limits, false, "No limits yet.", "Check the plan.", "codex login"]);
   });
 
+  it("counts as used up only when it is told so", () => {
+    const row = (...given: readonly boolean[]): ProviderRow =>
+      new ProviderRow(SampleData.provider, "", "", "", "", false, false, false, null, null, "", [], null, null, null, null, null, ...given);
+
+    expect([row(true).isUsedUp, row().isUsedUp]).toEqual([true, false]);
+  });
+
   it("offers no reset unless it is given one", () => {
     const reset = new ResetOffer("1 free reset", null);
     const row = (given?: ResetOffer): ProviderRow =>

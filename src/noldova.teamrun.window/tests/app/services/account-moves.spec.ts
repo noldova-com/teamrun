@@ -67,7 +67,7 @@ describe("AccountMoves", () => {
 
     expect(marked(own)).toEqual(["A1 in use closed", "A2", "A3"]);
     expect(marked(moved)).toEqual(["A1 closed", "A2 in use", "A3"]);
-    expect(own.map(t => t.description)).toEqual(["Full", "Week 60% left", "No usage reported"]);
+    expect(own.map(t => t.description)).toEqual(["Used up", "Week 60% left", "No usage reported"]);
     expect(own.map(t => t.teammateIds)).toEqual([["alice"], ["alice"], ["alice"]]);
   });
 
@@ -160,6 +160,21 @@ describe("AccountMoves", () => {
     expect(rows.map(t => t.label)).toEqual(["A1 · Codex · Gemini", "A1 · Codex · Claude and GPT", "B1 · Claude Code"]);
     expect(rows.map(t => t.entry.model)).toEqual(["gemini-pro", "opus", null]);
     expect(new Set(rows.map(t => t.key)).size).toBe(3);
+  });
+
+  it("names the used-up limit in the state of an account listed once, in its label when listed twice, and its other limit's figures", async () => {
+    const pools = [new LimitPool("gemini", "Gemini", "gemini-").toJson(), new LimitPool("3p", "Claude and GPT", "").toJson()];
+    context.answer(MethodName.ProviderKindList, () => [{ ...SampleData.codex.toJson(), limitPools: pools }]);
+    const fiveHour = new PlanUsage("codex", "a1",
+      [new PlanWindow(PlanWindowName.FiveHour, 100, null, null, null, false, null, "gemini")], SampleData.timestamp, null, true);
+    const [once, sibling] = [teammate("Alice", "a1", on("a2"), true, "gemini-pro"), teammate("Bob", "a1", on("a2"), true, "opus")];
+    const twice = teammate("Cleo", "a1", [new TeammateFallback("a1", "opus")], true, "gemini-pro");
+    await create([once, sibling, twice], [provider("a1"), provider("a2")], [fiveHour, plan("a1", 40, "3p"), plan("a2", 100, "gemini")]);
+    const said = (listed: Teammate): readonly string[] => moves.rowsOf(listed).map(t => `${t.label}: ${t.description}`);
+
+    expect(said(once)).toEqual(["A1: Gemini 5-hour used up", "A2: Gemini used up"]);
+    expect(said(sibling).at(0)).toBe("A1: Week 60% left");
+    expect(said(twice)).toEqual(["A1 \u00B7 Gemini: 5-hour used up", "A1 \u00B7 Claude and GPT: Week 60% left"]);
   });
 
   it("sends no model for the row of a Default model entry listed after a named one of the account's other limit", async () => {

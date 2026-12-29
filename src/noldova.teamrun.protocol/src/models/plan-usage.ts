@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonReader, type JsonObject } from "@noldova/context.json";
 
+import { PlanWindowName } from "../enums/plan-window-name.js";
 import { Resources } from "../resources.js";
 import { PlanWindow } from "./plan-window.js";
 import { UsageResets } from "./usage-resets.js";
@@ -24,9 +25,11 @@ export class PlanUsage {
   public readonly usedUpUntil: string | null;
   public readonly pool: string | null;
   public readonly resets: UsageResets | null;
+  public readonly refusedWindow: PlanWindow | null;
 
   public constructor(kind: string, providerId: string | null, windows: readonly PlanWindow[], readAt: string, plan: string | null = null, usedUp: boolean = false,
-    usedUpUntil: string | null = null, pool: string | null = windows[0]?.pool ?? null, resets: UsageResets | null = null) {
+    usedUpUntil: string | null = null, pool: string | null = windows[0]?.pool ?? null, resets: UsageResets | null = null,
+    refusedWindow: PlanWindow | null = null) {
     ArgumentException.throwIfNullOrWhitespace(kind, Resources.kindField);
     if (!Object.isNull(providerId))
       ArgumentException.throwIfNullOrWhitespace(providerId, Resources.providerIdField);
@@ -44,6 +47,8 @@ export class PlanUsage {
       if (!usedUp)
         throw new ArgumentException(Resources.usedUpUntilWithoutUsedUp, Resources.usedUpUntilField);
     }
+    if (!Object.isNull(refusedWindow) && !usedUp)
+      throw new ArgumentException(Resources.refusedWindowWithoutUsedUp, Resources.refusedWindowField);
 
     this.kind = kind;
     this.providerId = providerId;
@@ -54,6 +59,20 @@ export class PlanUsage {
     this.usedUpUntil = usedUpUntil;
     this.pool = pool;
     this.resets = resets;
+    this.refusedWindow = refusedWindow;
+  }
+
+  public get stoppedWindow(): PlanWindow | null {
+    if (!this.usedUp)
+      return null;
+    const refused = this.refusedWindow;
+    if (!Object.isNull(refused))
+      return this.windows.find(t => t.name === refused.name) ?? refused;
+    const names = Object.values(PlanWindowName);
+    const until = Object.isNull(this.usedUpUntil) ? Number.NaN : Date.parse(this.usedUpUntil);
+    const windows = this.windows.toSorted((a, b) => names.indexOf(a.name) - names.indexOf(b.name));
+    const resetting = windows.filter(t => !Object.isNull(t.resetsAt) && Math.abs(Date.parse(t.resetsAt) - until) < Resources.stopResetTolerance);
+    return resetting.toSorted((a, b) => b.percent - a.percent).at(0) ?? windows.find(t => t.isUsedUp) ?? null;
   }
 
   public static fromJson(value: unknown, path?: string): PlanUsage {
@@ -65,7 +84,9 @@ export class PlanUsage {
       reader.hasField(Resources.usedUpUntilField) ? reader.readNullableString(Resources.usedUpUntilField) : null,
       reader.hasField(Resources.poolField) ? reader.readNullableString(Resources.poolField) : undefined,
       !reader.hasField(Resources.resetsField) || Object.isNull(reader.readValue(Resources.resetsField)) ? null
-        : UsageResets.fromJson(reader.readValue(Resources.resetsField), Resources.resetsField));
+        : UsageResets.fromJson(reader.readValue(Resources.resetsField), Resources.resetsField),
+      !reader.hasField(Resources.refusedWindowField) || Object.isNull(reader.readValue(Resources.refusedWindowField)) ? null
+        : PlanWindow.fromJson(reader.readValue(Resources.refusedWindowField), Resources.refusedWindowField));
   }
 
   public toJson(): JsonObject {
@@ -78,7 +99,8 @@ export class PlanUsage {
       [Resources.usedUpField]: this.usedUp,
       [Resources.usedUpUntilField]: this.usedUpUntil,
       [Resources.poolField]: this.pool,
-      [Resources.resetsField]: this.resets?.toJson() ?? null
+      [Resources.resetsField]: this.resets?.toJson() ?? null,
+      [Resources.refusedWindowField]: this.refusedWindow?.toJson() ?? null
     };
   }
 }

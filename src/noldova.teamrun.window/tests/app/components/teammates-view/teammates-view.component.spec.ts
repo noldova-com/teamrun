@@ -173,7 +173,7 @@ describe("TeammatesViewComponent", () => {
       t.answer(MethodName.PlanUsageList, () => [new PlanUsage("codex", "a1", windows, "2026-10-22T09:00:00.000Z", null, true).toJson()]);
       data.teammates.push(new Teammate("pam", "Pam", null, "a3", Harness.Provider, "gpt-5", "high", "t", "t"));
     });
-    await Wait.until(() => expect(texts(".nol-teamrun-used-up", row("Alice"))).toEqual([Resources.usedUpLabel]));
+    await Wait.until(() => expect(texts(".nol-teamrun-used-up", row("Alice"))).toEqual(["5-hour limit used up"]));
     const pam = texts(".nol-teamrun-used-up", row("Pam"));
 
     context.emit(EventName.PlanUsageUpdated, new PlanUsage("codex", "a1", windows, "2026-10-22T09:00:00.000Z").toJson());

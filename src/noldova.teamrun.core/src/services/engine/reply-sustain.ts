@@ -36,7 +36,6 @@ import type { DatabaseContext } from "../database-context.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
 import { SecretWaitNotice } from "../secret-wait-notice.js";
 import { SecretWait } from "../secret-wait.js";
-import type { AccountLimits } from "../sustain/account-limits.js";
 import { ChatSummary } from "../sustain/chat-summary.js";
 import { HandoverNote } from "../sustain/handover-note.js";
 import type { HandoverPrompt } from "../sustain/handover-prompt.js";
@@ -67,7 +66,6 @@ export class ReplySustain {
   private readonly state: TurnState;
   private readonly timer: ITimer;
   private readonly planUsage: IPlanUsageService | null;
-  private readonly limits: AccountLimits;
   private readonly attempts: SustainAttempts;
   private readonly summaries: HandoverSummaries;
   private readonly sustain: SustainRouter;
@@ -84,7 +82,7 @@ export class ReplySustain {
   private readonly windowOnAsync: IEngineCallbacks["windowOnAsync"];
   private readonly prepareTeammateReplyAsync: IEngineCallbacks["prepareTeammateReplyAsync"];
 
-  public constructor(services: EngineServices, state: TurnState, timer: ITimer, planUsage: IPlanUsageService | null, limits: AccountLimits,
+  public constructor(services: EngineServices, state: TurnState, timer: ITimer, planUsage: IPlanUsageService | null,
     attempts: SustainAttempts, summaries: HandoverSummaries, sustain: SustainRouter, accounts: ReplyAccounts,
     keptSessions: KeptSessions, wakes: ChatWakes, callbacks: IEngineCallbacks) {
     this.context = services.context;
@@ -99,7 +97,6 @@ export class ReplySustain {
     this.state = state;
     this.timer = timer;
     this.planUsage = planUsage;
-    this.limits = limits;
     this.attempts = attempts;
     this.summaries = summaries;
     this.sustain = sustain;
@@ -616,15 +613,9 @@ export class ReplySustain {
     }
   }
 
-  public async noteLimitAsync(provider: Provider | null, run: ReplyRun): Promise<void> {
-    const limit = run.limit;
-    if (Object.isNull(provider) || Object.isNull(limit))
-      return;
-    const account = await this.sustain.accountOfAsync(new TeammateFallback(provider.id, run.requested.model));
-    if (!Object.isNull(account.pool) || run.leftItsAccount)
-      return;
-    const held = this.planUsage?.list().find(t => t.providerId === provider.id && Object.isNull(t.pool))?.usedUpUntil ?? null;
-    await this.limits.recordAsync(account, new Date(this.timer.now()).toISOString(), limit.resetsAt ?? held);
+  public async noteLimitAsync(run: ReplyRun): Promise<void> {
+    if (!Object.isNull(run.limit))
+      await this.planUsage?.whenKeptAsync();
   }
 
   public stoppedAccountOf(provider: Provider, model: string | null): string {

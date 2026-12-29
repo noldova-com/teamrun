@@ -7,7 +7,6 @@
  */
 
 import "@noldova/context.core";
-import { SqlQuery } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources, UsageLimit } from "@noldova/teamrun.core";
@@ -551,7 +550,8 @@ export class MemberProviderTests {
     await MemberProviderTests.askAsync(host, chat, alice);
     const notes = (await MemberProviderTests.messagesAsync(host, chat)).flatMap(t => t.details.map(u => u.text)).filter(t => t.includes("Third"));
     host.adapter.limits.clear();
-    await host.context.database.connection.executeAsync(new SqlQuery("DELETE FROM accountLimits"));
+    for (const provider of [work, spare, third])
+      await host.planUsage.forgetLimitAsync(provider.id);
     await MemberProviderTests.askAsync(host, chat, alice);
 
     Assert.areEqual(`${spare.id} fake-large null,${work.id} fake-large null`, first);

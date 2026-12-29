@@ -559,7 +559,7 @@ A failed reply shows its reason in the chat, in the provider's own words, with t
 The red error says it once: the reply's header doesn't add **Failed**.
 
 - When the provider doesn't offer the chosen model, the error says so; choose another model in the message box or in the teammate's dialog.
-- When the provider's plan is used up, a line above the error says so, such as `Codex · Work: used up, resets` *a time*.
+- When the provider's plan is used up, a line above the error says so, such as `Codex · Work: used up, back at` *a time*.
   To keep working, see [When usage runs out](sustain.md).
   Grok's answer that its usage balance is exhausted counts as a used-up plan too.
   A reply stopped at a usage limit keeps what the provider said after the stopped line.
