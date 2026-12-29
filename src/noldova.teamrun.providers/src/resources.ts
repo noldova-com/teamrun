@@ -1538,6 +1538,9 @@ export class Resources {
   public static readonly claudeAttachmentsOffVariable: string = "CLAUDE_CODE_DISABLE_ATTACHMENTS";
   public static readonly claudeCheckingVersion: string = "2.1.358";
   public static readonly claudeCheckingTools: readonly string[] = ["Read", "Glob", "Grep"];
+  public static readonly claudeCheckGateQuestion: string = "Ready to check?";
+  public static readonly claudeCheckGateReason: string = "TeamRun only reads how Claude Code started.";
+  public static readonly claudeCheckNotAsAsked: string = "Claude Code didn't start the way a check needs it, so TeamRun sent it nothing.";
   public static readonly claudeRestrictedArgument: string = "restricted";
   public static readonly claudeIsolatedVersion: string = "2.1.290";
   public static readonly claudeAutoMemoryOffVariable: string = "CLAUDE_CODE_DISABLE_AUTO_MEMORY";

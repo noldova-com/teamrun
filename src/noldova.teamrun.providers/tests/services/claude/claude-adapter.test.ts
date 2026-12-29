@@ -21,7 +21,8 @@ import { Assert, TestClass, TestData, TestMethod, Timeout } from "@noldova/conte
 import {
   CheckerReach,
   Resources as CoreResources, ForkRequest, type IProviderApiKeys, ModeCeiling, NodeTimer, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TimeoutException,
-  SummaryTurn, TitleTurn, TurnMemory, TurnOutcome, TurnRequest, type TurnResult, TurnTools, WakeReach, WakeTurn, RemovedApiKeyDigest, type SignInCheck
+  SummaryTurn, TitleTurn, TurnMemory, TurnOutcome, TurnRequest, type TurnResult, TurnTools, WakeReach, WakeTurn, WorkCheckException,
+  RemovedApiKeyDigest, type SignInCheck
 } from "@noldova/teamrun.core";
 import { ApiKeyVendor, AuthStatus, BackgroundTaskStatus, ChatMemberSettings, ClaudeKeyGate, DetailKind, ErrorCode, MessageAttachment, type OwnMcpServer, type PlanWindow,
   Provider, ProviderAbility, ProviderModel, ReplyPlan, type ReplyUsage, RequestedSettings, Resources as ProtocolResources, SharedMcpHeader, SharedMcpServerDefinition,
@@ -86,10 +87,12 @@ export class ClaudeAdapterTests {
     mkdirSync(provider.profileDir, { recursive: true });
     writeFileSync(join(provider.profileDir, ".claude.json"), "{}");
     const plain = host.createRequest("Read", provider);
-    const seen: (Options | null)[] = [];
+    const seen: (Options | undefined)[] = [];
     for (const request of [TurnRequest.reading(plain.provider, plain.workingDirectory, plain.prompt, plain.requested, null, "Read"), plain]) {
-      host.factory.next = new FakeClaudeQuery([SdkMessages.init("s-read", "none", null, []), SdkMessages.success("s-read", "done")]);
-      await adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal);
+      host.factory.next = new FakeClaudeQuery([...request === plain ? [] : ClaudeAdapterTests.gateSteps(), SdkMessages.init("s-read", "none", null, []),
+        SdkMessages.success("s-read", "done")]);
+      const { outcome } = await adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal);
+      Assert.areEqual(TurnOutcome.Completed, outcome);
       seen.push(host.factory.lastOptions);
     }
     await adapter.shutdown();
@@ -103,6 +106,74 @@ export class ClaudeAdapterTests {
     Assert.areEqual("true false", seen.map(t => t?.strictMcpConfig).join(" "));
     Assert.areEqual("true false", seen.map(t => t?.settingSources?.length === 0).join(" "));
     Assert.areEqual("true false", seen.map(t => t?.env?.["CLAUDE_CODE_DISABLE_ATTACHMENTS"] === "1").join(" "));
+  }
+
+  private static gateSteps(changes: Partial<SDKSystemMessage> = {}): FakeQueryStep[] {
+    return [{ ...SdkMessages.init("s-read", "none", null, []), tools: ["Grep", "Read", "Glob"], permissionMode: "plan", ...changes },
+      SdkMessages.success("s-read", ""), SdkMessages.sessionState("s-read", "idle")];
+  }
+
+  @TestMethod
+  public async asksTheCheckersQuestionOnlyAfterTheProgramToldHowItStarted(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const query = new FakeClaudeQuery([new WaitForInputStep(), ...ClaudeAdapterTests.gateSteps(), new WaitForInputStep(),
+      SdkMessages.init("s-read", "none", null, []), SdkMessages.success("s-read", "done")]);
+    host.factory.next = query;
+    const plain = host.createRequest("The change");
+
+    const result = await adapter.runTurn(TurnRequest.reading(null, plain.workingDirectory, "The change", plain.requested, null, "The change"),
+      new RecordingTurnListener(), new AbortController().signal);
+    const [hook] = host.factory.lastOptions?.hooks?.UserPromptSubmit?.[0]?.hooks ?? [];
+    const answers: (HookJSONOutput | undefined)[] = [];
+    for (const prompt of ["Ready to check?", "The change"])
+      answers.push(await hook?.({ hook_event_name: "UserPromptSubmit", prompt, session_id: "s-read", transcript_path: "", cwd: "" }, undefined,
+        { signal: new AbortController().signal }));
+    await adapter.shutdown();
+
+    Assert.areEqual("Completed Ready to check?,The change", `${result.outcome} ${host.factory.promptTexts.join()}`);
+    Assert.areEqual(JSON.stringify([{ decision: "block", reason: "TeamRun only reads how Claude Code started.",
+      hookSpecificOutput: { hookEventName: "UserPromptSubmit", suppressOriginalPrompt: true } }, {}]), JSON.stringify(answers));
+  }
+
+  @TestMethod
+  @TestData("another tool", { tools: ["Read", "Glob", "Grep", "Bash"] })
+  @TestData("a tool less", { tools: ["Read", "Glob"] })
+  @TestData("another mode", { permissionMode: "default" })
+  @TestData("a server", { mcp_servers: [{ name: "made-up", status: "connected" }] })
+  @TestData("no start", null)
+  public async sendsNothingToAProgramThatStartedInAnotherWay(what: string, changes: Partial<SDKSystemMessage> | null): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const query = new FakeClaudeQuery(Object.isNull(changes) ? [] : [...ClaudeAdapterTests.gateSteps(changes), new WaitForCloseStep()]);
+    host.factory.next = query;
+    const plain = host.createRequest("The change");
+
+    const error = await Assert.throwsAsync(() => adapter.runTurn(TurnRequest.reading(null, plain.workingDirectory, "The change", plain.requested, null,
+      "The change"), new RecordingTurnListener(), new AbortController().signal), WorkCheckException);
+    await adapter.shutdown();
+
+    Assert.areEqual(`${what}: Claude Code didn't start the way a check needs it, so TeamRun sent it nothing.`, `${what}: ${error.message}`);
+    Assert.isFalse(host.factory.promptTexts.includes("The change"));
+    Assert.isTrue(query.closeCount > 0);
+  }
+
+  @TestMethod
+  public async waitsOnlySoLongForTheProgramToTellHowItStarted(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const query = new FakeClaudeQuery([new WaitForInputStep(), new WaitForCloseStep()]);
+    host.factory.next = query;
+    const plain = host.createRequest("The change");
+
+    const running = Assert.throwsAsync(() => adapter.runTurn(TurnRequest.reading(null, plain.workingDirectory, "The change", plain.requested, null,
+      "The change"), new RecordingTurnListener(), new AbortController().signal), WorkCheckException);
+    await Wait.until(() => host.factory.promptTexts.length === 1, "The program got no first question.");
+    host.timer.advance(host.timings.initializeTimeout);
+    await running;
+    await adapter.shutdown();
+
+    Assert.areEqual("Ready to check? 1", `${host.factory.promptTexts.join()} ${query.closeCount}`);
   }
 
   @TestMethod

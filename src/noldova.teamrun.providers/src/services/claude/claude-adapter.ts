@@ -11,7 +11,7 @@ import { mkdirSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { EffortLevel, McpServerConfig, McpServerStatus, Options, PermissionMode, SDKUserMessage }
+import type { EffortLevel, HookJSONOutput, McpServerConfig, McpServerStatus, Options, PermissionMode, SDKUserMessage }
   from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
@@ -69,6 +69,7 @@ import { ClaudeMemoryFolder } from "./claude-memory-folder.js";
 import { ClaudeSignInReader } from "./claude-sign-in.reader.js";
 import { DeltaStream } from "../delta-stream.js";
 import { ClaudeChat } from "./claude-chat.js";
+import { ClaudeCheckGate } from "./claude-check-gate.js";
 import { ClaudeCompactionReader } from "./claude-compaction.reader.js";
 import { ClaudeModelRows } from "./claude-model-rows.js";
 import { ClaudeModes } from "./claude-modes.js";
@@ -983,6 +984,8 @@ export class ClaudeAdapter implements IProviderAdapter {
     this.chats.add(chat);
     this.chatProviders.set(chat, request.provider?.id ?? null);
     try {
+      if (request.leavesSecretFiles)
+        await ClaudeCheckGate.passAsync(chat.input, query, this.timer, this.timings.initializeTimeout);
       const own = await this.ownServersOf(request, base, environment);
       const others = ClaudeAdapter.serversOf(request, served, environment);
       const servers = { ...own, ...others };
@@ -1235,6 +1238,11 @@ export class ClaudeAdapter implements IProviderAdapter {
     return !Object.isNullOrUndefined(key) && ScratchFolder.holds(scratch, input[key]);
   }
 
+  private static blockedPrompt(reason: string): HookJSONOutput {
+    return { decision: Resources.blockDecision, reason,
+      hookSpecificOutput: { hookEventName: Resources.userPromptSubmitHookEvent, suppressOriginalPrompt: true } };
+  }
+
   private createOptions(
     command: ProcessCommand,
     request: TurnRequest,
@@ -1284,10 +1292,10 @@ export class ClaudeAdapter implements IProviderAdapter {
           return {};
         }] }],
         [Resources.userPromptSubmitHookEvent]: [{ hooks: [async input =>
-          input.hook_event_name === Resources.userPromptSubmitHookEvent && await chat.refusesPromptAsync(input.session_id, input.prompt)
-            ? { decision: Resources.blockDecision, reason: Resources.claudeReminderCancelled,
-              hookSpecificOutput: { hookEventName: Resources.userPromptSubmitHookEvent, suppressOriginalPrompt: true } }
-            : {}] }],
+          request.leavesSecretFiles && input.hook_event_name === Resources.userPromptSubmitHookEvent && input.prompt === Resources.claudeCheckGateQuestion
+            ? ClaudeAdapter.blockedPrompt(Resources.claudeCheckGateReason)
+            : input.hook_event_name === Resources.userPromptSubmitHookEvent && await chat.refusesPromptAsync(input.session_id, input.prompt)
+              ? ClaudeAdapter.blockedPrompt(Resources.claudeReminderCancelled) : {}] }],
         [Resources.stopHookEvent]: [{ hooks: [async input => {
           if (input.hook_event_name === Resources.stopHookEvent)
             await chat.noteRemindersAsync(input);
