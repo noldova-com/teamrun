@@ -20521,8 +20521,8 @@ export interface IAutomationEngine {
  * A teammate whose provider is turned off, signed out or of a kind that isn't registered doesn't start: the reply gets a note with the reason, and the same
  * wake tells the reply's teammate.
  */
-export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkSource, IOutsideMessages, IPermissionAsker, ISenderCommands, ISenderSends,
-  ISenderTokens {
+export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkSource, IOutsideMessages, IPermissionAsker, ISenderCommands,
+  ISenderSends, ISenderTokens {
   /**
    * Initializes the engine.
    * @param context The context of the data directory, for the transaction that records a send.

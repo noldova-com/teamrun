@@ -1803,7 +1803,8 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     return Object.isNull(provider) || !this.registry.has(provider.kind) ? null : provider.kind;
   }
 
-  private async modeCeilingOfAsync(teammate: Teammate, source: string | null, chatId: string, limit: AnswerLimit, transaction?: SqlTransaction): Promise<number> {
+  private async modeCeilingOfAsync(teammate: Teammate, source: string | null, chatId: string, limit: AnswerLimit,
+    transaction?: SqlTransaction): Promise<number> {
     return Object.isNull(source) ? Resources.handOffReadOnlyLevel
       : ModeLevels.levelOf(this.registry.get(source), await this.ownModeOfAsync(teammate, source, chatId, limit, transaction));
   }
