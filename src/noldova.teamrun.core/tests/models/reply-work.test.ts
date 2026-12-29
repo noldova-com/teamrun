@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ReplyWork } from "@noldova/teamrun.core";
 import { ErrorCode, Message, MessageAuthor, MessageStatus, ObservedSettings, Provenance, RequestedSettings } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -42,6 +42,19 @@ export class ReplyWorkTests {
     Assert.isNull(marked.wake);
     work.run.close();
     marked.run.close();
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public keepsWhetherItWasPreparedWithAChoiceForTheChatWhenItIsMarkedOrGoesAgain(isChosenHere: boolean): void {
+    const message = new Message("m", "c", 1, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t");
+    const work = new ReplyWork(message, null, null, message, 0, null, null, null, 1, isChosenHere);
+    const [marked, again] = [work.withAwaited(), work.again()];
+
+    Assert.areEqual([isChosenHere, isChosenHere, isChosenHere].join(), [work.isChosenHere, marked.isChosenHere, again.isChosenHere].join());
+    for (const item of [work, marked, again])
+      item.run.close();
   }
 
   @TestMethod

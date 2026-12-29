@@ -257,8 +257,7 @@ export class ProviderKindsService implements IProviderKindsService {
     const answer = known ?? await this.askResetAsync(params, provider, attempt, ask);
     this.resetAttempts.delete(provider.id);
     if (answer === UsageResetAnswer.Used || answer === UsageResetAnswer.AlreadyUsed)
-      await this.planUsage.forgetLimitAsync(provider.id)
-        .catch((error: unknown) => this.log?.write(Resources.formatLimitNotForgotten(provider.label, Resources.messageOf(error))));
+      await this.planUsage.forgetLimitAsync(provider.id);
     await this.readPlanUsageAsync(params).catch(() => null);
     return answer;
   }

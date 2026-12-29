@@ -163,6 +163,12 @@
   --nol-meter-color: var(--nol-text-muted);
 }
 
+.usage-stop {
+  color: var(--nol-text-muted);
+  font-size: var(--nol-text-small);
+  line-height: var(--nol-line-label);
+}
+
 .last {
   display: -webkit-box;
   margin: 0;

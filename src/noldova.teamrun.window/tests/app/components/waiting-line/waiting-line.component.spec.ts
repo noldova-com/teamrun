@@ -13,7 +13,7 @@ import { Approval, ApprovalKind, ApprovalListParams, ApprovalOption, ApprovalOut
   ChatRewoundPayload, ContentClip, ContentRange, DetailKind, ErrorCode, EventName, Message, MessageAuthor, MessageDetail, MessagePageParams, MessageStatus, MethodName, PermissionDetail,
   PermissionDetailKind, PermissionPayload, PermissionRisk, QuestionOption, ReplySummary, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
-import { onTestFinished } from "vitest";
+import { onTestFinished, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { WaitingLineComponent } from "../../../../src/app/components/waiting-line/waiting-line.component";
@@ -22,6 +22,7 @@ import { KeepShortcut } from "../../../../src/app/models/keep-shortcut";
 import { WaitingNote } from "../../../../src/app/models/waiting-note";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { CommandTargetsService } from "../../../../src/app/services/command-targets.service";
+import { RequestSightService } from "../../../../src/app/services/request-sight.service";
 import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { Resources } from "../../../../src/resources";
 import { AppAsk } from "../../../fixtures/app-ask.fixture";
@@ -82,6 +83,19 @@ describe("WaitingLineComponent", () => {
   };
 
   afterEach(() => part.release());
+
+  it("keeps watching the same hand when the history redraws the waiting note", async () => {
+    TestBed.configureTestingModule({ providers: [RequestSightService] });
+    part = await WaitingLinePart.createAsync(note, [command]);
+    const sight = TestBed.inject(RequestSightService);
+    await Wait.until(() => expect(sight.hasHand("m2")).toBe(true));
+    const watches = vi.spyOn(sight, "watchHand");
+    onTestFinished(() => watches.mockRestore());
+    part.fixture.componentRef.setInput("note", new WaitingNote("org-bob", "m2", "Bob", at));
+    await part.fixture.whenStable();
+    expect(watches).not.toHaveBeenCalled();
+    expect(sight.hasHand("m2")).toBe(true);
+  });
 
   it("previews its chat on a click and keeps the tab on a double-click or with Ctrl or Cmd and Enter", async () => {
     part = await WaitingLinePart.createAsync(new WaitingNote("org-bob", "m2", "Rita", SampleData.timestamp));

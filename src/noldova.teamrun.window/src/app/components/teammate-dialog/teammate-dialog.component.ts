@@ -191,7 +191,7 @@ export class TeammateDialogComponent {
   protected readonly providerOptions: Signal<readonly SelectOption[]> = computed(() => {
     const saved = this.shownProviders().filter(([t]) => t.enabled || t.id === this.providerId())
       .map(([provider, label]) => new SelectOption(provider.id, provider.enabled ? label : Resources.formatDisabledProviderOption(label),
-        this.usage.usedUpLabel(this.store().planUsageOfProvider(provider.id, provider.id === this.providerId() ? this.model() : null))));
+        this.usedUpOf(provider)));
     const unavailable = Object.isUndefined(this.provider()) && this.providerId().length > 0 ? [new SelectOption(this.providerId(), Resources.unavailableTeammateLabel)] : [];
     return [...unavailable, ...saved];
   });
@@ -314,6 +314,11 @@ export class TeammateDialogComponent {
       if (this.catalog()?.awaitsTurn === true && t.provenance?.providerId === this.providerId())
         this.loadModels(true, true);
     })));
+  }
+
+  private usedUpOf(provider: Provider): string | null {
+    const usage = this.store().planUsageOfProvider(provider.id, provider.id === this.providerId() ? this.model() : null);
+    return this.usage.usedUpLabel(usage, this.store().poolNameOf(usage));
   }
 
   protected editName(event: globalThis.Event): void {

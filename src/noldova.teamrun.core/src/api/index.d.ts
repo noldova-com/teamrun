@@ -163,6 +163,7 @@ import type {
   PlanUsage,
   PlanUsageParams,
   PlanWindow,
+  PlanWindowName,
   PlansClearedPayload,
   Project,
   ProjectIdParams,
@@ -1778,7 +1779,8 @@ export interface IPlanUsageService {
   record(kind: string, providerId: string | null, windows: readonly PlanWindow[], readAt: string, plan?: string | null, resets?: UsageResets | null): PlanUsage;
 
   /**
-   * Forgets that a provider's account was at its limit, once an extra usage reset set the limit back, so continuity uses the account again.
+   * Forgets that a provider's account was at its limit, once an extra usage reset set the limit back, so continuity uses the account again
+   * and its plan use no longer shows the refusal.
    * The limits of its pools stay.
    * @param providerId The `Provider` id.
    */
@@ -1800,15 +1802,22 @@ export interface IPlanUsageService {
   accountOf(providerId: string | null): number;
 
   /**
-   * Stops a limit pool once its provider refused a reply at its limit, and publishes its plan use. The stop holds until its reset, or until a read
-   * that began after it shows room in every window of the pool; a later read can move the reset only later.
+   * Stops a limit pool or a whole account once its provider refused a reply at its limit, and publishes its plan use. A pool's stop holds until its
+   * reset, or until a read that began after it shows room in every window of the pool; a later read can move the reset only later.
+   * A whole account's stop holds below 100% too, until its reset or until a later read shows less use of the window that resets with it. Where
+   * neither the provider nor a nearly full window names a reset, the next later read ends it.
    * @param kind The kind's id.
    * @param providerId The `Provider` id, or `null` for the provider's default sign-in.
-   * @param pool The limit pool's id.
+   * @param pool The limit pool's id, or `null` for the whole account.
    * @param resetsAt When the limit resets, as an ISO 8601 time, or `null` when the provider didn't say. An earlier time than the one held is left out,
    * and one that has passed stops nothing.
    */
-  stop(kind: string, providerId: string | null, pool: string, resetsAt: string | null): void;
+  stop(kind: string, providerId: string | null, pool: string | null, resetsAt: string | null): void;
+
+  /**
+   * Waits until the limits seen so far are kept, so continuity reads them, trying once more the ones that couldn't be written.
+   */
+  whenKeptAsync(): Promise<void>;
 
   /**
    * Lists every provider's last plan use, each with whether it is used up, the one state continuity reads too.
@@ -6124,7 +6133,7 @@ export declare class Resources {
   public static readonly messageContentsMigrationId: string;
   /** The id of {@link KeptRepliesMigration}. */
   public static readonly keptRepliesMigrationId: string;
-  /** Keeps a reply that waits for an update: its id, hop, turns, chain and, as JSON, its senders. */
+  /** Keeps a reply that waits for an update: its id, hop, turns, chain and, as JSON, its senders and whether it was prepared with a choice for the chat. */
   public static readonly keepReply: string;
   /** Reads the replies that wait for an update. */
   public static readonly selectKeptReplies: string;
@@ -10113,6 +10122,14 @@ export declare class Resources {
    * @param pool The limit's name, as `LimitPool.displayName` gives it.
    */
   public static formatStoppedPool(account: string, pool: string): string;
+
+  /**
+   * Builds the log line for a change to a usage limit that couldn't be saved.
+   * @param account The `LimitedAccount.key`.
+   * @param reason The failure's kind.
+   * @returns The line.
+   */
+  public static formatLimitNotSaved(account: string, reason: string): string;
 
   /**
    * A reply's error when its turn stopped at a usage limit: "Stopped: Claude · Work reached its usage limit.", then `after`, its reset or the
@@ -17148,13 +17165,16 @@ export declare class LimitStop {
   public readonly seenAt: string;
   /** When the limit resets, as an ISO 8601 time, or `null` when it isn't known. */
   public readonly resetsAt: string | null;
+  /** The window a whole account was refused for, or `null` when none reported so far resets with the stop, and for a limit pool. */
+  public readonly refused: RefusedWindow | null;
 
   /**
    * Initializes the stop.
    * @param seenAt When the limit was seen.
    * @param resetsAt When it resets, or `null`.
+   * @param refused The window the account was refused for, or `null`, the default.
    */
-  public constructor(seenAt: string, resetsAt: string | null);
+  public constructor(seenAt: string, resetsAt: string | null, refused?: RefusedWindow | null);
 
   /**
    * The stop a read shows: the latest reset of its used-up windows, not known when one of them names none.
@@ -17207,6 +17227,23 @@ export declare class LimitStop {
 }
 
 /**
+ * The window a whole account was refused for, with its last known use: a later read ends the refusal once it shows less use of that window.
+ */
+export declare class RefusedWindow {
+  /** The window's name. */
+  public readonly name: PlanWindowName;
+  /** Its use when last read, in whole percent. */
+  public readonly percent: number;
+
+  /**
+   * Initializes the window.
+   * @param name The window's name.
+   * @param percent Its use, in whole percent.
+   */
+  public constructor(name: PlanWindowName, percent: number);
+}
+
+/**
  * What a usage limit holds for: a provider's whole account, or one of its kind's limit pools, such as Antigravity's Gemini models.
  */
 export declare class LimitedAccount {
@@ -17248,9 +17285,9 @@ export declare class AccountLimits {
    * @param account The account, or its limit pool.
    * @param seenAt When TeamRun saw the limit, as an ISO 8601 time.
    * @param resetsAt When the limit resets, as an ISO 8601 time, or `null` when the provider didn't say.
-   * @param transaction The transaction to write in; the connection when left out.
+   * @param refused The window a whole account was refused for, or `null`, the default.
    */
-  public recordAsync(account: LimitedAccount, seenAt: string, resetsAt: string | null, transaction?: SqlTransaction): Promise<void>;
+  public recordAsync(account: LimitedAccount, seenAt: string, resetsAt: string | null, refused?: RefusedWindow | null): Promise<void>;
 
   /**
    * Deletes the limit kept for an account or its limit pool; nothing when there is none.
@@ -17259,8 +17296,8 @@ export declare class AccountLimits {
   public forgetAsync(account: LimitedAccount): Promise<void>;
 
   /**
-   * Lists the stops kept for limit pools, without the limits of whole accounts.
-   * @returns Each pool with its stop.
+   * Lists the stops kept for whole accounts and for limit pools.
+   * @returns Each account or pool with its stop.
    */
   public listStopsAsync(): Promise<ReadonlyMap<LimitedAccount, LimitStop>>;
 
@@ -17868,8 +17905,9 @@ export declare class PlanUsageService implements IPlanUsageService, Disposable {
    * While a pool is stopped, its used-up windows name no other reset than the stop's.
    * @param events Where `PlanUsageUpdated` is published.
    * @param timer The clock that tells whether a reset has passed and waits for the next one; a `NodeTimer` by default.
+   * @param log Where a change to a stop that can't be written is named, or `null` for nowhere; `null` by default.
    */
-  public constructor(events: IEventSink, timer?: ITimer);
+  public constructor(events: IEventSink, timer?: ITimer, log?: ILog | null);
 
   /**
    * @inheritdoc
@@ -17900,17 +17938,19 @@ export declare class PlanUsageService implements IPlanUsageService, Disposable {
   /**
    * @inheritdoc
    */
-  public stop(kind: string, providerId: string | null, pool: string, resetsAt: string | null): void;
+  public stop(kind: string, providerId: string | null, pool: string | null, resetsAt: string | null): void;
 
   /**
-   * Takes up the stops of limit pools kept before a restart, drops those that have passed or whose provider is gone, and from then on keeps each change.
+   * Takes up the stops of whole accounts and limit pools kept before a restart, drops those that have passed or whose provider is gone,
+   * and from then on keeps each change.
    * @param limits Where the stops are kept.
    * @param providers The providers.
    */
   public restoreAsync(limits: AccountLimits, providers: readonly Provider[]): Promise<void>;
 
   /**
-   * Waits until the changes made so far are kept; one that can't be written is left out.
+   * Waits until the changes made so far are kept, trying once more the ones that couldn't be written; the latest of each account stays to be tried
+   * again, here and at each report.
    */
   public whenKeptAsync(): Promise<void>;
 
@@ -24918,6 +24958,14 @@ export declare class HeldRepliesMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
+/** Adds the window a whole account was refused for, and its last known use, to each kept limit; the limits kept before name none. */
+export declare class RefusedWindowsMigration extends SqlMigration {
+  /** Uses the fixed migration id. */
+  public constructor();
+  /** Adds the columns. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
 /** Creates the table for the issues somebody gave to a teammate or took away. */
 export declare class IssueDecisionsMigration extends SqlMigration {
   public constructor();
@@ -25692,12 +25740,17 @@ export declare class ReplyWork {
    * The id of the reply that began the chain of hand-offs this reply belongs to, its own id when it begins one.
    */
   public readonly chain: string;
+  /**
+   * Whether its teammate had settings of its own for the chat when this reply was prepared, so they are checked on the account it runs on, also
+   * when that choice is cleared meanwhile.
+   */
+  public readonly isChosenHere: boolean;
 
   /**
    * Captures the immutable inputs and creates reply cancellation state.
    */
   public constructor(message: Message, provider: Provider | null, instructions: string | null, trigger: Message, hop: number, wake?: WakeTurn | null,
-    chain?: string | null, continued?: Message | null, turns?: number);
+    chain?: string | null, continued?: Message | null, turns?: number, isChosenHere?: boolean);
 
   /**
    * The same work before it starts, with its reply marked as one whose answer another chat waits for (`Message.isAwaited`).

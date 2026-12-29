@@ -35,6 +35,22 @@ describe("RequestSightService", () => {
 
   afterEach(() => lists.splice(0).forEach(t => t.release()));
 
+  it("sees a hand at the edge even inside the inset used for request cards", async () => {
+    const shown = list();
+    const hand = shown.add(16);
+    shown.list.prepend(hand);
+    shown.viewport.scrollTop = 0;
+    const leave = sight.watchHand(hand, "reply");
+    await Wait.until(() => expect(sight.hasHand("reply")).toBe(true));
+    expect(sight.hasHand("another")).toBe(false);
+    shown.viewport.scrollTop = 10;
+    await Wait.until(() => expect(sight.hasHand("reply")).toBe(false));
+    shown.viewport.scrollTop = 0;
+    await Wait.until(() => expect(sight.hasHand("reply")).toBe(true));
+    leave();
+    expect(sight.hasHand("reply")).toBe(false);
+  });
+
   it("knows which requests are in view, until each one leaves", async () => {
     const shown = list();
     const above = shown.add(50);

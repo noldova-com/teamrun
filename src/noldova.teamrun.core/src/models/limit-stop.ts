@@ -10,14 +10,17 @@ import "@noldova/context.core";
 import type { PlanWindow } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
+import type { RefusedWindow } from "./refused-window.js";
 
 export class LimitStop {
   public readonly seenAt: string;
   public readonly resetsAt: string | null;
+  public readonly refused: RefusedWindow | null;
 
-  public constructor(seenAt: string, resetsAt: string | null) {
+  public constructor(seenAt: string, resetsAt: string | null, refused: RefusedWindow | null = null) {
     this.seenAt = seenAt;
     this.resetsAt = resetsAt;
+    this.refused = refused;
   }
 
   public static of(windows: readonly PlanWindow[], readAt: string, now: number): LimitStop | null {
