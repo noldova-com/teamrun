@@ -33,6 +33,7 @@ import { ConversationComponent } from "../../src/app/components/conversation/con
 import { AbilitiesPageComponent } from "../../src/app/components/abilities-page/abilities-page.component";
 import { ApiKeysPageComponent } from "../../src/app/components/api-keys-page/api-keys-page.component";
 import { InstructionsPageComponent } from "../../src/app/components/instructions-page/instructions-page.component";
+import { PrivateFoldersPageComponent } from "../../src/app/components/private-folders-page/private-folders-page.component";
 import { ScratchFoldersPageComponent } from "../../src/app/components/scratch-folders-page/scratch-folders-page.component";
 import { AbilitySettingsRows } from "../../src/app/services/ability-settings-rows";
 import { ConversationPlaceholderComponent } from "../../src/app/components/conversation-placeholder/conversation-placeholder.component";
@@ -615,11 +616,13 @@ describe("TeamRun's window part", () => {
 
     await part.activateAsync(context);
 
-    expect(context.settingsPages.map(t => t.name)).toEqual(["teamrun.abilities", "teamrun.apiKeys", "teamrun.instructions", "teamrun.scratchFolders"]);
+    expect(context.settingsPages.map(t => t.name)).toEqual(["teamrun.abilities", "teamrun.apiKeys", "teamrun.instructions", "teamrun.scratchFolders",
+      "teamrun.privateFolders"]);
     await expect(context.settingsPages[0]?.loadComponent()).resolves.toBe(AbilitiesPageComponent);
     await expect(context.settingsPages[1]?.loadComponent()).resolves.toBe(ApiKeysPageComponent);
     await expect(context.settingsPages[2]?.loadComponent()).resolves.toBe(InstructionsPageComponent);
     await expect(context.settingsPages[3]?.loadComponent()).resolves.toBe(ScratchFoldersPageComponent);
+    await expect(context.settingsPages[4]?.loadComponent()).resolves.toBe(PrivateFoldersPageComponent);
     expect([[...context.settingsRows.keys()], AbilitySettingsRows.of(context) === null]).toEqual([["teamrun.abilities"], false]);
     await part.deactivateAsync();
     expect(AbilitySettingsRows.of(context)).toBeNull();

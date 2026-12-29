@@ -120,6 +120,7 @@ import { ReplyTools } from "../../models/reply-tools";
 import { TeammateCandidates } from "../../services/teammate-candidates";
 import { TimeFormatService } from "../../services/time-format.service";
 import { UsageFormatterService } from "../../services/usage-formatter.service";
+import { WorkCheckStoreService } from "../../services/work-check-store.service";
 import { ViewedImage } from "../../models/viewed-image";
 import { PageCardComponent } from "../pages/page-card/page-card.component";
 
@@ -147,6 +148,7 @@ export abstract class MessageRowRules {
   protected readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly organizations: OrganizationCatalog = OrganizationCatalog.of(this.context);
   protected readonly groupActivity: GroupActivityService | null = inject(GroupActivityService, { optional: true });
+  private readonly checks: WorkCheckStoreService = WorkCheckStoreService.of(this.context);
   protected readonly clock: ClockService = inject(ClockService);
   protected readonly clipped: ClippedContentService = inject(ClippedContentService);
   protected readonly tasks: BackgroundTaskStoreService = inject(BackgroundTaskStoreService);
@@ -345,6 +347,12 @@ export abstract class MessageRowRules {
   private readonly cardRows: Signal<readonly CardFile[]> = computed(() =>
     CardFile.of(this.cardFiles().map(t => t.files), this.cardFiles().map(t => t.reply.id)));
   protected readonly edits: Signal<readonly (FileEdit | FileChangeSummary)[]> = computed(() => this.cardRows().map(t => t.edit));
+  protected readonly checkedReply: Signal<Message | null> = computed(() => {
+    const replies = this.cardFiles().filter(t => t.hasChanges).map(t => t.reply);
+    if (replies.some(t => Object.isNull(t.endedAt) || Object.isNull(t.teammateId)))
+      return null;
+    return replies.find(t => !Object.isNull(this.checks.checkOf(t.chatId, t.id))) ?? replies.at(0) ?? null;
+  });
   protected readonly filesExpansion: Signal<ReplyExpansion> = computed(() => {
     const own = this.state().expansion;
     return this.otherReplies().map(t => this.store.messageControlsOf(t.chatId, this.keyOf(t))?.expansion).find(t => t?.hasFileChanges === true) ?? own;
@@ -803,10 +811,12 @@ export abstract class MessageRowRules {
     const text = first instanceof MessageText && !first.interim ? first : null;
     const cards = blocks.slice(Object.isNull(text) ? 0 : 1).map(t => t instanceof MessageSlot ? t.id : null);
     const files = cards.includes(Resources.filesSlot) && !this.filesExpansion().fileList() ? new EditedFilesSummary(this.edits(), this.formatter) : null;
+    const checked = this.checkedReply();
     const [error, outcome] = [this.plainError(), this.outcome()];
     const known = [...Object.isNull(error) ? [] : [this.errorSlotOf(error)], ...Object.isNull(files) ? [] : [Resources.filesSlot],
       ...Object.isNull(outcome) ? [] : [Resources.outcomeSlot]];
-    if (cards.length !== known.length || cards.some((t, index) => t !== known.at(index)) || !this.isPlain())
+    if (cards.length !== known.length || cards.some((t, index) => t !== known.at(index)) || !this.isPlain()
+      || !Object.isNull(checked) && !Object.isNull(this.checks.checkOf(checked.chatId, checked.id)))
       return null;
     const [message, author] = [this.message(), this.author()];
     const [name = null] = this.hasNameWork() ? this.nameTexts() : [];
@@ -815,7 +825,7 @@ export abstract class MessageRowRules {
     const shape = [author.id, this.isOwnWords(), this.grouped() && !this.isInLine(), this.hasFooter(), this.holdsToolsOnly(), this.endsPart(),
       this.showsFooter(), this.copyable(), Object.isNull(this.authorDescription()),
       name?.split(Resources.workSeparator).length, minimum.length, this.nameOpens(), this.isActivityOpen(),
-      Object.isNull(this.footerStats()), Object.isNull(stats), files?.hasTotals, this.status(), this.statusLabel(), Object.isNull(text), Object.isNull(error),
+      Object.isNull(this.footerStats()), Object.isNull(stats), files?.hasTotals, !Object.isNull(checked) && this.checks.isOffered(checked.chatId), this.status(), this.statusLabel(), Object.isNull(text), Object.isNull(error),
       Object.isNull(outcome)].join(Resources.shapeSeparator);
     const options = new MarkdownLightTextOptions(this.mentions(), true, MessageRowRules.linkSchemes, !this.isPerson(), !this.isPerson(), this.bodyReferences(),
       this.runsShell(), this.bodyRunOutputs(), Resources.lightCodeHeight);

@@ -77,7 +77,8 @@ import {
   UnusedFiles,
   UnusedFilesParams,
   UsedTeammatesPayload,
-  WaitingMessagesPayload
+  WaitingMessagesPayload,
+  WorkChecksPayload
 } from "@noldova/teamrun.protocol";
 
 import { FakeWindowPartContext } from "./fake-window-part-context.fixture";
@@ -205,6 +206,7 @@ export class SampleData {
       .answer(MethodName.ReadingPositionSave, () => null)
       .answer(MethodName.RunOutputList, () => [])
       .answer(MethodName.PersonFlagList, () => new PersonFlagList([]).toJson())
+      .answer(MethodName.WorkCheckList, t => new WorkChecksPayload(ChatIdParams.fromJson(t).chatId, [], false).toJson())
       .answer(MethodName.NotPutBackList, () => new NotPutBackList([]).toJson())
       .answer(MethodName.TeammateIssueList, () => new TeammateIssueList([]).toJson())
       .answer(MethodName.TeammatePullRequestList, () => new TeammatePullRequestList([], [], []).toJson())

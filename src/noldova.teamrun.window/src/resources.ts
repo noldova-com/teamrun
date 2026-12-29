@@ -1886,6 +1886,8 @@ export class Resources {
   public static readonly apiKeysPageName: string = "teamrun.apiKeys";
   public static readonly instructionsPageName: string = "teamrun.instructions";
   public static readonly scratchFoldersPageName: string = "teamrun.scratchFolders";
+  public static readonly privateFoldersPageName: string = "teamrun.privateFolders";
+  public static readonly lightCheckTextSelector: string = "nol-teamrun-work-check p";
   public static readonly windowsPlatformPrefix: string = "Win";
   public static readonly trashName: string = ProtocolResources.trashNameOf(navigator.platform);
   public static readonly scratchFoldersTitle: string = "Scratch folders";
