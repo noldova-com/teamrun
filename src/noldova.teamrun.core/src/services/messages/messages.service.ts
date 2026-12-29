@@ -594,7 +594,7 @@ export class MessagesService implements IMessagesService {
     const json = JSON.stringify(message.toJson());
     await this.table.insertAsync(message, json, transaction);
     if (message.author === MessageAuthor.User)
-      await this.archived.takeBackAsync(message.chatId, transaction, 
+      await this.archived.takeBackAsync(message.chatId, transaction,
         Object.isNull(message.sender) ? null : new ChatReturn(message.id, message.sender.name));
   }
 

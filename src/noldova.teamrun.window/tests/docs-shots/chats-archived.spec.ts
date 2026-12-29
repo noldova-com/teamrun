@@ -67,7 +67,7 @@ describe("the chats page's docs shot of the archived chats", () => {
 
   it("shows five archived chats, one with an ended reply and one with its buttons under the pointer, in light and dark", async () => {
     await Wait.until(() => expect(frame.querySelectorAll(".chat").length).toBe(chats.length));
-    const row = Listed.at([...frame.querySelectorAll(".chat")], 2);
+    const row = Listed.at([...frame.querySelectorAll<HTMLElement>(".chat")], 2);
     await PointerFixture.hoverAsync(row);
     await DocsShot.takeAsync("chats-archived", frame);
 
