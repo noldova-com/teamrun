@@ -455,8 +455,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       answeredAsync: (reply, transaction) => this.answeredAsync(reply, transaction),
       requireTeammateAsync: (id, transaction) => this.requireTeammateAsync(id, transaction),
       capEndsTasksAsync: (teammate, chatId) => this.capEndsTasksAsync(teammate, chatId),
-      sendMessageAsync: (params, prompt, allowed, signal, outside, commandLine, revoked, queued, place, mark) =>
-        this.sendPlanner.sendMessageAsync(params, prompt, allowed, signal, outside, commandLine, revoked, queued, place, mark),
+      sendMessageAsync: (params, prompt, allowed, signal, outside, commandLine, revoked, queued, place, mark, checkedReplyId) =>
+        this.sendPlanner.sendMessageAsync(params, prompt, allowed, signal, outside, commandLine, revoked, queued, place, mark, checkedReplyId),
       toolModeOfAsync: open => this.toolModeOfAsync(open),
       modeIn: requested => this.modeIn(requested),
       nameOf: reply => this.nameOf(reply),
@@ -1939,7 +1939,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const owners = await this.foundAsync(payloads.flatMap(t => ChatWakes.ownerIdsOf(t)), transaction);
     if (owners.length > 0)
       return owners;
-    const sources = payloads.map(t => t[Resources.wakeSourceMessageField]);
+    const sources = payloads.flatMap(t => [t[Resources.wakeSourceMessageField], t[Resources.checkedReplyField]]);
     return (await this.foundAsync([message.inReplyTo, ...sources].filter(Object.isString), transaction)).slice(0, 1);
   }
 

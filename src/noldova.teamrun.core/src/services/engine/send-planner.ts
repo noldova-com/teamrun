@@ -185,9 +185,9 @@ export class SendPlanner {
   public sendMessageAsync(params: MessageSendParams, prompt: string | null, allowed: SendAllowance | null,
     signal: AbortSignal | undefined, outside: MessageSender | null = null, commandLine: boolean = false,
     revoked: AbortSignal | null = null, queued: SavingSend | null = null, place: GroupPlace | null = null,
-    mark: ISendMark | null = null): Promise<MessageSendResult> {
+    mark: ISendMark | null = null, checkedReplyId: string | null = null): Promise<MessageSendResult> {
     const isFromPerson = Object.isNull(params.senderToken) && Object.isNull(outside) && Object.isNull(prompt);
-    const send = queued ?? new SavingSend(params.chatId, null, isFromPerson, mark);
+    const send = queued ?? new SavingSend(params.chatId, null, isFromPerson, mark, checkedReplyId);
     const runAsync = (): Promise<MessageSendResult> =>
       this.sendFollowedAsync(send, params, prompt, allowed, signal, outside, commandLine, revoked, place);
     return Object.isNull(queued) ? this.savingSends.followAsync(send, Object.isNull(params.senderToken) ? signal : undefined, runAsync) : runAsync();
@@ -258,8 +258,9 @@ export class SendPlanner {
         const room = Object.isNull(place) ? await this.places.lastAsync(chat.id, transaction) : await this.places.beforeWaitingAsync(chat.id, transaction);
         const sequence = room.sequence;
         const opening = await this.openingOfAsync(chat, params.text, attachments, transaction);
+        const checked = Object.isNull(send.checkedReplyId) ? {} : { [Resources.checkedReplyField]: send.checkedReplyId };
         const told = params.urgent ? { [ProtocolResources.urgentField]: true }
-          : Object.isNull(prompt) ? await this.organizationRoleAsync(chat, sender ?? outside, transaction) : { [Resources.promptField]: prompt };
+          : Object.isNull(prompt) ? await this.organizationRoleAsync(chat, sender ?? outside, transaction) : { [Resources.promptField]: prompt, ...checked };
         const question = new MessageDetail(0, DetailKind.Text, params.text, told, now);
         const details = String.isNullOrEmpty(params.text) ? [] : [question];
         const note = new MessageDetail(details.length, DetailKind.Note, used.stopNote, { source: Resources.handOffSource }, now);

@@ -2968,6 +2968,7 @@ export class Resources {
   public static readonly replyToField: string = "replyTo";
   public static readonly answerUnsentField: string = "answerUnsent";
   public static readonly promptField: string = "prompt";
+  public static readonly checkedReplyField: string = "checkedReplyId";
   public static readonly organizationRoleField: string = "organizationRole";
   public static readonly managerField: string = "manager";
   public static readonly unitsField: string = "units";

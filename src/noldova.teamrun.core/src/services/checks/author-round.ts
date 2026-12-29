@@ -56,7 +56,8 @@ export class AuthorRound {
     const sender = new MessageSender(chatId, checkerId, checker);
     for (;;) {
       try {
-        return await this.callbacks.sendMessageAsync(params, CheckQuestions.fixesAsked(checker, faults), null, signal, sender);
+        return await this.callbacks.sendMessageAsync(params, CheckQuestions.fixesAsked(checker, faults), null, signal, sender,
+          false, null, null, null, null, this.reply.id);
       }
       catch (error) {
         if (!(error instanceof ReplyInProgressException))

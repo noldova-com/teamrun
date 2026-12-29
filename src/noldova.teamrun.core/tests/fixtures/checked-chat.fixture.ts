@@ -104,7 +104,18 @@ export class CheckedChat {
     this.edit(files);
     const sent = await this.host.engine.sendAsync(new MessageSendParams(this.chat.id, "Keep the items.", null, null, [], [], this.author.id));
     await this.host.engine.waitForIdle();
-    const reply = await this.host.messages.findAsync(sent.replies[0]?.id ?? String.empty);
+    return this.repliedAsync(sent.replies[0]?.id);
+  }
+
+  public async replyOutsideAsync(): Promise<Message> {
+    this.edit({ "src/cart.ts": "one\ntwo\n" });
+    await this.host.engine.sendOutsideAsync(this.author.id, "Keep the items.", "Codex", this.chat.id);
+    await this.host.engine.waitForIdle();
+    return this.repliedAsync((await this.host.messages.listAsync(new MessageListParams(this.chat.id, null))).at(-1)?.id);
+  }
+
+  private async repliedAsync(id: string | undefined): Promise<Message> {
+    const reply = await this.host.messages.findAsync(id ?? String.empty);
     Assert.isNotNull(reply);
     this.host.adapter.steps = [];
     return reply;

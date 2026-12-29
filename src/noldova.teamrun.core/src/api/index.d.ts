@@ -9211,6 +9211,11 @@ export declare class Resources {
   public static readonly replyToField: string;
   /** The payload field of a user message's `Text` detail holding the prompt the provider gets instead of the shown text. */
   public static readonly promptField: string;
+  /**
+   * The payload field of a user message's `Text` detail naming the reply whose check it belongs to, so the answer to it keeps within the
+   * limits of that reply.
+   */
+  public static readonly checkedReplyField: string;
   /** The payload field of a user message's `Text` detail holding the Organization role line its chat's teammate gets before the message. */
   public static readonly organizationRoleField: string;
   /** The payload field of a user message's `Text` detail naming the teammate whose reply gets the Organization role line. */
