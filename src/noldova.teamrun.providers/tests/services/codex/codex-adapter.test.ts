@@ -13,8 +13,8 @@ import { join } from "node:path";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, ForkRequest, type IProviderApiKeys, NodeTimer, SessionCarry, type SignInCheck, SessionTokens, SharedMcpFailureKind,
-  SharedMcpValues, TimeoutException, TitleTurn, type TurnDetail, TurnOutcome, TurnRequest, type TurnResult, type TurnStart, TurnSteer, TurnTools, WakeReach,
-  WakeTurn } from "@noldova/teamrun.core";
+  SharedMcpValues, SummaryTurn, TimeoutException, TitleTurn, type TurnDetail, TurnOutcome, TurnRequest, type TurnResult, type TurnStart, TurnSteer, TurnTools,
+  WakeReach, WakeTurn } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { ApiKeyVendor, ApprovalKind, AuthStatus, ChatMemberSettings, DetailKind, InstructionKey, MessageAttachment, type Provider,
   ProviderAbility, ReplyAction, RequestedSettings, RoleApplication, SenderEnvironment,
@@ -364,9 +364,12 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
-  public async startsTheThreadOfATurnThatDelegatesNothingWithCodexsOwnSubAgentsOffAndLeavesThemOnOtherwise(): Promise<void> {
+  @TestData("9.9.9", true)
+  @TestData("0.150.0", true)
+  @TestData("0.149.0", false)
+  public async startsTheThreadOfATurnThatDelegatesNothingWithCodexsOwnSubAgentsOffAndLeavesThemOnOtherwise(version: string, isKnown: boolean): Promise<void> {
     await using host = new CodexTestHost();
-    const adapter = host.createAdapter();
+    const adapter = host.createAdapter(CodexAdapterTests.versioned(host, version, null));
     const asked = host.createRequest("echo");
     const listener = new RecordingTurnListener();
     await adapter.runTurn(new TurnRequest(null, asked.workingDirectory, asked.prompt, asked.requested, null, [], null, null, {}, false, null, [], null,
@@ -374,8 +377,9 @@ export class CodexAdapterTests {
     await adapter.runTurn(asked, listener, new AbortController().signal);
     await adapter.shutdown();
 
-    const features = listener.texts.map(t => JSON.stringify((JSON.parse(String(t)) as { thread: { config: Record<string, unknown> } }).thread
-      .config["features"]));
+    const configs = listener.texts.map(t => JsonReader.parse(String(t)).readObject("thread").readObject("config").toJson());
+    Assert.areEqual(JSON.stringify([isKnown ? { enabled: false } : null, null]), JSON.stringify(configs.map(t => t["agents"] ?? null)));
+    const features = configs.map(t => JSON.stringify(t["features"]));
     Assert.areEqual(JSON.stringify([
       JSON.stringify({ plugins: false, apps: false, browser_use: false, computer_use: false, multi_agent: false, multi_agent_v2: false }),
       JSON.stringify({ plugins: false, apps: false, browser_use: false, computer_use: false })]), JSON.stringify(features));
@@ -408,6 +412,73 @@ export class CodexAdapterTests {
     Assert.isUndefined(usual.config["plugins"]);
     Assert.isUndefined(usual.config["notify"]);
     Assert.isUndefined(usual.config["web_search"]);
+  }
+
+  @TestMethod
+  @TestData("9.9.9", null)
+  @TestData("0.179.0", null)
+  @TestData("9.9.9", "codex-cli (fake)")
+  public async startsATitleThreadOnlyInCodexsIsolatedMode(version: string, userAgent: string | null): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter(CodexAdapterTests.versioned(host, version, userAgent));
+    const listener = new RecordingTurnListener();
+    const result = await adapter.askIsolated(CodexAdapterTests.isolated(host.createRequest("echo")), listener, new AbortController().signal);
+    await adapter.runTurn(host.createRequest("echo"), listener, new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Completed, result?.outcome);
+    const threads = listener.texts.map(t => JsonReader.parse(String(t)).readObject("thread"));
+    const fields = ["isolatedDynamicTools", "dynamicTools", "environments", "baseInstructions"];
+    Assert.areEqual(JSON.stringify([fields, []]), JSON.stringify(threads.map(t => fields.filter(field => t.hasField(field)))));
+    Assert.areEqual(JSON.stringify([{ enabled: false }, null]), JSON.stringify(threads.map(t => t.readObject("config").toJson()["agents"] ?? null)));
+    const title = threads[0]?.toJson() ?? {};
+    Assert.areEqual(JSON.stringify([true, [], [], "Answer the message from its text alone.", ""]),
+      JSON.stringify([...fields, "developerInstructions"].map(t => title[t])));
+  }
+
+  @TestMethod
+  @TestData(null)
+  @TestData("codex-cli (fake)")
+  public async sendsATitleTurnNothingWhenCodexDoesNotConfirmItsIsolatedMode(userAgent: string | null): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...CodexAdapterTests.versioned(host, "9.9.9", userAgent), TEAMRUN_FAKE_CODEX_ISOLATED: "ignored" });
+    const listener = new RecordingTurnListener();
+    const result = await adapter.askIsolated(CodexAdapterTests.isolated(host.createRequest("echo")), listener, new AbortController().signal);
+    const title = await TitleTurn.ask(adapter, CodexAdapterTests.isolated(host.createRequest("echo")), new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Failed, result?.outcome);
+    Assert.areEqual("Codex didn't start in its isolated mode, so TeamRun sent it nothing.", result?.error);
+    Assert.areEqual(false, result?.isSent);
+    Assert.areEqual(0, listener.texts.length);
+    Assert.areEqual(0, listener.starts.length);
+    Assert.isNull(title);
+  }
+
+  @TestMethod
+  @TestData("0.178.9")
+  @TestData("0.149.0")
+  public async asksAnOlderCodexForNoTitleAndNoSummaryAndRunsItsChatsAsBefore(version: string): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter(CodexAdapterTests.versioned(host, version, null));
+    const listener = new RecordingTurnListener();
+    const request = CodexAdapterTests.isolated(host.createRequest("echo"));
+    const signal = new AbortController().signal;
+
+    const asked = [await adapter.askIsolated(request, listener, signal), await TitleTurn.ask(adapter, request, signal),
+      await SummaryTurn.ask(adapter, request, signal)];
+    const unsent = `${listener.starts.length} ${listener.texts.length}`;
+    const chat = await adapter.runTurn(host.createRequest("echo"), listener, signal);
+    const clients = adapter.clientCount;
+    await adapter.shutdown();
+
+    Assert.areEqual("null null null", asked.map(t => JSON.stringify(t)).join(" "));
+    Assert.areEqual("0 0", unsent);
+    Assert.areEqual(`${TurnOutcome.Completed} 1 1`, `${chat.outcome} ${listener.texts.length} ${clients}`);
+  }
+
+  private static versioned(host: CodexTestHost, version: string, userAgent: string | null): NodeJS.ProcessEnv {
+    return { ...host.environment, TEAMRUN_FAKE_CODEX_VERSION: version, ...Object.isNull(userAgent) ? {} : { TEAMRUN_FAKE_CODEX_USER_AGENT: userAgent } };
   }
 
   @TestMethod
@@ -4306,35 +4377,49 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
-  @TestData(false)
-  @TestData(true)
-  public async waitsForTheEndToBeSavedWhenTheModeChangesAsWorkFinishes(command: boolean): Promise<void> {
+  @TestData(false, false)
+  @TestData(true, false)
+  @TestData(true, true)
+  public async waitsForTheEndToBeSavedWhenTheModeChangesAsWorkFinishes(command: boolean, lateList: boolean): Promise<void> {
     await using host = new CodexTestHost();
     const end = host.directory.resolve("work-ended");
     const log = new RecordingLog();
-    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_STORED: "kept",
-      TEAMRUN_FAKE_CODEX_COMMAND_END: end, TEAMRUN_FAKE_CODEX_SUB_AGENT_END: end }, host.command, host.timings, host.timer, log);
+    const environment = { ...host.environment, TEAMRUN_FAKE_CODEX_STORED: "kept", TEAMRUN_FAKE_CODEX_LIST: lateList ? "holdRepeat" : "",
+      TEAMRUN_FAKE_CODEX_COMMAND_END: end, TEAMRUN_FAKE_CODEX_SUB_AGENT_END: end };
+    const adapter = host.createAdapter(environment, host.command, host.timings, host.timer, log);
     const first = new SavingTaskListener();
     first.wakeTurn = new WakeTurn({});
     const provider = host.createProvider().withOwnMcpServers(true);
     const signal = new AbortController().signal;
     const start = host.createRequest(command ? "background" : "subAgentWakes", provider, "kept", null, null, null, "auto");
-    await adapter.runTurn(start, first, signal);
+    let state = "not started";
+    const describe = (step: string): string => step + " " + JSON.stringify({ command, lateList, starts: first.taskStarts.map(t => t.taskId),
+      ends: first.taskEnds.map(t => t.taskId), log: log.lines, reply: state, repeatList: existsSync(join(provider.profileDir, "repeat-list")) });
+    await Wait.namedAsync(() => describe("first turn"), () => adapter.runTurn(start, first, signal));
+    if (lateList) {
+      await host.programs.untilAsync(() => existsSync(join(provider.profileDir, "list")), "Codex did not request the terminal list.");
+      Assert.areEqual(0, first.taskStarts.length);
+      writeFileSync(join(provider.profileDir, "list-release"), "");
+    }
+    await host.programs.untilAsync(() => first.taskStarts.length === 1, () => describe("task start"));
     writeFileSync(end, "completed");
-    await first.untilAsync(() => first.taskEnds.length === 1);
+    await Wait.namedAsync(() => describe("task end"), () => first.untilAsync(() => first.taskEnds.length === 1));
     const next = new RecordingTurnListener();
     const request = host.createRequest("role-payload", provider.withOwnMcpServers(false), "kept", null, null, null, "read-only");
+    state = "pending";
     const reply = adapter.runTurn(request, next, signal);
+    void reply.then(() => { state = "fulfilled"; }, () => { state = "rejected"; });
     const waits = (): boolean => log.lines.includes(Resources.formatCodexWaitForWork("kept"));
     try {
-      await Wait.untilOrSettled(waits, reply);
-      Assert.isTrue(waits(), "The new server must wait while the result is being saved.");
+      await Wait.namedAsync(() => describe("wait for work log"), () => Wait.untilOrSettled(waits, reply));
+      Assert.isTrue(waits(), describe("The new server must wait while the result is being saved."));
       Assert.areEqual(0, next.starts.length);
     }
     finally {
       first.saved.resolve();
     }
-    Assert.areEqual(TurnOutcome.Completed, (await reply).outcome);
+    Assert.areEqual(TurnOutcome.Completed, (await Wait.namedAsync(() => describe("reply after save"), () => reply)).outcome);
+    Assert.isFalse(existsSync(join(provider.profileDir, "repeat-list")));
     Assert.isTrue(existsSync(join(provider.profileDir, "unsubscribed")));
     Assert.isFalse(next.details.some(t => t.kind === DetailKind.Note && t.text.includes("Background tasks")));
     const result = command ? "> done" : "notes.txt says hello.";
@@ -5665,7 +5750,7 @@ export class CodexAdapterTests {
   @TestData("config/read", null, true)
   public async keepsASessionWhenTheAppServerStopsBeforeTheResumeIsSentAsync(method: string, effort: string | null, isolated: boolean): Promise<void> {
     await using host = new CodexTestHost();
-    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_STOP_METHOD: method });
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_STOP_METHOD: method, TEAMRUN_FAKE_CODEX_VERSION: "0.178.0" });
     const listener = new RecordingTurnListener();
     const request = new TurnRequest(host.createProvider(), host.directory.path, "complete", new RequestedSettings("codex", null, effort), "resumable", [], null,
       null, {}, false, null, [], null, () => false, SharedMcpValues.none, null, isolated);
@@ -8164,6 +8249,11 @@ export class CodexAdapterTests {
     }
 
     Assert.areEqual("user", found.join(), codex.seen);
+  }
+
+  private static isolated(asked: TurnRequest): TurnRequest {
+    return new TurnRequest(null, asked.workingDirectory, asked.prompt, asked.requested, null, [], null, null, {}, false, null, [], null, () => false,
+      SharedMcpValues.none, null, true);
   }
 
   private static threadOf(listener: RecordingTurnListener): string {

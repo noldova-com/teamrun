@@ -113,6 +113,11 @@ export class ChatWake {
     return Array.isArray(starters) ? starters.filter(t => Object.isString(t)) : [this.sourceMessageId];
   }
 
+  public get ownerIds(): readonly string[] {
+    const owners = this.view?.[Resources.ownerIdsField];
+    return Array.isArray(owners) ? owners.filter(t => Object.isString(t)) : this.starterIds;
+  }
+
   public isContinuedFrom(replyId: string): boolean {
     return this.watchedIds.includes(replyId) || this.continued.some(t => t.from === replyId);
   }

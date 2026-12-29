@@ -2859,6 +2859,10 @@ export declare class ThreadStartResult {
    * The model provider Codex runs the thread with, such as `openai` or `teamrun-server`; `null` when the answer has none.
    */
   public readonly modelProvider: string | null;
+  /**
+   * Whether Codex confirms that the thread started in its isolated mode; `false` when the answer leaves it out.
+   */
+  public readonly isIsolated: boolean;
 
   /**
    * Initializes the result.
@@ -2868,10 +2872,11 @@ export declare class ThreadStartResult {
    * @param serviceTier The service tier, `null` when none, or `undefined` when the answer leaves it out; `undefined` by default.
    * @param collaborationMode The thread's collaboration mode, or `null`; `null` by default.
    * @param modelProvider The thread's model provider, or `null`; `null` by default.
+   * @param isIsolated Whether Codex confirms the isolated mode; `false` by default.
    * @throws ArgumentException when the thread id or model is blank.
    */
   public constructor(threadId: string, model: string, reasoningEffort: string | null, serviceTier?: string | null, collaborationMode?: string | null,
-    modelProvider?: string | null);
+    modelProvider?: string | null, isIsolated?: boolean);
 
   /**
    * Reads the result from JSON.
@@ -3670,6 +3675,30 @@ export declare class Resources {
    * The Codex features a turn that delegates nothing turns off, Codex's own sub-agents, so a TeamRun sub-agent starts no sub-agent of its own.
    */
   public static readonly codexDelegationOff: JsonObject;
+  /**
+   * The first Codex version whose `agents.enabled` setting is set.
+   */
+  public static readonly codexAgentsSettingVersion: string;
+  /**
+   * The Codex setting that turns its own sub-agents off, for a turn that delegates nothing and for one with no tools.
+   */
+  public static readonly codexAgentsOff: JsonObject;
+  /**
+   * The first Codex version whose isolated mode a thread with no tools starts in.
+   */
+  public static readonly codexIsolatedVersion: string;
+  /**
+   * The field of a thread start that asks for Codex's isolated mode, and of its answer that confirms it.
+   */
+  public static readonly codexIsolatedField: string;
+  /**
+   * What a thread start in Codex's isolated mode adds: no tools, no environments and TeamRun's own base instructions.
+   */
+  public static readonly codexIsolatedStart: JsonObject;
+  /**
+   * Why a turn was not sent when Codex didn't confirm its isolated mode.
+   */
+  public static readonly codexNotIsolated: string;
   /**
    * The Codex settings of a thread with no tools.
    */

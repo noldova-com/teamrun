@@ -31,10 +31,12 @@ export class SessionReminder {
   public readonly isHeld: boolean;
   public readonly isCancelled: boolean;
   public readonly isLeft: boolean;
+  public readonly endedAt: number | null;
+  public readonly startedAt: number | null;
 
   public constructor(id: string, chatId: string, teammateId: string | null, kind: string, sessionId: string, sourceMessageId: string, setByMessageId: string,
     hop: number, turns: number, createdAt: number, reportedAt: number, reminder: TurnReminder, isMissed: boolean = false, isHeld: boolean = false,
-    isCancelled: boolean = false, isLeft: boolean = false) {
+    isCancelled: boolean = false, isLeft: boolean = false, endedAt: number | null = null, startedAt: number | null = null) {
     this.id = id;
     this.chatId = chatId;
     this.teammateId = teammateId;
@@ -51,6 +53,8 @@ export class SessionReminder {
     this.isHeld = isHeld;
     this.isCancelled = isCancelled;
     this.isLeft = isLeft;
+    this.endedAt = endedAt;
+    this.startedAt = startedAt;
   }
 
   public static fromJson(value: unknown): SessionReminder {
@@ -65,7 +69,9 @@ export class SessionReminder {
         reader.readInteger(Resources.dueAtField), reader.readNullableInteger(Resources.lifetimeField)),
       reader.readBoolean(Resources.missedField), reader.readBoolean(Resources.heldField),
       reader.hasField(Resources.cancelledField) && reader.readBoolean(Resources.cancelledField),
-      reader.hasField(Resources.leftField) && reader.readBoolean(Resources.leftField));
+      reader.hasField(Resources.leftField) && reader.readBoolean(Resources.leftField),
+      reader.hasField(Resources.endedAtField) ? reader.readNullableInteger(Resources.endedAtField) : null,
+      reader.hasField(Resources.startedAtField) ? reader.readNullableInteger(Resources.startedAtField) : null);
   }
 
   public get dueAt(): number {
@@ -102,7 +108,7 @@ export class SessionReminder {
       next.turns, this.createdAt, next.reportedAt, new TurnReminder(reported.id, reported.schedule, reported.repeats,
         old.prompt.startsWith(reported.prompt) ? old.prompt : reported.prompt, old.isRestored && reported.isRestored,
         keepsDue ? old.dueAt : Math.max(old.dueAt, reported.dueAt), old.lifetime),
-      this.isMissed, false, this.isCancelled);
+      this.isMissed, false, this.isCancelled, false, null, this.startedAt);
   }
 
   public missed(): SessionReminder {
@@ -119,17 +125,47 @@ export class SessionReminder {
 
   public left(): SessionReminder {
     return new SessionReminder(this.id, this.chatId, this.teammateId, this.kind, this.sessionId, this.setByMessageId, this.setByMessageId, this.hop, this.turns,
-      this.createdAt, this.reportedAt, this.reminder, this.isMissed, this.isHeld, this.isCancelled, true);
+      this.createdAt, this.reportedAt, this.reminder, this.isMissed, this.isHeld, this.isCancelled, true, this.endedAt, this.startedAt);
   }
 
   public cancelled(): SessionReminder {
     return this.with(this.dueAt, this.isMissed, this.isHeld, true);
   }
 
+  public ended(now: number): SessionReminder {
+    return this.with(this.dueAt, this.isMissed, this.isHeld, this.isCancelled, now);
+  }
+
+  public startedBySelf(startedAt: number | null): SessionReminder {
+    return this.with(this.dueAt, this.isMissed, this.isHeld, this.isCancelled, this.endedAt, startedAt);
+  }
+
+  public wasStartedBySelf(since: number): boolean {
+    return !Object.isNull(this.startedAt) && this.startedAt >= since;
+  }
+
+  public endedInTurnAfter(other: SessionReminder): boolean {
+    return !this.isCancelled && Object.isNull(this.startedAt) && !Object.isNull(this.endedAt) && this.endedAt >= Number(other.startedAt);
+  }
+
   public asks(prompt: string): boolean {
     const own = this.reminder.prompt.trim();
     const asked = prompt.trim();
     return asked === own || (own.length >= Resources.reminderCutLength && asked.startsWith(own));
+  }
+
+  public mayRunAt(now: number, since: number): boolean {
+    if (!Object.isNull(this.endedAt))
+      return Math.max(this.endedAt, this.dueAt) >= since;
+    const latest = now + Resources.reminderEarliness;
+    if (this.dueAt <= latest)
+      return true;
+    const run = this.reminder.repeats ? CronSchedule.parse(this.reminder.schedule)?.nextAfter(Math.max(since, this.createdAt)) : null;
+    return !Object.isNullOrUndefined(run) && run <= latest;
+  }
+
+  public isDueAt(now: number): boolean {
+    return this.dueAt - Resources.reminderEarliness <= now;
   }
 
   public askedIn(openedAt: number | null, now: number): SessionReminder | null {
@@ -170,7 +206,9 @@ export class SessionReminder {
       [Resources.missedField]: this.isMissed,
       [Resources.heldField]: this.isHeld,
       [Resources.cancelledField]: this.isCancelled,
-      [Resources.leftField]: this.isLeft
+      [Resources.leftField]: this.isLeft,
+      [Resources.endedAtField]: this.endedAt,
+      [Resources.startedAtField]: this.startedAt
     };
   }
 
@@ -179,10 +217,11 @@ export class SessionReminder {
     return !Object.isNull(lifetime) && time > this.createdAt + lifetime;
   }
 
-  private with(dueAt: number, isMissed: boolean, isHeld: boolean, isCancelled: boolean = this.isCancelled): SessionReminder {
+  private with(dueAt: number, isMissed: boolean, isHeld: boolean, isCancelled: boolean = this.isCancelled,
+    endedAt: number | null = this.endedAt, startedAt: number | null = this.startedAt): SessionReminder {
     const { id, schedule, repeats, prompt, isRestored, lifetime } = this.reminder;
     return new SessionReminder(this.id, this.chatId, this.teammateId, this.kind, this.sessionId, this.sourceMessageId, this.setByMessageId, this.hop,
       this.turns, this.createdAt, this.reportedAt, new TurnReminder(id, schedule, repeats, prompt, isRestored, dueAt, lifetime), isMissed, isHeld,
-      isCancelled, this.isLeft);
+      isCancelled, this.isLeft, endedAt, startedAt);
   }
 }

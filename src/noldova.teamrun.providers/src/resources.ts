@@ -660,6 +660,17 @@ export class Resources {
 
   public static readonly codexOwnComputerToolsOff: JsonObject = { browser_use: false, computer_use: false };
   public static readonly codexDelegationOff: JsonObject = { multi_agent: false, multi_agent_v2: false };
+  public static readonly codexAgentsSettingVersion: string = "0.150.0";
+  public static readonly codexAgentsOff: JsonObject = { agents: { enabled: false } };
+  public static readonly codexIsolatedVersion: string = "0.179.0";
+  public static readonly codexIsolatedField: string = "isolatedDynamicTools";
+  public static readonly codexIsolatedStart: JsonObject = {
+    isolatedDynamicTools: true,
+    dynamicTools: [],
+    environments: [],
+    baseInstructions: "Answer the message from its text alone."
+  };
+  public static readonly codexNotIsolated: string = "Codex didn't start in its isolated mode, so TeamRun sent it nothing.";
   public static readonly codexNoToolsConfig: JsonObject = {
     plugins: {},
     notify: [],

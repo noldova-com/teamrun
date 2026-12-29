@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { AttachmentInput, DraftWriteId, MessageAttachment, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { AnsweredFlag, AttachmentInput, type DraftSaveParams, DraftWriteId, MessageAttachment,
+  Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { AttachmentLimitException } from "../../../src/app/exceptions/attachment-limit.exception";
 import type { ComposerAttachment } from "../../../src/app/models/composer-attachment";
@@ -77,6 +78,22 @@ describe("ComposerDraft", () => {
 
     expect([merged.attachments[0] === shown.attachments[0], merged.isSame(read)]).toEqual([true, true]);
     expect([merged.isSame(new ComposerDraft("c1", "text", [DraftTexts.file("b.txt")])), merged.isSame(new ComposerDraft("c1", "text", [DraftTexts.picked("a.txt")]))]).toEqual([false, false]);
+  });
+
+  it("keeps the flags it answers through a join and a change, each once, drops the ones the box dropped, and isn't the same without them", async () => {
+    const draft = (text: string, ...flagIds: readonly string[]): ComposerDraft =>
+      new ComposerDraft("c1", text, [], flagIds.map(t => new AnsweredFlag(t, "Which branch?")));
+    const flagsOf = (value: ComposerDraft | DraftSaveParams): readonly string[] => value.answeredFlags.map(t => t.id);
+
+    const merged = draft("text", "f1", "f2", "f3").merged(draft("text", "f1", "f2"), draft("text", "f2", "f4"));
+    const params = await draft("text", "f1").toParams(() => Promise.resolve(new AttachmentInput("a.txt", "text/plain", null, "D:/a.txt")), 0, write);
+
+    const joined = draft("b", "f1", "f2").below(draft("a", "f2", "f3"));
+
+    expect([flagsOf(joined), flagsOf(merged), flagsOf(draft("text", "f1").answering(draft("", "f1", "f2").answeredFlags)), flagsOf(params)])
+      .toEqual([["f2", "f3", "f1"], ["f2", "f3", "f4"], ["f1", "f2"], ["f1"]]);
+    expect(draft("text", "f1", "f2").isSame(draft("text", "f2", "f1"))).toBe(true);
+    expect([draft("text"), draft("text", "f2")].map(t => draft("text", "f1").isSame(t))).toEqual([false, false]);
   });
 
   it("lets its files go, and empties for the same chat", () => {

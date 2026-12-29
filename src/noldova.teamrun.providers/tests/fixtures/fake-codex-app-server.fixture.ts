@@ -642,7 +642,8 @@ export class FakeCodexAppServer {
     const stored = { model: params["model"] ?? configured["model"] ?? "gpt-5.6-sol", reasoningEffort: config["model_reasoning_effort"] ?? configured["model_reasoning_effort"] ?? null,
       ...FakeCodexAppServer.tierOf(params) };
     this.storedSettings.set(`thread-${this.threadCounter}`, stored);
-    this.respond(id, { thread: { id: `thread-${this.threadCounter}` }, ...stored, modelProvider: FakeCodexAppServer.threadProvider() });
+    this.respond(id, { thread: { id: `thread-${this.threadCounter}` }, ...stored, modelProvider: FakeCodexAppServer.threadProvider(),
+      ...params["isolatedDynamicTools"] === true && process.env["TEAMRUN_FAKE_CODEX_ISOLATED"] !== "ignored" ? { isolatedDynamicTools: true } : {} });
   }
 
   private resumeLoaded(id: number | string, params: Json): void {
@@ -854,7 +855,12 @@ export class FakeCodexAppServer {
       this.terminals.set(threadId, [...listed, { itemId: "tests", processId: "p-2", command: "npm test" }]);
       return;
     }
-    if (process.env["TEAMRUN_FAKE_CODEX_LIST"] === "held" && !this.hasHeldList) {
+    const listing = process.env["TEAMRUN_FAKE_CODEX_LIST"];
+    if (listing === "holdRepeat" && this.hasHeldList) {
+      FakeCodexAppServer.mark("repeat-list", threadId);
+      return;
+    }
+    if ((listing === "held" || listing === "holdRepeat") && !this.hasHeldList) {
       this.hasHeldList = true;
       FakeCodexAppServer.holdUntilReleased("list", threadId, () => this.respond(id, { data: this.terminals.get(threadId) ?? [] }));
       return;

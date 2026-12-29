@@ -12,6 +12,7 @@ import { homedir } from "node:os";
 import "@noldova/context.core";
 import { ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
+import { SemanticVersion } from "@noldova/context.text";
 import {
   Resources as CoreResources,
   type ForkRequest,
@@ -421,8 +422,9 @@ export class CodexAdapter implements IProviderAdapter {
     }
   }
 
-  public askIsolated(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null> {
-    return this.runTurn(request, listener, signal);
+  public async askIsolated(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null> {
+    const result = await this.runTurn(request, listener, signal);
+    return !result.isSent && CodexAdapter.isBefore(result.observed.harnessVersion, Resources.codexIsolatedVersion) ? null : result;
   }
 
   public async runTurn(asked: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult> {
@@ -679,6 +681,8 @@ export class CodexAdapter implements IProviderAdapter {
 
   private async runTurnOnClient(client: AppServerClient, request: TurnRequest, listener: ITurnListener, signal: AbortSignal,
     isTried: boolean, loss: SessionLoss | null): Promise<TurnResult | null> {
+    if (request.isolated && CodexAdapter.isBefore(client.version, Resources.codexIsolatedVersion))
+      return CodexAdapter.failUnsent(request, Resources.codexNotIsolated, client.version);
     const wanted = request.requested;
     let model: ProviderModel | undefined;
     let isListed = false;
@@ -787,6 +791,11 @@ export class CodexAdapter implements IProviderAdapter {
       await this.unholdResumed(client, request.resumeNativeSessionId, resumed);
       return CodexAdapter.failUnsent(request, !Object.isNull(request.provider) && CodexAdapter.isKeyed(request.provider) ? Resources.codexKeyRouteOverridden
         : Resources.formatCodexProviderOverridden(started.modelProvider), client.version);
+    }
+    if (request.isolated && !started.isIsolated) {
+      grant.revoke();
+      await this.release(client, started.threadId, false);
+      return CodexAdapter.failUnsent(request, Resources.codexNotIsolated, client.version);
     }
     if (signal.aborted) {
       const opened = started.threadId === request.resumeNativeSessionId ? resumed : null;
@@ -2209,7 +2218,7 @@ export class CodexAdapter implements IProviderAdapter {
     served: ServedEndpoint | null, reissue: () => ServedEndpoint | null, loss: SessionLoss | null, signal: AbortSignal): Promise<ThreadStartResult | null> {
     const paramsOf = (connection: ServedEndpoint | null): JsonObject => CodexAdapter.createThreadParams(request.workingDirectory, requested, servers,
       request.instructions, request.environment, CodexAdapter.teamRunServerOf(request.tools ?? null, connection), request.sharedServers, request.isolated,
-      CodexAdapter.rootsOf(request), request.delegates);
+      CodexAdapter.rootsOf(request), request.delegates, client.version);
     const params = paramsOf(served);
     const resumeId = request.resumeNativeSessionId;
     if (Object.isNull(resumeId)) {
@@ -2338,7 +2347,7 @@ export class CodexAdapter implements IProviderAdapter {
 
   private static createThreadParams(workingDirectory: string, requested: RequestedSettings, servers: readonly string[] | null, instructions: string | null = null,
     environment: Readonly<Record<string, string>> = {}, teamRun: JsonObject | null = null, shared: readonly SharedMcpServerDefinition[] = [], isolated: boolean = false,
-    roots: readonly string[] = [], delegates: boolean = true): JsonObject {
+    roots: readonly string[] = [], delegates: boolean = true, version: string | null = null): JsonObject {
     const mcpServers: Record<string, JsonValue> = {
       ...Object.fromEntries((servers ?? []).map(t => [t, { [Resources.enabledSetting]: false }])),
       ...Object.fromEntries(shared.map(t => [t.name, CodexAdapter.sharedServerOf(t)]))
@@ -2350,7 +2359,8 @@ export class CodexAdapter implements IProviderAdapter {
       features: { ...Object.isNull(servers) ? {} : { plugins: false, apps: false }, ...Resources.codexOwnComputerToolsOff,
         ...delegates ? {} : Resources.codexDelegationOff },
       tools: { update_plan: { enabled: true } },
-      ...isolated ? Resources.codexNoToolsConfig : {}
+      ...isolated ? Resources.codexNoToolsConfig : {},
+      ...isolated || !delegates && !CodexAdapter.isBefore(version, Resources.codexAgentsSettingVersion) ? Resources.codexAgentsOff : {}
     };
     if (!Object.isNull(requested.effort))
       config[Resources.modelReasoningEffortSetting] = requested.effort;
@@ -2363,6 +2373,7 @@ export class CodexAdapter implements IProviderAdapter {
       config[Resources.formatShellEnvironmentSetting(name.toUpperCase() === Resources.pathVariable ? Resources.pathVariable : name)] = value;
 
     return {
+      ...isolated ? Resources.codexIsolatedStart : {},
       cwd: workingDirectory,
       model: requested.model,
       sandbox,
@@ -2373,6 +2384,11 @@ export class CodexAdapter implements IProviderAdapter {
       config,
       [Resources.codexServiceTierField]: requested.speed === Resources.codexStandardTier ? null : requested.speed
     };
+  }
+
+  private static isBefore(version: string | null, first: string): boolean {
+    const read = Object.isNull(version) ? null : SemanticVersion.tryParseShortened(version);
+    return !Object.isNull(read) && read.compareTo(SemanticVersion.parse(first)) < 0;
   }
 
   private static withWindows(model: ProviderModel, reported: number | null): ProviderModel {

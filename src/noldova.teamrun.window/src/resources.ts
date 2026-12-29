@@ -11,8 +11,9 @@ import { GitHubNames } from "@noldova/git.github.protocol";
 import { CheckState, MergeMethod, type MergeRule, MergeRuleKind, PullRequestAction, PullRequestBlock, ReferenceState,
   ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
-import { ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, AuthStatus, type ChatWork, DetailKind, type FilesNotPutBack,
-  MessageDelivery, type OrganizationTarget, SteerHold, LinkTargetKind, MessageStatus, MethodName, ModelNames, type NodeType, PermissionRisk, type PersonFlag,
+import { type AnsweredFlag, ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, AuthStatus, type ChatWork,
+  DetailKind, type FilesNotPutBack, MessageDelivery, type OrganizationTarget, SteerHold, LinkTargetKind, MessageStatus, MethodName, ModelNames,
+  type NodeType, PermissionRisk, type PersonFlag,
   PlanStepStatus as ReplyPlanStepStatus, PlanWindowName, type ProviderKindInstallation, ProviderModel, ProviderUse, ReplyPanel, Resources as ProtocolResources,
   SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, TextCut, UnusedFilesKind, UsageResetAnswer,
   type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
@@ -227,6 +228,7 @@ export class Resources {
   public static readonly keptDraftTextField: string = "text";
   public static readonly keptDraftFilesField: string = "files";
   public static readonly keptMessageChatField: string = "chat";
+  public static readonly keptMessageFlagsField: string = "flags";
   public static readonly keptMessageHeldField: string = "held";
   public static readonly keptMessageRevisionField: string = "revision";
   public static readonly keptMessageWriteField: string = "write";
@@ -2675,7 +2677,9 @@ export class Resources {
   public static readonly textAreaTag: "textarea" = "textarea";
   public static readonly scopeAttributePrefix: string = "_ngcontent";
   public static readonly codeProbeName: string = "end";
-  public static readonly historyInputTypes: readonly string[] = ["historyUndo", "historyRedo"];
+  public static readonly answeredHistoryLength: number = 1_000_000;
+  public static readonly historyRedoInputType: string = "historyRedo";
+  public static readonly historyInputTypes: readonly string[] = ["historyUndo", Resources.historyRedoInputType];
   public static readonly showFlagLabel: string = "Show what's for you";
   public static readonly showFlagIcon: IconName = "chat";
   public static readonly imageRole: string = "img";
@@ -3580,7 +3584,7 @@ export class Resources {
     return `Move ${entry} down`;
   }
 
-  public static formatFlagQuote(flag: PersonFlag): string {
+  public static formatFlagQuote(flag: AnsweredFlag | PersonFlag): string {
     return `${Resources.flagQuoteStart}${flag.line}`;
   }
 
