@@ -397,6 +397,24 @@ export class MemberProviderTests {
   }
 
   @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async keepsAChatsModeWhereItsKindDoesNotSayWhatItsModesAllow(isRemoved: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const cloud = MemberProviderTests.learning(MemberProviderTests.cloudOf(host));
+    cloud.modeIds = ["check", "read", "free"];
+    const [home, spare] = [await host.createProviderAsync("cloud", "Home"), await host.createProviderAsync("cloud", "Spare")];
+    const [alice, bob] = [await MemberProviderTests.freeAsync(host, "Alice", home, true), await MemberProviderTests.freeAsync(host, "Bob", home, true)];
+    const chat = await MemberProviderTests.chatWithAsync(host, alice, bob);
+    await MemberProviderTests.placeAsync(host, chat, alice, spare, "read");
+    await MemberProviderTests.placeAsync(host, chat, bob, spare, "free");
+
+    await MemberProviderTests.leaveAsync(host, chat, spare, isRemoved, alice, bob);
+
+    Assert.areEqual("read,null", await MemberProviderTests.modesAsync(host, chat, alice, bob));
+  }
+
+  @TestMethod
   @TestData(false, true)
   @TestData(true, true)
   @TestData(false, false)
