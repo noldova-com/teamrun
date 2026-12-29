@@ -114,8 +114,10 @@ export class RequestOutOfSightComponent {
     });
     afterNextRender(() => {
       const viewport = this.viewport();
-      if (!Object.isNull(viewport))
+      if (!Object.isNull(viewport)) {
+        widths.observe(viewport);
         room.set(new RequestRoom(this.history(), viewport, () => untracked(this.isReaderAtEnd)));
+      }
     });
     afterRenderEffect(onCleanup => {
       const target = room();

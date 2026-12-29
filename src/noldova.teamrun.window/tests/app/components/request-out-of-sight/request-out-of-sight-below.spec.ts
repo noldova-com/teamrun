@@ -81,6 +81,24 @@ describe("RequestOutOfSightComponent for the teammates below", () => {
     expect(getComputedStyle(note).visibility).toBe("visible");
   });
 
+  it("returns the hand to the note when scrolling makes room for the open request", async () => {
+    const id = requests.wait("Bob", long, 20);
+    requests.feed.noted("wentAhead", "Bob waits.", 60, { chatId: "org-bob", messageId: `r-${id}`, teammateName: "Bob" });
+    await requests.openAsync(1);
+    await requests.pressAsync(requests.toggle());
+    const hand = Required.of(requests.feed.all("nol-teamrun-waiting-row .glyph")[0]);
+    const note = Required.of(requests.feed.all(".nol-teamrun-waiting-glyph")[0]);
+    const card = Required.of(requests.feed.all("nol-teamrun-request-out-of-sight .card")[0]);
+    const viewport = Required.of(requests.feed.view.viewport());
+    expect(topOf(note)).toBeGreaterThan(topOf(card));
+    await Wait.until(() => expect(getComputedStyle(hand).visibility).toBe("visible"));
+    viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 10 }));
+    await requests.feed.view.settleAsync();
+    expect(bottomOf(note)).toBeLessThanOrEqual(topOf(card));
+    await Wait.until(() => expect(getComputedStyle(hand).visibility).toBe("hidden"));
+    expect(getComputedStyle(note).visibility).toBe("visible");
+  });
+
   const commands = ["x".repeat(400), "word ".repeat(80), "many lines\n".repeat(40)];
   for (const width of [320, 700, 1400]) {
     it.each([...commands, ApprovalKind.Question, ApprovalKind.FileChange, ApprovalKind.Permission])(
