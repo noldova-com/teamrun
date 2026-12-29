@@ -212,7 +212,7 @@ export class Resources {
   public static readonly scriptsField: string = "scripts";
   public static readonly buildScript: string = "build";
   public static readonly testScript: string = "test";
-  public static readonly noTestScript: string = "no test specified";
+  public static readonly noTestScript: string = "echo \"Error: no test specified\" && exit 1";
   public static readonly workCheckScriptTool: string = "npm";
   public static readonly workCheckScriptTools: readonly (readonly [string, string])[] = [["pnpm-lock.yaml", "pnpm"], ["yarn.lock", "yarn"]];
   public static readonly workCheckTools: readonly (readonly [RegExp, string, string])[] = [
