@@ -10,12 +10,12 @@ import { AuthStatus, MethodName, Provider, ProviderKind, ProviderModel, Teammate
 
 import { ProviderChoice } from "../../../../src/app/models/provider-choice";
 import { Resources } from "../../../../src/resources";
+import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { FirstLine } from "../../../fixtures/first-line.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { PointedRow } from "../../../fixtures/pointed-row.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
-import { SelectChoice } from "../../../fixtures/select-choice.fixture";
 import { SustainSettingsPart } from "../../../fixtures/sustain-settings-part.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -113,7 +113,7 @@ describe("SustainSettingsComponent", () => {
     const marked = (): readonly number[] => part.rows.flatMap((t, index) => t.textContent?.includes(Resources.sustainInUse) ? [index] : []);
     const before = marked();
 
-    await SelectChoice.chooseAsync(part.choice(2, ".nol-teamrun-fallback-model"), "gpt-5-mini");
+    await part.chooseAsync(2, ".nol-teamrun-fallback-model", "gpt-5-mini");
     await Wait.until(() => expect(part.host.fallbacks().map(t => [t.providerId, t.model])).toEqual([["a1", "gpt-5-mini"], ["a5", "gpt-5-mini"]]));
     await Wait.until(() => expect(marked()).toEqual([2]));
     part.host.fallbacks.set([new TeammateFallback("a5", "gpt-5"), new TeammateFallback("a5", "gpt-5-mini")]);
@@ -131,8 +131,8 @@ describe("SustainSettingsComponent", () => {
     const marked = (): readonly number[] => part.rows.flatMap((t, index) => t.textContent?.includes(Resources.sustainInUse) ? [index] : []);
     const before = marked();
 
-    await SelectChoice.chooseAsync(part.choice(2, ".nol-teamrun-fallback-model"), "gpt-5-mini");
-    await SelectChoice.chooseAsync(part.choice(1, ".nol-teamrun-fallback-model"), "gpt-5-mini");
+    await part.chooseAsync(2, ".nol-teamrun-fallback-model", "gpt-5-mini");
+    await part.chooseAsync(1, ".nol-teamrun-fallback-model", "gpt-5-mini");
     await Wait.until(() => expect(part.host.fallbacks().map(t => t.model)).toEqual(["gpt-5-mini", "gpt-5-mini"]));
     const edited = [marked(), part.host.fallbacks().map(t => part.host.origins().get(t))];
     part.button(2, ".nol-teamrun-fallback-up").click();
@@ -423,11 +423,11 @@ describe("SustainSettingsComponent", () => {
     await part.addAsync(1);
     const work = ProviderChoice.ofProvider(SampleData.provider, part.host.store.kinds()).fullLabel;
     await Wait.until(() => expect(part.text(".nol-teamrun-fallback-model .nol-select-value")).toBe(Resources.formatDefaultModel("gpt-5")));
-    await SelectChoice.chooseAsync(part.choice(1, ".nol-teamrun-fallback-model"), "gpt-5-mini");
-    await SelectChoice.chooseAsync(part.choice(1, ".nol-teamrun-fallback-effort"), Resources.formatEffort("high"));
+    await part.chooseAsync(1, ".nol-teamrun-fallback-model", "gpt-5-mini");
+    await part.chooseAsync(1, ".nol-teamrun-fallback-effort", Resources.formatEffort("high"));
     await Wait.until(() => expect(part.host.fallbacks().map(t => [t.providerId, t.model, t.effort])).toEqual([["a5", "gpt-5-mini", "high"]]));
 
-    await SelectChoice.chooseAsync(part.choice(1, ".nol-teamrun-fallback-connection"), work);
+    await part.chooseAsync(1, ".nol-teamrun-fallback-connection", work);
     await Wait.until(() => expect(part.host.fallbacks().map(t => [t.providerId, t.model, t.effort])).toEqual([["a1", null, null]]));
 
     expect(part.text(".nol-teamrun-fallback-connection .nol-select-value")).toBe(work);
@@ -440,10 +440,10 @@ describe("SustainSettingsComponent", () => {
     await part.addAsync(2);
     await Wait.until(() => expect(PartReads.text(PartReads.elementOf(part.rows[2]), ".nol-teamrun-fallback-model .nol-select-value")).toBe("gpt-5-mini"));
 
-    await SelectChoice.chooseAsync(part.choice(2, ".nol-teamrun-fallback-effort"), Resources.formatEffort("high"));
+    await part.chooseAsync(2, ".nol-teamrun-fallback-effort", Resources.formatEffort("high"));
     await Wait.until(() => expect(part.host.fallbacks().map(t => [t.providerId, t.model, t.effort])).toEqual([["a5", null, null], ["a5", "gpt-5-mini", "high"]]));
     const shown = PartReads.text(PartReads.elementOf(part.rows[2]), ".nol-teamrun-fallback-effort .nol-select-value");
-    await SelectChoice.chooseAsync(part.choice(2, ".nol-teamrun-fallback-effort"), Resources.modelDefaultEffort);
+    await part.chooseAsync(2, ".nol-teamrun-fallback-effort", Resources.modelDefaultEffort);
     await Wait.until(() => expect(part.host.fallbacks().map(t => t.effort)).toEqual([null, null]));
 
     expect(shown).toBe(Resources.formatEffort("high"));
@@ -454,13 +454,13 @@ describe("SustainSettingsComponent", () => {
     await part.turnOnAsync();
     await part.addAsync(1);
     await Wait.until(() => expect(part.text(".nol-teamrun-fallback-model .nol-select-value")).toBe(Resources.formatDefaultModel("gpt-5")));
-    await SelectChoice.chooseAsync(part.choice(1, ".nol-teamrun-fallback-effort"), Resources.formatEffort("high"));
+    await part.chooseAsync(1, ".nol-teamrun-fallback-effort", Resources.formatEffort("high"));
     await Wait.until(() => expect(part.host.fallbacks().map(t => t.effort)).toEqual(["high"]));
 
-    await SelectChoice.chooseAsync(part.choice(1, ".nol-teamrun-fallback-model"), "gpt-5-mini");
+    await part.chooseAsync(1, ".nol-teamrun-fallback-model", "gpt-5-mini");
     await Wait.until(() => expect(part.host.fallbacks().map(t => [t.providerId, t.model, t.effort])).toEqual([["a5", "gpt-5-mini", null]]));
     const shown = part.text(".nol-teamrun-fallback-model .nol-select-value");
-    await SelectChoice.chooseAsync(part.choice(1, ".nol-teamrun-fallback-model"), Resources.formatDefaultModel("gpt-5"));
+    await part.chooseAsync(1, ".nol-teamrun-fallback-model", Resources.formatDefaultModel("gpt-5"));
     await Wait.until(() => expect(part.host.fallbacks().map(t => t.model)).toEqual([null]));
 
     expect(shown).toBe("gpt-5-mini");
@@ -474,12 +474,28 @@ describe("SustainSettingsComponent", () => {
     await Wait.until(() => expect(PartReads.texts(Required.of(part.rows[1]), ".nol-teamrun-fallback-model-stack .nol-select-value"))
       .toEqual(["gpt-5", Resources.formatEffort("high")]));
 
-    await SelectChoice.chooseAsync(part.choice(1, ".nol-teamrun-fallback-effort"), Resources.formatEffort("medium"));
+    await part.chooseAsync(1, ".nol-teamrun-fallback-effort", Resources.formatEffort("medium"));
     await Wait.until(() => expect(shown()).toEqual([["a5", "gpt-5", "medium"], ["a5", "gpt-5-mini", "high"]]));
-    await SelectChoice.chooseAsync(part.choice(1, ".nol-teamrun-fallback-model"), Resources.formatDefaultModel("gpt-5"));
+    await part.chooseAsync(1, ".nol-teamrun-fallback-model", Resources.formatDefaultModel("gpt-5"));
 
     await Wait.until(() => expect(shown()).toEqual([["a5", null, null], ["a5", "gpt-5-mini", "high"]]));
     expect(part.root.querySelector(".nol-teamrun-fallback-connection")).toBeNull();
+  });
+
+  it("changes a saved entry's model only once its models are read", async () => {
+    const reading = new DeferredResponse();
+    part = await SustainSettingsPart.createAsync(true, t => t.answer(MethodName.ProviderModelCatalog, () => reading.promise));
+    part.host.fallbacks.set([new TeammateFallback("a5", "gpt-5")]);
+    await part.turnOnAsync();
+    const before = part.modelsRead(1);
+
+    const choosing = part.chooseAsync(1, ".nol-teamrun-fallback-model", "GPT-5 Mini");
+    reading.resolve(SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "Fixture", ["high"], true, null, true),
+      new ProviderModel("gpt-5-mini", "GPT-5 Mini", "Fixture", ["high"], false, null, true)]));
+    await choosing;
+
+    await Wait.until(() => expect(part.host.fallbacks().map(t => t.model)).toEqual(["gpt-5-mini"]));
+    expect(before).toBe(false);
   });
 
   it("offers no model or effort for a saved entry whose account is gone or can't be read", async () => {
