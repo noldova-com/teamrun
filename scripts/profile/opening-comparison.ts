@@ -29,6 +29,9 @@ export class OpeningComparison {
   private static readonly USAGE_EXIT_CODE: number = 2;
   private static readonly FOLDER: readonly string[] = ["_build", "opening"];
   private static readonly TABLE_FILE: string = "table.md";
+  private static readonly SEEDED: string = "seeded";
+  private static readonly RELEASED: string = "released";
+  private static readonly CURRENT: string = "current";
 
   private readonly root: string;
   private readonly runner: ProcessRunner;
@@ -56,16 +59,20 @@ export class OpeningComparison {
     const work = await OpeningFolder.createAsync(temporary);
     const table = new OpeningTable(released.version);
     try {
-      const earlier = this.createVersion(true, path.join(folder, released.version), work.path);
-      const current = this.createVersion(false, this.root, work.path);
+      const releasedRoot = path.join(folder, released.version);
+      const seeded = this.createVersion(true, releasedRoot, path.join(work.path, OpeningComparison.SEEDED));
+      const earlier = this.createVersion(true, releasedRoot, path.join(work.path, OpeningComparison.RELEASED));
+      const current = this.createVersion(false, this.root, path.join(work.path, OpeningComparison.CURRENT));
       await earlier.fetchAsync(released);
       await earlier.buildAsync();
       await current.buildAsync();
-      await earlier.seedAsync(this.root);
+      await seeded.seedAsync(this.root);
       this.log(`wrote the made-up chats with TeamRun ${released.version}`);
-      await earlier.settleAsync();
-      await earlier.copyDataAsync(current);
-      await current.settleAsync();
+      await seeded.settleAsync();
+      for (const version of [earlier, current]) {
+        await seeded.copyDataAsync(version);
+        await version.settleAsync();
+      }
       for (let start = 1; start <= options.starts; start++)
         for (const chat of OpeningChat.ALL)
           for (const version of start % 2 === 1 ? [earlier, current] : [current, earlier])
@@ -105,8 +112,8 @@ export class OpeningComparison {
     }
   }
 
-  private createVersion(isReleased: boolean, root: string, work: string): OpeningVersion {
-    return new OpeningVersion(isReleased, root, path.join(work, isReleased ? "released" : "current"), this.runner, this.environment, t => this.log(t));
+  private createVersion(isReleased: boolean, root: string, folder: string): OpeningVersion {
+    return new OpeningVersion(isReleased, root, folder, this.runner, this.environment, t => this.log(t));
   }
 
   private log(text: string): void {
