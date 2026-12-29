@@ -3576,8 +3576,10 @@ describe("ProjectsViewComponent", () => {
       await createOrganization(answerArrangements(sent));
       const handle = teammateRow("Mia");
       const touch = (type: string, target: EventTarget, point: PointerPoint): void => {
-        const touches = type === "touchend" ? [] : [new Touch({ identifier: 1, target: handle, clientX: point.clientX, clientY: point.clientY })];
-        target.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches, targetTouches: touches, changedTouches: [new Touch({ identifier: 1, target: handle, ...point })] }));
+        const { clientX, clientY } = point;
+        const finger = new Touch({ identifier: 1, target: handle, clientX, clientY, pageX: clientX, pageY: clientY });
+        const touches = type === "touchend" ? [] : [finger];
+        target.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches, targetTouches: touches, changedTouches: [finger] }));
       };
       const end = pointAt(organizationRow("Marketing"), 0.5);
 
