@@ -221,7 +221,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
         await this.handleErrorAsync(params);
         break;
       case Resources.turnPlanUpdatedNotification:
-        this.refuse(Resources.codexUsedTool);
+        this.endCheck(Resources.codexUsedTool);
         await this.flushAsync();
         await this.handlePlanAsync(params);
         break;
@@ -242,7 +242,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
 
   public async handleServerRequest(method: string, params: JsonReader, signal: AbortSignal): Promise<JsonValue> {
     if (this.isTextOnly) {
-      this.refuse(Resources.codexUsedTool);
+      this.endCheck(Resources.codexUsedTool);
       throw new UnsupportedServerRequestException(method);
     }
     this.countAsks(1);
@@ -295,16 +295,16 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     try {
       const item = params.readObject(Resources.itemField);
       if (!Resources.codexTextItemTypes.includes(item.readNonBlankString(Resources.typeField)))
-        this.refuse(Resources.codexUsedTool);
+        this.endCheck(Resources.codexUsedTool);
       await handle(item);
     }
     catch (error) {
-      this.refuse(Resources.codexItemUnreadable);
+      this.endCheck(Resources.codexItemUnreadable);
       throw error;
     }
   }
 
-  private refuse(error: string): void {
+  private endCheck(error: string): void {
     if (!this.isTextOnly)
       return;
     this.stopping = true;
