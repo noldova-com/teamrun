@@ -4226,6 +4226,27 @@ describe("ChatStoreService", () => {
       await Wait.until(() => expect([archivedIds(), listedIds().toSorted()]).toEqual([[], ["a1", "c1"]]));
     });
 
+    it("keeps the archived chats it has, without a notice, when it can't read one or all of them again, and reads on after that", async () => {
+      const failures = unhandled();
+      const message = (id: string): Message => new Message(id, "a1", 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t");
+      context.answer(MethodName.ChatListArchived, () => new ChatListPart([archivedOf("a1", "t1")], null).toJson());
+      await store.initialize();
+      await Wait.until(() => expect(archivedIds()).toEqual(["a1"]));
+      context.fail(MethodName.ChatRead, "The runtime stopped.").fail(MethodName.ChatListArchived, "The runtime stopped.");
+
+      context.emit(EventName.MessageCreated, message("n1").toJson());
+      await Wait.until(() => expect(context.count(MethodName.ChatRead)).toBe(1));
+      context.emit(EventName.StateInvalidated, null);
+      await Wait.until(() => expect(context.count(MethodName.ChatListArchived)).toBe(2));
+      const kept = [listedIds(), archivedIds()];
+      context.answer(MethodName.ChatRead, () => archivedOf("a1", "t1").withArchive(null).toJson());
+      context.emit(EventName.MessageCreated, message("n2").toJson());
+      await Wait.until(() => expect(archivedIds()).toEqual([]));
+
+      expect([kept, listedIds().toSorted()]).toEqual([[["c1"], ["a1"]], ["a1", "c1"]]);
+      expect([failures, context.shownNotices()]).toEqual([[], []]);
+    });
+
     it("corrects on a resync the chats another window archived, took back or deleted", async () => {
       context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()])
         .answer(MethodName.ChatListArchived, () => new ChatListPart([archivedOf("a1", "t1"), archivedOf("a2", "t2")], null).toJson());
