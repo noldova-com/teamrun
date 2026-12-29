@@ -349,7 +349,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Where every mode of the new provider allows more, it refuses the move until the person chooses a mode that allows as much, so a move never widens what a teammate may do; a mode whose provider doesn't say what it allows counts as allowing everything.
   A teammate without a mode, on a provider whose default mode isn't known, has nothing to compare, so the new provider's default applies.
   On the way back a mode chosen in the chat, its provider's default included, stays when it allows less than the teammate's own, as the closest mode of its own provider; any other follows the teammate's own again.
-  A mode its kind hasn't listed yet counts too: it stays on the same kind, counts as read-only on another, and where the teammate's own mode is the one not listed, any mode that isn't unrestricted allows less.
+  A mode its kind hasn't listed yet counts too: it stays on the same kind, counts as read-only on another, and where the teammate's own mode, or the default it follows, is the one not listed, any mode that isn't unrestricted allows less.
   At a usage limit the chat's provider comes first, then `Teammate.ownEntry`, the teammate's own account, and then its list: `Teammate.takeOvers` gives that order, empty while the list is, and `SustainOrder` keeps the own entry before the ones of its kind of provider it sorts by their reset, with the entries on the chat's kind of provider before all others.
   The note in the chat then also has the provider's name as `provider`, `null` once the teammate is back on its own.
   When the chat stays on its provider and goes back to that provider's default model, the note has that provider's name as `defaultOf` instead.

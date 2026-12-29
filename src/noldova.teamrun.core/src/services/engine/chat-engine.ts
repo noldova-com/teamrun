@@ -1072,7 +1072,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const follows = await this.followedModeAsync(teammate, adapter, member.chatId, transaction) ?? adapter.defaultMode;
     if (!ChatEngine.countsMode(here, mode) || own === source && mode === follows)
       return null;
-    const isUnlisted = ChatEngine.countsMode(adapter, follows) && !adapter.modes.some(t => t.id === follows);
+    const isUnlisted = adapter.descriptor.learnsModes && !adapter.modes.some(t => t.id === follows);
     const followed = isUnlisted ? Resources.handOffUnrestrictedLevel : ModeLevels.levelOf(adapter, follows);
     const carried = isRemoved || isUnlisted ? null : ModeLevels.translate(here, followed);
     return ModeLevels.levelOf(here, mode) < (Object.isNull(carried) ? followed : ModeLevels.levelOf(here, carried)) ? own : null;

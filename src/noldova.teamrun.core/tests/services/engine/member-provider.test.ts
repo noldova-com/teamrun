@@ -343,9 +343,11 @@ export class MemberProviderTests {
   }
 
   @TestMethod
-  @TestData(false)
-  @TestData(true)
-  public async keepsTheCheckOfAModeItsProviderHasNotListedYet(isRemoved: boolean): Promise<void> {
+  @TestData(false, true)
+  @TestData(true, true)
+  @TestData(false, false)
+  @TestData(true, false)
+  public async keepsTheCheckOfAModeItsProviderHasNotListedYet(isRemoved: boolean, isChosen: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
     MemberProviderTests.giveModes(host.adapter, "look", "ask", "all");
     const cloud = MemberProviderTests.learning(MemberProviderTests.cloudOf(host));
@@ -353,8 +355,8 @@ export class MemberProviderTests {
     const [work, home] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("cloud", "Home")];
     const [far, spare] = [await host.createProviderAsync("cloud", "Far"), await host.createProviderAsync("cloud", "Spare")];
     const [alice, bob, carol] = [await MemberProviderTests.withModeAsync(host, await MemberProviderTests.teammateAsync(host, "Alice", work), "all"),
-      await MemberProviderTests.withModeAsync(host, await MemberProviderTests.teammateAsync(host, "Bob", home), "free"),
-      await MemberProviderTests.withModeAsync(host, await MemberProviderTests.teammateAsync(host, "Carol", home), "free")];
+      await MemberProviderTests.freeAsync(host, "Bob", home, isChosen),
+      await MemberProviderTests.freeAsync(host, "Carol", home, isChosen)];
     const chat = await MemberProviderTests.chatWithAsync(host, alice, bob, carol);
     await MemberProviderTests.placeAsync(host, chat, alice, far, "check");
     await MemberProviderTests.placeAsync(host, chat, bob, spare, "check");
@@ -364,7 +366,7 @@ export class MemberProviderTests {
     await MemberProviderTests.leaveAsync(host, chat, far, isRemoved, alice);
     await MemberProviderTests.leaveAsync(host, chat, spare, isRemoved, bob, carol);
 
-    Assert.areEqual("look,check,null", await MemberProviderTests.modesAsync(host, chat, alice, bob, carol));
+    Assert.areEqual(isChosen ? "look,check,null" : "look,check,free", await MemberProviderTests.modesAsync(host, chat, alice, bob, carol));
     for (const teammate of [alice, bob, carol])
       Assert.isNull((await host.chats.findMemberAsync(new ChatMemberParams(chat.id, teammate.id)))?.settings ?? null);
   }
@@ -395,15 +397,17 @@ export class MemberProviderTests {
   }
 
   @TestMethod
-  @TestData(false)
-  @TestData(true)
-  public async comparesWithATeammatesModeItsOwnProviderHasNotListedYet(isRemoved: boolean): Promise<void> {
+  @TestData(false, true)
+  @TestData(true, true)
+  @TestData(false, false)
+  @TestData(true, false)
+  public async comparesWithATeammatesModeItsOwnProviderHasNotListedYet(isRemoved: boolean, isChosen: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
     MemberProviderTests.giveModes(host.adapter, "look", "ask", "all");
     const cloud = MemberProviderTests.learning(MemberProviderTests.cloudOf(host));
     MemberProviderTests.giveModes(cloud, "read", "check", "free");
     const [home, work] = [await host.createProviderAsync("cloud", "Home"), await host.createProviderAsync("fake", "Work")];
-    const alice = await MemberProviderTests.withModeAsync(host, await MemberProviderTests.teammateAsync(host, "Alice", home), "free");
+    const alice = await MemberProviderTests.freeAsync(host, "Alice", home, isChosen);
     const [strict, free] = [await MemberProviderTests.chatWithAsync(host, alice), await MemberProviderTests.chatWithAsync(host, alice)];
     await MemberProviderTests.placeAsync(host, strict, alice, work, "ask");
     await MemberProviderTests.placeAsync(host, free, alice, work, "all");
@@ -411,7 +415,7 @@ export class MemberProviderTests {
 
     const refused = await Assert.throwsAsync(() => MemberProviderTests.leaveAsync(host, strict, work, isRemoved, alice), ServiceException);
     const kept = await MemberProviderTests.modesAsync(host, strict, alice);
-    cloud.modeIds = ["check", "read", "free"];
+    cloud.modeIds = ["free", "check", "read"];
     await MemberProviderTests.leaveAsync(host, strict, work, isRemoved, alice);
     if (!isRemoved) {
       cloud.modeIds = [];
@@ -663,6 +667,11 @@ export class MemberProviderTests {
   private static cloudProviderAsync(host: CoreHost): Promise<Provider> {
     MemberProviderTests.giveModes(MemberProviderTests.cloudOf(host), "read", "check", "free");
     return host.createProviderAsync("cloud", "Far");
+  }
+
+  private static async freeAsync(host: CoreHost, name: string, provider: Provider, isChosen: boolean): Promise<Teammate> {
+    const teammate = await MemberProviderTests.teammateAsync(host, name, provider);
+    return isChosen ? MemberProviderTests.withModeAsync(host, teammate, "free") : teammate;
   }
 
   private static withModeAsync(host: CoreHost, teammate: Teammate, mode: string): Promise<Teammate> {
