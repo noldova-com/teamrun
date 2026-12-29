@@ -173,7 +173,7 @@ LICENSE file in the root directory of this source tree.
 </ng-template>
 
 <ng-template #foundActions let-row>
-  <button type="button" nol-button class="nol-teamrun-add-found" [variant]="outlined" [size]="compact"
+  <button type="button" nol-button class="nol-teamrun-add-found" [variant]="outlined"
     [disabled]="store.isBusy() || adding().has(row.profile.profileDir)" [attr.data-profile]="row.profile.profileDir"
     [attr.aria-label]="resources.formatAddFound(row.profile.label, row.isNote ? row.profile.profileDir : row.account)"
     (click)="addFound(row)">{{ resources.addFoundLabel }}</button>
