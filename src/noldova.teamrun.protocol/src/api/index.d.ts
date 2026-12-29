@@ -23133,3 +23133,401 @@ export declare class PlanUsageParams {
    */
   public toJson(): JsonObject;
 }
+
+/** How far the check of a reply is. */
+export declare enum WorkCheckState {
+  /** It runs. */
+  Running = "Running",
+  /** It ended with a result. */
+  Done = "Done",
+  /** The person stopped it. */
+  Stopped = "Stopped",
+  /** It ended early, without a result. */
+  Failed = "Failed",
+  /** The person accepted the work. */
+  Accepted = "Accepted"
+}
+
+/** How a build or a test run of a check ended. */
+export declare enum CheckedRunState {
+  /** It runs. */
+  Running = "Running",
+  /** It began after the last change and ended well. */
+  Passed = "Passed",
+  /** It failed. */
+  Failed = "Failed",
+  /** Nothing ran. */
+  None = "None"
+}
+
+/** The check of a finished reply by another teammate, and what its card shows. */
+export declare class WorkCheck {
+  /** The chat's id. */
+  public readonly chatId: string;
+  /** The checked reply's id. */
+  public readonly messageId: string;
+  /** The checker's id. */
+  public readonly checkerId: string;
+  /** The checker's name. */
+  public readonly checker: string;
+  /** The name of the checker's provider. */
+  public readonly provider: string;
+  /** The name of the reply's author. */
+  public readonly writer: string;
+  /** How far it is. */
+  public readonly state: WorkCheckState;
+  /** When it started, or ended, as an ISO 8601 time. */
+  public readonly at: string;
+  /** What happens now, or why it ended early; empty once it is done. */
+  public readonly step: string;
+  /** What is different now, in one sentence. */
+  public readonly what: string;
+  /** The reason for the change, in one sentence. */
+  public readonly why: string;
+  /** How many files changed. */
+  public readonly files: number;
+  /** How many lines were added. */
+  public readonly added: number;
+  /** How many lines were removed. */
+  public readonly removed: number;
+  /** How many faults the checker named in all. */
+  public readonly found: number;
+  /** The faults that are left. */
+  public readonly points: readonly CheckedPoint[];
+  /** How the build and the tests ended. */
+  public readonly runs: readonly CheckedRun[];
+  /** The questions only the person can answer. */
+  public readonly unsure: readonly string[];
+  /** What the check did not cover, in sentences. */
+  public readonly limits: readonly string[];
+  /** The files that changed after the check. */
+  public readonly changedSince: readonly string[];
+
+  /**
+   * Initializes the value.
+   * @param chatId The chat's id.
+   * @param messageId The checked reply's id.
+   * @param checkerId The checker's id.
+   * @param checker The checker's name.
+   * @param provider The name of the checker's provider.
+   * @param writer The name of the reply's author.
+   * @param state How far it is.
+   * @param at When it started, or ended, as an ISO 8601 time.
+   * @param step What happens now, or why it ended early; empty once it is done.
+   * @param what What is different now, in one sentence.
+   * @param why The reason for the change, in one sentence.
+   * @param files How many files changed.
+   * @param added How many lines were added.
+   * @param removed How many lines were removed.
+   * @param found How many faults the checker named in all.
+   * @param points The faults that are left.
+   * @param runs How the build and the tests ended.
+   * @param unsure The questions only the person can answer.
+   * @param limits What the check did not cover, in sentences.
+   * @param changedSince The files that changed after the check.
+   * @throws {ArgumentException} When `chatId` or `messageId` is blank.
+   */
+  public constructor(chatId: string, messageId: string, checkerId: string, checker: string, provider: string, writer: string, state: WorkCheckState,
+    at: string, step?: string, what?: string, why?: string, files?: number, added?: number, removed?: number, found?: number,
+    points?: readonly CheckedPoint[], runs?: readonly CheckedRun[], unsure?: readonly string[], limits?: readonly string[], changedSince?: readonly string[]);
+
+  /** Whether the check still runs. */
+  public get isRunning(): boolean;
+
+  /**
+   * Returns the check with other values; whose check it is stays.
+   * @param changes The values to change.
+   */
+  public with(changes: Partial<WorkCheck>): WorkCheck;
+
+  /**
+   * Reads the value from JSON.
+   * @param value The JSON value.
+   * @param path The JSON path errors name.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromJson(value: unknown, path?: string): WorkCheck;
+
+  /**
+   * Reads the value from a reader.
+   * @param reader The reader.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromReader(reader: JsonReader): WorkCheck;
+
+  /** Returns the JSON object. */
+  public toJson(): JsonObject;
+}
+
+/** One fault a check left. */
+export declare class CheckedPoint {
+  /** What goes wrong. */
+  public readonly text: string;
+  /** Why the author left it, or `null`. */
+  public readonly reply: string | null;
+  /** The file, or `null` when the checker named none. */
+  public readonly path: string | null;
+  /** The line, or `null` when the checker named none. */
+  public readonly line: number | null;
+
+  /**
+   * Initializes the value.
+   * @param text What goes wrong.
+   * @param reply Why the author left it, or `null`.
+   * @param path The file, or `null` when the checker named none.
+   * @param line The line, or `null` when the checker named none.
+   */
+  public constructor(text: string, reply: string | null, path: string | null, line: number | null);
+
+  /**
+   * Reads the value from JSON.
+   * @param value The JSON value.
+   * @param path The JSON path errors name.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromJson(value: unknown, path?: string): CheckedPoint;
+
+  /**
+   * Reads the value from a reader.
+   * @param reader The reader.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromReader(reader: JsonReader): CheckedPoint;
+
+  /** Returns the JSON object. */
+  public toJson(): JsonObject;
+}
+
+/** One build or test run of a check. */
+export declare class CheckedRun {
+  /** What it says, in one sentence. */
+  public readonly text: string;
+  /** How it ended. */
+  public readonly state: CheckedRunState;
+  /** The end of its output, or empty. */
+  public readonly output: string;
+
+  /**
+   * Initializes the value.
+   * @param text What it says, in one sentence.
+   * @param state How it ended.
+   * @param output The end of its output, or empty.
+   */
+  public constructor(text: string, state: CheckedRunState, output: string);
+
+  /**
+   * Reads the value from JSON.
+   * @param value The JSON value.
+   * @param path The JSON path errors name.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromJson(value: unknown, path?: string): CheckedRun;
+
+  /**
+   * Reads the value from a reader.
+   * @param reader The reader.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromReader(reader: JsonReader): CheckedRun;
+
+  /** Returns the JSON object. */
+  public toJson(): JsonObject;
+}
+
+/** A teammate who can check a reply. */
+export declare class CheckCandidate {
+  /** The teammate's id. */
+  public readonly teammateId: string;
+  /** Its name. */
+  public readonly name: string;
+  /** The name of its provider. */
+  public readonly provider: string;
+  /** Whether the reply's author has the same provider. */
+  public readonly isSameProvider: boolean;
+
+  /**
+   * Initializes the value.
+   * @param teammateId The teammate's id.
+   * @param name Its name.
+   * @param provider The name of its provider.
+   * @param isSameProvider Whether the reply's author has the same provider.
+   * @throws {ArgumentException} When `teammateId` is blank.
+   */
+  public constructor(teammateId: string, name: string, provider: string, isSameProvider: boolean);
+
+  /**
+   * Reads the value from JSON.
+   * @param value The JSON value.
+   * @param path The JSON path errors name.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromJson(value: unknown, path?: string): CheckCandidate;
+
+  /**
+   * Reads the value from a reader.
+   * @param reader The reader.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromReader(reader: JsonReader): CheckCandidate;
+
+  /** Returns the JSON object. */
+  public toJson(): JsonObject;
+}
+
+/** Who can check a reply, and what would build and test it. */
+export declare class WorkCheckOptions {
+  /** The reply's id. */
+  public readonly messageId: string;
+  /** Why no check can start, or `null`. */
+  public readonly refusal: string | null;
+  /** Who can check it, teammates on another provider first. */
+  public readonly candidates: readonly CheckCandidate[];
+  /** The build and test commands, or none. */
+  public readonly commands: readonly string[];
+  /** What the commands stand for now; it changes when one of them does. */
+  public readonly commandsKey: string;
+  /** Whether the person agreed to these commands in this folder before. */
+  public readonly isTrusted: boolean;
+
+  /**
+   * Initializes the value.
+   * @param messageId The reply's id.
+   * @param refusal Why no check can start, or `null`.
+   * @param candidates Who can check it, teammates on another provider first.
+   * @param commands The build and test commands, or none.
+   * @param commandsKey What the commands stand for now; it changes when one of them does.
+   * @param isTrusted Whether the person agreed to these commands in this folder before.
+   * @throws {ArgumentException} When `messageId` is blank.
+   */
+  public constructor(messageId: string, refusal: string | null, candidates: readonly CheckCandidate[], commands: readonly string[], commandsKey: string,
+    isTrusted: boolean);
+
+  /**
+   * Reads the value from JSON.
+   * @param value The JSON value.
+   * @param path The JSON path errors name.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromJson(value: unknown, path?: string): WorkCheckOptions;
+
+  /**
+   * Reads the value from a reader.
+   * @param reader The reader.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromReader(reader: JsonReader): WorkCheckOptions;
+
+  /** Returns the JSON object. */
+  public toJson(): JsonObject;
+}
+
+/** The checks of a chat's replies. */
+export declare class WorkChecksPayload {
+  /** The chat's id. */
+  public readonly chatId: string;
+  /** The checks. */
+  public readonly checks: readonly WorkCheck[];
+  /** Whether a check of the chat's work is offered; never in a private folder. */
+  public readonly isOffered: boolean;
+
+  /**
+   * Initializes the value.
+   * @param chatId The chat's id.
+   * @param checks The checks.
+   * @param isOffered Whether a check of the chat's work is offered; never in a private folder.
+   * @throws {ArgumentException} When `chatId` is blank.
+   */
+  public constructor(chatId: string, checks: readonly WorkCheck[], isOffered: boolean);
+
+  /**
+   * Reads the value from JSON.
+   * @param value The JSON value.
+   * @param path The JSON path errors name.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromJson(value: unknown, path?: string): WorkChecksPayload;
+
+  /**
+   * Reads the value from a reader.
+   * @param reader The reader.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromReader(reader: JsonReader): WorkChecksPayload;
+
+  /** Returns the JSON object. */
+  public toJson(): JsonObject;
+}
+
+/** What starts a check. */
+export declare class WorkCheckStartParams {
+  /** The reply's id. */
+  public readonly messageId: string;
+  /** The checker's id. */
+  public readonly teammateId: string;
+  /** Whether the person wants the build and the tests to run. */
+  public readonly runsCommands: boolean;
+  /** The key of the commands the person saw. */
+  public readonly commandsKey: string;
+
+  /**
+   * Initializes the value.
+   * @param messageId The reply's id.
+   * @param teammateId The checker's id.
+   * @param runsCommands Whether the person wants the build and the tests to run.
+   * @param commandsKey The key of the commands the person saw.
+   * @throws {ArgumentException} When `messageId` or `teammateId` is blank.
+   */
+  public constructor(messageId: string, teammateId: string, runsCommands: boolean, commandsKey: string);
+
+  /**
+   * Reads the value from JSON.
+   * @param value The JSON value.
+   * @param path The JSON path errors name.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromJson(value: unknown, path?: string): WorkCheckStartParams;
+
+  /**
+   * Reads the value from a reader.
+   * @param reader The reader.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromReader(reader: JsonReader): WorkCheckStartParams;
+
+  /** Returns the JSON object. */
+  public toJson(): JsonObject;
+}
+
+/** What sends checked work back to its author. */
+export declare class WorkCheckSendBackParams {
+  /** The reply's id. */
+  public readonly messageId: string;
+  /** The person's words, or empty. */
+  public readonly text: string;
+
+  /**
+   * Initializes the value.
+   * @param messageId The reply's id.
+   * @param text The person's words, or empty.
+   * @throws {ArgumentException} When `messageId` is blank.
+   */
+  public constructor(messageId: string, text: string);
+
+  /**
+   * Reads the value from JSON.
+   * @param value The JSON value.
+   * @param path The JSON path errors name.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromJson(value: unknown, path?: string): WorkCheckSendBackParams;
+
+  /**
+   * Reads the value from a reader.
+   * @param reader The reader.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromReader(reader: JsonReader): WorkCheckSendBackParams;
+
+  /** Returns the JSON object. */
+  public toJson(): JsonObject;
+}

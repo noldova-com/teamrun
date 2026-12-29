@@ -5184,6 +5184,42 @@ export declare class Resources {
   /** The refusal of a background command that started without an answer in an unrestricted mode, which changed to one that asks before it spawned. */
   public static readonly commandModeChanged: string;
   public static readonly commandStoppedBeforeStart: string;
+  /** Name of the private folders' file, beside the app's data root: `private-folders.json`. */
+  public static readonly privateFoldersFile: string;
+  /** The version of that file's form TeamRun reads: 1. */
+  public static readonly privateFoldersVersion: number;
+  /** The mark of a file whose content couldn't be read, which counts as changed. */
+  public static readonly unreadFileMark: string;
+  /** The longest text of one changed file a checker is shown: 40,000 characters. */
+  public static readonly maximumCheckedFileLength: number;
+  /** The longest text of all changed files a checker is shown: 100,000 characters. */
+  public static readonly maximumCheckedLength: number;
+  /** How many files without their text a checker is told the names of: 200. */
+  public static readonly maximumNamedLeftFiles: number;
+  /** The paths of files that usually hold secrets, whose text a checker isn't shown. */
+  public static readonly secretFilePattern: RegExp;
+  /** Why a check can't start when the checkpoint from before the reply is gone. */
+  public static readonly workCheckFilesGone: string;
+  /** What a checker is told about everything that comes from the work. */
+  public static readonly workCheckData: string;
+  /** The form of the first answer. */
+  public static readonly workCheckForm: string;
+  /** The form of the answer after the author's round. */
+  public static readonly workCheckConfirmingForm: string;
+  /** What a checker is sent when its answer couldn't be read. */
+  public static readonly workCheckAgain: string;
+  /** What stands before the files a checker is only told the names of. */
+  public static readonly workCheckLeft: string;
+  /** What a checker is told when more files may have changed. */
+  public static readonly workCheckIncomplete: string;
+  /** What stands under a text that was cut. */
+  public static readonly workCheckShortened: string;
+  /** What stands before the faults in a message that sends work back. */
+  public static readonly workCheckOpenFaults: string;
+  /** What stands before a failed run's output in that message. */
+  public static readonly workCheckFailedRun: string;
+  /** Says how many more files a checker isn't told the names of. */
+  public static formatWorkCheckMoreLeft(count: number): string;
   public static readonly millisecondsPerSecond: number;
   /**
    * How many characters of a sub-agent's last message its result keeps: 20,000.
@@ -18761,7 +18797,7 @@ export declare class ReplyCheckpoints {
    * `Resources.maximumEvidenceFiles` of them. Git is asked once with `git check-ignore`, which leaves tracked files in as `git status`
    * does, from the work folder; a folder in no repository, or a Git that can't run, ignores nothing.
    * Each comes with its diff with the folder now: kept only while it is text of at most `Resources.maximumDiffBytes`, and cut to its first
-   * `Resources.maximumDiffLines` lines. A path either side couldn't read has none, and neither does a diff past what is left of
+   * `maximumLines` lines. A path either side couldn't read has none, and neither does a diff past what is left of
    * `Resources.maximumEvidenceDiffBytes`, which the reads never pass: the read cut there spends the rest, so the files after it have none.
    * @param workFolder The work folder.
    * @param checkpoint The checkpoint's id.
@@ -18769,12 +18805,13 @@ export declare class ReplyCheckpoints {
    * @param signal Stops the compare and the reads, as the reply's Stop and quitting do; none by default.
    * @param turnStarted When the turn started in milliseconds since the epoch. If given, additions under a nested repository whose `.git`
    * was created during the turn and whose history predates it are left out before counting files or reading diffs.
+   * @param maximumLines How many lines each diff keeps; `Resources.maximumDiffLines` by default.
    * @returns The changes, at their absolute paths, and whether any were left out; or the module's outcome when it couldn't compare.
    * @throws {Error} The signal's reason, when it stops them.
    * @throws {TimeoutException} When the compare, the Git check and the reads together take longer than the deadline, with `Resources.compareTimedOut`.
    */
   public changesSinceAsync(workFolder: WorkFolder, checkpoint: string, isReported: (path: string) => boolean,
-    signal?: AbortSignal, turnStarted?: number): Promise<ReplyEvidence>;
+    signal?: AbortSignal, turnStarted?: number, maximumLines?: number): Promise<ReplyEvidence>;
 
   /**
    * Restores the paths the removed replies changed to a checkpoint through the module's preview, leaving every other path as it is now,
@@ -26562,4 +26599,272 @@ export declare class ParticipantContext {
    * @param teammateId The teammate whose reset is looked for, or null for the default teammate.
    */
   public static isResetOf(message: Message, teammateId: string | null): boolean;
+}
+
+/** What TeamRun knows about the list of private folders. */
+export declare enum PrivateListState {
+  /** There is no list. */
+  Missing = "Missing",
+  /** The list was read. */
+  Read = "Read",
+  /** There is one, and it couldn't be read. */
+  Unreadable = "Unreadable"
+}
+
+/** Why a check can't go on, in words for its card. */
+export declare class WorkCheckException extends CoreException {
+  /** The exception's name, `"WorkCheckException"`, which the class sets itself so that it stays the same in a minified build. */
+  public override readonly name: string;
+  /**
+   * Initializes the exception.
+   * @param message Why, in one sentence.
+   */
+  public constructor(message: string);
+}
+
+/** What would build and test the work in a folder. */
+export declare class CheckCommands {
+  /** The command that builds it, or `null`. */
+  public readonly build: string | null;
+  /** The command that tests it, or `null`. */
+  public readonly test: string | null;
+  /** What the person agrees to: it changes with the folder, a command or a script of the folder's package. Empty without a command. */
+  public readonly key: string;
+  /**
+   * Initializes the commands.
+   * @param build The build command, or `null`.
+   * @param test The test command, or `null`.
+   * @param key What the person agrees to.
+   */
+  public constructor(build: string | null, test: string | null, key: string);
+  /** The commands there are, in the order they run. */
+  public get all(): readonly string[];
+}
+
+/** One fault a checker named. */
+export declare class CheckerFault {
+  /** Its number, or 0 for one the checker gave none. */
+  public readonly number: number;
+  /** The file, or empty when the checker named none. */
+  public readonly file: string;
+  /** The line, or `null` when the checker named none. */
+  public readonly line: number | null;
+  /** What goes wrong. */
+  public readonly text: string;
+  /** Why the author left it, or `null`. */
+  public readonly reply: string | null;
+  /**
+   * Initializes the fault.
+   * @param number Its number, or 0.
+   * @param file The file, or empty.
+   * @param line The line, or `null`.
+   * @param text What goes wrong.
+   * @param reply Why the author left it; `null` by default.
+   */
+  public constructor(number: number, file: string, line: number | null, text: string, reply?: string | null);
+}
+
+/** A checker's answer. */
+export declare class CheckerReading {
+  /** What is different now. */
+  public readonly what: string;
+  /** The reason for the change, or empty. */
+  public readonly why: string;
+  /** The faults it named. */
+  public readonly faults: readonly CheckerFault[];
+  /** The questions only the person can answer. */
+  public readonly unsure: readonly string[];
+  /**
+   * Initializes the reading.
+   * @param what What is different now.
+   * @param why The reason, or empty.
+   * @param faults The faults.
+   * @param unsure The questions.
+   */
+  public constructor(what: string, why: string, faults: readonly CheckerFault[], unsure: readonly string[]);
+}
+
+/** The list of private folders as it was read. */
+export declare class PrivateFolderList {
+  /** Whether there is a list and it could be read. */
+  public readonly state: PrivateListState;
+  /** The folders on it; none unless it was read. */
+  public readonly folders: readonly string[];
+  /**
+   * Initializes the list.
+   * @param state Whether it was read.
+   * @param folders The folders; none by default.
+   */
+  public constructor(state: PrivateListState, folders?: readonly string[]);
+}
+
+/** What a reply changed, as a checker is shown it. */
+export declare class WorkChange {
+  /** The work folder. */
+  public readonly folder: string;
+  /** The changed files, by their path in the folder. */
+  public readonly changes: readonly WorkingTreeChange[];
+  /** The files of the work whose text isn't shown. */
+  public readonly left: readonly string[];
+  /** Whether TeamRun knows every file the work changed. */
+  public readonly isComplete: boolean;
+  /** How many lines were added. */
+  public readonly added: number;
+  /** How many lines were removed. */
+  public readonly removed: number;
+  /** What each file held, for `FileMarks.changedSinceAsync`. */
+  public readonly marks: ReadonlyMap<string, string | null>;
+  /**
+   * Initializes the change.
+   * @param folder The work folder.
+   * @param changes The changed files.
+   * @param left The files whose text isn't shown.
+   * @param isComplete Whether every file is known.
+   * @param added How many lines were added.
+   * @param removed How many lines were removed.
+   * @param marks What each file held.
+   */
+  public constructor(folder: string, changes: readonly WorkingTreeChange[], left: readonly string[], isComplete: boolean, added: number, removed: number,
+    marks: ReadonlyMap<string, string | null>);
+}
+
+/** What the author did about one fault. */
+export declare class WriterAnswer {
+  /** The fault's number. */
+  public readonly number: number;
+  /** Whether the author says it is fixed; otherwise it was left. */
+  public readonly isFixed: boolean;
+  /** What was done, or why not. */
+  public readonly text: string;
+  /**
+   * Initializes the answer.
+   * @param number The fault's number.
+   * @param isFixed Whether it is fixed.
+   * @param text What was done, or why not.
+   */
+  public constructor(number: number, isFixed: boolean, text: string);
+}
+
+/** Finds the commands that build and test a folder. */
+export declare class CheckCommandReader {
+  /**
+   * Reads them from what lies in the folder itself: a package's scripts, a .NET solution or project, a Cargo or a Go module.
+   * @param folder The folder.
+   * @returns The commands, none when there are none or the folder can't be read.
+   */
+  public static readAsync(folder: string): Promise<CheckCommands>;
+}
+
+/** The questions of a check, and how the answers to them are read. */
+export declare class CheckQuestions {
+  /**
+   * Asks a checker to read a change. What comes from the work stands between marked lines that occur nowhere in it.
+   * @param change The change.
+   * @param wish What the person had asked for.
+   * @param told What the author says.
+   */
+  public static reading(change: WorkChange, wish: string, told: string): string;
+  /**
+   * Asks the checker to look again after the author's round.
+   * @param writer The author's name.
+   * @param faults The faults it named.
+   * @param answer The author's answer.
+   * @param change The change as it is now.
+   */
+  public static confirming(writer: string, faults: readonly CheckerFault[], answer: string, change: WorkChange): string;
+  /**
+   * What the chat shows of the faults the author gets.
+   * @param faults The faults.
+   */
+  public static fixesShown(faults: readonly CheckerFault[]): string;
+  /**
+   * Asks the author to fix or answer the faults.
+   * @param checker The checker's name.
+   * @param faults The faults.
+   */
+  public static fixesAsked(checker: string, faults: readonly CheckerFault[]): string;
+  /**
+   * The message that sends the work back.
+   * @param words The person's words, or empty.
+   * @param faults The faults that are left.
+   * @param failed What the failed runs said.
+   */
+  public static sentBack(words: string, faults: readonly CheckerFault[], failed: readonly string[]): string;
+  /**
+   * Reads a checker's answer.
+   * @param answer The answer.
+   * @returns The reading, or `null` when the answer has another form, more than one result, or a fault without a text.
+   */
+  public static readReading(answer: string): CheckerReading | null;
+  /**
+   * Reads what the author did about each fault.
+   * @param answer The author's answer.
+   * @returns One for each line in the asked form.
+   */
+  public static readAnswers(answer: string): readonly WriterAnswer[];
+}
+
+/** Tells whether files changed, by what they hold. */
+export declare class FileMarks {
+  /**
+   * Reads a mark for each file.
+   * @param folder The folder the paths are in.
+   * @param paths The paths.
+   * @param signal Stops the reading; none by default.
+   * @returns The marks: `null` for a file that isn't there, and `Resources.unreadFileMark` for one that can't be read, isn't a regular file, is a database
+   * this process holds open, or lies on a drive or network share the folder isn't on.
+   */
+  public static readAsync(folder: string, paths: readonly string[], signal?: AbortSignal): Promise<ReadonlyMap<string, string | null>>;
+  /**
+   * Finds the files that hold something else now.
+   * @param folder The folder the paths are in.
+   * @param marks The marks read before.
+   * @returns Their paths, with each that couldn't be read then or can't be read now.
+   */
+  public static changedSinceAsync(folder: string, marks: ReadonlyMap<string, string | null>): Promise<readonly string[]>;
+}
+
+/**
+ * Reads which folders are private from `Resources.privateFoldersFile` in the folder above the app's data root. The file holds a version and a list of absolute
+ * paths; anything else counts as a list that can't be read.
+ */
+export declare class PrivateFolderReader {
+  /** The file's path. */
+  public readonly file: string;
+  /**
+   * Initializes the reader.
+   * @param dataDirectory The module's data directory.
+   * @param platform The platform whose rules say whether upper and lower case differ; this process's by default.
+   */
+  public constructor(dataDirectory: string, platform?: string);
+  /** Reads the list as it is now. */
+  public readAsync(): Promise<PrivateFolderList>;
+  /**
+   * Tells whether a folder is private: it is on the list, lies in a folder on it, or holds one. Both are compared as they are written and by where they
+   * really are; the part of a path that isn't on the disk is taken as it is written.
+   * @param folder The folder.
+   * @param list The list.
+   * @returns Whether it is private; always when the list couldn't be read or a path can't be followed.
+   */
+  public isPrivateAsync(folder: string, list: PrivateFolderList): Promise<boolean>;
+}
+
+/** Reads what a reply changed, for a check. */
+export declare class WorkChangeReader {
+  /**
+   * Initializes the reader.
+   * @param checkpoints Compares the folder with the checkpoint from before the reply.
+   */
+  public constructor(checkpoints: ReplyCheckpoints);
+  /**
+   * Reads the change: the files the replies edited, each with all that is different in it since the checkpoint. Files nobody reported stay out.
+   * A file's text is left out, and its name kept, when it is large, holds no text, lies outside the folder, is ignored by Git, was written by a command, or
+   * has or had a name that tells of secrets.
+   * @param folder The work folder.
+   * @param checkpoint The checkpoint from before the first reply.
+   * @param replies The replies whose work it is.
+   * @param signal Stops the reading.
+   * @throws {WorkCheckException} When the checkpoint can't be compared any more.
+   */
+  public readAsync(folder: WorkFolder, checkpoint: string, replies: readonly Message[], signal: AbortSignal): Promise<WorkChange>;
 }

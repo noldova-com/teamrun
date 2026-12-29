@@ -1,0 +1,56 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { createHash } from "node:crypto";
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import "@noldova/context.core";
+import { type JsonObject, JsonReader } from "@noldova/context.json";
+
+import { CheckCommands } from "../../models/check-commands.js";
+import { JsonObjects } from "../../models/json-objects.js";
+import { Resources } from "../../resources.js";
+
+export class CheckCommandReader {
+  private static readonly none: CheckCommands = new CheckCommands(null, null, String.empty);
+
+  public static async readAsync(folder: string): Promise<CheckCommands> {
+    const names = await readdir(folder).catch((): string[] => []);
+    if (names.includes(Resources.packageManifestFile))
+      return await CheckCommandReader.ofScriptsAsync(folder, names);
+    const [, build, test] = Resources.workCheckTools.find(([pattern]) => names.some(t => pattern.test(t))) ?? [null, null, null];
+    return CheckCommandReader.of(folder, build, test, {});
+  }
+
+  private static async ofScriptsAsync(folder: string, names: readonly string[]): Promise<CheckCommands> {
+    const scripts = await CheckCommandReader.scriptsAsync(folder);
+    const [, tool] = Resources.workCheckScriptTools.find(([lock]) => names.includes(lock)) ?? [null, Resources.workCheckScriptTool];
+    const build = Object.isString(scripts[Resources.buildScript]) ? Resources.formatBuildCommand(tool) : null;
+    const test = scripts[Resources.testScript];
+    const hasTests = Object.isString(test) && !test.includes(Resources.noTestScript);
+    return CheckCommandReader.of(folder, build, hasTests ? Resources.formatTestCommand(tool) : null, scripts);
+  }
+
+  private static async scriptsAsync(folder: string): Promise<JsonObject> {
+    try {
+      const scripts = JsonReader.parse(await readFile(join(folder, Resources.packageManifestFile), Resources.utf8Encoding)).toJson()[Resources.scriptsField];
+      return JsonObjects.is(scripts) ? scripts : {};
+    }
+    catch {
+      return {};
+    }
+  }
+
+  private static of(folder: string, build: string | null, test: string | null, scripts: JsonObject): CheckCommands {
+    if (Object.isNull(build) && Object.isNull(test))
+      return CheckCommandReader.none;
+    const key = createHash(Resources.keyDigestAlgorithm).update(JSON.stringify([folder, build, test, scripts])).digest("hex");
+    return new CheckCommands(build, test, key);
+  }
+}

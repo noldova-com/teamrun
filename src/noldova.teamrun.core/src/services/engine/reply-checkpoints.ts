@@ -57,8 +57,8 @@ export class ReplyCheckpoints {
   }
 
   public async changesSinceAsync(workFolder: WorkFolder, checkpoint: string, isReported: (path: string) => boolean,
-    signal?: AbortSignal, turnStarted: number = Number.POSITIVE_INFINITY): Promise<ReplyEvidence> {
-    return await this.withinAsync(within => this.compareAsync(workFolder, checkpoint, isReported, within, turnStarted),
+    signal?: AbortSignal, turnStarted: number = Number.POSITIVE_INFINITY, maximumLines: number = Resources.maximumDiffLines): Promise<ReplyEvidence> {
+    return await this.withinAsync(within => this.compareAsync(workFolder, checkpoint, isReported, within, turnStarted, maximumLines),
       Resources.checkpointDeadline, Resources.compareTimedOut, signal);
   }
 
@@ -106,7 +106,7 @@ export class ReplyCheckpoints {
   }
 
   private async compareAsync(workFolder: WorkFolder, checkpoint: string, isReported: (path: string) => boolean,
-    signal: AbortSignal, turnStarted: number): Promise<ReplyEvidence> {
+    signal: AbortSignal, turnStarted: number, maximumLines: number): Promise<ReplyEvidence> {
     const folder = ReplyCheckpoints.referenceOf(workFolder);
     const compared = await this.service.compareAsync(new CompareRequest(folder, checkpoint, null), signal);
     if (!compared.outcome.isCompared)
@@ -133,7 +133,8 @@ export class ReplyCheckpoints {
       budget -= read?.content.length ?? 0;
       const leftOut = readable && (Object.isNull(read) || (read.isCut && limit < Resources.maximumDiffBytes));
       isComplete &&= !leftOut;
-      changes.push(new WorkingTreeChange(ReplyCheckpoints.pathOf(workFolder, change), ReplyCheckpoints.kindOf(change), ReplyCheckpoints.diffOf(read)));
+      changes.push(new WorkingTreeChange(ReplyCheckpoints.pathOf(workFolder, change), ReplyCheckpoints.kindOf(change),
+        ReplyCheckpoints.diffOf(read, maximumLines)));
     }
     return ReplyEvidence.compared(changes, isComplete, ignored.isChecked, compared.changes.length, compared.method.value === CompareMethod.Watch.value);
   }
@@ -195,10 +196,10 @@ export class ReplyCheckpoints {
     return join(workFolder.path, ...change.path.split(Resources.checkpointPathSeparator));
   }
 
-  private static diffOf(read: ReadResult | null): string | null {
+  private static diffOf(read: ReadResult | null, maximumLines: number): string | null {
     if (Object.isNull(read) || !read.outcome.isRead || read.isCut)
       return null;
-    return Buffer.from(read.content).toString(Resources.utf8Encoding).split(Resources.lineSeparator).slice(0, Resources.maximumDiffLines)
+    return Buffer.from(read.content).toString(Resources.utf8Encoding).split(Resources.lineSeparator).slice(0, maximumLines)
       .join(Resources.lineSeparator);
   }
 
