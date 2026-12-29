@@ -1769,7 +1769,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     const adapter = this.registry.get(kind);
     const own = await this.outside.isOutsideAsync(chatId, transaction);
     const mode = ChatEngine.countsMode(adapter, chosen) ? chosen : await this.followedModeAsync(teammate, adapter, chatId, transaction);
-    return outside && !own && adapter.modes.some(t => t.id === mode && t.unrestricted) ? adapter.defaultMode : mode;
+    const isCapped = adapter.descriptor.learnsModes ? !Object.isNull(mode) : adapter.modes.some(t => t.id === mode && t.unrestricted);
+    return outside && !own && isCapped ? adapter.defaultMode : mode;
   }
 
   private async followedModeAsync(teammate: Teammate, adapter: IProviderAdapter, chatId: string, transaction?: SqlTransaction): Promise<string | null> {
