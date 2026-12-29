@@ -851,6 +851,7 @@ export class AutomationsServiceTests {
   @TestMethod
   @TestData("refused", "Failed", "kept", 1)
   @TestData("stopped", "Stopped", "kept", 1)
+  @TestData("stopped while it is saved", "Stopped", "kept", 1)
   @TestData("accepted", "Done", "left", 0)
   public async endsTheEarlierSessionAndItsRemindersOnlyWithAMessageThatIsSent(start: string, state: string, session: string, reminders: number): Promise<void> {
     await using host = await CoreHost.createAsync();
@@ -877,6 +878,12 @@ export class AutomationsServiceTests {
         held = host.automations.holdAsync(new AutomationHoldParams(true));
         return send(automation, stopped, keepAsync);
       };
+    if (start === "stopped while it is saved")
+      host.engine.sendAutomationAsync = (automation, stopped, keepAsync) => send(automation, stopped, async (reply, transaction) => {
+        await keepAsync(reply, transaction);
+        held = host.automations.holdAsync(new AutomationHoldParams(true));
+      });
+    const asked = host.adapter.requests.length;
 
     await AutomationsServiceTests.nextRunAsync(host);
     await held;
@@ -887,6 +894,7 @@ export class AutomationsServiceTests {
     Assert.areEqual(session, await sessionAsync() === before ? "kept" : "left");
     Assert.isFalse(Object.isNull(before));
     Assert.areEqual(reminders, await remindersAsync());
+    Assert.areEqual(start === "accepted", host.adapter.requests.length > asked);
     Assert.areEqual(start === "accepted" ? messages + 3 : messages, (await host.messages.listAsync(new MessageListParams(chatId, null))).length);
     await host.engine.shutdown();
   }
@@ -954,6 +962,47 @@ export class AutomationsServiceTests {
     Assert.isTrue(open?.isOpen ?? false, "The run is still open, so its ending is counted at the next check.");
     Assert.areEqual(Resources.automationFailuresAllowed, runs.filter(t => t.state === AutomationRunState.Failed).length);
     Assert.isFalse(automation?.isOn ?? true);
+  }
+
+  @TestMethod
+  @TestData("third failure", "accepted", false, 4)
+  @TestData("third failure", "refused", false, 4)
+  @TestData("success", "accepted", true, 1)
+  @TestData("success", "refused", true, 1)
+  public async countsTheEndedRunBeforeThePersonStartsTheNextOne(ended: string, start: string, isOn: boolean, failures: number): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
+    host.adapter.modeIds = [...host.adapter.modeIds, "careful", "bold"];
+    await AutomationsServiceTests.setModeAsync(host, teammate, "careful");
+    const id = (await AutomationsServiceTests.saveAsync(host, teammate)).automations[0]?.id ?? "";
+    host.adapter.outcome = TurnOutcome.Failed;
+    host.adapter.error = "No answer";
+    for (let run = 0; run < Resources.automationFailuresAllowed - 1; run++)
+      await AutomationsServiceTests.nextRunAsync(host);
+    host.adapter.outcome = ended === "success" ? TurnOutcome.Completed : TurnOutcome.Failed;
+    host.adapter.error = ended === "success" ? null : "No answer";
+    host.timer.advance(AutomationsServiceTests.HOUR);
+    await host.automations.checkAsync();
+    await host.engine.waitForIdle();
+    host.adapter.outcome = TurnOutcome.Failed;
+    host.adapter.error = "No answer";
+    if (start === "refused")
+      await AutomationsServiceTests.setModeAsync(host, teammate, "bold");
+
+    const { automations: [started] } = await host.automations.runNowAsync(new AutomationIdParams(id));
+    await host.engine.waitForIdle();
+    await host.automations.checkAsync();
+
+    const { automations: [automation], runs: [run] } = await host.automations.listAsync();
+    Assert.areEqual(isOn, started?.isOn);
+    Assert.areEqual(isOn, automation?.isOn);
+    Assert.areEqual(AutomationRunState.Failed, run?.state);
+    Assert.areEqual(isOn ? null : Resources.formatAutomationTurnedOff(failures, run?.reason ?? null), automation?.note ?? null);
+    for (let more = failures; more < Resources.automationFailuresAllowed; more++) {
+      Assert.isTrue((await host.automations.listAsync()).automations[0]?.isOn ?? false, "Only the failures after the success count.");
+      await AutomationsServiceTests.nextRunAsync(host);
+    }
+    Assert.isFalse((await host.automations.listAsync()).automations[0]?.isOn ?? true);
   }
 
   @TestMethod

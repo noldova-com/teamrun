@@ -1686,7 +1686,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     const params = new MessageSendParams(send.chatId, send.text, null, null, [], [], teammate.id);
     const start = new AutomationStart(send.startsAnew
       ? t => this.endSessionAsync(new ChatSessionResetParams(send.chatId, teammate.id), teammate, null, t) : null, keepAsync,
-    ended => this.tellSessionEnded(teammate.id, ended));
+    ended => this.tellSessionEnded(teammate.id, ended), stopped);
     const saving = new SavingSend(send.chatId, null, false, null, start);
     const result = await this.savingSends.followAsync(saving, undefined,
       () => this.sendPlanner.sendMessageAsync(params, null, null, undefined, sender, false, stopped, saving));

@@ -18,13 +18,16 @@ export class AutomationStart implements ISendTie {
   private readonly endSessionAsync: ((transaction: SqlTransaction) => Promise<EndedSession>) | null;
   private readonly keepAsync: (reply: Message, transaction: SqlTransaction) => Promise<void>;
   private readonly tellEnded: (ended: EndedSession) => void;
+  private readonly stopped: AbortSignal;
   private ended: EndedSession | null = null;
 
   public constructor(endSessionAsync: ((transaction: SqlTransaction) => Promise<EndedSession>) | null,
-    keepAsync: (reply: Message, transaction: SqlTransaction) => Promise<void>, tellEnded: (ended: EndedSession) => void) {
+    keepAsync: (reply: Message, transaction: SqlTransaction) => Promise<void>, tellEnded: (ended: EndedSession) => void,
+    stopped: AbortSignal) {
     this.endSessionAsync = endSessionAsync;
     this.keepAsync = keepAsync;
     this.tellEnded = tellEnded;
+    this.stopped = stopped;
   }
 
   public async beforeAsync(transaction: SqlTransaction): Promise<void> {
@@ -36,6 +39,8 @@ export class AutomationStart implements ISendTie {
     if (Object.isUndefined(reply))
       throw new ServiceException(ErrorCode.Conflict, Resources.automationNoReply, []);
     await this.keepAsync(reply, transaction);
+    if (this.stopped.aborted)
+      throw new ServiceException(ErrorCode.Unauthorized, Resources.outsideSendRevoked, []);
   }
 
   public saved(): void {

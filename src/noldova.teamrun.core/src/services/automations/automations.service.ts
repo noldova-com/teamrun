@@ -119,10 +119,10 @@ export class AutomationsService implements IAutomationsService {
 
   public runNowAsync(params: AutomationIdParams): Promise<AutomationsPayload> {
     return this.changeAsync(async () => {
+      await this.settleAsync();
       const automation = await this.requireAsync(params.automationId);
       if (await this.isHeldAsync())
         throw new ServiceException(ErrorCode.Conflict, Resources.automationsAreHeld, []);
-      await this.settleAsync();
       const runs = await this.store.listRunsAsync();
       if (runs.some(t => t.automationId === automation.id && t.isOpen))
         throw new ServiceException(ErrorCode.Conflict, Resources.automationStillWorks, []);

@@ -2537,7 +2537,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   `AutomationsService` keeps the automations and their runs in the `automations` and `automationRuns` tables through `AutomationStore`, at most 50 automations and the newest 50 runs.
   Its clock checks at each due time, and at least every 30 seconds.
   A run starts through `ChatEngine.sendAutomationAsync`, in the chat the rule names or in a chat of the automation's own, whose session starts anew with each run.
-  Its message, the run, the next time and, in the automation's own chat, the end of the earlier session and its reminders are saved in one transaction, so a refused or broken-off start leaves the chat as it was and the time due.
+  Its message, the run, the next time and, in the automation's own chat, the end of the earlier session and its reminders are saved in one transaction, so a refused, stopped or broken-off start leaves the chat, its session and its reminders as they were.
+  A refused or stopped start is saved as a run of its own, which uses its time up; the time stays due only when neither a start nor its outcome was saved.
+  Holding them all while that transaction still runs undoes it.
   A run follows its reply to the account or teammate that takes it over, and ends with the last of them; its ending and the failures in a row are saved together.
   Of the times that passed while TeamRun was closed or the computer slept, the last one runs once, and the earlier ones are listed as missed, also when the person starts it by hand or its own run still works.
   A rule for one time is used up by that time, also when the computer's zone changes and the time comes again there.
