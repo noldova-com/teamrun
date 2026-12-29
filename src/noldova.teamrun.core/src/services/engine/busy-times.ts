@@ -25,7 +25,7 @@ export class BusyTimes {
     const key = BusyTimes.keyOf(chatId, teammateId);
     const turns = this.running.get(key) ?? new Set();
     if (turns.size === 0)
-      this.times.set(key, [...this.times.get(key) ?? [], new BusyTime(this.timer.now())]);
+      this.times.set(key, [...this.timesOf(key), new BusyTime(this.timer.now())]);
     this.running.set(key, turns.add(turn));
   }
 
@@ -37,13 +37,13 @@ export class BusyTimes {
     this.running.delete(key);
     const now = this.timer.now();
     const earliest = this.idleSince(chatId, teammateId, now);
-    this.times.set(key, (this.times.get(key) ?? []).filter(t => (t.to ?? now) >= earliest).map(t => t.endedBy(now)));
+    this.times.set(key, this.timesOf(key).filter(t => (t.to ?? now) >= earliest).map(t => t.endedBy(now)));
   }
 
   public idleSince(chatId: string, teammateId: string | null, now: number): number {
     let since = now;
     let left = Resources.reminderRunGrace;
-    for (const { from, to } of (this.times.get(BusyTimes.keyOf(chatId, teammateId)) ?? []).toReversed()) {
+    for (const { from, to } of this.timesOf(BusyTimes.keyOf(chatId, teammateId)).toReversed()) {
       const idle = Math.max(0, since - (to ?? now));
       if (idle >= left)
         break;
@@ -51,6 +51,10 @@ export class BusyTimes {
       since = Math.min(since, from);
     }
     return since - left;
+  }
+
+  private timesOf(key: string): readonly BusyTime[] {
+    return this.times.get(key) ?? [];
   }
 
   private static keyOf(chatId: string, teammateId: string | null): string {
