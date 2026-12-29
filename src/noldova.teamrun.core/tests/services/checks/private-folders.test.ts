@@ -236,6 +236,73 @@ export class PrivateFoldersTests {
     Assert.areEqual("Unreadable", await PrivateFoldersTests.standingAsync(folders, `${shop}\0`));
   }
 
+  @TestMethod
+  public async readsTheWholeListWithEachFolderToAskAbout(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const places = new PrivateFolderHost(host.directory);
+    const { file, shop, garden } = places;
+    const folders = places.foldersOf(host);
+    const none = await folders.readAsync();
+    PrivateFoldersTests.write(file, [shop, garden, `${shop}/../shop`]);
+    const listed = await folders.readAsync();
+    PrivateFoldersTests.write(file, [garden]);
+
+    const left = await folders.readAsync();
+
+    Assert.areEqual(JSON.stringify({ isReadable: true, folders: [], goneFolders: [] }), JSON.stringify(none));
+    Assert.areEqual(JSON.stringify({ isReadable: true, folders: [shop, garden], goneFolders: [] }), JSON.stringify(listed));
+    Assert.areEqual(JSON.stringify({ isReadable: true, folders: [garden], goneFolders: [shop] }), JSON.stringify(left));
+  }
+
+  @TestMethod
+  @TestData("half a file")
+  @TestData("a path that can't be followed")
+  @TestData("a list that changes each time")
+  public async saysWhenItCantReadTheWholeList(what: string): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const places = new PrivateFolderHost(host.directory);
+    const { file, shop, garden } = places;
+    const folders = places.foldersOf(host);
+    PrivateFoldersTests.write(file, what === "a path that can't be followed" ? [garden, `${shop}\0`] : [garden]);
+    if (what === "half a file")
+      writeFileSync(file, "{ \"version\"");
+    let looks = 0;
+    if (what === "a list that changes each time") {
+      const goneAsync: (this: PrivateFolders, ...values: unknown[]) => Promise<readonly string[]> = Reflect.get(PrivateFolders.prototype, "goneAsync");
+      Reflect.set(folders, "goneAsync", (...values: unknown[]) => {
+        looks++;
+        PrivateFoldersTests.write(file, Array.from({ length: looks + 1 }, () => garden));
+        return goneAsync.apply(folders, values);
+      });
+    }
+
+    const read = await folders.readAsync();
+
+    Assert.areEqual(JSON.stringify({ isReadable: false, folders: [], goneFolders: [] }), JSON.stringify(read));
+    Assert.areEqual(what === "a list that changes each time" ? 5 : 0, looks);
+  }
+
+  @TestMethod
+  public async takesAFolderOffTheListWithoutAQuestionAndRefusesOneThatLeftItMeanwhile(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const places = new PrivateFolderHost(host.directory);
+    const { file, shop, garden } = places;
+    const folders = places.foldersOf(host);
+    PrivateFoldersTests.write(file, [shop, garden]);
+    await folders.readAsync();
+
+    await folders.removeAsync([shop]);
+    const after = await folders.readAsync();
+    const written = readFileSync(file, "utf8");
+    const refused = await Assert.throwsAsync(() => folders.removeAsync([shop]), ServiceException);
+
+    Assert.areEqual(JSON.stringify({ isReadable: true, folders: [garden], goneFolders: [] }), JSON.stringify(after));
+    Assert.areEqual("Open", await PrivateFoldersTests.standingAsync(folders, shop));
+    Assert.areEqual("Private", await PrivateFoldersTests.standingAsync(folders, garden));
+    Assert.areEqual("This folder left the list meanwhile. Please look at the list again.", refused.message);
+    Assert.areEqual(written, readFileSync(file, "utf8"));
+  }
+
   private static write(file: string, folders: readonly string[], freed: readonly object[] = []): void {
     writeFileSync(file, JSON.stringify({ version: 1, folders, freed }));
   }

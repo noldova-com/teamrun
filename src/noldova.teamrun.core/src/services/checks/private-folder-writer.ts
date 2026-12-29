@@ -35,6 +35,8 @@ export class PrivateFolderWriter {
   public addAsync(folders: readonly string[]): Promise<void> {
     return this.changeAsync(async list => {
       const added = (await Promise.all(folders.map(async t => [resolve(t), await PrivateFolderReader.realAsync(resolve(t))]))).flat();
+      if (!added.every(PrivateFolderReader.isFolderPath))
+        throw new ServiceException(ErrorCode.InvalidParams, Resources.privateFolderIsDrive, []);
       return PrivateFolderWriter.textOf(list, [...list.folders, ...added], await this.stillFreedAsync(list, folders));
     });
   }

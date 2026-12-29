@@ -7,7 +7,7 @@
  */
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
-import { ErrorCode } from "@noldova/teamrun.protocol";
+import { ErrorCode, PrivateFoldersPayload } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { PrivateListState } from "../../enums/private-list-state.js";
@@ -31,15 +31,38 @@ export class PrivateFolders {
     this.writer = new PrivateFolderWriter(this.reader, timer);
   }
 
-  public async standingOfAsync(folder: string, signal: AbortSignal | null = null): Promise<PrivateStanding> {
+  public standingOfAsync(folder: string, signal: AbortSignal | null = null): Promise<PrivateStanding> {
+    return this.steadyAsync(() => this.lookAsync(folder), new PrivateStanding(PrivateStandingState.Unreadable), signal);
+  }
+
+  public readAsync(): Promise<PrivateFoldersPayload> {
+    return this.steadyAsync(() => this.lookAtAllAsync(), new PrivateFoldersPayload(false), null);
+  }
+
+  private async steadyAsync<T>(lookAsync: () => Promise<T>, unreadable: T, signal: AbortSignal | null): Promise<T> {
     for (let look = 0; look < Resources.privateFoldersLooks; look++) {
       signal?.throwIfAborted();
       const mark = this.reader.mark();
-      const standing = await this.lookAsync(folder);
+      const seen = await lookAsync();
       if (this.reader.mark() === mark)
-        return standing;
+        return seen;
     }
-    return new PrivateStanding(PrivateStandingState.Unreadable);
+    return unreadable;
+  }
+
+  private async lookAtAllAsync(): Promise<PrivateFoldersPayload> {
+    const seen = await this.seenAsync();
+    const list = await this.listAsync(seen);
+    if (list.state === PrivateListState.Unreadable)
+      return new PrivateFoldersPayload(false);
+    await this.rememberListAsync(list, seen);
+    try {
+      const gone = await this.goneAsync(list, seen, null);
+      return new PrivateFoldersPayload(true, await this.eachPlaceOnceAsync(list.folders), await this.eachPlaceOnceAsync(gone));
+    }
+    catch {
+      return new PrivateFoldersPayload(false);
+    }
   }
 
   private async lookAsync(folder: string): Promise<PrivateStanding> {
@@ -47,8 +70,7 @@ export class PrivateFolders {
     const list = await this.listAsync(seen);
     if (list.state === PrivateListState.Unreadable)
       return new PrivateStanding(PrivateStandingState.Unreadable);
-    if (list.state === PrivateListState.Read)
-      await this.rememberAsync([Resources.seenPrivateList, ...list.folders].filter(t => !seen.includes(t)));
+    await this.rememberListAsync(list, seen);
     if (await this.reader.isPrivateAsync(folder, list))
       return new PrivateStanding(PrivateStandingState.Private);
     try {
@@ -66,6 +88,15 @@ export class PrivateFolders {
 
   public async freeAsync(folders: readonly string[]): Promise<void> {
     await this.writer.removeAsync(list => this.waitingAsync(list, folders));
+    await this.forgetAsync(folders);
+  }
+
+  public async removeAsync(folders: readonly string[]): Promise<void> {
+    await this.writer.removeAsync(list => {
+      if (!folders.every(t => list.folders.includes(t)))
+        throw new ServiceException(ErrorCode.Conflict, Resources.privateFolderNotListed, [...folders]);
+      return Promise.resolve(folders);
+    });
     await this.forgetAsync(folders);
   }
 
@@ -89,17 +120,25 @@ export class PrivateFolders {
     }
   }
 
-  private async goneAsync(list: PrivateFolderList, seen: readonly string[], folder: string): Promise<readonly string[]> {
+  private async goneAsync(list: PrivateFolderList, seen: readonly string[], folder: string | null): Promise<readonly string[]> {
     const gone: string[] = [];
     for (const known of seen.filter(t => t !== Resources.seenPrivateList)) {
       if (await this.isAnyAsync(list.folders, t => this.reader.holdsAsync(t, known)))
         continue;
       if (await this.isAnyAsync(list.freed.map(t => t.folder), t => this.reader.isSameAsync(t, known)))
         await this.forgetAsync([known]);
-      else if (await this.isAnyAsync([folder], async t => await this.reader.holdsAsync(known, t) || await this.reader.holdsAsync(t, known)))
+      else if (Object.isNull(folder) || await this.reader.holdsAsync(known, folder) || await this.reader.holdsAsync(folder, known))
         gone.push(known);
     }
     return gone;
+  }
+
+  private async eachPlaceOnceAsync(folders: readonly string[]): Promise<readonly string[]> {
+    const once: string[] = [];
+    for (const folder of folders)
+      if (!await this.isAnyAsync(once, t => this.reader.isSameAsync(t, folder)))
+        once.push(folder);
+    return once;
   }
 
   private async isAnyAsync(folders: readonly string[], test: (folder: string) => Promise<boolean>): Promise<boolean> {
@@ -112,6 +151,11 @@ export class PrivateFolders {
   private async seenAsync(): Promise<readonly string[]> {
     const rows = await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectSeenPrivateFolders));
     return rows.map(t => t.readString(Resources.folderField));
+  }
+
+  private async rememberListAsync(list: PrivateFolderList, seen: readonly string[]): Promise<void> {
+    if (list.state === PrivateListState.Read)
+      await this.rememberAsync([Resources.seenPrivateList, ...list.folders].filter(t => !seen.includes(t)));
   }
 
   private rememberAsync(folders: readonly string[]): Promise<void> {

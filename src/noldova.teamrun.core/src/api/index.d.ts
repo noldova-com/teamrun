@@ -280,7 +280,7 @@ import type {
   WrittenTime,
   LinkTarget,
   UnreadCommits,
-  CheckedRun, PrivateFoldersParams, WorkCheck, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams
+  CheckedRun, PrivateFoldersParams, PrivateFoldersPayload, WorkCheck, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams
 } from "@noldova/teamrun.protocol";
 
 /**
@@ -4112,8 +4112,16 @@ export interface IChatEngine {
    * @throws {ServiceException} While the check runs or the work is on its way, or when there is none.
    */
   sendWorkBackAsync(params: WorkCheckSendBackParams): Promise<void>;
+  /** Reads the list of private folders, with the folders to ask the person about. */
+  listPrivateFoldersAsync(): Promise<PrivateFoldersPayload>;
   /**
-   * Puts folders back on the list of private folders.
+   * Takes folders off the list of private folders.
+   * @param params The folders.
+   * @throws {ServiceException} When one isn't on the list, or the list can't be changed.
+   */
+  removePrivateFoldersAsync(params: PrivateFoldersParams): Promise<void>;
+  /**
+   * Puts folders on the list of private folders.
    * @param params The folders.
    * @throws {ServiceException} When the list can't be changed.
    */
@@ -21172,8 +21180,16 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * @throws {ServiceException} While the check runs or the work is on its way, or when there is none.
    */
   public sendWorkBackAsync(params: WorkCheckSendBackParams): Promise<void>;
+  /** Reads the list of private folders, with the folders to ask the person about. */
+  public listPrivateFoldersAsync(): Promise<PrivateFoldersPayload>;
   /**
-   * Puts folders back on the list of private folders.
+   * Takes folders off the list of private folders.
+   * @param params The folders.
+   * @throws {ServiceException} When one isn't on the list, or the list can't be changed.
+   */
+  public removePrivateFoldersAsync(params: PrivateFoldersParams): Promise<void>;
+  /**
+   * Puts folders on the list of private folders.
    * @param params The folders.
    * @throws {ServiceException} When the list can't be changed.
    */
@@ -27401,7 +27417,7 @@ export declare class PrivateFolderWriter {
   /**
    * Puts folders on the list, each with its real path.
    * @param folders The folders.
-   * @throws {ServiceException} When the list can't be read or saved, or another app holds it for 2 seconds.
+   * @throws {ServiceException} When one is a whole drive, or the list can't be read or saved, or another app holds it for 2 seconds.
    */
   public addAsync(folders: readonly string[]): Promise<void>;
   /**
@@ -27432,6 +27448,14 @@ export declare class PrivateFolders {
    * @param signal Ends the looks, or `null` for none; defaults to `null`.
    */
   public standingOfAsync(folder: string, signal?: AbortSignal | null): Promise<PrivateStanding>;
+  /** Reads the whole list for the person, each place once, with the folders to ask about. One that changes at every look counts as unreadable. */
+  public readAsync(): Promise<PrivateFoldersPayload>;
+  /**
+   * Takes folders off the list, as the person clicked, so nothing asks about them.
+   * @param folders The folders, as the list names them.
+   * @throws {ServiceException} When one isn't on the list, or the list can't be changed.
+   */
+  public removeAsync(folders: readonly string[]): Promise<void>;
   /**
    * Puts folders back on the list.
    * @param folders The folders.

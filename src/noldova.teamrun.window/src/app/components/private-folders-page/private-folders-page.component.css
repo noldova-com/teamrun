@@ -1,0 +1,71 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+p,
+ul {
+  margin: 0;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+
+ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nol-space-4);
+  list-style: none;
+}
+
+li {
+  display: flex;
+  align-items: start;
+  gap: var(--nol-space-4);
+}
+
+.folder {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.remove {
+  flex: none;
+}
+
+.question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nol-space-2);
+  padding: var(--nol-space-3);
+  border-radius: var(--nol-radius-medium);
+  background-color: color-mix(in srgb, var(--nol-text) 6%, transparent);
+}
+
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nol-space-2);
+}
+
+.strong {
+  color: var(--nol-text-strong);
+  font-weight: var(--nol-weight-emphasis);
+}
+
+.soft {
+  color: var(--nol-text-muted);
+}
+
+.problem {
+  color: var(--nol-error);
+}

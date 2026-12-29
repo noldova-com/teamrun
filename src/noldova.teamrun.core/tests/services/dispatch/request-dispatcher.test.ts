@@ -24,7 +24,7 @@ import { ChatPosition, ModelListSource, ObservedSettings, PanelAnsweredParams, P
 import { SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServer, SharedMcpServerDefinition, SharedMcpServerIdParams, SharedMcpServerListing,
   SharedMcpServerUpdateParams, SharedMcpSetting, SharedMcpSignInStarted, SharedMcpTeammateSetParams, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import {
-  PrivateFoldersParams, WorkCheck, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams, WorkCheckState
+  PrivateFoldersParams, PrivateFoldersPayload, WorkCheck, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams, WorkCheckState
 } from "@noldova/teamrun.protocol";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { InstructionsService } from "@noldova/teamrun.core";
@@ -256,12 +256,15 @@ export class RequestDispatcherTests {
     const folders = new PrivateFoldersParams([work.folder]).toJson();
     const kept = await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderKeep, folders);
     const hidden = WorkChecksPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WorkCheckList, chat));
+    const removed = await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderRemove, folders);
+    const read = PrivateFoldersPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderList, null));
     const freed = await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderFree, folders);
 
     Assert.areEqual(work.checker.id, options.candidates.map(t => t.teammateId).join());
     Assert.areEqual(WorkCheckState.Running, started.state);
     Assert.areEqual("Accepted true 0 false", [listed.checks.map(t => t.state).join(), listed.isOffered, hidden.checks.length, hidden.isOffered].join(" "));
-    Assert.isTrue([stopped, accepted, sent, kept, freed].every(t => Object.isNull(t)));
+    Assert.areEqual("true 0 0", [read.isReadable, read.folders.length, read.goneFolders.length].join(" "));
+    Assert.isTrue([stopped, accepted, sent, kept, removed, freed].every(t => Object.isNull(t)));
     await host.engine.shutdown();
   }
 

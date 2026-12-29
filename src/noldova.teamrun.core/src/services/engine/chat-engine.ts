@@ -44,6 +44,7 @@ import {
   type OwnReminderCancelParams,
   type OwnReminderListParams,
   type PrivateFoldersParams,
+  type PrivateFoldersPayload,
   type ReminderCancelParams,
   type WorkCheck,
   type WorkCheckOptions,
@@ -777,6 +778,14 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   public sendWorkBackAsync(params: WorkCheckSendBackParams): Promise<void> {
     return this.workChecks.sendBackAsync(params);
+  }
+
+  public listPrivateFoldersAsync(): Promise<PrivateFoldersPayload> {
+    return this.privateFolders.readAsync();
+  }
+
+  public removePrivateFoldersAsync({ folders }: PrivateFoldersParams): Promise<void> {
+    return this.privateFolders.removeAsync(folders);
   }
 
   public keepPrivateFoldersAsync({ folders }: PrivateFoldersParams): Promise<void> {

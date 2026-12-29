@@ -901,6 +901,11 @@ export class RequestDispatcher {
       case MethodName.WorkCheckSendBack:
         await this.engine.sendWorkBackAsync(WorkCheckSendBackParams.fromJson(payload));
         return null;
+      case MethodName.PrivateFolderList:
+        return (await this.engine.listPrivateFoldersAsync()).toJson();
+      case MethodName.PrivateFolderRemove:
+        await this.engine.removePrivateFoldersAsync(PrivateFoldersParams.fromJson(payload));
+        return null;
       case MethodName.PrivateFolderKeep:
         await this.engine.keepPrivateFoldersAsync(PrivateFoldersParams.fromJson(payload));
         return null;

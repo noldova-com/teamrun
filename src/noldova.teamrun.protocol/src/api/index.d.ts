@@ -1545,8 +1545,15 @@ export declare enum MethodName {
    * `WorkCheckSendBackParams`. Result: `null`; `Conflict` while it runs or is on its way back already.
    */
   WorkCheckSendBack = "WorkCheckSendBack",
-  /** Puts folders back on the list of private folders. Parameters: `PrivateFoldersParams`. Result: `null`. */
+  /** Reads the list of private folders. Parameters: `null`. Result: `PrivateFoldersPayload`. */
+  PrivateFolderList = "PrivateFolderList",
+  /**
+   * Puts folders on the list of private folders, new ones or ones that left it. Parameters: `PrivateFoldersParams`. Result: `null`; a whole drive is
+   * `InvalidParams`.
+   */
   PrivateFolderKeep = "PrivateFolderKeep",
+  /** Takes folders off the list of private folders. Parameters: `PrivateFoldersParams`. Result: `null`; `Conflict` when one left it meanwhile. */
+  PrivateFolderRemove = "PrivateFolderRemove",
   /** Notes that folders are no longer private. Parameters: `PrivateFoldersParams`. Result: `null`. */
   PrivateFolderFree = "PrivateFolderFree",
   /**
@@ -23873,9 +23880,9 @@ export declare class WorkCheckSendBackParams {
   public toJson(): JsonObject;
 }
 
-/** The folders the person answered for: they were on the list of private folders and left it without a click. */
+/** Folders the person puts on the list of private folders, takes off it, or answers for after they left it without a click. */
 export declare class PrivateFoldersParams {
-  /** The folders, as `WorkCheckOptions.goneFolders` names them. */
+  /** The folders, as `PrivateFoldersPayload` or `WorkCheckOptions.goneFolders` names them, or as the person chose them. */
   public readonly folders: readonly string[];
 
   /**
@@ -23898,6 +23905,42 @@ export declare class PrivateFoldersParams {
    * @throws {JsonException} When it has another form.
    */
   public static fromReader(reader: JsonReader): PrivateFoldersParams;
+
+  /** Returns the JSON object. */
+  public toJson(): JsonObject;
+}
+
+/** The list of private folders, as the person sees it. */
+export declare class PrivateFoldersPayload {
+  /** `false` when the list can't be read; every folder counts as private then, and nothing changes the list. */
+  public readonly isReadable: boolean;
+  /** The folders on the list, each place once. */
+  public readonly folders: readonly string[];
+  /** The folders that left the list without a click, so the person is asked about them. */
+  public readonly goneFolders: readonly string[];
+
+  /**
+   * Initializes the value.
+   * @param isReadable `false` when the list can't be read.
+   * @param folders The folders on the list; defaults to none.
+   * @param goneFolders The folders the person is asked about; defaults to none.
+   */
+  public constructor(isReadable: boolean, folders?: readonly string[], goneFolders?: readonly string[]);
+
+  /**
+   * Reads the value from JSON.
+   * @param value The JSON value.
+   * @param path The JSON path errors name.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromJson(value: unknown, path?: string): PrivateFoldersPayload;
+
+  /**
+   * Reads the value from a reader.
+   * @param reader The reader.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromReader(reader: JsonReader): PrivateFoldersPayload;
 
   /** Returns the JSON object. */
   public toJson(): JsonObject;

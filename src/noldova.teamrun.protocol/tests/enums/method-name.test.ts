@@ -161,7 +161,9 @@ export class MethodNameTests {
     Assert.areEqual("WorkCheckStop", MethodName.WorkCheckStop);
     Assert.areEqual("WorkCheckAccept", MethodName.WorkCheckAccept);
     Assert.areEqual("WorkCheckSendBack", MethodName.WorkCheckSendBack);
+    Assert.areEqual("PrivateFolderList", MethodName.PrivateFolderList);
     Assert.areEqual("PrivateFolderKeep", MethodName.PrivateFolderKeep);
+    Assert.areEqual("PrivateFolderRemove", MethodName.PrivateFolderRemove);
     Assert.areEqual("PrivateFolderFree", MethodName.PrivateFolderFree);
     Assert.areEqual("OwnReminderList", MethodName.OwnReminderList);
     Assert.areEqual("OwnReminderCancel", MethodName.OwnReminderCancel);

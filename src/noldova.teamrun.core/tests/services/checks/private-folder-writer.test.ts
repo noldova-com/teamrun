@@ -7,7 +7,7 @@
  */
 
 import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, parse } from "node:path";
 
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, Skip, TestClass, TestMethod } from "@noldova/context.testing";
@@ -87,6 +87,17 @@ export class PrivateFolderWriterTests {
     Assert.areEqual("TeamRun can't read the list of private folders, so it doesn't change it.", refused.message);
     Assert.areEqual("half a fi", readFileSync(reader.file, "utf8"));
     Assert.areEqual(1, readdirSync(data.home).filter(t => t.startsWith("private-folders")).length);
+  }
+
+  @TestMethod
+  public async putsNoWholeDriveOnTheList(): Promise<void> {
+    using data = new TemporaryDataDirectory("teamrun", "modules", "teamrun");
+    const { reader, writer } = new PrivateFolderHost(data);
+
+    const refused = await Assert.throwsAsync(() => writer.addAsync([parse(data.home).root]), ServiceException);
+
+    Assert.areEqual("A whole drive can't be on the list. Please choose a folder in it.", refused.message);
+    Assert.areEqual("Missing", (await reader.readAsync()).state);
   }
 
   @TestMethod

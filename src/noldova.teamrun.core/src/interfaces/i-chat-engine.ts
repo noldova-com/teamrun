@@ -17,6 +17,7 @@ import type {
   OwnReminderCancelParams,
   OwnReminderListParams,
   PrivateFoldersParams,
+  PrivateFoldersPayload,
   ReminderCancelParams,
   WorkCheck,
   WorkCheckOptions,
@@ -128,6 +129,8 @@ export interface IChatEngine {
   stopWorkCheckAsync(params: MessageIdParams): Promise<void>;
   acceptWorkCheckAsync(params: MessageIdParams): Promise<void>;
   sendWorkBackAsync(params: WorkCheckSendBackParams): Promise<void>;
+  listPrivateFoldersAsync(): Promise<PrivateFoldersPayload>;
+  removePrivateFoldersAsync(params: PrivateFoldersParams): Promise<void>;
   keepPrivateFoldersAsync(params: PrivateFoldersParams): Promise<void>;
   freePrivateFoldersAsync(params: PrivateFoldersParams): Promise<void>;
   cancelOwnReminderAsync(params: OwnReminderCancelParams): Promise<ChatRemindersPayload>;
