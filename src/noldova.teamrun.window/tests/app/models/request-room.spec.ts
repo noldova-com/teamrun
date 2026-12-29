@@ -50,6 +50,23 @@ describe("RequestRoom", () => {
     expect([before, wheeled, list.room]).toEqual(["", "60px", "80px"]);
   });
 
+  it("says how much of the row still lies over the list, until the list gives it the room or the row leaves", () => {
+    start();
+    const overs = [list.over];
+    room.want(60, false);
+    overs.push(list.over);
+    list.wheel(10);
+    overs.push(list.over);
+    room.want(80, false);
+    overs.push(list.over);
+    room.want(0, false);
+    overs.push(list.over);
+    room.stop();
+    overs.push(list.over);
+
+    expect(overs).toEqual(["", "60px", "0px", "20px", "0px", ""]);
+  });
+
   it("gives no room for a key or a wheel turn that doesn't scroll the list", () => {
     start();
     room.want(60, false);
