@@ -6,10 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { DatabaseSync } from "node:sqlite";
+import path from "node:path";
+
 import "@noldova/context.core";
 import { expect } from "playwright/test";
 
-import { ChatRows, test } from "./fixtures/saved-chat.fixture.ts";
+import { test } from "./fixtures/teamrun-app.fixture.ts";
 import type { IFastPass } from "./interfaces/i-fast-pass.ts";
 import type { IListView } from "./interfaces/i-list-view.ts";
 import type { IScrollPasses } from "./interfaces/i-scroll-passes.ts";
@@ -45,10 +48,24 @@ const LOADS: readonly Load[] = [new Load("no steps", 0, 0), new Load("4 MB a pag
 for (const load of LOADS)
   test(`scrolls fast through rows it hasn't read, and slowly without a missed row or a jump, with no empty space at rest, in a chat of ${load.name}`, async ({ app }) => {
     test.setTimeout(600_000);
-    const rows = new ChatRows(app);
-    const [asked, answered] = rows.read();
-    const database = rows.open();
-    const output = LINE.repeat(Math.ceil(load.stepLength / LINE.length));
+    await app.openChatAsync();
+    await app.sendAsync("Hello");
+    const module = path.join(app.dataFolder, "modules", "teamrun", "teamrun.sqlite");
+    const readRows = (): Record<string, unknown>[] => {
+      const database = new DatabaseSync(module, { timeout: 5_000 });
+      try {
+        return database.prepare("SELECT id, chatId, sequence, status, json, createdAt, updatedAt FROM messages ORDER BY sequence").all();
+      }
+      finally {
+        database.close();
+      }
+    };
+    await expect.poll(() => readRows().filter(t => t["status"] === "Completed").length, { timeout: 120_000 }).toBe(2);
+    expect(app.quit()).toContain("\"outcome\":\"Quit\"");
+    await app.waitForExitAsync();
+
+    const [asked, answered] = readRows();
+    const database = new DatabaseSync(module, { timeout: 5_000 });
     try {
       const insert = database.prepare("INSERT INTO messages (id, chatId, sequence, status, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)");
       database.exec("BEGIN");
@@ -69,7 +86,7 @@ for (const load of LOADS)
           message["inReplyTo"] = `scroll-${String(sequence - 1)}`;
           const steps = Array.from({ length: load.steps }, (_, index) => ({ sequence: index, kind: "Command", text: `npm run step-${String(index)}`,
             createdAt: at,
-            payload: { command: `npm run step-${String(index)}`, output, exitCode: 0 } }));
+            payload: { command: `npm run step-${String(index)}`, output: LINE.repeat(Math.ceil(load.stepLength / LINE.length)), exitCode: 0 } }));
           message["details"] = [...steps, { sequence: load.steps, kind: "Text", createdAt: at, payload: null,
             text: `Answer ${String(sequence)}. ${"This is a sentence of an answer that a teammate wrote. ".repeat(3 + sequence % 11)}` }];
         }
@@ -156,9 +173,11 @@ for (const load of LOADS)
         view.scrollTop = top;
         writer = "list";
       };
-      const step = async (size: number): Promise<number> => {
-        await painted();
-        await frame();
+      const step = async (size: number, settled: boolean = false): Promise<number> => {
+        if (!settled) {
+          await painted();
+          await frame();
+        }
         const from = view.scrollTop;
         view.dispatchEvent(new WheelEvent("wheel", { deltaY: -size }));
         write("test's step", from - size);
@@ -221,7 +240,7 @@ for (const load of LOADS)
       const size = view.clientHeight - overlap;
       while (slow.steps < mostSteps && slow.unfilled < 0 && seen.first > lowest) {
         const before = seen;
-        await step(size);
+        await step(size, slow.steps > 0);
         seen = await rest();
         slow.steps++;
         if (seen.empty > seam)
