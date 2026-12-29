@@ -2363,7 +2363,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       const teammate = await this.teammates.findAsync(reply.teammateId);
       const provider = await this.findProviderAsync(ReplyProvenance.of(reply).providerId);
       const trigger = await this.requireMessageAsync(String(reply.inReplyTo));
-      const item = new ReplyWork(reply, provider, teammate?.role ?? null, trigger, hop, null, chain, null, turns);
+      const item = new ReplyWork(reply, provider, teammate?.role ?? null, trigger, hop, null, chain, null, turns,
+        await this.teammateReplies.isChosenHereAsync(chatId, reply.teammateId));
       const handOffs: Message[] = [];
       for (const handOff of senders.handOffs)
         handOffs.push(await this.messages.findAsync(handOff.id) ?? handOff);
@@ -2982,7 +2983,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     if (isOutside)
       await this.chats.addMemberAsync(member, transaction);
     return new WakeStart(Object.isNull(received) ? work
-      : new ReplyWork(work.message.withDetail(received), work.provider, work.instructions, work.trigger, work.hop, work.wake, work.chain, work.continued, work.turns),
+      : new ReplyWork(work.message.withDetail(received), work.provider, work.instructions, work.trigger, work.hop, work.wake, work.chain, work.continued,
+        work.turns, work.isChosenHere),
         null, false, isOutside);
   }
 

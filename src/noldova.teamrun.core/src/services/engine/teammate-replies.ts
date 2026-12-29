@@ -77,7 +77,12 @@ export class TeammateReplies {
     const reply = new Message(Guid.createVersion7().toString(), trigger.chatId, sequence, MessageAuthor.Provider, trigger.id,
       MessageStatus.Pending, [], provenance, createdAt, null, null, [], teammate.id, teammate.name, [], null, false, null, false,
       await this.isChatStartedAsync(trigger, transaction));
-    return new ReplyWork(reply, provider, teammate.role, trigger, hop, null, chain, continued, turns);
+    return new ReplyWork(reply, provider, teammate.role, trigger, hop, null, chain, continued, turns,
+      await this.isChosenHereAsync(trigger.chatId, teammate.id, transaction));
+  }
+
+  public async isChosenHereAsync(chatId: string, teammateId: string, transaction?: SqlTransaction): Promise<boolean> {
+    return !Object.isNullOrUndefined((await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammateId), transaction))?.settings);
   }
 
   private async isChatStartedAsync(trigger: Message, transaction?: SqlTransaction): Promise<boolean> {

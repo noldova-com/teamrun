@@ -4968,7 +4968,7 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   A list of models that can't be read or is partial refuses nothing.
   A turn on the teammate's own entry checks the chat's choice against that account in the same way (`ReplySustain.offeredHereAsync`, `TeammateAccountReader.nextSettings` in the window), since it can have been made for another one: its own model and effort run where the account lacks the chosen ones, and the chat keeps the choice.
   That holds with Sustain off too, and for a chat that names its own provider, where that account's default model and effort run instead.
-  With Sustain off, a waiting reply of a teammate with nothing chosen for the chat keeps the settings it was sent with, also when the teammate is edited meanwhile.
+  With Sustain off, a waiting reply sent while nothing was chosen for the chat keeps the settings it was sent with, also when the teammate is edited meanwhile; one sent with a choice is checked at its start (`ReplyWork.isChosenHere`), also when the choice was cleared meanwhile.
   On an entry of another kind the entry's model and effort run, and the chat keeps its choice for the way back.
   A wake and a reminder take their settings the same way, and the entry recorded in `worksOn` stays the listed one, whatever model ran there.
   In the window, `TeammateAccountReader.nextSettings` answers the same for the message box, a chat member's menu and the tooltip; with the next reply on another kind of provider, both menus offer the teammate's list instead of models and efforts.
