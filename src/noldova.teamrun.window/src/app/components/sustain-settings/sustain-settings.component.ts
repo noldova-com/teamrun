@@ -12,7 +12,7 @@ import {
 } from "@angular/core";
 
 import "@noldova/context.core";
-import { NameOrder, type Provider, type ProviderKind, ProviderModel, TeammateFallback } from "@noldova/teamrun.protocol";
+import { type Provider, type ProviderKind, ProviderModel, TeammateFallback } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent,
   ButtonVariant,
@@ -87,7 +87,7 @@ export class SustainSettingsComponent {
   });
   protected readonly listedProviders: Signal<readonly Provider[]> = computed(() => {
     const reading = new Set([...this.kinds()].filter(([, kind]) => kind.reportsLimits).map(([id]) => id));
-    return NameOrder.sort([...this.providers().values()].filter(t => reading.has(t.id) && Object.isNull(t.serverAddress)), t => this.providerLabel(t.id));
+    return this.store().providersByKind().filter(t => reading.has(t.id) && Object.isNull(t.serverAddress));
   });
   protected readonly nextEntry: Signal<readonly TeammateFallback[]> = computed(() => {
     const entries = [new TeammateFallback(this.providerId(), this.model(), this.effort()), ...this.fallbacks()];

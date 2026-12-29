@@ -40,7 +40,8 @@ describe("ProviderListComponent", () => {
   });
 
   it("says it is empty while it has no groups", () => {
-    expect([PartReads.text(root, ".nol-teamrun-list-empty"), root.querySelector(".nol-teamrun-provider-groups")]).toEqual(["None yet.", null]);
+    expect([PartReads.text(root, ".nol-teamrun-list-empty"), root.querySelector(".nol-teamrun-provider-list, .nol-teamrun-lower-part")])
+      .toEqual(["None yet.", null]);
   });
 
   it("heads each group with its name and count, and lists its rows labelled by the group", async () => {
@@ -48,10 +49,57 @@ describe("ProviderListComponent", () => {
       .set([ProviderListHost.group([ProviderListHost.row("a1", "Desk"), ProviderListHost.row("a2", "Home")], [ProviderListHost.found()])]);
     await Wait.until(() => expect(root.querySelectorAll(".nol-teamrun-item")).toHaveLength(3));
 
-    expect([PartReads.one(root, ".nol-teamrun-provider-groups").getAttribute("aria-label"), PartReads.text(root, ".nol-teamrun-group-name"),
+    expect([PartReads.one(root, ".nol-teamrun-provider-part").getAttribute("aria-label"), PartReads.text(root, ".nol-teamrun-group-name"),
       PartReads.text(root, ".nol-teamrun-group-count"), PartReads.one(root, ".nol-teamrun-provider-list").getAttribute("aria-label"),
       PartReads.texts(root, ".nol-teamrun-item-name"), PartReads.texts(root, ".test-step"), PartReads.texts(root, ".test-menu")])
       .toEqual(["Your providers", "Codex", "3", "Codex", ["Desk", "Home", "Found"], ["Sign in Desk", "Sign in Home"], ["Menu Desk", "Menu Home"]]);
+  });
+
+  it("puts its lower groups under what stands between, in the same columns, and hides them while they aren't shown", async () => {
+    fixture.componentInstance.groups.set([ProviderListHost.group([ProviderListHost.row("a1", "Desk")])]);
+    fixture.componentInstance.lowerGroups.set([ProviderListHost.group([ProviderListHost.row("a2", "A much longer name")])]);
+    await Wait.until(() => expect(root.querySelectorAll(".nol-teamrun-item")).toHaveLength(2));
+    const lower = PartReads.one(root, ".nol-teamrun-lower-part");
+    const hidden = [lower.id, lower.getAttribute("aria-label"), lower.hidden, PartReads.one(lower, ".nol-teamrun-item").getClientRects().length];
+
+    fixture.componentInstance.lowerShown.set(true);
+    await Wait.until(() => expect(lower.hidden).toBe(false));
+    const [upper, under] = [PartReads.one(root, ".nol-teamrun-item"), PartReads.one(lower, ".nol-teamrun-item")];
+    const between = PartReads.one(root, ".test-between").getBoundingClientRect();
+    const starts = [upper, under].map(t => [".nol-teamrun-account", ".nol-teamrun-plan-tag", ".nol-teamrun-limit"]
+      .map(u => Math.round(PartReads.one(t, u).getBoundingClientRect().left)));
+
+    expect([hidden, upper.getBoundingClientRect().bottom <= between.top, between.bottom <= under.getBoundingClientRect().top])
+      .toEqual([["test-lower", "Disabled", true, 0], true, true]);
+    expect(starts[0]).toEqual(starts[1]);
+  });
+
+  it("shows a problem in the limits' place with the row's step right after it, and no second step or limits", async () => {
+    const usual = ProviderListHost.row("a2", "Home");
+    fixture.componentInstance.groups.set([ProviderListHost.group([new ProviderRow(ProviderListHost.provider("a1", "Desk"), "Sign-in expired", "nol-teamrun-status-dot",
+      "me@example.com", "", false, false, false, null, null, "Pro", usual.limits, null, "Sign-in expired", null), usual])]);
+    await Wait.until(() => expect(root.querySelectorAll(".nol-teamrun-item")).toHaveLength(2));
+    const [expired, plain] = [...root.querySelectorAll<HTMLElement>(".nol-teamrun-item")].map(t => PartReads.elementOf(t));
+    const problem = PartReads.one(PartReads.elementOf(expired), ".nol-teamrun-row-problem-text").getBoundingClientRect();
+    const step = PartReads.one(PartReads.elementOf(expired), ".test-step").getBoundingClientRect();
+    const limit = PartReads.one(PartReads.elementOf(plain), ".nol-teamrun-limit").getBoundingClientRect();
+
+    expect([expired?.querySelectorAll(".test-step").length, expired?.querySelector(".nol-teamrun-limit, .nol-teamrun-account-warning"),
+      Math.abs(problem.left - limit.left) <= 1, step.left >= problem.right]).toEqual([1, null, true, true]);
+  });
+
+  it("keeps the account on the name's line and says what the row has more to say on a line under it, up to the menu, the key and the warning side by side", async () => {
+    const usual = ProviderListHost.row("a1", "Desk");
+    fixture.componentInstance.groups.set([ProviderListHost.group([new ProviderRow(usual.provider, "Signed in", "nol-teamrun-status-dot", "me@example.com", "", false, false,
+      false, null, null, "Pro", usual.limits, null, "Weekly limit used up", null, "Runs on the API key Team"), ProviderListHost.row("a2", "Home")])]);
+    await Wait.until(() => expect(root.querySelectorAll(".nol-teamrun-item")).toHaveLength(2));
+    const boxOf = (selector: string): DOMRect => PartReads.one(root, selector).getBoundingClientRect();
+    const [name, account, key, warning] = [".nol-teamrun-item-name", ".nol-teamrun-account", ".nol-teamrun-api-key-in-use", ".nol-teamrun-account-warning"].map(boxOf);
+    const menu = boxOf(".test-menu");
+
+    expect([account?.top === name?.top, key?.left === account?.left, (key?.top ?? 0) >= (account?.bottom ?? Infinity), warning?.top === key?.top,
+      (warning?.left ?? 0) >= (key?.right ?? Infinity), menu.top < (key?.top ?? 0), root.querySelectorAll(".nol-teamrun-item-more").length])
+      .toEqual([true, true, true, true, true, true, 1]);
   });
 
   it("leaves out a group's note, notice and actions when it has none", async () => {

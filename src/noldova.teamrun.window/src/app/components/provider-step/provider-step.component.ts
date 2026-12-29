@@ -8,7 +8,7 @@
 import { Component, computed, inject, input, type InputSignal, output, type OutputEmitterRef, type Signal } from "@angular/core";
 import "@noldova/context.core";
 import { type Provider, type ProviderKindInstallation, ProviderKindInstallState } from "@noldova/teamrun.protocol";
-import { ButtonComponent, ButtonVariant, ClipboardWriter, LinkOpenEvent } from "@noldova/ui.components.angular";
+import { ButtonComponent, ButtonSize, ButtonVariant, ClipboardWriter, LinkOpenEvent } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
 import type { ChatStoreService } from "../../services/chat-store.service";
@@ -29,6 +29,7 @@ export class ProviderStepComponent {
   protected readonly text: ButtonVariant = ButtonVariant.Text;
   protected readonly outlined: ButtonVariant = ButtonVariant.Outlined;
   protected readonly primary: ButtonVariant = ButtonVariant.Primary;
+  protected readonly compact: ButtonSize = ButtonSize.Compact;
   protected readonly states: typeof ProviderKindInstallState = ProviderKindInstallState;
   protected readonly clipboard: ClipboardWriter | null = inject(ClipboardWriter, { optional: true });
   protected readonly installation: Signal<ProviderKindInstallation | null> = computed(() => {
