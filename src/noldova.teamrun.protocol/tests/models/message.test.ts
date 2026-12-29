@@ -174,8 +174,8 @@ export class MessageTests {
     const started = new Message("r", "c", 1, MessageAuthor.Provider, "u", MessageStatus.Pending, [], provenance, "t", null, null, [], "dan",
       "Dan", [], null, false, null, false, true);
 
-    for (const copy of [started, started.withStart("t"), started.withStatus(MessageStatus.Cancelled, "end"), started.withMentions([]), started.withFiles(null),
-      started.withDetails([]), started.withDetail(MessageTests.text), started.withProvenance(provenance), started.withAwaited(),
+    for (const copy of [started, started.withStart("t"), started.withoutStart(), started.withStatus(MessageStatus.Cancelled, "end"), started.withMentions([]),
+      started.withFiles(null), started.withDetails([]), started.withDetail(MessageTests.text), started.withProvenance(provenance), started.withAwaited(),
       Message.fromJson(started.toJson())])
       Assert.isTrue(copy.isChatStarted);
     Assert.isTrue(started.toJson()["chatStarted"] === true);
@@ -190,8 +190,8 @@ export class MessageTests {
     const whole = new Message("r", "c", 1, MessageAuthor.Provider, "u", MessageStatus.Pending, [], provenance, "t", null, null);
     const sized = Message.fromJson({ ...whole.toJson(), pictureSizes: [{ path: "/work/sun.png", shownWidth: 320, shownHeight: 240 }] });
 
-    for (const copy of [sized, sized.withStart("t"), sized.withStatus(MessageStatus.Cancelled, "end"), sized.withMentions([]), sized.withFiles(null),
-      sized.withDetails([]), sized.withDetail(MessageTests.text), sized.withProvenance(provenance), sized.withAwaited(), Message.fromJson(sized.toJson()),
+    for (const copy of [sized, sized.withStart("t"), sized.withoutStart(), sized.withStatus(MessageStatus.Cancelled, "end"), sized.withMentions([]),
+      sized.withFiles(null), sized.withDetails([]), sized.withDetail(MessageTests.text), sized.withProvenance(provenance), sized.withAwaited(), Message.fromJson(sized.toJson()),
       whole.withPictureSizes(sized.pictureSizes)])
       Assert.areEqual("320x240", `${copy.pictureSizeOf("/work/sun.png")?.width}x${copy.pictureSizeOf("/work/sun.png")?.height}`);
     Assert.isNull(sized.pictureSizeOf("/work/moon.png"));
@@ -398,6 +398,7 @@ export class MessageTests {
     const ended = traced.withStatus(MessageStatus.Completed, "t2");
 
     Assert.areEqual(MessageStatus.Pending, reply.status);
+    Assert.areEqual(JSON.stringify(reply.toJson()), JSON.stringify(running.withoutStart().toJson()));
     Assert.isNull(reply.startedAt);
     Assert.areEqual(0, reply.details.length);
     Assert.areEqual(MessageStatus.Running, running.status);

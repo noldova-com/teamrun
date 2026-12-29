@@ -2999,9 +2999,12 @@ export interface IMessagesService {
    * @param startedIds Replies that have started though they may still be stored as `Pending`; they and what they answer stay where they are.
    * @param startingId A waiting reply that starts now, which then counts as the last one that doesn't wait, or null.
    * @param transaction The transaction to read in.
+   * @param asideIds Started replies that stand aside, as `ReplyWork.standsAside` tells; each counts as waiting, without the message it answers. None
+   *   by default.
    * @returns The place; the chat's end when nothing waits.
    */
-  findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction): Promise<WaitingPlace>;
+  findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction,
+    asideIds?: readonly string[]): Promise<WaitingPlace>;
 
   /**
    * Moves a chat's waiting replies behind everything else, with room for new messages before them. Each moved message takes its new
@@ -6689,6 +6692,13 @@ export declare class Resources {
   public static readonly saveMessageFacts: string;
   /** The id of {@link WrittenFoldersMigration}. */
   public static readonly writtenFoldersMigrationId: string;
+  /** The id of {@link HeldRepliesMigration}. */
+  public static readonly heldRepliesMigrationId: string;
+  /**
+   * Moves each ended reply, completed or not, whose first step came after a background task's reply below it had ended, to below that reply and the
+   * messages it took in.
+   */
+  public static readonly moveHeldReplies: readonly string[];
   /** Adds the column `writtenFolders` to `messageFacts`, null for every message already saved. */
   public static readonly addWrittenFolders: string;
   /** The column of `messageFacts` with the folders a message's steps wrote in, as `WrittenFolders.formatOf` gives them, or null while they aren't known. */
@@ -11594,6 +11604,13 @@ export declare class ActiveRun {
   public startOnce(now: string): string;
 
   /**
+   * Gives the reply a new start, as when a turn its provider began on its own went before it.
+   * @param now The new start, in ISO 8601.
+   * @returns The new start.
+   */
+  public startAgain(now: string): string;
+
+  /**
    * True once {@link cancel} or {@link cancelAfterTurn} was called.
    */
   public get isCancelled(): boolean;
@@ -16473,7 +16490,8 @@ export declare class MessagesService implements IMessagesService {
   /**
    * @inheritdoc
    */
-  public findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction): Promise<WaitingPlace>;
+  public findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction,
+    asideIds?: readonly string[]): Promise<WaitingPlace>;
 
   /**
    * @inheritdoc
@@ -19857,7 +19875,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public get isTurnOpen(): boolean;
 
   /**
-   * Whether the turn offers a steer now; never after the run ends.
+   * Whether the turn takes a steer now; never after the run ends, nor while the reply waits for a turn its provider began on its own.
    */
   public get isSteerable(): boolean;
 
@@ -19873,7 +19891,37 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public watchTools(started: () => void): void;
 
   /**
-   * Why the turn can't take a message now although it may later, or `null`; always `null` after the run ends.
+   * Whether the turn has shown any work yet, a step other than a note or that it thinks.
+   */
+  public get hasWorked(): boolean;
+
+  /**
+   * Takes the reply's new sequence after a move in its chat.
+   * @param moved The move, of any chat.
+   */
+  public renumber(moved: MovedMessages): void;
+
+  /**
+   * Sets what tells whether the reply waits its turn, so its start shows no work until `startAgainAsync`.
+   * @param waits Read at each start.
+   */
+  public followWait(waits: () => boolean): void;
+
+  /**
+   * Saves and shows that the reply waits its turn again, unless it has worked by then; saves nothing once it ended.
+   */
+  public waitTurnAsync(): Promise<void>;
+
+  /**
+   * Ends the reply's wait, and saves and shows its new start, when it began its work if it has; saves nothing once it ended.
+   * @param now The time of the call, in ISO 8601.
+   * @returns The start the reply has now.
+   */
+  public startAgainAsync(now: string): Promise<string>;
+
+  /**
+   * Why the turn can't take a message now although it may later, or `null`; always `null` after the run ends and while the reply waits for a turn its
+   * provider began on its own.
    */
   public get steerHold(): SteerHold | null;
 
@@ -24801,6 +24849,14 @@ export declare class TeammateIssuesService implements ITeammateIssuesService {
   public settleAsync(params: TeammateIssueList): Promise<void>;
 }
 
+/** Moves each reply that waited for a background task's reply below it, in the chats saved while it stood above. */
+export declare class HeldRepliesMigration extends SqlMigration {
+  /** Uses the fixed migration id. */
+  public constructor();
+  /** Moves the replies, with the numbers of the messages between, in the message facts, the reading positions and the flags for the person too. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
 /** Creates the table for the issues somebody gave to a teammate or took away. */
 export declare class IssueDecisionsMigration extends SqlMigration {
   public constructor();
@@ -25643,6 +25699,44 @@ export declare class ReplyWork {
    * Whether the reply has ended: its turn ran, or it was cancelled before it started.
    */
   public get isEnded(): boolean;
+
+  /**
+   * Whether the reply stands aside: it has started, but its provider first runs a turn of its own, so its row stays behind that turn's reply.
+   */
+  public get standsAside(): boolean;
+
+  /**
+   * The ids of the replies to turns the provider began on its own that go before this one; it stands aside while there is any.
+   */
+  public get wakesAhead(): readonly string[];
+
+  /**
+   * Whether the reply's turn has ended, though the reply itself may still be settling.
+   */
+  public get hasTurnEnded(): boolean;
+
+  /**
+   * Lets a turn the provider began on its own go before this reply.
+   * @param wakeId The id of that turn's reply.
+   */
+  public standAside(wakeId: string): void;
+
+  /**
+   * Ends this reply's wait for one of the replies in `wakesAhead`.
+   * @param wakeId The id of that reply.
+   */
+  public standBack(wakeId: string): void;
+
+  /**
+   * Notes that a turn of the reply begins or has ended.
+   * @param isEnded Whether it has ended.
+   */
+  public noteTurn(isEnded: boolean): void;
+
+  /**
+   * Makes the reply's message one that waits its turn, with no start.
+   */
+  public waitTurn(): void;
 
   /**
    * Settles once the reply has ended.
