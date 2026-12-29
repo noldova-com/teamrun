@@ -4656,6 +4656,7 @@ A coding agent running outside TeamRun on the same computer, such as a Codex or 
   A reply that tells of several pieces of work runs in the lowest of their modes.
   Claude Code doesn't say which reminder a turn comes from, so every reminder that may have fired by then counts, late ones included and also beside ended work (`SessionReminders.possibleOwnerIdsAsync`); where the open session allows more than that, TeamRun starts each due reminder itself, in its own mode.
   A reminder that ran, or that its session no longer lists, stays known for 35 minutes, hidden from the lists, and one that TeamRun started itself doesn't run a second time in its session.
+  Claude Code starts a due reminder only between two turns, so the time of the teammate's turns in that chat doesn't count towards the 35 minutes (`BusyTimes`).
   Clearing the finished tasks hides their rows only: the replies that started them stay known.
   On a provider that learns its modes from its sessions (`ProviderKind.learnsModes`), such a reply runs in the default mode whichever mode is chosen.
   While any background task in that chat runs and the cap would change the mode, the post is refused as busy (`Conflict`): a provider session the tasks hold open, such as Claude's query, takes a turn in another mode only by restarting, which would end the person's tasks.

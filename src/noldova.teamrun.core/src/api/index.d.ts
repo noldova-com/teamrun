@@ -19469,17 +19469,28 @@ export declare class SessionReminder {
    */
   public startedBySelf(startedAt: number | null): SessionReminder;
 
-  /** Tells whether TeamRun started its latest run itself, less than 35 minutes ago, so that its session may still start the same run. */
-  public wasStartedBySelf(now: number): boolean;
+  /**
+   * Tells whether TeamRun started its latest run itself, so recently that its session may still start the same run.
+   * @param since The earliest time whose run may still start, as `BusyTimes.idleSince` tells.
+   */
+  public wasStartedBySelf(since: number): boolean;
+
+  /**
+   * Tells whether a turn that TeamRun didn't start ended it after TeamRun started another one's run. The provider names no reminder, so that turn may
+   * have been another reminder's.
+   */
+  public endedInTurnAfter(other: SessionReminder): boolean;
 
   /** Tells whether its next run may start now: from two minutes before its time. */
   public isDueAt(now: number): boolean;
 
   /**
-   * Tells whether a provider may run the reminder now: from two minutes before its time, a repeating one until 35 minutes after its last time, and an
-   * ended one until 35 minutes after its end and its time.
+   * Tells whether a provider may run the reminder now: from two minutes before its time, a repeating one also while its last time, and an ended one
+   * while its end or its time, isn't before `since`.
+   * @param now The time in milliseconds since 1970.
+   * @param since The earliest time whose run may still start, as `BusyTimes.idleSince` tells.
    */
-  public mayRunAt(now: number): boolean;
+  public mayRunAt(now: number, since: number): boolean;
 
   /**
    * This reminder at the run its open session can start next, or `null` when that session starts none: a run whose time passed before the session was
@@ -19499,6 +19510,23 @@ export declare class SessionReminder {
 }
 
 /**
+ * Knows when each teammate's turns ran in each chat since TeamRun started: a session starts a due reminder only between two turns, so the time of a turn
+ * doesn't count against the reminder.
+ */
+export declare class BusyTimes {
+  public constructor(timer: ITimer);
+
+  /** Notes that a teammate's turn in a chat began; one noted already changes nothing. */
+  public begin(chatId: string, teammateId: string | null, turn: object): void;
+
+  /** Notes that it ended. */
+  public end(chatId: string, teammateId: string | null, turn: object): void;
+
+  /** The time from which on the teammate was without a turn in the chat for 35 minutes in all until `now`. */
+  public idleSince(chatId: string, teammateId: string | null, now: number): number;
+}
+
+/**
  * Stores the reminders that wait in the chats' sessions.
  */
 export declare class SessionReminders {
@@ -19508,9 +19536,11 @@ export declare class SessionReminders {
    * @param messages The messages, whose dividers tell whether a session was reset.
    * @param log Where a reminder that can't be read is noted once.
    * @param changed Called after reminders were reported.
+   * @param busyTimes When each teammate's turns ran, since a due reminder waits for them.
    * @param events Where `RemindersChanged` is published, or `null`, the default, for nowhere.
    */
-  public constructor(context: DatabaseContext, messages: IMessagesService, log: ILog | null, changed: () => void, events?: IEventSink | null);
+  public constructor(context: DatabaseContext, messages: IMessagesService, log: ILog | null, changed: () => void, busyTimes: BusyTimes,
+    events?: IEventSink | null);
 
   /** Lists all waiting reminders, also those the person cancelled, without the ended ones. */
   public listAsync(transaction?: SqlTransaction): Promise<readonly SessionReminder[]>;
@@ -19542,7 +19572,8 @@ export declare class SessionReminders {
   /**
    * Tells whether the turn that a session is about to start with a text is a cancelled reminder's. Of reminders with one of these texts, the one that is
    * due first decides, without the runs whose time passed before the session was opened. A repeating one moves to its next run, where it's refused
-   * again. The turn of a reminder whose run TeamRun started itself is refused too, unless another run with such a text is due.
+   * again. The turn of a reminder whose run TeamRun started itself is refused too, unless another run with such a text is due, or a later turn that
+   * may have been another reminder's ended one with such a text.
    */
   public refusesAsync(source: Message, prompts: readonly string[], now: number, openedAtOf: (sessionId: string) => number | null): Promise<boolean>;
 
@@ -19555,7 +19586,7 @@ export declare class SessionReminders {
 
   /**
    * Lists the replies that set a reminder whose turn a provider may start now, since it doesn't name the one it starts: also of repeating ones that
-   * moved to their next run less than 35 minutes after their time, of cancelled ones, and of ended ones for 35 minutes.
+   * moved to their next run, of cancelled ones and of ended ones, for 35 minutes in which the teammate had no turn there.
    */
   public possibleOwnerIdsAsync(source: Message, now: number): Promise<readonly string[]>;
 
