@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { SqlQuery } from "@noldova/context.data.sql";
-import { AccountLimits, ChatEngine, FullAccounts, InstructionsService, type ISecretWait, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, SignInCheck, TaskStart, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnStart, TurnWake, UsageLimit, type WakeTurn } from "@noldova/teamrun.core";
+import { AccountLimits, ChatEngine, FullAccounts, Handover, InstructionsService, type ISecretWait, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, SignInCheck, TaskStart, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnStart, TurnWake, UsageLimit, type WakeTurn } from "@noldova/teamrun.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { AbilityCell, type Approval, ApprovalDecideParams, AuthStatus, ChatMemberModeParams, ContextUsage, type Chat, ChatIdParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams, ChatRewindParams, DetailKind, EventName, Harness, InstructionEditParams, InstructionKey, Message, MessageAuthor, MessageDelivery, MessageDetail, MessageIdParams, MessageIdsParams, MessageListParams, MessageSendParams, MessageStatus, MethodName, ObservedSettings, PlanWindow,
   PlanWindowName, ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderIdParams, ProviderIdentity, ProviderKind, type Provider, ReplyAction, ReplyUsage, Request, RequestedSettings, SubAgent, SubAgentStatus, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams, WaitingMessageAddParams, WrittenTime }
@@ -1424,7 +1424,7 @@ export class ReplySustainTests {
       (await ReplySustainTests.repliesAsync(host, chat)).map(t => t.status).join(","));
     Assert.areEqual([Resources.formatSustainMoved("Work", "Spare", "Bob"), Resources.formatSustainMoved("Spare", "Work", "Bob")].join("|"),
       (await ReplySustainTests.notesAsync(host, chat)).join("|"));
-    Assert.areEqual(0, (await ReplySustainTests.errorsAsync(host, chat)).filter(t => t.includes(Resources.formatSustainAllOut([]).slice(0, -2))).length);
+    Assert.areEqual(0, (await ReplySustainTests.errorsAsync(host, chat)).filter(t => t.includes("Every Sustain entry is out")).length);
   }
 
   @TestMethod
@@ -1472,7 +1472,7 @@ export class ReplySustainTests {
   public async handsOverTheFirstMessageAndTheNewestTurnsThatFitTheTargetsWindowAndNamesTheTurnsLeftOut(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, true);
-    const pad = "p".repeat(1_500);
+    const pad = "p".repeat(4_500);
     host.adapter.usage = new ReplyUsage(10, 10, null, new ContextUsage(100, 20_000, null));
     for (const text of [`first ${pad}`, `second ${pad}`, `third ${pad}`])
       await ReplySustainTests.ask(host, chat, bob, text);
@@ -1519,6 +1519,50 @@ export class ReplySustainTests {
     Assert.isTrue(prompt.includes(Resources.formatHandoverCut(1_000, sequence)) && prompt.includes(Resources.formatHandoverCut(500, sequence)));
     Assert.isTrue(prompt.includes("o".repeat(3_000)) && prompt.includes("r".repeat(2_500)));
     Assert.isFalse(prompt.includes("a passing note"));
+  }
+
+  @TestMethod
+  public async handsOverALongStoppedReplyEachTimeItMovesAndSaysWhatItShortened(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    const other = await host.createProviderAsync("fake", "Other");
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { fallbacks: [new TeammateFallback(spare.id, null, null), new TeammateFallback(other.id, null, null)] }));
+    host.adapter.detailTexts = ["Working"];
+    host.adapter.extraDetails = Array.from({ length: 300 }, (_, index) => new TurnDetail(DetailKind.Command,
+      [`Ran step ${index}`, "o".repeat(3_600), `exit ${index}`].join(Resources.lineSeparator), { command: "run", status: "completed" }, `run-${index}`));
+    for (const provider of [work, spare])
+      host.adapter.limits.set(provider.id, new UsageLimit(null));
+
+    await ReplySustainTests.ask(host, chat, bob, "one");
+
+    const requests = host.adapter.requests;
+    const carried = (await ReplySustainTests.sustainDetailsAsync(host, chat)).map(t => ReplySustainTests.objectOf(t.payload)[Resources.sustainCarriedField]);
+    const most = Handover.budgetOf(null, [], []);
+    Assert.areEqual([work.id, spare.id, other.id].join(","), requests.map(t => t.provider?.id).join(","));
+    Assert.areEqual(`${MessageStatus.Moved},${MessageStatus.Moved},${MessageStatus.Completed}`, (await ReplySustainTests.repliesAsync(host, chat)).map(t => t.status).join(","));
+    for (const { prompt } of requests.slice(1)) {
+      Assert.isTrue(Handover.bytesOf(prompt) <= most, `${Handover.bytesOf(prompt)}`);
+      Assert.isTrue(prompt.includes("one") && prompt.includes("Working"));
+      Assert.isTrue(prompt.includes([Resources.formatHandoverTool("Ran step 0"), "exit 0"].join(Resources.lineSeparator)));
+      Assert.isTrue(prompt.includes([Resources.formatHandoverTool("Ran step 299"), "o".repeat(3_600), "exit 299"].join(Resources.lineSeparator)));
+    }
+    Assert.isTrue(carried.length === 2 && carried.every(t => Array.isArray(t) && String(t.at(-1)).includes("older steps shortened")), JSON.stringify(carried));
+  }
+
+  @TestMethod
+  public async keepsAHandoverWithinWhatTheProviderTakesInOnePrompt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    host.adapter.promptMaximumBytes = 20_000;
+    host.adapter.extraDetails = Array.from({ length: 20 }, (_, index) => new TurnDetail(DetailKind.Command,
+      ["Ran", "o".repeat(1_900)].join(Resources.lineSeparator), { command: "run", status: "completed" }, `run-${index}`));
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+
+    await ReplySustainTests.ask(host, chat, bob, "one");
+
+    const last = host.adapter.requests.at(-1);
+    Assert.areEqual(spare.id, last?.provider?.id);
+    Assert.isTrue(Handover.bytesOf(last?.prompt ?? String.empty) <= 20_000 && last?.prompt.includes("o".repeat(1_900)) === true);
   }
 
   @TestMethod
@@ -1601,6 +1645,49 @@ export class ReplySustainTests {
     await ReplySustainTests.ask(host, chat, bob, "one");
 
     Assert.areEqual([spare.id, work.id, other.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
+  }
+
+  @TestMethod
+  public async sizesTheHandoverByTheWindowChosenForTheTeammateWhenTheModelReportedALargerOne(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { contextWindow: 100_000 }, work.id));
+    const pad = "p".repeat(100_000);
+    host.adapter.usage = new ReplyUsage(10, 10, null, new ContextUsage(100, 1_000_000, null));
+    for (const text of [`first ${pad}`, `second ${pad}`, `third ${pad}`])
+      await ReplySustainTests.ask(host, chat, bob, text);
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
+    await ReplySustainTests.ask(host, chat, bob, "four");
+    host.adapter.limits.delete(work.id);
+    host.timer.jump(ReplySustainTests.hour + 1);
+    await ReplySustainTests.takeBackAsync(host, bob);
+    await ReplySustainTests.dropKeptAsync(host, work);
+
+    await ReplySustainTests.ask(host, chat, bob, "five");
+
+    const request = host.adapter.requests.at(-1);
+    const prompt = request?.prompt ?? String.empty;
+    Assert.areEqual(`${work.id}|100000|null`, `${request?.provider?.id}|${request?.requested.contextWindow}|${request?.resumeNativeSessionId ?? null}`);
+    Assert.areEqual("true false true", ["first", "second", "third"].map(t => prompt.includes(`${t} ${pad}`)).join(" "));
+    Assert.isTrue(Handover.bytesOf(prompt) <= Handover.budgetOf(100_000, [], []));
+  }
+
+  @TestMethod
+  public async findsNoRoomOnTheTeammatesOwnAccountWhenItsChosenWindowIsTooSmall(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { contextWindow: Resources.handoverProviderRoomTokens }, work.id));
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
+    await ReplySustainTests.ask(host, chat, bob, "one");
+    host.adapter.limits.delete(work.id);
+    host.timer.jump(ReplySustainTests.hour + 1);
+    host.adapter.limits.set(spare.id, new UsageLimit(null));
+
+    await ReplySustainTests.ask(host, chat, bob, "two");
+
+    Assert.areEqual([work.id, spare.id, spare.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
+    const error = (await ReplySustainTests.errorsAsync(host, chat)).at(-1);
+    Assert.isTrue(error?.includes(Resources.formatSustainEntryNoRoom(ReplySustainTests.stopped("Work"))) === true, error);
   }
 
   @TestMethod
@@ -2349,7 +2436,7 @@ export class ReplySustainTests {
   private static async prepareSummaryRoomAsync(host: CoreHost, chat: Chat, provider: Provider): Promise<void> {
     host.adapter.readCompaction = (): Promise<string | null> => Promise.resolve(null);
     host.adapter.runsIsolated();
-    await ReplySustainTests.fillWindow(host, chat, provider, Resources.handoverProviderRoomTokens + 8_000);
+    await ReplySustainTests.fillWindow(host, chat, provider, Resources.handoverProviderRoomTokens + Math.ceil(8_000 / Resources.handoverBytesPerToken));
   }
 
   private static async assertRanWithoutMoveNoteAsync(host: CoreHost, chat: Chat, summarizer: Provider, ran: Provider): Promise<void> {

@@ -527,6 +527,49 @@ export class Resources {
     "CREATE TABLE pushTexts (pushId TEXT NOT NULL PRIMARY KEY REFERENCES branchPushes (id) ON DELETE CASCADE, numbers TEXT NOT NULL)";
   public static readonly addPreviousCommit: string = "ALTER TABLE branchPushes ADD COLUMN previousCommitId TEXT";
   public static readonly previousCommitIdColumn: string = "previousCommitId";
+  public static readonly heldRepliesMigrationId: string = "20261228230000_HeldReplies";
+  public static readonly moveHeldReplies: readonly string[] = [
+    "CREATE TEMP TABLE endedReplies AS SELECT messageId, chatId, teammateId, sequence, endedAt FROM messageFacts WHERE isFinished = 1 "
+      + `UNION ALL SELECT id, chatId, json_extract(${Resources.formatStoredJson(null)}, '$.teammateId'), sequence, `
+      + `json_extract(${Resources.formatStoredJson(null)}, '$.endedAt') FROM messages `
+      + `WHERE status IN ('${MessageStatus.Failed}', '${MessageStatus.Moved}', '${MessageStatus.Cancelled}', '${MessageStatus.Interrupted}') `
+      + `AND json_extract(${Resources.formatStoredJson(null)}, '$.author') = '${MessageAuthor.Provider}'`,
+    "CREATE INDEX temp.IX_endedReplies_chatId ON endedReplies (chatId, teammateId, sequence)",
+    "CREATE INDEX temp.IX_endedReplies_messageId ON endedReplies (messageId)",
+    "CREATE TEMP TABLE heldReplies AS WITH "
+      + "replies AS (SELECT *, lead(endedAt) OVER (PARTITION BY chatId, teammateId ORDER BY sequence) AS nextEndedAt FROM endedReplies), "
+      + "held AS MATERIALIZED (SELECT r.messageId, r.chatId, r.teammateId, r.sequence, "
+      + `(SELECT min(json_extract(d.value, '$.createdAt')) FROM ${Resources.formatStoredSteps("m")} d `
+      + `WHERE json_extract(d.value, '$.kind') <> '${DetailKind.Note}') AS begunAt `
+      + "FROM replies r CROSS JOIN messages m ON m.id = r.messageId WHERE r.nextEndedAt < r.endedAt) "
+      + "SELECT h.messageId AS id, h.chatId, h.teammateId, h.sequence AS place, max(e.sequence) AS after "
+      + "FROM held h CROSS JOIN endedReplies e ON e.chatId = h.chatId AND e.teammateId IS h.teammateId AND e.sequence > h.sequence AND e.endedAt <= h.begunAt "
+      + "CROSS JOIN messages b ON b.id = e.messageId "
+      + `WHERE json_extract(${Resources.formatStoredJson("b")}, '$.details[0].kind') = '${DetailKind.Note}' GROUP BY h.messageId`,
+    "UPDATE heldReplies SET after = max(after, coalesce((SELECT max(m.sequence) FROM messages m "
+      + "WHERE m.chatId = heldReplies.chatId AND m.sequence > heldReplies.place "
+      + `AND EXISTS (SELECT 1 FROM ${Resources.formatStoredSteps("m")} d CROSS JOIN endedReplies e `
+      + `ON e.messageId = json_extract(d.value, '$.payload.${ProtocolResources.steeredIntoField}') `
+      + "WHERE e.chatId = heldReplies.chatId AND e.teammateId IS heldReplies.teammateId "
+      + "AND e.sequence > heldReplies.place AND e.sequence <= heldReplies.after)), 0))",
+    "CREATE TEMP TABLE heldReplyPlaces AS WITH spans AS (SELECT chatId, min(place) AS first, max(after) AS last FROM heldReplies GROUP BY chatId), "
+      + "rows AS MATERIALIZED (SELECT m.id, m.chatId, m.sequence, coalesce(h.after + 0.5, m.sequence) AS wanted FROM spans s CROSS JOIN messages m "
+      + "ON m.chatId = s.chatId AND m.sequence >= s.first AND m.sequence <= s.last LEFT JOIN heldReplies h ON h.id = m.id), "
+      + "before AS (SELECT chatId, sequence, row_number() OVER (PARTITION BY chatId ORDER BY sequence) AS place FROM rows), "
+      + "now AS (SELECT id, chatId, sequence, row_number() OVER (PARTITION BY chatId ORDER BY wanted, sequence) AS place FROM rows) "
+      + "SELECT n.id, b.sequence FROM now n JOIN before b ON b.chatId = n.chatId AND b.place = n.place WHERE b.sequence <> n.sequence",
+    "UPDATE messages SET sequence = -1 - p.sequence, json = iif(json_valid(json), json_set(json, '$.sequence', p.sequence), json) "
+      + "FROM heldReplyPlaces p WHERE p.id = messages.id",
+    "UPDATE messages SET sequence = -1 - sequence WHERE id IN (SELECT id FROM heldReplyPlaces)",
+    "UPDATE messageFacts SET sequence = p.sequence FROM heldReplyPlaces p WHERE p.id = messageFacts.messageId",
+    "UPDATE readingPositions SET json = json_set(json, '$.sequence', p.sequence) FROM heldReplyPlaces p "
+      + "WHERE json_valid(json) AND p.id = json_extract(json, '$.messageId')",
+    "UPDATE personFlags SET json = json_set(json, '$.messageSequence', p.sequence) FROM heldReplyPlaces p "
+      + "WHERE json_valid(json) AND p.id = personFlags.messageId",
+    "DROP TABLE heldReplyPlaces",
+    "DROP TABLE heldReplies",
+    "DROP TABLE endedReplies"
+  ];
   public static readonly issueDecisionsMigrationId: string = "20261227100000_IssueDecisions";
   public static readonly createIssueDecisions: string =
     "CREATE TABLE issueDecisions (issue TEXT NOT NULL PRIMARY KEY, teammateId TEXT, host TEXT NOT NULL, path TEXT NOT NULL, number INTEGER NOT NULL, "
@@ -763,6 +806,7 @@ export class Resources {
     [InstructionKey.HandoverLeftOut]: "Messages left out of a handover",
     [InstructionKey.HandoverCut]: "A summary cut in a handover",
     [InstructionKey.HandoverResultCut]: "A tool result cut in a handover",
+    [InstructionKey.HandoverReplyCut]: "A long reply shortened in a handover",
     [InstructionKey.SubAgentResultCut]: "A sub-agent's result cut",
     [InstructionKey.Compacted]: "This session was compacted",
     [InstructionKey.OrganizationRole]: "Place in the organization",
@@ -872,6 +916,7 @@ export class Resources {
     [InstructionKey.HandoverLeftOut]: "When a chat is handed over to a new session",
     [InstructionKey.HandoverCut]: "When a handover cuts a long summary",
     [InstructionKey.HandoverResultCut]: "When a handover cuts a long tool result",
+    [InstructionKey.HandoverReplyCut]: "When a handover shortens a long reply",
     [InstructionKey.SubAgentResultCut]: "When a sub-agent's result is longer than TeamRun passes on",
     [InstructionKey.Compacted]: "After TeamRun's own compaction",
     [InstructionKey.OrganizationRole]: "When the person sends from the Organization view",
@@ -1031,7 +1076,7 @@ export class Resources {
   public static readonly backupWait: number = 60_000;
   public static readonly selectAnyOpenReply: string =
     `SELECT 1 FROM messages INDEXED BY IX_messages_chatId_sequence_open WHERE ${Resources.isOpenReply} LIMIT 1`;
-  public static readonly accountOrdersMigrationId: string = "20261228180000_AccountOrders";
+  public static readonly accountOrdersMigrationId: string = "20261229040000_AccountOrders";
   public static readonly accountOrdersTable: string = "accountOrders";
   public static readonly selectAccountOrders: string = "SELECT json FROM accountOrders ORDER BY kind";
   public static readonly saveAccountOrder: string =
@@ -1906,7 +1951,9 @@ export class Resources {
   public static readonly handoverProviderRoomShare: number = 4;
   public static readonly handoverImageTokens: number = 8_192;
   public static readonly handoverFileTokens: number = 4_096;
-  public static readonly handoverMaximumBytes: number = 64_000;
+  public static readonly handoverBytesPerToken: number = 3;
+  public static readonly handoverNewestShare: number = 8;
+  public static readonly handoverEndingBytes: number = 200;
   public static readonly handoverResultBytes: number = 2_000;
   public static readonly toolUseIdField: string = "toolUseId";
   public static readonly sustainStoppedBeforeWriting: string =
@@ -2341,7 +2388,9 @@ export class Resources {
   public static readonly triggerSequenceColumn: string = "triggerSequence";
   public static readonly selectWaitingRows: string =
     `SELECT p.id, p.sequence, u.id AS triggerId, u.sequence AS triggerSequence FROM (SELECT id, chatId, sequence, json_extract(${Resources.formatStoredJson(null)}, '$.inReplyTo') AS inReplyTo `
-    + `FROM messages WHERE chatId = ? AND ${Resources.isOpenReply} AND status = '${MessageStatus.Pending}') p LEFT JOIN messages u ON u.id = p.inReplyTo AND u.chatId = p.chatId `
+    + `FROM messages WHERE chatId = ? AND ${Resources.isOpenReply} `
+    + `AND (status = '${MessageStatus.Pending}' OR id IN (SELECT value FROM json_each(?)))) p `
+    + "LEFT JOIN messages u ON u.id = p.inReplyTo AND u.chatId = p.chatId "
     + `AND json_extract(${Resources.formatStoredJson("u")}, '$.author') = '${MessageAuthor.User}' AND EXISTS (SELECT 1 FROM messages n WHERE n.chatId = u.chatId `
     + `AND n.sequence = u.sequence + 1 AND n.status = '${MessageStatus.Pending}' AND json_extract(${Resources.formatStoredJson("n")}, '$.inReplyTo') = u.id) ORDER BY p.sequence`;
   public static readonly selectRowsFromSequence: string = "SELECT id, sequence FROM messages WHERE chatId = ? AND sequence >= ? ORDER BY sequence";
@@ -3034,10 +3083,17 @@ export class Resources {
     return `Left out: ${Resources.formatHandoverSpans(ranges, "message")}`;
   }
 
-  public static formatHandoverCarriedAnswer(asked: boolean, continued: boolean): string | null {
+  public static formatHandoverCarriedShort(ranges: readonly HandoverRange[]): string {
+    return `${Resources.formatHandoverSpans(ranges, "Message")}, with tool calls shortened to what was run and how it ended`;
+  }
+
+  public static formatHandoverCarriedAnswer(asked: boolean, continued: boolean, shortened: number = 0, leftOut: number = 0): string | null {
+    const cuts = [...shortened === 0 ? [] : [`${shortened} older ${shortened === 1 ? "step" : "steps"} shortened`],
+      ...leftOut === 0 ? [] : [`the oldest ${leftOut === 1 ? "part" : `${leftOut} parts`} left out`]];
+    const ending = cuts.length === 0 ? String.empty : `, with ${cuts.join(" and ")}`;
     if (asked)
-      return continued ? "The message this answers, and what the stopped reply wrote" : "The message this answers";
-    return continued ? "What the stopped reply wrote" : null;
+      return continued ? `The message this answers, and what the stopped reply wrote${ending}` : "The message this answers";
+    return continued ? `What the stopped reply wrote${ending}` : null;
   }
 
   public static formatHandoverReads(kind: string): string {
@@ -3100,12 +3156,17 @@ export class Resources {
       new Map([[Resources.bytesVariable, `${left}`], [Resources.messageVariable, `${sequence}`]]));
   }
 
+  public static formatHandoverReplyCut(sequence: number, chatId: string, edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
+    return Resources.formatInstruction(InstructionKey.HandoverReplyCut, edits,
+      new Map([[Resources.messageVariable, `${sequence}`], [Resources.chatIdVariable, chatId]]));
+  }
+
   public static formatHandoverTool(line: string): string {
     return `Tool: ${line}`;
   }
 
   public static formatSustainAllOut(entries: readonly string[]): string {
-    return `Every Sustain entry is out: ${entries.join(", ")}.`;
+    return `Every Sustain entry is out: ${entries.join(", ")}. Once one has room again, send a message, and the work goes on from here.`;
   }
 
   public static formatAccountsFull(names: readonly string[]): string {
@@ -5688,6 +5749,9 @@ export class Resources {
         return `${token(Resources.countVariable)} chats you sent work to sent no result back, so this chat wasn't woken by them:${Resources.lineSeparator}${token(Resources.chatsVariable)}`;
       case InstructionKey.HandoverResultCut:
         return `[${token(Resources.bytesVariable)} bytes of this result are left out; message ${token(Resources.messageVariable)} holds it whole.]`;
+      case InstructionKey.HandoverReplyCut:
+        return "[This reply is shortened: a step may show only what was run and how it ended, and the oldest may be left out. "
+          + `\`list-messages ${token(Resources.chatIdVariable)}\` reads it whole in message ${token(Resources.messageVariable)}.]`;
       case InstructionKey.SubAgentResultCut:
         return `[${token(Resources.countVariable)} more characters cut]`;
       case InstructionKey.TranscriptLabels:

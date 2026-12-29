@@ -27,6 +27,7 @@ export class MessageReadCheck implements ICheck {
   private static readonly LINE_SEPARATOR: string = "\n";
   private static readonly ALLOWED: ReadonlyMap<string, readonly string[]> = new Map([
     ["models/message-reach.ts", ["selectUnjoinedReplies", "selectUnjoinedRepliesByChat"]],
+    ["models/migrations/held-replies-migration.ts", ["moveHeldReplies"]],
     ["models/migrations/listed-approvals-index-migration.ts", ["fillApprovalChats"]],
     ["models/migrations/message-contents-migration.ts", ["oweCompaction"]],
     ["models/migrations/message-facts-migration.ts", ["joinAllOpenReplySteps", "fillMessageFacts"]],

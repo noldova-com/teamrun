@@ -20,7 +20,7 @@ export class AccountOrdersMigrationTests {
 
     migration.apply(builder);
 
-    Assert.areEqual("20261228180000_AccountOrders", migration.id);
+    Assert.areEqual("20261229040000_AccountOrders", migration.id);
     Assert.areEqual('CREATE TABLE "accountOrders" ("kind" TEXT NOT NULL, "json" TEXT NOT NULL, CONSTRAINT "PK_accountOrders" PRIMARY KEY ("kind"))',
       builder.toOperations().map(t => t.render(new SQLiteDialect())).join());
   }
