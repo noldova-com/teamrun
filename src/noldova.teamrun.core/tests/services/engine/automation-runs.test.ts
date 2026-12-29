@@ -120,6 +120,7 @@ export class AutomationRunsTests {
     await using host = await CoreHost.createAsync();
     const { chat, ada } = await AutomationRunsTests.arrangeAsync(host, "all");
     const bob = await AutomationRunsTests.teammateAsync(host, "Bob", ada.providerId, "all");
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, bob.id));
     let isFirst = true;
     host.adapter.holdTurn = async request => {
       const token = SenderEnvironment.read(request.environment);
@@ -127,7 +128,7 @@ export class AutomationRunsTests {
         return;
       isFirst = false;
       await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Check the tests", "Run the tests."));
-      await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Check the docs", "Read the docs.", bob.id));
+      await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Check the docs", "Read the docs.", "Bob"));
     };
 
     await AutomationRunsTests.sendAsync(host, chat, ada, Resources.handOffAsksLevel);
@@ -239,6 +240,8 @@ export class AutomationRunsTests {
     await using host = await CoreHost.createAsync();
     const { chat, ada } = await AutomationRunsTests.arrangeAsync(host, "ask");
     const [second, third] = [await host.createChatAsync(), await host.createChatAsync()];
+    for (const place of [second, third])
+      await host.chats.addMemberAsync(new ChatMemberParams(place.id, ada.id));
     host.adapter.holdUntilAbort = true;
     await AutomationRunsTests.sendAsync(host, chat, ada, Resources.handOffAsksLevel, "a1");
     await AutomationRunsTests.sendAsync(host, second, ada, Resources.handOffAsksLevel, "a2");
@@ -270,22 +273,32 @@ export class AutomationRunsTests {
   }
 
   @TestMethod
-  public async endsAWaitingRunWhoseProviderNoLongerHasAModeWithinTheSavedOne(): Promise<void> {
+  public async endsAWaitingReplyWhoseProviderNoLongerHasAModeWithinTheSavedOne(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, ada } = await AutomationRunsTests.arrangeAsync(host, "all");
+    const bob = await AutomationRunsTests.teammateAsync(host, "Bob", ada.providerId, "all");
+    const other = await host.createChatAsync();
+    await host.chats.addMemberAsync(new ChatMemberParams(other.id, bob.id));
     const ended = Promise.withResolvers<void>();
-    host.adapter.holdTurn = () => ended.promise;
-    await host.engine.sendAsync(new MessageSendParams(chat.id, "Hello", null, null, [], [], ada.id));
+    host.adapter.holdTurn = async request => {
+      if (request === host.adapter.requests[0])
+        await ended.promise;
+      else if (request === host.adapter.requests[1])
+        await host.engine.sendAsync(new MessageSendParams(other.id, "@Bob look", null, null, [], [bob.id], null, SenderEnvironment.read(request.environment)));
+    };
+    await host.engine.sendAsync(new MessageSendParams(other.id, "Hello", null, null, [], [], bob.id));
     await host.adapter.requested(1);
-    await AutomationRunsTests.sendAsync(host, chat, ada, Resources.handOffReadOnlyLevel);
+    await AutomationRunsTests.sendAsync(host, chat, ada, Resources.handOffAsksLevel);
+    const repliesAsync = async (): Promise<readonly Message[]> =>
+      (await host.messages.listAsync(new MessageListParams(other.id, null))).filter(t => t.author === MessageAuthor.Provider);
+    await host.until("the waiting reply", async () => (await repliesAsync()).length === 2);
     host.adapter.modeIds = ["all"];
 
     ended.resolve();
     await host.engine.waitForIdle();
 
-    const replies = (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.author === MessageAuthor.Provider);
-    Assert.areEqual("all", AutomationRunsTests.modesOf(host));
-    Assert.areEqual([MessageStatus.Completed, MessageStatus.Failed].join(), replies.map((t: Message) => t.status).join());
+    Assert.areEqual("all,ask", AutomationRunsTests.modesOf(host));
+    Assert.areEqual([MessageStatus.Completed, MessageStatus.Failed].join(), (await repliesAsync()).map(t => t.status).join());
   }
 
   private static mark(adapter: FakeProviderAdapter): void {
@@ -311,7 +324,7 @@ export class AutomationRunsTests {
   }
 
   private static async setModeAsync(host: CoreHost, teammate: Teammate, mode: string): Promise<void> {
-    await host.teammates.updateAsync(TeammateUpdateParams.of(teammate.id, { mode }));
+    await host.teammates.updateAsync(TeammateUpdateParams.of(teammate.id, { mode }, teammate.providerId));
   }
 
   private static async sendAsync(host: CoreHost, chat: Chat, teammate: Teammate, level: number, id: string = "a1",
