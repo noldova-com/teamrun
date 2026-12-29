@@ -55,6 +55,14 @@ export { UsedTeammatesPayload } from "../models/events/used-teammates-payload.js
 export { ReminderCancelParams } from "../models/methods/reminder-cancel-params.js";
 export { OwnReminderListParams } from "../models/methods/own-reminder-list-params.js";
 export { OwnReminderCancelParams } from "../models/methods/own-reminder-cancel-params.js";
+export { AutomationRepeat } from "../enums/automation-repeat.js";
+export { AutomationEventKind } from "../enums/automation-event-kind.js";
+export { AutomationRunState } from "../enums/automation-run-state.js";
+export { AutomationTime } from "../models/automation-time.js";
+export { AutomationWatch } from "../models/automation-watch.js";
+export { AutomationRule } from "../models/automation-rule.js";
+export { Automation } from "../models/automation.js";
+export { AutomationRun } from "../models/automation-run.js";
 export { PlansClearedPayload } from "../models/events/plans-cleared-payload.js";
 export { MessageSendAbandonedPayload } from "../models/events/message-send-abandoned-payload.js";
 export { MessageSendingPayload } from "../models/events/message-sending-payload.js";

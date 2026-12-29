@@ -2136,6 +2136,76 @@ export declare class Resources {
   public static readonly teammateIdField: string;
   /** Wire field name of `TeammateIssueGiveParams.seenTeammateId`. */
   public static readonly seenTeammateIdField: string;
+  /** Wire field name of `AutomationTime.time`. */
+  public static readonly timeField: string;
+  /** Wire field name of `AutomationTime.date`. */
+  public static readonly dateField: string;
+  /** Wire field name of `AutomationTime.days`. */
+  public static readonly daysField: string;
+  /** Wire field name of `AutomationTime.hours`. */
+  public static readonly hoursField: string;
+  /** Wire field name of `AutomationTime.repeat`. */
+  public static readonly repeatField: string;
+  /** Wire field name of `AutomationWatch.event`. */
+  public static readonly eventField: string;
+  /** Wire field name of `AutomationWatch.repository`. */
+  public static readonly repositoryField: string;
+  /** Wire field name of `AutomationWatch.isOnlyMine`. */
+  public static readonly isOnlyMineField: string;
+  /** Wire field name of `AutomationRule.time`. */
+  public static readonly timeRuleField: string;
+  /** Wire field name of `AutomationRule.watch`. */
+  public static readonly watchField: string;
+  /** Wire field name of `Automation.rule`. */
+  public static readonly ruleField: string;
+  /** Wire field name of `Automation.isOn`. */
+  public static readonly isOnField: string;
+  /** Wire field name of `Automation.nextAt`. */
+  public static readonly nextAtField: string;
+  /** Wire field name of `Automation.modeName`. */
+  public static readonly modeNameField: string;
+  /** Wire field name of `AutomationRun.automationId`. */
+  public static readonly automationIdField: string;
+  /** Wire field name of `AutomationRun.replyId`. */
+  public static readonly replyIdField: string;
+  /** Between the hour and the minute of `AutomationTime.time`. */
+  public static readonly automationTimeSeparator: string;
+  /** Between the parts of `AutomationTime.date`. */
+  public static readonly automationDateSeparator: string;
+  /** A time of day as `HH:mm`. */
+  public static readonly automationTimePattern: RegExp;
+  /** A day as `YYYY-MM-DD`. */
+  public static readonly automationDatePattern: RegExp;
+  /** A GitHub repository as `owner/name`. */
+  public static readonly automationRepositoryPattern: RegExp;
+  /** What an automation may be named. */
+  public static readonly automationNamePattern: RegExp;
+  /** The fewest hours between two starts. */
+  public static readonly minimumAutomationHours: number;
+  /** The most hours between two starts. */
+  public static readonly maximumAutomationHours: number;
+  /** The most characters an automation's text has. */
+  public static readonly maximumAutomationTextLength: number;
+  /** Why a time of an automation is refused. */
+  public static readonly automationTimeInvalid: string;
+  /** Why a day of an automation is refused. */
+  public static readonly automationDateInvalid: string;
+  /** Why the weekdays of an automation is refused. */
+  public static readonly automationDaysInvalid: string;
+  /** Why the hours between two starts of an automation is refused. */
+  public static readonly automationHoursInvalid: string;
+  /** Why a repository of an automation is refused. */
+  public static readonly automationRepositoryInvalid: string;
+  /** Why a name of an automation is refused. */
+  public static readonly automationNameInvalid: string;
+  /** Why a text of an automation is refused. */
+  public static readonly automationTextTooLong: string;
+  /** Why a rule with both a time and an event, or with neither, is refused. */
+  public static readonly automationOneTrigger: string;
+  /** The milliseconds of an hour. */
+  public static readonly millisecondsInHour: number;
+  /** The days of a week. */
+  public static readonly daysInWeek: number;
   /** Wire field name of `MessageSender.outside`. */
   public static readonly outsideField: string;
   /** Wire field name of `MessageSender.commandLine`. */
@@ -5936,6 +6006,237 @@ export declare class ChatRemindersPayload {
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): ChatRemindersPayload;
   /** Returns the wire representation, with `chatId` and `reminders`. */
+  public toJson(): JsonObject;
+}
+
+/** How often an automation starts by the clock. */
+export declare enum AutomationRepeat {
+  /** One time, on a day. */
+  Once = "Once",
+  /** Every so many hours. */
+  Hours = "Hours",
+  /** Each day at a time. */
+  Daily = "Daily",
+  /** On chosen weekdays at a time. */
+  Weekdays = "Weekdays"
+}
+
+/** What on GitHub starts an automation. */
+export declare enum AutomationEventKind {
+  /** A check of an open pull request failed. */
+  CheckFailed = "CheckFailed",
+  /** All checks of an open pull request passed. */
+  CheckPassed = "CheckPassed",
+  /** A pull request opened. */
+  PullRequestOpened = "PullRequestOpened",
+  /** An issue opened. */
+  IssueOpened = "IssueOpened",
+  /** An issue or a pull request got a comment. */
+  Commented = "Commented"
+}
+
+/** How far a run of an automation is, or how it ended. */
+export declare enum AutomationRunState {
+  /** The teammate works. */
+  Working = "Working",
+  /** The teammate waits for the person's permission or answer. */
+  WaitsForPerson = "WaitsForPerson",
+  /** The teammate finished. */
+  Done = "Done",
+  /** It could not start or the reply failed. */
+  Failed = "Failed",
+  /** The person stopped it. */
+  Stopped = "Stopped",
+  /** It didn't start, because the last run still worked. */
+  Skipped = "Skipped",
+  /** It didn't start in time, because the app was closed or the computer slept. */
+  Missed = "Missed"
+}
+
+/**
+ * When an automation starts by the clock, in the computer's own time zone.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class AutomationTime {
+  /** How often it starts. */
+  public readonly repeat: AutomationRepeat;
+  /** The time of day as `HH:mm`, or `null` for `Hours`. */
+  public readonly time: string | null;
+  /** The day as `YYYY-MM-DD` for `Once`, or `null`. */
+  public readonly date: string | null;
+  /** The weekdays for `Weekdays`, 0 for Sunday to 6 for Saturday, in order; else none. */
+  public readonly days: readonly number[];
+  /** The hours between two starts for `Hours`, 1 to 168, or `null`. */
+  public readonly hours: number | null;
+  /**
+   * Initializes a validated instance.
+   * @param repeat How often it starts.
+   * @param time The time of day as `HH:mm`, or `null` for `Hours`.
+   * @param date The day as `YYYY-MM-DD` for `Once`, or `null`.
+   * @param days The weekdays for `Weekdays`, 0 for Sunday to 6 for Saturday, in order; else none.
+   * @param hours The hours between two starts for `Hours`, 1 to 168, or `null`.
+   * @throws ArgumentException when a value does not fit its field.
+   */
+  public constructor(repeat: AutomationRepeat, time: string | null, date: string | null, days: readonly number[], hours: number | null);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromReader(reader: JsonReader): AutomationTime;
+  /** The first start after a time in milliseconds, or `null` when none is left. */
+  public nextAfter(time: number): number | null;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * What on GitHub starts an automation.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class AutomationWatch {
+  /** What has to happen. */
+  public readonly event: AutomationEventKind;
+  /** The repository as `owner/name`. */
+  public readonly repository: string;
+  /** Whether only pull requests of the signed-in account count. */
+  public readonly isOnlyMine: boolean;
+  /**
+   * Initializes a validated instance.
+   * @param event What has to happen.
+   * @param repository The repository as `owner/name`.
+   * @param isOnlyMine Whether only pull requests of the signed-in account count.
+   * @throws ArgumentException when a value does not fit its field.
+   */
+  public constructor(event: AutomationEventKind, repository: string, isOnlyMine: boolean);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromReader(reader: JsonReader): AutomationWatch;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * What an automation does and when: everything the person fills in.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class AutomationRule {
+  /** Its name, 1 to 60 characters. */
+  public readonly name: string;
+  /** The `Teammate` that answers. */
+  public readonly teammateId: string;
+  /** The `Project` of its own chat, or `null` for none. */
+  public readonly projectId: string | null;
+  /** The existing `Chat` it writes into, or `null` for a chat of its own. */
+  public readonly chatId: string | null;
+  /** The text the teammate gets. */
+  public readonly text: string;
+  /** The permission mode it was saved with, or `null` for the one the teammate has when it is saved. */
+  public readonly mode: string | null;
+  /** When it starts by the clock, or `null`. */
+  public readonly time: AutomationTime | null;
+  /** What on GitHub starts it, or `null`. */
+  public readonly watch: AutomationWatch | null;
+  /**
+   * Initializes a validated instance.
+   * @param name Its name, 1 to 60 characters.
+   * @param teammateId The `Teammate` that answers.
+   * @param projectId The `Project` of its own chat, or `null` for none.
+   * @param chatId The existing `Chat` it writes into, or `null` for a chat of its own.
+   * @param text The text the teammate gets.
+   * @param mode The permission mode it was saved with, or `null` for the one the teammate has when it is saved.
+   * @param time When it starts by the clock, or `null`.
+   * @param watch What on GitHub starts it, or `null`.
+   * @throws ArgumentException when a value does not fit its field.
+   */
+  public constructor(name: string, teammateId: string, projectId: string | null, chatId: string | null, text: string, mode: string | null, time: AutomationTime | null, watch: AutomationWatch | null);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromReader(reader: JsonReader): AutomationRule;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A saved automation as the window shows it.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class Automation {
+  /** Its id. */
+  public readonly id: string;
+  /** What it does and when. */
+  public readonly rule: AutomationRule;
+  /** Whether it starts. */
+  public readonly isOn: boolean;
+  /** Its next start as an ISO time, or `null`. */
+  public readonly nextAt: string | null;
+  /** The name of the highest permission mode its runs get, or `null` when the provider has none. */
+  public readonly modeName: string | null;
+  /** What keeps it from starting, or why it was turned off, or `null`. */
+  public readonly note: string | null;
+  /**
+   * Initializes a validated instance.
+   * @param id Its id.
+   * @param rule What it does and when.
+   * @param isOn Whether it starts.
+   * @param nextAt Its next start as an ISO time, or `null`.
+   * @param modeName The name of the highest permission mode its runs get, or `null` when the provider has none.
+   * @param note What keeps it from starting, or why it was turned off, or `null`.
+   * @throws ArgumentException when a value does not fit its field.
+   */
+  public constructor(id: string, rule: AutomationRule, isOn: boolean, nextAt: string | null, modeName: string | null, note: string | null);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromReader(reader: JsonReader): Automation;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * One start of an automation, also one that was missed or skipped.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class AutomationRun {
+  /** Its id. */
+  public readonly id: string;
+  /** The `Automation` id; the automation may be gone. */
+  public readonly automationId: string;
+  /** The automation's name when it started. */
+  public readonly name: string;
+  /** How far it is, or how it ended. */
+  public readonly state: AutomationRunState;
+  /** When it was due, as an ISO time. */
+  public readonly dueAt: string;
+  /** When it started, or `null` when it never did. */
+  public readonly startedAt: string | null;
+  /** When it ended, or `null`. */
+  public readonly endedAt: string | null;
+  /** What started it, or why it failed or didn't start, or `null`. */
+  public readonly reason: string | null;
+  /** The `Chat` it ran in, or `null`. */
+  public readonly chatId: string | null;
+  /** The `Message` of the teammate's reply, or `null`. */
+  public readonly replyId: string | null;
+  /**
+   * Initializes a validated instance.
+   * @param id Its id.
+   * @param automationId The `Automation` id; the automation may be gone.
+   * @param name The automation's name when it started.
+   * @param state How far it is, or how it ended.
+   * @param dueAt When it was due, as an ISO time.
+   * @param startedAt When it started, or `null` when it never did.
+   * @param endedAt When it ended, or `null`.
+   * @param reason What started it, or why it failed or didn't start, or `null`.
+   * @param chatId The `Chat` it ran in, or `null`.
+   * @param replyId The `Message` of the teammate's reply, or `null`.
+   * @throws ArgumentException when a value does not fit its field.
+   */
+  public constructor(id: string, automationId: string, name: string, state: AutomationRunState, dueAt: string, startedAt: string | null, endedAt: string | null, reason: string | null, chatId: string | null, replyId: string | null);
+  /** Whether it still works or waits for the person. */
+  public get isOpen(): boolean;
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromReader(reader: JsonReader): AutomationRun;
+  /** Keeps everything else while replacing the state, the end and, when given, the reason. */
+  public withState(state: AutomationRunState, endedAt: string | null, reason?: string | null): AutomationRun;
+  /** Returns the wire representation. */
   public toJson(): JsonObject;
 }
 
