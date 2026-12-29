@@ -5750,7 +5750,7 @@ export class CodexAdapterTests {
   @TestData("config/read", null, true)
   public async keepsASessionWhenTheAppServerStopsBeforeTheResumeIsSentAsync(method: string, effort: string | null, isolated: boolean): Promise<void> {
     await using host = new CodexTestHost();
-    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_STOP_METHOD: method, TEAMRUN_FAKE_CODEX_VERSION: "0.178.0" });
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_STOP_METHOD: method });
     const listener = new RecordingTurnListener();
     const request = new TurnRequest(host.createProvider(), host.directory.path, "complete", new RequestedSettings("codex", null, effort), "resumable", [], null,
       null, {}, false, null, [], null, () => false, SharedMcpValues.none, null, isolated);
