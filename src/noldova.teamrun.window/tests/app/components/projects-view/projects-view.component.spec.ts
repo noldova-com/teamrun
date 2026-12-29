@@ -1006,7 +1006,7 @@ describe("ProjectsViewComponent", () => {
 
     expect(asked.text).toContain("Builder is still replying.");
     expect([kept, reads, context.shownNotices()]).toEqual([true, 2, []]);
-    expect(ChatArchiveParams.fromJson(requestOf(MethodName.ChatArchive)).anyway).toBe(true);
+    expect(context.allParametersOf(MethodName.ChatArchive).map(t => ChatArchiveParams.fromJson(t).anyway)).toEqual([false, true]);
   });
 
   it("says when a reminder is due in the chat it asks about", async () => {
