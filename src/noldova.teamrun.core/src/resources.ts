@@ -1134,6 +1134,7 @@ export class Resources {
   public static readonly standsForField: string = "standsFor";
   public static readonly sentByField: string = "sentBy";
   public static readonly hasUnknownField: string = "hasUnknown";
+  public static readonly isChosenHereField: string = "isChosenHere";
   public static readonly keepReply: string = "INSERT OR REPLACE INTO keptReplies (replyId, hop, turns, chain, senders) VALUES (?, ?, ?, ?, ?)";
   public static readonly selectKeptReplies: string = "SELECT replyId, hop, turns, chain, senders FROM keptReplies";
   public static readonly deleteKeptReply: string = "DELETE FROM keptReplies WHERE replyId = ?";

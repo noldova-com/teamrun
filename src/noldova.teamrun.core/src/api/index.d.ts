@@ -6120,7 +6120,7 @@ export declare class Resources {
   public static readonly messageContentsMigrationId: string;
   /** The id of {@link KeptRepliesMigration}. */
   public static readonly keptRepliesMigrationId: string;
-  /** Keeps a reply that waits for an update: its id, hop, turns, chain and, as JSON, its senders. */
+  /** Keeps a reply that waits for an update: its id, hop, turns, chain and, as JSON, its senders and whether it was prepared with a choice for the chat. */
   public static readonly keepReply: string;
   /** Reads the replies that wait for an update. */
   public static readonly selectKeptReplies: string;
@@ -25702,12 +25702,17 @@ export declare class ReplyWork {
    * The id of the reply that began the chain of hand-offs this reply belongs to, its own id when it begins one.
    */
   public readonly chain: string;
+  /**
+   * Whether its teammate had settings of its own for the chat when this reply was prepared, so they are checked on the account it runs on, also
+   * when that choice is cleared meanwhile.
+   */
+  public readonly isChosenHere: boolean;
 
   /**
    * Captures the immutable inputs and creates reply cancellation state.
    */
   public constructor(message: Message, provider: Provider | null, instructions: string | null, trigger: Message, hop: number, wake?: WakeTurn | null,
-    chain?: string | null, continued?: Message | null, turns?: number);
+    chain?: string | null, continued?: Message | null, turns?: number, isChosenHere?: boolean);
 
   /**
    * The same work before it starts, with its reply marked as one whose answer another chat waits for (`Message.isAwaited`).
