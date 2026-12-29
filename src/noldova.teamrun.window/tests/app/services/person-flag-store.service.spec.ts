@@ -8,10 +8,13 @@
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { ChatIdParams, ChatRewoundPayload, EventName, MethodName, type PersonFlag, PersonFlagIdParams, PersonFlagList } from "@noldova/teamrun.protocol";
+import { type AnsweredFlag, ChatIdParams, ChatRewoundPayload, EventName, MethodName, type PersonFlag, PersonFlagIdParams,
+  PersonFlagList } from "@noldova/teamrun.protocol";
 
+import { AnsweredHistory } from "../../../src/app/models/answered-history";
 import { PersonFlagStoreService } from "../../../src/app/services/person-flag-store.service";
 import { Resources } from "../../../src/resources";
+import { AnsweredBox } from "../../fixtures/answered-box.fixture";
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { NotedTab } from "../../fixtures/noted-tab.fixture";
@@ -28,11 +31,11 @@ describe("PersonFlagStoreService", () => {
   const other = SampleFlags.of("f3", "Two tests are slow.", "alice", "c2");
   let context: FakeWindowPartContext;
 
-  const ids = (flags: readonly PersonFlag[]): readonly string[] => flags.map(t => t.id);
+  const ids = (flags: readonly (AnsweredFlag | PersonFlag)[]): readonly string[] => flags.map(t => t.id);
   const edit = (store: PersonFlagStoreService, chatId: string, text: string): void => {
-    const texts: unknown = Reflect.get(store, "texts");
-    const before: unknown = texts instanceof Map ? texts.get(chatId) : undefined;
-    store.dropRemoved(chatId, typeof before === "string" ? before : text, text);
+    const histories: unknown = Reflect.get(store, "histories");
+    const history: unknown = histories instanceof Map ? histories.get(chatId) : undefined;
+    store.dropRemoved(chatId, history instanceof AnsweredHistory ? history.current.text : text, text);
   };
   const listen = async (...flags: readonly PersonFlag[]): Promise<PersonFlagStoreService> => {
     SampleFlags.listIn(context, ...flags);
@@ -80,32 +83,68 @@ describe("PersonFlagStoreService", () => {
     const store = await listen(branch, price, other);
     store.answer(branch, "");
 
-    store.answerAgain("c1", ["f5", "f3", "gone"]);
-    store.answerAgain("c1", ["f5"]);
+    store.answerWaiting("c1", ["f5", "f3", "gone"]);
+    store.answerWaiting("c1", ["f5"]);
 
     expect(ids(store.answeredIn("c1", `> ${branch.line}\n> ${price.line}\n> ${other.line}`))).toEqual(["f1", "f5"]);
   });
 
-  it("keeps the flags of a draft still read apart from those answered meanwhile, and joins them once it's read, each once", async () => {
+  it("restores for a saved draft, once the flags are read, only its open ones whose quotes the text holds, as often as their lines come", async () => {
+    const same = SampleFlags.of("f4", branch.line, "bob");
+    const quote = `> ${branch.line}`;
+    const store = await listen(branch, same, other);
+
+    store.restoreAnswered("c1", SampleFlags.answered(branch, same, other, price), `${quote}\n> ${price.line}`);
+    const one = ids(store.answeredIn("c1", `${quote}\n> ${price.line}`));
+    store.restoreAnswered("c1", SampleFlags.answered(branch), "no quote");
+    store.restoreAnswered("c1", SampleFlags.answered(branch, same), `${quote}\n${quote}`);
+    const both = ids(store.answeredIn("c1", `${quote}\n${quote}`));
+    store.restoreAnswered("c2", SampleFlags.answered(other), "no quote");
+
+    expect([one, both, ids(store.answeredIn("c2", `> ${other.line}`))]).toEqual([["f1"], ["f1", "f4"], []]);
+  });
+
+  it("answers with a shown draft only the flags that draft names, not those it answered here before, though the quote is the same", async () => {
     const same = SampleFlags.of("f4", branch.line, "bob");
     const quote = `> ${branch.line}`;
     const store = await listen(branch, same);
-    store.answer(branch, "");
+    const shown = (...flags: readonly PersonFlag[]): readonly string[] => {
+      store.restoreAnswered("c1", SampleFlags.answered(...flags), quote);
+      return ids(store.answeredIn("c1", quote));
+    };
 
-    store.startReading("c1");
-    const during = [ids(store.answeredIn("c1", quote)), store.answer(same, ""), store.answer(branch, quote)];
-    store.startReading("c1");
-    store.dropRemoved("c1", `${quote}\n${quote}`, "");
-    store.endReading("c1", quote);
-    const cut = ids(store.answeredIn("c1", quote));
-    store.startReading("c1");
-    store.answer(same, "");
-    store.answer(branch, quote);
-    const reading = store.isReading("c1");
-    store.endReading("c1", `${quote}\n${quote}`);
+    expect([shown(branch), shown(), shown(same), shown(branch)]).toEqual([["f1"], [], ["f4"], ["f1"]]);
+  });
 
-    expect([during, cut, ids(store.answeredIn("c1", `${quote}\n${quote}`)), reading, store.isReading("c1")])
-      .toEqual([[[], true, true], ["f1"], ["f4", "f1"], true, false]);
+  it("follows the quotes of a draft's flags while they can't be read, keeps them once they are, and drops those that had ended", async () => {
+    const [quote, kept] = [`> ${branch.line}`, `> ${price.line}`];
+    const both = `${quote}\n${kept}`;
+    const flags = SampleFlags.answered(branch, price);
+    context.fail(MethodName.PersonFlagList, "Busy.").answer(MethodName.PersonFlagDone, () => null);
+    const store = PersonFlagStoreService.of(context);
+    await Wait.until(() => expect(context.count(MethodName.PersonFlagList)).toBe(1));
+    const after = (...texts: readonly string[]): readonly string[] => {
+      store.forgetAnswered("c1");
+      store.restoreAnswered("c1", flags, both);
+      for (const text of texts)
+        edit(store, "c1", text);
+      return ids(store.answeredIn("c1", both));
+    };
+
+    const unread = [after(), after(kept), after(kept, both), after("", both)];
+    edit(store, "c1", "");
+    store.answerAgain("c1", flags);
+    const again = ids(store.takeAnswered("c1", both));
+    store.restoreAnswered("c1", flags, both);
+    SampleFlags.emitIn(context, "c2", other);
+    await store.endAsync(other);
+    const told = ids(store.answeredIn("c1", both));
+    SampleFlags.listIn(context, price);
+    context.emit(EventName.StateInvalidated, null);
+    await Wait.until(() => expect(ids(store.flags())).toEqual(["f2"]));
+
+    expect([unread, again, told, ids(store.answeredIn("c1", both))])
+      .toEqual([[["f1", "f2"], ["f2"], ["f2"], []], ["f1", "f2"], ["f1", "f2"], ["f2"]]);
   });
 
   it("drops only the answered flags whose quotes an edit took out of its own text", async () => {
@@ -131,66 +170,93 @@ describe("PersonFlagStoreService", () => {
     store.answer(second, quote);
     store.answer(other, "");
 
-    store.endReading("c1", `${quote}\n${kept}`);
+    edit(store, "c1", `${quote}\n${kept}`);
     const whole = ids(store.answeredIn("c1", `${quote}\n${kept}`));
-    store.endReading("c1", kept);
+    edit(store, "c1", kept);
 
     expect([whole, ids(store.answeredIn("c1", `${quote}\n${kept}`)), ids(store.answeredIn("c2", `> ${other.line}`))])
       .toEqual([["f1", "f5"], ["f5"], ["f3"]]);
   });
 
-  it("takes up again the open flags whose quotes an undo or redo brings back, telling equal lines apart, and none after a send", async () => {
-    const same = SampleFlags.of("f4", branch.line, "bob");
-    const [quote, kept] = [`> ${branch.line}`, `> ${price.line}`];
-    const store = await listen(branch, same, price);
-    const idsIn = (text: string): readonly string[] => {
-      store.takeUp("c1", text);
-      return ids(store.answeredIn("c1", text));
-    };
-    const untouched = idsIn(quote);
-    store.answer(branch, "");
-    const [gone, back] = [idsIn(""), idsIn(quote)];
-    store.answer(same, quote);
-    store.answer(price, `${quote}\n${quote}`);
-    const all = `${quote}\n${quote}\n${kept}`;
-    const several = [idsIn(all), idsIn(kept), idsIn(`${quote}\n${kept}`), idsIn(all)];
-    edit(store, "c1", "");
-    SampleFlags.emitIn(context, "c1", price);
-    const ended = idsIn(all);
-    edit(store, "c1", "");
-    store.forgetAnswered("c1");
+  describe.each([
+    { when: "before it", isToldFirst: true, isShownTwice: false },
+    { when: "with it", isToldFirst: false, isShownTwice: false },
+    { when: "before it, in a chat that is open twice", isToldFirst: true, isShownTwice: true },
+    { when: "with it, in a chat that is open twice", isToldFirst: false, isShownTwice: true }
+  ])("with an undo or redo whose edit is told $when", ({ isToldFirst, isShownTwice }) => {
+    it("takes up again the open flags whose quotes it brings back, telling equal lines apart", async () => {
+      const same = SampleFlags.of("f4", branch.line, "bob");
+      const box = new AnsweredBox(await listen(branch, same, price), isToldFirst, isShownTwice);
+      const untouched = [box.edit(`> ${branch.line}\n`), box.undo(), box.redo()];
+      box.edit("");
 
-    expect([untouched, gone, back, several, ended, idsIn(all)])
-      .toEqual([[], [], ["f1"], [["f1", "f4", "f2"], ["f2"], ["f2", "f1"], ["f2", "f1", "f4"]], ["f2"], []]);
+      const answered = [box.answer(branch), box.answer(same), box.answer(price)];
+      const undone = [box.undo(), box.undo(), box.undo()];
+      const redone = [box.redo(2), box.redo()];
+      const cut = [box.edit(`> ${price.line}\n`), box.edit(""), box.undo(), box.undo()];
+      box.edit("");
+      SampleFlags.emitIn(context, "c1", price);
+
+      expect(untouched).toEqual([[], [], []]);
+      expect([answered, undone, redone, cut]).toEqual([[["f1"], ["f1", "f4"], ["f1", "f4", "f2"]], [["f1", "f4"], ["f1"], []],
+        [["f1", "f4"], ["f1", "f4", "f2"]], [["f2"], [], ["f2"], ["f1", "f4", "f2"]]]);
+      expect(box.undo()).toEqual(["f2"]);
+    });
+
+    it("takes up no flag for a quote pasted by hand, whichever edit of it is undone or redone, and still the flag once its own cut is undone", async () => {
+      const box = new AnsweredBox(await listen(branch, price), isToldFirst, isShownTwice);
+      box.answer(branch);
+      box.answer(price);
+      const both = box.text;
+      const kept = `> ${price.line}\n`;
+
+      const pasted = [box.edit(kept), box.edit(both), box.undo(), box.redo()];
+      const typed = [box.edit(`${both}More`), box.undo()];
+      const deleted = [box.edit(kept), box.undo()];
+      const back = [box.undo(), box.undo(), box.redo(), box.redo()];
+
+      expect([pasted, typed, deleted].flat()).toEqual(Array.from({ length: 8 }, () => ["f2"]));
+      expect(back).toEqual([["f2"], ["f1", "f2"], ["f2"], ["f2"]]);
+    });
   });
 
-  it("takes up again no flag whose quote was pasted by hand when another edit is undone, whether the edit is told before or with the undo", async () => {
+  it("follows a text changed in the chat's other box, and keeps through an undo a flag just answered whose quote isn't in yet", async () => {
+    const [quote, other] = [`> ${branch.line}`, `> ${branch.line}\nOther`];
+    const store = await listen(branch, price);
+    store.answer(branch, "");
+    edit(store, "c1", quote);
+    store.dropRemoved("c1", other, "");
+    const cut = ids(store.answeredIn("c1", quote));
+    store.answer(price, "");
+
+    store.takeUp("c1", other, false);
+
+    expect([cut, ids(store.answeredIn("c1", `${quote}\n> ${price.line}`))]).toEqual([[], ["f2", "f1"]]);
+  });
+
+  it("takes an undo to a text it never saw as an edit, and one in a chat where nothing is answered as none", async () => {
     const quote = `> ${branch.line}`;
     const store = await listen(branch);
-    const after = (...texts: readonly string[]): readonly string[] => {
-      store.forgetAnswered("c1");
-      store.answer(branch, "");
-      for (const text of texts)
-        edit(store, "c1", text);
-      store.takeUp("c1", quote);
-      return ids(store.answeredIn("c1", quote));
-    };
+    store.answer(branch, "");
+    edit(store, "c1", quote);
 
-    store.takeUp("c9", "");
-    expect([after(quote, "", quote, `More\n${quote}`), after(quote, "", quote, `More\n${quote}`, quote), after(quote, ""), after(quote, "", quote)])
-      .toEqual([[], [], ["f1"], ["f1"]]);
-    expect(store.answeredIn("c9", quote)).toEqual([]);
+    store.takeUp("c9", quote, false);
+    store.takeUp("c1", `More\n${quote}`, false);
+    const more = ids(store.answeredIn("c1", quote));
+    store.takeUp("c1", "Other", true);
+
+    expect([more, ids(store.answeredIn("c1", quote)), store.answeredIn("c9", quote)]).toEqual([["f1"], [], []]);
   });
 
   it("keeps no draft of a chat where no flag is answered, and lets go of one once it's sent or the chat's flags have ended", async () => {
     const quote = `> ${branch.line}`;
     const store = await listen(branch, price, other);
     const kept = (): unknown => {
-      const texts: unknown = Reflect.get(store, "texts");
-      return texts instanceof Map ? [...texts.keys()] : texts;
+      const histories: unknown = Reflect.get(store, "histories");
+      return histories instanceof Map ? [...histories.keys()] : histories;
     };
     edit(store, "c1", "A long draft");
-    store.takeUp("c2", "Another long draft");
+    store.takeUp("c2", "Another long draft", false);
     const untracked = kept();
     store.answer(branch, "");
     edit(store, "c1", quote);

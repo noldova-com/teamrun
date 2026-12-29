@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { EventName, PersonFlag, PersonFlagList, PersonFlagsPayload, MethodName } from "@noldova/teamrun.protocol";
+import { AnsweredFlag, EventName, PersonFlag, PersonFlagList, PersonFlagsPayload, MethodName } from "@noldova/teamrun.protocol";
 
 import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 import { SampleData } from "./sample-data.fixture";
@@ -23,6 +23,10 @@ export class SampleFlags {
 
   public static at(createdAt: string, id: string, teammateId: string | null = "alice", chatId: string = "c1"): PersonFlag {
     return new PersonFlag(id, chatId, teammateId, `m-${id}`, 2, `Flag ${id}`, createdAt);
+  }
+
+  public static answered(...flags: readonly PersonFlag[]): readonly AnsweredFlag[] {
+    return flags.map(t => new AnsweredFlag(t.id, t.line));
   }
 
   public static listIn(context: FakeWindowPartContext, ...flags: readonly PersonFlag[]): void {

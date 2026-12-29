@@ -43,6 +43,7 @@ export class BackgroundTasksService implements IBackgroundTasksService {
   private readonly loaded: Set<string> = new Set();
   private readonly tasks: Map<string, BackgroundTask> = new Map();
   private readonly owned: Map<string, string> = new Map();
+  private readonly cleared: Map<string, BackgroundTask> = new Map();
   private readonly stops: Map<string, () => Promise<void>> = new Map();
   private readonly teammates: Map<string, string> = new Map();
   private readonly endings: Map<string, PromiseWithResolvers<void>> = new Map();
@@ -163,7 +164,7 @@ export class BackgroundTasksService implements IBackgroundTasksService {
   }
 
   public ownersOf(chatId: string, taskIds: readonly string[]): readonly string[] {
-    return [...new Set([...this.tasks.values()].filter(t => t.chatId === chatId
+    return [...new Set([...this.tasks.values(), ...this.cleared.values()].filter(t => t.chatId === chatId
       && taskIds.some(u => this.owned.get(BackgroundTasksService.keyOf(t.messageId, u)) === t.id)).map(t => t.messageId))];
   }
 
@@ -173,6 +174,9 @@ export class BackgroundTasksService implements IBackgroundTasksService {
       && !Object.isNull(t.endedAt) && t.endedAt <= params.endedAt);
     await this.saved?.deleteAsync(finished.map(t => t.id));
     const count = finished.filter(t => this.tasks.delete(t.id)).length;
+    const known = new Set(this.owned.values());
+    for (const task of finished.filter(t => known.has(t.id)))
+      this.cleared.set(task.id, task.withoutOutput());
     const cleared = new BackgroundTasksClearedPayload(params.chatId, params.endedAt, count);
     if (count > 0)
       this.events.publish(new Event(EventName.BackgroundTasksCleared, cleared.toJson()));
@@ -197,6 +201,10 @@ export class BackgroundTasksService implements IBackgroundTasksService {
       this.pending.delete(task.id);
       this.endings.get(task.id)?.resolve();
       this.endings.delete(task.id);
+    }
+    for (const task of [...this.cleared.values()].filter(t => gone.has(t.chatId))) {
+      dropped.add(task.id);
+      this.cleared.delete(task.id);
     }
     for (const [key, id] of [...this.owned])
       if (dropped.has(id))

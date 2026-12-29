@@ -65,6 +65,7 @@ export class FakeCodexAppServer {
   private afterInterrupted: (() => void) | null = null;
   private streamsOnInterrupt: Json | null = null;
   private streamsDuringFlush: boolean = false;
+  private terminateRefused: boolean = false;
   private unarchiveRefused: boolean = false;
   private busyTries: number = 0;
   private forkTries: number = 0;
@@ -854,7 +855,18 @@ export class FakeCodexAppServer {
       this.terminals.set(threadId, [...listed, { itemId: "tests", processId: "p-2", command: "npm test" }]);
       return;
     }
-    if (process.env["TEAMRUN_FAKE_CODEX_LIST"] === "held" && !this.hasHeldList) {
+    const listing = process.env["TEAMRUN_FAKE_CODEX_LIST"];
+    if (listing === "oneCommand") {
+      if (!this.terminals.has(threadId))
+        this.terminals.set(threadId, [{ itemId: "server", processId: "p-1", command: "npm run dev" }]);
+      this.respond(id, { data: this.terminals.get(threadId) });
+      return;
+    }
+    if (listing === "holdRepeat" && this.hasHeldList) {
+      FakeCodexAppServer.mark("repeat-list", threadId);
+      return;
+    }
+    if ((listing === "held" || listing === "holdRepeat") && !this.hasHeldList) {
       this.hasHeldList = true;
       FakeCodexAppServer.holdUntilReleased("list", threadId, () => this.respond(id, { data: this.terminals.get(threadId) ?? [] }));
       return;
@@ -916,7 +928,8 @@ export class FakeCodexAppServer {
       }, 10);
       return;
     }
-    if (mode === "fail") {
+    if (mode === "fail" || (mode === "failOnce" && !this.terminateRefused)) {
+      this.terminateRefused = true;
       this.fail(id, -32000, "terminate refused");
       return;
     }

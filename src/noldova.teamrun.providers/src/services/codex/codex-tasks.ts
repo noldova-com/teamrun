@@ -111,8 +111,12 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
 
   public interrupt(waitedOn: readonly string[] | null): void {
     this.interrupted = true;
-    for (const id of [...this.pending.keys()].filter(t => !this.moved.has(t)))
+    for (const id of [...this.pending.keys()].filter(t => !this.moved.has(t))) {
       this.stopped.add(id);
+      this.silenced.add(id);
+      if (this.listing)
+        this.listAgain = true;
+    }
     this.silence([...waitedOn ?? this.running.keys()]);
   }
 
@@ -217,8 +221,9 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
       for (const id of this.endedWhileListing.keys())
         this.pending.delete(id);
       this.endedWhileListing.clear();
-      if (this.listAgain && !this.closed) {
-        this.listAgain = false;
+      const repeat = this.listAgain;
+      this.listAgain = false;
+      if (repeat && !this.closed && (this.pending.size > 0 || [...this.stopped].some(id => this.running.has(id)))) {
         this.list();
         return;
       }
@@ -256,9 +261,11 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
   private async endsWithTurnAsync(itemId: string, processId: JsonValue): Promise<boolean> {
     if (!this.stopped.has(itemId))
       return false;
-    this.silenced.add(itemId);
     try {
-      await this.requestTerminationAsync(processId);
+      if (this.running.has(itemId))
+        await this.terminate(itemId, processId);
+      else
+        await this.requestTerminationAsync(processId);
       this.pending.delete(itemId);
       return true;
     }

@@ -15,7 +15,7 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  ChatEngine, type ITurnListener, ReminderReport, Resources, SessionReminder, SessionReminders, TeammateCommand, TurnOutcome, TurnReminder,
+  BusyTimes, ChatEngine, type ITurnListener, ReminderReport, Resources, SessionReminder, SessionReminders, TeammateCommand, TurnOutcome, TurnReminder,
   type TurnRequest, TurnResult, TurnWake
 } from "@noldova/teamrun.core";
 import {
@@ -1006,7 +1006,7 @@ export class ReminderClockTests {
     {
       using _ = new StatementTrap(host.context.database.connection, (t, transaction) => {
         if (t.text === Resources.selectChatReminders && !Object.isNull(transaction) && cancels.length === 0)
-          cancels.push(new SessionReminders(host.context, host.messages, null, () => undefined).updateAsync(cancelled, transaction));
+          cancels.push(new SessionReminders(host.context, host.messages, null, () => undefined, new BusyTimes(host.timer)).updateAsync(cancelled, transaction));
         return t;
       });
       await ReminderClockTests.passAsync(host, 60);
@@ -1091,7 +1091,8 @@ export class ReminderClockTests {
     const kept = await ReminderClockTests.storedAsync(host);
     await listener?.onRemindersAsync?.(new ReminderReport(reply.provenance?.nativeSessionId ?? "none", 0, host.timer.now(), [ReminderClockTests.later]));
     const missed = Listed.at(await ReminderClockTests.remindersAsync(host), 0).missed();
-    await host.context.database.connection.executeAsync(new SqlQuery("UPDATE sessionReminders SET json = ?", [JSON.stringify(missed.toJson())]));
+    await host.context.database.connection.executeAsync(new SqlQuery("UPDATE sessionReminders SET json = ? WHERE id = ?",
+      [JSON.stringify(missed.toJson()), missed.id]));
     const left = await ReminderClockTests.cancelAsync(host, chat, "Much later");
     const again = await host.engine.cancelReminderAsync(new ReminderCancelParams(chat.id, missed.id));
 
@@ -1213,7 +1214,7 @@ export class ReminderClockTests {
     const alice = await ReminderClockTests.teammateAsync(host, "Alice");
     await ReminderClockTests.setAsync(host, chat, alice, kind === "repeating" ? ReminderClockTests.repeating() : ReminderClockTests.once());
     await ReminderClockTests.stopAsync(host, chat, alice);
-    const reminders = new SessionReminders(host.context, host.messages, null, () => undefined);
+    const reminders = new SessionReminders(host.context, host.messages, null, () => undefined, new BusyTimes(host.timer));
     const findMemberAsync = host.chats.findMemberAsync.bind(host.chats);
     let released = 0;
     host.timer.advance(20 * ReminderClockTests.minute);
@@ -1238,7 +1239,7 @@ export class ReminderClockTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     await ReminderClockTests.setAsync(host, chat, null, ReminderClockTests.repeating());
-    const reminders = new SessionReminders(host.context, host.messages, null, () => undefined);
+    const reminders = new SessionReminders(host.context, host.messages, null, () => undefined, new BusyTimes(host.timer));
     const read = Listed.at(await ReminderClockTests.remindersAsync(host), 0);
     const moveAsync = (): Promise<void> => host.context.database.connection.runInTransactionAsync(t => reminders.moveOnAsync(read, read.dueAt, t));
     await moveAsync();
@@ -1316,7 +1317,7 @@ export class ReminderClockTests {
 
   private static async remindersAsync(host: CoreHost): Promise<readonly SessionReminder[]> {
     const rows = await host.context.database.connection.queryAsync(new SqlQuery("SELECT json FROM sessionReminders ORDER BY json ->> '$.reminderId'"));
-    return rows.map(t => SessionReminder.fromJson(JSON.parse(t.readString("json"))));
+    return rows.map(t => SessionReminder.fromJson(JSON.parse(t.readString("json")))).filter(t => Object.isNull(t.endedAt));
   }
 
   private static async storedAsync(host: CoreHost): Promise<string> {
