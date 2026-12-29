@@ -83,6 +83,7 @@ import type {
   Chat,
   ChatCreateParams,
   ChatIdParams,
+  ChatReturn,
   ChatListParams,
   ChatListArchivedParams,
   ChatListPartParams,
@@ -24752,9 +24753,10 @@ export declare class ArchivedChats {
    * Takes a chat back.
    * @param chatId The chat.
    * @param transaction The transaction to write in.
+   * @param returnedBy The message that takes it back, or `null` (the default).
    * @returns The chat, or `null` when it isn't archived.
    */
-  public takeBackAsync(chatId: string, transaction: SqlTransaction): Promise<Chat | null>;
+  public takeBackAsync(chatId: string, transaction: SqlTransaction, returnedBy?: ChatReturn | null): Promise<Chat | null>;
 
   /**
    * Takes back the chat a question was asked in.

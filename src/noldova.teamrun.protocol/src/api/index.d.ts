@@ -4256,6 +4256,10 @@ export declare class Resources {
    */
   public static readonly archiveField: string;
   /**
+   * The field with the message that took a chat back from the archive: `returnedBy`.
+   */
+  public static readonly returnedByField: string;
+  /**
    * The field with when the person last looked at an archived chat: `seenAt`.
    */
   public static readonly seenAtField: string;
@@ -6669,6 +6673,11 @@ export declare class Chat {
    * The chat's place in the archive, or `null` for a chat that isn't archived. Written only when set.
    */
   public readonly archive: ChatArchive | null;
+  /**
+   * The message from another chat or the command line that last took the chat back from the archive, or `null` when the person did, or when it is
+   * archived again. Written only when set.
+   */
+  public readonly returnedBy: ChatReturn | null;
 
   /**
    * Initializes the chat.
@@ -6724,7 +6733,8 @@ export declare class Chat {
     ownFolder?: string | null,
     pageWorkspaces?: readonly string[],
     inheritance?: ChatInheritance | null,
-    archive?: ChatArchive | null);
+    archive?: ChatArchive | null,
+    returnedBy?: ChatReturn | null);
 
   /** Whether the chat is archived. */
   public get isArchived(): boolean;
@@ -6939,9 +6949,35 @@ export declare class Chat {
   /**
    * Returns a copy that is archived, or no longer is; `updatedAt` stays, since nothing in the chat changes.
    * @param archive Its place in the archive, or `null` to take it back.
+   * @param returnedBy The message that takes it back, or `null` (the default).
    * @returns The copy.
    */
-  public withArchive(archive: ChatArchive | null): Chat;
+  public withArchive(archive: ChatArchive | null, returnedBy?: ChatReturn | null): Chat;
+}
+
+/**
+ * The message that took a chat back from the archive.
+ */
+export declare class ChatReturn {
+  /** The message's id. */
+  public readonly messageId: string;
+  /** Who sent it. */
+  public readonly senderName: string;
+
+  /**
+   * Initializes the return.
+   * @throws ArgumentException when a value is blank.
+   */
+  public constructor(messageId: string, senderName: string);
+
+  /**
+   * Reads the return from a reader over its JSON.
+   * @throws JsonException when the value does not match.
+   */
+  public static fromReader(reader: JsonReader): ChatReturn;
+
+  /** Renders the wire shape. */
+  public toJson(): JsonObject;
 }
 
 /**

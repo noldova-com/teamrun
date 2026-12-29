@@ -25,6 +25,7 @@ import settings from "@noldova/teamrun/settings.json";
 
 import { ProvidersViewComponent } from "../../src/app/components/providers-view/providers-view.component";
 import { ActivityViewComponent } from "../../src/app/components/activity-view/activity-view.component";
+import { ArchivedChatsViewComponent } from "../../src/app/components/archived-chats-view/archived-chats-view.component";
 import { BackgroundTasksViewComponent } from "../../src/app/components/background-tasks-view/background-tasks-view.component";
 import { PagesViewComponent } from "../../src/app/components/pages/pages-view/pages-view.component";
 import { ChangesViewComponent } from "../../src/app/components/changes-view/changes-view.component";
@@ -151,20 +152,22 @@ describe("TeamRun's window part", () => {
   it("registers the commands that Settings' buttons and the View menu run, each opening its document as one tab in the middle, and the same tab again while it's open", async () => {
     const context = new FakeWindowPartContext();
     await createPart().activateAsync(context);
-    const shows = context.commands.slice(0, 5);
+    const shows = context.commands.slice(0, 6);
 
     expect(shows.map(t => [t.name, t.title, t.icon, t.defaultKey])).toEqual([
       ["teamrun.showTeammates", "Manage teammates", "group", null],
       ["teamrun.showProviders", "Manage providers", "key", null],
+      ["teamrun.showArchivedChats", "Show archived chats", "inventory_2", null],
       ["teamrun.showMcpServers", "Manage MCP servers", "hub", null],
       ["teamrun.showComputerUseGrants", "Manage computer use", "desktop_windows", null],
       ["teamrun.showOutsideSessions", "Connect outside agents", "hub", null]
     ]);
-    expect(await Promise.all(shows.map(t => t.runAsync(null)))).toEqual([null, null, null, null, null]);
+    expect(await Promise.all(shows.map(t => t.runAsync(null)))).toEqual([null, null, null, null, null, null]);
     await shows[0]?.runAsync(null);
     expect(context.openedDocuments).toEqual([
       { name: "teamrun.teammates", instance: "teammates", title: "Teammates", options: undefined },
       { name: "teamrun.providers", instance: "providers", title: "Providers", options: undefined },
+      { name: "teamrun.archivedChats", instance: "archivedChats", title: "Archived chats", options: undefined },
       { name: "teamrun.mcpServers", instance: "mcpServers", title: "MCP servers", options: undefined },
       { name: "teamrun.computerUseGrants", instance: "computerUseGrants", title: "Computer use", options: undefined },
       { name: "teamrun.outsideConnection", instance: "outsideConnection", title: "Outside sessions", options: undefined },
@@ -222,10 +225,11 @@ describe("TeamRun's window part", () => {
         [false, false, false, false]]);
   });
 
-  it("leaves Organization, Teammates, Providers, MCP servers, Computer use and Outside sessions out of the docks a layout reset fills, and out of a saved layout's views, declaring them as documents only", async () => {
+  it("leaves Organization, Teammates, Providers, MCP servers, Computer use, Outside sessions and Archived chats out of the docks a layout reset fills, and out of a saved layout's views, declaring them as documents only", async () => {
     const context = new RecordingWindowPartContext();
     await createPart().activateAsync(context);
-    const names = ["teamrun.organization", "teamrun.teammates", "teamrun.providers", "teamrun.mcpServers", "teamrun.computerUseGrants", "teamrun.outsideConnection"];
+    const names = ["teamrun.organization", "teamrun.teammates", "teamrun.providers", "teamrun.mcpServers", "teamrun.computerUseGrants", "teamrun.outsideConnection",
+      "teamrun.archivedChats"];
 
     expect([declaration.contributes.views.filter(t => names.includes(t)), context.views.filter(t => names.includes(t.name))]).toEqual([[], []]);
     expect([declaration.contributes.documents.filter(t => names.includes(t)), context.documents.filter(t => names.includes(t.name)).map(t => t.name)])
@@ -579,12 +583,12 @@ describe("TeamRun's window part", () => {
 
     expect(context.documents.map(t => [t.name, t.padding])).toEqual([["teamrun.conversation", ContentPadding.None], ["teamrun.image", ContentPadding.None],
       ["teamrun.organization", ContentPadding.None], ["teamrun.teammates", ContentPadding.None], ["teamrun.providers", ContentPadding.None], ["teamrun.mcpServers", ContentPadding.None],
-      ["teamrun.computerUseGrants", ContentPadding.None], ["teamrun.outsideConnection", ContentPadding.None], ["teamrun.page", ContentPadding.None],
+      ["teamrun.computerUseGrants", ContentPadding.None], ["teamrun.outsideConnection", ContentPadding.None], ["teamrun.archivedChats", ContentPadding.None], ["teamrun.page", ContentPadding.None],
       ["teamrun.canvas", ContentPadding.None]]);
     expect(await Promise.all(context.documents.map(t => t.loadComponent())))
       .toEqual([ConversationComponent, ImageDocumentComponent, OrganizationViewComponent, TeammatesViewComponent,
-      ProvidersViewComponent, McpServersViewComponent, ComputerUseGrantsViewComponent, OutsideConnectionViewComponent, PageDocumentComponent,
-      CanvasDocumentComponent]);
+      ProvidersViewComponent, McpServersViewComponent, ComputerUseGrantsViewComponent, OutsideConnectionViewComponent, ArchivedChatsViewComponent,
+      PageDocumentComponent, CanvasDocumentComponent]);
   });
 
   it("asks for the tab's work dot on a chat's tabs only, so every other document keeps the spinner", async () => {

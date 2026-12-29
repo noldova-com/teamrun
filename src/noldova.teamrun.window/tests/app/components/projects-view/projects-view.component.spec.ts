@@ -21,6 +21,8 @@ import {
   ApprovalStatus,
   AttachedFolderState,
   AuthStatus,
+  ChatArchive,
+  ChatArchiveParams,
   ChatFolderAttachParams,
   ChatPlace,
   Chat,
@@ -33,6 +35,7 @@ import {
   ChatMember,
   ChatMoveParams,
   ChatRenameParams,
+  ChatWork,
   Department,
   DepartmentMoveParams,
   ErrorCode,
@@ -928,6 +931,63 @@ describe("ProjectsViewComponent", () => {
     expect([rows.at(-1) === last, last.isConnected, before.isConnected]).toEqual([true, false, true]);
   });
 
+  it("archives a chat at once, closes its tab, and shows Archived chats with their number at the end only while there are any", async () => {
+    const away = second.withArchive(new ChatArchive("t"));
+    await create(t => t.answer(MethodName.ChatWorkRead, () => new ChatWork([], [], 0, null).toJson()).answer(MethodName.ChatArchive, () => away.toJson())
+      .answer(MethodName.ChatUnarchive, () => second.toJson()));
+    const archive = (): HTMLElement | null => element().querySelector<HTMLElement>(".nol-teamrun-archive");
+    const before = archive();
+
+    await choose(conversationRow(second.title), Resources.archiveLabel);
+    await Wait.until(() => expect(nested()).not.toContain(second.title));
+    const row = Required.of(archive());
+    const label = row.getAttribute("aria-label");
+    const isLast = [...element().querySelectorAll("button, [role='treeitem']")].at(-1) === row;
+    row.click();
+    await store.unarchiveConversation(second.id);
+    await Wait.until(() => expect(nested()).toContain(second.title));
+
+    expect([before, archive(), label, isLast]).toEqual([null, null, "Archived chats, 1", true]);
+    expect(row.querySelector(".nol-teamrun-archive-count")?.textContent).toBe("1");
+    expect(ChatArchiveParams.fromJson(requestOf(MethodName.ChatArchive))).toEqual(new ChatArchiveParams("c2", false));
+    expect(context.closedDocuments).toEqual([{ name: Resources.conversationDocumentName, instance: "c2" }]);
+    expect(context.openedDocuments.map(t => [t.name, t.title])).toEqual([["teamrun.archivedChats", "Archived chats"]]);
+  });
+
+  it("asks first while something still goes on in a chat, and archives it only on Archive anyway", async () => {
+    await create(t => t.answer(MethodName.ChatWorkRead, () => new ChatWork(["Builder"], [], 0, null).toJson())
+      .answer(MethodName.ChatArchive, () => second.withArchive(new ChatArchive("t", "t", true)).toJson()));
+
+    await choose(conversationRow(second.title), Resources.archiveLabel);
+    const asked = await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(false);
+    const kept = [context.count(MethodName.ChatArchive), nested().includes(second.title)];
+    await choose(conversationRow(second.title), Resources.archiveLabel);
+    await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(true);
+    await Wait.until(() => expect(nested()).not.toContain(second.title));
+
+    expect([asked.title, asked.confirmLabel, asked.isOpenedOnCancel]).toEqual([Resources.formatArchiveTitle(second.title), Resources.archiveAnywayLabel, true]);
+    expect(asked.text).toContain("Builder is still replying.");
+    expect(kept).toEqual([0, true]);
+    expect(ChatArchiveParams.fromJson(requestOf(MethodName.ChatArchive)).anyway).toBe(true);
+    const row = part(element(), ".nol-teamrun-archive");
+    expect(row.getAttribute("aria-label")).toBe("Archived chats, 1, new reply");
+    expect(Number.parseInt(getComputedStyle(row).fontWeight, 10)).toBeGreaterThan(Number.parseInt(getComputedStyle(conversationRow(SampleData.conversation.title)).fontWeight, 10));
+  });
+
+  it("keeps a chat and its tab when what goes on in it can't be read, or archiving fails", async () => {
+    await create(t => t.fail(MethodName.ChatWorkRead, "The runtime stopped."));
+
+    await choose(conversationRow(second.title), Resources.archiveLabel);
+    await Wait.until(() => expect(context.noticeText()).toBe("The runtime stopped."));
+    context.answer(MethodName.ChatWorkRead, () => new ChatWork([], [], 0, null).toJson()).fail(MethodName.ChatArchive, "The disk is full.");
+    await choose(conversationRow(second.title), Resources.archiveLabel);
+    await Wait.until(() => expect(context.noticeText()).toBe("The disk is full."));
+
+    expect([nested().includes(second.title), context.closedDocuments]).toEqual([true, []]);
+  });
+
   it("attaches the folder the person chooses to a chat without a project, then offers to replace it after a confirm or detach it, and offers neither in a project", async () => {
     const attachedTo = (folder: string): Chat => scratch.withAttachedFolder(folder, SampleData.timestamp).withFolder(folder);
     conversations = [SampleData.conversation, scratch];
@@ -977,13 +1037,14 @@ describe("ProjectsViewComponent", () => {
     await Wait.until(() => expect(store.conversation("c5")?.attachedFolder).toBeNull());
 
     expect(inProject.filter(t => [Resources.attachFolderLabel, Resources.replaceFolderLabel, Resources.detachFolderLabel].includes(t))).toEqual([]);
-    expect(own.slice(-4))
-      .toEqual([Resources.moveToProjectLabel, Resources.attachFolderLabel, Resources.addExtraFolderLabel, Resources.deleteConversationLabel]);
-    expect(inProject.slice(-2)).toEqual([Resources.addExtraFolderLabel, Resources.deleteConversationLabel]);
+    expect(own.slice(-5))
+      .toEqual([Resources.moveToProjectLabel, Resources.attachFolderLabel, Resources.addExtraFolderLabel, Resources.archiveLabel,
+        Resources.deleteConversationLabel]);
+    expect(inProject.slice(-3)).toEqual([Resources.addExtraFolderLabel, Resources.archiveLabel, Resources.deleteConversationLabel]);
     expect(unchosen).toEqual([1, 0]);
-    expect(withFolder.slice(-5))
+    expect(withFolder.slice(-6))
       .toEqual([Resources.moveToProjectLabel, Resources.replaceFolderLabel, Resources.detachFolderLabel, Resources.addExtraFolderLabel,
-      Resources.deleteConversationLabel]);
+      Resources.archiveLabel, Resources.deleteConversationLabel]);
     expect(tooltip).toMatch(new RegExp(`^${Resources.chatsTitle}${Resources.titleSeparator}D:/site${Resources.titleSeparator}\\S`, "u"));
     expect([asked, afterCancel]).toEqual([Resources.formatReplaceFolderText("D:/site", "E:/other"), 1]);
     expect(attached()).toEqual(["D:/site", "E:/other"]);

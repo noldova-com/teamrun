@@ -1072,6 +1072,7 @@ export class Resources {
   public static readonly attachedFilesSlot: string = "attachedFiles";
   public static readonly wakeReceivedSlot: string = "wakeReceived";
   public static readonly resumeNoteSlot: string = "resumeNote";
+  public static readonly returnNoteSlot: string = "returnNote";
   public static readonly outcomeSlot: string = "outcome";
   public static readonly sustainNoteSlot: string = "sustainNote";
   public static readonly planBlockSlot: string = "planBlock";
@@ -4857,6 +4858,10 @@ export class Resources {
 
   public static formatArchiveTitle(title: string): string {
     return `Archive “${title}”?`;
+  }
+
+  public static formatArchiveReturn(senderName: string): string {
+    return `Back from the archive: ${senderName} sent a message here`;
   }
 
   public static formatUnreadChat(title: string): string {

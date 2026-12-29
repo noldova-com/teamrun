@@ -13,8 +13,8 @@ import { ChatsService, Resources } from "@noldova/teamrun.core";
 import { ServiceException } from "@noldova/teamrun.services";
 import {
   Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, Chat, ChatCreateParams, ChatIdParams,
-  ChatListArchivedParams, ChatListPart, ChatListPartParams, ErrorCode, Harness, Message, MessageAuthor, MessageListParams, MessageSendParams,
-  MessageStatus, MethodName, OrganizationChat, Request, TeammateCreateParams
+  ChatListArchivedParams, ChatListPart, ChatListPartParams, ErrorCode, Harness, Message, MessageAuthor, MessageListParams, MessageSender,
+  MessageSendParams, MessageStatus, MethodName, ObservedSettings, OrganizationChat, Provenance, Request, RequestedSettings, TeammateCreateParams
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -100,11 +100,28 @@ export class ArchivedChatsTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async namesTheMessageOfAnotherChatThatTookItBackAndNotThePersons(isFromAnotherChat: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await host.chats.archiveAsync(chat.id);
+    const sender = isFromAnotherChat ? new MessageSender("other", "reviewer", "Reviewer") : null;
+
+    await host.messages.insertAsync(new Message("m1", chat.id, 1, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t", [], null, null,
+      [], sender));
+    const back = await host.chats.findAsync(chat.id);
+
+    Assert.isFalse(back?.isArchived ?? true);
+    Assert.areEqual(isFromAnotherChat ? "m1,Reviewer" : ",", [back?.returnedBy?.messageId, back?.returnedBy?.senderName].join());
+  }
+
+  @TestMethod
   public async staysArchivedWhenAReplyEndsAndComesBackWhenItAsksSomething(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     await host.chats.archiveAsync(chat.id);
-    const reply = new Message("reply", chat.id, 1, MessageAuthor.Provider, null, MessageStatus.Running, [], null, "t1", "t1", null);
+    const reply = ArchivedChatsTests.replyOf(chat, "reply", 1, "t1");
 
     await host.messages.insertAsync(reply);
     await host.messages.updateAsync(reply.withStatus(MessageStatus.Completed, "t2"));
@@ -120,8 +137,8 @@ export class ArchivedChatsTests {
   public async hasNewsOnceAReplyEndsUntilThePersonLooksAtIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
-    const reply = new Message("reply", chat.id, 1, MessageAuthor.Provider, null, MessageStatus.Running, [], null, "2026", "2026", null);
-    const later = new Message("later", chat.id, 2, MessageAuthor.Provider, null, MessageStatus.Running, [], null, "2026", "2026", null);
+    const reply = ArchivedChatsTests.replyOf(chat, "reply", 1, "2026");
+    const later = ArchivedChatsTests.replyOf(chat, "later", 2, "2026");
     await host.messages.insertAsync(reply);
     await host.messages.insertAsync(later);
     const hasNews = async (): Promise<boolean | undefined> =>
@@ -166,6 +183,11 @@ export class ArchivedChatsTests {
     const response = await host.dispatcher.dispatch(new Request("r1", method, new ChatIdParams("gone").toJson()));
 
     Assert.areEqual(ErrorCode.NotFound, response.info?.name);
+  }
+
+  private static replyOf(chat: Chat, id: string, sequence: number, at: string): Message {
+    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    return new Message(id, chat.id, sequence, MessageAuthor.Provider, null, MessageStatus.Running, [], provenance, at, at, null);
   }
 
   private static async askAsync(host: CoreHost, chat: Chat): Promise<void> {

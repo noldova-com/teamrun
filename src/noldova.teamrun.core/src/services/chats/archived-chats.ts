@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { ChangeOperation } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
-import { Chat, ChatArchive } from "@noldova/teamrun.protocol";
+import { Chat, ChatArchive, type ChatReturn } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "../../enums/change-entity.js";
 import { Resources } from "../../resources.js";
@@ -26,12 +26,12 @@ export class ArchivedChats {
     return chat.isArchived ? chat : this.storeAsync(chat.withArchive(new ChatArchive(new Date().toISOString())), transaction);
   }
 
-  public takeBackAsync(chatId: string, transaction: SqlTransaction): Promise<Chat | null> {
-    return this.takeBackFoundAsync(new SqlQuery(Resources.selectArchivedChat, [chatId]), transaction);
+  public takeBackAsync(chatId: string, transaction: SqlTransaction, returnedBy: ChatReturn | null = null): Promise<Chat | null> {
+    return this.changeAsync(new SqlQuery(Resources.selectArchivedChat, [chatId]), () => null, transaction, returnedBy);
   }
 
   public takeBackOfApprovalAsync(approvalId: string, transaction: SqlTransaction): Promise<Chat | null> {
-    return this.takeBackFoundAsync(new SqlQuery(Resources.selectArchivedChatOfApproval, [approvalId]), transaction);
+    return this.changeAsync(new SqlQuery(Resources.selectArchivedChatOfApproval, [approvalId]), () => null, transaction);
   }
 
   public async noteReplyAsync(chatId: string, endedAt: string, transaction: SqlTransaction): Promise<void> {
@@ -42,18 +42,14 @@ export class ArchivedChats {
     await this.changeAsync(new SqlQuery(Resources.selectArchivedChat, [chatId]), t => t?.seen(new Date().toISOString()), transaction);
   }
 
-  private takeBackFoundAsync(query: SqlQuery, transaction: SqlTransaction): Promise<Chat | null> {
-    return this.changeAsync(query, () => null, transaction);
-  }
-
   private async changeAsync(query: SqlQuery, change: (archive: ChatArchive | null) => ChatArchive | null | undefined,
-    transaction: SqlTransaction): Promise<Chat | null> {
+    transaction: SqlTransaction, returnedBy: ChatReturn | null = null): Promise<Chat | null> {
     const [record] = await transaction.queryAsync(query);
     if (Object.isUndefined(record))
       return null;
     const chat = Chat.fromJson(JSON.parse(record.readString(Resources.jsonColumn)));
     const archive = change(chat.archive) ?? null;
-    return archive === chat.archive ? chat : this.storeAsync(chat.withArchive(archive), transaction);
+    return archive === chat.archive ? chat : this.storeAsync(chat.withArchive(archive, returnedBy), transaction);
   }
 
   private async storeAsync(chat: Chat, transaction: SqlTransaction): Promise<Chat> {

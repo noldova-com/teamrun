@@ -674,6 +674,11 @@ export abstract class MessageRowRules {
   protected readonly outcome: Signal<string | null> = computed(() => !this.isInLine() && this.isFolded() && !this.endsWithThought()
     && this.unsentMessages().length === 0 ? this.lastStepTitle() : null);
   protected readonly resumeNote: Signal<string | null> = computed(() => this.message().details.find(t => this.formatter.isResumeNote(t))?.text ?? null);
+  protected readonly returnNote: Signal<string | null> = computed(() => {
+    const message = this.message();
+    const returned = Object.isNull(message.inReplyTo) ? null : this.store.conversation(message.chatId)?.returnedBy ?? null;
+    return Object.isNull(returned) || returned.messageId !== message.inReplyTo ? null : Resources.formatArchiveReturn(returned.senderName);
+  });
   protected readonly sustainNotes: Signal<readonly SustainNote[]> = computed(() => this.message().details.filter(t => this.formatter.isSustainNote(t))
     .map(t => FormatterService.sustainNoteOf(t)));
   protected readonly steers: Signal<readonly Message[]> = computed(() => this.section()?.steers ?? this.sections().at(-1)?.steers ?? []);
@@ -1017,7 +1022,8 @@ export abstract class MessageRowRules {
     const wake = isWakeHidden ? [] : [new MessageSlot(Resources.wakeReceivedSlot)];
     const resume = Object.isNull(this.resumeNote()) ? [] : [new MessageSlot(Resources.resumeNoteSlot)];
     const sustain = this.sustainNotes().length === 0 ? [] : [new MessageSlot(Resources.sustainNoteSlot)];
-    return [...wake, ...resume, ...sustain];
+    const back = Object.isNull(this.returnNote()) ? [] : [new MessageSlot(Resources.returnNoteSlot)];
+    return [...back, ...wake, ...resume, ...sustain];
   }
 
   private endBlocks(): readonly MessageBlock[] {

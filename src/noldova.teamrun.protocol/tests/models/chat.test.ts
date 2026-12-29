@@ -11,7 +11,8 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import {
-  Chat, ChatArchive, ChatInheritance, ChatPlace, ChatResponder, ForkedSession, Organization, OrganizationChat, OrganizationParent, RequestedSettings
+  Chat, ChatArchive, ChatInheritance, ChatPlace, ChatResponder, ChatReturn, ForkedSession, Organization, OrganizationChat, OrganizationParent,
+  RequestedSettings
 } from "@noldova/teamrun.protocol";
 
 @TestClass
@@ -381,6 +382,14 @@ export class ChatTests {
     Assert.areEqual(copies.map(() => "t3,t4,true").join(),
       copies.map(t => Chat.fromJson(t.toJson()).archive).map(t => [t?.at, t?.seenAt, t?.hasNews].join()).join());
     Assert.areEqual(JSON.stringify(chat.toJson()), JSON.stringify(archived.withArchive(null).toJson()));
+  }
+
+  @TestMethod
+  public namesTheMessageThatTookItBackUntilItIsArchivedAgain(): void {
+    const back = Chat.fromJson(ChatTests.json).withArchive(null, new ChatReturn("m1", "Reviewer"));
+
+    Assert.areEqual("m1,Reviewer", [back.returnedBy?.messageId, Chat.fromJson(back.withTitle("Renamed", "t4").toJson()).returnedBy?.senderName].join());
+    Assert.isNull(back.withArchive(new ChatArchive("t5")).returnedBy);
   }
 
   @TestMethod

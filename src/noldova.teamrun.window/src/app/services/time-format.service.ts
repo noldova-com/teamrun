@@ -95,15 +95,14 @@ export class TimeFormatService {
   }
 
   public agoOrDate(at: string | number, now: number): string {
+    const midnightOf = (time: Date): number => new Date(time.getFullYear(), time.getMonth(), time.getDate()).getTime();
     const time = new Date(at);
-    const today = new Date(now);
-    const dayBefore = (days: number): Date => new Date(today.getFullYear(), today.getMonth(), today.getDate() - days);
-    if (time >= dayBefore(0))
-      return Resources.formatSince(Math.max(0, now - time.getTime()));
-    if (time >= dayBefore(1))
+    const days = Math.round((midnightOf(new Date(now)) - midnightOf(time)) / Resources.dayMilliseconds);
+    if (days < 1)
+      return Resources.formatSentenceStart(Resources.formatSince(Math.max(0, now - time.getTime())));
+    if (days === 1)
       return Resources.yesterdayLabel;
-    const days = Array.from({ length: Resources.daysPerWeek - 1 }, (_, i) => i + 1).findLast(t => time < dayBefore(t - 1));
-    return Object.isUndefined(days) || time < dayBefore(Resources.daysPerWeek - 1) ? this.date(at) : Resources.formatDaysAgo(days);
+    return days < Resources.daysPerWeek ? Resources.formatDaysAgo(days) : this.date(at);
   }
 
   public upcoming(at: string | number, now: number): string {

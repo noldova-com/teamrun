@@ -78,6 +78,7 @@ export { ChatCreateParams } from "../models/methods/chat-create-params.js";
 export { ChatArchiveParams } from "../models/methods/chat-archive-params.js";
 export { ChatListArchivedParams } from "../models/methods/chat-list-archived-params.js";
 export { ChatArchive } from "../models/chat-archive.js";
+export { ChatReturn } from "../models/chat-return.js";
 export { ChatWork } from "../models/chat-work.js";
 export { ChatDeleteParams } from "../models/methods/chat-delete-params.js";
 export { ChatCancelParams } from "../models/methods/chat-cancel-params.js";

@@ -15,6 +15,7 @@ import {
   AttachmentInput,
   ChatFolderAttachParams,
   Chat,
+  ChatArchive,
   ChatIdParams,
   ChatListParams,
   ChatMember,
@@ -62,6 +63,7 @@ import { CommandTargetsService } from "../../../../src/app/services/command-targ
 import { ReplyLinksService } from "../../../../src/app/services/reply-links.service";
 import { Resources } from "../../../../src/resources";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
+import { RefusedError } from "../../../fixtures/refused-error.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 
 describe("ConversationComponent", () => {
@@ -124,6 +126,38 @@ describe("ConversationComponent", () => {
     expect(element().querySelector(".history code")?.textContent).toBe("npm test");
     expect(element().querySelector(".history nol-code-block")?.textContent).toContain("const done = true;");
     expect(context.updates).toEqual([]);
+  });
+
+  it("says only that the chat was deleted, without a message box or an error, for a chat that doesn't exist, and once it is deleted while open", async () => {
+    context.answer(MethodName.ChatRead, () => {
+      throw new RefusedError("The chat does not exist.", ErrorCode.NotFound, "gone");
+    });
+    fixture.componentRef.setInput("instance", "gone");
+    shown.set(true);
+    const parts = "nol-teamrun-composer, nol-teamrun-conversation-members, .history";
+
+    await Wait.until(() => expect(element().querySelector(".deleted")?.textContent).toBe("This chat was deleted."));
+    await settle();
+    const missing = [element().querySelector(parts), context.noticeText(), context.forgottenDocuments.length];
+    fixture.componentRef.setInput("instance", "c1");
+    await Wait.until(() => expect(element().querySelector(parts)).not.toBeNull());
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
+    await Wait.until(() => expect(element().querySelector(".deleted")).not.toBeNull());
+
+    expect(missing).toEqual([null, null, 0]);
+    expect(element().querySelector(parts)).toBeNull();
+    expect(context.forgottenDocuments).toEqual([{ name: Resources.conversationDocumentName, instance: "c1" }]);
+  });
+
+  it("opens the tab of an archived chat a restart kept, with its messages and the note above the message box", async () => {
+    context.answer(MethodName.ChatRead, () => new Chat("a1", "p1", "Huts map", "t", "t").withArchive(new ChatArchive("t")).toJson());
+    fixture.componentRef.setInput("instance", "a1");
+    shown.set(true);
+
+    await Wait.until(() => expect(store().selectedConversationId()).toBe("a1"));
+    await Wait.until(() => expect(element().querySelector("nol-teamrun-archived-note .said")?.textContent).toBe(Resources.archivedChatNote));
+
+    expect(element().querySelector(".deleted")).toBeNull();
   });
 
   it("shows the composer for its conversation under the history, across the document's width", async () => {

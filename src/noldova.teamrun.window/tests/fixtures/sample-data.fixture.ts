@@ -28,6 +28,7 @@ import {
   ChatResponderParams,
   Chat,
   ChatListParams,
+  ChatListPart,
   ChatMember,
   ChatResponder,
   ChatScratch,
@@ -227,6 +228,8 @@ export class SampleData {
       .answer(MethodName.WaitingMessageList, t => new WaitingMessagesPayload(ChatIdParams.fromJson(t).chatId, []).toJson())
       .answer(MethodName.ChatResponderSet, t => SampleData.conversation.withResponder(ChatResponderParams.fromJson(t).responder).toJson())
       .answer(MethodName.ChatListEmpty, () => [])
+      .answer(MethodName.ChatRead, t => SampleData.chatOf(ChatIdParams.fromJson(t).chatId))
+      .answer(MethodName.ChatListArchived, () => new ChatListPart([], null).toJson())
       .answer(MethodName.ChatScratchRead, t => new ChatScratch(`/scratch/${ChatIdParams.fromJson(t).chatId}`, true, [], 0).toJson())
       .answer(MethodName.UnusedFilesRead, t => new UnusedFiles(UnusedFilesParams.fromJson(t).kind, "/unused", []).toJson())
       .answer(MethodName.UnusedCheckpointsList, () => [])
@@ -253,6 +256,11 @@ export class SampleData {
       .answerModule("terminal.showOwner", () => null)
       .answerModule("computer-use.borderColorSet", () => null)
       .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(["gpt-5", "gpt-5-mini"].map((id, index) => new ProviderModel(id, id, "Fixture", ["medium", "high"], index === 0, null, true))));
+  }
+
+  public static chatOf(chatId: string): JsonObject {
+    return (chatId === SampleData.conversation.id ? SampleData.conversation
+      : new Chat(chatId, null, "New chat", SampleData.timestamp, SampleData.timestamp)).toJson();
   }
 
   public static catalog(models: readonly ProviderModel[], signedIn: boolean | null = true, empty: boolean = false, planName: string | null = null,

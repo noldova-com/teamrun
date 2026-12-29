@@ -36,6 +36,7 @@ import {
   ChatIdParams,
   ChatListParams,
   ChatRenameParams,
+  ChatReturn,
   ChatRewindParams,
   ChatRewindResult,
   CommandMoveParams,
@@ -3575,6 +3576,20 @@ describe("HistoryMessageComponent", () => {
 
     await show(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Note, note), detail(1, DetailKind.Text, "Hi again.")]));
     expect(element().querySelector(".resume-note")).toBeNull();
+  });
+
+  it("says above the reply to the message that brought the chat back from the archive who sent it, and above no other reply", async () => {
+    const back = (messageId: string): JsonObject => SampleData.conversation.withArchive(null, new ChatReturn(messageId, "Reviewer")).toJson();
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed));
+    context.answer(MethodName.ChatUnarchive, () => back("another"));
+    await store().unarchiveConversation(SampleData.conversation.id);
+    await fixture.whenStable();
+    const other = element().querySelector(".resume-note");
+    context.answer(MethodName.ChatUnarchive, () => back(Required.of(SampleData.reply.inReplyTo)));
+    await store().unarchiveConversation(SampleData.conversation.id);
+
+    await Wait.until(() => expect(textOf(".resume-note")).toBe("Back from the archive: Reviewer sent a message here"));
+    expect(other).toBeNull();
   });
 
   it("says each Sustain move as a note above the reply, in order, led by its glyph, and keeps the notes out of its Activity", async () => {

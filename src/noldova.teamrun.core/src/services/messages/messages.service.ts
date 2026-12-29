@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import { Change, ChangeOperation, type DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
-import { type Chat, ChatWrittenFolders, ContentClip, ContentRange, CutRange, DetailKind, ErrorCode, FileChangeReader, type FileEdit, JsonDepth, type Message, MessageAttachment,
+import { type Chat, ChatReturn, ChatWrittenFolders, ContentClip, ContentRange, CutRange, DetailKind, ErrorCode, FileChangeReader, type FileEdit, JsonDepth, type Message, MessageAttachment,
   MessageAuthor, type MessageContentReadParams, MessageDetail, type MessageDetailsPageParams,
   type MessageListParams, MessagePage, type MessagePageParams, type MessageShapeListParams, type MessageShapes, MessageStatus, type PictureSize, PlansClearedPayload, PlanWait, Provenance, Resources as ProtocolResources, ReplyPanel,
   ReplyPage, ReplyPlan, ReplySummary, ReplyUsage, TeammateDocument, TeammateLastReply,
@@ -594,7 +594,8 @@ export class MessagesService implements IMessagesService {
     const json = JSON.stringify(message.toJson());
     await this.table.insertAsync(message, json, transaction);
     if (message.author === MessageAuthor.User)
-      await this.archived.takeBackAsync(message.chatId, transaction);
+      await this.archived.takeBackAsync(message.chatId, transaction, 
+        Object.isNull(message.sender) ? null : new ChatReturn(message.id, message.sender.name));
   }
 
   public async updateAsync(message: Message, transaction?: SqlTransaction): Promise<void> {
