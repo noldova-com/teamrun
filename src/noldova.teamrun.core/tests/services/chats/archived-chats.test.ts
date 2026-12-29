@@ -13,8 +13,9 @@ import { ChatsService, Resources } from "@noldova/teamrun.core";
 import { ServiceException } from "@noldova/teamrun.services";
 import {
   Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, Chat, ChatCreateParams, ChatIdParams,
-  ChatListArchivedParams, ChatListPart, ChatListPartParams, ErrorCode, Harness, Message, MessageAuthor, MessageListParams, MessageSender,
-  MessageSendParams, MessageStatus, MethodName, ObservedSettings, OrganizationChat, Provenance, Request, RequestedSettings, TeammateCreateParams
+  ChatListArchivedParams, ChatListPart, ChatListPartParams, DepartmentCreateParams, DepartmentMemberSetParams, DepartmentUpdateParams, ErrorCode,
+  EventName, Harness, Message, MessageAuthor, MessageListParams, MessageSender, MessageSendParams, MessageStatus, MethodName, ObservedSettings,
+  OrganizationChat, OrganizationParent, PersonFlagIdParams, Provenance, Request, RequestedSettings, TeammateCreateParams, TeammatePlaceParams
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -134,6 +135,24 @@ export class ArchivedChatsTests {
   }
 
   @TestMethod
+  public async comesBackWhenATeammateRaisesAFlagForThePersonInItAndStaysWhenOneEnds(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reply = ArchivedChatsTests.replyOf(chat, "reply", 1, "t1");
+    await host.messages.insertAsync(reply);
+    await host.chats.archiveAsync(chat.id);
+
+    const flag = await host.personFlags.addAsync(reply, "Which name do you prefer?");
+    const back = await host.chats.findAsync(chat.id);
+    await host.chats.archiveAsync(chat.id);
+    await host.personFlags.endAsync(new PersonFlagIdParams(flag.id));
+
+    Assert.isFalse(back?.isArchived ?? true);
+    Assert.isNull(back?.returnedBy ?? null);
+    Assert.isTrue((await host.chats.findAsync(chat.id))?.isArchived ?? false);
+  }
+
+  @TestMethod
   public async hasNewsOnceAReplyEndsUntilThePersonLooksAtIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
@@ -159,16 +178,50 @@ export class ArchivedChatsTests {
   }
 
   @TestMethod
-  public async refusesTheChatOfATeammateInAnOrganization(): Promise<void> {
+  public async refusesTheChatOfATeammateOnlyWhileItsOrganizationPlacesTheTeammate(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();
     const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, provider.id, Harness.Provider, null, null, null, null));
     const chat = await host.engine.openOrganizationChatAsync(new OrganizationChat(Resources.defaultOrganizationId, bob.id));
+    await host.organization.placeAsync(new TeammatePlaceParams(Resources.defaultOrganizationId, bob.id, OrganizationParent.person, 0));
 
     const refused = await Assert.throwsAsync(() => host.chats.archiveAsync(chat.id), ServiceException);
 
+    const kept = await host.chats.findAsync(chat.id);
+    await host.organization.placeAsync(new TeammatePlaceParams(Resources.defaultOrganizationId, bob.id, null, 0));
+    const archived = await host.chats.archiveAsync(chat.id);
+
     Assert.areEqual([ErrorCode.InvalidParams, Resources.organizationChatNotArchived].join(), [refused.info.name, refused.message].join());
-    Assert.isNull((await host.chats.findAsync(chat.id))?.archive ?? null);
+    Assert.isNull(kept?.archive ?? null);
+    Assert.isTrue(archived.isArchived);
+  }
+
+  @TestMethod
+  @TestData(MethodName.TeammatePlace)
+  @TestData(MethodName.DepartmentMemberSet)
+  @TestData(MethodName.DepartmentCreate)
+  @TestData(MethodName.DepartmentUpdate)
+  public async takesTheChatOfATeammateBackWhenItsOrganizationPlacesTheTeammateAgain(method: MethodName): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [mine, type] = [Resources.defaultOrganizationId, await host.typeAsync()];
+    const provider = await host.createProviderAsync();
+    const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, provider.id, Harness.Provider, null, null, null, null));
+    const unit = await host.organization.createAsync(new DepartmentCreateParams(mine, "Design", type, OrganizationParent.person));
+    const chat = await host.engine.openOrganizationChatAsync(new OrganizationChat(mine, bob.id));
+    await host.chats.archiveAsync(chat.id);
+    const payload = method === MethodName.TeammatePlace ? new TeammatePlaceParams(mine, bob.id, OrganizationParent.person, 0).toJson()
+      : method === MethodName.DepartmentMemberSet ? new DepartmentMemberSetParams(mine, bob.id, unit.id).toJson()
+      : method === MethodName.DepartmentCreate ? new DepartmentCreateParams(mine, "Product", type, OrganizationParent.person, bob.id).toJson()
+      : new DepartmentUpdateParams(mine, unit.id, undefined, bob.id).toJson();
+    const reloads = host.listener.count(EventName.StateInvalidated);
+
+    const response = await host.dispatcher.dispatch(new Request("r1", method, payload));
+    const back = await host.chats.findAsync(chat.id);
+
+    Assert.isFalse(response.hasErrors);
+    Assert.isFalse(back?.isArchived ?? true);
+    Assert.isNull(back?.returnedBy ?? null);
+    Assert.areEqual(reloads + 1, host.listener.count(EventName.StateInvalidated));
   }
 
   @TestMethod

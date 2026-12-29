@@ -26,6 +26,7 @@ import {
   Chat,
   ChatPlace,
   ChatStoppedReply,
+  ChatWork,
   Department,
   DetailKind,
   ErrorCode,
@@ -469,6 +470,31 @@ export class MethodToolTests {
 
     Assert.areEqual(6, handler.payloads.length);
     Assert.areEqual(5, permissions.requests.length);
+  }
+
+  @TestMethod
+  public async refusesToArchiveAChatWithOpenWorkBeforeAskingAndNamesTheWorkToThePersonWhenItIsArchivedAnyway(): Promise<void> {
+    const services = new ChangeServices();
+    services.works.set("c3", new ChatWork(["Ann"], [], 1, null));
+    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+    const handler = new RecordingMethod(() => Promise.resolve(null));
+    const tool = MethodToolTests.toolOf("teamrun_archive_chat", services, handler);
+    const call = MethodToolTests.callOf("c1/t1", { chat_id: "c3" }, permissions);
+
+    const failure = await Assert.throwsAsync(() => tool.handleAsync(call), ToolFailureException);
+    const asked = [permissions.requests.length, handler.payloads.length].join();
+    await tool.handleAsync(MethodToolTests.callOf("c1/t1", { chat_id: "c3", anyway: true }, permissions));
+    for (const chatId of ["c2", "missing"])
+      await tool.handleAsync(MethodToolTests.callOf("c1/t1", { chat_id: chatId }, permissions));
+
+    const work = "Ann still replies and a background task still runs";
+    Assert.areEqual(`Refused The chat isn't archived yet: in it, ${work}. That goes on when the chat is archived anyway, so ask for it with "anyway".`,
+      `${failure.failure.code} ${failure.failure.message}`);
+    Assert.isFalse(call.hasMarkedSending);
+    Assert.areEqual("0,0", asked);
+    Assert.areEqual("c3,c2,missing", handler.payloads.map(t => t["chatId"]).join());
+    Assert.areEqual(JSON.stringify([[["Chat", "Guide"], ["Project", "Docs"], ["Still open", work]], [["Chat", "Bugs"], ["Project", "Site"]]]),
+      JSON.stringify(permissions.requests.map(t => t.details.map(u => [u.label, u.value]))));
   }
 
   @TestMethod

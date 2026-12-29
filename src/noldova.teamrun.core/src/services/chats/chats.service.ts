@@ -127,10 +127,12 @@ export class ChatsService implements IChatsService {
       [ProtocolResources.nextField]: ChatsService.nextOf(records, Resources.archivedAtColumn) };
   }
 
-  public archiveAsync(chatId: string): Promise<Chat> {
+  public archiveAsync(chatId: string, requireAsync?: (transaction: SqlTransaction) => Promise<void>): Promise<Chat> {
     return this.context.database.connection.runInTransactionAsync(async t => {
       const chat = await this.requireAsync(chatId, t);
-      if (!Object.isNull(chat.organizationChat))
+      await requireAsync?.(t);
+      const place = chat.organizationChat;
+      if (!Object.isNull(place) && (await t.queryAsync(new SqlQuery(Resources.selectTeammatePlacement, [place.organizationId, place.teammateId]))).length > 0)
         throw new ServiceException(ErrorCode.InvalidParams, Resources.organizationChatNotArchived, [chatId]);
       return await this.archived.archiveAsync(chat, t);
     });

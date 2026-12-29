@@ -992,6 +992,23 @@ describe("ProjectsViewComponent", () => {
     expect(Number.parseInt(getComputedStyle(row).fontWeight, 10)).toBeGreaterThan(Number.parseInt(getComputedStyle(conversationRow(SampleData.conversation.title)).fontWeight, 10));
   });
 
+  it("asks when something starts in a chat between the look at it and archiving it", async () => {
+    let reads = 0;
+    await create(t => t.answer(MethodName.ChatWorkRead, () => new ChatWork(reads++ === 0 ? [] : ["Builder"], [], 0, null).toJson())
+      .refuse(MethodName.ChatArchive, ErrorCode.Conflict, "Builder still replies.", second.id));
+
+    await choose(conversationRow(second.title), Resources.archiveLabel);
+    const asked = await ConfirmDialogPart.openedAsync();
+    const kept = nested().includes(second.title);
+    context.answer(MethodName.ChatArchive, () => second.withArchive(new ChatArchive("t")).toJson());
+    await ConfirmDialogPart.answerAsync(true);
+    await Wait.until(() => expect(nested()).not.toContain(second.title));
+
+    expect(asked.text).toContain("Builder is still replying.");
+    expect([kept, reads, context.shownNotices()]).toEqual([true, 2, []]);
+    expect(ChatArchiveParams.fromJson(requestOf(MethodName.ChatArchive)).anyway).toBe(true);
+  });
+
   it("keeps a chat and its tab when what goes on in it can't be read, or archiving fails", async () => {
     await create(t => t.fail(MethodName.ChatWorkRead, "The runtime stopped."));
 

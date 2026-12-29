@@ -185,10 +185,16 @@ describe("ArchivedChatsViewComponent", () => {
     const more = PartReads.buttonOf(Required.of(element().querySelector<HTMLElement>(".more")));
 
     const label = more.textContent;
+    const [box, last] = [more.getBoundingClientRect(), Listed.at(rows(), rows().length - 1).getBoundingClientRect()];
+    const gap = Listed.at(rows(), 1).getBoundingClientRect().top - Listed.at(rows(), 0).getBoundingClientRect().bottom;
+    const isInTable = Object.isNull(more.closest("[role='table']")) === false;
     more.click();
     await Wait.until(() => expect(rows().length).toBe(archived.length));
 
     expect(label).toBe(Resources.formatShowMore(3));
+    expect(isInTable).toBe(false);
+    expect([box.left, box.width]).toEqual([last.left, last.width]);
+    expect(box.top - last.bottom).toBeCloseTo(gap, 1);
     expect(element().querySelector(".more")).toBeNull();
   });
 

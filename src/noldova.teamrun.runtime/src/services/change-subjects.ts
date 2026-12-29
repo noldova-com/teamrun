@@ -12,10 +12,10 @@ import { posix, win32 } from "node:path";
 import { type IPermissionDetail, PermissionDetailKind, ToolFailure, ToolFailureCode, ToolFailureException, ToolRisk } from "@noldova/desktop.runtime";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import "@noldova/context.core";
-import { FolderState, type IChatsService, type IOrganizationService, type IProjectsService, type IProvidersService,
-  type ITeammatesService, ReachedFolder } from "@noldova/teamrun.core";
-import { type Chat, ChatPlace, ChatIdParams, ChatMemberParams, MethodName, type Organization, OrganizationNodeKind, OrganizationParent, ProfileFolderPath, ProjectIdParams,
-  Resources as ProtocolResources, type Teammate, TeammateMoveToParams } from "@noldova/teamrun.protocol";
+import { FolderState, type IChatEngine, type IChatsService, type IOrganizationService, type IProjectsService, type IProvidersService,
+  type ITeammatesService, ReachedFolder, Resources as CoreResources } from "@noldova/teamrun.core";
+import { type Chat, ChatPlace, ChatIdParams, ChatMemberParams, type ChatWork, MethodName, type Organization, OrganizationNodeKind, OrganizationParent,
+  ProfileFolderPath, ProjectIdParams, Resources as ProtocolResources, type Teammate, TeammateMoveToParams } from "@noldova/teamrun.protocol";
 
 import { RuntimePartException } from "../exceptions/runtime-part.exception.js";
 import { ChangeDetail } from "../models/change-detail.js";
@@ -32,18 +32,21 @@ export class ChangeSubjects {
   private readonly teammates: ITeammatesService;
   private readonly providers: IProvidersService;
   private readonly organization: IOrganizationService;
+  private readonly works: Pick<IChatEngine, "readChatWorkAsync">;
   private readonly platform: string;
   private readonly realPathOfAsync: (path: string) => Promise<string>;
   private readonly path: typeof posix | typeof win32;
   private readonly views: ReadonlyMap<MethodName, (payload: Readonly<Record<string, JsonValue>>, chatId: string | null) => Promise<ChangeView | null>>;
 
   public constructor(projects: IProjectsService, chats: IChatsService, teammates: ITeammatesService, providers: IProvidersService,
-    organization: IOrganizationService, platform: string = process.platform, realPathOfAsync: (path: string) => Promise<string> = realpath) {
+    organization: IOrganizationService, works: Pick<IChatEngine, "readChatWorkAsync">, platform: string = process.platform,
+    realPathOfAsync: (path: string) => Promise<string> = realpath) {
     this.projects = projects;
     this.chats = chats;
     this.teammates = teammates;
     this.providers = providers;
     this.organization = organization;
+    this.works = works;
     this.platform = platform;
     this.realPathOfAsync = realPathOfAsync;
     this.path = platform === Resources.windowsPlatform ? win32 : posix;
@@ -52,7 +55,7 @@ export class ChangeSubjects {
       [MethodName.ProjectOpen, (t, chatId) => this.openedProjectOfAsync(t, chatId)],
       [MethodName.ChatMove, t => this.movedChatOfAsync(t)],
       [MethodName.ChatDelete, t => this.chatOfAsync(t, Resources.formatDeleteChatRequest, true)],
-      [MethodName.ChatArchive, t => this.chatOfAsync(t, Resources.formatArchiveChatRequest, false)],
+      [MethodName.ChatArchive, t => this.archivedChatOfAsync(t)],
       [MethodName.ChatCancel, t => this.chatOfAsync(t, Resources.formatCancelRepliesRequest, false)],
       [MethodName.ChatRemoveMember, t => this.memberOfAsync(t)],
       [MethodName.ChatFolderAttach, (t, chatId) => this.folderOfAsync(t, (chat, folder) => this.attachedFolderOfAsync(chat, folder, chatId))],
@@ -221,6 +224,19 @@ export class ChangeSubjects {
       ...Object.isNull(project) ? [] : [ChangeSubjects.detail(Resources.projectLabel, project.name)],
       ...files === 0 ? [] : [ChangeSubjects.detail(Resources.filesLabel, String(files))]
     ], JSON.stringify([chat.title, project?.name ?? null, files]), countsFiles ? files : null);
+  }
+
+  private async archivedChatOfAsync(payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null> {
+    const view = await this.chatOfAsync(payload, Resources.formatArchiveChatRequest, false);
+    const work = Object.isNull(view) ? null : await this.openWorkOfAsync(view.subject);
+    return Object.isNull(view) || Object.isNull(work) ? view : new ChangeView(view.subject, view.title,
+      [...view.details, ChangeSubjects.detail(Resources.openWorkLabel, CoreResources.formatChatWork(work))], view.state);
+  }
+
+  public async openWorkOfAsync(chatId: string): Promise<ChatWork | null> {
+    const chat = await this.chats.findAsync(chatId);
+    const work = Object.isNull(chat) ? null : await this.works.readChatWorkAsync(new ChatIdParams(chat.id));
+    return work?.isEmpty === false ? work : null;
   }
 
   private async memberOfAsync(payload: Readonly<Record<string, JsonValue>>): Promise<ChangeView | null> {

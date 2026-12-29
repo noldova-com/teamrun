@@ -22,13 +22,16 @@ import { ChangeEntity } from "../../enums/change-entity.js";
 import type { IOrganizationService } from "../../interfaces/i-organization.service.js";
 import { Guid } from "../../models/guid.js";
 import { Resources } from "../../resources.js";
+import { ArchivedChats } from "../chats/archived-chats.js";
 import type { DatabaseContext } from "../database-context.js";
 
 export class OrganizationService implements IOrganizationService {
   private readonly context: DatabaseContext;
+  private readonly archived: ArchivedChats;
 
   public constructor(context: DatabaseContext) {
     this.context = context;
+    this.archived = new ArchivedChats(context);
   }
 
   public async listAsync(transaction?: SqlTransaction): Promise<readonly Organization[]> {
@@ -240,23 +243,23 @@ export class OrganizationService implements IOrganizationService {
     });
   }
 
-  public async setMemberAsync(params: DepartmentMemberSetParams): Promise<void> {
-    await this.context.database.connection.runInTransactionAsync(async transaction => {
+  public async setMemberAsync(params: DepartmentMemberSetParams): Promise<boolean> {
+    return await this.context.database.connection.runInTransactionAsync(async transaction => {
       const organization = await this.requireAsync(params.organizationId, transaction);
       const parent = Object.isNull(params.departmentId) ? OrganizationParent.person
         : OrganizationParent.department(OrganizationService.require(organization, params.departmentId).id);
       if (organization.parentOf(OrganizationParent.teammate(params.teammateId))?.equals(parent) ?? false)
-        return;
-      await this.placeInAsync(organization, params.teammateId, parent, organization.placementsUnder(parent).length, transaction);
+        return false;
+      return await this.placeInAsync(organization, params.teammateId, parent, organization.placementsUnder(parent).length, transaction);
     });
   }
 
-  public async placeAsync(params: TeammatePlaceParams): Promise<void> {
-    await this.context.database.connection.runInTransactionAsync(async transaction => {
+  public async placeAsync(params: TeammatePlaceParams): Promise<boolean> {
+    return await this.context.database.connection.runInTransactionAsync(async transaction => {
       const organization = await this.requireAsync(params.organizationId, transaction);
       if (!Object.isNull(params.parent))
         OrganizationService.requireParent(organization, params.parent);
-      await this.placeInAsync(organization, params.teammateId, params.parent, params.order, transaction);
+      return await this.placeInAsync(organization, params.teammateId, params.parent, params.order, transaction);
     });
   }
 
@@ -283,20 +286,26 @@ export class OrganizationService implements IOrganizationService {
   }
 
   private async placeInAsync(organization: Organization, teammateId: string, parent: OrganizationParent | null, order: number,
-    transaction: SqlTransaction): Promise<void> {
+    transaction: SqlTransaction): Promise<boolean> {
     const teammate = await this.requireTeammateAsync(teammateId, transaction);
     if (Object.isNull(parent)) {
       for (const placement of organization.placements.filter(t => t.teammateId === teammate.id))
         await this.unplaceAsync(organization, placement, transaction);
-      return;
+      return false;
     }
     if (!Object.isNull(organization.moveError(OrganizationParent.teammate(teammate.id), parent)))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatTeammateUnderItself(teammate.name), [teammate.id]);
-    await this.moveTeammateAsync(organization, teammate.id, parent, order, transaction);
+    return await this.moveTeammateAsync(organization, teammate.id, parent, order, transaction);
+  }
+
+  private async takeChatBackAsync(organizationId: string, teammateId: string, transaction: SqlTransaction): Promise<boolean> {
+    const [record] = await transaction.queryAsync(new SqlQuery(Resources.selectOrganizationChat, [organizationId, teammateId]));
+    const chat = Object.isUndefined(record) ? null : Chat.fromReader(JsonReader.parse(record.readString(Resources.jsonColumn)));
+    return !Object.isNull(chat) && !Object.isNull(await this.archived.takeBackAsync(chat.id, transaction));
   }
 
   private async moveTeammateAsync(organization: Organization, teammateId: string, parent: OrganizationParent, order: number,
-    transaction: SqlTransaction): Promise<void> {
+    transaction: SqlTransaction): Promise<boolean> {
     const current = organization.placements.find(t => t.teammateId === teammateId);
     await this.stopLeadingAsync(organization, teammateId, parent, transaction);
     const joined = organization.placementsUnder(parent).filter(t => t.teammateId !== teammateId);
@@ -305,6 +314,7 @@ export class OrganizationService implements IOrganizationService {
     if (!Object.isUndefined(current) && !current.parent.equals(parent))
       await this.arrangePlacementsAsync(organization, organization.placementsUnder(current.parent).filter(t => t.teammateId !== teammateId), transaction);
     await this.arrangePlacementsAsync(organization, joined, transaction, teammateId);
+    return Object.isUndefined(current) && await this.takeChatBackAsync(organization.id, teammateId, transaction);
   }
 
   private async unplaceAsync(organization: Organization, placement: TeammatePlacement, transaction: SqlTransaction): Promise<void> {

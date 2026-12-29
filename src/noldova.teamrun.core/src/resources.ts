@@ -1835,6 +1835,7 @@ export class Resources {
     + "CASE WHEN parentId IS NULL THEN json_object('kind', 'Person', 'id', NULL) ELSE json_object('kind', 'Department', 'id', parentId) END), "
     + "'$.parentId')";
   public static readonly selectTeammatePlacements: string = "SELECT json FROM teammatePlacements WHERE organizationId = ? ORDER BY rowid";
+  public static readonly selectTeammatePlacement: string = "SELECT json FROM teammatePlacements WHERE organizationId = ? AND teammateId = ?";
   public static readonly insertTeammatePlacement: string = "INSERT INTO teammatePlacements (organizationId, teammateId, json) VALUES (?, ?, ?)";
   public static readonly updateTeammatePlacement: string = "UPDATE teammatePlacements SET json = ? WHERE organizationId = ? AND teammateId = ?";
   public static readonly deleteTeammatePlacement: string = "DELETE FROM teammatePlacements WHERE organizationId = ? AND teammateId = ?";
@@ -4908,14 +4909,17 @@ export class Resources {
       : `This chat can't ${change} while ${names} are still running in its folder. Stop them or wait for them to end, then try again.`;
   }
 
-  public static formatChatWorkGoesOn(work: ChatWork): string {
-    const parts = [
+  public static formatChatWork(work: ChatWork): string {
+    return Resources.formatNames([
       ...work.repliers.length === 0 ? [] : [`${Resources.formatNames(work.repliers)} still ${work.repliers.length === 1 ? "replies" : "reply"}`],
       ...work.askers.length === 0 ? [] : [`${Resources.formatNames(work.askers)} ${work.askers.length === 1 ? "waits" : "wait"} for an answer`],
       ...work.taskCount === 0 ? [] : [work.taskCount === 1 ? "a background task still runs" : `${work.taskCount} background tasks still run`],
       ...Object.isNull(work.reminderAt) ? [] : [`a reminder is due at ${work.reminderAt}`]
-    ];
-    return `The chat isn't archived yet: in it, ${Resources.formatNames(parts)}. That goes on when the chat is archived anyway, so ask for it with "anyway".`;
+    ]);
+  }
+
+  public static formatChatWorkGoesOn(work: ChatWork): string {
+    return `The chat isn't archived yet: in it, ${Resources.formatChatWork(work)}. That goes on when the chat is archived anyway, so ask for it with "anyway".`;
   }
 
   public static formatRunningCommand(command: string): string {

@@ -40,6 +40,7 @@ import { WrittenFolders } from "../../models/written-folders.js";
 import { Resources } from "../../resources.js";
 import { ArchivedChats } from "../chats/archived-chats.js";
 import type { DatabaseContext } from "../database-context.js";
+import { ReplyOrigins } from "../engine/reply-origins.js";
 import { MessageChangeCut } from "../message-change-cut.js";
 import { SearchIndexRebuild } from "../search-index-rebuild.js";
 import { OrderedWork } from "../ordered-work.js";
@@ -604,7 +605,7 @@ export class MessagesService implements IMessagesService {
     this.forgetHeld();
     const json = JSON.stringify(message.toJson());
     await this.table.insertAsync(message, json, transaction);
-    if (message.author === MessageAuthor.User)
+    if (message.author === MessageAuthor.User && !ReplyOrigins.isNotice(message))
       await this.archived.takeBackAsync(message.chatId, transaction,
         Object.isNull(message.sender) ? null : new ChatReturn(message.id, message.sender.name));
   }

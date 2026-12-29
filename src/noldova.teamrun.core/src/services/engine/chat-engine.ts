@@ -38,6 +38,7 @@ import {
   type RunningSettings,
   type RunningSettingsParams,
   type ChatRemindersPayload,
+  type ChatArchiveParams,
   type ChatWork,
   type OwnReminderCancelParams,
   type OwnReminderListParams,
@@ -1252,8 +1253,11 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     return await this.chatWork.readAsync((await this.requireChatAsync(params.chatId)).id);
   }
 
-  public requireNoChatWorkAsync(chatId: string): Promise<void> {
-    return this.chatWork.requireNoneAsync(chatId);
+  public async archiveChatAsync(params: ChatArchiveParams): Promise<Chat> {
+    if (params.anyway)
+      return await this.chats.archiveAsync(params.chatId);
+    await this.chatWork.requireNoneAsync(params.chatId);
+    return await this.chats.archiveAsync(params.chatId, t => this.chatWork.requireNoRepliesAsync(params.chatId, t));
   }
 
   public requireNothingRunningAsync(chatId: string, change: string): Promise<void> {
@@ -2928,6 +2932,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       const stored = Object.isNull(note) ? shown : shown.withDetail(note);
       const moved = await this.places.makeRoomAsync(room, Object.isNull(item) ? 1 : 2, transaction);
       await this.messages.insertAsync(stored, transaction);
+      if (wake.kind === ChatWakeKind.Reminder)
+        await this.chats.unarchiveAsync(chat.id, transaction);
       if (!Object.isNull(item))
         await this.messages.insertAsync(item.message, transaction);
       for (const each of together.map(t => t.id === current.id ? current : t))

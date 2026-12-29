@@ -406,8 +406,8 @@ export class Resources {
   public static readonly openPanelTitle: string = "Open a panel";
   public static readonly closePanelTitle: string = "Close a panel";
   public static readonly listProjectsDescription: string = "Lists each TeamRun project's id, name and folder.";
-  public static readonly listChatsDescription: string = "Lists each chat's id, title, teammates, whether a reply is running, and main and extra folders, "
-    + "of every project and the chats without one, or of the project given. "
+  public static readonly listChatsDescription: string = "Lists each chat's id, title, teammates, whether a reply is running, main and extra folders, "
+    + "and `archived` for one the person archived, of every project and the chats without one, or of the project given. "
     + "Each teammate's own provider, model, effort, speed, context window and mode stand once at the end, with its role, and one that isn't set is left out. "
     + "Under a chat it gives what a teammate's next reply there uses where that isn't its own, with a value set for that chat only marked `in this chat`; "
     + "a teammate without such a line uses its own there. "
@@ -548,7 +548,7 @@ export class Resources {
   public static readonly renameChatDescription: string = "Renames a chat.";
   public static readonly moveChatDescription: string = "Moves a chat to another project.";
   public static readonly archiveChatDescription: string = "Archives a chat, after the person allows it: it leaves the person's list of chats, "
-    + "and nothing of it is deleted. A message to it, or a question in it, brings it back.";
+    + "and nothing of it is deleted. A message to it, or a question or a flag for the person in it, brings it back.";
   public static readonly unarchiveChatDescription: string = "Takes a chat back from the archive into the person's list of chats.";
   public static readonly anywayDescription: string = "Archives the chat also while a reply, a question, a background task or a reminder is open in it, "
     + "which then goes on; without it, such a chat is refused.";
@@ -827,6 +827,7 @@ export class Resources {
   public static readonly chatsLabel: string = "Chats";
   public static readonly filesLabel: string = "Files";
   public static readonly chatLabel: string = "Chat";
+  public static readonly openWorkLabel: string = "Still open";
   public static readonly teammateLabel: string = "Teammate";
   public static readonly nameLabel: string = "Name";
   public static readonly roleLabel: string = "Role";

@@ -637,12 +637,8 @@ export class RequestDispatcher {
         return await this.chats.listArchivedAsync(ChatListArchivedParams.fromJson(payload));
       case MethodName.ChatWorkRead:
         return (await this.engine.readChatWorkAsync(ChatIdParams.fromJson(payload))).toJson();
-      case MethodName.ChatArchive: {
-        const params = ChatArchiveParams.fromJson(payload);
-        if (!params.anyway)
-          await this.engine.requireNoChatWorkAsync(params.chatId);
-        return (await this.chats.archiveAsync(params.chatId)).toJson();
-      }
+      case MethodName.ChatArchive:
+        return (await this.engine.archiveChatAsync(ChatArchiveParams.fromJson(payload))).toJson();
       case MethodName.ChatArchiveSeen:
         return (await this.chats.seeArchivedAsync(ChatIdParams.fromJson(payload).chatId)).toJson();
       case MethodName.ChatRead: {
@@ -1115,12 +1111,16 @@ export class RequestDispatcher {
         const params = DepartmentCreateParams.fromJson(payload);
         const department = await organization.createAsync(params);
         await this.publishOrganizationAsync(organization, params.organizationId);
+        if (!Object.isNull(params.leaderId))
+          this.publish(new Event(EventName.StateInvalidated, null));
         return department.toJson();
       }
       case MethodName.DepartmentUpdate: {
         const params = DepartmentUpdateParams.fromJson(payload);
         const department = await organization.updateAsync(params);
         await this.publishOrganizationAsync(organization, params.organizationId);
+        if (!Object.isNullOrUndefined(params.leaderId))
+          this.publish(new Event(EventName.StateInvalidated, null));
         return department.toJson();
       }
       case MethodName.DepartmentMove: {
@@ -1156,16 +1156,18 @@ export class RequestDispatcher {
       }
       case MethodName.TeammatePlace: {
         const params = TeammatePlaceParams.fromJson(payload);
-        await organization.placeAsync(params);
+        const isBack = await organization.placeAsync(params);
         await this.publishOrganizationAsync(organization, params.organizationId);
-        if (Object.isNull(params.parent))
+        if (isBack || Object.isNull(params.parent))
           this.publish(new Event(EventName.StateInvalidated, null));
         return null;
       }
       default: {
         const params = DepartmentMemberSetParams.fromJson(payload);
-        await organization.setMemberAsync(params);
+        const isBack = await organization.setMemberAsync(params);
         await this.publishOrganizationAsync(organization, params.organizationId);
+        if (isBack)
+          this.publish(new Event(EventName.StateInvalidated, null));
         return null;
       }
     }

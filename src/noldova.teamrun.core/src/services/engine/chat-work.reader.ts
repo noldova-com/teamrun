@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import type { SqlTransaction } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import { ChatWork, ErrorCode, MessageAuthor, MessageStatus } from "@noldova/teamrun.protocol";
 
@@ -30,15 +31,27 @@ export class ChatWorkReader {
   }
 
   public async readAsync(chatId: string): Promise<ChatWork> {
-    const open = (await this.messages.listOpenAsync()).filter(t => t.chatId === chatId && t.author === MessageAuthor.Provider);
-    const askers = new Set(open.filter(t => t.status === MessageStatus.AwaitingApproval).map(t => this.nameOf(t)));
-    const repliers = new Set(open.map(t => this.nameOf(t)));
+    const { repliers, askers } = await this.repliesAsync(chatId);
     const [reminder] = (await this.reminders.readAsync(chatId)).reminders;
-    return new ChatWork([...repliers.difference(askers)], [...askers], (await this.running.runningTasksAsync(chatId)).length, reminder?.dueAt ?? null);
+    return new ChatWork(repliers, askers, (await this.running.runningTasksAsync(chatId)).length, reminder?.dueAt ?? null);
   }
 
   public async requireNoneAsync(chatId: string): Promise<void> {
-    const work = await this.readAsync(chatId);
+    ChatWorkReader.requireEmpty(chatId, await this.readAsync(chatId));
+  }
+
+  public async requireNoRepliesAsync(chatId: string, transaction: SqlTransaction): Promise<void> {
+    ChatWorkReader.requireEmpty(chatId, await this.repliesAsync(chatId, transaction));
+  }
+
+  private async repliesAsync(chatId: string, transaction?: SqlTransaction): Promise<ChatWork> {
+    const open = (await this.messages.listOpenAsync(transaction)).filter(t => t.chatId === chatId && t.author === MessageAuthor.Provider);
+    const askers = new Set(open.filter(t => t.status === MessageStatus.AwaitingApproval).map(t => this.nameOf(t)));
+    const repliers = new Set(open.map(t => this.nameOf(t)));
+    return new ChatWork([...repliers.difference(askers)], [...askers], 0, null);
+  }
+
+  private static requireEmpty(chatId: string, work: ChatWork): void {
     if (!work.isEmpty)
       throw new ServiceException(ErrorCode.Conflict, Resources.formatChatWorkGoesOn(work), [chatId]);
   }

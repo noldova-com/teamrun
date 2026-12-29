@@ -9,6 +9,8 @@
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject } from "@noldova/context.json";
 import type {
+  Chat,
+  ChatArchiveParams,
   ChatPlaceParams,
   ChatRemindersPayload,
   ChatWork,
@@ -155,7 +157,7 @@ export interface IChatEngine {
   openReportChatAsync(params: OrganizationReportParams): Promise<JsonObject>;
   owesWake(chatId: string): boolean;
   readChatWorkAsync(params: ChatIdParams): Promise<ChatWork>;
-  requireNoChatWorkAsync(chatId: string): Promise<void>;
+  archiveChatAsync(params: ChatArchiveParams): Promise<Chat>;
   requireNothingRunningAsync(chatId: string, change: string): Promise<void>;
   sweepFoldersAsync(signal: AbortSignal): Promise<void>;
   listMcpToolsAsync(params: McpToolListParams, signal?: AbortSignal): Promise<readonly JsonObject[]>;

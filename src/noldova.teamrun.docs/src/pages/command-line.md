@@ -45,7 +45,7 @@ Run the AppImage with `--command-line`; no window opens:
 | `new-chat` | Starts a chat in a project, or, with no project, in a folder of its own. `--title` names it, and `--teammate` chooses who answers in it; without it, the teammate you used last does. |
 | `rename-chat` | Renames a chat. |
 | `move-chat` | Moves a chat to another project. |
-| `archive-chat` | Archives a chat: it leaves the list of chats, and nothing of it is deleted. A message to it, or a question in it, brings it back. While something still goes on in the chat, the command refuses and says what; with `--anyway` it archives the chat, and that goes on. |
+| `archive-chat` | Archives a chat: it leaves the list of chats, and nothing of it is deleted. A message to it, or a question or a flag for you in it, brings it back. While something still goes on in the chat, the command refuses and says what; with `--anyway` it archives the chat, and that goes on. |
 | `unarchive-chat` | Takes a chat back from the archive. |
 | `delete-chat` | Deletes a chat and its messages. |
 | `list-messages` | Shows a chat's latest messages, 20 by default; `--limit` and `--before` page back. Your own show as `User`. |

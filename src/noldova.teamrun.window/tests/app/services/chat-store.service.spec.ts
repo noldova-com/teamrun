@@ -185,6 +185,7 @@ import { Listed } from "../../fixtures/listed.fixture";
 import { RefusedError } from "../../fixtures/refused-error.fixture";
 import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
+import { SampleFlags } from "../../fixtures/sample-flags.fixture";
 import { SelectionReading } from "../../fixtures/selection-reading.fixture";
 import { SessionResets } from "../../fixtures/session-resets.fixture";
 import { TeammateFixture } from "../../fixtures/teammate.fixture";
@@ -4167,6 +4168,15 @@ describe("ChatStoreService", () => {
       expect([listedIds(), context.noticeText()]).toEqual([["c1"], "The disk is full."]);
     });
 
+    it("tells a refusal over open work from a failure, and shows no notice for it", async () => {
+      await store.initialize();
+      context.refuse(MethodName.ChatArchive, ErrorCode.Conflict, "Builder still replies.", "c1");
+
+      const refused = await store.archiveConversation("c1", false);
+
+      expect([refused, listedIds(), context.shownNotices()]).toEqual([null, ["c1"], []]);
+    });
+
     it("reads what still goes on in a chat, and nothing when that fails", async () => {
       await store.initialize();
       context.answer(MethodName.ChatWorkRead, () => new ChatWork(["Builder"], [], 0, null).toJson());
@@ -4194,6 +4204,17 @@ describe("ChatStoreService", () => {
       await Wait.until(() => expect(archivedIds()).toEqual([]));
 
       expect([whileRunning, listedIds().toSorted(), store.conversation("a1")?.returnedBy?.senderName]).toEqual([0, ["a1", "c1"], "Reviewer"]);
+    });
+
+    it("shows an archived chat among the others again once a teammate raises a flag in it", async () => {
+      context.answer(MethodName.ChatListArchived, () => new ChatListPart([archivedOf("a1", "t1")], null).toJson())
+        .answer(MethodName.ChatRead, () => archivedOf("a1", "t1").withArchive(null).toJson());
+      await store.initialize();
+      await Wait.until(() => expect(archivedIds()).toEqual(["a1"]));
+
+      SampleFlags.emitIn(context, "a1", SampleFlags.of("f1", "Which name?", "alice", "a1"));
+
+      await Wait.until(() => expect([archivedIds(), listedIds().toSorted()]).toEqual([[], ["a1", "c1"]]));
     });
 
     it("corrects on a resync the chats another window archived, took back or deleted", async () => {

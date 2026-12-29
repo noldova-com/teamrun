@@ -82,7 +82,7 @@ export interface IChatsService extends IGitHubAccountAnswers {
   listAsync(params: ChatListParams, transaction?: SqlTransaction): Promise<readonly Chat[]>;
   listPartAsync(params: ChatListPartParams): Promise<JsonObject>;
   listArchivedAsync(params: ChatListArchivedParams): Promise<JsonObject>;
-  archiveAsync(chatId: string): Promise<Chat>;
+  archiveAsync(chatId: string, requireAsync?: (transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
   unarchiveAsync(chatId: string, transaction?: SqlTransaction): Promise<Chat>;
   seeArchivedAsync(chatId: string): Promise<Chat>;
   listRecentAsync(limit: number): Promise<readonly Chat[]>;

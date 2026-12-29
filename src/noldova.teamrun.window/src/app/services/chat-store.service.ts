@@ -116,6 +116,7 @@ import {
   PlanUsage,
   PlanUsageParams,
   PlanWait,
+  PersonFlagsPayload,
   Project,
   ProjectFolderChange,
   ProjectIdParams,
@@ -2038,10 +2039,19 @@ export class ChatStoreService {
     return work;
   }
 
-  public archiveConversation(conversationId: string, anyway: boolean): Promise<boolean> {
-    return this.perform(async () => {
-      this.storeConversation(Chat.fromJson(await this.request(MethodName.ChatArchive, new ChatArchiveParams(conversationId, anyway).toJson())));
+  public async archiveConversation(conversationId: string, anyway: boolean): Promise<boolean | null> {
+    let hasOpenWork = false;
+    const isDone = await this.perform(async () => {
+      try {
+        this.storeConversation(Chat.fromJson(await this.request(MethodName.ChatArchive, new ChatArchiveParams(conversationId, anyway).toJson())));
+      }
+      catch (error) {
+        hasOpenWork = ChatStoreService.isRefusalOver(error, ErrorCode.Conflict, conversationId);
+        if (!hasOpenWork)
+          throw error;
+      }
     }, this.actionFailed(ChatAction.ArchiveChat, conversationId, conversationId));
+    return hasOpenWork ? null : isDone;
   }
 
   public unarchiveConversation(conversationId: string): Promise<boolean> {
@@ -3337,6 +3347,9 @@ export class ChatStoreService {
         ChatStoreService.mark(this.missingAttachedFoldersSignal, change.folder, change.folderMissing);
         break;
       }
+      case EventName.PersonFlagsChanged:
+        this.readArchivedAgain(PersonFlagsPayload.fromJson(event.payload).chatId);
+        break;
       case EventName.ChatDeleted: {
         const conversationId = ChatIdParams.fromJson(event.payload).chatId;
         this.captureEvent(event, JSON.stringify([EventName.ChatDeleted, conversationId]));

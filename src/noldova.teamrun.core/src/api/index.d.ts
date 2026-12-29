@@ -81,6 +81,7 @@ import type {
   PersonFlagIdParams,
   PersonFlagsPayload,
   Chat,
+  ChatArchiveParams,
   ChatCreateParams,
   ChatIdParams,
   ChatReturn,
@@ -2346,10 +2347,11 @@ export interface IChatsService extends IGitHubAccountAnswers {
   /**
    * Archives a chat; one that is archived keeps its time.
    * @param chatId The chat.
+   * @param requireAsync Throws, in the transaction that archives, when the chat can't be archived now; nothing by default.
    * @returns The chat.
-   * @throws ServiceException when the chat doesn't exist, or belongs to a teammate in an organization.
+   * @throws ServiceException when the chat doesn't exist, or belongs to a teammate that is in the organization.
    */
-  archiveAsync(chatId: string): Promise<Chat>;
+  archiveAsync(chatId: string, requireAsync?: (transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
 
   /**
    * Takes a chat back from the archive; one that isn't archived stays as it is.
@@ -4434,11 +4436,13 @@ export interface IChatEngine {
   readChatWorkAsync(params: ChatIdParams): Promise<ChatWork>;
 
   /**
-   * Refuses to go on while `readChatWorkAsync` finds anything in a chat.
-   * @param chatId The chat id.
-   * @throws ServiceException `Conflict`, naming what goes on.
+   * Archives a chat. Without `anyway` it is refused while `readChatWorkAsync` finds anything in the chat, and the transaction that archives it
+   * looks for open replies and questions again.
+   * @param params The chat, and whether it is archived with its open work.
+   * @returns The chat.
+   * @throws ServiceException `Conflict`, naming what goes on; `NotFound` when the chat doesn't exist.
    */
-  requireNoChatWorkAsync(chatId: string): Promise<void>;
+  archiveChatAsync(params: ChatArchiveParams): Promise<Chat>;
 
   /**
    * Refuses a change to a conversation's folder while work the conversation started still runs in it: a background task, a TeamRun helper, or
@@ -6589,6 +6593,8 @@ export declare class Resources {
   public static readonly moveDepartmentParentsIntoJson: string;
   /** Selects every placement's JSON in one organization. */
   public static readonly selectTeammatePlacements: string;
+  /** Selects the placement of one teammate in an organization. */
+  public static readonly selectTeammatePlacement: string;
   /** Inserts a placement into an organization. */
   public static readonly insertTeammatePlacement: string;
   /** Updates a placement's JSON in an organization. */
@@ -11039,6 +11045,11 @@ export declare class Resources {
    * Composes the refusal to change a chat's folder while work runs in it, naming each piece of work.
    */
   public static formatChatWorkRunning(change: string, running: readonly string[]): string;
+
+  /**
+   * Names what still goes on in a chat, as the end of a sentence; the work must not be empty.
+   */
+  public static formatChatWork(work: ChatWork): string;
 
   /**
    * Refuses to archive a chat something still goes on in, naming it.
@@ -16151,7 +16162,7 @@ export declare class ChatsService implements IChatsService {
   /**
    * @inheritdoc
    */
-  public archiveAsync(chatId: string): Promise<Chat>;
+  public archiveAsync(chatId: string, requireAsync?: (transaction: SqlTransaction) => Promise<void>): Promise<Chat>;
 
   /**
    * @inheritdoc
@@ -21144,9 +21155,9 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   public readChatWorkAsync(params: ChatIdParams): Promise<ChatWork>;
 
   /**
-   * See {@link IConversationEngine.requireNoChatWorkAsync}.
+   * See {@link IConversationEngine.archiveChatAsync}.
    */
-  public requireNoChatWorkAsync(chatId: string): Promise<void>;
+  public archiveChatAsync(params: ChatArchiveParams): Promise<Chat>;
 
   /**
    * See {@link IConversationEngine.requireNothingRunningAsync}.
@@ -21650,9 +21661,10 @@ export interface IOrganizationService {
   /**
    * Puts a teammate in a department, last among its teammates, or with no department last among the teammates directly under the
    * person, as `placeAsync` does; a teammate already there stays where it is.
+   * @returns Whether the teammate's Organization chat came back from the archive.
    * @throws ServiceException `NotFound` for an unknown teammate or department.
    */
-  setMemberAsync(params: DepartmentMemberSetParams): Promise<void>;
+  setMemberAsync(params: DepartmentMemberSetParams): Promise<boolean>;
 
   /**
    * Adds a node type to an organization, last among its types, and records the organization's change in the change feed.
@@ -21675,11 +21687,13 @@ export interface IOrganizationService {
   /**
    * Places a teammate under a parent at an order among the teammates there, numbering the siblings it left and joined from 0 again,
    * or takes it out of the organization, and records each change in the change feed. A teammate that no longer sits directly in a
-   * department it leads stops leading it; what sits under a teammate taken out moves to its parent.
+   * department it leads stops leading it; what sits under a teammate taken out moves to its parent. A teammate that wasn't in the
+   * organization gets its Organization chat there back from the archive.
+   * @returns Whether that chat came back.
    * @throws ServiceException `NotFound` for an unknown teammate, parent department or unplaced parent teammate, `InvalidParams`
    * when the parent is the teammate or under it.
    */
-  placeAsync(params: TeammatePlaceParams): Promise<void>;
+  placeAsync(params: TeammatePlaceParams): Promise<boolean>;
 
   /**
    * Reads an organization's Organization view layout, or `null` when none is kept.
@@ -21744,7 +21758,7 @@ export declare class OrganizationService implements IOrganizationService {
   public deleteAsync(params: DepartmentIdParams): Promise<void>;
 
   /** See {@link IOrganizationService.setMemberAsync}. */
-  public setMemberAsync(params: DepartmentMemberSetParams): Promise<void>;
+  public setMemberAsync(params: DepartmentMemberSetParams): Promise<boolean>;
 
   /** See {@link IOrganizationService.createNodeTypeAsync}. */
   public createNodeTypeAsync(params: NodeTypeCreateParams): Promise<NodeType>;
@@ -21756,7 +21770,7 @@ export declare class OrganizationService implements IOrganizationService {
   public deleteNodeTypeAsync(params: NodeTypeIdParams): Promise<void>;
 
   /** See {@link IOrganizationService.placeAsync}. */
-  public placeAsync(params: TeammatePlaceParams): Promise<void>;
+  public placeAsync(params: TeammatePlaceParams): Promise<boolean>;
 
   /**
    * Reads an organization's Organization view layout, or `null` when none is kept.
@@ -25115,7 +25129,7 @@ export interface IPersonFlagsService {
   /** Lists every chat's open flags, the oldest first. */
   listAsync(): Promise<readonly PersonFlag[]>;
   /**
-   * Raises a flag for the reply's teammate, with the answer it suggests, if any.
+   * Raises a flag for the reply's teammate, with the answer it suggests, if any, and takes its chat back from the archive.
    * @throws ServiceException `Conflict` when the teammate already has `maximumPersonFlags` open flags; the message lists them.
    */
   addAsync(reply: Message, line: string, suggestedAnswer?: string | null): Promise<PersonFlag>;

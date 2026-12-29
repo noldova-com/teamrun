@@ -105,6 +105,25 @@ export class ReminderClockTests {
   }
 
   @TestMethod
+  public async bringsAnArchivedChatBackWithoutNamingAMessageOfAnotherChat(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const alice = await ReminderClockTests.teammateAsync(host, "Alice");
+    await ReminderClockTests.setAsync(host, chat, alice, ReminderClockTests.once());
+    await host.chats.archiveAsync(chat.id);
+
+    await ReminderClockTests.passAsync(host, 60);
+    await ReminderClockTests.passAsync(host, 60);
+    await host.engine.waitForIdle();
+
+    const back = await host.chats.findAsync(chat.id);
+    Assert.areEqual(4, (await ReminderClockTests.messagesAsync(host, chat)).length);
+    Assert.isFalse(back?.isArchived ?? true);
+    Assert.isNull(back?.returnedBy ?? null);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
   public async runsMissedRemindersOneAfterTheOtherAfterARestart(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [first, second] = [await host.createChatAsync(), await host.createChatAsync()];

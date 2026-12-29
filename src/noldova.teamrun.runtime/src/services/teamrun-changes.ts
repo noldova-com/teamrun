@@ -80,7 +80,7 @@ export class TeamRunChanges {
       [Resources.anywayArgument]: { type: "boolean", description: Resources.anywayDescription }
     }, [Resources.chatIdArgument], ToolRisk.Medium), MethodName.ChatArchive, new Map([
       [Resources.chatIdArgument, Resources.chatIdField], [Resources.anywayArgument, Resources.anywayField]
-    ]), true),
+    ]), true, ChangeGuard.OpenWork),
     new TeamRunChange(TeamRunChanges.changing(Resources.listChatsTool, Resources.unarchiveChatTool, Resources.unarchiveChatTitle,
       Resources.unarchiveChatDescription, { [Resources.chatIdArgument]: TeamRunChanges.text(Resources.chatIdDescription) }, [Resources.chatIdArgument]),
     MethodName.ChatUnarchive, TeamRunChanges.CHAT),

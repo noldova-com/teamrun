@@ -35,7 +35,10 @@ export class ChatArchiving {
     const work = await this.store.readWorkAsync(conversation.id);
     if (Object.isNull(work) || (!work.isEmpty && !await this.confirmAsync(conversation, work)))
       return false;
-    if (!await this.store.archiveConversation(conversation.id, !work.isEmpty))
+    const isArchived = await this.store.archiveConversation(conversation.id, !work.isEmpty);
+    if (Object.isNull(isArchived))
+      return await this.archiveAsync(conversation);
+    if (!isArchived)
       return false;
     this.context.closeDocument(Resources.conversationDocumentName, conversation.id);
     this.offerUndo(conversation);

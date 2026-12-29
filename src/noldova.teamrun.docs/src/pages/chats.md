@@ -87,12 +87,14 @@ It lists them, the one archived last first; open one to read it.
 ![The list of archived chats, with each chat's project and when it was archived](/screenshots/chats-archived.png)
 
 - **Take a chat back:** choose **Unarchive** in the list or above the chat's message box, or send a message in it.
-  It also comes back when a teammate from another chat writes there, when a teammate asks you something in it, or when its reminder is due.
+  What needs you also brings it back, and what only ends in it doesn't.
+  So it comes back when a teammate asks you something or [flags something for you](messages.md#flags-for-you) in it, when its reminder is due, or when a message comes from another chat or the command line.
 - **While something still runs in it:** TeamRun says what, such as a reply or a reminder, and asks before it archives the chat.
   With **Archive anyway** the work goes on.
-  When a reply ends in an archived chat, the chat and **Archived chats** show in brighter, heavier text until you open it.
+  When a reply or a background task ends in an archived chat, or an answer it waited for comes from another chat, it stays archived: the chat and **Archived chats** show in brighter, heavier text until you open it.
 - **Search** still finds an archived chat and its messages, marked **Archived**.
 - The chat of a teammate in an organization can't be archived while the teammate is in it.
+  Once the teammate is out, it can, and adding the teammate again takes the chat back.
 
 ### Deleting a chat
 

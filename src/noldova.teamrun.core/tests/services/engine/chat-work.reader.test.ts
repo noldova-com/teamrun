@@ -69,6 +69,23 @@ export class ChatWorkReaderTests {
   }
 
   @TestMethod
+  public async refusesAReplyThatStartsAfterTheCheckAndBeforeTheChatIsArchived(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const archiveAsync = host.chats.archiveAsync.bind(host.chats);
+    host.chats.archiveAsync = async (chatId, requireAsync) => {
+      await ChatWorkReaderTests.insertAsync(host, chat, 1, "Builder", MessageStatus.Pending);
+      return await archiveAsync(chatId, requireAsync);
+    };
+
+    const refused = await host.dispatcher.dispatch(new Request("r", MethodName.ChatArchive, new ChatArchiveParams(chat.id).toJson()));
+
+    Assert.areEqual([ErrorCode.Conflict, Resources.formatChatWorkGoesOn(new ChatWork(["Builder"], [], 0, null))].join(),
+      [refused.info?.name, refused.info?.message].join());
+    Assert.isFalse((await host.chats.findAsync(chat.id))?.isArchived ?? true);
+  }
+
+  @TestMethod
   @TestData(new ChatWork(["Ann"], [], 0, null), "Ann still replies")
   @TestData(new ChatWork(["Ann", "Bob"], ["Cy"], 1, null), "Ann and Bob still reply, Cy waits for an answer and a background task still runs")
   @TestData(new ChatWork([], ["Ann", "Bob"], 2, "10:00"), "Ann and Bob wait for an answer, 2 background tasks still run and a reminder is due at 10:00")
