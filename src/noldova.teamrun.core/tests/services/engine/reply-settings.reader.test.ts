@@ -280,9 +280,9 @@ export class ReplySettingsReaderTests {
   }
 
   @TestMethod
-  @TestData("listed", 2)
+  @TestData("listed", 1)
   @TestData("known", 0)
-  @TestData("failing", 2)
+  @TestData("failing", 1)
   public async asksEachProviderAtMostOnceForWhatItsModelsOfferHoweverManyChatsThereAre(way: string, expected: number): Promise<void> {
     await using host = await ReplySettingsReaderTests.hostAsync();
     const chats = [await host.createChatAsync(), await host.createChatAsync(), await host.createChatAsync()];
