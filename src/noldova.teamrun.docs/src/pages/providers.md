@@ -180,6 +180,38 @@ Some take one provider only:
 
 A teammate can carry on with another account when one runs out: see [When usage runs out](sustain.md).
 
+### One account at a time
+
+With two or more accounts of Claude Code or Codex, all teammates on them can work on the same account until it's used up, and then go on together with the next one.
+It's off until you turn it on.
+
+1. In **Your providers**, turn on **One account at a time** beside the provider's name.
+2. Put the accounts in your order with the arrows of each row.
+
+![Three Claude Code accounts in one order: the one in use, the next one, when each resets, the arrows and Use now](/screenshots/providers-order.png)
+
+- **In use** marks the account every teammate works on now, and **Next** the one they go on with.
+  Under each account stands when its usage resets.
+- **Use now** puts all teammates on that account with their next reply.
+  An account that is used up can't be chosen.
+- An account that doesn't offer a teammate's model is skipped by that teammate, and its row says which model is missing.
+  When none of the accounts left offers it, the teammate stays where it is.
+- The teammates never go by themselves to an account whose limits TeamRun can't read, such as one on your own server address, since it's often paid per use.
+  **Use now** still puts them there.
+- **Leave out of the order**, in a row's menu, keeps an account for other work; **Include** takes it in again.
+  Two accounts that are turned on always stay in the order, and one you add later starts left out.
+  When fewer than two are left, such as after you remove one, each teammate uses its own account until the order has two again.
+- **Go on with the account whose usage resets soonest, not the next in the list** is on at first.
+  With it off, the next one in your order comes, and after the last one the first again.
+
+The teammates stay on an account until it's used up, also when an earlier one has usage again.
+The chat goes on in the same session as with [Sustain](sustain.md), and a line in it says which account all teammates moved to, and why.
+
+It counts for each teammate whose own account is in the order.
+A teammate keeps an account you chose with [Move to provider](sustain.md#moving-a-teammate-yourself), for all its chats or for one, until that one is used up.
+In a chat where you chose another account in the menu under the message box, it stays on that one.
+A teammate's own Sustain list comes after the order, once all its accounts are used up.
+
 ## Updates
 
 **Check for updates**, in the Providers tab, looks for newer versions of Claude Code, Codex, GitHub Copilot, Antigravity and the agents you added from the ACP registry, and of OpenCode and Pi installed with npm.

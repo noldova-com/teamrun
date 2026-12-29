@@ -14,7 +14,7 @@ import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import type { JsonValue } from "@noldova/context.json";
 import {
-  ApprovalStatus, AuthStatus, Approval, ChatIdParams, ChatRewoundPayload, DetailKind, EventName, LimitPool, Message, MessageAuthor, MessageIdParams,
+  AccountOrder, ApprovalStatus, AuthStatus, Approval, ChatIdParams, ChatRewoundPayload, DetailKind, EventName, LimitPool, Message, MessageAuthor, MessageIdParams,
   MessageStatus, MethodName, PlanUsage, PlanUsageParams, PlanWindow, PlanWindowName, Provider, ProviderKind, ReplySummary, Teammate, TeammateFallback, TeammateLastReply
 } from "@noldova/teamrun.protocol";
 
@@ -250,6 +250,37 @@ describe("TeammateStatusStoreService", () => {
     expect([flagged, working, waiting, limited, statuses()]).toEqual([
       [TeammateStatus.ForYou, TeammateStatus.Idle, TeammateStatus.CannotWork, false], [TeammateStatus.ForYou, TeammateStatus.Idle, true],
       [TeammateStatus.WaitingForYou, TeammateStatus.Idle], [TeammateStatus.UsageLimit, TeammateStatus.UsageLimit], [TeammateStatus.Idle, TeammateStatus.Idle]]);
+  });
+
+  it("is at its usage limit with an order of accounts only once each of them is used up", async () => {
+    await create(t => {
+      context.answer(MethodName.ProviderKindList, () => [{ ...SampleData.codex.toJson(), reportsLimits: true }])
+        .answer(MethodName.AccountOrderList, () => [new AccountOrder("codex", true, ["a1", "a2"], [], true, "a1").toJson()]);
+      t.teammates = [t.alice, t.bob];
+    });
+    context.emit(EventName.ProviderUpdated, new Provider("a2", "codex", "a2", "/a2", AuthStatus.LoggedIn, null, "1.0", earlier, null, later).toJson());
+    context.emit(EventName.PlanUsageUpdated, plan(true).toJson());
+    const room = statuses();
+
+    context.emit(EventName.PlanUsageUpdated, plan(true, "a2").toJson());
+
+    expect([room, statuses()]).toEqual([[TeammateStatus.Idle, TeammateStatus.Idle], [TeammateStatus.UsageLimit, TeammateStatus.UsageLimit]]);
+  });
+
+  it("is at its usage limit, and can't work with its own account off, while the only other account of the order is one it doesn't go to by itself", async () => {
+    await create(t => {
+      context.answer(MethodName.ProviderKindList, () => [{ ...SampleData.codex.toJson(), reportsLimits: true }])
+        .answer(MethodName.AccountOrderList, () => [new AccountOrder("codex", true, ["a1", "a2"], [], true, "a1").toJson()]);
+      t.teammates = [t.alice, t.bob];
+    });
+    context.emit(EventName.ProviderUpdated, new Provider("a2", "codex", "a2", "/a2", AuthStatus.LoggedIn, null, "1.0", earlier, null, later, true, false, null, null,
+      "http://127.0.0.1:11434").toJson());
+    context.emit(EventName.PlanUsageUpdated, plan(true).toJson());
+    const usedUp = statuses();
+
+    context.emit(EventName.ProviderUpdated, new Provider("a1", "codex", "a1", "/a1", AuthStatus.LoggedIn, null, "1.0", earlier, null, later, false).toJson());
+
+    expect([usedUp, statuses()]).toEqual([[TeammateStatus.UsageLimit, TeammateStatus.UsageLimit], [TeammateStatus.CannotWork, TeammateStatus.CannotWork]]);
   });
 
   it("is at its usage limit only while no Sustain account that can reply has room", async () => {

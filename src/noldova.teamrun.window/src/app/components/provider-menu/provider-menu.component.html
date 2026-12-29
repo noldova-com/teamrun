@@ -37,6 +37,10 @@ LICENSE file in the root directory of this source tree.
       }
     }
     <button nol-menu-item class="nol-teamrun-show-folder" [label]="resources.showProfileFolderLabel" (triggered)="showFolder()"></button>
+    @if (leaveOut(); as leave) {
+      <button nol-menu-item class="nol-teamrun-leave-out" [label]="resources.leaveAccountOutLabel"
+        [disabled]="chatStore.isBusy()" (triggered)="leave()"></button>
+    }
     <nol-menu-separator />
     @if (chatStore.hasKind(item.kind)) {
       @if (item.enabled) {

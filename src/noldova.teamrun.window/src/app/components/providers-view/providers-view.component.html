@@ -52,7 +52,8 @@ LICENSE file in the root directory of this source tree.
               }
               <nol-teamrun-provider-list [label]="resources.yourProvidersTitle" [groups]="yourGroups()"
                 [empty]="disabledCount() > 0 ? resources.noEnabledProviders : found().length > 0 ? resources.noProvidersBesideFound : resources.noProviders"
-                [kindActions]="kindActions" [rowStep]="rowStep" [rowActions]="rowActions" [asking]="asked()" [question]="question()"
+                [kindActions]="kindActions" [kindFooter]="kindFooter" [rowTools]="rowTools" [rowStep]="rowStep" [rowActions]="rowActions"
+                [asking]="asked()" [question]="question()"
                 [danger]="resetAsked() === null" [resetAction]="resetAction" [resetNotes]="resetNotes()"
                 [between]="besideDisabled" [lowerGroups]="disabledGroups()" [lowerLabel]="resources.disabledProvidersTitle"
                 [lowerId]="resources.disabledProvidersBodyId" [lowerShown]="disabledOpen()" />
@@ -136,6 +137,22 @@ LICENSE file in the root directory of this source tree.
         [attr.aria-label]="resources.formatKindAction(resources.formatUpdateTo(update), group.name)" (click)="updateKind(group.kind)">{{ resources.formatUpdateTo(update) }}</button>
     }
   }
+  @if (group.order; as view) {
+    <span class="nol-teamrun-one-account">
+      <span class="nol-teamrun-muted" aria-hidden="true">{{ resources.oneAccountLabel }}</span>
+      <nol-switch class="nol-teamrun-one-account-switch" [checked]="view.order.enabled" [disabled]="store.isBusy()"
+        [label]="resources.formatOneAccount(group.name)" (checkedChange)="switchOrder(view.order, $event)" />
+    </span>
+  }
+</ng-template>
+
+<ng-template #kindFooter let-group>
+  @if (group.order?.order; as order) {
+    @if (order.enabled) {
+      <nol-checkbox class="nol-teamrun-order-soonest" [checked]="order.resetsSoonestFirst" [disabled]="store.isBusy()"
+        (checkedChange)="saveOrder(order.with({ resetsSoonestFirst: $event }))">{{ resources.accountsResetSoonestLabel }}</nol-checkbox>
+    }
+  }
 </ng-template>
 
 <ng-template #rowStep let-row>
@@ -148,6 +165,35 @@ LICENSE file in the root directory of this source tree.
   @if (!usingResets().has(reset.provider.id)) {
     <button type="button" nol-button class="nol-teamrun-use-reset" [variant]="secondary" [size]="compact" [attr.data-reset]="reset.resetId ?? ''"
       [attr.aria-label]="resources.formatUseReset(reset.name, reset.provider.label)" (click)="askReset(reset)">{{ resources.useResetLabel }}</button>
+  }
+</ng-template>
+
+<ng-template #rowTools let-row>
+  @let provider = row.provider;
+  @if (provider.id !== asked()) {
+    @let view = orderOf(provider);
+    @if (view !== null && view.order.enabled) {
+      @if (view.isLeftOut(provider.id)) {
+        <button type="button" nol-button class="nol-teamrun-include-account" [variant]="text" [size]="compact" [disabled]="store.isBusy()"
+          [attr.aria-label]="resources.formatRowAction(resources.includeAccountLabel, provider.label)"
+          (click)="include(view.order, provider)">{{ resources.includeAccountLabel }}</button>
+      } @else if (view.offersUse(provider.id)) {
+        @let stop = view.stopOf(provider.id);
+        <button type="button" nol-button class="nol-teamrun-use-account" [variant]="text" [size]="compact"
+          [disabled]="store.isBusy() || stop !== null"
+          [attr.aria-label]="resources.formatRowAction(resources.useAccountLabel, provider.label)"
+          [nolTooltip]="stop ?? ''" [nolTooltipDisabled]="stop === null"
+          (click)="useAccount(provider)">{{ resources.useAccountLabel }}</button>
+      }
+      <span class="nol-teamrun-order-arrows">
+        <button type="button" nol-icon-button class="nol-teamrun-account-up" [icon]="resources.accountUpGlyph"
+          [disabled]="store.isBusy() || !canMove(provider, -1)"
+          [label]="resources.formatRowAction(resources.moveUpLabel, provider.label)" (click)="moveAccount(view.order, provider, -1)"></button>
+        <button type="button" nol-icon-button class="nol-teamrun-account-down" [icon]="resources.accountDownGlyph"
+          [disabled]="store.isBusy() || !canMove(provider, 1)"
+          [label]="resources.formatRowAction(resources.moveDownLabel, provider.label)" (click)="moveAccount(view.order, provider, 1)"></button>
+      </span>
+    }
   }
 </ng-template>
 
@@ -167,8 +213,8 @@ LICENSE file in the root directory of this source tree.
       [attr.aria-label]="resources.formatRowAction(resources.removeLabel, provider.label)" [attr.aria-describedby]="questionIdOf(provider.id)"
       (keydown.escape)="keep(provider)" (click)="remove(provider)">{{ resources.removeLabel }}</button>
   } @else {
-    <nol-teamrun-provider-menu [store]="store" [provider]="provider" [context]="context" [report]="report" [askRemove]="askRemove"
-      [setEnabled]="setEnabled" />
+    <nol-teamrun-provider-menu [store]="store" [provider]="provider" [context]="context" [leaveOut]="leaveOutOf(provider)"
+      [report]="report" [askRemove]="askRemove" [setEnabled]="setEnabled" />
   }
 </ng-template>
 

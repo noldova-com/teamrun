@@ -13,7 +13,7 @@ import {
 } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { type Message, MessageAuthor, type MessageDetail } from "@noldova/teamrun.protocol";
+import { DetailKind, type Message, MessageAuthor, type MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent,
   ButtonVariant,
@@ -153,7 +153,7 @@ export class HistoryComponent implements IRowReveal {
   protected readonly noteRows: WritableSignal<NoteRows | null> = signal(null);
   protected readonly nameFolds: WritableSignal<NameFolds | null> = signal(null);
   protected readonly isRowHidden: (item: Message) => boolean = (item: Message): boolean => this.isHidden(item) || this.nameFolds()?.hides(item) === true;
-  private readonly isHidden: (item: Message) => boolean = (item: Message): boolean => HistoryComponent.isTurnHidden(item)
+  private readonly isHidden: (item: Message) => boolean = (item: Message): boolean => this.isTurnHidden(item)
     || this.rows()?.hides(item) === true || !Object.isNull(this.replyBefore(item));
   protected readonly chatReplyOf: (item: Message) => WakeReceived | null = (item: Message): WakeReceived | null => {
     const received = item.author === MessageAuthor.User ? FormatterService.wakeReceivedOf(item) : null;
@@ -636,17 +636,17 @@ export class HistoryComponent implements IRowReveal {
     this.drawnChatId.set(this.chatId());
     this.opensAtMessage.set(this.store.opensAtMessage(this.chatId()));
     const rows = new SourceRows(source, this.store.sourceChoicesOf(this.chatId()), this.store, this.formatter,
-      new SourceLabels(this.store, OrganizationCatalog.of(this.context)), t => HistoryComponent.isTurnHidden(t), t => this.chatReplyOf(t),
+      new SourceLabels(this.store, OrganizationCatalog.of(this.context)), t => this.isTurnHidden(t), t => this.chatReplyOf(t),
       t => this.tasks.runningOf(t),
       t => this.headerGroups()?.joins(t) === true && this.nameFolds()?.isClosed(t) !== true, t => this.nameFolds()?.isRowOpen(t) === true);
     this.rows.set(rows);
-    this.noteRows.set(new NoteRows(rows, t => HistoryComponent.isTurnHidden(t)));
+    this.noteRows.set(new NoteRows(rows, t => this.isTurnHidden(t)));
     const pending = this.store.pendingPositionOf(this.chatId());
     this.store.consumePosition(this.chatId());
     this.isReaderAtEnd.set(Object.isNull(pending) || pending.isFollowing);
     this.position.set(Object.isNull(pending) ? null : new VirtualListPosition(pending.sequence, pending.messageId, pending.distance, pending.isFollowing));
     const headers = new MessageHeaders(this.store, this.formatter, this.tasks);
-    const groups = new ReplyGroups(t => source.rowAt(t), t => HistoryComponent.isTurnHidden(t) || rows.isWork(t) || !Object.isNull(rows.work.holderOf(t))
+    const groups = new ReplyGroups(t => source.rowAt(t), t => this.isTurnHidden(t) || rows.isWork(t) || !Object.isNull(rows.work.holderOf(t))
       || !Object.isNull(this.replyBefore(t)),
       (before, t, beforeSteer) => rows.leavesLine(t) || headers.keepsName(before, t, beforeSteer), t => rows.work.isOnReplyAbove(t));
     this.groups.set(groups);
@@ -674,8 +674,14 @@ export class HistoryComponent implements IRowReveal {
     return box.height > 0 && box.bottom >= view.top + 1 && box.top < view.bottom;
   }
 
-  private static isTurnHidden(item: Message): boolean {
-    return !Object.isNull(FormatterService.steeredIntoOf(item)) || item.isReadElsewhere || FormatterService.startsTurn(item) && !HistoryComponent.isChatReply(item);
+  private isTurnHidden(item: Message): boolean {
+    return this.isMovedEmpty(item) || !Object.isNull(FormatterService.steeredIntoOf(item)) || item.isReadElsewhere
+      || FormatterService.startsTurn(item) && !HistoryComponent.isChatReply(item);
+  }
+
+  private isMovedEmpty(item: Message): boolean {
+    return item.status === MessageStatus.Moved && item.attachments.length === 0 && item.details.every(t => t.kind === DetailKind.Error)
+      && this.store.steersOf(item.id).length === 0;
   }
 
   private static isChatReply(item: Message): boolean {

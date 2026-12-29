@@ -189,6 +189,7 @@ export { KeptBackup } from "../models/kept-backup.js";
 export { DailyBackupLetGoParams } from "../models/methods/daily-backup-let-go-params.js";
 export { DataFolder } from "../models/data-folder.js";
 export { FirstLaunch } from "../models/first-launch.js";
+export { AnsweredFlag } from "../models/answered-flag.js";
 export { Draft } from "../models/draft.js";
 export { DraftState } from "../models/draft-state.js";
 export { DraftWrite } from "../models/draft-write.js";
