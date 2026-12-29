@@ -449,7 +449,7 @@ export class WakeTurns {
       const isDelivered = await this.context.database.connection.runInTransactionAsync(async transaction => {
         if (!await this.reminders.isUnchangedAsync(reminder, transaction))
           return false;
-        await this.reminders.moveOnAsync(reminder, now, transaction);
+        await this.reminders.moveOnAsync(reminder, now, transaction, true);
         await this.wakes.addAsync(waiting, transaction);
         await this.wakes.updateAsync(waiting.settled(ChatWakeState.Ready, ReminderClock.textOf(reminder, null, now), reminder.hop, reminder.turns), transaction);
         return true;

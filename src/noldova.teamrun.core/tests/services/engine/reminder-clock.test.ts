@@ -1069,7 +1069,8 @@ export class ReminderClockTests {
     const kept = await ReminderClockTests.storedAsync(host);
     await listener?.onRemindersAsync?.(new ReminderReport(reply.provenance?.nativeSessionId ?? "none", 0, host.timer.now(), [ReminderClockTests.later]));
     const missed = Listed.at(await ReminderClockTests.remindersAsync(host), 0).missed();
-    await host.context.database.connection.executeAsync(new SqlQuery("UPDATE sessionReminders SET json = ?", [JSON.stringify(missed.toJson())]));
+    await host.context.database.connection.executeAsync(new SqlQuery("UPDATE sessionReminders SET json = ? WHERE id = ?",
+      [JSON.stringify(missed.toJson()), missed.id]));
     const left = await ReminderClockTests.cancelAsync(host, chat, "Much later");
     const again = await host.engine.cancelReminderAsync(new ReminderCancelParams(chat.id, missed.id));
 
@@ -1294,7 +1295,7 @@ export class ReminderClockTests {
 
   private static async remindersAsync(host: CoreHost): Promise<readonly SessionReminder[]> {
     const rows = await host.context.database.connection.queryAsync(new SqlQuery("SELECT json FROM sessionReminders ORDER BY json ->> '$.reminderId'"));
-    return rows.map(t => SessionReminder.fromJson(JSON.parse(t.readString("json"))));
+    return rows.map(t => SessionReminder.fromJson(JSON.parse(t.readString("json")))).filter(t => Object.isNull(t.endedAt));
   }
 
   private static async storedAsync(host: CoreHost): Promise<string> {

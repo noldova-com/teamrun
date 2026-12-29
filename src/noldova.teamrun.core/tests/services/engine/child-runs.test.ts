@@ -14,6 +14,7 @@ import { JsonReader, type JsonValue } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
+  AnswerLimit,
   ApprovalAsk,
   ApprovalNotDeniableException,
   type CommandAsk,
@@ -156,7 +157,8 @@ export class ChildRunsTests {
     Assert.isFalse(woken.isChatStarted);
     const [row] = await host.context.database.connection.queryAsync(new SqlQuery("SELECT id FROM chatWakes"));
     Assert.areEqual(JSON.stringify({ source: "chatWake", wakeId: row?.readString("id"), wakeSourceMessageId: reply.id,
-      wakeTask: { kind: "command", name: "Run the tests", ending: "exited with code 1", text: `…${lines.slice(-20).join("\n").slice(-2000)}` }, wakeReplyId: woken.id }),
+      wakeTask: { kind: "command", name: "Run the tests", ending: "exited with code 1", text: `…${lines.slice(-20).join("\n").slice(-2000)}` },
+      ...AnswerLimit.none.kept, wakeReplyId: woken.id }),
       JSON.stringify(wake.details[0]?.payload));
     Assert.isTrue(wakeRequest.prompt.includes(`From TeamRun: ${text}`), wakeRequest.prompt);
     Assert.areEqual(JSON.stringify([first.id, BackgroundTaskStatus.Failed, 1]), JSON.stringify([task.id, task.status, task.exitCode]));
@@ -457,8 +459,9 @@ export class ChildRunsTests {
     const woken = (await ChildRunsTests.chatAsync(host, lost.id)).slice(-2);
     Assert.areEqual(JSON.stringify(["cmd-1", "cmd-2"].map(t => `TeamRun restarted before your background command ${t} ended, so it was stopped and this chat wasn't woken by it.`)),
       JSON.stringify(woken.map(t => t.details[0]?.text)));
-    Assert.areEqual(JSON.stringify([{ source: "chatWake", wakeId: "w1", wakeSourceMessageId: reply.id },
-      { source: "chatWake", wakeId: "w2", wakeSourceMessageId: reply.id, wakeTask: view, wakeEnd: "lost" }]), JSON.stringify(woken.map(t => t.details[0]?.payload)));
+    Assert.areEqual(JSON.stringify([{ source: "chatWake", wakeId: "w1", wakeSourceMessageId: reply.id, ...AnswerLimit.none.kept },
+      { source: "chatWake", wakeId: "w2", wakeSourceMessageId: reply.id, wakeTask: view, wakeEnd: "lost", ...AnswerLimit.none.kept }]),
+      JSON.stringify(woken.map(t => t.details[0]?.payload)));
     Assert.areEqual("1", host.commands.started.map(t => t.stops).join());
     Assert.areEqual("Undeliverable,Undeliverable", await ChildRunsTests.statesAsync(host));
   }
