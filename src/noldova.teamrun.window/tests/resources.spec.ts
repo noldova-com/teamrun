@@ -143,9 +143,10 @@ describe("Resources", () => {
     expect(counted).toEqual(["1 file · PLAN.md", "2 files · PLAN.md, README.md", "3 files · NOTE.md, 1080.md, +1"]);
   });
 
-  it("never calls a provider an account in a text it holds or writes, leaving the organization chart's icon name alone", () => {
+  it("never calls a provider an account in a text it holds or writes, leaving the organization chart's icon name and the order of a provider's accounts alone", () => {
     const gitSettingsPageNeverShown = "git.accounts";
-    const all = Object.getOwnPropertyNames(Resources).flatMap(t => texts(Object.getOwnPropertyDescriptor(Resources, t)?.value));
+    const orderOfAccounts = ["oneAccountLabel", "accountsResetSoonestLabel", "formatOneAccount", "formatAccountOrder", "formatAccountResets"];
+    const all = Object.getOwnPropertyNames(Resources).filter(t => !orderOfAccounts.includes(t)).flatMap(t => texts(Object.getOwnPropertyDescriptor(Resources, t)?.value));
 
     expect(all.length).toBeGreaterThan(400);
     expect(all.filter(t => /account/i.test(t) && t !== Resources.organizationEditIcon && t !== gitSettingsPageNeverShown)).toEqual([]);

@@ -73,6 +73,16 @@ describe("HistoryComponent with a reply that went on with another account", () =
     expect([alone, after, feed.view.element().textContent?.includes(limit.text)]).toEqual([[1, false], [1, false], true]);
   });
 
+  it.each([["keeps back the last error of a running reply", false, MessageStatus.Running, false], ["shows an error that a running reply worked on after", true, MessageStatus.Running, true],
+    ["shows the last error of a failed reply", false, MessageStatus.Failed, true]])("%s", async (_name, worksOn, status, isShown) => {
+    const error = new MessageDetail(0, DetailKind.Error, "You've hit your usage limit.", null, OtherChatsFeed.at(1));
+    feed = new OtherChatsFeed().own("Check the release.", 0).replyWith(worksOn ? [error, step(1, 2)] : [error], 1, status);
+    await feed.openAsync();
+    await feed.view.settleAsync();
+
+    expect(feed.view.element().textContent?.includes(error.text)).toBe(isShown);
+  });
+
   it("opens the line to when the full account resets and how the session went on, one under the other", async () => {
     await movedAsync(false, [step(0, 1)]);
     await feed.clickAsync(".sustain-handover-toggle");
