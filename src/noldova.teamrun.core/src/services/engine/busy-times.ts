@@ -9,12 +9,13 @@
 import "@noldova/context.core";
 
 import type { ITimer } from "../../interfaces/i-timer.js";
+import { BusyTime } from "../../models/busy-time.js";
 import { Resources } from "../../resources.js";
 
 export class BusyTimes {
   private readonly timer: ITimer;
   private readonly running: Map<string, Set<object>> = new Map();
-  private readonly times: Map<string, [number, number][]> = new Map();
+  private readonly times: Map<string, readonly BusyTime[]> = new Map();
 
   public constructor(timer: ITimer) {
     this.timer = timer;
@@ -24,7 +25,7 @@ export class BusyTimes {
     const key = BusyTimes.keyOf(chatId, teammateId);
     const turns = this.running.get(key) ?? new Set();
     if (turns.size === 0)
-      this.times.set(key, [...this.times.get(key) ?? [], [this.timer.now(), Number.POSITIVE_INFINITY]]);
+      this.times.set(key, [...this.times.get(key) ?? [], new BusyTime(this.timer.now())]);
     this.running.set(key, turns.add(turn));
   }
 
@@ -36,14 +37,14 @@ export class BusyTimes {
     this.running.delete(key);
     const now = this.timer.now();
     const earliest = this.idleSince(chatId, teammateId, now);
-    this.times.set(key, (this.times.get(key) ?? []).map(([from, to]): [number, number] => [from, Math.min(to, now)]).filter(([, to]) => to >= earliest));
+    this.times.set(key, (this.times.get(key) ?? []).filter(t => (t.to ?? now) >= earliest).map(t => t.endedBy(now)));
   }
 
   public idleSince(chatId: string, teammateId: string | null, now: number): number {
     let since = now;
     let left = Resources.reminderRunGrace;
-    for (const [from, to] of (this.times.get(BusyTimes.keyOf(chatId, teammateId)) ?? []).toReversed()) {
-      const idle = Math.max(0, since - to);
+    for (const { from, to } of (this.times.get(BusyTimes.keyOf(chatId, teammateId)) ?? []).toReversed()) {
+      const idle = Math.max(0, since - (to ?? now));
       if (idle >= left)
         break;
       left -= idle;
