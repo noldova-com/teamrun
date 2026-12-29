@@ -9,12 +9,14 @@
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 
+import type { IBackgroundReader } from "../../interfaces/i-background.reader.js";
 import type { ILog } from "../../interfaces/i-log.js";
 import type { IPushRemotes } from "../../interfaces/i-push-remotes.js";
 import type { ITimer } from "../../interfaces/i-timer.js";
 import { MessageQuery } from "../../models/message-query.js";
 import { MessageReach } from "../../models/message-reach.js";
 import { Resources } from "../../resources.js";
+import { ConnectionReader } from "../connection.reader.js";
 import type { DatabaseContext } from "../database-context.js";
 import { NodeTimer } from "../node-timer.js";
 import { StepPace } from "../step-pace.js";
@@ -27,16 +29,18 @@ export class EarlierPushes {
   private readonly recorder: PushRecorder;
   private readonly remotes: IPushRemotes;
   private readonly log: ILog;
+  private readonly background: IBackgroundReader;
   private readonly timer: ITimer;
   private readonly pace: StepPace;
   private readonly lookInterval: number;
 
-  public constructor(context: DatabaseContext, recorder: PushRecorder, remotes: IPushRemotes, log: ILog, timer: ITimer = new NodeTimer(),
-    lookInterval: number = Resources.pushLogsLookInterval) {
+  public constructor(context: DatabaseContext, recorder: PushRecorder, remotes: IPushRemotes, log: ILog,
+    background: IBackgroundReader = new ConnectionReader(context), timer: ITimer = new NodeTimer(), lookInterval: number = Resources.pushLogsLookInterval) {
     this.context = context;
     this.recorder = recorder;
     this.remotes = remotes;
     this.log = log;
+    this.background = background;
     this.timer = timer;
     this.pace = new StepPace(timer);
     this.lookInterval = lookInterval;
@@ -74,8 +78,8 @@ export class EarlierPushes {
 
   private async stepAsync(position: string, reader: PushLogReader, signal: AbortSignal): Promise<void> {
     const connection = this.context.database.connection;
-    const rows = await this.context.messageTable.queryAsync(new MessageQuery(Resources.selectEarlierReplies, [position, Resources.earlierRepliesStep],
-      MessageReach.none));
+    const read = new MessageQuery(Resources.selectEarlierReplies, [position, Resources.earlierRepliesStep], MessageReach.none);
+    const rows = await this.background.readAsync(read.query, signal);
     for (const row of rows) {
       if (signal.aborted)
         return;

@@ -17,6 +17,7 @@ import { TestDatabase } from "./test-database.fixture.js";
 export class SecondConnectionReader implements IBackgroundReader, AsyncDisposable {
   public readonly statements: string[] = [];
   public readonly counts: number[] = [];
+  public readonly batches: (readonly DataRecord[])[] = [];
   public readonly signals: (AbortSignal | undefined)[] = [];
   private readonly context: DatabaseContext;
   private readonly afterRead: () => Promise<void>;
@@ -31,6 +32,7 @@ export class SecondConnectionReader implements IBackgroundReader, AsyncDisposabl
     this.signals.push(signal);
     const records = await this.context.database.connection.queryAsync(query);
     this.counts.push(records.length);
+    this.batches.push(records);
     await this.afterRead();
     signal?.throwIfAborted();
     return records;

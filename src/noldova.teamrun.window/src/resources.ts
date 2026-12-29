@@ -1412,6 +1412,7 @@ export class Resources {
   public static readonly compactingLabel: string = "Compacting context…";
   public static readonly stoppingLabel: string = "Stopping…";
   public static readonly waitingTurnWord: string = "Waiting";
+  public static readonly waitingGoingNote: string = "This message is being sent.";
   public static readonly waitingNoticeIcon: IconName = "pause_circle";
   public static readonly waitingNoticesLabel: string = "Waiting for Resume";
   public static readonly waitingNoticeState: string = " · Waits for Resume";
@@ -3021,7 +3022,8 @@ export class Resources {
   public static readonly unsupportedProviderLabel: string = "Unavailable";
   public static readonly unsupportedProviderHint: string = "TeamRun no longer supports this kind of provider. Remove this provider.";
   public static readonly disabledProviderLabel: string = "Disabled";
-  public static readonly disabledProviderHint: string = "TeamRun doesn't check its sign-in or read its usage, and its teammates can't reply until you enable it.";
+  public static readonly disabledProviderHint: string =
+    "TeamRun doesn't check its sign-in or read its usage, and its teammates reply only with another provider until you enable it.";
   public static readonly providerDisabledLabel: string = "Provider disabled";
   public static readonly disableProviderLabel: string = "Disable";
   public static readonly enableProviderLabel: string = "Enable";
@@ -3147,6 +3149,18 @@ export class Resources {
   public static readonly sustainSameSessionWay: string = "Same session";
   public static readonly sustainSameSessionUncheckedWay: string = "Same session, not yet checked";
   public static readonly sustainNewSessionWay: string = "New session with handover";
+  public static readonly oneAccountLabel: string = "One account at a time";
+  public static readonly accountInUseLabel: string = "In use";
+  public static readonly accountNextLabel: string = "Next";
+  public static readonly accountLeftOutLabel: string = "Left out";
+  public static readonly useAccountLabel: string = "Use now";
+  public static readonly includeAccountLabel: string = "Include";
+  public static readonly leaveAccountOutLabel: string = "Leave out of the order";
+  public static readonly accountsResetSoonestLabel: string = "Go on with the account whose usage resets soonest, not the next in the list";
+  public static readonly accountLimitsUnreadNote: string = "TeamRun can't read its limits, so teammates come here only with Use now.";
+  public static readonly accountUsedUpHint: string = "Its usage is used up";
+  public static readonly accountUpGlyph: IconName = "arrow_upward";
+  public static readonly accountDownGlyph: IconName = "arrow_downward";
   public static readonly resetsSoonestFirstLabel: string = "Go on with the entry whose usage resets soonest, not the next one in the list";
   public static readonly usageHandOffsTitle: string = "Hand off to";
   public static readonly usageHandOffsHint: string = "When every entry is out as a turn starts, the first teammate here with usage left takes the turn.";
@@ -5662,6 +5676,34 @@ export class Resources {
 
   public static formatInstructionMarkdownLabel(name: string): string {
     return `${name}, Markdown`;
+  }
+
+  public static formatOneAccount(kind: string): string {
+    return `${Resources.oneAccountLabel}: ${kind}`;
+  }
+
+  public static formatAccountOrder(kind: string, now: string | null, next: string | null): string {
+    if (Object.isNull(now))
+      return `No ${kind} account in the order can be used now.`;
+    const then = Object.isNull(next) ? "No other account in the order can take over now." : `When its usage runs out, they go on with ${next}.`;
+    return `All teammates on ${kind} use ${now}. ${then}`;
+  }
+
+  public static formatShortAccountOrder(kind: string): string {
+    return `The order needs two ${kind} accounts. Until then, each teammate uses its own.`;
+  }
+
+  public static formatModelsNotOffered(models: readonly string[]): string {
+    const named = new Intl.ListFormat("en-US", { type: "disjunction" }).format(models);
+    return `Doesn't offer ${named}, so teammates on ${models.length === 1 ? "that model" : "those models"} skip it.`;
+  }
+
+  public static formatAccountResets(resets: readonly string[]): string {
+    return `Resets ${resets.join(", ")}`;
+  }
+
+  public static formatPeriodReset(period: string, time: string): string {
+    return `${period.toLowerCase()} ${time}`;
   }
 
   public static formatRowAction(action: string, name: string): string {

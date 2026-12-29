@@ -51,7 +51,7 @@ describe("the providers page's docs shot", () => {
 
   beforeEach(() => {
     context = SampleData.createContext()
-      .answer(MethodName.ProviderKindList, () => kinds.map(t => t.toJson()))
+      .answer(MethodName.ProviderKindList, () => kinds.map(t => ({ ...t.toJson(), reportsLimits: t.id === "claude" })))
       .answer(MethodName.ProviderList, () => providers.map(t => t.toJson()))
       .answer(MethodName.ProviderToolList, () => [new ProviderTool("copilot", true, "1.0.21", null, null, "update with brew upgrade copilot-cli"),
         new ProviderTool("grok", true, "0.4", null, null, "newer versions come with TeamRun's updates")].map(t => t.toJson()))

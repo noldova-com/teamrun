@@ -147,3 +147,21 @@
   padding: var(--nol-space-3) var(--nol-content-padding-inline);
   border-block-start: var(--nol-border-width) solid var(--nol-card-border);
 }
+
+.nol-teamrun-one-account,
+.nol-teamrun-order-arrows {
+  display: flex;
+  align-items: center;
+}
+
+.nol-teamrun-one-account {
+  gap: var(--nol-space-2);
+  font-size: var(--nol-text-small);
+}
+
+.nol-teamrun-order-soonest {
+  grid-column: 1 / -1;
+  min-width: 0;
+  white-space: normal;
+  margin-block-start: var(--nol-space-2);
+}

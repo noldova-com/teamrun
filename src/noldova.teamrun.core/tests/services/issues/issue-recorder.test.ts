@@ -8,13 +8,15 @@
 
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { IssueRecorder } from "@noldova/teamrun.core";
-import { type Chat, DetailKind, Event, EventName, Message, MessageAuthor, MessageDetail, MessageStatus,
+import { IssueRecorder, Resources } from "@noldova/teamrun.core";
+import { type Chat, ChatIdParams, DetailKind, Event, EventName, Message, MessageAuthor, MessageDetail, MessageStatus,
   ObservedSettings, Provenance, RequestedSettings, type Teammate } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { Listed } from "../../fixtures/listed.fixture.js";
 import { PushRecording } from "../../fixtures/push-recording.fixture.js";
 import { RecordedRests } from "../../fixtures/recorded-rests.fixture.js";
+import { SecondConnectionReader } from "../../fixtures/second-connection-reader.fixture.js";
 
 class StoppingRest extends RecordedRests {
   private readonly stop: AbortController;
@@ -68,7 +70,7 @@ export class IssueRecorderTests {
   @TestMethod
   public async readsTheMessagesSavedBeforeOnce(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const issues = new IssueRecorder(host.context, host.messages, host.events, host.log, new RecordedRests());
+    const issues = new IssueRecorder(host.context, host.messages, host.events, host.log, undefined, new RecordedRests());
     const chat = await host.createChatAsync(await host.openProjectAsync());
     const bob = await PushRecording.teammateAsync(host, "Bob");
     for (const number of [1, 2, 3, 4])
@@ -91,7 +93,7 @@ export class IssueRecorderTests {
   @TestMethod
   public async namesNothingToATeammateInItsOwnMessage(): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const issues = new IssueRecorder(host.context, host.messages, host.events, host.log, new RecordedRests());
+    const issues = new IssueRecorder(host.context, host.messages, host.events, host.log, undefined, new RecordedRests());
     const chat = await host.createChatAsync(await host.openProjectAsync());
     const bob = await PushRecording.teammateAsync(host, "Bob");
     const reply = await PushRecording.askHeldAsync(host, chat, "@Bob go on", bob);
@@ -112,12 +114,55 @@ export class IssueRecorderTests {
       await PushRecording.askHeldAsync(host, chat, `@Bob take #${number}`, bob);
     const stop = new AbortController();
 
-    await new IssueRecorder(host.context, host.messages, host.events, host.log, new StoppingRest(stop)).runAsync(stop.signal);
+    await new IssueRecorder(host.context, host.messages, host.events, host.log, undefined, new StoppingRest(stop)).runAsync(stop.signal);
     const first = await IssueRecorderTests.namesAsync(host, bob);
-    await new IssueRecorder(host.context, host.messages, host.events, host.log, new RecordedRests()).runAsync(new AbortController().signal);
+    await new IssueRecorder(host.context, host.messages, host.events, host.log, undefined, new RecordedRests()).runAsync(new AbortController().signal);
 
     Assert.isTrue(first.startsWith("Bob #1") && !first.includes("#4"), first);
     Assert.areEqual("Bob #1,Bob #2,Bob #3,Bob #4", await IssueRecorderTests.namesAsync(host, bob));
+  }
+
+  @TestMethod
+  public async readsEachEarlierMessageOnceWithTheReaderItWasGivenWhileChatsAreDeletedAndWritten(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const [deleted, kept] = [await host.createChatAsync(project), await host.createChatAsync(project)];
+    const bob = await PushRecording.teammateAsync(host, "Bob");
+    for (const [index, chat] of [deleted, kept, kept, deleted].entries())
+      await PushRecording.askHeldAsync(host, chat, `@Bob take #${index + 1}`, bob);
+    const before = await PushRecording.messageIdsAsync(host);
+    const { signal } = new AbortController();
+    await using background = new SecondConnectionReader(host.directory.path, async () => {
+      if (background.counts.length > 1)
+        return;
+      await host.chats.deleteAsync(new ChatIdParams(deleted.id));
+      await PushRecording.askHeldAsync(host, kept, "@Bob take #5", bob);
+    });
+
+    await new IssueRecorder(host.context, host.messages, host.events, host.log, background, new RecordedRests()).runAsync(signal);
+
+    const later = (await PushRecording.messageIdsAsync(host)).filter(t => t > Listed.at(before, 4));
+    Assert.areEqual("Bob #2,Bob #3,Bob #5", await IssueRecorderTests.namesAsync(host, bob));
+    Assert.areEqual("5,3,0", background.counts.join());
+    Assert.areEqual([...before.slice(0, 5), ...later].join(), background.batches.flat().map(t => t.readString("id")).join());
+    Assert.isTrue(background.statements.every(t => t === Resources.selectEarlierIssueMessages) && background.signals.every(t => t === signal));
+  }
+
+  @TestMethod
+  public async leavesTheEarlierMessagesToTheNextStartWithoutALogLineWhenTheAppClosesDuringARead(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync(await host.openProjectAsync());
+    const bob = await PushRecording.teammateAsync(host, "Bob");
+    await PushRecording.askHeldAsync(host, chat, "@Bob take #1", bob);
+    const stop = new AbortController();
+    await using background = new SecondConnectionReader(host.directory.path, () => Promise.resolve(stop.abort()));
+
+    await new IssueRecorder(host.context, host.messages, host.events, host.log, background, new RecordedRests()).runAsync(stop.signal);
+    const stopped = await IssueRecorderTests.namesAsync(host, bob);
+    await new IssueRecorder(host.context, host.messages, host.events, host.log, undefined, new RecordedRests()).runAsync(new AbortController().signal);
+
+    Assert.areEqual("|Bob #1", [stopped, await IssueRecorderTests.namesAsync(host, bob)].join("|"));
+    Assert.isFalse(host.log.lines.some(t => t.startsWith("Reading the issues earlier messages name stopped")), host.log.lines.join("\n"));
   }
 
   @TestMethod

@@ -198,7 +198,7 @@ export class UrgentSends {
       throw new ServiceException(ErrorCode.NotFound, Resources.formatMessageNotFound(replyId), [replyId]);
     const item = this.findGroup(reply.chatId)?.find(t => t.message.id === replyId && !t.isStarted && !t.isEnded);
     if (Object.isUndefined(item))
-      throw new ServiceException(ErrorCode.Conflict, Resources.formatReplyNotWaiting(replyId), [replyId]);
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatReplyNotWaiting(replyId), [replyId, ProtocolResources.messageSentRefusal]);
     return item;
   }
 

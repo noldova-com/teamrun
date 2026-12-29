@@ -1,6 +1,6 @@
 {
   "name": "teamrun-app-window",
-  "version": "0.0.47",
+  "version": "0.0.48",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -23,8 +23,8 @@
     "@noldova/context.json": "0.0.24",
     "@noldova/context.threading": "0.0.24",
     "@noldova/browser.window": "0.0.32",
-    "@noldova/desktop.protocol": "0.0.96",
-    "@noldova/desktop.window": "0.0.96",
+    "@noldova/desktop.protocol": "0.0.97",
+    "@noldova/desktop.window": "0.0.97",
     "@noldova/git.azure-devops.window": "0.0.87",
     "@noldova/git.github.window": "0.0.87",
     "@noldova/git.window": "0.0.87",
