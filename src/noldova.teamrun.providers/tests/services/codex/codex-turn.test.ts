@@ -679,6 +679,34 @@ export class CodexTurnTests {
     Assert.areEqual(FailingQuestionReader.failure, failure.message);
   }
 
+  @TestMethod
+  @TestData("userMessage", true)
+  @TestData("reasoning", true)
+  @TestData("agentMessage", true)
+  @TestData("contextCompaction", true)
+  @TestData("commandExecution", false)
+  @TestData("fileChange", false)
+  @TestData("mcpToolCall", false)
+  @TestData("dynamicToolCall", false)
+  @TestData("webSearch", false)
+  @TestData("collabAgentToolCall", false)
+  @TestData("imageView", false)
+  @TestData("aNewTool", false)
+  public async endsATextOnlyTurnAtAnyItemButTextAndThinking(type: string, isText: boolean): Promise<void> {
+    const item = { id: "i1", type, text: "Done.", content: [], summary: [], command: "ls", commandActions: [], status: "completed", changes: [], server: "s",
+      tool: "t", arguments: {}, query: "q", path: "/w/a.png", receiverThreadIds: [], agentsStates: {} };
+    for (const method of ["item/started", "item/completed"]) {
+      const listener = new RecordingTurnListener();
+      const turn = new CodexTurn("t-1", listener, new ObservedSettings("codex", "a", "high", "1.0.0"), new CodexItemReader(), new DeltaStream(listener, 1),
+        null, null, null, null, true);
+
+      await turn.handleNotificationAsync(method, JsonReader.fromValue({ threadId: "t-1", item }));
+
+      Assert.areEqual(`${type} ${method} ${isText ? "null null" : `${TurnOutcome.Failed} ${Resources.codexUsedTool}`}`,
+        `${type} ${method} ${String(turn.outcome)} ${String(turn.error)}`);
+    }
+  }
+
   private static createTurn(listener: RecordingTurnListener, threadId: string = "t-1", keyLabel: string | null = null, serverAddress: string | null = null,
     modelProvider: string | null = null): CodexTurn {
     return new CodexTurn(threadId, listener, new ObservedSettings("codex", "a", "high", "1.0.0"), new CodexItemReader(), new DeltaStream(listener, 1),

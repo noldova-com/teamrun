@@ -3688,6 +3688,14 @@ export declare class Resources {
    */
   public static readonly codexIsolatedVersion: string;
   /**
+   * The first Codex version that can check a reply's work.
+   */
+  public static readonly codexCheckingVersion: string;
+  /**
+   * The systems on which Codex can check a reply's work.
+   */
+  public static readonly codexCheckingPlatforms: readonly string[];
+  /**
    * The field of a thread start that asks for Codex's isolated mode, and of its answer that confirms it.
    */
   public static readonly codexIsolatedField: string;
@@ -3699,6 +3707,14 @@ export declare class Resources {
    * Why a turn was not sent when Codex didn't confirm its isolated mode.
    */
   public static readonly codexNotIsolated: string;
+  /**
+   * Why a turn that only reads its text ended when Codex started a tool.
+   */
+  public static readonly codexUsedTool: string;
+  /**
+   * The items a turn that only reads its text may have: its question, thinking, text and a compaction.
+   */
+  public static readonly codexTextItemTypes: readonly string[];
   /**
    * The Codex settings of a thread with no tools.
    */
@@ -12644,6 +12660,9 @@ export declare class CodexAdapter implements IProviderAdapter {
   /** @inheritdoc */
   public askIsolated(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null>;
 
+  /** @inheritdoc */
+  public checkerReachAsync(): Promise<CheckerReach>;
+
   /**
    * Runs one turn: resumes the native thread when asked and possible, else starts one; reports
    * items, reroutes, and errors; routes approvals to the listener; interrupts on abort and gives
@@ -13633,10 +13652,11 @@ export declare class CodexTurn implements INotificationHandler, IServerRequestHa
    * @param serverAddress The address of the model server the turn runs on, or `null`; defaults to `null`.
    * @param modelProvider The model provider the thread runs on, or `null`; defaults to `null`.
    * @param speed The speed asked for, with which the turn compares the one Codex names after a change, or `null` for none; defaults to `null`.
+   * @param isTextOnly Whether the turn only reads the text it gets, so any tool Codex starts ends it as failed; defaults to `false`.
    * @throws ArgumentException when the thread id is blank.
    */
   public constructor(threadId: string, listener: ITurnListener, observed: ObservedSettings, itemReader: CodexItemReader, stream: DeltaStream,
-    keyLabel?: string | null, serverAddress?: string | null, modelProvider?: string | null, speed?: string | null);
+    keyLabel?: string | null, serverAddress?: string | null, modelProvider?: string | null, speed?: string | null, isTextOnly?: boolean);
 
   /**
    * The turn id once `turn/start` answered, or `null`.

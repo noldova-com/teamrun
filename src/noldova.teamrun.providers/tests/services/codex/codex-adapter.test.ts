@@ -12,9 +12,9 @@ import { join } from "node:path";
 
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { Resources as CoreResources, ForkRequest, type IProviderApiKeys, NodeTimer, SessionCarry, type SignInCheck, SessionTokens, SharedMcpFailureKind,
-  SharedMcpValues, SummaryTurn, TimeoutException, TitleTurn, type TurnDetail, TurnOutcome, TurnRequest, type TurnResult, type TurnStart, TurnSteer, TurnTools,
-  WakeReach, WakeTurn } from "@noldova/teamrun.core";
+import { CheckerReach, Resources as CoreResources, ForkRequest, type IProviderApiKeys, NodeTimer, SessionCarry, type SignInCheck, SessionTokens,
+  SharedMcpFailureKind, SharedMcpValues, SummaryTurn, TimeoutException, TitleTurn, type TurnDetail, TurnOutcome, TurnRequest, type TurnResult, type TurnStart,
+  TurnSteer, TurnTools, WakeReach, WakeTurn } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { ApiKeyVendor, ApprovalKind, AuthStatus, ChatMemberSettings, DetailKind, InstructionKey, MessageAttachment, type Provider,
   ProviderAbility, ReplyAction, RequestedSettings, RoleApplication, SenderEnvironment,
@@ -479,6 +479,111 @@ export class CodexAdapterTests {
 
   private static versioned(host: CodexTestHost, version: string, userAgent: string | null): NodeJS.ProcessEnv {
     return { ...host.environment, TEAMRUN_FAKE_CODEX_VERSION: version, ...Object.isNull(userAgent) ? {} : { TEAMRUN_FAKE_CODEX_USER_AGENT: userAgent } };
+  }
+
+  @TestMethod
+  @TestData("9.9.9", "darwin", CheckerReach.Material)
+  @TestData("0.180.0", "darwin", CheckerReach.Material)
+  @TestData("0.179.9", "darwin", CheckerReach.None)
+  @TestData("unknown", "darwin", CheckerReach.None)
+  @TestData("9.9.9", "linux", CheckerReach.None)
+  @TestData("9.9.9", "win32", CheckerReach.None)
+  public async checksOnlyWithAVersionAndOnASystemItWasTriedOn(version: string, platform: string, reach: CheckerReach): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_VERSION: version }, host.command, host.timings, host.timer, null, platform);
+
+    Assert.areEqual(`${version} ${platform} ${reach}`, `${version} ${platform} ${await adapter.checkerReachAsync()}`);
+    await adapter.shutdown();
+  }
+
+  @TestMethod
+  public async checksNothingWhereCodexIsNotInstalled(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter(host.environment, null, host.timings, host.timer, null, "darwin");
+
+    Assert.areEqual(CheckerReach.None, await adapter.checkerReachAsync());
+    await adapter.shutdown();
+  }
+
+  @TestMethod
+  public async sendsAChangeOnlyAfterTheIsolatedStartAndTheLastConfirmation(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_VERSION: "0.180.0" });
+    const listener = new RecordingTurnListener();
+    const seen: string[] = [];
+    const request = CodexAdapterTests.answering(host, "echo", () => {
+      seen.push(`${listener.starts.length} ${listener.texts.length}`);
+      return Promise.resolve();
+    });
+
+    const result = await adapter.askIsolated(request, listener, new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Completed, result?.outcome);
+    Assert.areEqual("1 0", seen.join());
+    const thread = JsonReader.parse(String(listener.texts[0])).readObject("thread");
+    Assert.areEqual("true true", `${thread.readBoolean("isolatedDynamicTools")} ${thread.readBoolean("ephemeral")}`);
+  }
+
+  @TestMethod
+  public async sendsNoChangeThatIsNotConfirmed(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    const refused = CodexAdapterTests.answering(host, "echo", () => Promise.reject(new Error("The folder is private.")));
+
+    const error = await Assert.throwsAsync(() => adapter.askIsolated(refused, listener, new AbortController().signal), Error);
+    const stop = new AbortController();
+    const stopped = await adapter.askIsolated(CodexAdapterTests.answering(host, "echo", () => {
+      stop.abort();
+      return Promise.resolve();
+    }), listener, stop.signal);
+    await adapter.shutdown();
+
+    Assert.areEqual("The folder is private.", error.message);
+    Assert.areEqual(`${TurnOutcome.Interrupted} false`, `${String(stopped?.outcome)} ${String(stopped?.isSent)}`);
+    Assert.areEqual(0, listener.texts.length);
+  }
+
+  @TestMethod
+  @TestData("0.180.0", "ignored")
+  @TestData("0.179.9", "")
+  @TestData("unknown", "")
+  public async sendsNoChangeWithoutAConfirmedIsolatedStartOfATriedVersion(version: string, isolated: string): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_VERSION: version, TEAMRUN_FAKE_CODEX_ISOLATED: isolated });
+    const listener = new RecordingTurnListener();
+    let confirmations = 0;
+
+    const result = await adapter.askIsolated(CodexAdapterTests.answering(host, "echo", () => {
+      confirmations++;
+      return Promise.resolve();
+    }), listener, new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(`${TurnOutcome.Failed} false ${Resources.codexNotIsolated}`,
+      `${String(result?.outcome)} ${String(result?.isSent)} ${String(result?.error)}`);
+    Assert.areEqual("0 0", `${confirmations} ${listener.texts.length}`);
+  }
+
+  @TestMethod
+  @TestData("toolThenAnswer")
+  @TestData("plan")
+  @TestData("approve")
+  public async endsACheckThatStartsAnyTool(scenario: string): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+
+    const result = await adapter.askIsolated(CodexAdapterTests.answering(host, scenario, () => Promise.resolve()), listener, new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(`${TurnOutcome.Failed} ${Resources.codexUsedTool}`, `${String(result?.outcome)} ${String(result?.error)}`);
+    Assert.areEqual(0, listener.asks.length);
+  }
+
+  private static answering(host: CodexTestHost, prompt: string, confirm: () => Promise<void>): TurnRequest {
+    return TurnRequest.answering(null, host.directory.path, prompt, new RequestedSettings("codex", null, null), confirm);
   }
 
   @TestMethod

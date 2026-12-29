@@ -36,6 +36,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   public readonly modelProvider: string | null;
   public readonly steers: CodexSteers = new CodexSteers();
   private readonly speed: string | null;
+  private readonly isTextOnly: boolean;
   private readonly listener: ITurnListener;
   private readonly declined: Set<string> = new Set();
   private readonly toolCalls: Map<string, string> = new Map();
@@ -67,7 +68,8 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   private held: PromiseWithResolvers<boolean> | null = null;
 
   public constructor(threadId: string, listener: ITurnListener, observed: ObservedSettings, itemReader: CodexItemReader, stream: DeltaStream,
-    keyLabel: string | null = null, serverAddress: string | null = null, modelProvider: string | null = null, speed: string | null = null) {
+    keyLabel: string | null = null, serverAddress: string | null = null, modelProvider: string | null = null, speed: string | null = null,
+    isTextOnly: boolean = false) {
     ArgumentException.throwIfNullOrWhitespace(threadId, Resources.threadIdParameterName);
 
     this.threadId = threadId;
@@ -80,6 +82,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     this.serverAddress = serverAddress;
     this.modelProvider = modelProvider;
     this.speed = speed;
+    this.isTextOnly = isTextOnly;
   }
 
   public get turnId(): string | null {
@@ -197,9 +200,11 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
 
     switch (method) {
       case Resources.itemStartedNotification:
+        this.refuseTool(params.readObject(Resources.itemField).readNonBlankString(Resources.typeField));
         await this.handleStartedAsync(params.readObject(Resources.itemField));
         break;
       case Resources.itemCompletedNotification:
+        this.refuseTool(params.readObject(Resources.itemField).readNonBlankString(Resources.typeField));
         await this.flushAsync();
         await this.handleCompletedItemAsync(params.readObject(Resources.itemField));
         break;
@@ -216,6 +221,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
         await this.handleErrorAsync(params);
         break;
       case Resources.turnPlanUpdatedNotification:
+        this.refuseTool(method);
         await this.flushAsync();
         await this.handlePlanAsync(params);
         break;
@@ -235,6 +241,10 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   }
 
   public async handleServerRequest(method: string, params: JsonReader, signal: AbortSignal): Promise<JsonValue> {
+    if (this.isTextOnly) {
+      this.refuseTool(method);
+      throw new UnsupportedServerRequestException(method);
+    }
     this.countAsks(1);
     try {
       return await this.ask(method, params, signal, null);
@@ -279,6 +289,13 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     catch (error) {
       this.streamFailure ??= FailureDescriber.describe(error);
     }
+  }
+
+  private refuseTool(used: string): void {
+    if (!this.isTextOnly || Resources.codexTextItemTypes.includes(used))
+      return;
+    this.stopping = true;
+    this.settle(TurnOutcome.Failed, Resources.codexUsedTool);
   }
 
   private countAsks(change: number): void {

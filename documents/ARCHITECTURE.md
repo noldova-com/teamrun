@@ -1457,7 +1457,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A checker gets only what its provider can keep to, as `IProviderAdapter.checkerReachAsync` says for the installed version.
   With `Folder`, Claude Code from 2.1.358 on and on the systems in `Resources.claudeCheckingPlatforms`, it reads the chat's folder in a mode that only reads, with `Read`, `Glob` and `Grep`, in restricted mode, with no file mentions and with deny rules for files that usually hold secrets.
   `ClaudeCheckGate` first sends each such program a question that a hook blocks and that takes no turn, compares the tools, the mode and the servers it reports with those the check allows, and ends the check before the change goes out when anything differs.
-  With `Material`, a local model, it gets the change in its question alone, through `askIsolated` in the empty folder `check-sessions` under the data directory, and the whole change again with each question.
+  With `Material`, a local model, or Codex from CLI 0.180 on and on the systems in `Resources.codexCheckingPlatforms`, it gets the change in its question alone, through `askIsolated` in the empty folder `check-sessions` under the data directory, and the whole change again with each question.
+  Codex gets it only in a thread that confirmed its isolated mode, and any item, plan or request but text, thinking and a compaction ends its turn as failed.
   A teammate of another provider isn't offered, and the choice says so in one sentence when nobody is left.
   Before each question TeamRun reads both again, what the provider can keep to and the private folders, and ends the check when either no longer allows it.
   The adapter calls `TurnRequest.confirmSending`, which reads the private folders, on every start, with no other wait before it sends.
