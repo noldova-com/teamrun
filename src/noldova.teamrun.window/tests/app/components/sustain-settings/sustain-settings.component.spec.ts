@@ -12,6 +12,7 @@ import { ProviderChoice } from "../../../../src/app/models/provider-choice";
 import { Resources } from "../../../../src/resources";
 import { FirstLine } from "../../../fixtures/first-line.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { PointedRow } from "../../../fixtures/pointed-row.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SelectChoice } from "../../../fixtures/select-choice.fixture";
@@ -46,6 +47,16 @@ describe("SustainSettingsComponent", () => {
     await Wait.until(() => expect(part.rows).toHaveLength(1));
 
     expect([order, part.host.sustain(), part.text(".nol-teamrun-sustain-hint")]).toEqual([[true, true], true, Resources.sustainHint]);
+  });
+
+  it("moves, hides and covers nothing in a row under the pointer", async () => {
+    PointedRow.applyLook();
+    part = await SustainSettingsPart.createAsync();
+    part.switch.click();
+    await Wait.until(() => expect(part.rows).toHaveLength(1));
+
+    for (const row of part.rows)
+      expect(await PointedRow.changesAsync(row)).toEqual([]);
   });
 
   it("turns on from its switch, and off again from its label", async () => {

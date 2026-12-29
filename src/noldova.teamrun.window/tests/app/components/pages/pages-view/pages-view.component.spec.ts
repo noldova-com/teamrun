@@ -28,6 +28,7 @@ import { FixedPagesClock } from "../../../../fixtures/fixed-pages-clock.fixture"
 import { Listed } from "../../../../fixtures/listed.fixture";
 import { PartReadError } from "../../../../fixtures/part-read-error.fixture";
 import { PartReads } from "../../../../fixtures/part-reads.fixture";
+import { PointedRow } from "../../../../fixtures/pointed-row.fixture";
 import { RowSize } from "../../../../fixtures/row-size.fixture";
 import { SampleData } from "../../../../fixtures/sample-data.fixture";
 import { SamplePages } from "../../../../fixtures/sample-pages.fixture";
@@ -76,6 +77,17 @@ describe("PagesViewComponent", () => {
   afterEach(() => {
     fixture.destroy();
     release();
+  });
+
+  it("moves, hides and covers nothing in a row under the pointer", async () => {
+    PointedRow.applyLook();
+    await create();
+    element().style.width = "14rem";
+    const items = [...element().querySelectorAll<HTMLElement>("li.row")];
+    expect(items).toHaveLength(3);
+
+    for (const item of items)
+      expect(await PointedRow.changesAsync(item)).toEqual([]);
   });
 
   it("lists the shown chat's pages newest change first, with each one's version, maker, last editor and age, and no count on the view's tab", async () => {

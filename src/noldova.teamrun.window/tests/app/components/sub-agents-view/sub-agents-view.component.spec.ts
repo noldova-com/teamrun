@@ -54,6 +54,7 @@ import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { PointedRow } from "../../../fixtures/pointed-row.fixture";
 import { RowSize } from "../../../fixtures/row-size.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -167,6 +168,16 @@ describe("SubAgentsViewComponent", () => {
 
   afterEach(() => {
     ChatStoreService.release(context);
+  });
+
+  it("moves, hides and covers nothing in a row under the pointer", async () => {
+    PointedRow.applyLook();
+    await create();
+    const cards = [...element().querySelectorAll<HTMLElement>(".sub-agent")];
+    expect(cards.length).toBeGreaterThan(1);
+
+    for (const item of cards)
+      expect(await PointedRow.changesAsync(item)).toEqual([]);
   });
 
   it("lists the chat's sub-agents, finished ones first under Finished, then running ones under Running, each oldest first, and none a sub-agent started itself or one it can't read", async () => {

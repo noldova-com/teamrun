@@ -21,6 +21,7 @@ import { ExpandedStates } from "../../../fixtures/expanded-states.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { OwnCorners } from "../../../fixtures/own-corners.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { PointedRow } from "../../../fixtures/pointed-row.fixture";
 import { RelativePathCase } from "../../../fixtures/relative-path-case.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { RowSize } from "../../../fixtures/row-size.fixture";
@@ -66,6 +67,21 @@ describe("EditedFilesComponent", () => {
     header.click();
     await files.fixture.whenStable();
     RowSize.expectHeight(files.one(".name"));
+  });
+
+  it("moves, hides and covers nothing in a row under the pointer", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
+    const files = EditedFilesFixture.render([
+      EditedFilesFixture.edit("a.ts", [new DiffLine(DiffLineKind.Removed, "x"), new DiffLine(DiffLineKind.Added, "y")]), EditedFilesFixture.edit("b.ts", [])
+    ], null, new ReplyExpansion(), true);
+    files.button("button.header").click();
+    await files.fixture.whenStable();
+    const items = [files.one("button.header"), files.one("li")];
+    expect(items.map(t => [...t.querySelectorAll(".added, .removed")].map(u => u.textContent))).toEqual([["+1", "-1"], ["+1", "-1"]]);
+
+    for (const item of items)
+      expect(await PointedRow.changesAsync(item)).toEqual([]);
   });
 
   it("folds its file list behind the summary row by default, and the row's chevron opens and closes it by mouse, Enter and Space", async () => {
