@@ -85,8 +85,8 @@ export class ReplySettingsReader {
     if (Object.isNull(teammate) || Object.isNull(provider) || !this.registry.has(provider.kind))
       return null;
     const prepared = await this.preparedAsync(member, teammate, provider);
-    return await this.replySustain.nextFallbackAsync(teammate, prepared, member.chatId)
-      ?? new NextSettings(provider.id, prepared, teammate.sustain);
+    return await this.replySustain.nextFallbackAsync(teammate, prepared.requested, member.chatId)
+      ?? prepared;
   }
 
   public async readRunningAsync(params: RunningSettingsParams, models: IKnownModels): Promise<RunningSettings> {
@@ -116,18 +116,20 @@ export class ReplySettingsReader {
 
   private async memberOfAsync(member: ChatMember, teammate: Teammate, provider: Provider, models: IKnownModels): Promise<ChatReplySettings> {
     const prepared = await this.preparedAsync(member, teammate, provider);
-    const fallback = await this.replySustain.nextFallbackAsync(teammate, prepared, member.chatId);
-    const next = fallback ?? new NextSettings(provider.id, prepared);
+    const fallback = await this.replySustain.nextFallbackAsync(teammate, prepared.requested, member.chatId);
+    const next = fallback ?? prepared;
     return this.settingsOfAsync(member.chatId, teammate.id, next, ReplySettingsReader.chosenOf(member, next, Object.isNull(fallback)), models);
   }
 
-  private async preparedAsync(member: ChatMember, teammate: Teammate, provider: Provider): Promise<RequestedSettings> {
-    return (await this.teammateSettingsOfAsync(teammate, provider.kind, member.chatId, false))
+  private async preparedAsync(member: ChatMember, teammate: Teammate, provider: Provider): Promise<NextSettings> {
+    const requested = (await this.teammateSettingsOfAsync(teammate, provider.kind, member.chatId, false))
       .withPlanFirst(await this.plansFirstAsync(member.chatId, provider.kind, teammate.id));
+    const { model, effort } = teammate.settingsWith(member.settings);
+    return new NextSettings(provider.id, requested, teammate.sustain, requested.model === model && requested.effort === effort);
   }
 
   private static chosenOf(member: ChatMember, next: NextSettings, isOwn: boolean): readonly string[] {
-    const settings = isOwn || next.holdsChosen ? member.settings : null;
+    const settings = next.holdsChosen ? member.settings : null;
     const chosen: string[] = [];
     if (isOwn && !Object.isNullOrUndefined(settings?.providerId))
       chosen.push(ProtocolResources.providerField);

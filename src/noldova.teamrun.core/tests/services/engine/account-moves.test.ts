@@ -448,6 +448,32 @@ export class AccountMovesTests {
   }
 
   @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async goesOnWithTheEditedEntryWhenTwoEntriesTradeTheirSettingsAndPlaces(isInOneChat: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, spare, bob } = await AccountMovesTests.arrangeAsync(host);
+    host.adapter.descriptor = ProviderKind.fromJson({ ...host.adapter.descriptor.toJson(), reportsLimits: true });
+    host.adapter.models = ["fake-small", "fake-large"];
+    const [active, other] = [new TeammateFallback(spare.id, "fake-small", "low"), new TeammateFallback(spare.id, "fake-large", "low")];
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { fallbacks: [active, other] }));
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, bob.id));
+    await host.engine.moveTeammatesAsync(new TeammateMoveToParams([bob.id], isInOneChat ? chat.id : null, spare.id, "fake-small"));
+    await AccountMovesTests.askAsync(host, chat, "one");
+    const before = await host.teammates.findAsync(bob.id);
+    Assert.isNotNull(before);
+
+    const params = TeammateUpdateParams.changing(before, { fallbacks: [active, other],
+      fallbackEdits: [new TeammateFallbackEdit(other, active), new TeammateFallbackEdit(active, other)] });
+    Assert.isNotNull(params);
+    const answer = await host.dispatcher.dispatch(new Request("r1", MethodName.TeammateUpdate, params.toJson()));
+    await AccountMovesTests.askAsync(host, chat, "two");
+
+    Assert.areEqual(String.empty, answer.info?.message ?? String.empty);
+    Assert.areEqual("fake-small low,fake-large low", host.adapter.requests.map(t => `${t.requested.model} ${t.requested.effort}`).join());
+  }
+
+  @TestMethod
   public async leavesBothSavedChoicesAsTheyAreWhenAnUpdateNamesAnEntryItsListDoesNotHave(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, spare, bob } = await AccountMovesTests.arrangeAsync(host);

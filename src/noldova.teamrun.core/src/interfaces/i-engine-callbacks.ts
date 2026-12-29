@@ -75,7 +75,7 @@ export interface IEngineCallbacks {
   offeredOnAsync(provider: Provider, settings: ChatMemberSettings): Promise<ChatMemberSettings | null>;
   prepareTeammateReplyAsync(teammate: Teammate, trigger: Message, sequence: number, createdAt: string, hop: number, turns: number, chain: string | null,
     continued: Message | null, transaction?: SqlTransaction): Promise<ReplyWork | null>;
-  teammateSettingsOfAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<RequestedSettings>;
+  teammateSettingsOfAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean): Promise<RequestedSettings>;
   canReply(provider: Provider | null): boolean;
   movedTeammateAsync(current: Teammate, next: Teammate, isModeChosen: boolean, transaction: SqlTransaction): Promise<MovedTeammate>;
   insertLineAsync(chatId: string, line: SessionChangedLine, transaction: SqlTransaction): Promise<PlacedMessage>;

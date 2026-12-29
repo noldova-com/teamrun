@@ -187,11 +187,13 @@ export class ReplySettingsReaderTests {
   }
 
   @TestMethod
-  @TestData("a model only the next account offers", "spare-only high fast", "spare-only high fast")
-  @TestData("a speed for that account's model", "null null fast", "fake-large null fast")
-  @TestData("a model only the teammate's own account offers", "fake-small high null", "fake-large null null")
-  @TestData("a model neither offers", "gone null null", "fake-large null null")
-  public async checksAChoiceForTheChatByTheAccountTheNextReplyRunsOn(_: string, given: string, expected: string): Promise<void> {
+  @TestData("a model only the next account offers", "spare-only high fast", "spare-only high fast", "fake-small medium null", "")
+  @TestData("an effort only the next account offers", "null max null", "fake-large max null", "fake-small medium null", "")
+  @TestData("a speed for that account's model", "null null fast", "fake-large null fast", "fake-small medium null", "")
+  @TestData("a model only the teammate's own account offers", "fake-small high null", "fake-large null null", "fake-small high null", "model,effort")
+  @TestData("a model neither offers", "gone null null", "fake-large null null", "fake-small medium null", "")
+  public async checksAChoiceForTheChatByTheAccountEachReplyRunsOn(_: string, given: string, expected: string, back: string,
+    chosen: string): Promise<void> {
     await using host = await ReplySettingsReaderTests.hostAsync();
     const chat = await host.createChatAsync();
     const [main, spare] = [await host.createProviderAsync("fake", "Main"), await host.createProviderAsync("fake", "Spare")];
@@ -199,6 +201,7 @@ export class ReplySettingsReaderTests {
     host.adapter.listModels = (provider, refresh, workingDirectory, wait) => {
       host.adapter.models = provider?.id === spare.id ? ["fake-large", "spare-only"] : ["fake-small"];
       host.adapter.speeds = provider?.id === spare.id ? { "fake-large": ["fast"], "spare-only": ["fast"] } : {};
+      host.adapter.effortLevels = provider?.id === spare.id ? ["medium", "high", "max"] : ["medium", "high"];
       return listModels(provider, refresh, workingDirectory, wait);
     };
     const alice = await ReplySettingsReaderTests.sustainedAsync(host, main, spare);
@@ -215,7 +218,23 @@ export class ReplySettingsReaderTests {
     Assert.areEqual(model === "gone" ? "Spare" : String.empty, response.info?.message.match(/Spare|Main/u)?.[0] ?? String.empty);
     Assert.areEqual(`${spare.id} ${expected}`, asked.join("|"));
     Assert.areEqual(main.id, (await host.teammates.findAsync(alice.id))?.providerId);
-    Assert.isNull((await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id)))?.settings?.providerId ?? null);
+    const saved = (await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id)))?.settings ?? null;
+    Assert.isNull(saved?.providerId ?? null);
+
+    host.adapter.limits.delete(main.id);
+    host.timer.jump(3_600_001);
+    host.adapter.limits.set(spare.id, new UsageLimit(new Date(host.timer.now() + 3_600_000).toISOString()));
+    const moving = host.adapter.requests.length;
+    await ReplySettingsReaderTests.askAsync(host, chat, "@Alice go on after the reset", alice);
+    const next = await ReplySettingsReaderTests.listAsync(host, chat);
+    await ReplySettingsReaderTests.askAsync(host, chat, "@Alice and once more", alice);
+
+    const returned = host.adapter.requests.slice(moving)
+      .map(t => [t.provider?.id, t.requested.model, t.requested.effort, t.requested.speed].map(String).join(" "));
+    Assert.areEqual([`${spare.id} ${expected}`, `${main.id} ${back}`, `${main.id} ${back}`].join("|"), returned.join("|"));
+    Assert.areEqual(`${main.id} ${back} [${chosen}]`, next.map(({ providerId, requested, chosen: marked }) =>
+      `${[providerId, requested.model, requested.effort, requested.speed].map(String).join(" ")} [${marked.join(",")}]`).join("|"));
+    Assert.areEqual(JSON.stringify(saved), JSON.stringify((await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id)))?.settings ?? null));
   }
 
   @TestMethod

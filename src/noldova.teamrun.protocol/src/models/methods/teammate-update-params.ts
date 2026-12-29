@@ -119,8 +119,9 @@ export class TeammateUpdateParams {
     const changed = Object.fromEntries(Object.entries(fields).filter(([key, value]) => value !== teammate[key as keyof typeof fields]
       || (isMoved && key === Resources.modeField))) as ITeammateChanges;
     const handOffs = Object.isUndefined(usageHandOffs) || UsageHandOffs.same(usageHandOffs, teammate.usageHandOffs) ? {} : { usageHandOffs };
-    const entries = Object.isUndefined(fallbacks) || TeammateUpdateParams.sameFallbacks(fallbacks, teammate.fallbacks) ? {}
-      : { fallbacks, fallbackEdits: fallbackEdits ?? [] };
+    const edits = fallbackEdits ?? [];
+    const entries = Object.isUndefined(fallbacks) || (edits.length === 0 && TeammateUpdateParams.sameFallbacks(fallbacks, teammate.fallbacks)) ? {}
+      : { fallbacks, fallbackEdits: edits };
     const changes: ITeammateChanges = { ...changed, ...handOffs, ...entries };
     if (Object.keys(changes).length === 0)
       return null;

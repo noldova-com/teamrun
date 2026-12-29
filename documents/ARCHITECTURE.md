@@ -4954,6 +4954,7 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   A choice holds while its account has usage, can reply and is in the teammate's list (`SustainRouter.holdsChoiceAsync`), also where one chat's mode doesn't fit it.
   Once it doesn't, the next turn drops it: a chat's `worksOn` goes and the chat goes on as any other, and `Teammate.worksOn` becomes the entry that turn runs on, without `worksOnChosen`, also when that is the same account's other limit.
   An entry changed in the dialog stays the one in use: `TeammateUpdateParams.fallbackEdits` names each changed entry as it was and as it is now, and `Teammate.worksOn` and the `worksOn` of each chat that name the first take the second in the update's own transaction (`followed`, `ChatsService.followFallbackEditsAsync`), so a model that counts against another limit doesn't end the choice.
+  Two entries that traded their settings and places leave the list as it was, so `TeammateUpdateParams.changing` sends the edits also then.
   An update is refused when an edit names no entry of its new list, changes the entry's account, or edits one entry twice.
   A running turn isn't touched, since its entry was chosen as it started; the next one takes the new account and shows its one quiet line.
   A move made while a reply is starting stays: the reply doesn't store its own entry over it, and it clears a chat's ended choice only while that is still the stored one.
@@ -4965,6 +4966,7 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
 - With Sustain off, nothing here applies: every turn runs on the teammate's own choice.
 - A turn on an entry of the chat's own kind of provider keeps the model, effort and speed chosen for the chat (`ReplySustain.heldOnAsync`): a choice without a model takes the entry's, and one whose model or effort that account doesn't offer, or whose model counts against another limit pool than the entry's, gives way to the entry's settings whole; only a speed the account lacks is left out.
   A list of models that can't be read or is partial refuses nothing.
+  A turn on the teammate's own entry checks the chat's choice against that account in the same way (`ReplySustain.offeredHereAsync`, `TeammateAccountReader.nextSettings` in the window), since it can have been made for another one: its own model and effort run where the account lacks the chosen ones, and the chat keeps the choice.
   On an entry of another kind the entry's model and effort run, and the chat keeps its choice for the way back.
   A wake and a reminder take their settings the same way, and the entry recorded in `worksOn` stays the listed one, whatever model ran there.
   In the window, `TeammateAccountReader.nextSettings` answers the same for the message box, a chat member's menu and the tooltip; with the next reply on another kind of provider, both menus offer the teammate's list instead of models and efforts.

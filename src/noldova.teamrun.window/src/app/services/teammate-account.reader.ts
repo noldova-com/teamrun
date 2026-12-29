@@ -21,7 +21,8 @@ export class TeammateAccountReader {
   }
 
   public read(conversationId: string, teammate: Teammate, settings: ChatMemberSettings): TeammateAccounts | null {
-    const [own] = this.usesOf(new TeammateFallback(teammate.providerId, settings.model, settings.effort));
+    const { model, effort } = this.ownSettings(conversationId, teammate, settings);
+    const [own] = this.usesOf(new TeammateFallback(teammate.providerId, model, effort));
     if (Object.isUndefined(own))
       return null;
     const running = this.runningOf(conversationId, teammate.id).at(0);
@@ -44,7 +45,7 @@ export class TeammateAccountReader {
   public nextSettings(conversationId: string, teammate: Teammate, settings: ChatMemberSettings, accounts: TeammateAccounts | null): ChatMemberSettings {
     const next = accounts?.next ?? null;
     if (Object.isNull(next))
-      return settings;
+      return this.ownSettings(conversationId, teammate, settings);
     const { provider, pool, entry } = next;
     const listed = new ChatMemberSettings(entry.model, entry.effort, null, provider.id);
     const chosen = this.memberOf(conversationId, teammate)?.settings ?? null;
@@ -55,6 +56,15 @@ export class TeammateAccountReader {
     const held = this.store.limitPoolOf(provider.kind, wanted.model) !== pool ? null : Object.isUndefined(catalog) ? wanted : catalog.offeredOf(wanted);
     return Object.isNull(held) ? listed
       : new ChatMemberSettings(held.model, held.effort, held.speed, provider.id, held.usesDefaultEffort, held.usesDefaultSpeed);
+  }
+
+  private ownSettings(conversationId: string, teammate: Teammate, settings: ChatMemberSettings): ChatMemberSettings {
+    const provider = this.store.providers().find(t => t.id === teammate.providerId);
+    if (!teammate.sustain || !Object.isNull(teammate.ownEntry) || Object.isUndefined(provider)
+      || Object.isNullOrUndefined(this.memberOf(conversationId, teammate)?.settings))
+      return settings;
+    const catalog = this.store.modelCatalogs.loadedOf(provider.kind, provider.id);
+    return Object.isUndefined(catalog) ? settings : catalog.offeredOf(settings) ?? teammate.settingsWith(null);
   }
 
   public isOfAnotherKind(teammate: Teammate, use: AccountUse): boolean {

@@ -326,6 +326,31 @@ describe("TeammateAccountReader", () => {
         ["spare", "low", null, "a2"], ["opus", "max", null, "c1"], ["large", "high", "fast", null]]);
   });
 
+  it("holds the chat's choice on the teammate's own account only as far as that one offers it", async () => {
+    const small = new ProviderModel("small", "Small", "", ["low", "medium"], true, null, true);
+    const next = async (chosen: ChatMemberSettings | null, sustain: boolean = true, models: readonly ProviderModel[] | null = [small]): Promise<unknown> => {
+      context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(models ?? []));
+      const own = new Teammate("alice", "Alice", null, "a1", Harness.Provider, "small", "medium", "t", "t", null, null, null, [], sustain,
+        [new TeammateFallback("a2", "spare", "low")]);
+      await create(own, [plan("a1", 10), plan("a2", 100)], null, undefined, chosen);
+      if (!Object.isNull(models))
+        await store.modelCatalogs.load("codex", "a1");
+      const alice = Required.of(store.teammateIn("c1", "alice"));
+      const reader = new TeammateAccountReader(store);
+      const settings = alice.settingsWith(chosen);
+      const read = reader.read("c1", alice, settings);
+      const { model, effort, speed } = reader.nextSettings("c1", alice, settings, read);
+      ChatStoreService.release(context);
+      return [model, effort, speed, read?.inUse.entry.model];
+    };
+
+    expect([await next(new ChatMemberSettings("spare-only", "high", "fast")), await next(new ChatMemberSettings(null, "max")),
+      await next(new ChatMemberSettings("small", "low", "fast")), await next(null)])
+      .toEqual([["small", "medium", null, "small"], ["small", "medium", null, "small"], ["small", "low", null, "small"], ["small", "medium", null, "small"]]);
+    expect([await next(new ChatMemberSettings("spare-only", "high", "fast"), false), await next(new ChatMemberSettings("spare-only", "high"), true, null)])
+      .toEqual([["spare-only", "high", "fast", "spare-only"], ["spare-only", "high", null, "spare-only"]]);
+  });
+
   it("takes the entry's settings when the chat's model counts against another limit of that account", async () => {
     const pools = [new LimitPool("other", "Other", "gpt-other"), new LimitPool("rest", "Rest", String.empty)].map(t => t.toJson());
     const chosen = new ChatMemberSettings("gpt-5", "high");

@@ -466,8 +466,9 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
       plansFirstAsync: (chatId, kind, teammateId, transaction) => this.plansFirstAsync(chatId, kind, teammateId, transaction),
       prepareTeammateReplyAsync: (teammate, trigger, sequence, createdAt, hop, turns, chain, continued, transaction) =>
         this.teammateReplies.prepareTeammateReplyAsync(teammate, trigger, sequence, createdAt, hop, turns, chain, continued, transaction),
-      teammateSettingsOfAsync: (teammate, kind, chatId, outside, transaction) =>
-        this.teammateReplies.teammateSettingsOfAsync(teammate, kind, chatId, outside, transaction),
+      teammateSettingsOfAsync: async (teammate, kind, chatId, outside) =>
+        this.replySustain.offeredHereAsync(await this.chats.teammateInAsync(teammate, chatId),
+          await this.teammateReplies.teammateSettingsOfAsync(teammate, kind, chatId, outside)),
       canReply: provider => this.canReply(provider),
       movedTeammateAsync: (current, next, isModeChosen, transaction) => this.movedTeammateAsync(current, next, isModeChosen, transaction),
       insertLineAsync: (chatId, line, transaction) => this.insertLineAsync(chatId, line, transaction),
