@@ -3022,7 +3022,8 @@ export class Resources {
   public static readonly unsupportedProviderLabel: string = "Unavailable";
   public static readonly unsupportedProviderHint: string = "TeamRun no longer supports this kind of provider. Remove this provider.";
   public static readonly disabledProviderLabel: string = "Disabled";
-  public static readonly disabledProviderHint: string = "TeamRun doesn't check its sign-in or read its usage, and its teammates can't reply until you enable it.";
+  public static readonly disabledProviderHint: string =
+    "TeamRun doesn't check its sign-in or read its usage, and its teammates reply only with another provider until you enable it.";
   public static readonly providerDisabledLabel: string = "Provider disabled";
   public static readonly disableProviderLabel: string = "Disable";
   public static readonly enableProviderLabel: string = "Enable";

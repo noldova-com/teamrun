@@ -73,7 +73,7 @@ export class CutNamesDirective implements ICutLine, OnInit {
   }
 
   private writeFirst(): void {
-    this.texts().slice(0, 1).forEach(t => this.writeText(t));
+    this.writeText(this.texts()[0] ?? String.empty);
   }
 
   private placeStep(): void {

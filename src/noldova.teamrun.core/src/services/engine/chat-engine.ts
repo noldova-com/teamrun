@@ -581,7 +581,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     this.replyTurns = new ReplyTurns(services, this.state, callbacks, turns, this.replySustain, this.keptSessions, this.childRuns, this.toolCalls,
       this.stoppedCommands, this.teammateHandOffs, this.wakes, readCommand, readIdleCompaction, this.ownCompactions, this.reminders);
     this.timer = timer;
-    this.reminderClock = new ReminderClock(services, this.state, callbacks, this.reminders, this.wakes, this.replyHops, timer, {
+    this.reminderClock = new ReminderClock(services, this.state, callbacks, this.reminders, this.wakes, this.accounts, this.replyHops, timer, {
       openSessionAsync: (item, folder, requested, reminder) => this.replyTurns.openSessionAsync(item, folder, requested, reminder),
       showAsync: async (wake, text) => {
         await this.deliverWakeAsync(wake, text, ProtocolResources.wakeNotStartedEnd);
@@ -593,7 +593,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
       wakeSenderOfAsync: (wake, transaction) => this.wakeSenderOfAsync(wake, transaction)
     });
     this.wakeTurns = new WakeTurns(services, this.state, callbacks, this.replyHops, this.followed, this.toolCalls, this.childRuns, readIdleCompaction, this.wakes,
-      readTurnLimit, this.ownCompactions, this.owedWakes, this.reminders, timer, sustain);
+      readTurnLimit, this.ownCompactions, this.owedWakes, this.reminders, timer, sustain, this.accounts);
   }
 
   public get activeRunCount(): number {
