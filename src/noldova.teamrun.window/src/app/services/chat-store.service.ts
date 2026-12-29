@@ -3132,6 +3132,8 @@ export class ChatStoreService {
       case EventName.PlanUsageCleared: {
         const { kind, providerId } = PlanUsageParams.fromJson(event.payload);
         this.planReads.delete(ChatStoreService.planReadKey(kind, providerId));
+        if (!Object.isNull(providerId))
+          this.plans.changeAccount(providerId);
         this.planUsagesSignal.update(t => t.filter(u => u.kind !== kind || u.providerId !== providerId));
         break;
       }
