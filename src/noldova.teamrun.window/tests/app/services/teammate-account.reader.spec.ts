@@ -162,8 +162,8 @@ describe("TeammateAccountReader", () => {
   it("keeps the account in use in view until a reply starts on another one, whatever account it was prepared for", async () => {
     await create(teammate(["a2", "a3"]), [plan("a1", 99), plan("a2", 2), plan("a3", 5)], "a2");
     const awaiting = (sequence: number, status: MessageStatus): Message => {
-      const message = reply(sequence, "a1", status);
-      return message.withProvenance(new Provenance("a1", SampleData.provenance.requested, SampleData.provenance.observed, null, false).withAccountAwaited(true));
+      const { requested, observed } = SampleData.provenance;
+      return reply(sequence, "a1", status).withProvenance(new Provenance("a1", requested, observed, null, false).withAccountAwaited(true));
     };
     const seen = [order()?.at(0)];
     const show = (name: EventName, message: Message): void => {

@@ -12,8 +12,8 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ChatEngine, UsageLimit } from "@noldova/teamrun.core";
 import {
-  AccountOrder, type Chat, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, DetailKind, EventName, Harness, Message, MessageIdParams, MessageListParams,
-  MessageSendParams, MessageStatus,
+  AccountOrder, type Chat, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, DetailKind, EventName, Harness, Message,
+  MessageIdParams, MessageListParams, MessageSendParams, MessageStatus,
   PlanWindow, PlanWindowName, type Provider, ProviderCreateParams, ProviderEnabledParams, ProviderIdParams, ProviderListModelsParams, type Teammate,
   TeammateCreateParams, TeammateFallback, TeammateMoveToParams, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
