@@ -12388,9 +12388,9 @@ export declare class AppServerClient {
 }
 
 /**
- * Drives Codex through `codex app-server`: one process per provider profile (`CODEX_HOME`), shared
- * by that profile's threads; turns are routed by thread id. Threads start in the workspace-write
- * sandbox with approvals on request and without the profile's MCP servers and plugins.
+ * Drives Codex through `codex app-server`: a profile can run one process with its own MCP servers
+ * and apps and another without them. Threads with the same launch settings share a process.
+ * Read-only turns use the process without the profile's servers and apps.
  *
  * While the turn's `McpEndpoint` serves, TeamRun's server in the thread's configuration is an HTTP entry for it, with a kept token as
  * its `Authorization` header; while it doesn't, a turn with TeamRun's tools fails before Codex starts. A loaded thread keeps its first connection to the server, so the token
@@ -12497,9 +12497,7 @@ export declare class CodexAdapter implements IProviderAdapter {
    * has an account. Only an HTTPS page on `Resources.codexSignInHost`, with no user name or password
    * in it, is opened; any other page fails the sign-in. Any failure after the login starts cancels it
    * with `account/login/cancel`, and the sign-in fails once Codex answers the cancel, or after the
-   * timings' `abortGrace` when it doesn't. Providers that
-   * share a profile share one app-server, which keeps one login at a time, so two sign-ins on them at
-   * once aren't supported.
+   * timings' `abortGrace` when it doesn't. Only one sign-in at a time is supported for a profile.
    * @param provider The provider whose profile signs in.
    * @param signal Aborts the sign-in. Aborted before the login starts, the sign-in ends at once, even
    * while it waits for the version read, the app-server starts or answers `account/read`, and starts

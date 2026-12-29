@@ -1395,7 +1395,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   So a TeamRun started inside a Claude Code session passes none of that session's ids, account, email, executable, process or mode switches to a chat turn; a title session, a sign-in, a sign-out and a model listing keep none of them.
   Every chat and title session gets one spinner tip in place of Claude Code's own, `spinnerTipsOverride` with `Resources.claudeOnlyTip`, which TeamRun never shows.
   Claude Code prepares its own tips at every start, even with `spinnerTipsEnabled` off, and for one of them looks for running editors through `tasklist`, or `ps` on macOS and Linux; on Windows those processes could outlive it and keep the chat's folder in use.
-  A program already running keeps the environment it started with: Codex's one app-server per provider, or a Claude chat's open query, sees a change only once it starts again.
+  A program already running keeps the environment it started with: a Codex app-server, or a Claude chat's open query, sees a change only once it starts again.
 - While any reply runs, the part holds one Noldova Desktop work item.
   While `teamrun.preventSleep`, Prevent sleeping, is on, as it is by default, `ReplyAwake` also holds one ask to keep the computer from idle sleep through `keepAwake`, apart from the work item, so it never holds up a quit.
   A reply waiting for the person's answer to a permission card still runs, so it keeps the ask; the ask ends when the last reply ends, and at once when the person turns the setting off.
@@ -2656,7 +2656,11 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A turn stopped earlier ends the same way, while it waits for another turn on its thread or before its app-server and model are ready, so the next reply brings its message; a stopped thread command, such as `/rename`, counts as sent, since its text is no message for the next reply.
   An app-server it retires after a Codex CLI update runs on until then, and each app-server keeps its own count per thread.
   A thread held only by its tasks or sub-agents stays subscribed while the app-server sends a notification for the thread or one of its sub-agents' threads at least every 4 hours (`silenceLimit`), and the limit waits while a later turn runs on the thread; after 4 hours of none, its tasks are stopped through `thread/backgroundTerminals/terminate` and its sub-agents as Stop stops them, and the thread is released once they end.
-  The adapter keeps one app-server per provider while a turn, a held thread or a request uses it, and for 30 minutes after the last ends (the provider timings' `idleLimit`), then stops it; the next turn starts a new app-server and resumes its thread there, as after a restart.
+  For each Codex provider profile the adapter starts up to two app-servers on demand, one with the provider's own MCP servers and apps enabled and one with them disabled.
+  Read-only turns use the latter even when the provider has its own servers on.
+  When a chat switches between them, the adapter releases the idle thread on the previous server before resuming the same thread on the other server.
+  Moving a profile or releasing a provider removes both servers from the cache.
+  The adapter keeps each app-server while a turn, a held thread or a request uses it, and for 30 minutes after the last ends (the provider timings' `idleLimit`), then stops it; the next turn starts a new app-server and resumes its thread there, as after a restart.
   An app-server that stopped, such as after a line past the message size limit, is dropped by the next turn, request or check before it uses it, even when its exit hasn't been seen, and that turn starts a new app-server.
   At shutdown, the adapter waits for a listing of the terminals still running, then stops each running task through `thread/backgroundTerminals/terminate`, before it stops the app-servers.
   When an app-server exits, on its own or stopped, `LeftGit` asks each `git` still running in its process group, such as the one refreshing Codex's plugins, to stop with `SIGTERM`; the app-server starts in a process group of its own for that.

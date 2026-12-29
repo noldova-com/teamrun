@@ -180,7 +180,6 @@ export class CodexAdapter implements IProviderAdapter {
   private readonly clients: Map<string, Promise<AppServerClient>> = new Map();
   private readonly keys: Map<string, string> = new Map();
   private readonly leftKeys: Map<string, Set<string>> = new Map();
-  private readonly keepingOwnServers: WeakSet<Promise<AppServerClient>> = new WeakSet();
   private readonly reaches: Map<string, LaunchReach> = new Map<string, LaunchReach>();
   private readonly totals: Map<string, TokenTotals> = new Map();
   private readonly toldInstructions: Map<string, string> = new Map();
@@ -922,19 +921,13 @@ export class CodexAdapter implements IProviderAdapter {
 
   public async releaseProviderAsync(provider: Provider): Promise<void> {
     this.delivery.release(provider);
-    const keys = new Set([CodexAdapter.keyOf(provider)]);
+    const keys = new Set([CodexAdapter.profileOf(provider)]);
     const current = this.keys.get(provider.id);
     if (!Object.isUndefined(current))
       keys.add(current);
     this.keys.delete(provider.id);
     this.leftKeys.delete(provider.id);
-    const starting: Promise<AppServerClient>[] = [];
-    for (const key of keys) {
-      const client = this.clients.get(key);
-      if (!Object.isUndefined(client))
-        starting.push(client);
-      this.clients.delete(key);
-    }
+    const starting = [...keys].flatMap(key => this.takeClients(key));
     for (const [trial, providerId] of this.trialStarts)
       if (providerId === provider.id)
         starting.push(trial);
@@ -1660,7 +1653,7 @@ export class CodexAdapter implements IProviderAdapter {
 
   private async checkExisting(key: string, existing: Promise<AppServerClient>, provider: Provider | null, executable: ProcessCommand): Promise<void> {
     const client = await existing;
-    if ((!client.isAlive || this.keepingOwnServers.has(existing) !== CodexAdapter.keepsOwnServers(provider)) && this.clients.get(key) === existing) {
+    if (!client.isAlive && this.clients.get(key) === existing) {
       this.clients.delete(key);
       this.retire(client);
       return;
@@ -1755,11 +1748,21 @@ export class CodexAdapter implements IProviderAdapter {
     if (Object.isUndefined(current))
       return;
     this.leftKeys.set(provider.id, left.add(current));
-    const moved = this.clients.get(current);
-    if (Object.isUndefined(moved))
-      return;
-    this.clients.delete(current);
-    void this.retireStartedAsync(moved);
+    for (const moved of this.takeClients(current))
+      void this.retireStartedAsync(moved);
+  }
+
+  private takeClients(profile: string): Promise<AppServerClient>[] {
+    const clients: Promise<AppServerClient>[] = [];
+    for (const own of [false, true]) {
+      const key = CodexAdapter.serverKey(profile, own);
+      const client = this.clients.get(key);
+      if (!Object.isUndefined(client)) {
+        this.clients.delete(key);
+        clients.push(client);
+      }
+    }
+    return clients;
   }
 
   private retireStartedAsync(starting: Promise<AppServerClient>): Promise<void> {
@@ -1812,7 +1815,7 @@ export class CodexAdapter implements IProviderAdapter {
       return Promise.reject(error);
     }
     const key = CodexAdapter.keyOf(provider);
-    this.retireMoved(provider, key);
+    this.retireMoved(provider, CodexAdapter.profileOf(provider));
     const keepsOwnServers = CodexAdapter.keepsOwnServers(provider);
     const existing = this.clients.get(key);
     if (!Object.isUndefined(existing)) {
@@ -1824,8 +1827,6 @@ export class CodexAdapter implements IProviderAdapter {
     const starting = this.startClient(provider, this.originOf(provider), keepsOwnServers, CodexAdapter.serverArgumentsOf(provider), start);
     this.clients.set(key, starting);
     this.keyStarts.set(starting, start);
-    if (keepsOwnServers)
-      this.keepingOwnServers.add(starting);
     void starting.then(client => {
       this.keyStarts.delete(starting);
       client.subscribeExit(this.createForgetHandler(key, starting));
@@ -2424,6 +2425,14 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   private static keyOf(provider: Provider | null): string {
+    return CodexAdapter.serverKey(CodexAdapter.profileOf(provider), CodexAdapter.keepsOwnServers(provider));
+  }
+
+  private static serverKey(profile: string, own: boolean): string {
+    return JSON.stringify([profile, own]);
+  }
+
+  private static profileOf(provider: Provider | null): string {
     return Object.isNull(provider) ? Resources.defaultProfileKey
       : JSON.stringify([provider.id, provider.profileDir, provider.serverAddress, provider.apiKeyId]);
   }

@@ -115,6 +115,26 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async stopsBothLaunchesWhenTheProfileMovesOrTheyGoIdle(move: boolean): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider();
+    await adapter.listModels(provider);
+    await adapter.listModels(provider.withOwnMcpServers(true));
+    Assert.areEqual(2, adapter.clientCount);
+
+    if (move)
+      await adapter.listModels(host.createProvider(provider.id, "new-profile"));
+    else
+      await IdleLimit.elapseAsync(host.idleTimer, host.timings.idleLimit, "Both servers must have idle timers.", 2);
+    await host.programs.endedAt(2);
+
+    Assert.areEqual(move ? 1 : 0, adapter.clientCount);
+  }
+
+  @TestMethod
   public async startsAnAppServerInAProvidersNewProfileFolderAndEndsTheOldOne(): Promise<void> {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ACCOUNT: "env" });
@@ -449,6 +469,54 @@ export class CodexAdapterTests {
         told(`Old\n\n${CoreResources.planToolInstructions}`), told(CoreResources.planToolInstructions), "null"].join("\n"), seen.join("\n"));
     }
     finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async keepsEachRealCodexChatOnItsServerWhileBothModesReplyAsync(): Promise<void> {
+    await using codex = await RealCodex.start();
+    await using model = await ScriptedResponsesServer.start();
+    const { host } = codex;
+    const provider = host.createProvider().withServerAddress(model.address);
+    const adapter = codex.createAdapter();
+    const controller = new AbortController();
+    const answer = Promise.withResolvers<void>();
+    model.answer = async (_tools, conversation) => {
+      if (conversation.includes("Keep working"))
+        await answer.promise;
+      return [model.text("Done.")];
+    };
+    const reply = async (prompt: string, readOnly: boolean, session: string | null): Promise<string | null> => {
+      const request = host.createRequest(prompt, provider.withOwnMcpServers(!readOnly), session, "fake-model", null, null, readOnly ? "read-only" : null);
+      const result = await codex.stepAsync(prompt, adapter.runTurn(request, new RecordingTurnListener(), controller.signal));
+      Assert.areEqual(TurnOutcome.Completed, result.outcome, result.error ?? codex.seen);
+      Assert.isFalse(Object.isNull(result.nativeSessionId));
+      if (!Object.isNull(session))
+        Assert.areEqual(session, result.nativeSessionId);
+      return result.nativeSessionId;
+    };
+    let hasPassed = false;
+    try {
+      const ordinary = await reply("First ordinary message", false, null);
+      const working = reply("Keep working", false, null);
+      try {
+        await Wait.untilOrSettled(() => model.conversations.some(t => t.includes("Keep working")), working);
+        const reading = await reply("First read-only message", true, null);
+        for (const message of ["Second", "Third"])
+          await Promise.all([reply(message + " ordinary message", false, ordinary), reply(message + " read-only message", true, reading)]);
+        await reply("Change to read-only", true, ordinary);
+        await reply("Change back to ordinary", false, ordinary);
+        Assert.areEqual(2, adapter.clientCount);
+      }
+      finally {
+        answer.resolve();
+        await working;
+      }
+      hasPassed = true;
+    }
+    finally {
+      controller.abort();
+      await codex.closeAsync(hasPassed);
+    }
   }
 
   @TestMethod
@@ -4690,7 +4758,8 @@ export class CodexAdapterTests {
   @TestMethod
   public async letsATurnEndOnItsAppServerWhenTheSwitchChangesAndRunsTheNextOnOneThatFollowsIt(): Promise<void> {
     await using host = new CodexTestHost();
-    const adapter = host.createAdapter();
+    const servers = { search: { command: "theirs" } };
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_MCP_SERVERS: JSON.stringify(servers), TEAMRUN_FAKE_CODEX_STARTS_OWN_SERVERS: "true" });
     const off = host.createProvider();
     const on = off.withOwnMcpServers(true);
     const controller = new AbortController();
@@ -4710,22 +4779,25 @@ export class CodexAdapterTests {
       Assert.areNotEqual(-1, onServer, JSON.stringify(host.programs.started));
       controller.abort();
       const stopped = await holding;
-      host.idleTimer.advance(host.timings.idleLimit);
-      await host.programs.endOf(offServer);
-      const onRunning = !host.programs.ended.includes(onServer);
-      const after = adapter.clientCount;
-      const closed = JSON.stringify(host.programs.closed);
-      await adapter.runTurn(host.createRequest("echo", off), turnedOff, new AbortController().signal);
+      await adapter.runTurn(host.createRequest("echo", off, null, null, null, null, "read-only"), turnedOff, new AbortController().signal);
+      Assert.areEqual(2, host.programs.started.length);
+      Assert.areEqual(0, host.programs.ended.length);
+      await adapter.releaseProviderAsync(on);
       await host.programs.endedAt(2);
 
-      const argvOf = (listener: RecordingTurnListener): string => (JSON.parse(String(listener.texts[0])) as { argv: readonly string[] }).argv.join(" ");
+      const ordinary = JsonReader.parse(String(turnedOn.texts[0]));
+      const restricted = JsonReader.parse(String(turnedOff.texts[0]));
+      const thread = restricted.readObject("thread");
+      const config = thread.readObject("config");
+      Assert.areEqual("read-only", thread.readString("sandbox"));
+      Assert.isFalse(config.readObject("features").readBoolean("apps"));
+      Assert.isFalse(config.readObject("mcp_servers").readObject("search").readBoolean("enabled"));
       Assert.areEqual(TurnOutcome.Interrupted, stopped.outcome);
       Assert.areEqual(2, during);
       Assert.areEqual(0, stoppedDuring);
-      Assert.isTrue(onRunning, `The app server the switch turned on closed with the old one: ${closed}`);
-      Assert.areEqual(1, after, closed);
-      Assert.areEqual("app-server", argvOf(turnedOn));
-      Assert.areEqual("app-server -c features.apps=false", argvOf(turnedOff));
+      Assert.areEqual(0, adapter.clientCount);
+      Assert.areEqual("app-server", ordinary.readStringArray("argv").join(" "));
+      Assert.areEqual("app-server -c features.apps=false", restricted.readStringArray("argv").join(" "));
     }
     finally {
       await adapter.shutdown();
