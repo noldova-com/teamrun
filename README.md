@@ -665,6 +665,12 @@ So `src/noldova.teamrun.window/tests/page-focus.setup.ts` gives the frame the fo
 After a mouse click the browser no longer counts a focus set by a script as the keyboard's, and draws no `:focus-visible` for it, also in the tests and spec files after that one (#2531).
 So the same setup presses Shift before every test, and the same spec fails when a script's focus isn't counted as the keyboard's at a test's start.
 
+A test that runs out of its time isn't stopped: the step it was at goes on, and so do the steps after it, in the next test's page, where the rest of a typed text came out as a key's name (#3073).
+So `src/noldova.teamrun.window/tests/leftover-actions.setup.ts` lets a test end only once the user action it sent has ended, and refuses its further ones until the next test starts; `leftover-actions.setup.spec.ts` beside it fails when a timed-out test's typing or its next key reaches the next test.
+A leftover step that first waits for something else, such as a timer, and acts once the next test has started, still reaches that test.
+It leans on Vitest's internal `__vitest_browser_runner__.commands.triggerCommand` and on its names of the user actions, so a Vitest update means comparing its `packages/browser-playwright/src/commands` with them.
+`userEvent.type` asks the browser twice for each key, `userEvent.fill` once for the whole text, so a test that doesn't check the keys themselves fills its fields.
+
 The package tests also check that everyday use reads no large table whole, so TeamRun stays as fast on a database of years as on a new one.
 `DailyPathsTests` starts TeamRun on a small database, opens, scrolls, searches, sends, streams and deletes, records each SQL statement those steps run, and asks SQLite for its plan with `EXPLAIN QUERY PLAN`.
 It fails on a statement that reads all of `messages`, `messageText`, `__changes`, `approvals`, `backgroundTasks`, `chatWakes`, `pages`, `pageVersions` or `runOutputs`, through an index or not, and names the step, the table and the statement.
