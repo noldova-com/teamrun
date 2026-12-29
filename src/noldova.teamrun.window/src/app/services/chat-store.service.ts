@@ -318,7 +318,7 @@ export class ChatStoreService {
   private readonly sessionResetsSignal: WritableSignal<readonly SessionResetNote[]> = signal([]);
   private readonly steersSignal: WritableSignal<readonly Message[]> = signal([]);
   private readonly planReads: Set<string> = new Set();
-  private readonly signInReads: Map<string, Promise<JsonValue>> = new Map();
+  private readonly askedChecks: Map<string, Promise<void>> = new Map();
   private readonly membersSignal: WritableSignal<readonly ChatMember[]> = signal([]);
   private readonly membersLoadedSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly membersKnownSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -2645,27 +2645,28 @@ export class ChatStoreService {
   }
 
   public async checkProvider(providerId: string, report: (message: string) => void = this.providerFailed(ChatAction.CheckProvider, providerId)): Promise<boolean> {
-    return this.perform(() => this.readSignIn(providerId), report);
+    return this.perform(async () => {
+      const check = this.readSignIn(providerId);
+      this.askedChecks.set(providerId, check);
+      try {
+        await check;
+      }
+      finally {
+        if (this.askedChecks.get(providerId) === check)
+          this.askedChecks.delete(providerId);
+      }
+    }, report);
   }
 
   public async recheckSignIn(providerId: string, report: (message: string) => void = () => undefined): Promise<void> {
     if (this.signingIn().has(providerId) || this.terminalSignIns().has(providerId))
       return;
-    await this.attempt(async () => {
-      await (this.signInReads.get(providerId) ?? this.readSignIn(providerId));
-    }, report);
+    await this.attempt(() => this.askedChecks.get(providerId) ?? this.readSignIn(providerId), report);
   }
 
   private async readSignIn(providerId: string): Promise<void> {
-    const read = this.request(MethodName.ProviderCheck, new ProviderIdParams(providerId).toJson());
-    this.signInReads.set(providerId, read);
-    try {
-      this.setProviders(ChatStoreService.upsert(this.providersSignal(), Provider.fromJson(await read)));
-    }
-    finally {
-      if (this.signInReads.get(providerId) === read)
-        this.signInReads.delete(providerId);
-    }
+    const provider = Provider.fromJson(await this.request(MethodName.ProviderCheck, new ProviderIdParams(providerId).toJson()));
+    this.setProviders(ChatStoreService.upsert(this.providersSignal(), provider));
   }
 
   public canSignOut(provider: Provider): boolean {

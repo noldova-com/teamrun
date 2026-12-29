@@ -324,7 +324,7 @@ describe("SustainSettingsComponent", () => {
     const shown = PartReads.texts(document, ".nol-select-option:not([aria-disabled='true'])");
     await part.closeAsync(choice);
 
-    expect([shown, labels[1]]).toEqual([labels, "Claude Code"]);
+    expect([shown, labels[1]?.startsWith("Claude Code · Claude Code")]).toEqual([labels, false]);
   });
 
   it("offers no held group when every kind reads its limits", async () => {

@@ -6012,7 +6012,7 @@ describe("ChatStoreService", () => {
       expect(context.count(MethodName.ProviderCheck)).toBe(1);
     });
 
-    it("waits for a sign-in check that already runs in place of a second one, while one asked for by hand always starts", async () => {
+    it("checks a sign-in again with the check asked for that already runs, while one asked for by hand always starts", async () => {
       await store.initialize();
       const answers: DeferredResponse[] = [];
       context.answer(MethodName.ProviderCheck, () => {
@@ -6023,21 +6023,23 @@ describe("ChatStoreService", () => {
       const known = Required.of(store.providers().find(t => t.id === "c1"));
       const answer = (status: AuthStatus): JsonValue => known.withCheck(status, null, "1.0", SampleData.timestamp, null).toJson();
       const first = store.recheckSignIn("c1");
+      const early = store.checkProvider("c1");
       const asked = store.checkProvider("c1");
       const joined = store.recheckSignIn("c1");
-      expect(answers).toHaveLength(2);
+      expect(answers).toHaveLength(3);
 
       answers[0]?.resolve(answer(AuthStatus.LoggedIn));
-      await first;
+      answers[1]?.resolve(answer(AuthStatus.LoggedIn));
+      await Promise.all([first, early]);
       const late = store.recheckSignIn("c1");
-      expect(answers).toHaveLength(2);
-      answers[1]?.resolve(answer(AuthStatus.Expired));
+      expect(answers).toHaveLength(3);
+      answers[2]?.resolve(answer(AuthStatus.Expired));
       await Promise.all([asked, joined, late]);
 
       expect(store.providers().find(t => t.id === "c1")?.authStatus).toBe(AuthStatus.Expired);
       const after = store.recheckSignIn("c1");
-      expect(answers).toHaveLength(3);
-      answers[2]?.resolve(answer(AuthStatus.LoggedIn));
+      expect(answers).toHaveLength(4);
+      answers[3]?.resolve(answer(AuthStatus.LoggedIn));
       await after;
     });
 
