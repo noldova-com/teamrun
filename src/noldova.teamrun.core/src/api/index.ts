@@ -331,7 +331,7 @@ export { HandoverRange } from "../services/sustain/handover-range.js";
 export { HandoverEnds } from "../services/sustain/handover-ends.js";
 export { HandoverForm } from "../enums/handover-form.js";
 export { HandoverStep } from "../services/sustain/handover-step.js";
-export { StoppedReply } from "../services/sustain/stopped-reply.js";
+export { HandoverReply } from "../services/sustain/handover-reply.js";
 export { HandoverSummary } from "../services/sustain/handover-summary.js";
 export { SummaryTurn } from "../services/sustain/summary-turn.js";
 export { TitleTurn } from "../services/engine/title-turn.js";

@@ -17297,7 +17297,7 @@ export declare class HandoverStep {
 /**
  * What a handover carries of the reply that stopped at a usage limit: every step whole until `fit` shortens it.
  */
-export declare class StoppedReply {
+export declare class HandoverReply {
   /**
    * @param steps The reply's steps, oldest first.
    * @param message The reply's sequence number.
@@ -26224,7 +26224,7 @@ export declare class ParticipantContext {
    * and the messages from the last reply of the teammate's, the continued one included, that holds a compaction note of its own, not a
    * sub-agent's, on.
    * @param maximumBytes The most the prompt may take, or no limit but the window's.
-   * @returns The prompt with what it carried, the stopped reply shortened as `StoppedReply.fit` says when it and the history don't fit, or null
+   * @returns The prompt with what it carried, the stopped reply shortened as `HandoverReply.fit` says when it and the history don't fit, or null
    * when even the handover's left-out line doesn't fit.
    */
   public createHandoverAsync(reply: Message, sent: Message, continued: Message | null, handOffs: readonly Message[], windowTokens: number | null,

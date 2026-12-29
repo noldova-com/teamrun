@@ -13,7 +13,7 @@ import { Resources } from "../../resources.js";
 import { Handover } from "./handover.js";
 import type { HandoverStep } from "./handover-step.js";
 
-export class StoppedReply {
+export class HandoverReply {
   private readonly steps: readonly HandoverStep[];
   private readonly message: number;
   private readonly edits: ReadonlyMap<string, string>;
@@ -26,7 +26,7 @@ export class StoppedReply {
     this.message = message;
     this.edits = edits;
     this.texts = new Map(steps.map(t => [t.sequence, t.textOf(HandoverForm.Whole, message, edits)]));
-    this.used = [...this.texts.values()].reduce((sum, t) => sum + StoppedReply.sizeOf(t), 0);
+    this.used = [...this.texts.values()].reduce((sum, t) => sum + HandoverReply.sizeOf(t), 0);
   }
 
   public get shortened(): number {
@@ -54,7 +54,7 @@ export class StoppedReply {
     for (const { sequence } of this.steps) {
       if (this.used <= room)
         return;
-      this.used -= StoppedReply.sizeOf(this.textOf(sequence));
+      this.used -= HandoverReply.sizeOf(this.textOf(sequence));
       this.texts.delete(sequence);
       this.short.delete(sequence);
     }
@@ -65,7 +65,7 @@ export class StoppedReply {
       if (this.used <= most)
         return;
       const text = step.textOf(form, this.message, this.edits);
-      const saved = StoppedReply.sizeOf(this.textOf(step.sequence)) - StoppedReply.sizeOf(text);
+      const saved = HandoverReply.sizeOf(this.textOf(step.sequence)) - HandoverReply.sizeOf(text);
       if (saved <= 0)
         continue;
       this.texts.set(step.sequence, text);
@@ -77,7 +77,7 @@ export class StoppedReply {
   private newestWithin(most: number): number {
     let used = 0;
     const last = this.steps.findLastIndex(t => {
-      used += StoppedReply.sizeOf(this.textOf(t.sequence));
+      used += HandoverReply.sizeOf(this.textOf(t.sequence));
       return used > most;
     });
     return this.steps.length - 1 - last;

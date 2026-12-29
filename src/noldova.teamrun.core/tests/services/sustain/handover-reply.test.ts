@@ -8,10 +8,10 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Handover, HandoverForm, HandoverStep, Resources, StoppedReply } from "@noldova/teamrun.core";
+import { Handover, HandoverForm, HandoverReply, HandoverStep, Resources } from "@noldova/teamrun.core";
 
 @TestClass
-export class StoppedReplyTests {
+export class HandoverReplyTests {
   @TestMethod
   public writesAStepsResultWholeCutOrByItsLastLineAndATextAlwaysWhole(): void {
     const result = ["x".repeat(3_000), "exit 1"].join(Resources.lineSeparator);
@@ -27,21 +27,21 @@ export class StoppedReplyTests {
 
   @TestMethod
   public keepsEveryStepWholeWhenTheyTakeWhatTheyShould(): void {
-    const stopped = StoppedReplyTests.stoppedOf([100, 100]);
+    const stopped = HandoverReplyTests.stoppedOf([100, 100]);
 
-    stopped.fit(StoppedReplyTests.sizeOf(100) * 2, 10_000);
+    stopped.fit(HandoverReplyTests.sizeOf(100) * 2, 10_000);
 
-    Assert.areEqual("0 0 false|100,100", `${StoppedReplyTests.stateOf(stopped)}|${StoppedReplyTests.lengthsOf(stopped, 2)}`);
+    Assert.areEqual("0 0 false|100,100", `${HandoverReplyTests.stateOf(stopped)}|${HandoverReplyTests.lengthsOf(stopped, 2)}`);
   }
 
   @TestMethod
   public cutsTheOldestLongResultsFirstAndStopsOnceTheRestFits(): void {
-    const stopped = StoppedReplyTests.stoppedOf([10_000, 100, 10_000, 10_000]);
+    const stopped = HandoverReplyTests.stoppedOf([10_000, 100, 10_000, 10_000]);
 
     stopped.fit(25_000, 100_000);
 
-    const [first, second, third, last] = StoppedReplyTests.lengthsOf(stopped, 4).split(",").map(Number);
-    Assert.areEqual("1 0 true", StoppedReplyTests.stateOf(stopped));
+    const [first, second, third, last] = HandoverReplyTests.lengthsOf(stopped, 4).split(",").map(Number);
+    Assert.areEqual("1 0 true", HandoverReplyTests.stateOf(stopped));
     Assert.isTrue(Number(first) < 2_200 && second === 100 && third === 10_000 && last === 10_000);
   }
 
@@ -49,7 +49,7 @@ export class StoppedReplyTests {
   public shortensManySmallStepsToTheirLastLineFromTheOldestOnAndKeepsTheNewestAndTheTextsWhole(): void {
     const steps = Array.from({ length: 300 }, (_, index) => index % 100 === 0 ? new HandoverStep(index, "t".repeat(1_500))
       : new HandoverStep(index, null, `Tool: run ${index}`, ["o".repeat(1_400), `exit ${index}`].join(Resources.lineSeparator)));
-    const stopped = new StoppedReply(steps, 7, Resources.noInstructionEdits);
+    const stopped = new HandoverReply(steps, 7, Resources.noInstructionEdits);
 
     stopped.fit(60_000, 160_000);
 
@@ -63,11 +63,11 @@ export class StoppedReplyTests {
 
   @TestMethod
   public shortensOneHugeNewestResultToItsStartAndEndAndLeavesTheOthersAsTheyFit(): void {
-    const stopped = StoppedReplyTests.stoppedOf([100, 1_000_000]);
+    const stopped = HandoverReplyTests.stoppedOf([100, 1_000_000]);
 
     stopped.fit(50_000, 100_000);
 
-    Assert.areEqual("1 0 true", StoppedReplyTests.stateOf(stopped));
+    Assert.areEqual("1 0 true", HandoverReplyTests.stateOf(stopped));
     Assert.areEqual(100, stopped.textOf(0).length);
     Assert.isTrue(stopped.textOf(1).includes(Resources.formatHandoverCut(998_000, 7)), stopped.textOf(1).slice(900, 1_200));
   }
@@ -76,26 +76,26 @@ export class StoppedReplyTests {
   public leavesOutTheOldestStepsAndTextsOnlyWhenTheShortenedReplyOverrunsTheRoom(): void {
     const steps = [new HandoverStep(0, "a".repeat(500)), new HandoverStep(1, null, "Tool: one", ["o".repeat(900), "done"].join(Resources.lineSeparator)),
       new HandoverStep(2, "b".repeat(500)), new HandoverStep(3, "c".repeat(500))];
-    const some = new StoppedReply(steps, 7, Resources.noInstructionEdits);
-    const none = new StoppedReply(steps, 7, Resources.noInstructionEdits);
+    const some = new HandoverReply(steps, 7, Resources.noInstructionEdits);
+    const none = new HandoverReply(steps, 7, Resources.noInstructionEdits);
 
     some.fit(400, 1_100);
     none.fit(-5, -5);
 
-    Assert.areEqual("1 1 true", StoppedReplyTests.stateOf(some));
+    Assert.areEqual("1 1 true", HandoverReplyTests.stateOf(some));
     Assert.areEqual(["", ["Tool: one", "done"].join(Resources.lineSeparator), "b".repeat(500), "c".repeat(500)].join("|"), [0, 1, 2, 3].map(t => some.textOf(t)).join("|"));
-    Assert.areEqual("0 4 true", StoppedReplyTests.stateOf(none));
+    Assert.areEqual("0 4 true", HandoverReplyTests.stateOf(none));
   }
 
-  private static stoppedOf(lengths: readonly number[]): StoppedReply {
-    return new StoppedReply(lengths.map((t, index) => new HandoverStep(index, null, null, "r".repeat(t))), 7, Resources.noInstructionEdits);
+  private static stoppedOf(lengths: readonly number[]): HandoverReply {
+    return new HandoverReply(lengths.map((t, index) => new HandoverStep(index, null, null, "r".repeat(t))), 7, Resources.noInstructionEdits);
   }
 
-  private static stateOf(stopped: StoppedReply): string {
+  private static stateOf(stopped: HandoverReply): string {
     return `${stopped.shortened} ${stopped.leftOut} ${stopped.isCut}`;
   }
 
-  private static lengthsOf(stopped: StoppedReply, count: number): string {
+  private static lengthsOf(stopped: HandoverReply, count: number): string {
     return Array.from({ length: count }, (_, index) => stopped.textOf(index).length).join(",");
   }
 

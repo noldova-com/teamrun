@@ -31,7 +31,7 @@ import { HandoverPrompt } from "../sustain/handover-prompt.js";
 import { HandoverStep } from "../sustain/handover-step.js";
 import { HandoverSummary } from "../sustain/handover-summary.js";
 import { HandoverTurn } from "../sustain/handover-turn.js";
-import { StoppedReply } from "../sustain/stopped-reply.js";
+import { HandoverReply } from "../sustain/handover-reply.js";
 import { AttachmentStore } from "./attachment-store.js";
 
 export class ParticipantContext {
@@ -260,7 +260,7 @@ export class ParticipantContext {
       edits);
     const room = Handover.budgetOf(windowTokens, [instructions, opening, ...closes.map(t => Resources.transcriptSeparator + t)].filter(t => Object.isString(t)),
       sent.attachments, maximumBytes);
-    const stopped = Object.isNull(continued) ? null : new StoppedReply(ParticipantContext.stepsOf(continued), continued.sequence, edits);
+    const stopped = Object.isNull(continued) ? null : new HandoverReply(ParticipantContext.stepsOf(continued), continued.sequence, edits);
     const written = Object.isNull(continued) || Object.isNull(stopped) ? []
       : [this.stoppedTextOf(continued, stopped, steers, this.steerLinesOf(steers, titles, teammates), room, turns, compacted, teammates, edits)];
     const budget = room - written.reduce((sum, t) => sum + Handover.bytesOf(Resources.transcriptSeparator + t), 0);
@@ -277,7 +277,7 @@ export class ParticipantContext {
       history.kept.size + history.covered.size < turns.length || history.shortened.size > 0 || (stopped?.isCut ?? false));
   }
 
-  private stoppedTextOf(continued: Message, stopped: StoppedReply, steers: readonly Message[], lines: ReadonlyMap<string, string>, room: number,
+  private stoppedTextOf(continued: Message, stopped: HandoverReply, steers: readonly Message[], lines: ReadonlyMap<string, string>, room: number,
     turns: readonly HandoverTurn[], summary: HandoverSummary | null, teammates: ReadonlyMap<string, Teammate>, edits: ReadonlyMap<string, string>): string {
     const whole = ParticipantContext.continuedOf(continued, this.shownOf(continued, stopped, steers, lines, teammates), edits);
     const note = Resources.formatHandoverStoppedCut(continued.sequence, continued.chatId, edits);
@@ -292,7 +292,7 @@ export class ParticipantContext {
       ? ParticipantContext.continuedOf(continued, ParticipantContext.joined([note, this.shownOf(continued, stopped, steers, lines, teammates)]), edits) : whole;
   }
 
-  private shownOf(continued: Message, stopped: StoppedReply | null, steers: readonly Message[], lines: ReadonlyMap<string, string>,
+  private shownOf(continued: Message, stopped: HandoverReply | null, steers: readonly Message[], lines: ReadonlyMap<string, string>,
     teammates: ReadonlyMap<string, Teammate>): string {
     return this.dividedOf(continued, steers, lines, t => ParticipantContext.formatted(t,
       ParticipantContext.joined(ParticipantContext.stepsOf(t).map(u => stopped?.textOf(u.sequence) ?? String.empty)), teammates));
