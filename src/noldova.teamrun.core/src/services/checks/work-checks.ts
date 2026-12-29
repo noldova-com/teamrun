@@ -358,6 +358,7 @@ export class WorkChecks {
   }
 
   private static textOf(messages: readonly (Message | null)[]): string {
-    return messages.filter(t => t !== null).flatMap(t => t.details).filter(t => t.kind === DetailKind.Text).map(t => t.text).join(Resources.workCheckPartSeparator);
+    return messages.filter(t => t !== null).flatMap(t => t.details).filter(t => t.kind === DetailKind.Text).map(t => t.text)
+      .join(Resources.workCheckPartSeparator);
   }
 }
