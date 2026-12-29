@@ -67,7 +67,7 @@ describe("ProvidersViewComponent with one order for a provider's accounts", () =
     target.click();
     await settle();
   };
-  const create = async (reportsLimits: boolean = true, metered: number = providers.filter(t => t.enabled).length): Promise<void> => {
+  const create = async (reportsLimits: boolean = true): Promise<void> => {
     context = SampleData.createContext()
       .answer(MethodName.ProviderKindList, () => [{ ...SampleData.claude.toJson(), reportsLimits }])
       .answer(MethodName.ProviderList, () => providers.map(t => t.toJson()))
@@ -94,7 +94,7 @@ describe("ProvidersViewComponent with one order for a provider's accounts", () =
     element().style.width = "60rem";
     await Wait.until(() => expect(rows()).toHaveLength(providers.length));
     if (reportsLimits)
-      await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-your-providers .nol-teamrun-limit")).toHaveLength(metered * 2));
+      await Wait.until(() => expect(element().querySelectorAll(".nol-teamrun-your-providers .nol-teamrun-limit")).toHaveLength(providers.filter(t => t.enabled).length * 2));
     await settle();
   };
 
@@ -208,7 +208,7 @@ describe("ProvidersViewComponent with one order for a provider's accounts", () =
 
   it("never names an account whose limits TeamRun can't read as the next one, says so in its row, and still takes it with Use now", async () => {
     providers = [provider("p1", "Studio"), provider("p2", "Home", true, "http://127.0.0.1:11434"), provider("p3", "Main")];
-    await create(true, 2);
+    await create();
     const before = [chips(), part(".nol-teamrun-order-note", row("Home")).textContent?.trim(), line()];
 
     await click(part(".nol-teamrun-use-account", row("Home")));
@@ -221,7 +221,7 @@ describe("ProvidersViewComponent with one order for a provider's accounts", () =
   it("leaves an account whose limits TeamRun can't read out as the order is turned on", async () => {
     order = null;
     providers = [provider("p1", "Studio"), provider("p2", "Home", true, "http://127.0.0.1:11434"), provider("p3", "Main")];
-    await create(true, 2);
+    await create();
 
     await click(part(".nol-teamrun-one-account input"));
 

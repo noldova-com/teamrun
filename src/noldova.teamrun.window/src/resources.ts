@@ -5594,7 +5594,7 @@ export class Resources {
     return `All teammates on ${kind} use ${now}. ${then}`;
   }
 
-  public static formatAccountLacksModels(models: readonly string[]): string {
+  public static formatModelsNotOffered(models: readonly string[]): string {
     const named = new Intl.ListFormat("en-US", { type: "disjunction" }).format(models);
     return `Doesn't offer ${named}, so teammates on ${models.length === 1 ? "that model" : "those models"} skip it.`;
   }

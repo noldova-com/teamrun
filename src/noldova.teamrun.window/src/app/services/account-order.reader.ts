@@ -56,6 +56,6 @@ export class AccountOrderReader {
     const lacking = this.store.teammates().filter(t => t.providerId !== provider.id && order.isFollowedBy(t) && this.store.lacksModel(provider, t.model));
     const names = new Set(lacking.map(t => this.formatter.teammateModel(t, this.store.providers(), this.store.kinds(),
       this.store.modelCatalogs.loadedOf(provider.kind, t.providerId))));
-    return names.size === 0 ? [] : [[provider.id, Resources.formatAccountLacksModels([...names].toSorted())]];
+    return names.size === 0 ? [] : [[provider.id, Resources.formatModelsNotOffered([...names].toSorted())]];
   }
 }
