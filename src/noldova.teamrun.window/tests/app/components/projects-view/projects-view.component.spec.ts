@@ -3536,6 +3536,7 @@ describe("ProjectsViewComponent", () => {
         ["a unit under itself", () => organizationRow("DevOps"), () => teammateRow("Mia"), 0.5, null, String.empty, []],
         ["a row onto another organization", () => teammateRow("Mia"), () => teammateRow("Nova"), 0.5, null, String.empty, []]
       ];
+      expect(new Set(cases.map(t => t[4]))).toEqual(new Set([...Object.values(RowDropPlace), null]));
       const sent: unknown[][] = [];
       const keep = (id: string, parent: OrganizationParent | null, order: number): null => {
         sent.push([id, parent?.id ?? null, order]);
