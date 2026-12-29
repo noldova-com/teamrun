@@ -553,7 +553,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     this.childRuns = new ChildRuns(services, this.state, callbacks, tasks, commandStarter, this.keptSessions, this.wakes, this.stoppedCommands);
     this.runningWork = new RunningWork(services, this.state, tasks);
     this.lastingWorks = new LastingWorks(services, this.state, callbacks, tasks, this.childRuns, this.wakes);
-    this.replySustain = new ReplySustain(services, this.state, timer, planUsage, limits, new SustainAttempts(context), this.summaries, sustain,
+    this.replySustain = new ReplySustain(services, this.state, timer, planUsage, new SustainAttempts(context), this.summaries, sustain,
       this.accounts, this.keptSessions, this.wakes, callbacks);
     this.replySettings = new ReplySettingsReader(services, this.state, callbacks, this.replySustain);
     this.accountMoves = new AccountMoves(services, sustain, timer, callbacks);
@@ -2473,7 +2473,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
   private async startKeptInAsync(chatId: string, waiting: ReadonlyMap<Message, KeptReply>): Promise<void> {
     const work: ReplyWork[] = [];
     await this.goOnAsync(chatId);
-    for (const [kept, { hop, turns, chain, senders }] of waiting) {
+    for (const [kept, { hop, turns, chain, senders, isChosenHere }] of waiting) {
       const reply = await this.answeredAsync(kept);
       if (Object.isNull(reply.teammateId))
         throw new ServiceException(ErrorCode.InvalidParams, Resources.teammateRequired, [chatId]);
@@ -2482,7 +2482,8 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
       const teammate = await this.teammates.findAsync(reply.teammateId);
       const provider = await this.findProviderAsync(ReplyProvenance.of(reply).providerId);
       const trigger = await this.requireMessageAsync(String(reply.inReplyTo));
-      const item = new ReplyWork(reply, provider, teammate?.role ?? null, trigger, hop, null, chain, null, turns);
+      const item = new ReplyWork(reply, provider, teammate?.role ?? null, trigger, hop, null, chain, null, turns,
+        isChosenHere ?? await this.teammateReplies.isChosenHereAsync(chatId, reply.teammateId));
       const handOffs: Message[] = [];
       for (const handOff of senders.handOffs)
         handOffs.push(await this.messages.findAsync(handOff.id) ?? handOff);
@@ -3101,7 +3102,8 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     if (isOutside)
       await this.chats.addMemberAsync(member, transaction);
     return new WakeStart(Object.isNull(received) ? work
-      : new ReplyWork(work.message.withDetail(received), work.provider, work.instructions, work.trigger, work.hop, work.wake, work.chain, work.continued, work.turns),
+      : new ReplyWork(work.message.withDetail(received), work.provider, work.instructions, work.trigger, work.hop, work.wake, work.chain, work.continued,
+        work.turns, work.isChosenHere),
         null, false, isOutside);
   }
 

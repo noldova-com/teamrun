@@ -238,7 +238,7 @@ describe("OrganizationDetailsComponent", () => {
     expect([texts(".head .place", popover()), fact("Reports to")]).toEqual([[], "Offline"]);
   });
 
-  it.each([[null, "100% used \u00B7 Limit"], [20, "100% used \u00B7 Limit"], [100, "100% used \u00B7 5h"]] as const)(
+  it.each([[null, "Used up"], [20, "Used up \u00B7 5h 20%"], [100, "5-hour limit used up"]] as const)(
     "shows a used-up account as used up whatever its windows say: %s%%", async (used, shown) => {
       const windows = Object.isNull(used) ? [] : [new PlanWindow(PlanWindowName.FiveHour, used, null)];
       await create(context => context.answer(MethodName.PlanUsageList, () =>

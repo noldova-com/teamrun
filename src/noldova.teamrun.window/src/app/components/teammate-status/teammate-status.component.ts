@@ -41,8 +41,10 @@ export class TeammateStatusComponent {
   protected readonly shown: Signal<TeammateStatus> = computed(() => this.status() ?? this.statuses.statusOf(this.teammateId())());
   protected readonly label: Signal<string> = computed(() => {
     const teammate = this.shown() === TeammateStatus.UsageLimit && Object.isNull(this.status()) ? this.chats.teammate(this.teammateId()) : null;
-    const until = Object.isNull(teammate) ? null : this.usage.usedUpTimeOf(this.chats.planUsageOfProvider(teammate.providerId, teammate.model));
-    return Object.isNull(until) ? Resources.teammateStatusLabels[this.shown()] : Resources.formatUsageLimitUntil(until);
+    if (Object.isNull(teammate))
+      return Resources.teammateStatusLabels[this.shown()];
+    const usage = this.chats.planUsageOfProvider(teammate.providerId, teammate.model);
+    return this.usage.limitUntil(usage, this.chats.poolNameOf(usage));
   });
   protected readonly note: Signal<string | null> = computed(() => {
     if (this.shown() === TeammateStatus.ForYou) {

@@ -9,7 +9,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { EventName, Message, MessageAuthor, MessageStatus, PlanUsage } from "@noldova/teamrun.protocol";
+import { EventName, LimitPool, Message, MessageAuthor, MessageStatus, MethodName, PlanUsage, PlanWindow, PlanWindowName } from "@noldova/teamrun.protocol";
 import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
@@ -57,8 +57,9 @@ describe("TeammateStatusComponent", () => {
     return value;
   };
   const shown = (): string[] => [label(), getComputedStyle(dot()).borderTopColor];
-  const render = async (teammateId: string): Promise<void> => {
+  const render = async (teammateId: string, limitPools: readonly LimitPool[] = []): Promise<void> => {
     context = SampleData.createContext();
+    context.answer(MethodName.ProviderKindList, () => [{ ...SampleData.codex.toJson(), limitPools: limitPools.map(t => t.toJson()) }]);
     new TeammateFixture(context);
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
     fixture = TestBed.createComponent(TeammateStatusComponent);
@@ -148,6 +149,20 @@ describe("TeammateStatusComponent", () => {
 
     expect([labelled.startsWith("Usage limit until "), getComputedStyle(dot()).borderTopColor]).toEqual([true, colour("--nol-status-failed")]);
     expect(await HoverTooltip.readAsync(mark())).toBe(labelled);
+  });
+
+  it("names the few hours' limit and the pool that are used up, and a whole account's by neither", async () => {
+    await render("alice", [new LimitPool("own", "Own models", String.empty)]);
+    const until = "2099-01-01T08:00:00.000Z";
+    const stopped = async (name: PlanWindowName, pool: string | null): Promise<string> => {
+      context.emit(EventName.PlanUsageUpdated,
+        new PlanUsage("codex", "a1", [new PlanWindow(name, 97, until, null, null, false, null, pool)], started, null, true, until).toJson());
+      await fixture.whenStable();
+      return label().split(" until ").at(0) ?? "";
+    };
+
+    expect([await stopped(PlanWindowName.FiveHour, "own"), await stopped(PlanWindowName.Weekly, "own")])
+      .toEqual(["Own models 5-hour limit", "Own models limit"]);
   });
 
   it("says a status it is given in its own words alone, whoever's it is", async () => {
