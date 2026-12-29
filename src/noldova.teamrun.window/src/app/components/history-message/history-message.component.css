@@ -27,8 +27,8 @@
 }
 
 .hand-off-note,
-.return-note {
-  margin: var(--nol-space-3) 0 var(--nol-space-4);
+.resume-note {
+  padding-inline-start: var(--nol-space-3);
   color: var(--nol-teamrun-quiet, var(--nol-text-muted));
   font-size: var(--nol-text-label);
   line-height: var(--nol-line-label);
@@ -36,8 +36,8 @@
   user-select: text;
 }
 
-.resume-note {
-  padding-inline-start: var(--nol-space-3);
+.return-note {
+  margin: var(--nol-space-3) 0 var(--nol-space-4);
   color: var(--nol-teamrun-quiet, var(--nol-text-muted));
   font-size: var(--nol-text-label);
   line-height: var(--nol-line-label);
