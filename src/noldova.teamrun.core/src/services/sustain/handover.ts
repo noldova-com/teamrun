@@ -57,8 +57,10 @@ export class Handover {
         continue;
       }
       const short = turns[turn.index]?.short ?? null;
-      const size = Object.isNull(short) ? null : Handover.bytesOf(short + Resources.transcriptSeparator);
-      if (Object.isNull(size) || !Handover.fits(chatId, order, kept, turn.index, used + size, budget, edits))
+      if (Object.isNull(short))
+        break;
+      const size = Handover.bytesOf(short + Resources.transcriptSeparator);
+      if (!Handover.fits(chatId, order, kept, turn.index, used + size, budget, edits))
         break;
       shortened.set(turn.index, short);
       used += size;
