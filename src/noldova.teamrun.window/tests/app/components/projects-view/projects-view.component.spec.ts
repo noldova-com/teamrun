@@ -3592,7 +3592,7 @@ describe("ProjectsViewComponent", () => {
       }
     });
 
-    it("moves nothing when the row is released below the organizations", async () => {
+    it("moves nothing when the row is released below the organizations or over another one's unit", async () => {
       const sent: string[] = [];
       await createOrganization(answerArrangements(sent));
       const before = names();
@@ -3600,12 +3600,16 @@ describe("ProjectsViewComponent", () => {
       await settle();
 
       const release = await holdDragAsync(teammateRow("Nova"), projectRow(SampleData.otherProject.name), 3);
-      const marks = element().querySelectorAll(`[${Resources.rowDropAttribute}]`).length;
+      const marks = [element().querySelectorAll(`[${Resources.rowDropAttribute}]`).length];
       await release();
+      await dropFinished();
+      const releaseOver = await holdDragAsync(teammateRow("Nova"), organizationRow("Research"), 0.5);
+      marks.push(element().querySelectorAll(`[${Resources.rowDropAttribute}]`).length);
+      await releaseOver();
       await dropFinished();
       await settle();
 
-      expect([names(), sent, marks]).toEqual([before, [], 0]);
+      expect([names(), sent, marks]).toEqual([before, [], [0, 0]]);
     });
 
     it("moves a teammate and a unit into any unit or to the top from the row's menu, opening a folded one, saying where and keeping the focus on the row", async () => {

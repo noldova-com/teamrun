@@ -179,8 +179,8 @@ LICENSE file in the root directory of this source tree.
 <ng-template #teammateRows let-organization="organization" let-parent="parent" let-level="level">
   <div cdkDropList class="nol-teamrun-drop-list" role="none" [cdkDropListSortingDisabled]="true">
     @for (teammate of parent.teammates; track teammate.id) {
-      <div cdkDrag [cdkDragBoundary]="resources.organizationListSelector" class="nol-teamrun-drag-item" role="none" [cdkDragData]="teammateKeyOf(parent, teammate)"
-        (cdkDragStarted)="holdRows(menu)" (cdkDragMoved)="aimRow(organization, $event)" (cdkDragEnded)="dropRow(organization)">
+      <div cdkDrag [cdkDragBoundary]="resources.organizationListSelector" class="nol-teamrun-drag-item" role="none"
+        (cdkDragStarted)="holdRows(menu)" (cdkDragMoved)="aimRow(organization, explorerRowOf(parent, teammate), $event)" (cdkDragEnded)="dropRow(organization)">
         <ng-container [ngTemplateOutlet]="teammateRow" [ngTemplateOutletContext]="{ $implicit: teammate, organization, parent, level }" />
       </div>
     }
@@ -190,8 +190,8 @@ LICENSE file in the root directory of this source tree.
 <ng-template #departmentRows let-organization="organization" let-parent="parent" let-level="level">
   <div cdkDropList class="nol-teamrun-drop-list" role="none" [cdkDropListSortingDisabled]="true">
     @for (department of parent.departments; track department.id) {
-      <div cdkDrag [cdkDragBoundary]="resources.organizationListSelector" class="nol-teamrun-drag-item" role="none" [cdkDragData]="department.id"
-        (cdkDragStarted)="holdRows(menu)" (cdkDragMoved)="aimRow(organization, $event)" (cdkDragEnded)="dropRow(organization)">
+      <div cdkDrag [cdkDragBoundary]="resources.organizationListSelector" class="nol-teamrun-drag-item" role="none"
+        (cdkDragStarted)="holdRows(menu)" (cdkDragMoved)="aimRow(organization, explorerRowOf(parent, department), $event)" (cdkDragEnded)="dropRow(organization)">
         <div cdkDragHandle class="nol-teamrun-row nol-teamrun-organization-row nol-teamrun-department-row" [style.--nol-teamrun-level]="level"
           [nolTeamrunTreeItem]="organizationsTree" [treeKey]="department.id" [treeLabel]="department.name" [treeParent]="parent.key" [treeLevel]="level + 1"
           [nolTooltip]="department.name" [nolTooltipSide]="beside" [nolTooltipTruncated]="true" [treeExpanded]="!isCollapsed(department.id)" [treeMovable]="true"
@@ -213,11 +213,11 @@ LICENSE file in the root directory of this source tree.
           <ng-template #departmentMenu>
             <nol-menu>
               <button nol-menu-item [icon]="resources.moveToUnitIcon" [label]="resources.moveToUnitLabel" [nolMenuTriggerFor]="departmentMoveMenu"
-                [disabled]="unitChoicesOf(organization, department.id).length === 0"></button>
+                [disabled]="organization.choicesFor(explorerRowOf(parent, department)).length === 0"></button>
             </nol-menu>
           </ng-template>
           <ng-template #departmentMoveMenu>
-            <ng-container [ngTemplateOutlet]="unitChoices" [ngTemplateOutletContext]="{ organization, key: department.id }" />
+            <ng-container [ngTemplateOutlet]="unitChoices" [ngTemplateOutletContext]="{ organization, parent, item: department }" />
           </ng-template>
         </div>
         @if (!isCollapsed(department.id)) {
@@ -236,7 +236,7 @@ LICENSE file in the root directory of this source tree.
 </ng-template>
 
 <ng-template #teammateRow let-teammate let-organization="organization" let-parent="parent" let-level="level">
-  @let key = teammateKeyOf(parent, teammate);
+  @let key = explorerRowOf(parent, teammate).key;
   <div cdkDragHandle class="nol-teamrun-row nol-teamrun-teammate-row" [style.--nol-teamrun-level]="level"
     [class.nol-teamrun-selected]="isChatMarked(organization.id, teammate)" [attr.aria-selected]="isChatMarked(organization.id, teammate)" [nolTeamrunTreeItem]="organizationsTree"
     [treeKey]="key" [treeLabel]="teammate.name" [treeParent]="parent.key" [treeLevel]="level + 1" [treeMovable]="true"
@@ -260,7 +260,7 @@ LICENSE file in the root directory of this source tree.
         }
         <button nol-menu-item [icon]="resources.moveToProjectIcon"
           [label]="projectId === null ? resources.moveToProjectLabel : resources.moveToAnotherProjectLabel" [nolMenuTriggerFor]="teammateMoveMenu"></button>
-        @if (unitChoicesOf(organization, key).length > 0) {
+        @if (organization.choicesFor(explorerRowOf(parent, teammate)).length > 0) {
           <button nol-menu-item [icon]="resources.moveToUnitIcon" [label]="resources.moveToUnitLabel" [nolMenuTriggerFor]="teammateUnitMenu"></button>
         }
         @if (accountMoves.rowsOf(teammate, menuMembers()).length > 0) {
@@ -276,7 +276,7 @@ LICENSE file in the root directory of this source tree.
       </nol-menu>
     </ng-template>
     <ng-template #teammateUnitMenu>
-      <ng-container [ngTemplateOutlet]="unitChoices" [ngTemplateOutletContext]="{ organization, key }" />
+      <ng-container [ngTemplateOutlet]="unitChoices" [ngTemplateOutletContext]="{ organization, parent, item: teammate }" />
     </ng-template>
     <ng-template #teammateAccountMenu>
       <nol-menu>
@@ -304,10 +304,11 @@ LICENSE file in the root directory of this source tree.
   }
 </ng-template>
 
-<ng-template #unitChoices let-organization="organization" let-key="key">
+<ng-template #unitChoices let-organization="organization" let-parent="parent" let-item="item">
+  @let row = explorerRowOf(parent, item);
   <nol-menu>
-    @for (choice of unitChoicesOf(organization, key); track choice.key) {
-      <button nol-menu-item [label]="choice.label" (triggered)="moveToUnit(organization, key, choice)"></button>
+    @for (choice of organization.choicesFor(row); track choice.key) {
+      <button nol-menu-item [label]="choice.label" (triggered)="moveToUnit(organization, row, choice)"></button>
     }
   </nol-menu>
 </ng-template>

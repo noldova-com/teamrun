@@ -6,29 +6,38 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { OrganizationNodeKind, OrganizationParent } from "@noldova/teamrun.protocol";
+import { OrganizationNodeKind, OrganizationParent, type Teammate } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import type { IOrganizationRows } from "../interfaces/i-organization-rows";
+import { OrganizationExplorerDepartment } from "./organization-explorer-department";
 
 export class OrganizationExplorerRow {
   public readonly key: string;
+  public readonly id: string;
   public readonly name: string;
   public readonly node: OrganizationParent;
   public readonly container: IOrganizationRows;
   public readonly unit: IOrganizationRows | null;
 
-  private constructor(key: string, name: string, node: OrganizationParent, container: IOrganizationRows, unit: IOrganizationRows | null) {
+  private constructor(key: string, id: string, name: string, kind: OrganizationNodeKind, container: IOrganizationRows, unit: IOrganizationRows | null) {
     this.key = key;
+    this.id = id;
     this.name = name;
-    this.node = node;
+    this.node = new OrganizationParent(kind, id);
     this.container = container;
     this.unit = unit;
   }
 
+  public static of(container: IOrganizationRows, item: Teammate | OrganizationExplorerDepartment): OrganizationExplorerRow {
+    return item instanceof OrganizationExplorerDepartment
+      ? new OrganizationExplorerRow(item.key, item.id, item.name, OrganizationNodeKind.Department, container, item)
+      : new OrganizationExplorerRow(OrganizationExplorerRow.teammateKeyOf(container, item.id), item.id, item.name, OrganizationNodeKind.Teammate, container, null);
+  }
+
   public static under(container: IOrganizationRows): readonly OrganizationExplorerRow[] {
-    return [...container.teammates.map(t => new OrganizationExplorerRow(OrganizationExplorerRow.teammateKeyOf(container, t.id), t.name, OrganizationParent.teammate(t.id), container, null)),
-      ...container.departments.flatMap(t => [new OrganizationExplorerRow(t.key, t.name, t.parent, container, t), ...OrganizationExplorerRow.under(t)])];
+    return [...container.teammates.map(t => OrganizationExplorerRow.of(container, t)),
+      ...container.departments.flatMap(t => [OrganizationExplorerRow.of(container, t), ...OrganizationExplorerRow.under(t)])];
   }
 
   public static teammateKeyOf(container: IOrganizationRows, teammateId: string): string {
@@ -49,10 +58,6 @@ export class OrganizationExplorerRow {
 
   public nodeOf(id: string): OrganizationParent {
     return new OrganizationParent(this.node.kind, id);
-  }
-
-  public get id(): string {
-    return this.node.id ?? String.empty;
   }
 
   public get isTeammate(): boolean {

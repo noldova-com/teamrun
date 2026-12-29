@@ -242,8 +242,8 @@ export class ProjectsViewComponent {
     return this.flags.ofTeammate(teammateId).length > 0;
   }
 
-  protected teammateKeyOf(parent: IOrganizationRows, teammate: Teammate): string {
-    return OrganizationExplorerRow.teammateKeyOf(parent, teammate.id);
+  protected explorerRowOf(parent: IOrganizationRows, item: Teammate | OrganizationExplorerDepartment): OrganizationExplorerRow {
+    return OrganizationExplorerRow.of(parent, item);
   }
 
   protected foldedStatusOf(organizationId: string, department: OrganizationExplorerDepartment): TeammateStatus | null {
@@ -427,12 +427,12 @@ export class ProjectsViewComponent {
 
   protected moveDepartment(organization: OrganizationExplorer, parent: IOrganizationRows, department: OrganizationExplorerDepartment, step: number): void {
     this.moveRow(this.organizationsTree, department.id, department.name, parent.departments.map(t => t.id), step,
-      ids => this.arrangeIn(organization, department.id, ids));
+      ids => this.arrange(organization, this.explorerRowOf(parent, department), ids));
   }
 
   protected moveTeammate(organization: OrganizationExplorer, parent: IOrganizationRows, teammate: Teammate, step: number): void {
-    const key = this.teammateKeyOf(parent, teammate);
-    this.moveRow(this.organizationsTree, teammate.id, teammate.name, parent.teammates.map(t => t.id), step, ids => this.arrangeIn(organization, key, ids), key);
+    const row = this.explorerRowOf(parent, teammate);
+    this.moveRow(this.organizationsTree, teammate.id, teammate.name, parent.teammates.map(t => t.id), step, ids => this.arrange(organization, row, ids), row.key);
   }
 
   protected moveProject(project: Project, step: number): void {
@@ -487,8 +487,8 @@ export class ProjectsViewComponent {
       void this.catalog.moveAsync(event.item.data, ProjectsViewComponent.arranged(event, this.organizations()).indexOf(event.item.data));
   }
 
-  protected aimRow(organization: OrganizationExplorer, event: CdkDragMove<string>): void {
-    this.rowDrag.aim(organization, event.source.data, event.pointerPosition.y);
+  protected aimRow(organization: OrganizationExplorer, row: OrganizationExplorerRow, event: CdkDragMove): void {
+    this.rowDrag.aim(organization, row, event.pointerPosition.y);
   }
 
   protected dropRow(organization: OrganizationExplorer): void {
@@ -498,19 +498,11 @@ export class ProjectsViewComponent {
       this.placeRow(organization, drop);
   }
 
-  protected unitChoicesOf(organization: OrganizationExplorer, key: string): readonly OrganizationPlaceChoice[] {
-    const row = organization.rowOf(key);
-    return Object.isNull(row) ? [] : organization.choicesFor(row);
-  }
-
-  protected moveToUnit(organization: OrganizationExplorer, key: string, choice: OrganizationPlaceChoice): void {
-    const row = organization.rowOf(key);
-    const drop = Object.isNull(row) ? null : OrganizationRowDrop.into(organization, row, organization.rowsUnder(choice.parent));
-    if (Object.isNull(drop))
-      return;
-    this.placeRow(organization, drop);
-    this.announceMove(Resources.formatRowMovedInto(drop.row.name, drop.container.name));
-    this.organizationsTree.focusLater(drop.row.keyIn(drop.container));
+  protected moveToUnit(organization: OrganizationExplorer, row: OrganizationExplorerRow, choice: OrganizationPlaceChoice): void {
+    const container = organization.rowsUnder(choice.parent);
+    this.placeRow(organization, OrganizationRowDrop.into(row, container));
+    this.announceMove(Resources.formatRowMovedInto(row.name, container.name));
+    this.organizationsTree.focusLater(row.keyIn(container));
   }
 
   protected dropProject(event: CdkDragDrop<unknown, unknown, string>): void {
@@ -668,12 +660,6 @@ export class ProjectsViewComponent {
     const placed = ids.filter(t => t !== id);
     placed.splice(index, 0, id);
     return placed;
-  }
-
-  private arrangeIn(organization: OrganizationExplorer, key: string, placed: readonly string[]): void {
-    const row = organization.rowOf(key);
-    if (!Object.isNull(row))
-      this.arrange(organization, row, placed);
   }
 
   private arrange(organization: OrganizationExplorer, row: OrganizationExplorerRow, placed: readonly string[]): void {

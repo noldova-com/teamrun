@@ -11,31 +11,32 @@ import "@noldova/context.core";
 import { Resources } from "../../resources";
 import type { TreeItemDirective } from "../components/projects-view/tree-item.directive";
 import type { OrganizationExplorer } from "../models/organization-explorer";
+import type { OrganizationExplorerRow } from "../models/organization-explorer-row";
 import { OrganizationRowDrop } from "../models/organization-row-drop";
 
 export class OrganizationRowDrag {
   private readonly rows: () => readonly TreeItemDirective[];
   private drop: OrganizationRowDrop | null = null;
-  private marked: HTMLElement | null = null;
+  private marked: readonly HTMLElement[] = [];
 
   public constructor(rows: () => readonly TreeItemDirective[]) {
     this.rows = rows;
   }
 
-  public aim(organization: OrganizationExplorer, key: string, y: number): void {
+  public aim(organization: OrganizationExplorer, row: OrganizationExplorerRow, y: number): void {
     const rows = this.rows().filter(t => !Object.isNull(t.element.closest(Resources.organizationListSelector)));
     const target = rows.find(t => OrganizationRowDrag.holds(t.element, y));
-    const row = organization.rowOf(key);
-    const box = target?.element.getBoundingClientRect();
     this.clear();
-    if (Object.isUndefined(target) || Object.isUndefined(box) || Object.isNull(row))
+    if (Object.isUndefined(target))
       return;
+    const box = target.element.getBoundingClientRect();
     this.drop = OrganizationRowDrop.at(organization, row, target.treeKey(), (y - box.top) / box.height, target.isExpanded());
     const drop = this.drop;
     if (Object.isNull(drop))
       return;
-    this.marked = rows.find(t => t.treeKey() === drop.markedKey)?.element ?? null;
-    this.marked?.setAttribute(Resources.rowDropAttribute, drop.place);
+    this.marked = rows.filter(t => t.treeKey() === drop.markedKey).map(t => t.element);
+    for (const element of this.marked)
+      element.setAttribute(Resources.rowDropAttribute, drop.place);
   }
 
   public end(): OrganizationRowDrop | null {
@@ -45,8 +46,9 @@ export class OrganizationRowDrag {
   }
 
   private clear(): void {
-    this.marked?.removeAttribute(Resources.rowDropAttribute);
-    this.marked = null;
+    for (const element of this.marked)
+      element.removeAttribute(Resources.rowDropAttribute);
+    this.marked = [];
     this.drop = null;
   }
 
