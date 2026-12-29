@@ -47,6 +47,7 @@ import { ParticipantContext } from "./participant-context.js";
 import { PlanFirstGate } from "./plan-first-gate.js";
 import { ReadOnlyLaunch } from "./read-only-launch.js";
 import { ReminderClock } from "./reminder-clock.js";
+import type { ReplyAccounts } from "./reply-accounts.js";
 import { ReplyOrder } from "./reply-order.js";
 import type { ReplyPlaces } from "./reply-places.js";
 import type { ReplyRun } from "./reply-run.js";
@@ -77,6 +78,7 @@ export class WakeTurns {
   private readonly reminders: SessionReminders;
   private readonly timer: ITimer;
   private readonly sustain: SustainRouter;
+  private readonly accounts: ReplyAccounts;
   private readonly findWorkFolderAsync: IEngineCallbacks["findWorkFolderAsync"];
   private readonly findProviderAsync: IEngineCallbacks["findProviderAsync"];
   private readonly wakeRequestedAsync: IEngineCallbacks["wakeRequestedAsync"];
@@ -106,7 +108,7 @@ export class WakeTurns {
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, replyHops: Map<string, Map<string, ReplyStep>>,
     followed: Map<ReplyWork, Promise<ReplyRun>>, toolCalls: McpToolCalls, childRuns: ChildRuns, readIdleCompaction: () => boolean, wakes: ChatWakes,
     readTurnLimit: () => number, ownCompactions: OwnCompactions, owedWakes: OwedWakes, reminders: SessionReminders, timer: ITimer,
-    sustain: SustainRouter) {
+    sustain: SustainRouter, accounts: ReplyAccounts) {
     this.context = services.context;
     this.chats = services.chats;
     this.messages = services.messages;
@@ -129,6 +131,7 @@ export class WakeTurns {
     this.reminders = reminders;
     this.timer = timer;
     this.sustain = sustain;
+    this.accounts = accounts;
     this.findWorkFolderAsync = callbacks.findWorkFolderAsync;
     this.findProviderAsync = callbacks.findProviderAsync;
     this.wakeRequestedAsync = callbacks.wakeRequestedAsync;
@@ -202,19 +205,22 @@ export class WakeTurns {
     const starterIds = Object.isNull(reminder) ? this.ownerIdsOf(source, wake.endedTaskIds) : [reminder.setByMessageId];
     const possibleIds = wake.compaction ? [] : await this.reminders.possibleOwnerIdsAsync(source, this.timer.now());
     const ownerIds = [...starterIds.length === 0 ? [source.id] : starterIds, ...possibleIds];
-    if ((!Object.isNull(reminder) || !WakeTurns.isUnexplained(wake)) && await this.hasOutlivedLaunchAsync(source, provenance, wake, ownerIds)) {
+    const provider = await this.findProviderAsync(provenance.providerId);
+    const isOff = provider?.enabled === false;
+    if (isOff && !Object.isNull(reminder) && !(await this.accounts.nextInAsync(teammate, source.chatId, false)).canReply) {
+      for (const each of due)
+        await this.reminders.updateAsync(each.missed());
+      return null;
+    }
+    if ((!Object.isNull(reminder) || !WakeTurns.isUnexplained(wake)) && (isOff || await this.hasOutlivedLaunchAsync(source, provenance, wake, ownerIds))) {
       if (Object.isNull(reminder))
         await this.keepForLaterAsync(source, wake, stoppedTaskIds, null);
       for (const each of due)
         await this.deliverAsync(source, each);
       return null;
     }
-    const provider = await this.findProviderAsync(provenance.providerId);
-    if (provider?.enabled === false) {
-      if (!Object.isNull(reminder))
-        await this.reminders.updateAsync(reminder.missed());
+    if (isOff)
       return null;
-    }
     if (wake.compaction && !Object.isNull(provider) && await this.sustain.isEntryOutAsync(new TeammateFallback(provider.id, provenance.requested.model)))
       return null;
     const now = new Date().toISOString();
