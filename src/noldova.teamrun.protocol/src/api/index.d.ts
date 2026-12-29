@@ -2205,6 +2205,8 @@ export declare class Resources {
   public static readonly automationIdField: string;
   /** Wire field name of `MessageSender.automation`. */
   public static readonly automationField: string;
+  /** Wire field name of `SenderAutomation.modeId`. */
+  public static readonly modeIdField: string;
   /** Wire field name of `SenderAutomation.modeLevel`. */
   public static readonly modeLevelField: string;
   /** The word a person reads for one automation, in small letters; every text takes it from here. */
@@ -20410,15 +20412,27 @@ export declare class ChatMember {
 export declare class SenderAutomation {
   /** The `Automation` id. */
   public readonly automationId: string;
-  /** The permission level its replies never go above, from 0, read only. */
-  public readonly modeLevel: number;
+  /** The kind of the provider whose mode was saved. */
+  public readonly kind: string;
+  /** The saved mode's id on that kind; `null` for a default that the provider doesn't name, or where only the level counts. */
+  public readonly modeId: string | null;
+  /** The saved mode's permission level, from 0, read only; `null` where TeamRun can't tell how much the mode allows. */
+  public readonly modeLevel: number | null;
   /**
    * Initializes a validated instance.
    * @param automationId The `Automation` id.
-   * @param modeLevel The permission level its replies never go above, from 0, read only.
+   * @param kind The kind of the provider whose mode was saved.
+   * @param modeId The saved mode's id on that kind, or `null`.
+   * @param modeLevel The saved mode's permission level, from 0, read only, or `null` when it's unknown.
    * @throws ArgumentException when a value does not fit its field.
    */
-  public constructor(automationId: string, modeLevel: number);
+  public constructor(automationId: string, kind: string, modeId: string | null, modeLevel: number | null);
+  /** Whether any mode up to the level counts, since no one mode was saved. */
+  public get isLevelOnly(): boolean;
+  /** Whether both allow the same mode. */
+  public hasModeOf(other: SenderAutomation): boolean;
+  /** The same automation, held to a level instead of a mode. */
+  public withLevelOnly(modeLevel: number): SenderAutomation;
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromReader(reader: JsonReader): SenderAutomation;
   /** Returns the wire representation. */

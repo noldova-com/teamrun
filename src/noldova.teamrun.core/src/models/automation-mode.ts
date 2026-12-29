@@ -7,13 +7,15 @@
  */
 
 export class AutomationMode {
-  public readonly level: number;
+  public readonly kind: string;
   public readonly id: string | null;
+  public readonly level: number | null;
   public readonly name: string | null;
 
-  public constructor(level: number, id: string | null, name: string | null) {
-    this.level = level;
+  public constructor(kind: string, id: string | null, level: number | null, name: string | null) {
+    this.kind = kind;
     this.id = id;
+    this.level = level;
     this.name = name;
   }
 }

@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import {
   AutomationHoldParams, type AutomationIdParams, AutomationRule, AutomationRun, AutomationRunState, type AutomationSaveParams, AutomationsPayload,
   type AutomationSwitchParams, ChatCreateParams, ChatIdParams, ChatMemberParams, ChatSessionResetParams, DetailKind, ErrorCode, Event, EventName,
-  type Message, MessageIdParams, MessageStatus, SenderAutomation
+  type Message, MessageIdParams, MessageStatus
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -297,8 +297,7 @@ export class AutomationsService implements IAutomationsService {
     }
     if (runs.filter(t => t.isOpen).length >= Resources.automationsAtOnce || await this.isTargetBusyAsync(automation))
       return false;
-    const usage = await this.engine.automationUsageAsync(rule.teammateId, rule.chatId ?? automation.ownChatId,
-      new SenderAutomation(automation.id, automation.modeLevel));
+    const usage = await this.engine.automationUsageAsync(rule.teammateId, rule.chatId ?? automation.ownChatId, automation.sender);
     if (!Object.isNull(usage)) {
       const note = Resources.formatAutomationUsedUp(usage.until);
       if (automation.note === note)
@@ -328,8 +327,8 @@ export class AutomationsService implements IAutomationsService {
     let chatId = rule.chatId ?? automation.ownChatId;
     try {
       chatId = await this.chatOfAsync(automation);
-      const result = await this.engine.sendAutomationAsync(new AutomationSend(chatId, rule.teammateId, rule.text, rule.name,
-        new SenderAutomation(automation.id, automation.modeLevel)), this.holding.signal);
+      const result = await this.engine.sendAutomationAsync(new AutomationSend(chatId, rule.teammateId, rule.text, rule.name, automation.sender),
+        this.holding.signal);
       const [reply] = result.replies;
       if (Object.isUndefined(reply))
         throw new ServiceException(ErrorCode.Conflict, Resources.automationNoReply, []);

@@ -1226,7 +1226,7 @@ export class CodexSubAgentsTests {
 
   @TestMethod
   @TestData("complete", Resources.codexReadOnlyMode, Resources.codexReadOnlyMode, "gpt-b/high", "null/null", false)
-  @TestData("unansweredStart", Resources.codexReadOnlyMode, Resources.codexFullAccessMode, "gpt-a/low", "gpt-a/low", true)
+  @TestData("unansweredStart", Resources.codexReadOnlyMode, Resources.codexPlanMode, "gpt-a/low", "gpt-a/low", true)
   @TestData("unansweredStart", null, Resources.codexFullAccessMode, "gpt-a/low", "gpt-a/low", true)
   @TestData("unansweredStart", null, null, "gpt-a/low", "gpt-a/low", false)
   public async namesTheSettingsAWakeRunsWithAfterALaterTurnAndSendsThemAgainAfterAStartWithoutAnAnswer(prompt: string, mode: string | null, later: string | null,

@@ -20590,16 +20590,40 @@ export declare class AnswerLimit {
   public constructor(isOutside: boolean, automation: SenderAutomation | null);
   /** The limit a stored sender sets; none for a person's own message. */
   public static of(sender: MessageSender | null): AnswerLimit;
+  /** The limit a message sets by itself: the one kept in it, else its sender's; the one of a message from outside for a wake that keeps none. */
+  public static ofMessage(message: Message): AnswerLimit;
+  /** Whether the message keeps a limit of its own, for when the replies it follows from are gone. */
+  public static isKeptBy(message: Message): boolean;
+  /** The limit that keeps to all of these; none for none. */
+  public static lowestOf(limits: readonly AnswerLimit[]): AnswerLimit;
+  /** What a message keeps of the limit in its payload; empty without a limit. */
+  public get kept(): JsonObject;
   /** Whether both limits allow the same. */
   public equals(other: AnswerLimit): boolean;
 }
 
-/** The permission mode an automation is saved with: its level, which no run passes, its id and the name a person reads. */
+/** The permission mode an automation is saved with, on the kind of the teammate's provider. */
 export declare class AutomationMode {
-  public readonly level: number;
+  public readonly kind: string;
+  /** The mode's id, or null for a default that the provider doesn't name. */
   public readonly id: string | null;
+  /** How much the mode allows, from 0, read only; null where TeamRun can't tell. */
+  public readonly level: number | null;
+  /** The name a person reads, or null for a mode the provider doesn't list. */
   public readonly name: string | null;
-  public constructor(level: number, id: string | null, name: string | null);
+  public constructor(kind: string, id: string | null, level: number | null, name: string | null);
+}
+
+/** Which modes a run may use: the saved one, and those TeamRun knows to allow no more. */
+export declare class AutomationModes {
+  /** How much a mode allows, or null for one the provider doesn't list or doesn't mark. */
+  public static levelOf(adapter: IProviderAdapter, id: string | null): number | null;
+  /** Whether the first mode is known to allow less than the other, or no more than reading. */
+  public static isLower(adapter: IProviderAdapter, id: string | null, other: string | null): boolean;
+  /** The mode a run uses while the teammate is in this one, as the only item; empty where none is known to keep to the saved one. */
+  public static within(adapter: IProviderAdapter, mode: string | null, saved: SenderAutomation): readonly (string | null)[];
+  /** The same mode, refused with a Conflict where there is none. */
+  public static requireWithin(adapter: IProviderAdapter, mode: string | null, saved: SenderAutomation): string | null;
 }
 
 /** The message a run starts with. */
@@ -26376,6 +26400,10 @@ export declare class ModeGateItem {
    * The handed teammate whose own Plan first a helper's ask is checked against, or `null` for the reply's own.
    */
   public readonly planner: HelperPlanner | null;
+  /**
+   * The replies that set the reminder or started the work a turn starts from, whose limits count instead of the reply's; empty where the reply's own count.
+   */
+  public readonly ownerIds: readonly string[];
 
   /**
    * Creates the item.
@@ -26386,9 +26414,10 @@ export declare class ModeGateItem {
    * @param planning Whether the reply plans first.
    * @param leftPlan Whether the reply planned first and has left its plan mode since the person approved the plan.
    * @param planner The handed teammate whose own Plan first the check reads for a helper's ask, or `null` (the default) for the reply's.
+   * @param ownerIds The replies that set the reminder or started the work a turn starts from, whose limits count instead of the reply's; none by default.
    */
   public constructor(path: ModeGatePath, reply: Message, kind: string, mode: string | null, planning: boolean, leftPlan?: boolean,
-    planner?: HelperPlanner | null);
+    planner?: HelperPlanner | null, ownerIds?: readonly string[]);
 }
 
 /**

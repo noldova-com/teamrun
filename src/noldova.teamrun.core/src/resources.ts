@@ -158,6 +158,8 @@ export class Resources {
   public static readonly electronRunAsNodeVariable: string = "ELECTRON_RUN_AS_NODE";
   public static readonly enabledValue: string = "1";
   public static readonly ruleField: string = "rule";
+  public static readonly modeKindField: string = "modeKind";
+  public static readonly modeIdField: string = "modeId";
   public static readonly modeLevelField: string = "modeLevel";
   public static readonly modeNameField: string = "modeName";
   public static readonly isOnField: string = "isOn";
@@ -1808,6 +1810,8 @@ export class Resources {
   public static readonly reminderNote: string = "Started by a reminder.";
   public static readonly unreachedIdsField: string = "unreachedIds";
   public static readonly startedByIdsField: string = "startedByIds";
+  public static readonly ownerIdsField: string = "ownerIds";
+  public static readonly answerLimitField: string = "answerLimit";
   public static readonly unreachedNote: string = "Told that a line in its reply got no answer.";
   public static readonly teammateRequired: string = "Name the teammate who answers in this chat: write @name in the message, which also adds the teammate, "
     + "or, on the command line, choose one who is already in the chat with --teammate.";

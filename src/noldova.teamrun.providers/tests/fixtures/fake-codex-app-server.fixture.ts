@@ -721,12 +721,13 @@ export class FakeCodexAppServer {
   private handleArchive(id: number | string, params: Json): void {
     const threadId = String(params["threadId"]);
     this.archives.push(threadId);
-    if (process.env["TEAMRUN_FAKE_CODEX_ARCHIVE"] === "fail" || !this.loaded.has(threadId)) {
+    if (process.env["TEAMRUN_FAKE_CODEX_ARCHIVE"] === "fail" || (!this.loaded.has(threadId) && !this.stored.has(threadId))) {
       this.fail(id, -32000, "archive refused");
       return;
     }
 
     this.loaded.delete(threadId);
+    this.stored.delete(threadId);
     this.holding.delete(threadId);
     this.archivedThreads.add(threadId);
     FakeCodexAppServer.mark("archived", this.archives.join(","));
@@ -1523,6 +1524,16 @@ export class FakeCodexAppServer {
   private emitBackgroundScenario(threadId: string, turnId: string, ends: boolean): void {
     const turn = { threadId, turnId };
     this.endsTerminal = ends;
+    const signal = process.env["TEAMRUN_FAKE_CODEX_COMMAND_END"];
+    if (signal) {
+      const polling = setInterval(() => {
+        if (!existsSync(signal))
+          return;
+        clearInterval(polling);
+        for (const message of this.endTerminal(threadId))
+          this.write(message);
+      }, 20);
+    }
     this.notify("item/started", { ...turn, item: { id: "quick", type: "commandExecution", command: "ls", processId: "p-0", status: "inProgress" } });
     this.notify("item/commandExecution/outputDelta", { ...turn, itemId: "quick", delta: "a.ts\n" });
     this.notify("item/completed", { ...turn, item: { id: "quick", type: "commandExecution", command: "ls", processId: "p-0", status: "completed", exitCode: 0,

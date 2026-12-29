@@ -223,6 +223,7 @@ export { TeammatesMigration } from "../models/migrations/teammates-migration.js"
 export { ActiveRun } from "../models/active-run.js";
 export { AnswerLimit } from "../models/answer-limit.js";
 export { AutomationMode } from "../models/automation-mode.js";
+export { AutomationModes } from "../models/automation-modes.js";
 export { AutomationSend } from "../models/automation-send.js";
 export type { IAutomationEngine } from "../interfaces/i-automation-engine.js";
 export { ApprovalAsk } from "../models/approval-ask.js";

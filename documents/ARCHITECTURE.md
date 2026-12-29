@@ -1418,7 +1418,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   So a TeamRun started inside a Claude Code session passes none of that session's ids, account, email, executable, process or mode switches to a chat turn; a title session, a sign-in, a sign-out and a model listing keep none of them.
   Every chat and title session gets one spinner tip in place of Claude Code's own, `spinnerTipsOverride` with `Resources.claudeOnlyTip`, which TeamRun never shows.
   Claude Code prepares its own tips at every start, even with `spinnerTipsEnabled` off, and for one of them looks for running editors through `tasklist`, or `ps` on macOS and Linux; on Windows those processes could outlive it and keep the chat's folder in use.
-  A program already running keeps the environment it started with: Codex's one app-server per provider, or a Claude chat's open query, sees a change only once it starts again.
+  A program already running keeps the environment it started with: a Codex app-server, or a Claude chat's open query, sees a change only once it starts again.
 - While any reply runs, the part holds one Noldova Desktop work item.
   While `teamrun.preventSleep`, Prevent sleeping, is on, as it is by default, `ReplyAwake` also holds one ask to keep the computer from idle sleep through `keepAwake`, apart from the work item, so it never holds up a quit.
   A reply waiting for the person's answer to a permission card still runs, so it keeps the ask; the ask ends when the last reply ends, and at once when the person turns the setting off.
@@ -2679,7 +2679,23 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A turn stopped earlier ends the same way, while it waits for another turn on its thread or before its app-server and model are ready, so the next reply brings its message; a stopped thread command, such as `/rename`, counts as sent, since its text is no message for the next reply.
   An app-server it retires after a Codex CLI update runs on until then, and each app-server keeps its own count per thread.
   A thread held only by its tasks or sub-agents stays subscribed while the app-server sends a notification for the thread or one of its sub-agents' threads at least every 4 hours (`silenceLimit`), and the limit waits while a later turn runs on the thread; after 4 hours of none, its tasks are stopped through `thread/backgroundTerminals/terminate` and its sub-agents as Stop stops them, and the thread is released once they end.
-  The adapter keeps one app-server per provider while a turn, a held thread or a request uses it, and for 30 minutes after the last ends (the provider timings' `idleLimit`), then stops it; the next turn starts a new app-server and resumes its thread there, as after a restart.
+  For each Codex provider profile the adapter starts up to two app-servers on demand, one with the provider's own MCP servers and apps enabled and one with them disabled.
+  Read-only turns use the latter even when the provider has its own servers on.
+  Before a chat resumes or archives a thread on the other server, the adapter waits for its release and unloads it on the previous server.
+  Unsubscribing alone can leave the writer lock in place, so the adapter remembers those threads and archives and restores the one that needs to move under its thread lock.
+  When the person switches between read-only and ordinary permissions, the adapter stops the thread's background commands and sub-agents and waits for them to end.
+  A note in the chat and in the next prompt names each stopped task and explains why it stopped.
+  The adapter keeps the selected permission mode separately from the temporary read-only mode used by Plan first.
+  Starting or approving a plan leaves the work running and proceeds immediately on the same server.
+  When a reply or `/archive` needs a different server, including after an account change, the chat names the work that must finish and points to Background tasks before waiting.
+  Cancelling that wait leaves the work running.
+  If the work ends while a reply waits, a queued wake keeps its server alive until it runs or hands over the result.
+  Before another server takes the thread, the adapter releases the queued wake under the thread lock and passes its result to the next reply.
+  For `/archive`, the chat shows the result in a note.
+  Following the wake later starts no extra turn.
+  After sign-in or sign-out, the adapter retires the other server so the next turn on it reads the current account.
+  Moving a profile or releasing a provider removes both servers from the cache.
+  The adapter keeps each app-server while a turn, a held thread or a request uses it, and for 30 minutes after the last ends (the provider timings' `idleLimit`), then stops it; the next turn starts a new app-server and resumes its thread there, as after a restart.
   An app-server that stopped, such as after a line past the message size limit, is dropped by the next turn, request or check before it uses it, even when its exit hasn't been seen, and that turn starts a new app-server.
   At shutdown, the adapter waits for a listing of the terminals still running, then stops each running task through `thread/backgroundTerminals/terminate`, before it stops the app-servers.
   When an app-server exits, on its own or stopped, `LeftGit` asks each `git` still running in its process group, such as the one refreshing Codex's plugins, to stop with `SIGTERM`; the app-server starts in a process group of its own for that.
@@ -4636,12 +4652,18 @@ A coding agent running outside TeamRun on the same computer, such as a Codex or 
   A teammate whose outside chat is still answering refuses the next outside message, so an outside agent reads the reply before it sends again.
 - With `chat_id`, the message goes into that existing chat instead, any chat while the sessions are on, since the switch is the person's opt-in: to `teammate_id` when it is one of the chat's members, or to the chat's own teammate as `teamrun_list_chats` names it; an unknown or deleted chat, a teammate that isn't a member, or a chat with no teammate to answer is refused by name, and a chat still answering refuses it as busy, so it never queues.
   The reply runs in the teammate's mode in that chat, except that an unrestricted one, such as Full Access the person confirmed there or for the teammate, runs as the provider's default mode for that reply and every turn that follows from it, such as a wake or a sub-agent, also when the person changes the mode while it runs; the chat's mode stays as the person set it, and only the teammate's own outside chat keeps a mode the person raised by hand for outside messages.
+  A reminder and the end of a background command or sub-agent start a turn that follows from the reply that set the reminder or started the work, not from the chat's last one: their note and wake name those replies in `ownerIds` where the last one isn't among them, and where one turn tells of several, one that answers an outside message caps them all.
   On a provider that learns its modes from its sessions (`ProviderKind.learnsModes`), such a reply runs in the default mode whichever mode is chosen.
   While any background task in that chat runs and the cap would change the mode, the post is refused as busy (`Conflict`): a provider session the tasks hold open, such as Claude's query, takes a turn in another mode only by restarting, which would end the person's tasks.
   A Codex thread held by its tasks or sub-agents ignores a resume's settings, so a turn in another mode than the held thread's sends its `approvalPolicy` and `sandboxPolicy` on `turn/start`, which Codex keeps for later turns, as its own client does when the person switches modes; a workspace-write sandbox set this way takes Codex's defaults, not the config's `sandbox_workspace_write`.
-- A message an automation sends names the automation and the permission level it was saved with in its sender (`SenderAutomation`), and `ChatEngine.sendAutomationAsync` is the only place that sets both; nothing in the app calls it yet.
-  Its reply runs in the teammate's mode in that chat, but never above the saved level: a higher mode, or one the provider doesn't list, becomes the provider's highest mode within it, and where there is none, nothing starts.
-  The same holds for every turn that follows from it: a teammate it sends to, a wake, a sub-agent and an account that takes over, since each of them reads the limit (`AnswerLimit`) from the message the work began with.
+- A message an automation sends names the automation and the mode it was saved with in its sender (`SenderAutomation`: the provider's kind, the mode's id and its level), and `ChatEngine.sendAutomationAsync` is the only place that sets them; nothing in the app calls it yet.
+  A mode the provider doesn't list or doesn't mark, such as one an agent hasn't told TeamRun of yet, has no level: it counts as unknown, never as full access, and only that same mode may run.
+  The reply runs in the teammate's mode in that chat where that is the saved one or is known to allow less, and in the saved one where the teammate's is known to allow more (`AutomationModes`).
+  Two modes of one level can't be told apart, so where the teammate has the other one, the run takes the highest mode of a lower level; on another provider's kind only the level is left to compare.
+  Where TeamRun knows no mode that keeps to the saved one, nothing starts and the reason is told: a wake ends undeliverable, a named teammate is noted as not started, and a usage hand-off passes such a teammate over.
+  The same holds for every turn that follows from it: a teammate it sends to, a wake, a reminder, a sub-agent and an account that takes over, since each of them reads the limit (`AnswerLimit`) from the message the work began with, and where one turn follows from several, from all of them, the lowest counting.
+  A wake's message keeps its limit in its own payload (`answerLimit`) for when the replies it follows from are deleted; one that keeps none then counts as from outside TeamRun, which caps an unrestricted mode.
+  A plan that a run made and the person approves goes on as the person's own message, in the teammate's mode.
   The person's own message in the same chat keeps the teammate's mode.
   While a background task in the chat runs and the lower mode would end it, the message is refused as busy (`Conflict`).
 - An outside message is stored with a `MessageSender` whose `outside` is true and whose name is the `from` label, cut to 40 characters on one line with control and format characters, such as a right-to-left override or a zero-width space, and `@` taken out, or `unnamed session`; its mentions aren't read, so it starts no other teammate.

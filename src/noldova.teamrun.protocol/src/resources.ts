@@ -73,6 +73,7 @@ export class Resources {
   public static readonly modeNameField: string = "modeName";
   public static readonly automationIdField: string = "automationId";
   public static readonly automationField: string = "automation";
+  public static readonly modeIdField: string = "modeId";
   public static readonly modeLevelField: string = "modeLevel";
   public static readonly automationWord: string = "automation";
   public static readonly replyIdField: string = "replyId";

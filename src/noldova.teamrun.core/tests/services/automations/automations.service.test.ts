@@ -127,6 +127,23 @@ export class AutomationsServiceTests {
   }
 
   @TestMethod
+  public async runsInTheUnknownModeItWasSavedWithAndStopsInAnotherUnknownOne(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
+    host.adapter.modeIds = [...host.adapter.modeIds, "careful", "bold"];
+    await AutomationsServiceTests.setModeAsync(host, teammate, "careful");
+    await AutomationsServiceTests.saveAsync(host, teammate);
+
+    await AutomationsServiceTests.nextRunAsync(host);
+    await AutomationsServiceTests.setModeAsync(host, teammate, "bold");
+    await AutomationsServiceTests.nextRunAsync(host);
+
+    const { runs } = await host.automations.listAsync();
+    Assert.areEqual("careful", host.adapter.requests.map(t => t.requested.mode).join());
+    Assert.areEqual([AutomationRunState.Failed, AutomationRunState.Done].join(), runs.map(t => t.state).join());
+  }
+
+  @TestMethod
   public async refusesAModeAboveTheTeammatesOwnAndOneTheProviderDoesNotHave(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");

@@ -30,6 +30,7 @@ export class TeammateReplies {
   private readonly registry: ProviderKindRegistry;
   private readonly accounts: ReplyAccounts;
   private readonly answerLimitAsync: IEngineCallbacks["answerLimitAsync"];
+  private readonly limitRefusalAsync: IEngineCallbacks["limitRefusalAsync"];
   private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
   private readonly chatModeOfAsync: IEngineCallbacks["chatModeOfAsync"];
 
@@ -40,6 +41,7 @@ export class TeammateReplies {
     this.registry = services.registry;
     this.accounts = accounts;
     this.answerLimitAsync = callbacks.answerLimitAsync;
+    this.limitRefusalAsync = callbacks.limitRefusalAsync;
     this.plansFirstAsync = callbacks.plansFirstAsync;
     this.chatModeOfAsync = callbacks.chatModeOfAsync;
   }
@@ -51,7 +53,8 @@ export class TeammateReplies {
     const limit = await this.answerLimitAsync(trigger, transaction);
     const { canReply } = await this.accounts.nextInAsync(called, trigger.chatId, limit, transaction);
     if (Object.isNull(provider) || !(canReply || (mayAnswer && provider.enabled && this.registry.has(provider.kind)))
-      || await this.waitsForModeAsync(called, trigger.chatId, transaction))
+      || await this.waitsForModeAsync(called, trigger.chatId, transaction)
+      || !Object.isNull(await this.limitRefusalAsync(called, trigger.chatId, limit, transaction)))
       return null;
     const chosen = await this.teammateSettingsOfAsync(teammate, provider.kind, trigger.chatId, limit, transaction);
     return this.replyOfAsync(teammate, provider, chosen, trigger, sequence, createdAt, hop, turns, chain, continued, transaction);
@@ -61,7 +64,8 @@ export class TeammateReplies {
     return (await this.chats.findAsync(chatId, transaction))?.asksModeOf(teammate.id) === true;
   }
 
-  public async refusalOfAsync(teammate: Teammate, chatId: string, transaction?: SqlTransaction): Promise<string> {
+  public async refusalOfAsync(teammate: Teammate, trigger: Message, transaction?: SqlTransaction): Promise<string> {
+    const { chatId } = trigger;
     if (await this.waitsForModeAsync(teammate, chatId, transaction))
       return Resources.modeNotChosen;
     const { providerId } = await this.chats.teammateInAsync(teammate, chatId, transaction);
@@ -70,7 +74,8 @@ export class TeammateReplies {
       return Resources.providerWasDeleted;
     if (!this.registry.has(provider.kind))
       return Resources.sustainKindMissing;
-    return provider.enabled ? Resources.sustainSignedOut : Resources.sustainTurnedOff;
+    return await this.limitRefusalAsync(teammate, chatId, await this.answerLimitAsync(trigger, transaction), transaction)
+      ?? (provider.enabled ? Resources.sustainSignedOut : Resources.sustainTurnedOff);
   }
 
   private async replyOfAsync(teammate: Teammate, provider: Provider, chosen: RequestedSettings, trigger: Message, sequence: number, createdAt: string,
