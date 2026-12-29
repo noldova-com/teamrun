@@ -18,6 +18,7 @@ import { ChatStoreService } from "../../../../src/app/services/chat-store.servic
 import { ApiKeysPage } from "../../../fixtures/api-keys-page.fixture";
 import { ConfirmDialogPart } from "../../../fixtures/confirm-dialog-part.fixture";
 import { FirstLine } from "../../../fixtures/first-line.fixture";
+import { PointedRow } from "../../../fixtures/pointed-row.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
@@ -53,6 +54,14 @@ describe("ApiKeysPageComponent", () => {
     ]);
     expect(page.one(".nol-teamrun-api-key-remove", page.row("k1")).getAttribute("aria-label")).toBe("Remove Work");
     expect(page.field(".nol-teamrun-api-key-value").type).toBe("password");
+  });
+
+  it("moves, hides and covers nothing in a row under the pointer", async () => {
+    PointedRow.applyLook();
+    await page.openAsync();
+
+    for (const id of ["k1", "k2"])
+      expect(await PointedRow.changesAsync(page.row(id))).toEqual([]);
   });
 
   it("saves a new key's value in the secret store and sends the runtime part only its vendor, name and reference, then clears the fields", async () => {

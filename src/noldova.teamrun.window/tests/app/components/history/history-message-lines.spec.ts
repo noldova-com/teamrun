@@ -11,6 +11,7 @@ import { DetailKind, MessageDetail, MessageStatus } from "@noldova/teamrun.proto
 import { LineActions } from "../../../fixtures/line-actions.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
+import { PointedRow } from "../../../fixtures/pointed-row.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 import { Resources } from "../../../../src/resources";
@@ -19,6 +20,18 @@ describe("HistoryComponent's replies, as their lines of work show", () => {
   let feed: OtherChatsFeed;
 
   afterEach(() => feed.release());
+
+  it("moves, hides and covers nothing in a message or its reply under the pointer", async () => {
+    PointedRow.applyLook();
+    feed = new OtherChatsFeed().own("Where do we sail?", 1).reply("North, past the lighthouse.", 2);
+    await feed.openAsync();
+    await Wait.until(() => expect(feed.all("nol-teamrun-history-message nol-markdown-view p").length).toBeGreaterThan(0), MarkdownWait.coldImport);
+    const messages = feed.all("nol-teamrun-history-message");
+
+    expect(messages).toHaveLength(2);
+    for (const message of messages)
+      expect(await PointedRow.changesAsync(message)).toEqual([]);
+  });
 
   it("opens the line with the message an empty reply that ran no steps answers, with no row for the reply, with only the last text shown", async () => {
     feed = new OtherChatsFeed().set(Resources.emptyRepliesSetting, ["."]).set(Resources.showLastTextOnlySetting, true).from("Bob", "Ready.", 2).reply(".", 3);

@@ -34,6 +34,7 @@ import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { Listed } from "../../../fixtures/listed.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { PointedRow } from "../../../fixtures/pointed-row.fixture";
 import { PullRequestBatches } from "../../../fixtures/pull-request-batches.fixture";
 import { PullRequestSamples } from "../../../fixtures/pull-request-samples.fixture";
 import { PullRequestViewPage } from "../../../fixtures/pull-request-view-page.fixture";
@@ -155,6 +156,24 @@ describe("WorkViewComponent", () => {
     ChatPullRequests.release(context);
     PushedPullRequests.release(context);
     ChatStoreService.release(context);
+  });
+
+  it("moves, hides and covers nothing in a row under the pointer", async () => {
+    PointedRow.applyLook();
+    context.answer(MethodName.TeammateIssueList, () => new TeammateIssueList([PullRequestSamples.namedIssue("t1", "app", 21)]).toJson())
+      .answerModule("git-github.readReferences", PullRequestSamples.issuesTogether);
+    const shown = await showAsync();
+    await Wait.until(() => expect(shownGroups(shown)).toEqual(["Scout: Change 7, Issue 21", "First: Change 5, Change 6"]));
+
+    PartReads.one(shown.element, ".add-issue");
+    for (const row of shown.element.querySelectorAll<HTMLElement>(".top, nol-teamrun-pull-request-row, nol-teamrun-issue-row"))
+      expect(await PointedRow.changesAsync(row)).toEqual([]);
+
+    headOf(shown, "Scout").click();
+    headOf(shown, "First").click();
+    await Wait.until(() => expect(shown.element.querySelectorAll(".counts .icon")).toHaveLength(4));
+    for (const row of shown.element.querySelectorAll<HTMLElement>(".top"))
+      expect(await PointedRow.changesAsync(row)).toEqual([]);
   });
 
   it("adds an issue at a teammate's name and takes one away in its row, but not in a chat's own group", async () => {

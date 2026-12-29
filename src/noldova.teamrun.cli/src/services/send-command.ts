@@ -7,14 +7,13 @@
  */
 
 import type { Readable } from "node:stream";
-import { text as readText } from "node:stream/consumers";
-import type { ReadStream } from "node:tty";
 
 import { CliCommandResult, UsageException } from "@noldova/desktop.cli";
 import { MentionResolver, MessageSendOutcome, MessageSendParams, MethodName, SenderEnvironment, TeammateMention } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../resources.js";
 import type { CommandValues } from "./command-values.js";
+import { CommandInput } from "./command-input.js";
 import { RuntimeClient } from "./runtime-client.js";
 import { TeamRunCommand } from "./teamrun-command.js";
 
@@ -32,7 +31,7 @@ export class SendCommand extends TeamRunCommand {
   protected async runAsync(values: CommandValues, signal: AbortSignal): Promise<CliCommandResult> {
     SendCommand.refuseRetired(values);
     const words = values.readWords(Resources.textValue);
-    const text = words === Resources.inputArgument ? await this.readInputAsync() : words;
+    const text = words === Resources.inputArgument ? await CommandInput.readAsync(this.input, signal) : words;
     const params = await this.paramsAsync(values, text, signal);
     const outcome = MessageSendOutcome.fromJson(await this.client.requestAsync(MethodName.MessageSend, params.toJson(), signal));
     return new CliCommandResult(outcome.toJson(), Resources.formatOutcome(outcome));
@@ -51,16 +50,5 @@ export class SendCommand extends TeamRunCommand {
     const responder = values.readOptionalText(Resources.teammateValue);
     const responderId = Object.isNull(responder) ? null : RuntimeClient.findTeammate(teammates, responder).id;
     return new MessageSendParams(values.readText(Resources.chatIdValue), text, null, null, [], mentioned, responderId, token);
-  }
-
-  private async readInputAsync(): Promise<string> {
-    if ((this.input as Partial<ReadStream>).isTTY === true)
-      throw new UsageException(Resources.terminalInput);
-    const text = (await readText(this.input)).replace(Resources.byteOrderMarkPattern, String.empty)
-      .replaceAll(Resources.windowsLineSeparator, Resources.lineSeparator).replace(Resources.finalLineSeparatorPattern, String.empty);
-    if (text.length === 0)
-      throw new UsageException(Resources.emptyInput);
-
-    return text;
   }
 }

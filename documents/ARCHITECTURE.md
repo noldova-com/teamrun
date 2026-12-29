@@ -354,6 +354,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Where every mode of the new provider allows more, it refuses the move until the person chooses a mode that allows as much, so a move never widens what a teammate may do; a mode whose provider doesn't say what it allows counts as allowing everything.
   A teammate without a mode, on a provider whose default mode isn't known, has nothing to compare, so the new provider's default applies.
   On the way back a mode chosen in the chat, its provider's default included, stays when it allows less than the teammate's own, as the closest mode of its own provider; any other follows the teammate's own again.
+  A mode its kind hasn't listed yet counts too: it stays on the same kind, counts as read-only on another, and where the teammate's own mode, or the default it follows, is the one not listed, any mode that isn't unrestricted allows less.
+  On the same kind of provider a mode chosen in the chat also stays where that kind doesn't say what the teammate's own mode allows, as an added agent's never does.
   At a usage limit the chat's provider comes first, then `Teammate.ownEntry`, the teammate's own account, and then its list: `Teammate.takeOvers` gives that order, empty while the list is, and `SustainOrder` keeps the own entry before the ones of its kind of provider it sorts by their reset, with the entries on the chat's kind of provider before all others.
   The note in the chat then also has the provider's name as `provider`, `null` once the teammate is back on its own.
   When the chat stays on its provider and goes back to that provider's default model, the note has that provider's name as `defaultOf` instead.
@@ -833,6 +835,23 @@ Product names and trademarks, such as the providers' names above, belong to thei
   So a reply that goes on at once finds every tool, and nothing it does goes unseen.
   The methods a window or a program can call are registered only after that, since the engine would take a reply they start for one the last run left.
 - Each TeamRun method is a Noldova Desktop method named `teamrun.<method>`, with the method's first letter lowered, such as `teamrun.projectOpen`.
+- A program pipes a question into `teamrun teamrun ask`.
+  Only the command-line client can call `teamrun.teammateAsk`.
+  `AskCommand` checks the optional schema before sending anything, and checks the answer against it once, without a retry.
+  `TeammateAskMethod` checks the teammate's provider, sign-in and plan limits, then calls `askIsolated` in the data directory's `questions` folder.
+  Only Claude, Local and Pi's built-in providers can answer.
+  They get the teammate's model, effort and speed, with no chat history, tools, shared servers or approvals.
+  If isolation is unavailable the request ends with `IsolationUnavailable`.
+  It never starts an ordinary turn.
+  The command watches its parent until the answer arrives.
+  On Windows it watches the parent of `cmd.exe` only when `/c` starts the TeamRun command directly.
+  On Linux, `AppImageSource.find` checks that the executable runs inside the AppImage's `APPDIR` before the command looks past its parent.
+  The AppImage command watches the caller behind the relay, skipping the extra AppImage process when it waits for an extracted app.
+  The caller's exit aborts the same signal that carries Ctrl+C to the provider.
+  A failed or interrupted turn returns no partial answer.
+  The last reported usage goes to the teammate's `askUsage` and appears under **Teammates**.
+  The command returns this turn's usage with the answer in JSON.
+  No chat is created, and the usage record contains neither the question nor the answer.
 - Each TeamRun event is published on a Noldova Desktop event channel named the same way, such as `teamrun.messageCreated`.
   The fields that name a chat are `chatId`, `shownChatId` and a rewind result's `chat`, and the chat methods and events say chat too, such as `teamrun.chatCreate`.
 - Every reply and event that leaves the part fits one Noldova Desktop frame, 16,777,216 characters, `Resources.frameLength`, however large a chat grows: `WireContent` cuts it before `DispatchedMethod` answers and before `EventForwarder` publishes.
@@ -2056,7 +2075,14 @@ Product names and trademarks, such as the providers' names above, belong to thei
 
   A title session is an adapter's own turn with `TurnRequest.isolated`, run through `askIsolated`, the one entry for every isolated turn, a handover's own summary's too, in the empty folder `title-sessions` under the data directory, with nothing to resume, no TeamRun tools, no shared servers, no instructions from TeamRun and the provider's default effort, except Local models, which ask with thinking off or at the lowest level `effortOrder` knows where the server offers one, or else leave the level to the server, in the provider's default mode or, for an ACP agent, its isolated mode; where a provider has no title session below, it runs no summary either.
   Core's `TitleTurn` listener keeps the answer's last text and refuses every approval and question.
-  What each provider allows:
+  Outside programs can supply untrusted text to `teamrun.teammateAsk`, so having a title session alone does not qualify a provider for questions.
+  TeamRun cannot verify the full set of tools available to Codex or stop every call before it runs.
+  Copilot can run hooks, and ACP cannot disable an agent's built-in tools.
+  The command therefore refuses all three, regardless of the teammate's usual mode.
+  Claude Code must support treating file mentions as plain text.
+  TeamRun sets `CLAUDE_CODE_DISABLE_ATTACHMENTS=1` for the isolated turn.
+  If TeamRun cannot verify Claude Code 2.1.290 or later, the question is refused, the opening words remain the title and handover continues without a model summary.
+  What each provider allows for titles and summaries:
 
   | Provider | No tools | Out of its session list |
   |---|---|---|
@@ -4180,7 +4206,12 @@ Antigravity's old ACP server 1.3.0 named it in `_meta.mcp` as `server` and `tool
   - The answer to a permission request is held to the same rule, through `MainProcessMethod`, once TeamRun answers them as the permissions module.
   - A teammate's permission mode, a chat's Plan first, a plan's approval, and the chat's responder are the person's too, through `MainProcessMethod`: `teamrun.chatSetMemberMode`, `teamrun.chatSetPlanFirst`, `teamrun.messageApprovePlan`, and `teamrun.chatResponderSet` always, and `teamrun.teammateCreate` and `teamrun.teammateUpdate` when they set `mode`.
     The change tools never set a mode, so they still create and update teammates through their permission card.
-    `teamrun_update_teammate` clears a mode only when it moves the teammate to another provider, whose modes differ, and its card then shows "Permission mode: back to the default" when the teammate had one; naming the teammate's own provider changes no mode or context window, and no speed unless a model is given too.
+    `teamrun_update_teammate` never names a mode: Core brings the teammate's own mode, and each chat's, to another provider, unchanged on the same kind and otherwise as the closest mode there that allows no more.
+    The card of a move to another kind says "Permission mode: the closest that allows no more" when the teammate has one; when a mode then allows less than before, a line in each chat it changed names both modes, and so does `loweredModes` in the update's answer, once for the teammate and once for each other drop a chat had, without naming the chat.
+    Both come from the update's own transaction, so a change right after it can't mix in, and both call the mode the closest only when Core chose it.
+    A chat with a provider of its own counts too, since the teammate's move onto or away from that provider can change its mode.
+    A kind that learns its modes may not have listed them yet: a mode chosen there stays on the same kind, counts as read-only when it comes to another, and refuses the move when no mode there is as strict.
+    Naming the teammate's own provider changes no mode or context window, and no speed unless a model is given too.
   - A send, or a waiting message added or edited, from any client but the window's process can't raise the mode its reply runs in: through `RequestedModeMethod`, Core refuses any requested mode as `Unauthorized` unless the same provider kind and mode are the chat's chosen responder's, with or without a sender token.
     Modes that act without asking aren't only the unrestricted ones, such as Claude's Accept edits and Auto or Antigravity's Accept edits and Auto, and a provider reports no order among its modes, so only a mode the person already chose passes.
     Such a waiting message is marked as from outside for good, and Core checks its mode again as it goes, so lowering the chat's responder after it was added refuses it, kept with `unchosenModeRefused` as its failure.

@@ -22,6 +22,7 @@ import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-c
 import { FirstLine } from "../../../fixtures/first-line.fixture";
 import { HeldCall } from "../../../fixtures/held-call.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { PointedRow } from "../../../fixtures/pointed-row.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { ScratchChat } from "../../../fixtures/scratch-chat.fixture";
 import { ScratchDialogPart } from "../../../fixtures/scratch-dialog-part.fixture";
@@ -73,6 +74,17 @@ describe("ScratchFoldersPageComponent", () => {
     FirstLine.expectButtonOn(row, ".nol-teamrun-scratch-chat-title", ".nol-button-label");
     const oneLine = PartReads.one(element(), ".nol-teamrun-scratch-chat");
     FirstLine.expectSameSpace(row, oneLine, ".nol-teamrun-scratch-chat-title", ".nol-teamrun-scratch-chat-place", 1);
+  });
+
+  it("moves, hides and covers nothing in a row under the pointer", async () => {
+    PointedRow.applyLook();
+    await createAsync([new Chat("c1", SampleData.project.id, "Trail notes", used, used), new Chat("c2", null, "Booking form", used, used)], () => {
+      chat.chats = new Map([["c1", 3 * ScratchChat.megabyte], ["c2", 2048 * ScratchChat.megabyte]]);
+    });
+    await Wait.until(() => expect(rows()).toHaveLength(2));
+
+    for (const row of element().querySelectorAll<HTMLElement>(".nol-teamrun-scratch-chat"))
+      expect(await PointedRow.changesAsync(row)).toEqual([]);
   });
 
   it("moves the focus to the chats once the last file without a chat is gone", async () => {

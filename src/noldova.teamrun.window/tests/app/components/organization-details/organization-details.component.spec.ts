@@ -32,6 +32,7 @@ import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReadError } from "../../../fixtures/part-read-error.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { PointedRow } from "../../../fixtures/pointed-row.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
@@ -132,6 +133,19 @@ describe("OrganizationDetailsComponent", () => {
     OrganizationLayoutService.release(context);
     OrganizationStoreService.release(context);
     ChatStoreService.release(context);
+  });
+
+  it("moves, hides and covers nothing in a teammate's card under the pointer", async () => {
+    PointedRow.applyLook();
+    await create();
+    const cards = all("nol-teamrun-organization-card").filter(t => {
+      const box = t.getBoundingClientRect();
+      return t.contains(document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2));
+    });
+    expect(cards.length).toBeGreaterThan(1);
+
+    for (const item of cards)
+      expect(await PointedRow.changesAsync(item)).toEqual([]);
   });
 
   it("opens a card's details when the card takes the keyboard focus: its status, whom it reports to, its model, usage and last words, and what runs now", async () => {

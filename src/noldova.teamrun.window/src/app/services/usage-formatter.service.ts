@@ -44,6 +44,14 @@ export class UsageFormatterService {
     return Object.isNull(compact) ? detail : `${detail} ${Resources.formatCompactsAt(compact)}`;
   }
 
+  public questionUsage(usage: ReplyUsage): string {
+    const label = this.statsLabel(usage) ?? Resources.noTokensReportedLabel;
+    const parts = [Resources.latestQuestionLabel, label];
+    if (!Object.isNull(usage.costUsd))
+      parts.push(UsageFormatterService.cost(usage.costUsd));
+    return parts.join(Resources.titleSeparator);
+  }
+
   public replyStats(message: Message): string | null {
     const usage = message.provenance?.usage ?? UsageFormatterService.noUsage;
     const parts: string[] = [];

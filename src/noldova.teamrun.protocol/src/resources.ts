@@ -150,6 +150,7 @@ export class Resources {
   public static readonly resetsSoonestFirstField: string = "resetsSoonestFirst";
   public static readonly temporaryField: string = "temporary";
   public static readonly worksOnField: string = "worksOn";
+  public static readonly askUsageField: string = "askUsage";
   public static readonly worksOnChosenField: string = "worksOnChosen";
   public static readonly goesOnWithField: string = "goesOnWith";
   public static readonly useField: string = "use";
@@ -628,6 +629,7 @@ export class Resources {
   public static readonly limitPoolsField: string = "limitPools";
   public static readonly offersUsageResetsField: string = "offersUsageResets";
   public static readonly learnsModesField: string = "learnsModes";
+  public static readonly loweredModesField: string = "loweredModes";
   public static readonly modelPrefixField: string = "modelPrefix";
   public static readonly carriesSessionsField: string = "carriesSessions";
   public static readonly sessionsCheckedField: string = "sessionsChecked";

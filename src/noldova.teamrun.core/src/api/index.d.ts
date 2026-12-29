@@ -4335,11 +4335,11 @@ export interface IChatEngine {
    * chat stays there the same way.
    * @param params The changes.
    * @param checked The teammate as its settings were checked.
-   * @returns The saved teammate.
+   * @returns The saved teammate, with what the same transaction lowered.
    * @throws ServiceException as `ITeammatesService.updateAsync` does, and `InvalidParams`, with nothing changed, when the new provider has no mode that
    * allows as little as the teammate's own or the one in a chat.
    */
-  updateTeammateAsync(params: TeammateUpdateParams, checked: Teammate): Promise<Teammate>;
+  updateTeammateAsync(params: TeammateUpdateParams, checked: Teammate): Promise<UpdatedTeammate>;
 
   /**
    * Moves teammates, or one chat's teammates, to another account of their own Sustain lists, as `MethodName.TeammateMoveTo` describes it.
@@ -8559,6 +8559,8 @@ export declare class Resources {
   public static readonly sessionProviderResetReason: string;
   /** Why a session ended, in the log: the teammate's own provider changed. */
   public static readonly sessionTeammateChangedReason: string;
+  /** What stands for a mode TeamRun can't name, the default of a provider that hasn't listed its modes yet: "its provider's default". */
+  public static readonly unlistedDefaultMode: string;
   /** Why a session began, in the log: the teammate's last one runs on another provider. */
   public static readonly sessionProviderChangedReason: string;
   /** Why a session ended, in the log: the teammate left the chat. */
@@ -10161,6 +10163,10 @@ export declare class Resources {
    * @param isKept Whether the chat keeps a session the teammate had on that provider.
    */
   public static formatSessionProviderChanged(name: string, provider: string, isKept: boolean): string;
+  public static formatModeLoweredLine(name: string, lowered: LoweredMode): string;
+  public static formatModeLoweredAnswer(name: string, lowered: LoweredMode): string;
+  public static formatChatModeLoweredAnswer(name: string, lowered: LoweredMode): string;
+  private static formatModeLowered;
 
   /**
    * Formats the chat's line for a teammate whose session ended because its provider's profile folder or server address changed.
@@ -12448,6 +12454,10 @@ export declare class TurnRequest {
    * none by default. An adapter builds the texts it adds itself, such as a wake prompt or the role wrapper, with them.
    */
   public readonly instructionEdits: ReadonlyMap<string, string>;
+  /** Whether a length limit must fail even an isolated turn. */
+  public readonly requiresCompleteAnswer: boolean;
+  /** The requested JSON form for an isolated answer, or null for plain text. */
+  public readonly answerSchema: JsonObject | null;
 
   /**
    * Initializes the request.
@@ -12476,6 +12486,8 @@ export declare class TurnRequest {
    * @param delegates Whether the provider's own sub-agent tools stay on; `true` by default.
    * @param instructionEdits The person's edits of the texts TeamRun adds; none by default.
    * @param selectServers Selects the shared MCP servers for the turn once its plan is approved, until its signal ends that; none by default.
+   * @param answerSchema The JSON schema to use for a structured answer from an isolated provider.
+   * @param requiresCompleteAnswer Reject a truncated answer to a question from another program.
    * @throws ArgumentException when a text is blank.
    */
   public constructor(
@@ -12503,7 +12515,9 @@ export declare class TurnRequest {
     memory?: TurnMemory | null,
     delegates?: boolean,
     instructionEdits?: ReadonlyMap<string, string>,
-    selectServers?: (signal: AbortSignal) => Promise<SharedMcpSelection>);
+    selectServers?: (signal: AbortSignal) => Promise<SharedMcpSelection>,
+    answerSchema?: JsonObject | null,
+    requiresCompleteAnswer?: boolean);
 
   /**
    * Routes the sender token that the provider's process still holds from an earlier turn to this turn's reply until the reply ends, so a
@@ -18050,6 +18064,13 @@ export declare class SessionChangedLine {
   public static ofTakeOver(teammate: Teammate, goesOn: boolean): SessionChangedLine;
 
   /**
+   * The line for a teammate whose mode allows less on its new provider.
+   * @param teammate The teammate, as it is after the change.
+   * @param lowered The mode it had and the one it has.
+   */
+  public static ofLoweredMode(teammate: Teammate, lowered: LoweredMode): SessionChangedLine;
+
+  /**
    * The note's one detail, with the text and the payload.
    * @param createdAt When the session was left.
    */
@@ -20738,8 +20759,11 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    */
   public updateProviderAsync(params: ProviderUpdateParams): Promise<Provider>;
 
-  /** Updates a teammate; when its provider changes, its mode and each chat's come along at the same level or a stricter one. */
-  public updateTeammateAsync(params: TeammateUpdateParams, checked: Teammate): Promise<Teammate>;
+  /**
+   * Updates a teammate; when its provider changes, its mode and each chat's come along at the same level or a stricter one, and each chat where the
+   * mode is stricter gets a line that says so.
+   */
+  public updateTeammateAsync(params: TeammateUpdateParams, checked: Teammate): Promise<UpdatedTeammate>;
 
   /**
    * See {@link IChatEngine.moveTeammatesAsync}.
@@ -21470,6 +21494,9 @@ export interface ITeammatesService {
  * Persists participants and applies provider and name constraints.
  */
 export declare class TeammatesService implements ITeammatesService {
+  /** Keeps only the last reported usage for questions outside chats. */
+  public recordAskUsageAsync(id: string, usage: ReplyUsage): Promise<void>;
+
   /**
    * Creates the service with its database, provider and membership owners, and the organization a deleted teammate leaves.
    */
@@ -25167,8 +25194,13 @@ export declare class SummaryTurn implements ITurnListener {
 
   /**
    * @param secretWait Waits for the saved secrets the request needs.
+   * @param recordPlan Receives usage windows from an isolated turn.
    */
-  public constructor(secretWait?: ISecretWait | null);
+  public constructor(secretWait?: ISecretWait | null, recordPlan?: ((windows: readonly PlanWindow[], readAt: string) => void) | null);
+  /** The latest version of every text item in order, separated by blank lines. */
+  public get text(): string;
+  /** The last usage the adapter reported. */
+  public get usage(): ReplyUsage | null;
 
   /**
    * Runs the request and returns its answer.
@@ -25199,8 +25231,8 @@ export declare class SummaryTurn implements ITurnListener {
 
   public onQuestionsPostedAsync(): Promise<void>;
   public onObservedAsync(): Promise<void>;
-  public onUsageAsync(): Promise<void>;
-  public onPlanUsageAsync(): Promise<void>;
+  public onUsageAsync(usage?: ReplyUsage | null): Promise<void>;
+  public onPlanUsageAsync(windows?: readonly PlanWindow[], readAt?: string): Promise<void>;
   public onPlanLeftAsync(): Promise<void>;
   public onTaskStartedAsync(): Promise<void>;
   public onTaskOutput(): void;
@@ -25868,6 +25900,67 @@ export declare class MovedTeammate {
    * @param chatModes The mode of each chat that needs one of its own, by the chat's id.
    */
   public constructor(teammate: Teammate, chatModes: ReadonlyMap<string, string>);
+}
+
+/** A teammate as an update saved it, with the permission modes the same update lowered. */
+export declare class UpdatedTeammate {
+  /** The saved teammate. */
+  public readonly teammate: Teammate;
+  /** What the update lowered, each once: the teammate's own mode, and a mode in a chat where that differs, without naming the chat. */
+  public readonly loweredModes: readonly string[];
+
+  /**
+   * Creates it.
+   * @param teammate The saved teammate.
+   * @param loweredModes What the update lowered.
+   */
+  public constructor(teammate: Teammate, loweredModes: readonly string[]);
+
+  /** The teammate's JSON, with `loweredModes` only when the update lowered one. */
+  public toJson(): JsonObject;
+}
+
+/** A permission mode that allows less than the one before it, after a move to another provider. */
+export declare class LoweredMode {
+  /** The name of the mode before the move. */
+  public readonly before: string;
+  /** The name of the mode after it. */
+  public readonly after: string;
+  /** The name of the new provider's kind when TeamRun took its closest mode that allows no more, or `null` when the mode came about another way. */
+  public readonly closestOf: string | null;
+
+  private constructor(before: string, after: string, closestOf: string | null);
+
+  /**
+   * Compares two modes by what they allow.
+   * @param source The kind of the provider before the move.
+   * @param before The mode there, or `null` for its default.
+   * @param target The kind of the provider after it.
+   * @param after The mode there, or `null` for its default.
+   * @param isTranslated Whether TeamRun chose the mode after it, rather than the person.
+   * @returns The lowered mode, or `null` when it allows as much as before, or a kind doesn't list its mode. A kind that learns its modes from its
+   * sessions may not list one yet: its mode then counts as one that may allow everything, by its id.
+   */
+  public static of(source: IProviderAdapter, before: string | null, target: IProviderAdapter, after: string | null,
+    isTranslated: boolean): LoweredMode | null;
+
+  /**
+   * The words for the line in the chat, to the person.
+   * @param teammate The teammate's name.
+   */
+  public lineOf(teammate: string): string;
+
+  /**
+   * The words for a tool's answer, to the teammate that called it.
+   * @param teammate The moved teammate's name.
+   */
+  public answerOf(teammate: string): string;
+
+  /**
+   * The words for a tool's answer about a mode in a chat, which it doesn't name.
+   * @param teammate The moved teammate's name.
+   */
+  public chatAnswerOf(teammate: string): string;
 }
 
 /**
