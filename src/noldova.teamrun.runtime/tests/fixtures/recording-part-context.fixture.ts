@@ -284,8 +284,7 @@ export class RecordingPartContext implements IRuntimePartContext {
       posted.post = posted.isShown ? changed : posted.post;
       return posted.isShown;
     }, () => {
-      for (const notice of this.notifications.filter(t => t.id === posted.id))
-        notice.isShown = false;
+      posted.isShown = false;
     });
   }
 
