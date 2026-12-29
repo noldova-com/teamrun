@@ -217,8 +217,9 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
       for (const id of this.endedWhileListing.keys())
         this.pending.delete(id);
       this.endedWhileListing.clear();
-      if (this.listAgain && !this.closed) {
-        this.listAgain = false;
+      const repeat = this.listAgain;
+      this.listAgain = false;
+      if (repeat && !this.closed && this.pending.size > 0) {
         this.list();
         return;
       }
