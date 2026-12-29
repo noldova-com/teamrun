@@ -374,8 +374,9 @@ export class CodexAdapterTests {
     await adapter.runTurn(asked, listener, new AbortController().signal);
     await adapter.shutdown();
 
-    const features = listener.texts.map(t => JSON.stringify((JSON.parse(String(t)) as { thread: { config: Record<string, unknown> } }).thread
-      .config["features"]));
+    const configs = listener.texts.map(t => JsonReader.parse(String(t)).readObject("thread").readObject("config").toJson());
+    Assert.areEqual(JSON.stringify([{ enabled: false }, null]), JSON.stringify(configs.map(t => t["agents"] ?? null)));
+    const features = configs.map(t => JSON.stringify(t["features"]));
     Assert.areEqual(JSON.stringify([
       JSON.stringify({ plugins: false, apps: false, browser_use: false, computer_use: false, multi_agent: false, multi_agent_v2: false }),
       JSON.stringify({ plugins: false, apps: false, browser_use: false, computer_use: false })]), JSON.stringify(features));
@@ -408,6 +409,48 @@ export class CodexAdapterTests {
     Assert.isUndefined(usual.config["plugins"]);
     Assert.isUndefined(usual.config["notify"]);
     Assert.isUndefined(usual.config["web_search"]);
+  }
+
+  @TestMethod
+  @TestData("9.9.9", true, true)
+  @TestData("0.179.0", true, true)
+  @TestData("0.178.0", false, true)
+  @TestData("0.150.0", false, true)
+  @TestData("0.149.0", false, false)
+  public async startsATitleThreadInCodexsIsolatedModeFromTheVersionThatHasIt(version: string, isIsolated: boolean, setsAgents: boolean): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_VERSION: version });
+    const listener = new RecordingTurnListener();
+    const result = await adapter.askIsolated(CodexAdapterTests.isolated(host.createRequest("echo")), listener, new AbortController().signal);
+    await adapter.runTurn(host.createRequest("echo"), listener, new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Completed, result?.outcome);
+    const threads = listener.texts.map(t => JsonReader.parse(String(t)).readObject("thread"));
+    const fields = ["isolatedDynamicTools", "dynamicTools", "environments", "baseInstructions"];
+    Assert.areEqual(JSON.stringify([isIsolated ? fields : [], []]), JSON.stringify(threads.map(t => fields.filter(field => t.hasField(field)))));
+    Assert.areEqual(JSON.stringify([setsAgents, false]), JSON.stringify(threads.map(t => t.readObject("config").hasField("agents"))));
+    const title = threads[0]?.toJson() ?? {};
+    Assert.areEqual("", title["developerInstructions"]);
+    if (isIsolated)
+      Assert.areEqual(JSON.stringify([true, [], [], "Answer the message from its text alone."]), JSON.stringify(fields.map(t => title[t])));
+  }
+
+  @TestMethod
+  public async sendsATitleTurnNothingWhenCodexDoesNotConfirmItsIsolatedMode(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ISOLATED: "ignored" });
+    const listener = new RecordingTurnListener();
+    const result = await adapter.askIsolated(CodexAdapterTests.isolated(host.createRequest("echo")), listener, new AbortController().signal);
+    const title = await TitleTurn.ask(adapter, CodexAdapterTests.isolated(host.createRequest("echo")), new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Failed, result?.outcome);
+    Assert.areEqual("Codex didn't start in its isolated mode, so TeamRun sent it nothing.", result?.error);
+    Assert.areEqual(false, result?.isSent);
+    Assert.areEqual(0, listener.texts.length);
+    Assert.areEqual(0, listener.starts.length);
+    Assert.isNull(title);
   }
 
   @TestMethod
@@ -5679,7 +5722,7 @@ export class CodexAdapterTests {
   @TestData("config/read", null, true)
   public async keepsASessionWhenTheAppServerStopsBeforeTheResumeIsSentAsync(method: string, effort: string | null, isolated: boolean): Promise<void> {
     await using host = new CodexTestHost();
-    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_STOP_METHOD: method });
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_STOP_METHOD: method, TEAMRUN_FAKE_CODEX_VERSION: "0.178.0" });
     const listener = new RecordingTurnListener();
     const request = new TurnRequest(host.createProvider(), host.directory.path, "complete", new RequestedSettings("codex", null, effort), "resumable", [], null,
       null, {}, false, null, [], null, () => false, SharedMcpValues.none, null, isolated);
@@ -8178,6 +8221,11 @@ export class CodexAdapterTests {
     }
 
     Assert.areEqual("user", found.join(), codex.seen);
+  }
+
+  private static isolated(asked: TurnRequest): TurnRequest {
+    return new TurnRequest(null, asked.workingDirectory, asked.prompt, asked.requested, null, [], null, null, {}, false, null, [], null, () => false,
+      SharedMcpValues.none, null, true);
   }
 
   private static threadOf(listener: RecordingTurnListener): string {
