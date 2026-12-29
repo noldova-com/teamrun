@@ -53,7 +53,7 @@ LICENSE file in the root directory of this source tree.
           <div cdkDragHandle class="nol-teamrun-row nol-teamrun-organization-row" [class.nol-teamrun-selected]="isOrganizationMarked(organization.id)"
             [attr.aria-selected]="isOrganizationMarked(organization.id)" [nolTeamrunTreeItem]="organizationsTree" [treeKey]="organization.key"
             [treeLabel]="organization.name" [treeExpanded]="!isCollapsed(organization.key)" [treeMovable]="true" [attr.aria-keyshortcuts]="moveShortcuts"
-            [nolTooltip]="organization.folder ?? organization.name" [nolTooltipSide]="beside"
+            [nolTooltip]="organization.name" [nolTooltipDescription]="organization.folder" [nolTooltipSide]="beside"
             [attr.aria-owns]="isCollapsed(organization.key) ? null : listIdOf(organization.key)" [nolContextMenuTriggerFor]="organizationMenu"
             (toggled)="layout.toggleProject(organization.key)" (activated)="openOrganization(organization)" (moved)="moveOrganization(organization, $event)">
             <span class="nol-teamrun-twistie" aria-hidden="true" (click)="layout.toggleProject(organization.key)">
@@ -180,7 +180,8 @@ LICENSE file in the root directory of this source tree.
   <div cdkDropList class="nol-teamrun-drop-list" role="none" [cdkDropListSortingDisabled]="true">
     @for (teammate of parent.teammates; track teammate.id) {
       <div cdkDrag [cdkDragBoundary]="resources.organizationListSelector" class="nol-teamrun-drag-item" role="none"
-        (cdkDragStarted)="holdRows(menu)" (cdkDragMoved)="aimRow(organization, explorerRowOf(parent, teammate), $event)" (cdkDragEnded)="dropRow(organization)">
+        (cdkDragStarted)="holdRow(menu)" (cdkDragMoved)="aimRow(menu, organization, explorerRowOf(parent, teammate), $event)" (cdkDragReleased)="dropRow(menu)"
+        (cdkDragEnded)="releaseRows()">
         <ng-container [ngTemplateOutlet]="teammateRow" [ngTemplateOutletContext]="{ $implicit: teammate, organization, parent, level }" />
       </div>
     }
@@ -191,7 +192,8 @@ LICENSE file in the root directory of this source tree.
   <div cdkDropList class="nol-teamrun-drop-list" role="none" [cdkDropListSortingDisabled]="true">
     @for (department of parent.departments; track department.id) {
       <div cdkDrag [cdkDragBoundary]="resources.organizationListSelector" class="nol-teamrun-drag-item" role="none"
-        (cdkDragStarted)="holdRows(menu)" (cdkDragMoved)="aimRow(organization, explorerRowOf(parent, department), $event)" (cdkDragEnded)="dropRow(organization)">
+        (cdkDragStarted)="holdRow(menu)" (cdkDragMoved)="aimRow(menu, organization, explorerRowOf(parent, department), $event)" (cdkDragReleased)="dropRow(menu)"
+        (cdkDragEnded)="releaseRows()">
         <div cdkDragHandle class="nol-teamrun-row nol-teamrun-organization-row nol-teamrun-department-row" [style.--nol-teamrun-level]="level"
           [nolTeamrunTreeItem]="organizationsTree" [treeKey]="department.id" [treeLabel]="department.name" [treeParent]="parent.key" [treeLevel]="level + 1"
           [nolTooltip]="department.name" [nolTooltipSide]="beside" [nolTooltipTruncated]="true" [treeExpanded]="!isCollapsed(department.id)" [treeMovable]="true"
@@ -240,7 +242,8 @@ LICENSE file in the root directory of this source tree.
   <div cdkDragHandle class="nol-teamrun-row nol-teamrun-teammate-row" [style.--nol-teamrun-level]="level"
     [class.nol-teamrun-selected]="isChatMarked(organization.id, teammate)" [attr.aria-selected]="isChatMarked(organization.id, teammate)" [nolTeamrunTreeItem]="organizationsTree"
     [treeKey]="key" [treeLabel]="teammate.name" [treeParent]="parent.key" [treeLevel]="level + 1" [treeMovable]="true"
-    [attr.aria-keyshortcuts]="teammateShortcuts" [nolTooltip]="placeOf(organization.id, teammate)" [nolTooltipSide]="beside" [nolContextMenuTriggerFor]="teammateMenu"
+    [attr.aria-keyshortcuts]="teammateShortcuts" [nolTooltip]="teammate.name" [nolTooltipDescription]="placeOf(organization.id, teammate)" [nolTooltipSide]="beside"
+    [nolContextMenuTriggerFor]="teammateMenu"
     (nolTeamrunContextMenuOpened)="readMembersOf(chatOf(organization.id, teammate))"
     (activated)="openTeammate(organization.id, teammate)" (kept)="keepTeammate(organization.id, teammate)"
     (moved)="moveTeammate(organization, parent, teammate, $event)">

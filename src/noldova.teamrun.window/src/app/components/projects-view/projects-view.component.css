@@ -284,6 +284,10 @@
   transition: transform 150ms ease-out;
 }
 
+.cdk-drag-animating.nol-teamrun-dropped {
+  transition: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .nol-teamrun-row-actions,
   .cdk-drag-animating,

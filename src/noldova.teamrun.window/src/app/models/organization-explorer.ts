@@ -58,6 +58,15 @@ export class OrganizationExplorer implements IOrganizationRows {
     return OrganizationExplorerRow.under(this).find(t => t.key === key) ?? null;
   }
 
+  public rowFor(node: OrganizationParent): OrganizationExplorerRow | null {
+    return OrganizationExplorerRow.under(this).find(t => t.node.equals(node)) ?? null;
+  }
+
+  public pathTo(rows: IOrganizationRows): readonly IOrganizationRows[] {
+    const row = OrganizationExplorerRow.under(this).find(t => t.unit === rows);
+    return Object.isUndefined(row) ? [rows] : [...this.pathTo(row.container), rows];
+  }
+
   public canHold(node: OrganizationParent, parent: OrganizationParent): boolean {
     return Object.isNull(this.organization.moveError(node, parent));
   }
@@ -71,7 +80,7 @@ export class OrganizationExplorer implements IOrganizationRows {
   }
 
   public rowsUnder(parent: OrganizationParent): IOrganizationRows {
-    return OrganizationExplorerRow.under(this).find(t => !Object.isNull(t.unit) && t.node.equals(parent))?.unit ?? this;
+    return this.rowFor(parent)?.unit ?? this;
   }
 
   public orderIn(parent: OrganizationParent, row: OrganizationExplorerRow, placed: readonly string[]): number {

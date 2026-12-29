@@ -108,7 +108,7 @@ export class ProjectsViewComponent {
   protected readonly projectsTree: TreeFocus = new TreeFocus(this.treeItems, this.store.shownConversationId, this.injector);
   protected readonly chatsTree: TreeFocus = new TreeFocus(this.treeItems, this.store.shownConversationId, this.injector);
   protected readonly organizationsTree: TreeFocus = new TreeFocus(this.treeItems, this.store.shownConversationId, this.injector);
-  private readonly rowDrag: OrganizationRowDrag = new OrganizationRowDrag(() => this.treeItems().filter(t => t.owner() === this.organizationsTree));
+  private readonly rowDrag: OrganizationRowDrag = new OrganizationRowDrag(() => this.treeItems().filter(t => t.owner() === this.organizationsTree), () => this.organizations());
   protected readonly moveShortcuts: string = navigator.platform.startsWith(Resources.macPlatformPrefix) ? Resources.macTreeMoveShortcuts : Resources.treeMoveShortcuts;
   protected readonly groups: typeof ProjectsGroup = ProjectsGroup;
   protected readonly teammateShortcuts: string = `${this.moveShortcuts} ${KeepShortcut.current()}`;
@@ -199,10 +199,10 @@ export class ProjectsViewComponent {
     return this.withOrganizationChat(organizationId, teammate, t => this.keepOpen(t));
   }
 
-  protected placeOf(organizationId: string, teammate: Teammate): string {
+  protected placeOf(organizationId: string, teammate: Teammate): string | null {
     const chat = this.chatOf(organizationId, teammate);
     const project = this.store.projects().find(t => t.id === chat?.projectId);
-    return chat?.attachedFolder ?? project?.rootPath ?? this.organizations().find(t => t.id === organizationId)?.folder ?? teammate.name;
+    return chat?.attachedFolder ?? project?.rootPath ?? this.organizations().find(t => t.id === organizationId)?.folder ?? null;
   }
 
   protected teammateProjectOf(organizationId: string, teammate: Teammate): string | null {
@@ -487,20 +487,27 @@ export class ProjectsViewComponent {
       void this.catalog.moveAsync(event.item.data, ProjectsViewComponent.arranged(event, this.organizations()).indexOf(event.item.data));
   }
 
-  protected aimRow(organization: OrganizationExplorer, row: OrganizationExplorerRow, event: CdkDragMove): void {
-    this.rowDrag.aim(organization, row, event.pointerPosition.y);
+  protected holdRow(menu: HTMLElement): void {
+    this.holdRows(menu);
+    this.rowDrag.start(menu);
   }
 
-  protected dropRow(organization: OrganizationExplorer): void {
-    this.releaseRows();
-    const drop = this.rowDrag.end();
-    if (!Object.isNull(drop))
-      this.placeRow(organization, drop);
+  protected aimRow(menu: HTMLElement, organization: OrganizationExplorer, row: OrganizationExplorerRow, event: CdkDragMove): void {
+    this.rowDrag.aim(menu, organization.id, row.node, event.event);
+  }
+
+  protected dropRow(menu: HTMLElement): void {
+    const drop = this.rowDrag.end(menu);
+    if (Object.isNull(drop))
+      return;
+    for (const preview of document.querySelectorAll(Resources.dragPreviewSelector))
+      preview.classList.add(Resources.droppedPreviewClass);
+    this.placeRow(drop);
   }
 
   protected moveToUnit(organization: OrganizationExplorer, row: OrganizationExplorerRow, choice: OrganizationPlaceChoice): void {
     const container = organization.rowsUnder(choice.parent);
-    this.placeRow(organization, OrganizationRowDrop.into(row, container));
+    this.placeRow(OrganizationRowDrop.into(organization, row, container));
     this.announceMove(Resources.formatRowMovedInto(row.name, container.name));
     this.organizationsTree.focusLater(row.keyIn(container));
   }
@@ -609,15 +616,15 @@ export class ProjectsViewComponent {
       dialog.componentRef?.setInput("request", ProjectsViewComponent.forgetRequest(project.name, checkpoints));
   }
 
-  private placeRow(organization: OrganizationExplorer, drop: OrganizationRowDrop): void {
-    const { row, container, placed } = drop;
+  private placeRow(drop: OrganizationRowDrop): void {
+    const { organization, row, container, placed } = drop;
     if (!drop.isMove) {
       this.arrange(organization, row, placed);
       return;
     }
     this.layout.orderOrganizationRows(row.orderKeyIn(container), placed);
-    if (this.isCollapsed(container.key))
-      this.layout.toggleProject(container.key);
+    for (const folded of organization.pathTo(container).filter(t => this.isCollapsed(t.key)))
+      this.layout.toggleProject(folded.key);
     void this.saveRowAsync(organization, row, organization.orderIn(container.parent, row, placed), container.parent);
   }
 

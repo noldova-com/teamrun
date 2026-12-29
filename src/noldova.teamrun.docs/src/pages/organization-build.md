@@ -37,7 +37,8 @@ Drag a teammate or a unit to move it in the organization:
 
 - between two rows of its kind, where the line shows, it takes that place, also in another unit;
 - onto a unit, which gets an outline, it goes into that unit;
-- onto the organization's name, it goes out of every unit.
+- onto the organization's name, it goes out of every unit;
+- outside the list, it stays where it was.
 
 **Move to unit** in the row's menu (**More**, or right-click) does the same without dragging.
 Within one list, a drag changes only the order, and whom a teammate reports to stays the same.

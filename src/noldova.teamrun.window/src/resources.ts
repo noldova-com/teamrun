@@ -885,6 +885,8 @@ export class Resources {
   public static readonly moveToUnitIcon: IconName = "account_tree";
   public static readonly organizationListSelector: string = ".nol-teamrun-organization-list";
   public static readonly rowDropAttribute: string = "data-nol-teamrun-drop";
+  public static readonly dragPreviewSelector: string = ".cdk-drag-preview";
+  public static readonly droppedPreviewClass: string = "nol-teamrun-dropped";
   public static readonly teammateDropEdge: number = 0.5;
   public static readonly unitDropEdge: number = 0.25;
   public static readonly moveToProjectIcon: IconName = "drive_file_move";

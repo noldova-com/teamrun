@@ -24,6 +24,7 @@ import type { FakeWindowPartContext } from "../fixtures/fake-window-part-context
 import { PartReads } from "../fixtures/part-reads.fixture";
 import { SampleData } from "../fixtures/sample-data.fixture";
 import { TeammateFixture } from "../fixtures/teammate.fixture";
+import { UnitMember } from "../fixtures/unit-member.fixture";
 import { Wait } from "../fixtures/wait.fixture";
 
 describe("the organization page's docs shot of the Explorer's tree", () => {
@@ -33,11 +34,12 @@ describe("the organization page's docs shot of the Explorer's tree", () => {
   const types = [new NodeType("division", "Division", null, "purple", at, at), new NodeType("team", "Team", null, "blue", at, at)];
   const unitOf = (id: string, name: string, type: string, parent: string | null, order: number): Department =>
     new Department(id, name, type, OrganizationParent.departmentOrPerson(parent), null, order, at, at);
-  const places: readonly (readonly [string, string | null])[] = [["Planner", null], ["Builder", "app"], ["Tester", "app"], ["Reviewer", "review"], ["Writer", "docs"], ["Helper", "help"]];
+  const members = [new UnitMember("Planner", null), new UnitMember("Builder", "app"), new UnitMember("Tester", "app"), new UnitMember("Reviewer", "review"),
+    new UnitMember("Writer", "docs"), new UnitMember("Helper", "help")];
   const organization = new Organization("trail", "Trail Notes", null, 0, at, at, types, [
     unitOf("product", "Product", "division", null, 0), unitOf("app", "App", "team", "product", 0), unitOf("review", "Review", "team", "product", 1),
     unitOf("support", "Support", "division", null, 1), unitOf("docs", "Docs", "team", "support", 0), unitOf("help", "Help", "team", "support", 1)
-  ], places.map(([name, parent], index) => new TeammatePlacement(name.toLowerCase(), OrganizationParent.departmentOrPerson(parent), index)));
+  ], members.map((t, index) => new TeammatePlacement(t.name.toLowerCase(), OrganizationParent.departmentOrPerson(t.unitId), index)));
   let context: FakeWindowPartContext;
 
   beforeEach(() => page.viewport(700, 820));
@@ -54,7 +56,7 @@ describe("the organization page's docs shot of the Explorer's tree", () => {
     const running = new Message("m1", chat.id, 1, MessageAuthor.Provider, null, MessageStatus.Running, [], SampleData.provenance, at, at, null, [], "writer", "Writer");
     context = SampleData.createContext()
       .answer(MethodName.ChatList, () => [chat.toJson()])
-      .answer(MethodName.TeammateList, () => places.map(([name]) => TeammateFixture.plain(name.toLowerCase(), name).toJson()))
+      .answer(MethodName.TeammateList, () => members.map(t => TeammateFixture.plain(t.name.toLowerCase(), t.name).toJson()))
       .answer(MethodName.OrganizationList, () => [organization.toJson()])
       .answer(MethodName.MessageListOpen, () => [running.toJson()]);
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });

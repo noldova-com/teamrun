@@ -152,6 +152,8 @@ describe("OrganizationCatalog", () => {
     await Wait.until(() => expect(catalog.organizations()).toHaveLength(1));
     const under = OrganizationParent.department("a");
 
+    await catalog.placeTeammateAsync(tree.id, "nobody", 0, under);
+    await catalog.moveDepartmentAsync(tree.id, "gone", 0, under);
     const moves = [catalog.placeTeammateAsync(tree.id, "x", 0, under), catalog.moveDepartmentAsync(tree.id, "b", 0, under)];
     const shown = catalog.organizations()[0];
     placing.resolve(null);

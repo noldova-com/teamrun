@@ -120,9 +120,10 @@ export class OrganizationCatalog {
     arranged: (organization: Organization, parent: OrganizationParent) => Organization,
     send: (parent: OrganizationParent) => Promise<void>): Promise<void> {
     const organization = this.organizationsSignal().find(t => t.id === organizationId);
-    const parent = to ?? organization?.parentOf(node) ?? null;
-    if (Object.isUndefined(organization) || Object.isNull(parent))
+    const from = organization?.parentOf(node) ?? null;
+    if (Object.isUndefined(organization) || Object.isNull(from))
       return;
+    const parent = to ?? from;
     this.change(arranged(organization, parent));
     await send(parent);
     await this.reload();
