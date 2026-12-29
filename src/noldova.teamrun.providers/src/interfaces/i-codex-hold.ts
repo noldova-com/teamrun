@@ -12,6 +12,7 @@ import type { CodexToolGrant } from "../models/codex-tool-grant.js";
 
 export interface ICodexHold {
   count: number;
+  starts: number;
   reload: boolean;
   grants: CodexToolGrant[];
   token: string | null;

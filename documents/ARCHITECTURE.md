@@ -2666,6 +2666,10 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Starting or approving a plan leaves the work running and proceeds immediately on the same server.
   When a reply or `/archive` needs a different server, including after an account change, the chat names the work that must finish and points to Background tasks before waiting.
   Cancelling that wait leaves the work running.
+  If the work ends while a reply waits, a queued wake keeps its server alive until it runs or hands over the result.
+  Before another server takes the thread, the adapter releases the queued wake under the thread lock and passes its result to the next reply.
+  For `/archive`, the chat shows the result in a note.
+  Following the wake later starts no extra turn.
   After sign-in or sign-out, the adapter retires the other server so the next turn on it reads the current account.
   Moving a profile or releasing a provider removes both servers from the cache.
   The adapter keeps each app-server while a turn, a held thread or a request uses it, and for 30 minutes after the last ends (the provider timings' `idleLimit`), then stops it; the next turn starts a new app-server and resumes its thread there, as after a restart.

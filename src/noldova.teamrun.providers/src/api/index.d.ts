@@ -8975,10 +8975,15 @@ export declare class Resources {
   public static formatCodexWaitForWork(threadId: string): string;
 
   /**
+   * @param names The commands and sub-agents that still hold the session.
+   * @returns The chat notice that names the work and tells the person where to stop it.
+   */
+  public static formatCodexWaitingForTasks(names: readonly string[]): string;
+
+  /**
    * @param name The command or sub-agent description.
    * @returns The note for the chat and the next prompt.
    */
-  public static formatCodexWaitingForTasks(names: readonly string[]): string;
   public static formatCodexModeStop(name: string): string;
 
   /**

@@ -47,6 +47,7 @@ import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixt
 import { RealCodex } from "../../fixtures/real-codex.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { FlakyStopStarter } from "../../fixtures/flaky-stop-starter.fixture.js";
+import { FollowableWakeTurn } from "../../fixtures/followable-wake-turn.fixture.js";
 import { RefusedStopStarter } from "../../fixtures/refused-stop-starter.fixture.js";
 import { RunningProgramsStarter } from "../../fixtures/running-programs-starter.fixture.js";
 import { ScriptedResponsesServer } from "../../fixtures/scripted-responses-server.fixture.js";
@@ -4179,12 +4180,12 @@ export class CodexAdapterTests {
   @TestData(false)
   public async stopsTheThreadsCommandAndAgentForAChangedPermissionMode(readOnly: boolean): Promise<void> {
     await using host = new CodexTestHost();
-    const adapter = host.createAdapter();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_STORED: "kept" });
     const provider = host.createProvider();
     const first = new RecordingTurnListener();
     const next = new RecordingTurnListener();
     const signal = new AbortController().signal;
-    const start = host.createRequest("backgroundWithSubAgent", provider.withOwnMcpServers(!readOnly), null, null, null, null, readOnly ? "read-only" : "auto");
+    const start = host.createRequest("backgroundWithSubAgent", provider.withOwnMcpServers(!readOnly), "kept", null, null, null, readOnly ? "read-only" : "auto");
     const threadId = (await adapter.runTurn(start, first, signal)).nativeSessionId;
     await host.programs.untilAsync(() => first.taskStarts.length === 2, "Both the command and the agent must be running.");
     const request = host.createRequest("role-payload", provider.withOwnMcpServers(readOnly), threadId, null, null, null, readOnly ? "auto" : "read-only");
@@ -4193,11 +4194,120 @@ export class CodexAdapterTests {
     Assert.areEqual(threadId, result.nativeSessionId);
     Assert.areEqual(2, first.taskEnds.length);
     const notes = next.details.filter(t => t.kind === DetailKind.Note).map(t => t.text);
+    Assert.areEqual(2, notes.length);
     const input = next.details.find(t => t.kind === DetailKind.Text)?.text ?? "";
     for (const name of ["npm run dev", "Read notes.txt."]) {
       const note = notes.find(t => t.includes(name) && t.includes("permission mode changed"));
       Assert.isTrue(Object.isString(note) && input.includes(note));
     }
+  }
+
+  @TestMethod
+  public async releasesTheOldWriterWithoutRepeatingAResultAlreadyTakenOnThatServer(): Promise<void> {
+    await using host = new CodexTestHost();
+    const end = host.directory.resolve("work-ended");
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_STORED: "kept", TEAMRUN_FAKE_CODEX_SUB_AGENT_END: end });
+    const provider = host.createProvider().withOwnMcpServers(false);
+    const signal = new AbortController().signal;
+    const first = new RecordingTurnListener();
+    const wake = new FollowableWakeTurn();
+    first.wakeTurn = wake;
+    await adapter.runTurn(host.createRequest("subAgentWakes", provider, "kept"), first, signal);
+    writeFileSync(end, "completed");
+    await wake.followableAsync();
+    const same = await adapter.runTurn(host.createRequest("role-payload", provider, "kept"), new RecordingTurnListener(), signal);
+    Assert.areEqual(TurnOutcome.Completed, same.outcome);
+    const next = new RecordingTurnListener();
+    const moved = await adapter.runTurn(host.createRequest("role-payload", provider.withOwnMcpServers(true), "kept"), next, signal);
+    Assert.areEqual(TurnOutcome.Completed, moved.outcome);
+    Assert.isTrue(existsSync(join(provider.profileDir, "unsubscribed")));
+    Assert.isFalse(next.texts.some(t => t.includes("notes.txt says hello.")));
+    const follower = new RecordingTurnListener();
+    await wake.follow(follower, signal);
+    Assert.areEqual(JSON.stringify([Resources.codexWakeTaken]), JSON.stringify(follower.texts));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async keepsAQueuedResultOutOfAnotherProvidersThreadWithTheSameId(move: boolean): Promise<void> {
+    await using host = new CodexTestHost();
+    const end = host.directory.resolve("work-ended");
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_STORED: "kept", TEAMRUN_FAKE_CODEX_SUB_AGENT_END: end });
+    const provider = host.createProvider().withOwnMcpServers(false);
+    const first = new RecordingTurnListener();
+    const wake = new FollowableWakeTurn();
+    first.wakeTurn = wake;
+    const signal = new AbortController().signal;
+    await adapter.runTurn(host.createRequest("subAgentWakes", provider, "kept"), first, signal);
+    writeFileSync(end, "completed");
+    await wake.followableAsync();
+    const other = new RecordingTurnListener();
+    const request = host.createRequest("role-payload", host.createProvider("other", "other-profile"), "kept");
+    const result = await adapter.runTurn(request, other, signal);
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.isFalse(other.texts.some(t => t.includes("notes.txt says hello.")));
+    if (move) {
+      const next = new RecordingTurnListener();
+      const moved = await adapter.runTurn(host.createRequest("role-payload", provider.withOwnMcpServers(true), "kept"), next, signal);
+      Assert.areEqual(TurnOutcome.Completed, moved.outcome);
+      Assert.isTrue(next.texts.some(t => t.includes("notes.txt says hello.")));
+    }
+    else
+      wake.cancel();
+    const followed = await wake.follow(new RecordingTurnListener(), signal);
+    Assert.areEqual(move ? TurnOutcome.Completed : TurnOutcome.Interrupted, followed.outcome);
+  }
+
+  @TestMethod
+  @TestData("approval", false, false)
+  @TestData("account", false, false)
+  @TestData("account", true, true)
+  @TestData("update", false, false)
+  @TestData("update", true, false)
+  @TestData("update", false, true)
+  public async takesTheQueuedWakeWhenMovingAThread(trigger: string, command: boolean, archive: boolean): Promise<void> {
+    await using host = new CodexTestHost();
+    const end = host.directory.resolve("work-ended");
+    const version = host.directory.resolve("version");
+    host.installCodex(version, "1.0.0");
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_VERSION_FILE: version, TEAMRUN_FAKE_CODEX_STORED: "kept",
+      TEAMRUN_FAKE_CODEX_COMMAND_END: end, TEAMRUN_FAKE_CODEX_SUB_AGENT_END: end });
+    const provider = host.createProvider().withOwnMcpServers(true);
+    const restricted = provider.withOwnMcpServers(false);
+    const signal = new AbortController().signal;
+    const first = new RecordingTurnListener();
+    first.wakeTurn = new WakeTurn({});
+    const start = host.createRequest(command ? "background" : "subAgentWakes", restricted, "kept");
+    await adapter.runTurn(start.withRequested(start.requested.withPlanFirst(trigger === "approval")), first, signal);
+    await host.programs.untilAsync(() => first.taskStarts.length === 1, "The task must be running.");
+    if (trigger === "update")
+      host.installCodex(version, "1.1.0");
+    if (trigger === "account")
+      await adapter.signOut(provider);
+    const next = new RecordingTurnListener();
+    const request = archive ? CodexAdapterTests.commandRequest(host, "/archive", "kept", restricted)
+      : host.createRequest("role-payload", trigger === "approval" ? provider : restricted, "kept");
+    const reply = adapter.runTurn(request, next, signal);
+    const waits = (): boolean => next.texts.some(t => t.includes("Background tasks"));
+    try {
+      await Wait.untilOrSettled(waits, reply);
+      Assert.isTrue(waits());
+    }
+    finally {
+      writeFileSync(end, "completed");
+    }
+    const result = await reply;
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.areEqual("kept", result.nativeSessionId);
+    Assert.areEqual(1, first.wakes.length);
+    Assert.isTrue(existsSync(join(provider.profileDir, "unsubscribed")), "The old server must release the thread before the wake is followed.");
+    const output = command ? "> done" : "notes.txt says hello.";
+    Assert.areEqual(1, next.texts.filter(t => t.includes(output)).length);
+    const follower = new RecordingTurnListener();
+    const wake = await first.wakeTurn.follow(follower, signal);
+    Assert.areEqual(TurnOutcome.Completed, wake.outcome);
+    Assert.areEqual(JSON.stringify([Resources.codexWakeTaken]), JSON.stringify(follower.texts));
   }
 
   @TestMethod
