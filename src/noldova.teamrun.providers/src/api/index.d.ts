@@ -13220,6 +13220,7 @@ export declare class CodexSubAgents implements INotificationHandler, IExitHandle
 
   /**
    * Whether the turn ended and no sub-agent still runs, or the app-server exited.
+   * In either case, this stays false until every sub-agent result is saved and any wake is queued.
    */
   public get isIdle(): boolean;
 
@@ -13386,6 +13387,7 @@ export declare class CodexTasks implements INotificationHandler, IExitHandler {
 
   /**
    * Whether the turn ended and no task is running or waiting to be listed, or the app-server exited.
+   * In either case, this stays false until every task result is saved and any wake is queued.
    */
   public get isIdle(): boolean;
 

@@ -36,6 +36,10 @@ export class Resources {
   public static readonly newChatCommand: string = "teamrun.newChat";
   public static readonly renameChatCommand: string = "teamrun.renameChat";
   public static readonly deleteChatCommand: string = "teamrun.deleteChat";
+  public static readonly archiveChatCommand: string = "teamrun.archiveChat";
+  public static readonly unarchiveChatCommand: string = "teamrun.unarchiveChat";
+  public static readonly anywayValue: string = "anyway";
+  public static readonly archivedState: string = "archived";
   public static readonly waitingStatus: string = "Waiting for a reply";
   public static readonly unreadStatus: string = "Not read";
   public static readonly continuedStatus: string = "continued";
@@ -292,7 +296,8 @@ export class Resources {
     const names = teammates.length === 0 ? Resources.noTeammates : `${Resources.teammatesLabel}${teammates.join(Resources.nameListSeparator)}`;
     const main = Object.isNull(mainFolder) ? Resources.noMainFolder : `${Resources.mainFolderLabel}${mainFolder}`;
     const extra = chat.extraFolders.length === 0 ? [] : [`${Resources.extraFoldersLabel}${chat.extraFolders.join(Resources.nameListSeparator)}`];
-    return [chat.id, chat.title, names, replying ? Resources.replyingState : Resources.idleState, main, ...extra].join(Resources.columnSeparator);
+    const state = [replying ? Resources.replyingState : Resources.idleState, ...chat.isArchived ? [Resources.archivedState] : []];
+    return [chat.id, chat.title, names, ...state, main, ...extra].join(Resources.columnSeparator);
   }
 
   public static formatChatStarted(chat: Chat): string {
@@ -309,6 +314,14 @@ export class Resources {
 
   public static formatChatRenamed(chat: Chat): string {
     return `Renamed chat ${chat.id}: ${chat.title}`;
+  }
+
+  public static formatChatArchived(chatId: string): string {
+    return `Archived chat ${chatId}.`;
+  }
+
+  public static formatChatUnarchived(chatId: string): string {
+    return `Took chat ${chatId} back from the archive.`;
   }
 
   public static formatChatDeleted(chatId: string): string {

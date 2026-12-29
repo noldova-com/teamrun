@@ -8,12 +8,14 @@
 
 import type { SqlMigration } from "@noldova/context.data.sql";
 
+import { AccountOrdersMigration } from "../../models/migrations/account-orders-migration.js";
 import { AccountLimitsMigration } from "../../models/migrations/account-limits-migration.js";
 import { FreedOrganizationChatsMigration } from "../../models/migrations/freed-organization-chats-migration.js";
 import { SustainAttemptReasonsMigration } from "../../models/migrations/sustain-attempt-reasons-migration.js";
 import { SustainAttemptsMigration } from "../../models/migrations/sustain-attempts-migration.js";
 import { AcpAgentsMigration } from "../../models/migrations/acp-agents-migration.js";
 import { ApprovalScopesMigration } from "../../models/migrations/approval-scopes-migration.js";
+import { ArchivedChatsMigration } from "../../models/migrations/archived-chats-migration.js";
 import { BackgroundTasksMigration } from "../../models/migrations/background-tasks-migration.js";
 import { ChatLayoutNamesMigration } from "../../models/migrations/chat-layout-names-migration.js";
 import { ChatNamesMigration } from "../../models/migrations/chat-names-migration.js";
@@ -105,5 +107,5 @@ export class MigrationCatalog {
     new OrganizationChatRespondersMigration(), new ChatInheritancesMigration(),
     new OwedComparisonsMigration(), new TeammateIssuesMigration(), new SpaceMovesMigration(),
     new FreedOrganizationChatsMigration(), new PushTextsMigration(), new IssueDecisionsMigration(), new HeldRepliesMigration(),
-    new RefusedWindowsMigration()];
+    new RefusedWindowsMigration(), new ArchivedChatsMigration(), new AccountOrdersMigration()];
 }

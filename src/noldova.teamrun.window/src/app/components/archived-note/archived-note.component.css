@@ -1,0 +1,39 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: grid;
+  grid-template-columns: minmax(var(--nol-teamrun-composer-shift, 0px), 1fr) minmax(0, var(--nol-teamrun-column-width)) minmax(0, 1fr);
+  min-width: 0;
+}
+
+.note {
+  display: flex;
+  grid-column: 2;
+  align-items: center;
+  gap: var(--nol-space-2);
+  min-width: 0;
+  margin-block-end: var(--nol-message-block-gap);
+  padding-inline-start: var(--nol-teamrun-gutter-inset);
+  color: var(--nol-text);
+}
+
+.glyph {
+  flex: none;
+  color: var(--nol-icon-color);
+  font-size: var(--nol-icon);
+}
+
+.said {
+  flex: auto;
+  min-width: 0;
+}
+
+button {
+  flex: none;
+}

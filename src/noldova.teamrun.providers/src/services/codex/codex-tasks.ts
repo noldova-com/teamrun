@@ -35,6 +35,7 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
   private readonly silenced: Set<string> = new Set();
   private readonly endedWhileListing: Map<string, JsonReader> = new Map();
   private readonly idle: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+  private saving: number = 0;
   private accepting: boolean = true;
   private closed: boolean = false;
   private interrupted: boolean = false;
@@ -57,7 +58,7 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
   }
 
   public get isIdle(): boolean {
-    return this.closed || (!this.accepting && this.pending.size === 0 && this.running.size === 0);
+    return this.saving === 0 && (this.closed || (!this.accepting && this.pending.size === 0 && this.running.size === 0));
   }
 
   public whenIdle(): Promise<void> {
@@ -99,7 +100,7 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
     this.running.clear();
     this.pending.clear();
     this.closed = true;
-    this.idle.resolve();
+    this.settleIfIdle();
   }
 
   public async stopAll(): Promise<void> {
@@ -316,17 +317,23 @@ export class CodexTasks implements INotificationHandler, IExitHandler {
   }
 
   private async endAsync(task: TaskStart, status: BackgroundTaskStatus, exitCode: number | null, output: string | null): Promise<void> {
-    const wakes = status !== BackgroundTaskStatus.Stopped && !this.silenced.has(task.taskId);
-    this.running.delete(task.taskId);
-    this.stopping.delete(task.taskId);
-    if (wakes)
-      this.listener.onWakeOwed?.(task.taskId);
-    await this.listener.onTaskEndedAsync(new TaskEnd(task.taskId, status, exitCode));
-    if (wakes)
-      await this.woken(new TurnWake(task.taskId, task.command, false, null, false, true),
-        Resources.formatCodexCommandResult(task.command, exitCode, CommandOutputDecoder.decode(output ?? String.empty)),
-        this.moved.has(task.taskId));
-    this.settleIfIdle();
+    this.saving += 1;
+    try {
+      const wakes = status !== BackgroundTaskStatus.Stopped && !this.silenced.has(task.taskId);
+      this.running.delete(task.taskId);
+      this.stopping.delete(task.taskId);
+      if (wakes)
+        this.listener.onWakeOwed?.(task.taskId);
+      await this.listener.onTaskEndedAsync(new TaskEnd(task.taskId, status, exitCode));
+      if (wakes)
+        await this.woken(new TurnWake(task.taskId, task.command, false, null, false, true),
+          Resources.formatCodexCommandResult(task.command, exitCode, CommandOutputDecoder.decode(output ?? String.empty)),
+          this.moved.has(task.taskId));
+    }
+    finally {
+      this.saving -= 1;
+      this.settleIfIdle();
+    }
   }
 
   private settleIfIdle(): void {

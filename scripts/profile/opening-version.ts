@@ -6,8 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { copyFile, cp, mkdir } from "node:fs/promises";
-import { constants } from "node:fs";
+import { copyFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -33,8 +32,8 @@ export class OpeningVersion {
   private static readonly AFTER_START: number = 1000;
 
   public readonly isReleased: boolean;
+  public readonly data: string;
   private readonly root: string;
-  private readonly data: string;
   private readonly device: string;
   private readonly runner: ProcessRunner;
   private readonly environment: NodeJS.ProcessEnv;
@@ -71,10 +70,6 @@ export class OpeningVersion {
     for (const file of OpeningVersion.SEED_FILES)
       await copyFile(path.join(checkout, ...OpeningVersion.FOLDER, file), path.join(folder, file));
     await this.runAsync(process.execPath, [path.join(folder, OpeningVersion.SEED), this.data]);
-  }
-
-  public async copyDataAsync(other: OpeningVersion): Promise<void> {
-    await cp(this.data, other.data, { recursive: true, mode: constants.COPYFILE_FICLONE });
   }
 
   public async settleAsync(): Promise<void> {

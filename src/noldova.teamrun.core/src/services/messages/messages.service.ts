@@ -12,7 +12,7 @@ import "@noldova/context.core";
 import { Change, ChangeOperation, type DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
-import { type Chat, ChatWrittenFolders, ContentClip, ContentRange, CutRange, DetailKind, ErrorCode, FileChangeReader, type FileEdit, JsonDepth, type Message, MessageAttachment,
+import { type Chat, ChatReturn, ChatWrittenFolders, ContentClip, ContentRange, CutRange, DetailKind, ErrorCode, FileChangeReader, type FileEdit, JsonDepth, type Message, MessageAttachment,
   MessageAuthor, type MessageContentReadParams, MessageDetail, type MessageDetailsPageParams,
   type MessageListParams, MessagePage, type MessagePageParams, type MessageShapeListParams, type MessageShapes, MessageStatus, type PictureSize, PlansClearedPayload, PlanWait, Provenance, Resources as ProtocolResources, ReplyPanel,
   ReplyPage, ReplyPlan, ReplySummary, ReplyUsage, TeammateDocument, TeammateLastReply,
@@ -38,7 +38,9 @@ import { ReplyRows } from "../../models/reply-rows.js";
 import { WaitingPlace } from "../../models/waiting-place.js";
 import { WrittenFolders } from "../../models/written-folders.js";
 import { Resources } from "../../resources.js";
+import { ArchivedChats } from "../chats/archived-chats.js";
 import type { DatabaseContext } from "../database-context.js";
+import { ReplyOrigins } from "../engine/reply-origins.js";
 import { MessageChangeCut } from "../message-change-cut.js";
 import { SearchIndexRebuild } from "../search-index-rebuild.js";
 import { OrderedWork } from "../ordered-work.js";
@@ -53,6 +55,7 @@ import { StoredValues } from "./stored-values.js";
 export class MessagesService implements IMessagesService {
   private static readonly openStatuses: readonly MessageStatus[] = [MessageStatus.Pending, MessageStatus.Running, MessageStatus.AwaitingApproval];
   private static readonly fileChanges: FileChangeReader = new FileChangeReader();
+  private readonly archived: ArchivedChats;
   private readonly context: DatabaseContext;
   private readonly table: MessageTable;
   private readonly pages: MessagePagesReader;
@@ -68,6 +71,7 @@ export class MessagesService implements IMessagesService {
     this.context = context;
     this.pace = pace;
     this.table = context.messageTable;
+    this.archived = new ArchivedChats(context);
     this.pages = new MessagePagesReader(context);
     this.shapes = new MessageShapesReader(this.table);
     this.lightPages = new LightPagesReader(this.table, (ids, transaction) => this.listAskedAsync(ids, transaction));
@@ -601,6 +605,9 @@ export class MessagesService implements IMessagesService {
     this.forgetHeld();
     const json = JSON.stringify(message.toJson());
     await this.table.insertAsync(message, json, transaction);
+    if (message.author === MessageAuthor.User && !ReplyOrigins.isNotice(message))
+      await this.archived.takeBackAsync(message.chatId, transaction,
+        Object.isNull(message.sender) ? null : new ChatReturn(message.id, message.sender.name));
   }
 
   public async updateAsync(message: Message, transaction?: SqlTransaction): Promise<void> {
@@ -627,7 +634,10 @@ export class MessagesService implements IMessagesService {
       return this.table.runInTransactionAsync(t => this.updateFoundAsync(message, t));
     this.forgetHeld();
     const json = JSON.stringify(message.toJson());
-    return this.table.updateAsync(message, json, transaction);
+    const isUpdated = await this.table.updateAsync(message, json, transaction);
+    if (isUpdated && message.author === MessageAuthor.Provider && !Object.isNull(message.endedAt))
+      await this.archived.noteReplyAsync(message.chatId, message.endedAt, transaction);
+    return isUpdated;
   }
 
   public async updateHeldAsync(message: Message, held: Message, isStreamed: boolean): Promise<boolean> {

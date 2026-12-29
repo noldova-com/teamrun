@@ -278,8 +278,10 @@ export class WakeTurns {
       const stored = isAwaited ? created.withAwaited() : created;
       const moved = await this.places.makeRoomAsync(place, 1, transaction);
       await this.messages.insertAsync(stored, transaction);
-      if (!Object.isNull(reminder))
+      if (!Object.isNull(reminder)) {
         await this.reminders.moveOnAsync(reminder, this.timer.now(), transaction);
+        await this.chats.unarchiveAsync(source.chatId, transaction);
+      }
       return new PlacedMessage(stored, moved);
     }).catch(async (error: unknown) => {
       activity.leave(lease);

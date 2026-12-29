@@ -19,6 +19,9 @@ export class MethodNameTests {
     Assert.areEqual("ProviderCreate", MethodName.ProviderCreate);
     Assert.areEqual("ProviderUpdate", MethodName.ProviderUpdate);
     Assert.areEqual("ProviderSetEnabled", MethodName.ProviderSetEnabled);
+    Assert.areEqual("AccountOrderList", MethodName.AccountOrderList);
+    Assert.areEqual("AccountOrderSet", MethodName.AccountOrderSet);
+    Assert.areEqual("AccountOrderUse", MethodName.AccountOrderUse);
     Assert.areEqual("ProviderCheck", MethodName.ProviderCheck);
     Assert.areEqual("ProviderSignIn", MethodName.ProviderSignIn);
     Assert.areEqual("ProviderSignInCancel", MethodName.ProviderSignInCancel);
@@ -49,6 +52,12 @@ export class MethodNameTests {
     Assert.areEqual("ChatList", MethodName.ChatList);
     Assert.areEqual("ChatListPart", MethodName.ChatListPart);
     Assert.areEqual("ChatListEmpty", MethodName.ChatListEmpty);
+    Assert.areEqual("ChatListArchived", MethodName.ChatListArchived);
+    Assert.areEqual("ChatArchive", MethodName.ChatArchive);
+    Assert.areEqual("ChatUnarchive", MethodName.ChatUnarchive);
+    Assert.areEqual("ChatWorkRead", MethodName.ChatWorkRead);
+    Assert.areEqual("ChatArchiveSeen", MethodName.ChatArchiveSeen);
+    Assert.areEqual("ChatRead", MethodName.ChatRead);
     Assert.areEqual("ChatCreate", MethodName.ChatCreate);
     Assert.areEqual("ChatRename", MethodName.ChatRename);
     Assert.areEqual("ChatTouch", MethodName.ChatTouch);

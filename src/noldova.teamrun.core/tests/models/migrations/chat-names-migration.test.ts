@@ -131,7 +131,8 @@ export class ChatNamesMigrationTests {
     Assert.areEqual("chatId,chatId,chatId,chatId", (await Promise.all(["messages", "drafts", "readingPositions", "chatTeammates"]
       .map(t => ChatNamesMigrationTests.namesAsync(connection, `SELECT name FROM pragma_table_info('${t}') WHERE name IN ('chatId', 'conversationId')`)))).join(","));
     Assert.areEqual(["IX_approvals_chatId_listed", "IX_backgroundTasks_chatId",
-      "IX_chatTeammates_teammateId", "IX_chatWakes_chatId", "IX_chatWakes_state", "IX_chats_projectId", "IX_clearedPlans_chatId",
+      "IX_chatTeammates_teammateId", "IX_chatWakes_chatId", "IX_chatWakes_state", "IX_chats_archivedAt_id", "IX_chats_projectId",
+      "IX_chats_projectId_updatedAt_id_listed", "IX_clearedPlans_chatId",
       "IX_messageFacts_chatId_sequence_attachments", "IX_messageFacts_chatId_sequence_plans", "IX_messageFacts_chatId_sequence_runningSubAgents",
       "IX_messageFacts_chatId_sequence_subAgents", "IX_messageFacts_chatId_sequence_written", "IX_messageFacts_chatId_teammateId_usage",
       "IX_messages_chatId_sequence_open", "IX_messages_chatId_status", "IX_messages_chatId_updatedAt",

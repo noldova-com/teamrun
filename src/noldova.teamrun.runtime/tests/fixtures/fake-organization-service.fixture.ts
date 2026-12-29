@@ -57,7 +57,7 @@ export class FakeOrganizationService implements IOrganizationService {
     return FakeOrganizationService.unused();
   }
 
-  public setMemberAsync(): Promise<void> {
+  public setMemberAsync(): Promise<boolean> {
     return FakeOrganizationService.unused();
   }
 
@@ -73,7 +73,7 @@ export class FakeOrganizationService implements IOrganizationService {
     return FakeOrganizationService.unused();
   }
 
-  public placeAsync(): Promise<void> {
+  public placeAsync(): Promise<boolean> {
     return FakeOrganizationService.unused();
   }
 

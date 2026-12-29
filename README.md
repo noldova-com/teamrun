@@ -117,11 +117,14 @@ npm run profile:opening
 ```
 
 It reads the last release and its commit from noldova-com/downloads, fetches that commit into `_build/opening/<version>/`, and builds, installs and builds the app of both versions.
-The last release's own packages then write four made-up chats, of 26,500 messages, of 2,700 with very long replies, of 50 and of 600 that nearly all belong to another chat and so fold, among some 50 others, and this checkout's app opens a copy of that data.
-The data stands in a temporary folder, since the app's sockets need a short path, and is removed at the end.
+The last release's own packages then write four made-up chats, of 26,500 messages, of 2,700 with very long replies, of 50 and of 600 that nearly all belong to another chat and so fold, among some 50 others, and each version's app opens its own copy of that data.
+The last release opens the original once, untimed, to finish preparing it; only starts on the two copies are timed, since a chat opens faster from data that was written in place than from a copy of it, whatever the version.
+Each copy is made only once no running program names the run's folder in its command line; when one still does after 30 seconds, or the running programs can't be listed, the comparison stops without writing a new table.
+Its cleanup then checks again, and leaves the folder to the next run only if it still can't tell that no program uses it.
+The data stands in a temporary folder, since the app's sockets need a short path, and is removed at the end; the original and the two copies need about 6 GB there.
 When a run is killed before that, its folder of several gigabytes stays, and the next run removes it at its start.
 It removes only a folder that holds an earlier run's own record, whose run has ended and which no running program names in its command line; it says which ones it removed and which it left, and why.
-Each version tidies its data up first, as after an update, and then each start opens one chat for the first time, takes it to its first message with the Home key, and opens it again after another chat, the two versions in turns.
+Each version tidies its copy up first, as after an update, and then each start opens one chat for the first time, takes it to its first message with the Home key, and opens it again after another chat, the two versions in turns.
 It also leaves the folded chat at an earlier message and opens it there.
 It prints a table with each version's median and slowest time, from the click until the message it waits for is painted, and writes it to `_build/opening/table.md`.
 Each opening has two more rows: when the last change in view came, and how often the view still changed after its first text; the watch ends once nothing has changed for 1.5 seconds.
@@ -131,7 +134,7 @@ Each start waits up to 60 seconds for an opening and 2 seconds for the jump, and
 Not reached counts as clearly slower when the last release reached it.
 When neither version reaches an opening, nothing was measured there, and the command exits with 1 too; a jump that neither reaches is named under the table as not compared.
 `--starts <count>` changes the ten starts of each chat and version, and `--release <version>` names an earlier release to compare with.
-Run it on a Mac with Apple silicon that does nothing else meanwhile; it takes about 35 minutes there, 7 of them for building both versions and tidying up.
+Run it on a Mac with Apple silicon that does nothing else meanwhile; it takes about 36 minutes there, 8 of them for building both versions and tidying up.
 
 ## Providers
 
@@ -340,9 +343,11 @@ The app's command line runs TeamRun's commands as `<app command> teamrun <comman
 | `list-projects` | Lists the projects: id, name and folder. |
 | `open-folder <folder>` | Opens a folder as a project, or gives the project already open there; a relative folder is read from the current folder, a leading `~` is the home folder, and a folder that isn't there is refused. |
 | `forget-project <projectId>` | Forgets a project and deletes its chats and their messages; the folder's files stay. |
-| `list-chats [--project <id>]` | Lists the chats of every project and those without one, or of one project: id, title, teammates, and whether a reply is running. Under a chat it prints what a teammate's next reply there uses where that isn't its own: provider, model, effort, speed, context window and mode, with the ones set for that chat marked `in this chat`, and the model and effort its last or running reply really used where they differ. Each teammate's own settings and role stand once at the end. |
+| `list-chats [--project <id>]` | Lists the chats of every project and those without one, or of one project: id, title, teammates, whether a reply is running, and `archived` for an archived one. Under a chat it prints what a teammate's next reply there uses where that isn't its own: provider, model, effort, speed, context window and mode, with the ones set for that chat marked `in this chat`, and the model and effort its last or running reply really used where they differ. Each teammate's own settings and role stand once at the end. |
 | `new-chat [<projectId>] [--title <title>] [--teammate <name>]` | Starts a chat in a project, or without a project in an empty folder of its own; `--teammate` chooses who answers in it, else the teammate used last does. |
 | `rename-chat <chatId> <title…>` | Renames a chat. |
+| `archive-chat <chatId> [--anyway]` | Archives a chat: it leaves the list of chats and nothing of it is deleted. A message to it or a question in it brings it back. While a reply, a question, a background task or a reminder is open in it, the command refuses and says which; with `--anyway` it archives the chat and that goes on. |
+| `unarchive-chat <chatId>` | Takes a chat back from the archive. |
 | `delete-chat <chatId>` | Deletes a chat and its messages. |
 | `move-chat <chatId> <projectId>` | Moves a chat to another project. |
 | `search <text…> [--limit <count>]` | Lists the chats whose title or messages hold the text, ignoring case, 20 at most by default and 100 at most, the latest active first, each with where the text is: in the title, or a message's number and the text around it. |

@@ -31,6 +31,10 @@
   background-color: var(--nol-panel);
 }
 
+:host-context(.nol-window-faded) .layer {
+  background-color: transparent;
+}
+
 .row {
   position: absolute;
   inset-inline: var(--nol-teamrun-column-side) calc(var(--nol-teamrun-column-end) - var(--nol-scrollbar-size));

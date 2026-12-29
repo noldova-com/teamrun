@@ -127,11 +127,46 @@ describe("OpeningLeftovers", () => {
 
   it("removes a finished run's own folder, and nothing beside it", async () => {
     mkdirSync(path.join(runs.root, "other"));
-    const folder = await OpeningFolder.createAsync(runs.root);
+    const folder = await runs.createAsync(() => runs.listOpen());
     writeFileSync(path.join(folder.path, "chats.db"), "Made-up chats.");
 
     await folder.removeAsync();
 
     assert.deepEqual(readdirSync(runs.root), ["other"]);
   });
+
+  it("copies the data once the programs that used it have ended", async () => {
+    let reads = 0;
+    const folder = await runs.createAsync(() => reads++ === 0 ? [new RunningProcess(1, `app --data-dir=${folder.path}`)] : [], 60_000);
+    const [from, to] = ["seeded", "released"].map(t => path.join(folder.path, t));
+    mkdirSync(String(from));
+    writeFileSync(path.join(String(from), "chats.db"), "Made-up chats.");
+
+    await folder.copyAsync(String(from), String(to));
+    const copied = readFileSync(path.join(String(to), "chats.db"), "utf8");
+    await folder.removeAsync();
+
+    assert.deepEqual([copied, reads, readdirSync(runs.root)], ["Made-up chats.", 3, []]);
+  });
+
+  for (const [name, read, reason] of [
+    ["a program still uses it", (folder: string) => [new RunningProcess(1, `runtime-entry ${folder}`)], "a program still uses it"],
+    ["the running programs can't be listed", () => {
+      throw new ProfileException("no list");
+    }, `the running programs can't be listed (${String(new ProfileException("no list"))})`]
+  ] as const)
+    it(`copies no data and leaves the folder for the next run when ${name}`, async () => {
+      const folder = await runs.createAsync(() => read(folder.path));
+      const [from, to] = ["seeded", "released"].map(t => path.join(folder.path, t));
+      mkdirSync(String(from));
+      writeFileSync(path.join(String(from), "chats.db"), "Made-up chats.");
+
+      await assert.rejects(folder.copyAsync(String(from), String(to)), new ProfileException(`The data isn't copied, since it could still change: ${reason}.`));
+      await folder.removeAsync();
+      const left = [existsSync(String(to)), existsSync(path.join(String(from), "chats.db"))];
+      await runs.clearAsync();
+
+      assert.deepEqual([left, readdirSync(runs.root)], [[false, true], []]);
+      assert.deepEqual(runs.log, [`left ${folder.path} for the next run to remove: ${reason}`, `removed ${folder.path}, which a stopped run left`]);
+    });
 });
