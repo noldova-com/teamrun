@@ -20,7 +20,8 @@ export class TeammateAccountReader {
     this.store = store;
   }
 
-  public read(conversationId: string, teammate: Teammate, settings: ChatMemberSettings): TeammateAccounts | null {
+  public read(conversationId: string, called: Teammate, settings: ChatMemberSettings): TeammateAccounts | null {
+    const teammate = this.store.following(called);
     const { model, effort } = this.ownSettings(conversationId, teammate, settings);
     const [own] = this.usesOf(new TeammateFallback(teammate.providerId, model, effort));
     if (Object.isUndefined(own))
@@ -34,7 +35,7 @@ export class TeammateAccountReader {
     const current = running?.account ?? everywhere ?? this.store.sessionProviderOf(conversationId, teammate.id);
     const uses = [own, ...takeOvers];
     const order = new SustainOrder(own.sustainEntry(Object.isNull(this.store.providerStopReason(teammate.providerId))),
-      takeOvers.map(t => t.sustainEntry(true)), teammate.ownEntry, teammate.resetsSoonestFirst);
+      takeOvers.map(t => t.sustainEntry(true)), teammate.ownEntry, teammate.resetsSoonestFirst, teammate.ownList);
     const worksOn = [chosen, teammate.worksOn].filter(t => !Object.isNull(t));
     const next = order.leftFrom(current, pinned, worksOn).flatMap(t => uses.filter(u => u.entry === t.entry));
     const listed = [...Object.isUndefined(running) ? [] : [running], ...next, ...uses].filter((t, index, all) => all.findIndex(u => u.isSameAs(t)) === index);

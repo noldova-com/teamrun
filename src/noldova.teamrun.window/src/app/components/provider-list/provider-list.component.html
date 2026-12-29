@@ -42,6 +42,9 @@ LICENSE file in the root directory of this source tree.
     @if (group.installation?.notice; as notice) {
       <p class="nol-teamrun-group-notice" [attr.data-kind]="group.kind">{{ notice }}</p>
     }
+    @if (group.order?.line; as line) {
+      <p class="nol-teamrun-group-notice nol-teamrun-order-line" [attr.data-kind]="group.kind">{{ line }}</p>
+    }
     <ul class="nol-teamrun-provider-list" [attr.aria-label]="group.name" [attr.data-kind]="group.kind">
       @for (row of group.rows; track row.provider.id) {
         @let asked = row.provider.id === asking();
@@ -54,6 +57,9 @@ LICENSE file in the root directory of this source tree.
               <span class="nol-teamrun-item-title">
                 <span class="nol-teamrun-item-name" [class.nol-teamrun-unavailable]="!row.provider.enabled"
                   [nolTooltip]="row.provider.label" [nolTooltipTruncated]="true">{{ row.provider.label }}</span>
+                @if (group.order?.chipOf(row.provider.id); as chip) {
+                  <nol-chip class="nol-teamrun-order-chip" [kind]="chips.Status">{{ chip }}</nol-chip>
+                }
               </span>
               @if (asked) {
                 <span class="nol-teamrun-item-line nol-teamrun-question" [id]="questionId(row)">{{ question() }}</span>
@@ -75,6 +81,9 @@ LICENSE file in the root directory of this source tree.
                       <nol-chip class="nol-teamrun-same-account" [kind]="chips.Status">{{ resources.formatSameSignIn(same) }}</nol-chip>
                     }
                   </span>
+                }
+                @if (group.order?.resetOf(row.provider.id); as resets) {
+                  <span class="nol-teamrun-item-line nol-teamrun-order-resets"><span class="nol-teamrun-resets-text">{{ resets }}</span></span>
                 }
                 @if (row.reset; as reset) {
                   @let isOpen = reset.choices.length > 0 && openResets().has(row.provider.id);
@@ -139,6 +148,9 @@ LICENSE file in the root directory of this source tree.
             <span class="nol-teamrun-step-slot">
               <ng-container [ngTemplateOutlet]="rowStep()" [ngTemplateOutletContext]="{ $implicit: row }" />
             </span>
+            <span class="nol-teamrun-tools-slot">
+              <ng-container [ngTemplateOutlet]="rowTools()" [ngTemplateOutletContext]="{ $implicit: row }" />
+            </span>
             <span class="nol-teamrun-actions-slot">
               <ng-container [ngTemplateOutlet]="rowActions()" [ngTemplateOutletContext]="{ $implicit: row }" />
             </span>
@@ -169,5 +181,8 @@ LICENSE file in the root directory of this source tree.
         </li>
       }
     </ul>
+    @if (kindFooter(); as footer) {
+      <ng-container [ngTemplateOutlet]="footer" [ngTemplateOutletContext]="{ $implicit: group }" />
+    }
   }
 </ng-template>

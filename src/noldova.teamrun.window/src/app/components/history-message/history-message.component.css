@@ -370,6 +370,16 @@
   line-height: var(--nol-teamrun-sustain-note-line);
 }
 
+:host ::ng-deep .nol-message-part-line:has(> .sustain-note, > .sustain-note-fold) {
+  --nol-message-line-trim: calc((1cap - var(--nol-text-message) * var(--nol-line-message)) / 2);
+
+  font-size: var(--nol-text-message);
+}
+
+:host ::ng-deep .nol-message-part-line:has(> .sustain-note-fold > .sustain-handover) {
+  margin-block-end: 0;
+}
+
 .sustain-note-glyph {
   height: var(--nol-icon);
   line-height: 1;

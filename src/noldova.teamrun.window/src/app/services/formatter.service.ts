@@ -1040,7 +1040,7 @@ export class FormatterService {
     };
     for (const detail of message.details) {
       if (detail.isNested || this.isWorkingTreeEvidence(detail) || this.isWakeNote(detail) || this.isWakeReceivedNote(detail) || this.isResumeNote(detail) || this.isSustainNote(detail)
-        || this.isCancellationNote(message, detail)
+        || this.isCancellationNote(message, detail) || detail.kind === DetailKind.Error && (message.status === MessageStatus.Moved || this.isActive(message))
         || (detail.kind === DetailKind.Text && (String.isNullOrWhitespace(detail.text) || detail.text.trim() === planText)))
         continue;
       if (this.isAnswer(detail) || this.isHandOffNote(detail) || this.isGeneratedImage(detail)) {

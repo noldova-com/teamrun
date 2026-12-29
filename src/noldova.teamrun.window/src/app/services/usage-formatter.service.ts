@@ -275,6 +275,13 @@ export class UsageFormatterService {
     return new UsageMeter(label, UsageFormatterService.percentLeft(window), text, level, this.lineOf(window));
   }
 
+  public resetTimes(usage: PlanUsage): string | null {
+    const now = this.clock.now();
+    const times = UsageFormatterService.ordered(usage).flatMap(t => Object.isNull(t.resetsAt) || Date.parse(t.resetsAt) <= now ? []
+      : [Resources.formatPeriodReset(Resources.planWindowShortLabels[t.name], this.usedUpResetOf(Date.parse(t.resetsAt)))]);
+    return times.length === 0 ? null : Resources.formatAccountResets(times);
+  }
+
   private lineOf(window: PlanWindow): string {
     return Resources.formatPlanWindow(Resources.planWindowLabels[window.name], UsageFormatterService.figureOf(window, false), this.resetOf(window));
   }
