@@ -1456,6 +1456,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A teammate of another provider isn't offered, and the choice says so in one sentence when nobody is left.
   Before each question TeamRun reads both again, what the provider can keep to and the private folders, and ends the check when either no longer allows it.
   The adapter calls `TurnRequest.confirmSending`, which reads the private folders, on every start, with no other wait before it sends.
+  A list that changes while it is read is read again, at most `Resources.privateFoldersLooks` times; then it counts as unreadable and the check ends.
   The commands run only as the person last agreed to them for that folder, in `trustedCommands` by their key, and have 30 minutes together, `Resources.workCheckRunLimit`; then `CheckRunner` stops them with every program they started.
   A run counts as passed only when each command ended well and none of the checked files changed since it began.
   The checks are in `workChecks` by their message and go with it, with their chat, and in a rewind; Stop, the stop of all agents and the end of TeamRun end a check at any step, and one that TeamRun's end cut off says so at the next start.

@@ -5306,6 +5306,8 @@ export declare class Resources {
   public static readonly privateFoldersFile: string;
   /** The version of that file's form TeamRun reads: 1. */
   public static readonly privateFoldersVersion: number;
+  /** How many times TeamRun looks at a folder while the list keeps changing before it takes the list as unreadable. */
+  public static readonly privateFoldersLooks: number;
   /** The mark of a file whose content couldn't be read, which counts as changed. */
   public static readonly unreadFileMark: string;
   /** The longest text of one changed file a checker is shown: 40,000 characters. */
@@ -27425,10 +27427,11 @@ export declare class PrivateFolders {
    */
   public constructor(context: DatabaseContext, timer: ITimer);
   /**
-   * Tells how a folder stands to the list. A list that is gone is put back first.
+   * Tells how a folder stands to the list. A list that is gone is put back first, and one that changes at every look counts as unreadable.
    * @param folder The folder.
+   * @param signal Ends the looks, or `null` for none; defaults to `null`.
    */
-  public standingOfAsync(folder: string): Promise<PrivateStanding>;
+  public standingOfAsync(folder: string, signal?: AbortSignal | null): Promise<PrivateStanding>;
   /**
    * Puts folders back on the list.
    * @param folders The folders.

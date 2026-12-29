@@ -210,6 +210,7 @@ export class Resources {
   public static readonly privateFoldersFile: string = "private-folders.json";
   public static readonly privateFoldersVersionField: string = "version";
   public static readonly privateFoldersVersion: number = 1;
+  public static readonly privateFoldersLooks: number = 5;
   public static readonly privateFoldersUnicodeForm: string = "NFC";
   public static readonly freedField: string = "freed";
   public static readonly folderField: string = "folder";

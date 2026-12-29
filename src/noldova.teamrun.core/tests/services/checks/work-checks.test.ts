@@ -11,7 +11,7 @@ import { join } from "node:path";
 
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { CheckerReach, ReplyInProgressException, Resources, TurnDetail, TurnOutcome } from "@noldova/teamrun.core";
+import { CheckerReach, PrivateFolders, type PrivateStanding, ReplyInProgressException, Resources, TurnDetail, TurnOutcome } from "@noldova/teamrun.core";
 import {
   ChatIdParams, ChatMemberModeParams, ChatMemberParams, ChatRewindParams, DetailKind, Harness, type Message, MessageIdParams, MessageSendParams, PlanWindow,
   PlanWindowName, PrivateFoldersParams, ProviderKind, TeammateCreateParams, TeammateUpdateParams, type WorkCheck, WorkCheckSendBackParams, WorkCheckStartParams
@@ -730,6 +730,38 @@ export class WorkChecksTests {
     Assert.areEqual(`${step}, ${when}: Failed This folder is private, so TeamRun doesn't offer its work to another teammate. ${turns}`,
       `${step}, ${when}: ${check.state} ${check.step} ${work.other.requests.length}`);
     await host.engine.shutdown();
+  }
+
+  @TestMethod
+  @TestData("before its program starts", 3)
+  @TestData("right before the question", 4)
+  public async stopsAtOnceWhileItLooksAtThePrivateFolders(when: string, held: number): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    work.answer([]);
+    const reply = await work.replyAsync();
+    const folders: PrivateFolders = Reflect.get(host.engine, "privateFolders");
+    const lookAsync: (this: PrivateFolders, folder: string) => Promise<PrivateStanding> = Reflect.get(PrivateFolders.prototype, "lookAsync");
+    const reached = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
+    let looks = 0;
+    Reflect.set(folders, "lookAsync", async (folder: string) => {
+      looks++;
+      if (looks === held) {
+        reached.resolve();
+        await gate.promise;
+      }
+      return lookAsync.call(folders, folder);
+    });
+    await work.startAsync(reply);
+    await reached.promise;
+
+    await host.engine.stopWorkCheckAsync(new MessageIdParams(reply.id));
+    const check = await work.checkOfAsync(reply);
+    gate.resolve();
+    await host.engine.shutdown();
+
+    Assert.areEqual(`${when}: Stopped It was stopped. 0`, `${when}: ${check.state} ${check.step} ${work.other.requests.length}`);
   }
 
   @TestMethod
