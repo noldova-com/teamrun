@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { EarlierPushes, PushLogReader, Resources } from "@noldova/teamrun.core";
-import { ChatIdParams } from "@noldova/teamrun.protocol";
+import { type Chat, ChatIdParams } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakePushRemotes } from "../../fixtures/fake-push-remotes.fixture.js";
@@ -74,7 +74,8 @@ export class EarlierPushesTests {
     await using host = await CoreHost.createAsync();
     const [push, pushElsewhere] = [await EarlierPushesTests.pusherAsync(host, "alpha"), await EarlierPushesTests.pusherAsync(host, "beta")];
     await push("b1");
-    await push("b2");
+    const chat = await push("b2");
+    await PushRecording.askAsync(host, chat, "Look", null, PushRecording.ended("ls", "a"));
     await pushElsewhere("b3");
     const ids = await PushRecording.messageIdsAsync(host);
     const remotes = new FakePushRemotes();
@@ -105,7 +106,7 @@ export class EarlierPushesTests {
   public async readsEachEarlierReplyOnceWithTheReaderItWasGivenWhileChatsAreDeletedAndWritten(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [pushDeleted, pushKept] = [await EarlierPushesTests.pusherAsync(host, "alpha"), await EarlierPushesTests.pusherAsync(host, "beta")];
-    const deletedChatId = await pushDeleted("b1");
+    const deleted = await pushDeleted("b1");
     await pushKept("b2");
     await pushKept("b3");
     await pushDeleted("b4");
@@ -115,7 +116,7 @@ export class EarlierPushesTests {
     await using background = new SecondConnectionReader(host.directory.path, async () => {
       if (background.counts.length > 1)
         return;
-      await host.chats.deleteAsync(new ChatIdParams(deletedChatId));
+      await host.chats.deleteAsync(new ChatIdParams(deleted.id));
       await pushKept("b5");
     });
 
@@ -258,14 +259,14 @@ export class EarlierPushesTests {
     Assert.isTrue(host.log.lines.some(t => t.startsWith("Reading the pushes of earlier replies stopped")), host.log.lines.join("\n"));
   }
 
-  private static async pusherAsync(host: CoreHost, projectName: string): Promise<(name: string) => Promise<string>> {
+  private static async pusherAsync(host: CoreHost, projectName: string): Promise<(name: string) => Promise<Chat>> {
     const project = await host.openProjectAsync(projectName);
     const chat = await host.createChatAsync(project);
     const clone = new PushedClone(join(project.rootPath, "app"));
     return async name => {
       await PushRecording.askAsync(host, chat, `Push ${name}`, null, PushRecording.ended(`git push origin ${name}`, "a"),
         () => clone.push(name, new Date().toISOString()));
-      return chat.id;
+      return chat;
     };
   }
 
