@@ -90,6 +90,8 @@ Beside a kind's name stands the version of its tool and how it gets a newer one:
 - **update checks are off:** Noldova Desktop looks for updates only when you ask;
 - another text, such as "update with brew upgrade", for a tool that TeamRun doesn't update.
 
+When you have disabled every provider of a kind, this stands beside its name under **Disabled**, and an update that is running shows at the top of **Your providers**.
+
 ![A Codex row in Your providers, with its account, plan and usage](/screenshots/providers-rows.png)
 
 ### Using a free reset
