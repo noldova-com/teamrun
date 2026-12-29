@@ -290,12 +290,8 @@ describe("TeammateAccountReader", () => {
     { title: "signed out", own: provider("a1", true, AuthStatus.LoggedOut), reason: TeammateStopReason.SignedOut, name: Resources.formatUnavailable("Alice") }
   ])("goes on with an account that can reply while the teammate's own one is $title, and stops only when none can", async ({ own, reason, name }) => {
     const read = async (alice: Teammate, plans: readonly PlanUsage[], sessionOn: string | null = null, unfit: readonly string[] = []): Promise<readonly unknown[]> => {
+      context.answer(MethodName.ChatListMembers, () => people.members.map(t => t.withUnfitProviders(unfit).toJson()));
       await create(alice, plans, sessionOn, [own, provider("a2"), provider("a3")]);
-      if (unfit.length > 0) {
-        people.members = people.members.map(t => ChatMember.fromJson({ ...t.toJson(), unfitProviderIds: unfit }));
-        await store.selectConversation("c1");
-        await Wait.until(() => expect(store.membersOf("c1")[0]?.unfitProviderIds).toEqual(unfit));
-      }
       const result = [accounts()?.next?.provider.id ?? null, store.teammateStopReason("alice", "c1"), store.isTeammateUnavailable("alice", "c1"), store.listedName(alice)];
       ChatStoreService.release(context);
       return result;
