@@ -8,7 +8,7 @@
 
 import { createServer, type Server } from "node:http";
 
-import { type ElectronApplication, type Page, expect } from "playwright/test";
+import { type ElectronApplication, type Locator, type Page, expect } from "playwright/test";
 
 import { LocalServer } from "./local-server.ts";
 import { TeamRunApp } from "./teamrun-app.fixture.ts";
@@ -81,8 +81,13 @@ export class LinkedSite {
     await expect(page.getByRole("tab", { name: "New tab", exact: true })).toBeVisible({ timeout: 60_000 });
     await expect(page.locator(`${LinkedSite.FIELD}:visible`)).toBeFocused({ timeout: 30_000 });
     await page.keyboard.type(url);
-    await page.keyboard.press("Enter");
-    await expect(page.getByRole("tab", { name: title, exact: true })).toBeVisible({ timeout: 60_000 });
+    await LinkedSite.pressEnterAsync(page, page.getByRole("tab", { name: title, exact: true }));
+  }
+
+  public static async pressEnterAsync(page: Page, opened: Locator): Promise<void> {
+    await page.keyboard.down("Enter");
+    await expect(opened).toBeVisible({ timeout: 60_000 });
+    await page.keyboard.up("Enter");
   }
 
   public openFirstAsync(page: Page, title: string = "One"): Promise<void> {

@@ -63,6 +63,16 @@ export class WaitingMessageTests {
   }
 
   @TestMethod
+  public tellsThroughJsonThatItIsBeingSentAndNoLongerOnceItChanges(): void {
+    const plain = WaitingMessage.fromJson(WaitingMessageTests.json);
+    const going = plain.withHold(SteerHold.Tool).withGoing();
+
+    Assert.areEqual(JSON.stringify({ ...WaitingMessageTests.json, hold: "Tool", going: true }), JSON.stringify(going.toJson()));
+    Assert.areEqual("true,true,false,false,false", [WaitingMessage.fromJson(going.toJson()), going.withHold(null), plain,
+      going.withDelivery(MessageDelivery.Queue), going.withFailure("No provider.")].map(t => t.isGoing).join());
+  }
+
+  @TestMethod
   public keepsItsClipsThroughJsonADeliveryAndAFailureButNotAnEdit(): void {
     const clip = { path: "$.\"message\".\"text\"", length: 300_000 };
     const clipped = WaitingMessage.fromJson({ ...WaitingMessageTests.json, clips: [clip] });

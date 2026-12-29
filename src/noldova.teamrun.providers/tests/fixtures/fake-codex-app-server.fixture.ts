@@ -65,6 +65,7 @@ export class FakeCodexAppServer {
   private afterInterrupted: (() => void) | null = null;
   private streamsOnInterrupt: Json | null = null;
   private streamsDuringFlush: boolean = false;
+  private terminateRefused: boolean = false;
   private unarchiveRefused: boolean = false;
   private busyTries: number = 0;
   private forkTries: number = 0;
@@ -278,7 +279,7 @@ export class FakeCodexAppServer {
           this.fail(id, -32600, `session ${String(params["threadId"])} is archived. Run \`codex unarchive\` to unarchive it first.`);
         else if (params["threadId"] === "resumable" || (params["threadId"] === "archived" && this.unarchived.has("archived")))
           this.respond(id, { thread: { id: String(params["threadId"]) }, model: "gpt-5.6-sol", reasoningEffort: null,
-            modelProvider: FakeCodexAppServer.threadProvider() });
+            modelProvider: FakeCodexAppServer.threadProvider(), ...FakeCodexAppServer.isolationOf(params) });
         else if (params["threadId"] === "archived" || params["threadId"] === "stuck")
           this.fail(id, -32600, `session ${String(params["threadId"])} is archived. Run \`codex unarchive\` to unarchive it first.`);
         else if (params["threadId"] === "flaky" && (this.busyTries += 1) < 2)
@@ -642,7 +643,12 @@ export class FakeCodexAppServer {
     const stored = { model: params["model"] ?? configured["model"] ?? "gpt-5.6-sol", reasoningEffort: config["model_reasoning_effort"] ?? configured["model_reasoning_effort"] ?? null,
       ...FakeCodexAppServer.tierOf(params) };
     this.storedSettings.set(`thread-${this.threadCounter}`, stored);
-    this.respond(id, { thread: { id: `thread-${this.threadCounter}` }, ...stored, modelProvider: FakeCodexAppServer.threadProvider() });
+    this.respond(id, { thread: { id: `thread-${this.threadCounter}` }, ...stored, modelProvider: FakeCodexAppServer.threadProvider(),
+      ...FakeCodexAppServer.isolationOf(params) });
+  }
+
+  private static isolationOf(params: Json): Json {
+    return params["isolatedDynamicTools"] === true && process.env["TEAMRUN_FAKE_CODEX_ISOLATED"] !== "ignored" ? { isolatedDynamicTools: true } : {};
   }
 
   private resumeLoaded(id: number | string, params: Json): void {
@@ -855,6 +861,12 @@ export class FakeCodexAppServer {
       return;
     }
     const listing = process.env["TEAMRUN_FAKE_CODEX_LIST"];
+    if (listing === "oneCommand") {
+      if (!this.terminals.has(threadId))
+        this.terminals.set(threadId, [{ itemId: "server", processId: "p-1", command: "npm run dev" }]);
+      this.respond(id, { data: this.terminals.get(threadId) });
+      return;
+    }
     if (listing === "holdRepeat" && this.hasHeldList) {
       FakeCodexAppServer.mark("repeat-list", threadId);
       return;
@@ -921,7 +933,8 @@ export class FakeCodexAppServer {
       }, 10);
       return;
     }
-    if (mode === "fail") {
+    if (mode === "fail" || (mode === "failOnce" && !this.terminateRefused)) {
+      this.terminateRefused = true;
       this.fail(id, -32000, "terminate refused");
       return;
     }

@@ -12,6 +12,7 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
 import { DetailKind, Event, EventName, Message, MessageAuthor, ReplyDivision, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
+import type { IBackgroundReader } from "../../interfaces/i-background.reader.js";
 import type { IEventListener } from "../../interfaces/i-event-listener.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { ILog } from "../../interfaces/i-log.js";
@@ -19,6 +20,7 @@ import type { ITimer } from "../../interfaces/i-timer.js";
 import { MessageQuery } from "../../models/message-query.js";
 import { MessageReach } from "../../models/message-reach.js";
 import { Resources } from "../../resources.js";
+import { ConnectionReader } from "../connection.reader.js";
 import type { DatabaseContext } from "../database-context.js";
 import type { MessagesService } from "../messages/messages.service.js";
 import { NodeTimer } from "../node-timer.js";
@@ -30,14 +32,17 @@ export class IssueRecorder implements IEventListener {
   private readonly messages: MessagesService;
   private readonly events: IEventSink;
   private readonly log: ILog;
+  private readonly background: IBackgroundReader;
   private readonly pace: StepPace;
   private work: Promise<void> = Promise.resolve();
 
-  public constructor(context: DatabaseContext, messages: MessagesService, events: IEventSink, log: ILog, timer: ITimer = new NodeTimer()) {
+  public constructor(context: DatabaseContext, messages: MessagesService, events: IEventSink, log: ILog,
+    background: IBackgroundReader = new ConnectionReader(context), timer: ITimer = new NodeTimer()) {
     this.context = context;
     this.messages = messages;
     this.events = events;
     this.log = log;
+    this.background = background;
     this.pace = new StepPace(timer);
   }
 
@@ -68,8 +73,8 @@ export class IssueRecorder implements IEventListener {
     try {
       while (!signal.aborted) {
         const started = performance.now();
-        const rows = await this.context.messageTable.queryAsync(new MessageQuery(Resources.selectEarlierIssueMessages, [Resources.earlierIssuesStep],
-          MessageReach.none));
+        const read = new MessageQuery(Resources.selectEarlierIssueMessages, [Resources.earlierIssuesStep], MessageReach.none);
+        const rows = await this.background.readAsync(read.query, signal);
         if (rows.length === 0) {
           await this.context.database.connection.executeAsync(new SqlQuery(Resources.forgetEarlierIssues));
           break;
@@ -82,7 +87,8 @@ export class IssueRecorder implements IEventListener {
       }
     }
     catch (error) {
-      this.log.write(Resources.formatEarlierIssuesNotRead(Resources.formatDatabaseFailure(error)));
+      if (!signal.aborted)
+        this.log.write(Resources.formatEarlierIssuesNotRead(Resources.formatDatabaseFailure(error)));
     }
     if (isChanged)
       this.events.publish(new Event(EventName.TeammateIssuesChanged, null));

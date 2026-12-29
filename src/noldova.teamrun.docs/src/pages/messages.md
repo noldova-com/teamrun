@@ -461,6 +461,16 @@ Each one's menu, which shows when you point at the message, and always when the 
 - **Send now:** stop the replies and send it at once.
 - **Remove:** take it back.
 
+While TeamRun is sending a waiting message, its menu is gray and Up doesn't open it.
+Point at **Waiting** to read "This message is being sent."
+If the reply can't take the message, it waits again and you can change it as before.
+
+![A waiting message whose menu is gray, with the tip of its Waiting open: This message is being sent](/screenshots/messages-waiting-going.png)
+
+If the message goes out while you're editing it, the edit closes and the message stands in the chat as it was sent.
+Text you had changed stays in the message box, below a draft that was already there, and you can send it as a new message.
+Text you hadn't changed isn't kept a second time.
+
 If TeamRun shows only a preview of a long waiting message, you can send the whole message or remove it.
 **Edit** is unavailable so the preview can't replace the full text.
 

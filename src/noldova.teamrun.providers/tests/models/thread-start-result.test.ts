@@ -34,4 +34,13 @@ export class ThreadStartResultTests {
       read({ collaborationMode: { mode: "default" } }), read({ collaborationMode: {} }), read({ collaborationMode: null }), read({})]));
     Assert.isNull(new ThreadStartResult("t", "m", null).collaborationMode);
   }
+
+  @TestMethod
+  public readsWhetherCodexConfirmsItsIsolatedMode(): void {
+    const read = (answer: object): boolean => ThreadStartResult.fromJson({ thread: { id: "t" }, model: "gpt", ...answer }).isIsolated;
+
+    Assert.isTrue(read({ isolatedDynamicTools: true }));
+    Assert.isFalse(read({ isolatedDynamicTools: false }));
+    Assert.isFalse(read({}));
+  }
 }
