@@ -33,16 +33,18 @@ export class PersonFlagStoreService {
   private reading: boolean = false;
   private released: boolean = false;
 
+  public readonly firstRead: Promise<void>;
   public readonly flags: Signal<readonly PersonFlag[]> = this.flagsSignal.asReadonly();
 
   public constructor(context: IWindowPartContext) {
     this.context = context;
     this.releases = [
       context.onEvent(Resources.formatQualifiedName(EventName.PersonFlagsChanged), t => this.onChanged(PersonFlagsPayload.fromJson(t))),
-      ...[EventName.StateInvalidated, EventName.ChatRewound, EventName.ChatDeleted].map(t => context.onEvent(Resources.formatQualifiedName(t), () => this.read())),
-      EngineResync.on(context, () => this.read())
+      ...[EventName.StateInvalidated, EventName.ChatRewound, EventName.ChatDeleted].map(t =>
+        context.onEvent(Resources.formatQualifiedName(t), () => void this.read())),
+      EngineResync.on(context, () => void this.read())
     ];
-    this.read();
+    this.firstRead = this.read();
   }
 
   public static of(context: IWindowPartContext): PersonFlagStoreService {
@@ -89,6 +91,12 @@ export class PersonFlagStoreService {
     this.link(chatId, this.ofChat(chatId).filter(t => ids.includes(t.id)));
   }
 
+  public restoreAnswered(chatId: string, ids: readonly string[], text: string): void {
+    this.linkQuoted(chatId, this.ofChat(chatId).filter(t => ids.includes(t.id)), text);
+    if (this.linkedIn(chatId).length > 0)
+      this.texts.set(chatId, text);
+  }
+
   public answeredIn(chatId: string, text: string): readonly PersonFlag[] {
     return PersonFlagStoreService.quotedIn(this.linkedIn(chatId), text);
   }
@@ -130,16 +138,9 @@ export class PersonFlagStoreService {
 
   public takeUp(chatId: string, text: string): void {
     this.dropRemoved(chatId, this.texts.get(chatId) ?? text, text);
-    const quoted = this.answeredIn(chatId, text);
-    let answered = quoted;
     const open = this.ofChat(chatId).map(t => t.id);
-    for (const { flag } of (this.takenOut.get(chatId) ?? []).filter(t => open.includes(t.flag.id)
-      && PersonFlagStoreService.countQuotes(t.flag, text) > t.quotesBefore)) {
-      const more = [...answered, flag];
-      if (PersonFlagStoreService.quotedIn(more, text).length === more.length)
-        answered = more;
-    }
-    this.link(chatId, answered.filter(t => !quoted.includes(t)));
+    this.linkQuoted(chatId, (this.takenOut.get(chatId) ?? []).filter(t => open.includes(t.flag.id)
+      && PersonFlagStoreService.countQuotes(t.flag, text) > t.quotesBefore).map(t => t.flag), text);
   }
 
   public takeAnswered(chatId: string, text: string): readonly PersonFlag[] {
@@ -171,6 +172,17 @@ export class PersonFlagStoreService {
 
   private linkedIn(chatId: string): readonly PersonFlag[] {
     return this.answered.get(chatId) ?? [];
+  }
+
+  private linkQuoted(chatId: string, flags: readonly PersonFlag[], text: string): void {
+    const quoted = this.answeredIn(chatId, text);
+    let answered = quoted;
+    for (const flag of flags.filter(t => !quoted.some(u => u.id === t.id))) {
+      const more = [...answered, flag];
+      if (PersonFlagStoreService.quotedIn(more, text).length === more.length)
+        answered = more;
+    }
+    this.link(chatId, answered.filter(t => !quoted.includes(t)));
   }
 
   private link(chatId: string, flags: readonly PersonFlag[]): void {
@@ -209,10 +221,9 @@ export class PersonFlagStoreService {
       this.notedTabs.set(chatId, this.context.markNote(Resources.conversationDocumentName, Resources.teammateStatusLabels[TeammateStatus.ForYou], chatId));
   }
 
-  private read(): void {
+  private read(): Promise<void> {
     this.version++;
-    if (!this.reading)
-      void this.readAsync();
+    return this.reading ? Promise.resolve() : this.readAsync();
   }
 
   private async readAsync(): Promise<void> {

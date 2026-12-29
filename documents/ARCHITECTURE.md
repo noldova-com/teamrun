@@ -514,6 +514,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The merge compares whole lines: lines changed here replace the same lines in the newer draft, found by the unchanged lines just above and below them, and go below it when that place can't be told: the newer draft no longer has those lines, or it or the draft the box showed has them more than once.
   So a line both sides changed stays in both versions, and a line that only looks like it stays as it is.
   Files are matched by the path they were saved under, so a saved file removed here stays removed after the merge although the newer draft is read again.
+  A draft also names the flags its text answers, `answeredFlagIds`: those **Answer** put there and whose quotes it still holds, in each save and in the text Desktop keeps when a quit can't save.
+  When the window reads such a draft, it first waits for its first read of the flags, and takes up again only those still open whose quote is still in the text, so a quote that was only pasted answers none.
   Each save and discard carries Desktop's key of the window, `windowKey`, and an id of its own.
   Core applies it, raises the draft's revision and records it as that window's last write, with its id, its revision and its stored files in order, all in one transaction; the `draftWrites` table keeps one such row per chat and window.
   A save or a discard without an answer may have reached Core, so the draft counts as unsaved, and the window reads the draft before it writes again, naming that write.

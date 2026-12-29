@@ -61,6 +61,7 @@ import {
   PanelRequestedPayload,
   type PersonFlag,
   PersonFlagIdParams,
+  PersonFlagList,
   PlanUsage,
   PlanUsageParams,
   PlanWindow,
@@ -178,6 +179,8 @@ describe("ComposerComponent", () => {
   const providerOf =(kind: string, id: string = `${kind}-1`): Provider =>
     new Provider(id, kind, "Work", `D:\\profiles\\${kind}`, AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp);
 
+  const createContext = (): FakeWindowPartContext => SampleData.createContext().answer(MethodName.MessagePage, () =>
+    SampleData.page([SampleData.userMessage, SampleData.withStatus(SampleData.reply, MessageStatus.Completed)], false, false).toJson());
   const configure = (): void => {
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context },
       { provide: ComposerDraftService.interval, useValue: 60 * 60 * 1000 }] });
@@ -435,8 +438,7 @@ describe("ComposerComponent", () => {
 
   beforeEach(() => {
     document.documentElement.style.setProperty(Resources.columnWidthProperty, `${Resources.columnWidth}rem`);
-    context = SampleData.createContext().answer(MethodName.MessagePage, () =>
-      SampleData.page([SampleData.userMessage, SampleData.withStatus(SampleData.reply, MessageStatus.Completed)], false, false).toJson());
+    context = createContext();
     people = new TeammateFixture(context);
     people.teammates = [SampleData.teammate];
   });
@@ -1923,11 +1925,107 @@ describe("ComposerComponent", () => {
     const done = (): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.PersonFlagDone))
       .map(t => PersonFlagIdParams.fromJson(t.parameters).flagId);
 
-    beforeEach(() => {
+    const listFlags = (...flags: readonly PersonFlag[]): void => {
       new TeammateFixture(context);
       listAnsweredBy("bob", "bob");
-      SampleFlags.listIn(context, price, branch);
+      SampleFlags.listIn(context, ...flags);
       context.answer(MethodName.MessageSend, answered);
+    };
+    const restart = async (stored: StoredDrafts, ...flags: readonly PersonFlag[]): Promise<StoredDrafts> => {
+      await Promise.all([...context.saves].map(t => t()));
+      const [text, answeredFlagIds] = [Required.of(stored.textOf("c1")), stored.flagsOf("c1")];
+      TestBed.resetTestingModule();
+      ChatStoreService.release(context);
+      context = createContext();
+      listFlags(...flags);
+      const next = new StoredDrafts(context);
+      next.store("c1", text, [], answeredFlagIds);
+      await prepare();
+      await render();
+      await Wait.until(() => expect(box().value).toBe(text));
+      return next;
+    };
+
+    beforeEach(() => listFlags(price, branch));
+
+    it.each([
+      { count: 1, flags: [branch] },
+      { count: 2, flags: [price, branch] }
+    ])("answers $count flags whose answer was unsent when the app started again", async ({ flags }) => {
+      SampleFlags.listIn(context, ...flags);
+      const stored = new StoredDrafts(context);
+      await prepare();
+      await render();
+      for (const flag of flags.toReversed()) {
+        SampleFlags.emitIn(context, "c1", flag);
+        await fixture.whenStable();
+        await click(button("answer"));
+      }
+
+      await restart(stored, ...flags);
+      await send();
+
+      await Wait.until(() => expect(answering().map(t => t.split(",").sort().join(","))).toEqual([flags.map(t => t.id).sort().join(",")]));
+    });
+
+    it("answers after a start neither a flag that has ended nor one whose line was only pasted", async () => {
+      const stored = new StoredDrafts(context);
+      await prepare();
+      await render();
+      await click(button("answer"));
+      await type(`${box().value}\n> ${price.line}`);
+
+      await restart(stored, price);
+      await send();
+
+      await Wait.until(() => expect(answering()).toEqual([""]));
+      expect(sent()[0]?.text).toContain(`> ${branch.line}`);
+    });
+
+    it("still answers the flag when the app starts again a second time after the draft was changed", async () => {
+      const stored = new StoredDrafts(context);
+      await prepare();
+      await render();
+      await click(button("answer"));
+
+      const next = await restart(stored, branch);
+      await type(`${box().value}From main.`);
+      await restart(next, branch);
+      await send();
+
+      await Wait.until(() => expect(answering()).toEqual(["f1"]));
+    });
+
+    it("answers no flag after a start whose quote was then taken out and pasted again by hand", async () => {
+      const stored = new StoredDrafts(context);
+      await prepare();
+      await render();
+      await click(button("answer"));
+
+      await restart(stored, branch);
+      const quoted = box().value;
+      await type("");
+      await type(quoted);
+      await send();
+
+      await Wait.until(() => expect(answering()).toEqual([""]));
+    });
+
+    it("sends the unsent answer to a flag only once the chat's flags are read, though its text was read before", async () => {
+      const flags = new DeferredResponse();
+      new StoredDrafts(context).store("c1", `> ${branch.line}\n\n@Alice\n\nFrom main.`, [], ["f1"]);
+      context.answer(MethodName.PersonFlagList, () => flags.promise);
+      await prepare();
+      open();
+      await Wait.until(() => expect(context.count(MethodName.DraftRead)).toBe(1));
+      const early = box().value;
+
+      flags.resolve(new PersonFlagList([branch]).toJson());
+      await Wait.until(() => expect(box().value).toContain(branch.line));
+      await send();
+
+      await Wait.until(() => expect(answering()).toEqual(["f1"]));
+      expect(early).toBe("");
     });
 
     it("answers a flag with its line quoted and the name of the teammate who raised it, and sends that flag's id alone with the message", async () => {
@@ -2469,6 +2567,18 @@ describe("ComposerComponent", () => {
 
         await Wait.until(() => expect(answering()).toEqual(["f7"]));
         expect([undone, sent()[0]?.text]).toEqual(["", `${quote}Yes, release it.`]);
+      });
+
+      it("saves which flag the unsent message answers also when Undo took the quote out and Redo brought it back", async () => {
+        const stored = new StoredDrafts(context);
+        await click(button("answer"));
+        document.execCommand("undo");
+        await fixture.whenStable();
+        document.execCommand("redo");
+        await fixture.whenStable();
+        await Promise.all([...context.saves].map(t => t()));
+
+        expect([stored.textOf("c1"), stored.flagsOf("c1")]).toEqual([`${quote}Yes, release it.`, ["f7"]]);
       });
 
       it("still reaches the teammate who raised the flag when typing replaces an answer that names them", async () => {
@@ -6455,6 +6565,22 @@ describe("ComposerComponent", () => {
         const message = WaitingMessageAddParams.fromJson(context.parametersOf(MethodName.WaitingMessageAdd)).message;
         expect([editing, saved().text, saved().responderTeammateId, saved().answeredFlagIds]).toEqual(["The web", "The web, please", "alice", []]);
         expect([next, message.mentionedTeammateIds, message.answeredFlagIds]).toEqual(["> Which branch?\n\n@Bob\n\n", ["bob"], ["f1"]]);
+      });
+
+      it.each([
+        new DraftCase("cancelled", null),
+        new DraftCase("saved", "The web, please")
+      ])("saves which flag the next message answers once the edit is $when", async ({ kept }) => {
+        const stored = new StoredDrafts(context);
+        await edit(branch);
+        await answer(branch);
+
+        await (Object.isNull(kept) ? escape() : write(kept));
+        await Wait.until(() => expect(editingNote()).toBeUndefined());
+        await fixture.whenStable();
+        await Promise.all([...context.saves].map(t => t()));
+
+        expect([stored.textOf("c1"), stored.flagsOf("c1")]).toEqual(["> Which branch?\n\n@Bob\n\n", ["f1"]]);
       });
 
       it("puts the quotes of two flags answered during the edit above one answer to both", async () => {

@@ -31,6 +31,15 @@ export class DraftTests {
   }
 
   @TestMethod
+  public carriesTheFlagsItsTextAnswersOnlyWhenThereAreAny(): void {
+    const json = { ...DraftTests.json, answeredFlagIds: ["f1", "f2"] };
+
+    Assert.areEqual(JSON.stringify(json), JSON.stringify(Draft.fromJson(json).toJson()));
+    Assert.areEqual(0, Draft.fromJson(DraftTests.json).answeredFlagIds.length);
+    Assert.throws(() => new Draft("conv-1", "", [], [], 1, "now", [" "]), ArgumentException);
+  }
+
+  @TestMethod
   public rejectsInvalidArguments(): void {
     const files = [new MessageAttachment("notes.txt", "text/plain", 4, "/notes.txt")];
 

@@ -86,6 +86,33 @@ describe("PersonFlagStoreService", () => {
     expect(ids(store.answeredIn("c1", `> ${branch.line}\n> ${price.line}\n> ${other.line}`))).toEqual(["f1", "f5"]);
   });
 
+  it("restores for a saved draft, once the flags are read, only its open ones whose quotes the text holds, as often as their lines come", async () => {
+    const same = SampleFlags.of("f4", branch.line, "bob");
+    const quote = `> ${branch.line}`;
+    SampleFlags.listIn(context, branch, same, other);
+    const store = PersonFlagStoreService.of(context);
+    await store.firstRead;
+    const read = ids(store.flags());
+
+    store.restoreAnswered("c1", ["f1", "f4", "f3", "gone"], quote);
+    const one = ids(store.answeredIn("c1", quote));
+    store.restoreAnswered("c1", ["f1"], "no quote");
+    store.restoreAnswered("c1", ["f4"], `${quote}\n${quote}`);
+    const both = ids(store.answeredIn("c1", `${quote}\n${quote}`));
+    store.restoreAnswered("c2", ["f3"], "no quote");
+
+    expect([read, one, both, ids(store.answeredIn("c2", `> ${other.line}`))]).toEqual([["f1", "f4", "f3"], ["f1"], ["f1", "f4"], []]);
+  });
+
+  it("ends its first read also when the flags can't be read", async () => {
+    context.fail(MethodName.PersonFlagList, "Busy.");
+    const store = PersonFlagStoreService.of(context);
+
+    await store.firstRead;
+
+    expect(store.flags()).toEqual([]);
+  });
+
   it("keeps the flags of a draft still read apart from those answered meanwhile, and joins them once it's read, each once", async () => {
     const same = SampleFlags.of("f4", branch.line, "bob");
     const quote = `> ${branch.line}`;

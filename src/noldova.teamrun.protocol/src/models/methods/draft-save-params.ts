@@ -20,20 +20,24 @@ export class DraftSaveParams {
   public readonly attachments: readonly AttachmentInput[];
   public readonly revision: number | null;
   public readonly write: DraftWriteId | null;
+  public readonly answeredFlagIds: readonly string[];
 
   public constructor(chatId: string, text: string, attachments: readonly AttachmentInput[] = [], revision: number | null = null,
-    write: DraftWriteId | null = null) {
+    write: DraftWriteId | null = null, answeredFlagIds: readonly string[] = []) {
     ArgumentException.throwIfNullOrWhitespace(chatId, Resources.chatIdField);
     if (attachments.length > Resources.maximumAttachments)
       throw new ArgumentException(Resources.draftAttachmentsTooMany, Resources.attachmentsField);
     if (!Object.isNull(revision) && (!Number.isSafeInteger(revision) || revision < 0))
       throw new ArgumentException(Resources.draftBaseRevisionInvalid, Resources.revisionField);
+    for (const id of answeredFlagIds)
+      ArgumentException.throwIfNullOrWhitespace(id, Resources.answeredFlagIdsField);
 
     this.chatId = chatId;
     this.text = text;
     this.attachments = [...attachments];
     this.revision = revision;
     this.write = write;
+    this.answeredFlagIds = [...answeredFlagIds];
   }
 
   public static fromJson(value: unknown, path?: string): DraftSaveParams {
@@ -44,7 +48,8 @@ export class DraftSaveParams {
       reader.readString(Resources.textField),
       reader.readObjectArray(Resources.attachmentsField).map(t => AttachmentInput.fromReader(t)),
       reader.hasField(Resources.revisionField) ? reader.readNullableInteger(Resources.revisionField) : null,
-      Object.isNull(write) ? null : DraftWriteId.fromReader(write));
+      Object.isNull(write) ? null : DraftWriteId.fromReader(write),
+      reader.hasField(Resources.answeredFlagIdsField) ? reader.readStringArray(Resources.answeredFlagIdsField) : []);
   }
 
   public toJson(): JsonObject {
@@ -53,7 +58,8 @@ export class DraftSaveParams {
       [Resources.textField]: this.text,
       [Resources.attachmentsField]: this.attachments.map(t => t.toJson()),
       [Resources.revisionField]: this.revision,
-      [Resources.writeField]: this.write?.toJson() ?? null
+      [Resources.writeField]: this.write?.toJson() ?? null,
+      ...(this.answeredFlagIds.length === 0 ? {} : { [Resources.answeredFlagIdsField]: [...this.answeredFlagIds] })
     };
   }
 }

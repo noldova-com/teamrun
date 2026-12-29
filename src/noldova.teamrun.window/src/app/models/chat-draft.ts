@@ -31,6 +31,7 @@ export class ChatDraft {
   private readonly registerUnsaved: (read: ((name: string) => KeptText) | null) => () => void;
   private readonly forgetKept: (keys: readonly string[]) => void;
   private readonly settled: () => void;
+  private readonly waitForFlags: () => Promise<void>;
   private readonly tabs: Set<DraftTab> = new Set();
   private readonly edits: Set<Promise<void>> = new Set();
   private readonly key: string = crypto.randomUUID();
@@ -57,7 +58,7 @@ export class ChatDraft {
   public readonly conversationId: string;
 
   public constructor(conversationId: string, store: ChatStoreService, clock: ClockService, saveInterval: number, registerUnsaved: (read: ((name: string) => KeptText) | null) => () => void,
-    forgetKept: (keys: readonly string[]) => void, settled: () => void) {
+    forgetKept: (keys: readonly string[]) => void, settled: () => void, waitForFlags: () => Promise<void>) {
     this.conversationId = conversationId;
     this.store = store;
     this.clock = clock;
@@ -65,6 +66,7 @@ export class ChatDraft {
     this.registerUnsaved = registerUnsaved;
     this.forgetKept = forgetKept;
     this.settled = settled;
+    this.waitForFlags = waitForFlags;
     this.content = this.empty();
     this.stored = this.content;
     this.origin = this.content;
@@ -280,6 +282,8 @@ export class ChatDraft {
       throw error;
     }
     const found = Object.isNull(state.draft) ? this.empty() : ComposerDraft.from(state.draft);
+    if ([found, ...this.restoring].some(t => t.answeredFlagIds.length > 0))
+      await this.waitForFlags();
     if (!Object.isNull(this.unanswered) && this.unanswered.id === state.lastWrite?.id)
       this.keepLanded(this.unanswered.draft, state.lastWrite.attachments, found);
     this.unanswered = null;
@@ -424,7 +428,7 @@ export class ChatDraft {
           attachments.push(attachment);
           kept.push(file);
         }
-    this.keep(new ComposerDraft(this.conversationId, draft.text, attachments), kept);
+    this.keep(new ComposerDraft(this.conversationId, draft.text, attachments, draft.answeredFlagIds), kept);
   }
 
   private keep(draft: ComposerDraft, files: readonly MessageAttachment[]): void {
@@ -513,7 +517,8 @@ export class ChatDraft {
 
   private toKept(name: string): KeptText {
     const draft = this.full;
-    return new KeptMessage(this.key, this.conversationId, draft.text, this.revision, this.unanswered?.id ?? null, this.restored.flatMap(t => t.keys))
+    return new KeptMessage(this.key, this.conversationId, draft.text, this.revision, this.unanswered?.id ?? null, this.restored.flatMap(t => t.keys),
+      draft.answeredFlagIds)
       .toKept(name, draft.attachments.some(t => !t.isSaved));
   }
 

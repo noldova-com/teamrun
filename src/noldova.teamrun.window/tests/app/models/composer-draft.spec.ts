@@ -79,6 +79,21 @@ describe("ComposerDraft", () => {
     expect([merged.isSame(new ComposerDraft("c1", "text", [DraftTexts.file("b.txt")])), merged.isSame(new ComposerDraft("c1", "text", [DraftTexts.picked("a.txt")]))]).toEqual([false, false]);
   });
 
+  it("keeps the flags it answers through a join and a change, each once, drops the ones the box dropped, and isn't the same without them", async () => {
+    const draft = (text: string, ...flagIds: readonly string[]): ComposerDraft => new ComposerDraft("c1", text, [], flagIds);
+    const flagsOf = (value: ComposerDraft): readonly string[] => value.answeredFlagIds;
+
+    const merged = draft("text", "f1", "f2", "f3").merged(draft("text", "f1", "f2"), draft("text", "f2", "f4"));
+    const params = await draft("text", "f1").toParams(() => Promise.resolve(new AttachmentInput("a.txt", "text/plain", null, "D:/a.txt")), 0, write);
+
+    const joined = draft("b", "f1", "f2").below(draft("a", "f2", "f3"));
+
+    expect([flagsOf(joined), flagsOf(merged), flagsOf(draft("text", "f1").answering(["f1", "f2"])), params.answeredFlagIds])
+      .toEqual([["f2", "f3", "f1"], ["f2", "f3", "f4"], ["f1", "f2"], ["f1"]]);
+    expect(draft("text", "f1", "f2").isSame(draft("text", "f2", "f1"))).toBe(true);
+    expect([draft("text"), draft("text", "f2")].map(t => draft("text", "f1").isSame(t))).toEqual([false, false]);
+  });
+
   it("lets its files go, and empties for the same chat", () => {
     const attachment = new SavedAttachment(new MessageAttachment("other.txt", "text/plain", 1, "D:/other.txt"));
     const dispose = vi.spyOn(attachment, "dispose");

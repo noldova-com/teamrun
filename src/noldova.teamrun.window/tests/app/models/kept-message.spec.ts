@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { KeptText } from "@noldova/desktop.protocol";
 import { Draft, DraftState, DraftWrite, MessageAttachment } from "@noldova/teamrun.protocol";
 
 import { ComposerDraft } from "../../../src/app/models/composer-draft";
@@ -56,6 +57,17 @@ describe("KeptMessage", () => {
     expect(put(message(" \n", 3, null), stateOf("stored", 3))).toBe("stored");
     expect([kept.key, kept.name, kept.hasFiles, KeptMessage.from(kept).keys]).toEqual(["k1", "its name", true, ["k1", "k2", "k3"]]);
     expect(KeptMessage.from(kept)).toEqual(message("a \"b\"\nc", 3, "w1", ["k2", "k3"]));
+  });
+
+  it("keeps the flags its text answers beside those of the draft it joins, and is read without them as an earlier version kept it", () => {
+    const answering = (text: string, revision: number): KeptMessage => new KeptMessage("k1", "c1", text, revision, null, [], ["f1"]);
+    const on = (kept: KeptMessage, text: string): readonly string[] => kept.on(new ComposerDraft("c1", text, [], ["f2"]), stateOf(text, 3)).answeredFlagIds;
+    const kept = answering("one", 3).toKept("its name", false);
+    const earlier = new KeptText("k1", "its name", JSON.stringify({ chat: "c1", text: "one", revision: 3, write: null, held: [] }), false);
+
+    expect([on(answering("one", 3), "two"), on(answering("one", 1), "one\ntwo"), on(answering("one\ntwo", 1), "two"), on(answering("one", 1), "two")])
+      .toEqual([["f1"], ["f2", "f1"], ["f1", "f2"], ["f2", "f1"]]);
+    expect([KeptMessage.from(kept).answeredFlagIds, KeptMessage.from(earlier).answeredFlagIds]).toEqual([["f1"], []]);
   });
 
   it("is left out when a later message already holds it", () => {

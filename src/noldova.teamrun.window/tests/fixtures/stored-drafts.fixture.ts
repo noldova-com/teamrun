@@ -46,6 +46,10 @@ export class StoredDrafts {
     return this.rows.draftOf(chatId)?.text ?? null;
   }
 
+  public flagsOf(chatId: string): readonly string[] {
+    return this.rows.draftOf(chatId)?.answeredFlagIds ?? [];
+  }
+
   public filesOf(chatId: string): readonly string[] {
     return this.rows.draftOf(chatId)?.attachments.map(t => t.name) ?? [];
   }
@@ -59,8 +63,8 @@ export class StoredDrafts {
     return Object.isUndefined(data) ? null : atob(data);
   }
 
-  public store(chatId: string, text: string, files: readonly AttachmentInput[] = []): Draft {
-    return this.keep(new DraftSaveParams(chatId, text, files));
+  public store(chatId: string, text: string, files: readonly AttachmentInput[] = [], answeredFlagIds: readonly string[] = []): Draft {
+    return this.keep(new DraftSaveParams(chatId, text, files, null, null, answeredFlagIds));
   }
 
   public drop(chatId: string): void {

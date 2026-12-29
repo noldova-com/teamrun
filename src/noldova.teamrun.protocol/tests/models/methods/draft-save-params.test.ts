@@ -42,6 +42,15 @@ export class DraftSaveParamsTests {
   }
 
   @TestMethod
+  public carriesTheFlagsItsTextAnswersOnlyWhenThereAreAny(): void {
+    const json = { ...DraftSaveParamsTests.json, answeredFlagIds: ["f1", "f2"] };
+
+    Assert.areEqual(JSON.stringify(json), JSON.stringify(DraftSaveParams.fromJson(json).toJson()));
+    Assert.areEqual(0, DraftSaveParams.fromJson(DraftSaveParamsTests.json).answeredFlagIds.length);
+    Assert.throws(() => new DraftSaveParams("conv-1", "", [], null, null, [" "]), ArgumentException);
+  }
+
+  @TestMethod
   public rejectsInvalidArguments(): void {
     const file = new AttachmentInput("a.txt", "text/plain", "", null);
 

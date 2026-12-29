@@ -225,6 +225,7 @@ export class Resources {
   public static readonly keptDraftTextField: string = "text";
   public static readonly keptDraftFilesField: string = "files";
   public static readonly keptMessageChatField: string = "chat";
+  public static readonly keptMessageFlagsField: string = "flags";
   public static readonly keptMessageHeldField: string = "held";
   public static readonly keptMessageRevisionField: string = "revision";
   public static readonly keptMessageWriteField: string = "write";

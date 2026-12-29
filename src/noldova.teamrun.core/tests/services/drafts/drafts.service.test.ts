@@ -465,7 +465,7 @@ export class DraftsServiceTests {
       const project = await new ProjectsService(context, chats, null, null, folders, null).openAsync(new ProjectOpenParams(join(directory.path, "alpha")));
       chatId = (await chats.createAsync(new ChatCreateParams(project.id, null))).id;
       const saved = await new DraftsService(context, new AttachmentStore(directory.path), log).saveAsync(
-        new DraftSaveParams(chatId, "Keep me", [DraftsServiceTests.upload("a.txt", "a")]));
+        new DraftSaveParams(chatId, "Keep me", [DraftsServiceTests.upload("a.txt", "a")], null, null, ["f1", "f2"]));
       path = DraftsServiceTests.pathOf(saved, 0);
     }
     await using reopened = await TestDatabase.openAsync(directory.path);
@@ -474,6 +474,7 @@ export class DraftsServiceTests {
 
     Assert.areEqual("Keep me", draft?.text);
     Assert.areEqual(1, draft?.revision);
+    Assert.areEqual("f1,f2", draft?.answeredFlagIds.join(","));
     Assert.areEqual(path, draft?.attachments[0]?.path);
     Assert.areEqual("a", readFileSync(path, "utf8"));
     Assert.areEqual(0, log.lines.length);
