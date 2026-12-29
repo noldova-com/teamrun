@@ -320,7 +320,7 @@ export class PrivateFoldersTests {
 
     const refused = await Assert.throwsAsync(() => folders.keepAsync([garden]), ServiceException);
 
-    Assert.areEqual(ErrorCode.Unavailable, refused.code);
+    Assert.areEqual(ErrorCode.Unavailable, refused.info.name);
     Assert.areEqual(written, readFileSync(file, "utf8"));
   }
 
@@ -344,7 +344,7 @@ export class PrivateFoldersTests {
 
     const refused = await Assert.throwsAsync(() => folders.freeAsync(asked), ServiceException);
 
-    Assert.areEqual(`${shop} Conflict`, `${asked.place} ${refused.code}`);
+    Assert.areEqual(`${shop} Conflict`, `${asked.place} ${refused.info.name}`);
     Assert.areEqual(written, readFileSync(file, "utf8"));
     Assert.areEqual(`Asked ${link}`, await PrivateFoldersTests.standingAsync(places.foldersOf(host), garden));
   }
@@ -367,7 +367,7 @@ export class PrivateFoldersTests {
       .map(t => Assert.throwsAsync(t, ServiceException)));
 
     Assert.isFalse(isReadable);
-    Assert.areEqual("Unavailable Unavailable Unavailable", refused.map(t => t.code).join(" "));
+    Assert.areEqual("Unavailable Unavailable Unavailable", refused.map(t => t.info.name).join(" "));
     Assert.areEqual(written, readFileSync(file, "utf8"));
   }
 
@@ -394,7 +394,7 @@ export class PrivateFoldersTests {
     const again = places.foldersOf(host);
 
     Assert.areEqual(joins ? 2 : 1, shown.length);
-    Assert.areEqual(ErrorCode.Conflict, refused.code);
+    Assert.areEqual(ErrorCode.Conflict, refused.info.name);
     Assert.areEqual(`${link},${garden}`, (await places.reader.readAsync()).folders.join());
     Assert.areEqual("Private", await PrivateFoldersTests.standingAsync(again, garden));
   }
@@ -412,7 +412,7 @@ export class PrivateFoldersTests {
 
     const refused = await Assert.throwsAsync(() => folders.removeAsync(row), ServiceException);
 
-    Assert.areEqual(ErrorCode.Conflict, refused.code);
+    Assert.areEqual(ErrorCode.Conflict, refused.info.name);
     Assert.areEqual("Private", await PrivateFoldersTests.standingAsync(folders, shop));
   }
 
