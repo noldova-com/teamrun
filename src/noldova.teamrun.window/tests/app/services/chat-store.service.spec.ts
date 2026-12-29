@@ -8040,6 +8040,22 @@ describe("ChatStoreService", () => {
       expect([store.planUsageOf("claude", "a1", null)?.windows[0]?.usedPercent, store.planUsageOf("claude", null, null)?.windows[0]?.usedPercent]).toEqual([85, 5]);
     });
 
+    it("clears the default sign-in's plan alone, and counts a changed account only for the provider whose plan was cleared", async () => {
+      await store.initialize();
+      const percents = (): readonly (number | null | undefined)[] => ["a1", null].map(t => store.planUsageOf("claude", t, null)?.windows[0]?.usedPercent);
+      context.emit(EventName.PlanUsageUpdated, plan(30, "2026-10-22T09:00:00.000Z").toJson());
+      context.emit(EventName.PlanUsageUpdated, plan(5, "2026-10-22T09:00:00.000Z", null).toJson());
+      expect(percents()).toEqual([30, 5]);
+
+      context.emit(EventName.PlanUsageCleared, new PlanUsageParams("claude", null).toJson());
+      expect(percents()).toEqual([30, undefined]);
+      expect(store.plans.accountOf("a1")).toBe(0);
+
+      context.emit(EventName.PlanUsageCleared, new PlanUsageParams("claude", "a1").toJson());
+      expect(percents()).toEqual([undefined, undefined]);
+      expect(store.plans.accountOf("a1")).toBe(1);
+    });
+
     it("keeps the window working when Core can't list usage", async () => {
       context.disconnect(MethodName.PlanUsageList, "Not supported");
       await store.initialize();
