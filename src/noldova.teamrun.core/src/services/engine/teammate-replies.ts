@@ -76,7 +76,7 @@ export class TeammateReplies {
     hop: number, turns: number, chain: string | null, continued: Message | null, transaction?: SqlTransaction): Promise<ReplyWork> {
     const requested = chosen.withPlanFirst(await this.plansFirstAsync(trigger.chatId, chosen.kind, teammate.id, transaction));
     this.registry.get(requested.kind);
-    const provenance = new Provenance(provider.id, requested, new ObservedSettings(null, null, null, null), null, false);
+    const provenance = new Provenance(provider.id, requested, new ObservedSettings(null, null, null, null), null, false).withAccountAwaited(true);
     const reply = new Message(Guid.createVersion7().toString(), trigger.chatId, sequence, MessageAuthor.Provider, trigger.id,
       MessageStatus.Pending, [], provenance, createdAt, null, null, [], teammate.id, teammate.name, [], null, false, null, false,
       await this.isChatStartedAsync(trigger, transaction));

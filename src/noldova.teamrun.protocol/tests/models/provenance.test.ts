@@ -73,6 +73,22 @@ export class ProvenanceTests {
   }
 
   @TestMethod
+  public keepsThatNoAccountIsChosenYetThroughEveryCopyAndWritesItOnlyThen(): void {
+    const chosen = new Provenance("a1", ProvenanceTests.requested, ProvenanceTests.observed, null, false);
+    const awaiting = chosen.withAccountAwaited(true).withCommandAlone().withNativeSession("thread-1", false).withObserved(ProvenanceTests.observed)
+      .withRoleApplied(RoleApplication.Prompt).withUsage(new ReplyUsage(1200, null, null, null));
+
+    Assert.isFalse(chosen.awaitsAccount);
+    Assert.isFalse(Object.hasOwn(chosen.toJson(), "awaitsAccount"));
+    Assert.isFalse(Provenance.fromJson(chosen.toJson()).awaitsAccount);
+    Assert.isTrue(awaiting.awaitsAccount);
+    Assert.isTrue(awaiting.commandAlone);
+    Assert.isTrue(Provenance.fromJson(awaiting.toJson()).awaitsAccount);
+    Assert.isFalse(awaiting.withAccountAwaited(false).awaitsAccount);
+    Assert.throws(() => Provenance.fromJson({ ...awaiting.toJson(), awaitsAccount: "yes" }), JsonException);
+  }
+
+  @TestMethod
   public aResumedReplyNamesItsNativeSession(): void {
     const exception = Assert.throws(() => new Provenance(null, ProvenanceTests.requested, ProvenanceTests.observed, null, true), ArgumentException);
 

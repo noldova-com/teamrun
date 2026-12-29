@@ -12,7 +12,8 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ChatEngine, UsageLimit } from "@noldova/teamrun.core";
 import {
-  AccountOrder, type Chat, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, DetailKind, Harness, MessageListParams, MessageSendParams,
+  AccountOrder, type Chat, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, DetailKind, EventName, Harness, Message, MessageIdParams, MessageListParams,
+  MessageSendParams, MessageStatus,
   PlanWindow, PlanWindowName, type Provider, ProviderCreateParams, ProviderEnabledParams, ProviderIdParams, ProviderListModelsParams, type Teammate,
   TeammateCreateParams, TeammateFallback, TeammateMoveToParams, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
@@ -502,6 +503,64 @@ export class AccountOrdersTests {
     await host.engine.deleteProviderAsync(new ProviderIdParams(work.id));
 
     Assert.areEqual(third.id, (await host.teammates.findAsync(bob.id))?.providerId);
+  }
+
+  @TestMethod
+  public async namesNoAccountOfAReplyUntilItStartsOnOne(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare, third] = await AccountOrdersTests.providersAsync(host);
+    await AccountOrdersTests.orderAsync(host, [work, spare, third]);
+    const bob = await AccountOrdersTests.teammateAsync(host, "Bob", work);
+    const chat = await host.createChatAsync();
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    await AccountOrdersTests.askAsync(host, chat, bob);
+    const first = host.listener.events.length;
+
+    await AccountOrdersTests.askAsync(host, chat, bob);
+    const stayed = host.listener.events.length;
+    host.adapter.limits.set(spare.id, new UsageLimit(null));
+    await AccountOrdersTests.askAsync(host, chat, bob);
+
+    Assert.areEqual("Pending none,Running none,Running Spare,Completed Spare", await AccountOrdersTests.stepsAsync(host, first, stayed));
+    Assert.areEqual("Pending none,Running none,Running Spare,Moved Spare,Pending none,Running none,Running Third,Completed Third",
+      await AccountOrdersTests.stepsAsync(host, stayed));
+  }
+
+  @TestMethod
+  public async namesNoAccountOfAReplyThatIsCanceledWhileItWaits(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare, third] = await AccountOrdersTests.providersAsync(host);
+    await AccountOrdersTests.orderAsync(host, [work, spare, third]);
+    const bob = await AccountOrdersTests.teammateAsync(host, "Bob", work);
+    const chat = await host.createChatAsync();
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    await AccountOrdersTests.askAsync(host, chat, bob);
+    const [started, ended] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    host.adapter.holdTurn = async () => {
+      started.resolve();
+      await ended.promise;
+    };
+    await AccountOrdersTests.sendAsync(host, chat, bob);
+    await started.promise;
+    const first = host.listener.events.length;
+
+    await AccountOrdersTests.sendAsync(host, chat, bob);
+    const waiting = (await host.messages.listAsync(new MessageListParams(chat.id, null))).find(t => t.status === MessageStatus.Pending);
+    await host.engine.cancelAsync(new MessageIdParams(String(waiting?.id)));
+    const steps = await AccountOrdersTests.stepsAsync(host, first);
+    ended.resolve();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("Pending none,Cancelled none", steps);
+    Assert.areEqual("Work,Spare,Spare", AccountOrdersTests.accountsOf(host));
+  }
+
+  private static async stepsAsync(host: CoreHost, from: number, to: number = host.listener.events.length): Promise<string> {
+    const providers = await host.providers.listAsync();
+    const steps = host.listener.events.slice(from, to).filter(t => t.name === EventName.MessageCreated || t.name === EventName.MessageUpdated)
+      .map(t => Message.fromJson(t.payload)).filter(t => !Object.isNull(t.teammateId) && !Object.isNull(t.provenance)).map(t =>
+        `${t.status} ${t.provenance?.awaitsAccount === true ? "none" : providers.find(u => u.id === t.provenance?.providerId)?.label}`);
+    return steps.filter((t, index) => t !== steps[index - 1]).join();
   }
 
   private static async providersAsync(host: CoreHost): Promise<readonly [Provider, Provider, Provider]> {
