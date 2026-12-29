@@ -6,15 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { DatabaseSync } from "node:sqlite";
-import path from "node:path";
-
 import "@noldova/context.core";
 import { expect } from "playwright/test";
 
-import { SavedWork } from "./fixtures/saved-work.ts";
-import { TeamRunApp, test as base } from "./fixtures/teamrun-app.fixture.ts";
-import type { ISavedChatFixtures } from "./interfaces/i-saved-chat-fixtures.ts";
+import { ChatRows, test } from "./fixtures/saved-chat.fixture.ts";
 
 const MESSAGES = 600;
 const BLOCK = 50;
@@ -61,50 +56,6 @@ class Load {
 
 const LOADS: readonly Load[] = [new Load("19 MB a page", 50, 341), new Load("4 MB a page of small steps", 160, 23),
   new Load("8 MB a page of file changes", 40, 182, "FileChange"), new Load("8 MB a page of edits with their patches", 20, 182, "Patch")];
-
-class ChatRows {
-  private readonly file: string;
-
-  public constructor(app: TeamRunApp) {
-    this.file = path.join(app.dataFolder, "modules", "teamrun", "teamrun.sqlite");
-  }
-
-  public open(): DatabaseSync {
-    return new DatabaseSync(this.file, { timeout: 5_000 });
-  }
-
-  public read(): Record<string, unknown>[] {
-    const database = this.open();
-    try {
-      return database.prepare("SELECT id, chatId, sequence, status, json, createdAt, updatedAt FROM messages ORDER BY sequence").all();
-    }
-    finally {
-      database.close();
-    }
-  }
-}
-
-const test = base.extend<object, ISavedChatFixtures>({
-  savedChat: [async ({}, use) => {
-    const saved = new SavedWork();
-    try {
-      await new TeamRunApp().runAsync(base.info(), async app => {
-        const rows = new ChatRows(app);
-        await app.openChatAsync();
-        await app.sendAsync("Hello");
-        await expect.poll(() => rows.read().filter(t => t["status"] === "Completed").length, { timeout: 120_000 }).toBe(2);
-        expect(app.quit()).toContain("\"outcome\":\"Quit\"");
-        expect(await app.waitForExitAsync()).toBe(0);
-        expect(app.unexpectedFailures).toEqual([]);
-      }, saved);
-      await use(saved);
-    }
-    finally {
-      saved.remove();
-    }
-  }, { scope: "worker", timeout: 300_000 }],
-  savedWork: async ({ savedChat }, use) => use(savedChat)
-});
 
 for (const load of LOADS)
   test(`shows every row in view, and the whole of its reply, after each far jump through a chat of ${load.name}`, async ({ app }) => {

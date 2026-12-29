@@ -25,36 +25,39 @@ test.describe("a window that stopped answering", () => {
   for (const isQuitting of [false, true]) {
     const action = isQuitting ? "quitting" : "closing";
 
-    test(`asks at ${action} before the message box's unsaved text is lost, and Keep open keeps the window and its text`, async ({ app }) => {
-      await app.openChatAsync();
-      const drafts = new SavedDrafts(app);
-      const blocked = await BlockedWindow.blockAsync(app.electronApp, TEXT);
-
-      await blocked.closeAsync(isQuitting);
-
-      await expect.poll(async () => (await blocked.askedAsync()).filter(t => t === QUESTION), { timeout: LONGEST_WAIT }).toEqual([QUESTION]);
-      expect(await blocked.openWindowsAsync()).toBe(1);
-      expect(drafts.all()).toEqual([]);
-      await blocked.releaseAsync();
-      await expect(app.composer).toHaveValue(TEXT);
-      await expect.poll(() => drafts.countOf(TEXT), { timeout: LONGEST_WAIT }).toBe(1);
-      expect(app.unexpectedFailures).toEqual([]);
-    });
-
-    test(`closes without a question at ${action} once the message box's text is saved`, async ({ app }) => {
+    test(`checks unsaved and saved text when ${action} a window that stopped answering`, async ({ app }) => {
       const page = await app.openChatAsync();
       const drafts = new SavedDrafts(app);
-      await app.composer.fill(TEXT);
-      await expect.poll(() => drafts.countOf(TEXT), { timeout: LONGEST_WAIT }).toBe(1);
-      await page.reload();
-      await expect(app.composer).toHaveValue(TEXT, { timeout: 60_000 });
-      const blocked = await BlockedWindow.blockAsync(app.electronApp, null);
-      const closed = page.waitForEvent("close", { timeout: LONGEST_WAIT });
 
-      await blocked.closeAsync(isQuitting);
+      await test.step(`asks at ${action} before the message box's unsaved text is lost, and Keep open keeps the window and its text`, async () => {
+        const blocked = await BlockedWindow.blockAsync(app.electronApp, TEXT);
 
-      await closed;
-      expect(app.unexpectedFailures).toEqual([]);
+        await blocked.closeAsync(isQuitting);
+
+        await expect.poll(async () => (await blocked.askedAsync()).filter(t => t === QUESTION), { timeout: LONGEST_WAIT }).toEqual([QUESTION]);
+        expect(await blocked.openWindowsAsync()).toBe(1);
+        expect(drafts.all()).toEqual([]);
+        await blocked.releaseAsync();
+        await expect(app.composer).toHaveValue(TEXT);
+        await expect.poll(() => drafts.countOf(TEXT), { timeout: LONGEST_WAIT }).toBe(1);
+        expect(app.unexpectedFailures).toEqual([]);
+      });
+
+      await test.step(`closes without a question at ${action} once the message box's text is saved`, async () => {
+        await app.composer.fill("");
+        await expect.poll(() => drafts.countOf(TEXT), { timeout: LONGEST_WAIT }).toBe(0);
+        await app.composer.fill(TEXT);
+        await expect.poll(() => drafts.countOf(TEXT), { timeout: LONGEST_WAIT }).toBe(1);
+        await page.reload();
+        await expect(app.composer).toHaveValue(TEXT, { timeout: 60_000 });
+        const blocked = await BlockedWindow.blockAsync(app.electronApp, null);
+        const closed = page.waitForEvent("close", { timeout: LONGEST_WAIT });
+
+        await blocked.closeAsync(isQuitting);
+
+        await closed;
+        expect(app.unexpectedFailures).toEqual([]);
+      });
     });
   }
 });
