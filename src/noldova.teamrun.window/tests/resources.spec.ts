@@ -327,6 +327,7 @@ describe("Resources", () => {
 
   it("words a reply's activity for one and for many", () => {
     expect(Resources.formatProvenance("codex", null, "high")).toBe("codex · high");
+    expect(Resources.formatProvenance(null, "gpt-5", null, Resources.formatChosenWindow("1M"))).toBe("gpt-5 · 1M context window");
     expect([1, 2].map(t => Resources.formatCommandCount(t))).toEqual(["ran 1 command", "ran 2 commands"]);
     expect([1, 2].map(t => Resources.formatEditCount(t))).toEqual(["edited 1 file", "edited 2 files"]);
     expect([1, 2].map(t => Resources.formatReadCount(t))).toEqual(["read 1 file", "read 2 files"]);

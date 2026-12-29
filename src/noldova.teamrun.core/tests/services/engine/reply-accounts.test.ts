@@ -10,7 +10,8 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { SignInCheck, UsageLimit } from "@noldova/teamrun.core";
 import {
-  AuthStatus, type Chat, ChatMemberParams, DetailKind, Harness, MessageListParams, MessageSendParams, type Provider, ProviderEnabledParams, ProviderIdParams,
+  AuthStatus, type Chat, ChatMemberParams, DetailKind, Harness, MessageListParams, MessageSendParams, type Provider, ProviderContextWindows,
+  ProviderEnabledParams, ProviderIdParams,
   type Teammate, TeammateCreateParams, TeammateFallback, TeammateMoveToParams, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -93,6 +94,32 @@ export class ReplyAccountsTests {
 
     Assert.areEqual(refusal, refused.info.message);
     Assert.areEqual(0, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  @TestData("off", 1_000_000, 400_000)
+  @TestData("off", 200_000, 200_000)
+  @TestData("out", 1_000_000, 400_000)
+  @TestData("removed", 1_000_000, 400_000)
+  @TestData("removed", 200_000, 200_000)
+  public async keepsItsContextWindowOnTheAccountThatTakesTheOneItLost(how: string, largest: number, expected: number): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare] = await ReplyAccountsTests.providersAsync(host);
+    host.adapter.models = ["model-b", "fake-small"];
+    host.adapter.contextWindows = { "model-b": new ProviderContextWindows([], 100_000, 1_000_000, false),
+      "fake-small": new ProviderContextWindows([], null, largest, false) };
+    const bob = await ReplyAccountsTests.teammateAsync(host, "Bob", work, [spare]);
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { contextWindow: 400_000 }));
+    const chat = await ReplyAccountsTests.chatWithAsync(host, bob);
+    if (how === "removed")
+      await host.engine.deleteProviderAsync(new ProviderIdParams(work.id));
+    else
+      await ReplyAccountsTests.loseAsync(host, work, how);
+
+    await ReplyAccountsTests.askAsync(host, chat, bob);
+
+    Assert.areEqual(`Spare fake-small ${expected}`,
+      host.adapter.requests.map(t => `${t.provider?.label} ${t.requested.model} ${t.requested.contextWindow}`).join());
   }
 
   @TestMethod

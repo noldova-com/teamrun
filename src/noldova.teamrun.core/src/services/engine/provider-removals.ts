@@ -33,6 +33,7 @@ export class ProviderRemovals {
   private readonly canReply: IEngineCallbacks["canReply"];
   private readonly unkeptFallbacksAsync: IEngineCallbacks["unkeptFallbacksAsync"];
   private readonly movedTeammateAsync: IEngineCallbacks["movedTeammateAsync"];
+  private readonly windowOnAsync: IEngineCallbacks["windowOnAsync"];
   private readonly insertLineAsync: IEngineCallbacks["insertLineAsync"];
 
   public constructor(services: EngineServices, sustain: SustainRouter, accounts: ReplyAccounts, orders: AccountOrders, callbacks: IEngineCallbacks) {
@@ -43,17 +44,30 @@ export class ProviderRemovals {
     this.canReply = callbacks.canReply;
     this.unkeptFallbacksAsync = callbacks.unkeptFallbacksAsync;
     this.movedTeammateAsync = callbacks.movedTeammateAsync;
+    this.windowOnAsync = callbacks.windowOnAsync;
     this.insertLineAsync = callbacks.insertLineAsync;
   }
 
   public async previewAsync(provider: Provider): Promise<readonly ProviderRemovalEffect[]> {
-    const leaving = await this.services.context.database.connection.runInTransactionAsync(t => this.leavingAsync(provider, t));
+    const leaving = await this.services.context.database.connection.runInTransactionAsync(t => this.leavingAsync(provider, new Map(), t));
     return leaving.filter(t => !t.before.temporary).map(t => new ProviderRemovalEffect(t.before.id, t.use, t.goesOnWith));
   }
 
-  public async sendOnAsync(provider: Provider, transaction: SqlTransaction): Promise<readonly PlacedMessage[]> {
+  public async windowsAsync(providerId: string): Promise<ReadonlyMap<string, number | null>> {
+    const windows = new Map<string, number | null>();
+    const others = (await this.services.providers.listAsync()).filter(t => t.id !== providerId);
+    for (const teammate of (await this.services.teammates.listAsync()).filter(t => t.providerId === providerId && t.sustain && !Object.isNull(t.contextWindow))) {
+      for (const next of others) {
+        for (const entry of teammate.fallbacks.filter(t => t.providerId === next.id))
+          windows.set(ProviderRemovals.windowKeyOf(teammate, entry), await this.windowOnAsync(teammate, next, entry.model));
+      }
+    }
+    return windows;
+  }
+
+  public async sendOnAsync(provider: Provider, windows: ReadonlyMap<string, number | null>, transaction: SqlTransaction): Promise<readonly PlacedMessage[]> {
     const lines: PlacedMessage[] = [];
-    const leaving = await this.leavingAsync(provider, transaction);
+    const leaving = await this.leavingAsync(provider, windows, transaction);
     await this.orders.removeAsync(provider, transaction);
     for (const teammate of leaving) {
       if (teammate.after !== teammate.before)
@@ -63,14 +77,15 @@ export class ProviderRemovals {
     return lines;
   }
 
-  private async leavingAsync(provider: Provider, transaction: SqlTransaction): Promise<readonly LeavingTeammate[]> {
+  private async leavingAsync(provider: Provider, windows: ReadonlyMap<string, number | null>,
+    transaction: SqlTransaction): Promise<readonly LeavingTeammate[]> {
     const leaving: LeavingTeammate[] = [];
     for (const teammate of await this.services.teammates.listAsync(transaction)) {
       const members = await this.services.chats.listMembersOfTeammateAsync(teammate.id, transaction);
       const following = await this.orders.followingAsync(teammate, transaction);
       const use = ProviderRemovals.useOf(teammate, following, members, provider.id);
       if (use === ProviderUse.Own)
-        leaving.push(await this.leavingOwnAsync(teammate, following, members, provider, transaction));
+        leaving.push(await this.leavingOwnAsync(teammate, following, members, provider, windows, transaction));
       else if (!Object.isNull(use))
         leaving.push(await this.leavingOtherAsync(teammate, use, members, provider, transaction));
     }
@@ -78,13 +93,13 @@ export class ProviderRemovals {
   }
 
   private async leavingOwnAsync(teammate: Teammate, following: Teammate, members: readonly ChatMember[], provider: Provider,
-    transaction: SqlTransaction): Promise<LeavingTeammate> {
+    windows: ReadonlyMap<string, number | null>, transaction: SqlTransaction): Promise<LeavingTeammate> {
     const passed = new Set([provider.id]);
     let first: MovedTeammate | null = null;
     let taken: MovedTeammate | null = null;
     for (const entry of following.sustain ? following.fallbacks.filter(t => t.providerId !== provider.id) : []) {
       const next = await this.services.providers.findAsync(entry.providerId, transaction);
-      const moved = Object.isNull(next) ? null : await this.ownMovedAsync(teammate, provider, next, entry, transaction);
+      const moved = Object.isNull(next) ? null : await this.ownMovedAsync(teammate, provider, next, entry, windows, transaction);
       if (Object.isNull(moved) || !this.canReply(next))
         passed.add(entry.providerId);
       else
@@ -101,12 +116,12 @@ export class ProviderRemovals {
     return new LeavingTeammate(teammate, after, ProviderUse.Own, await this.answeringAsync(after, unfit, provider.id, transaction), moved.chatModes);
   }
 
-  private async ownMovedAsync(teammate: Teammate, provider: Provider, next: Provider, entry: TeammateFallback,
+  private async ownMovedAsync(teammate: Teammate, provider: Provider, next: Provider, entry: TeammateFallback, windows: ReadonlyMap<string, number | null>,
     transaction: SqlTransaction): Promise<MovedTeammate | null> {
     const isSameModel = next.kind === provider.kind && entry.model === teammate.model;
     const changes = TeammateUpdateParams.of(teammate.id, {
       providerId: entry.providerId, model: entry.model, effort: entry.effort, speed: isSameModel ? teammate.speed : null,
-      contextWindow: isSameModel ? teammate.contextWindow : null,
+      contextWindow: isSameModel ? teammate.contextWindow : windows.get(ProviderRemovals.windowKeyOf(teammate, entry)) ?? null,
       fallbacks: teammate.fallbacks.filter(t => t !== entry && t.providerId !== provider.id)
     });
     try {
@@ -205,6 +220,10 @@ export class ProviderRemovals {
     if (members.some(t => t.settings?.providerId === providerId))
       return ProviderUse.Chat;
     return teammate.fallbacks.some(t => t.providerId === providerId) ? ProviderUse.Listed : null;
+  }
+
+  private static windowKeyOf(teammate: Teammate, entry: TeammateFallback): string {
+    return JSON.stringify([teammate.id, teammate.contextWindow, entry.providerId, entry.model]);
   }
 
   private static ownOf(teammate: Teammate): TeammateFallback {
