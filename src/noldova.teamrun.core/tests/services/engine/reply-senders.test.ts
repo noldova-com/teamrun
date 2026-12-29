@@ -99,7 +99,7 @@ export class ReplySendersTests {
 
     const woken = Listed.at(await across.bobsAsync(), 2);
     Assert.areEqual(1, await across.tasksAsync());
-    Assert.areEqual(JSON.stringify([last.id, { source: "wake", taskId: "task-1", command: "npm test", startedByIds: [last.id, starting.id] }]),
+    Assert.areEqual(JSON.stringify([last.id, { source: "wake", taskId: "task-1", command: "npm test", startedByIds: [last.id, starting.id], ownerIds: [starting.id] }]),
       JSON.stringify([woken.inReplyTo, woken.details[0]?.payload]));
     await ReplySendersTests.assertToldAsync(across, 1, "Alice and Carol");
   }

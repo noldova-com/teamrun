@@ -224,7 +224,7 @@ export class RestoreSettlementTests {
 
   private static async remindersAsync(host: CoreHost): Promise<readonly SessionReminder[]> {
     return (await host.context.database.connection.queryAsync(new SqlQuery("SELECT json FROM sessionReminders ORDER BY id")))
-      .map(t => SessionReminder.fromJson(JSON.parse(t.readString("json"))));
+      .map(t => SessionReminder.fromJson(JSON.parse(t.readString("json")))).filter(t => Object.isNull(t.endedAt));
   }
 
   private static async statesAsync(host: CoreHost): Promise<string> {

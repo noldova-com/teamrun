@@ -249,7 +249,6 @@ export class ComposerComponent {
   private readonly leaveWait: WritableSignal<(() => void) | null> = signal(null);
   private isTakenBack: boolean = false;
   private isComposing: boolean = false;
-  private isArriving: boolean = false;
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly variants: typeof ButtonVariant = ButtonVariant;
@@ -771,10 +770,10 @@ export class ComposerComponent {
       if (!Object.isNull(this.editing()) || Object.isNull(this.editingSignal()) || this.preparing())
         return;
       untracked(() => {
-        const text = this.value();
+        const left = this.composed();
         this.editingSignal.set(null);
         this.value.set(String.empty);
-        this.chatDrafts.append(new ComposerDraft(this.shownConversationId, text, []));
+        this.chatDrafts.append(left);
       });
     });
     effect(onCleanup => {
@@ -977,7 +976,7 @@ export class ComposerComponent {
   protected editWaiting(waiting: WaitingMessage): void {
     this.filesRefused.set(false);
     this.editingSignal.set(waiting);
-    this.flags.answerAgain(waiting.chatId, waiting.message.answeredFlagIds);
+    this.flags.answerWaiting(waiting.chatId, waiting.message.answeredFlagIds);
     this.fill(waiting.message.text);
     this.box().nativeElement.focus();
   }
@@ -1009,12 +1008,14 @@ export class ComposerComponent {
     this.flags.answer(flag, this.text());
     const answer = Object.isNull(flag.suggestedAnswer) ? this.flagAnswerOf(flag, answered.map(t => Resources.formatFlagQuote(t)), text)
       : this.suggestionOf(flag, flag.suggestedAnswer, text, text).text;
-    this.draft.edit(new ComposerDraft(conversationId, answer, attachments));
+    this.draft.edit(new ComposerDraft(conversationId, answer, attachments, this.flags.answeredIn(flag.chatId, answer)));
   }
 
   protected onInput(event: Event): void {
-    if (event instanceof InputEvent && Resources.historyInputTypes.includes(event.inputType))
-      this.flags.takeUp(this.shownConversationId, this.box().nativeElement.value);
+    if (!(event instanceof InputEvent) || !Resources.historyInputTypes.includes(event.inputType))
+      return;
+    this.flags.takeUp(this.shownConversationId, this.box().nativeElement.value, event.inputType === Resources.historyRedoInputType);
+    this.changed();
   }
 
   private suggestionOf(flag: PersonFlag, answer: string, draft: string, sent: string): AnswerSuggestion {
@@ -1527,32 +1528,35 @@ export class ComposerComponent {
 
   private changed(): void {
     if (Object.isNull(this.editingSignal()))
-      this.draft.edit(new ComposerDraft(this.shownConversationId, this.value(), this.attachments()));
+      this.draft.edit(this.composed(this.attachments()));
+  }
+
+  private composed(attachments: readonly ComposerAttachment[] = []): ComposerDraft {
+    return new ComposerDraft(this.shownConversationId, this.value(), attachments, this.flags.answeredIn(this.shownConversationId, this.text()));
   }
 
   private close(): void {
-    const edited = this.editedText();
+    const edited = this.editedDraft();
     if (Object.isNull(edited) && !Object.isNull(this.editingSignal()))
       this.fill(String.empty);
     this.editingSignal.set(null);
     this.draft.release();
     this.draft = new ClosedDraft();
     if (!Object.isNull(edited))
-      this.chatDrafts.append(new ComposerDraft(this.shownConversationId, edited, []));
+      this.chatDrafts.append(edited);
   }
 
   private leaveEdit(): void {
-    const edited = this.editedText();
+    const edited = this.editedDraft();
     if (Object.isNull(edited))
       return;
     this.editingSignal.set(null);
-    this.chatDrafts.append(new ComposerDraft(this.shownConversationId, edited, []));
+    this.chatDrafts.append(edited);
   }
 
-  private editedText(): string | null {
+  private editedDraft(): ComposerDraft | null {
     const editing = this.editingSignal();
-    const text = this.value();
-    return Object.isNull(editing) || this.sending === this.draft || text.trim() === editing.message.text.trim() ? null : text;
+    return Object.isNull(editing) || this.sending === this.draft || this.value().trim() === editing.message.text.trim() ? null : this.composed();
   }
 
   private restore(conversationId: string): void {
@@ -1561,13 +1565,9 @@ export class ComposerComponent {
     this.draft = this.drafts.open(conversationId, this.draftView);
     this.preparing.set(false);
     this.sending = null;
-    this.isArriving = this.draft.isReading;
-    if (this.isArriving)
-      this.flags.startReading(conversationId);
-    const { text, attachments } = this.draft.take();
+    const { text, attachments, answeredFlags } = this.draft.take();
     this.value.set(MessageQuote.withoutMentions(text));
-    if (!this.isArriving && this.flags.isReading(conversationId))
-      this.flags.endReading(conversationId, this.text());
+    this.flags.restoreAnswered(conversationId, answeredFlags, this.text());
     this.attachments.set(attachments);
     this.attachmentError.set(null);
     this.clearSignOutNotes();
@@ -1615,17 +1615,15 @@ export class ComposerComponent {
     const length = box.value.length;
     const below = box.scrollHeight - box.clientHeight - box.scrollTop;
     const shown = this.attachments();
-    const { text, attachments } = this.draft.take();
+    const { text, attachments, answeredFlags } = this.draft.take();
     const missing = this.draft.takeMissing();
     this.attachments.set(attachments);
     this.showPreviews(attachments.filter(t => !shown.includes(t) && Object.isNull(t.previewUrl())));
     if (!Object.isNull(missing))
       this.attachmentError.set(missing.length === 0 ? null : Resources.formatDraftFilesMissing(missing));
-    this.fill(text);
-    if (this.isArriving && !this.draft.isReading) {
-      this.isArriving = false;
-      this.flags.endReading(this.shownConversationId, this.text());
-    }
+    const before = this.text();
+    this.value.set(MessageQuote.withoutMentions(text));
+    this.flags.takeArrived(this.shownConversationId, answeredFlags, before, this.text());
     this.changes.detectChanges();
     const added = box.value.length - length;
     if (added === 0)
@@ -1732,11 +1730,11 @@ export class ComposerComponent {
     const editing = this.editing();
     const draft = Object.isNull(editing) ? this.draft : new ClosedDraft();
     const answersQuestion = editing?.message.answersQuestion === true;
-    const answered = answersQuestion ? [] : this.flags.takeAnswered(conversationId, text).map(t => t.id);
+    const answered = answersQuestion ? [] : this.flags.takeAnswered(conversationId, text);
     const shown = this.draft;
     const mentions = answersQuestion ? [] : MentionResolver.resolve(text, this.teammateMentions());
     const target = new SendTarget(conversationId, this.activeResponderId(), delivery ?? this.replyingDelivery(), this.fanOut()?.start() ?? null, editing, shown,
-      new ComposerDraft(conversationId, this.value(), []));
+      new ComposerDraft(conversationId, this.value(), [], answered));
     const place = Object.isNull(target.fanOut) && Object.isNull(editing) ? this.sendOrder.reserve(conversationId) : null;
     let preparing: Promise<readonly AttachmentInput[]> | null = null;
     let isSent = false;
@@ -1758,7 +1756,7 @@ export class ComposerComponent {
       const earlier = place?.earlier ?? null;
       if (!Object.isNull(earlier))
         await earlier;
-      if (await this.deliver(target, text, attachments, drafted.map(t => t.key), mentions.map(t => t.teammateId), answered)) {
+      if (await this.deliver(target, text, attachments, drafted.map(t => t.key), mentions.map(t => t.teammateId), answered.map(t => t.id))) {
         if (Object.isNull(target.fanOut))
           this.context.keepDocument(Resources.conversationDocumentName, conversationId);
         const last = mentions.at(-1)?.teammateId;

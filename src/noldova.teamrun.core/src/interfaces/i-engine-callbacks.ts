@@ -69,7 +69,7 @@ export interface IEngineCallbacks {
   nextSettingsAsync(member: ChatMember): Promise<NextSettings | null>;
   chatModeOfAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<string | null>;
   unkeptFallbacksAsync(teammate: Teammate, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<ReadonlySet<string>>;
-  modeCeilingRefusalAsync(reply: Message, requested: RequestedSettings, path: ModeGatePath): Promise<string | null>;
+  modeCeilingRefusalAsync(reply: Message, requested: RequestedSettings, path: ModeGatePath, ownerIds?: readonly string[]): Promise<string | null>;
   answersOutsideAsync(reply: Message, transaction?: SqlTransaction): Promise<boolean>;
   plansFirstAsync(chatId: string, kind: string, teammateId: string | null, transaction?: SqlTransaction): Promise<boolean>;
   offeredOnAsync(provider: Provider, settings: ChatMemberSettings): Promise<ChatMemberSettings | null>;
@@ -83,8 +83,8 @@ export interface IEngineCallbacks {
   cancelPendingAsync(item: ReplyWork): Promise<void>;
   findWorkFolderAsync(chat: Chat, prepare: boolean, transaction?: SqlTransaction): Promise<WorkFolder | null>;
   findProviderAsync(id: string | null, transaction?: SqlTransaction): Promise<Provider | null>;
-  wakeRequestedAsync(source: Message, requested: RequestedSettings, transaction?: SqlTransaction): Promise<RequestedSettings>;
-  wakeReachAsync(source: Message, provenance: Provenance): Promise<WakeReach>;
+  wakeRequestedAsync(source: Message, requested: RequestedSettings, ownerIds: readonly string[]): Promise<RequestedSettings>;
+  wakeReachAsync(source: Message, provenance: Provenance, ownerIds: readonly string[]): Promise<WakeReach>;
   adoptSender(token: string, own: string): boolean;
   holdWake(messageId: string, chatId: string, folder: string): () => void;
   interruptUnstartedAsync(reply: Message): Promise<void>;
