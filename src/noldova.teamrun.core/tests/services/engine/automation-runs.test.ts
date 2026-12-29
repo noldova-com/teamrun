@@ -11,8 +11,8 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { AutomationSend, Resources, TaskStart, type TurnRequest, UsageLimit } from "@noldova/teamrun.core";
 import {
   type Chat, ChatMemberModeParams, ChatMemberParams, CommandStartParams, ErrorCode, Harness, type Message, MessageAuthor, MessageIdParams, MessageListParams,
-  MessageSendParams, type MessageSendResult, MessageStatus, ProviderKind, SenderAutomation, SenderEnvironment, type Teammate, TeammateCreateParams,
-  TeammateFallback, TeammateUpdateParams
+  MessageSendParams, type MessageSendResult, MessageStatus, ProviderKind, SenderAutomation, SenderEnvironment, SubAgentStartParams, type Teammate,
+  TeammateCreateParams, TeammateFallback, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -113,6 +113,29 @@ export class AutomationRunsTests {
     await host.engine.waitForIdle();
 
     Assert.areEqual("ask,ask", AutomationRunsTests.modesOf(host));
+  }
+
+  @TestMethod
+  public async keepsItsSubAgentsWithinTheSameModeAlsoWhereOneIsATeammateWithAHigherOne(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, ada } = await AutomationRunsTests.arrangeAsync(host, "all");
+    const bob = await AutomationRunsTests.teammateAsync(host, "Bob", ada.providerId, "all");
+    let isFirst = true;
+    host.adapter.holdTurn = async request => {
+      const token = SenderEnvironment.read(request.environment);
+      if (!isFirst || Object.isNull(token))
+        return;
+      isFirst = false;
+      await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Check the tests", "Run the tests."));
+      await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Check the docs", "Read the docs.", bob.id));
+    };
+
+    await AutomationRunsTests.sendAsync(host, chat, ada, Resources.handOffAsksLevel);
+    await host.adapter.requested(3);
+    await host.engine.waitForIdle();
+
+    const modes = host.adapter.requests.map(t => String(t.requested.mode));
+    Assert.isTrue(modes.length >= 3 && modes.every(t => t === "ask"), modes.join());
   }
 
   @TestMethod
