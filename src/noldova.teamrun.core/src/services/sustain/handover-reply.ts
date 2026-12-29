@@ -51,7 +51,7 @@ export class HandoverReply {
     this.shorten(older, HandoverForm.Line, wanted);
     this.shorten(this.steps, HandoverForm.Cut, room);
     this.shorten(this.steps, HandoverForm.Line, room);
-    for (const { sequence } of this.steps) {
+    for (const { sequence } of this.steps.filter(t => this.texts.has(t.sequence))) {
       if (this.used <= room)
         return;
       this.used -= HandoverReply.sizeOf(this.textOf(sequence));

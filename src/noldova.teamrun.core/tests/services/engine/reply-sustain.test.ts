@@ -1634,7 +1634,7 @@ export class ReplySustainTests {
   public async sizesTheHandoverByTheWindowChosenForTheTeammateWhenTheModelReportedALargerOne(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, work, bob } = await ReplySustainTests.arrangeAsync(host, true);
-    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { contextWindow: 100_000 }));
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { contextWindow: 100_000 }, work.id));
     const pad = "p".repeat(100_000);
     host.adapter.usage = new ReplyUsage(10, 10, null, new ContextUsage(100, 1_000_000, null));
     for (const text of [`first ${pad}`, `second ${pad}`, `third ${pad}`])
@@ -1659,7 +1659,7 @@ export class ReplySustainTests {
   public async findsNoRoomOnTheTeammatesOwnAccountWhenItsChosenWindowIsTooSmall(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, work, spare, bob } = await ReplySustainTests.arrangeAsync(host, true);
-    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { contextWindow: Resources.handoverProviderRoomTokens }));
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { contextWindow: Resources.handoverProviderRoomTokens }, work.id));
     host.adapter.limits.set(work.id, new UsageLimit(new Date(ReplySustainTests.hour).toISOString()));
     await ReplySustainTests.ask(host, chat, bob, "one");
     host.adapter.limits.delete(work.id);

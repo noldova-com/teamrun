@@ -87,6 +87,17 @@ export class HandoverReplyTests {
     Assert.areEqual("0 4 true", HandoverReplyTests.stateOf(none));
   }
 
+  @TestMethod
+  public countsWhatItLeftOutOnlyOnceWhenItIsFittedAgainWithLessRoom(): void {
+    const stopped = HandoverReplyTests.stoppedOf([100, 100, 100]);
+
+    stopped.fit(204, 204);
+    const first = HandoverReplyTests.stateOf(stopped);
+    stopped.fit(203, 203);
+
+    Assert.areEqual("0 1 true|0 2 true", `${first}|${HandoverReplyTests.stateOf(stopped)}`);
+  }
+
   private static stoppedOf(lengths: readonly number[]): HandoverReply {
     return new HandoverReply(lengths.map((t, index) => new HandoverStep(index, null, null, "r".repeat(t))), 7, Resources.noInstructionEdits);
   }
