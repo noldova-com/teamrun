@@ -528,7 +528,7 @@ export class ProjectsViewComponent {
 
   protected openArchive(): void {
     this.store.leaveOrganization();
-    this.context.openDocument(Resources.archivedChatsDocumentName, Resources.archivedChatsDocumentInstance, Resources.archivedChatsTitle);
+    ConversationActions.openArchive(this.context);
   }
 
   protected async remove(conversation: Chat, tree: TreeFocus): Promise<void> {

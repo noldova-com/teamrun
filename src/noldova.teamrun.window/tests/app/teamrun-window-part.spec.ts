@@ -167,7 +167,7 @@ describe("TeamRun's window part", () => {
     expect(context.openedDocuments).toEqual([
       { name: "teamrun.teammates", instance: "teammates", title: "Teammates", options: undefined },
       { name: "teamrun.providers", instance: "providers", title: "Providers", options: undefined },
-      { name: "teamrun.archivedChats", instance: "archivedChats", title: "Archived chats", options: undefined },
+      { name: "teamrun.archivedChats", instance: "archivedChats", title: "Archived chats", options: { imageGlyph: "inventory_2" } },
       { name: "teamrun.mcpServers", instance: "mcpServers", title: "MCP servers", options: undefined },
       { name: "teamrun.computerUseGrants", instance: "computerUseGrants", title: "Computer use", options: undefined },
       { name: "teamrun.outsideConnection", instance: "outsideConnection", title: "Outside sessions", options: undefined },

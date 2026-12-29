@@ -43,6 +43,7 @@ import { ChatTerminals } from "./services/chat-terminals";
 import { ClippedContentService } from "./services/clipped-content.service";
 import { ClockService } from "./services/clock.service";
 import { ComputerUseBorder } from "./services/computer-use-border";
+import { ConversationActions } from "./services/conversation-actions";
 import { ConversationLoader } from "./services/conversation-loader";
 import { DailyBackupNote } from "./services/daily-backup-note";
 import { EngineResync } from "./services/engine-resync";
@@ -124,8 +125,11 @@ export class TeamRunWindowPart implements IWindowPart {
       ChatStoreService.of(context).openProviders();
       return Promise.resolve(null);
     }));
-    context.registerCommand(TeamRunWindowPart.opening(context, Resources.showArchivedChatsCommand, Resources.showArchivedChatsTitle, Resources.archivedChatsIcon,
-      Resources.archivedChatsDocumentName, Resources.archivedChatsDocumentInstance, Resources.archivedChatsTitle));
+    context.registerCommand(new CommandContribution(Resources.showArchivedChatsCommand, Resources.showArchivedChatsTitle, Resources.archivedChatsIcon,
+      null, () => {
+        ConversationActions.openArchive(context);
+        return Promise.resolve(null);
+      }));
     context.registerCommand(TeamRunWindowPart.opening(context, Resources.showMcpServersCommand, Resources.showMcpServersTitle, Resources.mcpServersViewIcon,
       Resources.mcpServersDocumentName, Resources.mcpServersDocumentInstance, Resources.mcpServersTitle));
     context.registerCommand(TeamRunWindowPart.opening(context, Resources.showComputerUseGrantsCommand, Resources.showComputerUseGrantsTitle,

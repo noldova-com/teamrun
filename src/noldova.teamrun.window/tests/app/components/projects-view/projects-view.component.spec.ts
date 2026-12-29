@@ -951,7 +951,7 @@ describe("ProjectsViewComponent", () => {
     expect(row.querySelector(".nol-teamrun-archive-count")?.textContent).toBe("1");
     expect(ChatArchiveParams.fromJson(requestOf(MethodName.ChatArchive))).toEqual(new ChatArchiveParams("c2", false));
     expect(context.closedDocuments).toEqual([{ name: Resources.conversationDocumentName, instance: "c2" }]);
-    expect(context.openedDocuments.map(t => [t.name, t.title])).toEqual([["teamrun.archivedChats", "Archived chats"]]);
+    expect(context.openedDocuments.map(t => [t.name, t.title, t.options?.imageGlyph])).toEqual([["teamrun.archivedChats", "Archived chats", "inventory_2"]]);
   });
 
   it("asks first while something still goes on in a chat, and archives it only on Archive anyway", async () => {

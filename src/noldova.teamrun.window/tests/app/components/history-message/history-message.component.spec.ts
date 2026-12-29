@@ -3578,18 +3578,24 @@ describe("HistoryMessageComponent", () => {
     expect(element().querySelector(".resume-note")).toBeNull();
   });
 
-  it("says above the reply to the message that brought the chat back from the archive who sent it, and above no other reply", async () => {
+  it("says above the reply to the message that brought the chat back from the archive who sent it, and above no other reply, where the reply's text begins and with room around it", async () => {
     const back = (messageId: string): JsonObject => SampleData.conversation.withArchive(null, new ChatReturn(messageId, "Reviewer")).toJson();
-    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed));
+    AppearanceFixture.apply();
+    render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [detail(0, DetailKind.Text, "The names are in.")]));
     context.answer(MethodName.ChatUnarchive, () => back("another"));
     await store().unarchiveConversation(SampleData.conversation.id);
     await fixture.whenStable();
-    const other = element().querySelector(".resume-note");
+    const other = element().querySelector(".return-note");
     context.answer(MethodName.ChatUnarchive, () => back(Required.of(SampleData.reply.inReplyTo)));
     await store().unarchiveConversation(SampleData.conversation.id);
 
-    await Wait.until(() => expect(textOf(".resume-note")).toBe("Back from the archive: Reviewer sent a message here"));
+    await Wait.until(() => expect(textOf(".return-note")).toBe("Back from the archive: Reviewer sent a message here"));
     expect(other).toBeNull();
+    await Wait.until(() => expect(element().querySelector(".nol-markdown-paragraph")).not.toBeNull(), MarkdownWait.coldImport);
+    const [said, text] = [box(".return-note"), box(".nol-markdown-paragraph")];
+    const start = Number.parseFloat(getComputedStyle(one(".return-note")).paddingInlineStart);
+    AppearanceFixture.expectPixels(said.left + start, text.left);
+    expect(text.top - said.bottom).toBeGreaterThanOrEqual(12);
   });
 
   it("says each Sustain move as a note above the reply, in order, led by its glyph, and keeps the notes out of its Activity", async () => {
