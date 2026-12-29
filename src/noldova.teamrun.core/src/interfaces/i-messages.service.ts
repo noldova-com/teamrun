@@ -54,7 +54,8 @@ export interface IMessagesService {
   isPlanWaitingAsync(reply: Message, transaction: SqlTransaction): Promise<boolean>;
   nextSequenceAsync(chatId: string, transaction?: SqlTransaction): Promise<number>;
   hasStartedAsync(chatId: string, transaction?: SqlTransaction): Promise<boolean>;
-  findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction): Promise<WaitingPlace>;
+  findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction,
+    asideIds?: readonly string[]): Promise<WaitingPlace>;
   makeRoomAsync(place: WaitingPlace, count: number, transaction: SqlTransaction): Promise<MovedMessages>;
   insertAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
   updateAsync(message: Message, transaction?: SqlTransaction): Promise<void>;

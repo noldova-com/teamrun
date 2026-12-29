@@ -46,6 +46,10 @@
   max-width: calc(100% - var(--nol-icon-button-target));
 }
 
+.row:has(> .act) .place {
+  margin-block-start: max(0px, (var(--nol-icon-button-target) - 1lh) / 2);
+}
+
 .question {
   margin-block-start: var(--nol-space-2);
 }

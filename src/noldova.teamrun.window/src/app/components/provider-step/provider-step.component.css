@@ -9,10 +9,3 @@
 :host {
   display: contents;
 }
-
-@container (width < 40rem) {
-  .nol-teamrun-step-note,
-  [nol-button] {
-    margin-block-start: var(--nol-space-2);
-  }
-}

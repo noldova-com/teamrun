@@ -51,7 +51,8 @@ Moving a teammate to such a provider turns its Sustain off.
 
 ## What moves a teammate
 
-Only a usage limit.
+TeamRun can move a teammate to another entry by itself at a usage limit, when the account it went on with is turned off or signed out, or when you [remove the provider it's using](#removing-a-provider).
+You can also [move it yourself](#moving-a-teammate-yourself).
 Any other failure shows its error and moves nothing, such as:
 
 - an expired sign-in: sign in again;
@@ -85,6 +86,8 @@ A model, effort or speed you chose [for one chat](messages.md) holds on every ac
 Where the account doesn't offer that model or effort, or the model counts against another limit of the account than the entry's own, the entry's model and effort are used.
 A speed the account doesn't offer is left out.
 On another provider the entry's model and effort are used, since your choice was made for the first one; it counts again once the teammate is back.
+
+The [context window](messages.md#context-window) you chose for the teammate goes along to every entry, or the largest one its model offers below it.
 
 The message box always shows what the next reply uses.
 While a teammate works on another provider, its menu there offers no models; choose **Change in the teammate** to open its list.

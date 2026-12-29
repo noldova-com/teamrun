@@ -19,10 +19,11 @@ describe("ProviderListGroup", () => {
 
   it("keeps a kind's rows, found profiles, note and installation, by default none", () => {
     const installation = new ProviderKindInstallation("codex", ProviderKindInstallState.Installed);
-    const groups = [new ProviderListGroup("codex", "Codex", [], [found]), new ProviderListGroup("codex", "Codex", [], [], "Install it first.", installation)];
+    const groups = [new ProviderListGroup("codex", "Codex", [], [found]), new ProviderListGroup("codex", "Codex", [], [], "Install it first.", installation,
+      "Updated to 1.2.0")];
 
-    expect(groups.map(t => [t.kind, t.name, t.rows, t.found, t.note, t.installation]))
-      .toEqual([["codex", "Codex", [], [found], null, null], ["codex", "Codex", [], [], "Install it first.", installation]]);
+    expect(groups.map(t => [t.kind, t.name, t.rows, t.found, t.note, t.installation, t.noteDetail]))
+      .toEqual([["codex", "Codex", [], [found], null, null, null], ["codex", "Codex", [], [], "Install it first.", installation, "Updated to 1.2.0"]]);
   });
 
   it("counts its rows and found profiles together", () => {

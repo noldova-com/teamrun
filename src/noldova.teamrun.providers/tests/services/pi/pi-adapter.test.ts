@@ -956,15 +956,33 @@ export class PiAdapterTests {
   }
 
   @TestMethod
-  @TestData("text", "anthropic/sonnet-9", "Hello there")
-  @TestData("error", "anthropic/sonnet-9", null)
-  @TestData("text", "from-an-extension/model-1", null)
+  @TestData("length", true, false, TurnOutcome.Failed)
+  @TestData("length", true, true, TurnOutcome.Failed)
+  @TestData("length", false, false, TurnOutcome.Completed)
+  @TestData("text", true, false, TurnOutcome.Completed)
+  public async requiresWholePiAnswersForOtherPrograms(scenario: string, complete: boolean, structured: boolean, expected: TurnOutcome): Promise<void> {
+    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: scenario });
+    const request = new TurnRequest(host.createProvider(), host.directory.path, "Question",
+      new RequestedSettings("pi", "anthropic/sonnet-9", null, null, null), null, [], null, null, {}, false, null, [], null,
+      undefined, SharedMcpValues.none, null, true, null, false, null, [], null, false, undefined, undefined, structured ? { type: "string" } : null, complete);
+
+    const result = await host.createAdapter().askIsolated(request, new RecordingTurnListener(), new AbortController().signal);
+
+    Assert.areEqual(expected, result?.outcome);
+    Assert.areEqual(1, host.commands("prompt").length);
+  }
+
+  @TestMethod
+  @TestData("text", "anthropic/sonnet-9", "Hello there", "Name this chat")
+  @TestData("text", "anthropic/sonnet-9", "Hello there", "Read a file, run a command and send a message.")
+  @TestData("error", "anthropic/sonnet-9", null, "Name this chat")
+  @TestData("text", "from-an-extension/model-1", null, "Name this chat")
   public async asksForAChatTitleInAPiWithNoSessionToolsOrExtensionsButBuiltInProvidersThatItClosesOnceItAnswers(scenario: string, model: string,
-    title: string | null): Promise<void> {
+    title: string | null, prompt: string): Promise<void> {
     await using host = new PiTestHost({ TEAMRUN_FAKE_PI_TURN: scenario });
     const provider = host.createProvider();
     const adapter = host.createAdapter();
-    const request = new TurnRequest(provider, host.directory.path, "Name this chat", new RequestedSettings("pi", model, null, null, null), null, [],
+    const request = new TurnRequest(provider, host.directory.path, prompt, new RequestedSettings("pi", model, null, null, null), null, [],
       null, null, {}, false, null, [], null, undefined, SharedMcpValues.none, null, true);
 
     const answer = await TitleTurn.ask(adapter, request, new AbortController().signal);
@@ -976,7 +994,7 @@ export class PiAdapterTests {
     Assert.areEqual(title, answer);
     Assert.areEqual(JSON.stringify([1, true, ["builtin:llama.cpp"]]), JSON.stringify([launches.length, off.every(t => launches.at(0)?.includes(t) === true),
       extensions]));
-    Assert.areEqual(JSON.stringify(model.startsWith("anthropic/") ? [Resources.formatRolePrompt(null, "Name this chat")] : []),
+    Assert.areEqual(JSON.stringify(model.startsWith("anthropic/") ? [Resources.formatRolePrompt(null, prompt)] : []),
       JSON.stringify(host.commands("prompt").map(t => t["message"])));
     Assert.areEqual(JSON.stringify([1, 1, 0]), JSON.stringify([host.programs.started.length, host.programs.ended.length, host.idleTimer.pending]));
     Assert.areEqual(0, readdirSync(host.directory.path).filter(t => t.startsWith("session-")).length);

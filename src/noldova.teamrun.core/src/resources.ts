@@ -22,6 +22,7 @@ import { SharedMcpFailureKind } from "./enums/shared-mcp-failure-kind.js";
 import { DiskRoomException } from "./exceptions/disk-room.exception.js";
 import type { CommandExit } from "./models/command-exit.js";
 import { CommandLauncher } from "./models/command-launcher.js";
+import type { LoweredMode } from "./models/lowered-mode.js";
 import type { SharedMcpFailure } from "./models/shared-mcp-failure.js";
 import { RenamedJsonField } from "./models/renamed-json-field.js";
 import { SearchedText } from "./models/searched-text.js";
@@ -526,6 +527,49 @@ export class Resources {
     "CREATE TABLE pushTexts (pushId TEXT NOT NULL PRIMARY KEY REFERENCES branchPushes (id) ON DELETE CASCADE, numbers TEXT NOT NULL)";
   public static readonly addPreviousCommit: string = "ALTER TABLE branchPushes ADD COLUMN previousCommitId TEXT";
   public static readonly previousCommitIdColumn: string = "previousCommitId";
+  public static readonly heldRepliesMigrationId: string = "20261228230000_HeldReplies";
+  public static readonly moveHeldReplies: readonly string[] = [
+    "CREATE TEMP TABLE endedReplies AS SELECT messageId, chatId, teammateId, sequence, endedAt FROM messageFacts WHERE isFinished = 1 "
+      + `UNION ALL SELECT id, chatId, json_extract(${Resources.formatStoredJson(null)}, '$.teammateId'), sequence, `
+      + `json_extract(${Resources.formatStoredJson(null)}, '$.endedAt') FROM messages `
+      + `WHERE status IN ('${MessageStatus.Failed}', '${MessageStatus.Moved}', '${MessageStatus.Cancelled}', '${MessageStatus.Interrupted}') `
+      + `AND json_extract(${Resources.formatStoredJson(null)}, '$.author') = '${MessageAuthor.Provider}'`,
+    "CREATE INDEX temp.IX_endedReplies_chatId ON endedReplies (chatId, teammateId, sequence)",
+    "CREATE INDEX temp.IX_endedReplies_messageId ON endedReplies (messageId)",
+    "CREATE TEMP TABLE heldReplies AS WITH "
+      + "replies AS (SELECT *, lead(endedAt) OVER (PARTITION BY chatId, teammateId ORDER BY sequence) AS nextEndedAt FROM endedReplies), "
+      + "held AS MATERIALIZED (SELECT r.messageId, r.chatId, r.teammateId, r.sequence, "
+      + `(SELECT min(json_extract(d.value, '$.createdAt')) FROM ${Resources.formatStoredSteps("m")} d `
+      + `WHERE json_extract(d.value, '$.kind') <> '${DetailKind.Note}') AS begunAt `
+      + "FROM replies r CROSS JOIN messages m ON m.id = r.messageId WHERE r.nextEndedAt < r.endedAt) "
+      + "SELECT h.messageId AS id, h.chatId, h.teammateId, h.sequence AS place, max(e.sequence) AS after "
+      + "FROM held h CROSS JOIN endedReplies e ON e.chatId = h.chatId AND e.teammateId IS h.teammateId AND e.sequence > h.sequence AND e.endedAt <= h.begunAt "
+      + "CROSS JOIN messages b ON b.id = e.messageId "
+      + `WHERE json_extract(${Resources.formatStoredJson("b")}, '$.details[0].kind') = '${DetailKind.Note}' GROUP BY h.messageId`,
+    "UPDATE heldReplies SET after = max(after, coalesce((SELECT max(m.sequence) FROM messages m "
+      + "WHERE m.chatId = heldReplies.chatId AND m.sequence > heldReplies.place "
+      + `AND EXISTS (SELECT 1 FROM ${Resources.formatStoredSteps("m")} d CROSS JOIN endedReplies e `
+      + `ON e.messageId = json_extract(d.value, '$.payload.${ProtocolResources.steeredIntoField}') `
+      + "WHERE e.chatId = heldReplies.chatId AND e.teammateId IS heldReplies.teammateId "
+      + "AND e.sequence > heldReplies.place AND e.sequence <= heldReplies.after)), 0))",
+    "CREATE TEMP TABLE heldReplyPlaces AS WITH spans AS (SELECT chatId, min(place) AS first, max(after) AS last FROM heldReplies GROUP BY chatId), "
+      + "rows AS MATERIALIZED (SELECT m.id, m.chatId, m.sequence, coalesce(h.after + 0.5, m.sequence) AS wanted FROM spans s CROSS JOIN messages m "
+      + "ON m.chatId = s.chatId AND m.sequence >= s.first AND m.sequence <= s.last LEFT JOIN heldReplies h ON h.id = m.id), "
+      + "before AS (SELECT chatId, sequence, row_number() OVER (PARTITION BY chatId ORDER BY sequence) AS place FROM rows), "
+      + "now AS (SELECT id, chatId, sequence, row_number() OVER (PARTITION BY chatId ORDER BY wanted, sequence) AS place FROM rows) "
+      + "SELECT n.id, b.sequence FROM now n JOIN before b ON b.chatId = n.chatId AND b.place = n.place WHERE b.sequence <> n.sequence",
+    "UPDATE messages SET sequence = -1 - p.sequence, json = iif(json_valid(json), json_set(json, '$.sequence', p.sequence), json) "
+      + "FROM heldReplyPlaces p WHERE p.id = messages.id",
+    "UPDATE messages SET sequence = -1 - sequence WHERE id IN (SELECT id FROM heldReplyPlaces)",
+    "UPDATE messageFacts SET sequence = p.sequence FROM heldReplyPlaces p WHERE p.id = messageFacts.messageId",
+    "UPDATE readingPositions SET json = json_set(json, '$.sequence', p.sequence) FROM heldReplyPlaces p "
+      + "WHERE json_valid(json) AND p.id = json_extract(json, '$.messageId')",
+    "UPDATE personFlags SET json = json_set(json, '$.messageSequence', p.sequence) FROM heldReplyPlaces p "
+      + "WHERE json_valid(json) AND p.id = personFlags.messageId",
+    "DROP TABLE heldReplyPlaces",
+    "DROP TABLE heldReplies",
+    "DROP TABLE endedReplies"
+  ];
   public static readonly issueDecisionsMigrationId: string = "20261227100000_IssueDecisions";
   public static readonly createIssueDecisions: string =
     "CREATE TABLE issueDecisions (issue TEXT NOT NULL PRIMARY KEY, teammateId TEXT, host TEXT NOT NULL, path TEXT NOT NULL, number INTEGER NOT NULL, "
@@ -2337,7 +2381,9 @@ export class Resources {
   public static readonly triggerSequenceColumn: string = "triggerSequence";
   public static readonly selectWaitingRows: string =
     `SELECT p.id, p.sequence, u.id AS triggerId, u.sequence AS triggerSequence FROM (SELECT id, chatId, sequence, json_extract(${Resources.formatStoredJson(null)}, '$.inReplyTo') AS inReplyTo `
-    + `FROM messages WHERE chatId = ? AND ${Resources.isOpenReply} AND status = '${MessageStatus.Pending}') p LEFT JOIN messages u ON u.id = p.inReplyTo AND u.chatId = p.chatId `
+    + `FROM messages WHERE chatId = ? AND ${Resources.isOpenReply} `
+    + `AND (status = '${MessageStatus.Pending}' OR id IN (SELECT value FROM json_each(?)))) p `
+    + "LEFT JOIN messages u ON u.id = p.inReplyTo AND u.chatId = p.chatId "
     + `AND json_extract(${Resources.formatStoredJson("u")}, '$.author') = '${MessageAuthor.User}' AND EXISTS (SELECT 1 FROM messages n WHERE n.chatId = u.chatId `
     + `AND n.sequence = u.sequence + 1 AND n.status = '${MessageStatus.Pending}' AND json_extract(${Resources.formatStoredJson("n")}, '$.inReplyTo') = u.id) ORDER BY p.sequence`;
   public static readonly selectRowsFromSequence: string = "SELECT id, sequence FROM messages WHERE chatId = ? AND sequence >= ? ORDER BY sequence";
@@ -2610,6 +2656,7 @@ export class Resources {
   public static readonly sessionCompactedReason: string = "compacted, a new session takes over";
   public static readonly sessionProviderResetReason: string = "its provider was deleted or its folder changed";
   public static readonly sessionTeammateChangedReason: string = "the teammate's provider changed";
+  public static readonly unlistedDefaultMode: string = "its provider's default";
   public static readonly sessionProviderChangedReason: string = "the chat's provider for the teammate changed";
   public static readonly sessionMemberLeftReason: string = "the teammate left the chat";
   public static readonly sessionUnsentReason: string = "its first message was never sent, so the one before it goes on";
@@ -5250,6 +5297,23 @@ export class Resources {
   public static formatSessionProviderChanged(name: string, provider: string, isKept: boolean): string {
     const next = isKept ? `goes on in the session ${name} had there, or starts a new one when that no longer fits` : "starts a new session";
     return `${name}'s provider changed to ${provider}, so the next reply in this chat ${next}.`;
+  }
+
+  public static formatModeLoweredLine(name: string, lowered: LoweredMode): string {
+    return `${Resources.formatModeLowered(name, lowered)} You can raise it again under Permissions; a teammate can't.`;
+  }
+
+  public static formatModeLoweredAnswer(name: string, lowered: LoweredMode): string {
+    return `${Resources.formatModeLowered(name, lowered)} Only the person can raise it again.`;
+  }
+
+  public static formatChatModeLoweredAnswer(name: string, lowered: LoweredMode): string {
+    return `In at least one chat, ${Resources.formatModeLoweredAnswer(name, lowered)}`;
+  }
+
+  private static formatModeLowered(name: string, lowered: LoweredMode): string {
+    const closest = Object.isNull(lowered.closestOf) ? "" : `, the closest ${lowered.closestOf} has that allows no more`;
+    return `${name}'s permission mode went from ${lowered.before} to ${lowered.after}${closest}.`;
   }
 
   public static formatSessionProviderRemoved(name: string, removed: string, next: string): string {

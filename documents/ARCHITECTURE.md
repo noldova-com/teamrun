@@ -198,18 +198,23 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Add installs a kind TeamRun installs in the panel, with its phase, progress and Cancel, then adds the provider; for a kind TeamRun doesn't install itself, the panel shows the install command, and Add runs it in a terminal below the panel, `ProviderTerminalComponent`, and adds the provider once it finds the tool, or says the command ended without installing it, while Try again only looks again.
   While Add installs or waits on the command, the cards, the name and the folder link are off, so the provider added is the one Add was chosen for.
   The provider dialog stays for the composer's Add a provider and for a provider's Edit.
-  Each list is `ProviderListComponent`, one bordered card whose rows line up their name, plan, limits and ⋯ menu columns, with rows `ProviderRows` builds and the menu `ProviderMenuComponent`.
+  Each list is `ProviderListComponent`, one grid without a frame whose rows line up their name, account, plan, limits and ⋯ menu columns, with rows `ProviderRows` builds and the menu `ProviderMenuComponent`.
   A row's menu cell starts with `ProviderStepComponent`, the one action its state needs: Sign in while it needs a sign-in, or Sign in again after a failure, Copy link and Open sign-in page after Didn't open? while a browser sign-in has its page, and Cancel while a sign-in runs in the browser or a terminal.
-  `ProviderListComponent` takes the step as its own `rowStep` template, beside the menu's `rowActions`: in a pane under 40rem, where the meters go, the step moves to its own line under the row, at its end, so the name keeps its width.
+  `ProviderListComponent` takes the step as its own `rowStep` template, beside the menu's `rowActions`: in a pane under 40rem, where the meters go, the step moves to its own line under the row, at its end, so the name keeps its width; an expired sign-in's step stays beside its text on the name's line.
   A row signing in says where it finishes, in the browser or in the terminal.
   A terminal sign-in whose terminal closes while its provider is still signed out leaves the row saying the sign-in didn't finish, as "the terminal closed before <command> ended" with its login command, in the failed colour, with Sign in again, until the next sign-in starts (`ChatStoreService.unfinishedSignIns`); one the person stops leaves no such note, and a check's own error comes first.
-  A failed sign-in's row says its reason in the account's place, in the error colour and whole, wrapping under the name rather than cut to its tooltip: a check's error, or else "Connection error", with the account in the tooltip, and its step offers Sign in again (`Resources.signInAgainStatuses`); an expired sign-in's row says "Sign-in expired" under the name in the warning colour, with a warning dot, keeps its account below it, and offers Sign in (`ProviderRow.warning`); a used-up provider's row says which limit it used up the same way (`ProviderRow.warning`); only a check's error, a failed check and an unfinished sign-in tint the row with the error colour (`ProviderRow.isError`), an expired or used-up row is tinted with the warning colour, and a signed-out or not-installed row is untinted; the step is a primary button, as the design draws them; no provider reports when its sign-in expired, so the row gives no date.
-  A used-up provider's row names in its warning line, under the name, which limit it used up and when it resets, from `UsageFormatterService.usedUpNote`, keeps its account below it, and keeps its plan and limits.
+  A failed sign-in's row says its reason in the account's place, in the error colour and whole, wrapping in the account's column rather than cut to its tooltip: a check's error, or else "Connection error", with the account in the tooltip, and its step offers Sign in again (`Resources.signInAgainStatuses`); an expired sign-in's row says "Sign-in expired" where the limits stand, in the warning colour, with a warning dot and Sign in right after it, and keeps its account in its place (`ProviderRow.problem`); a used-up provider's row says which limit it used up in the warning colour (`ProviderRow.warning`); only a check's error, a failed check and an unfinished sign-in tint the row with the error colour (`ProviderRow.isError`), an expired or used-up row is tinted with the warning colour, and a signed-out or not-installed row is untinted; the step is a primary button, as the design draws them; no provider reports when its sign-in expired, so the row gives no date.
+  A used-up provider's row names in its warning line, under the row's first line, which limit it used up and when it resets, from `UsageFormatterService.usedUpNote`, and keeps its account, plan and limits.
   A sign-in's terminal shows under Your providers in `ProviderTerminalComponent`, titled Terminal · Sign in <provider> · <kind>, with Terminal's `EmbeddedTerminal` for its session from `ChatStoreService.terminalSessions`, on a block in the kit's dark terminal look (`nol-terminal-dark`) in light and dark mode, as the design draws it; its × only hides it, Show terminal in the row shows and focuses it again, and it stays while the terminal is open, after a failed check too, and goes once the terminal ends (`ChatStoreService.openSignInTerminals`).
   A sign-in or install the Providers form starts launches with `opensTab` false, so its terminal shows only in the form, 16 rows high, and in no Terminals tab; the install's × hides it until Show terminal in the Add panel; once Add closes, or shows another type, a running install's terminal stays under the rows (`ProvidersViewComponent.installTerminals`), and Add reopens on that type; the composer's provider dialog closes, so its install and sign-in still open a tab, whose launch asks Terminal for `Resources.providerTerminalRows`, 16 rows, as its `minimumRows`, while a launch with no tab asks for none, which Terminal refuses.
   On Windows, every provider terminal, a sign-in, a sign-out or an install, asks Terminal for PowerShell or Command Prompt (`Resources.windowsProviderShellKinds`, `TerminalLaunch.shellKinds`), so the provider's Windows CLI is found even when Terminal's Default shell is a WSL distribution, whose bash has no `claude`; elsewhere it takes any shell.
   While Terminal's part is off in the window, the terminal's place says so.
-  Your providers' heading ends with Checked <time> ago, the oldest check among the enabled providers, or, while that check runs, Checking… with the search's spinner in the same place and size, and a refresh that checks each enabled provider whose kind TeamRun lists again, three at a time, each row showing its result as soon as its check ends, so a slow or hung check holds only its own row and the heading reads Checking… until the last one ends; Found on this computer's ends with Searching… or Searched <time> ago and a refresh that searches again; the times count in minutes, hours and days from `ClockService`, read again each minute.
+  Your providers lists the enabled providers, its kinds by name and each kind's providers by name, the order of `ChatStoreService.providersByKind`, which every list that offers a provider follows; the disabled ones stand below in the same columns under Disabled with their number, folded until the person opens it (`ProjectsGroup.OpenDisabledProviders` in TeamRun's layout), and there is no such part while none is disabled.
+  A kind's version, update and install stand once, on its heading in Your providers; while all its providers are disabled, they stand on its heading under Disabled, and a running install on a line atop Your providers with its Cancel, so that folding Disabled never hides it.
+  Disable and Enable move a provider to the other part at once with the focus on its ⋯ button, or on the Disabled title while that part is folded.
+  A row is one line in the kit's row height with no frame, tinted under the pointer, and nothing in it moves, shows or hides for the pointer or the focus; in a narrow pane its parts stack.
+  As the tab opens, it checks the sign-in of each enabled provider not checked for five minutes (`SignInChecksService`), three at a time and with no word: a row keeps what it shows until its check ends, a check that can't run changes nothing, and a provider whose check the person or an add already started gets no second one (`ChatStoreService.recheckSignIn`).
+  Your providers' heading ends with a refresh, Check sign-ins, usage and updates, that checks each enabled provider whose kind TeamRun lists again, three at a time, each row showing its result as soon as its check ends, so a slow or hung check holds only its own row, and reads each signed-in one's usage again; only its arrow turns until the last check and read end; Found on this computer's ends with Searching… or Searched <time> ago and a refresh that searches again; the times count in minutes, hours and days from `ClockService`, read again each minute.
   The tab searches once the kinds load, and again from its refresh.
   While the kinds fail to load, Found on this computer says it hasn't searched yet, with no spinner and its refresh off, until Retry loads them.
   It checks the tools and runs one `ProviderProfileDiscover` for each kind TeamRun lists, all together, and says which kinds it looks for meanwhile; each kind is searched twice, so that no folder waits for a sign-in check: the first answer lists its folders at once, each with Add and neither an account nor a state, and the second, which starts the kind's tool in the person's environment and so waits for Desktop to read it, up to a minute on a slow computer, fills in their sign-ins.
@@ -349,6 +354,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Where every mode of the new provider allows more, it refuses the move until the person chooses a mode that allows as much, so a move never widens what a teammate may do; a mode whose provider doesn't say what it allows counts as allowing everything.
   A teammate without a mode, on a provider whose default mode isn't known, has nothing to compare, so the new provider's default applies.
   On the way back a mode chosen in the chat, its provider's default included, stays when it allows less than the teammate's own, as the closest mode of its own provider; any other follows the teammate's own again.
+  A mode its kind hasn't listed yet counts too: it stays on the same kind, counts as read-only on another, and where the teammate's own mode, or the default it follows, is the one not listed, any mode that isn't unrestricted allows less.
+  On the same kind of provider a mode chosen in the chat also stays where that kind doesn't say what the teammate's own mode allows, as an added agent's never does.
   At a usage limit the chat's provider comes first, then `Teammate.ownEntry`, the teammate's own account, and then its list: `Teammate.takeOvers` gives that order, empty while the list is, and `SustainOrder` keeps the own entry before the ones of its kind of provider it sorts by their reset, with the entries on the chat's kind of provider before all others.
   The note in the chat then also has the provider's name as `provider`, `null` once the teammate is back on its own.
   When the chat stays on its provider and goes back to that provider's default model, the note has that provider's name as `defaultOf` instead.
@@ -829,6 +836,23 @@ Product names and trademarks, such as the providers' names above, belong to thei
   So a reply that goes on at once finds every tool, and nothing it does goes unseen.
   The methods a window or a program can call are registered only after that, since the engine would take a reply they start for one the last run left.
 - Each TeamRun method is a Noldova Desktop method named `teamrun.<method>`, with the method's first letter lowered, such as `teamrun.projectOpen`.
+- A program pipes a question into `teamrun teamrun ask`.
+  Only the command-line client can call `teamrun.teammateAsk`.
+  `AskCommand` checks the optional schema before sending anything, and checks the answer against it once, without a retry.
+  `TeammateAskMethod` checks the teammate's provider, sign-in and plan limits, then calls `askIsolated` in the data directory's `questions` folder.
+  Only Claude, Local and Pi's built-in providers can answer.
+  They get the teammate's model, effort and speed, with no chat history, tools, shared servers or approvals.
+  If isolation is unavailable the request ends with `IsolationUnavailable`.
+  It never starts an ordinary turn.
+  The command watches its parent until the answer arrives.
+  On Windows it watches the parent of `cmd.exe` only when `/c` starts the TeamRun command directly.
+  On Linux, `AppImageSource.find` checks that the executable runs inside the AppImage's `APPDIR` before the command looks past its parent.
+  The AppImage command watches the caller behind the relay, skipping the extra AppImage process when it waits for an extracted app.
+  The caller's exit aborts the same signal that carries Ctrl+C to the provider.
+  A failed or interrupted turn returns no partial answer.
+  The last reported usage goes to the teammate's `askUsage` and appears under **Teammates**.
+  The command returns this turn's usage with the answer in JSON.
+  No chat is created, and the usage record contains neither the question nor the answer.
 - Each TeamRun event is published on a Noldova Desktop event channel named the same way, such as `teamrun.messageCreated`.
   The fields that name a chat are `chatId`, `shownChatId` and a rewind result's `chat`, and the chat methods and events say chat too, such as `teamrun.chatCreate`.
 - Every reply and event that leaves the part fits one Noldova Desktop frame, 16,777,216 characters, `Resources.frameLength`, however large a chat grows: `WireContent` cuts it before `DispatchedMethod` answers and before `EventForwarder` publishes.
@@ -1285,8 +1309,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A provider signed into the same account as an earlier one of its kind, by email or user name whatever their case, is tagged Same sign-in as that one.
   A kind's install or update shows on its heading in Your providers, Installing… or Updating… with its percent after the count and Cancel at the heading's end while it can be cancelled, and every provider of that kind keeps its account, plan and limits meanwhile; a kind with no provider there shows it once, on a line at the top of Your providers, such as Installing Claude Code… setting up.
   A kind whose own copy TeamRun installed and that has an update says "version <n> is available" after its count, with Update to <n> at the heading's end; a copy found outside TeamRun's own install (its `foundPath`) shows an update the same way only when it is a global npm install, and otherwise says nothing of updates.
-  Check every provider again, the Your providers heading's refresh, also checks every installed kind's versions, as Check for updates does.
-  A heading's Update or Cancel is centred on its text without making the heading taller, so every kind's card sits as far under its heading's text.
+  A kind with no update to offer says its tool's version and how it gets a newer one: the tool's own way (`ProviderTool.updateHint`), or for a tool TeamRun updates "updates by itself", "asks before it updates" with `teamrun.providerUpdates` on Ask, or "update checks are off" with Desktop's `desktop.updateChecks` on OnRequest; its tooltip says to which version TeamRun last updated it and when.
+  Check sign-ins, usage and updates, the Your providers heading's refresh, also reads every plan's usage and checks every installed kind's versions, as Check for updates does.
+  A heading's Update or Cancel is centred on its text without making the heading taller, so every kind's rows sit as far under its heading's text.
   Install, Update and Cancel are also in Add provider's dialog, on a line under the provider type that says what installed means for that kind, with Get a subscription for a kind with no provider yet.
   The page announces once, through the shared announcer's polite live region, when a kind starts installing or updating and when a provider starts signing in or out, never each percent.
   It remembers each announcement by its kind or provider, not by its words, so two providers with the same name are each announced.
@@ -2047,7 +2072,14 @@ Product names and trademarks, such as the providers' names above, belong to thei
 
   A title session is an adapter's own turn with `TurnRequest.isolated`, run through `askIsolated`, the one entry for every isolated turn, a handover's own summary's too, in the empty folder `title-sessions` under the data directory, with nothing to resume, no TeamRun tools, no shared servers, no instructions from TeamRun and the provider's default effort, except Local models, which ask with thinking off or at the lowest level `effortOrder` knows where the server offers one, or else leave the level to the server, in the provider's default mode or, for an ACP agent, its isolated mode; where a provider has no title session below, it runs no summary either.
   Core's `TitleTurn` listener keeps the answer's last text and refuses every approval and question.
-  What each provider allows:
+  Outside programs can supply untrusted text to `teamrun.teammateAsk`, so having a title session alone does not qualify a provider for questions.
+  TeamRun cannot verify the full set of tools available to Codex or stop every call before it runs.
+  Copilot can run hooks, and ACP cannot disable an agent's built-in tools.
+  The command therefore refuses all three, regardless of the teammate's usual mode.
+  Claude Code must support treating file mentions as plain text.
+  TeamRun sets `CLAUDE_CODE_DISABLE_ATTACHMENTS=1` for the isolated turn.
+  If TeamRun cannot verify Claude Code 2.1.290 or later, the question is refused, the opening words remain the title and handover continues without a model summary.
+  What each provider allows for titles and summaries:
 
   | Provider | No tools | Out of its session list |
   |---|---|---|
@@ -2832,8 +2864,15 @@ Product names and trademarks, such as the providers' names above, belong to thei
   `ReplyPlaces` keeps that order with the rows' own sequences: a row stored while others wait, such as a steered message, a divider or a delivered wake, goes before them, and a reply that starts takes its message with it below everything settled (#2076).
   Core moves the rows, their facts, the reading position and the ready wakes' places in the transaction that stores the row, and both rows' changes join the change feed.
   `MessagesMoved` then brings the window every row from the first changed place to the chat's end, before `MessageCreated`, and the store places them in one step, so a reader further up sees no text move.
-  Nothing else moves a row: a reply that has started never moves, and neither does anything before it, so a number kept for one, such as a summary's `throughSequence` or a flag's `messageSequence`, stays right.
-  A chat stored before keeps the order it had.
+  Nothing else moves a row: a reply that has started its work never moves, and neither does anything before it, so a number kept for one, such as a summary's `throughSequence` or a flag's `messageSequence`, stays right.
+  Two replies of one teammate can count as running at once, though its session does one turn at a time: when a background task's end reaches the session before a turn's prompt does, Claude Code answers the task's end first and holds the turn back.
+  So a wake that runs at once goes ahead of the teammate's reply that has reported no step or thinking yet (`ReplyPlaces.letAhead`), and of one that already waits for another wake, whatever it has reported: that reply is Pending again and counts as a waiting row, so the chat shows one working reply of the teammate and one Stop, and everything the wake's reply takes in is stored above it.
+  A reply of the teammate that starts while such a wake opens or runs waits in the same way (`ReplyPlaces.letWakeEnd`).
+  Each waiting reply knows every wake it waits for (`ReplyWork.wakesAhead`), from the moment that wake goes ahead until it ends, is refused or fails to open.
+  It goes below everything settled and runs again, from when it began its work, once the last of them has ended (`ReplyPlaces.endWakeAsync`).
+  Until then it takes no steer, whatever its provider offers (`ReplyRun.isSteerable`): a message that goes into the teammate's work goes into the reply that runs, and one that still waits is offered again once the held reply runs.
+  The session's tools stay with the wake's reply too (`ClaudeChat.lendToWake`), so a tool call such as `teamrun_answer_person` finds the reply that makes it.
+  A chat stored before keeps the order it had, but for such replies: `HeldRepliesMigration` moves each ended one, completed or not, whose first step came after a wake's reply below it had ended to below that reply and the messages it took in.
   While a reply asks the person, a waiting message goes ahead only when none of the teammates it addresses has such a reply, and one held back also holds the person's later messages to the same teammates.
   The teammates a waiting message addresses include those who raised the flags it answers, also when it names others.
   A steer still being handed to the ended reply holds the next reply until its outcome is known.
@@ -4171,7 +4210,12 @@ Antigravity's old ACP server 1.3.0 named it in `_meta.mcp` as `server` and `tool
   - The answer to a permission request is held to the same rule, through `MainProcessMethod`, once TeamRun answers them as the permissions module.
   - A teammate's permission mode, a chat's Plan first, a plan's approval, and the chat's responder are the person's too, through `MainProcessMethod`: `teamrun.chatSetMemberMode`, `teamrun.chatSetPlanFirst`, `teamrun.messageApprovePlan`, and `teamrun.chatResponderSet` always, and `teamrun.teammateCreate` and `teamrun.teammateUpdate` when they set `mode`.
     The change tools never set a mode, so they still create and update teammates through their permission card.
-    `teamrun_update_teammate` clears a mode only when it moves the teammate to another provider, whose modes differ, and its card then shows "Permission mode: back to the default" when the teammate had one; naming the teammate's own provider changes no mode or context window, and no speed unless a model is given too.
+    `teamrun_update_teammate` never names a mode: Core brings the teammate's own mode, and each chat's, to another provider, unchanged on the same kind and otherwise as the closest mode there that allows no more.
+    The card of a move to another kind says "Permission mode: the closest that allows no more" when the teammate has one; when a mode then allows less than before, a line in each chat it changed names both modes, and so does `loweredModes` in the update's answer, once for the teammate and once for each other drop a chat had, without naming the chat.
+    Both come from the update's own transaction, so a change right after it can't mix in, and both call the mode the closest only when Core chose it.
+    A chat with a provider of its own counts too, since the teammate's move onto or away from that provider can change its mode.
+    A kind that learns its modes may not have listed them yet: a mode chosen there stays on the same kind, counts as read-only when it comes to another, and refuses the move when no mode there is as strict.
+    Naming the teammate's own provider changes no mode or context window, and no speed unless a model is given too.
   - A send, or a waiting message added or edited, from any client but the window's process can't raise the mode its reply runs in: through `RequestedModeMethod`, Core refuses any requested mode as `Unauthorized` unless the same provider kind and mode are the chat's chosen responder's, with or without a sender token.
     Modes that act without asking aren't only the unrestricted ones, such as Claude's Accept edits and Auto or Antigravity's Accept edits and Auto, and a provider reports no order among its modes, so only a mode the person already chose passes.
     Such a waiting message is marked as from outside for good, and Core checks its mode again as it goes, so lowering the chat's responder after it was added refuses it, kept with `unchosenModeRefused` as its failure.
@@ -4970,6 +5014,10 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   That holds with Sustain off too, and for a chat that names its own provider, where that account's default model and effort run instead.
   With Sustain off, a waiting reply sent while nothing was chosen for the chat keeps the settings it was sent with, also when the teammate is edited meanwhile; one sent with a choice is checked at its start (`ReplyWork.isChosenHere`), also when the choice was cleared meanwhile.
   On an entry of another kind the entry's model and effort run, and the chat keeps its choice for the way back.
+  An entry's turn keeps the teammate's own context window where the entry's model offers it (`ChatEngine.windowOnAsync`).
+  Where it doesn't, the turn takes the largest one the model offers below it (`ProviderContextWindows.largestUpTo`), and the model's own when there is none; a list of models that can't be read or is partial keeps the choice.
+  Another model picked for the chat runs with its own window there too.
+  The room for a handover to an entry is counted with the same settings.
   A wake and a reminder take their settings the same way, and the entry recorded in `worksOn` stays the listed one, whatever model ran there.
   In the window, `TeammateAccountReader.nextSettings` answers the same for the message box, a chat member's menu and the tooltip; with the next reply on another kind of provider, both menus offer the teammate's list instead of models and efforts.
   With it on another account of the same kind, both menus list that account's models and defaults, and every choice there starts from the settings shown, not from the chat's saved ones.

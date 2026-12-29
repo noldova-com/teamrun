@@ -105,6 +105,11 @@ describe("UsageFormatterService", () => {
     expect(usage.contextDetail(new ContextUsage(9_500, 128_000, null), "Codex")).toBe("Codex's session holds 9,500 of 128,000 tokens.");
   });
 
+  it("shows the last question's reported cost even without token counts", () => {
+    const usage = formatter();
+    expect(usage.questionUsage(new ReplyUsage(null, null, 0.0421, null))).toBe("Last question from another program · No token counts · $0.04");
+  });
+
   it("joins the reply's tokens, time and cost, and leaves out each figure the provider didn't send", () => {
     const usage = formatter();
 

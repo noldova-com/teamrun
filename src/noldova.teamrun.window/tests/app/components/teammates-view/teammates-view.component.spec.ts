@@ -13,7 +13,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
   AuthStatus, Chat, ChatCreateParams, ChatListParams, ChatMemberParams, EventName, Harness,
-  MethodName, PlanUsage, PlanWindow, PlanWindowName, Provider, ProviderKind, ProviderModel, ProviderModelList, Teammate, TeammateIdParams
+  MethodName, PlanUsage, PlanWindow, PlanWindowName, Provider, ProviderKind, ProviderModel, ProviderModelList, ReplyUsage, Teammate, TeammateIdParams
 } from "@noldova/teamrun.protocol";
 import { AvatarComponent, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -31,6 +31,7 @@ import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { PointedRow } from "../../../fixtures/pointed-row.fixture";
 import { PointerEventsFixture } from "../../../fixtures/pointer-events.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -90,6 +91,16 @@ describe("TeammatesViewComponent", () => {
     park = null;
     document.querySelector<HTMLButtonElement>(".nol-teamrun-cancel")?.click();
     ChatStoreService.release(context);
+  });
+
+  it("moves, hides and covers nothing in a row under the pointer", async () => {
+    PointedRow.applyLook();
+    await create();
+    const items = [...element().querySelectorAll<HTMLElement>(".nol-teamrun-item")];
+    expect(items.length).toBeGreaterThan(1);
+
+    for (const item of items)
+      expect(await PointedRow.changesAsync(item)).toEqual([]);
   });
 
   it("names the effort of a teammate on its provider's default model as the provider's model list does", async () => {
@@ -707,6 +718,21 @@ describe("TeammatesViewComponent", () => {
       AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(note).fontSize), AppearanceFixture.measureLook("text-label"));
       if (forcedColors === "none")
         expect(getComputedStyle(note).color).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted"));
+    });
+
+    it("shows the latest question under the connection only for a teammate who reported usage", async () => {
+      const askUsage = new ReplyUsage(31, 12, null, null).toJson();
+      await create(() => {
+        data.teammates = data.teammates.map(t => t.name === "Alice" ? Teammate.fromJson({ ...t.toJson(), askUsage }) : t);
+      });
+      const selector = ".nol-teamrun-question-usage";
+      expect(texts(selector)).toEqual(["Last question from another program · 31 in · 12 out"]);
+      const name = part(row("Alice"), ".nol-teamrun-connection-name");
+      const note = part(row("Alice"), selector);
+      AppearanceFixture.expectPixels(box(note).left, box(name).left);
+      expect(box(note).top).toBeGreaterThanOrEqual(box(name).bottom - 0.5);
+      expect(box(note).bottom).toBeLessThanOrEqual(box(row("Alice")).bottom);
+      expect(box(note).right).toBeLessThanOrEqual(box(part(row("Alice"), ".nol-teamrun-connection")).right);
     });
 
     it("puts a model's not-offered note under its name, at its start, so the note never widens the table and a narrow pane keeps the row's buttons in view", async () => {

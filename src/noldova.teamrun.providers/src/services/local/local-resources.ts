@@ -148,6 +148,10 @@ export class LocalResources {
   public static readonly partPattern: RegExp = /-(\d{5})-of-(\d{5})\.gguf$/iu;
   public static readonly firstPart: string = "00001";
   public static readonly modelsPath: string = "/v1/models";
+  public static readonly responseFormatField: string = "response_format";
+  public static readonly jsonSchemaField: string = "json_schema";
+  public static readonly answerName: string = "answer";
+  public static readonly answerSchemaField: string = "schema";
   public static readonly chatPath: string = "/v1/chat/completions";
   public static readonly healthPath: string = "/health";
   public static readonly dataPrefix: string = "data:";

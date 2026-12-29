@@ -12,6 +12,7 @@ import { ProviderChoice } from "../../../../src/app/models/provider-choice";
 import { Resources } from "../../../../src/resources";
 import { FirstLine } from "../../../fixtures/first-line.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { PointedRow } from "../../../fixtures/pointed-row.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SelectChoice } from "../../../fixtures/select-choice.fixture";
@@ -46,6 +47,16 @@ describe("SustainSettingsComponent", () => {
     await Wait.until(() => expect(part.rows).toHaveLength(1));
 
     expect([order, part.host.sustain(), part.text(".nol-teamrun-sustain-hint")]).toEqual([[true, true], true, Resources.sustainHint]);
+  });
+
+  it("moves, hides and covers nothing in a row under the pointer", async () => {
+    PointedRow.applyLook();
+    part = await SustainSettingsPart.createAsync();
+    part.switch.click();
+    await Wait.until(() => expect(part.rows).toHaveLength(1));
+
+    for (const row of part.rows)
+      expect(await PointedRow.changesAsync(row)).toEqual([]);
   });
 
   it("turns on from its switch, and off again from its label", async () => {
@@ -347,20 +358,22 @@ describe("SustainSettingsComponent", () => {
     expect(shown).toEqual([[Resources.sustainUnreadKindsGroup], ["Grok CLI"]]);
   });
 
-  it("offers the providers that read their limits ordered by their full names", async () => {
+  it("offers the providers that read their limits by their kind's name and then their own, one named as its kind included", async () => {
     part = await SustainSettingsPart.createAsync(true, t => t.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(),
       new Provider("a5", "claude", "Personal", "D:\\profiles\\personal", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp).toJson(),
-      new Provider("a6", "claude", "Zeta", "D:\\profiles\\zeta", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp).toJson()]));
+      new Provider("a6", "claude", "Claude Code", "D:\\profiles\\claude", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp).toJson(),
+      new Provider("a7", "claude", "Alpha", "D:\\profiles\\alpha", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp).toJson()]));
     await part.turnOnAsync();
     await part.addAsync(1);
     const choice = part.choice(1, ".nol-teamrun-fallback-connection");
-    const labels = ["a5", "a6", "a1"].map(id => ProviderChoice.ofProvider(Required.of(part.host.store.providers().find(t => t.id === id)), part.host.store.kinds()).fullLabel);
+    const labels = ["a7", "a6", "a5", "a1"]
+      .map(id => ProviderChoice.ofProvider(Required.of(part.host.store.providers().find(t => t.id === id)), part.host.store.kinds()).fullLabel);
 
     await part.openAsync(choice);
     const shown = PartReads.texts(document, ".nol-select-option:not([aria-disabled='true'])");
     await part.closeAsync(choice);
 
-    expect(shown).toEqual(labels);
+    expect([shown, labels[1]?.startsWith("Claude Code · Claude Code")]).toEqual([labels, false]);
   });
 
   it("offers no held group when every kind reads its limits", async () => {

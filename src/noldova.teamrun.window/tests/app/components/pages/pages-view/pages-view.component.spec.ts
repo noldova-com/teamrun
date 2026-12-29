@@ -28,6 +28,7 @@ import { FixedPagesClock } from "../../../../fixtures/fixed-pages-clock.fixture"
 import { Listed } from "../../../../fixtures/listed.fixture";
 import { PartReadError } from "../../../../fixtures/part-read-error.fixture";
 import { PartReads } from "../../../../fixtures/part-reads.fixture";
+import { PointedRow } from "../../../../fixtures/pointed-row.fixture";
 import { RowSize } from "../../../../fixtures/row-size.fixture";
 import { SampleData } from "../../../../fixtures/sample-data.fixture";
 import { SamplePages } from "../../../../fixtures/sample-pages.fixture";
@@ -76,6 +77,17 @@ describe("PagesViewComponent", () => {
   afterEach(() => {
     fixture.destroy();
     release();
+  });
+
+  it("moves, hides and covers nothing in a row under the pointer", async () => {
+    PointedRow.applyLook();
+    await create();
+    element().style.width = "14rem";
+    const items = [...element().querySelectorAll<HTMLElement>("li.row")];
+    expect(items).toHaveLength(3);
+
+    for (const item of items)
+      expect(await PointedRow.changesAsync(item)).toEqual([]);
   });
 
   it("lists the shown chat's pages newest change first, with each one's version, maker, last editor and age, and no count on the view's tab", async () => {
@@ -325,7 +337,7 @@ describe("PagesViewComponent", () => {
       }
     });
 
-    it("centres the empty state in the view's height, with a 2.25rem icon, a title at the title size and text at the panel's, on 18 px lines and 0.5rem apart", async () => {
+    it("centres the empty state in the view's height, with a 2.25rem icon in the icon color, a title at the title size and text at the panel's, on 18 px lines and 0.5rem apart", async () => {
       await create([]);
       element().style.height = "30rem";
       await fixture.whenStable();
@@ -337,6 +349,8 @@ describe("PagesViewComponent", () => {
 
       AppearanceFixture.expectPixels(empty.top + empty.height / 2, host.top + host.height / 2);
       AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(PartReads.elementOf(element().querySelector(".empty-glyph"))).fontSize), AppearanceFixture.toPixels(2.25));
+      if (forcedColors !== "active")
+        expect(getComputedStyle(PartReads.elementOf(element().querySelector(".empty-glyph"))).color).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "icon-color"));
       const text = getComputedStyle(PartReads.elementOf(element().querySelector(".empty-text")));
       AppearanceFixture.expectPixels(Number.parseFloat(title.fontSize), AppearanceFixture.measureLook("text-title"));
       AppearanceFixture.expectPixels(Number.parseFloat(title.lineHeight), AppearanceFixture.measureLook("line-panel"));
@@ -369,13 +383,14 @@ describe("PagesViewComponent", () => {
 
     it("fills the open page's row with the selected colour, draws the row icons in the text colour and the titles in the strong one", async () => {
       await create();
+      (await AppearanceFixture.parkPointerAsync()).remove();
 
       rows()[1]?.click();
       await fixture.whenStable();
 
       const fills = [...element().querySelectorAll(".row")].map(t => getComputedStyle(t).backgroundColor);
       expect([fills[1], getComputedStyle(PartReads.elementOf(rows()[0]?.querySelector(".glyph"))).color, getComputedStyle(PartReads.elementOf(rows()[0]?.querySelector(".title"))).color])
-        .toEqual([AppearanceFixture.readColor(FixtureTheme.theme, mode, "selected"), AppearanceFixture.readColor(FixtureTheme.theme, mode, "text"),
+        .toEqual([AppearanceFixture.readColor(FixtureTheme.theme, mode, "selected"), AppearanceFixture.readColor(FixtureTheme.theme, mode, "icon-color"),
           AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-strong")]);
     });
   });

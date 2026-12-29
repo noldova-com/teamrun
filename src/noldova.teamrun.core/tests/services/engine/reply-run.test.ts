@@ -3872,7 +3872,7 @@ export class ReplyRunTests {
   }
 
   @TestMethod
-  public async holdsASteerItsTurnCannotTakeNowAndTellsWheneverTheReasonChanges(): Promise<void> {
+  public async holdsASteerItsTurnCannotTakeNowOrWhileItWaitsAndTellsWheneverTheReasonChanges(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
     const chat = await host.createChatAsync(project);
@@ -3900,12 +3900,21 @@ export class ReplyRunTests {
       const ended = run.steer(steer);
       run.onSteerable(null);
       seen.push(await ended);
+      run.onSteerable(() => Promise.resolve(true));
+      const passed = run.steer(steer);
+      let waits = true;
+      run.followWait(() => waits);
+      seen.push(await passed);
+      told.push(String(run.isSteerable));
+      run.onSteerable(null, SteerHold.Tool);
+      waits = false;
+      await run.startAgainAsync("t");
     };
 
     await run.executeAsync(host.adapter, new TurnRequest(null, project.rootPath, "fixture", ReplyRunTests.requested, null));
 
-    Assert.areEqual([SteerOutcome.Held, SteerOutcome.Held, SteerOutcome.Held, SteerOutcome.Refused].join(), seen.join());
-    Assert.areEqual("Tool:true,null:true,null:false,Question:true,null:true", told.join());
+    Assert.areEqual([SteerOutcome.Held, SteerOutcome.Held, SteerOutcome.Held, SteerOutcome.Refused, SteerOutcome.Held].join(), seen.join());
+    Assert.areEqual("Tool:true,null:true,null:false,Question:true,null:true,null:false,false,null:true,Tool:true", told.join());
     Assert.isNull(run.steerHold);
     Assert.areEqual(SteerOutcome.Refused, await run.steer(steer));
   }

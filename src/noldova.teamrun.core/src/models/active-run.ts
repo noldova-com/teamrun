@@ -51,6 +51,11 @@ export class ActiveRun {
     return this.firstStart;
   }
 
+  public startAgain(now: string): string {
+    this.firstStart = now;
+    return now;
+  }
+
   public get isCancelled(): boolean {
     return this.cancelled;
   }

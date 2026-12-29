@@ -545,10 +545,11 @@ export class MessagesService implements IMessagesService {
     return this.existsAsync(new MessageQuery(Resources.selectWrittenMessageExists, [chatId], MessageReach.none), transaction);
   }
 
-  public async findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction): Promise<WaitingPlace> {
+  public async findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction,
+    asideIds: readonly string[] = []): Promise<WaitingPlace> {
     const waiting = new Map<string, number>();
     const starting = new Set<string>();
-    const records = await this.table.queryAsync(new MessageQuery(Resources.selectWaitingRows, [chatId], MessageReach.none), transaction);
+    const records = await this.table.queryAsync(new MessageQuery(Resources.selectWaitingRows, [chatId, JSON.stringify(asideIds)], MessageReach.none), transaction);
     const hasStarted = (id: string): boolean => startedIds.includes(id) && id !== startingId;
     const answered = new Set(records.filter(t => hasStarted(t.readString(Resources.idColumn))).map(t => t.readNullableString(Resources.triggerIdColumn)));
     for (const record of records) {
@@ -559,7 +560,7 @@ export class MessagesService implements IMessagesService {
       waiting.set(id, record.readInteger(Resources.sequenceColumn));
       if (id === startingId)
         starting.add(id);
-      if (Object.isNull(triggerId) || answered.has(triggerId))
+      if (Object.isNull(triggerId) || answered.has(triggerId) || asideIds.includes(id))
         continue;
       waiting.set(triggerId, record.readInteger(Resources.triggerSequenceColumn));
       if (id === startingId)
