@@ -123,20 +123,11 @@
 .nol-teamrun-organization-list .nol-teamrun-row,
 .nol-teamrun-projects > p.nol-teamrun-row {
   width: auto;
-  margin-inline-start: var(--nol-teamrun-group-indent);
+  margin-inline-start: calc(var(--nol-teamrun-group-indent) + var(--nol-teamrun-level, 0) * var(--nol-teamrun-nested-step));
 }
 
-.nol-teamrun-drop-list .nol-teamrun-nested,
-.nol-teamrun-organization-list .nol-teamrun-nested {
-  margin-inline-start: calc(var(--nol-teamrun-group-indent) + var(--nol-teamrun-nested-step));
-}
-
-.nol-teamrun-organization-list .nol-teamrun-nested-twice {
-  margin-inline-start: calc(var(--nol-teamrun-group-indent) + 2 * var(--nol-teamrun-nested-step));
-}
-
-.nol-teamrun-organization-list .nol-teamrun-nested-thrice {
-  margin-inline-start: calc(var(--nol-teamrun-group-indent) + 3 * var(--nol-teamrun-nested-step));
+.nol-teamrun-nested {
+  --nol-teamrun-level: 1;
 }
 
 .nol-teamrun-project-row .nol-teamrun-twistie,

@@ -236,6 +236,17 @@ export class ProjectsViewComponent {
     return this.flags.ofTeammate(teammateId).length > 0;
   }
 
+  protected foldedStatusOf(organizationId: string, department: OrganizationExplorerDepartment): TeammateStatus | null {
+    const statuses = new Set(department.everyTeammate.map(t => this.statuses.statusOf(t.id)()));
+    const chats = [...department.everyDepartmentId.flatMap(t => this.chatsUnderDepartment(organizationId, t)),
+      ...department.everyTeammate.flatMap(t => this.chatsUnderTeammate(organizationId, t.id))];
+    if (statuses.has(TeammateStatus.WaitingForYou) || chats.some(t => this.store.isAwaitingApproval(t.id)))
+      return TeammateStatus.WaitingForYou;
+    if (statuses.has(TeammateStatus.ForYou) || chats.some(t => this.isFlagged(t.id)))
+      return TeammateStatus.ForYou;
+    return statuses.has(TeammateStatus.Working) || chats.some(t => this.store.isWorking(t.id)) ? TeammateStatus.Working : null;
+  }
+
   protected isForYou(teammateId: string): boolean {
     return this.statuses.statusOf(teammateId)() === TeammateStatus.ForYou;
   }
@@ -404,9 +415,10 @@ export class ProjectsViewComponent {
       keys => void this.catalog.moveAsync(organization.id, keys.indexOf(organization.key)));
   }
 
-  protected moveDepartment(organization: OrganizationExplorer, department: OrganizationExplorerDepartment, step: number): void {
-    this.moveRow(this.organizationsTree, department.id, department.path, organization.departments.map(t => t.id), step,
-      ids => this.arrangeDepartments(organization, department.id, ids));
+  protected moveDepartment(organization: OrganizationExplorer, parent: OrganizationExplorer | OrganizationExplorerDepartment,
+    department: OrganizationExplorerDepartment, step: number): void {
+    this.moveRow(this.organizationsTree, department.id, department.name, parent.departments.map(t => t.id), step,
+      ids => this.arrangeDepartments(organization, parent, department.id, ids));
   }
 
   protected moveTeammate(organization: OrganizationExplorer, listKey: string, group: readonly Teammate[], teammate: Teammate, step: number): void {
@@ -467,10 +479,11 @@ export class ProjectsViewComponent {
       void this.catalog.moveAsync(event.item.data, ProjectsViewComponent.arranged(event, this.organizations()).indexOf(event.item.data));
   }
 
-  protected dropDepartment(organization: OrganizationExplorer, event: CdkDragDrop<unknown, unknown, string>): void {
-    const ids = organization.departments.map(t => t.id);
+  protected dropDepartment(organization: OrganizationExplorer, parent: OrganizationExplorer | OrganizationExplorerDepartment,
+    event: CdkDragDrop<unknown, unknown, string>): void {
+    const ids = parent.departments.map(t => t.id);
     if (ids.indexOf(event.item.data) !== event.currentIndex)
-      this.arrangeDepartments(organization, event.item.data, ProjectsViewComponent.placed(ids, event.item.data, event.currentIndex));
+      this.arrangeDepartments(organization, parent, event.item.data, ProjectsViewComponent.placed(ids, event.item.data, event.currentIndex));
   }
 
   protected dropTeammate(organization: OrganizationExplorer, listKey: string, teammates: readonly Teammate[], event: CdkDragDrop<unknown, unknown, string>): void {
@@ -624,8 +637,9 @@ export class ProjectsViewComponent {
     return placed;
   }
 
-  private arrangeDepartments(organization: OrganizationExplorer, departmentId: string, placed: readonly string[]): void {
-    this.arrangeRows(organization, Resources.formatDepartmentsKey(organization.id), departmentId, organization.departments.map(t => t.id), placed,
+  private arrangeDepartments(organization: OrganizationExplorer, parent: OrganizationExplorer | OrganizationExplorerDepartment, departmentId: string,
+    placed: readonly string[]): void {
+    this.arrangeRows(organization, Resources.formatDepartmentsKey(parent.id), departmentId, parent.departments.map(t => t.id), placed,
       t => OrganizationParent.department(t), t => this.catalog.moveDepartmentAsync(organization.id, departmentId, t));
   }
 

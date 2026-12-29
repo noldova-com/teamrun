@@ -38,21 +38,16 @@ export class OrganizationExplorer {
       key.kind === OrganizationNodeKind.Department ? [] : [...teammates.filter(t => key.equals(OrganizationParent.teammate(t.id))), ...teammatesUnder(key)]);
     const teammatesIn = (departmentId: string | null, key: string): readonly Teammate[] => OrganizationExplorer.arranged(organization,
       teammatesUnder(OrganizationParent.departmentOrPerson(departmentId)), t => OrganizationParent.teammate(t), layout.organizationOrderOf(key));
-    const departments: OrganizationExplorerDepartment[] = [];
-    const visit = (parent: OrganizationParent, path: readonly string[]): void => {
-      for (const child of organization.childrenOf(parent)) {
-        const department = child.kind === OrganizationNodeKind.Department ? organization.departments.find(t => t.id === child.id) : undefined;
-        const names = Object.isUndefined(department) ? path : [...path, department.name];
-        if (!Object.isUndefined(department))
-          departments.push(new OrganizationExplorerDepartment(department.id, names.join(Resources.departmentPathSeparator),
-            organization.typeOf(department.id), department.colorOf(organization.typeOf(department.id)), teammatesIn(department.id, department.id)));
-        visit(child, names);
-      }
-    };
-    visit(OrganizationParent.person, []);
+    const departmentsUnder = (parent: OrganizationParent): readonly OrganizationExplorerDepartment[] => organization.childrenOf(parent).flatMap(child => {
+      const department = child.kind === OrganizationNodeKind.Department ? organization.departments.find(t => t.id === child.id) : undefined;
+      return Object.isUndefined(department) ? departmentsUnder(child) : [new OrganizationExplorerDepartment(department.id, department.name,
+        organization.typeOf(department.id), department.colorOf(organization.typeOf(department.id)), teammatesIn(department.id, department.id),
+        departmentsIn(child, department.id))];
+    });
+    const departmentsIn = (parent: OrganizationParent, id: string): readonly OrganizationExplorerDepartment[] => OrganizationExplorer.arranged(organization,
+      departmentsUnder(parent), t => OrganizationParent.department(t), layout.organizationOrderOf(Resources.formatDepartmentsKey(id)));
     return new OrganizationExplorer(organization, teammatesIn(null, Resources.formatOrganizationExplorerKey(organization.id)),
-      OrganizationExplorer.arranged(organization, departments, t => OrganizationParent.department(t),
-        layout.organizationOrderOf(Resources.formatDepartmentsKey(organization.id))));
+      departmentsIn(OrganizationParent.person, organization.id));
   }
 
   public siblingIndexOf(id: string, order: readonly string[], nodeOf: (id: string) => OrganizationParent): number {
