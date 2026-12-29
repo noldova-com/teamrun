@@ -5200,6 +5200,8 @@ export declare class Resources {
   public static readonly secretFilePattern: RegExp;
   /** Why a check can't start when the checkpoint from before the reply is gone. */
   public static readonly workCheckFilesGone: string;
+  /** Why a check can't start when Git doesn't say which files it ignores. */
+  public static readonly workCheckIgnoresUnread: string;
   /** What a checker is told about everything that comes from the work. */
   public static readonly workCheckData: string;
   /** The form of the first answer. */
@@ -5214,6 +5216,8 @@ export declare class Resources {
   public static readonly workCheckIncomplete: string;
   /** What stands under a text that was cut. */
   public static readonly workCheckShortened: string;
+  /** What a message that sends work back says about the blocks under the person's words. */
+  public static readonly workCheckSentData: string;
   /** What stands before the faults in a message that sends work back. */
   public static readonly workCheckOpenFaults: string;
   /** What stands before a failed run's output in that message. */
@@ -26748,7 +26752,7 @@ export declare class WriterAnswer {
 /** Finds the commands that build and test a folder. */
 export declare class CheckCommandReader {
   /**
-   * Reads them from what lies in the folder itself: a package's scripts, a .NET solution or project, a Cargo or a Go module.
+   * Reads them from what lies in the folder itself: a package's scripts, or when it has neither, a .NET solution or project, a Cargo or a Go module.
    * @param folder The folder.
    * @returns The commands, none when there are none or the folder can't be read.
    */
@@ -26784,7 +26788,7 @@ export declare class CheckQuestions {
    */
   public static fixesAsked(checker: string, faults: readonly CheckerFault[]): string;
   /**
-   * The message that sends the work back.
+   * The message that sends the work back: the person's words, then the faults and what the runs said, each between fences that occur nowhere in it.
    * @param words The person's words, or empty.
    * @param faults The faults that are left.
    * @param failed What the failed runs said.
@@ -26793,7 +26797,8 @@ export declare class CheckQuestions {
   /**
    * Reads a checker's answer.
    * @param answer The answer.
-   * @returns The reading, or `null` when the answer has another form, more than one result, or a fault without a text.
+   * @returns The reading, or `null` when the answer has another form, more than one result in blocks or beside them, a result in a list, or a fault
+   * without a text.
    */
   public static readReading(answer: string): CheckerReading | null;
   /**
@@ -26859,12 +26864,12 @@ export declare class WorkChangeReader {
   /**
    * Reads the change: the files the replies edited, each with all that is different in it since the checkpoint. Files nobody reported stay out.
    * A file's text is left out, and its name kept, when it is large, holds no text, lies outside the folder, is ignored by Git, was written by a command, or
-   * has or had a name that tells of secrets.
+   * had a name, in any of the replies, that tells of secrets or that Git ignores. What a command wrote and Git ignores isn't named.
    * @param folder The work folder.
    * @param checkpoint The checkpoint from before the first reply.
    * @param replies The replies whose work it is.
    * @param signal Stops the reading.
-   * @throws {WorkCheckException} When the checkpoint can't be compared any more.
+   * @throws {WorkCheckException} When the checkpoint can't be compared any more, or Git doesn't say which files it ignores.
    */
   public readAsync(folder: WorkFolder, checkpoint: string, replies: readonly Message[], signal: AbortSignal): Promise<WorkChange>;
 }

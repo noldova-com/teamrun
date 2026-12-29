@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { Assert, Skip, TestClass, TestMethod } from "@noldova/context.testing";
@@ -75,6 +75,23 @@ export class FileMarksTests {
     using folder = new TemporaryDataDirectory();
 
     const error = await Assert.throwsAsync(() => FileMarks.readAsync(folder.path, ["a.txt"], AbortSignal.abort(new RangeError("stopped"))), RangeError);
+
+    Assert.areEqual("stopped", error.message);
+  }
+
+  @TestMethod
+  public async stopsInTheMiddleOfALargeFile(): Promise<void> {
+    using folder = new TemporaryDataDirectory();
+    const file = join(folder.path, "large.bin");
+    writeFileSync(file, "");
+    truncateSync(file, 128 * 1024 * 1024);
+    const stop = new AbortController();
+    using _ = new HeldDatabases(() => {
+      setImmediate(() => setImmediate(() => stop.abort(new RangeError("stopped"))));
+      return [];
+    });
+
+    const error = await Assert.throwsAsync(() => FileMarks.readAsync(folder.path, ["large.bin"], stop.signal), RangeError);
 
     Assert.areEqual("stopped", error.message);
   }

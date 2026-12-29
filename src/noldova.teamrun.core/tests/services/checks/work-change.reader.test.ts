@@ -6,13 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { ChangeStatus, CompareOutcome } from "@noldova/checkpoints.protocol";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { FileMarks, Resources, type WorkChange, WorkChangeReader, WorkCheckException, WorkFolder } from "@noldova/teamrun.core";
+import { Assert, Skip, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { CheckQuestions, FileMarks, Resources, type WorkChange, WorkChangeReader, WorkCheckException, WorkFolder } from "@noldova/teamrun.core";
 import {
   DetailKind, Message, MessageAuthor, MessageDetail, MessageStatus, ObservedSettings, Provenance, RequestedSettings, Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
@@ -20,6 +20,8 @@ import {
 import { CheckpointedFolder } from "../../fixtures/checkpointed-folder.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { GitRepository } from "../../fixtures/git-repository.fixture.js";
+
+const withLetterCase = process.platform === "linux" ? (): void => undefined : Skip("Only Linux keeps two names that differ in case apart by itself.");
 
 @TestClass
 export class WorkChangeReaderTests {
@@ -115,25 +117,107 @@ export class WorkChangeReaderTests {
   }
 
   @TestMethod
-  public async namesFilesElsewhereIgnoredOnesAndWhatCommandsWrote(): Promise<void> {
+  @TestData(".env")
+  @TestData("local.txt")
+  public async keepsTheTextOutOfAFileMovedAgainInALaterReply(first: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const work = new CheckpointedFolder(host);
     new GitRepository(work.folder.path).write(".gitignore", "local.txt\n");
+    WorkChangeReaderTests.write(work, first, "KEY=abc\n");
+    const checkpoint = await work.captureAsync();
+    rmSync(join(work.folder.path, first));
+    WorkChangeReaderTests.write(work, "last.txt", "KEY=abc\n");
+
+    const change = await WorkChangeReaderTests.readAsync(work, checkpoint, [
+      WorkChangeReaderTests.reply([WorkChangeReaderTests.moved(first, "middle.txt")]),
+        WorkChangeReaderTests.reply([WorkChangeReaderTests.moved("middle.txt", "last.txt")])
+    ]);
+
+    Assert.isTrue(change.left.includes("last.txt"));
+    const question = CheckQuestions.reading(change, "", "");
+    Assert.isTrue(question.includes("\"last.txt\"") && !question.includes("KEY=abc"));
+  }
+
+  @TestMethod
+  public async refusesWhenGitCantSayWhatItIgnores(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const work = new CheckpointedFolder(host);
+    const checkpoint = await work.captureAsync();
+    WorkChangeReaderTests.write(work, "notes.md", "second\n");
+    const edited = [WorkChangeReaderTests.reply([WorkChangeReaderTests.edited("notes.md")])];
+    const written = [WorkChangeReaderTests.reply([WorkChangeReaderTests.written("notes.md")])];
+    const path = process.env["PATH"];
+    process.env["PATH"] = host.directory.path;
+    try {
+      Assert.areEqual("0", String((await WorkChangeReaderTests.readAsync(work, checkpoint, edited)).left.length));
+      mkdirSync(join(work.folder.path, ".git"));
+      for (const replies of [edited, written])
+        Assert.areEqual(Resources.workCheckIgnoresUnread,
+          (await Assert.throwsAsync(() => WorkChangeReaderTests.readAsync(work, checkpoint, replies), WorkCheckException)).message);
+    }
+    finally {
+      process.env["PATH"] = path;
+    }
+  }
+
+  @TestMethod
+  @withLetterCase
+  public async keepsTwoFilesApartWhoseNamesDifferInCase(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const work = new CheckpointedFolder(host);
+    const checkpoint = await work.captureAsync();
+    WorkChangeReaderTests.write(work, "Cart.ts", "one\n");
+    WorkChangeReaderTests.write(work, "cart.ts", "two\n");
+
+    const one = await WorkChangeReaderTests.readAsync(work, checkpoint, [WorkChangeReaderTests.reply([WorkChangeReaderTests.edited("Cart.ts")])]);
+    const both = await WorkChangeReaderTests.readAsync(work, checkpoint, [WorkChangeReaderTests.reply([WorkChangeReaderTests.edited("Cart.ts", "cart.ts")])]);
+
+    Assert.areEqual("Cart.ts", one.changes.map(t => t.path).join());
+    Assert.areEqual("Cart.ts,cart.ts", both.changes.map(t => t.path).toSorted().join());
+    Assert.areEqual(2, new Set(both.marks.values()).size);
+    Assert.areEqual("", (await FileMarks.changedSinceAsync(work.folder.path, both.marks)).join());
+  }
+
+  @TestMethod
+  public async findsAFileByTheNamesItsFolderTakesForIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const work = new CheckpointedFolder(host);
+    WorkChangeReaderTests.write(work, "Empty/gone.ts", "one\n");
+    const checkpoint = await work.captureAsync();
+    rmSync(join(work.folder.path, "Empty", "gone.ts"));
+    WorkChangeReaderTests.write(work, "notes.md", "second\n");
+    const isOneName = existsSync(join(work.folder.path, "NOTES.md"));
+
+    const change = await WorkChangeReaderTests.readAsync(work, checkpoint, [
+      WorkChangeReaderTests.reply([WorkChangeReaderTests.edited("NOTES.md", "Empty/GONE.ts", "notes.md/inside.ts")])
+    ]);
+
+    Assert.areEqual(isOneName ? "Empty/gone.ts,notes.md" : "", change.changes.map(t => t.path).toSorted().join());
+  }
+
+  @TestMethod
+  public async namesFilesElsewhereIgnoredOnesAndWhatCommandsWrote(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const work = new CheckpointedFolder(host);
+    new GitRepository(work.folder.path).write(".gitignore", "local.txt\nbuild/\n");
     const checkpoint = await work.captureAsync();
     const outside = join(host.directory.path, "outside.txt");
     writeFileSync(outside, "x");
-    for (const name of ["local.txt", "cart.ts", "dist.js"])
+    for (const name of ["local.txt", "cart.ts", "dist.js", "build/cart.js"])
       WorkChangeReaderTests.write(work, name, "x\n");
     const gone = join(host.directory.path, "gone.txt");
 
     const change = await WorkChangeReaderTests.readAsync(work, checkpoint, [WorkChangeReaderTests.reply([
       WorkChangeReaderTests.edited("local.txt", "cart.ts", "undone.txt", outside, gone), WorkChangeReaderTests.written("dist.js"),
-        WorkChangeReaderTests.written("cart.ts")
+        WorkChangeReaderTests.written("cart.ts"), WorkChangeReaderTests.written("build/cart.js")
     ])]);
 
     Assert.areEqual("cart.ts", change.changes.map(t => t.path).join());
     Assert.areEqual(["local.txt", outside, gone, "dist.js"].join(), change.left.join());
-    Assert.areEqual(["cart.ts", "local.txt", outside, gone].join(), [...change.marks.keys()].join());
+    Assert.areEqual(["cart.ts", "local.txt", outside, gone, "dist.js"].join(), [...change.marks.keys()].join());
+    Assert.areEqual("", (await FileMarks.changedSinceAsync(work.folder.path, change.marks)).join());
+    WorkChangeReaderTests.write(work, "dist.js", "y\n");
+    Assert.areEqual("dist.js", (await FileMarks.changedSinceAsync(work.folder.path, change.marks)).join());
   }
 
   @TestMethod
