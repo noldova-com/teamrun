@@ -9062,6 +9062,12 @@ export declare class Resources {
   public static formatAutomationModeUnkept(provider: string): string;
 
   /**
+   * Why an automation isn't saved for a teammate whose provider is gone.
+   * @param teammate The teammate's name.
+   */
+  public static formatAutomationProviderMissing(teammate: string): string;
+
+  /**
    * Why an automation isn't saved with a mode above its teammate's own.
    * @param teammate The teammate's name.
    */

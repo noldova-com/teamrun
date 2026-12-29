@@ -4041,6 +4041,10 @@ export class Resources {
       + `Open the ${ProtocolResources.automationWord}, choose a mode and save it again.`;
   }
 
+  public static formatAutomationProviderMissing(teammate: string): string {
+    return `${teammate}'s provider was removed or isn't installed. Choose another provider for ${teammate} first.`;
+  }
+
   public static formatAutomationModeTooHigh(teammate: string): string {
     return `The permission mode is higher than the one ${teammate} has now. Choose a lower one.`;
   }

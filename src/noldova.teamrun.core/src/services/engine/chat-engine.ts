@@ -1633,7 +1633,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     const teammate = Object.isNull(chatId) ? called : await this.chats.teammateInAsync(called, chatId);
     const kind = await this.ownKindOfAsync(teammate);
     if (Object.isNull(kind))
-      throw new ServiceException(ErrorCode.Conflict, Resources.providerWasDeleted, [teammateId]);
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatAutomationProviderMissing(teammate.name), [teammateId]);
     const adapter = this.registry.get(kind);
     const current = Object.isNull(chatId) ? teammate.mode : await this.ownModeOfAsync(teammate, kind, chatId, AnswerLimit.none);
     const level = ModeLevels.levelOf(adapter, current);

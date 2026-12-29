@@ -208,6 +208,17 @@ export class AutomationRunsTests {
   }
 
   @TestMethod
+  public async savesNoModeForATeammateWhoseProviderIsGone(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { ada } = await AutomationRunsTests.arrangeAsync(host, "ask");
+    host.registry.unregister(host.adapter.descriptor.id);
+
+    const error = await Assert.throwsAsync(() => host.engine.automationModeAsync(ada.id, null, null), ServiceException);
+
+    Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatAutomationProviderMissing("Ada")}`, `${error.info.name} ${error.message}`);
+  }
+
+  @TestMethod
   public async savesFullAccessWhereTheProviderListsNoModeSinceNothingLimitsIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, ada } = await AutomationRunsTests.arrangeAsync(host, null);
