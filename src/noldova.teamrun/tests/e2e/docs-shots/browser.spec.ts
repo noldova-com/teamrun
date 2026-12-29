@@ -103,8 +103,7 @@ class Trails {
     await expect(field).toHaveValue("", { timeout: 30_000 });
     await field.click();
     await field.pressSequentially(url);
-    await field.press("Enter");
-    await expect(page.getByRole("tab", { name: title, exact: true })).toBeVisible({ timeout: 60_000 });
+    await LinkedSite.pressEnterAsync(page, page.getByRole("tab", { name: title, exact: true }));
     await expect(field).toHaveValue(url, { timeout: 30_000 });
   }
 
