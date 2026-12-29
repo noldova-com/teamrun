@@ -1,0 +1,88 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { Component, computed, effect, type ElementRef, input, type InputSignal, output, type OutputEmitterRef, type Signal, signal, viewChild,
+  type WritableSignal } from "@angular/core";
+
+import "@noldova/context.core";
+import { CheckedRunState, type WorkCheck, WorkCheckState } from "@noldova/teamrun.protocol";
+import { AvatarComponent, AvatarSize, ButtonComponent, ButtonVariant, CardComponent, TextFieldComponent } from "@noldova/ui.components.angular";
+
+@Component({
+  selector: "nol-checked-card",
+  imports: [AvatarComponent, ButtonComponent, CardComponent, TextFieldComponent],
+  templateUrl: "./checked-card.component.html",
+  styleUrl: "./checked-card.component.css"
+})
+export class CheckedCardComponent {
+  private readonly words: Signal<ElementRef<HTMLTextAreaElement> | undefined> = viewChild<ElementRef<HTMLTextAreaElement>>("words");
+
+  public readonly work: InputSignal<WorkCheck> = input.required<WorkCheck>();
+  public readonly time: InputSignal<string> = input.required<string>();
+  public readonly initials: InputSignal<string | null> = input<string | null>(null);
+  public readonly color: InputSignal<number | null> = input<number | null>(null);
+  public readonly problem: InputSignal<string | null> = input<string | null>(null);
+  public readonly accepted: OutputEmitterRef<void> = output<void>();
+  public readonly stopped: OutputEmitterRef<void> = output<void>();
+  public readonly shown: OutputEmitterRef<void> = output<void>();
+  public readonly sentBack: OutputEmitterRef<string> = output<string>();
+
+  protected readonly byline: AvatarSize = AvatarSize.Byline;
+  protected readonly primary: ButtonVariant = ButtonVariant.Primary;
+  protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
+  protected readonly icons: Readonly<Record<CheckedRunState, string>> = {
+    [CheckedRunState.Running]: "more_horiz", [CheckedRunState.Passed]: "check", [CheckedRunState.Failed]: "close", [CheckedRunState.None]: "remove"
+  };
+  protected readonly isSending: WritableSignal<boolean> = signal(false);
+  protected readonly draft: WritableSignal<string> = signal(String.empty);
+  protected readonly isDone: Signal<boolean> = computed(() => this.work().state === WorkCheckState.Done);
+  protected readonly counts: Signal<string> = computed(() => {
+    const check = this.work();
+    return check.files === 0 ? String.empty
+      : `${check.files} ${check.files === 1 ? "file" : "files"}, ${check.added} ${check.added === 1 ? "line" : "lines"} added, ${check.removed} removed`;
+  });
+  protected readonly isClean: Signal<boolean> = computed(() => {
+    const check = this.work();
+    return this.isDone() && check.points.length === 0 && check.changedSince.length === 0
+      && check.runs.every(t => t.state !== CheckedRunState.Failed);
+  });
+  protected readonly said: Signal<string> = computed(() => {
+    const check = this.work();
+    if (check.isRunning)
+      return `${check.step}.`;
+    if (!this.isDone())
+      return `didn't finish the check. ${check.step}`;
+    const { found, writer } = check;
+    const open = check.points.length;
+    const gone = found - open;
+    if (open > 1)
+      return `checked it. ${open} points are open${gone > 0 ? `, and ${gone} ${gone === 1 ? "is" : "are"} settled` : String.empty}.`;
+    if (open === 1)
+      return check.points.every(t => Object.isNull(t.reply)) ? "checked it. 1 point is open." : `checked it. 1 point is open, and ${writer} sees it differently.`;
+    return found === 0 ? "checked it and found no fault."
+      : `checked it. It found ${found === 1 ? "1 fault" : `${found} faults`}, and ${writer} settled ${found === 1 ? "it" : found === 2 ? "both" : "them all"}.`;
+  });
+  protected readonly changed: Signal<string> = computed(() => {
+    const names = this.work().changedSince;
+    return names.length > 3 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.join(", ");
+  });
+
+  public constructor() {
+    effect(() => this.words()?.nativeElement.focus());
+  }
+
+  protected sendBack(): void {
+    if (!String.isNullOrWhitespace(this.draft()))
+      this.sentBack.emit(this.draft());
+  }
+
+  protected leave(): void {
+    this.isSending.set(false);
+    this.draft.set(String.empty);
+  }
+}

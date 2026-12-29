@@ -61,6 +61,7 @@ import { SubAgentsBadge } from "./services/sub-agents-badge";
 import { TitleModelOptions } from "./services/title-model-options";
 import { ReminderStoreService } from "./services/reminder-store.service";
 import { TimeFormatService } from "./services/time-format.service";
+import { WorkCheckStoreService } from "./services/work-check-store.service";
 import { TeamRunSearchSources } from "./services/teamrun-search-sources";
 import { TeammateStatusStoreService } from "./services/teammate-status-store.service";
 import { TeamRunCommands } from "./teamrun-commands";
@@ -227,6 +228,7 @@ export class TeamRunWindowPart implements IWindowPart {
       PageDocuments.release(this.activeContext);
       BackgroundTaskStoreService.release(this.activeContext);
       ReminderStoreService.release(this.activeContext);
+      WorkCheckStoreService.release(this.activeContext);
       OrganizationStoreService.release(this.activeContext);
       OrganizationLayoutService.release(this.activeContext);
       OrganizationFlowService.release(this.activeContext);
