@@ -1009,6 +1009,17 @@ describe("ProjectsViewComponent", () => {
     expect(ChatArchiveParams.fromJson(requestOf(MethodName.ChatArchive)).anyway).toBe(true);
   });
 
+  it("says when a reminder is due in the chat it asks about", async () => {
+    const due = new Date(Date.now() + Resources.minuteMilliseconds).toISOString();
+    await create(t => t.answer(MethodName.ChatWorkRead, () => new ChatWork([], [], 0, due).toJson()));
+
+    await choose(conversationRow(second.title), Resources.archiveLabel);
+    const asked = await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(false);
+
+    expect(asked.text).toMatch(/A reminder is set for .*\d.*\. The chat comes back when the reminder is due\./);
+  });
+
   it("keeps a chat and its tab when what goes on in it can't be read, or archiving fails", async () => {
     await create(t => t.fail(MethodName.ChatWorkRead, "The runtime stopped."));
 

@@ -4177,6 +4177,15 @@ describe("ChatStoreService", () => {
       expect([refused, listedIds(), context.shownNotices()]).toEqual([null, ["c1"], []]);
     });
 
+    it("shows no notice when it can't note that the person has seen an archived chat", async () => {
+      await store.initialize();
+      context.fail(MethodName.ChatArchiveSeen, "The runtime stopped.");
+
+      await store.seeArchivedAsync("c1");
+
+      expect([context.count(MethodName.ChatArchiveSeen), context.shownNotices()]).toEqual([1, []]);
+    });
+
     it("reads what still goes on in a chat, and nothing when that fails", async () => {
       await store.initialize();
       context.answer(MethodName.ChatWorkRead, () => new ChatWork(["Builder"], [], 0, null).toJson());

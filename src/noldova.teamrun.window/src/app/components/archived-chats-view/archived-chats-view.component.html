@@ -9,8 +9,8 @@ LICENSE file in the root directory of this source tree.
 <div #view class="nol-teamrun-settings-view">
   <nol-configuration-table [heading]="resources.archivedChatsTitle" [explanation]="resources.archivedChatsHint">
     @if (isLong()) {
-      <input nol-text-field class="search" type="search" name="search" [attr.aria-label]="resources.archivedChatsSearchLabel"
-        [placeholder]="resources.archivedChatsSearchLabel" [value]="query()" (input)="search($event)">
+      <input #words nol-text-field class="search" type="search" name="search" [attr.aria-label]="resources.archivedChatsSearchLabel"
+        [placeholder]="resources.archivedChatsSearchLabel" [value]="query()" (input)="query.set(words.value)">
     }
     <div class="list">
       <div class="list" role="table" [attr.aria-label]="resources.archivedChatsTitle">
@@ -27,7 +27,11 @@ LICENSE file in the root directory of this source tree.
                 (click)="open(chat)">{{ chat.title }}</button>
             </span>
             <span class="cell" role="cell">{{ projectOf(chat) }}</span>
-            <span class="cell" role="cell">{{ archivedAt(chat) }}</span>
+            <span class="cell" role="cell">
+              @if (chat.archive; as archive) {
+                {{ archivedAt(archive.at) }}
+              }
+            </span>
             <span class="actions" role="cell">
               <button type="button" nol-icon-button class="unarchive" [icon]="resources.unarchiveIcon" [nolTooltip]="resources.unarchiveLabel"
                 [label]="resources.formatRowAction(resources.unarchiveLabel, chat.title)" (click)="unarchiveAsync(chat)"></button>

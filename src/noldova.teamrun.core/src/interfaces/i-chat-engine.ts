@@ -9,7 +9,6 @@
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject } from "@noldova/context.json";
 import type {
-  Chat,
   ChatArchiveParams,
   ChatPlaceParams,
   ChatRemindersPayload,

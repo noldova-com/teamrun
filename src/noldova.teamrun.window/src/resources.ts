@@ -4913,7 +4913,7 @@ export class Resources {
     ];
     const facts = [...others, ...Object.isNull(reminder) ? [] : [`${others.length === 0 ? "A" : "a"} reminder is set for ${reminder}`]];
     const isWorking = work.repliers.length > 0 || work.taskCount > 0;
-    const returns = [...isWorking ? ["a teammate asks you something"] : [], ...Object.isNull(reminder) ? [] : ["the reminder is due"]];
+    const returns = [...isWorking ? ["a teammate needs you"] : [], ...Object.isNull(reminder) ? [] : ["the reminder is due"]];
     return [
       `${facts.length < 2 ? facts.join(String.empty) : `${facts.slice(0, -1).join(", ")}, and ${facts.slice(-1).join(String.empty)}`}.`,
       ...isWorking ? ["The work goes on, and Archived chats shows when a reply ends."] : [],

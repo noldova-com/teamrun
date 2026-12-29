@@ -16,9 +16,11 @@ import { AppearanceFixture, PointerFixture } from "@noldova/ui.components.angula
 
 import { ArchivedChatsViewComponent } from "../../../../src/app/components/archived-chats-view/archived-chats-view.component";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
+import { ClockService } from "../../../../src/app/services/clock.service";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { ConfirmDialogPart } from "../../../fixtures/confirm-dialog-part.fixture";
+import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { Listed } from "../../../fixtures/listed.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
@@ -47,14 +49,14 @@ describe("ArchivedChatsViewComponent", () => {
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
     await fixture.whenStable();
   };
-  const create = async (height: number = 600): Promise<void> => {
+  const create = async (height: number = 600, clock: ClockService = new ClockService()): Promise<void> => {
     context = SampleData.createContext()
       .answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === "p1" ? [SampleData.conversation.toJson()] : [])
       .answer(MethodName.ChatListArchived, () => new ChatListPart(archived, null).toJson())
       .answer(MethodName.ChatUnarchive, t => Required.of(archived.find(u => u.id === ChatIdParams.fromJson(t).chatId)).withArchive(null).toJson())
       .answer(MethodName.ChatFolderCount, () => 0)
       .answer(MethodName.ChatDelete, () => null);
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: ClockService, useValue: clock }] });
     fixture = TestBed.createComponent(ArchivedChatsViewComponent);
     element().style.height = `${height}px`;
     element().style.width = "800px";
@@ -126,6 +128,30 @@ describe("ArchivedChatsViewComponent", () => {
     await Wait.until(() => expect(document.activeElement).toBe(row(0).querySelector(".title")));
     expect(context.parametersOf(MethodName.ChatUnarchive)).toEqual({ chatId: "a2" });
     expect(ChatStoreService.of(context).conversationsOf(null).map(t => t.id)).toEqual(["a2"]);
+  });
+
+  it("keeps the row and the focus when the chat can't be taken back", async () => {
+    await create();
+    context.fail(MethodName.ChatUnarchive, "The disk is full.");
+
+    button(0, "unarchive").focus();
+    button(0, "unarchive").click();
+    await Wait.until(() => expect(context.noticeText()).toBe("The disk is full."));
+    await settle();
+
+    expect(titles()).toEqual([photos, huts, long].map(t => t.title.trim()));
+    expect(document.activeElement).toBe(button(0, "unarchive"));
+  });
+
+  it("tells how long ago a chat was archived anew as time passes", async () => {
+    const clock = new FakeClock(Date.parse("2026-11-04T08:05:00.000Z"));
+    await create(600, clock);
+
+    const before = cells(0)[2];
+    clock.advance(10 * Resources.minuteMilliseconds);
+    await settle();
+
+    expect([before, cells(0)[2]]).toEqual([5, 15].map(t => Resources.formatSentenceStart(Resources.formatSince(t * Resources.minuteMilliseconds))));
   });
 
   it("deletes a chat only after the person confirms, and says when none is left", async () => {

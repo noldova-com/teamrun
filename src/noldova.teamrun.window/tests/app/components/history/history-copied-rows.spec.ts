@@ -8,7 +8,7 @@
 
 import {
   Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalRefusal, ApprovalScope, ApprovalStatus, AttachmentContent, AuthStatus,
-  ContentClip, ContentRange, DetailKind, FileChangeSummary, MessageAttachment, MessageContentReadParams, MessageDetail, MessageSender, MessageStatus,
+  ChatReturn, ContentClip, ContentRange, DetailKind, FileChangeSummary, MessageAttachment, MessageContentReadParams, MessageDetail, MessageSender, MessageStatus,
   MethodName, PlanStep, PlanStepStatus, ReplyAction, ReplyPlan, Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
 
@@ -158,6 +158,15 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
         noted(1, "The chat can't be reached.", { toolUseId: "tu-0", isError: true })], 7);
 
     await expectSameAsync(".show-providers");
+  });
+
+  it("says who brought the chat back from the archive above the reply to that message", async () => {
+    feed = readsPages().own("Go.", 0).replyFor("It is done.", 1, 5).own("Good.", 2);
+    feed.context.answer(MethodName.ChatList, () => [SampleData.conversation.withArchive(null, new ChatReturn("m0", "Reviewer")).toJson()]);
+
+    await expectSameAsync();
+
+    expect(await copyOfAsync(1)).toContain("Backfromthearchive:Reviewersentamessagehere");
   });
 
   it("says what moved a reply to another account, what its handover carried and that its session began anew", async () => {

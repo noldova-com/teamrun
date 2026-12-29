@@ -300,7 +300,7 @@ export class OrganizationService implements IOrganizationService {
 
   private async takeChatBackAsync(organizationId: string, teammateId: string, transaction: SqlTransaction): Promise<boolean> {
     const [record] = await transaction.queryAsync(new SqlQuery(Resources.selectOrganizationChat, [organizationId, teammateId]));
-    const chat = Object.isUndefined(record) ? null : Chat.fromReader(JsonReader.parse(record.readString(Resources.jsonColumn)));
+    const chat = Object.isUndefined(record) ? null : Chat.fromJson(JsonReader.parse(record.readString(Resources.jsonColumn)).toJson());
     return !Object.isNull(chat) && !Object.isNull(await this.archived.takeBackAsync(chat.id, transaction));
   }
 

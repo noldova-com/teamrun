@@ -523,7 +523,11 @@ export class ProjectsViewComponent {
   protected async archive(conversation: Chat, tree: TreeFocus): Promise<void> {
     const neighbour = tree.neighbourOf(conversation.id);
     if (await this.archiving.archiveAsync(conversation))
-      tree.focusIfLostLater(neighbour, () => this.host.nativeElement.querySelector<HTMLElement>(".nol-teamrun-action"));
+      this.focusAfter(tree, neighbour);
+  }
+
+  private focusAfter(tree: TreeFocus, neighbour: string | undefined): void {
+    tree.focusIfLostLater(neighbour, () => this.host.nativeElement.querySelector<HTMLElement>(".nol-teamrun-action"));
   }
 
   protected openArchive(): void {
@@ -538,7 +542,7 @@ export class ProjectsViewComponent {
     const dialog = this.confirm(request, async () => {
       const neighbour = tree.neighbourOf(conversation.id);
       await this.store.deleteConversation(conversation.id);
-      tree.focusIfLostLater(neighbour, () => this.host.nativeElement.querySelector<HTMLElement>(".nol-teamrun-action"));
+      this.focusAfter(tree, neighbour);
     });
     dialog.componentInstance?.other.subscribe(() => {
       dialog.close();

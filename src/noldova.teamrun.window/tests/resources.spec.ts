@@ -533,10 +533,10 @@ describe("Resources", () => {
     const goesOn = "The work goes on, and Archived chats shows when a reply ends.";
 
     expect(Resources.formatArchiveWork(new ChatWork(["Builder"], [], 0, null), null))
-      .toBe(`Builder is still replying. ${goesOn} The chat comes back when a teammate asks you something.`);
+      .toBe(`Builder is still replying. ${goesOn} The chat comes back when a teammate needs you.`);
     expect(Resources.formatArchiveWork(new ChatWork(["Builder", "Mia"], [], 1, "t"), "4:00 PM"))
       .toBe("Builder and Mia are still replying, 1 background task is running, and a reminder is set for 4:00 PM. "
-        + `${goesOn} The chat comes back when a teammate asks you something or the reminder is due.`);
+        + `${goesOn} The chat comes back when a teammate needs you or the reminder is due.`);
     expect(Resources.formatArchiveWork(new ChatWork([], [], 0, "t"), "4:00 PM")).toBe("A reminder is set for 4:00 PM. The chat comes back when the reminder is due.");
     expect(["Mia", "Mia,Builder"].map(t => Resources.formatArchiveWork(new ChatWork([], t.split(","), 0, null), null)))
       .toEqual(["Mia waits for your answer. The question stays open in the chat.", "Mia and Builder wait for your answer. The question stays open in the chat."]);

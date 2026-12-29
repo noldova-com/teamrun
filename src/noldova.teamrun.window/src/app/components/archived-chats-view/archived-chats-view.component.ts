@@ -74,17 +74,12 @@ export class ArchivedChatsViewComponent {
     return this.store.projects().find(t => t.id === chat.projectId)?.name ?? Resources.noProjectLabel;
   }
 
-  protected archivedAt(chat: Chat): string {
-    return Object.isNull(chat.archive) ? String.empty : this.times.agoOrDate(chat.archive.at, this.now());
+  protected archivedAt(at: string): string {
+    return this.times.agoOrDate(at, this.now());
   }
 
   protected labelOf(chat: Chat): string {
     return chat.archive?.hasNews === true ? Resources.formatUnreadChat(chat.title) : chat.title;
-  }
-
-  protected search(event: Event): void {
-    if (event.target instanceof HTMLInputElement)
-      this.query.set(event.target.value);
   }
 
   protected showMore(): void {
