@@ -5094,6 +5094,33 @@ describe("ComposerComponent", () => {
     expect([held, resets, sent()]).toEqual([[SendHold.TeammateStopped, false], "", []]);
   });
 
+  it.each([
+    { title: "turned off, on another kind of provider", isOff: true, kind: "codex" },
+    { title: "turned off, on another account of its kind", isOff: true, kind: "claude" },
+    { title: "signed out, on another kind of provider", isOff: false, kind: "codex" },
+    { title: "signed out, on another account of its kind", isOff: false, kind: "claude" }
+  ])("sends to a teammate that goes on while its own account is $title", async ({ isOff, kind }) => {
+    const data = new TeammateFixture(context);
+    const signedIn = providerOf("claude");
+    const own = isOff ? signedIn.withEnabled(false) : signedIn.withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null);
+    const next = new Provider("next", kind, "Next", "D:/next", AuthStatus.LoggedIn, null, null, null, null, "t");
+    data.teammates.push(new Teammate("zoe", "Zoe", null, own.id, Harness.Provider, null, null, "t", "t", null, null, null, [], true, [new TeammateFallback(next.id)]));
+    data.members = [new ChatMember("c1", "zoe", "t", null, false)];
+    context.answer(MethodName.MessageSend, answered).answer(MethodName.ProviderList, () => [SampleData.provider, own, next].map(t => t.toJson()))
+      .answer(MethodName.ProviderCheck, () => own.toJson())
+      .answer(MethodName.ProviderModelCatalog, t => SampleData.catalog([new ProviderModel("model", "Model", "", null, true, null, true)],
+        ProviderListModelsParams.fromJson(t).providerId !== own.id));
+    await prepare();
+    await answerBy("zoe");
+    await render();
+    await type("Any news?");
+    await Wait.until(() => expect([holds(), reason(), providerLine()?.includes("Next")]).toEqual(["", undefined, true]));
+    await key("Enter");
+    await Wait.until(() => expect(sent()).toHaveLength(1));
+
+    expect([sent()[0]?.text, sent()[0]?.responderTeammateId]).toEqual(["Any news?", "zoe"]);
+  });
+
   it("sends a kept message to the chosen teammate once its provider is signed in again, never to another", async () => {
     const data = new TeammateFixture(context);
     const loggedOut = providerOf("claude").withCheck(AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null);
