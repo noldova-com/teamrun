@@ -14,6 +14,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { CommandRun, FailureCode, NotificationAction, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
 import { LinkPlace, RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import {
+  AccountOrder,
   AcpAgentEntry,
   AcpAgentIdParams,
   AcpAgentListing,
@@ -329,8 +330,8 @@ describe("ChatStoreService", () => {
 
   it("calls the runtime part's methods by their qualified names", async () => {
     await store.initialize();
-    await Wait.until(() => expect(context.methods).toEqual(["teamrun.readingPositionList", "teamrun.providerKindList", "teamrun.providerList", "teamrun.providerSignInList", "teamrun.teammateList",
-      "teamrun.usedTeammateList", "teamrun.projectList", "teamrun.attachedFolderList", "teamrun.modelListWaitList", "teamrun.chatListPart", "teamrun.chatListPart", "teamrun.messageListOpen", "teamrun.approvalListPending",
+    await Wait.until(() => expect(context.methods).toEqual(["teamrun.readingPositionList", "teamrun.providerKindList", "teamrun.providerList", "teamrun.accountOrderList", "teamrun.providerSignInList",
+      "teamrun.teammateList", "teamrun.usedTeammateList", "teamrun.projectList", "teamrun.attachedFolderList", "teamrun.modelListWaitList", "teamrun.chatListPart", "teamrun.chatListPart", "teamrun.messageListOpen", "teamrun.approvalListPending",
       "teamrun.providerKindInstallationList", "teamrun.planUsageList", "teamrun.chatListArchived", "teamrun.teammateUsageList"]));
   });
 
@@ -726,6 +727,28 @@ describe("ChatStoreService", () => {
       }
 
       expect([sent, updates]).toEqual([[["alice", "c1", "a1", "gpt-5"]], [0, 1]]);
+    });
+
+    it.each([false, true])("takes a teammate back to its own account in the chat while the order has another one in use, with its own Sustain on: %s", async sustain => {
+      const sent: unknown[] = [];
+      context.answer(MethodName.AccountOrderList, () => [new AccountOrder("codex", true, ["a1", "a3"], [], false, "a3").toJson()])
+        .answer(MethodName.TeammateMoveTo, t => {
+          const params = TeammateMoveToParams.fromJson(t);
+          sent.push([params.teammateIds.join(), params.chatId, params.providerId, params.model]);
+          return [new TeammateMoveResult("alice", new TeammateFallback("a1", "gpt-5", "high"), null, null, "Alice goes on with Work").toJson()];
+        });
+      ChatStoreService.release(context);
+      const alice = new Teammate("alice", "Alice", "Review", "a1", Harness.Provider, "gpt-5", "high", "t", "t", null, null, null, [], sustain,
+        sustain ? [new TeammateFallback("a3")] : []);
+      data.teammates = [alice];
+      data.members = [new ChatMember("c1", "alice", "t", "s1", false, null, null, "a3")];
+      store = ChatStoreService.of(context);
+      await store.initialize();
+      await store.selectConversation("c1");
+      const elsewhere = store.isWorkingElsewhere("c1", alice, null);
+
+      expect(await store.moveMember("c1", "alice", work)).toBe(true);
+      expect([elsewhere, sent, context.count(MethodName.TeammateUpdate), chosen()]).toEqual([true, [["alice", "c1", "a1", "gpt-5"]], 0, []]);
     });
 
     it("goes back to the teammate's own settings after a move that still saves, and saves nothing once the chat has none", async () => {
