@@ -69,10 +69,30 @@ Open a chat's **More** (⋯) menu in the Explorer, or right-click it.
 | Move it to a project | **Move to project…** (or **Move to another project…**), then the project, or **Move to a folder…** to open a folder as a project and move it there. |
 | Work in a folder of yours, in place | **Attach a folder…**, for a chat without a project. See [Projects and folders](projects.md). |
 | Send its teammates on to another provider | **Move to provider**, for teammates with a Sustain list. See [Moving a teammate yourself](sustain.md#moving-a-teammate-yourself). |
+| Put it away without deleting it | **Archive**. See [Archiving a chat](#archiving-a-chat). |
 | Delete it | **Delete**, then confirm. |
 
 You can also drag chats into the order you want, or into another project, and use Ctrl+Shift+↑ and ↓ (Cmd+Shift on macOS) to move the selected row.
 The order and the pins stay across a restart.
+
+### Archiving a chat
+
+Archive a chat you are done with: it leaves the Explorer, and its messages and files stay as they are.
+A notification at the bottom right offers **Undo** for a few seconds.
+
+Once a chat is archived, **Archived chats** stands at the end of the Explorer with their number.
+It lists them, the one archived last first; open one to read it.
+**Unarchive** and **Delete** show at the end of a row when you point at it or reach it with the keyboard.
+
+![The list of archived chats, with each chat's project and when it was archived](/screenshots/chats-archived.png)
+
+- **Take a chat back:** choose **Unarchive** in the list or above the chat's message box, or send a message in it.
+  It also comes back when a teammate from another chat writes there, when a teammate asks you something in it, or when its reminder is due.
+- **While something still runs in it:** TeamRun says what, such as a reply or a reminder, and asks before it archives the chat.
+  With **Archive anyway** the work goes on.
+  When a reply ends in an archived chat, the chat and **Archived chats** show in brighter, heavier text until you open it.
+- **Search** still finds an archived chat and its messages, marked **Archived**.
+- The chat of a teammate in an organization can't be archived while the teammate is in it.
 
 ### Deleting a chat
 
@@ -83,6 +103,7 @@ It frees the disk space in the background.
 - A chat without a project whose own folder holds files says how many files go with it, and offers **Move to a folder…** to keep them.
 - A chat with an attached folder leaves that folder and its files as they are.
 - Deleting also closes the chat's terminals and takes back any computer-use access you gave it.
+- A link, a notification or a tab that still names the chat opens only the line **This chat was deleted.**
 
 ## Chat titles
 
