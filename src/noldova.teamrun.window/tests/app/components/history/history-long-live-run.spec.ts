@@ -52,7 +52,7 @@ describe("HistoryComponent left open while messages keep coming", () => {
     expect(feed.messageIds().at(-1)).toBe(`m${count + received + 1}`);
   });
 
-  it("keeps the rows of a line in view above another long line, so the line still says the same", async () => {
+  it("keeps the rows of a line in view while another view of the chat reads its end, so the line still says the same", async () => {
     const count = 700;
     for (const name of ["Bob", "Ana"]) {
       for (let index = 0; index < count; index++)
@@ -64,8 +64,11 @@ describe("HistoryComponent left open while messages keep coming", () => {
     const lineOf = (): string | undefined => feed.lines()[0]?.replaceAll("\u202f", " ");
     await Wait.until(() => expect(lineOf()).toBe(whole));
 
-    await receiveAsync(2 * count + 2, 10);
+    Required.of(feed.view.store().historyOf("c1")).knownAt(2 * count + 1);
+    const receiving = receiveAsync(2 * count + 2, 10);
+    const kept = held()[0];
+    await receiving;
 
-    expect([held()[0], lineOf()]).toEqual([0, whole]);
+    expect([kept, held()[0], lineOf()]).toEqual([0, 0, whole]);
   });
 });

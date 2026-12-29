@@ -9,12 +9,12 @@
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources, UsageLimit } from "@noldova/teamrun.core";
 import {
   type Chat, type ChatMember, ChatListParams, ChatReplySettings, ChatMemberModeParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams,
   ErrorCode, Harness, type Message, MessageAuthor, MessageListParams, MessageSendParams, MethodName, type Provider, ProviderEnabledParams, ProviderIdParams,
-  ProviderListModelsParams, Request, type Teammate, TeammateCreateParams, TeammateFallback, TeammateIdParams, TeammateUpdateParams
+  ProviderKind, ProviderListModelsParams, Request, type Teammate, TeammateCreateParams, TeammateFallback, TeammateIdParams, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -343,6 +343,111 @@ export class MemberProviderTests {
   }
 
   @TestMethod
+  @TestData(false, true)
+  @TestData(true, true)
+  @TestData(false, false)
+  @TestData(true, false)
+  public async keepsTheCheckOfAModeItsProviderHasNotListedYet(isRemoved: boolean, isChosen: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    MemberProviderTests.giveModes(host.adapter, "look", "ask", "all");
+    const cloud = MemberProviderTests.learning(MemberProviderTests.cloudOf(host));
+    MemberProviderTests.giveModes(cloud, "read", "check", "free");
+    const [work, home] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("cloud", "Home")];
+    const [far, spare] = [await host.createProviderAsync("cloud", "Far"), await host.createProviderAsync("cloud", "Spare")];
+    const [alice, bob, carol] = [await MemberProviderTests.withModeAsync(host, await MemberProviderTests.teammateAsync(host, "Alice", work), "all"),
+      await MemberProviderTests.freeAsync(host, "Bob", home, isChosen),
+      await MemberProviderTests.freeAsync(host, "Carol", home, isChosen)];
+    const chat = await MemberProviderTests.chatWithAsync(host, alice, bob, carol);
+    await MemberProviderTests.placeAsync(host, chat, alice, far, "check");
+    await MemberProviderTests.placeAsync(host, chat, bob, spare, "check");
+    await MemberProviderTests.placeAsync(host, chat, carol, spare, "free");
+    cloud.modeIds = [];
+
+    await MemberProviderTests.leaveAsync(host, chat, far, isRemoved, alice);
+    await MemberProviderTests.leaveAsync(host, chat, spare, isRemoved, bob, carol);
+
+    Assert.areEqual(isChosen ? "look,check,null" : "look,check,free", await MemberProviderTests.modesAsync(host, chat, alice, bob, carol));
+    for (const teammate of [alice, bob, carol])
+      Assert.isNull((await host.chats.findMemberAsync(new ChatMemberParams(chat.id, teammate.id)))?.settings ?? null);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async changesNothingWhereNoModeIsAsStrictAsOneItsProviderHasNotListedYet(isRemoved: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["ask"];
+    host.adapter.asksBeforeEditsModes = ["ask"];
+    const cloud = MemberProviderTests.learning(MemberProviderTests.cloudOf(host));
+    MemberProviderTests.giveModes(cloud, "read", "check", "free");
+    const [work, far] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("cloud", "Far")];
+    const alice = await MemberProviderTests.withModeAsync(host, await MemberProviderTests.teammateAsync(host, "Alice", work), "ask");
+    const chat = await MemberProviderTests.chatWithAsync(host, alice);
+    await MemberProviderTests.placeAsync(host, chat, alice, far, "read");
+    const before = await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id));
+    cloud.modeIds = [];
+
+    const refused = await Assert.throwsAsync(() => MemberProviderTests.leaveAsync(host, chat, far, isRemoved, alice), ServiceException);
+
+    const name = host.adapter.descriptor.displayName;
+    Assert.areEqual(isRemoved ? Resources.formatRemovalModeNotKept(far, "Alice", chat.title, name) : Resources.formatModeNotKept("Alice", name, null),
+      refused.info.message);
+    Assert.areEqual(JSON.stringify(before?.toJson()), JSON.stringify((await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id)))?.toJson()));
+    Assert.areEqual(far.id, (await host.providers.findAsync(far.id))?.id);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async keepsAChatsModeWhereItsKindDoesNotSayWhatItsModesAllow(isRemoved: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const cloud = MemberProviderTests.learning(MemberProviderTests.cloudOf(host));
+    cloud.modeIds = ["check", "read", "free"];
+    const [home, spare] = [await host.createProviderAsync("cloud", "Home"), await host.createProviderAsync("cloud", "Spare")];
+    const [alice, bob] = [await MemberProviderTests.freeAsync(host, "Alice", home, true), await MemberProviderTests.freeAsync(host, "Bob", home, true)];
+    const chat = await MemberProviderTests.chatWithAsync(host, alice, bob);
+    await MemberProviderTests.placeAsync(host, chat, alice, spare, "read");
+    await MemberProviderTests.placeAsync(host, chat, bob, spare, "free");
+
+    await MemberProviderTests.leaveAsync(host, chat, spare, isRemoved, alice, bob);
+
+    Assert.areEqual("read,null", await MemberProviderTests.modesAsync(host, chat, alice, bob));
+  }
+
+  @TestMethod
+  @TestData(false, true)
+  @TestData(true, true)
+  @TestData(false, false)
+  @TestData(true, false)
+  public async comparesWithATeammatesModeItsOwnProviderHasNotListedYet(isRemoved: boolean, isChosen: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    MemberProviderTests.giveModes(host.adapter, "look", "ask", "all");
+    const cloud = MemberProviderTests.learning(MemberProviderTests.cloudOf(host));
+    MemberProviderTests.giveModes(cloud, "read", "check", "free");
+    const [home, work] = [await host.createProviderAsync("cloud", "Home"), await host.createProviderAsync("fake", "Work")];
+    const alice = await MemberProviderTests.freeAsync(host, "Alice", home, isChosen);
+    const [strict, free] = [await MemberProviderTests.chatWithAsync(host, alice), await MemberProviderTests.chatWithAsync(host, alice)];
+    await MemberProviderTests.placeAsync(host, strict, alice, work, "ask");
+    await MemberProviderTests.placeAsync(host, free, alice, work, "all");
+    cloud.modeIds = [];
+
+    const refused = await Assert.throwsAsync(() => MemberProviderTests.leaveAsync(host, strict, work, isRemoved, alice), ServiceException);
+    const kept = await MemberProviderTests.modesAsync(host, strict, alice);
+    cloud.modeIds = ["free", "check", "read"];
+    await MemberProviderTests.leaveAsync(host, strict, work, isRemoved, alice);
+    if (!isRemoved) {
+      cloud.modeIds = [];
+      await MemberProviderTests.leaveAsync(host, free, work, isRemoved, alice);
+    }
+
+    const name = cloud.descriptor.displayName;
+    Assert.areEqual(isRemoved ? Resources.formatRemovalModeNotKept(work, "Alice", strict.title, name) : Resources.formatModeNotKept("Alice", name, null),
+      refused.info.message);
+    Assert.areEqual("ask,check,null", [kept, await MemberProviderTests.modesAsync(host, strict, alice), await MemberProviderTests.modesAsync(host, free, alice)]
+      .join(","));
+  }
+
+  @TestMethod
   public async saysToTurnTheChatsProviderOnWhereItsModeHasToChangeFirst(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.modeIds = ["edits"];
@@ -449,10 +554,10 @@ export class MemberProviderTests {
     await host.context.database.connection.executeAsync(new SqlQuery("DELETE FROM accountLimits"));
     await MemberProviderTests.askAsync(host, chat, alice);
 
-    Assert.areEqual(`${spare.id} fake-large null,${work.id} fake-small medium`, first);
-    Assert.areEqual(`${first},${work.id} fake-small medium,${third.id} fake-small high`, second);
+    Assert.areEqual(`${spare.id} fake-large null,${work.id} fake-large null`, first);
+    Assert.areEqual(`${first},${work.id} fake-large null,${third.id} fake-large null`, second);
     Assert.areEqual(2, String(notes.at(-1)).split("Spare").length);
-    Assert.areEqual(`${third.id} fake-small high`, MemberProviderTests.ranOn(host).split(",").at(-1));
+    Assert.areEqual(`${third.id} fake-large null`, MemberProviderTests.ranOn(host).split(",").at(-1));
     Assert.areEqual(JSON.stringify(chosen.settings?.toJson()),
       JSON.stringify((await host.chats.findMemberAsync(new ChatMemberParams(chat.id, alice.id)))?.settings?.toJson()));
   }
@@ -547,6 +652,30 @@ export class MemberProviderTests {
     adapter.unrestrictedModes = [all];
   }
 
+  private static learning(adapter: FakeProviderAdapter): FakeProviderAdapter {
+    adapter.descriptor = ProviderKind.fromJson({ ...adapter.descriptor.toJson(), learnsModes: true });
+    return adapter;
+  }
+
+  private static async placeAsync(host: CoreHost, chat: Chat, teammate: Teammate, provider: Provider, mode: string): Promise<void> {
+    await MemberProviderTests.chooseAsync(host, chat, teammate, new ChatMemberSettings(null, null, null, provider.id));
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(chat.id, teammate.id, mode));
+  }
+
+  private static async leaveAsync(host: CoreHost, chat: Chat, provider: Provider, isRemoved: boolean, ...teammates: readonly Teammate[]): Promise<void> {
+    if (isRemoved)
+      return host.engine.deleteProviderAsync(new ProviderIdParams(provider.id));
+    for (const teammate of teammates)
+      await MemberProviderTests.chooseAsync(host, chat, teammate, null);
+  }
+
+  private static async modesAsync(host: CoreHost, chat: Chat, ...teammates: readonly Teammate[]): Promise<string> {
+    const modes: string[] = [];
+    for (const teammate of teammates)
+      modes.push(String((await host.chats.findMemberAsync(new ChatMemberParams(chat.id, teammate.id)))?.mode));
+    return modes.join(",");
+  }
+
   private static cloudOf(host: CoreHost): FakeProviderAdapter {
     const cloud = new FakeProviderAdapter("cloud");
     host.registry.register(cloud);
@@ -556,6 +685,11 @@ export class MemberProviderTests {
   private static cloudProviderAsync(host: CoreHost): Promise<Provider> {
     MemberProviderTests.giveModes(MemberProviderTests.cloudOf(host), "read", "check", "free");
     return host.createProviderAsync("cloud", "Far");
+  }
+
+  private static async freeAsync(host: CoreHost, name: string, provider: Provider, isChosen: boolean): Promise<Teammate> {
+    const teammate = await MemberProviderTests.teammateAsync(host, name, provider);
+    return isChosen ? MemberProviderTests.withModeAsync(host, teammate, "free") : teammate;
   }
 
   private static withModeAsync(host: CoreHost, teammate: Teammate, mode: string): Promise<Teammate> {

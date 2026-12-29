@@ -2583,10 +2583,13 @@ export class ChatWakesTests {
 
     const replies = await ChatWakesTests.repliesAsync(host, second.id);
     const wakes = (await ChatWakesTests.chatAsync(host, first.id)).filter(t => ChatWakesTests.isWake(t));
+    const [carried, unfinished] = precedes ? [replies[2], replies[1]] : [replies[1], replies[2]];
+    Assert.areEqual(3, replies.length);
     Assert.areEqual(JSON.stringify([[MessageStatus.Interrupted, String.empty], [MessageStatus.Completed, "Carried on."], [MessageStatus.Completed,
-      "Two background tasks didn't finish."]]), JSON.stringify(replies.map(t => [t.status, ChatWakesTests.lastTextOf(t)])));
-    Assert.areEqual(replies[1]?.id, replies[2]?.inReplyTo);
-    Assert.areEqual(`false,true,${String(!precedes)}`, replies.map(t => String(t.isAwaited)).join(","));
+      "Two background tasks didn't finish."]]), JSON.stringify([replies[0], carried, unfinished].flatMap(t => Object.isUndefined(t) ? []
+      : [[t.status, ChatWakesTests.lastTextOf(t)]])));
+    Assert.areEqual(carried?.id, unfinished?.inReplyTo);
+    Assert.areEqual(`false,true,${String(!precedes)}`, [replies[0], carried, unfinished].map(t => String(t?.isAwaited)).join(","));
     Assert.areEqual(1, wakes.length);
     Assert.isTrue(wakes[0]?.details[0]?.text.includes(shown) ?? false, wakes[0]?.details[0]?.text);
     Assert.isFalse(wakes[0]?.details[0]?.text.includes(hidden) ?? true, wakes[0]?.details[0]?.text);

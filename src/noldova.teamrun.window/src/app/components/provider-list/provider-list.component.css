@@ -24,6 +24,20 @@
     [menu-end];
 }
 
+.nol-teamrun-provider-part {
+  display: contents;
+}
+
+.nol-teamrun-provider-part[hidden] {
+  display: none;
+}
+
+.nol-teamrun-provider-part > .nol-teamrun-list-empty,
+.nol-teamrun-between {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
 .nol-teamrun-group-head {
   display: flex;
   grid-column: 1 / -1;

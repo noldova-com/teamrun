@@ -2314,6 +2314,7 @@ export class Resources {
   public static readonly codexDefaultModeName: string = "Default";
   public static readonly codexDefaultModeDescription: string = "Reads, edits and runs commands in the workspace, and asks before internet access or edits elsewhere.";
   public static readonly codexPlanMode: string = "plan";
+  public static readonly codexPromptMaximumBytes: number = 1_000_000;
   public static readonly codexPlanModeName: string = "Plan";
   public static readonly codexPlanModeDescription: string = "Reads and plans in Codex's plan mode, and changes nothing; commands and the web still ask first.";
   public static readonly codexCollaborationModeField: string = "collaborationMode";

@@ -11,7 +11,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { ChatEngine, type ITurnListener, ReminderReport, Resources, TaskEnd, TaskStart, TurnDetail, TurnOutcome, TurnReminder, TurnResult, TurnWake,
   UsageLimit } from "@noldova/teamrun.core";
 import {
-  BackgroundTaskStatus, type Chat, ChatIdParams, ChatMemberSettings, ChatMemberSettingsParams, DetailKind, Harness, type Message, MessageAuthor,
+  BackgroundTaskStatus, type Chat, ChatIdParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, DetailKind, Harness, type Message, MessageAuthor,
   MessageListParams, MessageSendParams, ObservedSettings, type Provider, ReminderCancelParams, SubAgent, SubAgentStatus, type Teammate, TeammateCreateParams,
   TeammateFallback, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
@@ -153,6 +153,34 @@ export class MovedWakesTests {
     Assert.isNull(wake);
     Assert.areEqual("Work null,Work session-1,Spare null,Spare session-3", MovedWakesTests.ranOn(host));
     Assert.isTrue(Listed.at(host.adapter.requests, 3).prompt.includes("exited with code 0, with no output."));
+  }
+
+  @TestMethod
+  @TestData("wake")
+  @TestData("reminder")
+  public async startsTheTurnOnTheNextAccountWithTheModelAndEffortChosenForTheChat(reason: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const team = await MovedWakesTests.arrangeAsync(host);
+    const fallbacks = [new TeammateFallback(team.spare.id, "fake-small", "medium")];
+    await host.teammates.updateAsync(TeammateUpdateParams.of(team.alice.id, { sustain: true, fallbacks }));
+    await host.chats.addMemberAsync(new ChatMemberParams(team.chat.id, team.alice.id));
+    await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(team.chat.id, team.alice.id, new ChatMemberSettings("fake-large", "high")));
+    const old = await MovedWakesTests.startAsync(host, team, new TaskStart("item-1", "npm test", () => Promise.resolve()));
+    const due = host.timer.now();
+    if (reason === "reminder")
+      await old.onRemindersAsync?.(new ReminderReport("session-1", 0, due, [new TurnReminder("c0ffee01", "0 7 * * *", false, "Check the runs", true, due)]));
+    host.adapter.limits.set(team.work.id, new UsageLimit(new Date(host.timer.now() + 3_600_000).toISOString()));
+    await old.onTaskEndedAsync(new TaskEnd("item-1", BackgroundTaskStatus.Completed, 0));
+    await MovedWakesTests.askAsync(host, team, "ask two");
+    const before = host.adapter.requests.length;
+
+    const wake = await old.onWakeAsync(reason === "wake" ? new TurnWake("item-1", "npm test") : new TurnWake(null, null));
+    await host.engine.waitForIdle();
+
+    const woken = host.adapter.requests.slice(before);
+    Assert.isNull(wake);
+    Assert.areEqual("Spare fake-large high", woken.map(t => `${String(t.provider?.label)} ${String(t.requested.model)} ${String(t.requested.effort)}`).join("|"));
+    await host.engine.shutdown();
   }
 
   @TestMethod

@@ -57,11 +57,13 @@ export class TurnState {
 
   public beginReply(item: ReplyWork, run: ReplyRun): void {
     this.replyRuns.set(item, run);
+    item.noteTurn(false);
     this.noteReplies(item.message.chatId);
   }
 
   public endReply(item: ReplyWork): void {
     this.replyRuns.delete(item);
+    item.noteTurn(true);
     this.noteReplies(item.message.chatId);
   }
 

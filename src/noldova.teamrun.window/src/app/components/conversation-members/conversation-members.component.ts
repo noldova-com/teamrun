@@ -27,6 +27,7 @@ import { CatalogSource } from "../../models/catalog-source";
 import { FolderShowLabel } from "../../models/folder-show-label";
 import { MainFolder } from "../../models/main-folder";
 import { ModelCatalog } from "../../models/model-catalog";
+import { ProviderChoice } from "../../models/provider-choice";
 import type { TeammateAccounts } from "../../models/teammate-accounts";
 import { ChatPlacement } from "../../services/chat-placement";
 import { ChatStoreService } from "../../services/chat-store.service";
@@ -41,6 +42,7 @@ import { UsageFormatterService } from "../../services/usage-formatter.service";
 import { CutPathDirective } from "../cut-path.directive";
 import { ScratchDialogComponent } from "../scratch-dialog/scratch-dialog.component";
 import { TeammateAvatarComponent } from "../teammate-avatar/teammate-avatar.component";
+import { TeammateDialogComponent } from "../teammate-dialog/teammate-dialog.component";
 import { TeammatePullRequestsComponent } from "../teammate-pull-requests/teammate-pull-requests.component";
 
 @Component({
@@ -160,11 +162,11 @@ export class ConversationMembersComponent {
     effect(() => {
       resynced();
       const active = this.members().map(t =>
-        t.inChat(this.activeSettingsOf(t, this.accounts.read(this.conversationId(), t, this.currentSettingsOf(t)))));
-      const wanted = [...new Set([...this.members(), ...active, ...this.others()])].flatMap(t => {
-        const provider = this.store.providers().find(u => u.id === t.providerId);
-        return Object.isUndefined(provider) || !Object.isNull(this.store.providerStopReason(t.providerId)) ? []
-          : [new CatalogSource(provider.kind, t.providerId)];
+        t.inChat(this.activeSettingsOf(t, this.accountsOf(t))));
+      const ids = new Set([...[...this.members(), ...active, ...this.others()].map(t => t.providerId), ...this.members().map(t => this.catalogProviderOf(t))]);
+      const wanted = [...ids].flatMap(t => {
+        const provider = this.store.providers().find(u => u.id === t);
+        return Object.isUndefined(provider) || !Object.isNull(this.store.providerStopReason(t)) ? [] : [new CatalogSource(provider.kind, t)];
       });
       untracked(() => {
         for (const source of wanted) {
@@ -288,11 +290,11 @@ export class ConversationMembersComponent {
   }
 
   protected description(teammate: Teammate): string {
-    const accounts = this.accounts.read(this.conversationId(), teammate, this.currentSettingsOf(teammate));
+    const accounts = this.accountsOf(teammate);
     const settings = this.activeSettingsOf(teammate, accounts);
     const active = teammate.inChat(settings);
     const usedUp = accounts?.areUsedUp === true ? this.usage.usedUpLabel(accounts.inUse.usage) : null;
-    const state = this.store.isTeammateProviderDisabled(active) ? [Resources.providerDisabledLabel]
+    const state = this.store.isTeammateProviderDisabled(active, this.conversationId()) ? [Resources.providerDisabledLabel]
       : !Object.isNull(this.store.providerStopReason(active.providerId)) ? [Resources.unavailableTeammateLabel] : Object.isNull(usedUp) ? [] : [usedUp];
     const provider = this.store.providers().find(t => t.id === active.providerId);
     const catalog = Object.isUndefined(provider) ? undefined : this.catalogs().get(ConversationMembersComponent.catalogKey(provider.kind, provider.id));
@@ -308,12 +310,20 @@ export class ConversationMembersComponent {
   private activeSettingsOf(teammate: Teammate, accounts: TeammateAccounts | null): ChatMemberSettings {
     if (Object.isNull(accounts))
       return this.currentSettingsOf(teammate);
+    if (accounts.inUse === accounts.next)
+      return this.accounts.nextSettings(this.conversationId(), teammate, this.currentSettingsOf(teammate), accounts);
     const { entry } = accounts.inUse;
     return new ChatMemberSettings(entry.model, entry.effort, null, entry.providerId);
   }
 
+  private catalogProviderOf(teammate: Teammate): string {
+    const next = this.accountsOf(teammate)?.next ?? null;
+    return Object.isNull(next) || this.accounts.isOfAnotherKind(teammate, next) ? teammate.providerId : next.provider.id;
+  }
+
   protected catalogOf(teammate: Teammate): ModelCatalog | null {
-    const provider = this.store.providers().find(t => t.id === teammate.providerId);
+    const id = this.catalogProviderOf(teammate);
+    const provider = this.store.providers().find(t => t.id === id);
     const catalog = Object.isUndefined(provider) ? undefined : this.catalogs().get(ConversationMembersComponent.catalogKey(provider.kind, provider.id));
     return Object.isUndefined(catalog) || !catalog.knowsModels ? null : catalog;
   }
@@ -322,24 +332,37 @@ export class ConversationMembersComponent {
     return this.store.membersOf(this.conversationId()).find(t => t.teammateId === teammate.id)?.settings ?? null;
   }
 
+  protected awayKindOf(teammate: Teammate): string | null {
+    const next = this.accountsOf(teammate)?.next ?? null;
+    return Object.isNull(next) || !this.accounts.isOfAnotherKind(teammate, next) ? null
+      : ProviderChoice.kindNameOf(next.provider, this.store.kinds());
+  }
+
+  protected changeInTeammate(teammate: Teammate): void {
+    const dialog = this.dialogs.open(TeammateDialogComponent, Resources.sustainListSelector);
+    dialog.componentRef?.setInput("store", this.store);
+    dialog.componentRef?.setInput("teammate", this.store.teammate(teammate.id));
+    dialog.componentInstance?.closed.subscribe(() => dialog.close());
+  }
+
   protected chosenModelOf(teammate: Teammate): string | null {
-    return this.currentSettingsOf(teammate).model;
+    return this.shownSettingsOf(teammate).model;
   }
 
   protected chosenEffortOf(teammate: Teammate, catalog: ModelCatalog): string | null {
     const model = this.chosenModelOf(teammate);
-    return this.currentSettingsOf(teammate).effort ?? catalog.selectedEffortOf(model);
+    return this.shownSettingsOf(teammate).effort ?? catalog.selectedEffortOf(model);
   }
 
   protected chosenSpeedOf(teammate: Teammate, catalog: ModelCatalog): string | null {
     const model = this.chosenModelOf(teammate);
-    return this.currentSettingsOf(teammate).speed ?? catalog.defaultSpeedOf(model);
+    return this.shownSettingsOf(teammate).speed ?? catalog.defaultSpeedOf(model);
   }
 
   protected chooseModel(teammate: Teammate, catalog: ModelCatalog, model: ProviderModel): void {
     if (catalog.isChosen(model, this.chosenModelOf(teammate)))
       return;
-    const current = this.currentSettingsOf(teammate);
+    const current = this.shownSettingsOf(teammate);
     const [effort, speed] = [catalog.resolveEffort(model.id, current.effort), catalog.resolveSpeed(model.id, current.speed)];
     void this.setSettings(teammate, catalog, model.id, effort, speed, false, false);
   }
@@ -347,19 +370,27 @@ export class ConversationMembersComponent {
   protected chooseEffort(teammate: Teammate, catalog: ModelCatalog, effort: string): void {
     if (effort === this.chosenEffortOf(teammate, catalog))
       return;
-    const current = this.currentSettingsOf(teammate);
+    const current = this.shownSettingsOf(teammate);
     void this.setSettings(teammate, catalog, current.model, effort, current.speed, false, current.usesDefaultSpeed);
   }
 
   protected chooseSpeed(teammate: Teammate, catalog: ModelCatalog, speed: string): void {
     if (speed === this.chosenSpeedOf(teammate, catalog))
       return;
-    const current = this.currentSettingsOf(teammate);
+    const current = this.shownSettingsOf(teammate);
     void this.setSettings(teammate, catalog, current.model, current.effort, speed, current.usesDefaultEffort, false);
   }
 
   protected useOwnSettings(teammate: Teammate): void {
     void this.store.useOwnSettings(this.conversationId(), teammate.id);
+  }
+
+  private accountsOf(teammate: Teammate): TeammateAccounts | null {
+    return this.accounts.read(this.conversationId(), teammate, this.currentSettingsOf(teammate));
+  }
+
+  private shownSettingsOf(teammate: Teammate): ChatMemberSettings {
+    return this.accounts.nextSettings(this.conversationId(), teammate, this.currentSettingsOf(teammate), this.accountsOf(teammate));
   }
 
   private currentSettingsOf(teammate: Teammate): ChatMemberSettings {
@@ -370,7 +401,8 @@ export class ConversationMembersComponent {
     usesDefaultSpeed: boolean): Promise<boolean> {
     const providerId = this.memberSettingsOf(teammate)?.providerId ?? null;
     const chosen = new ChatMemberSettings(model, effort, speed, providerId, usesDefaultEffort, usesDefaultSpeed);
-    return this.store.chooseInChat(this.conversationId(), teammate.id, catalog.chatChoiceOf(teammate, chosen));
+    return this.store.chooseInChat(this.conversationId(), teammate.id, catalog.chatChoiceOf(teammate, chosen),
+      !Object.isNull(this.accountsOf(teammate)?.next ?? null));
   }
 
   private static catalogKey(kind: string, providerId: string | null): string {

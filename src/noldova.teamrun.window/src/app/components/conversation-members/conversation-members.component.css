@@ -47,6 +47,13 @@
   flex: none;
 }
 
+.nol-teamrun-member-away {
+  margin: 0;
+  padding-block: var(--nol-tab-inset);
+  padding-inline: calc(var(--nol-menu-item-inset) + var(--nol-menu-item-padding));
+  color: var(--nol-text-muted);
+}
+
 .nol-teamrun-folders {
   display: inline-flex;
   flex: 0 1 auto;

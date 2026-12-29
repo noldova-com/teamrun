@@ -34,15 +34,9 @@ LICENSE file in the root directory of this source tree.
         <div class="nol-teamrun-providers-parts">
           <div class="nol-teamrun-providers-part nol-teamrun-your-providers">
             <nol-section-header class="nol-teamrun-part-header" [label]="resources.yourProvidersTitle" [level]="4" [actionsShown]="true">
-              @if (checking()) {
-                <span nolSectionHeaderAction class="nol-teamrun-muted nol-teamrun-part-time nol-teamrun-checking">
-                  <nol-spinner [label]="resources.checkingLabel" />
-                </span>
-              } @else if (checked(); as when) {
-                <span nolSectionHeaderAction class="nol-teamrun-muted nol-teamrun-part-time nol-teamrun-checked">{{ when }}</span>
-              }
               <button type="button" nol-icon-button nolSectionHeaderAction class="nol-teamrun-check-all" [icon]="resources.refreshGlyph"
-                [label]="resources.checkAllLabel" [disabled]="checking() || store.isBusy() || checkable().length === 0" (click)="checkAll()"></button>
+                [busy]="checking()" [label]="resources.checkAllLabel" [disabled]="checking() || store.isBusy() || checkable().length === 0"
+                (click)="checkAll()"></button>
             </nol-section-header>
             <nol-configuration-table class="nol-teamrun-part-body">
               @for (line of installs(); track line.installation.kind) {
@@ -57,17 +51,11 @@ LICENSE file in the root directory of this source tree.
                 </div>
               }
               <nol-teamrun-provider-list [label]="resources.yourProvidersTitle" [groups]="yourGroups()"
-                [empty]="found().length > 0 ? resources.noProvidersBesideFound : resources.noProviders" [kindActions]="kindActions" [rowStep]="rowStep"
-                [rowActions]="rowActions" [asking]="asked()" [question]="question()" [danger]="resetAsked() === null" [resetAction]="resetAction"
-                [resetNotes]="resetNotes()" />
-              @for (line of terminals(); track line.sessionId) {
-                <nol-teamrun-provider-terminal class="nol-teamrun-sign-in-terminal" [sessionId]="line.sessionId" [title]="line.title"
-                  (closed)="hideTerminal(line.sessionId)" />
-              }
-              @for (line of installTerminals(); track line.sessionId) {
-                <nol-teamrun-provider-terminal class="nol-teamrun-install-terminal" [sessionId]="line.sessionId" [title]="line.title"
-                  (closed)="hideTerminal(line.sessionId)" />
-              }
+                [empty]="disabledCount() > 0 ? resources.noEnabledProviders : found().length > 0 ? resources.noProvidersBesideFound : resources.noProviders"
+                [kindActions]="kindActions" [rowStep]="rowStep" [rowActions]="rowActions" [asking]="asked()" [question]="question()"
+                [danger]="resetAsked() === null" [resetAction]="resetAction" [resetNotes]="resetNotes()"
+                [between]="besideDisabled" [lowerGroups]="disabledGroups()" [lowerLabel]="resources.disabledProvidersTitle"
+                [lowerId]="resources.disabledProvidersBodyId" [lowerShown]="disabledOpen()" />
             </nol-configuration-table>
           </div>
           @if (addOpen()) {
@@ -116,6 +104,26 @@ LICENSE file in the root directory of this source tree.
   </div>
 }
 
+<ng-template #besideDisabled>
+  @for (line of terminals(); track line.sessionId) {
+    <nol-teamrun-provider-terminal class="nol-teamrun-sign-in-terminal" [sessionId]="line.sessionId" [title]="line.title"
+      (closed)="hideTerminal(line.sessionId)" />
+  }
+  @for (line of installTerminals(); track line.sessionId) {
+    <nol-teamrun-provider-terminal class="nol-teamrun-install-terminal" [sessionId]="line.sessionId" [title]="line.title"
+      (closed)="hideTerminal(line.sessionId)" />
+  }
+  @if (disabledCount() > 0) {
+    <div class="nol-teamrun-disabled-line">
+      <div class="nol-teamrun-disabled-title">
+        <nol-section-header class="nol-teamrun-disabled-header" [label]="resources.disabledProvidersTitle" [level]="4" [collapsible]="true"
+          [controls]="resources.disabledProvidersBodyId" [expanded]="disabledOpen()" (expandedChange)="openDisabled($event)" />
+      </div>
+      <span class="nol-teamrun-disabled-count">{{ disabledCount() }}</span>
+    </div>
+  }
+</ng-template>
+
 <ng-template #kindActions let-group>
   @if (group.installation?.state === states.Installing) {
     @if (group.installation.cancellable) {
@@ -159,12 +167,14 @@ LICENSE file in the root directory of this source tree.
       [attr.aria-label]="resources.formatRowAction(resources.removeLabel, provider.label)" [attr.aria-describedby]="questionIdOf(provider.id)"
       (keydown.escape)="keep(provider)" (click)="remove(provider)">{{ resources.removeLabel }}</button>
   } @else {
-    <nol-teamrun-provider-menu [store]="store" [provider]="provider" [context]="context" [report]="report" [askRemove]="askRemove" />
+    <nol-teamrun-provider-menu [store]="store" [provider]="provider" [context]="context" [report]="report" [askRemove]="askRemove"
+      [setEnabled]="setEnabled" />
   }
 </ng-template>
 
 <ng-template #foundActions let-row>
-  <button type="button" nol-button class="nol-teamrun-add-found" [variant]="outlined" [disabled]="store.isBusy() || adding().has(row.profile.profileDir)"
-    [attr.data-profile]="row.profile.profileDir" [attr.aria-label]="resources.formatAddFound(row.profile.label, row.isNote ? row.profile.profileDir : row.account)"
+  <button type="button" nol-button class="nol-teamrun-add-found" [variant]="outlined"
+    [disabled]="store.isBusy() || adding().has(row.profile.profileDir)" [attr.data-profile]="row.profile.profileDir"
+    [attr.aria-label]="resources.formatAddFound(row.profile.label, row.isNote ? row.profile.profileDir : row.account)"
     (click)="addFound(row)">{{ resources.addFoundLabel }}</button>
 </ng-template>

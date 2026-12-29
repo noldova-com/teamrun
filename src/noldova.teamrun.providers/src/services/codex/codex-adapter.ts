@@ -159,6 +159,7 @@ export class CodexAdapter implements IProviderAdapter {
   public readonly descriptor: ProviderKind;
   public readonly takesTeamRunTools: boolean = true;
   public readonly takesNotes: boolean = true;
+  public readonly promptMaximumBytes: number = Resources.codexPromptMaximumBytes;
   public readonly profileSearch: ProfileSearch;
   public readonly modes: readonly ProviderMode[] = CodexAdapter.modes;
   public readonly defaultMode: string = Resources.codexDefaultMode;

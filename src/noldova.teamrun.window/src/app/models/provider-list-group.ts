@@ -18,15 +18,17 @@ export class ProviderListGroup {
   public readonly found: readonly ProviderFoundRow[];
   public readonly note: string | null;
   public readonly installation: ProviderKindInstallation | null;
+  public readonly noteDetail: string | null;
 
   public constructor(kind: string, name: string, rows: readonly ProviderRow[], found: readonly ProviderFoundRow[], note: string | null = null,
-    installation: ProviderKindInstallation | null = null) {
+    installation: ProviderKindInstallation | null = null, noteDetail: string | null = null) {
     this.kind = kind;
     this.name = name;
     this.rows = rows;
     this.found = found;
     this.note = note;
     this.installation = installation;
+    this.noteDetail = noteDetail;
   }
 
   public get count(): number {

@@ -120,9 +120,9 @@ describe("ProviderRows", () => {
     expect([counted?.next?.resetId, counted?.next?.question, counted?.choices, counted?.more]).toEqual([null, "Use one free reset now? You'll have 1 left. You can't undo this.", [], null]);
   });
 
-  it("orders kinds by the fixed order, then as the store lists them, then by name, each once, and names a kind it doesn't know by its id", () => {
+  it("orders kinds by name, each once, and names a kind it doesn't know by its id", () => {
     expect([rows.kindsInOrder(["zed", "pi", "claude", "codex", "claude", "abc"]), rows.kindNameOf("pi"), rows.kindNameOf("zed")])
-      .toEqual([["codex", "claude", "pi", "abc", "zed"], "Pi", "zed"]);
+      .toEqual([["abc", "claude", "codex", "pi", "zed"], "Pi", "zed"]);
   });
 
   it("notes a turned-off or unchecked provider, shows a signed-in provider's check error as an error, and marks a later provider on the same account", () => {
@@ -138,7 +138,7 @@ describe("ProviderRows", () => {
       .toEqual(["codex", "Codex", null, [
         [Resources.providerStatusLabels[AuthStatus.LoggedIn], ProviderIdentity.describeAccount(AuthStatus.LoggedIn, ann), false, false, false, null],
         [Resources.providerStatusLabels[AuthStatus.LoggedIn], "ann@example.com", false, false, false, "Work"],
-        [Resources.disabledProviderLabel, Resources.disabledProviderLabel, true, false, false, null],
+        [Resources.disabledProviderLabel, "Ann@example.com", true, false, false, null],
         [Resources.providerStatusLabels[AuthStatus.Error], "Check failed", true, true, true, null],
         [Resources.providerStatusLabels[AuthStatus.Unknown], Resources.providerStatusLabels[AuthStatus.Unknown], true, false, false, null]]]);
     expect([group.rows[0]?.plan, group.rows[4]?.plan]).toEqual(["Pro Plus", Resources.noPlanTag]);

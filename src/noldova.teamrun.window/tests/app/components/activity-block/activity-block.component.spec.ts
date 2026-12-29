@@ -28,6 +28,7 @@ import { FocusRing } from "../../../fixtures/focus-ring.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OwnCorners } from "../../../fixtures/own-corners.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { PointedRow } from "../../../fixtures/pointed-row.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { ResultLengthCase } from "../../../fixtures/result-length-case.fixture";
 import { RowSize } from "../../../fixtures/row-size.fixture";
@@ -227,6 +228,16 @@ describe("ActivityBlockComponent", () => {
     expect(rows.rows().map(t => [t.localName, t.getAttribute("aria-expanded")])).toEqual([["button", "false"], ["div", null]]);
     expect(element.querySelectorAll("nol-tool-call")).toHaveLength(0);
   });
+
+  it.each([["commands", message], ["a thought and a failed step", steps], ["a denied step", denied], ["a step that can't be read", unreadable]])(
+    "moves, hides and covers nothing in a row of %s under the pointer", async (_name, shown) => {
+      PointedRow.applyLook();
+      const rows = new CallRows(render(new ReplyExpansion(), shown).nativeElement as HTMLElement).rows();
+
+      expect(rows.length).toBeGreaterThan(0);
+      for (const row of rows)
+        expect(await PointedRow.changesAsync(row)).toEqual([]);
+    });
 
   it("shows a step TeamRun can't read as a line with the info icon and no state, in its place among the steps", () => {
     const rows = [...(render(new ReplyExpansion(), unreadable).nativeElement as HTMLElement).querySelectorAll<HTMLElement>(".calls > li")];
