@@ -266,7 +266,7 @@ export class AutomationRunsTests {
 
     await AutomationRunsTests.runAsync(host, chat, ada, Resources.handOffAsksLevel);
 
-    Assert.isTrue(host.adapter.requests[0]?.prompt.endsWith(`${Resources.formatAutomationSenderPrefix("Morning check")}Look at what is new`));
+    Assert.isTrue(host.adapter.requests[0]?.prompt.endsWith(`${Resources.formatAutomationSenderPrefix("Morning check")}Look at what is new`) === true);
   }
 
   @TestMethod

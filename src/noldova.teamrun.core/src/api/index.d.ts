@@ -22,7 +22,7 @@ import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, Com
   StorageList } from "@noldova/checkpoints.protocol";
 import type { ServiceException, ServiceResponseInfo } from "@noldova/teamrun.services";
 import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ImageHeader, IMcpToolHost, McpToolCallParams, McpToolListParams, MessageStatus, ModelListSource,
-  ProviderSignInCommand, SenderAutomation, UsageResetAnswer, UsageResetParams, UsageResets } from "@noldova/teamrun.protocol";
+  MessageSender, ProviderSignInCommand, SenderAutomation, UsageResetAnswer, UsageResetParams, UsageResets } from "@noldova/teamrun.protocol";
 import type {
   ApiKey,
   ApiKeyCreateParams,
@@ -5016,6 +5016,14 @@ export declare class Resources {
    * reader treats it as data from an unknown sender.
    */
   public static readonly commandLineSenderPrefix: string;
+  /** The permission level of a mode that only reads. */
+  public static readonly handOffReadOnlyLevel: number;
+  /** The permission level of a mode that asks before an edit. */
+  public static readonly handOffAsksLevel: number;
+  /** The permission level of a mode that edits without asking. */
+  public static readonly handOffEditsUnaskedLevel: number;
+  /** The permission level of an unrestricted mode, and of one the provider doesn't list. */
+  public static readonly handOffUnrestrictedLevel: number;
   /** Why a run doesn't start while a command runs in its chat in a mode the run can't have. */
   public static readonly automationEndsTasks: string;
   /**
