@@ -21,6 +21,7 @@ import type { ReminderReport } from "../../models/reminder-report.js";
 import { SessionReminder } from "../../models/session-reminder.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
+import type { BusyTimes } from "./busy-times.js";
 import { ParticipantContext } from "./participant-context.js";
 
 export class SessionReminders {
@@ -28,19 +29,23 @@ export class SessionReminders {
   private readonly messages: IMessagesService;
   private readonly log: ILog | null;
   private readonly changed: () => void;
+  private readonly busyTimes: BusyTimes;
   private readonly events: IEventSink | null;
   private readonly skipped: Set<string> = new Set();
 
-  public constructor(context: DatabaseContext, messages: IMessagesService, log: ILog | null, changed: () => void, events: IEventSink | null = null) {
+  public constructor(context: DatabaseContext, messages: IMessagesService, log: ILog | null, changed: () => void, busyTimes: BusyTimes,
+    events: IEventSink | null = null) {
     this.context = context;
     this.messages = messages;
     this.log = log;
     this.changed = changed;
+    this.busyTimes = busyTimes;
     this.events = events;
   }
 
   public async listAsync(transaction?: SqlTransaction): Promise<readonly SessionReminder[]> {
-    return this.read(await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectSessionReminders, [])));
+    return this.read(await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectSessionReminders, [])))
+      .filter(t => Object.isNull(t.endedAt));
   }
 
   public async waitingAsync(transaction?: SqlTransaction): Promise<readonly SessionReminder[]> {
@@ -83,10 +88,13 @@ export class SessionReminders {
 
   public async refusesAsync(source: Message, prompts: readonly string[], now: number, openedAtOf: (sessionId: string) => number | null): Promise<boolean> {
     return await this.context.database.connection.runInTransactionAsync(async transaction => {
-      const due = (await this.listOfAsync(source.chatId, source.teammateId, transaction)).filter(t => !t.isMissed && prompts.some(u => t.asks(u)))
+      const asked = (await this.storedOfAsync(source.chatId, source.teammateId, transaction)).filter(t => prompts.some(u => t.asks(u)));
+      const since = this.busyTimes.idleSince(source.chatId, source.teammateId, now);
+      const started = asked.filter(t => t.wasStartedBySelf(since));
+      const due = asked.filter(t => Object.isNull(t.endedAt) && !t.isMissed)
         .map(t => t.askedIn(openedAtOf(t.sessionId), now)).filter(t => !Object.isNull(t)).toSorted((t, u) => t.dueAt - u.dueAt).at(0);
       if (due?.isCancelled !== true)
-        return false;
+        return started.length > 0 && due?.isDueAt(now) !== true && !asked.some(t => started.every(u => t.endedInTurnAfter(u)));
       await this.updateAsync(due.nextRun(now) ?? due.missed(), transaction);
       return true;
     });
@@ -98,32 +106,37 @@ export class SessionReminders {
   }
 
   public async listOfAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<readonly SessionReminder[]> {
-    return this.read(await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectChatReminders,
-      [chatId, teammateId])));
+    return (await this.storedOfAsync(chatId, teammateId, transaction)).filter(t => Object.isNull(t.endedAt));
   }
 
-  public async firedAsync(source: Message, now: number): Promise<SessionReminder | null> {
+  public async dueAsync(source: Message, now: number): Promise<readonly SessionReminder[]> {
     if (await ParticipantContext.isResetSinceAsync(this.messages, source))
-      return null;
+      return [];
     return (await this.listOfAsync(source.chatId, source.teammateId)).filter(t => !t.isMissed && !t.isCancelled
-      && t.dueAt - Resources.reminderEarliness <= now).toSorted((t, u) => t.dueAt - u.dueAt).at(0) ?? null;
+      && t.isDueAt(now)).toSorted((t, u) => t.dueAt - u.dueAt);
+  }
+
+  public async possibleOwnerIdsAsync(source: Message, now: number): Promise<readonly string[]> {
+    const since = this.busyTimes.idleSince(source.chatId, source.teammateId, now);
+    return (await this.storedOfAsync(source.chatId, source.teammateId)).filter(t => t.mayRunAt(now, since)).map(t => t.setByMessageId);
   }
 
   public async keepAsync(source: Message, kind: string, hop: number, turns: number, report: ReminderReport): Promise<void> {
     await this.context.database.connection.runInTransactionAsync(async transaction => {
       if (await ParticipantContext.isResetSinceAsync(this.messages, source, Resources.maximumReplySequence, transaction))
         return;
-      const stored = await this.listOfAsync(source.chatId, source.teammateId, transaction);
+      const stored = await this.storedOfAsync(source.chatId, source.teammateId, transaction);
       for (const reminder of report.reminders.filter(t => !stored.some(u => u.isLeft && u.sessionId === report.sessionId && u.reminder.id === t.id))) {
         const next = new SessionReminder(Guid.createVersion7().toString(), source.chatId, source.teammateId, kind, report.sessionId, source.id, source.id, hop,
           turns, report.reportedAt, report.reportedAt, reminder);
         const old = stored.find(t => t.reminder.id === reminder.id && (t.isCancelled || t.isLeft || t.sessionId === report.sessionId));
-        await (Object.isUndefined(old) ? this.addAsync(next, transaction) : this.updateAsync(old.replacedBy(next, report.openedAt), transaction));
+        await (Object.isUndefined(old) ? this.addAsync(next, transaction)
+          : this.updateAsync(SessionReminders.isOver(old) ? old.ended(report.reportedAt) : old.replacedBy(next, report.openedAt), transaction));
       }
-      for (const old of stored)
+      for (const old of stored.filter(t => Object.isNull(t.endedAt)))
         if (SessionReminders.isGone(old, report))
           await (!old.isCancelled && old.isDroppedBy(report.openedAt, report.readyAt) && !report.removedIds.includes(old.reminder.id)
-            ? this.updateAsync(old.missed(), transaction) : this.removeAsync(old.id, transaction));
+            ? this.updateAsync(old.missed(), transaction) : this.endAsync(old, report.reportedAt, transaction));
     });
     this.changed();
     await this.tellAsync(source.chatId);
@@ -154,12 +167,13 @@ export class SessionReminders {
       [JSON.stringify(reminder.toJson()), JSON.stringify(reminder.toJson()), new Date().toISOString(), reminder.id]));
   }
 
-  public async moveOnAsync(reminder: SessionReminder, now: number, transaction: SqlTransaction): Promise<void> {
+  public async moveOnAsync(reminder: SessionReminder, now: number, transaction: SqlTransaction, isStartedBySelf: boolean = false): Promise<void> {
     const current = await this.findDueAsync(reminder, transaction);
     if (Object.isUndefined(current))
       return;
-    const next = current.nextRun(now);
-    await (Object.isNull(next) ? this.removeAsync(current.id, transaction) : this.updateAsync(next, transaction));
+    const moved = current.startedBySelf(isStartedBySelf ? now : null);
+    const next = moved.nextRun(now);
+    await (Object.isNull(next) ? this.endAsync(moved, now, transaction) : this.updateAsync(next, transaction));
   }
 
   public async passOverAsync(reminder: SessionReminder, now: number): Promise<void> {
@@ -195,6 +209,23 @@ export class SessionReminders {
     if (report.removedIds.includes(reminder.reminder.id))
       return reminder.isCancelled || reminder.sessionId === report.sessionId;
     return report.isWhole && (reminder.isCancelled || reminder.isHeldBy(report.sessionId, report.openedAt)) && !report.reminders.some(t => t.id === reminder.reminder.id);
+  }
+
+  private static isOver(reminder: SessionReminder): boolean {
+    return !Object.isNull(reminder.endedAt) && !Object.isNull(reminder.startedAt);
+  }
+
+  private async storedOfAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<readonly SessionReminder[]> {
+    return this.read(await (transaction ?? this.context.database.connection).queryAsync(new SqlQuery(Resources.selectChatReminders,
+      [chatId, teammateId])));
+  }
+
+  private async endAsync(reminder: SessionReminder, now: number, transaction: SqlTransaction): Promise<void> {
+    const since = this.busyTimes.idleSince(reminder.chatId, reminder.teammateId, now);
+    await (reminder.mayRunAt(now, since) ? this.updateAsync(reminder.ended(now), transaction) : this.removeAsync(reminder.id, transaction));
+    for (const old of await this.storedOfAsync(reminder.chatId, reminder.teammateId, transaction))
+      if (!Object.isNull(old.endedAt) && !old.mayRunAt(now, since))
+        await this.removeAsync(old.id, transaction);
   }
 
   private async findDueAsync(reminder: SessionReminder, transaction: SqlTransaction): Promise<SessionReminder | undefined> {

@@ -660,6 +660,20 @@ export class Resources {
 
   public static readonly codexOwnComputerToolsOff: JsonObject = { browser_use: false, computer_use: false };
   public static readonly codexDelegationOff: JsonObject = { multi_agent: false, multi_agent_v2: false };
+  public static readonly codexAgentsSettingVersion: string = "0.150.0";
+  public static readonly codexAgentsOff: JsonObject = { agents: { enabled: false } };
+  public static readonly codexIsolatedVersion: string = "0.179.0";
+  public static readonly codexCheckingVersion: string = "0.180.0";
+  public static readonly codexIsolatedField: string = "isolatedDynamicTools";
+  public static readonly codexIsolatedStart: JsonObject = {
+    isolatedDynamicTools: true,
+    dynamicTools: [],
+    environments: [],
+    baseInstructions: "Answer the message from its text alone."
+  };
+  public static readonly codexNotIsolated: string = "Codex didn't start in its isolated mode, so TeamRun sent it nothing.";
+  public static readonly codexUsedTool: string = "Codex started a tool in a turn that only reads the text it gets, so TeamRun ended the turn.";
+  public static readonly codexItemUnreadable: string = "Codex sent a part of its answer that TeamRun can't read, so TeamRun ended the turn.";
   public static readonly codexNoToolsConfig: JsonObject = {
     plugins: {},
     notify: [],
@@ -1538,6 +1552,7 @@ export class Resources {
   public static readonly claudeAttachmentsOffVariable: string = "CLAUDE_CODE_DISABLE_ATTACHMENTS";
   public static readonly claudeCheckingVersion: string = "2.1.358";
   public static readonly claudeCheckingPlatforms: readonly string[] = [Resources.macPlatform];
+  public static readonly codexCheckingPlatforms: readonly string[] = [Resources.macPlatform];
   public static readonly claudeCheckingTools: readonly string[] = ["Read", "Glob", "Grep"];
   public static readonly claudeCheckGateQuestion: string = "Ready to check?";
   public static readonly claudeCheckGateReason: string = "TeamRun only reads how Claude Code started.";
@@ -2590,6 +2605,8 @@ export class Resources {
   public static readonly imageViewItemType: string = "imageView";
   public static readonly sleepItemType: string = "sleep";
   public static readonly hookPromptItemType: string = "hookPrompt";
+  public static readonly codexTextItemTypes: readonly string[] = [Resources.userMessageItemType, Resources.reasoningItemType, Resources.agentMessageItemType,
+    Resources.contextCompactionItemType];
   public static readonly codexFollowUpItemTypes: readonly string[] = [Resources.commandExecutionItemType, Resources.fileChangeItemType,
     Resources.mcpToolCallItemType, Resources.dynamicToolCallItemType, Resources.collabAgentToolCallItemType, Resources.imageViewItemType,
     Resources.sleepItemType, Resources.functionCallOutputItemType, Resources.userMessageItemType, Resources.hookPromptItemType];

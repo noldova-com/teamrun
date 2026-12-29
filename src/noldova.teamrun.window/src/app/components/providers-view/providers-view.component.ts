@@ -25,7 +25,7 @@ import {
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { AuthStatus, type DiscoveredProfile, NameOrder, ProfileFolderPath, type Provider, type ProviderKindInstallation, ProviderKindInstallState,
+import { type AccountOrder, AuthStatus, type DiscoveredProfile, NameOrder, ProfileFolderPath, type Provider, type ProviderKindInstallation, ProviderKindInstallState,
   type ProviderRemovalEffect }
   from "@noldova/teamrun.protocol";
 import {
@@ -34,16 +34,20 @@ import {
   ButtonComponent,
   ButtonSize,
   ButtonVariant,
+  CheckboxComponent,
   ConfigurationTableComponent,
   IconButtonComponent,
   LinkOpenEvent,
   SectionHeaderActionDirective,
   SectionHeaderComponent,
-  SpinnerComponent
+  SpinnerComponent,
+  SwitchComponent,
+  TooltipDirective
 } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
 import { ProjectsGroup } from "../../enums/projects-group";
+import type { AccountOrderView } from "../../models/account-order-view";
 import { FocusAfterDelete } from "../../models/focus-after-delete";
 import type { ProviderFoundRow } from "../../models/provider-found-row";
 import type { ProviderGroup } from "../../models/provider-group";
@@ -53,8 +57,10 @@ import { ProviderTerminalLine } from "../../models/provider-terminal-line";
 import type { ProviderRow } from "../../models/provider-row";
 import type { ResetChoice } from "../../models/reset-choice";
 import { ResetNote } from "../../models/reset-note";
+import { AccountOrderReader } from "../../services/account-order.reader";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ClockService } from "../../services/clock.service";
+import { FormatterService } from "../../services/formatter.service";
 import { ProjectsLayoutService } from "../../services/projects-layout.service";
 import { ProviderRemovalLines } from "../../services/provider-removal-lines";
 import { ProviderRows } from "../../services/provider-rows";
@@ -70,9 +76,9 @@ import { ProviderTerminalComponent } from "../provider-terminal/provider-termina
 
 @Component({
   selector: "nol-teamrun-providers-view",
-  imports: [ButtonComponent, ConfigurationTableComponent, FirstTeammateComponent, IconButtonComponent, ProviderAddComponent,
+  imports: [ButtonComponent, CheckboxComponent, ConfigurationTableComponent, FirstTeammateComponent, IconButtonComponent, ProviderAddComponent,
     ProviderListComponent, ProviderMenuComponent, ProviderStepComponent, ProviderTerminalComponent, SectionHeaderActionDirective, SectionHeaderComponent,
-    SpinnerComponent],
+    SpinnerComponent, SwitchComponent, TooltipDirective],
   providers: [ChatStoreService.provider, ProjectsLayoutService.provider],
   templateUrl: "./providers-view.component.html",
   styleUrls: ["../settings-view.css", "../failure-row.css", "./providers-view.component.css"]
@@ -89,7 +95,16 @@ export class ProvidersViewComponent {
   protected readonly groups: Signal<readonly ProviderGroup[]> = computed(() => {
     const providers = this.store.providers();
     return this.builder.kindsInOrder(providers.map(t => t.kind))
-      .map(kind => this.builder.groupOf(kind, NameOrder.sort(providers.filter(t => t.kind === kind), t => t.label)));
+      .map(kind => this.builder.groupOf(kind, providers.filter(t => t.kind === kind)));
+  });
+  protected readonly orders: Signal<ReadonlyMap<string, AccountOrderView>> = computed(() => new Map([...new Set(this.store.providers().map(t => t.kind))]
+    .flatMap(t => {
+      const view = this.orderReader.read(t, this.builder.kindNameOf(t));
+      return Object.isNull(view) ? [] : [[t, view] as const];
+    })));
+  private readonly orderedAccounts: Signal<string> = computed(() => {
+    const ordered = this.store.accountOrders().filter(t => t.enabled).flatMap(t => t.accounts);
+    return ordered.filter(t => Object.isNull(this.store.providerStopReason(t))).join(Resources.limitPoolSeparator);
   });
   protected readonly yourGroups: Signal<readonly ProviderListGroup[]> = computed(() => this.groups().filter(t => t.rows.some(u => u.provider.enabled))
     .map(t => this.headed(t, t.rows.filter(u => u.provider.enabled))));
@@ -189,6 +204,8 @@ export class ProvidersViewComponent {
   private readonly clock: ClockService = inject(ClockService);
   private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly now: WritableSignal<number> = signal(this.clock.now());
+  private readonly orderReader: AccountOrderReader = new AccountOrderReader(this.store, inject(UsageFormatterService),
+    inject(FormatterService));
   private readonly builder: ProviderRows = new ProviderRows(this.store, inject(UsageFormatterService), navigator.platform, this.now);
   private readonly removals: ProviderRemovalLines = new ProviderRemovalLines(this.store, this.builder);
   private readonly announcer: Announcer = inject(Announcer);
@@ -240,6 +257,11 @@ export class ProvidersViewComponent {
       const kinds = this.resetKinds();
       for (const provider of this.isShown() ? this.withPlans() : [])
         untracked(() => this.readPlan(provider, kinds.has(provider.kind)));
+    });
+    effect(() => {
+      const ids = this.isShown() ? this.orderedAccounts() : String.empty;
+      untracked(() => this.store.providers().filter(t => ids.split(Resources.limitPoolSeparator).includes(t.id))
+        .forEach(t => void this.store.modelCatalogs.load(t.kind, t.id)));
     });
     effect(() => {
       const ids = this.isShown() && this.store.kindsLoaded() ? this.checkable() : [];
@@ -373,6 +395,72 @@ export class ProvidersViewComponent {
     await this.store.setProviderEnabled(providerId, enabled, this.report);
     FocusAfterDelete.later(this.injector, control, () => this.isFolded(providerId) ? null : this.rowPart(providerId, ".nol-teamrun-row-menu"),
       () => this.host.nativeElement.querySelector<HTMLElement>(".nol-teamrun-disabled-header button"));
+  }
+
+  protected orderOf(provider: Provider): AccountOrderView | null {
+    return provider.enabled ? this.orders().get(provider.kind) ?? null : null;
+  }
+
+  protected leaveOutOf(provider: Provider): (() => void) | null {
+    const order = this.orderOf(provider)?.order ?? null;
+    return Object.isNull(order) || !order.enabled || !order.accounts.includes(provider.id) || this.enabledIn(order) < 3 ? null
+      : () => void this.leaveOut(order, provider, true);
+  }
+
+  protected saveOrder(order: AccountOrder): Promise<boolean> {
+    this.error.set(null);
+    return this.store.saveAccountOrder(order, this.report);
+  }
+
+  protected async switchOrder(order: AccountOrder, enabled: boolean): Promise<void> {
+    const control = document.activeElement;
+    await this.saveOrder(order.with({ enabled }));
+    this.keepFocus(control, () => this.host.nativeElement.querySelector<HTMLElement>(`[data-kind="${CSS.escape(order.kind)}"] .nol-teamrun-row-menu`));
+  }
+
+  protected leaveOut(order: AccountOrder, provider: Provider, isOut: boolean): Promise<boolean> {
+    return this.saveOrder(order.with({ leftOut: isOut ? [...order.leftOut, provider.id] : order.leftOut.filter(t => t !== provider.id) }));
+  }
+
+  protected async include(order: AccountOrder, provider: Provider): Promise<void> {
+    const control = document.activeElement;
+    await this.leaveOut(order, provider, false);
+    this.keepFocus(control, () => this.rowPart(provider.id, ".nol-teamrun-row-menu"));
+  }
+
+  protected async useAccount(provider: Provider): Promise<void> {
+    const control = document.activeElement;
+    this.error.set(null);
+    await this.store.useAccount(provider.id, this.report);
+    this.keepFocus(control, () => this.rowPart(provider.id, ".nol-teamrun-row-menu"));
+  }
+
+  protected canMove(provider: Provider, by: number): boolean {
+    return !Object.isUndefined(this.besideInOrder(provider, by));
+  }
+
+  protected async moveAccount(order: AccountOrder, provider: Provider, by: number): Promise<void> {
+    const other = this.besideInOrder(provider, by);
+    if (Object.isUndefined(other))
+      return;
+    const swapped = order.providerIds.map(t => t === provider.id ? other.id : t === other.id ? provider.id : t);
+    await this.saveOrder(order.with({ providerIds: swapped }));
+    const selectors = by < 0 ? [".nol-teamrun-account-up", ".nol-teamrun-account-down"] : [".nol-teamrun-account-down", ".nol-teamrun-account-up"];
+    afterNextRender(() => selectors.map(t => this.rowPart(provider.id, `${t}:not(:disabled)`)).find(t => !Object.isNullOrUndefined(t))?.focus(),
+      { injector: this.injector });
+  }
+
+  private keepFocus(control: Element | null, after: () => HTMLElement | null): void {
+    FocusAfterDelete.later(this.injector, control, () => control instanceof HTMLElement && control.isConnected ? control : null, after);
+  }
+
+  private enabledIn(order: AccountOrder): number {
+    return this.store.providers().filter(t => t.enabled && order.accounts.includes(t.id)).length;
+  }
+
+  private besideInOrder(provider: Provider, by: number): Provider | undefined {
+    const shown = this.store.providers().filter(t => t.kind === provider.kind && t.enabled);
+    return shown[shown.findIndex(t => t.id === provider.id) + by];
   }
 
   private isFolded(providerId: string): boolean {
@@ -549,7 +637,7 @@ export class ProvidersViewComponent {
 
   private headed(group: ProviderGroup, rows: readonly ProviderRow[]): ProviderListGroup {
     return new ProviderListGroup(group.kind, group.name, rows, [], this.noteOf(group.kind, group.installation), group.installation,
-      this.updatedOf(group.installation));
+      this.updatedOf(group.installation), rows.some(t => t.provider.enabled) ? this.orders().get(group.kind) ?? null : null);
   }
 
   private noteOf(kind: string, installation: ProviderKindInstallation | null): string | null {

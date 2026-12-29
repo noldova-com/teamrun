@@ -382,6 +382,7 @@ export class SavingSendsTests {
     const during = await host.engine.listWaitingAsync(new ChatIdParams(chat.id));
     host.timer.advance(Resources.slowSendDelay);
     await host.until("the queue to say that it sends", async () => (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).isSending);
+    const slow = await host.engine.listWaitingAsync(new ChatIdParams(chat.id));
     held.refusals = refusals;
 
     const stopped = await BoundedWait.endAsync(host.engine.cancelChatAsync(new ChatIdParams(chat.id)));
@@ -400,6 +401,7 @@ export class SavingSendsTests {
     const folder = join(host.directory.path, "attachments", "waiting-files", chat.id, taken.id);
 
     Assert.areEqual("false 0 false 1", [during.isSending, stopped.length, after.isSending, requestsAfterStop].join(" "));
+    Assert.areEqual("false", slow.messages.map(t => t.isGoing).join());
     Assert.areEqual([null, Resources.messageTakenBack, Resources.messageTakenBack].map(t => `${taken.id} Taken back ${t}`).join("|"),
       [during, whileOwed, after].map(t => t.messages.map(u => `${u.id} ${u.message.text} ${u.failure}`).join()).join("|"));
     Assert.areEqual(1, readdirSync(folder).length);

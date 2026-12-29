@@ -7,6 +7,7 @@
  */
 
 import { MessageStatus } from "@noldova/teamrun.protocol";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { Resources } from "../../../../src/resources";
 import { LineSteps } from "../../../fixtures/line-steps.fixture";
@@ -44,6 +45,35 @@ describe("HistoryComponent with the work of other chats' messages on one closed 
 
     expect(lines()).toEqual(["5 messages from Alice · 12:01–12:05 PM"]);
   });
+
+  it.each(["900px", "300px"].flatMap(width => [
+    { width, tasks: ["Run the tests"], names: ["Bob"], before: "1 message from Bob", after: "1 task finished" },
+    { width, tasks: ["Run the tests", "Check the links"], names: ["Bob", "Alice"], before: "2 messages from Bob, Alice", after: "2 tasks finished" }
+  ]))("counts $tasks.length ended task in a chat $width wide without the names of the $names.length messages that wait since, and keeps the kit's gap before the time",
+    async ({ width, tasks, names, before, after }) => {
+      feed.view.element().style.width = width;
+      feed.own("Check the release.", 0).reply("The checks run.", 1)
+        .woken([], 2, [], { wakeTasks: tasks.map(t => ({ kind: "command", name: t, ending: "exited with code 0", text: "3 passed" })) });
+      await feed.openAsync();
+      names.forEach((t, index) => feed.from(t, "Look at this too.", index + 3));
+      await feed.receiveAsync(names.length);
+      const gapOnTheLine = (): number | null => {
+        const words = document.createRange();
+        words.selectNodeContents(Required.of(feed.all("nol-teamrun-work-line .sent-toggle")[0]));
+        const { right, bottom } = words.getBoundingClientRect();
+        return box(".work-time").top >= bottom ? null : box(".work-time").left - right;
+      };
+      const first = { words: feed.all("nol-teamrun-work-line .sent-toggle").map(t => t.textContent.trim()), gap: gapOnTheLine() };
+
+      for (const [index] of names.entries())
+        await feed.putAsync(3 + names.length + index, `m${3 + index}`, [], MessageStatus.Pending, 5);
+      const space = AppearanceFixture.measureLook("space-1");
+
+      expect(first.words).toEqual([before]);
+      expect(first.gap ?? space).toBeCloseTo(space, 0);
+      expect(feed.all("nol-teamrun-work-line .sent-toggle").map(t => t.textContent.trim())).toEqual([after]);
+      expect(gapOnTheLine()).toBeCloseTo(space, 0);
+    });
 
   it.each(["29.5rem", "23.5rem"])("drops a long line's time first, then shortens its names, and keeps its count whole in a chat %s wide", async width => {
     feed.view.element().style.width = width;

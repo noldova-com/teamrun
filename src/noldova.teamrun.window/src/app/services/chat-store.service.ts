@@ -9,7 +9,7 @@
 import { type FactoryProvider, InjectionToken, type Signal, type WritableSignal, computed, inject, signal, untracked } from "@angular/core";
 
 import "@noldova/context.core";
-import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
+import { JsonException, JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { CommandRun, FailureCode, NotificationAction, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
 import { type IWindowPartContext, LinkPlace, RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import { type LaunchedTerminal, TerminalLaunch, TerminalLauncher, type TerminalShellKind } from "@noldova/terminal.window";
@@ -23,6 +23,7 @@ import {
   InstructionEditParams,
   type InstructionKey,
   InstructionKeyParams,
+  AccountOrder,
   Approval,
   ApprovalDecideParams,
   ApprovalKind,
@@ -138,6 +139,7 @@ import {
   ProviderKindListParams,
   ProviderKindInstallState,
   ProviderListModelsParams,
+  ProviderModel,
   ProviderModelList,
   type ProviderProfile,
   ProviderProfileDiscoverParams,
@@ -191,6 +193,7 @@ import { LinkGesture } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources";
 import { ChatAction } from "../enums/chat-action";
+import { EditOutcome } from "../enums/edit-outcome";
 import { HistoryRead } from "../enums/history-read";
 import { SendKey } from "../enums/send-key";
 import { TeammateStopReason } from "../enums/teammate-stop-reason";
@@ -275,6 +278,7 @@ export class ChatStoreService {
   private readonly welcomingSignal: WritableSignal<boolean> = signal(false);
   private readonly firstTeammateStepSignal: WritableSignal<boolean> = signal(false);
   private readonly providersSignal: WritableSignal<readonly Provider[]> = signal([]);
+  private readonly accountOrdersSignal: WritableSignal<readonly AccountOrder[]> = signal([]);
   private readonly apiKeysSignal: WritableSignal<readonly ApiKey[] | null> = signal(null);
   private readonly instructionsSignal: WritableSignal<readonly Instruction[] | null> = signal(null);
   private readonly signingInSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -465,10 +469,13 @@ export class ChatStoreService {
   public readonly providersTitle: Signal<string> = computed(() => this.firstTeammateStep() ? Resources.firstTeammateStepTitle : Resources.providersTitle);
   public readonly kindsLoaded: Signal<boolean> = this.kindsLoadedSignal.asReadonly();
   public readonly loadingKinds: Signal<boolean> = computed(() => this.kindLoadsSignal() > 0);
-  public readonly providers: Signal<readonly Provider[]> = computed(() => NameOrder.sort(this.providersSignal(), t => t.label));
+  public readonly accountOrders: Signal<readonly AccountOrder[]> = this.accountOrdersSignal.asReadonly();
+  public readonly providers: Signal<readonly Provider[]> = computed(() =>
+    AccountOrder.sort(NameOrder.sort(this.providersSignal(), t => t.label), this.accountOrdersSignal()));
   public readonly providersByKind: Signal<readonly Provider[]> = computed(() => {
     const kinds = this.kinds();
-    return NameOrder.sort(this.providers(), t => kinds.find(u => u.id === t.kind)?.displayName ?? t.kind, t => t.label);
+    return AccountOrder.sort(NameOrder.sort(this.providers(), t => kinds.find(u => u.id === t.kind)?.displayName ?? t.kind, t => t.label),
+      this.accountOrdersSignal());
   });
   public readonly enabledProviders: Signal<readonly Provider[]> = computed(() => this.providersByKind().filter(t => t.enabled));
   public readonly foundKindNames: Signal<readonly string[]> = computed(() => this.kinds()
@@ -1367,7 +1374,8 @@ export class ChatStoreService {
       return null;
     if (Object.isNull(teammateId) || Object.isNull(context))
       return context;
-    const teammate = this.teammateIn(conversationId, teammateId);
+    const called = this.teammateIn(conversationId, teammateId);
+    const teammate = Object.isNull(called) ? null : this.following(called);
     return context.providerId === teammate?.providerId || teammate?.sustain === true && teammate.takeOvers.some(t => t.providerId === context.providerId)
       ? context : null;
   }
@@ -1581,7 +1589,9 @@ export class ChatStoreService {
   public stopReasonOf(teammate: Teammate, conversationId: string | null = null): TeammateStopReason | null {
     const reason = this.providerStopReason(teammate.providerId);
     const isPassedOver = reason === TeammateStopReason.ProviderTurnedOff || reason === TeammateStopReason.SignedOut;
-    const goesOn = isPassedOver && this.takeOversOf(teammate, conversationId).some(t => this.planUsageOfProvider(t.providerId, t.model)?.usedUp !== true);
+    const following = this.following(teammate);
+    const goesOn = isPassedOver && this.takeOversOf(following, conversationId).some(t => !following.passesOver(t)
+      && this.planUsageOfProvider(t.providerId, t.model)?.usedUp !== true);
     return goesOn ? null : reason;
   }
 
@@ -1753,9 +1763,10 @@ export class ChatStoreService {
     const place = this.placeIn(conversationId, teammate.id);
     if (teammate.isOnAnotherProvider(held))
       return teammate.sustain && !Object.isNull(place) && place.providerId !== teammate.inChat(held).providerId;
-    if (!teammate.sustain)
+    const following = this.following(teammate);
+    if (!following.sustain)
       return false;
-    const here = place ?? teammate.worksOn;
+    const here = place ?? following.worksOn;
     const providerId = Object.isNull(here) ? this.sessionProviderOf(conversationId, teammate.id) : here.providerId;
     return !Object.isNull(providerId) && providerId !== teammate.providerId;
   }
@@ -1782,7 +1793,7 @@ export class ChatStoreService {
 
   private bringBack(conversationId: string, own: Teammate, held: ChatMemberSettings | null): Promise<boolean> {
     const { providerId, model, effort } = own.inChat(held);
-    return Object.isNull(this.placeIn(conversationId, own.id))
+    return Object.isNull(this.placeIn(conversationId, own.id)) && this.following(own) === own
       ? this.updateTeammate(own.id, TeammateUpdateParams.of(own.id, { providerId: own.providerId }, own.providerId))
       : this.moveToAccount([own.id], new TeammateFallback(providerId, model, effort), conversationId);
   }
@@ -2104,7 +2115,9 @@ export class ChatStoreService {
 
   private async stopSent({ result, waiting }: MessageSendOutcome, conversationId: string): Promise<void> {
     if (!Object.isNull(waiting))
-      await this.removeWaiting(waiting);
+      await this.perform(async () => {
+        await this.request(MethodName.WaitingMessageRemove, new WaitingMessageIdParams(waiting.id).toJson());
+      }, this.actionFailed(ChatAction.StopReplies, conversationId, conversationId), conversationId);
     if (!Object.isNull(result))
       await this.perform(async () => {
         await Promise.all(result.replies.map(t => this.stopReply(t.id)));
@@ -2139,19 +2152,23 @@ export class ChatStoreService {
     return added;
   }
 
-  public editWaiting(waiting: WaitingMessage, text: string, attachments: readonly AttachmentInput[], mentioned: readonly string[],
-    answeredFlagIds: readonly string[]): Promise<boolean> {
+  public async editWaiting(waiting: WaitingMessage, text: string, attachments: readonly AttachmentInput[], mentioned: readonly string[],
+    answeredFlagIds: readonly string[]): Promise<EditOutcome> {
     const message = waiting.message;
     const params = new MessageSendParams(message.chatId, text, message.requested, message.providerId, attachments,
       mentioned, message.responderTeammateId, null, false, answeredFlagIds, false, message.answersQuestion);
-    return this.perform(async () => {
-      await this.request(MethodName.WaitingMessageEdit, new WaitingMessageEditParams(waiting.id, params).toJson());
+    let isSaved = false;
+    const isAnswered = await this.perform(async () => {
+      isSaved = await this.changeWaiting(MethodName.WaitingMessageEdit, waiting.id, new WaitingMessageEditParams(waiting.id, params).toJson());
     }, this.actionFailed(ChatAction.EditWaiting, waiting.id, waiting.chatId), waiting.chatId);
+    if (!isAnswered)
+      return EditOutcome.Failed;
+    return isSaved ? EditOutcome.Saved : EditOutcome.Sent;
   }
 
   public removeWaiting(waiting: WaitingMessage): Promise<boolean> {
     return this.perform(async () => {
-      await this.request(MethodName.WaitingMessageRemove, new WaitingMessageIdParams(waiting.id).toJson());
+      await this.changeWaiting(MethodName.WaitingMessageRemove, waiting.id, new WaitingMessageIdParams(waiting.id).toJson());
     }, this.actionFailed(ChatAction.RemoveWaiting, waiting.id, waiting.chatId), waiting.chatId);
   }
 
@@ -2179,8 +2196,20 @@ export class ChatStoreService {
 
   public sendWaitingNow(waiting: WaitingMessage): Promise<boolean> {
     return this.perform(async () => {
-      await this.request(MethodName.WaitingMessageSendNow, new WaitingMessageIdParams(waiting.id).toJson());
+      await this.changeWaiting(MethodName.WaitingMessageSendNow, waiting.id, new WaitingMessageIdParams(waiting.id).toJson());
     }, this.actionFailed(ChatAction.SendWaitingNow, waiting.id, waiting.chatId), waiting.chatId);
+  }
+
+  private async changeWaiting(method: MethodName, id: string, params: JsonObject): Promise<boolean> {
+    try {
+      await this.request(method, params);
+      return true;
+    }
+    catch (error) {
+      if (ChatStoreService.isAlreadySent(error, id))
+        return false;
+      throw error;
+    }
   }
 
   public awaitsPlanApproval(message: Message): boolean {
@@ -2295,7 +2324,7 @@ export class ChatStoreService {
     this.steeringSignal.update(t => new Set([...t, reply.id]));
     try {
       return await this.perform(async () => {
-        await this.request(MethodName.MessageSteer, new MessageIdParams(reply.id).toJson());
+        await this.changeWaiting(MethodName.MessageSteer, reply.id, new MessageIdParams(reply.id).toJson());
       }, this.actionFailed(ChatAction.SteerMessage, reply.id, reply.chatId));
     }
     finally {
@@ -2446,6 +2475,38 @@ export class ChatStoreService {
       && t.apiKeyId === provider.apiKeyId && t.serverAddress === provider.serverAddress);
     if (provider.enabled && !signsInAsBefore)
       void this.checkProvider(provider.id, report);
+  }
+
+  public following(teammate: Teammate): Teammate {
+    const order = this.accountOrdersSignal().find(t => t.isFollowedBy(teammate));
+    if (Object.isUndefined(order))
+      return teammate;
+    const accounts = this.providers().filter(t => order.accounts.includes(t.id));
+    return teammate.inOrder(order, accounts.filter(t => !this.readsLimits(t)).map(t => t.id),
+      accounts.filter(t => this.lacksModel(t, teammate.model)).map(t => t.id));
+  }
+
+  public readsLimits(provider: Provider): boolean {
+    return Object.isNull(provider.serverAddress) && this.kinds().find(t => t.id === provider.kind)?.reportsLimits === true;
+  }
+
+  public lacksModel(provider: Provider, model: string | null): boolean {
+    const catalog = this.modelCatalogs.loadedOf(provider.kind, provider.id);
+    return !Object.isNull(model) && !Object.isUndefined(catalog) && !catalog.partial && catalog.models.length > 0
+      && Object.isUndefined(ProviderModel.findIn(catalog.models, model));
+  }
+
+  public saveAccountOrder(order: AccountOrder, report: (message: string) => void): Promise<boolean> {
+    return this.perform(async () => this.keepAccountOrder(await this.request(MethodName.AccountOrderSet, order.toJson())), report);
+  }
+
+  public useAccount(providerId: string, report: (message: string) => void): Promise<boolean> {
+    return this.perform(async () => this.keepAccountOrder(await this.request(MethodName.AccountOrderUse, new ProviderIdParams(providerId).toJson())), report);
+  }
+
+  private keepAccountOrder(answer: unknown): void {
+    const order = AccountOrder.fromJson(answer);
+    this.accountOrdersSignal.update(t => [...t.filter(u => u.kind !== order.kind), order]);
   }
 
   public async setProviderEnabled(providerId: string, enabled: boolean,
@@ -3700,6 +3761,7 @@ export class ChatStoreService {
     const events = this.beginSnapshot();
     try {
       const providers = ChatStoreService.readArray(await this.request(MethodName.ProviderList, null), Provider.fromJson);
+      const orders = ChatStoreService.readArray(await this.request(MethodName.AccountOrderList, null), AccountOrder.fromJson);
       const signIns = ProviderSignIns.fromJson(await this.request(MethodName.ProviderSignInList, null));
       const teammates = ChatStoreService.readArray(await this.request(MethodName.TeammateList, null), Teammate.fromJson);
       const used = UsedTeammatesPayload.fromJson(await this.request(MethodName.UsedTeammateList, null));
@@ -3711,6 +3773,7 @@ export class ChatStoreService {
       const projects = listings.map(t => t.project);
       const show = (): void => {
         this.setProviders(providers);
+        this.accountOrdersSignal.set(orders);
         this.runningSignInsSignal.set(new Set(signIns.providerIds));
         this.modelListWaitsSignal.set(new Set(waits.map(t => t.key)));
         this.setTeammates(teammates);
@@ -5109,6 +5172,12 @@ export class ChatStoreService {
 
   private static isRefusalOver(error: unknown, code: ErrorCode, id: string): boolean {
     return ChatStoreService.refusedIds(error, code).includes(id);
+  }
+
+  private static isAlreadySent(error: unknown, id: string): boolean {
+    return ChatStoreService.isRefusalOver(error, ErrorCode.NotFound, id)
+      || ChatStoreService.isRefusalOver(error, ErrorCode.Conflict, id)
+        && ChatStoreService.isRefusalOver(error, ErrorCode.Conflict, ProtocolResources.messageSentRefusal);
   }
 
   private static refusedIds(error: unknown, code: ErrorCode): readonly string[] {

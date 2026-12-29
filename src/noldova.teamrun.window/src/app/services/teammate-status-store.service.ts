@@ -199,7 +199,9 @@ export class TeammateStatusStoreService {
   }
 
   private sustainHasRoom(teammate: Teammate): boolean {
-    return teammate.sustain && teammate.fallbacks.some(t => Object.isNull(this.chats.providerStopReason(t.providerId)) && !this.isUsedUp(t.providerId, t.model));
+    const following = this.chats.following(teammate);
+    return following.sustain && following.fallbacks
+      .some(t => !following.passesOver(t) && Object.isNull(this.chats.providerStopReason(t.providerId)) && !this.isUsedUp(t.providerId, t.model));
   }
 
   private isUsedUp(providerId: string, model: string | null): boolean {

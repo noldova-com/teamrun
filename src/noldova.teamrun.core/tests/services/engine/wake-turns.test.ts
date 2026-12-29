@@ -1599,7 +1599,7 @@ export class WakeTurnsTests {
   }
 
   @TestMethod
-  public async startsNoReplyForAWakeUpWhoseProviderOrWhoseKindsUsualProviderIsDisabled(): Promise<void> {
+  public async startsNoReplyForAWakeUpWhoseProviderOrWhoseKindsUsualProviderIsDisabledAndShowsTheResultInTheChat(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const provider = await host.createProviderAsync();
@@ -1617,7 +1617,11 @@ export class WakeTurnsTests {
 
     Assert.isNull(await WakeTurnsTests.listenerOf(host.adapter).onWakeAsync(new TurnWake("item-1", "npm run dev")));
     Assert.isNull(await WakeTurnsTests.listenerOf(usual).onWakeAsync(new TurnWake("item-2", "npm test")));
-    Assert.areEqual(4, (await host.messages.listAsync(new MessageListParams(chat.id, null))).length);
+    await host.engine.waitForIdle();
+    const shown = (await host.messages.listAsync(new MessageListParams(chat.id, null))).slice(4);
+    const reason = "This chat wasn't woken: the provider that asked for it is turned off or signed out.";
+    Assert.areEqual([reason, reason].join("|"), shown.map(t => t.details[1]?.text).join("|"));
+    Assert.areEqual("true,true", ["npm run dev", "npm test"].map((t, i) => shown[i]?.details[0]?.text?.includes(t)).join(","));
   }
 
   @TestMethod

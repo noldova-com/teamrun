@@ -26,12 +26,13 @@ export class AccountMoves {
 
   public rowsOf(teammate: Teammate, members: readonly ChatMember[] = []): readonly AccountMoveRow[] {
     const session = members.filter(t => t.teammateId === teammate.id).map(t => AccountMoves.sessionOf(teammate, t)).at(0) ?? null;
-    return this.rows(new Map([[teammate, teammate.worksOn ?? session ?? AccountMoves.ownOf(teammate)]]));
+    const following = this.store.following(teammate);
+    return this.rows(new Map([[following, following.worksOn ?? session ?? AccountMoves.ownOf(teammate)]]));
   }
 
   public rowsIn(members: readonly ChatMember[]): readonly AccountMoveRow[] {
     return this.rows(new Map(members.flatMap(t => this.store.teammates().filter(u => u.id === t.teammateId)
-      .map(u => u.inChat(t.settings)).map(u => [u, AccountMoves.placeIn(u, t)] as const))));
+      .map(u => this.store.following(u.inChat(t.settings))).map(u => [u, AccountMoves.placeIn(u, t)] as const))));
   }
 
   private rows(places: ReadonlyMap<Teammate, TeammateFallback>): readonly AccountMoveRow[] {

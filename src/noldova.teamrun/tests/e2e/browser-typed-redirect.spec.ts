@@ -10,6 +10,7 @@ import { createServer, type Server } from "node:http";
 
 import { expect } from "playwright/test";
 
+import { LinkedSite } from "./fixtures/linked-site.ts";
 import { LocalServer } from "./fixtures/local-server.ts";
 import { test } from "./fixtures/teamrun-app.fixture.ts";
 
@@ -53,18 +54,16 @@ test("an address the person types on a site Settings names lands on the second n
     const field = page.locator(".nol-browser-toolbar-field");
 
     await field.fill(`${first}/`);
-    await field.press("Enter");
+    await LinkedSite.pressEnterAsync(page, page.getByRole("tab", { name: "Landed", exact: true }));
 
     await expect(field).toHaveValue(`${second}/landed`, { timeout: 60_000 });
-    await expect(page.getByRole("tab", { name: "Landed", exact: true })).toBeVisible({ timeout: 60_000 });
     await expect(page.getByRole("heading", { name: /^Can't reach / })).toHaveCount(0);
     expect(requests).toEqual(expect.arrayContaining([`${FIRST_SITE}:${port}/`, `${SECOND_SITE}:${port}/landed`]));
     await testInfo.attach("landed", { body: await page.screenshot(), contentType: "image/png" });
 
     await field.fill(`${first}/elsewhere`);
-    await field.press("Enter");
+    await LinkedSite.pressEnterAsync(page, page.getByRole("heading", { name: `TeamRun's browser doesn't open ${unnamed}`, exact: true }));
 
-    await expect(page.getByRole("heading", { name: `TeamRun's browser doesn't open ${unnamed}`, exact: true })).toBeVisible({ timeout: 60_000 });
     expect(requests).toContain(`${FIRST_SITE}:${port}/elsewhere`);
     expect(requests.filter(t => t.startsWith(`${UNNAMED_SITE}:`))).toEqual([]);
     await testInfo.attach("not-allowed", { body: await page.screenshot(), contentType: "image/png" });

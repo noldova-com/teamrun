@@ -7,6 +7,114 @@ That pull request also adds the release's notes for people who use the app to th
 
 ## Unreleased
 
+## 0.0.48
+
+### Added
+
+- **One account at a time:** with several accounts of Claude Code or Codex, you can put them in an order on the Providers page, and all teammates work on one of them until it's used up, then go on together with the next (#3036).
+  The page shows which account is in use, which one is next and when each resets, and **Use now** switches by hand.
+  It stays off until you turn it on.
+- **See-through windows:** the **Window opacity** slider on the **Appearance** page of Settings makes the background of every window see-through, down to 0 percent (#3089).
+  Text, messages and cards keep their full color.
+  It is offered on macOS, on Windows 11 version 22H2 (build 22621) or later, and on Linux in a Wayland session; while forced colors are on, the window stays opaque.
+  On macOS and that Windows version, **Blur** beside it blurs what is behind the window; it is on by default.
+- **Archive a chat:** **Archive** in a chat's menu takes it out of the Explorer without deleting anything, with **Undo** for a few seconds (#3135).
+  **Archived chats**, at the end of the Explorer, lists them; **Unarchive** or a message brings a chat back, and so does a teammate's question or flag for you in it.
+  TeamRun asks first while a reply, a background task, a reminder or a question is still open in the chat, and search still finds archived chats.
+  A teammate can archive a chat after you allow it, and the command line has `archive-chat` and `unarchive-chat`.
+- **Questions from other programs** let a terminal or editor ask a teammate for text without opening a chat or giving the teammate tools (#3158).
+  The Teammates view shows the last question's usage when the provider reports it.
+  Claude needs Claude Code 2.1.290 or later to write titles and handover summaries.
+- **Two fingers magnify a page on a Mac:** move them apart on the trackpad to see a page in the browser, or a page or canvas in a chat, up to 4 times larger, and together to bring it back (#3222).
+  A page that handles the gesture itself, such as a map, keeps it.
+  Cmd+0 brings it back too, and so do **100%** on a canvas and **Actual size** on a page in a chat.
+
+### Changed
+
+- **Your enabled providers come first:** the providers you have disabled stand below them under **Disabled**, folded until you open it (#3051).
+  Kinds and accounts are sorted by name, in the same order in every list where you choose a provider.
+- **Softer icons of one size:** icons are a little lighter than the words beside them, so the words come first, and icons that looked too big or too small now match the others (#3119).
+  An icon takes the text's color while its button is under the pointer, on or open.
+  Warnings, errors and other icons that carry a meaning keep their colors.
+- **The Providers page checks your sign-ins by itself:** "Checked … ago" is gone (#3136).
+  This happens when you open the page, and a row speaks up only when something is wrong.
+  The arrow beside **Your providers** now says what it does, **Check sign-ins, usage and updates**, and does all three.
+  Beside each kind you see its version and whether it updates by itself, asks first, or isn't checked for updates.
+- **A Sustain entry's model and effort can be changed in place:** in the teammate's dialog, under **Fallback order**, each saved entry now has its model and effort as fields (#3143).
+  Before, you had to remove the entry and add it again.
+  A teammate that works on the entry you change goes on with the changed one.
+- **A teammate with two entries of one account stays on the one it uses:** before, it could go on with the other one at its next reply (#3143).
+- **An account that reached its limit says so, and when it's back:** the status bar, the Providers page and the organization now say "used up, back at 9:00 AM", with the day when that isn't today, instead of "99%" (#3174).
+  A provider can refuse a reply before its own meter is full; the last figure stays in the tooltip.
+  A limit of a few hours, or one for a single group of models, is named, such as "5h used up", and so is a provider's own group of models, such as "Gemini 5h used up".
+- **The Mode setting offers System first,** then Light and Dark (#3222).
+
+### Fixed
+
+- **A moved teammate keeps its permission mode:** a teammate that another teammate moves to a second account of the same provider keeps the permission mode you chose for it (#3041).
+  On another provider it gets the closest mode that allows no more, and when that is less than before, a line in the chat says which mode it had and which it has now.
+- **An unsent answer to a teammate's flag still answers it after a restart:** the message box keeps which flags its text answers, so sending it later closes them and reaches the teammates who raised them (#3062).
+  Before, the quote came back without its flag: the flag stayed open, and only a teammate the text named got the answer.
+- **Teammates go on when you remove their provider:** with Sustain on, a teammate moves to the next provider in their list instead of staying on the removed one, with a line in the chat, and never with a permission mode that allows more (#3126).
+  Before you confirm, TeamRun names each teammate that uses the provider and says where they go on, or that they will stop answering.
+- **A model or effort you chose for a chat holds on another account:** when a teammate with Sustain goes on with another account of the same provider, its replies there keep the model, effort and speed you chose for the chat, if that account offers them (#3130).
+  Before, they ran with the model and effort of the entry in its list, and choosing others in the chat did nothing.
+  Where an account doesn't offer the model or effort you chose, the reply runs with the ones set for that account, or its defaults, also with Sustain off, and your choice stays saved.
+  On another provider the entry's model and effort still count, and your choice counts again once the teammate is back.
+  The message box and the teammate's tooltip now show the model and effort the next reply uses, and **Change in the teammate** opens the list they come from.
+- **Moving a chat to another provider always counts:** a teammate moved in one chat with **Move to provider** just as a reply starts there now works with the provider you chose from the next reply on (#3147).
+  Before, the move could be lost when the provider chosen earlier in that chat had just run out or been turned off.
+- **A deleted chat says so:** opening a chat that was deleted, such as from an old tab, a link or a notification, shows **This chat was deleted.** instead of an empty chat with two errors (#3155).
+- **Messages stay in the order you wrote them when a background task ends:** a reply that was held back by the reply to a background task's end no longer keeps its place above it (#3160).
+  Before, a message you wrote later could stand above earlier ones, with its answer in the middle of the chat, and the chat showed two working replies of the same teammate.
+  Chats saved with the wrong order are put right when TeamRun starts.
+- **A teammate can answer your message while the reply to a background task runs:** `teamrun_answer_person` no longer says that no message waits (#3160).
+  The time and the sent messages in a reply's header are now that reply's own.
+- **A teammate goes on when its own account is turned off or signed out:** with Sustain on, it stays on the account it works on now, or takes the next one in its list, instead of refusing your message (#3162).
+- **Pull request rows under the pointer:** the "..." button no longer touches the count of removed lines below it (#3166).
+- **A long reply moves to another account:** when a teammate with Sustain reaches a usage limit in the middle of a long reply, its older steps are shortened to what was run and how it ended, so the reply goes on with the next account (#3172).
+  Before, it stopped with "has no room for the chat's handover", though the other accounts had usage left.
+  A new session on another account now also gets every message since the last summary of the chat, not only the newest 64 KB, as long as its model has room for them.
+  **Show details** on the line where the teammate moved says what was shortened or left out.
+  When every account is out, the reply now says that a message from you goes on with the work once one has room again.
+- **A chat that returns to its teammate's provider keeps the check of its mode:** the permission mode chosen in the chat is compared also while a provider hasn't listed its modes yet (#3175).
+  When no mode of the teammate's own provider is as strict, TeamRun says so and changes nothing.
+- **A message from outside starts an added agent in its default mode:** the reply runs in the agent's default mode, as for the other providers, and so does every turn that follows from it (#3179).
+  A mode you chose in the outside chat itself stays, and so do the modes you set elsewhere.
+- **Codex replies in parallel chats** now continue when one teammate is read-only and another uses the same provider with its own MCP servers enabled (#3180).
+  Switching a chat into or out of read-only mode keeps the same session.
+  The chat tells you which background commands and sub-agents stopped when you switched.
+  When Codex updates while another chat is busy, you can keep sending messages in both chats (#3195).
+- **A waiting reply's model, effort and speed are checked also after you clear the chat's choice:** a reply sent with settings you chose for the chat now has them checked against the account it uses when it starts, even if you cleared them while it waited or TeamRun was updated meanwhile (#3184).
+- **Refreshing the Providers page asks once for a new sign-in's usage:** an account that reports no usage right away is no longer asked twice in one refresh (#3186).
+- **Requests above the message box** keep long commands and their reasons inside the chat column (#3189).
+  When the teammate's name and time are visible in the chat, the hand appears there only once.
+- **A teammate keeps its context window on another account:** when Sustain, **Move to provider** or a removed provider takes a teammate to another entry of its list, the context window you chose for the teammate goes along (#3190).
+  Before, the reply there ran with the model's full window, so its session grew larger and used up the account sooner.
+  On another model your choice only makes the window smaller, never larger than that model's own.
+- **A reply shows the context window it was asked with** beside its model and effort, when you chose one (#3190).
+- **A window that stays blank loads again by itself:** it could stay empty for good when one of the app's own files wasn't served as it opened (#3222).
+- **A video's full screen on a Mac takes only its own display:** every other display keeps its menu bar and its Dock (#3222).
+- **The pointer works again in and after a page's full screen on a Mac:** the page and the window could stop getting its moves (#3222).
+- **The button on a playing video stays on Windows:** it no longer goes away at once as the page enters or leaves full screen while the pointer rests (#3222).
+- **Ctrl+W, or Cmd+W on a Mac, in a pop-up window of a site closes only that window:** it closed the tab behind it too (#3222).
+- **Codex background results** reach the next message in the same chat even if you first run `/compact` or `/review`, or a reply stops before it starts (#3229).
+  Switching permission modes as a command or sub-agent finishes lets it save its result before the next reply starts (#3230).
+- **A reminder keeps the mode of the reply that set it:** it no longer takes the permission mode of a later message in the same chat (#3237).
+  The reply that an ended background command or helper starts keeps the mode of the reply that started that work.
+  Where one reply tells of several, or several reminders may have started it, the lowest of their modes counts.
+  A reminder that TeamRun starts itself doesn't run a second time in the provider's session.
+- **Stop** now ends a command even if you stop a Codex reply just as TeamRun registers the command as a background task (#3265).
+- **A pressed notification brings forward the window that posted it,** also a minimized one, rather than the one used last (#3266).
+- **Back and Forward are no longer lost in the browser** when you press them just as a page is about to appear, such as in a tab you reopen (#3266).
+  Stop now also ends Back, Forward and Reload to a page the browser had kept.
+- **The key that closes a page's developer tools closes them only once the key press is over:** the app crashed once at that press (#3266).
+  It couldn't be made to crash again, so whether this was the cause isn't known.
+- **A small window always keeps a part of its top bar free to drag it by:** the search field gives way, down to its magnifier alone (#3266).
+- **A window whose styles, font or icon weren't served as it opened asks for them again by itself,** so nothing typed is lost (#3266).
+- **A button on a notification that changes while you hold it no longer runs the new command** (#3266).
+- **The window's buttons on a Mac stand in the middle of the top bar at every text size** (#3266).
+
 ## 0.0.47
 
 ### Added

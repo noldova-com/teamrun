@@ -28,10 +28,22 @@ Now you can [message the App team](organization-messages.md) as one.
 ## Organizations
 
 The Explorer's **Organizations** group lists your organizations, right after Pinned.
-Under each one are the teammates it places in no unit, then each unit by its path, such as `App` or `Product › App`, with its teammates.
+Under each one, its units and teammates stand as a tree, to any depth: first the teammates in no unit, then each unit with its own teammates and, after them, the units inside it.
 A dot before each teammate's name shows its status.
+Choose a unit's name to fold it with everything in it; it stays folded after a restart.
+A folded unit shows a dot at its end when somebody inside waits for you, has something for you, or works.
 
-![The Explorer's Organizations group with one organization open, its units and teammates with their status dots](/screenshots/organization-explorer.png)
+Drag a teammate or a unit to move it in the organization:
+
+- between two rows of its kind, where the line shows, it takes that place, also in another unit;
+- onto a unit, which gets an outline, it goes into that unit;
+- onto the organization's name, it goes out of every unit;
+- outside the list, it stays where it was.
+
+**Move to unit** in the row's menu (**More**, or right-click) does the same without dragging.
+Within one list, a drag changes only the order, and whom a teammate reports to stays the same.
+
+![The Explorer's Organizations group with one organization open as a tree: its units, the teammates in them with their status dots, and a folded unit with a dot because somebody in it works](/screenshots/organization-explorer.png)
 
 - **Make one:** choose **+** on the **Organizations** header.
   A new organization starts empty, with no types.

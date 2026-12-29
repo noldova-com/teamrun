@@ -170,7 +170,7 @@ export class SampleData {
     const directory = `D:/data/attachments/drafts/${params.chatId}/`;
     const attachments = params.attachments.map(t =>
       new MessageAttachment(t.name, t.mediaType, 0, t.path?.startsWith(directory) ? t.path : `${directory}${t.name}`));
-    return new Draft(params.chatId, params.text, attachments, [], revision, SampleData.timestamp);
+    return new Draft(params.chatId, params.text, attachments, [], revision, SampleData.timestamp, params.answeredFlags);
   }
 
   public static keepCreatedEmpty(context: FakeWindowPartContext, create: (parameters: JsonValue) => Chat): FakeWindowPartContext {
@@ -220,6 +220,7 @@ export class SampleData {
       .answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), SampleData.claude.toJson()])
       .answer(MethodName.ProviderList, () => [SampleData.provider.toJson()])
       .answer(MethodName.ProviderSignInList, () => new ProviderSignIns([]).toJson())
+      .answer(MethodName.AccountOrderList, () => [])
       .answer(MethodName.ProviderRemovalPreview, () => [])
       .answer(MethodName.ModelListWaitList, () => [])
       .answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([]).toJson())
