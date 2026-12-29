@@ -424,7 +424,7 @@ export class ChatDraft {
           attachments.push(attachment);
           kept.push(file);
         }
-    this.keep(new ComposerDraft(this.conversationId, draft.text, attachments), kept);
+    this.keep(new ComposerDraft(this.conversationId, draft.text, attachments, draft.answeredFlags), kept);
   }
 
   private keep(draft: ComposerDraft, files: readonly MessageAttachment[]): void {
@@ -513,7 +513,8 @@ export class ChatDraft {
 
   private toKept(name: string): KeptText {
     const draft = this.full;
-    return new KeptMessage(this.key, this.conversationId, draft.text, this.revision, this.unanswered?.id ?? null, this.restored.flatMap(t => t.keys))
+    return new KeptMessage(this.key, this.conversationId, draft.text, this.revision, this.unanswered?.id ?? null, this.restored.flatMap(t => t.keys),
+      draft.answeredFlags)
       .toKept(name, draft.attachments.some(t => !t.isSaved));
   }
 

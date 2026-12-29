@@ -42,6 +42,8 @@ export class ProviderMenuComponent {
   public readonly setEnabled: InputSignal<(provider: Provider, enabled: boolean) => void> =
     input.required<(provider: Provider, enabled: boolean) => void>();
 
+  public readonly leaveOut: InputSignal<(() => void) | null> = input<(() => void) | null>(null);
+
   protected readonly resources: typeof Resources = Resources;
   protected readonly end: OverlayAlignment = OverlayAlignment.End;
   protected readonly signedIn: AuthStatus = AuthStatus.LoggedIn;

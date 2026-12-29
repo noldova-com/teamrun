@@ -21,6 +21,8 @@ It is off for a new teammate.
 
 ![The fallback order of a teammate, with the model and effort of the entry in use changed in its own fields](/screenshots/sustain-edit-entry.png)
 
+To put all teammates on one of your accounts at a time, without a list for each, see [One account at a time](providers.md#one-account-at-a-time).
+
 Your list stays when you turn Sustain off, so turning it back on needs nothing else.
 
 Each entry after the first says what a move to it does:
@@ -111,11 +113,11 @@ When no entry has usage left at a turn's start, the turn runs on the first entry
 - **In all its chats:** in the Explorer, under **Organizations**, open the teammate's row menu, choose **Move to provider** and the entry.
   Chats you moved with **Move to provider** before come along; only a chat where you chose its provider under the message box stays as it is.
 - **In one chat:** open that chat's row menu instead.
-  Each teammate in the chat that has the account in its own list moves, in that chat only; the menu says who stays.
+  Each teammate in the chat that has the account in its own list, or in its provider's [order](providers.md#one-account-at-a-time), moves, in that chat only; the menu says who stays.
 
 Each entry shows how much usage it has left and when it resets, when the provider gives those details, and the one in use is marked.
 One that is used up, turned off or signed out can't be chosen, and says so.
-**Move to provider** isn't shown for a teammate with Sustain off or with no entry after the first.
+**Move to provider** isn't shown for a teammate with Sustain off or with no entry after the first, unless its provider's accounts are in an [order](providers.md#one-account-at-a-time) that is on.
 
 A reply that is running ends on the account it started on; the next one runs on the entry you chose.
 There the teammate stays until that one is used up, also on another kind of provider, and then goes on as its list says.
