@@ -4407,13 +4407,15 @@ describe("HistoryMessageComponent", () => {
       expect(links()).toEqual([]);
     });
 
-    it("opens nothing for a teamrun-chat link to a chat the window doesn't hold", async () => {
+    it("opens the tab of a chat the window doesn't hold from its teamrun-chat link, so that the tab says whether it was deleted", async () => {
       render(replyWith(MessageStatus.Completed, `See [the gone chat](teamrun-chat:${unknown}).`));
       await Wait.until(() => expect(links()).toEqual(["the gone chat"]), MarkdownWait.coldImport);
       const opened = context.openedDocuments.length;
 
       await click(element().querySelector<HTMLElement>("a.nol-markdown-link"));
-      expect([context.openedDocuments.length, context.links]).toEqual([opened, []]);
+      expect(context.openedDocuments.slice(opened)).toEqual([
+        { name: Resources.conversationDocumentName, instance: unknown, title: Resources.untitledConversation, options: { breadcrumb: [] } }]);
+      expect(context.links).toEqual([]);
     });
   });
 
