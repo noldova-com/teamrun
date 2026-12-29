@@ -55,8 +55,10 @@ LICENSE file in the root directory of this source tree.
     </span>
   </div>
 }
-@if (fields().has(fieldNames.Usage)) {
-  @if (usage(); as shown) {
+@if (showsUsage()) {
+  @if (stop(); as text) {
+    <span class="usage-stop">{{ text }}</span>
+  } @else if (usage(); as shown) {
     <nol-meter class="usage" [label]="shown.meter.label" [value]="shown.used" [warning]="shown.used >= resources.organizationUsageWarning">{{ resources.formatOrganizationUsage(shown.used) }}</nol-meter>
   }
 }

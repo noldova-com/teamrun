@@ -13,6 +13,6 @@ export interface IPlanUsageService {
   forgetLimitAsync(providerId: string): Promise<void>;
   forgetAccount(kind: string, providerId: string): void;
   accountOf(providerId: string | null): number;
-  stop(kind: string, providerId: string | null, pool: string, resetsAt: string | null): void;
+  stop(kind: string, providerId: string | null, pool: string | null, resetsAt: string | null): void;
   list(): readonly PlanUsage[];
 }

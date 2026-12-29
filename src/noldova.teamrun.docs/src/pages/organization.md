@@ -80,6 +80,7 @@ Choose **Cards show** in the header to choose the fields for every card, under *
 - **Status**
 - **Current activity:** the chat's name on one line, ending in `…` when it doesn't fit, with its time beside it, or under it when both don't fit.
 - **Usage today:** how much of its plan's first limit is used, such as `42%`, turning to the warning colour from 80%.
+  Once that limit stops the teammate, the card says when the account is back instead: in its **Status**, or here when the card doesn't show **Status**.
   Only providers that report plan usage show it; see [What each provider can do](provider-features.md).
 - **Last message:** the start of its latest finished reply, up to two lines, as plain text without its Markdown marks.
 - **Model and effort**, by the provider's own ids, such as `gpt-5.5 · high`.

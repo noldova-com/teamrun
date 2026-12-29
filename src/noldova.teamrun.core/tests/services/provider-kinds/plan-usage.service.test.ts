@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { AccountLimits, LimitedAccount, Resources } from "@noldova/teamrun.core";
 import { EventName, PlanUsage, PlanUsageParams, PlanWindow, PlanWindowName, UsageReset, UsageResets } from "@noldova/teamrun.protocol";
@@ -314,6 +315,180 @@ export class PlanUsageServiceTests {
     Assert.areEqual("83", host.planUsage.list().map(t => t.windows.map(w => w.usedPercent).join()).join(";"));
     Assert.areEqual(JSON.stringify(same.toJson()), JSON.stringify(host.planUsage.list()[0]?.toJson()));
     Assert.areEqual(2, host.listener.count(EventName.PlanUsageUpdated));
+  }
+
+  @TestMethod
+  @TestData(99, 99, "1 true,1 true,- false")
+  @TestData(99, 98, "1 true,- false,- false")
+  @TestData(60, 99, "1 true,1 true,- false")
+  @TestData(99, 100, "1 true,1 true,- false")
+  public async showsAWholeAccountUsedUpOnceItRefusedUntilALaterReadShowsLessUseOrItResets(before: number, after: number, states: string): Promise<void> {
+    await using host = await PlanUsageServiceTests.hostAtNowAsync();
+    const limits = await PlanUsageServiceTests.keptAsync(host);
+    const account = new LimitedAccount("acc-1");
+    host.planUsage.record("claude", "acc-1", PlanUsageServiceTests.windows(before, 40), PlanUsageServiceTests.at(-1));
+    await limits.recordAsync(account, PlanUsageServiceTests.at(0), PlanUsageServiceTests.at(1));
+
+    host.planUsage.stop("claude", "acc-1", null, PlanUsageServiceTests.at(1));
+    const seen = [PlanUsageServiceTests.stateOf(host)];
+    host.planUsage.record("claude", "acc-1", PlanUsageServiceTests.windows(before - 1, 40), PlanUsageServiceTests.at(-0.5));
+    Assert.areEqual(seen[0], PlanUsageServiceTests.stateOf(host));
+    host.planUsage.record("claude", "acc-1", PlanUsageServiceTests.windows(after, 40), PlanUsageServiceTests.at(0.1));
+    seen.push(PlanUsageServiceTests.stateOf(host));
+    await host.planUsage.whenKeptAsync();
+    const isOut = await limits.isOutAsync(account, host.timer.now(), null);
+    host.timer.advance(PlanUsageServiceTests.hour);
+    await PlanUsageServiceTests.settled();
+    seen.push(PlanUsageServiceTests.stateOf(host));
+
+    Assert.areEqual(states, seen.join());
+    Assert.areEqual(states.startsWith("1 true,1 true"), isOut);
+  }
+
+  @TestMethod
+  @TestData(95, 40, "1 true", "40,1 true")
+  @TestData(40, 95, "72 true", "95,72 true")
+  @TestData(40, 60, "- true", "60,- false")
+  public async takesAResetTheProviderDidNotNameFromTheFullestWindowOrEndsAtTheNextRead(fiveHour: number, weekly: number, refused: string, later: string)
+    : Promise<void> {
+    await using host = await PlanUsageServiceTests.hostAtNowAsync();
+    host.planUsage.record("codex", "acc-1", PlanUsageServiceTests.windows(fiveHour, weekly), PlanUsageServiceTests.at(-1));
+
+    host.planUsage.stop("codex", "acc-1", null, null);
+    const shown = PlanUsageServiceTests.stateOf(host);
+    host.planUsage.record("codex", "acc-1", PlanUsageServiceTests.windows(fiveHour, weekly), PlanUsageServiceTests.at(0.1));
+
+    Assert.areEqual(refused, shown);
+    Assert.areEqual(later, `${weekly},${PlanUsageServiceTests.stateOf(host)}`);
+  }
+
+  @TestMethod
+  public async learnsAnUnnamedResetFromTheNextReadAndCountsRequestsAndPassedResetsToo(): Promise<void> {
+    await using host = await PlanUsageServiceTests.hostAtNowAsync();
+    const requests = (used: number, allowance: number, reset: string | null): readonly PlanWindow[] =>
+      [new PlanWindow(PlanWindowName.MonthlyPremiumRequests, null, reset, used, allowance),
+        new PlanWindow(PlanWindowName.MonthlyChatRequests, null, null, 0, 0), new PlanWindow(PlanWindowName.MonthlyCompletions, null, null, null, null, true)];
+    host.planUsage.record("copilot", "acc-1", requests(285, 300, PlanUsageServiceTests.at(-1)), PlanUsageServiceTests.at(-2));
+
+    host.planUsage.stop("copilot", "acc-1", null, null);
+    const seen = [PlanUsageServiceTests.stateOf(host)];
+    host.planUsage.record("copilot", "acc-1", requests(297, 300, PlanUsageServiceTests.at(48)), PlanUsageServiceTests.at(0.1));
+    seen.push(PlanUsageServiceTests.stateOf(host));
+    host.planUsage.record("copilot", "acc-1", [], PlanUsageServiceTests.at(0.2));
+    seen.push(PlanUsageServiceTests.stateOf(host));
+    host.planUsage.record("copilot", "acc-1", requests(3, 300, PlanUsageServiceTests.at(48)), PlanUsageServiceTests.at(0.3));
+    seen.push(PlanUsageServiceTests.stateOf(host));
+
+    Assert.areEqual("- true,48 true,48 true,- false", seen.join());
+  }
+
+  @TestMethod
+  @TestData(99, 100, 1, "72 true,72 true", "1h: 72 true")
+  @TestData(100, 99, 72, "72 true,72 true", "1h: 72 true")
+  @TestData(100, 40, 1, "1 true,1 true", "1h: - false")
+  public async namesTheLaterResetOfARefusalAndOfAFullWindowAndKeepsTheOneLeft(fiveHour: number, weekly: number, reset: number, states: string, after: string)
+    : Promise<void> {
+    await using host = await PlanUsageServiceTests.hostAtNowAsync();
+    host.planUsage.record("claude", "acc-1", PlanUsageServiceTests.windows(fiveHour, weekly), PlanUsageServiceTests.at(-1));
+
+    host.planUsage.stop("claude", "acc-1", null, PlanUsageServiceTests.at(reset));
+    const seen = [PlanUsageServiceTests.stateOf(host)];
+    host.planUsage.record("claude", "acc-1", PlanUsageServiceTests.windows(fiveHour, weekly), PlanUsageServiceTests.at(0.1));
+    seen.push(PlanUsageServiceTests.stateOf(host));
+    host.timer.advance(PlanUsageServiceTests.hour);
+    await PlanUsageServiceTests.settled();
+
+    Assert.areEqual(states, seen.join());
+    Assert.areEqual(after, `1h: ${PlanUsageServiceTests.stateOf(host)}`);
+  }
+
+  @TestMethod
+  public async keepsAFullWindowUsedUpWhereTheRefusalNamedNoReset(): Promise<void> {
+    await using host = await PlanUsageServiceTests.hostAtNowAsync();
+
+    host.planUsage.stop("claude", "acc-1", null, null);
+    const refused = PlanUsageServiceTests.stateOf(host);
+    host.planUsage.record("claude", "acc-1", [new PlanWindow(PlanWindowName.FiveHour, 100, null)], PlanUsageServiceTests.at(0.1));
+    const full = PlanUsageServiceTests.stateOf(host);
+    host.planUsage.stop("claude", "acc-1", null, PlanUsageServiceTests.at(-1));
+
+    Assert.areEqual("- true,- true,- true", [refused, full, PlanUsageServiceTests.stateOf(host)].join());
+  }
+
+  @TestMethod
+  public async keepsTheLaterResetOfTwoRefusalsAndShowsNoneOnceTheFirstPassedWhileTheWaitIsLate(): Promise<void> {
+    await using host = await PlanUsageServiceTests.hostAtNowAsync();
+
+    host.planUsage.stop("claude", "acc-1", null, PlanUsageServiceTests.at(2));
+    host.planUsage.stop("claude", "acc-1", null, PlanUsageServiceTests.at(1));
+    const both = PlanUsageServiceTests.stateOf(host);
+    host.timer.jump(3 * PlanUsageServiceTests.hour);
+    const passed = PlanUsageServiceTests.stateOf(host);
+    host.planUsage.stop("claude", "acc-1", null, PlanUsageServiceTests.at(4));
+    host.timer.jump(2 * PlanUsageServiceTests.hour);
+    host.planUsage.stop("claude", "acc-1", null, PlanUsageServiceTests.at(6));
+    const again = PlanUsageServiceTests.stateOf(host);
+    host.timer.jump(2 * PlanUsageServiceTests.hour);
+    host.planUsage.record("claude", "acc-1", PlanUsageServiceTests.windows(99, 40), PlanUsageServiceTests.at(7));
+
+    Assert.areEqual("2 true,- false,6 true,- false", [both, passed, again, PlanUsageServiceTests.stateOf(host)].join());
+  }
+
+  @TestMethod
+  @TestData(99, "1 true")
+  @TestData(3, "- false")
+  public async showsAnAccountUsedUpAgainAfterARestartUntilTheFirstReadWithRoom(percent: number, state: string): Promise<void> {
+    await using host = await PlanUsageServiceTests.hostAtNowAsync();
+    const provider = await host.createProviderAsync("fake", "Work");
+    const limits = new AccountLimits(host.context);
+    await limits.recordAsync(new LimitedAccount(provider.id), PlanUsageServiceTests.at(-1), PlanUsageServiceTests.at(1));
+
+    await host.planUsage.restoreAsync(limits, [provider]);
+    const restored = PlanUsageServiceTests.stateOf(host);
+    host.planUsage.record("fake", provider.id, PlanUsageServiceTests.windows(percent, 100), PlanUsageServiceTests.at(-2));
+    host.planUsage.record("fake", provider.id, PlanUsageServiceTests.windows(percent, 40), PlanUsageServiceTests.at(0.1));
+    await host.planUsage.whenKeptAsync();
+
+    Assert.areEqual("1 true", restored);
+    Assert.areEqual(state, PlanUsageServiceTests.stateOf(host));
+    Assert.areEqual(state.endsWith("true"), (await limits.listStopsAsync()).size === 1);
+  }
+
+  @TestMethod
+  public async holdsALimitNoWindowResetsWithUntilItsReset(): Promise<void> {
+    await using host = await PlanUsageServiceTests.hostAtNowAsync();
+    host.planUsage.record("claude", "acc-1", PlanUsageServiceTests.windows(50, 40), PlanUsageServiceTests.at(-1));
+
+    host.planUsage.stop("claude", "acc-1", null, PlanUsageServiceTests.at(30));
+    host.planUsage.record("claude", "acc-1", PlanUsageServiceTests.windows(10, 20), PlanUsageServiceTests.at(0.1));
+
+    Assert.areEqual("30 true", PlanUsageServiceTests.stateOf(host));
+  }
+
+  @TestMethod
+  public async dropsARefusalOnceAnExtraResetOrAnotherAccountTakesItAwayAndLeavesTheOthers(): Promise<void> {
+    await using host = await PlanUsageServiceTests.hostAtNowAsync();
+    for (const id of ["acc-1", "acc-2", "acc-3"])
+      host.planUsage.stop("codex", id, null, PlanUsageServiceTests.at(1));
+    host.planUsage.record("codex", "acc-4", PlanUsageServiceTests.windows(10, 20), PlanUsageServiceTests.at(0));
+
+    await host.planUsage.forgetLimitAsync("acc-1");
+    await host.planUsage.forgetLimitAsync("acc-4");
+    host.planUsage.forgetAccount("codex", "acc-2");
+    host.planUsage.record("codex", "acc-2", PlanUsageServiceTests.windows(99, 20), PlanUsageServiceTests.at(0.1));
+
+    Assert.areEqual("acc-1 false,acc-3 true,acc-4 false,acc-2 false", host.planUsage.list().map(t => `${t.providerId} ${t.usedUp}`).join());
+  }
+
+  private static windows(fiveHour: number, weekly: number): readonly PlanWindow[] {
+    return [new PlanWindow(PlanWindowName.FiveHour, fiveHour, PlanUsageServiceTests.at(1)),
+      new PlanWindow(PlanWindowName.Weekly, weekly, PlanUsageServiceTests.at(72))];
+  }
+
+  private static stateOf(host: CoreHost): string {
+    const usage = PlanUsageServiceTests.usageOf(host);
+    const hours = Object.isNull(usage.usedUpUntil) ? "-" : (Date.parse(usage.usedUpUntil) - PlanUsageServiceTests.now) / PlanUsageServiceTests.hour;
+    return `${hours} ${usage.usedUp}`;
   }
 
   private static async keptAsync(host: CoreHost): Promise<AccountLimits> {

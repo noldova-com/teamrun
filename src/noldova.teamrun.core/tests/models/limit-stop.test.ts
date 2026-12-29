@@ -134,7 +134,7 @@ export class LimitStopTests {
   }
 
   @TestMethod
-  public async dropsAStopThatPassedOrWhoseProviderIsGoneAndLeavesWholeAccountsAlone(): Promise<void> {
+  public async dropsAStopThatPassedOrWhoseProviderIsGoneAndTakesUpTheOthers(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync("fake", "Work");
     const limits = new AccountLimits(host.context);
@@ -149,8 +149,8 @@ export class LimitStopTests {
 
     await service.restoreAsync(limits, [provider]);
 
-    Assert.areEqual("gemini true", service.list().map(t => `${t.pool} ${t.usedUp}`).join());
-    Assert.areEqual(`${provider.id}/gemini`, [...(await limits.listStopsAsync()).keys()].map(t => t.key).join());
+    Assert.areEqual("null true,gemini true", service.list().map(t => `${t.pool} ${t.usedUp}`).join());
+    Assert.areEqual(`${provider.id},${provider.id}/gemini`, [...(await limits.listStopsAsync()).keys()].map(t => t.key).join());
     Assert.isTrue(await limits.isOutAsync(new LimitedAccount(provider.id), 0, null));
     Assert.isFalse(await limits.isOutAsync(new LimitedAccount("spare"), 0, null));
   }
@@ -158,17 +158,20 @@ export class LimitStopTests {
   @TestMethod
   public async forgetsOneWholeAccountsLimitForSustainAndLeavesTheOthers(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    const work = await host.createProviderAsync("fake", "Work");
+    const spare = await host.createProviderAsync("fake", "Spare");
     const limits = new AccountLimits(host.context);
     const seenAt = new Date(0).toISOString();
-    await limits.recordAsync(new LimitedAccount("work"), seenAt, null);
-    await limits.recordAsync(new LimitedAccount("spare"), seenAt, null);
+    await limits.recordAsync(new LimitedAccount(work.id), seenAt, null);
+    await limits.recordAsync(new LimitedAccount(spare.id), seenAt, null);
     using service = new PlanUsageService({ publish: () => undefined }, new ManualTimer());
-    await service.restoreAsync(limits, []);
+    await service.restoreAsync(limits, [work, spare]);
 
-    await service.forgetLimitAsync("work");
+    await service.forgetLimitAsync(work.id);
 
-    Assert.isFalse(await limits.isOutAsync(new LimitedAccount("work"), 0, null));
-    Assert.isTrue(await limits.isOutAsync(new LimitedAccount("spare"), 0, null));
+    Assert.isFalse(await limits.isOutAsync(new LimitedAccount(work.id), 0, null));
+    Assert.isTrue(await limits.isOutAsync(new LimitedAccount(spare.id), 0, null));
+    Assert.areEqual(spare.id, service.list().filter(t => t.usedUp).map(t => t.providerId).join());
   }
 
   @TestMethod

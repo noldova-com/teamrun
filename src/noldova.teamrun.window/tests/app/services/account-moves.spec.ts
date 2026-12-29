@@ -67,7 +67,7 @@ describe("AccountMoves", () => {
 
     expect(marked(own)).toEqual(["A1 in use closed", "A2", "A3"]);
     expect(marked(moved)).toEqual(["A1 closed", "A2 in use", "A3"]);
-    expect(own.map(t => t.description)).toEqual(["Full", "Week 60% left", "No usage reported"]);
+    expect(own.map(t => t.description)).toEqual(["Used up", "Week 60% left", "No usage reported"]);
     expect(own.map(t => t.teammateIds)).toEqual([["alice"], ["alice"], ["alice"]]);
   });
 

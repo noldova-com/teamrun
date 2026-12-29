@@ -252,11 +252,11 @@ describe("UsageFormatterService", () => {
       "5% left · 27 Oct"]);
   });
 
-  it("says a used-up provider is Used up with its reset in the app's time format, its weekday within a week and its date after, Used up alone with no reset, and nothing otherwise",
+  it("says a used-up provider is Used up and when it's back, its weekday within a week and its date after, Used up alone with no reset, and nothing otherwise",
     () => {
       const usage = formatter();
-      const usedUp = (until: string | null): PlanUsage => new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, 100, until)], "2026-10-22T09:00:00.000Z", null,
-        true, until);
+      const usedUp = (until: string | null): PlanUsage => new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.Weekly, 100, until)],
+        "2026-10-22T09:00:00.000Z", null, true, until);
       const context = new FakeWindowPartContext();
       const before = [usage.usedUpLabel(usedUp(at(22, 15, 0))), usage.usedUpLabel(usedUp(at(23, 8, 0))), usage.usedUpLabel(usedUp(at(27, 14, 0))),
         usage.usedUpLabel(usedUp(at(30, 14, 0))), usage.usedUpLabel(usedUp(null)), usage.usedUpLabel(plan(new PlanWindow(PlanWindowName.FiveHour, 100, at(22, 15, 0)))), usage.usedUpLabel(null)];
@@ -266,8 +266,8 @@ describe("UsageFormatterService", () => {
       TimeFormatService.release(context);
 
       expect(before)
-        .toEqual(["Used up, resets 3:00 PM", "Used up, resets Fri 8:00 AM", "Used up, resets Tue 2:00 PM", "Used up, resets Oct 30", "Used up", null, null]);
-      expect(twentyFour).toEqual(["Used up, resets 15:00", "Used up, resets Fri 08:00"]);
+        .toEqual(["Used up, back at 3:00 PM", "Used up, back Fri 8:00 AM", "Used up, back Tue 2:00 PM", "Used up, back Oct 30", "Used up", null, null]);
+      expect(twentyFour).toEqual(["Used up, back at 15:00", "Used up, back Fri 08:00"]);
     });
 
   it("gives the time a used-up plan has room again, and none without one, without a time or once it has passed", () => {
@@ -277,18 +277,18 @@ describe("UsageFormatterService", () => {
     expect([until(at(22, 18, 0)), until(at(22, 9, 0)), until(null), null].map(t => usage.usedUpTimeOf(t))).toEqual(["6:00 PM", null, null, null]);
   });
 
-  it("names the limit a used-up plan used up and when it resets, from the plan's wait or else the window's reset, and nothing for a plan with room", () => {
+  it("says on a used-up plan's meter when it's back, from the plan's wait or else the window's reset", () => {
     const usage = formatter();
     const usedUp = (until: string | null, ...windows: PlanWindow[]): PlanUsage => new PlanUsage("codex", "a1", windows, "2026-10-22T09:00:00.000Z", null, true, until);
 
     expect([
-      usage.usedUpNote(usedUp(at(27, 9, 0), new PlanWindow(PlanWindowName.FiveHour, 30, at(22, 13, 0)), new PlanWindow(PlanWindowName.Weekly, 100, at(27, 14, 0)))),
-      usage.usedUpNote(usedUp(null, new PlanWindow(PlanWindowName.FiveHour, 100, at(22, 15, 0)))),
-      usage.usedUpNote(usedUp(at(22, 15, 0), new PlanWindow(PlanWindowName.FiveHour, 40, null))),
-      usage.usedUpNote(usedUp(null)),
-      usage.usedUpNote(plan(new PlanWindow(PlanWindowName.FiveHour, 100, at(22, 15, 0)))),
-      usage.usedUpNote(null)
-    ]).toEqual(["Weekly limit used up · resets Tue 9:00 AM", "5-hour limit used up · resets 3:00 PM", "Used up · resets 3:00 PM", "Used up", null, null]);
+      usedUp(at(27, 9, 0), new PlanWindow(PlanWindowName.FiveHour, 30, at(22, 13, 0)), new PlanWindow(PlanWindowName.Weekly, 100, at(27, 14, 0))),
+      usedUp(at(22, 13, 0), new PlanWindow(PlanWindowName.FiveHour, 97, at(22, 13, 0)), new PlanWindow(PlanWindowName.Weekly, 40, at(27, 14, 0))),
+      usedUp(null, new PlanWindow(PlanWindowName.FiveHour, 100, at(22, 15, 0))),
+      usedUp(at(22, 15, 0), new PlanWindow(PlanWindowName.FiveHour, 40, null)),
+      usedUp(null)
+    ].map(t => usage.limitsOf(t).filter(m => m.percent === 0).map(m => `${m.label}: ${m.text}`))).toEqual([["Week: Used up, back Tue 9:00 AM"],
+      ["5h: Used up, back at 1:00 PM"], ["5h: Used up, back at 3:00 PM"], ["Limit: Used up, back at 3:00 PM"], ["Limit: Used up"]]);
   });
 
   it("says how much of its most used window a provider has left, Used up once it is, and nothing for no usage or only unlimited or balance windows", () => {
@@ -298,14 +298,14 @@ describe("UsageFormatterService", () => {
     expect([usage.leftLabel(plan(new PlanWindow(PlanWindowName.Weekly, 41.6, null), new PlanWindow(PlanWindowName.FiveHour, 12.2, null))),
       usage.leftLabel(plan(new PlanWindow(PlanWindowName.MonthlyPremiumRequests, null, null, 30, 120))), usage.leftLabel(usedUp), usage.leftLabel(null), usage.leftLabel(plan()),
       usage.leftLabel(plan(new PlanWindow(PlanWindowName.Weekly, null, null, null, null, true))), usage.leftLabel(plan(new PlanWindow(PlanWindowName.Weekly, null, null, null, null, false, 5)))])
-      .toEqual(["58% left", "75% left", "Used up", null, null, null, null]);
+      .toEqual(["58% left", "75% left", "5-hour limit used up", null, null, null, null]);
   });
 
-  it("says a reset that has passed, or is now, as Was used up until its time, and one still ahead as Used up, resets", () => {
+  it("says a reset that has passed, or is now, as Was used up until its time, and one still ahead as Used up, back at", () => {
     const usage = formatter();
 
     expect([usage.usedUpState(at(22, 8, 0)), usage.usedUpState(at(20, 14, 0)), usage.usedUpState(at(22, 9, 30)), usage.usedUpState(at(22, 9, 31))])
-      .toEqual(["Was used up until 8:00 AM", "Was used up until Oct 20, 2:00 PM", "Was used up until 9:30 AM", "Used up, resets 9:31 AM"]);
+      .toEqual(["Was used up until 8:00 AM", "Was used up until Oct 20, 2:00 PM", "Was used up until 9:30 AM", "Used up, back at 9:31 AM"]);
   });
 
   it("warns from a shown 75% of any window, not below it", () => {
@@ -363,7 +363,7 @@ describe("UsageFormatterService", () => {
       .toEqual([["Personal · No usage reported", ...said], ["No usage reported", ...said], ["Personal · No usage reported", ...said]]);
   });
 
-  it("says on an account's line its limits, with the reset of the fullest right after it, and until when a full one is full", () => {
+  it("says on an account's line its limits, with the reset of the fullest right after it, and when a used-up one is back with its last percentage", () => {
     const usage = formatter();
     const line = (...windows: readonly PlanWindow[]): string => usage.accountLine(plan(...windows), "Tuesday");
     const full = (until: string | null, ...windows: readonly PlanWindow[]): string =>
@@ -392,13 +392,18 @@ describe("UsageFormatterService", () => {
     ]);
     expect([
       full(at(28, 6, 0)), full(at(22, 11, 0)), full(at(21, 6, 0)), full(null),
-      full(null, new PlanWindow(PlanWindowName.FiveHour, 10, at(22, 11, 0)), new PlanWindow(PlanWindowName.Weekly, 100, at(28, 6, 0)))
+      full(null, new PlanWindow(PlanWindowName.FiveHour, 10, at(22, 11, 0)), new PlanWindow(PlanWindowName.Weekly, 100, at(28, 6, 0))),
+      full(at(27, 9, 0), new PlanWindow(PlanWindowName.FiveHour, 10, at(22, 11, 0)), new PlanWindow(PlanWindowName.Weekly, 99, at(27, 9, 0))),
+      full(at(22, 11, 0), new PlanWindow(PlanWindowName.FiveHour, 98, at(22, 11, 0)), new PlanWindow(PlanWindowName.Weekly, 40, at(27, 9, 0))),
+      full(at(25, 9, 0), new PlanWindow(PlanWindowName.FiveHour, 10, at(22, 11, 0)), new PlanWindow(PlanWindowName.Weekly, 40, at(27, 9, 0)))
     ]).toEqual([
-      "Monday: full until Oct 28, 6:00 AM.", "Monday: full until 11:00 AM.", "Monday: full.", "Monday: full.", "Monday: full until Oct 28, 6:00 AM."
+      "Monday: used up, back Wed 6:00 AM.", "Monday: used up, back at 11:00 AM.", "Monday: used up.", "Monday: used up.", "Monday: used up, back Wed 6:00 AM.",
+      "Monday: used up, back Tue 9:00 AM, week 99%.", "Monday: 5-hour used up, back at 11:00 AM, 5-hour 98%.",
+      "Monday: used up, back Sun 9:00 AM, 5-hour 10%, week 40%."
     ]);
   });
 
-  it("says what is left of an account's limits, with the figures of the Providers page, or that it is full", () => {
+  it("says what is left of an account's limits, with the figures of the Providers page, or that it is used up", () => {
     const usage = formatter();
     const five = new PlanWindow(PlanWindowName.FiveHour, 34, at(22, 11, 0));
     const windows = [five, new PlanWindow(PlanWindowName.Weekly, 77, at(27, 9, 0))];
@@ -407,9 +412,55 @@ describe("UsageFormatterService", () => {
     expect([usage.leftState(plan(...windows)), usage.leftState(plan(five, premium)), usage.leftState(plan()), usage.leftState(null),
       usage.leftState(new PlanUsage("claude", "a1", windows, "2026-10-22T09:00:00.000Z", null, true, at(28, 6, 0)))])
       .toEqual(["5-hour 66% left, week 23% left, resets Oct 27", "5-hour 66% left, premium 30 of 120 left, resets Oct 27",
-        "no usage reported", "no usage reported", "full until Oct 28, 6:00 AM"]);
+        "no usage reported", "no usage reported", "used up, back Wed 6:00 AM"]);
     for (const shown of [[windows, ["66% left", "23% left"]], [[five, premium], ["66% left", "30 of 120 left"]]] as const)
       expect(usage.limitsOf(plan(...shown[0])).map(t => t.text.split(Resources.titleSeparator).at(0))).toEqual(shown[1]);
+  });
+
+  const refused = (until: string | null, fiveHour: number, weekly: number, opus: number = 5): PlanUsage => new PlanUsage("claude", "a1",
+    [new PlanWindow(PlanWindowName.FiveHour, fiveHour, at(22, 13, 0)), new PlanWindow(PlanWindowName.Weekly, weekly, at(27, 9, 0)),
+      new PlanWindow(PlanWindowName.WeeklyOpus, opus, at(25, 9, 0))], "2026-10-22T09:00:00.000Z", null, true, until);
+
+  it.each([
+    ["a whole account", refused(at(27, 9, 0), 12, 99), "used up, back Tue 9:00 AM", "Used up, back Tue 9:00 AM",
+      "Weekly: 99% used, resets Oct 27, 2026, 9:00 AM."],
+    ["a few hours", refused(at(22, 13, 0), 97, 40), "5h used up, back at 1:00 PM", "5-hour limit used up, back at 1:00 PM",
+      "5-hour: 97% used, resets 1:00 PM."],
+    ["one group of models", refused(at(25, 9, 0), 12, 40, 98), "Opus week used up, back Sun 9:00 AM", "Weekly Opus limit used up, back Sun 9:00 AM",
+      "Weekly Opus: 98% used, resets Oct 25, 2026, 9:00 AM."],
+    ["a full window", refused(at(27, 9, 0), 12, 100), "used up, back Tue 9:00 AM", "Used up, back Tue 9:00 AM",
+      "Weekly: 100% used, resets Oct 27, 2026, 9:00 AM."],
+    ["no window of its own", refused(at(24, 9, 0), 12, 40), "used up, back Sat 9:00 AM", "Used up, back Sat 9:00 AM",
+      "Weekly: 40% used, resets Oct 27, 2026, 9:00 AM."],
+    ["no known reset", refused(null, 12, 40), "used up", "Used up", "Weekly: 40% used, resets Oct 27, 2026, 9:00 AM."]
+  ] as const)("says a refused account is used up in the status bar and keeps the exact figures in its tooltip: %s", (_name, shown, short, full, figure) => {
+    const usage = formatter();
+    const named = usage.planStatus(shown, "Claude Code \u00B7 Tuesday", "Tuesday");
+    const alone = usage.planStatus(shown, "Claude Code");
+
+    expect([named.text, alone.text, named.icon]).toEqual([`Tuesday \u00B7 ${short}`, Resources.formatSentenceStart(short), "warning"]);
+    expect(named.tooltip?.startsWith(`Claude Code \u00B7 Tuesday. ${full}. `)).toBe(true);
+    expect(named.tooltip).toContain(figure);
+    expect([usage.usedUpLabel(shown), usage.leftLabel(shown)]).toEqual([full, full]);
+  });
+
+  it("shows the limit a refusal is for as used up on its meter, in the limits' own order, with its exact figure in the hover text, and the others as they are", () => {
+    const usage = formatter();
+    const shown = refused(at(25, 9, 0), 12, 40, 98);
+
+    expect(limits(usage, shown)).toEqual([["5h", 88, "88% left", UsageLevel.Normal, "5-hour: 12% used, resets 1:00 PM"],
+      ["Opus week", 0, "Used up, back Sun 9:00 AM", UsageLevel.Warning, "Weekly Opus: 98% used, resets Oct 25, 2026, 9:00 AM"]]);
+    expect(usage.limitsOf(refused(at(27, 9, 0), 12, 99)).map(t => t.label)).toEqual(["5h", "Week"]);
+    expect(usage.otherLines(shown)).toEqual(["Weekly: 40% used, resets Oct 27, 2026, 9:00 AM"]);
+  });
+
+  it("gives a used-up account's last figure in its details, and nothing for one with room", () => {
+    const usage = formatter();
+    const shown = [refused(at(27, 9, 0), 12, 99), refused(at(22, 13, 0), 97, 40), refused(at(27, 9, 0), 12, 100), refused(null, 12, 40), plan()];
+
+    expect(shown.map(t => usage.usedUpDetail(t)))
+      .toEqual(["Used up, back Tue 9:00 AM \u00B7 Week 99%", "5-hour limit used up, back at 1:00 PM \u00B7 5h 97%", "Used up, back Tue 9:00 AM",
+        "Used up \u00B7 5h 12% \u00B7 Week 40%", null]);
   });
 
   it("swaps the status bar icon for a warning and says so first near the limit, from 75%", () => {
@@ -450,7 +501,7 @@ describe("UsageFormatterService", () => {
       "Codex. 5-hour: 20% used, no reset time reported. Credits: 12 left."]);
   });
 
-  it("puts a window used in full first in the status bar, ahead of unlimited ones, and keeps the tooltip in the windows' order", () => {
+  it("shows a window used in full in the status bar rather than an unlimited one, in the windows' own order, and keeps the tooltip in the windows' order", () => {
     const usage = formatter();
     const copilot = usage.planStatus(plan(
       new PlanWindow(PlanWindowName.MonthlyPremiumRequests, null, null, null, null, true),
@@ -463,7 +514,7 @@ describe("UsageFormatterService", () => {
     expect([copilot.text, copilot.icon, copilot.tooltip]).toEqual(["Credits month 1,000/1,000 · Quota 100%", "warning",
       "GitHub Copilot. Near the plan limit. Monthly premium requests: Unlimited. Monthly chat requests: Unlimited. Monthly credits: 1,000 of 1,000 used, "
       + "no reset time reported. Quota: 100% used, resets Oct 31, 2026, 5:00 PM."]);
-    expect(claude.text).toBe("Opus week 100% · 5h 99%");
+    expect(claude.text).toBe("5h 99% · Opus week 100%");
   });
 
   it("shows the first two windows as meters of their short label and what's left, with the reset on the meter only when the window is near its limit: " +
@@ -481,7 +532,7 @@ describe("UsageFormatterService", () => {
     expect(limits(usage, plan())).toEqual([]);
   });
 
-  it("picks the windows the status bar shows, a used-up one first, for a provider's own windows such as Copilot's premium requests and quota", () => {
+  it("picks the windows the status bar shows, a used-up one before the others, for a provider's own windows such as Copilot's premium requests and quota", () => {
     const usage = formatter();
     const copilot = plan(new PlanWindow(PlanWindowName.MonthlyPremiumRequests, null, null, null, null, true),
       new PlanWindow(PlanWindowName.MonthlyChatRequests, null, null, null, null, true), new PlanWindow(PlanWindowName.Quota, 100, null),
@@ -492,7 +543,7 @@ describe("UsageFormatterService", () => {
     expect(limits(usage, copilot))
       .toEqual([["Credits month", 0, "0 of 1,000 left", UsageLevel.Critical, "Monthly credits: 1,000 of 1,000 used, no reset time reported"],
       ["Quota", 0, "0% left", UsageLevel.Critical, "Quota: 100% used, no reset time reported"]]);
-    expect(limits(usage, claude).map(t => t[0])).toEqual(["Opus week", "5h"]);
+    expect(limits(usage, claude).map(t => t[0])).toEqual(["5h", "Opus week"]);
     expect(limits(usage, premium)).toEqual([["Premium", 58, "58% left", UsageLevel.Normal, "Monthly premium requests: 42% used, no reset time reported"],
       ["Chat", null, "Unlimited", UsageLevel.Normal, "Monthly chat requests: Unlimited"]]);
     for (const shown of [copilot, claude, premium])
@@ -533,7 +584,7 @@ describe("UsageFormatterService", () => {
     expect(usage.planStatus(plan(new PlanWindow(PlanWindowName.Credits, null, null, null, null, false, 1_234.567)), "Codex").text).toBe("Credits 1,234 left");
   });
 
-  it("names the pool a limit belongs to on its meters, its other lines and its used-up note", () => {
+  it("names the pool a limit belongs to on its meters and its other lines", () => {
     const usage = formatter();
     const shown = new PlanUsage("antigravity", "a1", [new PlanWindow(PlanWindowName.FiveHour, 100, at(22, 15, 0)), new PlanWindow(PlanWindowName.Weekly, 20, null),
       new PlanWindow(PlanWindowName.WeeklyOpus, 5, null)], "2026-10-22T09:00:00.000Z", null, true);
@@ -541,7 +592,6 @@ describe("UsageFormatterService", () => {
     expect(usage.limitsOf(shown, "Gemini").map(t => [t.label, t.description])).toEqual([["Gemini 5h", "Gemini: 5-hour: 100% used, resets 3:00 PM"],
       ["Gemini week", "Gemini: Weekly: 20% used, no reset time reported"]]);
     expect(usage.otherLines(shown, "Gemini")).toEqual(["Gemini: Weekly Opus: 5% used, no reset time reported"]);
-    expect(usage.usedUpNote(shown, "Gemini")).toBe("Gemini: 5-hour limit used up \u00B7 resets 3:00 PM");
   });
 
   const pooled = (name: PlanWindowName, used: number, resetsAt: string | null): PlanWindow =>
@@ -556,19 +606,17 @@ describe("UsageFormatterService", () => {
     const meters = usage.limitsOf(shown, "Gemini");
     const state = usage.planStatus(shown, "Antigravity");
     return [meters.map(t => `${t.label} ${t.percent} ${t.text} ${t.description}`).join(), usage.otherLines(shown, "Gemini").join(),
-      usage.usedUpNote(shown, "Gemini"), usage.usedUpLabel(shown), usage.usedUpTimeOf(shown), usage.leftLabel(shown), state.text,
-      state.tooltip].map(t => t ?? "-");
+      usage.usedUpLabel(shown), usage.usedUpTimeOf(shown), usage.leftLabel(shown), state.text, state.tooltip].map(t => t ?? "-");
   };
 
   it.each([...readings].flatMap(([name, windows]) => [[name, null, windows], [name, at(22, 15, 0), windows]] as const))(
     "says a pool's stop in every place, over windows that don't show it: %s, until %s", (_name, until, windows) => {
-      const said = Object.isNull(until) ? "Used up" : "Used up, resets 3:00 PM";
+      const said = Object.isNull(until) ? "Used up" : "Used up, back at 3:00 PM";
       const places = placesOf(new PlanUsage("antigravity", "a1", windows, at(22, 9, 0), "pro", true, until, "gemini"));
 
-      expect([places[0], ...places.slice(2, 7)]).toEqual([`Gemini limit 0 ${said} Gemini: ${said}`,
-        `Gemini: Used up${Object.isNull(until) ? "" : " \u00B7 resets 3:00 PM"}`, said, Object.isNull(until) ? "-" : "3:00 PM", said, said]);
+      expect([places[0], ...places.slice(2, 6)]).toEqual([`Gemini limit 0 ${said} Gemini: ${said}`, said, Object.isNull(until) ? "-" : "3:00 PM", said, said]);
       expect(places[1]?.split(",").filter(t => t.includes("% used"))).toHaveLength(windows.length);
-      expect(places[7]?.startsWith(`Antigravity. ${said}.`)).toBe(true);
+      expect(places[6]?.startsWith(`Antigravity. ${said}.`)).toBe(true);
       expect(places.join().includes("% left")).toBe(false);
     });
 
@@ -576,7 +624,7 @@ describe("UsageFormatterService", () => {
     const windows = [pooled(PlanWindowName.FiveHour, 100, null), pooled(PlanWindowName.Weekly, 25, null)];
     const places = placesOf(new PlanUsage("antigravity", "a1", windows, at(22, 9, 0), "pro", true, null, "gemini"));
 
-    expect(places.slice(2, 7)).toEqual(["Gemini: 5-hour limit used up", "Used up", "-", "Used up", "Used up"]);
+    expect(places.slice(2, 6)).toEqual(["5-hour limit used up", "-", "5-hour limit used up", "5h used up"]);
     expect(places.join().includes("resets")).toBe(false);
   });
 
@@ -584,14 +632,14 @@ describe("UsageFormatterService", () => {
     const usage = formatter();
     const shown = new PlanUsage("antigravity", "a1", [pooled(PlanWindowName.FiveHour, 100, at(22, 11, 0))], at(22, 9, 0), "pro", true, null, "gemini");
 
-    expect(usage.usedUpNote(shown, "Gemini")).toBe("Gemini: 5-hour limit used up");
+    expect(usage.limitsOf(shown, "Gemini").map(t => `${t.label}: ${t.text}`)).toEqual(["Gemini 5h: Used up"]);
   });
 
   it.each([...readings])("leaves nothing of a pool's stop in any place once it's over: %s", (_name, windows) => {
     const places = placesOf(new PlanUsage("antigravity", "a1", windows, at(22, 9, 0), "pro", false, null, "gemini"));
 
-    expect([places.slice(2, 5), /\b0% left|Used up/.test(places.join())]).toEqual([["-", "-", "-"], false]);
-    expect(places[5]).toBe(windows.length === 0 ? "-" : "80% left");
+    expect([places.slice(2, 4), /\b0% left|Used up/.test(places.join())]).toEqual([["-", "-"], false]);
+    expect(places[4]).toBe(windows.length === 0 ? "-" : "80% left");
   });
 
   it("lists the windows the Limits column doesn't show, in the fixed order, for the account's details", () => {

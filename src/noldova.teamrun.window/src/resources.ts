@@ -1161,7 +1161,10 @@ export class Resources {
     [PlanWindowName.Credits]: "credits",
     [PlanWindowName.Quota]: "quota"
   };
-  public static readonly fullProviderLabel: string = "full";
+  public static readonly usedUpStateLabel: string = "used up";
+  public static readonly partLimitWindows: readonly PlanWindowName[] = [PlanWindowName.FiveHour, PlanWindowName.Daily, PlanWindowName.WeeklyOpus,
+    PlanWindowName.WeeklySonnet, PlanWindowName.MonthlyPremiumRequests, PlanWindowName.MonthlyChatRequests, PlanWindowName.MonthlyCompletions];
+  public static readonly stopResetTolerance: number = 60_000;
   public static readonly noProviderUsageLabel: string = "no usage reported";
   public static readonly providerPartSeparator: string = ", ";
   public static readonly replyErrorGlyph: IconName = "error";
@@ -5066,8 +5069,16 @@ export class Resources {
     return Object.isNull(command) ? Resources.signInUnfinished : `Sign-in didn't finish: the terminal closed before ${command} ended.`;
   }
 
-  public static formatUsedUp(time: string): string {
-    return `${Resources.usedUpLabel}, ${Resources.formatResets(time)}`;
+  public static formatBackAt(time: string): string {
+    return `back at ${time}`;
+  }
+
+  public static formatBackOn(day: string): string {
+    return `back ${day}`;
+  }
+
+  public static formatPartUsedUp(limit: string): string {
+    return `${limit} ${Resources.usedUpStateLabel}`;
   }
 
   public static formatPoolLimit(pool: string, limit: string): string {
@@ -5080,10 +5091,6 @@ export class Resources {
 
   public static formatLimitUsedUp(limit: string): string {
     return `${limit} limit used up`;
-  }
-
-  public static formatUsedUpNote(what: string, time: string): string {
-    return `${what}${Resources.titleSeparator}${Resources.formatResets(time)}`;
   }
 
   public static formatWasUsedUp(time: string): string {
@@ -5100,10 +5107,6 @@ export class Resources {
 
   public static formatProviderLine(provider: string, state: string): string {
     return `${provider}: ${state}.`;
-  }
-
-  public static formatFullUntil(time: string): string {
-    return `${Resources.fullProviderLabel} until ${time}`;
   }
 
   public static formatResets(time: string): string {

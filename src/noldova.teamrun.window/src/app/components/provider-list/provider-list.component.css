@@ -405,6 +405,10 @@ nol-chip.nol-teamrun-same-account {
   color: var(--nol-avatar-amber-text);
 }
 
+.nol-teamrun-item-warning .nol-teamrun-meter-text.nol-teamrun-meter-warning {
+  color: var(--nol-warning);
+}
+
 .nol-teamrun-meter-critical > .nol-teamrun-meter-bar,
 .nol-teamrun-meter-text.nol-teamrun-meter-critical {
   color: var(--nol-error);

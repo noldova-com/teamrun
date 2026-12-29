@@ -1775,7 +1775,8 @@ export interface IPlanUsageService {
   record(kind: string, providerId: string | null, windows: readonly PlanWindow[], readAt: string, plan?: string | null, resets?: UsageResets | null): PlanUsage;
 
   /**
-   * Forgets that a provider's account was at its limit, once an extra usage reset set the limit back, so continuity uses the account again.
+   * Forgets that a provider's account was at its limit, once an extra usage reset set the limit back, so continuity uses the account again
+   * and its plan use no longer shows the refusal.
    * The limits of its pools stay.
    * @param providerId The `Provider` id.
    */
@@ -1797,15 +1798,17 @@ export interface IPlanUsageService {
   accountOf(providerId: string | null): number;
 
   /**
-   * Stops a limit pool once its provider refused a reply at its limit, and publishes its plan use. The stop holds until its reset, or until a read
-   * that began after it shows room in every window of the pool; a later read can move the reset only later.
+   * Stops a limit pool or a whole account once its provider refused a reply at its limit, and publishes its plan use. A pool's stop holds until its
+   * reset, or until a read that began after it shows room in every window of the pool; a later read can move the reset only later.
+   * A whole account's stop holds below 100% too, until its reset or until a later read shows less use of the window that resets with it. Where
+   * neither the provider nor a nearly full window names a reset, the next later read ends it.
    * @param kind The kind's id.
    * @param providerId The `Provider` id, or `null` for the provider's default sign-in.
-   * @param pool The limit pool's id.
+   * @param pool The limit pool's id, or `null` for the whole account.
    * @param resetsAt When the limit resets, as an ISO 8601 time, or `null` when the provider didn't say. An earlier time than the one held is left out,
    * and one that has passed stops nothing.
    */
-  stop(kind: string, providerId: string | null, pool: string, resetsAt: string | null): void;
+  stop(kind: string, providerId: string | null, pool: string | null, resetsAt: string | null): void;
 
   /**
    * Lists every provider's last plan use, each with whether it is used up, the one state continuity reads too.
@@ -17151,8 +17154,8 @@ export declare class AccountLimits {
   public forgetAsync(account: LimitedAccount): Promise<void>;
 
   /**
-   * Lists the stops kept for limit pools, without the limits of whole accounts.
-   * @returns Each pool with its stop.
+   * Lists the stops kept for whole accounts and for limit pools.
+   * @returns Each account or pool with its stop.
    */
   public listStopsAsync(): Promise<ReadonlyMap<LimitedAccount, LimitStop>>;
 
@@ -17652,10 +17655,11 @@ export declare class PlanUsageService implements IPlanUsageService, Disposable {
   /**
    * @inheritdoc
    */
-  public stop(kind: string, providerId: string | null, pool: string, resetsAt: string | null): void;
+  public stop(kind: string, providerId: string | null, pool: string | null, resetsAt: string | null): void;
 
   /**
-   * Takes up the stops of limit pools kept before a restart, drops those that have passed or whose provider is gone, and from then on keeps each change.
+   * Takes up the stops of whole accounts and limit pools kept before a restart, drops those that have passed or whose provider is gone,
+   * and from then on keeps each change.
    * @param limits Where the stops are kept.
    * @param providers The providers.
    */

@@ -94,6 +94,18 @@ When you have disabled every provider of a kind, this stands beside its name und
 
 ![A Codex row in Your providers, with its account, plan and usage](/screenshots/providers-rows.png)
 
+### When a limit is used up
+
+Once a limit is used up, TeamRun says so and when the account is back, such as "Used up, back at 9:00 AM", with the day when that isn't today.
+You see it in the status bar, on the provider's row, beside the teammate's name and on its card in the organization.
+
+It can say **used up** while the last figure is below 100%, such as 99%: a provider can refuse a reply before its own meter is full.
+TeamRun goes by that refusal, since the account can't work until the limit resets.
+The last figure stays in the tooltip.
+
+A limit of a few hours, or one for a single group of models, is named, such as "5-hour limit used up, back at 2:00 PM".
+The words go away by themselves when the limit resets, or earlier, once the provider reports less use.
+
 ### Using a free reset
 
 Sometimes Codex gives you a free reset.

@@ -2912,14 +2912,15 @@ describe("ProvidersViewComponent", () => {
     expect([store.terminalSessions().size, element().querySelector(".nol-teamrun-sign-in-terminal")]).toEqual([0, null]);
   });
 
-  it("names on a used-up provider's row which limit it used up, in the warning line under its account, and keeps its plan and limits", async () => {
+  it("says on a used-up provider's row that the limit is used up, once and in the limit's own place, and keeps its account and plan", async () => {
     await create(t => t.answer(MethodName.PlanUsageRead, () => new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, 30, null),
       new PlanWindow(PlanWindowName.Weekly, 100, null)], "2026-10-22T09:00:00.000Z", "plus", true, null).toJson()));
 
-    expect([texts(".nol-teamrun-account-warning", row("Work")), accountOf("Work")]).toEqual([["Weekly limit used up"], "Account not reported"]);
+    expect([texts(".nol-teamrun-item-more", row("Work")), accountOf("Work")]).toEqual([[], "Account not reported"]);
+    expect(texts(".nol-teamrun-meter-text", row("Work"))).toEqual(["70% left", "Used up"]);
     expect([row("Work").querySelector(".nol-teamrun-account-failed"), row("Work").querySelector(`.${Resources.warningStatusDot.split(" ").join(".")}`)?.tagName])
       .toEqual([null, "SPAN"]);
-    expect(texts(".nol-teamrun-limit-label", row("Work"))).toHaveLength(2);
+    expect(texts(".nol-teamrun-limit-label", row("Work"))).toEqual(["5h", "Week"]);
     expect(texts(".nol-teamrun-plan-tag", row("Work"))).toEqual(["Plus"]);
   });
 
@@ -4320,12 +4321,12 @@ describe("ProvidersViewComponent", () => {
           const used = id === "first" ? 100 : 20;
           context.emit(EventName.PlanUsageUpdated, new PlanUsage("codex", "a1", [PlanWindowName.FiveHour, PlanWindowName.Weekly]
             .map(t => new PlanWindow(t, t === PlanWindowName.FiveHour ? used : 20, resetsAt, null, null, false, null, id)), "2026-10-22T09:00:00.000Z", "pro",
-            used === 100, used === 100 ? resetsAt : null).toJson());
+            used === 100, used === 100 ? resetsAt : null, id, used === 100 ? new UsageResets(1, []) : null).toJson());
         }
         const inset = box(element()).width - box(part(element(), ".nol-teamrun-provider-groups")).width;
         const within = (selector: string): HTMLElement => part(row("Work"), selector);
         await Wait.until(() => expect(texts(".nol-teamrun-limit-label", row("Work"))).toHaveLength(4));
-        const warning = within(".nol-teamrun-account-warning");
+        const under = within(".nol-teamrun-resets > .nol-teamrun-resets-text");
 
         element().style.width = `calc(52rem + ${inset}px)`;
         await settle();
@@ -4341,10 +4342,10 @@ describe("ProvidersViewComponent", () => {
         AppearanceFixture.expectPixels(plan.left - name.right, space(2));
         for (const beside of [plan, box(within(".nol-teamrun-status-dot")), box(within(".nol-teamrun-row-menu"))])
           expect(Math.abs(beside.top + beside.height / 2 - (name.top + name.height / 2))).toBeLessThanOrEqual(0.5);
-        for (const line of [box(account), limits, box(warning)])
+        for (const line of [box(account), limits, box(under)])
           AppearanceFixture.expectPixels(line.left, name.left);
         AppearanceFixture.expectPixels(box(within(".nol-teamrun-item-more")).right, menu.left);
-        expect([box(account).top >= name.bottom - 0.5, limits.top >= box(account).bottom - 0.5, box(warning).top >= limits.bottom - 0.5, lines(warning),
+        expect([box(account).top >= name.bottom - 0.5, limits.top >= box(account).bottom - 0.5, box(under).top >= limits.bottom - 0.5, lines(under),
           account.scrollWidth <= account.clientWidth]).toEqual([true, true, true, 1, true]);
         expect(element().scrollWidth).toBeLessThanOrEqual(element().clientWidth);
       });
@@ -4676,11 +4677,10 @@ describe("ProvidersViewComponent", () => {
       expect([style(problem).color, style(part(lapsed, ".nol-teamrun-status-dot")).color]).toEqual([warning, warning]);
       const spent = row("Work");
       AppearanceFixture.expectPixels(box(part(spent, ".nol-teamrun-account")).top, box(part(spent, ".nol-teamrun-item-name")).top);
-      expect(box(part(spent, ".nol-teamrun-account-warning")).top).toBeGreaterThanOrEqual(box(part(spent, ".nol-teamrun-account")).bottom - 0.5);
-      expect([style(part(spent, ".nol-teamrun-account-warning")).color, style(part(spent, ".nol-teamrun-status-dot")).color, accountOf("Work"),
-        spent.querySelector(".nol-teamrun-account-failed")]).toEqual([warning, warning, "Account not reported", null]);
-      expect([part(spent, ".nol-teamrun-account-warning").textContent?.trim(), lines(part(spent, ".nol-teamrun-account-warning"))])
-        .toEqual(["Weekly limit used up", 1]);
+      const words = part(spent, ".nol-teamrun-meter-text.nol-teamrun-meter-warning");
+      expect([words.textContent?.trim(), lines(words), style(words).color, style(part(spent, ".nol-teamrun-status-dot")).color, accountOf("Work")])
+        .toEqual(["Used up", 1, warning, warning, "Account not reported"]);
+      expect(spent.querySelector(".nol-teamrun-account-failed, .nol-teamrun-item-more, .nol-teamrun-meter-critical")).toBeNull();
       expect([lapsed, spent, row("Broken"), row("Cut"), row("Desk"), row("Pilot")].map(t => [t.classList.contains("nol-teamrun-item-failed"),
         t.classList.contains("nol-teamrun-item-warning")])).toEqual([[false, true], [false, true], [true, false], [true, false], [false, false], [false, false]]);
       expect(part(row("Desk"), ".nol-teamrun-account").classList.contains("nol-teamrun-account-failed")).toBe(true);

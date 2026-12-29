@@ -32,9 +32,9 @@ export class AccountLimits {
   }
 
   public async listStopsAsync(): Promise<ReadonlyMap<LimitedAccount, LimitStop>> {
-    const rows = await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectPoolLimits, []));
+    const rows = await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectAccountLimits, []));
     return new Map(rows.map((t): [LimitedAccount, LimitStop] => [
-      new LimitedAccount(t.readString(Resources.providerIdColumn), t.readString(Resources.poolColumn)),
+      AccountLimits.accountOf(t),
       new LimitStop(t.readString(Resources.seenAtColumn), t.readNullableString(Resources.resetsAtColumn))
     ]));
   }
@@ -60,5 +60,10 @@ export class AccountLimits {
     const rows = await (transaction ?? this.context.database.connection)
       .queryAsync(new SqlQuery(Resources.selectAccountLimit, [account.providerId, account.pool ?? String.empty]));
     return rows[0];
+  }
+
+  private static accountOf(row: DataRecord): LimitedAccount {
+    const pool = row.readString(Resources.poolColumn);
+    return new LimitedAccount(row.readString(Resources.providerIdColumn), pool === String.empty ? null : pool);
   }
 }

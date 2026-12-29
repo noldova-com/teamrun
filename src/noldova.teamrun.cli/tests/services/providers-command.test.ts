@@ -65,6 +65,18 @@ export class ProvidersCommandTests {
   }
 
   @TestMethod
+  public async saysThatAWholeAccountIsUsedUpBeforeItsWindowsLastFigures(): Promise<void> {
+    const context = await ProvidersCommandTests.activateAsync();
+    const until = "2026-10-22T05:00:00.000Z";
+    context.answer("teamrun.planUsageList", () =>
+      [new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.Weekly, 99, until)], SampleData.time, null, true, until).toJson()]);
+
+    const result = await context.runAsync("teamrun.listProviders");
+
+    Assert.isTrue(result.text.includes(`  plan: used up, resets ${until}, Weekly 99% used\n`), result.text);
+  }
+
+  @TestMethod
   public async saysAStopOfAnAccountThatReportsNoWindowAtAll(): Promise<void> {
     const context = await ProvidersCommandTests.activateAsync();
     context.answer("teamrun.planUsageList", () => [new PlanUsage("codex", "a1", [], SampleData.time, null, true, null, "gemini").toJson()]);

@@ -1106,13 +1106,13 @@ describe("TeammateDialogComponent", () => {
     const windows = [new PlanWindow(PlanWindowName.FiveHour, 100, null)];
     await create(null, t => t.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), home.toJson()])
       .answer(MethodName.PlanUsageList, () => [new PlanUsage("claude", "a2", windows, "2026-10-22T09:00:00.000Z", null, true).toJson()]));
-    await Wait.until(() => expect(optionsOf("provider").map(t => t.tag)).toEqual([Resources.usedUpLabel, null]));
+    await Wait.until(() => expect(optionsOf("provider").map(t => t.tag)).toEqual(["5-hour limit used up", null]));
     const tagged = optionsOf("provider").map(t => [t.value, t.tag]);
 
     context.emit(EventName.PlanUsageUpdated, new PlanUsage("claude", "a2", windows, "2026-10-22T09:00:00.000Z").toJson());
     await settle();
 
-    expect(tagged).toEqual([["a2", Resources.usedUpLabel], ["a1", null]]);
+    expect(tagged).toEqual([["a2", "5-hour limit used up"], ["a1", null]]);
     expect(optionsOf("provider").map(t => t.tag)).toEqual([null, null]);
   });
 

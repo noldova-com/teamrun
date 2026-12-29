@@ -91,7 +91,7 @@ describe("ProviderListComponent", () => {
   it("keeps the account on the name's line and says what the row has more to say on a line under it, up to the menu, the key and the warning side by side", async () => {
     const usual = ProviderListHost.row("a1", "Desk");
     fixture.componentInstance.groups.set([ProviderListHost.group([new ProviderRow(usual.provider, "Signed in", "nol-teamrun-status-dot", "me@example.com", "", false, false,
-      false, null, null, "Pro", usual.limits, null, "Weekly limit used up", null, "Runs on the API key Team"), ProviderListHost.row("a2", "Home")])]);
+      false, null, null, "Pro", usual.limits, null, "Sent unencrypted", null, "Runs on the API key Team"), ProviderListHost.row("a2", "Home")])]);
     await Wait.until(() => expect(root.querySelectorAll(".nol-teamrun-item")).toHaveLength(2));
     const boxOf = (selector: string): DOMRect => PartReads.one(root, selector).getBoundingClientRect();
     const [name, account, key, warning] = [".nol-teamrun-item-name", ".nol-teamrun-account", ".nol-teamrun-api-key-in-use", ".nol-teamrun-account-warning"].map(boxOf);

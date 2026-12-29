@@ -2997,7 +2997,7 @@ describe("HistoryMessageComponent", () => {
     expect([plain, notUsedUp]).toEqual([[], []]);
     expect(unknown).toEqual([Resources.formatUsedUpTurn("Codex · Work", Resources.usedUpLabel)]);
     expect(notes()).toEqual([Resources.formatUsedUpTurn("Codex · Work", TestBed.inject(UsageFormatterService).usedUpState(until))]);
-    expect(notes()[0]).toMatch(/^Codex · Work: used up, resets [^.]+\.$/);
+    expect(notes()[0]).toMatch(/^Codex · Work: used up, back [^.]+\.$/);
     expect(texts.map(t => Required.of(t.textContent).trim())).toEqual([notes()[0], "The provider's turn failed: You've hit your limit."]);
     const first = Required.of(texts[0]).getBoundingClientRect();
     const second = Required.of(texts[1]).getBoundingClientRect();

@@ -1548,6 +1548,8 @@ export class Resources {
   public static readonly notPutBackListDeadline: number = 20;
   public static readonly projectListWait: number = 500;
   public static readonly usedUpCheckInterval: number = 60_000;
+  public static readonly nearFullPercent: number = 90;
+  public static readonly refusedResetTolerance: number = 60_000;
   public static readonly deadlineParameterName: string = "deadline";
   public static readonly listWaitParameterName: string = "listWait";
   public static readonly noWindowOpen: string = "No TeamRun window is open.";
@@ -1722,7 +1724,7 @@ export class Resources {
   public static readonly selectAccountLimit: string = "SELECT seenAt, resetsAt FROM accountLimits WHERE providerId = ? AND pool = ?";
   public static readonly deleteAccountLimit: string = "DELETE FROM accountLimits WHERE providerId = ?";
   public static readonly deletePoolLimit: string = "DELETE FROM accountLimits WHERE providerId = ? AND pool = ?";
-  public static readonly selectPoolLimits: string = "SELECT providerId, pool, seenAt, resetsAt FROM accountLimits WHERE pool <> '' ORDER BY providerId, pool";
+  public static readonly selectAccountLimits: string = "SELECT providerId, pool, seenAt, resetsAt FROM accountLimits ORDER BY providerId, pool";
   public static readonly limitPoolWindows: readonly PlanWindowName[] = [PlanWindowName.FiveHour, PlanWindowName.Weekly];
   public static readonly seenAtColumn: string = "seenAt";
   public static readonly resetsAtColumn: string = "resetsAt";

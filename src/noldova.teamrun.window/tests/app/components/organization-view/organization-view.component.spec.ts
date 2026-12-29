@@ -478,6 +478,13 @@ describe("OrganizationViewComponent", () => {
 
     await Wait.until(() => expect([shows("Alice"), shows("Bob")]).toEqual([["Idle", "40%", "gpt-5 · high"], ["Idle", "40%"]]));
     expect([one(".usage", card("Alice")).getAttribute("role"), one(".usage", card("Alice")).getAttribute("aria-valuenow")]).toEqual(["meter", "0.4"]);
+    const refused = new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, 97, null)], "2026-10-22T10:00:00.000Z", null, true);
+    context.emit(EventName.PlanUsageUpdated, refused.toJson());
+    await Wait.until(() => expect([texts(".status", card("Alice")), texts(".usage-stop", card("Alice")), texts(".usage", card("Alice"))])
+      .toEqual([["Usage limit"], [], []]));
+    const left = new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, 40, null)], "2026-10-22T11:00:00.000Z");
+    context.emit(EventName.PlanUsageUpdated, left.toJson());
+    await Wait.until(() => expect(shows("Alice")[1]).toBe("40%"));
     expect(saves[1])
       .toEqual(expect.objectContaining({ cardsShow: { Status: true, Now: true, Usage: true, Last: false, Model: true, Git: false, PullRequests: false, Documents: false,
       Artifacts: false } }));
@@ -2874,6 +2881,28 @@ describe("OrganizationViewComponent", () => {
         AppearanceFixture.expectPixels(text.left - track.right, space(2));
         expect(text.right).toBeLessThanOrEqual(box.right - inset + 0.5);
         expect(track.width).toBeGreaterThan(box.width - 2 * inset - 2 * space(6));
+      });
+    });
+
+    it.each([PlanWindowName.FiveHour, PlanWindowName.Weekly])("says in whole words on a card that the %s limit is used up and when it's back", async name => {
+      const back = new Date(Date.now() + 2 * Resources.dayMilliseconds).toISOString();
+      await create(context => context
+        .answer(MethodName.OrganizationLayoutRead, () => ({ cardsShow: { Usage: true } }))
+        .answer(MethodName.PlanUsageList, () =>
+          [new PlanUsage("codex", "a1", [new PlanWindow(name, 99, back)], "2026-10-22T09:00:00.000Z", null, true, back).toJson()]));
+      await Wait.until(() => {
+        const text = one(".usage-stop", card("Alice"));
+        const box = card("Alice").getBoundingClientRect();
+        const inset = Number.parseFloat(getComputedStyle(card("Alice")).borderLeftWidth) + AppearanceFixture.measureLook("space-3");
+        const words = document.createRange();
+        words.selectNodeContents(text);
+        const drawn = words.getBoundingClientRect();
+
+        expect(text.textContent).toMatch(name === PlanWindowName.FiveHour ? /^5-hour limit used up, back \S+ \S+/u : /^Used up, back \S+ \S+/u);
+        expect(text.scrollWidth).toBeLessThanOrEqual(text.clientWidth);
+        AppearanceFixture.expectPixels(drawn.left, box.left + inset);
+        expect(drawn.right).toBeLessThanOrEqual(box.right - inset + 0.5);
+        expect(drawn.bottom).toBeLessThanOrEqual(box.bottom - inset + 0.5);
       });
     });
   });

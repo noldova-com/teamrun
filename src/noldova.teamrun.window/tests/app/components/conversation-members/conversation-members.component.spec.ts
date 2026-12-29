@@ -210,7 +210,7 @@ describe("ConversationMembersComponent", () => {
     await Wait.until(() => expect(member("Alice").getAttribute("aria-label")).toBe("Alice"));
     PointerEventsFixture.enter(member("Alice"));
     await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim())
-      .toBe(`Alice · Codex · Work · gpt-5 · High · ${Resources.usedUpLabel}`));
+      .toBe(`Alice · Codex · Work · gpt-5 · High · 5-hour limit used up`));
     PointerEventsFixture.leave(member("Alice"));
     await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")).toBeNull());
     context.emit(EventName.PlanUsageUpdated, new PlanUsage("codex", "a1", windows, "2026-10-22T09:00:00.000Z").toJson());
@@ -281,7 +281,7 @@ describe("ConversationMembersComponent", () => {
     PointerEventsFixture.enter(member("Alice"));
 
     await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim())
-      .toBe(`Alice · Codex · Work · Other · Low · ${Resources.usedUpLabel}`));
+      .toBe(`Alice · Codex · Work · Other · Low · 5-hour limit used up`));
     PointerEventsFixture.leave(member("Alice"));
   });
 

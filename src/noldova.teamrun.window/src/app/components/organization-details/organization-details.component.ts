@@ -59,6 +59,9 @@ export class OrganizationDetailsComponent {
   });
   protected readonly usage: Signal<string> = computed(() => {
     const plan = this.store.planUsageOfProvider(this.teammate().providerId, this.teammate().model);
+    const usedUp = Object.isNull(plan) ? null : this.formatter.usedUpDetail(plan);
+    if (!Object.isNull(usedUp))
+      return usedUp;
     for (const meter of Object.isNull(plan) ? [] : this.formatter.limitsOf(plan))
       if (!Object.isNull(meter.percent))
         return Resources.formatOrganizationDetailsUsage((Resources.wholePercent - meter.percent) / Resources.wholePercent, meter.label);
