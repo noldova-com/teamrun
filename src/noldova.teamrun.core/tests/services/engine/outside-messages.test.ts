@@ -813,6 +813,62 @@ export class OutsideMessagesTests {
   }
 
   @TestMethod
+  @TestData("a repeating one, due first", true, 5.2)
+  @TestData("a repeating one, due second", true, 5.8)
+  @TestData("a one-time one, due first", false, 5.2)
+  @TestData("a one-time one, due second", false, 5.8)
+  public async keepsTheModeOfAReminderThatWaitsForALongTurnToEnd(name: string, repeats: boolean, dueAt: number): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, alice } = await OutsideMessagesTests.unrestrictedAsync(host);
+    const reminderOf = (id: string, at: number, isRepeating: boolean): TurnReminder => new TurnReminder(id,
+      isRepeating ? `${new Date(at * OutsideMessagesTests.minute).getMinutes()} * * * *` : "0 0 1 1 *", isRepeating, `Reminder ${id}`, false,
+      at * OutsideMessagesTests.minute);
+    await OutsideMessagesTests.askAsync(host, chat, alice, true);
+    await OutsideMessagesTests.remindAsync(host, chat, alice, [reminderOf("outside", dueAt, repeats)]);
+    await OutsideMessagesTests.askAsync(host, chat, alice, false);
+    await OutsideMessagesTests.remindAsync(host, chat, alice, [reminderOf("outside", dueAt, repeats), reminderOf("person", 5.6, true)]);
+
+    host.timer.advance(6 * OutsideMessagesTests.minute);
+    const long = await host.adapter.lastListener?.onWakeAsync(new TurnWake(null, null));
+    await new Promise<void>(resolve => long?.onFollowed(resolve));
+    host.timer.advance(40 * OutsideMessagesTests.minute);
+    await OutsideMessagesTests.remindAsync(host, chat, alice, [...repeats ? [reminderOf("outside", dueAt + 60, true)] : [], reminderOf("person", 65.6, true)]);
+    long?.end(new TurnResult(TurnOutcome.Completed, "session-1", new ObservedSettings("fake", null, null, null), null));
+    await host.engine.waitForIdle();
+    const next = await OutsideMessagesTests.wakeAsync(host, new TurnWake(null, null), 0);
+
+    Assert.areEqual("ask ask", `${String(long?.mode)} ${String(next)}`, name);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  @TestData("due", false)
+  @TestData("ended by a turn that may have been another one's", true)
+  public async letsTheNextReminderWithTheSameTextRunAfterTeamRunStartedTheOneBefore(name: string, isEnded: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, alice } = await OutsideMessagesTests.unrestrictedAsync(host);
+    const reminderOf = (id: string, at: number, text: string): TurnReminder => new TurnReminder(id, "0 0 1 1 *", false, text, false,
+      at * OutsideMessagesTests.minute);
+    await OutsideMessagesTests.askAsync(host, chat, alice, true);
+    await OutsideMessagesTests.remindAsync(host, chat, alice, [reminderOf("r1", 5.5, "Go round")]);
+    await OutsideMessagesTests.askAsync(host, chat, alice, false);
+    await OutsideMessagesTests.wakeAsync(host, new TurnWake(null, null).launchedWith(() => true), 6);
+    await host.adapter.requested(3);
+    await host.engine.waitForIdle();
+    await OutsideMessagesTests.remindAsync(host, chat, alice, [reminderOf("r2", 8.5, "Go round"), reminderOf("r3", 8.6, "Read the answer")]);
+
+    const listener = host.adapter.lastListener;
+    const early = await listener?.refusesReminderAsync?.(["Go round"]);
+    host.timer.advance(3 * OutsideMessagesTests.minute);
+    if (isEnded)
+      await OutsideMessagesTests.wakeAsync(host, new TurnWake(null, null), 0);
+    const refused = await listener?.refusesReminderAsync?.(["Go round"]);
+
+    Assert.areEqual("true false", `${String(early)} ${String(refused)}`, name);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
   public async startsTheTurnOfAnEndedCommandInTheModeOfAReminderThatMayHaveStartedIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, alice } = await OutsideMessagesTests.unrestrictedAsync(host);

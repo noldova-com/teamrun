@@ -194,6 +194,7 @@ import { DefaultNotes } from "../teammates/default-notes.js";
 import { UsedTeammates } from "../teammates/used-teammates.js";
 import { ChatHeirs } from "./chat-heirs.js";
 import { ChatWakes } from "./chat-wakes.js";
+import { BusyTimes } from "./busy-times.js";
 import { ChildRuns } from "./child-runs.js";
 import { LastingWorks } from "./lasting-works.js";
 import { ModeGate } from "./mode-gate.js";
@@ -541,7 +542,9 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     this.sendPlanner = new SendPlanner(services, this.state, callbacks, sends, this.teammateReplies, this.permissions, this.titles, this.organization,
       this.wakes, this.accounts, this.completions, this.followed, this.savingSends, readHopLimit, readTurnLimit);
     this.summaries = new HandoverSummaries(context, registry, join(context.dataDirectory, Resources.summarySessionsDirectoryName), timer, log);
-    this.reminders = new SessionReminders(context, messages, log, () => this.reminderClock.start(), events);
+    const busyTimes = new BusyTimes(timer);
+    this.state.timeWith(busyTimes);
+    this.reminders = new SessionReminders(context, messages, log, () => this.reminderClock.start(), busyTimes, events);
     this.keptSessions = new KeptSessions(services, callbacks, this.summaries, this.reminders);
     this.waitingSends = new WaitingSends(services, this.state, callbacks, this.wakes, this.savingSends, timer);
     const urgent: IUrgentSendsCallbacks = {
