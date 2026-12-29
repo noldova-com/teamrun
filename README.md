@@ -119,7 +119,8 @@ npm run profile:opening
 It reads the last release and its commit from noldova-com/downloads, fetches that commit into `_build/opening/<version>/`, and builds, installs and builds the app of both versions.
 The last release's own packages then write four made-up chats, of 26,500 messages, of 2,700 with very long replies, of 50 and of 600 that nearly all belong to another chat and so fold, among some 50 others, and each version's app opens its own copy of that data.
 The last release opens the original once, untimed, to finish preparing it; only starts on the two copies are timed, since a chat opens faster from data that was written in place than from a copy of it, whatever the version.
-Each copy is made only once no running program names the run's folder in its command line; when one still does after 30 seconds, or the running programs can't be listed, the comparison stops without a table and leaves the folder to the next run.
+Each copy is made only once no running program names the run's folder in its command line; when one still does after 30 seconds, or the running programs can't be listed, the comparison stops without writing a new table.
+Its cleanup then checks again, and leaves the folder to the next run only if it still can't tell that no program uses it.
 The data stands in a temporary folder, since the app's sockets need a short path, and is removed at the end; the original and the two copies need about 6 GB there.
 When a run is killed before that, its folder of several gigabytes stays, and the next run removes it at its start.
 It removes only a folder that holds an earlier run's own record, whose run has ended and which no running program names in its command line; it says which ones it removed and which it left, and why.
