@@ -256,7 +256,8 @@ export class TeammateUpdateParamsTests {
     };
     const chosen = teammate.withWorksOn(new TeammateFallback("a2"), true);
 
-    Assert.areEqual("a2 true|a2 true|undefined false", [{ name: "Bea" }, { model: "model-b" }, { providerId: "a3" }].map(t => described(chosen, t)).join("|"));
+    Assert.areEqual("a2 true|a2 true|undefined false", [{ name: "Bea" }, { model: "model-b", expectedProviderId: "a1" }, { providerId: "a3" }]
+      .map(t => described(chosen, t)).join("|"));
     Assert.areEqual("undefined false", described(teammate.withWorksOn(new TeammateFallback("a2")), { name: "Bea" }));
   }
 
