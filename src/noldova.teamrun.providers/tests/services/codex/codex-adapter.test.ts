@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, ForkRequest, type IProviderApiKeys, NodeTimer, SessionCarry, type SignInCheck, SessionTokens, SharedMcpFailureKind,
-  SharedMcpValues, TimeoutException, TitleTurn, type TurnDetail, TurnOutcome, TurnRequest, type TurnResult, type TurnStart, TurnSteer, TurnTools, WakeReach,
+  SharedMcpValues, type TaskEnd, TimeoutException, TitleTurn, type TurnDetail, TurnOutcome, TurnRequest, type TurnResult, type TurnStart, TurnSteer, TurnTools, WakeReach,
   WakeTurn } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { ApiKeyVendor, ApprovalKind, AuthStatus, ChatMemberSettings, DetailKind, InstructionKey, MessageAttachment, type Provider,
@@ -55,6 +55,15 @@ import { TestProgram } from "../../fixtures/test-program.fixture.js";
 import { TokenRecordingTurnListener } from "../../fixtures/token-recording-turn-listener.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 import { WatchingProcessStarter } from "../../fixtures/watching-process-starter.fixture.js";
+
+class SavingTaskListener extends RecordingTurnListener {
+  public readonly saved: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+
+  public override async onTaskEndedAsync(end: TaskEnd): Promise<void> {
+    await super.onTaskEndedAsync(end);
+    await this.saved.promise;
+  }
+}
 
 class ResumeNoteStoppingListener extends RecordingTurnListener {
   public readonly stop: AbortController = new AbortController();
@@ -4201,6 +4210,95 @@ export class CodexAdapterTests {
       const note = notes.find(t => t.includes(name) && t.includes("permission mode changed"));
       Assert.isTrue(Object.isString(note) && input.includes(note));
     }
+  }
+
+  @TestMethod
+  @TestData("/compact", TurnOutcome.Completed)
+  @TestData("/review", TurnOutcome.Completed)
+  @TestData("reject", TurnOutcome.Failed)
+  @TestData("stop", TurnOutcome.Interrupted)
+  @TestData("retry", TurnOutcome.Completed)
+  public async keepsTheQueuedResultUntilATurnAcceptsInput(action: string, expected: TurnOutcome): Promise<void> {
+    await using host = new CodexTestHost();
+    const end = host.directory.resolve("work-ended");
+    const retry = action === "retry";
+    const thread = retry ? "vanishing" : "kept";
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_STORED: thread + ",another", TEAMRUN_FAKE_CODEX_SUB_AGENT_END: end });
+    const provider = host.createProvider().withOwnMcpServers(false);
+    const marker = join(provider.profileDir, "vanished");
+    if (retry) {
+      mkdirSync(provider.profileDir, { recursive: true });
+      writeFileSync(marker, "");
+    }
+    const signal = new AbortController().signal;
+    const first = new RecordingTurnListener();
+    const wake = new FollowableWakeTurn();
+    first.wakeTurn = wake;
+    await adapter.runTurn(host.createRequest("subAgentWakes", provider, thread), first, signal);
+    writeFileSync(end, "completed");
+    await wake.followableAsync();
+    if (retry)
+      rmSync(marker);
+
+    const other = provider.withOwnMcpServers(true);
+    const listener = action === "stop" ? new StartStoppingListener() : new RecordingTurnListener();
+    const request = action === "/compact"
+      ? new TurnRequest(other, host.directory.path, action, new RequestedSettings("codex", null, null), thread, [], null, null, {}, true)
+      : action === "/review" ? CodexAdapterTests.commandRequest(host, action, thread, other)
+        : host.createRequest(retry ? "role-payload" : action, other, thread);
+    const result = await adapter.runTurn(request, listener, listener instanceof StartStoppingListener ? listener.stop.signal : signal);
+    Assert.areEqual(expected, result.outcome, result.error ?? action);
+    const occurrences = (turn: RecordingTurnListener): number => turn.texts.join("").split("notes.txt says hello.").length - 1;
+    Assert.areEqual(retry ? 1 : 0, occurrences(listener), action);
+    if (retry)
+      Assert.isTrue(existsSync(marker));
+    for (const [profile, id, count] of [[host.createProvider("other", "other-profile"), thread, 0], [other, "another", 0],
+      [other, thread, retry ? 0 : 1], [other, thread, 0]] as const) {
+      const next = new RecordingTurnListener();
+      const answer = await adapter.runTurn(host.createRequest("role-payload", profile, id), next, signal);
+      Assert.areEqual(TurnOutcome.Completed, answer.outcome, answer.error ?? id);
+      Assert.areEqual(count, occurrences(next), id);
+    }
+    const follower = new RecordingTurnListener();
+    await wake.follow(follower, signal);
+    Assert.areEqual(0, occurrences(follower));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async waitsForTheEndToBeSavedWhenTheModeChangesAsWorkFinishes(command: boolean): Promise<void> {
+    await using host = new CodexTestHost();
+    const end = host.directory.resolve("work-ended");
+    const log = new RecordingLog();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_STORED: "kept",
+      TEAMRUN_FAKE_CODEX_COMMAND_END: end, TEAMRUN_FAKE_CODEX_SUB_AGENT_END: end }, host.command, host.timings, host.timer, log);
+    const first = new SavingTaskListener();
+    first.wakeTurn = new WakeTurn({});
+    const provider = host.createProvider().withOwnMcpServers(true);
+    const signal = new AbortController().signal;
+    const start = host.createRequest(command ? "background" : "subAgentWakes", provider, "kept", null, null, null, "auto");
+    await adapter.runTurn(start, first, signal);
+    writeFileSync(end, "completed");
+    await first.untilAsync(() => first.taskEnds.length === 1);
+    const next = new RecordingTurnListener();
+    const request = host.createRequest("role-payload", provider.withOwnMcpServers(false), "kept", null, null, null, "read-only");
+    const reply = adapter.runTurn(request, next, signal);
+    const waits = (): boolean => log.lines.includes(Resources.formatCodexWaitForWork("kept"));
+    try {
+      await Wait.untilOrSettled(waits, reply);
+      Assert.isTrue(waits(), "The new server must wait while the result is being saved.");
+      Assert.areEqual(0, next.starts.length);
+    }
+    finally {
+      first.saved.resolve();
+    }
+    Assert.areEqual(TurnOutcome.Completed, (await reply).outcome);
+    Assert.isTrue(existsSync(join(provider.profileDir, "unsubscribed")));
+    Assert.isFalse(next.details.some(t => t.kind === DetailKind.Note && t.text.includes("Background tasks")));
+    const result = command ? "> done" : "notes.txt says hello.";
+    Assert.areEqual(1, next.texts.join("").split(result).length - 1);
+    await first.wakeTurn.follow(new RecordingTurnListener(), signal);
   }
 
   @TestMethod

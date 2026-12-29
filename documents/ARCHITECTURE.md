@@ -2690,7 +2690,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   When a reply or `/archive` needs a different server, including after an account change, the chat names the work that must finish and points to Background tasks before waiting.
   Cancelling that wait leaves the work running.
   If the work ends while a reply waits, a queued wake keeps its server alive until it runs or hands over the result.
-  Before another server takes the thread, the adapter releases the queued wake under the thread lock and passes its result to the next reply.
+  When a mode change stops work, the adapter waits for both commands and sub-agents to finish saving their results, even if neither list still shows a running task.
+  Before another server takes the thread, the adapter releases the queued wake under the thread lock and keeps its result in memory for that provider and thread.
+  The result stays there until Codex accepts a message on the resumed thread, including across a cancelled or failed start, a retry, `/compact` or `/review`.
   For `/archive`, the chat shows the result in a note.
   Following the wake later starts no extra turn.
   After sign-in or sign-out, the adapter retires the other server so the next turn on it reads the current account.
