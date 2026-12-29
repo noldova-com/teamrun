@@ -278,7 +278,7 @@ export class FakeCodexAppServer {
           this.fail(id, -32600, `session ${String(params["threadId"])} is archived. Run \`codex unarchive\` to unarchive it first.`);
         else if (params["threadId"] === "resumable" || (params["threadId"] === "archived" && this.unarchived.has("archived")))
           this.respond(id, { thread: { id: String(params["threadId"]) }, model: "gpt-5.6-sol", reasoningEffort: null,
-            modelProvider: FakeCodexAppServer.threadProvider() });
+            modelProvider: FakeCodexAppServer.threadProvider(), ...FakeCodexAppServer.isolationOf(params) });
         else if (params["threadId"] === "archived" || params["threadId"] === "stuck")
           this.fail(id, -32600, `session ${String(params["threadId"])} is archived. Run \`codex unarchive\` to unarchive it first.`);
         else if (params["threadId"] === "flaky" && (this.busyTries += 1) < 2)
@@ -643,7 +643,11 @@ export class FakeCodexAppServer {
       ...FakeCodexAppServer.tierOf(params) };
     this.storedSettings.set(`thread-${this.threadCounter}`, stored);
     this.respond(id, { thread: { id: `thread-${this.threadCounter}` }, ...stored, modelProvider: FakeCodexAppServer.threadProvider(),
-      ...params["isolatedDynamicTools"] === true && process.env["TEAMRUN_FAKE_CODEX_ISOLATED"] !== "ignored" ? { isolatedDynamicTools: true } : {} });
+      ...FakeCodexAppServer.isolationOf(params) });
+  }
+
+  private static isolationOf(params: Json): Json {
+    return params["isolatedDynamicTools"] === true && process.env["TEAMRUN_FAKE_CODEX_ISOLATED"] !== "ignored" ? { isolatedDynamicTools: true } : {};
   }
 
   private resumeLoaded(id: number | string, params: Json): void {
