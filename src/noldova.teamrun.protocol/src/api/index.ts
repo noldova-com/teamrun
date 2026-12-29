@@ -471,3 +471,4 @@ export { WorkCheckOptions } from "../models/work-check-options.js";
 export { WorkChecksPayload } from "../models/work-checks-payload.js";
 export { WorkCheckStartParams } from "../models/methods/work-check-start-params.js";
 export { WorkCheckSendBackParams } from "../models/methods/work-check-send-back-params.js";
+export { PrivateFoldersParams } from "../models/methods/private-folders-params.js";

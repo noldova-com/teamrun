@@ -87,12 +87,13 @@ export class KeptSessions {
     this.nextSettingsAsync = callbacks.nextSettingsAsync;
   }
 
-  public async rewindAsync(params: ChatRewindParams): Promise<ChatRewindResult> {
+  public async rewindAsync(params: ChatRewindParams, stopChecksAsync: () => Promise<void>): Promise<ChatRewindResult> {
     const chat = await this.requireAnswererAsync(params.chatId);
     const folder = await this.requireWorkFolderAsync(chat, true);
-    if (!Object.isNull(await this.findOpenReplyAsync(chat.id)))
-      throw new ReplyInProgressException(chat);
+    await this.requireNoReplyAsync(chat);
     const start = await this.startOfAsync(await this.requireTargetAsync(chat, params.messageId));
+    await stopChecksAsync();
+    await this.requireNoReplyAsync(chat);
     const target = start.message;
 
     const projectLease = this.context.projectActivity.enter(folder.path);
@@ -254,6 +255,11 @@ export class KeptSessions {
       ? adapter.leaveSessionsAsync(nativeSessionIds) : adapter.closeSessions?.(nativeSessionIds)).catch((error: unknown) => {
       this.log?.write(Resources.formatKeptSessionsNotClosed(kind, Resources.formatFailureKind(error)));
     });
+  }
+
+  private async requireNoReplyAsync(chat: Chat): Promise<void> {
+    if (!Object.isNull(await this.findOpenReplyAsync(chat.id)))
+      throw new ReplyInProgressException(chat);
   }
 
   private async requireTargetAsync(chat: Chat, messageId: string): Promise<Message> {

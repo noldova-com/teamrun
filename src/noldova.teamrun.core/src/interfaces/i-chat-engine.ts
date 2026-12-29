@@ -16,7 +16,13 @@ import type {
   ChatWork,
   OwnReminderCancelParams,
   OwnReminderListParams,
+  PrivateFoldersParams,
   ReminderCancelParams,
+  WorkCheck,
+  WorkCheckOptions,
+  WorkCheckSendBackParams,
+  WorkChecksPayload,
+  WorkCheckStartParams,
   ChatSessionResetParams,
   ChatMemberSettingsParams,
   ChatMemberModeParams,
@@ -116,6 +122,14 @@ export interface IChatEngine {
   listRemindersAsync(params: ChatIdParams): Promise<ChatRemindersPayload>;
   cancelReminderAsync(params: ReminderCancelParams): Promise<ChatRemindersPayload>;
   listOwnRemindersAsync(params: OwnReminderListParams): Promise<ChatRemindersPayload>;
+  listWorkChecksAsync(params: ChatIdParams): Promise<WorkChecksPayload>;
+  readWorkCheckAsync(params: MessageIdParams): Promise<WorkCheckOptions>;
+  startWorkCheckAsync(params: WorkCheckStartParams): Promise<WorkCheck>;
+  stopWorkCheckAsync(params: MessageIdParams): Promise<void>;
+  acceptWorkCheckAsync(params: MessageIdParams): Promise<void>;
+  sendWorkBackAsync(params: WorkCheckSendBackParams): Promise<void>;
+  keepPrivateFoldersAsync(params: PrivateFoldersParams): Promise<void>;
+  freePrivateFoldersAsync(params: PrivateFoldersParams): Promise<void>;
   cancelOwnReminderAsync(params: OwnReminderCancelParams): Promise<ChatRemindersPayload>;
   editWaitingAsync(params: WaitingMessageEditParams, fromOutside?: boolean): Promise<WaitingMessage>;
   removeWaitingAsync(params: WaitingMessageIdParams): Promise<void>;

@@ -1523,6 +1523,32 @@ export declare enum MethodName {
    * Publishes `RemindersChanged`. Parameters: `ReminderCancelParams`. Result: `ChatRemindersPayload`, with those that still wait.
    */
   ReminderCancel = "ReminderCancel",
+  /** Lists the checks of a chat's replies. Parameters: `ChatIdParams`. Result: `WorkChecksPayload`. */
+  WorkCheckList = "WorkCheckList",
+  /**
+   * Reads who can check a reply's work and what would build and test it, or why no check can start. Parameters: `MessageIdParams`.
+   * Result: `WorkCheckOptions`.
+   */
+  WorkCheckRead = "WorkCheckRead",
+  /**
+   * Starts a check of a reply's work and publishes `WorkChecksChanged` at every step. Parameters: `WorkCheckStartParams`. Result: `WorkCheck`;
+   * `Conflict` while one runs, for a change that is checked already, for changed commands, and where `WorkCheckRead` tells a refusal, and
+   * `Unavailable` for a teammate that can't check.
+   */
+  WorkCheckStart = "WorkCheckStart",
+  /** Stops a running check with everything it started, and answers once it has ended. Parameters: `MessageIdParams`. Result: `null`. */
+  WorkCheckStop = "WorkCheckStop",
+  /** Notes that the person accepts checked work; commits nothing. Parameters: `MessageIdParams`. Result: `null`; `Conflict` while it runs. */
+  WorkCheckAccept = "WorkCheckAccept",
+  /**
+   * Sends checked work back to its author, with the person's words and what the check left open, and ends the check. Parameters:
+   * `WorkCheckSendBackParams`. Result: `null`; `Conflict` while it runs or is on its way back already.
+   */
+  WorkCheckSendBack = "WorkCheckSendBack",
+  /** Puts folders back on the list of private folders. Parameters: `PrivateFoldersParams`. Result: `null`. */
+  PrivateFolderKeep = "PrivateFolderKeep",
+  /** Notes that folders are no longer private. Parameters: `PrivateFoldersParams`. Result: `null`. */
+  PrivateFolderFree = "PrivateFolderFree",
   /**
    * Lists the reminders the running turn's teammate has waiting in the turn's chat, also those it set in an earlier session, the one that is due
    * first on top. Parameters: `OwnReminderListParams`. Result: `ChatRemindersPayload`; an ended turn is `Unauthorized`.
@@ -1970,6 +1996,8 @@ export declare enum EventName {
    * A chat's waiting reminders may have changed. Payload: `ChatRemindersPayload`, with all that wait now.
    */
   RemindersChanged = "RemindersChanged",
+  /** A check of a chat's replies started, went on or ended. Payload: `WorkChecksPayload`, with all of the chat. */
+  WorkChecksChanged = "WorkChecksChanged",
   /**
    * A chat's finished plans were hidden from its Plan panel. Payload: `PlansClearedPayload`.
    */
@@ -24116,6 +24144,8 @@ export declare class WorkCheckOptions {
   public readonly commandsKey: string;
   /** Whether the person agreed to these commands in this folder before. */
   public readonly isTrusted: boolean;
+  /** The folders that left the list of private folders without a click, which the person is asked about first; none otherwise. */
+  public readonly goneFolders: readonly string[];
 
   /**
    * Initializes the value.
@@ -24125,10 +24155,11 @@ export declare class WorkCheckOptions {
    * @param commands The build and test commands, or none.
    * @param commandsKey What the commands stand for now; it changes when one of them does.
    * @param isTrusted Whether the person agreed to these commands in this folder before.
+   * @param goneFolders The folders the person is asked about first; none by default.
    * @throws {ArgumentException} When `messageId` is blank.
    */
   public constructor(messageId: string, refusal: string | null, candidates: readonly CheckCandidate[], commands: readonly string[], commandsKey: string,
-    isTrusted: boolean);
+    isTrusted: boolean, goneFolders?: readonly string[]);
 
   /**
    * Reads the value from JSON.
@@ -24255,6 +24286,36 @@ export declare class WorkCheckSendBackParams {
    * @throws {JsonException} When it has another form.
    */
   public static fromReader(reader: JsonReader): WorkCheckSendBackParams;
+
+  /** Returns the JSON object. */
+  public toJson(): JsonObject;
+}
+
+/** The folders the person answered for: they were on the list of private folders and left it without a click. */
+export declare class PrivateFoldersParams {
+  /** The folders, as `WorkCheckOptions.goneFolders` names them. */
+  public readonly folders: readonly string[];
+
+  /**
+   * Initializes the value.
+   * @param folders The folders.
+   */
+  public constructor(folders: readonly string[]);
+
+  /**
+   * Reads the value from JSON.
+   * @param value The JSON value.
+   * @param path The JSON path errors name.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromJson(value: unknown, path?: string): PrivateFoldersParams;
+
+  /**
+   * Reads the value from a reader.
+   * @param reader The reader.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromReader(reader: JsonReader): PrivateFoldersParams;
 
   /** Returns the JSON object. */
   public toJson(): JsonObject;

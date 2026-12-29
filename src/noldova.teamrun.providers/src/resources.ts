@@ -1547,6 +1547,13 @@ export class Resources {
   public static readonly enabledValue: string = "1";
   public static readonly claudeSessionStateEventsVariable: string = "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS";
   public static readonly claudeAttachmentsOffVariable: string = "CLAUDE_CODE_DISABLE_ATTACHMENTS";
+  public static readonly claudeCheckingVersion: string = "2.1.358";
+  public static readonly claudeCheckingPlatforms: readonly string[] = [Resources.macPlatform];
+  public static readonly claudeCheckingTools: readonly string[] = ["Read", "Glob", "Grep"];
+  public static readonly claudeCheckGateQuestion: string = "Ready to check?";
+  public static readonly claudeCheckGateReason: string = "TeamRun only reads how Claude Code started.";
+  public static readonly claudeCheckNotAsAsked: string = "Claude Code didn't start the way a check needs it, so TeamRun sent it nothing.";
+  public static readonly claudeRestrictedArgument: string = "restricted";
   public static readonly claudeIsolatedVersion: string = "2.1.290";
   public static readonly claudeAutoMemoryOffVariable: string = "CLAUDE_CODE_DISABLE_AUTO_MEMORY";
   public static readonly claudeSettingsArgument: string = "--settings";
@@ -2207,6 +2214,9 @@ export class Resources {
   public static readonly authUrlField: string = "authUrl";
   public static readonly codexSignInHost: string = "auth.openai.com";
   public static readonly httpsProtocol: string = "https:";
+  public static readonly socketEvent: "socket" = "socket";
+  public static readonly connectEvent: string = "connect";
+  public static readonly secureConnectEvent: string = "secureConnect";
   public static readonly successField: string = "success";
   public static readonly modelListMethod: string = "model/list";
   public static readonly configReadMethod: string = "config/read";
@@ -3107,6 +3117,14 @@ export class Resources {
     completed: SubAgentStatus.Completed, failed: SubAgentStatus.Failed, stopped: SubAgentStatus.Stopped
   };
   public static readonly claudeAgentTools: readonly string[] = ["Agent", "Task"];
+  public static readonly secretFileNames: readonly string[] = [".ssh/**", ".aws/**", ".gnupg/**", ".kube/**", ".docker/config.json", "*.env",
+    "*.env.*", "*.envrc", ".npmrc", ".yarnrc.yml", ".netrc", "_netrc", ".pgpass", ".pypirc", ".git-credentials", ".htpasswd",
+    ".dockercfg", "id_rsa*", "id_dsa*", "id_ecdsa*",
+    "id_ed25519*",
+    "*.pem", "*.key", "*.p12", "*.pfx", "*.jks", "*.keystore", "*.ppk", "*.kdbx", "*.tfvars", "*.tfstate",
+    ...["credential", "credentials", "secret", "secrets", "service-account"].flatMap(t => [String.empty, ".json", ".yaml", ".yml", ".toml", ".ini", ".txt",
+      ".xml", ".properties", ".csv", ".conf", ".cfg"].map(u => `*${t}${u}`))];
+  public static readonly claudeSecretFileRules: readonly string[] = Resources.secretFileNames.flatMap(t => [`Read(**/${t})`, `Read(//**/${t})`]);
   public static readonly claudeDelegationTools: readonly string[] = [...Resources.claudeAgentTools, "Workflow", "RemoteTrigger", "Skill"];
   public static readonly claudeSubagentTypeField: string = "subagent_type";
   public static readonly claudeRunInBackgroundField: string = "run_in_background";

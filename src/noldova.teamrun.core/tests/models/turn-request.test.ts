@@ -154,4 +154,37 @@ export class TurnRequestTests {
     Assert.areEqual("t1,t2,t3", adopted.join(","));
     Assert.isFalse(new TurnRequest(null, "D:/work", "Look", TurnRequestTests.requested, null).adoptSender("t1"));
   }
+
+  @TestMethod
+  public readsWithoutToolsServersOrSecretFilesInEveryCopy(): void {
+    const confirm = (): Promise<void> => Promise.resolve();
+    const request = TurnRequest.reading(null, "D:/work", "Read", TurnRequestTests.requested, "session-1", "Context and read", confirm);
+    const copies = [request, request.withServers(SharedMcpSelection.none), request.withRequested(TurnRequestTests.requested), request.withoutSession()];
+
+    Assert.areEqual("Read,session-1,Context and read,false,true", [request.prompt, request.resumeNativeSessionId, request.freshPrompt, request.delegates,
+      copies.every(t => t.leavesSecretFiles)].join(","));
+    Assert.isTrue(copies.every(t => t.confirmSending === confirm));
+    Assert.isNull(request.tools);
+    Assert.areEqual(0, request.sharedServers.length + request.attachments.length + request.extraDirectories.length);
+    Assert.isFalse(new TurnRequest(null, "D:/work", "Read", TurnRequestTests.requested, null).leavesSecretFiles);
+  }
+
+  @TestMethod
+  public answersOnlyFromItsQuestion(): void {
+    const request = TurnRequest.answering(null, "D:/empty", "Read this", TurnRequestTests.requested);
+
+    Assert.areEqual("Read this,D:/empty,true,true,true,false", [request.prompt, request.workingDirectory, request.isolated, request.leavesSecretFiles,
+      request.requiresCompleteAnswer, request.delegates].join(","));
+    Assert.isTrue([request.tools, request.resumeNativeSessionId, request.freshPrompt, request.scratchDirectory].every(t => Object.isNull(t)));
+    Assert.areEqual(0, request.sharedServers.length + request.attachments.length + request.extraDirectories.length);
+  }
+
+  @TestMethod
+  public leavesSecretFilesWithoutItsImagesToo(): void {
+    const image = new MessageAttachment("chart.png", "image/png", 4, "D:/data/chart.png");
+    const request = new TurnRequest(null, "D:/work", "Look", TurnRequestTests.requested, null, [image], null, null, {}, false, null, [], null, undefined,
+      undefined, null, false, null, false, null, [], null, false, undefined, undefined, null, false, true);
+
+    Assert.isTrue(request.withoutImages().leavesSecretFiles);
+  }
 }

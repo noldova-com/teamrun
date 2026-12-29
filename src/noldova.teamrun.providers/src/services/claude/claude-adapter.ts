@@ -15,7 +15,8 @@ import type { EffortLevel, McpServerConfig, McpServerStatus, Options, Permission
   from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
-import { Resources as CoreResources, type ForkRequest, type ILog, type IProviderAdapter, type IProviderApiKeys, type IProviderKindInstallation,
+import { CheckerReach,
+  Resources as CoreResources, type ForkRequest, type ILog, type IProviderAdapter, type IProviderApiKeys, type IProviderKindInstallation,
   type ISecretWait, type ITimer, type ITurnListener, NodeTimer, PlanReading, ProfileSearch, SessionCarry, SharedMcpFailure, SharedMcpFailureKind,
   SharedMcpRefusal, SignInCheck,
   TimeoutException, TurnDetail, type TurnReminder, type TurnRequest, TurnOutcome, TurnResult, type TurnTools } from "@noldova/teamrun.core";
@@ -68,6 +69,7 @@ import { ClaudeMemoryFolder } from "./claude-memory-folder.js";
 import { ClaudeSignInReader } from "./claude-sign-in.reader.js";
 import { DeltaStream } from "../delta-stream.js";
 import { ClaudeChat } from "./claude-chat.js";
+import { ClaudeCheckGate } from "./claude-check-gate.js";
 import { ClaudeCompactionReader } from "./claude-compaction.reader.js";
 import { ClaudeModelRows } from "./claude-model-rows.js";
 import { ClaudeModes } from "./claude-modes.js";
@@ -403,6 +405,15 @@ export class ClaudeAdapter implements IProviderAdapter {
     return this.runTurn(request, listener, signal);
   }
 
+  public async checkerReachAsync(): Promise<CheckerReach> {
+    const command = this.commands.current;
+    if (Object.isNull(command) || !Resources.claudeCheckingPlatforms.includes(this.platform))
+      return CheckerReach.None;
+    const passed = await this.runner.readEnvironmentAsync(this.baseEnvironment);
+    const version = await this.steadyVersionAsync(command, ClaudeEnvironment.build(passed, this.ownFolderOf(passed, null), this.appVersion));
+    return !Object.isNull(version) && ClaudeVersion.isAtLeast(version, Resources.claudeCheckingVersion) ? CheckerReach.Folder : CheckerReach.None;
+  }
+
   public async runTurn(asked: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult> {
     let result: TurnResult;
     try {
@@ -693,14 +704,19 @@ export class ClaudeAdapter implements IProviderAdapter {
   private async readsRoleAnewAsync(resume: string | null, command: ProcessCommand, environment: NodeJS.ProcessEnv): Promise<boolean> {
     if (Object.isNull(resume))
       return false;
+    const version = await this.steadyVersionAsync(command, environment);
+    return !Object.isNull(version) && ClaudeVersion.isAtLeast(version, Resources.claudePromptSnapshotVersion);
+  }
+
+  private async steadyVersionAsync(command: ProcessCommand, environment: NodeJS.ProcessEnv): Promise<string | null> {
     const stamp = this.versionReader.readStamp(command);
     const known = Object.isNull(stamp) ? undefined : this.versions.get(stamp);
     const version = known ?? await this.versionReader.read(command, environment);
     if (Object.isNull(version) || this.versionReader.readStamp(command) !== stamp)
-      return false;
+      return null;
     if (!Object.isNull(stamp))
       this.versions.set(stamp, version);
-    return ClaudeVersion.isAtLeast(version, Resources.claudePromptSnapshotVersion);
+    return version;
   }
 
   private versionOf(command: ProcessCommand, stamp: string | null, version: string | null): string | null {
@@ -781,7 +797,8 @@ export class ClaudeAdapter implements IProviderAdapter {
       try {
         chat.allowIdleCompaction(request.compactsWhenIdle);
         started = true;
-        await chat.run(turn, message, ClaudeAdapter.senderOf(request), () => stopWait.start(() => chat.abortStopped(turn)));
+        await chat.run(turn, message, ClaudeAdapter.senderOf(request), () => stopWait.start(() => chat.abortStopped(turn)),
+          request.confirmSending);
       }
       finally {
         settling.abort();
@@ -849,7 +866,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     const endpoint = request.tools?.endpoint ?? null;
     if (!Object.isNull(request.tools) && Object.isNull(endpoint))
       throw new ToolsUnavailableException(Resources.formatToolsNotServed(this.descriptor.displayName));
-    const trust = request.isolated ? false : await this.trustsAsync(request);
+    const trust = request.isolated || request.leavesSecretFiles ? false : await this.trustsAsync(request);
     const trusted = trust === true;
     const stepLimit = request.isolated ? null : this.readStepLimit();
     const launch = ClaudeLaunch.of(command.executable, request, effort, profileDir, tools, stepLimit, trusted);
@@ -941,7 +958,7 @@ export class ClaudeAdapter implements IProviderAdapter {
     try {
       const reading = this.readsRoleAnewAsync(resume, command, environment);
       const memory = await this.memoryFolderOfAsync(request, base, listener, chat);
-      if (trust === false && !request.isolated)
+      if (trust === false && !request.isolated && !request.leavesSecretFiles)
         await this.tellUntrustedAsync(request, base, resume, listener, chat);
       await reading;
       this.throwIfStopped(shutdowns);
@@ -968,6 +985,8 @@ export class ClaudeAdapter implements IProviderAdapter {
     this.chats.add(chat);
     this.chatProviders.set(chat, request.provider?.id ?? null);
     try {
+      if (request.leavesSecretFiles)
+        await chat.checkGate.passAsync(chat.input, query, this.timer, this.timings.initializeTimeout);
       const own = await this.ownServersOf(request, base, environment);
       const others = ClaudeAdapter.serversOf(request, served, environment);
       const servers = { ...own, ...others };
@@ -1036,7 +1055,7 @@ export class ClaudeAdapter implements IProviderAdapter {
   }
 
   private static startsOwnServers(request: TurnRequest): boolean {
-    return request.provider?.ownMcpServers === true && !request.isolated;
+    return request.provider?.ownMcpServers === true && !request.isolated && !request.leavesSecretFiles;
   }
 
   private async ownServersOf(request: TurnRequest, passed: NodeJS.ProcessEnv,
@@ -1238,7 +1257,8 @@ export class ClaudeAdapter implements IProviderAdapter {
       cwd: request.workingDirectory,
       env: environment,
       pathToClaudeCodeExecutable: command.executable,
-      settingSources: request.isolated ? [] : [...trusted ? Resources.claudeChatSettingSources : Resources.claudeUntrustedSettingSources],
+      settingSources: request.isolated || request.leavesSecretFiles ? []
+        : [...trusted ? Resources.claudeChatSettingSources : Resources.claudeUntrustedSettingSources],
       strictMcpConfig: !ownServers,
       mcpServers: {},
       systemPrompt: ClaudeAdapter.createSystemPrompt(request.instructions),
@@ -1268,10 +1288,10 @@ export class ClaudeAdapter implements IProviderAdapter {
           return {};
         }] }],
         [Resources.userPromptSubmitHookEvent]: [{ hooks: [async input =>
-          input.hook_event_name === Resources.userPromptSubmitHookEvent && await chat.refusesPromptAsync(input.session_id, input.prompt)
-            ? { decision: Resources.blockDecision, reason: Resources.claudeReminderCancelled,
-              hookSpecificOutput: { hookEventName: Resources.userPromptSubmitHookEvent, suppressOriginalPrompt: true } }
-            : {}] }],
+          request.leavesSecretFiles && input.hook_event_name === Resources.userPromptSubmitHookEvent && input.prompt === Resources.claudeCheckGateQuestion
+            ? chat.checkGate.block()
+            : input.hook_event_name === Resources.userPromptSubmitHookEvent && await chat.refusesPromptAsync(input.session_id, input.prompt)
+              ? ClaudeCheckGate.blocked(Resources.claudeReminderCancelled) : {}] }],
         [Resources.stopHookEvent]: [{ hooks: [async input => {
           if (input.hook_event_name === Resources.stopHookEvent)
             await chat.noteRemindersAsync(input);
@@ -1281,7 +1301,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       allowDangerouslySkipPermissions: mode === Resources.bypassPermissionMode,
       perTaskStopAffordance: true,
       disallowedTools: [...!ownServers && Object.isNull(request.tools) && request.sharedServers.length === 0 ? [Resources.claudeMcpToolPattern] : [],
-        ...request.delegates ? [] : Resources.claudeDelegationTools]
+        ...request.delegates ? [] : Resources.claudeDelegationTools, ...request.leavesSecretFiles ? Resources.claudeSecretFileRules : []]
     };
     if (!Object.isNull(request.requested.model))
       options.model = request.requested.model;
@@ -1299,6 +1319,11 @@ export class ClaudeAdapter implements IProviderAdapter {
       options.persistSession = false;
       options.maxTurns = 1;
       options.systemPrompt = String.empty;
+    }
+    if (request.leavesSecretFiles) {
+      options.env = { ...environment, [Resources.claudeAttachmentsOffVariable]: Resources.enabledValue };
+      options.tools = [...Resources.claudeCheckingTools];
+      options.extraArgs = { ...options.extraArgs, [Resources.claudeRestrictedArgument]: null };
     }
     const chosen = request.requested.contextWindow;
     const window = Object.isNull(chosen) || chosen < Resources.claudeAutoCompactWindowMinimum ? null : chosen;
