@@ -881,6 +881,14 @@ export class Resources {
   public static readonly moveToFolderLabel: string = "Move to a folder…";
   public static readonly moveTitle: string = "Move chat to a project";
   public static readonly moveConfirmLabel: string = "Move";
+  public static readonly moveToUnitLabel: string = "Move to unit";
+  public static readonly moveToUnitIcon: IconName = "account_tree";
+  public static readonly organizationListSelector: string = ".nol-teamrun-organization-list";
+  public static readonly rowDropAttribute: string = "data-nol-teamrun-drop";
+  public static readonly dragPreviewSelector: string = ".cdk-drag-preview";
+  public static readonly droppedPreviewClass: string = "nol-teamrun-dropped";
+  public static readonly teammateDropEdge: number = 0.5;
+  public static readonly unitDropEdge: number = 0.25;
   public static readonly moveToProjectIcon: IconName = "drive_file_move";
   public static readonly attachFolderLabel: string = "Attach a folder…";
   public static readonly replaceFolderLabel: string = "Replace the folder…";
@@ -5046,6 +5054,10 @@ export class Resources {
 
   public static formatRowMoved(label: string, position: number, count: number): string {
     return `Moved ${label} to position ${position} of ${count}`;
+  }
+
+  public static formatRowMovedInto(label: string, parent: string): string {
+    return `Moved ${label} into ${parent}`;
   }
 
   public static formatRowMoveRefused(label: string, isUp: boolean): string {
