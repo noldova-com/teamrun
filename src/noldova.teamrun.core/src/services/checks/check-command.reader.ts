@@ -33,12 +33,12 @@ export class CheckCommandReader {
     const scripts = await CheckCommandReader.scriptsAsync(folder);
     const [, tool] = Resources.workCheckScriptTools.find(([lock]) => names.includes(lock)) ?? [null, Resources.workCheckScriptTool];
     const build = CheckCommandReader.says(scripts[Resources.buildScript]) ? Resources.formatBuildCommand(tool) : null;
-    const hasTests = CheckCommandReader.says(scripts[Resources.testScript]);
+    const hasTests = CheckCommandReader.says(scripts[Resources.testScript]) && scripts[Resources.testScript] !== Resources.noTestScript;
     return CheckCommandReader.of(folder, build, hasTests ? Resources.formatTestCommand(tool) : null, scripts);
   }
 
   private static says(script: JsonValue | undefined): boolean {
-    return Object.isString(script) && !String.isNullOrWhitespace(script) && !script.includes(Resources.noTestScript);
+    return Object.isString(script) && !String.isNullOrWhitespace(script);
   }
 
   private static async scriptsAsync(folder: string): Promise<JsonObject> {

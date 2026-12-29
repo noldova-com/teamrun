@@ -12,7 +12,7 @@ import { setImmediate } from "node:timers/promises";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { Assert } from "@noldova/context.testing";
-import { Resources, TurnDetail } from "@noldova/teamrun.core";
+import { CheckerReach, Resources, TurnDetail } from "@noldova/teamrun.core";
 import {
   type Chat, ChatIdParams, ChatMemberParams, DetailKind, EventName, Harness, type Message, MessageAuthor, MessageIdParams, MessageListParams,
   MessageSendParams, type Teammate, TeammateCreateParams, type WorkCheck, type WorkCheckOptions, type WorkChecksPayload, WorkCheckStartParams
@@ -55,6 +55,8 @@ export class CheckedChat {
     const other = new FakeProviderAdapter("other");
     other.modeIds = ["edit", "read"];
     other.readOnlyModes = ["read"];
+    other.explorerMode = "read";
+    other.checksWith(CheckerReach.Folder);
     host.registry.register(other);
     const project = await host.openProjectAsync();
     const author = await CheckedChat.addAsync(host, "Ada", "fake");

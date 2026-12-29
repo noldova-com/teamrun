@@ -12,6 +12,7 @@ import {
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
+import { CheckerReach } from "../../enums/checker-reach.js";
 import { PrivateStandingState } from "../../enums/private-standing-state.js";
 import { WorkCheckException } from "../../exceptions/work-check.exception.js";
 import type { ICommandStarter } from "../../interfaces/i-command-starter.js";
@@ -22,6 +23,7 @@ import type { CheckCommands } from "../../models/check-commands.js";
 import { CheckerFault } from "../../models/checker-fault.js";
 import type { CheckerReading } from "../../models/checker-reading.js";
 import { KeptCheck } from "../../models/kept-check.js";
+import { PossibleChecker } from "../../models/possible-checker.js";
 import type { PrivateStanding } from "../../models/private-standing.js";
 import { RunningCheck } from "../../models/running-check.js";
 import type { WorkChange } from "../../models/work-change.js";
@@ -49,7 +51,8 @@ export class WorkChecks {
   private readonly planUsage: IPlanUsageService | null;
   private readonly store: WorkCheckStore;
   private readonly running: Map<string, RunningCheck> = new Map();
-  private readonly sending: Set<string> = new Set();
+  private readonly changing: Map<string, Promise<void>> = new Map();
+  private readonly rewinding: string[] = [];
   private publishing: Promise<void> = Promise.resolve();
 
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, privates: PrivateFolders, starter: ICommandStarter | null,
@@ -81,20 +84,83 @@ export class WorkChecks {
     const refusal = await this.refusalOfAsync(reply, standing);
     if (!Object.isNull(refusal))
       return new WorkCheckOptions(messageId, refusal, [], [], String.empty, false, standing.gone);
+    const possible = await this.possibleAsync(reply);
+    const candidates = possible.filter(t => t.reach !== CheckerReach.None).map(t => t.candidate);
+    if (candidates.length === 0) {
+      const nobody = possible.length === 0 ? Resources.workCheckNobodyElse : Resources.workCheckNobody;
+      return new WorkCheckOptions(messageId, nobody, [], [], String.empty, false, standing.gone);
+    }
     const commands = await CheckCommandReader.readAsync(folder.path);
-    return new WorkCheckOptions(messageId, null, await this.candidatesAsync(reply), commands.all, commands.key,
+    return new WorkCheckOptions(messageId, null, candidates, commands.all, commands.key,
       commands.all.length > 0 && await this.store.trustsAsync(folder.path, commands.key));
   }
 
-  public async startAsync(params: WorkCheckStartParams): Promise<WorkCheck> {
+  public startAsync(params: WorkCheckStartParams): Promise<WorkCheck> {
+    return this.inTurnAsync(params.messageId, () => this.startInTurnAsync(params));
+  }
+
+  public async stopAsync({ messageId }: MessageIdParams): Promise<void> {
+    await this.running.get(messageId)?.stopAsync();
+  }
+
+  public async stopChatAsync(chatId: string): Promise<void> {
+    await Promise.all([...this.running.values()].filter(t => t.check.chatId === chatId).map(t => t.stopAsync()));
+  }
+
+  public async stopAllAsync(): Promise<void> {
+    await Promise.all([...this.running.values()].map(t => t.stopAsync()));
+    await this.publishing;
+  }
+
+  public acceptAsync({ messageId }: MessageIdParams): Promise<void> {
+    return this.inTurnAsync(messageId, async () => {
+      const kept = await this.requireEndedAsync(messageId);
+      if (![WorkCheckState.Done, WorkCheckState.Accepted].includes(kept.check.state))
+        throw new ServiceException(ErrorCode.Conflict, Resources.workCheckUnfinished, [messageId]);
+      await this.store.saveAsync(kept.withCheck(kept.check.with({ state: WorkCheckState.Accepted })));
+      this.publish(kept.check.chatId);
+    });
+  }
+
+  public sendBackAsync({ messageId, text }: WorkCheckSendBackParams): Promise<void> {
+    return this.inTurnAsync(messageId, async () => {
+      const { check, open } = await this.requireEndedAsync(messageId);
+      const { chatId, teammateId } = await this.callbacks.requireMessageAsync(messageId);
+      const failed = check.runs.filter(t => t.state === CheckedRunState.Failed).map(t => `${t.text}${Resources.lineSeparator}${t.output}`);
+      await this.callbacks.sendMessageAsync(new MessageSendParams(chatId, CheckQuestions.sentBack(text, open, failed), null, null, [], [], teammateId, null,
+        false, [], false, true), null, null, undefined);
+      await this.store.deleteAsync(messageId);
+      this.publish(chatId);
+    });
+  }
+
+  public async rewindAsync<T>(chatId: string, runAsync: (stopAsync: () => Promise<void>) => Promise<T>): Promise<T> {
+    this.rewinding.push(chatId);
+    try {
+      return await runAsync(async () => {
+        await Promise.all(this.changing.values());
+        await this.stopChatAsync(chatId);
+      });
+    }
+    finally {
+      this.rewinding.splice(this.rewinding.indexOf(chatId), 1);
+    }
+  }
+
+  private async startInTurnAsync(params: WorkCheckStartParams): Promise<WorkCheck> {
+    if (this.running.has(params.messageId))
+      throw new ServiceException(ErrorCode.Conflict, Resources.workCheckRuns, [params.messageId]);
     const reply = await this.callbacks.requireMessageAsync(params.messageId);
     const folder = await this.callbacks.requireWorkFolderAsync(await this.callbacks.requireChatAsync(reply.chatId), true);
     const refusal = await this.refusalOfAsync(reply, await this.privates.standingOfAsync(folder.path));
     if (!Object.isNull(refusal))
       throw new ServiceException(ErrorCode.Conflict, refusal, [reply.id]);
-    const checker = (await this.candidatesAsync(reply)).find(t => t.teammateId === params.teammateId);
-    if (Object.isUndefined(checker))
+    const chosen = (await this.possibleAsync(reply)).find(t => t.candidate.teammateId === params.teammateId);
+    if (Object.isUndefined(chosen))
       throw new ServiceException(ErrorCode.Unavailable, Resources.workCheckNoChecker, [params.teammateId]);
+    const checker = chosen.candidate;
+    if (chosen.reach === CheckerReach.None)
+      throw new ServiceException(ErrorCode.Unavailable, Resources.formatWorkCheckNotKept(checker.provider), [params.teammateId]);
     const commands = await CheckCommandReader.readAsync(folder.path);
     if (params.runsCommands && commands.key !== params.commandsKey)
       throw new ServiceException(ErrorCode.Conflict, Resources.workCheckCommandsOutdated, [reply.id]);
@@ -117,46 +183,26 @@ export class WorkChecks {
     return check;
   }
 
-  public async stopAsync({ messageId }: MessageIdParams): Promise<void> {
-    await this.running.get(messageId)?.stopAsync();
-  }
-
-  public async stopChatAsync(chatId: string): Promise<void> {
-    await Promise.all([...this.running.values()].filter(t => t.check.chatId === chatId).map(t => t.stopAsync()));
-  }
-
-  public async stopAllAsync(): Promise<void> {
-    await Promise.all([...this.running.values()].map(t => t.stopAsync()));
-    await this.publishing;
-  }
-
-  public async acceptAsync({ messageId }: MessageIdParams): Promise<void> {
-    const kept = await this.requireEndedAsync(messageId);
-    await this.store.saveAsync(kept.withCheck(kept.check.with({ state: WorkCheckState.Accepted })));
-    this.publish(kept.check.chatId);
-  }
-
-  public async sendBackAsync({ messageId, text }: WorkCheckSendBackParams): Promise<void> {
-    if (this.sending.has(messageId))
-      throw new ServiceException(ErrorCode.Conflict, Resources.workCheckSentBack, [messageId]);
-    this.sending.add(messageId);
+  private async inTurnAsync<T>(messageId: string, runAsync: () => Promise<T>): Promise<T> {
+    const running = (this.changing.get(messageId) ?? Promise.resolve()).then(runAsync);
+    const ended = running.then(() => undefined, () => undefined);
+    this.changing.set(messageId, ended);
     try {
-      const { check, open } = await this.requireEndedAsync(messageId);
-      const { chatId, teammateId } = await this.callbacks.requireMessageAsync(messageId);
-      const failed = check.runs.filter(t => t.state === CheckedRunState.Failed).map(t => `${t.text}${Resources.lineSeparator}${t.output}`);
-      await this.callbacks.sendMessageAsync(new MessageSendParams(chatId, CheckQuestions.sentBack(text, open, failed), null, null, [], [], teammateId), null,
-        null, undefined);
-      await this.store.deleteAsync(messageId);
-      this.publish(chatId);
+      return await running;
     }
     finally {
-      this.sending.delete(messageId);
+      if (this.changing.get(messageId) === ended)
+        this.changing.delete(messageId);
     }
+  }
+
+  private requireNoRewind(chatId: string, messageId: string): void {
+    if (this.rewinding.includes(chatId))
+      throw new ServiceException(ErrorCode.Conflict, Resources.workCheckRewinds, [messageId]);
   }
 
   private begin(check: WorkCheck): RunningCheck {
-    if (this.running.has(check.messageId))
-      throw new ServiceException(ErrorCode.Conflict, Resources.workCheckRuns, [check.messageId]);
+    this.requireNoRewind(check.chatId, check.messageId);
     if (this.isHeld)
       throw new ServiceException(ErrorCode.Conflict, Resources.workCheckHeld, [check.messageId]);
     const running = new RunningCheck(check);
@@ -209,9 +255,9 @@ export class WorkChecks {
       throw new WorkCheckException(Resources.workCheckNothingShown);
     this.showChange(running, change);
 
-    const session = new CheckerSession(this.services, this.callbacks, this.planUsage, running, folder.path);
+    const session = new CheckerSession(this.services, this.callbacks, this.planUsage, running, folder.path,
+      () => this.requireOpenAsync(folder.path));
     const wishes = await Promise.all([reply.inReplyTo].filter(t => t !== null).map(t => messages.findAsync(t)));
-    await this.requireOpenAsync(folder.path);
     let reading = await session.askAsync(CheckQuestions.reading(change, WorkChecks.textOf(wishes), WorkChecks.textOf([reply])));
     const found = reading.faults.map((t, i) => new CheckerFault(i + 1, t.file, t.line, t.text));
     let open: readonly CheckerFault[] = found;
@@ -226,7 +272,6 @@ export class WorkChecks {
       this.show(running, { step: Resources.workCheckLooksAgain });
       const text = WorkChecks.textOf(answers);
       const told = WorkChecks.isSame(before, change.marks) ? `${text}${Resources.workCheckPartSeparator}${Resources.workCheckNoFileChanged}` : text;
-      await this.requireOpenAsync(folder.path);
       reading = await session.askAsync(CheckQuestions.confirming(writer, found, told, change));
       open = WorkChecks.openOf(found, reading, text);
       this.show(running, { found: found.length + open.filter(t => t.number > found.length).length });
@@ -277,6 +322,7 @@ export class WorkChecks {
     const kept = await this.store.findAsync(messageId);
     if (Object.isNull(kept))
       throw new ServiceException(ErrorCode.NotFound, Resources.workCheckNotFound, [messageId]);
+    this.requireNoRewind(kept.check.chatId, messageId);
     const settled = await this.settledAsync(kept);
     if (settled.check.isRunning)
       throw new ServiceException(ErrorCode.Conflict, Resources.workCheckRuns, [messageId]);
@@ -293,25 +339,25 @@ export class WorkChecks {
     return kept.check.isRunning ? kept.withCheck(kept.check.with({ state: WorkCheckState.Failed, step: Resources.workCheckClosed })) : kept;
   }
 
-  private async candidatesAsync(reply: Message): Promise<readonly CheckCandidate[]> {
+  private async possibleAsync(reply: Message): Promise<readonly PossibleChecker[]> {
     const writerKind = reply.provenance?.requested.kind;
-    const candidates: CheckCandidate[] = [];
+    const possible: PossibleChecker[] = [];
     for (const teammate of await this.services.teammates.listAsync()) {
-      const candidate = teammate.id === reply.teammateId ? null : await this.candidateOfAsync(teammate, reply.chatId, writerKind);
-      if (!Object.isNull(candidate))
-        candidates.push(candidate);
+      const checker = teammate.id === reply.teammateId ? null : await this.checkerOfAsync(teammate, reply.chatId, writerKind);
+      if (!Object.isNull(checker))
+        possible.push(checker);
     }
-    return [...candidates.filter(t => !t.isSameProvider), ...candidates.filter(t => t.isSameProvider)];
+    return [...possible.filter(t => !t.candidate.isSameProvider), ...possible.filter(t => t.candidate.isSameProvider)];
   }
 
-  private async candidateOfAsync(teammate: Teammate, chatId: string, writerKind: string | undefined): Promise<CheckCandidate | null> {
+  private async checkerOfAsync(teammate: Teammate, chatId: string, writerKind: string | undefined): Promise<PossibleChecker | null> {
     const { providerId } = await this.services.chats.teammateInAsync(teammate, chatId);
     const provider = await this.services.providers.findAsync(providerId);
     if (Object.isNull(provider) || !this.callbacks.canReply(provider) || !this.services.registry.has(provider.kind))
       return null;
     const adapter = this.services.registry.get(provider.kind);
-    return Object.isNull(CheckerSession.readingModeOf(adapter)) ? null
-      : new CheckCandidate(teammate.id, teammate.name, adapter.descriptor.displayName, provider.kind === writerKind);
+    return new PossibleChecker(new CheckCandidate(teammate.id, teammate.name, adapter.descriptor.displayName, provider.kind === writerKind),
+      await CheckerSession.reachOfAsync(adapter));
   }
 
   private showChange(running: RunningCheck, change: WorkChange): void {

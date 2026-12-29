@@ -39,8 +39,11 @@ export class PrivateFolderWriter {
     });
   }
 
-  public removeAsync(folders: readonly string[]): Promise<void> {
+  public removeAsync(chooseAsync: (list: PrivateFolderList) => Promise<readonly string[]>): Promise<void> {
     return this.changeAsync(async list => {
+      const folders = await chooseAsync(list);
+      if (folders.length === 0)
+        return null;
       const kept = await this.withoutAsync(list.folders, folders);
       const freed = new Set([...folders.map(t => resolve(t)), ...list.folders.filter(t => !kept.includes(t))]);
       const at = new Date().toISOString();

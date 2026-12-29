@@ -33,7 +33,7 @@ export class PrivateFolderWriterTests {
 
     await writer.addAsync([shop, shop]);
     const added = PrivateFolderWriterTests.read(reader);
-    await writer.removeAsync([shop]);
+    await writer.removeAsync(() => Promise.resolve([shop]));
     const removed = PrivateFolderWriterTests.read(reader);
     const { freed } = await reader.readAsync();
 
@@ -56,7 +56,7 @@ export class PrivateFolderWriterTests {
 
     await writer.addAsync([link]);
     const added = (await reader.readAsync()).folders;
-    await writer.removeAsync([link]);
+    await writer.removeAsync(() => Promise.resolve([link]));
     const after = await reader.readAsync();
 
     Assert.areEqual(`${link},${shop}`, added.join());

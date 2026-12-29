@@ -11,6 +11,7 @@ import { join } from "node:path";
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { PrivateFolderReader, PrivateFolders } from "@noldova/teamrun.core";
+import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { PrivateFolderHost } from "../../fixtures/private-folder-host.fixture.js";
@@ -66,6 +67,47 @@ export class PrivateFoldersTests {
     const later = await PrivateFoldersTests.standingAsync(folders, shop);
 
     Assert.areEqual("Private|Open|Open", [kept, freed, later].join("|"));
+  }
+
+  @TestMethod
+  public async letsNoFolderGoThatAnotherWindowPutBackMeanwhile(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const places = new PrivateFolderHost(host.directory);
+    const { file, shop } = places;
+    const [first, second] = [places.foldersOf(host), places.foldersOf(host)];
+    PrivateFoldersTests.write(file, [shop]);
+    await first.standingOfAsync(shop);
+    PrivateFoldersTests.write(file, []);
+    const [mine, theirs] = [(await first.standingOfAsync(shop)).gone, (await second.standingOfAsync(shop)).gone];
+
+    await second.keepAsync(theirs);
+    const refused = await Assert.throwsAsync(() => first.freeAsync(mine), ServiceException);
+    const kept = await PrivateFoldersTests.standingAsync(first, shop);
+    rmSync(file);
+    const gone = await Assert.throwsAsync(() => first.freeAsync(mine), ServiceException);
+
+    Assert.areEqual("The list of private folders changed meanwhile. Please look at the question again.", refused.message);
+    Assert.areEqual(refused.message, gone.message);
+    Assert.areEqual("Private|Private", [kept, await PrivateFoldersTests.standingAsync(second, shop)].join("|"));
+  }
+
+  @TestMethod
+  public async letsAFolderGoOnceWhenTwoWindowsAnswerTheSame(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const places = new PrivateFolderHost(host.directory);
+    const { file, shop } = places;
+    const folders = places.foldersOf(host);
+    PrivateFoldersTests.write(file, [shop]);
+    await folders.standingOfAsync(shop);
+    PrivateFoldersTests.write(file, []);
+    const { gone } = await folders.standingOfAsync(shop);
+
+    await folders.freeAsync(gone);
+    const written = readFileSync(file, "utf8");
+    await places.foldersOf(host).freeAsync(gone);
+
+    Assert.areEqual("Open", await PrivateFoldersTests.standingAsync(folders, shop));
+    Assert.areEqual(written, readFileSync(file, "utf8"));
   }
 
   @TestMethod

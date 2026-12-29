@@ -168,6 +168,16 @@ export class TurnRequestTests {
   }
 
   @TestMethod
+  public answersOnlyFromItsQuestion(): void {
+    const request = TurnRequest.answering(null, "D:/empty", "Read this", TurnRequestTests.requested);
+
+    Assert.areEqual("Read this,D:/empty,true,true,true,false", [request.prompt, request.workingDirectory, request.isolated, request.leavesSecretFiles,
+      request.requiresCompleteAnswer, request.delegates].join(","));
+    Assert.isTrue([request.tools, request.resumeNativeSessionId, request.freshPrompt, request.scratchDirectory].every(t => Object.isNull(t)));
+    Assert.areEqual(0, request.sharedServers.length + request.attachments.length + request.extraDirectories.length);
+  }
+
+  @TestMethod
   public leavesSecretFilesWithoutItsImagesToo(): void {
     const image = new MessageAttachment("chart.png", "image/png", 4, "D:/data/chart.png");
     const request = new TurnRequest(null, "D:/work", "Look", TurnRequestTests.requested, null, [image], null, null, {}, false, null, [], null, undefined,

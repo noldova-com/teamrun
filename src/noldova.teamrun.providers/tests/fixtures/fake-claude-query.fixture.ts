@@ -96,12 +96,18 @@ export class FakeClaudeQuery implements IClaudeQuery {
   private readonly closed: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private inputChanged: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private answered: number = 0;
+  private messages: AsyncGenerator<SDKMessage | IClaudeMessageStateFrame> | null = null;
 
   public constructor(steps: readonly FakeQueryStep[]) {
     this.steps = steps;
   }
 
-  public async *[Symbol.asyncIterator](): AsyncIterator<SDKMessage | IClaudeMessageStateFrame> {
+  public [Symbol.asyncIterator](): AsyncGenerator<SDKMessage | IClaudeMessageStateFrame> {
+    this.messages ??= this.play();
+    return this.messages;
+  }
+
+  private async *play(): AsyncGenerator<SDKMessage | IClaudeMessageStateFrame> {
     for (const line of this.stderrLines)
       this.options?.stderr?.(line);
     if (!Object.isNull(this.prompt) && !Object.isString(this.prompt))

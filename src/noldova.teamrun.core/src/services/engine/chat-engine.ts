@@ -1278,7 +1278,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
 
   public async rewindAsync(params: ChatRewindParams): Promise<ChatRewindResult> {
     this.ownCompactions.forget(params.chatId);
-    const rewound = await this.keptSessions.rewindAsync(params);
+    const rewound = await this.workChecks.rewindAsync(params.chatId, stopAsync => this.keptSessions.rewindAsync(params, stopAsync));
     const removed = new Set(rewound.removedMessageIds);
     this.tasks?.stopReplies(removed);
     this.childRuns.stopReplies(removed);

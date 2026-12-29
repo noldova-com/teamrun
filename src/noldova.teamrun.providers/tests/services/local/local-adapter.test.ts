@@ -12,7 +12,8 @@ import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, re
 import { basename, delimiter, dirname, join } from "node:path";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
-import { ForkRequest, HeldDatabases, Resources as CoreResources, SessionCompaction, SharedMcpValues, TurnOutcome, TurnRequest, type TurnResult, TurnTools } from "@noldova/teamrun.core";
+import { CheckerReach,
+  ForkRequest, HeldDatabases, Resources as CoreResources, SessionCompaction, SharedMcpValues, TurnOutcome, TurnRequest, type TurnResult, TurnTools } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { InstructionKey, ApprovalKind, AuthStatus, DetailKind, type IMcpToolHost, MessageAttachment, Provider, type ProviderModel, RequestedSettings }
   from "@noldova/teamrun.protocol";
@@ -495,6 +496,16 @@ export class LocalAdapterTests {
     await turn.askIsolatedAsync({ isolated: true, effort, prompt });
 
     Assert.areEqual(sent, JSON.stringify(LocalAdapterTests.levelsOf([...turn.server.bodies, ...turn.server.summaryBodies])));
+  }
+
+  @TestMethod
+  public async checksAChangeFromItsQuestionAloneAndOffersNoTool(): Promise<void> {
+    await using turn = await LocalTurn.startAsync({ text: "Read." });
+
+    await turn.askIsolatedAsync({ isolated: true, prompt: "Check this change." });
+
+    Assert.areEqual(CheckerReach.Material, await turn.adapter.checkerReachAsync());
+    Assert.areEqual("1 true", `${turn.server.bodies.length} ${Object.isUndefined(turn.server.bodies[0]?.["tools"])}`);
   }
 
   @TestMethod

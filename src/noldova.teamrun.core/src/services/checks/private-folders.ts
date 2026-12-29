@@ -7,6 +7,8 @@
  */
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
+import { ErrorCode } from "@noldova/teamrun.protocol";
+import { ServiceException } from "@noldova/teamrun.services";
 
 import { PrivateListState } from "../../enums/private-list-state.js";
 import { PrivateStandingState } from "../../enums/private-standing-state.js";
@@ -52,8 +54,15 @@ export class PrivateFolders {
   }
 
   public async freeAsync(folders: readonly string[]): Promise<void> {
-    await this.writer.removeAsync(folders);
+    await this.writer.removeAsync(list => this.waitingAsync(list, folders));
     await this.forgetAsync(folders);
+  }
+
+  private async waitingAsync(list: PrivateFolderList, folders: readonly string[]): Promise<readonly string[]> {
+    if (list.state !== PrivateListState.Read || await this.isAnyAsync(folders, t => this.isAnyAsync(list.folders, u => this.reader.holdsAsync(u, t))))
+      throw new ServiceException(ErrorCode.Conflict, Resources.privateFoldersChanged, [...folders]);
+    const seen = await this.seenAsync();
+    return folders.filter(t => seen.includes(t));
   }
 
   private async listAsync(seen: readonly string[]): Promise<PrivateFolderList> {
