@@ -233,8 +233,9 @@ export class Resources {
   public static readonly jsonObjectStart: string = "{";
   public static readonly jsonObjectEnd: string = "}";
   public static readonly jsonBlockPattern: RegExp = /```json[ \t]*\r?\n([\s\S]*?)\n[ \t]*```/giu;
-  public static readonly openListPattern: RegExp = /\[[^\]]*$/u;
-  public static readonly closedListPattern: RegExp = /^[^[]*\]/u;
+  public static readonly listStart: string = "[";
+  public static readonly listMarkPattern: RegExp = /[[\]]/gu;
+  public static readonly jsonStringPattern: RegExp = /"(?:[^"\\\n]|\\.)*"/gu;
   public static readonly letterPattern: RegExp = /[A-Za-z]/gu;
   public static readonly codeFenceMark: string = "`";
   public static readonly codeFenceMarkPattern: RegExp = /`+/gu;
