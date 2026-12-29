@@ -8,10 +8,13 @@
 
 import { userEvent } from "vitest/browser";
 
+import { DeferredResponse } from "./fixtures/deferred-response.fixture";
+
 describe("The user actions of a test that ran out of time", () => {
   let isOver = false;
   let field: HTMLInputElement;
   let steps: Promise<void> | null = null;
+  let pressed: Promise<void> | null = null;
 
   beforeEach(() => {
     field = document.createElement("input");
@@ -41,6 +44,21 @@ describe("The user actions of a test that ran out of time", () => {
     await userEvent.keyboard("?");
 
     expect(field.value).toBe("?");
+  });
+
+  it.fails("runs out of time while it waits between two of its actions", { timeout: 1 }, async () => {
+    const waiting = new DeferredResponse();
+    pressed = waiting.promise.then(() => userEvent.keyboard("!"));
+    onTestFinished(async () => {
+      waiting.resolve(null);
+      await Promise.allSettled([pressed]);
+    });
+
+    await pressed;
+  });
+
+  it("are refused also when none was running at that test's end", async () => {
+    await expect(pressed).rejects.toThrow("came from a test that ran out of time");
   });
 
   describe("beside a suite's own hook", () => {
