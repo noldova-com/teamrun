@@ -24,8 +24,7 @@ export class FileMarks {
     const marks = new Map<string, string | null>();
     for (const path of paths) {
       signal?.throwIfAborted();
-      const reached = tools.reach(resolve(folder, path));
-      marks.set(path, Object.isNull(reached) ? Resources.unreadFileMark : await FileMarks.markOfAsync(reached));
+      marks.set(path, await FileMarks.markOfAsync(tools.reach(resolve(folder, path))));
     }
     return marks;
   }
@@ -35,9 +34,9 @@ export class FileMarks {
     return [...marks].filter(([path, mark]) => mark === Resources.unreadFileMark || now.get(path) !== mark).map(([path]) => path);
   }
 
-  private static async markOfAsync(path: string): Promise<string | null> {
+  private static async markOfAsync(path: string | null): Promise<string | null> {
     try {
-      if (!(await stat(path)).isFile() || await HeldDatabases.includesAsync(path))
+      if (Object.isNull(path) || !(await stat(path)).isFile() || await HeldDatabases.includesAsync(path))
         return Resources.unreadFileMark;
       const hash = createHash(Resources.keyDigestAlgorithm);
       for await (const chunk of createReadStream(path))

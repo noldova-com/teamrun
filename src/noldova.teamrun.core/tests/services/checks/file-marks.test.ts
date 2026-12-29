@@ -50,6 +50,17 @@ export class FileMarksTests {
   }
 
   @TestMethod
+  public async countsAFileAsChangedWhenReadingItFails(): Promise<void> {
+    using folder = new TemporaryDataDirectory();
+    writeFileSync(join(folder.path, "cart.ts"), "one");
+    using _ = new HeldDatabases(() => {
+      throw new RangeError("The list can't be read.");
+    });
+
+    Assert.areEqual(Resources.unreadFileMark, (await FileMarks.readAsync(folder.path, ["cart.ts"])).get("cart.ts"));
+  }
+
+  @TestMethod
   @onWindows
   public async asksNoShareTheFolderIsntOn(): Promise<void> {
     using folder = new TemporaryDataDirectory();

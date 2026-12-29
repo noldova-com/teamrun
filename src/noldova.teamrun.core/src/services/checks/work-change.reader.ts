@@ -28,15 +28,16 @@ export class WorkChangeReader {
 
   public async readAsync(folder: WorkFolder, checkpoint: string, replies: readonly Message[], signal: AbortSignal): Promise<WorkChange> {
     const files = new ReplyFiles(folder.path, replies);
-    const before = await FileMarks.readAsync(folder.path, files.all, signal);
+    const read = await FileMarks.readAsync(folder.path, files.all, signal);
+    const before = new Map([...read].map(([path, mark]) => [files.keyOf(path), mark]));
     const found = await this.checkpoints.changesSinceAsync(folder, checkpoint, t => !files.has(t), signal, undefined, Number.POSITIVE_INFINITY);
     if (!Object.isNull(found.refusal))
       throw new WorkCheckException(Resources.workCheckFilesGone);
     const shown = found.changes.map(t => t.path);
-    const missing = files.editedBeside(shown).filter(t => files.isOutside(t) || !Object.isNull(before.get(t)));
+    const missing = files.editedBeside(shown).filter(t => files.isOutside(t) || !Object.isNull(before.get(files.keyOf(t))));
     const changes = found.changes.map(t => new WorkingTreeChange(files.nameOf(t.path), t.kind, t.diff));
     const lines = changes.flatMap(t => WorkChangeReader.linesOf(t.diff));
-    const marks = [...shown, ...missing].map((t): [string, string | null] => [files.nameOf(t), before.get(files.ownOf(t)) ?? null]);
+    const marks = [...shown, ...missing].map((t): [string, string | null] => [files.nameOf(t), before.get(files.keyOf(t)) ?? null]);
     return new WorkChange(folder.path, changes,
       [...WorkChangeReader.leftOf(changes, files), ...[...missing, ...files.writtenBeside(shown)].map(t => files.nameOf(t))],
       found.isComplete && !replies.some(t => ReplyRun.hasPartialEvidence(t.details)), lines.filter(t => t.startsWith(Resources.addedLinePrefix)).length,

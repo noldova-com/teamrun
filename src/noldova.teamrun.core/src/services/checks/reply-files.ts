@@ -56,8 +56,8 @@ export class ReplyFiles {
     return this.isOutside(absolute) ? absolute : relative(this.folder, absolute).split(sep).join(Resources.checkpointPathSeparator);
   }
 
-  public ownOf(path: string): string {
-    return this.known.get(this.keyOf(path)) ?? path;
+  public keyOf(path: string): string {
+    return CommandWrites.pathKey(resolve(this.folder, path), this.paths);
   }
 
   public editedBeside(shown: readonly string[]): readonly string[] {
@@ -74,10 +74,6 @@ export class ReplyFiles {
 
   private keyed(paths: readonly string[]): ReadonlyMap<string, string> {
     return new Map(paths.map(t => [this.keyOf(t), t]));
-  }
-
-  private keyOf(path: string): string {
-    return CommandWrites.pathKey(resolve(this.folder, path), this.paths);
   }
 
   private static beside(paths: ReadonlyMap<string, string>, keys: ReadonlySet<string>): readonly string[] {

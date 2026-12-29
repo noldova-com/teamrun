@@ -7,7 +7,7 @@
  */
 
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, parse } from "node:path";
 
 import { Assert, Skip, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { PrivateFolderList, PrivateFolderReader, PrivateListState } from "@noldova/teamrun.core";
@@ -113,7 +113,7 @@ export class PrivateFolderReaderTests {
   @TestMethod
   @TestData("win32", true)
   @TestData("darwin", true)
-  @TestData("linux", false)
+  @TestData("linux", process.platform === "win32")
   public async readsUpperAndLowerCaseAsTheSystemDoes(platform: string, expected: boolean): Promise<void> {
     using home = new TemporaryDataDirectory();
     const reader = new PrivateFolderReader(join(home.path, "teamrun", "modules", "teamrun"), platform);
@@ -129,6 +129,14 @@ export class PrivateFolderReaderTests {
     const list = new PrivateFolderList(PrivateListState.Read, [join(home.path, "Cafe\u0301")]);
 
     Assert.isTrue(await reader.isPrivateAsync(join(home.path, "Caf\u00e9", "menu"), list));
+  }
+
+  @TestMethod
+  public async countsTheWholeDiskAsPrivateWhileItHoldsAPrivateFolder(): Promise<void> {
+    using home = new TemporaryDataDirectory();
+    const reader = new PrivateFolderReader(join(home.path, "teamrun", "modules", "teamrun"));
+
+    Assert.isTrue(await reader.isPrivateAsync(parse(home.path).root, new PrivateFolderList(PrivateListState.Read, [join(home.path, "shop")])));
   }
 
   @TestMethod
