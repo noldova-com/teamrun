@@ -11,10 +11,10 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ApprovalAsk, AutomationsService, Resources, TurnOutcome, UsageLimit } from "@noldova/teamrun.core";
 import {
-  ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, AutomationHoldParams, AutomationIdParams, AutomationRepeat, AutomationRule,
-  AutomationRunState, AutomationSaveParams, AutomationsPayload, AutomationSwitchParams, AutomationTime, type Chat, ChatCreateParams, ChatIdParams,
-  ChatMemberParams, ErrorCode, EventName, Harness, MessageAuthor, MessageIdParams, MessageSendParams, MessageStatus, MethodName, ProviderEnabledParams, Request, SenderEnvironment,
-  type Teammate, TeammateCreateParams, TeammateIdParams, TeammateUpdateParams
+  ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, AutomationHoldParams, AutomationIdParams, AutomationRepeat,
+  AutomationRule, AutomationRunState, AutomationSaveParams, AutomationsPayload, AutomationSwitchParams, AutomationTime, type Chat, ChatCreateParams,
+  ChatIdParams, ChatMemberParams, ErrorCode, EventName, Harness, MessageAuthor, MessageIdParams, MessageSendParams, MessageStatus, MethodName,
+  ProviderEnabledParams, Request, SenderEnvironment, type Teammate, TeammateCreateParams, TeammateIdParams, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -269,9 +269,10 @@ export class AutomationsServiceTests {
     Assert.isTrue(after?.isOn === false && Object.isNull(after.nextAt));
     Assert.areEqual(1, host.adapter.requests.length);
     Assert.areEqual(`Done: ${Resources.automationLate}`, await AutomationsServiceTests.runsAsync(host));
+    const time = AutomationsServiceTests.once("1970-01-03");
     Assert.areEqual([Resources.automationTimePassed, Resources.automationTimePassed, Resources.automationTimePassed].join(), [
-      await AutomationsServiceTests.refusalAsync(() => AutomationsServiceTests.saveAsync(host, teammate, { time: AutomationsServiceTests.once("1970-01-03") })),
-      await AutomationsServiceTests.refusalAsync(() => AutomationsServiceTests.saveAsync(host, teammate, { id, time: AutomationsServiceTests.once("1970-01-03") })),
+      await AutomationsServiceTests.refusalAsync(() => AutomationsServiceTests.saveAsync(host, teammate, { time })),
+      await AutomationsServiceTests.refusalAsync(() => AutomationsServiceTests.saveAsync(host, teammate, { id, time })),
       await AutomationsServiceTests.refusalAsync(() => host.automations.switchAsync(new AutomationSwitchParams(id, true)))].join());
     Assert.isFalse((await host.automations.switchAsync(new AutomationSwitchParams(id, false))).automations[0]?.isOn ?? true);
   }
@@ -360,7 +361,8 @@ export class AutomationsServiceTests {
     refusals.push(await AutomationsServiceTests.refusalAsync(() => start("Three")), await AutomationsServiceTests.refusalAsync(() => start("None")));
     const stopped = await host.automations.stopAsync(ids.get("One") ?? new AutomationIdParams("none"));
 
-    Assert.areEqual([Resources.automationChatBusy, Resources.automationStillWorks, Resources.automationsBusy, Resources.automationGone].join(), refusals.join());
+    Assert.areEqual([Resources.automationChatBusy, Resources.automationStillWorks, Resources.automationsBusy, Resources.automationGone].join(),
+      refusals.join());
     Assert.areEqual(1, stopped.runs.filter(t => t.isOpen).length);
     await host.automations.holdAsync(new AutomationHoldParams(true));
     await host.engine.cancelAsync(await AutomationsServiceTests.openReplyAsync(host, chat));
@@ -402,7 +404,7 @@ export class AutomationsServiceTests {
     await using host = await CoreHost.createAsync();
     await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
     host.adapter.approvalAsk = new ApprovalAsk("ask", ApprovalKind.Command, "command", "Run it", null,
-      [new ApprovalOption("yes", "Yes", ApprovalOutcome.Accepted, ApprovalScope.Once)]);
+      [new ApprovalOption("yes", "Yes", ApprovalOutcome.Approved, ApprovalScope.Once)]);
     host.timer.advance(AutomationsServiceTests.HOUR);
     await host.automations.checkAsync();
     const reply = (await host.automations.listAsync()).runs[0]?.replyId ?? "";
@@ -598,12 +600,6 @@ export class AutomationsServiceTests {
 
   private static once(date: string): AutomationTime {
     return new AutomationTime(AutomationRepeat.Once, "09:00", date, [], null);
-  }
-
-  private static async startAsync(host: CoreHost): Promise<void> {
-    host.timer.advance(AutomationsServiceTests.HOUR);
-    await host.automations.checkAsync();
-    await host.until("The run's turn", () => host.adapter.requests.length === 1);
   }
 
   private static async openReplyAsync(host: CoreHost, chat: Chat): Promise<MessageIdParams> {

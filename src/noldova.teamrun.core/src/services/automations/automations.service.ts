@@ -128,8 +128,9 @@ export class AutomationsService implements IAutomationsService {
       if (await this.isTargetBusyAsync(automation))
         throw new ServiceException(ErrorCode.Conflict, Resources.automationChatBusy, []);
       const now = this.timer.now();
-      const isDue = !Object.isNull(automation.dueAt) && automation.dueAt <= now;
-      await this.launchAsync(isDue ? AutomationsService.movedOn(automation, automation.dueAt ?? now, now) : automation, now, Resources.automationStartedByPerson);
+      const { dueAt } = automation;
+      await this.launchAsync(Object.isNull(dueAt) || dueAt > now ? automation : AutomationsService.movedOn(automation, dueAt, now), now,
+        Resources.automationStartedByPerson);
     });
   }
 
@@ -309,7 +310,8 @@ export class AutomationsService implements IAutomationsService {
     const last = times.at(-1) ?? dueAt;
     if (times.length > 0)
       await this.store.putRunAsync(AutomationsService.unstarted(automation, AutomationRunState.Missed, dueAt, Resources.formatAutomationMissed(times.length)));
-    await this.launchAsync(AutomationsService.movedOn(automation, last, now), last, now - last > Resources.automationLateAfter ? Resources.automationLate : null);
+    await this.launchAsync(AutomationsService.movedOn(automation, last, now), last,
+      now - last > Resources.automationLateAfter ? Resources.automationLate : null);
   }
 
   private async launchAsync(automation: StoredAutomation, dueAt: number, reason: string | null): Promise<void> {

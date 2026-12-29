@@ -24,6 +24,11 @@ import type { ServiceException, ServiceResponseInfo } from "@noldova/teamrun.ser
 import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ImageHeader, IMcpToolHost, McpToolCallParams, McpToolListParams, MessageStatus, ModelListSource,
   MessageSender, ProviderSignInCommand, SenderAutomation, UsageResetAnswer, UsageResetParams, UsageResets } from "@noldova/teamrun.protocol";
 import type {
+  AutomationHoldParams,
+  AutomationIdParams,
+  AutomationSaveParams,
+  AutomationsPayload,
+  AutomationSwitchParams,
   ApiKey,
   ApiKeyCreateParams,
   Instruction,
@@ -5046,6 +5051,38 @@ export declare class Resources {
   public static readonly handOffUnrestrictedLevel: number;
   /** How many runs are kept besides those still open. */
   public static readonly automationRunsKept: number;
+  /** How long the clock waits for the next check at most, in milliseconds. */
+  public static readonly automationCheckInterval: number;
+  /** How long it waits while a run works, in milliseconds. */
+  public static readonly automationFollowInterval: number;
+  /** Why a run started after its time. */
+  public static readonly automationLate: string;
+  /** Why a run started: the person asked for it. */
+  public static readonly automationStartedByPerson: string;
+  /** Why a run was skipped: the last one still waited for the person. */
+  public static readonly automationSkippedWaiting: string;
+  /** Why a run counts as stopped: its reply is gone. */
+  public static readonly automationReplyGone: string;
+  /** The refusal of one more automation than TeamRun keeps. */
+  public static readonly automationsFull: string;
+  /** The refusal of a rule that runs once, whose time has passed. */
+  public static readonly automationTimePassed: string;
+  /** The refusal of a start by hand while the last run works. */
+  public static readonly automationStillWorks: string;
+  /** The refusal of a start by hand while two others work. */
+  public static readonly automationsBusy: string;
+  /** The refusal of a start by hand while a teammate works in the chat. */
+  public static readonly automationChatBusy: string;
+  /** The refusal of a rule whose teammate is gone. */
+  public static readonly automationTeammateGone: string;
+  /** The refusal of a rule whose project is gone. */
+  public static readonly automationProjectGone: string;
+  /** The refusal of a rule whose chat is gone. */
+  public static readonly automationChatGone: string;
+  /** The refusal of a rule whose chat the teammate isn't in. */
+  public static readonly automationNotInChat: string;
+  /** The refusal of a change to an automation that is gone. */
+  public static readonly automationGone: string;
   /** The line of a run for times that passed while nothing could start. */
   public static formatAutomationMissed(count: number): string;
   /** The note of an automation that waits for an account's usage. */
