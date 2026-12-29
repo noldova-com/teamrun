@@ -10,9 +10,9 @@ import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ChatEngine, UsageLimit } from "@noldova/teamrun.core";
 import {
-  type Chat, ChatMemberModeParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, DetailKind, ErrorCode, Harness, MessageListParams,
-  MessageSendParams, MessageStatus, MethodName, PlanWindow, PlanWindowName, type Provider, ProviderEnabledParams, ProviderIdParams, ProviderKind,
-  ProviderRemovalEffect, ProviderUse, Request, type Teammate, TeammateCreateParams, TeammateFallback, TeammateMoveToParams, TeammateUpdateParams
+  type Chat, ChatMemberModeParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ContextUsage, DetailKind, ErrorCode, Harness, Message,
+  MessageAuthor, MessageListParams, MessageSendParams, MessageStatus, MethodName, ObservedSettings, PlanWindow, PlanWindowName, Provenance, type Provider,
+  ProviderContextWindows, ProviderEnabledParams, ProviderIdParams, ProviderKind, ProviderRemovalEffect, ProviderUse, ReplyUsage, Request, RequestedSettings, type Teammate, TeammateCreateParams, TeammateFallback, TeammateMoveToParams, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -506,6 +506,32 @@ export class ProviderRemovalsTests {
 
     Assert.areEqual("model-b,high,fast,200000|fake-small,high,,", (await host.teammates.listAsync())
       .map(t => [t.model, t.effort, t.speed, t.contextWindow].join()).join("|"));
+  }
+
+  @TestMethod
+  @TestData(1_000_000, null, 200_000)
+  @TestData(150_000, null, 150_000)
+  @TestData(1_000_000, 128_000, null)
+  public async takesTheContextWindowToAnotherModelOnlyWhereItMakesThatOneSmaller(maximum: number, own: number | null, expected: number | null): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare] = await ProviderRemovalsTests.providersAsync(host);
+    host.adapter.models = ["model-b", "fake-small"];
+    host.adapter.contextWindows = { "fake-small": new ProviderContextWindows([], 100_000, maximum, false) };
+    if (!Object.isNull(own)) {
+      const provenance = new Provenance(spare.id, new RequestedSettings("fake", "fake-small", null), new ObservedSettings(null, null, null, null), null, false, null, null,
+        new ReplyUsage(10, 10, null, new ContextUsage(5, own, null)));
+      await host.messages.insertAsync(new Message("earlier", (await host.createChatAsync()).id, 1, MessageAuthor.Provider, null, MessageStatus.Completed, [], provenance,
+        "2026-01-01", "2026-01-01", "2026-01-01"));
+    }
+    const { id } = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, work.id, Harness.Provider, "model-b", "low", null, null, 200_000));
+    await host.teammates.updateAsync(TeammateUpdateParams.of(id, { sustain: true, fallbacks: [new TeammateFallback(spare.id, "fake-small", "high")] }));
+
+    await ProviderRemovalsTests.previewAsync(host, work);
+    const asked = host.adapter.refreshes.length;
+    await host.engine.deleteProviderAsync(new ProviderIdParams(work.id));
+
+    const bob = await host.teammates.findAsync(id);
+    Assert.areEqual(`0 ${spare.id} fake-small ${String(expected)}`, `${asked} ${String(bob?.providerId)} ${String(bob?.model)} ${String(bob?.contextWindow)}`);
   }
 
   @TestMethod

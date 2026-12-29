@@ -201,15 +201,16 @@ export class ReplySustain {
     const mode = await this.chatModeOfAsync(teammate, kind, chatId, outside);
     const held = await this.heldOnAsync(teammate, entry, provider, chatId);
     const { model, effort, speed } = held ?? new ChatMemberSettings(entry.model, entry.effort);
-    const window = await this.windowOnAsync(provider, model, await this.chosenWindowAsync(teammate.id, chatId, !Object.isNull(held)));
+    const chooser = await this.windowChooserAsync(teammate.id, chatId, !Object.isNull(held));
+    const window = Object.isNull(chooser) ? null : await this.windowOnAsync(chooser, provider, model);
     const requested = new RequestedSettings(kind, model, effort, speed, mode, false, window);
     return new NextSettings(provider.id, requested.withPlanFirst(await this.plansFirstAsync(chatId, kind, teammate.id)), true, !Object.isNull(held));
   }
 
-  private async chosenWindowAsync(teammateId: string, chatId: string, isHeld: boolean): Promise<number | null> {
+  private async windowChooserAsync(teammateId: string, chatId: string, isHeld: boolean): Promise<Teammate | null> {
     const teammate = await this.teammates.findAsync(teammateId);
     const picked = isHeld ? (await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammateId)))?.settings?.model ?? null : null;
-    return Object.isNull(picked) || picked === teammate?.model ? teammate?.contextWindow ?? null : null;
+    return Object.isNull(picked) || picked === teammate?.model ? teammate : null;
   }
 
   private async heldOnAsync(teammate: Teammate, entry: TeammateFallback, provider: Provider, chatId: string): Promise<ChatMemberSettings | null> {

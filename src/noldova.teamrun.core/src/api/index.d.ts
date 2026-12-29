@@ -2873,6 +2873,15 @@ export interface IMessagesService {
   findWindowTokensAsync(providerId: string, model: string | null): Promise<number | null>;
 
   /**
+   * Finds a model's own context window: what the newest reply on a provider's kind and model reported that began a session with no window chosen.
+   * @param providerId The provider identifier, whose kind is matched.
+   * @param model The requested model, or null for the provider's default.
+   * @returns The window in tokens, or null when no such reply reported its context use.
+   * @remarks Answers from `ReportedWindows`, as `findWindowTokensAsync` does.
+   */
+  findOwnWindowTokensAsync(providerId: string, model: string | null): Promise<number | null>;
+
+  /**
    * Finds an attachment that one of a conversation's messages holds.
    * @param chatId The conversation to search.
    * @param path The attachment's saved path.
@@ -4596,6 +4605,8 @@ export declare class Resources {
   public static formatWaitsForUpdate(name: string): string;
   /** How long a reply waits for a saved secret before it says so, in milliseconds. */
   public static readonly secretWaitDelay: number;
+  /** How long the engine waits after a read of a provider's models that failed or was partial before it reads them again, one minute. */
+  public static readonly modelsRetryInterval: number;
   /** The note of a reply that waits for a saved secret on a Mac. */
   public static readonly keychainWaiting: string;
   /** The note of a reply that waits for a saved secret on Linux. */
@@ -16376,6 +16387,11 @@ export declare class MessagesService implements IMessagesService {
   public findWindowTokensAsync(providerId: string, model: string | null): Promise<number | null>;
 
   /**
+   * @inheritdoc
+   */
+  public findOwnWindowTokensAsync(providerId: string, model: string | null): Promise<number | null>;
+
+  /**
    * Finds an attachment that one of a conversation's messages holds.
    * @param chatId The conversation to search.
    * @param path The attachment's saved path.
@@ -20492,6 +20508,7 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * @param readMemoryFollowsTeammate Reads, as each chat or sub-agent turn starts, whether a teammate's memory follows it into its own folder in the
    * data folder, `memory/<teammate id>`, whichever account runs it, rather than staying in the provider's usual folder; `true` by default.
    * @param followReturnAsync Follows the save that returns a queued message taken back while it was going out, until it's on the disk; nobody follows it by default.
+   * @param models Knows each provider's models, for the context window a teammate keeps on another account; without it the window goes along unchecked.
    */
   public constructor(
     context: DatabaseContext,
@@ -20519,7 +20536,8 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
     timer?: ITimer,
     readTurnLimit?: () => number,
     readMemoryFollowsTeammate?: () => boolean,
-    followReturnAsync?: ((returned: Promise<void>) => Promise<void>) | null);
+    followReturnAsync?: ((returned: Promise<void>) => Promise<void>) | null,
+    models?: IKnownModels | null);
 
   /**
    * The number of active sends, including their queued replies and finalization.
@@ -23479,6 +23497,11 @@ export declare class ReportedWindows {
    * @returns The window in tokens, or null when none did. A read that fails is started again by the next call.
    */
   public findAsync(kind: string, model: string | null): Promise<number | null>;
+  /**
+   * Finds the model's own window: what the newest reply on a kind and model reported that began a session with no window chosen.
+   * @returns The window in tokens, or null when none did. A read that fails is started again by the next call.
+   */
+  public findOwnAsync(kind: string, model: string | null): Promise<number | null>;
 }
 
 /**
