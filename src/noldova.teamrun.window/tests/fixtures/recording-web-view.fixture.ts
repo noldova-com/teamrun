@@ -20,6 +20,7 @@ export class RecordingWebView implements IWebViewHandle {
   public readonly id: string;
   public readonly pane: WebViewPane;
   public readonly profileKey: string;
+  public readonly anchorName: string = "--fixture-web-view";
   public readonly calls: string[] = [];
   public host: HTMLElement | null = null;
   public isShown: boolean = false;
