@@ -1773,7 +1773,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     const source = await this.ownKindOfAsync(teammate, transaction);
     if (source === kind)
       return this.ownModeOfAsync(teammate, kind, chatId, limit, transaction);
-    return ModeLevels.translate(this.registry.get(kind), await this.modeCeilingOfAsync(teammate, source, chatId, limit, transaction));
+    return ModeLevels.translate(this.registry.get(kind), await this.carriedCeilingOfAsync(teammate, source, chatId, limit, transaction));
   }
 
   private async unkeptFallbacksAsync(teammate: Teammate, chatId: string, limit: AnswerLimit,
@@ -1791,7 +1791,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     const teammate = await this.chats.teammateInAsync(called, chatId, transaction);
     const source = await this.ownKindOfAsync(teammate, transaction);
     return source === kind
-      || !Object.isNull(ModeLevels.translate(this.registry.get(kind), await this.modeCeilingOfAsync(teammate, source, chatId, limit, transaction)));
+      || !Object.isNull(ModeLevels.translate(this.registry.get(kind), await this.carriedCeilingOfAsync(teammate, source, chatId, limit, transaction)));
   }
 
   private async withdrawRefusedAsync(teammateId: string | null, chatId: string | null): Promise<void> {
@@ -1814,7 +1814,8 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     const teammate = await this.chats.teammateInAsync(called, reply.chatId);
     const ownKind = await this.ownKindOfAsync(teammate);
     const limit = await this.answerLimitAsync(reply, undefined, item.ownerIds);
-    const level = await this.modeCeilingOfAsync(teammate, ownKind, reply.chatId, limit);
+    const level = item.kind === ownKind ? await this.modeCeilingOfAsync(teammate, ownKind, reply.chatId, limit)
+      : await this.carriedCeilingOfAsync(teammate, ownKind, reply.chatId, limit);
     const ownMode = Object.isNull(ownKind) ? null : await this.ownModeOfAsync(teammate, ownKind, reply.chatId, limit);
     const planner = item.planner;
     const plansFirst = Object.isNull(planner) ? await this.plansFirstAsync(reply.chatId, item.kind, teammate.id)
@@ -1831,6 +1832,15 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     transaction?: SqlTransaction): Promise<number> {
     return Object.isNull(source) ? Resources.handOffReadOnlyLevel
       : ModeLevels.levelOf(this.registry.get(source), await this.ownModeOfAsync(teammate, source, chatId, limit, transaction));
+  }
+
+  private async carriedCeilingOfAsync(teammate: Teammate, source: string | null, chatId: string, limit: AnswerLimit,
+    transaction?: SqlTransaction): Promise<number> {
+    if (Object.isNull(limit.automation) || Object.isNull(source))
+      return this.modeCeilingOfAsync(teammate, source, chatId, limit, transaction);
+    const adapter = this.registry.get(source);
+    const mode = await this.ownModeOfAsync(teammate, source, chatId, limit, transaction);
+    return AutomationModes.levelOf(adapter, mode ?? adapter.defaultMode) ?? Resources.handOffReadOnlyLevel;
   }
 
   private async ownModeOfAsync(teammate: Teammate, kind: string, chatId: string, limit: AnswerLimit, transaction?: SqlTransaction): Promise<string | null> {
@@ -1877,8 +1887,8 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
   }
 
   private async originsOfAsync(message: Message, ownerIds: readonly string[], transaction?: SqlTransaction): Promise<readonly Message[]> {
-    const owners = await this.foundAsync(ownerIds, transaction);
-    const found = owners.length === 0 ? [message] : [...owners];
+    const others = await this.foundAsync(ownerIds.filter(t => t !== message.id), transaction);
+    const found = others.length === 0 || ownerIds.includes(message.id) ? [message, ...others] : [...others];
     const origins: Message[] = [];
     for (const each of found) {
       const triggers = await this.triggersOfAsync(each, transaction);
@@ -2979,7 +2989,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
           .join(Resources.transcriptSeparator);
       const id = Guid.createVersion7().toString();
       const sender = await this.wakeSenderOfAsync(wake, transaction);
-      const limit = Object.isNull(source) ? AnswerLimit.none : await this.answerLimitAsync(source, transaction, together.flatMap(t => t.ownerIds));
+      const limit = await this.joinedLimitAsync(together, transaction);
       const messageOf = (reply: string | null): Message => new Message(id, chat.id, sequence, MessageAuthor.User, null, MessageStatus.Completed,
         [new MessageDetail(0, DetailKind.Text, body, {
           source: ProtocolResources.chatWakeSource, [Resources.wakeIdField]: wake.id, [Resources.wakeSourceMessageField]: wake.sourceMessageId, ...view,
@@ -3050,6 +3060,15 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     else if (!Object.isNull(lease))
       this.runGroup(stored.id, item, folder, lease);
     return true;
+  }
+
+  private async joinedLimitAsync(wakes: readonly ChatWake[], transaction: SqlTransaction): Promise<AnswerLimit> {
+    const limits: AnswerLimit[] = [];
+    for (const wake of wakes) {
+      const source = await this.sourceOfAsync(wake, transaction);
+      limits.push(Object.isNull(source) ? AnswerLimit.outside : await this.answerLimitAsync(source, transaction, wake.ownerIds));
+    }
+    return AnswerLimit.lowestOf(limits);
   }
 
   private async sharingTurnAsync(wake: ChatWake, source: Message | null, open: readonly ChatWake[], transaction: SqlTransaction): Promise<readonly ChatWake[]> {

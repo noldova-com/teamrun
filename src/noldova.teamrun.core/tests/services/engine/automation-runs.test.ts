@@ -9,11 +9,11 @@
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { AutomationMode, AutomationSend, ChatEngine, ReminderReport, Resources, TaskStart, TurnOutcome, TurnReminder, type TurnRequest, TurnResult, TurnWake, UsageLimit } from "@noldova/teamrun.core";
+import { AutomationMode, AutomationSend, ChatEngine, type ITurnListener, ReminderReport, Resources, TaskStart, TurnOutcome, TurnReminder, type TurnRequest, TurnResult, TurnWake, UsageLimit } from "@noldova/teamrun.core";
 import {
-  type Chat, ChatMemberModeParams, ChatMemberParams, CommandStartParams, ErrorCode, Harness, type Message, MessageAuthor, MessageIdParams, MessageListParams,
-  MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, ProviderEnabledParams, ProviderKind, SenderAutomation, SenderEnvironment, SubAgentStartParams,
-  type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams
+  type Chat, ChatIdParams, ChatMemberModeParams, ChatMemberParams, CommandStartParams, ErrorCode, Harness, type Message, MessageAuthor, MessageIdParams, MessageListParams,
+  MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, OrganizationChat, OrganizationParent, ProviderEnabledParams, ProviderKind, SenderAutomation, SenderEnvironment, SubAgentStartParams,
+  type Teammate, TeammateCreateParams, TeammateFallback, TeammatePlaceParams, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -190,6 +190,79 @@ export class AutomationRunsTests {
 
     Assert.areEqual("0", String(other.requests.length));
     Assert.areEqual(`${spare.id} ask`, host.adapter.requests.slice(-1).map(t => `${String(t.provider?.id)} ${String(t.requested.mode)}`).join());
+  }
+
+  @TestMethod
+  @TestData("the person's first", false, true, "chat", "ask ask")
+  @TestData("the run's first", true, false, "chat", "ask ask")
+  @TestData("only the run's reply is gone", false, true, "run", "ask ask")
+  @TestData("both the person's", false, false, "chat", "all all")
+  public async answersJoinedNoticesInTheLowestOfTheirModesAlsoOnceTheirRepliesAreGone(name: string, isFirstRun: boolean, isSecondRun: boolean, gone: string,
+    modes: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, ada } = await AutomationRunsTests.arrangeAsync(host, "all");
+    const ann = await AutomationRunsTests.teammateAsync(host, "Ann", ada.providerId, "all");
+    const organization = Resources.defaultOrganizationId;
+    await host.organization.placeAsync(new TeammatePlaceParams(organization, ann.id, OrganizationParent.person, 0));
+    await host.organization.placeAsync(new TeammatePlaceParams(organization, ada.id, OrganizationParent.teammate(ann.id), 0));
+    const listeners: (ITurnListener | null)[] = [];
+    for (const isRun of [isFirstRun, isSecondRun]) {
+      if (isRun)
+        await AutomationRunsTests.runAsync(host, chat, ada, AutomationRunsTests.asks);
+      else {
+        await host.engine.sendAsync(new MessageSendParams(chat.id, "Hello", null, null, [], [], ada.id));
+        await host.engine.waitForIdle();
+      }
+      listeners.push(host.adapter.lastListener);
+    }
+    const planned = Promise.withResolvers<void>();
+    host.adapter.holdTurn = () => planned.promise;
+    const managers = await host.engine.openOrganizationChatAsync(new OrganizationChat(organization, ann.id));
+    await host.engine.sendAsync(new MessageSendParams(managers.id, "Plan", null, null, [], [], ann.id));
+    await host.adapter.requested(3);
+    for (const [index, listener] of listeners.entries()) {
+      const failed = await listener?.onWakeAsync(new TurnWake(`task-${index}`, "npm test"));
+      failed?.end(new TurnResult(TurnOutcome.Failed, "session-1", new ObservedSettings("fake", null, null, null), `Test ${index} hangs.`));
+      await host.until("the waiting notice", async () => (await host.context.database.connection.queryAsync(
+        new SqlQuery("SELECT state FROM chatWakes WHERE state = 'Ready'"))).length === index + 1);
+    }
+    planned.resolve();
+    await host.adapter.requested(4);
+    await host.engine.waitForIdle();
+
+    const runs = (await AutomationRunsTests.repliesAsync(host, chat)).slice(isFirstRun ? -2 : -1).slice(0, 1);
+    if (gone === "chat")
+      await host.chats.deleteAsync(new ChatIdParams(chat.id));
+    else
+      for (const run of runs)
+        await host.context.database.connection.executeAsync(new SqlQuery("DELETE FROM messages WHERE id = ?", [run.id]));
+    const turn = await host.adapter.lastListener?.onWakeAsync(new TurnWake("task-9", "npm test"));
+    turn?.end(new TurnResult(TurnOutcome.Completed, "session-1", new ObservedSettings("fake", null, null, null), null));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(modes, `${String(host.adapter.requests[3]?.requested.mode)} ${String(turn?.mode)}`, name);
+    Assert.areEqual(4, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  @TestData(true, "read")
+  @TestData(false, "")
+  public async takesARunSavedInAnUnknownModeToAnotherKindOnlyInAReadOnlyMode(hasReadOnly: boolean, ran: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, ada } = await AutomationRunsTests.arrangeAsync(host, "careful");
+    host.adapter.modeIds = [...AutomationRunsTests.MODES, "careful"];
+    const other = new FakeProviderAdapter("other");
+    AutomationRunsTests.mark(other);
+    other.modeIds = hasReadOnly ? AutomationRunsTests.MODES : ["ask", "all"];
+    host.registry.register(other);
+    const spare = await host.createProviderAsync("other", "Spare");
+    await host.teammates.updateAsync(TeammateUpdateParams.of(ada.id, { sustain: true, fallbacks: [new TeammateFallback(spare.id, "fake-small", "low")] }));
+    const kept = await host.engine.automationModeAsync(ada.id, chat.id, null);
+    host.adapter.limits.set(ada.providerId, new UsageLimit(new Date(Date.now() + 3_600_000).toISOString()));
+
+    await AutomationRunsTests.runAsync(host, chat, ada, kept);
+
+    Assert.areEqual(`null careful|${ran}`, `${String(kept.level)} ${AutomationRunsTests.modesOf(host)}|${AutomationRunsTests.modesOf(host, other)}`);
   }
 
   @TestMethod
