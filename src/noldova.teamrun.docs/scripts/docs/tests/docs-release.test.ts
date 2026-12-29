@@ -94,7 +94,7 @@ describe("The docs a release deploys", () => {
     const docs = await DeployWorkflow.jobAsync("docs");
 
     assert.match(find, /echo "version=\$\{TAG#teamrun-\}" >> "\$GITHUB_OUTPUT"/u);
-    assert.match(docs, new RegExp(["build: >-", "npm ci --no-audit --no-fund",
+    assert.match(docs, new RegExp(["build: >-", "npm-retry ci --no-audit --no-fund",
       "&& \\{ \\[ \"\\$\\(node -p 'require\\(\"\\./version\\.json\"\\)\\.version'\\)\" = '\\$\\{\\{ needs\\.find\\.outputs\\.version \\}\\}' \\]",
       "\\|\\| npm run set-version -- \\$\\{\\{ needs\\.find\\.outputs\\.version \\}\\}; \\}", "&& npm run build:docs\\n"].join("\\n\\s+"), "u"));
     assert.match(docs, /ref: \$\{\{ needs\.find\.outputs\.commit \}\}\n/u);
