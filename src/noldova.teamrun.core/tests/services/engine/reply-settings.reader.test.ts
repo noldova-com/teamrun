@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ChatEngine, SignInCheck, UsageLimit } from "@noldova/teamrun.core";
+import { ChatEngine, Resources, SignInCheck, UsageLimit } from "@noldova/teamrun.core";
 import {
   AuthStatus, type Chat, ChatListParams, ChatMemberModeParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams,
   ChatReplySettings, ErrorCode, Harness, MessageSendParams, MethodName, ObservedSettings, type Provider, ProviderContextWindows, ProviderIdParams,
@@ -345,6 +345,44 @@ export class ReplySettingsReaderTests {
     await lookAsync(120_000, () => checkAsync("two@example.com", "3.0.0"));
 
     Assert.areEqual("400000 400000 1|400000 400000 0|250000 250000 1|200000 200000 1|150000 150000 0|400000 400000 1", seen.join("|"));
+  }
+
+  @TestMethod
+  @TestData("failed")
+  @TestData("partial")
+  public async asksAgainAMinuteAfterAReadOfTheModelsFailedSoTheNextReplyIsChecked(way: string): Promise<void> {
+    await using host = await ReplySettingsReaderTests.hostAsync();
+    const chat = await host.createChatAsync();
+    const [main, spare] = [await host.createProviderAsync("fake", "Main"), await host.createProviderAsync("fake", "Spare")];
+    const alice = await ReplySettingsReaderTests.sustainedAsync(host, main, spare);
+    await host.teammates.updateAsync(TeammateUpdateParams.of(alice.id, { contextWindow: 400_000 }, main.id));
+    await host.chats.addMemberAsync(new ChatMemberParams(chat.id, alice.id));
+    host.adapter.contextWindows = { "fake-small": new ProviderContextWindows([], 100_000, 1_000_000, false),
+      "fake-large": new ProviderContextWindows([], 100_000, 200_000, false) };
+    host.adapter.listModelsFailure = way === "failed" ? new Error("No network") : null;
+    host.adapter.listModelsPartial = way === "partial";
+    await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, alice.id, new ChatMemberSettings("gone", null)));
+    host.adapter.limits.set(main.id, new UsageLimit(new Date(host.timer.now() + 3_600_000).toISOString()));
+    await ReplySettingsReaderTests.askAsync(host, chat, "@Alice go", alice);
+    host.adapter.listModelsFailure = null;
+    host.adapter.listModelsPartial = false;
+
+    const listModels = host.adapter.listModels.bind(host.adapter);
+    const reads: string[] = [];
+    host.adapter.listModels = (provider, refresh, workingDirectory, wait) => {
+      reads.push(String(provider?.label));
+      return listModels(provider, refresh, workingDirectory, wait);
+    };
+
+    for (const wait of [Resources.modelsRetryInterval - 1, 1, Resources.modelsRetryInterval]) {
+      host.timer.jump(wait);
+      await ReplySettingsReaderTests.askAsync(host, chat, "@Alice go on", alice);
+      reads.push("replied");
+    }
+
+    Assert.areEqual("replied,Main,Spare,replied,replied", reads.join());
+    Assert.areEqual("gone null|gone null|fake-large 200000|fake-large 200000", host.adapter.requests.filter(t => t.provider?.id === spare.id)
+      .map(t => `${String(t.requested.model)} ${String(t.requested.contextWindow)}`).join("|"));
   }
 
   @TestMethod

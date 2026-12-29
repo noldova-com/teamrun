@@ -1098,6 +1098,7 @@ export class Resources {
   }
 
   public static readonly secretWaitDelay: number = 2_000;
+  public static readonly modelsRetryInterval: number = 60_000;
   public static readonly keychainWaiting: string = "Waiting for the macOS Keychain. Look for its window, and answer it.";
   public static readonly keyringWaiting: string = "Waiting for the system's keyring. Look for its window, and answer it.";
   public static readonly secretWaiting: string = "Waiting for the system to give a saved secret.";

@@ -384,7 +384,7 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
     followReturnAsync: ((returned: Promise<void>) => Promise<void>) | null = null,
     models: IKnownModels | null = null) {
     this.context = context;
-    this.keptModels = new KeptModels(models);
+    this.keptModels = new KeptModels(models, timer);
     this.projects = projects;
     this.chats = chats;
     this.messages = messages;

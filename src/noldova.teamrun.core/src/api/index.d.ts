@@ -4605,6 +4605,8 @@ export declare class Resources {
   public static formatWaitsForUpdate(name: string): string;
   /** How long a reply waits for a saved secret before it says so, in milliseconds. */
   public static readonly secretWaitDelay: number;
+  /** How long the engine waits after a read of a provider's models that failed or was partial before it reads them again, one minute. */
+  public static readonly modelsRetryInterval: number;
   /** The note of a reply that waits for a saved secret on a Mac. */
   public static readonly keychainWaiting: string;
   /** The note of a reply that waits for a saved secret on Linux. */

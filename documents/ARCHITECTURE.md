@@ -5019,7 +5019,7 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   On another model or kind the choice only ever makes the window smaller, since it was made to keep sessions short: the turn takes it, or the largest one the model offers below it (`ProviderContextWindows.largestUpTo`), and the model's own when there is none or when that isn't smaller than the model's own.
   The model's own window is what the last reply reported there that began a session with none chosen (`ReportedWindows.findOwnAsync`); while no reply did, only the list's sizes count.
   A list of models that can't be read or is partial keeps the choice.
-  The engine keeps what each provider's models offer, for this and for the chat's model and effort (`KeptModels`): it takes the list Core keeps (`IKnownModels.knownModelsOf`), or asks the provider once, also when that fails, and asks again only once the provider's settings, sign-in or program's version changed, so `list-chats` starts no process per chat.
+  The engine keeps what each provider's models offer, for this and for the chat's model and effort (`KeptModels`): it takes the list Core keeps (`IKnownModels.knownModelsOf`), or asks the provider once, and asks again only once the provider's settings, sign-in or program's version changed, or a minute after a read that failed or was partial, so `list-chats` starts no process per chat.
   Another model picked for the chat runs with its own window there too.
   The room for a handover to an entry is counted with the same settings.
   A wake and a reminder take their settings the same way, and the entry recorded in `worksOn` stays the listed one, whatever model ran there.
