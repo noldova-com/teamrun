@@ -1814,8 +1814,8 @@ export class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMess
   }
 
   private async originsOfAsync(message: Message, ownerIds: readonly string[], transaction?: SqlTransaction): Promise<readonly Message[]> {
-    const owners = await this.foundAsync(ownerIds, transaction);
-    const found = owners.length === 0 ? [message] : [...owners];
+    const others = await this.foundAsync(ownerIds.filter(t => t !== message.id), transaction);
+    const found = others.length === 0 || ownerIds.includes(message.id) ? [message, ...others] : [...others];
     const origins: Message[] = [];
     for (const each of found) {
       const triggers = await this.triggersOfAsync(each, transaction);

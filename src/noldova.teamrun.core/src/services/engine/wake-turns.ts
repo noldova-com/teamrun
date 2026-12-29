@@ -177,7 +177,8 @@ export class WakeTurns {
         await this.keepLeftAsync(source, wake, stoppedTaskIds);
       return null;
     }
-    const reminder = WakeTurns.isUnexplained(wake) ? await this.reminders.firedAsync(source, this.timer.now()) : null;
+    const due = WakeTurns.isUnexplained(wake) ? await this.reminders.dueAsync(source, this.timer.now()) : [];
+    const reminder = due.at(0) ?? null;
     if (agentStops.isStopped) {
       await (Object.isNull(reminder) ? this.keepForLaterAsync(source, wake, stoppedTaskIds, this.stoppedEnding)
         : this.reminders.updateAsync(reminder.missed()));
@@ -198,9 +199,14 @@ export class WakeTurns {
     const member = await this.chats.findMemberAsync(new ChatMemberParams(source.chatId, teammate.id));
     if (Object.isNull(member) || (wake.compaction && Object.isNull(member.nativeSessionId)))
       return null;
-    const ownerIds = Object.isNull(reminder) ? this.ownerIdsOf(source, wake.endedTaskIds) : [reminder.setByMessageId];
+    const starterIds = Object.isNull(reminder) ? this.ownerIdsOf(source, wake.endedTaskIds) : [reminder.setByMessageId];
+    const possibleIds = wake.compaction ? [] : await this.reminders.possibleOwnerIdsAsync(source, this.timer.now());
+    const ownerIds = [...starterIds.length === 0 ? [source.id] : starterIds, ...possibleIds];
     if ((!Object.isNull(reminder) || !WakeTurns.isUnexplained(wake)) && await this.hasOutlivedLaunchAsync(source, provenance, wake, ownerIds)) {
-      await (Object.isNull(reminder) ? this.keepForLaterAsync(source, wake, stoppedTaskIds, null) : this.deliverAsync(source, reminder));
+      if (Object.isNull(reminder))
+        await this.keepForLaterAsync(source, wake, stoppedTaskIds, null);
+      for (const each of due)
+        await this.deliverAsync(source, each);
       return null;
     }
     const provider = await this.findProviderAsync(provenance.providerId);
@@ -219,7 +225,7 @@ export class WakeTurns {
       ...Object.isNull(wake.command) ? {} : { [ProtocolResources.commandField]: wake.command },
       ...wake.isSubAgent ? { [ProtocolResources.kindField]: ProtocolResources.wakeSubAgentTask } : {},
       ...Object.isNull(wake.description) ? {} : { [ProtocolResources.descriptionField]: wake.description },
-      ...ChatWakes.startedByOf(source.id, ownerIds)
+      ...ChatWakes.startedByOf(source.id, starterIds, ownerIds)
     };
     const text = wake.compaction ? Resources.idleCompactionNote : !Object.isNull(reminder) ? Resources.reminderNote
       : Resources.formatWakeNote(wake.description, wake.command, wake.isSubAgent);
@@ -319,7 +325,8 @@ export class WakeTurns {
   private ownerIdsOf(source: Message, taskIds: readonly string[]): readonly string[] {
     return taskIds.flatMap(t => {
       const owners = this.taskOwnersOf(source.chatId, [t]);
-      return owners.length === 0 ? [source.id] : owners;
+      const owed = owners.length === 0 ? this.owedWakes.ownersOf(source.chatId, t) : owners;
+      return owed.length === 0 ? [source.id] : owed;
     });
   }
 
@@ -402,13 +409,13 @@ export class WakeTurns {
   private async keepLeftAsync(source: Message, wake: TurnWake, stoppedTaskIds: ReadonlySet<string>): Promise<void> {
     const dropped = new Set(stoppedTaskIds);
     let starter = wake.endedTaskIds.length === 0 ? await this.messages.findAsync(source.id) : null;
-    for (const taskId of wake.endedTaskIds) {
-      const [owner] = this.taskOwnersOf(source.chatId, [taskId]);
-      const started = await this.messages.findAsync(Object.isUndefined(owner) ? source.id : owner);
-      if (Object.isNull(started))
-        dropped.add(taskId);
-      starter ??= started;
-    }
+    for (const taskId of wake.endedTaskIds)
+      for (const owner of this.ownerIdsOf(source, [taskId]).slice(0, 1)) {
+        const started = await this.messages.findAsync(owner);
+        if (Object.isNull(started))
+          dropped.add(taskId);
+        starter ??= started;
+      }
     if (!Object.isNull(starter))
       await this.keepForLaterAsync(starter, wake, dropped, Resources.leftTaskEnding);
   }
@@ -475,7 +482,7 @@ export class WakeTurns {
           await this.wakes.addAsync(kept, transaction);
           await this.wakes.updateAsync(kept.settled(ChatWakeState.Ready, work.text, step.hop, step.turns,
             { ...ChatWakes.taskViewOf(work.isSubAgent ? ProtocolResources.wakeSubAgentTask : ProtocolResources.wakeCommandTask, work.name, work.ending, work.quote),
-              ...ChatWakes.startedByOf(source.id, this.taskOwnersOf(source.chatId, [taskId])) }), transaction);
+              ...ChatWakes.startedByOf(source.id, this.ownerIdsOf(source, [taskId])) }), transaction);
         }
       });
       await this.sendWakesAsync(source.chatId);

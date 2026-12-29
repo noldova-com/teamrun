@@ -102,11 +102,15 @@ export class SessionReminders {
       [chatId, teammateId])));
   }
 
-  public async firedAsync(source: Message, now: number): Promise<SessionReminder | null> {
+  public async dueAsync(source: Message, now: number): Promise<readonly SessionReminder[]> {
     if (await ParticipantContext.isResetSinceAsync(this.messages, source))
-      return null;
+      return [];
     return (await this.listOfAsync(source.chatId, source.teammateId)).filter(t => !t.isMissed && !t.isCancelled
-      && t.dueAt - Resources.reminderEarliness <= now).toSorted((t, u) => t.dueAt - u.dueAt).at(0) ?? null;
+      && t.dueAt - Resources.reminderEarliness <= now).toSorted((t, u) => t.dueAt - u.dueAt);
+  }
+
+  public async possibleOwnerIdsAsync(source: Message, now: number): Promise<readonly string[]> {
+    return (await this.listOfAsync(source.chatId, source.teammateId)).filter(t => t.mayRunAt(now)).map(t => t.setByMessageId);
   }
 
   public async keepAsync(source: Message, kind: string, hop: number, turns: number, report: ReminderReport): Promise<void> {

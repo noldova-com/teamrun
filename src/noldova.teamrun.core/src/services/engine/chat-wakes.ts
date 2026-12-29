@@ -38,10 +38,10 @@ export class ChatWakes {
   }
 
   public static startedByOf(sourceId: string, starterIds: readonly string[], ownerIds: readonly string[] = starterIds): JsonObject {
-    const ids = [...new Set([sourceId, ...starterIds])];
-    const owners = [...new Set(ownerIds)];
-    return ids.length === 1 ? {}
-      : { [Resources.startedByIdsField]: ids, ...owners.length < ids.length ? { [Resources.ownerIdsField]: owners } : {} };
+    const ids = new Set([sourceId, ...starterIds]);
+    const owners = new Set(ownerIds);
+    const ownsAll = owners.size === 0 || ids.symmetricDifference(owners).size === 0;
+    return { ...ids.size > 1 ? { [Resources.startedByIdsField]: [...ids] } : {}, ...ownsAll ? {} : { [Resources.ownerIdsField]: [...owners] } };
   }
 
   public static ownerIdsOf(payload: JsonObject): readonly string[] {

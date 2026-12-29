@@ -132,6 +132,15 @@ export class SessionReminder {
     return asked === own || (own.length >= Resources.reminderCutLength && asked.startsWith(own));
   }
 
+  public mayRunAt(now: number): boolean {
+    const latest = now + Resources.reminderEarliness;
+    if (this.dueAt <= latest)
+      return true;
+    const earliest = Math.max(now - Resources.reminderRunGrace, this.createdAt);
+    const run = this.reminder.repeats ? CronSchedule.parse(this.reminder.schedule)?.nextAfter(earliest) : null;
+    return !Object.isNullOrUndefined(run) && run <= latest;
+  }
+
   public askedIn(openedAt: number | null, now: number): SessionReminder | null {
     return Object.isNull(openedAt) || this.isAwaitedFrom(this.sessionId, openedAt, now) ? this : this.nextRun(openedAt);
   }

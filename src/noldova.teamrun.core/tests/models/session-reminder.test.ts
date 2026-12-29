@@ -71,6 +71,22 @@ export class SessionReminderTests {
   }
 
   @TestMethod
+  @TestData("one-time, more than two minutes early", false, 0, -121, "0 7 * * *", false)
+  @TestData("one-time, two minutes early", false, 0, -120, "0 7 * * *", true)
+  @TestData("one-time, long after its time", false, 0, 36_000, "0 7 * * *", true)
+  @TestData("repeating, moved on 35 minutes after its last time", true, 86_400, 2_099, "0 7 * * *", true)
+  @TestData("repeating, moved on longer after its last time", true, 86_400, 2_101, "0 7 * * *", false)
+  @TestData("repeating, on a schedule TeamRun can't read", true, 86_400, 0, "sometimes", false)
+  public mayRunFromTwoMinutesBeforeItsTimeAndARepeatingOneForAWhileAfterItMovedOn(name: string, repeats: boolean, due: number, now: number, schedule: string,
+    expected: boolean): void {
+    const at = (seconds: number): number => new Date(2026, 11, 22, 7).getTime() + seconds * 1_000;
+    const reminder = new SessionReminder("r-1", "c-1", null, "fake", "s-1", "m-1", "m-1", 0, 1, at(-86_400), at(0),
+      new TurnReminder("c0ffee01", schedule, repeats, "Check the runs", false, at(due), null));
+
+    Assert.areEqual(expected, reminder.mayRunAt(at(now)), name);
+  }
+
+  @TestMethod
   @TestData("one-time, due after the session opened", false, true, 500, 100, "s-1", true)
   @TestData("one-time, due before the session opened", false, true, 500, 600, "s-1", false)
   @TestData("not restored, set in the open session", false, false, 500, 100, "s-1", true)
