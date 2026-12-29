@@ -3217,7 +3217,7 @@ export interface IBackgroundTasksService {
    * Finds the replies that started some of a conversation's tasks, for a turn that their ends start.
    * @param chatId The conversation.
    * @param taskIds The provider's ids of the tasks.
-   * @returns The ids of those replies, each once; none for a task that isn't known since TeamRun started, or that was cleared.
+   * @returns The ids of those replies, each once; none for a task that isn't known since TeamRun started. A cleared task's reply stays known.
    */
   ownersOf(chatId: string, taskIds: readonly string[]): readonly string[];
 
@@ -19532,6 +19532,9 @@ export declare class SessionReminder {
    */
   public asks(prompt: string): boolean;
 
+  /** Tells whether a provider may run the reminder now: from two minutes before its time, and a repeating one until 35 minutes after its last time. */
+  public mayRunAt(now: number): boolean;
+
   /**
    * This reminder at the run its open session can start next, or `null` when that session starts none: a run whose time passed before the session was
    * opened doesn't start in it, except a repeating reminder's, for which the session has two minutes.
@@ -19601,8 +19604,14 @@ export declare class SessionReminders {
   public isUnchangedAsync(reminder: SessionReminder, transaction: SqlTransaction): Promise<boolean>;
   public listOfAsync(chatId: string, teammateId: string | null, transaction?: SqlTransaction): Promise<readonly SessionReminder[]>;
 
-  /** Finds the reminder whose turn a provider starts now in the session of a reply: the one that is due first, up to two minutes early. */
-  public firedAsync(source: Message, now: number): Promise<SessionReminder | null>;
+  /** Lists the reminders whose turn a provider may start now in the session of a reply, up to two minutes early, the one that is due first at the start. */
+  public dueAsync(source: Message, now: number): Promise<readonly SessionReminder[]>;
+
+  /**
+   * Lists the replies that set a reminder whose turn a provider may start now, since it doesn't name the one it starts: also of repeating ones that
+   * moved to their next run less than 35 minutes after their time, and of cancelled ones.
+   */
+  public possibleOwnerIdsAsync(source: Message, now: number): Promise<readonly string[]>;
 
   /**
    * Stores a report: new reminders are added, known ones updated, and cancelled ones and those its session kept and no longer lists removed. One
@@ -20596,7 +20605,7 @@ export declare class AnswerLimit {
   public static isKeptBy(message: Message): boolean;
   /** The limit that keeps to all of these; none for none. */
   public static lowestOf(limits: readonly AnswerLimit[]): AnswerLimit;
-  /** What a message keeps of the limit in its payload; empty without a limit. */
+  /** What a message keeps of the limit in its payload, also that there is none. */
   public get kept(): JsonObject;
   /** Whether both limits allow the same. */
   public equals(other: AnswerLimit): boolean;

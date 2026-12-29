@@ -55,6 +55,6 @@ export class AnswerLimitTests {
     Assert.areEqual("true,true,true,true", [limit, AnswerLimit.outside, AnswerLimit.outside, AnswerLimit.none]
       .map((t, index) => read.slice(index, index + 1).every(u => AnswerLimit.ofMessage(u).equals(t))).join());
     Assert.areEqual("true,true,false,false", read.map(t => AnswerLimit.isKeptBy(t)).join());
-    Assert.areEqual("{}", JSON.stringify(AnswerLimit.none.kept));
+    Assert.isTrue(AnswerLimit.isKeptBy(messageOf(AnswerLimit.none.kept)) && AnswerLimit.ofMessage(messageOf(AnswerLimit.none.kept)).equals(AnswerLimit.none));
   }
 }

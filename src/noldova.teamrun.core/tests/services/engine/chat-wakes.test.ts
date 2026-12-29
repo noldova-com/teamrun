@@ -11,6 +11,7 @@ import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
+  AnswerLimit,
   ChatEngine,
   type ITurnListener,
   Resources,
@@ -109,7 +110,8 @@ export class ChatWakesTests {
     Assert.isNotNull(result.wakeId);
     const replies = [{ name: "Bob", status: MessageStatus.Completed, text: "The login fix is in.\n@Carol please check it." }];
     Assert.areEqual(JSON.stringify([MessageAuthor.User, second.id, bob.id, "Bob", text,
-      { source: "chatWake", wakeId: result.wakeId, wakeSourceMessageId: asked.id, wakeChatId: second.id, wakeReplies: replies, wakeReplyId: woken.id }]),
+      { source: "chatWake", wakeId: result.wakeId, wakeSourceMessageId: asked.id, wakeChatId: second.id, wakeReplies: replies, ...AnswerLimit.none.kept,
+        wakeReplyId: woken.id }]),
       JSON.stringify([wake.author, wake.sender?.chatId, wake.sender?.teammateId, wake.sender?.name, wake.details[0]?.text, wake.details[0]?.payload]));
     Assert.areEqual(JSON.stringify([alice.id, wake.id, MessageStatus.Completed]), JSON.stringify([woken.teammateId, woken.inReplyTo, woken.status]));
     Assert.areEqual(JSON.stringify([DetailKind.Note, `Received a message from "Fixes".`, { source: "wakeReceived", wakeChatId: second.id, wakeReplies: replies }]),
@@ -996,7 +998,7 @@ export class ChatWakesTests {
     const [row] = await host.context.database.connection.queryAsync(new SqlQuery("SELECT id FROM chatWakes"));
     const replies = [{ name: "Bob", status: MessageStatus.Completed, text: "Fixed." }];
     Assert.areEqual(JSON.stringify({ source: "chatWake", wakeId: row?.readString("id"), wakeSourceMessageId: asked.id,
-      wakeChatId: second.id, wakeReplies: replies, wakeReplyId: woken.id }), JSON.stringify(wake.details[0]?.payload));
+      wakeChatId: second.id, wakeReplies: replies, ...AnswerLimit.none.kept, wakeReplyId: woken.id }), JSON.stringify(wake.details[0]?.payload));
     Assert.isTrue(wake.details[0]?.text.includes("Fixed.") ?? false);
     Assert.isTrue(wake.details[0]?.text.endsWith("`teamrun_list_messages`.\n\nThat chat has since been deleted, so its messages can't be read.") ?? false);
     Assert.areEqual(JSON.stringify(["Received a message from a deleted chat.", { source: "wakeReceived", wakeChatId: second.id, wakeReplies: replies }]),
@@ -1114,7 +1116,8 @@ export class ChatWakesTests {
     Assert.areEqual(JSON.stringify([wake.id, reply.teammateId, MessageStatus.Completed]), JSON.stringify([woken.inReplyTo, woken.teammateId, woken.status]));
     const [row] = await host.context.database.connection.queryAsync(new SqlQuery("SELECT id FROM chatWakes"));
     const view = { wakeTask: { kind: "subAgent", name: "Slow", ending: "ended as completed", text: "All 12 pass." } };
-    Assert.areEqual(JSON.stringify({ source: "chatWake", wakeId: row?.readString("id"), wakeSourceMessageId: reply.id, ...view, wakeReplyId: woken.id }),
+    Assert.areEqual(JSON.stringify({ source: "chatWake", wakeId: row?.readString("id"), wakeSourceMessageId: reply.id, ...view, ...AnswerLimit.none.kept,
+      wakeReplyId: woken.id }),
       JSON.stringify(wake.details[0]?.payload));
     Assert.areEqual(JSON.stringify([DetailKind.Note, "Woken when a sub-agent or background command of this chat ended.", { source: "wakeReceived", ...view }]),
       JSON.stringify([woken.details[0]?.kind, woken.details[0]?.text, woken.details[0]?.payload]));
@@ -1431,7 +1434,7 @@ export class ChatWakesTests {
         source: "chatWake", wakeId: "w2", wakeSourceMessageId: noted.id,
         wakeChats: [{ wakeChatId: fixes.id, count: 1, wakeEnd: "lost" }, { wakeChatId: "gone-chat", count: 1, wakeEnd: "chatDeleted" }], wakeEnd: "lost"
       },
-      { source: "chatWake", wakeId: "w3", wakeSourceMessageId: noted.id }
+      { source: "chatWake", wakeId: "w3", wakeSourceMessageId: noted.id, ...AnswerLimit.none.kept }
     ]), JSON.stringify((await ChatWakesTests.chatAsync(host, lost.id)).slice(2).map(t => t.details[0]?.payload)));
     const folded = Listed.at(await ChatWakesTests.chatAsync(host, lost.id), 2);
     Assert.areEqual(JSON.stringify([lost.id, null, "TeamRun"]), JSON.stringify([folded.sender?.chatId, folded.sender?.teammateId, folded.sender?.name]));
@@ -1474,7 +1477,8 @@ export class ChatWakesTests {
     Assert.isTrue(Listed.at(host.adapter.requests, 2).prompt.includes(`From TeamRun: ${text}`), Listed.at(host.adapter.requests, 2).prompt);
     Assert.areEqual(JSON.stringify([
       `TeamRun restarted before the work you sent to chat "Docs" (${docs.id}) ended, so no result came back and this chat wasn't woken.`,
-      { source: "chatWake", wakeId: "w4", wakeSourceMessageId: alone.id, wakeChatId: docs.id, wakeReplies: [], wakeEnd: "lost" }
+      { source: "chatWake", wakeId: "w4", wakeSourceMessageId: alone.id, wakeChatId: docs.id, wakeReplies: [], wakeEnd: "lost",
+        ...AnswerLimit.none.kept }
     ]), JSON.stringify([Listed.at(await ChatWakesTests.chatAsync(host, solo.id), 2).details[0]?.text,
       Listed.at(await ChatWakesTests.chatAsync(host, solo.id), 2).details[0]?.payload]));
     Assert.areEqual(3, (await ChatWakesTests.chatAsync(host, solo.id)).length);
@@ -1524,7 +1528,8 @@ export class ChatWakesTests {
     const noted = Listed.at(await ChatWakesTests.chatAsync(host, lone.id), 2);
     Assert.areEqual(JSON.stringify([
       "The chat gone-chat that you sent work to was deleted before its result came back, so this chat wasn't woken.",
-      { source: "chatWake", wakeId: "w1", wakeSourceMessageId: asked.id, wakeChatId: "gone-chat", wakeReplies: [], wakeEnd: "chatDeleted" }
+      { source: "chatWake", wakeId: "w1", wakeSourceMessageId: asked.id, wakeChatId: "gone-chat", wakeReplies: [], wakeEnd: "chatDeleted",
+        ...AnswerLimit.none.kept }
     ]), JSON.stringify([noted.details[0]?.text, noted.details[0]?.payload]));
   }
 
@@ -1585,7 +1590,8 @@ export class ChatWakesTests {
 
     const messages = await ChatWakesTests.chatAsync(host, woken.id);
     const [wake, reply] = [Listed.at(messages, 2), Listed.at(messages, 3)];
-    Assert.areEqual(JSON.stringify({ source: "chatWake", wakeId: "w1", wakeSourceMessageId: asked.id }), JSON.stringify(wake.details[0]?.payload));
+    Assert.areEqual(JSON.stringify({ source: "chatWake", wakeId: "w1", wakeSourceMessageId: asked.id, ...AnswerLimit.none.kept }),
+      JSON.stringify(wake.details[0]?.payload));
     Assert.areEqual(JSON.stringify([wake.id, MessageStatus.Completed, false]),
       JSON.stringify([reply.inReplyTo, reply.status, JSON.stringify(reply.details.map(t => t.payload)).includes("wakeReceived")]));
     Assert.areEqual("Delivered", await ChatWakesTests.statesAsync(host));
@@ -1611,7 +1617,8 @@ export class ChatWakesTests {
     const text = ["w2 ended.", "w1 ended.", "w3 ended."].join(Resources.transcriptSeparator);
     Assert.areEqual(4, messages.length);
     Assert.areEqual(text, wake.details[0]?.text);
-    Assert.areEqual(JSON.stringify({ source: "chatWake", wakeId: "w2", wakeSourceMessageId: asked.id, wakeTasks: [search, build, lint], wakeReplyId: reply.id }),
+    Assert.areEqual(JSON.stringify({ source: "chatWake", wakeId: "w2", wakeSourceMessageId: asked.id, wakeTasks: [search, build, lint],
+      ...AnswerLimit.none.kept, wakeReplyId: reply.id }),
       JSON.stringify(wake.details[0]?.payload));
     Assert.areEqual(JSON.stringify(["Woken when 3 sub-agents or background commands of this chat ended.", { source: "wakeReceived", wakeTasks: [search, build, lint] }]),
       JSON.stringify([reply.details[0]?.text, reply.details[0]?.payload]));
@@ -2016,7 +2023,7 @@ export class ChatWakesTests {
     ]), JSON.stringify((await Promise.all(chats.map(t => ChatWakesTests.chatAsync(host, t.id))))
       .map(t => Listed.at(t, -1).details.map(u => u.text).join("|"))));
     Assert.areEqual(JSON.stringify({ source: "chatWake", wakeId: "w1", wakeSourceMessageId: Listed.at(sources, 1).id, wakeChatId: removed.id,
-      wakeReplies: [] }),
+      wakeReplies: [], ...AnswerLimit.none.kept }),
       JSON.stringify(Listed.at(await ChatWakesTests.chatAsync(host, removed.id), -1).details[0]?.payload));
     Assert.areEqual(requests, host.adapter.requests.length);
     Assert.areEqual("Undeliverable,Undeliverable,Undeliverable,Undeliverable,Undeliverable,Undeliverable", await ChatWakesTests.statesAsync(host));
@@ -2089,7 +2096,8 @@ export class ChatWakesTests {
     Assert.areEqual("w2 Ready,w3 Undeliverable,w4 Waiting", rows.map(t => `${t.readString("id")} ${t.readString("state")}`).join());
     Assert.areEqual(JSON.stringify([note]), JSON.stringify((await ChatWakesTests.chatAsync(host, second.id)).map(t => t.details.map(u => u.text).join("|"))));
     Assert.areEqual(JSON.stringify([
-      { source: "chatWake", wakeId: "w3", wakeSourceMessageId: "m3", wakeChatId: first.id, wakeReplies: [], wakeEnd: "chatDeleted" }
+      { source: "chatWake", wakeId: "w3", wakeSourceMessageId: "m3", wakeChatId: first.id, wakeReplies: [], wakeEnd: "chatDeleted",
+        ...AnswerLimit.outside.kept }
     ]), JSON.stringify((await ChatWakesTests.chatAsync(host, second.id)).map(t => t.details[0]?.payload)));
     Assert.areEqual(0, host.adapter.requests.length);
   }

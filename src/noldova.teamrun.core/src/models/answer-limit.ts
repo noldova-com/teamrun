@@ -48,8 +48,7 @@ export class AnswerLimit {
   }
 
   public get kept(): JsonObject {
-    return !this.isOutside && Object.isNull(this.automation) ? {}
-      : { [Resources.answerLimitField]: { [ProtocolResources.outsideField]: this.isOutside, [ProtocolResources.automationField]: this.automation?.toJson() ?? null } };
+    return { [Resources.answerLimitField]: { [ProtocolResources.outsideField]: this.isOutside, [ProtocolResources.automationField]: this.automation?.toJson() ?? null } };
   }
 
   public equals(other: AnswerLimit): boolean {
