@@ -27,7 +27,7 @@ export class KeptModels {
 
   public async ofAsync(provider: Provider): Promise<readonly ProviderModel[]> {
     const source = KeptModels.sourceOf(provider);
-    const known = this.models?.knownModelsOf(provider.id) ?? [];
+    const known = this.knownOf(provider);
     const kept = this.reads.get(provider.id);
     const isSame = kept?.source === source;
     if (known.length > 0 && (Object.isUndefined(kept) || isSame && known !== kept.replaced)) {
@@ -40,6 +40,10 @@ export class KeptModels {
     const read = new ModelsRead(source, known, this.readAsync(provider));
     this.reads.set(provider.id, read);
     return read.models;
+  }
+
+  public knownOf(provider: Provider): readonly ProviderModel[] {
+    return this.models?.knownModelsOf(provider.id) ?? [];
   }
 
   private async readAsync(provider: Provider): Promise<readonly ProviderModel[]> {
