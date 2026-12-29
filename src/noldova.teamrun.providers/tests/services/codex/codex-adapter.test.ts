@@ -4306,20 +4306,28 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
-  @TestData(false)
-  @TestData(true)
-  public async waitsForTheEndToBeSavedWhenTheModeChangesAsWorkFinishes(command: boolean): Promise<void> {
+  @TestData(false, false)
+  @TestData(true, false)
+  @TestData(true, true)
+  public async waitsForTheEndToBeSavedWhenTheModeChangesAsWorkFinishes(command: boolean, lateList: boolean): Promise<void> {
     await using host = new CodexTestHost();
     const end = host.directory.resolve("work-ended");
     const log = new RecordingLog();
-    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_STORED: "kept",
-      TEAMRUN_FAKE_CODEX_COMMAND_END: end, TEAMRUN_FAKE_CODEX_SUB_AGENT_END: end }, host.command, host.timings, host.timer, log);
+    const environment = { ...host.environment, TEAMRUN_FAKE_CODEX_STORED: "kept", TEAMRUN_FAKE_CODEX_LIST: lateList ? "held" : "",
+      TEAMRUN_FAKE_CODEX_COMMAND_END: end, TEAMRUN_FAKE_CODEX_SUB_AGENT_END: end };
+    const adapter = host.createAdapter(environment, host.command, host.timings, host.timer, log);
     const first = new SavingTaskListener();
     first.wakeTurn = new WakeTurn({});
     const provider = host.createProvider().withOwnMcpServers(true);
     const signal = new AbortController().signal;
     const start = host.createRequest(command ? "background" : "subAgentWakes", provider, "kept", null, null, null, "auto");
     await adapter.runTurn(start, first, signal);
+    if (lateList) {
+      await host.programs.untilAsync(() => existsSync(join(provider.profileDir, "list")), "Codex did not request the terminal list.");
+      Assert.areEqual(0, first.taskStarts.length);
+      writeFileSync(join(provider.profileDir, "list-release"), "");
+    }
+    await host.programs.untilAsync(() => first.taskStarts.length === 1, "The listener did not see the background task start.");
     writeFileSync(end, "completed");
     await first.untilAsync(() => first.taskEnds.length === 1);
     const next = new RecordingTurnListener();

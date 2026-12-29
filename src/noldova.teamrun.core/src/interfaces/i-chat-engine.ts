@@ -9,8 +9,11 @@
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject } from "@noldova/context.json";
 import type {
+  AccountOrder,
+  ChatArchiveParams,
   ChatPlaceParams,
   ChatRemindersPayload,
+  ChatWork,
   OwnReminderCancelParams,
   OwnReminderListParams,
   ReminderCancelParams,
@@ -149,10 +152,15 @@ export interface IChatEngine {
   deleteProviderAsync(params: ProviderIdParams): Promise<void>;
   updateProviderAsync(params: ProviderUpdateParams): Promise<Provider>;
   updateTeammateAsync(params: TeammateUpdateParams, checked: Teammate): Promise<UpdatedTeammate>;
+  listAccountOrdersAsync(): Promise<readonly AccountOrder[]>;
+  saveAccountOrderAsync(order: AccountOrder): Promise<AccountOrder>;
+  useAccountAsync(params: ProviderIdParams): Promise<AccountOrder>;
   moveTeammatesAsync(params: TeammateMoveToParams): Promise<readonly TeammateMoveResult[]>;
   readOrganizationPlaceAsync(teammateId: string): Promise<readonly JsonObject[]>;
   openReportChatAsync(params: OrganizationReportParams): Promise<JsonObject>;
   owesWake(chatId: string): boolean;
+  readChatWorkAsync(params: ChatIdParams): Promise<ChatWork>;
+  archiveChatAsync(params: ChatArchiveParams): Promise<Chat>;
   requireNothingRunningAsync(chatId: string, change: string): Promise<void>;
   sweepFoldersAsync(signal: AbortSignal): Promise<void>;
   listMcpToolsAsync(params: McpToolListParams, signal?: AbortSignal): Promise<readonly JsonObject[]>;

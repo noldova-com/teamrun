@@ -10,6 +10,7 @@ import type { ActiveRun } from "../../models/active-run.js";
 import type { ReplyWork } from "../../models/reply-work.js";
 import type { TurnToolSession } from "../../models/turn-tool-session.js";
 import { AgentStops } from "./agent-stops.js";
+import type { BusyTimes } from "./busy-times.js";
 import type { ReplyRun } from "./reply-run.js";
 
 export class TurnState {
@@ -28,6 +29,7 @@ export class TurnState {
   private isClosing: boolean = false;
   private closesForUpdate: boolean = false;
   private replyChanged: ((chatId: string) => void) | null = null;
+  private busyTimes: BusyTimes | null = null;
 
   public get closing(): boolean {
     return this.isClosing;
@@ -51,18 +53,24 @@ export class TurnState {
     this.replyChanged = changed;
   }
 
+  public timeWith(busyTimes: BusyTimes): void {
+    this.busyTimes = busyTimes;
+  }
+
   public noteReplies(chatId: string): void {
     this.replyChanged?.(chatId);
   }
 
   public beginReply(item: ReplyWork, run: ReplyRun): void {
     this.replyRuns.set(item, run);
+    this.busyTimes?.begin(item.message.chatId, item.message.teammateId, item);
     item.noteTurn(false);
     this.noteReplies(item.message.chatId);
   }
 
   public endReply(item: ReplyWork): void {
     this.replyRuns.delete(item);
+    this.busyTimes?.end(item.message.chatId, item.message.teammateId, item);
     item.noteTurn(true);
     this.noteReplies(item.message.chatId);
   }

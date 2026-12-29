@@ -11,11 +11,14 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
 import { ServiceException, ServiceResponseInfo } from "@noldova/teamrun.services";
 import {
+  AccountOrder,
   AttachmentInput,
   AttachmentReadParams,
   WrittenImageReadParams,
   ChatMemberParams,
   ChatDeleteParams,
+  ChatArchiveParams,
+  ChatListArchivedParams,
   ChatFindParams,
   ChatWrittenFoldersParams,
   ChatFolderAttachParams,
@@ -203,10 +206,13 @@ export class RequestDispatcher {
     MethodName.ChatRemoveMember, MethodName.ChatSetMemberMode, MethodName.ChatSetMemberSettings,
     MethodName.ChatSetPlanFirst,
     MethodName.ProjectOpen, MethodName.ProjectForget, MethodName.ChatCreate, MethodName.ChatRename, MethodName.ChatTouch,
-    MethodName.ChatResponderSet, MethodName.ChatMove, MethodName.ChatPlace, MethodName.ChatSessionReset, MethodName.ChatDelete, MethodName.ChatFolderAttach, MethodName.ChatFolderDetach,
+    MethodName.ChatResponderSet, MethodName.ChatMove, MethodName.ChatPlace, MethodName.ChatSessionReset, MethodName.ChatDelete, MethodName.ChatArchive, MethodName.ChatUnarchive,
+    MethodName.ChatArchiveSeen,
+    MethodName.ChatFolderAttach, MethodName.ChatFolderDetach,
     MethodName.ChatFolderAdd, MethodName.ChatFolderRemove,
     MethodName.ProviderCreate, MethodName.ProviderUpdate,
-    MethodName.ProviderSetEnabled, MethodName.ProviderDelete, MethodName.SharedMcpServerCreate, MethodName.SharedMcpServerUpdate,
+    MethodName.ProviderSetEnabled, MethodName.AccountOrderSet, MethodName.AccountOrderUse, MethodName.ProviderDelete,
+    MethodName.SharedMcpServerCreate, MethodName.SharedMcpServerUpdate,
     MethodName.SharedMcpServerDelete, MethodName.SharedMcpProviderSet, MethodName.SharedMcpTeammateSet, MethodName.SharedMcpSecretSet,
     MethodName.SharedMcpSignOut, MethodName.OrganizationDelete, MethodName.ApiKeyRemove, MethodName.ProviderApiKeySet
   ]);
@@ -580,6 +586,12 @@ export class RequestDispatcher {
         return (await this.providers.createAsync(ProviderCreateParams.fromJson(payload))).toJson();
       case MethodName.ProviderUpdate:
         return (await this.engine.updateProviderAsync(ProviderUpdateParams.fromJson(payload))).toJson();
+      case MethodName.AccountOrderList:
+        return (await this.engine.listAccountOrdersAsync()).map(t => t.toJson());
+      case MethodName.AccountOrderSet:
+        return (await this.engine.saveAccountOrderAsync(AccountOrder.fromJson(payload))).toJson();
+      case MethodName.AccountOrderUse:
+        return (await this.engine.useAccountAsync(ProviderIdParams.fromJson(payload))).toJson();
       case MethodName.ProviderSetEnabled:
         return (await this.providers.setEnabledAsync(ProviderEnabledParams.fromJson(payload))).toJson();
       case MethodName.ProviderCheck:
@@ -629,6 +641,23 @@ export class RequestDispatcher {
         return (await this.chats.listAsync(ChatListParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.ChatListPart:
         return await this.chats.listPartAsync(ChatListPartParams.fromJson(payload));
+      case MethodName.ChatListArchived:
+        return await this.chats.listArchivedAsync(ChatListArchivedParams.fromJson(payload));
+      case MethodName.ChatWorkRead:
+        return (await this.engine.readChatWorkAsync(ChatIdParams.fromJson(payload))).toJson();
+      case MethodName.ChatArchive:
+        return (await this.engine.archiveChatAsync(ChatArchiveParams.fromJson(payload))).toJson();
+      case MethodName.ChatArchiveSeen:
+        return (await this.chats.seeArchivedAsync(ChatIdParams.fromJson(payload).chatId)).toJson();
+      case MethodName.ChatRead: {
+        const { chatId } = ChatIdParams.fromJson(payload);
+        const chat = await this.chats.findAsync(chatId);
+        if (Object.isNull(chat))
+          throw new ServiceException(ErrorCode.NotFound, Resources.chatNotFound, [chatId]);
+        return chat.toJson();
+      }
+      case MethodName.ChatUnarchive:
+        return (await this.chats.unarchiveAsync(ChatIdParams.fromJson(payload).chatId)).toJson();
       case MethodName.ChatListEmpty:
         return (await this.chats.listEmptyAsync(ChatListParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.ChatCreate:
@@ -1090,12 +1119,16 @@ export class RequestDispatcher {
         const params = DepartmentCreateParams.fromJson(payload);
         const department = await organization.createAsync(params);
         await this.publishOrganizationAsync(organization, params.organizationId);
+        if (!Object.isNull(params.leaderId))
+          this.publish(new Event(EventName.StateInvalidated, null));
         return department.toJson();
       }
       case MethodName.DepartmentUpdate: {
         const params = DepartmentUpdateParams.fromJson(payload);
         const department = await organization.updateAsync(params);
         await this.publishOrganizationAsync(organization, params.organizationId);
+        if (!Object.isNullOrUndefined(params.leaderId))
+          this.publish(new Event(EventName.StateInvalidated, null));
         return department.toJson();
       }
       case MethodName.DepartmentMove: {
@@ -1131,16 +1164,18 @@ export class RequestDispatcher {
       }
       case MethodName.TeammatePlace: {
         const params = TeammatePlaceParams.fromJson(payload);
-        await organization.placeAsync(params);
+        const isBack = await organization.placeAsync(params);
         await this.publishOrganizationAsync(organization, params.organizationId);
-        if (Object.isNull(params.parent))
+        if (isBack || Object.isNull(params.parent))
           this.publish(new Event(EventName.StateInvalidated, null));
         return null;
       }
       default: {
         const params = DepartmentMemberSetParams.fromJson(payload);
-        await organization.setMemberAsync(params);
+        const isBack = await organization.setMemberAsync(params);
         await this.publishOrganizationAsync(organization, params.organizationId);
+        if (isBack)
+          this.publish(new Event(EventName.StateInvalidated, null));
         return null;
       }
     }

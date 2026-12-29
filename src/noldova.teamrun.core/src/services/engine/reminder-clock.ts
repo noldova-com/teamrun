@@ -206,7 +206,7 @@ export class ReminderClock {
     const isUnchanged = await this.services.context.database.connection.runInTransactionAsync(async transaction => {
       if (!await this.reminders.isUnchangedAsync(reminder, transaction))
         return false;
-      await this.reminders.moveOnAsync(reminder, now, transaction);
+      await this.reminders.moveOnAsync(reminder, now, transaction, Object.isNull(refusal));
       await this.wakes.addAsync(waiting, transaction);
       if (Object.isNull(refusal))
         await this.wakes.updateAsync(ready, transaction);
@@ -258,7 +258,7 @@ export class ReminderClock {
       return SessionOpening.FolderMissing;
     const provider = await this.callbacks.findProviderAsync(provenance.providerId);
     const teammate = await this.services.teammates.findAsync(source.teammateId);
-    const requested = (await this.callbacks.wakeRequestedAsync(source, provenance.requested))
+    const requested = (await this.callbacks.wakeRequestedAsync(source, provenance.requested, [reminder.setByMessageId]))
       .withPlanFirst(await this.callbacks.plansFirstAsync(chat.id, reminder.kind, source.teammateId));
     const steps = this.replyHops.get(chat.id) ?? new Map<string, ReplyStep>();
     if (!steps.has(source.id))

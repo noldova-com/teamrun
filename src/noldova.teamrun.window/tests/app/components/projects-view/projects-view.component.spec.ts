@@ -12,7 +12,7 @@ import { By } from "@angular/platform-browser";
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { DatePattern } from "@noldova/desktop.protocol";
+import { DatePattern, NotificationSeverity } from "@noldova/desktop.protocol";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
   Approval,
@@ -21,6 +21,8 @@ import {
   ApprovalStatus,
   AttachedFolderState,
   AuthStatus,
+  ChatArchive,
+  ChatArchiveParams,
   ChatFolderAttachParams,
   ChatPlace,
   Chat,
@@ -33,6 +35,7 @@ import {
   ChatMember,
   ChatMoveParams,
   ChatRenameParams,
+  ChatWork,
   Department,
   DepartmentMoveParams,
   ErrorCode,
@@ -439,10 +442,10 @@ describe("ProjectsViewComponent", () => {
     await create();
     conversations = [SampleData.conversation, other, new Chat("c9", "p1", "From elsewhere", "2026-09-13T08:00:00.000Z", "2026-09-13T08:00:00.000Z")];
     context.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project)]);
-    context.answer(MethodName.ChatListMembers, t => {
+    context.answer(MethodName.ChatRead, t => {
       if (ChatIdParams.fromJson(t).chatId === second.id)
         throw new RefusedError(`Conversation ${second.id} was not found.`, ErrorCode.NotFound, second.id);
-      return [];
+      return other.toJson();
     });
 
     context.emit(EventName.StateInvalidated, null);
@@ -941,6 +944,94 @@ describe("ProjectsViewComponent", () => {
     expect([rows.at(-1) === last, last.isConnected, before.isConnected]).toEqual([true, false, true]);
   });
 
+  it("archives a chat at once, closes its tab, offers to undo it, and shows Archived chats with their number at the end only while there are any", async () => {
+    const away = second.withArchive(new ChatArchive("t"));
+    await create(t => t.answer(MethodName.ChatWorkRead, () => new ChatWork([], [], 0, null).toJson()).answer(MethodName.ChatArchive, () => away.toJson())
+      .answer(MethodName.ChatUnarchive, () => second.toJson()));
+    const archive = (): HTMLElement | null => element().querySelector<HTMLElement>(".nol-teamrun-archive");
+    const before = archive();
+
+    await choose(conversationRow(second.title), Resources.archiveLabel);
+    await Wait.until(() => expect(nested()).not.toContain(second.title));
+    const row = Required.of(archive());
+    const label = row.getAttribute("aria-label");
+    const isLast = [...element().querySelectorAll("button, [role='treeitem']")].at(-1) === row;
+    row.click();
+    await store.unarchiveConversation(second.id);
+    await Wait.until(() => expect(nested()).toContain(second.title));
+
+    expect([before, archive(), label, isLast]).toEqual([null, null, "Archived chats, 1", true]);
+    expect(row.querySelector(".nol-teamrun-archive-count")?.textContent).toBe("1");
+    expect(ChatArchiveParams.fromJson(requestOf(MethodName.ChatArchive))).toEqual(new ChatArchiveParams("c2", false));
+    expect(context.closedDocuments).toEqual([{ name: Resources.conversationDocumentName, instance: "c2" }]);
+    expect(context.openedDocuments.map(t => [t.name, t.title, t.options?.imageGlyph])).toEqual([["teamrun.archivedChats", "Archived chats", "inventory_2"]]);
+    expect(context.momentaryNotifications.map(t => [t.kind.text, t.key, t.title, t.severity, t.actions.map(u => [u.title, u.command.name.text, u.command.commandArguments])]))
+      .toEqual([["teamrun.chatArchived", "c2", `Archived “${second.title}”`, NotificationSeverity.Info, [["Undo", "teamrun.undoArchive", { chatId: "c2" }]]]]);
+    expect(context.shownNotices()).toEqual([]);
+  });
+
+  it("asks first while something still goes on in a chat, and archives it only on Archive anyway", async () => {
+    await create(t => t.answer(MethodName.ChatWorkRead, () => new ChatWork(["Builder"], [], 0, null).toJson())
+      .answer(MethodName.ChatArchive, () => second.withArchive(new ChatArchive("t", "t", true)).toJson()));
+
+    await choose(conversationRow(second.title), Resources.archiveLabel);
+    const asked = await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(false);
+    const kept = [context.count(MethodName.ChatArchive), nested().includes(second.title)];
+    await choose(conversationRow(second.title), Resources.archiveLabel);
+    await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(true);
+    await Wait.until(() => expect(nested()).not.toContain(second.title));
+
+    expect([asked.title, asked.confirmLabel, asked.isOpenedOnCancel]).toEqual([Resources.formatArchiveTitle(second.title), Resources.archiveAnywayLabel, true]);
+    expect(asked.text).toContain("Builder is still replying.");
+    expect(kept).toEqual([0, true]);
+    expect(ChatArchiveParams.fromJson(requestOf(MethodName.ChatArchive)).anyway).toBe(true);
+    const row = part(element(), ".nol-teamrun-archive");
+    expect(row.getAttribute("aria-label")).toBe("Archived chats, 1, new reply");
+    expect(Number.parseInt(getComputedStyle(row).fontWeight, 10)).toBeGreaterThan(Number.parseInt(getComputedStyle(conversationRow(SampleData.conversation.title)).fontWeight, 10));
+  });
+
+  it("asks when something starts in a chat between the look at it and archiving it", async () => {
+    let reads = 0;
+    await create(t => t.answer(MethodName.ChatWorkRead, () => new ChatWork(reads++ === 0 ? [] : ["Builder"], [], 0, null).toJson())
+      .refuse(MethodName.ChatArchive, ErrorCode.Conflict, "Builder still replies.", second.id));
+
+    await choose(conversationRow(second.title), Resources.archiveLabel);
+    const asked = await ConfirmDialogPart.openedAsync();
+    const kept = nested().includes(second.title);
+    context.answer(MethodName.ChatArchive, () => second.withArchive(new ChatArchive("t")).toJson());
+    await ConfirmDialogPart.answerAsync(true);
+    await Wait.until(() => expect(nested()).not.toContain(second.title));
+
+    expect(asked.text).toContain("Builder is still replying.");
+    expect([kept, reads, context.shownNotices()]).toEqual([true, 2, []]);
+    expect(context.allParametersOf(MethodName.ChatArchive).map(t => ChatArchiveParams.fromJson(t).anyway)).toEqual([false, true]);
+  });
+
+  it("says when a reminder is due in the chat it asks about", async () => {
+    const due = new Date(Date.now() + Resources.minuteMilliseconds).toISOString();
+    await create(t => t.answer(MethodName.ChatWorkRead, () => new ChatWork([], [], 0, due).toJson()));
+
+    await choose(conversationRow(second.title), Resources.archiveLabel);
+    const asked = await ConfirmDialogPart.openedAsync();
+    await ConfirmDialogPart.answerAsync(false);
+
+    expect(asked.text).toMatch(/A reminder is set for .*\d.*\. The chat comes back when the reminder is due\./);
+  });
+
+  it("keeps a chat and its tab when what goes on in it can't be read, or archiving fails", async () => {
+    await create(t => t.fail(MethodName.ChatWorkRead, "The runtime stopped."));
+
+    await choose(conversationRow(second.title), Resources.archiveLabel);
+    await Wait.until(() => expect(context.noticeText()).toBe("The runtime stopped."));
+    context.answer(MethodName.ChatWorkRead, () => new ChatWork([], [], 0, null).toJson()).fail(MethodName.ChatArchive, "The disk is full.");
+    await choose(conversationRow(second.title), Resources.archiveLabel);
+    await Wait.until(() => expect(context.noticeText()).toBe("The disk is full."));
+
+    expect([nested().includes(second.title), context.closedDocuments, context.momentaryNotifications]).toEqual([true, [], []]);
+  });
+
   it("attaches the folder the person chooses to a chat without a project, then offers to replace it after a confirm or detach it, and offers neither in a project", async () => {
     const attachedTo = (folder: string): Chat => scratch.withAttachedFolder(folder, SampleData.timestamp).withFolder(folder);
     conversations = [SampleData.conversation, scratch];
@@ -990,13 +1081,14 @@ describe("ProjectsViewComponent", () => {
     await Wait.until(() => expect(store.conversation("c5")?.attachedFolder).toBeNull());
 
     expect(inProject.filter(t => [Resources.attachFolderLabel, Resources.replaceFolderLabel, Resources.detachFolderLabel].includes(t))).toEqual([]);
-    expect(own.slice(-4))
-      .toEqual([Resources.moveToProjectLabel, Resources.attachFolderLabel, Resources.addExtraFolderLabel, Resources.deleteConversationLabel]);
-    expect(inProject.slice(-2)).toEqual([Resources.addExtraFolderLabel, Resources.deleteConversationLabel]);
+    expect(own.slice(-5))
+      .toEqual([Resources.moveToProjectLabel, Resources.attachFolderLabel, Resources.addExtraFolderLabel, Resources.archiveLabel,
+        Resources.deleteConversationLabel]);
+    expect(inProject.slice(-3)).toEqual([Resources.addExtraFolderLabel, Resources.archiveLabel, Resources.deleteConversationLabel]);
     expect(unchosen).toEqual([1, 0]);
-    expect(withFolder.slice(-5))
+    expect(withFolder.slice(-6))
       .toEqual([Resources.moveToProjectLabel, Resources.replaceFolderLabel, Resources.detachFolderLabel, Resources.addExtraFolderLabel,
-      Resources.deleteConversationLabel]);
+      Resources.archiveLabel, Resources.deleteConversationLabel]);
     expect(tooltip).toMatch(new RegExp(`^${Resources.chatsTitle}${Resources.titleSeparator}D:/site${Resources.titleSeparator}\\S`, "u"));
     expect([asked, afterCancel]).toEqual([Resources.formatReplaceFolderText("D:/site", "E:/other"), 1]);
     expect(attached()).toEqual(["D:/site", "E:/other"]);
@@ -2435,7 +2527,7 @@ describe("ProjectsViewComponent", () => {
       await focusOn(conversationRow(second.title));
 
       await press("ContextMenu");
-      expect([menuItems().length, document.activeElement]).toEqual([5, find<HTMLButtonElement>("button[nol-menu-item]", Resources.pinLabel, document)]);
+      expect([menuItems().length, document.activeElement]).toEqual([6, find<HTMLButtonElement>("button[nol-menu-item]", Resources.pinLabel, document)]);
       await userEvent.keyboard("{Escape}");
       await Wait.until(() => expect(document.activeElement).toBe(conversationRow(second.title)));
       await focusOn(projectRow(SampleData.project.name));

@@ -343,9 +343,11 @@ The app's command line runs TeamRun's commands as `<app command> teamrun <comman
 | `list-projects` | Lists the projects: id, name and folder. |
 | `open-folder <folder>` | Opens a folder as a project, or gives the project already open there; a relative folder is read from the current folder, a leading `~` is the home folder, and a folder that isn't there is refused. |
 | `forget-project <projectId>` | Forgets a project and deletes its chats and their messages; the folder's files stay. |
-| `list-chats [--project <id>]` | Lists the chats of every project and those without one, or of one project: id, title, teammates, and whether a reply is running. Under a chat it prints what a teammate's next reply there uses where that isn't its own: provider, model, effort, speed, context window and mode, with the ones set for that chat marked `in this chat`, and the model and effort its last or running reply really used where they differ. Each teammate's own settings and role stand once at the end. |
+| `list-chats [--project <id>]` | Lists the chats of every project and those without one, or of one project: id, title, teammates, whether a reply is running, and `archived` for an archived one. Under a chat it prints what a teammate's next reply there uses where that isn't its own: provider, model, effort, speed, context window and mode, with the ones set for that chat marked `in this chat`, and the model and effort its last or running reply really used where they differ. Each teammate's own settings and role stand once at the end. |
 | `new-chat [<projectId>] [--title <title>] [--teammate <name>]` | Starts a chat in a project, or without a project in an empty folder of its own; `--teammate` chooses who answers in it, else the teammate used last does. |
 | `rename-chat <chatId> <title…>` | Renames a chat. |
+| `archive-chat <chatId> [--anyway]` | Archives a chat: it leaves the list of chats and nothing of it is deleted. A message to it or a question in it brings it back. While a reply, a question, a background task or a reminder is open in it, the command refuses and says which; with `--anyway` it archives the chat and that goes on. |
+| `unarchive-chat <chatId>` | Takes a chat back from the archive. |
 | `delete-chat <chatId>` | Deletes a chat and its messages. |
 | `move-chat <chatId> <projectId>` | Moves a chat to another project. |
 | `search <text…> [--limit <count>]` | Lists the chats whose title or messages hold the text, ignoring case, 20 at most by default and 100 at most, the latest active first, each with where the text is: in the title, or a message's number and the text around it. |
@@ -664,6 +666,13 @@ They share its focus too: a test that walks out of its page by Tab, or removes a
 So `src/noldova.teamrun.window/tests/page-focus.setup.ts` gives the frame the focus before every test, and `page-focus.setup.spec.ts` beside it fails when a test's first Tab doesn't reach its button.
 After a mouse click the browser no longer counts a focus set by a script as the keyboard's, and draws no `:focus-visible` for it, also in the tests and spec files after that one (#2531).
 So the same setup presses Shift before every test, and the same spec fails when a script's focus isn't counted as the keyboard's at a test's start.
+
+A test that runs out of its time isn't stopped: the step it was at goes on, and so do the steps after it, in the next test's page, where the rest of a typed text came out as a key's name (#3073).
+So `src/noldova.teamrun.window/tests/leftover-actions.setup.ts` lets a test end only once the user action it sent has ended, and after one that ran out of its time, or ended with an action still running, refuses further ones until the next test starts; `leftover-actions.setup.spec.ts` beside it fails when a timed-out test's typing or its next key reaches the next test.
+A leftover step that first waits for something else, such as a timer, and acts once the next test has started, still reaches that test.
+A suite's own `beforeAll` or `afterAll` that sends a user action works after a test that ended in time, and is refused too right after one that didn't, since the page can't tell the two apart.
+It leans on Vitest's internal `__vitest_browser_runner__.commands.triggerCommand` and on its names of the user actions, so a Vitest update means comparing its `packages/browser-playwright/src/commands` with them.
+`userEvent.type` asks the browser twice for each key, `userEvent.fill` once for the whole text, so a test that doesn't check the keys themselves fills its fields.
 
 The package tests also check that everyday use reads no large table whole, so TeamRun stays as fast on a database of years as on a new one.
 `DailyPathsTests` starts TeamRun on a small database, opens, scrolls, searches, sends, streams and deletes, records each SQL statement those steps run, and asks SQLite for its plan with `EXPLAIN QUERY PLAN`.

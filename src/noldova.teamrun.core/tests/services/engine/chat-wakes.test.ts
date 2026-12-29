@@ -1071,6 +1071,83 @@ export class ChatWakesTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async leavesAnArchivedChatInTheArchiveWithNewsWhenACommandOrSubAgentItStartedEnds(isCommand: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const chat = await host.createChatAsync();
+    const slow = Promise.withResolvers<void>();
+    let hasStarted = false;
+    host.adapter.holdTurn = async request => {
+      const token = SenderEnvironment.read(request.environment);
+      if (Object.isNull(token))
+        return request.prompt === "Slow." ? slow.promise : undefined;
+      if (hasStarted)
+        return undefined;
+      if (isCommand)
+        await host.engine.startCommandAsync(new CommandStartParams(token, "npm test", "Run the tests"));
+      else
+        await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Slow", "Slow."));
+      hasStarted = true;
+      return undefined;
+    };
+    await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "Check", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.until("the work", () => hasStarted, host.runs());
+    await host.adapter.requested(isCommand ? 1 : 2);
+    await host.engine.waitForIdle();
+    await ChatWakesTests.archiveAsync(host, chat.id);
+
+    slow.resolve();
+    if (isCommand)
+      Listed.at(host.commands.started, 0).end(0);
+    await host.adapter.requested(isCommand ? 2 : 3);
+    await host.engine.waitForIdle();
+
+    const away = await host.chats.findAsync(chat.id);
+    Assert.areEqual(1, (await ChatWakesTests.wakeTextsAsync(host, chat.id)).length);
+    Assert.areEqual("true,true", [away?.isArchived, away?.archive?.hasNews].join());
+    Assert.isNull(away?.returnedBy ?? null);
+  }
+
+  @TestMethod
+  public async leavesAnArchivedChatInTheArchiveWithNewsWhenTheAnswerItWaitedForComesFromAnotherChat(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const project = await host.openProjectAsync();
+    const first = await host.createChatAsync(project, "Release plan");
+    const second = await host.createChatAsync(project, "Fixes");
+    const team = await ChatWakesTests.teamAsync(host, "Alice", "Bob");
+    const [alice, bob] = [Listed.at(team, 0), Listed.at(team, 1)];
+    const slow = Promise.withResolvers<void>();
+    let hasAsked = false;
+    host.adapter.holdTurn = async request => {
+      if (request.prompt.includes("what changed"))
+        return slow.promise;
+      if (hasAsked)
+        return undefined;
+      hasAsked = true;
+      await host.engine.sendAsync(ChatWakesTests.from(request, second.id, "@Bob what changed?", [bob]));
+      return undefined;
+    };
+    await host.engine.sendAsync(new MessageSendParams(first.id, "@Alice ask Bob", null, null, [], [alice.id]));
+    await host.adapter.requested(2);
+    await ChatWakesTests.archiveAsync(host, first.id);
+
+    slow.resolve();
+    await host.adapter.requested(3);
+    await host.engine.waitForIdle();
+
+    const away = await host.chats.findAsync(first.id);
+    Assert.areEqual(1, (await ChatWakesTests.wakeTextsAsync(host, first.id)).length);
+    Assert.areEqual("true,true", [away?.isArchived, away?.archive?.hasNews].join());
+    Assert.isNull(away?.returnedBy ?? null);
+  }
+
+  @TestMethod
   public async wakesTheStarterOfASubAgentThatEndsAfterItsTurnAndNotForOneThatEndsDuringIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.modeIds = ["bypass"];
@@ -1687,6 +1764,37 @@ export class ChatWakesTests {
     Assert.areEqual(JSON.stringify(["w1 ended.\n\nw4 ended.", "w2 ended.", "w3 ended."]), JSON.stringify(await ChatWakesTests.wakeTextsAsync(host, chat.id)));
     Assert.areEqual("Alice,Bob,Alice", (await ChatWakesTests.repliesAsync(host, chat.id)).slice(-3).map(t => t.teammateName).join(","));
     Assert.areEqual("Delivered,Delivered,Delivered,Delivered", await ChatWakesTests.statesAsync(host));
+  }
+
+  @TestMethod
+  public async startsTheNoticesOfEndedWorkInTheModeOfTheRepliesThatStartedItAndTheLowestWhereOneTurnTellsOfAll(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["ask", "bypass"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    const chat = await host.createChatAsync();
+    const alice = Listed.at(await ChatWakesTests.teamAsync(host, "Alice"), 0);
+    await host.teammates.updateAsync(TeammateUpdateParams.of(alice.id, { mode: "bypass" }, alice.providerId));
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice hello", null, null, [], [alice.id]));
+    await host.engine.waitForIdle();
+    await host.engine.sendOutsideAsync(alice.id, "Look at this, please", "Codex", chat.id);
+    await host.engine.waitForIdle();
+    const [asked, outside] = await ChatWakesTests.repliesAsync(host, chat.id);
+    Assert.isDefined(asked);
+    Assert.isDefined(outside);
+    const byOutside = { startedByIds: [asked.id, outside.id], ownerIds: [outside.id] };
+    await ChatWakesTests.insertEndedAsync(host, "w1", "Command", asked, 1);
+    await ChatWakesTests.insertEndedAsync(host, "w2", "Command", asked, 2, 1, asked.id, byOutside);
+    await ChatWakesTests.insertEndedAsync(host, "w3", "Command", asked, 3, 1, asked.id, byOutside);
+    await ChatWakesTests.insertEndedAsync(host, "w4", "Command", asked, 4, 1, asked.id, {}, alice.id);
+    await ChatWakesTests.insertEndedAsync(host, "w5", "Command", outside, 5, 1, outside.id, {}, alice.id);
+
+    await host.engine.reconcileAsync();
+    await host.adapter.requested(5);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify(["w1 ended.", "w2 ended.\n\nw3 ended.", "w4 ended.\n\nw5 ended."]),
+      JSON.stringify(await ChatWakesTests.wakeTextsAsync(host, chat.id)));
+    Assert.areEqual("bypass,ask,bypass,ask,ask", host.adapter.requests.map(t => String(t.requested.mode)).join());
   }
 
   @TestMethod
@@ -3472,10 +3580,10 @@ export class ChatWakesTests {
   }
 
   private static async insertEndedAsync(host: CoreHost, id: string, kind: "Command" | "SubAgent", source: Message, place: number, turns: number = 1,
-    sourceId: string = source.id): Promise<JsonObject> {
-    const view = { kind: kind === "Command" ? "command" : "subAgent", name: id, ending: "exited with code 0", text: `${id} passed` };
+    sourceId: string = source.id, starters: JsonObject = {}, recipientId: string | null = null): Promise<JsonObject> {
+    const view = { kind: kind === "Command" ? "command" : "subAgent", name: id, ending: "exited with code 0", text: `${id} passed`, ...starters };
     const json = { id, kind, chatId: source.chatId, sourceMessageId: sourceId, watchedChatId: source.chatId, watchedIds: [`run-${id}`], state: "Ready",
-      text: `${id} ended.`, hop: 1, createdAt: "t", turns, place, view };
+      text: `${id} ended.`, hop: 1, createdAt: "t", turns, place, view, recipientId };
     await host.context.database.connection.executeAsync(new SqlQuery("INSERT INTO chatWakes (id, chatId, state, json, updatedAt) VALUES (?, ?, 'Ready', ?, 't')",
       [id, source.chatId, JSON.stringify(json)]));
     return view;
@@ -3483,6 +3591,12 @@ export class ChatWakesTests {
 
   private static async wakeTextsAsync(host: CoreHost, chatId: string): Promise<readonly string[]> {
     return (await ChatWakesTests.chatAsync(host, chatId)).filter(t => ChatWakesTests.isWake(t)).map(t => t.details[0]?.text ?? String.empty);
+  }
+
+  private static async archiveAsync(host: CoreHost, chatId: string): Promise<void> {
+    await host.chats.archiveAsync(chatId);
+    await host.context.database.connection.executeAsync(
+      new SqlQuery("UPDATE chats SET json = json_set(json, '$.archive.seenAt', '2026-01-01T00:00:00.000Z') WHERE id = ?", [chatId]));
   }
 
   private static tokenOf(request: TurnRequest): string {

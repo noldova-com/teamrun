@@ -49,6 +49,7 @@ export class DragBarsComponent {
     const [drag, room] = [this.drag(), this.room()];
     return Object.isNull(drag) || Object.isNull(room) ? null : drag.rows.map(t => DragBarsRow.of(t, this.source().shapeAt(t.index), room));
   });
+  public readonly isShown: Signal<boolean> = computed(() => !Object.isNull(this.room()));
   protected readonly time: Signal<string | null> = computed(() => {
     const drag = this.drag();
     const first = drag?.isHeld === true ? drag.rows[0] : undefined;
