@@ -344,7 +344,7 @@ export class ProviderRemovalsTests {
     const bob = await ProviderRemovalsTests.teammateAsync(host, "Bob", work, []);
     host.adapter.models = [String(bob.model)];
     host.adapter.contextWindows = { [String(bob.model)]: new ProviderContextWindows([], 100_000, 1_000_000, false) };
-    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { sustain, contextWindow: 400_000 }));
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { sustain, contextWindow: 400_000 }, work.id));
     const chat = await ProviderRemovalsTests.chatWithAsync(host, bob);
     await host.engine.setMemberSettingsAsync(new ChatMemberSettingsParams(chat.id, bob.id, new ChatMemberSettings(null, null, null, spare.id)));
     const [started, gate] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
