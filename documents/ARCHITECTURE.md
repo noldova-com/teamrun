@@ -5118,7 +5118,8 @@ A person with two or more accounts of one provider can put them in an order, and
   A row also says which models of its teammates the account doesn't offer, or that its limits can't be read; the page reads the models of the order's accounts for it.
 - Every list of providers follows an order that is on (`AccountOrder.sort`), and `ChatStoreService.following` gives a teammate as it works by the order, which its account in use, its state and Move to go by.
   Choosing the teammate's own account in the menu under the message box then moves it there in that chat, as Move to does, since the order's account counts over what the teammate itself stores.
-- A reply that went on by itself doesn't show the errors that ended it, such as the limit's own message; an error it worked on after stays. One that had written nothing else shows no row; the message stays on a reply no account could take over.
+- A reply that went on by itself doesn't show the errors that ended it, such as the limit's own message; an error it worked on after stays.
+  One that had written nothing else shows no row; the message stays on a reply no account could take over.
 
 ### The mode on another kind
 
