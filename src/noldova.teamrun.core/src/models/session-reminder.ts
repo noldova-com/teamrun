@@ -140,8 +140,12 @@ export class SessionReminder {
     return this.with(this.dueAt, this.isMissed, this.isHeld, this.isCancelled, this.endedAt, startedAt);
   }
 
-  public wasStartedBySelf(now: number): boolean {
-    return !Object.isNull(this.startedAt) && now <= this.startedAt + Resources.reminderRunGrace;
+  public wasStartedBySelf(since: number): boolean {
+    return !Object.isNull(this.startedAt) && this.startedAt >= since;
+  }
+
+  public endedInTurnAfter(other: SessionReminder): boolean {
+    return !this.isCancelled && Object.isNull(this.startedAt) && !Object.isNull(this.endedAt) && this.endedAt >= Number(other.startedAt);
   }
 
   public asks(prompt: string): boolean {
@@ -150,14 +154,13 @@ export class SessionReminder {
     return asked === own || (own.length >= Resources.reminderCutLength && asked.startsWith(own));
   }
 
-  public mayRunAt(now: number): boolean {
+  public mayRunAt(now: number, since: number): boolean {
     if (!Object.isNull(this.endedAt))
-      return now <= Math.max(this.endedAt, this.dueAt) + Resources.reminderRunGrace;
+      return Math.max(this.endedAt, this.dueAt) >= since;
     const latest = now + Resources.reminderEarliness;
     if (this.dueAt <= latest)
       return true;
-    const earliest = Math.max(now - Resources.reminderRunGrace, this.createdAt);
-    const run = this.reminder.repeats ? CronSchedule.parse(this.reminder.schedule)?.nextAfter(earliest) : null;
+    const run = this.reminder.repeats ? CronSchedule.parse(this.reminder.schedule)?.nextAfter(Math.max(since, this.createdAt)) : null;
     return !Object.isNullOrUndefined(run) && run <= latest;
   }
 

@@ -396,6 +396,7 @@ export { ReminderReport } from "../models/reminder-report.js";
 export { SessionReminder } from "../models/session-reminder.js";
 export { SessionRemindersMigration } from "../models/migrations/session-reminders-migration.js";
 export { TurnReminder } from "../models/turn-reminder.js";
+export { BusyTimes } from "../services/engine/busy-times.js";
 export { SessionReminders } from "../services/engine/session-reminders.js";
 export { MemberTokens } from "../services/engine/member-tokens.js";
 export { SessionTokens } from "../services/engine/session-tokens.js";

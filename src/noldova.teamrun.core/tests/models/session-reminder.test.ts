@@ -83,7 +83,7 @@ export class SessionReminderTests {
     const reminder = new SessionReminder("r-1", "c-1", null, "fake", "s-1", "m-1", "m-1", 0, 1, at(-86_400), at(0),
       new TurnReminder("c0ffee01", schedule, repeats, "Check the runs", false, at(due), null));
 
-    Assert.areEqual(expected, reminder.mayRunAt(at(now)), name);
+    Assert.areEqual(expected, reminder.mayRunAt(at(now), at(now - 2_100)), name);
   }
 
   @TestMethod
@@ -97,7 +97,7 @@ export class SessionReminderTests {
     const { endedAt: _, startedAt: __, ...earlier } = waiting.toJson();
     const stored = SessionReminder.fromJson(JSON.parse(JSON.stringify(ended.toJson())));
 
-    Assert.areEqual(expected, stored.mayRunAt(now), name);
+    Assert.areEqual(expected, stored.mayRunAt(now, now - 2_100_000), name);
     Assert.areEqual(JSON.stringify(ended), JSON.stringify(stored));
     Assert.areEqual(JSON.stringify(waiting), JSON.stringify(SessionReminder.fromJson(earlier)));
     Assert.areEqual(null, ended.replacedBy(waiting, 0).endedAt);
@@ -107,8 +107,17 @@ export class SessionReminderTests {
   public knowsForAWhileThatTeamRunStartedItsRun(): void {
     const started = SessionReminderTests.reminder().startedBySelf(1_000);
 
-    Assert.areEqual("true,false,false", [started.wasStartedBySelf(2_101_000), started.wasStartedBySelf(2_101_001),
-      SessionReminderTests.reminder().wasStartedBySelf(1_000)].join());
+    Assert.areEqual("true,false,false", [started.wasStartedBySelf(1_000), started.wasStartedBySelf(1_001),
+      SessionReminderTests.reminder().wasStartedBySelf(0)].join());
+  }
+
+  @TestMethod
+  public knowsThatATurnEndedItAfterTeamRunStartedAnother(): void {
+    const started = SessionReminderTests.reminder().startedBySelf(1_000).ended(1_000);
+    const waiting = SessionReminderTests.reminder();
+
+    Assert.areEqual("true,false,false,false,false", [waiting.ended(1_000), waiting.ended(999), waiting, waiting.cancelled().ended(1_000), started]
+      .map(t => t.endedInTurnAfter(started)).join());
   }
 
   @TestMethod
