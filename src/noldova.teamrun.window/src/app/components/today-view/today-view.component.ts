@@ -18,6 +18,7 @@ import { ButtonComponent, ButtonVariant, TooltipDirective } from "@noldova/ui.co
 
 import { Resources } from "../../../resources";
 import { ChatAction } from "../../enums/chat-action";
+import type { FinishedRow } from "../../models/finished-row";
 import { HeldRows } from "../../models/held-rows";
 import type { RequestOutOfSight } from "../../models/request-out-of-sight";
 import { SecondClick } from "../../models/second-click";
@@ -30,15 +31,16 @@ import { NeedsYouService } from "../../services/needs-you.service";
 import { PersonFlagStoreService } from "../../services/person-flag-store.service";
 import { WorkStoreService } from "../../services/work-store.service";
 import { KeepsTabDirective } from "../keeps-tab.directive";
+import { TodayFinishedComponent } from "../today-finished/today-finished.component";
 import { TodayRequestComponent } from "../today-request/today-request.component";
 import { TodayRowComponent } from "../today-row/today-row.component";
 
 @Component({
   selector: "nol-teamrun-today-view",
-  imports: [ButtonComponent, KeepsTabDirective, TodayRequestComponent, TodayRowComponent, TooltipDirective],
+  imports: [ButtonComponent, KeepsTabDirective, TodayFinishedComponent, TodayRequestComponent, TodayRowComponent, TooltipDirective],
   providers: [ChatStoreService.provider, NeedsYouService.provider, WorkStoreService],
   templateUrl: "./today-view.component.html",
-  styleUrls: ["../today-words.css", "./today-view.component.css"]
+  styleUrls: ["../today-words.css", "../today-list.css", "./today-view.component.css"]
 })
 export class TodayViewComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
@@ -62,9 +64,10 @@ export class TodayViewComponent {
   protected readonly accounts: HeldRows<SignedOutAccount> = new HeldRows(this.needs.accounts, this.isHeld);
   protected readonly flags: HeldRows<PersonFlag> = new HeldRows(this.needs.flags, this.isHeld);
   protected readonly working: HeldRows<WorkingRow> = new HeldRows(this.work.working, this.isHeld);
+  protected readonly finished: HeldRows<FinishedRow> = new HeldRows(this.work.finished, this.isHeld);
   protected readonly hasNeeds: Signal<boolean> = computed(() => this.requests.rows().length + this.accounts.rows().length + this.flags.rows().length > 0);
   protected readonly isEmpty: Signal<boolean> = computed(() => this.work.isRead() && !this.hasNeeds() && this.working.rows().length === 0
-    && this.work.finished().length === 0);
+    && this.finished.rows().length === 0);
   protected readonly openId: WritableSignal<string | null> = linkedSignal<readonly RequestOutOfSight[], string | null>({
     source: this.needs.requests,
     computation: (requests, before) => requests.find(t => t.id === before?.value)?.id ?? null
@@ -80,7 +83,7 @@ export class TodayViewComponent {
       onCleanup(this.clock.every(Resources.minuteMilliseconds, () => this.now.set(this.clock.now())));
     });
     effect(() => {
-      for (const rows of [this.requests, this.accounts, this.flags, this.working])
+      for (const rows of [this.requests, this.accounts, this.flags, this.working, this.finished])
         rows.rows();
       untracked(() => {
         this.now.set(this.clock.now());
@@ -94,10 +97,6 @@ export class TodayViewComponent {
 
   protected toggle(id: string): void {
     this.openId.update(t => t === id ? null : id);
-  }
-
-  protected othersOf(teammateId: string | null, teammateIds: readonly string[]): readonly string[] {
-    return teammateIds.filter(t => t !== teammateId).map(t => this.store.teammate(t)?.name).filter(t => !Object.isUndefined(t));
   }
 
   protected chatOf(chatId: string): string {
@@ -140,6 +139,20 @@ export class TodayViewComponent {
 
   protected signIn(providerId: string): void {
     void this.store.signInProvider(providerId);
+  }
+
+  protected async clearAsync(): Promise<void> {
+    try {
+      await this.work.clearAsync(this.work.finished().flatMap(t => t.works.map(u => u.replyId)));
+    }
+    catch {
+      this.store.reportFailure(ChatAction.ClearFinished, Resources.todayFinishedHeadingId, Resources.todayNotCleared, null);
+      return;
+    }
+    this.release();
+    const { activeElement, body } = this.host.ownerDocument;
+    if (activeElement === body || this.host.contains(activeElement))
+      this.page().nativeElement.focus();
   }
 
   private hold(): void {

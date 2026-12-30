@@ -8,9 +8,9 @@
 
 import "@noldova/context.core";
 import {
-  ApprovalDecideParams, ApprovalKind, ApprovalQuestion, DetailKind, EventName, MessageDetail, MethodName, PersonFlagIdParams, PlanStep, PlanStepStatus,
-  QuestionOption,
-  ReplyPlan, TeammateLastReply, WorkList
+  ApprovalDecideParams, ApprovalKind, ApprovalQuestion, DetailKind, EventName, MessageDetail, MessageStatus, MethodName, PersonFlagIdParams, PlanStep,
+  PlanStepStatus, QuestionOption,
+  ReplyPlan, TeammateLastReply, type Work, WorkClearParams, WorkList
 } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
@@ -20,6 +20,7 @@ import { NeedsYouService } from "../../../../src/app/services/needs-you.service"
 import { PersonFlagStoreService } from "../../../../src/app/services/person-flag-store.service";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SampleFlags } from "../../../fixtures/sample-flags.fixture";
@@ -331,6 +332,111 @@ describe("TodayViewComponent", () => {
     await today.settleAsync();
 
     expect(today.texts()).toEqual(["Writer | Look at this. | Release notes | now"]);
+  });
+
+  const finish = (count: number): readonly Work[] => Array.from({ length: count }, (_, index) =>
+    TodayPart.finished(`f${index + 1}`, `Piece ${index + 1}`, index + 1, "c1", "builder"));
+  const clear = (): HTMLButtonElement => PartReads.buttonOf(today.element().querySelector(".nol-teamrun-today-clear"));
+  const more = (): HTMLButtonElement | null => today.element().querySelector<HTMLButtonElement>(".nol-teamrun-today-more");
+
+  it("lists finished work, the newest first, with who worked on it and how it ended, and folds what teammates started among themselves", async () => {
+    today.works = new WorkList([], [TodayPart.finished("m1", "Add a distance field", 3, "c1", "tester", true, ["builder"]),
+      TodayPart.finished("m2", "Read the tracks", 4, "c2", "builder", false),
+      TodayPart.finished("m3", "Draw the map", 5, "c2", "builder", true, [], MessageStatus.Failed),
+      TodayPart.finished("m4", "Turn the photos", 6, "c3", "builder", false), TodayPart.finished("m5", "Check the page", 7, "c4", "writer", false)]);
+    await today.openAsync();
+
+    expect([today.headings(), today.texts()]).toEqual([["Finished 4"], [
+      "Tester, Builder | Add a distance field | Trail notes | 3 min",
+      "Builder | 2 pieces of work | 2 chats | 4 min",
+      "Builder | FailedDraw the map | Hut map | 5 min",
+      "Writer | Check the page | German texts | 7 min"]]);
+  });
+
+  it("opens the last answer of finished work, and keeps its tab with Ctrl+Enter", async () => {
+    today.works = new WorkList([], finish(1));
+    today.reply("last-f1", "c1", "builder", 1);
+    await today.openAsync();
+    const opener = Required.of(today.element().querySelector<HTMLElement>("nol-teamrun-today-finished .nol-teamrun-today-open"));
+    await today.pressAsync(opener);
+    opener.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true }));
+    await today.settleAsync();
+
+    expect(today.context.openedDocuments.map(t => [t.instance, t.options?.preview])).toEqual([["c1", true], ["c1", false]]);
+  });
+
+  it.each([[8, null, 8], [17, "Show 9 more", 17]])("shows the newest 8 of %i, then all with the focus on the next", async (count, label, all) => {
+    today.works = new WorkList([], finish(count));
+    await today.openAsync();
+    point("pointermove");
+    expect([today.rows().length, today.headings(), more()?.textContent.trim() ?? null]).toEqual([8, [`Finished ${count}`], label]);
+
+    const button = more();
+    if (!Object.isNull(button)) {
+      await today.pressAsync(button);
+      expect(today.rows().at(8)?.contains(document.activeElement)).toBe(true);
+    }
+
+    expect([today.rows().length, more()]).toEqual([all, null]);
+  });
+
+  it("clears every finished piece at once under the pointer, also those it doesn't show, and gives the page the focus", async () => {
+    today.works = new WorkList([], [...finish(10), TodayPart.finished("o1", "One", 20, "c2", "tester", false),
+      TodayPart.finished("o2", "Two", 21, "c2", "tester", false)]);
+    await today.openAsync();
+    point("pointermove");
+    await today.pressAsync(clear());
+    await Wait.until(() => expect(today.rows()).toHaveLength(0));
+
+    expect(today.context.allParametersOf(MethodName.WorkClear).map(t => WorkClearParams.fromJson(t).replyIds.length)).toEqual([12]);
+    expect([today.headings(), today.element().textContent.trim(), document.activeElement]).toEqual([[], Resources.todayEmpty,
+      today.element().querySelector(".page")]);
+  });
+
+  it("says when the finished work couldn't be cleared, and keeps it", async () => {
+    today.works = new WorkList([], finish(2));
+    await today.openAsync();
+    today.context.fail(MethodName.WorkClear, "The engine is busy.");
+    const report = vi.spyOn(ChatStoreService.of(today.context), "reportFailure").mockReturnValue();
+    await today.pressAsync(clear());
+
+    expect([report.mock.calls.map(t => t[2]), today.rows().length]).toEqual([[Resources.todayNotCleared], 2]);
+  });
+
+  it("holds a finished row that goes in its place under the pointer", async () => {
+    today.works = new WorkList([], finish(3));
+    await today.openAsync();
+    const top = Required.of(today.rows()[2]).getBoundingClientRect().top;
+    point("pointermove");
+    await today.changeWorksAsync(new WorkList([], finish(3).slice(1)));
+    expect([today.rows().map(t => t.inert), Required.of(today.rows()[2]).getBoundingClientRect().top, today.headings()])
+      .toEqual([[true, false, false], top, ["Finished 2"]]);
+    point("pointerleave");
+    await today.settleAsync();
+
+    expect(today.rows()).toHaveLength(2);
+  });
+
+  it.each(["900px", "400px"])("lines Clear up with the times and Show more with the names, at %s wide", async width => {
+    AppearanceFixture.apply();
+    today.works = new WorkList([], finish(12));
+    await today.openAsync(width);
+    const edgesOf = (button: Element): DOMRect => Required.of(button.querySelector(".nol-button-label")).getBoundingClientRect();
+    const row = Required.of(today.rows()[0]);
+
+    AppearanceFixture.expectPixels(edgesOf(clear()).right, Required.of(row.querySelector(".time")).getBoundingClientRect().right);
+    AppearanceFixture.expectPixels(edgesOf(Required.of(more())).left, Required.of(row.querySelector(".name")).getBoundingClientRect().left);
+  });
+
+  it("works by keyboard, in high contrast and for a screen reader with finished work", async () => {
+    today.works = new WorkList([], finish(12));
+    await today.openAsync();
+
+    expect(AccessibilityFixture.expectNamed(today.element())).toBeGreaterThan(0);
+    expect([AccessibilityFixture.roleless(today.element()), AccessibilityFixture.unresolved(today.element()),
+      AccessibilityFixture.stateless(today.element())]).toEqual([[], [], []]);
+    expect(await AccessibilityFixture.expectKeyboardAsync(today.element())).toBeGreaterThan(0);
+    expect(await AccessibilityFixture.expectVisibleForcedAsync(today.element())).toBeGreaterThan(0);
   });
 
   it("counts the chats of a teammate at work in several", async () => {

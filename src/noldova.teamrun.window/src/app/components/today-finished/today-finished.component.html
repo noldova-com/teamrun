@@ -1,0 +1,26 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<section [attr.aria-labelledby]="headingId">
+  <div class="heading">
+    <h2 [id]="headingId">{{ resources.todayFinishedTitle }}</h2><span class="count">{{ count() }}</span>
+    <button type="button" nol-button class="nol-teamrun-today-clear" [variant]="text" [attr.aria-describedby]="headingId" (click)="cleared.emit()">{{ resources.todayClearLabel }}</button>
+  </div>
+  <div class="rows" role="list">
+    @for (piece of shown(); track piece.row.id) {
+      <nol-teamrun-today-row [teammate]="store.teammate(piece.row.newest.teammateId)" [others]="store.namesBeside(piece.row.newest.teammateId, piece.row.teammateIds)"
+        [chat]="chatOf(piece.row)" [at]="piece.row.endedAt" [now]="now()" [isGone]="piece.isGone" (opened)="showReply(piece.row)">
+        <button type="button" class="nol-teamrun-today-open" data-truncates [nolTooltip]="piece.row.text" [nolTooltipTruncated]="true"
+          (nolTeamrunKeepsTab)="keepReply(piece.row)">@if (piece.row.status; as status) {<span class="status">{{ status }}</span>}{{ piece.row.text }}</button>
+      </nol-teamrun-today-row>
+    }
+  </div>
+  @if (rows().length > shown().length) {
+    <button type="button" nol-button class="nol-teamrun-today-more" [variant]="text" (click)="showAll()">{{ resources.formatShowMore(rows().length - shown().length) }}</button>
+  }
+</section>
