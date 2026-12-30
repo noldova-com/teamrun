@@ -9234,6 +9234,22 @@ export declare class Resources {
   public static formatClaudeStartedAgain(causes: readonly string[]): string;
 
   /**
+   * Formats one background task that TeamRun ended, as a line of {@link Resources.formatClaudeTasksCut}.
+   * @param name The task's short description, or its command, of which the first line is shown.
+   * @param taskId The task's id.
+   * @returns The line.
+   */
+  public static formatClaudeCutTask(name: string, taskId: string): string;
+
+  /**
+   * Formats what a teammate's next message starts with after TeamRun ended its background tasks: which, why, and that the person didn't stop them.
+   * @param tasks The tasks' lines, at least one, each from {@link Resources.formatClaudeCutTask}.
+   * @param reason Why TeamRun ended them, as a sentence.
+   * @returns The text.
+   */
+  public static formatClaudeTasksCut(tasks: readonly string[], reason: string): string;
+
+  /**
    * Formats the note on a Claude turn that stopped the open chat, and its background tasks, because what it was started with changed.
    * @param causes The causes, at least one.
    * @returns The note.
@@ -11338,6 +11354,11 @@ export declare class ClaudeTasks {
    * Whether a shown task is still running.
    */
   public get hasRunning(): boolean;
+
+  /**
+   * The tasks that ended because TeamRun ended the chat for a reason, a line each, without those a person stopped or that ended by themselves.
+   */
+  public get endedByTeamRun(): readonly string[];
 
   /**
    * Sets what is called each time a followed task writes output, as its chat's activity.

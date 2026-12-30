@@ -4078,6 +4078,17 @@ export class Resources {
     return `TeamRun started Claude Code again because ${Resources.joinCauses(causes)}.`;
   }
 
+  public static formatClaudeCutTask(name: string, taskId: string): string {
+    return `- "${name.trim().split(Resources.lineSeparator, 1).join().trim()}" (${taskId})`;
+  }
+
+  public static formatClaudeTasksCut(tasks: readonly string[], reason: string): string {
+    const ended = tasks.length === 1 ? "this background task of yours, so it no longer runs and won't wake this chat"
+      : "these background tasks of yours, so they no longer run and won't wake this chat";
+    return [`From TeamRun: since your last turn here, TeamRun ended ${ended}:`, ...tasks,
+      `The person didn't stop ${tasks.length === 1 ? "it" : "them"}. The reason: ${reason}`].join(Resources.lineSeparator);
+  }
+
   public static formatClaudeChatEndedForChange(causes: readonly string[]): string {
     return `Claude's open chat ended, and its background tasks with it, because ${Resources.joinCauses(causes)}. This turn resumes the chat on a new one.`;
   }

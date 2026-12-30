@@ -482,6 +482,7 @@ export class ClaudeTasksTests {
     Assert.areEqual(JSON.stringify([["asked", BackgroundTaskStatus.Stopped, null], ["refused", BackgroundTaskStatus.Ended, "The model changed."],
       ["told", BackgroundTaskStatus.Ended, "The model changed."], ["done", BackgroundTaskStatus.Completed, null], ["left", BackgroundTaskStatus.Ended, "The model changed."]]),
       JSON.stringify(listener.taskEnds.map(t => [t.taskId, t.status, t.reason])));
+    Assert.areEqual(["refused", "told", "left"].map(t => `- "npm run ${t}" (${t})`).join("|"), tasks.endedByTeamRun.join("|"));
   }
 
   @TestMethod

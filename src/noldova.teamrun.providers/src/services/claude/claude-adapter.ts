@@ -126,6 +126,7 @@ export class ClaudeAdapter implements IProviderAdapter {
   private readonly listed: Map<string | null, readonly ProviderModel[]> = new Map();
   private readonly plans: Map<string, ClaudePlan> = new Map();
   private readonly sessionsWithoutChat: Set<string> = new Set();
+  private readonly untoldEnds: Map<string, readonly string[]> = new Map();
   private readonly opening: Map<string, Promise<void>> = new Map();
   private shutdowns: number = 0;
 
@@ -374,7 +375,7 @@ export class ClaudeAdapter implements IProviderAdapter {
         continue;
       }
       this.chats.delete(chat);
-      void chat.stop(Resources.claudeEndedForSignOut);
+      void this.endForAsync(chat, Resources.claudeEndedForSignOut);
     }
   }
 
@@ -785,7 +786,9 @@ export class ClaudeAdapter implements IProviderAdapter {
         return turn;
       }
       const withChat = Object.isNull(alone) && !Object.isNull(resume) && this.sessionsWithoutChat.delete(resume);
-      const sent = alone ?? (withChat ? request.freshPrompt ?? text : text);
+      const session = request.compacts || !Object.isNull(alone) ? null : request.resumeNativeSessionId;
+      const untold = Object.isNull(session) ? [] : this.untoldEnds.get(session) ?? [];
+      const sent = alone ?? [...untold, withChat ? request.freshPrompt ?? text : text].join(CoreResources.transcriptSeparator);
       const message = ClaudePrompt.create(request, sent, randomUUID());
       const onAbort = (): void => chat.interrupt(turn);
       signal.addEventListener(Resources.abortEvent, onAbort, { once: true });
@@ -807,6 +810,8 @@ export class ClaudeAdapter implements IProviderAdapter {
           this.sessionsWithoutChat.add(turn.sessionId);
         if (withChat && (!turn.isSent || !turn.hasStarted && turn.outcome === TurnOutcome.Failed))
           this.sessionsWithoutChat.add(resume);
+        if (!Object.isNull(session) && turn.isSent && (turn.hasStarted || turn.outcome !== TurnOutcome.Failed))
+          this.untoldEnds.delete(session);
         stopWait.stop();
         if (!Object.isNull(chat.sessionId)) {
           this.keepPlan(chat.sessionId, chat.plan);
@@ -877,7 +882,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       return null;
     if (!Object.isUndefined(open))
       stopWait.follow(signal, () => open.giveUpUnsent());
-    const wanted = Object.isNull(trust) && !Object.isUndefined(open) ? launch.withTrustOf(open.launch) : launch;
+    const wanted = Object.isUndefined(open) ? launch : ClaudeAdapter.wantedOf(open, launch, trust);
     let refusedCause: string | null = null;
     try {
       if (!Object.isUndefined(open) && open.stepLimit !== stepLimit) {
@@ -923,7 +928,7 @@ export class ClaudeAdapter implements IProviderAdapter {
           await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatClaudeChatEndedForChange(changed), null, null));
         stopWait.stop();
         this.chats.delete(open);
-        await open.stop(Resources.formatClaudeStartedAgain(causes));
+        await this.endForAsync(open, Resources.formatClaudeStartedAgain(causes));
       }
     }
     catch (error) {
@@ -1221,6 +1226,19 @@ export class ClaudeAdapter implements IProviderAdapter {
 
   private static senderOf(request: TurnRequest): Record<string, string> {
     return Object.fromEntries(Object.entries(request.environment).filter(([name]) => name === ProtocolResources.senderTokenVariable));
+  }
+
+  private static wantedOf(open: ClaudeChat, launch: ClaudeLaunch, trust: boolean | null): ClaudeLaunch {
+    const kept = launch.withTrustOf(open.launch);
+    const waits = trust === true && open.isRunningTasks && open.launch.causesOf(kept).length === 0;
+    return Object.isNull(trust) || waits ? kept : launch;
+  }
+
+  private async endForAsync(chat: ClaudeChat, reason: string): Promise<void> {
+    await chat.stop(reason);
+    const ended = chat.tasks.endedByTeamRun;
+    if (ended.length > 0 && !Object.isNull(chat.sessionId))
+      this.untoldEnds.set(chat.sessionId, [...this.untoldEnds.get(chat.sessionId) ?? [], Resources.formatClaudeTasksCut(ended, reason)]);
   }
 
   private endCausesOf(open: ClaudeChat, launch: ClaudeLaunch, request: TurnRequest): readonly string[] {
