@@ -2712,6 +2712,7 @@ export class WaitingSendsTests {
     await host.until("the second message's reply", () => Promise.resolve(told.has(String(added[0]?.id))));
     const during = (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).sent;
     gates[1]?.resolve();
+    await host.until("the third message's reply", () => Promise.resolve(told.has(String(added[1]?.id))));
     await host.engine.waitForIdle();
     const messages = await host.messages.listAsync(new MessageListParams(chat.id, null));
     const replyTo = (text: string): string => messages.find(t => t.inReplyTo === messages.find(u => u.details[0]?.text === text)?.id)?.id ?? "none";

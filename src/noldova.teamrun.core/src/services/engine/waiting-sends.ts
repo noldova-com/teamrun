@@ -12,8 +12,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { ServiceException } from "@noldova/teamrun.services";
 import { AttachmentInput, type ChatIdParams, type Chat, DetailKind, ErrorCode, Event, EventName, LeftMessage, Message, type MessageAttachment, MessageAuthor,
   MessageDelivery, MessageDetail, MessageSendParams, MessageStatus, type PersonFlag, Resources as ProtocolResources, SentWaitingMessage, TeammateMention,
-  WaitingMessage,
-  type WaitingMessageAddParams, type WaitingMessageEditParams, type WaitingMessageIdParams, WaitingMessagesPayload, WaitingNotice,
+  WaitingMessage, type WaitingMessageAddParams, type WaitingMessageEditParams, type WaitingMessageIdParams, WaitingMessagesPayload, WaitingNotice,
   WaitingMessagesTaken, WaitingNoticeKind, type SteerHold } from "@noldova/teamrun.protocol";
 
 import { ReplyInProgressException } from "../../exceptions/reply-in-progress.exception.js";
