@@ -617,16 +617,17 @@ export class AutomationsServiceTests {
   }
 
   @TestMethod
-  @TestData("asks", "asks")
-  @TestData("edits", "asks,edits")
-  @TestData("all", "asks,edits,all")
-  @TestData("unknown", "asks,edits,all,unknown")
+  @TestData("reads", "reads")
+  @TestData("asks", "reads,asks")
+  @TestData("edits", "reads,asks,edits")
+  @TestData("all", "reads,asks,edits,all")
+  @TestData("unknown", "reads,asks,edits,all,unknown")
   public async savesNothingThatAllowsMoreThanTheFormShowed(shown: string, taken: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const ada = await AutomationsServiceTests.teammateAsync(host, "all");
     const bea = await host.teammates.createAsync(new TeammateCreateParams("Bea", null, ada.providerId, Harness.Provider, null, null, null, "all", null));
-    const levels = ["asks", "edits", "all", "unknown"];
-    const levelOf = (name: string): number | null => name === "unknown" ? null : levels.indexOf(name) + 1;
+    const levels = ["reads", "asks", "edits", "all", "unknown"];
+    const levelOf = (name: string): number | null => name === "unknown" ? null : levels.indexOf(name);
     const expected: string[] = [];
     const actual: string[] = [];
 
@@ -1995,7 +1996,7 @@ export class AutomationsServiceTests {
 
   private static mark(host: CoreHost, mode: string, level: string): void {
     const { adapter } = host;
-    adapter.readOnlyModes = adapter.readOnlyModes.filter(t => t !== mode);
+    adapter.readOnlyModes = [...adapter.readOnlyModes.filter(t => t !== mode), ...level === "reads" ? [mode] : []];
     adapter.asksBeforeEditsModes = [...adapter.asksBeforeEditsModes.filter(t => t !== mode), ...level === "asks" ? [mode] : []];
     adapter.editsUnaskedModes = [...adapter.editsUnaskedModes.filter(t => t !== mode), ...level === "edits" ? [mode] : []];
     adapter.unrestrictedModes = [...adapter.unrestrictedModes.filter(t => t !== mode), ...level === "all" ? [mode] : []];
