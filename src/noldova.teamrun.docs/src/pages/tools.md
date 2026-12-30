@@ -53,6 +53,12 @@ With `teamrun_set_chat_settings`, a teammate sets the model, effort or speed tha
 Only you can let a teammate use another provider in a chat; the tool leaves that choice as it is.
 The next reply uses them, and the chat's history says who set what.
 
+### Suggesting an automation
+
+With `teamrun_propose_automation`, a teammate suggests an automation when you ask for one, such as "do this every Monday at 9".
+A card shows its name, when it starts, the task, the permission mode and the chat, and nothing is saved until you choose **Allow once**, in every permission mode.
+A run that an automation started can't add another.
+
 ### Moving teammates to another provider
 
 With `teamrun_move_teammates`, a teammate moves one or more teammates, or everyone in a chat, to another provider, as you do with **Move to provider**: see [Sustain](sustain.md).

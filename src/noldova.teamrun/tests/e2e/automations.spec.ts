@@ -11,6 +11,7 @@ import { expect, type Page } from "playwright/test";
 import { CodexDouble } from "./fixtures/codex-double.ts";
 import { DocsScene } from "./fixtures/docs-scene.ts";
 import { DocsTeam } from "./fixtures/docs-team.ts";
+import { DocsTool } from "./fixtures/docs-tool.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
 const MANAGE: string = "Manage automations";
@@ -63,5 +64,25 @@ test("opens the automations from the View menu and from Settings, and tells of a
   await TeamRunApp.chooseSettingsPageAsync(page, "TeamRun");
   await page.locator("nol-settings").getByRole("button", { name: MANAGE, exact: true }).click();
   await expect(run).toHaveAttribute("data-state", "Done", { timeout: 60_000 });
+  expect(app.unexpectedFailures).toEqual([]);
+});
+
+test("saves the automation a teammate suggests only once the person allows it", async ({ app }) => {
+  const asked = "Update the packages every Monday at 9.";
+  const scene = new DocsScene().tools(asked, [new DocsTool("teamrun_propose_automation", { name: NAME, text: WORK, repeat: "Weekdays", days: ["Monday"], time: "09:00" })],
+    "I suggested it.");
+  const page = await app.openChatAsync(scene.variablesIn(app.work));
+  await DocsTeam.seedAsync(app, page, scene);
+
+  await app.sendAsync(asked);
+  const card = page.locator("nol-permission-card");
+  await expect(card).toContainText("Monday at 09:00", { timeout: 60_000 });
+  await expect(card).toContainText(WORK);
+  await openFromViewMenuAsync(app, page);
+  const row = page.locator("nol-teamrun-automations-view").getByText(NAME, { exact: true });
+  await expect(page.locator("nol-teamrun-automations-view").getByRole("button", { name: "Add automation", exact: true }).first()).toBeVisible({ timeout: 60_000 });
+  await expect(row).toHaveCount(0);
+  await card.getByRole("button", { name: "Allow once", exact: true }).click();
+  await expect(row.first()).toBeVisible({ timeout: 60_000 });
   expect(app.unexpectedFailures).toEqual([]);
 });

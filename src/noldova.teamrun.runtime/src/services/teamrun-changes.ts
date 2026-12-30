@@ -8,7 +8,7 @@
 
 import { type IToolDescriptor, ToolRisk } from "@noldova/desktop.runtime";
 import type { JsonObject } from "@noldova/context.json";
-import { Harness, MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { AutomationEventKind, AutomationRepeat, Harness, MethodName, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { ChangeGuard } from "../enums/change-guard.js";
 import { TeamRunChange } from "../models/teamrun-change.js";
@@ -241,6 +241,21 @@ export class TeamRunChanges {
     [Resources.speedArgument]: TeamRunChanges.text(Resources.chatSpeedDescription),
     [Resources.clearArgument]: { type: "boolean", description: Resources.clearSettingsDescription }
   }, [], ToolRisk.Medium);
+
+  public static readonly proposeAutomation: IToolDescriptor = TeamRunChanges.changing(Resources.listChatsTool, Resources.proposeAutomationTool,
+      Resources.proposeAutomationTitle, Resources.proposeAutomationDescription, {
+    [Resources.nameArgument]: TeamRunChanges.text(Resources.automationNameDescription),
+    [Resources.textArgument]: TeamRunChanges.text(Resources.automationTextDescription),
+    [Resources.repeatArgument]: { type: "string", enum: Object.values(AutomationRepeat), description: Resources.automationRepeatDescription },
+    [Resources.timeArgument]: TeamRunChanges.text(Resources.automationTimeDescription),
+    [Resources.dateArgument]: TeamRunChanges.text(Resources.automationDateDescription),
+    [Resources.daysArgument]: { type: "array", items: { type: "string", enum: [...Resources.weekdayNames] }, description: Resources.automationDaysDescription },
+    [Resources.hoursArgument]: { type: "integer", minimum: 1, description: Resources.automationHoursDescription },
+    [Resources.eventArgument]: { type: "string", enum: Object.values(AutomationEventKind), description: Resources.automationEventDescription },
+    [Resources.repositoryArgument]: TeamRunChanges.text(Resources.automationRepositoryDescription),
+    [Resources.onlyMineArgument]: { type: "boolean", description: Resources.automationOnlyMineDescription },
+    [Resources.inThisChatArgument]: { type: "boolean", description: Resources.automationInThisChatDescription }
+  }, [Resources.nameArgument, Resources.textArgument], ToolRisk.High);
 
   private static changing(nextTool: string, name: string, title: string, description: string, properties: JsonObject, required: readonly string[],
     risk: ToolRisk = ToolRisk.Low, maximum: ToolRisk = risk): IToolDescriptor {

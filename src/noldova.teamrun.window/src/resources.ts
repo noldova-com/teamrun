@@ -1448,6 +1448,7 @@ export class Resources {
     ["teamrun_cancel_reminder", new ToolStepWords("Cancelling a reminder", "Cancelled a reminder", "cancel a reminder")],
     ["teamrun_set_chat_settings", new ToolStepWords("Changing a teammate's settings in a chat", "Changed a teammate's settings in a chat",
       "change a teammate's settings in a chat")],
+    ["teamrun_propose_automation", new ToolStepWords("Suggesting an automation", "Suggested an automation", "suggest an automation")],
     ["teamrun_organization_place", new ToolStepWords("Reading its place in the organization", "Read its place in the organization",
       "read its place in the organization")],
     ["teamrun_read_organization", new ToolStepWords("Reading the organization", "Read the organization", "read the organization")],
