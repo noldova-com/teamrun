@@ -78,6 +78,7 @@ import {
 
 import { BoundingWork } from "./bounding-work.fixture.js";
 import { ChangeSignal } from "./change-signal.fixture.js";
+import { FakeAutomationWatcher } from "./fake-automation-watcher.fixture.js";
 import { FakeComputerZone } from "./fake-computer-zone.fixture.js";
 import { FakeCommandStarter } from "./fake-command-starter.fixture.js";
 import { FakeCheckpoints } from "./fake-checkpoints.fixture.js";
@@ -128,6 +129,7 @@ export class CoreHost implements AsyncDisposable {
   public readonly engine: ChatEngine;
   public readonly dispatcher: RequestDispatcher;
   public readonly zone: FakeComputerZone = new FakeComputerZone();
+  public readonly automationWatcher: FakeAutomationWatcher = new FakeAutomationWatcher();
   public readonly automations: AutomationsService;
   public readonly readingPositions: ReadingPositionsService;
   public readonly personFlags: PersonFlagsService;
@@ -203,8 +205,8 @@ export class CoreHost implements AsyncDisposable {
     this.scratch = new ChatScratchService(this.context, this.chats, this.messages, this.engine, this.trash, this.log, this.timer);
     this.scratchRules = new ScratchRulesService(this.context, this.scratch, this.log, this.timer);
     this.unusedFiles = new UnusedFilesService(this.context, this.trash, this.checkpoints, Number.POSITIVE_INFINITY, this.log);
-    this.automations = new AutomationsService(this.context, this.engine, this.chats, this.messages, this.projects, this.teammates, this.zone, this.events,
-      this.timer, this.log);
+    this.automations = new AutomationsService(this.context, this.engine, this.chats, this.messages, this.projects, this.teammates, this.zone,
+      this.automationWatcher, this.events, this.timer, this.log);
     this.dispatcher = new RequestDispatcher(this.kinds, this.providers, this.projects, this.chats,
       this.messages, this.approvals, this.engine, this.teammates, this.events, this.drafts, null, this.tasks, this.planUsage,
       this.readingPositions, this.windows, this.sharedServers, this.computerUseGrants, null, this.organization, null, null, null, this.personFlags,

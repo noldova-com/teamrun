@@ -2577,7 +2577,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   While all agents are stopped, a reminder waits, and starts once they are resumed.
   A session that can't be opened, because the chat's folder is missing, a launch check refuses it, it fails or it ends at once, is written to the log with the reason, and its reminder then starts as a missed one, whose reply shows any error.
   The due time goes to the window as data, and the window writes it in the person's time format, with the date when it isn't the message's own day.
-- **An automation starts a teammate at a set time.**
+- **An automation starts a teammate at a set time, or when something happens on GitHub.**
   `AutomationsService` keeps the automations and their runs in the `automations` and `automationRuns` tables through `AutomationStore`, at most 50 automations, the newest 50 runs, and beside them the last run each automation started.
   Its clock checks at each due time, and at least every 30 seconds.
   A run starts through `ChatEngine.sendAutomationAsync`, in the chat the rule names or in a chat of the automation's own, whose session starts anew with each run.
@@ -2589,6 +2589,13 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A rule for one time is used up by that time, also when the computer's zone changes and the time comes again there.
   At most two runs work at once; a time that comes while the automation's own run still works, or waits for the person, is listed as skipped, and one whose chat is busy or whose account, and every teammate it could hand over to in that chat, has no usage left waits.
   After three failures in a row, the automation is turned off with the reason.
+  For a rule that waits for GitHub, `AutomationsService.watchAsync` looks through `IAutomationWatcher` once a minute, beside the clock, so a slow answer never holds up a due time.
+  `GitHubAutomationWatcher` reads the GitHub module's service `git-github.repositoryEvents`, found as an optional dependency's service, and passes on only what a person who can write to the repository caused, never a comment of the signed-in account's own, and for a rule about one's own items only those.
+  Each automation keeps the place its last look reached, which only the GitHub module reads, and the events that wait for a run; the first look, and the first one after the automation was turned on or its rule waits for something else, only finds that place, so nothing earlier starts a run.
+  Events that come while a run works or can't start wait and go to the next run together, and from 20 waiting ones on TeamRun looks for no more until a run took them.
+  GitHub starts one automation at most six times an hour, which the automation counts itself, and the automation says when it waits for that.
+  The run's message is the saved task and, below it, each event's kind, repository, number and address, with the order to read what others wrote there as information; it holds no title, text or name.
+  Why GitHub can't be read, such as nobody being signed in, shows as the automation's note until a look succeeds, and what happened too long ago to be read is listed as missed.
   Holding them all cancels the running replies and keeps new ones from starting until the hold ends, also after a restart; stopping all agents keeps new ones from starting too, and `AutomationsPayload.areAgentsStopped` says so at once, since the runtime part wakes the clock then.
   `ComputerZone` reads the computer's time zone in a new process, since a running one keeps the zone it started with: when a rule is saved or turned on, every five minutes, and before a due run, so the next time follows a changed zone.
   In the window, `AutomationStoreService` holds the automations and runs the runtime last told and sends each change, and `AutomationDialogComponent` adds or changes one.
@@ -4782,7 +4789,7 @@ A coding agent running outside TeamRun on the same computer, such as a Codex or 
   On a provider that learns its modes from its sessions (`ProviderKind.learnsModes`), such a reply runs in the default mode whichever mode is chosen.
   While any background task in that chat runs and the cap would change the mode, the post is refused as busy (`Conflict`): a provider session the tasks hold open, such as Claude's query, takes a turn in another mode only by restarting, which would end the person's tasks.
   A Codex thread held by its tasks or sub-agents ignores a resume's settings, so a turn in another mode than the held thread's sends its `approvalPolicy` and `sandboxPolicy` on `turn/start`, which Codex keeps for later turns, as its own client does when the person switches modes; a workspace-write sandbox set this way takes Codex's defaults, not the config's `sandbox_workspace_write`.
-- A message an automation sends names the automation and the mode it was saved with in its sender (`SenderAutomation`: the provider's kind, the mode's id and its level), and `ChatEngine.sendAutomationAsync` is the only place that sets them; nothing in the app calls it yet.
+- A message an automation sends names the automation and the mode it was saved with in its sender (`SenderAutomation`: the provider's kind, the mode's id and its level), and `ChatEngine.sendAutomationAsync` is the only place that sets them.
   A mode the provider doesn't list or doesn't mark, such as one an agent hasn't told TeamRun of yet, has no level: it counts as unknown, never as full access, and only that same mode may run.
   The reply runs in the teammate's mode in that chat where that is the saved one or is known to allow less, and in the saved one where the teammate's is known to allow more (`AutomationModes`).
   Two modes of one level can't be told apart, so where the teammate has the other one, the run takes the highest mode of a lower level; on another provider's kind only the level is left to compare.

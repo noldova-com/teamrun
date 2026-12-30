@@ -118,6 +118,7 @@ import { DailyBackupRepair } from "./daily-backup-repair.js";
 import { DailyBackupSetting } from "./daily-backup-setting.js";
 import { DispatchedMethod } from "./dispatched-method.js";
 import { EventForwarder } from "./event-forwarder.js";
+import { GitHubAutomationWatcher } from "./github-automation-watcher.js";
 import { FittedTools } from "./fitted-tools.js";
 import { FileShareMethod } from "./file-share-method.js";
 import { GrantedAttachmentMethod } from "./granted-attachment-method.js";
@@ -512,7 +513,9 @@ export class RuntimePart implements IRuntimePart {
     const grants = Object.isNull(this.answerer) ? null
       : new ComputerUseGrantsService(new RuntimeRememberedAppGrants(context.permissions), chats, teammates, apps,
         ComputerUseGrantTimings.createDefault(), new NodeTimer());
-    const automations = new AutomationsService(database, engine, chats, messages, projects, teammates, new ComputerZone(context.log), events, new NodeTimer(), context.log);
+    const automations = new AutomationsService(database, engine, chats, messages, projects, teammates, new ComputerZone(context.log),
+      new GitHubAutomationWatcher(() => context.findService(Resources.gitHubEventsService, GitHubAutomationWatcher.isRepositoryEvents)),
+      events, new NodeTimer(), context.log);
     this.automations = automations;
     const works = new WorksService(database, windows, events, new NodeTimer(), context.log);
     this.works = works;
