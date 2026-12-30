@@ -128,6 +128,7 @@ The data stands in a temporary folder, since the app's sockets need a short path
 When a run is killed before that, its folder of several gigabytes stays, and the next run removes it at its start.
 It removes only a folder that holds an earlier run's own record, whose run has ended and which no running program names in its command line; it says which ones it removed and which it left, and why.
 Each version tidies its copy up first, as after an update, and then each start opens one chat for the first time, takes it to its first message with the Home key, and opens it again after another chat, the two versions in turns.
+The two swap places from start to start, the last release first in the odd ones and the checkout first in the even ones, so neither always comes second.
 It also leaves the folded chat at an earlier message and opens it there.
 It prints a table with each version's median and slowest time, from the click until the message it waits for is painted, and writes it to `_build/opening/table.md`.
 Each opening has two more rows: when the last change in view came, and how often the view still changed after its first text; the watch ends once nothing has changed for 1.5 seconds.
@@ -138,6 +139,8 @@ Not reached counts as clearly slower when the last release reached it.
 When neither version reaches an opening, nothing was measured there, and the command exits with 1 too; a jump that neither reaches is named under the table as not compared.
 `--starts <count>` changes the ten starts of each chat and version, and `--release <version>` names an earlier release to compare with.
 Run it on a Mac with Apple silicon that does nothing else meanwhile; it takes about 36 minutes there, 8 of them for building both versions and tidying up.
+A single opening varies a lot on a slow machine, such as from 0.5 to 1.9 seconds for one version on a Windows test machine, so chance can move a median of ten starts past the limit there.
+Measure a chat marked as clearly slower again with more starts, on the same machine and on another one, before looking for its cause.
 
 ## Providers
 
