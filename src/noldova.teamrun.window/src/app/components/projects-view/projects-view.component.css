@@ -107,14 +107,14 @@
   margin-block-start: var(--nol-space-3);
 }
 
-.nol-teamrun-archive-count {
+.nol-teamrun-action-count {
   flex: none;
   color: var(--nol-text-muted);
   font-size: var(--nol-text-label);
 }
 
-.nol-teamrun-archive-news,
-.nol-teamrun-archive-news .nol-teamrun-archive-count {
+.nol-teamrun-action-news,
+.nol-teamrun-action-news .nol-teamrun-action-count {
   color: var(--nol-text-strong);
   font-weight: var(--nol-weight-emphasis);
 }

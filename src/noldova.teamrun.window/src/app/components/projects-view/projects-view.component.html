@@ -8,6 +8,14 @@ LICENSE file in the root directory of this source tree.
 
 <nav #menu cdkScrollable class="nol-teamrun-projects" [attr.aria-label]="resources.projectsViewTitle"
   (pointerdown)="keepScroll(menu)">
+  <button type="button" class="nol-teamrun-row nol-teamrun-action nol-teamrun-today" [class.nol-teamrun-action-news]="needs.count() > 0"
+    [attr.aria-label]="resources.formatTodayRow(needs.count())" (click)="openToday()">
+    <span class="nol-teamrun-glyph material-symbols-rounded" aria-hidden="true">{{ resources.todayIcon }}</span>
+    <span class="nol-teamrun-label">{{ resources.todayTitle }}</span>
+    @if (needs.count() > 0) {
+      <span class="nol-teamrun-action-count">{{ needs.count() }}</span>
+    }
+  </button>
   <button type="button" class="nol-teamrun-row nol-teamrun-action" (click)="startConversation(store.selectedProjectId())">
     <span class="nol-teamrun-glyph material-symbols-rounded" aria-hidden="true">{{ resources.newConversationIcon }}</span>
     <span class="nol-teamrun-label">{{ resources.newConversationLabel }}</span>
@@ -169,11 +177,11 @@ LICENSE file in the root directory of this source tree.
     </div>
   }
   @if (store.archivedConversations().length > 0) {
-    <button type="button" class="nol-teamrun-row nol-teamrun-action nol-teamrun-archive" [class.nol-teamrun-archive-news]="hasArchivedNews()"
+    <button type="button" class="nol-teamrun-row nol-teamrun-action nol-teamrun-archive" [class.nol-teamrun-action-news]="hasArchivedNews()"
       [attr.aria-label]="resources.formatArchivedChats(store.archivedConversations().length, hasArchivedNews())" (click)="openArchive()">
       <span class="nol-teamrun-glyph material-symbols-rounded" aria-hidden="true">{{ resources.archivedChatsIcon }}</span>
       <span class="nol-teamrun-label">{{ resources.archivedChatsTitle }}</span>
-      <span class="nol-teamrun-archive-count">{{ store.archivedConversations().length }}</span>
+      <span class="nol-teamrun-action-count">{{ store.archivedConversations().length }}</span>
     </button>
   }
 <ng-template #teammateRows let-organization="organization" let-parent="parent" let-level="level">

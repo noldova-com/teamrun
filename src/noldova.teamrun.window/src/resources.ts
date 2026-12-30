@@ -2358,7 +2358,13 @@ export class Resources {
   public static readonly relativeTime: Intl.RelativeTimeFormat = new Intl.RelativeTimeFormat("en-US", { numeric: "always" });
   public static readonly relativeTimeUnits: readonly RelativeTimeUnit[] = [new RelativeTimeUnit("minute", 1), new RelativeTimeUnit("hour", 60),
     new RelativeTimeUnit("day", 1_440), new RelativeTimeUnit("month", 43_200), new RelativeTimeUnit("year", 525_600)];
+  public static readonly todayDocumentName: string = "teamrun.today";
+  public static readonly todayDocumentInstance: string = "today";
   public static readonly todayTitle: string = "Today";
+  public static readonly todayIcon: IconName = "inbox";
+  public static readonly showTodayCommand: string = "teamrun.showToday";
+  public static readonly showTodayTitle: string = "Show Today";
+  public static readonly showTodayKey: string = "Mod+Shift+D";
   public static readonly todayNeedsTitle: string = "Needs you";
   public static readonly todayNeedsHeadingId: string = "nol-teamrun-today-needs";
   public static readonly todayWorkingTitle: string = "Working now";
@@ -5879,6 +5885,10 @@ export class Resources {
       return `${minutes} min`;
     const hours = Math.floor(minutes / Resources.hourMinutes);
     return hours < Resources.dayHours ? `${hours} h` : `${Math.floor(hours / Resources.dayHours)} d`;
+  }
+
+  public static formatTodayRow(count: number): string {
+    return count === 0 ? Resources.todayTitle : `${Resources.todayTitle}, ${count}`;
   }
 
   public static formatTodayOthers(names: readonly string[]): string {

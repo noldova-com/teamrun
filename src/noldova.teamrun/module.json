@@ -48,7 +48,7 @@
       "teamrun.notPutBackChanged", "teamrun.automationsChanged", "teamrun.worksChanged"
     ],
     "commands": [
-      "teamrun.showTeammates", "teamrun.showProviders", "teamrun.showArchivedChats", "teamrun.showMcpServers", "teamrun.showComputerUseGrants", "teamrun.showOutsideSessions", "teamrun.showOrganizationChat", "teamrun.hideOrganizationChat",
+      "teamrun.showTeammates", "teamrun.showProviders", "teamrun.showArchivedChats", "teamrun.showMcpServers", "teamrun.showComputerUseGrants", "teamrun.showOutsideSessions", "teamrun.showToday", "teamrun.showOrganizationChat", "teamrun.hideOrganizationChat",
       "teamrun.newConversation", "teamrun.openProject", "teamrun.openBrowser", "teamrun.searchConversations", "teamrun.focusComposer", "teamrun.quote", "teamrun.quoteInNewChat", "teamrun.searchSelection", "teamrun.openSelectedFile", "teamrun.showSelectedFile", "teamrun.openChatPage",
       "teamrun.stopReply", "teamrun.previousConversation", "teamrun.nextConversation", "teamrun.moveRowUp", "teamrun.moveRowDown",
       "teamrun.showDataFolder", "teamrun.showBackupsFolder", "teamrun.letBackupsGo", "teamrun.showKeptBackup", "teamrun.openDocumentation", "teamrun.openChat", "teamrun.undoArchive", "teamrun.enableProvider", "teamrun.updateProvider", "teamrun.reload", "teamrun.newChatTerminal"
@@ -58,7 +58,7 @@
     "statusBarItems": ["teamrun.planUsage"],
     "topBarActions": ["teamrun.chatPage"],
     "menus": ["teamrun.chats"],
-    "documents": ["teamrun.conversation", "teamrun.image", "teamrun.organization", "teamrun.teammates", "teamrun.providers", "teamrun.mcpServers", "teamrun.computerUseGrants", "teamrun.outsideConnection", "teamrun.archivedChats", "teamrun.page", "teamrun.canvas"],
+    "documents": ["teamrun.conversation", "teamrun.image", "teamrun.organization", "teamrun.teammates", "teamrun.providers", "teamrun.mcpServers", "teamrun.computerUseGrants", "teamrun.outsideConnection", "teamrun.archivedChats", "teamrun.today", "teamrun.page", "teamrun.canvas"],
     "placeholders": ["teamrun.noChat"],
     "settings": ["teamrun.chainHopLimit", "teamrun.chainTurnLimit", "teamrun.replyStepLimit", "teamrun.preventSleep", "teamrun.titleModel", "teamrun.showLiveStep", "teamrun.showTokenCounts", "teamrun.showLastTextOnly", "teamrun.openFailedSteps", "teamrun.showFinishedTasks", "teamrun.otherChatMessages", "teamrun.emptyReplies", "teamrun.groupMinutes", "teamrun.otherChatFlags", "teamrun.messageFooter", "teamrun.sendKey", "teamrun.whileReplying", "teamrun.imageOpenMode", "teamrun.organizationMessageFlow", "teamrun.newTerminals", "teamrun.runOpensIn", "teamrun.manageTeammates", "teamrun.manageProviders", "teamrun.providerUpdates", "teamrun.manageMcpServers", "teamrun.manageComputerUse", "teamrun.idleCompaction", "teamrun.claudeMemory", "teamrun.outsideSessions", "teamrun.outsidePort", "teamrun.connectOutsideAgents", "teamrun.dataFolder", "teamrun.dailyBackup", "teamrun.backupsFolder"],
     "settingsPages": ["teamrun.abilities", "teamrun.apiKeys", "teamrun.instructions", "teamrun.scratchFolders"],
