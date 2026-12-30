@@ -2589,6 +2589,20 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Holding them all cancels the running replies and keeps new ones from starting until the hold ends, also after a restart; stopping all agents keeps new ones from starting too.
   `ComputerZone` reads the computer's time zone in a new process, since a running one keeps the zone it started with: when a rule is saved or turned on, every five minutes, and before a due run, so the next time follows a changed zone.
   Nothing in the window offers automations yet.
+- **Every reply belongs to a piece of work, the message it goes back to.**
+  `WorkStore` keeps the pieces in `works` and their messages and replies in `workMessages`, written in the transaction that inserts a message, so one lookup by an id finds a new reply's work.
+  A message that goes back to nothing starts a piece of work: the person's own, or that of an automation, the command line or an outside session.
+  Everything else joins the work of the reply it goes back to: a hand-off, a message a teammate sends to another chat, the replies there, and the reply an answer from there wakes.
+  A message a running reply takes in joins that reply's work, which becomes the person's when the message is theirs.
+  The tables hold no text of a message; `WorkList` reads the start of it from the message, so work whose message or last reply is deleted is no longer listed.
+  What was written before the tables came belongs to no work and is never listed.
+  `WorksService` ends a piece of work one second after a reply of it ended, once none of its replies is open and it waits for no answer, sub-agent or unreached teammate; the second lets the hand-off, which is saved after the reply, come first.
+  A background command or a reminder doesn't hold it open; a reply they start lets it go on, and it finishes anew.
+  Work that ended while TeamRun was closed ends in the background at the next start.
+  Finished work leaves the list when the window with the focus shows the chat of its last reply (`IWindowsService.isSeen`), when the person clears it (`WorkClear`, by last reply, so newer work stays), or when the person stopped its last reply.
+  The list holds the last 14 days and at most 100 pieces of the person's and 100 of others; ended work stays in the tables for 30 days and at most 1,000 pieces, so a late reply still finds its own.
+  `WorksChanged` carries nothing: a page that shows the list reads it again, and no other part of the app reads it.
+  Nothing in the window shows the list yet.
 - A provider may start a turn on its own, as Claude Code and Grok do when a background task ends: the turn shows as a new reply from the same teammate, in reply to the reply whose session woke, with that reply's requested settings and provider but the mode the chat holds when the wake starts (`WakeTurn.mode`): the teammate's `ChatMember.mode` in that chat.
   Claude Code switches the query to that mode, Codex runs the wake with that mode's sandbox policy, or the plan mode's read-only one when the member plans first, each taking the provider's default mode, Accept edits or Default, when the chat holds none rather than the mode its session held, and Grok, the one ACP agent whose wakes TeamRun follows, which starts the wake turn itself, gets `session/set_mode` for that mode, Default when the chat holds none, as the wake's first update arrives, sent without waiting for its answer, since the client handles an answer only after the update before it; the woken reply ends only once that answer, or the request's timeout, has come, and Grok counts as busy until then, so it isn't closed while the switch is pending.
   A Codex thread that held no mode either gets no policy with the wake, so it keeps the access of Codex's own settings.
