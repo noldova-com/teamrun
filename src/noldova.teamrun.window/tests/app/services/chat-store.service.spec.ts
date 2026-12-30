@@ -2243,6 +2243,29 @@ describe("ChatStoreService", () => {
     expect(marks).toEqual([[false, "c1"], [true, null], [false, "c2"], [true, null], [false, null], [true, null], [false, "c1"]]);
   });
 
+  it("keeps the mark on a chat being opened while its tab is chosen, and gives it up once Today or an organization is in front again", async () => {
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
+    await store.initialize();
+    await store.conversationInView("c1");
+    const marked = (): readonly (string | boolean | null)[] => [store.isTodayMarked(), store.organizationInView(), store.markedConversationId()];
+    const today = (active: boolean): void => store.showToday(active);
+    const organization = (active: boolean): void => store.showOrganization("o1", active);
+    const marks: (readonly (string | boolean | null)[])[][] = [];
+
+    for (const [from, to] of [[today, today], [today, organization], [organization, today], [organization, organization]] as const) {
+      from(true);
+      store.conversationOpening("c2");
+      from(false);
+      const chosen = marked();
+      to(true);
+      marks.push([chosen, marked()]);
+      to(false);
+    }
+
+    const opening = [false, null, "c2"];
+    expect(marks).toEqual([[opening, [true, null, null]], [opening, [false, "o1", null]], [opening, [true, null, null]], [opening, [false, "o1", null]]]);
+  });
+
   it("colours each teammate by when it was made, keeps the colours through a rename, gives a teammate made later the next colour, and one outside the team its id colour", async () => {
     const data = new TeammateFixture(context);
     const made = (id: string, name: string, createdAt: string): Teammate => new Teammate(id, name, null, "a1", Harness.Provider, null, null, createdAt, createdAt);

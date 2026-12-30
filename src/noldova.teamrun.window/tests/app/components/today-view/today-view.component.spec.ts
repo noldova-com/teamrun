@@ -89,6 +89,20 @@ describe("TodayViewComponent", () => {
     expect([...marks, store.isTodayMarked()]).toEqual([true, false, true, false]);
   });
 
+  it("takes the mark back from a chat that was being opened when the person returns to Today before that chat is there", async () => {
+    await today.openAsync();
+    const store = ChatStoreService.of(today.context);
+    const marked = (): readonly (string | boolean | null)[] => [store.isTodayMarked(), store.markedConversationId()];
+
+    store.conversationOpening("c2");
+    const marks = [marked()];
+    await today.concealAsync();
+    marks.push(marked());
+    await today.revealAsync();
+
+    expect([...marks, marked()]).toEqual([[false, "c2"], [false, "c2"], [true, null]]);
+  });
+
   it("shows no heading without rows, and says that nothing needs the person", async () => {
     await today.openAsync();
 

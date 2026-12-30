@@ -910,13 +910,17 @@ export class ChatStoreService {
   }
 
   public showOrganization(organizationId: string, active: boolean): void {
-    if (active)
+    if (active) {
+      this.markOpening(null);
       this.organizationInViewSignal.set(organizationId);
+    }
     else if (this.organizationInViewSignal() === organizationId)
       this.organizationInViewSignal.set(null);
   }
 
   public showToday(active: boolean): void {
+    if (active)
+      this.markOpening(null);
     this.isTodayInViewSignal.set(active);
   }
 
