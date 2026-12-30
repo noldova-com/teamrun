@@ -211,6 +211,35 @@ export class WindowsServiceTests {
   }
 
   @TestMethod
+  public async tellsAChatIsSeenOnlyWhileTheWindowThatShowsItHasTheFocus(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { service } = WindowsServiceTests.create(host);
+    const seen: string[] = [];
+    const look = (): void => void seen.push(["c1", "c2"].filter(t => service.isSeen(t)).join("+"));
+
+    look();
+    service.focus(new WindowFocusedParams("w1", "c1", false));
+    look();
+    service.focus(new WindowFocusedParams("w1", "c1", true));
+    look();
+    service.focus(new WindowFocusedParams("w2", "c2", false));
+    look();
+    service.focus(new WindowFocusedParams("w2", "c2", true));
+    look();
+    service.focus(new WindowFocusedParams("w1", "c1", false));
+    look();
+    service.focus(new WindowFocusedParams("w2", "c2", false));
+    look();
+    service.focus(new WindowFocusedParams("w2", "c2", true));
+    service.close(new WindowIdParams("w1"));
+    look();
+    service.close(new WindowIdParams("w2"));
+    look();
+
+    Assert.areEqual(",,c1,c1,c2,c2,,c2,", seen.join());
+  }
+
+  @TestMethod
   public async publishesAReloadForTheWindowItNamesAndRefusesOneThatClosedOrNeverReported(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { service, listener } = WindowsServiceTests.create(host);

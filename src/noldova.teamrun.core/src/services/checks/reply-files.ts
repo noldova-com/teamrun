@@ -15,13 +15,11 @@ import { Resources } from "../../resources.js";
 import { CommandWrites } from "../engine/command-writes.js";
 import { ToolPaths } from "../engine/tool-paths.js";
 import { FileWithin } from "../projects/file-within.js";
-import { FolderCase } from "./folder-case.js";
 
 export class ReplyFiles {
   private readonly folder: string;
   private readonly place: string;
   private readonly paths: ToolPaths;
-  private readonly letterCase: FolderCase;
   private readonly edits: readonly FileEdit[];
   private readonly edited: ReadonlyMap<string, string>;
   private readonly known: ReadonlyMap<string, string>;
@@ -31,7 +29,6 @@ export class ReplyFiles {
     this.folder = folder;
     this.paths = new ToolPaths([folder]);
     this.place = CommandWrites.folderKey(folder, this.paths);
-    this.letterCase = new FolderCase(this.paths);
     const reader = new FileChangeReader();
     this.edits = replies.flatMap(t => reader.editedFilesOf(t));
     this.edited = this.keyed(this.edits.map(t => t.path));
@@ -70,7 +67,7 @@ export class ReplyFiles {
 
   public keyOf(path: string): string {
     const place = this.placeOf(path);
-    const isIgnored = this.letterCase.isIgnored(dirname(place));
+    const isIgnored = this.paths.isLetterCaseIgnored(dirname(place));
     return [place.toLowerCase(), ...[place].filter(() => !isIgnored)].join(Resources.nullSeparator);
   }
 

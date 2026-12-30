@@ -48,6 +48,7 @@ import { SearchIndexStructure } from "./search-index-structure.js";
 import { StepPace } from "./step-pace.js";
 import { StepSize } from "./step-size.js";
 import { UnflushedTransaction } from "./unflushed-transaction.js";
+import { WorkStore } from "./works/work-store.js";
 
 export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   public readonly projectActivity: ProjectActivity = new ProjectActivity();
@@ -57,6 +58,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
   public readonly chatScratch: ChatScratchFolders;
   public readonly instructionEdits: InstructionEditStore;
   public readonly personFlags: PersonFlagStore;
+  public readonly works: WorkStore;
   public readonly notPutBack: NotPutBackStore;
   public readonly branchPushes: BranchPushStore;
   public readonly issues: IssueStore;
@@ -83,6 +85,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     this.chatScratch = new ChatScratchFolders(dataDirectory);
     this.instructionEdits = new InstructionEditStore(this);
     this.personFlags = new PersonFlagStore(this);
+    this.works = new WorkStore(this);
     this.notPutBack = new NotPutBackStore(this);
     this.branchPushes = new BranchPushStore(this);
     this.issues = new IssueStore(this);

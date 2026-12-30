@@ -14,6 +14,7 @@ export interface IWindowsService {
   answer(params: PanelAnsweredParams): void;
   reload(params: WindowIdParams): void;
   isShown(chatId: string): boolean;
+  isSeen(chatId: string): boolean;
   onShown(listener: (chatId: string) => void): () => void;
   requestAsync(panel: PanelName, chatId: string | null, open: boolean, callerChatId: string | null, signal?: AbortSignal): Promise<string>;
 }

@@ -25,7 +25,8 @@ import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalO
   ContextUsage, ChatCreateParams, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatRewindParams, DetailEventPayload, DetailKind, ErrorCode, EventName, FileChangeReader, Harness,
   Message, MessageAuthor, MessageDetail, MessageIdParams, MessagePageParams, MessageSendParams, MessageStatus, ObservedSettings, PictureSize,
   PlanWindow, PlanWindowName, Provenance, type Provider, QuestionAnswer, QuestionOption, ReplyAction, ReplyPanel, ReplyPlan, ReplyRetryingPayload, ReplyUsage,
-  RequestedSettings, SenderEnvironment, ShownSize, SteerHold, SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServerDefinition, SharedMcpTransport,
+  RequestedSettings, Resources as ProtocolResources, SenderEnvironment, ShownSize, SteerHold,
+  SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServerDefinition, SharedMcpTransport,
   SubAgent, SubAgentStartParams, SubAgentStatus, SubAgentWaitParams, type Teammate, TeammateCreateParams, WrittenImageReader } from "@noldova/teamrun.protocol";
 
 import { AfterStatusMessages } from "../../fixtures/after-status-messages.fixture.js";
@@ -1598,6 +1599,27 @@ export class ReplyRunTests {
     Assert.areEqual(["new.txt", "old.txt"].map(t => join(folder, t)).join(),
       [...ReplyRunTests.pathsOf(ReplyRunTests.ownChanges(reply), Resources.filesField)].sort().join());
     Assert.areEqual(0, ReplyRunTests.outsideFiles(reply).length);
+  }
+
+  @TestMethod
+  public async listsAndMarksEachFileWhoseNamesDifferOnlyInCaseWhereTheFolderKeepsThemApart(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const folder = ReplyRunTests.folder(join(host.directory.path, "repo"), { "Notes.md": "kept\n" });
+    const isOneName = existsSync(join(folder, "notes.md"));
+    const chat = await host.createChatAsync(await host.openProjectAsync("repo"));
+    const outputs = ["cart.ts", "Build.log"];
+    const { open, close } = ReplyRunTests.tool("claude", "build", { writes: outputs, unnamedWrites: [], outputWrites: outputs });
+    host.adapter.steps = [
+      new TurnDetail(DetailKind.FileChange, "Edit", { files: [join(folder, "Cart.ts")], status: "completed" }, "edit"), open,
+      () => ReplyRunTests.folder(folder, { "Cart.ts": "one\n", "cart.ts": "two\n", "Build.log": "one\n", "build.log": "two\n" }), close
+    ];
+
+    const payload = ReplyRunTests.ownChanges(await ReplyRunTests.send(host, chat.id))?.payload;
+    const listed = ReplyRunTests.isJsonObject(payload) ? payload["changes"] : null;
+    const changes = Array.isArray(listed) ? listed.filter(t => ReplyRunTests.isJsonObject(t)) : [];
+
+    Assert.areEqual((isOneName ? ["Build.log:true"] : ["Build.log:true", "build.log:false", "cart.ts:true"]).join(),
+      changes.map(t => `${relative(folder, String(t["path"]))}:${t[ProtocolResources.commandOutputField] === true}`).toSorted().join());
   }
 
   @TestMethod
