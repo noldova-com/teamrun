@@ -24,7 +24,7 @@ import { ChatPosition, ModelListSource, ObservedSettings, PanelAnsweredParams, P
 import { SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServer, SharedMcpServerDefinition, SharedMcpServerIdParams, SharedMcpServerListing,
   SharedMcpServerUpdateParams, SharedMcpSetting, SharedMcpSignInStarted, SharedMcpTeammateSetParams, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import {
-  PrivateFoldersParams, WorkCheck, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams, WorkCheckState
+  PrivateFoldersParams, PrivateFoldersPayload, WorkCheck, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams, WorkCheckState
 } from "@noldova/teamrun.protocol";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { InstructionsService } from "@noldova/teamrun.core";
@@ -150,7 +150,6 @@ import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixtur
 import { FakeProviderKindInstallation } from "../../fixtures/fake-provider-kind-installation.fixture.js";
 import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fixture.js";
 import { OldChat } from "../../fixtures/old-chat.fixture.js";
-import { PrivateFolderHost } from "../../fixtures/private-folder-host.fixture.js";
 import { RecordingApiKeysService } from "../../fixtures/recording-api-keys-service.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { StoredFacts } from "../../fixtures/stored-facts.fixture.js";
@@ -255,15 +254,25 @@ export class RequestDispatcherTests {
     const sent = await RequestDispatcherTests.succeed(host, MethodName.WorkCheckSendBack, new WorkCheckSendBackParams(reply.id, "Once more.").toJson());
     await host.engine.waitForIdle();
     const folders = new PrivateFoldersParams([work.folder]).toJson();
-    const kept = await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderKeep, folders);
+    const told = [host.listener.count(EventName.StateInvalidated)];
+    const added = await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderAdd, folders);
+    told.push(host.listener.count(EventName.StateInvalidated));
     const hidden = WorkChecksPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WorkCheckList, chat));
-    writeFileSync(new PrivateFolderHost(host.directory).file, JSON.stringify({ version: 1, folders: [] }));
-    const freed = await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderFree, folders);
+    const { folders: [shown] } = PrivateFoldersPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderList, null));
+    const kept = await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderKeep, shown?.toJson() ?? null);
+    told.push(host.listener.count(EventName.StateInvalidated));
+    const removed = await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderRemove, shown?.toJson() ?? null);
+    told.push(host.listener.count(EventName.StateInvalidated));
+    const read = PrivateFoldersPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderList, null));
+    const freed = await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderFree, shown?.toJson() ?? null);
+    told.push(host.listener.count(EventName.StateInvalidated));
 
     Assert.areEqual(work.checker.id, options.candidates.map(t => t.teammateId).join());
     Assert.areEqual(WorkCheckState.Running, started.state);
     Assert.areEqual("Accepted true 0 false", [listed.checks.map(t => t.state).join(), listed.isOffered, hidden.checks.length, hidden.isOffered].join(" "));
-    Assert.isTrue([stopped, accepted, sent, kept, freed].every(t => Object.isNull(t)));
+    Assert.areEqual("true 0 0", [read.isReadable, read.folders.length, read.goneFolders.length].join(" "));
+    Assert.areEqual("1 1 1 1", told.slice(1).map((t, i) => t - (told[i] ?? 0)).join(" "));
+    Assert.isTrue([stopped, accepted, sent, added, kept, removed, freed].every(t => Object.isNull(t)));
     await host.engine.shutdown();
   }
 

@@ -43,7 +43,9 @@ import {
   type ChatWork,
   type OwnReminderCancelParams,
   type OwnReminderListParams,
+  type PrivateFolder,
   type PrivateFoldersParams,
+  type PrivateFoldersPayload,
   type ReminderCancelParams,
   type WorkCheck,
   type WorkCheckOptions,
@@ -788,12 +790,24 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     return this.workChecks.sendBackAsync(params);
   }
 
-  public keepPrivateFoldersAsync({ folders }: PrivateFoldersParams): Promise<void> {
-    return this.privateFolders.keepAsync(folders);
+  public listPrivateFoldersAsync(): Promise<PrivateFoldersPayload> {
+    return this.privateFolders.readAsync();
   }
 
-  public freePrivateFoldersAsync({ folders }: PrivateFoldersParams): Promise<void> {
-    return this.privateFolders.freeAsync(folders);
+  public removePrivateFolderAsync(folder: PrivateFolder): Promise<void> {
+    return this.privateFolders.removeAsync(folder);
+  }
+
+  public addPrivateFoldersAsync({ folders }: PrivateFoldersParams): Promise<void> {
+    return this.privateFolders.addAsync(folders);
+  }
+
+  public keepPrivateFolderAsync(folder: PrivateFolder): Promise<void> {
+    return this.privateFolders.keepAsync(folder);
+  }
+
+  public freePrivateFolderAsync(folder: PrivateFolder): Promise<void> {
+    return this.privateFolders.freeAsync(folder);
   }
 
   public listWaitingAsync(params: ChatIdParams): Promise<WaitingMessagesPayload> {

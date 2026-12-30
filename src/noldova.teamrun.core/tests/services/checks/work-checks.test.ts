@@ -14,7 +14,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { CheckerReach, PrivateFolders, type PrivateStanding, ReplyInProgressException, Resources, TurnDetail, TurnOutcome } from "@noldova/teamrun.core";
 import {
   ChatIdParams, ChatMemberModeParams, ChatMemberParams, ChatRewindParams, DetailKind, Harness, type Message, MessageIdParams, MessageSendParams, PlanWindow,
-  PlanWindowName, PrivateFoldersParams, ProviderKind, TeammateCreateParams, TeammateUpdateParams, type WorkCheck, WorkCheckSendBackParams, WorkCheckStartParams
+  PlanWindowName, ProviderKind, TeammateCreateParams, TeammateUpdateParams, type WorkCheck, WorkCheckSendBackParams, WorkCheckStartParams
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -680,17 +680,19 @@ export class WorkChecksTests {
     const asked = await work.readAsync(reply);
     const isAskedOffered = (await work.listAsync()).isOffered;
     const refused = await Assert.throwsAsync(() => work.startAsync(reply), ServiceException);
-    await host.engine.keepPrivateFoldersAsync(new PrivateFoldersParams(asked.goneFolders));
+    for (const folder of asked.goneFolders)
+      await host.engine.keepPrivateFolderAsync(folder);
     const kept = (await work.listAsync()).isOffered;
     WorkChecksTests.writeList(file, []);
-    await host.engine.freePrivateFoldersAsync(new PrivateFoldersParams(asked.goneFolders));
+    for (const folder of (await work.readAsync(reply)).goneFolders)
+      await host.engine.freePrivateFolderAsync(folder);
     const freed = await work.readAsync(reply);
     writeFileSync(file, "half");
     const unreadable = await work.readAsync(reply);
     const isUnreadableOffered = (await work.listAsync()).isOffered;
 
     Assert.areEqual("false|This folder is private, so TeamRun doesn't offer its work to another teammate.", hidden.join("|"));
-    Assert.areEqual(`This folder was private. Is that no longer so? ${work.folder}`, `${String(asked.refusal)} ${asked.goneFolders.join()}`);
+    Assert.areEqual(`This folder was private. Is that no longer so? ${work.folder}`, `${String(asked.refusal)} ${asked.goneFolders.map(t => t.folder).join()}`);
     Assert.areEqual(asked.refusal, refused.message);
     Assert.areEqual("true false null", `${isAskedOffered} ${kept} ${String(freed.refusal)}`);
     Assert.areEqual("TeamRun can't read which folders are private, so it doesn't offer this work to another teammate. true",

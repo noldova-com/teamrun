@@ -280,7 +280,8 @@ import type {
   WrittenTime,
   LinkTarget,
   UnreadCommits,
-  CheckedRun, PrivateFoldersParams, WorkCheck, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams
+  CheckedRun, PrivateFolder, PrivateFoldersParams, PrivateFoldersPayload,
+  WorkCheck, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams
 } from "@noldova/teamrun.protocol";
 
 /**
@@ -4112,18 +4113,32 @@ export interface IChatEngine {
    * @throws {ServiceException} While the check runs or the work is on its way, or when there is none.
    */
   sendWorkBackAsync(params: WorkCheckSendBackParams): Promise<void>;
+  /** Reads the list of private folders, with the folders to ask the person about. */
+  listPrivateFoldersAsync(): Promise<PrivateFoldersPayload>;
   /**
-   * Puts folders back on the list of private folders.
+   * Takes one folder off the list of private folders.
+   * @param folder The folder, as the list was read.
+   * @throws {ServiceException} When its entries or their place changed since, or the list can't be changed.
+   */
+  removePrivateFolderAsync(folder: PrivateFolder): Promise<void>;
+  /**
+   * Puts folders on the list of private folders.
    * @param params The folders.
    * @throws {ServiceException} When the list can't be changed.
    */
-  keepPrivateFoldersAsync(params: PrivateFoldersParams): Promise<void>;
+  addPrivateFoldersAsync(params: PrivateFoldersParams): Promise<void>;
   /**
-   * Notes that folders are no longer private.
-   * @param params The folders.
-   * @throws {ServiceException} When the list can't be changed.
+   * Puts a folder back on the list that left it, as the person answered.
+   * @param folder The folder, as the list was read.
+   * @throws {ServiceException} When its question changed since, or the list can't be changed.
    */
-  freePrivateFoldersAsync(params: PrivateFoldersParams): Promise<void>;
+  keepPrivateFolderAsync(folder: PrivateFolder): Promise<void>;
+  /**
+   * Notes that a folder is no longer private, as the person answered.
+   * @param folder The folder, as the list was read.
+   * @throws {ServiceException} When the list holds it again, its question changed since, or the list can't be changed.
+   */
+  freePrivateFolderAsync(folder: PrivateFolder): Promise<void>;
 
   /**
    * Lists the reminders the running turn's teammate has waiting in the turn's chat, also those it set in an earlier session.
@@ -21352,18 +21367,32 @@ export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILast
    * @throws {ServiceException} While the check runs or the work is on its way, or when there is none.
    */
   public sendWorkBackAsync(params: WorkCheckSendBackParams): Promise<void>;
+  /** Reads the list of private folders, with the folders to ask the person about. */
+  public listPrivateFoldersAsync(): Promise<PrivateFoldersPayload>;
   /**
-   * Puts folders back on the list of private folders.
+   * Takes one folder off the list of private folders.
+   * @param folder The folder, as the list was read.
+   * @throws {ServiceException} When its entries or their place changed since, or the list can't be changed.
+   */
+  public removePrivateFolderAsync(folder: PrivateFolder): Promise<void>;
+  /**
+   * Puts folders on the list of private folders.
    * @param params The folders.
    * @throws {ServiceException} When the list can't be changed.
    */
-  public keepPrivateFoldersAsync(params: PrivateFoldersParams): Promise<void>;
+  public addPrivateFoldersAsync(params: PrivateFoldersParams): Promise<void>;
   /**
-   * Notes that folders are no longer private.
-   * @param params The folders.
-   * @throws {ServiceException} When the list can't be changed.
+   * Puts a folder back on the list that left it, as the person answered.
+   * @param folder The folder, as the list was read.
+   * @throws {ServiceException} When its question changed since, or the list can't be changed.
    */
-  public freePrivateFoldersAsync(params: PrivateFoldersParams): Promise<void>;
+  public keepPrivateFolderAsync(folder: PrivateFolder): Promise<void>;
+  /**
+   * Notes that a folder is no longer private, as the person answered.
+   * @param folder The folder, as the list was read.
+   * @throws {ServiceException} When the list holds it again, its question changed since, or the list can't be changed.
+   */
+  public freePrivateFolderAsync(folder: PrivateFolder): Promise<void>;
   /** @inheritdoc */
   public listOwnRemindersAsync(params: OwnReminderListParams): Promise<ChatRemindersPayload>;
   /** @inheritdoc */
@@ -27463,6 +27492,11 @@ export declare class PrivateFolderReader {
    * @param path An absolute path.
    */
   public static realAsync(path: string): Promise<string>;
+  /**
+   * Names folders with their real paths, as the list holds them.
+   * @param folders The folders.
+   */
+  public static withPlacesAsync(folders: readonly string[]): Promise<readonly string[]>;
 }
 
 /** Reads what a reply changed, for a check. */
@@ -27534,13 +27568,13 @@ export declare class PrivateStanding {
   /** How it stands. */
   public readonly state: PrivateStandingState;
   /** The folders that left the list without a click; none unless the person is asked. */
-  public readonly gone: readonly string[];
+  public readonly gone: readonly PrivateFolder[];
   /**
    * Initializes the standing.
    * @param state How it stands.
    * @param gone The folders the person is asked about; none by default.
    */
-  public constructor(state: PrivateStandingState, gone?: readonly string[]);
+  public constructor(state: PrivateStandingState, gone?: readonly PrivateFolder[]);
 }
 
 /** Builds and tests checked work, both within one limit of time. */
@@ -27601,14 +27635,14 @@ export declare class PrivateFolderWriter {
    */
   public constructor(reader: PrivateFolderReader, timer: ITimer);
   /**
-   * Puts folders on the list, each with its real path.
-   * @param folders The folders.
-   * @throws {ServiceException} When the list can't be read or saved, or another app holds it for 2 seconds.
+   * Puts folders on the list.
+   * @param chooseAsync Tells which paths to add, from the list as it is while no other app can change it; with none, nothing is written.
+   * @throws {ServiceException} When one is a whole drive, or the list can't be read or saved, or another app holds it for 2 seconds.
    */
-  public addAsync(folders: readonly string[]): Promise<void>;
+  public addAsync(chooseAsync: (list: PrivateFolderList) => Promise<readonly string[]>): Promise<void>;
   /**
-   * Takes folders off the list and notes that a click did it.
-   * @param chooseAsync Tells which folders go, from the list as it is while no other app can change it; with none, nothing is written.
+   * Takes entries off the list and notes that a click did it. Other entries stay, also those that lead to the same folder.
+   * @param chooseAsync Tells which entries go, spelled as they are, from the list as it is while no other app can change it; with none, nothing is written.
    * @throws {ServiceException} When the list can't be read or saved, or another app holds it for 2 seconds.
    */
   public removeAsync(chooseAsync: (list: PrivateFolderList) => Promise<readonly string[]>): Promise<void>;
@@ -27635,15 +27669,33 @@ export declare class PrivateFolders {
    */
   public standingOfAsync(folder: string, signal?: AbortSignal | null): Promise<PrivateStanding>;
   /**
-   * Puts folders back on the list.
-   * @param folders The folders.
-   * @throws {ServiceException} When the list can't be changed.
+   * Reads the whole list for the person, each real place once, with the folders to ask about. One that changes at every look, or
+   * holds a path that can't be followed, counts as unreadable.
    */
-  public keepAsync(folders: readonly string[]): Promise<void>;
+  public readAsync(): Promise<PrivateFoldersPayload>;
   /**
-   * Notes that folders that left the list are no longer private, as the person answered. One answered already stays as it is.
-   * @param folders The folders the person was asked about.
-   * @throws {ServiceException} When the list holds one of them again, isn't there, or can't be changed.
+   * Takes one folder off the list, as the person clicked, so nothing asks about it: exactly the entries that were shown, and no other.
+   * @param folder The folder, as the list was read.
+   * @throws {ServiceException} When its entries or the place they lead to changed since, or the list can't be changed.
    */
-  public freeAsync(folders: readonly string[]): Promise<void>;
+  public removeAsync(folder: PrivateFolder): Promise<void>;
+  /**
+   * Puts folders on the list, each with its real path.
+   * @param folders The folders.
+   * @throws {ServiceException} When one is a whole drive, or the list can't be changed.
+   */
+  public addAsync(folders: readonly string[]): Promise<void>;
+  /**
+   * Puts a folder back on the list that left it, as the person answered. One that is back already stays as it is.
+   * @param folder The folder, as the list was read.
+   * @throws {ServiceException} When the entries to ask about, or the place they lead to, changed since, or the list isn't there or can't be changed.
+   */
+  public keepAsync(folder: PrivateFolder): Promise<void>;
+  /**
+   * Notes that a folder that left the list is no longer private, as the person answered. One answered already stays as it is.
+   * @param folder The folder, as the list was read.
+   * @throws {ServiceException} When the list holds it again, the entries to ask about, or the place they lead to, changed since, or the list isn't
+   * there or can't be changed.
+   */
+  public freeAsync(folder: PrivateFolder): Promise<void>;
 }

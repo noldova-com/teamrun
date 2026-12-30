@@ -1545,9 +1545,26 @@ export declare enum MethodName {
    * `WorkCheckSendBackParams`. Result: `null`; `Conflict` while it runs or is on its way back already.
    */
   WorkCheckSendBack = "WorkCheckSendBack",
-  /** Puts folders back on the list of private folders. Parameters: `PrivateFoldersParams`. Result: `null`. */
+  /** Reads the list of private folders. Parameters: `null`. Result: `PrivateFoldersPayload`. */
+  PrivateFolderList = "PrivateFolderList",
+  /**
+   * Puts new folders on the list of private folders. Parameters: `PrivateFoldersParams`. Result: `null`; a whole drive is `InvalidParams`.
+   */
+  PrivateFolderAdd = "PrivateFolderAdd",
+  /**
+   * Puts a folder back on the list that left it without a click. Parameters: `PrivateFolder`, as `PrivateFolderList` or `WorkCheckRead` gave it.
+   * Result: `null`; `Conflict` when the entries to ask about, or the place they lead to, changed meanwhile.
+   */
   PrivateFolderKeep = "PrivateFolderKeep",
-  /** Notes that folders are no longer private. Parameters: `PrivateFoldersParams`. Result: `null`. */
+  /**
+   * Takes one folder off the list of private folders. Parameters: `PrivateFolder`, as `PrivateFolderList` gave it. Result: `null`; `Conflict` when its
+   * entries, or the place they lead to, changed meanwhile.
+   */
+  PrivateFolderRemove = "PrivateFolderRemove",
+  /**
+   * Notes that a folder that left the list is no longer private. Parameters: `PrivateFolder`, as `PrivateFolderList` or `WorkCheckRead` gave it.
+   * Result: `null`; `Conflict` when the list holds it again, or the entries to ask about, or the place they lead to, changed meanwhile.
+   */
   PrivateFolderFree = "PrivateFolderFree",
   /**
    * Lists the reminders the running turn's teammate has waiting in the turn's chat, also those it set in an earlier session, the one that is due
@@ -24145,7 +24162,7 @@ export declare class WorkCheckOptions {
   /** Whether the person agreed to these commands in this folder before. */
   public readonly isTrusted: boolean;
   /** The folders that left the list of private folders without a click, which the person is asked about first; none otherwise. */
-  public readonly goneFolders: readonly string[];
+  public readonly goneFolders: readonly PrivateFolder[];
 
   /**
    * Initializes the value.
@@ -24159,7 +24176,7 @@ export declare class WorkCheckOptions {
    * @throws {ArgumentException} When `messageId` is blank.
    */
   public constructor(messageId: string, refusal: string | null, candidates: readonly CheckCandidate[], commands: readonly string[], commandsKey: string,
-    isTrusted: boolean, goneFolders?: readonly string[]);
+    isTrusted: boolean, goneFolders?: readonly PrivateFolder[]);
 
   /**
    * Reads the value from JSON.
@@ -24291,9 +24308,9 @@ export declare class WorkCheckSendBackParams {
   public toJson(): JsonObject;
 }
 
-/** The folders the person answered for: they were on the list of private folders and left it without a click. */
+/** Folders the person puts on the list of private folders. */
 export declare class PrivateFoldersParams {
-  /** The folders, as `WorkCheckOptions.goneFolders` names them. */
+  /** The folders, as the person chose them. */
   public readonly folders: readonly string[];
 
   /**
@@ -24316,6 +24333,78 @@ export declare class PrivateFoldersParams {
    * @throws {JsonException} When it has another form.
    */
   public static fromReader(reader: JsonReader): PrivateFoldersParams;
+
+  /** Returns the JSON object. */
+  public toJson(): JsonObject;
+}
+
+/** One private folder, as the person sees it: a path, where it really is, and every entry of the list that led there when it was read. */
+export declare class PrivateFolder {
+  /** The path that is shown, the first of the entries. */
+  public readonly folder: string;
+  /** Where the folder really was when the list was read. */
+  public readonly place: string;
+  /** The entries, spelled as in the list. */
+  public readonly entries: readonly string[];
+
+  /**
+   * Initializes the value.
+   * @param folder The path that is shown.
+   * @param place Where the folder really is.
+   * @param entries The entries that lead there.
+   */
+  public constructor(folder: string, place: string, entries: readonly string[]);
+
+  /**
+   * Reads the value from JSON.
+   * @param value The JSON value.
+   * @param path The JSON path errors name.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromJson(value: unknown, path?: string): PrivateFolder;
+
+  /**
+   * Reads the value from a reader.
+   * @param reader The reader.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromReader(reader: JsonReader): PrivateFolder;
+
+  /** Returns the JSON object. */
+  public toJson(): JsonObject;
+}
+
+/** The list of private folders, as the person sees it. */
+export declare class PrivateFoldersPayload {
+  /** `false` when the list can't be read; every folder counts as private then, and nothing changes the list. */
+  public readonly isReadable: boolean;
+  /** The folders on the list, each real place once. */
+  public readonly folders: readonly PrivateFolder[];
+  /** The folders that left the list without a click, so the person is asked about them. */
+  public readonly goneFolders: readonly PrivateFolder[];
+
+  /**
+   * Initializes the value.
+   * @param isReadable `false` when the list can't be read.
+   * @param folders The folders on the list; defaults to none.
+   * @param goneFolders The folders the person is asked about; defaults to none.
+   */
+  public constructor(isReadable: boolean, folders?: readonly PrivateFolder[], goneFolders?: readonly PrivateFolder[]);
+
+  /**
+   * Reads the value from JSON.
+   * @param value The JSON value.
+   * @param path The JSON path errors name.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromJson(value: unknown, path?: string): PrivateFoldersPayload;
+
+  /**
+   * Reads the value from a reader.
+   * @param reader The reader.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromReader(reader: JsonReader): PrivateFoldersPayload;
 
   /** Returns the JSON object. */
   public toJson(): JsonObject;

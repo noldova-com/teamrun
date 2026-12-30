@@ -97,6 +97,24 @@ export class PrivateFolderReader {
     return path;
   }
 
+  public static async withPlacesAsync(folders: readonly string[]): Promise<readonly string[]> {
+    return (await Promise.all(folders.map(async t => [resolve(t), await PrivateFolderReader.realAsync(resolve(t))]))).flat();
+  }
+
+  public static async followsAsync(folders: readonly string[]): Promise<boolean> {
+    try {
+      await Promise.all(folders.map(PrivateFolderReader.realAsync));
+      return true;
+    }
+    catch {
+      return false;
+    }
+  }
+
+  public static isFolderPath(path: string): boolean {
+    return isAbsolute(path) && !path.endsWith(sep) && !path.endsWith(Resources.checkpointPathSeparator);
+  }
+
   private async placesOfAsync(path: string): Promise<readonly string[]> {
     return [this.keyOf(resolve(path)), this.keyOf(await PrivateFolderReader.realAsync(resolve(path)))];
   }
@@ -112,9 +130,5 @@ export class PrivateFolderReader {
       const { folder, at } = JsonObjects.is(t) ? t : {};
       return Object.isString(folder) && Object.isString(at) && PrivateFolderReader.isFolderPath(folder) ? [new FreedFolder(folder, at)] : [];
     });
-  }
-
-  private static isFolderPath(path: string): boolean {
-    return isAbsolute(path) && !path.endsWith(sep) && !path.endsWith(Resources.checkpointPathSeparator);
   }
 }

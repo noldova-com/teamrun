@@ -11,6 +11,7 @@ import { type JsonObject, JsonReader } from "@noldova/context.json";
 
 import { Resources } from "../resources.js";
 import { CheckCandidate } from "./check-candidate.js";
+import { PrivateFolder } from "./private-folder.js";
 
 export class WorkCheckOptions {
   public readonly messageId: string;
@@ -19,10 +20,10 @@ export class WorkCheckOptions {
   public readonly commands: readonly string[];
   public readonly commandsKey: string;
   public readonly isTrusted: boolean;
-  public readonly goneFolders: readonly string[];
+  public readonly goneFolders: readonly PrivateFolder[];
 
   public constructor(messageId: string, refusal: string | null, candidates: readonly CheckCandidate[], commands: readonly string[],
-    commandsKey: string, isTrusted: boolean, goneFolders: readonly string[] = []) {
+    commandsKey: string, isTrusted: boolean, goneFolders: readonly PrivateFolder[] = []) {
     ArgumentException.throwIfNullOrWhitespace(messageId, Resources.messageIdField);
 
     this.messageId = messageId;
@@ -45,13 +46,13 @@ export class WorkCheckOptions {
       reader.readStringArray(Resources.commandsField),
       reader.readString(Resources.commandsKeyField),
       reader.readBoolean(Resources.isTrustedField),
-      reader.readStringArray(Resources.goneFoldersField));
+      reader.readObjectArray(Resources.goneFoldersField).map(t => PrivateFolder.fromReader(t)));
   }
 
   public toJson(): JsonObject {
     return {
       messageId: this.messageId, refusal: this.refusal, candidates: this.candidates.map(t => t.toJson()), commands: [...this.commands],
-      commandsKey: this.commandsKey, isTrusted: this.isTrusted, goneFolders: [...this.goneFolders]
+      commandsKey: this.commandsKey, isTrusted: this.isTrusted, goneFolders: this.goneFolders.map(t => t.toJson())
     };
   }
 }
