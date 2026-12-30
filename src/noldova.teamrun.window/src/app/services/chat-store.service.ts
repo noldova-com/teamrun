@@ -399,7 +399,7 @@ export class ChatStoreService {
   private readonly completingMessages: Set<string> = new Set();
   private readonly recompletingMessages: Set<string> = new Set();
   private readonly waitingReads: Map<string, number> = new Map();
-  private readonly waitingChanges: Map<string, PromiseWithResolvers<void>> = new Map();
+  private readonly waitingChanges: Map<string, readonly (() => void)[]> = new Map();
   private readonly arrivedMessages: Map<string, string> = new Map();
   private readonly waitingReplies: Signal<readonly string[]> = computed(() => {
     const working = this.workingSignal();
@@ -2261,9 +2261,7 @@ export class ChatStoreService {
   }
 
   private nextWaiting(chatId: string): Promise<void> {
-    const next = this.waitingChanges.get(chatId) ?? Promise.withResolvers<void>();
-    this.waitingChanges.set(chatId, next);
-    return next.promise;
+    return new Promise(resolve => this.waitingChanges.set(chatId, [...this.waitingChanges.get(chatId) ?? [], resolve]));
   }
 
   public sendWaitingNow(waiting: WaitingMessage): Promise<boolean> {
@@ -3637,8 +3635,10 @@ export class ChatStoreService {
       void this.readWaitingAsync(payload.chatId, payload.messages, ticket, followed).catch((error: unknown) => ChatStoreService.rethrowUnlessRead(error));
     else
       this.unfollowGone(payload.chatId, payload.messages, followed);
-    this.waitingChanges.get(payload.chatId)?.resolve();
+    const changes = this.waitingChanges.get(payload.chatId) ?? [];
     this.waitingChanges.delete(payload.chatId);
+    for (const tell of changes)
+      tell();
   }
 
   private async readWaitingAsync(chatId: string, held: readonly WaitingMessage[], ticket: number, followed: ReadonlyMap<string, string>): Promise<void> {
