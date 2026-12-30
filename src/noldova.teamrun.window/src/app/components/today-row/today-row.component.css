@@ -26,10 +26,6 @@
   opacity: 0.5;
 }
 
-.avatar {
-  grid-area: 1 / 1;
-}
-
 .name {
   grid-area: 1 / 2;
   color: var(--nol-text-strong);
@@ -74,8 +70,8 @@
 @container (min-width: 44rem) {
   :host {
     grid-template-columns: max-content minmax(0, 8.5rem) minmax(0, 1fr) minmax(0, 8rem) 3.5rem;
+    grid-template-rows: minmax(calc(var(--nol-row-height) + var(--nol-space-1)), auto);
     column-gap: var(--nol-space-3);
-    min-height: calc(var(--nol-row-height) + var(--nol-space-1));
     padding-block: 0;
   }
 
