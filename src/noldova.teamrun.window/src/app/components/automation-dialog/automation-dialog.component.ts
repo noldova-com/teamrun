@@ -102,9 +102,10 @@ export class AutomationDialogComponent {
     const [catalog, provider, chat] = [this.catalog(), this.provider(), this.chat()];
     if (Object.isNull(catalog) || Object.isNull(provider))
       return null;
-    const chosen = catalog.keptMode(chat?.mode ?? null, this.store().kinds().find(t => t.id === provider.kind));
+    const own = chat?.mode ?? null;
+    const chosen = catalog.failed ? own : catalog.keptMode(own, this.store().kinds().find(t => t.id === provider.kind));
     const followed = chat?.followsDefaultMode === true ? null : this.answering()?.mode ?? null;
-    return new AutomationModes(catalog, provider.label, chosen ?? followed);
+    return new AutomationModes(catalog, provider, chosen ?? followed);
   });
   protected readonly isModeHeld: Signal<boolean> = computed(() => this.chatId() !== String.empty && (this.isReadingChats() || this.isChatsUnread()));
   protected readonly mode: Signal<string> = computed(() => !this.isModeHeld() && this.modes()?.isOwn(this.chosenMode()) === true
@@ -263,7 +264,8 @@ export class AutomationDialogComponent {
     }
     this.saving.set(true);
     try {
-      const refusal = await this.automations().saveAsync(this.automation()?.id ?? null, this.chosenRule());
+      const refusal = await this.automations().saveAsync(this.automation(), this.chosenRule(),
+        this.modes()?.shownAs(AutomationDialogComponent.orNull(this.mode())) ?? null);
       this.error.set(refusal);
       if (Object.isNull(refusal))
         this.closed.emit();

@@ -212,8 +212,13 @@ export class Resources {
   public static readonly automationStartsPeriod: number = 3_600_000;
   public static readonly automationStartsReached: string = "Waits: it already started six times in the last hour.";
   public static readonly automationEventsMissed: string = "TeamRun couldn't continue from its last place on GitHub, so it may have missed events";
-  public static readonly automationModeRaised: string = "Turned off: its permission mode may allow more now than when it was saved. "
-    + `Save the ${ProtocolResources.automationWord} again to agree, then turn it on.`;
+  public static readonly automationModeRaised: string = "Turned off: its permission mode allows more now than when it was saved.";
+  public static readonly automationModeUnclear: string = "Turned off: TeamRun can't tell any more what its permission mode allows.";
+  public static readonly automationModeOffered: string = `${Resources.automationModeRaised} Allow that in its menu or choose another mode, then turn it on.`;
+  public static readonly automationModeChanged: string = "Turned off: what its permission mode allows changed since it was saved. "
+    + "Edit it and choose a mode, then turn it on.";
+  public static readonly automationModeOutdated: string = "The permission mode changed since you opened this. Close it and open it again.";
+  public static readonly automationOfferPassed: string = "Nothing was allowed: this changed in the meantime. Look at it again.";
   public static readonly automationPlaceLost: string = "Turned off: TeamRun lost its place on GitHub, or another repository has this address now. "
     + "Check the repository, then turn the automation on again.";
   public static readonly automationWatchFailed: string = "GitHub couldn't be read. TeamRun tries again in a minute.";
@@ -4414,6 +4419,17 @@ export class Resources {
     return `The chat "${chatId}" has no teammate that answers it; name one of its teammates.`;
   }
 
+  public static formatAutomationLevelOffer(level: number): string {
+    switch (level) {
+      case Resources.handOffAsksLevel:
+        return "Allow changes that it asks for first";
+      case Resources.handOffEditsUnaskedLevel:
+        return "Allow changing files without asking";
+      default:
+        return "Allow everything without asking";
+    }
+  }
+
   public static formatAutomationModeUnkept(provider: string): string {
     return `${provider} has no permission mode that keeps to the one it was saved with. `
       + `Open the ${ProtocolResources.automationWord}, choose a mode and save it again.`;
@@ -4421,6 +4437,10 @@ export class Resources {
 
   public static formatAutomationProviderMissing(teammate: string): string {
     return `${teammate}'s provider was removed or isn't installed. Choose another provider for ${teammate} first.`;
+  }
+
+  public static formatAutomationModeUnknown(teammate: string): string {
+    return `TeamRun doesn't know yet which permission mode ${teammate} has. Choose one for ${teammate} first.`;
   }
 
   public static formatAutomationModeTooHigh(teammate: string): string {

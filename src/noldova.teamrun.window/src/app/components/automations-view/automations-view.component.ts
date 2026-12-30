@@ -12,7 +12,7 @@ import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, i
 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { type Automation, type AutomationRun, type Chat, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { type Automation, type AutomationOffer, type AutomationRun, type Chat, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { ButtonComponent, ButtonVariant, DialogService, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
@@ -119,6 +119,10 @@ export class AutomationsViewComponent {
 
   protected turn(automation: Automation, isOn: boolean): void {
     void this.reportAsync(this.automations.switchAsync(automation, isOn));
+  }
+
+  protected agree(automation: Automation, offer: AutomationOffer): void {
+    void this.reportAsync(this.automations.agreeAsync(automation, offer));
   }
 
   protected run(automation: Automation): void {
