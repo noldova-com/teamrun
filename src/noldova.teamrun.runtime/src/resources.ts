@@ -206,6 +206,10 @@ export class Resources {
     [SaveStep.Write]: "writing",
     [SaveStep.Flush]: "waiting for the disk to flush it"
   };
+  public static readonly showAutomationsCommand: string = "showAutomations";
+  public static readonly automationOffNotice: string = "automationOff";
+  public static readonly automationWaitsNotice: string = "automationWaits";
+  public static readonly automationWaitsText: string = "It asks for your permission. Open its chat to answer.";
   public static readonly providerUpdateAvailableNotice: string = "providerUpdateAvailable";
   public static readonly providerUpdatedNotice: string = "providerUpdateInstalled";
   public static readonly providerUpdateFailedNotice: string = "providerUpdateFailed";
@@ -1248,6 +1252,14 @@ export class Resources {
 
   public static formatReplyFailed(name: string | null): string {
     return Object.isNull(name) ? "A reply failed" : `${name}'s reply failed`;
+  }
+
+  public static formatAutomationWaits(name: string): string {
+    return `“${name}” waits for you`;
+  }
+
+  public static formatAutomationOff(name: string): string {
+    return `“${name}” turned itself off`;
   }
 
   public static formatProviderUpdateAvailable(name: string, version: string): string {
