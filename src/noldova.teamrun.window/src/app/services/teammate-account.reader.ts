@@ -102,7 +102,7 @@ export class TeammateAccountReader {
   private runningOf(conversationId: string, teammateId: string): readonly AccountUse[] {
     const provenance = this.store.workingReplies()
       .find(t => t.chatId === conversationId && t.teammateId === teammateId && t.status !== MessageStatus.Pending)?.provenance ?? null;
-    return Object.isNull(provenance) || Object.isNull(provenance.providerId) ? []
+    return Object.isNull(provenance) || provenance.awaitsAccount || Object.isNull(provenance.providerId) ? []
       : this.usesOf(new TeammateFallback(provenance.providerId, provenance.requested.model, provenance.requested.effort));
   }
 }

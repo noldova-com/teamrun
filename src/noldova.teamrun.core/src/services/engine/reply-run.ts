@@ -417,6 +417,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   public async executeAsync(adapter: IProviderAdapter, request: TurnRequest, notes: readonly string[] = [], moved: MoveNote | null = null,
     handover: HandoverNote | null = null, early: number | null = null): Promise<void> {
     this.extraFolders = request.extraDirectories;
+    this.takeAccount();
     try {
       await this.startAsync();
       this.writes = this.startWrites();
@@ -1365,6 +1366,21 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       return false;
     const payload = ReplyRun.restoredOf(detail, detail.payload);
     return record.isCallOf(payload[ProtocolResources.servedToolField], payload[ProtocolResources.servedInputField]);
+  }
+
+  public async takeAccountAsync(): Promise<void> {
+    this.takeAccount();
+    await this.updateProvenanceAsync(false);
+  }
+
+  private takeAccount(): void {
+    if (!this.provenance.awaitsAccount)
+      return;
+    const provenance = this.provenance.withAccountAwaited(false);
+    this.provenance = provenance;
+    this.shown.note(t => t.withProvenance(provenance));
+    this.message = this.message.withProvenance(provenance);
+    this.provenanceStored = false;
   }
 
   private async startAsync(): Promise<void> {

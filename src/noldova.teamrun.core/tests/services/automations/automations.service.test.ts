@@ -314,6 +314,26 @@ export class AutomationsServiceTests {
   }
 
   @TestMethod
+  public async clearsTheNoteOfAOneTimeRuleThatWaitedForUsageOnceThePersonStartsIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
+    const chat = await host.createChatAsync();
+    await EarlierOrganizationChat.takeAsync(host, chat, teammate);
+    await AutomationsServiceTests.usedUpAsync(host, teammate, chat);
+    await AutomationsServiceTests.saveAsync(host, teammate, { chatId: chat.id, time: AutomationsServiceTests.once("1970-01-03") });
+    host.timer.advance(96 * AutomationsServiceTests.HOUR);
+    await host.automations.checkAsync();
+    const { automations: [waiting] } = await host.automations.listAsync();
+
+    const { automations: [started], runs } = await host.automations.runNowAsync(new AutomationIdParams(waiting?.id ?? ""));
+
+    Assert.areEqual(Resources.formatAutomationUsedUp(AutomationsServiceTests.reset), waiting?.note);
+    Assert.isTrue(waiting?.isOn === true && started?.isOn === false && Object.isNull(started.note), "Its time is used up, and it waits no longer.");
+    Assert.areEqual(1, runs.filter(t => !Object.isNull(t.startedAt)).length);
+    await host.engine.waitForIdle();
+  }
+
+  @TestMethod
   public async movesTheNextTimeToTheZoneTheComputerHasNow(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");

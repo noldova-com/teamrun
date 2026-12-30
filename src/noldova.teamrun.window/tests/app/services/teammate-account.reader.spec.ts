@@ -159,6 +159,32 @@ describe("TeammateAccountReader", () => {
     expect(order()?.at(0)).toBe("a1");
   });
 
+  it("keeps the account in use in view until a reply starts on another one, whatever account it was prepared for", async () => {
+    await create(teammate(["a2", "a3"]), [plan("a1", 99), plan("a2", 2), plan("a3", 5)], "a2");
+    const awaiting = (sequence: number, status: MessageStatus): Message => {
+      const { requested, observed } = SampleData.provenance;
+      return reply(sequence, "a1", status).withProvenance(new Provenance("a1", requested, observed, null, false).withAccountAwaited(true));
+    };
+    const seen = [order()?.at(0)];
+    const show = (name: EventName, message: Message): void => {
+      context.emit(name, message.toJson());
+      seen.push(order()?.at(0));
+    };
+
+    show(EventName.MessageCreated, awaiting(7, MessageStatus.Pending));
+    show(EventName.MessageUpdated, awaiting(7, MessageStatus.Running));
+    show(EventName.MessageUpdated, reply(7, "a2", MessageStatus.Running));
+    show(EventName.MessageCreated, awaiting(8, MessageStatus.Pending));
+    show(EventName.MessageUpdated, reply(7, "a2", MessageStatus.Completed));
+    show(EventName.MessageUpdated, SampleData.withStatus(awaiting(8, MessageStatus.Pending), MessageStatus.Cancelled));
+    show(EventName.MessageCreated, awaiting(9, MessageStatus.Pending));
+    show(EventName.MessageUpdated, awaiting(9, MessageStatus.Running));
+    show(EventName.MessageUpdated, reply(9, "a3", MessageStatus.Running));
+    show(EventName.MessageUpdated, reply(9, "a3", MessageStatus.Completed));
+
+    expect(seen.join()).toBe("a2,a2,a2,a2,a2,a2,a2,a2,a2,a3,a3");
+  });
+
   it("goes on with the account that resets soonest, or in the list's order with that option off, before any session", async () => {
     const plans = [plan("a1", 100), plan("a2", 10), plan("a3", 10, "2026-10-23T09:00:00.000Z")];
     await create(teammate(["a2", "a3"]), plans);
