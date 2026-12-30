@@ -32,10 +32,21 @@ export class AutomationModes {
   public static requireWithin(adapter: IProviderAdapter, mode: string | null, saved: SenderAutomation): string | null {
     for (const kept of AutomationModes.within(adapter, mode, saved))
       return kept;
-    throw new ServiceException(ErrorCode.Conflict, Resources.formatAutomationModeUnkept(adapter.descriptor.displayName), []);
+    throw new ServiceException(ErrorCode.Conflict, AutomationModes.refusalOf(adapter, mode, saved), []);
+  }
+
+  public static refusalOf(adapter: IProviderAdapter, mode: string | null, saved: SenderAutomation): string {
+    return AutomationModes.isRaised(adapter, mode, saved) ? Resources.automationModeRaised : Resources.formatAutomationModeUnkept(adapter.descriptor.displayName);
+  }
+
+  public static allowsMore(level: number | null, saved: number | null): boolean {
+    return level !== saved && level !== Resources.handOffReadOnlyLevel && saved !== Resources.handOffUnrestrictedLevel
+      && (Object.isNull(level) || Object.isNull(saved) || level > saved);
   }
 
   public static within(adapter: IProviderAdapter, mode: string | null, saved: SenderAutomation): readonly (string | null)[] {
+    if (AutomationModes.isRaised(adapter, mode, saved))
+      return [];
     const own = mode ?? adapter.defaultMode;
     const level = AutomationModes.levelOf(adapter, own);
     const ceiling = saved.modeLevel;
@@ -52,6 +63,12 @@ export class AutomationModes {
       return [saved.modeId];
     const lower = ModeLevels.translate(adapter, countsLevel ? ceiling : Math.max(ceiling - 1, Resources.handOffReadOnlyLevel));
     return Object.isNull(lower) ? [] : [lower];
+  }
+
+  private static isRaised(adapter: IProviderAdapter, mode: string | null, saved: SenderAutomation): boolean {
+    const own = mode ?? adapter.defaultMode;
+    return saved.kind === adapter.descriptor.id && !saved.isLevelOnly && own === saved.modeId && adapter.modes.some(t => t.id === own)
+      && AutomationModes.allowsMore(AutomationModes.levelOf(adapter, own), saved.modeLevel);
   }
 
   private static isKnown(adapter: IProviderAdapter, id: string | null): boolean {

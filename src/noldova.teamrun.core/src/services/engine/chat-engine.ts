@@ -1994,7 +1994,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
       return null;
     const adapter = this.registry.get(kind);
     const mode = await this.cappedModeOfAsync(teammate, kind, chatId, limit, transaction);
-    return AutomationModes.within(adapter, mode, limit.automation).length === 0 ? Resources.formatAutomationModeUnkept(adapter.descriptor.displayName) : null;
+    return AutomationModes.within(adapter, mode, limit.automation).length === 0 ? AutomationModes.refusalOf(adapter, mode, limit.automation) : null;
   }
 
   private async cappedModeOfAsync(teammate: Teammate, kind: string, chatId: string, limit: AnswerLimit, transaction?: SqlTransaction): Promise<string | null> {

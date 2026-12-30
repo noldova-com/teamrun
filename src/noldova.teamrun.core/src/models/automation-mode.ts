@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { AutomationModes } from "./automation-modes.js";
+
 export class AutomationMode {
   public readonly kind: string;
   public readonly id: string | null;
@@ -21,5 +23,9 @@ export class AutomationMode {
 
   public isSame(other: AutomationMode): boolean {
     return this.kind === other.kind && this.id === other.id && this.level === other.level;
+  }
+
+  public isRaisedTo(now: AutomationMode): boolean {
+    return this.kind === now.kind && this.id === now.id && AutomationModes.allowsMore(now.level, this.level);
   }
 }

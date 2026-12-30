@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AutomationModes, Resources } from "@noldova/teamrun.core";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { AutomationMode, AutomationModes, Resources } from "@noldova/teamrun.core";
 import { SenderAutomation } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -53,6 +53,31 @@ export class AutomationModesTests {
 
     Assert.areEqual(Resources.formatAutomationModeUnkept(adapter.descriptor.displayName), error.message);
     Assert.areEqual("edit", AutomationModes.requireWithin(adapter, "edit", new SenderAutomation("a1", "fake", "edit", Resources.handOffEditsUnaskedLevel)));
+  }
+
+  @TestMethod
+  public refusesTheSavedModeOnceItMayAllowMoreThanWhenItWasSaved(): void {
+    const adapter = AutomationModesTests.adapter();
+    const levels = [null, Resources.handOffReadOnlyLevel, Resources.handOffAsksLevel, Resources.handOffEditsUnaskedLevel, Resources.handOffUnrestrictedLevel];
+
+    const rows = ["read", "ask", "edit", "plain", "all"].map(id => `${id}: ${levels.map(t =>
+      AutomationModes.within(adapter, id, new SenderAutomation("a1", "fake", id, t)).join() || "-").join(" ")}`);
+    const raised = Assert.throws(() => AutomationModes.requireWithin(adapter, "edit", new SenderAutomation("a1", "fake", "edit", Resources.handOffAsksLevel)),
+      ServiceException);
+
+    Assert.areEqual(["read: read read read read read", "ask: - - ask ask ask", "edit: - - - edit edit", "plain: plain - - - plain", "all: - - - - all"].join("\n"), rows.join("\n"));
+    Assert.areEqual(Resources.automationModeRaised, raised.message);
+  }
+
+  @TestMethod
+  @TestData("fake", "ask", 2, true)
+  @TestData("fake", "ask", 1, false)
+  @TestData("fake", "ask", 0, false)
+  @TestData("fake", "ask", null, true)
+  @TestData("fake", "edit", 2, false)
+  @TestData("other", "ask", 2, false)
+  public tellsWhetherAModeMayAllowMoreNow(kind: string, id: string, level: number | null, isRaised: boolean): void {
+    Assert.areEqual(isRaised, new AutomationMode("fake", "ask", 1, "Ask").isRaisedTo(new AutomationMode(kind, id, level, "Ask")));
   }
 
   @TestMethod

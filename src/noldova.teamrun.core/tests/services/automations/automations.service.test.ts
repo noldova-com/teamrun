@@ -416,6 +416,53 @@ export class AutomationsServiceTests {
   }
 
   @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async startsNothingOnceItsModeAllowsMoreUntilThePersonSavedItAgainAndTurnedItOn(isDue: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
+    const { automations: [saved] } = await AutomationsServiceTests.saveAsync(host, teammate);
+    const id = saved?.id ?? "";
+    host.adapter.asksBeforeEditsModes = [];
+    host.adapter.editsUnaskedModes = ["edit", "ask"];
+
+    if (isDue)
+      await AutomationsServiceTests.nextRunAsync(host);
+    else
+      Assert.areEqual(Resources.automationModeRaised, await AutomationsServiceTests.refusalAsync(() => AutomationsServiceTests.saveAsync(host, teammate, { id })));
+    const { automations: [raised] } = await host.automations.listAsync();
+    await host.automations.switchAsync(new AutomationSwitchParams(id, true));
+    await AutomationsServiceTests.nextRunAsync(host);
+    const { automations: [again] } = await host.automations.listAsync();
+    const refused = await AutomationsServiceTests.runsAsync(host);
+    const before = host.adapter.requests.length;
+    const { automations: [agreed] } = await AutomationsServiceTests.saveAsync(host, teammate, { id });
+    await host.automations.switchAsync(new AutomationSwitchParams(id, true));
+    await AutomationsServiceTests.nextRunAsync(host);
+
+    Assert.areEqual([raised, again].map(() => `false ${Resources.automationModeRaised}`).join(), [raised, again].map(t => `${String(t?.isOn)} ${String(t?.note)}`).join());
+    Assert.areEqual((isDue ? [1, 2] : [1]).map(() => `Failed: ${Resources.automationModeRaised}`).join("; "), refused);
+    Assert.areEqual(0, before);
+    Assert.areEqual("false null", `${String(agreed?.isOn)} ${String(agreed?.note)}`);
+    Assert.areEqual("ask", host.adapter.requests.map(t => t.requested.mode).join());
+  }
+
+  @TestMethod
+  public async runsOnInItsModeOnceThatAllowsLess(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "edit");
+    const { automations: [saved] } = await AutomationsServiceTests.saveAsync(host, teammate);
+    host.adapter.asksBeforeEditsModes = ["ask", "edit"];
+    host.adapter.editsUnaskedModes = [];
+
+    await AutomationsServiceTests.nextRunAsync(host);
+    const { automations: [after] } = await AutomationsServiceTests.saveAsync(host, teammate, { id: saved?.id ?? "" });
+
+    Assert.areEqual("edit", host.adapter.requests.map(t => t.requested.mode).join());
+    Assert.areEqual("true null", `${String(after?.isOn)} ${String(after?.note)}`);
+  }
+
+  @TestMethod
   public async runsAOneTimeRuleOnceAndRefusesItOnceItsTimeHasPassed(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
