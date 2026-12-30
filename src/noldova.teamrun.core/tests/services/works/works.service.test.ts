@@ -7,6 +7,7 @@
  */
 
 import { SqlQuery } from "@noldova/context.data.sql";
+import type { JsonObject } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources } from "@noldova/teamrun.core";
 import {
@@ -262,7 +263,7 @@ export class WorksServiceTests {
     await works.restAsync();
 
     Assert.areEqual("|b>r-b()", left);
-    Assert.areEqual("b", await WorksServiceTests.idsAsync(host));
+    Assert.areEqual("b,c", await WorksServiceTests.idsAsync(host));
   }
 
   @TestMethod
@@ -494,6 +495,110 @@ export class WorksServiceTests {
     Assert.areEqual(0, working.length, JSON.stringify(working.map(t => t.toJson())));
     Assert.areEqual(2, finished.length);
     Assert.isFalse(finished.some(t => t.replyId === unread.id));
+  }
+
+  @TestMethod
+  public async endsBothPiecesOfWorkWhoseSubAgentsEndsStartOneReplyTogether(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await using works = new Works(host);
+    const { id } = await host.createChatAsync();
+    const alice = await WorksServiceTests.teammateAsync(host, "Alice");
+    for (const text of ["first", "second"]) {
+      const sent = await host.engine.sendAsync(new MessageSendParams(id, `@Alice ${text}`, null, null, [], [alice.id]));
+      await host.engine.waitForIdle();
+      const reply = Listed.at(sent.replies, 0);
+      await WorksServiceTests.insertWakeAsync(host, { id: text, kind: "SubAgent", chatId: id, sourceMessageId: reply.id, watchedChatId: id,
+        watchedIds: [`run-${text}`], state: "Ready", text: `${text} ended.`, hop: 1, createdAt: "t", turns: 1, place: 1,
+        view: { kind: "subAgent", name: text, ending: "completed", text: "Done" } });
+    }
+    await works.settleAsync();
+    const waiting = (await works.service.listAsync()).working.length;
+
+    await host.engine.reconcileAsync();
+    await host.adapter.requested(3);
+    await host.until("the shared reply's end", async () => (await host.messages.listOpenAsync()).length === 0);
+    await host.engine.waitForIdle();
+    await works.settleAsync();
+    const { working, finished } = await works.service.listAsync();
+
+    Assert.areEqual(2, waiting);
+    Assert.areEqual(3, host.adapter.requests.length);
+    Assert.areEqual(0, working.length, JSON.stringify(working.map(t => t.toJson())));
+    Assert.areEqual("@Alice first,@Alice second", finished.map(t => t.text).toSorted().join());
+  }
+
+  @TestMethod
+  public async endsWorkOnceTheAnswerItWaitedForIsNoLongerNeeded(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await using works = new Works(host);
+    const [asking, answering] = [await host.createChatAsync(), await host.createChatAsync()];
+    await works.askAsync(asking.id, "release");
+    await works.replyAsync(asking.id, "r1", "release", "bob");
+    await works.askAsync(answering.id, "test", new MessageSender(asking.id, null, "Claude"), null, "r1");
+    await works.replyAsync(answering.id, "r2", "test", "tess");
+    await WorksServiceTests.insertWakeAsync(host, { id: "w", kind: "Reply", chatId: asking.id, sourceMessageId: "r1", watchedChatId: answering.id,
+      watchedIds: ["r2"], state: "Waiting", text: null, hop: 1, createdAt: "t", quiet: true });
+    await works.endAsync("r1");
+    await works.endAsync("r2");
+    await works.settleAsync();
+    const waiting = await works.workingAsync();
+
+    await host.engine.forgetAsync([answering.id]);
+    await works.settleAsync();
+
+    Assert.areEqual("release>r2(bob+tess)", waiting);
+    Assert.areEqual("|release>r2(bob+tess)", `${await works.workingAsync()}|${await works.finishedAsync()}`);
+  }
+
+  @TestMethod
+  @TestData(true, true)
+  @TestData(true, false)
+  @TestData(false, true)
+  @TestData(false, false)
+  public async endsWorkWhoseLastReplyGoesWithItsChatOrARewind(isDeleted: boolean, hasEnded: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await using works = new Works(host);
+    const [asking, answering] = [await host.createChatAsync(), await host.createChatAsync()];
+    await works.askAsync(asking.id, "release");
+    await works.replyAsync(asking.id, "r1", "release", "bob");
+    await works.askAsync(answering.id, "test", new MessageSender(asking.id, null, "Claude"), null, "r1");
+    await works.replyAsync(answering.id, "r2", "test", "tess");
+    await works.endAsync("r1");
+    await works.settleAsync();
+    const waiting = await works.workingAsync();
+    if (hasEnded)
+      await works.endAsync("r2");
+
+    const { connection } = host.context.database;
+    const table = host.context.messageTable;
+    await connection.runInTransactionAsync(t => isDeleted ? table.deleteByChatAsync(answering.id, t) : table.deleteFromSequenceAsync(answering.id, 0, t));
+    await works.settleAsync();
+
+    Assert.areEqual("release>r2(bob+tess)", waiting);
+    Assert.areEqual("|release>r1(bob)", `${await works.workingAsync()}|${await works.finishedAsync()}`);
+  }
+
+  @TestMethod
+  public async tellsThatTheListsChangedOnceAChatWithFinishedWorkIsDeleted(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await using works = new Works(host);
+    const { id } = await host.createChatAsync();
+    await works.askAsync(id, "ask");
+    await works.replyAsync(id, "r1", "ask", "bob");
+    await works.endAsync("r1");
+    await works.settleAsync();
+    const told = host.listener.count(EventName.WorksChanged);
+
+    await host.chats.deleteAsync(new ChatIdParams(id));
+    await works.settleAsync();
+
+    Assert.areEqual("", await works.finishedAsync());
+    Assert.areEqual(1, host.listener.count(EventName.WorksChanged) - told);
+  }
+
+  private static async insertWakeAsync(host: CoreHost, json: JsonObject): Promise<void> {
+    await host.context.database.connection.executeAsync(new SqlQuery("INSERT INTO chatWakes (id, chatId, state, json, updatedAt) VALUES (?, ?, ?, ?, 't')",
+      [String(json["id"]), String(json["chatId"]), String(json["state"]), JSON.stringify(json)]));
   }
 
   private static async teammateAsync(host: CoreHost, name: string): Promise<Teammate> {
