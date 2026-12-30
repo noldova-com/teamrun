@@ -2870,7 +2870,7 @@ describe("ProjectsViewComponent", () => {
       const panel = box(element());
       const inline = AppearanceFixture.measureLook("content-padding-inline");
       const block = AppearanceFixture.measureLook("view-padding-block");
-      const first = box(action(Resources.newConversationLabel));
+      const first = box(action(Resources.todayTitle));
       const end = (): number => Math.max(...[...list.children].map(t => box(t).bottom));
 
       expect([getComputedStyle(list).overflowY, list.scrollHeight > list.clientHeight, list.clientLeft, list.clientTop]).toEqual(["auto", true, 0, 0]);

@@ -155,13 +155,13 @@ describe("TeamRun's window part", () => {
     await createPart().activateAsync(context);
     const shows = context.commands.slice(0, 7);
 
-    expect(shows.map(t => [t.name, t.title, t.icon, t.defaultKey])).toEqual([
-      ["teamrun.showTeammates", "Manage teammates", "group", null],
-      ["teamrun.showProviders", "Manage providers", "key", null],
-      ["teamrun.showArchivedChats", "Show archived chats", "inventory_2", null],
-      ["teamrun.showMcpServers", "Manage MCP servers", "hub", null],
-      ["teamrun.showComputerUseGrants", "Manage computer use", "desktop_windows", null],
-      ["teamrun.showOutsideSessions", "Connect outside agents", "hub", null],
+    expect(shows.map(t => [t.name, t.title, t.icon, t.defaultKey?.text])).toEqual([
+      ["teamrun.showTeammates", "Manage teammates", "group", undefined],
+      ["teamrun.showProviders", "Manage providers", "key", undefined],
+      ["teamrun.showArchivedChats", "Show archived chats", "inventory_2", undefined],
+      ["teamrun.showMcpServers", "Manage MCP servers", "hub", undefined],
+      ["teamrun.showComputerUseGrants", "Manage computer use", "desktop_windows", undefined],
+      ["teamrun.showOutsideSessions", "Connect outside agents", "hub", undefined],
       ["teamrun.showToday", "Show Today", "inbox", "Mod+Shift+D"]
     ]);
     expect(await Promise.all(shows.map(t => t.runAsync(null)))).toEqual([null, null, null, null, null, null, null]);
@@ -245,7 +245,7 @@ describe("TeamRun's window part", () => {
     await createPart().activateAsync(context);
 
     expect(context.commands.map(t => t.name)).toEqual(declaration.contributes.commands);
-    expect(context.commands.slice(6).map(t => [t.name, t.title, t.icon, t.defaultKey?.text])).toEqual([
+    expect(context.commands.slice(7).map(t => [t.name, t.title, t.icon, t.defaultKey?.text])).toEqual([
       ["teamrun.showOrganizationChat", "Show organization chat", "forum", undefined],
       ["teamrun.hideOrganizationChat", "Hide organization chat", "forum", undefined],
       ["teamrun.newConversation", "New chat", "edit_square", "Mod+N"],
