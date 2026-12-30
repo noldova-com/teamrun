@@ -658,15 +658,21 @@ export class AutomationsServiceTests {
   }
 
   @TestMethod
-  public async savesWithoutAModeOnlyWhereTheProviderHasNone(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async savesWithoutAModeOnlyWhereTheProviderHasNone(hasModes: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = hasModes ? ["ask", "all"] : [];
+    host.adapter.hidesDefaultMode = hasModes;
     const provider = await host.createProviderAsync();
     const teammate = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, null, null, null, null, null));
     const params = new AutomationSaveParams(null, AutomationsServiceTests.ruleOf(teammate, {}), null, new AutomationModeLevel("fake", null, null));
 
-    const { automations: [saved] } = await host.automations.saveAsync(params);
+    const refusal = await AutomationsServiceTests.outcomeAsync(host, params);
+    const saved = (await host.automations.listAsync()).automations.map(t => `${String(t.isOn)} ${String(t.mode?.id)} ${String(t.mode?.level)}`);
 
-    Assert.areEqual("true null null", `${String(saved?.isOn)} ${String(saved?.mode?.id)} ${String(saved?.mode?.level)}`);
+    Assert.areEqual(hasModes ? Resources.formatAutomationModeUnknown("Ada") : "", refusal);
+    Assert.areEqual(hasModes ? "" : "true null null", saved.join());
   }
 
   @TestMethod

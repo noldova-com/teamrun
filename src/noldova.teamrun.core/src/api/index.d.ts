@@ -9504,6 +9504,13 @@ export declare class Resources {
   public static formatAutomationModeTooHigh(teammate: string): string;
 
   /**
+   * Why an automation isn't saved with the teammate's own mode while the provider has modes, but not which one is its default.
+   *
+   * @param teammate The teammate's name.
+   */
+  public static formatAutomationModeUnknown(teammate: string): string;
+
+  /**
    * The words before an automation's message in the prompt of the teammate that answers it.
    * @param name The automation's name.
    */

@@ -1774,6 +1774,8 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     const adapter = this.registry.get(kind);
     const own = (Object.isNull(chatId) ? teammate.mode : await this.ownModeOfAsync(teammate, kind, chatId, AnswerLimit.none)) ?? adapter.defaultMode;
     const id = mode ?? own;
+    if (Object.isNull(id) && adapter.modes.length > 0)
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatAutomationModeUnknown(teammate.name), [teammateId]);
     if (id !== own && !adapter.modes.some(t => t.id === id && t.id !== adapter.planMode))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatAutomationModeUnkept(adapter.descriptor.displayName), [String(id)]);
     if (id !== own && !AutomationModes.isLower(adapter, id, own))

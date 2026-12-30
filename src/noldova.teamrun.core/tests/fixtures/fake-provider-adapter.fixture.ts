@@ -90,6 +90,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public effortLevels: readonly string[] | null = ["medium", "high"];
   public contextWindows: Readonly<Record<string, ProviderContextWindows>> = {};
   public modeIds: readonly string[] = [];
+  public hidesDefaultMode: boolean = false;
   public modeNames: ReadonlyMap<string, string> = new Map<string, string>();
   public unrestrictedModes: readonly string[] = [];
   public readOnlyModes: readonly string[] = [];
@@ -261,7 +262,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   }
 
   public get defaultMode(): string | null {
-    return this.modeIds[0] ?? null;
+    return this.hidesDefaultMode ? null : this.modeIds[0] ?? null;
   }
 
   public reportLimits(): void {

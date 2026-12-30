@@ -4440,6 +4440,10 @@ export class Resources {
     return `${teammate}'s provider was removed or isn't installed. Choose another provider for ${teammate} first.`;
   }
 
+  public static formatAutomationModeUnknown(teammate: string): string {
+    return `TeamRun doesn't know yet which permission mode ${teammate} has. Choose one for ${teammate} first.`;
+  }
+
   public static formatAutomationModeTooHigh(teammate: string): string {
     return `The permission mode is higher than the one ${teammate} has now. Choose a lower one.`;
   }
