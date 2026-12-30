@@ -13,5 +13,5 @@ import type { ProcessSecret } from "../models/process-secret.js";
 import type { IClaudeQuery } from "./i-claude-query.js";
 
 export interface IClaudeQueryFactory {
-  start(prompt: string | AsyncIterable<SDKUserMessage>, options: Options, origin: ProcessOrigin, secret: ProcessSecret | null): IClaudeQuery;
+  start(prompt: string | AsyncIterable<SDKUserMessage>, options: Options, origin: ProcessOrigin, secret: ProcessSecret | null, onExit?: (code: number | null, signal: string | null) => void): IClaudeQuery;
 }

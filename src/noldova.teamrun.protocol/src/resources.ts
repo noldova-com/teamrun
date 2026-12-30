@@ -101,6 +101,8 @@ export class Resources {
   public static readonly automationTextTooLong: string = "The text is longer than 20,000 characters.";
   public static readonly automationsField: string = "automations";
   public static readonly isHeldField: string = "isHeld";
+  public static readonly areAgentsStoppedField: string = "areAgentsStopped";
+  public static readonly automationGitHubSignedOut: string = "Sign in to GitHub, so that TeamRun can see what happens there.";
   public static readonly automationsWord: string = "automations";
   public static readonly automationTwice: string = "An automation is listed twice.";
   public static readonly outsideSenderAutomation: string = "An outside sender is no automation.";
@@ -166,11 +168,13 @@ export class Resources {
   public static readonly runsField: string = "runs";
   public static readonly unsureField: string = "unsure";
   public static readonly limitsField: string = "limits";
-  public static readonly changedSinceField: string = "changedSince";
   public static readonly replyField: string = "reply";
   public static readonly candidatesField: string = "candidates";
   public static readonly commandsField: string = "commands";
   public static readonly commandsKeyField: string = "commandsKey";
+  public static readonly filesKeyField: string = "filesKey";
+  public static readonly uncomparedField: string = "uncompared";
+  public static readonly seenKeyField: string = "seenKey";
   public static readonly isTrustedField: string = "isTrusted";
   public static readonly goneFoldersField: string = "goneFolders";
   public static readonly isReadableField: string = "isReadable";
@@ -294,6 +298,7 @@ export class Resources {
   public static readonly writeField: string = "write";
   public static readonly unansweredIdField: string = "unansweredId";
   public static readonly lastWriteField: string = "lastWrite";
+  public static readonly writeIdField: string = "writeId";
   public static readonly draftAttachmentsTooMany: string = "A draft holds at most 10 attachments.";
   public static readonly draftRevisionInvalid: string = "A draft's revision is a positive whole number.";
   public static readonly draftBaseRevisionInvalid: string = "The revision a draft's write is based on is a whole number, 0 when the draft was never written.";
@@ -1175,6 +1180,10 @@ export class Resources {
   public static readonly isRememberedField: string = "isRemembered";
   public static readonly isAskedField: string = "isAsked";
   public static readonly noteField: string = "note";
+  public static readonly offerField: string = "offer";
+  public static readonly openedModeField: string = "openedMode";
+  public static readonly shownModeField: string = "shownMode";
+  public static readonly offerKeyField: string = "offerKey";
   public static readonly fetchedAtField: string = "fetchedAt";
   public static readonly environmentField: string = "environment";
   public static readonly referenceField: string = "reference";

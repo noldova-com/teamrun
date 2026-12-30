@@ -10,13 +10,14 @@ LICENSE file in the root directory of this source tree.
   @if (isAccepted()) {
     <p class="line" tabindex="-1">
       <nol-teamrun-teammate-avatar [teammate]="teammateOf(work.checkerId)" [size]="byline" [decorative]="true" />
-      <span>{{ work.checker }} checked it, and you accepted it.</span>
+      <span>{{ acceptedBy(work) }}</span>
     </p>
   } @else {
-    <nol-checked-card [work]="work" [time]="timeOf(work)" [initials]="initialsOf(work)" [color]="colorOf(work)" [problem]="problem()"
-      (accepted)="accept()" (stopped)="stop()" (sentBack)="sendBack($event)" (shown)="shown.emit()">
-      @if (canRepeat()) {
-        <button type="button" nol-button nolCheckedAgain [variant]="secondary" [nolMenuTriggerFor]="checkMenu"
+    <nol-checked-card [work]="work" [time]="timeOf(work)" [news]="newsOf(work)"
+      [initials]="initialsOf(work)" [color]="colorOf(work)" [problem]="problem()"
+      [draft]="draftFor(work)" (accepted)="accept(work, $event)" (stopped)="stop()" (sentBack)="sendBack(work, $event)" (shown)="shown.emit()">
+      @if (isOffered()) {
+        <button type="button" nol-button nolCheckedAgain [class.waiting]="!canRepeat()" [variant]="secondary" [nolMenuTriggerFor]="checkMenu"
           (cdkMenuOpened)="readAsync()">Check again</button>
       }
     </nol-checked-card>

@@ -17,6 +17,20 @@ export class TurnRequestTests {
   private static readonly memory: TurnMemory = new TurnMemory("D:/data/memory/t1", true, ["D:/profiles/work"]);
 
   @TestMethod
+  public continuesOnlyInTheInterruptedSessionWithoutRepeatingThePrompt(): void {
+    const confirm = (): Promise<void> => Promise.resolve();
+    const original = TurnRequest.reading(null, "D:/work", "Do this", TurnRequestTests.requested, null, "Full context", confirm);
+    const next = original.continueIn("kept");
+    const copies = [next, next.withServers(SharedMcpSelection.none), next.withRequested(TurnRequestTests.requested)];
+
+    Assert.isFalse(original.requiresSession);
+    Assert.isTrue(copies.every(t => t.requiresSession && t.resumeNativeSessionId === "kept" && t.confirmSending === confirm));
+    Assert.areEqual(Resources.continueAfterExit, next.prompt);
+    Assert.isNull(next.freshPrompt);
+    Assert.areEqual("resumeNativeSessionId", Assert.throws(() => next.withoutSession(), ArgumentException).parameterName);
+  }
+
+  @TestMethod
   public holdsWhatAnAdapterNeeds(): void {
     const request = new TurnRequest(null, "D:/work", "Hello", TurnRequestTests.requested, "session-1");
 

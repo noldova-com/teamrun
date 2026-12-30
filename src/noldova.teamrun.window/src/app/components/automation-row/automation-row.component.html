@@ -1,0 +1,63 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+@if (teammate(); as teammate) {
+  <span class="avatar"><nol-teamrun-teammate-avatar [teammate]="teammate" [size]="small" [unavailable]="store().isTeammateUnavailable(teammate.id)"
+    [decorative]="true" /></span>
+} @else {
+  <span class="avatar"></span>
+}
+<div class="text">
+  <span class="name" [nolTooltip]="nameHint()" [nolTooltipTruncated]="showsNext() || nextFull() === null">{{ automation().rule.name }}</span>
+  <span class="details" [nolTooltip]="details()" [nolTooltipTruncated]="true">
+    @if (told(); as told) {
+      <span class="nol-teamrun-status-dot" [class]="resources.automationRunDots[told.state]" aria-hidden="true"></span>
+    }{{ details() }}</span>
+  @if (note(); as note) {
+    <span class="details note">{{ note }}</span>
+  }
+</div>
+@if (showsNext()) {
+  <span class="next"><span [nolTooltip]="nextFull() ?? ''" [nolTooltipDisabled]="nextFull() === null">{{ next() }}</span></span>
+}
+@if (showsLast()) {
+  <span class="last" [attr.data-state]="last()?.state">
+    @if (last(); as last) {
+      <span class="last-words" [nolTooltip]="lastWordsOf(last)" [nolTooltipTruncated]="true">
+        <span class="nol-teamrun-status-dot" [class]="resources.automationRunDots[last.state]" aria-hidden="true"></span>{{ lastWordsOf(last) }}</span>
+    }
+  </span>
+}
+<div class="actions" [class.is-open]="isMenuOpen()">
+  <button type="button" nol-icon-button [class.nol-teamrun-stop]="isOpen()" [class.nol-teamrun-run]="!isOpen()"
+    [icon]="isOpen() ? resources.stopReplyIcon : resources.runAutomationIcon" [label]="resources.formatRowAction(runLabel(), automation().rule.name)"
+    [nolTooltip]="runLabel()" [attr.aria-disabled]="isWaiting() ? 'true' : null" (click)="runOrStop()"></button>
+  <button type="button" nol-icon-button class="nol-teamrun-edit" [icon]="resources.editIcon"
+    [label]="resources.formatRowAction(resources.editLabel, automation().rule.name)" [nolTooltip]="resources.editLabel" (click)="edited.emit()"></button>
+  <button type="button" nol-icon-button class="nol-teamrun-row-menu" [icon]="resources.providerMenuIcon"
+    [label]="resources.formatAutomationMenu(automation().rule.name)" [nolTooltip]="resources.rowMenuLabel" [nolMenuTriggerFor]="menu" [nolMenuAlignment]="end"
+    (cdkMenuOpened)="isMenuOpen.set(true)" (cdkMenuClosed)="isMenuOpen.set(false)"></button>
+  <ng-template #menu>
+    <nol-menu [attr.aria-label]="resources.formatAutomationMenu(automation().rule.name)">
+      @if (automation().offer; as offer) {
+        <button type="button" nol-menu-item class="nol-teamrun-agree" [label]="offer.label" (triggered)="agreed.emit(offer)"></button>
+        <nol-menu-separator />
+      }
+      @for (chat of chats(); track chat.id) {
+        <button type="button" nol-menu-item class="nol-teamrun-open-chat" [label]="resources.formatOpenAutomationChat(chat.title)"
+          (triggered)="chatOpened.emit(chat.id)"></button>
+      }
+      @if (chats().length > 0) {
+        <nol-menu-separator />
+      }
+      <button type="button" nol-menu-item class="nol-teamrun-delete" [label]="resources.deleteAutomationLabel" [danger]="true" (triggered)="removed.emit()"></button>
+    </nol-menu>
+  </ng-template>
+</div>
+<nol-switch class="nol-teamrun-automation-switch" [checked]="automation().isOn" [label]="resources.formatAutomationSwitch(automation().rule.name)"
+  (checkedChange)="turned.emit($event)" />

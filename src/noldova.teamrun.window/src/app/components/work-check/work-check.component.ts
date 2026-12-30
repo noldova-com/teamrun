@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { afterNextRender, Component, computed, effect, ElementRef, inject, Injector, input, type InputSignal, output, type OutputEmitterRef, type Signal,
-  signal, type WritableSignal } from "@angular/core";
+import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, type InputSignal, output,
+  type OutputEmitterRef, type Signal, signal, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
 import { type CheckCandidate, type PrivateFolder, type Teammate, TeammateName, type WorkCheck, type WorkCheckOptions,
@@ -15,6 +15,9 @@ import { type CheckCandidate, type PrivateFolder, type Teammate, TeammateName, t
 import { AvatarSize, ButtonComponent, ButtonVariant, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuNoteComponent,
   MenuTriggerDirective } from "@noldova/ui.components.angular";
 
+import { Resources } from "../../../resources";
+import type { CheckDraft } from "../../models/check-draft";
+import type { CheckNews } from "../../models/check-news";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ConversationActions } from "../../services/conversation-actions";
 import { OrganizationStoreService } from "../../services/organization-store.service";
@@ -59,14 +62,29 @@ export class WorkCheckComponent {
   protected readonly isAccepted: Signal<boolean> = computed(() => this.check()?.state === WorkCheckState.Accepted);
   protected readonly canRepeat: Signal<boolean> = computed(() => {
     const check = this.check();
-    return !Object.isNull(check) && this.isOffered() && !check.isRunning && (check.state !== WorkCheckState.Done || check.changedSince.length > 0);
+    return check?.state !== WorkCheckState.Done || this.checks.newsOf(check)?.isNaming === true;
   });
+  private readonly isInView: WritableSignal<boolean> = signal(false);
 
   public constructor() {
+    const sight = new IntersectionObserver(entries => {
+      for (const { isIntersecting } of entries)
+        this.isInView.set(isIntersecting);
+    });
+    sight.observe(this.host.nativeElement);
+    inject(DestroyRef).onDestroy(() => sight.disconnect());
     effect(() => this.checks.watch(this.chatId()));
+    effect(onCleanup => {
+      const check = this.check();
+      if (this.isInView() && !Object.isNull(check) && check.state === WorkCheckState.Done)
+        onCleanup(this.checks.follow(check));
+    });
     effect(() => {
-      this.check();
+      const check = this.check();
+      if (!Object.isNull(check))
+        this.draftFor(check).asked();
       this.isOffered();
+      this.canRepeat();
       if (this.host.nativeElement.contains(document.activeElement))
         afterNextRender(() => this.keepFocus(), { injector: this.injector });
     });
@@ -74,6 +92,18 @@ export class WorkCheckComponent {
 
   protected timeOf({ at }: WorkCheck): string {
     return this.times.time(at);
+  }
+
+  protected acceptedBy({ checker }: WorkCheck): string {
+    return Resources.formatWorkAccepted(checker);
+  }
+
+  protected newsOf(work: WorkCheck): CheckNews | null {
+    return this.checks.newsOf(work);
+  }
+
+  protected draftFor(work: WorkCheck): CheckDraft {
+    return this.checks.draftFor(work);
   }
 
   protected initialsOf({ checker }: WorkCheck): string {
@@ -113,8 +143,8 @@ export class WorkCheckComponent {
     }
   }
 
-  protected start({ teammateId }: CheckCandidate, { commandsKey }: WorkCheckOptions): void {
-    void this.runAsync(() => this.checks.startAsync(this.messageId(), teammateId, this.builds(), commandsKey));
+  protected start(checker: CheckCandidate, { commandsKey }: WorkCheckOptions): void {
+    void this.runAsync(() => this.checks.startAsync(this.messageId(), checker, this.builds(), commandsKey));
   }
 
   protected keep(folder: PrivateFolder): void {
@@ -132,12 +162,16 @@ export class WorkCheckComponent {
     void this.runAsync(() => this.checks.stopAsync(this.messageId()));
   }
 
-  protected accept(): void {
-    void this.runAsync(() => this.checks.acceptAsync(this.messageId()));
+  protected accept(work: WorkCheck, seen: CheckNews | null): void {
+    void this.runAsync(async () => {
+      const refused = await this.checks.acceptAsync(work, seen);
+      if (!Object.isNull(refused) && seen?.isNaming === true)
+        this.problem.set(Resources.workChangedAgain);
+    });
   }
 
-  protected sendBack(text: string): void {
-    void this.runAsync(() => this.checks.sendBackAsync(this.messageId(), text));
+  protected sendBack(work: WorkCheck, text: string): void {
+    void this.runAsync(() => this.checks.sendBackAsync(work, text));
   }
 
   private async runAsync(ask: () => Promise<void>): Promise<void> {
@@ -158,7 +192,8 @@ export class WorkCheckComponent {
 
   private keepFocus(): void {
     const host = this.host.nativeElement;
-    if (!host.contains(document.activeElement))
-      ([...host.querySelectorAll("button")].at(-1) ?? host.querySelector<HTMLElement>("p[tabindex]"))?.focus();
+    const seen = [...host.querySelectorAll("button")].filter(t => t.checkVisibility({ visibilityProperty: true }));
+    if (!host.contains(document.activeElement) || host.querySelector(".waiting") === document.activeElement)
+      (seen.at(-1) ?? host.querySelector<HTMLElement>("p[tabindex]"))?.focus();
   }
 }

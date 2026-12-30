@@ -31,6 +31,7 @@ import { LimitWaits } from "../../fixtures/limit-waits.fixture.js";
 import { RecordedMcpServers } from "../../fixtures/recorded-mcp-servers.fixture.js";
 import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
+import { ProcessExit } from "../../../src/models/process-exit.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { StoppingInstructionEdits } from "../../fixtures/stopping-instruction-edits.fixture.js";
 import { TestAcpAgent } from "../../fixtures/test-acp-agent.fixture.js";
@@ -56,6 +57,36 @@ export class AcpAdapterTests {
       [new SharedMcpHeader("X-Team", "TEAMRUN_TEST_SHARED_TEAM")], "TEAMRUN_TEST_SHARED_TOKEN"),
     new SharedMcpServerDefinition("wiki", SharedMcpTransport.Http, null, [], [], "https://wiki.example/mcp", [], null)
   ];
+
+  @TestMethod
+  public async reportsTheProgramsExitDuringAReply(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = AcpAdapterTests.adapter(host, [model], resumable);
+    const listener = new RecordingTurnListener();
+
+    const result = await adapter.runTurn(host.request("exit"), listener, new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Failed, result.outcome);
+    Assert.areEqual(JSON.stringify([new ProcessExit(9, null)]), JSON.stringify(listener.programExits));
+  }
+
+  @TestMethod
+  public async refusesToContinueAnInterruptedReplyInAFreshSession(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = AcpAdapterTests.adapter(host, [model], resumable);
+    const session = "moved";
+    const listener = new RecordingTurnListener();
+    const request = host.request("complete", session).continueIn(session);
+
+    const result = await adapter.runTurn(request, listener, new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Failed, result.outcome);
+    Assert.areEqual(session, result.nativeSessionId);
+    Assert.isFalse(result.isSent);
+    Assert.areEqual(0, listener.starts.length);
+  }
 
   @TestMethod
   public async answersThatTheAgentListedNoCommandsAfterItsWaitAndStopsWaitingWhenTheTurnIsStopped(): Promise<void> {

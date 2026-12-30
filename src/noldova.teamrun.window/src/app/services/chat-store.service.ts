@@ -150,6 +150,7 @@ import {
   ReadingPositionSaveParams,
   ReplySummary,
   Resources as ProtocolResources,
+  type SentWaitingMessage,
   SharedMcpProviderSetParams,
   SharedMcpSecret,
   SharedMcpSecretSetParams,
@@ -248,6 +249,7 @@ import { ModelCatalogCache } from "./model-catalog-cache";
 import { OrganizationCatalog } from "./organization-catalog";
 import { PlanReads } from "./plan-reads";
 import { StepTextBudget } from "./step-text-budget";
+import { WorkCheckStoreService } from "./work-check-store.service";
 
 export class ChatStoreService {
   public static readonly terminals: InjectionToken<ITerminalLauncher> =
@@ -380,6 +382,7 @@ export class ChatStoreService {
   private readonly cancellingSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly steeringSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly steerableSignal: WritableSignal<ReadonlyMap<string, readonly string[]>> = signal(new Map());
+  private readonly sentWaitingSignal: WritableSignal<ReadonlyMap<string, readonly SentWaitingMessage[]>> = signal(new Map());
   private readonly stoppingSignal: WritableSignal<ReadonlyMap<string, readonly string[]>> = signal(new Map());
   private readonly slowSendsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly slowQueuesSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -397,6 +400,8 @@ export class ChatStoreService {
   private readonly completingMessages: Set<string> = new Set();
   private readonly recompletingMessages: Set<string> = new Set();
   private readonly waitingReads: Map<string, number> = new Map();
+  private readonly waitingAnswers: Map<string, number> = new Map();
+  private readonly waitingChanges: Map<string, readonly (() => void)[]> = new Map();
   private readonly arrivedMessages: Map<string, string> = new Map();
   private readonly waitingReplies: Signal<readonly string[]> = computed(() => {
     const working = this.workingSignal();
@@ -426,6 +431,7 @@ export class ChatStoreService {
   private readonly noticesSignal: WritableSignal<ReadonlyMap<string, readonly WaitingNotice[]>> = signal(new Map());
   private readonly waitingSignal: WritableSignal<ReadonlyMap<string, readonly WaitingMessage[]>> = signal(new Map());
   private readonly followedSignal: WritableSignal<ReadonlyMap<string, string>> = signal(new Map());
+  private readonly followedAtEvents: WeakMap<Event, ReadonlyMap<string, string>> = new WeakMap();
   private readonly snapshots: Set<Map<string, Event>> = new Set();
   private readonly answeredHere: Set<string> = new Set();
   private readonly readReplies: Set<string> = new Set();
@@ -665,6 +671,7 @@ export class ChatStoreService {
   public dispose(): void {
     this.disposed = true;
     this.stepTexts.dispose();
+    WorkCheckStoreService.release(this.context);
     this.selectionGeneration += 1;
     this.snapshots.clear();
     this.messageIndexes.clear();
@@ -2227,20 +2234,63 @@ export class ChatStoreService {
       void this.loadWaiting(waiting.chatId).catch((error: unknown) => ChatStoreService.rethrowUnlessRead(error));
   }
 
+  public startedBy(waiting: WaitingMessage): readonly string[] {
+    return this.sentWaitingSignal().get(waiting.chatId)?.find(t => t.id === waiting.id)?.replyIds ?? [];
+  }
+
   public mayWait(waiting: WaitingMessage): boolean {
-    return this.followedSignal().has(waiting.id) || this.waitingOf(waiting.chatId).some(t => t.id === waiting.id);
+    return !this.isDeleted(waiting.chatId)
+      && (this.followedSignal().has(waiting.id) || this.waitingOf(waiting.chatId).some(t => t.id === waiting.id));
   }
 
   public withdrawWaiting(waiting: WaitingMessage): Promise<boolean> {
-    return this.perform(async () => {
-      try {
-        await this.request(MethodName.WaitingMessageRemove, new WaitingMessageIdParams(waiting.id).toJson());
-      }
-      catch (error) {
-        if (!ChatStoreService.isRefusalOver(error, ErrorCode.NotFound, waiting.id))
-          throw error;
-      }
-    }, this.actionFailed(ChatAction.RemoveWaiting, waiting.id, waiting.chatId), waiting.chatId);
+    return this.perform(() => this.takeOff(waiting), this.actionFailed(ChatAction.RemoveWaiting, waiting.id, waiting.chatId), waiting.chatId);
+  }
+
+  private async takeOff(waiting: WaitingMessage): Promise<void> {
+    const { id, chatId } = waiting;
+    if (this.isDeleted(chatId))
+      return;
+    const seen = this.waitingAnswers.get(chatId);
+    try {
+      await this.request(MethodName.WaitingMessageRemove, new WaitingMessageIdParams(id).toJson());
+    }
+    catch (error) {
+      if (this.isDeleted(chatId))
+        return;
+      if (!ChatStoreService.isAlreadySent(error, id))
+        throw error;
+      if (ChatStoreService.isRefusalOver(error, ErrorCode.NotFound, id))
+        return this.loadWaitingUnlessDeleted(chatId);
+      if (this.waitingAnswers.get(chatId) === seen)
+        await this.nextWaiting(chatId);
+      await this.takeOff(waiting);
+    }
+  }
+
+  private async loadWaitingUnlessDeleted(chatId: string): Promise<void> {
+    try {
+      await this.loadWaiting(chatId);
+    }
+    catch (error) {
+      if (this.isDeleted(chatId))
+        return;
+      if (!ChatStoreService.isRefusalOver(error, ErrorCode.NotFound, chatId))
+        throw error;
+      this.applyDeleted(chatId);
+    }
+  }
+
+  private nextWaiting(chatId: string): Promise<void> {
+    return new Promise(resolve => this.waitingChanges.set(chatId, [...this.waitingChanges.get(chatId) ?? [], resolve]));
+  }
+
+  private tellWaiting(chatId: string): void {
+    this.waitingAnswers.set(chatId, (this.waitingAnswers.get(chatId) ?? 0) + 1);
+    const changes = this.waitingChanges.get(chatId) ?? [];
+    this.waitingChanges.delete(chatId);
+    for (const tell of changes)
+      tell();
   }
 
   public sendWaitingNow(waiting: WaitingMessage): Promise<boolean> {
@@ -3384,7 +3434,9 @@ export class ChatStoreService {
       case EventName.WaitingMessagesChanged: {
         const payload = WaitingMessagesPayload.fromJson(event.payload);
         this.captureEvent(event, JSON.stringify([EventName.WaitingMessagesChanged, payload.chatId]));
-        this.setWaiting(payload);
+        const followed = this.followedAtEvents.get(event) ?? untracked(this.followedSignal);
+        this.followedAtEvents.set(event, followed);
+        this.setWaiting(payload, followed);
         break;
       }
       case EventName.ApprovalCreated:
@@ -3600,28 +3652,34 @@ export class ChatStoreService {
     this.followedSignal.update(t => new Map([...t].filter(([id]) => followed.get(id) !== chatId || messages.some(u => u.id === id))));
   }
 
-  private setWaiting(payload: WaitingMessagesPayload, followed: ReadonlyMap<string, string> = untracked(this.followedSignal)): void {
+  private setWaiting(payload: WaitingMessagesPayload, followed: ReadonlyMap<string, string>): void {
     const ticket = (this.waitingReads.get(payload.chatId) ?? 0) + 1;
     this.waitingReads.set(payload.chatId, ticket);
     this.waitingSignal.update(t => new Map(t).set(payload.chatId, payload.messages));
     this.noticesSignal.update(t => new Map(t).set(payload.chatId, payload.notices));
     this.steerableSignal.update(t => new Map(t).set(payload.chatId, payload.steerableReplyIds));
+    this.sentWaitingSignal.update(t => new Map(t).set(payload.chatId, payload.sent));
     this.slowQueuesSignal.update(t => new Set([...[...t].filter(u => u !== payload.chatId), ...payload.isSending ? [payload.chatId] : []]));
     if (payload.hasLater)
-      void this.readWaitingAsync(payload.chatId, payload.messages, ticket, followed).catch((error: unknown) => ChatStoreService.rethrowUnlessRead(error));
+      void this.readWaitingAsync(payload.chatId, payload.messages, ticket, followed).finally(() => this.tellWaiting(payload.chatId))
+        .catch((error: unknown) => ChatStoreService.rethrowUnlessRead(error));
     else
       this.unfollowGone(payload.chatId, payload.messages, followed);
+    this.tellWaiting(payload.chatId);
   }
 
   private async readWaitingAsync(chatId: string, held: readonly WaitingMessage[], ticket: number, followed: ReadonlyMap<string, string>): Promise<void> {
     const params = new WaitingListParams(chatId, held.at(-1)?.id ?? null);
     const read = WaitingMessagesPayload.fromJson(await this.request(MethodName.WaitingMessageList, params.toJson()));
     const messages = [...held, ...read.messages.filter(t => !held.some(u => u.id === t.id))];
+    if (this.waitingReads.get(chatId) === ticket)
+      this.sentWaitingSignal.update(t => new Map(t).set(chatId, read.sent));
     if (read.hasLater && messages.length > held.length)
       await this.readWaitingAsync(chatId, messages, ticket, followed);
     else if (this.waitingReads.get(chatId) === ticket) {
       this.waitingSignal.update(t => new Map(t).set(chatId, messages));
-      this.unfollowGone(chatId, messages, followed);
+      if (!read.hasLater)
+        this.unfollowGone(chatId, messages, followed);
     }
   }
 
@@ -3728,6 +3786,19 @@ export class ChatStoreService {
     return new Map([...listed].map(([projectId, chats]) => [projectId, [...chats, ...added.filter(t => t.projectId === projectId)]]));
   }
 
+  private async readHeldAgain(): Promise<void> {
+    this.resyncRequested = false;
+    const held = [...this.windowsSignal().values()].filter(t => this.hasConversation(t.conversationId));
+    const waiting = new Set([...held.map(t => t.conversationId), ...this.waitingChanges.keys()]);
+    try {
+      await Promise.all([...held.map(t => this.loadWindow(t)), ...[...waiting].map(t => this.loadWaitingUnlessDeleted(t))]);
+    }
+    catch (error) {
+      this.resyncRequested = true;
+      throw error;
+    }
+  }
+
   private reloadCatalog(): Promise<boolean> {
     this.catalogDirty = true;
     if (!Object.isNull(this.catalogReload))
@@ -3739,9 +3810,7 @@ export class ChatStoreService {
           await this.reloadKinds();
         await this.readCatalog();
         if (!this.catalogDirty && this.resyncRequested && !this.disposed) {
-          this.resyncRequested = false;
-          const held = [...this.windowsSignal().values()].filter(t => this.hasConversation(t.conversationId));
-          await Promise.all([...held.map(t => this.loadWindow(t)), ...held.map(t => this.loadWaiting(t.conversationId))]);
+          await this.readHeldAgain();
           this.readReplies.clear();
           this.resyncsSignal.update(t => t + 1);
         }
@@ -4269,6 +4338,7 @@ export class ChatStoreService {
       return;
     window.generation += 1;
     window.loading = null;
+    WorkCheckStoreService.leave(this.context, window.conversationId);
     this.linkedFolders.delete(window.conversationId);
     this.linkedFiles.delete(window.conversationId);
     this.approvalSignals.clear();
@@ -4329,7 +4399,8 @@ export class ChatStoreService {
       const [page, listed] = await Promise.all([
         Object.isUndefined(position) || position.isFollowing ? this.fetchView(conversationId, null, null)
           : this.fetchView(conversationId, position.sequence + 1, position.sequence),
-        this.readApprovals(MethodName.ApprovalList, t => new ApprovalListParams(conversationId, t).toJson(), [])
+        this.readApprovals(MethodName.ApprovalList, t => new ApprovalListParams(conversationId, t).toJson(), []),
+        WorkCheckStoreService.of(this.context).openAsync(conversationId)
       ]);
       if (!this.isCurrent(window, generation))
         return false;
@@ -4653,6 +4724,7 @@ export class ChatStoreService {
     this.deletedSignal.update(t => new Set(t).add(conversationId));
     this.forgetTerminals(conversationId);
     this.unfollowGone(conversationId, [], untracked(this.followedSignal));
+    this.tellWaiting(conversationId);
     this.linkedFolders.delete(conversationId);
     this.linkedFiles.delete(conversationId);
     this.membersTickets.delete(conversationId);

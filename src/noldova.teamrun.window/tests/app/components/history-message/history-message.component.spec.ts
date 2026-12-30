@@ -76,6 +76,7 @@ import {
   ReplyPlan,
   ReplyUsage,
   RequestedSettings,
+  SenderAutomation,
   SubAgent,
   SubAgentStatus,
   Teammate,
@@ -167,6 +168,7 @@ import { RunChoice } from "../../../../src/app/enums/run-choice";
 import { StepCategory } from "../../../../src/app/enums/step-category";
 import type { IRowReveal } from "../../../../src/app/interfaces/i-row-reveal";
 import { KeepShortcut } from "../../../../src/app/models/keep-shortcut";
+import { MessageHeaders } from "../../../../src/app/models/message-headers";
 import { ScrollReveal } from "../../../../src/app/models/scroll-reveal";
 import { FolderShowLabel } from "../../../../src/app/models/folder-show-label";
 import { BackgroundTaskStoreService } from "../../../../src/app/services/background-task-store.service";
@@ -3265,6 +3267,17 @@ describe("HistoryMessageComponent", () => {
     await show(sent(new MessageSender("c2", "bob", "Bob")));
     await Wait.until(() => expect(marked()).toEqual(["@Alice"]));
     expect(textOf(".nol-message-avatar")).toBe("B");
+  });
+
+  it("names an automation's message by the automation, with the automations' icon, and not as the person's own words", async () => {
+    const sender = new MessageSender("c1", null, "Morning check", false, false, new SenderAutomation("x1", "claude", "ask", 1));
+    render(new Message("m9", "c1", 8, MessageAuthor.User, null, MessageStatus.Completed, [detail(0, DetailKind.Text, "Look at what is new.")], null,
+      SampleData.timestamp, null, SampleData.timestamp, [], null, null, [], sender));
+    await Wait.until(() => expect(textOf(".nol-message-author")).toBe("Morning check"));
+
+    expect(one(".nol-message-avatar").querySelector("img")?.getAttribute("src")).toBe(Resources.automationAvatar);
+    expect(MessageHeaders.isOwnWords(new Message("m9", "c1", 8, MessageAuthor.User, null, MessageStatus.Completed, [], null, SampleData.timestamp, null,
+      SampleData.timestamp, [], null, null, [], sender))).toBe(false);
   });
 
   it("names a message a teammate sent from another chat by the teammate, not the person, with its chain's note, and opens its chat by its place", async () => {

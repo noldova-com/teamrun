@@ -47,11 +47,11 @@ export class PlanFirstGate implements ILaunchGate {
     return !this.requested.planFirst && await this.plansFirstAsync(this.chatId, this.requested.kind, this.teammateId);
   }
 
-  public async startedAsync(session: string): Promise<boolean> {
-    if (this.isCurrent() || !await this.restrictsAsync())
+  public async startedAsync(session: string, renewed: boolean = false): Promise<boolean> {
+    if (!renewed && (this.isCurrent() || !await this.restrictsAsync()))
       return true;
     const adapter = this.registry.get(this.requested.kind);
-    return await PlanFirstGate.confirmsAsync(adapter, session, this.log) || ReadOnlyLaunch.isReadOnly(this.requested, adapter);
+    return await PlanFirstGate.confirmsAsync(adapter, session, this.log) || !renewed && ReadOnlyLaunch.isReadOnly(this.requested, adapter);
   }
 
   public static async confirmsAsync(adapter: IProviderAdapter, session: string, log: ILog | null): Promise<boolean> {

@@ -95,6 +95,12 @@ import {
   ApprovalScope,
   AccountOrder,
   AuthStatus,
+  AutomationEventKind,
+  AutomationModeLevel,
+  AutomationRule,
+  AutomationSaveParams,
+  AutomationsPayload,
+  AutomationWatch,
   BackgroundTask,
   BackgroundTaskIdParams,
   BackgroundTaskListParams,
@@ -189,6 +195,7 @@ import {
 } from "@noldova/teamrun.runtime";
 
 import { AnsweringAsker } from "../fixtures/answering-asker.fixture.js";
+import { BoundedWait } from "../fixtures/bounded-wait.fixture.js";
 import { ChainDeadline } from "../fixtures/chain-deadline.fixture.js";
 import { CheckpointsModule } from "../fixtures/checkpoints-module.fixture.js";
 import { ComputerUseHarness } from "../fixtures/computer-use-harness.fixture.js";
@@ -2984,6 +2991,63 @@ export class RuntimePartTests {
   }
 
   @TestMethod
+  public async tellsTheWindowAtOnceWhatHoldsTheAutomationsWhenThePersonStopsAgents(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
+    await part.activateAsync(context);
+
+    context.tools.stopAll("The person stopped agents.");
+    const told = AutomationsPayload.fromJson(await context.whenPublished("teamrun.automationsChanged"));
+    await part.deactivateAsync();
+
+    Assert.isTrue(told.areAgentsStopped && !told.isHeld);
+  }
+
+  @TestMethod
+  public async saysThatGitHubIsNotOnAndStartsNothingWithoutTheGitHubModule(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const adapter = new ChangingAdapter(context);
+    const part = await RuntimePartTests.startWatchingAsync(context, adapter, directory.path);
+
+    const told = await RuntimePartTests.automationsAsync(context, t => !Object.isNull(t.automations[0]?.note ?? null));
+    await part.deactivateAsync();
+
+    Assert.areEqual(`true ${RuntimeResources.automationGitHubNotOn}`, told.automations.map(t => `${String(t.isOn)} ${String(t.note)}`).join());
+    Assert.areEqual("0 0", `${told.runs.length} ${adapter.turns}`);
+  }
+
+  @TestMethod
+  public async startsAnAutomationForWhatTheGitHubModuleFinds(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const asked: string[] = [];
+    const opened = { id: "7", number: 7, isPullRequest: false, canWrite: true, isOwn: false, isOnOwnItem: false };
+    context.publishService("git-github.repositoryEvents", {
+      readAsync: (host: string, path: string, kind: string): Promise<object> => {
+        asked.push(`${host} ${path} ${kind}`);
+        return Promise.resolve({ rows: [opened], until: "after 7", isRestarted: false, isSignedIn: true });
+      }
+    });
+    const adapter = new ChangingAdapter(context);
+    const part = await RuntimePartTests.startWatchingAsync(context, adapter, directory.path);
+
+    const told = await RuntimePartTests.automationsAsync(context, t => t.runs.length > 0);
+    await part.deactivateAsync();
+
+    Assert.areEqual("github.com sample/trial IssueOpened", asked.join());
+    Assert.areEqual("true null", told.automations.map(t => `${String(t.isOn)} ${String(t.note)}`).join());
+    Assert.isTrue(told.runs[0]?.reason?.includes("issue 7") ?? false, String(told.runs[0]?.reason));
+  }
+
+  @TestMethod
   public async leavesAWaitingMessageWaitingForResumeWhenAClientOutsideTheWindowSendsItNowWhileAgentsAreStopped(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
@@ -4335,6 +4399,32 @@ export class RuntimePartTests {
       throw new Error(`The part did not register ${method}.`);
 
     return handler.handleAsync(new RequestContext(client, payload, new AbortController().signal, 1));
+  }
+
+  private static async startWatchingAsync(context: RecordingPartContext, adapter: ChangingAdapter, folder: string): Promise<RuntimePart> {
+    const registry = new ProviderKindRegistry();
+    registry.register(adapter);
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    await part.activateAsync(context);
+    const provider = await RuntimePartTests.providerIdAsync(context, ChangingAdapter.id, folder);
+    const { id } = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.teammateCreate",
+      new TeammateCreateParams("Ada", null, provider, Harness.Provider, null, null).toJson(), ShellClients.mainProcess));
+    const rule = new AutomationRule("New issues", id, null, null, "Look at it.", null, null, new AutomationWatch(AutomationEventKind.IssueOpened, "sample/trial", false));
+    await RuntimePartTests.callAsync(context, "teamrun.automationSave",
+      new AutomationSaveParams(null, rule, null, new AutomationModeLevel(ChangingAdapter.id, null, null)).toJson(), ShellClients.mainProcess);
+    return part;
+  }
+
+  private static automationsAsync(context: RecordingPartContext, isReached: (told: AutomationsPayload) => boolean): Promise<AutomationsPayload> {
+    const nextAsync = async (): Promise<AutomationsPayload> => {
+      for (;;) {
+        const told = (context.published.get("teamrun.automationsChanged") ?? []).map(t => AutomationsPayload.fromJson(t)).find(isReached);
+        if (!Object.isUndefined(told))
+          return told;
+        await new Promise<void>(resolve => setImmediate(resolve));
+      }
+    };
+    return BoundedWait.endAsync(nextAsync());
   }
 
   private static async toTeammateAsync(context: RecordingPartContext, chatId: string, text: string, providerId: string,

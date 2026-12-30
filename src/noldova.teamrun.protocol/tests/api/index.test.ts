@@ -17,6 +17,8 @@ export class ProtocolApiTests {
   public exportsTheCompleteCatalog(): void {
     Assert.isDefined(api.AcpAgentEntry);
     Assert.isDefined(api.Automation);
+    Assert.isDefined(api.AutomationModeLevel);
+    Assert.isDefined(api.AutomationOffer);
     Assert.isDefined(api.AutomationEventKind);
     Assert.isDefined(api.AutomationRepeat);
     Assert.isDefined(api.AutomationRule);
@@ -32,6 +34,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.WorkList);
     Assert.isDefined(api.AutomationSwitchParams);
     Assert.isDefined(api.AutomationHoldParams);
+    Assert.isDefined(api.AutomationAgreeParams);
     Assert.isDefined(api.SenderAutomation);
     Assert.isDefined(api.ChatReminder);
     Assert.isDefined(api.ChatRemindersPayload);
@@ -175,6 +178,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.WaitingMessage);
     Assert.isDefined(api.WaitingMessagesPayload);
     Assert.isDefined(api.WaitingNotice);
+    Assert.isDefined(api.SentWaitingMessage);
     Assert.isDefined(api.WaitingNoticeKind);
     Assert.isDefined(api.WaitingMessageAddParams);
     Assert.isDefined(api.WaitingMessageEditParams);
@@ -410,8 +414,10 @@ export class ProtocolApiTests {
     Assert.isDefined(api.CheckedRun);
     Assert.isDefined(api.CheckCandidate);
     Assert.isDefined(api.WorkCheckOptions);
+    Assert.isDefined(api.WorkCheckChanges);
     Assert.isDefined(api.WorkChecksPayload);
     Assert.isDefined(api.WorkCheckStartParams);
+    Assert.isDefined(api.WorkCheckAcceptParams);
     Assert.isDefined(api.WorkCheckSendBackParams);
     Assert.isDefined(api.PrivateFoldersParams);
     Assert.isDefined(api.PrivateFolder);

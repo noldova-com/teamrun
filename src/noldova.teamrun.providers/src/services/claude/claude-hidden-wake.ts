@@ -22,7 +22,7 @@ export class ClaudeHiddenWake extends WakeTurn {
 
   public constructor(turn: WakeTurn, hidden: ITurnListener, diagnostics: ClaudeDiagnostics) {
     super(turn.environment, turn.planFirst, t => turn.adoptSender(t), turn.mode, () => turn.reachAsync(), () => turn.plansFirstNowAsync(),
-      () => turn.instructionEditsNowAsync());
+      () => turn.instructionEditsNowAsync(), turn.planAccount, turn.whenReplyEndsAsync);
     this.#turn = turn;
     this.#hidden = hidden;
     this.#diagnostics = diagnostics;
@@ -62,6 +62,10 @@ export class ClaudeHiddenWake extends WakeTurn {
 
   public override onDetailAsync(detail: TurnDetail): Promise<void> {
     return this.#hidden.onDetailAsync(detail);
+  }
+
+  public override onProgramExit(code: number | null, signal: string | null): void {
+    this.#hidden.onProgramExit?.(code, signal);
   }
 
   public override onThinking(): void {

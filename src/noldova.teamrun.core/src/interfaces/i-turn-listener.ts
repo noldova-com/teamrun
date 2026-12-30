@@ -54,6 +54,7 @@ export interface ITurnListener {
   onSteerQueued?(steer: TurnSteer, read: Promise<void>): void;
   onCommandMovable?(command: MovableCommand): void;
   onCommandSettled?(toolUseId: string): void;
+  onProgramExit?(code: number | null, signal: string | null): void;
   onRetrying?(retry: TurnRetry | null): void;
   onPlanLeavingAsync?(): Promise<boolean>;
   onPlanLeft?(): void;

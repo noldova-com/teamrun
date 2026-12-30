@@ -23,6 +23,7 @@ import { OpeningStart } from "./opening-start.ts";
 import { OpeningTable } from "./opening-table.ts";
 import { OpeningVersion } from "./opening-version.ts";
 import { ReleasedVersion } from "./released-version.ts";
+import { UpdateTimes } from "./update-times.ts";
 
 export class OpeningComparison {
   private static readonly USAGE: string = "Usage: npm run profile:opening [-- [--starts <count>] [--release <version>]]\n";
@@ -59,6 +60,7 @@ export class OpeningComparison {
     await new OpeningLeftovers(temporary, () => RunningProcess.readAll(), t => this.log(t)).removeAsync();
     const work = await OpeningFolder.createAsync(temporary, () => RunningProcess.readAll(), OpeningComparison.END_LIMIT, t => this.log(t));
     const table = new OpeningTable(released.version);
+    let update: string;
     try {
       const releasedRoot = path.join(folder, released.version);
       const seeded = this.createVersion(true, releasedRoot, path.join(work.path, OpeningComparison.SEEDED));
@@ -67,6 +69,8 @@ export class OpeningComparison {
       await earlier.fetchAsync(released);
       await earlier.buildAsync();
       await current.buildAsync();
+      update = await this.measureUpdateAsync(temporary, releasedRoot);
+      this.output.write(`${update}\n`);
       await seeded.seedAsync(this.root);
       this.log(`wrote the made-up chats with TeamRun ${released.version}`);
       await seeded.settleAsync();
@@ -82,9 +86,21 @@ export class OpeningComparison {
     finally {
       await work.removeAsync();
     }
-    await writeFile(path.join(folder, OpeningComparison.TABLE_FILE), `${table}\n`);
+    await writeFile(path.join(folder, OpeningComparison.TABLE_FILE), `${table}\n\n${update}\n`);
     this.output.write(`\n${table}\n\n${table.verdict}\n`);
     return table.isHoldingRelease ? 1 : 0;
+  }
+
+  private async measureUpdateAsync(temporary: string, releasedRoot: string): Promise<string> {
+    const work = await OpeningFolder.createAsync(temporary, () => RunningProcess.readAll(), OpeningComparison.END_LIMIT, t => this.log(t));
+    try {
+      const upgrade = this.createVersion(true, releasedRoot, work.path);
+      await upgrade.seedAsync(this.root, true);
+      return await UpdateTimes.measureAsync(upgrade.data, this.output);
+    }
+    finally {
+      await work.removeAsync();
+    }
   }
 
   private async measureTwiceAtMostAsync(version: OpeningVersion, chat: OpeningChat, start: number, table: OpeningTable): Promise<void> {

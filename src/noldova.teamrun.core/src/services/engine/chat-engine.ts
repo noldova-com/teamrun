@@ -48,9 +48,11 @@ import {
   type PrivateFoldersPayload,
   type ReminderCancelParams,
   type WorkCheck,
+  type WorkCheckChanges,
   type WorkCheckOptions,
   type WorkCheckSendBackParams,
   type WorkChecksPayload,
+  type WorkCheckAcceptParams,
   type WorkCheckStartParams,
   type ChatRewindParams,
   ChatRewindResult,
@@ -464,8 +466,8 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
       answeredAsync: (reply, transaction) => this.answeredAsync(reply, transaction),
       requireTeammateAsync: (id, transaction) => this.requireTeammateAsync(id, transaction),
       capEndsTasksAsync: (teammate, chatId, limit) => this.capEndsTasksAsync(teammate, chatId, limit),
-      sendMessageAsync: (params, prompt, allowed, signal, outside, commandLine, revoked, queued, place, mark) =>
-        this.sendPlanner.sendMessageAsync(params, prompt, allowed, signal, outside, commandLine, revoked, queued, place, mark),
+      sendMessageAsync: (params, prompt, allowed, signal, outside, commandLine, revoked, queued, place, mark, checkedReplyId) =>
+        this.sendPlanner.sendMessageAsync(params, prompt, allowed, signal, outside, commandLine, revoked, queued, place, mark, checkedReplyId),
       toolModeOfAsync: open => this.toolModeOfAsync(open),
       modeIn: requested => this.modeIn(requested),
       nameOf: reply => this.nameOf(reply),
@@ -612,7 +614,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
       wakeSenderOfAsync: (wake, transaction) => this.wakeSenderOfAsync(wake, transaction)
     });
     this.wakeTurns = new WakeTurns(services, this.state, callbacks, this.replyHops, this.followed, this.toolCalls, this.childRuns, readIdleCompaction, this.wakes,
-      readTurnLimit, this.ownCompactions, this.owedWakes, this.reminders, timer, sustain, this.accounts);
+      readTurnLimit, this.ownCompactions, this.owedWakes, this.reminders, timer, sustain, this.accounts, this.replyTurns);
   }
 
   public get activeRunCount(): number {
@@ -779,6 +781,10 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     return this.workChecks.readAsync(params);
   }
 
+  public readWorkCheckChangesAsync(params: MessageIdParams): Promise<WorkCheckChanges> {
+    return this.workChecks.readChangesAsync(params);
+  }
+
   public startWorkCheckAsync(params: WorkCheckStartParams): Promise<WorkCheck> {
     return this.workChecks.startAsync(params);
   }
@@ -787,7 +793,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     return this.workChecks.stopAsync(params);
   }
 
-  public acceptWorkCheckAsync(params: MessageIdParams): Promise<void> {
+  public acceptWorkCheckAsync(params: WorkCheckAcceptParams): Promise<WorkCheckChanges | null> {
     return this.workChecks.acceptAsync(params);
   }
 
@@ -1774,6 +1780,8 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     const adapter = this.registry.get(kind);
     const own = (Object.isNull(chatId) ? teammate.mode : await this.ownModeOfAsync(teammate, kind, chatId, AnswerLimit.none)) ?? adapter.defaultMode;
     const id = mode ?? own;
+    if (Object.isNull(id) && adapter.modes.length > 0)
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatAutomationModeUnknown(teammate.name), [teammateId]);
     if (id !== own && !adapter.modes.some(t => t.id === id && t.id !== adapter.planMode))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatAutomationModeUnkept(adapter.descriptor.displayName), [String(id)]);
     if (id !== own && !AutomationModes.isLower(adapter, id, own))
@@ -1994,7 +2002,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
       return null;
     const adapter = this.registry.get(kind);
     const mode = await this.cappedModeOfAsync(teammate, kind, chatId, limit, transaction);
-    return AutomationModes.within(adapter, mode, limit.automation).length === 0 ? Resources.formatAutomationModeUnkept(adapter.descriptor.displayName) : null;
+    return AutomationModes.within(adapter, mode, limit.automation).length === 0 ? AutomationModes.refusalOf(adapter, limit.automation) : null;
   }
 
   private async cappedModeOfAsync(teammate: Teammate, kind: string, chatId: string, limit: AnswerLimit, transaction?: SqlTransaction): Promise<string | null> {
@@ -2046,7 +2054,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
       return [];
     if (owners.length > 0)
       return owners;
-    const sources = payloads.map(t => t[Resources.wakeSourceMessageField]);
+    const sources = payloads.flatMap(t => [t[Resources.wakeSourceMessageField], t[Resources.checkedReplyField]]);
     return (await this.foundAsync([message.inReplyTo, ...sources].filter(Object.isString), transaction)).slice(0, 1);
   }
 

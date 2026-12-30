@@ -6,7 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { DetailKind, FileChangeSummary, MessageDetail, MessageStatus, ReplyAction } from "@noldova/teamrun.protocol";
+import {
+  DetailKind, FileChangeSummary, MessageDetail, MessageStatus, MethodName, ReplyAction, WorkCheck, WorkChecksPayload, WorkCheckState
+} from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
@@ -87,6 +89,27 @@ describe("HistoryComponent's light rows", () => {
     const rows = check.slots().map(t => `${t.getAttribute("data-nol-row")} ${check.compare(t)}`);
 
     expect(rows).toEqual(check.slots().map((t, i) => `${t.getAttribute("data-nol-row")} ${[7, 9].includes(i) ? "full" : "light"}`));
+  });
+
+  it("look as the full rows do for replies whose work can be checked, and one with a check stays full", async () => {
+    const words = SampleData.detail(1, DetailKind.Text, "I changed the files.");
+    const step = new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash" }, SampleData.timestamp);
+    const edited = new FileChangeSummary("src/a.ts", "update", 12, 3, true);
+    feed = new OtherChatsFeed("420px").set(Resources.showLastTextOnlySetting, true)
+      .own("First.", 0).shortened([step, words], 1, [edited]).own("Second.", 2).shortened([step, words], 3, [edited])
+      .own("Third.", 4).shortened([step, words], 5, [edited]).own("Last.", 6).reply("Yes.", 7);
+    const check = new WorkCheck("c1", "m3", "ben", "Ben", "Codex", "Lead", WorkCheckState.Done, SampleData.timestamp);
+    feed.context.answer(MethodName.WorkCheckList, () => new WorkChecksPayload("c1", [check], true).toJson());
+    feed.view.element().style.height = "4000px";
+    await feed.openAsync();
+    await feed.view.settleAsync();
+    const rows = new LightRowCheck(feed);
+
+    const looks = rows.slots().map(t => `${t.getAttribute("data-nol-row")} ${rows.compare(t)}`);
+    const buttons = rows.slots().map(t => rows.light(t)?.element.querySelector("nol-teamrun-work-check")?.textContent.trim());
+
+    expect(looks).toEqual(rows.slots().map((t, i) => `${t.getAttribute("data-nol-row")} ${[3, 7].includes(i) ? "full" : "light"}`));
+    expect(buttons).toEqual([undefined, "Have it checked", undefined, undefined, undefined, "Have it checked", undefined, undefined]);
   });
 
   for (const isShown of [true, false])

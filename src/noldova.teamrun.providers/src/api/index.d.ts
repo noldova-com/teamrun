@@ -1169,9 +1169,10 @@ export interface IClaudeQueryFactory {
    * @param options The Agent SDK options.
    * @param origin The kind and provider the session's process runs for.
    * @param secret The API key the session's process reads on file descriptor 3, or `null` for none.
+   * @param onExit Receives the exit code and signal if the program ends on its own.
    * @returns The session.
    */
-  start(prompt: string | AsyncIterable<SDKUserMessage>, options: Options, origin: ProcessOrigin, secret: ProcessSecret | null): IClaudeQuery;
+  start(prompt: string | AsyncIterable<SDKUserMessage>, options: Options, origin: ProcessOrigin, secret: ProcessSecret | null, onExit?: (code: number | null, signal: string | null) => void): IClaudeQuery;
 }
 
 /**
@@ -3057,6 +3058,7 @@ export declare class Resources {
   public static readonly acpSessionCapabilitiesField: string;
   public static readonly acpResumeCapabilityField: string;
   public static readonly acpLoadSessionCapabilityField: string;
+  public static readonly acpSessionUnavailable: string;
   public static readonly acpKeepsNoSessions: string;
   public static readonly acpCloseCapabilityField: string;
   public static readonly acpAdditionalDirectoriesField: string;
@@ -7617,6 +7619,11 @@ export declare class Resources {
    * How many Claude sessions' to-do lists the adapter keeps for the queries that resume them, the least recently used leaving first.
    */
   public static readonly maximumClaudePlans: number;
+  /**
+   * How many notices of ended background tasks the adapter keeps, for a rewind, after Claude was told of them, the oldest leaving first; one Claude
+   * wasn't told of yet always stays.
+   */
+  public static readonly maximumToldClaudeCuts: number;
   public static readonly claudePlanTools: readonly string[];
   public static readonly claudeTodosField: string;
   public static readonly claudeSubjectField: string;
@@ -9234,6 +9241,22 @@ export declare class Resources {
   public static formatClaudeStartedAgain(causes: readonly string[]): string;
 
   /**
+   * Formats one background task that TeamRun ended, as a line of {@link Resources.formatClaudeTasksCut}.
+   * @param name The task's short description, or its command, of which the first line is shown.
+   * @param taskId The task's id.
+   * @returns The line.
+   */
+  public static formatClaudeCutTask(name: string, taskId: string): string;
+
+  /**
+   * Formats what a teammate's next message starts with after TeamRun ended its background tasks: which, why, and that the person didn't stop them.
+   * @param tasks The tasks' lines, at least one, each from {@link Resources.formatClaudeCutTask}.
+   * @param reason Why TeamRun ended them, as a sentence.
+   * @returns The text.
+   */
+  public static formatClaudeTasksCut(tasks: readonly string[], reason: string): string;
+
+  /**
    * Formats the note on a Claude turn that stopped the open chat, and its background tasks, because what it was started with changed.
    * @param causes The causes, at least one.
    * @returns The note.
@@ -10106,9 +10129,10 @@ export declare class AgentSdkQueryFactory implements IClaudeQueryFactory {
    * @param options The Agent SDK options.
    * @param origin The kind and provider the session's process runs for, given to the starter with its command.
    * @param secret The API key the session's process reads on file descriptor 3, given to the starter with its command; `null` for none.
+   * @param onExit Receives the exit code and signal if the program ends on its own.
    * @returns The session.
    */
-  public start(prompt: string | AsyncIterable<SDKUserMessage>, options: Options, origin: ProcessOrigin, secret: ProcessSecret | null): IClaudeQuery;
+  public start(prompt: string | AsyncIterable<SDKUserMessage>, options: Options, origin: ProcessOrigin, secret: ProcessSecret | null, onExit?: (code: number | null, signal: string | null) => void): IClaudeQuery;
 }
 
 /**
@@ -10782,6 +10806,7 @@ export declare class ClaudeHiddenListener implements ITurnListener {
   public onSharedServerFailedAsync(failure: SharedMcpFailure): Promise<void>;
   public onTitleAsync(title: string): Promise<void>;
   public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold?: SteerHold | null): void;
+  public onProgramExit(code: number | null, signal: string | null): void;
   public onRetrying(retry: TurnRetry | null): void;
   /** Passes the command on with its tool use id, as one whose move gives the same answer and rethrows a refusal without a kept key. */
   public onCommandMovable(command: MovableCommand): void;
@@ -11326,6 +11351,29 @@ export declare class ClaudeUsageReader {
 }
 
 /**
+ * A background task that ended because TeamRun ended its Claude Code: what the next message says of it, without the ended query.
+ */
+export declare class ClaudeCutTask {
+  /**
+   * The task's line in that message, from {@link Resources.formatClaudeCutTask}.
+   */
+  public readonly line: string;
+
+  /**
+   * Keeps what a later message needs of an ended task.
+   * @param line The task's line.
+   * @param entries The ids of the transcript entries that came while the task ran.
+   */
+  public constructor(line: string, entries: ReadonlySet<string>);
+
+  /**
+   * Whether the task ran when a transcript entry came, so a session forked at that entry holds the task's start.
+   * @param entryId The entry's id.
+   */
+  public ranAt(entryId: string): boolean;
+}
+
+/**
  * Maps Claude Code's shell tasks in one chat's query to background tasks: a backgrounded command shows from its start, a foreground one once it moves
  * to the background, and each ends with its notification or with the query. Each task reports to the listener of the reply that started it.
  */
@@ -11340,6 +11388,18 @@ export declare class ClaudeTasks {
    * Whether a shown task is still running.
    */
   public get hasRunning(): boolean;
+
+  /**
+   * Hands out the tasks that ended because TeamRun ended the chat for a reason, without those a person stopped or that ended by themselves, once.
+   * @returns The tasks, none when they were taken before.
+   */
+  public takeCut(): readonly ClaudeCutTask[];
+
+  /**
+   * Notes a transcript entry that came while the running tasks run.
+   * @param entryId The entry's id.
+   */
+  public noteEntry(entryId: string): void;
 
   /**
    * Sets what is called each time a followed task writes output, as its chat's activity.
@@ -12063,6 +12123,13 @@ export declare class ClaudeChat {
   public outdate(): void;
 
   /**
+   * Reports an exit to the active turn and marks any message waiting behind it as held.
+   * @param code The process exit code, when available.
+   * @param signal The termination signal, when available.
+   */
+  public onProgramExit(code: number | null, signal: string | null): void;
+
+  /**
    * Ends the input and closes the query, tolerating one that already ended.
    */
   public close(): void;
@@ -12231,6 +12298,19 @@ export declare class ClaudeTurn {
    * Records that an interruption was requested, so later failures count as interruptions and add no note, and aborts `stopSignal`.
    */
   public markInterrupted(): void;
+
+  /**
+   * Records that the program ended while the message waited behind a wake.
+   * @param wait Waits until the session is free.
+   */
+  public markHeldAtExit(wait: () => Promise<void>): void;
+
+  /**
+   * Waits for an interrupted wake to finish before sending the waiting message.
+   * @param signal Stops the wait.
+   * @returns Whether the message is still unsent and can go out.
+   */
+  public canSendAfterWakeAsync(signal: AbortSignal): Promise<boolean>;
 
   /**
    * Records that the turn's message was sent to Claude Code, or that Claude Code started the turn itself.
@@ -16068,6 +16148,11 @@ export declare class AcpClient {
    * Starts the process; a second start throws.
    */
   public start(): void;
+
+  /**
+   * The program's exit if it ended before the client asked it to stop.
+   */
+  public get unexpectedExit(): ProcessExit | null;
 
   /**
    * The agent process's id, or `null` before it started.

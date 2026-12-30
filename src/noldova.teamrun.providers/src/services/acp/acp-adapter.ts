@@ -483,7 +483,9 @@ export class AcpAdapter implements IProviderAdapter {
         return client;
       };
       const session = Object.isNull(taken) ? await AcpSessionOpener.open(client, params, request.resumeNativeSessionId, listener, signal, this.timings.initializeTimeout,
-        reopen, AcpAdapter.openMethodOf(initialized, this.agent.prefersResume), !request.compacts) : new AcpSession(taken.sessionId, true, taken.started);
+        reopen, AcpAdapter.openMethodOf(initialized, this.agent.prefersResume), !request.compacts && !request.requiresSession) : new AcpSession(taken.sessionId, true, taken.started);
+      if (Object.isNull(session) && request.requiresSession)
+        return TurnResult.ofUnopenedSession(String(request.resumeNativeSessionId), observed, Resources.acpSessionUnavailable);
       const listedCompaction = request.compacts && !this.agent.compacts && this.agent.compactsIfListed === true;
       if (Object.isNull(session) || request.compacts && !this.agent.compacts && !listedCompaction) {
         const answer = Object.isNull(session) ? CoreResources.nothingToCompact : Resources.formatCannotCompact(this.descriptor.displayName);
@@ -626,6 +628,9 @@ export class AcpAdapter implements IProviderAdapter {
       step = Resources.turnStepHandled;
       if (!Object.isNull(client))
         await client.whenHandledAsync();
+      const exit = client?.unexpectedExit;
+      if (prompted && !Object.isNullOrUndefined(exit))
+        listener.onProgramExit?.(exit.code, exit.signal);
       const limited = !signal.aborted && this.isUsageLimit(error);
       if (!Object.isNull(client) && !signal.aborted)
         await (limited ? this.reportPlanUsage(client, request.provider, listener, turn.lastText)

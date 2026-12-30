@@ -570,6 +570,15 @@ export class ClaudeChat {
     this.closeWhenIdle();
   }
 
+  public onProgramExit(code: number | null, signal: string | null): void {
+    if (this.closed)
+      return;
+    if (this.waking && !Object.isNull(this.waker) && !Object.isNull(this.pending) && !Object.isNull(this.pending.held))
+      this.pending.turn.markHeldAtExit(this.waker.wake.whenReplyEndsAsync);
+    const active = this.waking ? this.waker?.turn : this.pending?.turn;
+    active?.turnListener.onProgramExit?.(code, signal);
+  }
+
   public close(): void {
     if (this.closed)
       return;

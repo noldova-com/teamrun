@@ -99,6 +99,7 @@ export class MethodNameTests {
     Assert.areEqual("AutomationRunNow", MethodName.AutomationRunNow);
     Assert.areEqual("AutomationStop", MethodName.AutomationStop);
     Assert.areEqual("AutomationHold", MethodName.AutomationHold);
+    Assert.areEqual("AutomationAgree", MethodName.AutomationAgree);
     Assert.areEqual("WorkList", MethodName.WorkList);
     Assert.areEqual("WorkClear", MethodName.WorkClear);
     Assert.areEqual("PersonFlagList", MethodName.PersonFlagList);
@@ -169,6 +170,7 @@ export class MethodNameTests {
     Assert.areEqual("ReminderCancel", MethodName.ReminderCancel);
     Assert.areEqual("WorkCheckList", MethodName.WorkCheckList);
     Assert.areEqual("WorkCheckRead", MethodName.WorkCheckRead);
+    Assert.areEqual("WorkCheckChanges", MethodName.WorkCheckChanges);
     Assert.areEqual("WorkCheckStart", MethodName.WorkCheckStart);
     Assert.areEqual("WorkCheckStop", MethodName.WorkCheckStop);
     Assert.areEqual("WorkCheckAccept", MethodName.WorkCheckAccept);

@@ -35,12 +35,11 @@ export class WorkCheck {
   public readonly runs: readonly CheckedRun[];
   public readonly unsure: readonly string[];
   public readonly limits: readonly string[];
-  public readonly changedSince: readonly string[];
 
   public constructor(chatId: string, messageId: string, checkerId: string, checker: string, provider: string, writer: string, state: WorkCheckState, at: string,
     step: string = String.empty, what: string = String.empty, why: string = String.empty, files: number = 0, added: number = 0, removed: number = 0,
     found: number = 0, points: readonly CheckedPoint[] = [], runs: readonly CheckedRun[] = [], unsure: readonly string[] = [],
-    limits: readonly string[] = [], changedSince: readonly string[] = []) {
+    limits: readonly string[] = []) {
     ArgumentException.throwIfNullOrWhitespace(chatId, Resources.chatIdField);
     ArgumentException.throwIfNullOrWhitespace(messageId, Resources.messageIdField);
 
@@ -63,7 +62,6 @@ export class WorkCheck {
     this.runs = [...runs];
     this.unsure = [...unsure];
     this.limits = [...limits];
-    this.changedSince = [...changedSince];
   }
 
   public get isRunning(): boolean {
@@ -73,7 +71,7 @@ export class WorkCheck {
   public with(changes: Partial<WorkCheck>): WorkCheck {
     const next = { ...this, ...changes };
     return new WorkCheck(this.chatId, this.messageId, this.checkerId, this.checker, this.provider, this.writer, next.state, next.at, next.step, next.what,
-      next.why, next.files, next.added, next.removed, next.found, next.points, next.runs, next.unsure, next.limits, next.changedSince);
+      next.why, next.files, next.added, next.removed, next.found, next.points, next.runs, next.unsure, next.limits);
   }
 
   public static fromJson(value: unknown, path?: string): WorkCheck {
@@ -99,8 +97,7 @@ export class WorkCheck {
       reader.readObjectArray(Resources.pointsField).map(t => CheckedPoint.fromReader(t)),
       reader.readObjectArray(Resources.runsField).map(t => CheckedRun.fromReader(t)),
       reader.readStringArray(Resources.unsureField),
-      reader.readStringArray(Resources.limitsField),
-      reader.readStringArray(Resources.changedSinceField));
+      reader.readStringArray(Resources.limitsField));
   }
 
   public toJson(): JsonObject {
@@ -108,7 +105,7 @@ export class WorkCheck {
       chatId: this.chatId, messageId: this.messageId, checkerId: this.checkerId, checker: this.checker, provider: this.provider, writer: this.writer,
       state: this.state, at: this.at, step: this.step, what: this.what, why: this.why, files: this.files, added: this.added, removed: this.removed,
       found: this.found, points: this.points.map(t => t.toJson()), runs: this.runs.map(t => t.toJson()), unsure: [...this.unsure],
-      limits: [...this.limits], changedSince: [...this.changedSince]
+      limits: [...this.limits]
     };
   }
 }

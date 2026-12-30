@@ -117,14 +117,18 @@ npm run profile:opening
 ```
 
 It reads the last release and its commit from noldova-com/downloads, fetches that commit into `_build/opening/<version>/`, and builds, installs and builds the app of both versions.
+First the last release seeds a separate database of at least 4.8 GB and adds a chat with long replies, including 40 pairs in which a background reply finishes before the earlier reply.
+The checkout opens that database and times each new migration from the start of its statements through commit.
+The command prints the total open time including any backup and the individual steps, marks each step over 10 seconds for review before release and includes the results in the table file.
 The last release's own packages then write four made-up chats, of 26,500 messages, of 2,700 with very long replies, of 50 and of 600 that nearly all belong to another chat and so fold, among some 50 others, and each version's app opens its own copy of that data.
 The last release opens the original once, untimed, to finish preparing it; only starts on the two copies are timed, since a chat opens faster from data that was written in place than from a copy of it, whatever the version.
 Each copy is made only once no running program names the run's folder in its command line; when one still does after 30 seconds, or the running programs can't be listed, the comparison stops without writing a new table.
 Its cleanup then checks again, and leaves the folder to the next run only if it still can't tell that no program uses it.
-The data stands in a temporary folder, since the app's sockets need a short path, and is removed at the end; the original and the two copies need about 6 GB there.
+The data stands in a temporary folder, since the app's sockets need a short path, and is removed at the end; allow about 20 GB for the update database, its backup, the original chats and their two copies.
 When a run is killed before that, its folder of several gigabytes stays, and the next run removes it at its start.
 It removes only a folder that holds an earlier run's own record, whose run has ended and which no running program names in its command line; it says which ones it removed and which it left, and why.
 Each version tidies its copy up first, as after an update, and then each start opens one chat for the first time, takes it to its first message with the Home key, and opens it again after another chat, the two versions in turns.
+The two swap places from start to start, the last release first in the odd ones and the checkout first in the even ones, so neither always comes second.
 It also leaves the folded chat at an earlier message and opens it there.
 It prints a table with each version's median and slowest time, from the click until the message it waits for is painted, and writes it to `_build/opening/table.md`.
 Each opening has two more rows: when the last change in view came, and how often the view still changed after its first text; the watch ends once nothing has changed for 1.5 seconds.
@@ -135,6 +139,8 @@ Not reached counts as clearly slower when the last release reached it.
 When neither version reaches an opening, nothing was measured there, and the command exits with 1 too; a jump that neither reaches is named under the table as not compared.
 `--starts <count>` changes the ten starts of each chat and version, and `--release <version>` names an earlier release to compare with.
 Run it on a Mac with Apple silicon that does nothing else meanwhile; it takes about 36 minutes there, 8 of them for building both versions and tidying up.
+A single opening varies a lot on a slow machine, such as from 0.5 to 1.9 seconds for one version on a Windows test machine, so chance can move a median of ten starts past the limit there.
+Measure a chat marked as clearly slower again with more starts, on the same machine and on another one, before looking for its cause.
 
 ## Providers
 
@@ -432,6 +438,7 @@ Anyone can build the app from the same source, as [Building from source](#buildi
 `npm run build` builds the packages, `@noldova/teamrun` and the TeamRun packages it depends on, `@noldova/teamrun.runtime`, `.core`, `.protocol`, `.providers`, `.services`, `.window` and `.cli`, and writes one archive per package under `src/` to `_packages/`, each holding `LICENSE`, the package's `license`, the version and the commit as its `gitHead`; it compares each archive with the files its package's own `scripts/build.ts` copies in, failing on any difference, and `npm run install:app` installs the app from those archives.
 The version, which the root `version.json` holds, is set by a version pull request before the release: it runs `npm run set-version -- <version>` on `main`, and the release builds that pull request's merge commit, whose app manifest already names the version; the release sets no version itself and checks that the manifest's version is the one it releases.
 Before that pull request, `npm run profile:opening` compares how fast chats open with the last release, as [Opening times before a release](#opening-times-before-a-release) says, and a clear slowdown holds the release like a bug.
+Review every database step marked over 10 seconds before shipping.
 The version pull request also retakes the docs screenshots, so the docs show the release's look: `npm run docs:shots` on a Linux test machine is the one command for all of them, light and dark.
 It runs as the end-to-end job runs `test:e2e`, under `dbus-run-session` with an unlocked keyring, since its specs open the app's window and keep secrets, and it brings its own 2560×2000 screen under Xvfb, since a smaller one folds the docks the shots show and leaves no room for the taller window the Edit teammate shot needs.
 It builds the packages, installs and builds the app, runs the window's docs-shot specs and the app's, which write every shot's light and dark files to `src/noldova.teamrun.docs/public/screenshots/`, and fails when a step fails or a picture there wasn't taken, naming each.
@@ -657,6 +664,19 @@ So `src/noldova.teamrun.window/tests/running-tests.setup.ts` tells the Vitest pr
 A test still running 60 s after it started is logged with its full name, file first, and then what its page did when asked to evaluate `true`: answered, so the test waits on something that never came; didn't answer within 10 s, so the page's main thread is busy or frozen; or failed, so the run has lost the page.
 One that ends while its page is asked is logged as slow, not stuck.
 The page probe only reports what it finds.
+During the window's Angular tests, `scripts/angular/angular-activity.ts` writes one JSON object about every second to `_build/angular-activity.jsonl`.
+Each records the UTC time, the Node timer's lateness, the largest page timer delay reported since the last sample, free memory in MiB, the percentage of processor time in use across the machine and the last count of Chromium browser and helper processes.
+The count comes from the test browser's own process list through Playwright and is null if no answer arrived in the interval.
+The largest page delay keeps the reporting test ID and its sample even if that test has already ended.
+The active tests give their file and test ID, how long they have run and how long since the page last reported, in milliseconds.
+Each page checks its timer every 250 ms.
+The recorder observes requests and cancellations through the page's frame APIs without requesting frames itself.
+It reports about once a second and at the end of the test, with the timer's greatest lateness, the number of requested frames that came, the longest frame wait including a pending one, and the names and elapsed times of outstanding browser commands.
+The record leaves out command arguments and page content.
+A passing run prints only the largest heartbeat delay and lowest free memory from this record.
+On failure the log also shows the samples around the failing test, and the Angular job keeps the file with its other failure artifacts.
+If the process exits before the run ends, the log shows the last five samples available.
+These measurements leave all test limits unchanged.
 `scripts/angular/test-hang-guard.ts` watches each file from Node in the window's Angular tests, in each part and in the docs site's Angular tests.
 After two minutes without progress in a file, it names the file and the current test or hook when known, then fails the run even if other files are still running.
 It also watches for silence before the first file and between files, and stops when the last file finishes, before coverage reporting.

@@ -12,6 +12,7 @@ import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json
 import { ServiceException, ServiceResponseInfo } from "@noldova/teamrun.services";
 import {
   AccountOrder,
+  AutomationAgreeParams,
   AutomationHoldParams,
   AutomationIdParams,
   AutomationSaveParams,
@@ -100,6 +101,7 @@ import {
   PrivateFoldersParams,
   ReminderCancelParams,
   WorkCheckSendBackParams,
+  WorkCheckAcceptParams,
   WorkCheckStartParams,
   RunningSettingsParams,
   ChatMoveParams,
@@ -799,6 +801,8 @@ export class RequestDispatcher {
         return (await RequestDispatcher.require(this.automations, method).runNowAsync(AutomationIdParams.fromJson(payload))).toJson();
       case MethodName.AutomationStop:
         return (await RequestDispatcher.require(this.automations, method).stopAsync(AutomationIdParams.fromJson(payload))).toJson();
+      case MethodName.AutomationAgree:
+        return (await RequestDispatcher.require(this.automations, method).agreeAsync(AutomationAgreeParams.fromJson(payload))).toJson();
       case MethodName.AutomationHold:
         return (await RequestDispatcher.require(this.automations, method).holdAsync(AutomationHoldParams.fromJson(payload))).toJson();
       case MethodName.TeammateIssueList:
@@ -922,14 +926,15 @@ export class RequestDispatcher {
         return (await this.engine.listWorkChecksAsync(ChatIdParams.fromJson(payload))).toJson();
       case MethodName.WorkCheckRead:
         return (await this.engine.readWorkCheckAsync(MessageIdParams.fromJson(payload))).toJson();
+      case MethodName.WorkCheckChanges:
+        return (await this.engine.readWorkCheckChangesAsync(MessageIdParams.fromJson(payload))).toJson();
       case MethodName.WorkCheckStart:
         return (await this.engine.startWorkCheckAsync(WorkCheckStartParams.fromJson(payload))).toJson();
       case MethodName.WorkCheckStop:
         await this.engine.stopWorkCheckAsync(MessageIdParams.fromJson(payload));
         return null;
       case MethodName.WorkCheckAccept:
-        await this.engine.acceptWorkCheckAsync(MessageIdParams.fromJson(payload));
-        return null;
+        return (await this.engine.acceptWorkCheckAsync(WorkCheckAcceptParams.fromJson(payload)))?.toJson() ?? null;
       case MethodName.WorkCheckSendBack:
         await this.engine.sendWorkBackAsync(WorkCheckSendBackParams.fromJson(payload));
         return null;

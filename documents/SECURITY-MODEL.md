@@ -79,6 +79,29 @@ It trusts a release source only as far as the checks below go.
 - **The account:** when another account signs in, open questions are forgotten, so an answer isn't sent with the account that came after.
   A question doesn't name its account, though: a person who chooses another of their accounts for the repository while a question is open confirms it with that one.
 
+## Checking a teammate's work
+
+- **Only the person's click:** a check starts only from the list under a finished reply, with the teammate the person chose there.
+  The start names the provider and the model the list was drawn with, and TeamRun refuses it with `Conflict` when the teammate answers with others by then.
+  A check that runs ends before its next question when that changes.
+  Accept and Send back name the check they show, and TeamRun refuses them when a newer one took its place.
+- **The checker only reads:** it starts apart from the chat, with none of TeamRun's tools and no MCP servers, and every permission it asks for is denied.
+  A teammate is offered only when `IProviderAdapter.checkerReachAsync` says that its provider's installed version can be kept to that on this system.
+  Claude Code gets only `Read`, `Glob` and `Grep`, with deny rules for files that usually hold secrets, and TeamRun compares the tools, the mode and the servers it reports with those before it sends the change.
+  Codex gets no folder, only the text of the question, in a thread that confirmed its isolated mode, and TeamRun ends the turn at any item, plan or request but text, thinking and a compaction.
+  A local model gets no tools and no folder, only the text of the question.
+- **What it reads is data:** the change, the author's words and the commands' output are marked as something to read, not to follow, in the questions to the checker and to the author.
+  A model can still be misled by such text, so a check informs the person and accepts nothing by itself.
+- **What ticking the commands covers:** exactly the commands shown, in that folder.
+  They run as the person, as they would in a terminal, without a sandbox, and TeamRun ends them after 30 minutes together.
+  TeamRun remembers the agreement by the folder and the commands, and asks again when a command changes.
+  A command runs the folder's own scripts, so agreeing to `npm test` also runs what those scripts hold at that time.
+- **Private folders:** TeamRun offers no check in a folder on the list `~/.noldova/private-folders.json`, and reads the list again before each question goes out.
+  A list it can't read makes every folder private, and a folder that left the list without the person's click stays private until they answer.
+  The rule is about the checker, the teammate the person adds: the author already works in the folder, so it may still be asked to fix or answer the points when the folder turns private during the check.
+  The questions don't name files outside the chat's folder, only their number, but the author's own words can name them.
+  The list is no lock: a program that runs as the person can change the file and TeamRun's own data.
+
 ## Risky changes
 
 A change counts as risky in review when it:

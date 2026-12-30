@@ -1526,7 +1526,7 @@ export declare enum MethodName {
    * Publishes `RemindersChanged`. Parameters: `ReminderCancelParams`. Result: `ChatRemindersPayload`, with those that still wait.
    */
   ReminderCancel = "ReminderCancel",
-  /** Lists the checks of a chat's replies. Parameters: `ChatIdParams`. Result: `WorkChecksPayload`. */
+  /** Lists the checks of a chat's replies without reading a checked file. Parameters: `ChatIdParams`. Result: `WorkChecksPayload`. */
   WorkCheckList = "WorkCheckList",
   /**
    * Reads who can check a reply's work and what would build and test it, or why no check can start. Parameters: `MessageIdParams`.
@@ -1534,18 +1534,27 @@ export declare enum MethodName {
    */
   WorkCheckRead = "WorkCheckRead",
   /**
+   * Reads the checked files again, to tell which of them changed after the check. Parameters: `MessageIdParams`. Result: `WorkCheckChanges`;
+   * `NotFound` when the check is gone, and `Unavailable` when the folder can't be read.
+   */
+  WorkCheckChanges = "WorkCheckChanges",
+  /**
    * Starts a check of a reply's work and publishes `WorkChecksChanged` at every step. Parameters: `WorkCheckStartParams`. Result: `WorkCheck`;
-   * `Conflict` while one runs, for a change that is checked already, for changed commands, and where `WorkCheckRead` tells a refusal, and
-   * `Unavailable` for a teammate that can't check.
+   * `Conflict` while one runs, for a change that is checked already, for changed commands, for a teammate that answers with another provider or model
+   * than it was shown with, and where `WorkCheckRead` tells a refusal, and `Unavailable` for a teammate that can't check.
    */
   WorkCheckStart = "WorkCheckStart",
   /** Stops a running check with everything it started, and answers once it has ended. Parameters: `MessageIdParams`. Result: `null`. */
   WorkCheckStop = "WorkCheckStop",
-  /** Notes that the person accepts checked work; commits nothing. Parameters: `MessageIdParams`. Result: `null`; `Conflict` while it runs. */
+  /**
+   * Compares the checked files and notes that the person accepts the work, unless one changed and the person didn't see that; commits nothing.
+   * Parameters: `WorkCheckAcceptParams`. Result: `null` once it is accepted, or the `WorkCheckChanges` the person has to see first; `Conflict` while it
+   * runs, or when a newer check took its place, and `Unavailable` when the folder can't be read.
+   */
   WorkCheckAccept = "WorkCheckAccept",
   /**
    * Sends checked work back to its author, with the person's words and what the check left open, and ends the check. Parameters:
-   * `WorkCheckSendBackParams`. Result: `null`; `Conflict` while it runs or is on its way back already.
+   * `WorkCheckSendBackParams`. Result: `null`; `Conflict` while it runs, is on its way back already, or a newer check took its place.
    */
   WorkCheckSendBack = "WorkCheckSendBack",
   /** Reads the list of private folders. Parameters: `null`. Result: `PrivateFoldersPayload`. */
@@ -1872,6 +1881,12 @@ export declare enum MethodName {
    * Parameters: `AutomationHoldParams`. Result: `AutomationsPayload`.
    */
   AutomationHold = "AutomationHold",
+  /**
+   * Lets an automation use its permission mode at the level its offer names, leaves it off, and publishes `AutomationsChanged`.
+   * Refused once the automation or its mode is no longer what the offer named.
+   * Parameters: `AutomationAgreeParams`. Result: `AutomationsPayload`.
+   */
+  AutomationAgree = "AutomationAgree",
   /**
    * Lists the pieces of work that go on and the finished ones not seen or cleared yet, each the newest first. Parameters: none.
    * Result: `WorkList`.
@@ -2357,6 +2372,10 @@ export declare class Resources {
   public static readonly runsField: string;
   /** Wire field name of `AutomationsPayload.isHeld`. */
   public static readonly isHeldField: string;
+  /** Wire field name of `AutomationsPayload.areAgentsStopped`. */
+  public static readonly areAgentsStoppedField: string;
+  /** The note of an automation on GitHub while nobody is signed in there; the page shows it once for all of them. */
+  public static readonly automationGitHubSignedOut: string;
   /** The word a person reads for several automations. */
   public static readonly automationsWord: string;
   /** Why a value of an automation is refused. */
@@ -6361,6 +6380,55 @@ export declare class AutomationRule {
 }
 
 /**
+ * A permission mode with what it allowed at one time, as an automation keeps it or a person saw it.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class AutomationModeLevel {
+  /** The id of the provider's kind. */
+  public readonly kind: string;
+  /** The mode's id, or `null` for a default the provider doesn't name. */
+  public readonly id: string | null;
+  /** How much it allows: 0 only reads, 1 asks before changes, 2 changes files without asking, 3 is full access, `null` where TeamRun can't tell. */
+  public readonly level: number | null;
+  /**
+   * Initializes a validated instance.
+   * @param kind The id of the provider's kind.
+   * @param id The mode's id, or `null` for a default the provider doesn't name.
+   * @param level How much it allows, or `null` where TeamRun can't tell.
+   * @throws ArgumentException when a value does not fit its field.
+   */
+  public constructor(kind: string, id: string | null, level: number | null);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromReader(reader: JsonReader): AutomationModeLevel;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * What a person can agree to once an automation's permission mode allows more than when it was saved.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class AutomationOffer {
+  /** Names this one offer; another one follows each change of the automation or of its mode. */
+  public readonly key: string;
+  /** What the mode allows now, in words a person agrees to. */
+  public readonly label: string;
+  /**
+   * Initializes a validated instance.
+   * @param key Names this one offer.
+   * @param label What the mode allows now, in words a person agrees to.
+   * @throws ArgumentException when a value does not fit its field.
+   */
+  public constructor(key: string, label: string);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromReader(reader: JsonReader): AutomationOffer;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
+/**
  * A saved automation as the window shows it.
  * @remarks
  * Instances are immutable.
@@ -6378,6 +6446,10 @@ export declare class Automation {
   public readonly modeName: string | null;
   /** What keeps it from starting, or why it was turned off, or `null`. */
   public readonly note: string | null;
+  /** What the person can agree to while its permission mode allows more than when it was saved, or `null`. */
+  public readonly offer: AutomationOffer | null;
+  /** The mode it was saved with, which a form sends back when it saves, or `null` where nobody read it. */
+  public readonly mode: AutomationModeLevel | null;
   /**
    * Initializes a validated instance.
    * @param id Its id.
@@ -6386,9 +6458,12 @@ export declare class Automation {
    * @param nextAt Its next start as an ISO time, or `null`.
    * @param modeName The name of the highest permission mode its runs get, or `null` when the provider has none.
    * @param note What keeps it from starting, or why it was turned off, or `null`.
+   * @param offer What the person can agree to, or `null`, the default.
+   * @param mode The mode it was saved with, or `null`, the default.
    * @throws ArgumentException when a value does not fit its field.
    */
-  public constructor(id: string, rule: AutomationRule, isOn: boolean, nextAt: string | null, modeName: string | null, note: string | null);
+  public constructor(id: string, rule: AutomationRule, isOn: boolean, nextAt: string | null, modeName: string | null, note: string | null,
+    offer?: AutomationOffer | null, mode?: AutomationModeLevel | null);
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromReader(reader: JsonReader): Automation;
   /** Returns the wire representation. */
@@ -6458,14 +6533,17 @@ export declare class AutomationsPayload {
   public readonly runs: readonly AutomationRun[];
   /** Whether the person stopped all of them. */
   public readonly isHeld: boolean;
+  /** Whether the app's own Stop agents is on, which keeps them from starting too. */
+  public readonly areAgentsStopped: boolean;
   /**
    * Initializes a validated instance.
    * @param automations The automations, by name.
    * @param runs The last runs, the newest first.
    * @param isHeld Whether the person stopped all of them.
+   * @param areAgentsStopped Whether the app's own Stop agents is on; `false` by default.
    * @throws ArgumentException when a value does not fit its field.
    */
-  public constructor(automations: readonly Automation[], runs: readonly AutomationRun[], isHeld: boolean);
+  public constructor(automations: readonly Automation[], runs: readonly AutomationRun[], isHeld: boolean, areAgentsStopped?: boolean);
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): AutomationsPayload;
   /** Returns the wire representation. */
@@ -6482,13 +6560,19 @@ export declare class AutomationSaveParams {
   public readonly automationId: string | null;
   /** What it does and when. */
   public readonly rule: AutomationRule;
+  /** The automation's mode when the form opened, or `null` for a new one; the save is refused once the automation has another. */
+  public readonly openedMode: AutomationModeLevel | null;
+  /** The rule's mode with what the form showed that it allows, or `null` where it couldn't; choosing a mode that allows more is refused. */
+  public readonly shownMode: AutomationModeLevel | null;
   /**
    * Initializes a validated instance.
    * @param automationId The automation to change, or `null` for a new one.
    * @param rule What it does and when.
+   * @param openedMode The automation's mode when the form opened, or `null` for a new one.
+   * @param shownMode The rule's mode with what the form showed that it allows, or `null` where it couldn't.
    * @throws ArgumentException when a value does not fit its field.
    */
-  public constructor(automationId: string | null, rule: AutomationRule);
+  public constructor(automationId: string | null, rule: AutomationRule, openedMode: AutomationModeLevel | null, shownMode: AutomationModeLevel | null);
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): AutomationSaveParams;
   /** Returns the wire representation. */
@@ -6534,6 +6618,29 @@ export declare class AutomationSwitchParams {
   public constructor(automationId: string, isOn: boolean);
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): AutomationSwitchParams;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `AutomationAgree`.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class AutomationAgreeParams {
+  /** The `Automation` id. */
+  public readonly automationId: string;
+  /** The key of the `AutomationOffer` the person agreed to. */
+  public readonly offerKey: string;
+  /**
+   * Initializes a validated instance.
+   * @param automationId The `Automation` id.
+   * @param offerKey The key of the `AutomationOffer` the person agreed to.
+   * @throws ArgumentException when a value does not fit its field.
+   */
+  public constructor(automationId: string, offerKey: string);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): AutomationAgreeParams;
   /** Returns the wire representation. */
   public toJson(): JsonObject;
 }
@@ -18616,6 +18723,10 @@ export declare class Draft {
    */
   public readonly answeredFlags: readonly AnsweredFlag[];
   /**
+   * The id of the save that stored this text, whichever window made it, or null when that save had none. Omitted from JSON when null.
+   */
+  public readonly writeId: string | null;
+  /**
    * Initializes a draft.
    * @param chatId Nonblank chat id.
    * @param text The text.
@@ -18624,14 +18735,15 @@ export declare class Draft {
    * @param revision Positive safe integer revision.
    * @param updatedAt Nonblank timestamp.
    * @param answeredFlags The flags the text answers; none by default.
+   * @param writeId The nonblank id of the save that stored it; null by default.
    * @throws ArgumentException when a string is blank or the revision is not a positive safe integer.
    */
   public constructor(
     chatId: string, text: string, attachments: readonly MessageAttachment[], missing: readonly string[], revision: number, updatedAt: string,
-    answeredFlags?: readonly AnsweredFlag[]);
+    answeredFlags?: readonly AnsweredFlag[], writeId?: string | null);
   /**
    * Decodes a draft.
-   * @param value Object with chatId, text, attachments, missing, revision and updatedAt, and optional answeredFlags.
+   * @param value Object with chatId, text, attachments, missing, revision and updatedAt, and optional answeredFlags and writeId.
    * @param path Diagnostic field path; defaults to the JSON root.
    * @returns The draft; does not access the filesystem.
    * @throws JsonException for missing or incorrectly typed fields.
@@ -21518,6 +21630,23 @@ export declare class WaitingNotice {
   public toJson(): JsonObject;
 }
 
+/** A waiting message that Core has sent, with the replies it started. */
+export declare class SentWaitingMessage {
+  /** The id it had as a `WaitingMessage`. */
+  public readonly id: string;
+  /** The ids of the replies it started. */
+  public readonly replyIds: readonly string[];
+  /**
+   * Initializes the entry.
+   * @throws ArgumentException when `id` is blank.
+   */
+  public constructor(id: string, replyIds: readonly string[]);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromReader(reader: JsonReader): SentWaitingMessage;
+  /** Returns the wire representation, with `id` and `replyIds`. */
+  public toJson(): JsonObject;
+}
+
 /** The payload of `WaitingMessagesChanged` and the result of `WaitingMessageList`: a chat's waiting messages in the order they go. */
 export declare class WaitingMessagesPayload {
   /** The `Chat` id. */
@@ -21538,24 +21667,27 @@ export declare class WaitingMessagesPayload {
    * leaves the list once the running reply can't take its message, and `WaitingMessagesChanged` says so.
    */
   public readonly steerableReplyIds: readonly string[];
+  /** The messages that waited in the chat and whose replies are in its running group, in the order they went. */
+  public readonly sent: readonly SentWaitingMessage[];
   /**
    * Initializes the payload.
    * @param hasLater Whether more waiting messages follow; `false` by default.
    * @param notices The notices that wait for Resume; none by default.
    * @param isSending Whether a message that left the queue has waited long to be saved; `false` by default.
    * @param steerableReplyIds The ids of the waiting replies whose message the running reply can take; none by default.
+   * @param sent The sent messages whose replies are in the chat's running group; none by default.
    * @throws ArgumentException when `chatId` is blank or a message is another chat's.
    */
   public constructor(chatId: string, messages: readonly WaitingMessage[], hasLater?: boolean, notices?: readonly WaitingNotice[],
-    isSending?: boolean, steerableReplyIds?: readonly string[]);
-  /** Reads a wire value and reports malformed fields at their JSON path; a value without `hasLater`, `notices`, `isSending` or `steerableReplyIds` has none. */
+    isSending?: boolean, steerableReplyIds?: readonly string[], sent?: readonly SentWaitingMessage[]);
+  /** Reads a wire value and reports malformed fields at their JSON path; a value without `hasLater`, `notices`, `isSending`, `steerableReplyIds` or `sent` has none. */
   public static fromJson(value: unknown, path?: string): WaitingMessagesPayload;
   /**
-   * The payload with the messages after the one with `id`, or all of them when `id` is `null` or no message has it, with the same notices and steerable replies and no later ones.
+   * The payload with the messages after the one with `id`, or all of them when `id` is `null` or no message has it, with the same notices, steerable replies and sent messages and no later ones.
    * @param id The last id a reader holds, or `null`.
    */
   public after(id: string | null): WaitingMessagesPayload;
-  /** Returns the wire representation, with `chatId`, `messages`, `hasLater` and `isSending` when true, and `notices` and `steerableReplyIds` when any. */
+  /** Returns the wire representation, with `chatId`, `messages`, `hasLater` and `isSending` when true, and `notices`, `steerableReplyIds` and `sent` when any. */
   public toJson(): JsonObject;
 }
 
@@ -24301,8 +24433,6 @@ export declare class WorkCheck {
   public readonly unsure: readonly string[];
   /** What the check did not cover, in sentences. */
   public readonly limits: readonly string[];
-  /** The files that changed after the check. */
-  public readonly changedSince: readonly string[];
 
   /**
    * Initializes the value.
@@ -24325,12 +24455,11 @@ export declare class WorkCheck {
    * @param runs How the build and the tests ended.
    * @param unsure The questions only the person can answer.
    * @param limits What the check did not cover, in sentences.
-   * @param changedSince The files that changed after the check.
    * @throws {ArgumentException} When `chatId` or `messageId` is blank.
    */
   public constructor(chatId: string, messageId: string, checkerId: string, checker: string, provider: string, writer: string, state: WorkCheckState,
     at: string, step?: string, what?: string, why?: string, files?: number, added?: number, removed?: number, found?: number,
-    points?: readonly CheckedPoint[], runs?: readonly CheckedRun[], unsure?: readonly string[], limits?: readonly string[], changedSince?: readonly string[]);
+    points?: readonly CheckedPoint[], runs?: readonly CheckedRun[], unsure?: readonly string[], limits?: readonly string[]);
 
   /** Whether the check still runs. */
   public get isRunning(): boolean;
@@ -24445,6 +24574,10 @@ export declare class CheckCandidate {
   public readonly provider: string;
   /** Whether the reply's author has the same provider. */
   public readonly isSameProvider: boolean;
+  /** The id of its provider. */
+  public readonly providerId: string;
+  /** The model it answers with, or `null` for its provider's own choice. */
+  public readonly model: string | null;
 
   /**
    * Initializes the value.
@@ -24452,9 +24585,17 @@ export declare class CheckCandidate {
    * @param name Its name.
    * @param provider The name of its provider.
    * @param isSameProvider Whether the reply's author has the same provider.
+   * @param providerId The id of its provider.
+   * @param model The model it answers with, or `null` for its provider's own choice.
    * @throws {ArgumentException} When `teammateId` is blank.
    */
-  public constructor(teammateId: string, name: string, provider: string, isSameProvider: boolean);
+  public constructor(teammateId: string, name: string, provider: string, isSameProvider: boolean, providerId: string, model: string | null);
+
+  /**
+   * Tells whether the teammate answers with the same provider and model.
+   * @param other The teammate at another time.
+   */
+  public answersAs(other: CheckCandidate): boolean;
 
   /**
    * Reads the value from JSON.
@@ -24525,6 +24666,48 @@ export declare class WorkCheckOptions {
   public toJson(): JsonObject;
 }
 
+/** Which checked files changed after a check. */
+export declare class WorkCheckChanges {
+  /** The checked reply's id. */
+  public readonly messageId: string;
+  /** The time of the check the files were compared with, as `WorkCheck.at`. */
+  public readonly at: string;
+  /** The files known to hold something else now; none when nothing changed or the check has no result. */
+  public readonly files: readonly string[];
+  /** A key for the checked files' current marks; a change to content that can't be read now may leave it as it is. */
+  public readonly filesKey: string;
+  /**
+   * The paths whose content couldn't be read at the check or can't be now, so a change there may go undetected; one that is another kind now, such as a file
+   * that became a folder, is in `files` too.
+   */
+  public readonly uncompared: readonly string[];
+
+  /**
+   * Initializes the value.
+   * @param messageId The checked reply's id.
+   * @param at The time of the check the files were compared with.
+   * @param files The files known to hold something else now.
+   * @param filesKey A key for the checked files' current marks.
+   * @param uncompared The paths whose content couldn't be read at the check or can't be now; none by default.
+   * @throws {ArgumentException} When `messageId` is blank.
+   */
+  public constructor(messageId: string, at: string, files: readonly string[], filesKey: string, uncompared?: readonly string[]);
+
+  /** Whether there is nothing to tell: no file changed, and each could be compared. */
+  public get isEmpty(): boolean;
+
+  /**
+   * Reads the value from JSON.
+   * @param value The JSON value.
+   * @param path The JSON path errors name.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromJson(value: unknown, path?: string): WorkCheckChanges;
+
+  /** Returns the JSON object. */
+  public toJson(): JsonObject;
+}
+
 /** The checks of a chat's replies. */
 export declare class WorkChecksPayload {
   /** The chat's id. */
@@ -24566,8 +24749,8 @@ export declare class WorkChecksPayload {
 export declare class WorkCheckStartParams {
   /** The reply's id. */
   public readonly messageId: string;
-  /** The checker's id. */
-  public readonly teammateId: string;
+  /** The checker, as `WorkCheckRead` gave it. */
+  public readonly checker: CheckCandidate;
   /** Whether the person wants the build and the tests to run. */
   public readonly runsCommands: boolean;
   /** The key of the commands the person saw. */
@@ -24576,12 +24759,12 @@ export declare class WorkCheckStartParams {
   /**
    * Initializes the value.
    * @param messageId The reply's id.
-   * @param teammateId The checker's id.
+   * @param checker The checker, as `WorkCheckRead` gave it.
    * @param runsCommands Whether the person wants the build and the tests to run.
    * @param commandsKey The key of the commands the person saw.
-   * @throws {ArgumentException} When `messageId` or `teammateId` is blank.
+   * @throws {ArgumentException} When `messageId` is blank.
    */
-  public constructor(messageId: string, teammateId: string, runsCommands: boolean, commandsKey: string);
+  public constructor(messageId: string, checker: CheckCandidate, runsCommands: boolean, commandsKey: string);
 
   /**
    * Reads the value from JSON.
@@ -24602,20 +24785,60 @@ export declare class WorkCheckStartParams {
   public toJson(): JsonObject;
 }
 
+/** Names the check the person accepts. */
+export declare class WorkCheckAcceptParams {
+  /** The reply's id. */
+  public readonly messageId: string;
+  /** The time of the check the person saw, its `at`. */
+  public readonly at: string;
+  /** The `filesKey` of the changes the person saw; empty when the card showed none. */
+  public readonly seenKey: string;
+
+  /**
+   * Initializes the value.
+   * @param messageId The reply's id.
+   * @param at The time of the check the person saw, its `at`.
+   * @param seenKey The `filesKey` of the changes the person saw; empty by default, when the card showed none.
+   * @throws {ArgumentException} When `messageId` or `at` is blank.
+   */
+  public constructor(messageId: string, at: string, seenKey?: string);
+
+  /**
+   * Reads the value from JSON.
+   * @param value The JSON value.
+   * @param path The JSON path errors name.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromJson(value: unknown, path?: string): WorkCheckAcceptParams;
+
+  /**
+   * Reads the value from a reader.
+   * @param reader The reader.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromReader(reader: JsonReader): WorkCheckAcceptParams;
+
+  /** Returns the JSON object. */
+  public toJson(): JsonObject;
+}
+
 /** What sends checked work back to its author. */
 export declare class WorkCheckSendBackParams {
   /** The reply's id. */
   public readonly messageId: string;
+  /** The time of the check the person saw, its `at`. */
+  public readonly at: string;
   /** The person's words, or empty. */
   public readonly text: string;
 
   /**
    * Initializes the value.
    * @param messageId The reply's id.
+   * @param at The time of the check the person saw, its `at`.
    * @param text The person's words, or empty.
-   * @throws {ArgumentException} When `messageId` is blank.
+   * @throws {ArgumentException} When `messageId` or `at` is blank.
    */
-  public constructor(messageId: string, text: string);
+  public constructor(messageId: string, at: string, text: string);
 
   /**
    * Reads the value from JSON.

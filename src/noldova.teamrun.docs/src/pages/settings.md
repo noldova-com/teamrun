@@ -266,6 +266,24 @@ When nothing is left over, this part of the page isn't there.
 A chat whose reply, helper or background task may still use its folder is never cleaned, and neither is one used between the question and its turn.
 After a backup was restored, the rules clean nothing until the days you set for **Unused chats** have passed, since the backup doesn't know which chats you used after it was made.
 
+## Private folders
+
+Settings has a page **Private folders** for folders whose work TeamRun never offers for [a check by another teammate](approving.md#have-it-checked).
+A folder on the list covers everything in it.
+**Add a folder…** puts one on the list, and **Remove** takes it off.
+
+![Settings › Private folders: three folders with their paths, each with Remove, and Add a folder under them](/screenshots/settings-private-folders.png)
+
+This is no lock: your teammates can still open these folders.
+When a folder's path leads to another place, its row says where.
+
+The list is the file `.noldova/private-folders.json` in your home folder, which other apps can share.
+Programs you run, and teammates with full access, can change it.
+When a folder leaves the list without your click, it stays private in TeamRun, and the page asks you: **Keep private** or **No longer private**.
+While TeamRun can't read the list, every folder counts as private.
+
+![Settings › Private folders asking about a folder that left the list, with Keep private and No longer private](/screenshots/settings-private-folders-question.png)
+
 ## What each provider can do
 
 Settings also has a page **What each provider can do**: pick a provider, and it shows each ability TeamRun knows, whether it works, or why it doesn't yet.
