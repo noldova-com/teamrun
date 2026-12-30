@@ -5766,7 +5766,7 @@ export class Resources {
   }
 
   public static formatSignedOutAccount(label: string): string {
-    return `Signed out of the account ${label}`;
+    return `Signed out of “${label}”`;
   }
 
   public static formatSignInTo(label: string): string {

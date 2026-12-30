@@ -60,7 +60,7 @@ describe("TodayViewComponent", () => {
     expect([today.headings(), today.texts()]).toEqual([["Needs you 4", "Working now 1"], [
       "Builder | Runnpm test | Trail notes | 2 min",
       `Designer | ${unit.text} | Hut map | 14 min`,
-      "Translator | Signed out of the account Texts | German texts | 26 min",
+      "Translator | Signed out of “Texts” | German texts | 26 min",
       "Writer | The release notes need your look before Friday. | Release notes | 1 h",
       "Tester, Builder | Add a distance field to each trail note | Trail notes | 11 min"]]);
     expect(today.rows().map(t => today.buttons(t))).toEqual([["Allow once", "Deny"], ["Answer"], ["Sign in"], ["Answer", "Done"], []]);
@@ -280,7 +280,7 @@ describe("TodayViewComponent", () => {
     const page = Required.of(today.element().querySelector<HTMLElement>(".page"));
     const heading = Required.of(today.element().querySelector("h2")).getBoundingClientRect().left;
     const ends = today.rows().map(t => Math.round(Required.of(t.querySelector(".time")).getBoundingClientRect().right));
-    const starts = today.rows().map(t => Required.of(t.querySelector("nol-teamrun-teammate-avatar")).getBoundingClientRect().left);
+    const starts = today.rows().map(t => Required.of(t.querySelector("nol-avatar")).getBoundingClientRect().left);
 
     expect([new Set(ends).size, page.scrollWidth <= page.clientWidth]).toEqual([1, true]);
     for (const start of starts)
