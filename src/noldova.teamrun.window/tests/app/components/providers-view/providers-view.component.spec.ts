@@ -944,6 +944,26 @@ describe("ProvidersViewComponent", () => {
     expect(document.activeElement).toBe(search);
   });
 
+  it("says in a tooltip what its refresh and a row's menu do, under the pointer and at keyboard focus", async () => {
+    await create();
+    const tooltip = (): string | null => document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim() ?? null;
+    const seen: (string | null)[] = [];
+
+    for (const target of [button(".nol-teamrun-check-all"), button(".nol-teamrun-row-menu")]) {
+      await userEvent.hover(target);
+      await Wait.until(() => expect(tooltip()).not.toBeNull());
+      seen.push(tooltip());
+      await userEvent.unhover(target);
+      await Wait.until(() => expect(tooltip()).toBeNull());
+    }
+    await userEvent.keyboard("{Shift}");
+    button(".nol-teamrun-check-all").focus();
+    await Wait.until(() => expect(tooltip()).toBe(Resources.checkAllLabel));
+    button(".nol-teamrun-check-all").blur();
+
+    expect(seen).toEqual([Resources.checkAllLabel, Resources.rowMenuLabel]);
+  });
+
   it("checks every enabled provider's sign-in and plan in the list's order and every tool's version from its refresh, whose tooltip says so, with no time of the " +
     "last check", async () => {
     providers = [SampleData.provider, home, desk.withEnabled(false)];

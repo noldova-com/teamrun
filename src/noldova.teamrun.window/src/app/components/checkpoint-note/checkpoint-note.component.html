@@ -9,7 +9,8 @@ LICENSE file in the root directory of this source tree.
 <div class="nol-teamrun-checkpoint-note-head">
   <span class="nol-teamrun-checkpoint-note-glyph material-symbols-rounded" aria-hidden="true">{{ resources.checkpointWarningIcon }}</span>
   <span class="nol-teamrun-checkpoint-note-title" [attr.id]="titleId">{{ resources.checkpointTooLargeTitle }}</span>
-  <button type="button" nol-icon-button class="nol-teamrun-checkpoint-note-dismiss" [icon]="resources.closeIcon" [label]="resources.dismissLabel" (click)="dismissed.emit()"></button>
+  <button type="button" nol-icon-button class="nol-teamrun-checkpoint-note-dismiss" [icon]="resources.closeIcon" [label]="resources.dismissLabel"
+    [nolTooltip]="resources.dismissLabel" (click)="dismissed.emit()"></button>
 </div>
 <ul class="nol-teamrun-checkpoint-note-points">
   @for (point of resources.checkpointTooLargePoints; track point) {

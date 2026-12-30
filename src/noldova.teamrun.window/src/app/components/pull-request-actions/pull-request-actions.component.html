@@ -8,7 +8,7 @@ LICENSE file in the root directory of this source tree.
 
 @if (offer(); as offer) {
   <button type="button" nol-icon-button class="nol-teamrun-row-menu" [icon]="resources.providerMenuIcon" [label]="resources.formatActingMenu(number())"
-    [nolMenuTriggerFor]="menu" [nolMenuAlignment]="end"
+    [nolTooltip]="resources.rowMenuLabel" [nolMenuTriggerFor]="menu" [nolMenuAlignment]="end"
     (cdkMenuOpened)="isOpen.set(true)" (cdkMenuClosed)="isOpen.set(false)"></button>
   <ng-template #menu>
     <nol-menu [attr.aria-label]="resources.formatActingMenu(number())">
