@@ -15,8 +15,8 @@ LICENSE file in the root directory of this source tree.
 <div class="text">
   <span class="name" [nolTooltip]="nameHint()" [nolTooltipTruncated]="showsNext() || nextFull() === null">{{ automation().rule.name }}</span>
   <span class="details" [nolTooltip]="details()" [nolTooltipTruncated]="true">
-    @if (pressing(); as pressing) {
-      <span class="nol-teamrun-status-dot" [class]="resources.automationRunDots[pressing.state]" aria-hidden="true"></span>
+    @if (told(); as told) {
+      <span class="nol-teamrun-status-dot" [class]="resources.automationRunDots[told.state]" aria-hidden="true"></span>
     }{{ details() }}</span>
   @if (note(); as note) {
     <span class="details note">{{ note }}</span>
@@ -28,20 +28,15 @@ LICENSE file in the root directory of this source tree.
 @if (showsLast()) {
   <span class="last" [attr.data-state]="last()?.state">
     @if (last(); as last) {
-      <span class="nol-teamrun-status-dot" [class]="resources.automationRunDots[last.state]" aria-hidden="true"></span>{{ lastWords() }}
+      <span class="last-words" [nolTooltip]="lastWordsOf(last)" [nolTooltipTruncated]="true">
+        <span class="nol-teamrun-status-dot" [class]="resources.automationRunDots[last.state]" aria-hidden="true"></span>{{ lastWordsOf(last) }}</span>
     }
   </span>
 }
 <div class="actions" [class.is-open]="isMenuOpen()">
-  @if (last()?.isOpen) {
-    <button type="button" nol-icon-button class="nol-teamrun-stop" [icon]="resources.stopReplyIcon"
-      [label]="resources.formatRowAction(resources.stopAutomationLabel, automation().rule.name)" [nolTooltip]="resources.stopAutomationLabel"
-      (click)="stopped.emit()"></button>
-  } @else {
-    <button type="button" nol-icon-button class="nol-teamrun-run" [icon]="resources.runAutomationIcon" [disabled]="isBusy() || isHeld()"
-      [label]="resources.formatRowAction(resources.runAutomationLabel, automation().rule.name)" [nolTooltip]="resources.runAutomationLabel"
-      (click)="ran.emit()"></button>
-  }
+  <button type="button" nol-icon-button [class.nol-teamrun-stop]="isOpen()" [class.nol-teamrun-run]="!isOpen()"
+    [icon]="isOpen() ? resources.stopReplyIcon : resources.runAutomationIcon" [label]="resources.formatRowAction(runLabel(), automation().rule.name)"
+    [nolTooltip]="runLabel()" [attr.aria-disabled]="isWaiting() ? 'true' : null" (click)="runOrStop()"></button>
   <button type="button" nol-icon-button class="nol-teamrun-edit" [icon]="resources.editIcon"
     [label]="resources.formatRowAction(resources.editLabel, automation().rule.name)" [nolTooltip]="resources.editLabel" (click)="edited.emit()"></button>
   <button type="button" nol-icon-button class="nol-teamrun-row-menu" [icon]="resources.providerMenuIcon"

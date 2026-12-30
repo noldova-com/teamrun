@@ -2578,7 +2578,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A session that can't be opened, because the chat's folder is missing, a launch check refuses it, it fails or it ends at once, is written to the log with the reason, and its reminder then starts as a missed one, whose reply shows any error.
   The due time goes to the window as data, and the window writes it in the person's time format, with the date when it isn't the message's own day.
 - **An automation starts a teammate at a set time.**
-  `AutomationsService` keeps the automations and their runs in the `automations` and `automationRuns` tables through `AutomationStore`, at most 50 automations and the newest 50 runs.
+  `AutomationsService` keeps the automations and their runs in the `automations` and `automationRuns` tables through `AutomationStore`, at most 50 automations, the newest 50 runs, and beside them the last run each automation started.
   Its clock checks at each due time, and at least every 30 seconds.
   A run starts through `ChatEngine.sendAutomationAsync`, in the chat the rule names or in a chat of the automation's own, whose session starts anew with each run.
   Its message, the run, the next time and, in the automation's own chat, the end of the earlier session and its reminders are saved in one transaction, so a refused, stopped or broken-off start leaves the chat, its session and its reminders as they were.
@@ -2589,13 +2589,14 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A rule for one time is used up by that time, also when the computer's zone changes and the time comes again there.
   At most two runs work at once; a time that comes while the automation's own run still works, or waits for the person, is listed as skipped, and one whose chat is busy or whose account, and every teammate it could hand over to in that chat, has no usage left waits.
   After three failures in a row, the automation is turned off with the reason.
-  Holding them all cancels the running replies and keeps new ones from starting until the hold ends, also after a restart; stopping all agents keeps new ones from starting too.
+  Holding them all cancels the running replies and keeps new ones from starting until the hold ends, also after a restart; stopping all agents keeps new ones from starting too, and `AutomationsPayload.areAgentsStopped` says so at once, since the runtime part wakes the clock then.
   `ComputerZone` reads the computer's time zone in a new process, since a running one keeps the zone it started with: when a rule is saved or turned on, every five minutes, and before a due run, so the next time follows a changed zone.
   In the window, `AutomationStoreService` holds the automations and runs the runtime last told and sends each change, and `AutomationDialogComponent` adds or changes one.
   The form reads the chats and the mode of the chosen teammate from `TeammateChatSettingsList`, and `AutomationModes` offers the modes that allow less than the teammate's in the chosen chat, and warns of one in which the teammate asks nothing or that TeamRun doesn't know.
   It saves the mode it shows, also when that is the teammate's own, so the runtime refuses it if the teammate no longer has it, and while the chats aren't read, or can't be, it keeps the saved mode of a chosen chat's automation, says why it can't be changed, and doesn't save.
   In high-contrast colors the form gives its pressed weekdays a look of its own, until ui-components#1075 gives the kit's plain button one.
-  `AutomationsViewComponent` lists the automations by what starts them, with the newest runs below, and opens the form; as the page narrows, the next time leaves a row first and then the last run, and one that waits or failed moves to the row's second line.
+  `AutomationsViewComponent` lists the automations by what starts them, with the newest runs below, and opens the form; as the page narrows, the next time leaves a row first and then the last run, and one that waits, failed, was stopped, skipped or missed moves to the row's second line.
+  A row shows the run that is still open before a later one that was skipped, and the focus moves to the row that takes a gone one's place.
   A message an automation sent shows its name and the automations' icon in the chat (`MessageHeaders`).
   Nothing in the window opens the page yet.
 - **Every reply belongs to a piece of work, the message it goes back to.**

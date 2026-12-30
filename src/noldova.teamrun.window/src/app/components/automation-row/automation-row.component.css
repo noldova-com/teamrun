@@ -40,6 +40,8 @@
 }
 
 .name,
+.next,
+.last-words,
 .details:not(.note) {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -65,7 +67,14 @@
 .last {
   padding-inline-start: var(--nol-space-4);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+}
+
+.last {
+  min-width: 0;
+}
+
+.last-words {
+  display: block;
 }
 
 .actions {

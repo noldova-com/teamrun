@@ -323,6 +323,7 @@ export class Resources {
   public static readonly automationsTitle: string = `${ProtocolResources.automationsWord.charAt(0).toUpperCase()}${ProtocolResources.automationsWord.slice(1)}`;
   public static readonly automationsHint: string = "A teammate starts work by itself while TeamRun is open.";
   public static readonly automationsHeldNote: string = "Nothing runs now, because all are stopped.";
+  public static readonly automationsAgentsStoppedNote: string = "Nothing runs now, because agents are stopped.";
   public static readonly noAutomations: string = `No ${ProtocolResources.automationsWord} yet`;
   public static readonly addAutomationLabel: string = `Add ${ProtocolResources.automationWord}`;
   public static readonly editAutomationLabel: string = `Edit ${ProtocolResources.automationWord}`;
@@ -376,6 +377,8 @@ export class Resources {
   public static readonly automationProblemSelector: string =
     "[aria-invalid='true'], [role='group'][aria-describedby] button, nol-select:has(~ .nol-teamrun-automation-problem) button:not(:disabled)";
   public static readonly automationOffLabel: string = "Off";
+  public static readonly automationOnTimeLabel: string = "On time";
+  public static readonly automationWaitsLabel: string = "Waits for your answer";
   public static readonly automationAvatar: string = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-340 -1300 1640 1640'%3E"
     + "%3Cstyle%3Epath{fill:%231d4ed8}@media(prefers-color-scheme:dark){path{fill:%23bfdbfe}}%3C/style%3E%3Cpath d='M200-80q-33 0-56.5-23.5T120-160v-560"
     + "q0-33 23.5-56.5T200-800h40v-80h80v80h320v-80h80v80h40q33 0 56.5 23.5T840-720v240h-80v-80H200v400h280v80H200ZM760 0q-73 0-127.5-45.5T564-160h62"
@@ -383,6 +386,7 @@ export class Resources {
     + "q0 83-58.5 141.5T760 0ZM200-640h560v-80H200v80Z'/%3E%3C/svg%3E";
   public static readonly automationDefaultTime: string = "09:00";
   public static readonly automationDefaultHours: number = 4;
+  public static readonly automationAttribute: string = "data-automation";
   public static readonly automationClockInterval: number = 30_000;
   public static readonly automationWorkDays: readonly number[] = [1, 2, 3, 4, 5];
   public static readonly automationWeek: readonly number[] = [1, 2, 3, 4, 5, 6, 0];
@@ -415,7 +419,8 @@ export class Resources {
     [AutomationRepeat.Daily]: "Every day",
     [AutomationRepeat.Weekdays]: "Chosen weekdays"
   };
-  public static readonly automationPressingStates: readonly AutomationRunState[] = [AutomationRunState.WaitsForPerson, AutomationRunState.Failed];
+  public static readonly automationToldStates: readonly AutomationRunState[] = [AutomationRunState.WaitsForPerson, AutomationRunState.Failed,
+    AutomationRunState.Stopped, AutomationRunState.Skipped, AutomationRunState.Missed];
   public static readonly automationRunDots: Readonly<Record<AutomationRunState, string>> = {
     [AutomationRunState.Working]: "nol-teamrun-status-dot-live",
     [AutomationRunState.WaitsForPerson]: "nol-teamrun-status-dot-warning",
@@ -5114,11 +5119,14 @@ export class Resources {
     const worked = Resources.formatDuration(Resources.workedOf(run, now));
     switch (run.state) {
       case AutomationRunState.Working:
-        return Resources.formatAutomationDetails([reason, `Working, ${worked}`]);
+        return Resources.formatAutomationDetails([reason ?? Resources.automationOnTimeLabel, `Working, ${worked}`]);
       case AutomationRunState.WaitsForPerson:
-        return Resources.formatAutomationDetails(["Waits for your answer", reason]);
+        return Resources.formatAutomationDetails([Resources.automationWaitsLabel, reason ?? Resources.automationOnTimeLabel]);
       case AutomationRunState.Done:
-        return Resources.formatAutomationDetails([reason, worked]);
+        return Resources.formatAutomationDetails([reason ?? Resources.automationOnTimeLabel, `${run.state} in ${worked}`]);
+      case AutomationRunState.Skipped:
+      case AutomationRunState.Missed:
+        return reason ?? run.state;
       case AutomationRunState.Failed:
         return Object.isNull(reason) ? run.state : `${run.state}: ${reason}`;
       default:
@@ -5131,7 +5139,7 @@ export class Resources {
       case AutomationRunState.Working:
         return `Working, ${Resources.formatDuration(Resources.workedOf(run, now))}`;
       case AutomationRunState.WaitsForPerson:
-        return "Waits for your answer";
+        return Resources.automationWaitsLabel;
       default:
         return `${run.state} ${at.charAt(0).toLowerCase()}${at.slice(1)}`;
     }

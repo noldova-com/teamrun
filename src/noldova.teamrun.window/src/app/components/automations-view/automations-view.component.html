@@ -17,17 +17,18 @@ LICENSE file in the root directory of this source tree.
     <header class="header">
       <h2 class="title">{{ resources.automationsTitle }}</h2>
       <div class="header-actions">
-        @if (shown.isHeld) {
-          <button type="button" nol-button class="nol-teamrun-resume" [variant]="variants.Secondary" [disabled]="automations.isBusy()"
-            (click)="hold(false)">{{ resources.resumeAutomationsLabel }}</button>
-        } @else if (shown.automations.length > 0) {
-          <button type="button" nol-button class="nol-teamrun-stop-all" [variant]="variants.Secondary" (click)="hold(true)">{{ resources.stopAutomationsLabel }}</button>
+        @if (shown.isHeld || shown.automations.length > 0) {
+          <button type="button" nol-button [class.nol-teamrun-resume]="shown.isHeld" [class.nol-teamrun-stop-all]="!shown.isHeld" [variant]="variants.Secondary"
+            (click)="hold(!shown.isHeld)">{{ shown.isHeld ? resources.resumeAutomationsLabel : resources.stopAutomationsLabel }}</button>
         }
         <button type="button" nol-button class="nol-teamrun-add" (click)="edit(null)">{{ resources.addAutomationLabel }}</button>
       </div>
       <p class="hint">{{ resources.automationsHint }}</p>
       @if (shown.isHeld) {
         <p class="nol-teamrun-held" role="status">{{ resources.automationsHeldNote }}</p>
+      }
+      @if (shown.areAgentsStopped) {
+        <p class="nol-teamrun-held" role="status">{{ resources.automationsAgentsStoppedNote }}</p>
       }
     </header>
     @if (shown.automations.length === 0) {
@@ -48,7 +49,7 @@ LICENSE file in the root directory of this source tree.
       <ul class="rows">
         @for (automation of group.automations; track automation.id) {
           <li nol-teamrun-automation-row class="nol-teamrun-item" [store]="store" [automation]="automation" [last]="automations.lastRunOf(automation)"
-            [chats]="chatsOf(automation)" [now]="now()" [isBusy]="automations.isBusy()" [isHeld]="automations.shown()?.isHeld === true"
+            [chats]="chatsOf(automation)" [now]="now()" [isBusy]="automations.isBusy()" [isHeld]="isHeld()"
             [showsNext]="showsNext()" [showsLast]="showsLast()"
             (ran)="run(automation)" (stopped)="stop(automation)" (edited)="edit(automation)" (removed)="remove(automation)" (turned)="turn(automation, $event)"
             (chatOpened)="openChat($event)"></li>

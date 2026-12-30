@@ -133,13 +133,6 @@ export class TimeFormatService {
     return this.dayWord(at, now) ?? this.date(at);
   }
 
-  private dayWord(at: string | number, now: number): string | null {
-    const [day, today] = [new Date(at).toDateString(), new Date(now)];
-    if (day === today.toDateString())
-      return Resources.todayLabel;
-    return day === new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1).toDateString() ? Resources.yesterdayLabel : null;
-  }
-
   public weekdayTime(at: string | number): string {
     return DatePattern.format(new Date(at), TimeFormatService.weekdayTimePattern());
   }
@@ -150,6 +143,13 @@ export class TimeFormatService {
 
   public date(at: string | number): string {
     return DatePattern.format(new Date(at), TimeFormatService.datePattern());
+  }
+
+  private dayWord(at: string | number, now: number): string | null {
+    const [day, today] = [new Date(at).toDateString(), new Date(now)];
+    if (day === today.toDateString())
+      return Resources.todayLabel;
+    return day === new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1).toDateString() ? Resources.yesterdayLabel : null;
   }
 
   private static periodless(at: string | number): string {

@@ -64,7 +64,8 @@ export class AutomationStoreService {
   }
 
   public lastRunOf(automation: Automation): AutomationRun | null {
-    return this.shown()?.runs.find(t => t.automationId === automation.id) ?? null;
+    const runs = this.shown()?.runs.filter(t => t.automationId === automation.id);
+    return runs?.find(t => t.isOpen) ?? runs?.[0] ?? null;
   }
 
   public async repositoryOfAsync(folder: string): Promise<string | null> {

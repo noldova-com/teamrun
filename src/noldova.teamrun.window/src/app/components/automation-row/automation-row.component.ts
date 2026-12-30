@@ -9,7 +9,7 @@
 import { Component, computed, inject, input, type InputSignal, output, type OutputEmitterRef, type Signal, signal, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
-import { type Automation, type AutomationRun, AutomationRunState, type Chat, Resources as ProtocolResources, type Teammate } from "@noldova/teamrun.protocol";
+import { type Automation, type AutomationRun, type Chat, Resources as ProtocolResources, type Teammate } from "@noldova/teamrun.protocol";
 import { AvatarSize, IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, OverlayAlignment, SwitchComponent,
   TooltipDirective } from "@noldova/ui.components.angular";
 
@@ -49,14 +49,19 @@ export class AutomationRowComponent {
   protected readonly isMenuOpen: WritableSignal<boolean> = signal(false);
   private readonly times: TimeFormatService = inject(TimeFormatService);
 
+  protected readonly isOpen: Signal<boolean> = computed(() => this.last()?.isOpen === true);
+  protected readonly isWaiting: Signal<boolean> = computed(() => !this.isOpen() && (this.isBusy() || this.isHeld()));
+  protected readonly runLabel: Signal<string> = computed(() => this.isOpen() ? Resources.stopAutomationLabel : Resources.runAutomationLabel);
   protected readonly teammate: Signal<Teammate | null> = computed(() => this.store().teammates().find(t => t.id === this.automation().rule.teammateId) ?? null);
-  protected readonly pressing: Signal<AutomationRun | null> = computed(() => {
+  protected readonly told: Signal<AutomationRun | null> = computed(() => {
     const last = this.last();
-    return this.showsLast() || Object.isNull(last) || !Resources.automationPressingStates.includes(last.state) ? null : last;
+    return this.showsLast() || Object.isNull(last) || !Resources.automationToldStates.includes(last.state) ? null : last;
   });
-  protected readonly details: Signal<string> = computed(() => Resources.formatAutomationDetails([
-    Object.isNull(this.pressing()) ? null : this.lastWords(), this.teammate()?.name ?? Resources.unavailableTeammateLabel, this.starts(),
-    this.automation().isOn || this.showsNext() ? null : Resources.automationOffLabel]));
+  protected readonly details: Signal<string> = computed(() => {
+    const told = this.told();
+    return Resources.formatAutomationDetails([Object.isNull(told) ? null : this.lastWordsOf(told),
+      this.teammate()?.name ?? Resources.unavailableTeammateLabel, this.starts(), this.automation().isOn || this.showsNext() ? null : Resources.automationOffLabel]);
+  });
   protected readonly note: Signal<string | null> = computed(() => {
     const { note } = this.automation();
     return note === ProtocolResources.automationGitHubSignedOut ? null : note;
@@ -73,13 +78,17 @@ export class AutomationRowComponent {
     return Object.isNull(nextAt) ? null : Resources.formatAutomationNextTime(this.times.dayAndTime(nextAt, this.now()));
   });
   protected readonly nameHint: Signal<string> = computed(() => Resources.formatAutomationDetails([this.automation().rule.name, this.showsNext() ? null : this.nextFull()]));
-  protected readonly lastWords: Signal<string> = computed(() => {
-    const last = this.last();
-    if (Object.isNull(last))
-      return String.empty;
-    const at = this.times.past(last.startedAt ?? last.dueAt, this.now());
-    return last.state === AutomationRunState.Done ? at : Resources.formatAutomationLast(last, at, this.now());
-  });
+
+  protected lastWordsOf(last: AutomationRun): string {
+    return Resources.formatAutomationLast(last, this.times.past(last.startedAt ?? last.dueAt, this.now()), this.now());
+  }
+
+  protected runOrStop(): void {
+    if (this.isOpen())
+      this.stopped.emit();
+    else if (!this.isWaiting())
+      this.ran.emit();
+  }
 
   private starts(): string {
     const { time, watch } = this.automation().rule;

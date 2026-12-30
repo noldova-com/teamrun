@@ -7,7 +7,8 @@
  */
 
 import { NgTemplateOutlet } from "@angular/common";
-import { afterNextRender, Component, computed, DestroyRef, ElementRef, inject, type Signal, signal, type WritableSignal } from "@angular/core";
+import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, type Signal, signal, untracked,
+  type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
@@ -46,10 +47,12 @@ export class AutomationsViewComponent {
   protected readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly clock: ClockService = inject(ClockService);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector: Injector = inject(Injector);
   private readonly room: WritableSignal<number> = signal(Resources.automationNextRoom);
   protected readonly showsNext: Signal<boolean> = computed(() => this.room() >= Resources.automationNextRoom);
   protected readonly showsLast: Signal<boolean> = computed(() => this.room() >= Resources.automationLastRoom);
   protected readonly now: WritableSignal<number> = signal(this.clock.now());
+  protected readonly isHeld: Signal<boolean> = computed(() => this.automations.shown()?.isHeld === true || this.automations.shown()?.areAgentsStopped === true);
   protected readonly groups: Signal<readonly AutomationGroup[]> = computed(() => {
     const shown = this.automations.shown()?.automations ?? [];
     const watching = shown.filter(t => !Object.isNull(t.rule.watch));
@@ -64,6 +67,10 @@ export class AutomationsViewComponent {
   });
 
   public constructor() {
+    effect(() => {
+      this.automations.shown();
+      untracked(() => this.keepFocus());
+    });
     const sizes = new ResizeObserver(() => this.measure());
     afterNextRender(() => {
       this.measure();
@@ -92,7 +99,11 @@ export class AutomationsViewComponent {
     dialog.componentRef?.setInput("store", this.store);
     dialog.componentRef?.setInput("automations", this.automations);
     dialog.componentRef?.setInput("automation", automation);
-    dialog.componentInstance?.closed.subscribe(() => dialog.close());
+    dialog.componentInstance?.closed.subscribe(() => {
+      dialog.close();
+      if (!Object.isNull(automation))
+        this.returnFocus(automation);
+    });
   }
 
   protected remove(automation: Automation): void {
@@ -128,6 +139,32 @@ export class AutomationsViewComponent {
 
   protected signIn(): void {
     void this.store.openSettings(Resources.gitAccountsSettingsPage);
+  }
+
+  private keepFocus(): void {
+    const focused = this.host.querySelector<HTMLElement>(":focus");
+    if (Object.isNull(focused))
+      return;
+    const index = this.rows().findIndex(t => t.contains(focused));
+    afterNextRender(() => {
+      if (focused.isConnected)
+        return;
+      const rows = this.rows();
+      const next = rows[Math.min(index, rows.length - 1)] ?? this.host;
+      next.querySelector<HTMLElement>(".nol-teamrun-edit, .nol-teamrun-add")?.focus();
+    }, { injector: this.injector });
+  }
+
+  private returnFocus({ id }: Automation): void {
+    afterNextRender(() => {
+      const { activeElement, body } = this.host.ownerDocument;
+      if (activeElement === body)
+        this.rows().find(t => t.getAttribute(Resources.automationAttribute) === id)?.querySelector<HTMLElement>(".nol-teamrun-edit")?.focus();
+    }, { injector: this.injector });
+  }
+
+  private rows(): readonly HTMLElement[] {
+    return [...this.host.querySelectorAll<HTMLElement>(`[${Resources.automationAttribute}]`)];
   }
 
   private measure(): void {

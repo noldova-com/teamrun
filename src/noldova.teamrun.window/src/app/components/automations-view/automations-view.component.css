@@ -47,12 +47,12 @@
 }
 
 .list {
-  grid-template-columns: auto minmax(0, 1fr) max-content max-content auto auto;
+  grid-template-columns: auto minmax(0, 1fr) 12rem 14rem auto auto;
   column-gap: var(--nol-space-3);
 }
 
 .list.is-without-next {
-  grid-template-columns: auto minmax(0, 1fr) max-content auto auto;
+  grid-template-columns: auto minmax(0, 1fr) 14rem auto auto;
 }
 
 .list.is-without-last {
