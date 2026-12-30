@@ -117,11 +117,11 @@ export class TodayPart {
 
   public ask(id: string, chatId: string, teammateId: string, words: string, minutes: number, kind: ApprovalKind = ApprovalKind.Command,
     payload: JsonValue = { command: words },
-    questions: readonly ApprovalQuestion[] = []): Approval {
+    questions: readonly ApprovalQuestion[] = [], nativeKind: string = Resources.approvalCodexCommandKind, isWhole: boolean = true): Approval {
     this.reply(`r-${id}`, chatId, teammateId, minutes, [], MessageStatus.AwaitingApproval);
-    const approval = new Approval(id, `r-${id}`, kind, Resources.approvalCodexCommandKind, words, payload,
+    const approval = new Approval(id, `r-${id}`, kind, nativeKind, words, payload,
       kind === ApprovalKind.Question ? TodayPart.replies : TodayPart.options,
-      ApprovalStatus.Pending, null, TodayPart.ago(minutes), null, questions, null, true);
+      ApprovalStatus.Pending, null, TodayPart.ago(minutes), null, questions, null, isWhole);
     this.approvals.set(id, approval);
     return approval;
   }

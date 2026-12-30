@@ -30,6 +30,8 @@ export class TeammateLastReply {
     ArgumentException.throwIfNullOrWhitespace(messageId, Resources.messageIdField);
     ArgumentException.throwIfNullOrWhitespace(text, Resources.textField);
     ArgumentException.throwIfNullOrWhitespace(endedAt, Resources.endedAtField);
+    if (!Object.isNull(providerId))
+      ArgumentException.throwIfNullOrWhitespace(providerId, Resources.providerIdField);
 
     this.teammateId = teammateId;
     this.chatId = chatId;
@@ -43,14 +45,14 @@ export class TeammateLastReply {
     const reader = JsonReader.fromValue(value, path);
     return new TeammateLastReply(reader.readNonBlankString(Resources.teammateIdField), reader.readNonBlankString(Resources.chatIdField),
       reader.readNonBlankString(Resources.messageIdField), reader.readNonBlankString(Resources.textField), reader.readNonBlankString(Resources.endedAtField),
-      reader.readNullableString(Resources.providerIdField));
+      Object.isNull(reader.readNullableString(Resources.providerIdField)) ? null : reader.readNonBlankString(Resources.providerIdField));
   }
 
   public static of(message: Message): TeammateLastReply | null {
     const text = message.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(" ");
     return message.author !== MessageAuthor.Provider || message.status !== MessageStatus.Completed || Object.isNull(message.teammateId)
-      || Object.isNull(message.endedAt) || String.isNullOrWhitespace(text)
-      ? null : new TeammateLastReply(message.teammateId, message.chatId, message.id, text, message.endedAt, message.provenance?.providerId ?? null);
+      || Object.isNull(message.endedAt) || Object.isNull(message.provenance) || String.isNullOrWhitespace(text)
+      ? null : new TeammateLastReply(message.teammateId, message.chatId, message.id, text, message.endedAt, message.provenance.providerId);
   }
 
   public equals(other: TeammateLastReply): boolean {

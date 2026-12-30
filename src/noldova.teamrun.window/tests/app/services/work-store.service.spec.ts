@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
@@ -32,7 +31,7 @@ describe("WorkStoreService", () => {
   const createAsync = async (): Promise<void> => {
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: today.context },
       { provide: ClockService, useValue: today.clock },
-      { provide: WindowPartTokens.shown, useValue: signal(true).asReadonly() }, ChatStoreService.provider, WorkStoreService] });
+      { provide: WindowPartTokens.shown, useValue: today.shown.asReadonly() }, ChatStoreService.provider, WorkStoreService] });
     const store = ChatStoreService.of(today.context);
     await Wait.until(() => expect(store.loaded()).toBe(true));
     work = TestBed.inject(WorkStoreService);
@@ -84,17 +83,20 @@ describe("WorkStoreService", () => {
     expect([rows().map(t => t[0]), today.context.count(MethodName.WorkList)]).toEqual([["m1"], reads]);
   });
 
-  it.each([[true, "m1"], [false, Resources.formatSeveralWorksId("writer")]])(
-    "opens the reply that still runs, not the newer one that has ended, from the person: %s", async (isFromPerson, id) => {
-      today.reply("w1", "c1", "tester", 5);
-      today.reply("w2", "c2", "writer", 3, [], MessageStatus.Completed);
-      today.works = new WorkList([
-        new Work("m1", "Two replies", isFromPerson, TodayPart.ago(4), null, "c2", "w2", MessageStatus.Completed, "writer", ["tester", "writer"], ["w1"]),
-        ...isFromPerson ? [] : [TodayPart.work("m2", "Another", 9, "c3", "writer", [], [], false)]], []);
-      await createAsync();
+  it.each<[string, boolean, string, readonly (readonly [string, string | null, string, string, number])[]]>([
+    ["of the other, which the person asked for", true, "writer", [["m1", "tester", "c1", "w1", 1], ["m2", "writer", "c3", "r9", 1]]],
+    ["of the one whose reply ended", false, "writer", [["m1", "tester", "c1", "w1", 1], ["m2", "writer", "c3", "r9", 1]]],
+    ["of the one who works on", false, "tester", [[Resources.formatSeveralWorksId("tester"), "tester", "c1", "w1", 2]]]
+  ])("names and opens the reply that still runs, not the newer one that has ended, beside a piece %s", async (_, isFromPerson, teammate, expected) => {
+    today.reply("w1", "c1", "tester", 5);
+    today.reply("w2", "c2", "writer", 3, [], MessageStatus.Completed);
+    today.works = new WorkList([
+      new Work("m1", "Two replies", isFromPerson, TodayPart.ago(4), null, "c2", "w2", MessageStatus.Completed, "writer", ["tester", "writer"], ["w1"]),
+      new Work("m2", "Another", false, TodayPart.ago(9), null, "c3", "r9", MessageStatus.Running, teammate, [], [])], []);
+    await createAsync();
 
-      expect(work.working().map(t => [t.id, t.teammateId, t.chatId, t.replyId])).toEqual([[id, isFromPerson ? "tester" : "writer", "c1", "w1"]]);
-    });
+    expect(work.working().map(t => [t.id, t.teammateId, t.chatId, t.replyId, t.chatCount])).toEqual(expected);
+  });
 
   it("keeps work whose last reply has ended until the engine says that it is finished", async () => {
     today.reply("w1", "c1", "tester", 3);
@@ -159,6 +161,19 @@ describe("WorkStoreService", () => {
     expect([today.context.allParametersOf(MethodName.WorkClear).map(t => WorkClearParams.fromJson(t).replyIds),
       today.context.count(MethodName.WorkList) - reads])
       .toEqual([[["r1", "r2"]], 1]);
+  });
+
+  it("clears finished work without reading the lists while its page isn't shown, and reads them once it is", async () => {
+    await createAsync();
+    today.shown.set(false);
+    TestBed.tick();
+    const reads = today.context.count(MethodName.WorkList);
+    await work.clearAsync(["r1"]);
+    const hidden = today.context.count(MethodName.WorkList) - reads;
+    today.shown.set(true);
+    TestBed.tick();
+
+    expect([today.context.count(MethodName.WorkClear), hidden, today.context.count(MethodName.WorkList) - reads]).toEqual([1, 0, 1]);
   });
 
   it("throws what isn't the engine's answer", async () => {

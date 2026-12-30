@@ -39,9 +39,9 @@ export class WorkingRow implements IIdentified {
       reply?.id ?? work.replyId, work.startedAt);
   }
 
-  public static ofSeveral(newest: Work, works: readonly Work[], reply: Message | null): WorkingRow {
-    return new WorkingRow(Resources.formatSeveralWorksId(newest.teammateId), newest.teammateId, [], Resources.formatPiecesOfWork(works.length),
-      reply?.chatId ?? newest.chatId, new Set(works.map(t => t.chatId)).size, reply?.id ?? newest.replyId, newest.startedAt);
+  public static ofTeammate(newest: WorkingRow, rows: readonly WorkingRow[]): WorkingRow {
+    return rows.length === 1 ? newest : new WorkingRow(Resources.formatSeveralWorksId(newest.teammateId), newest.teammateId, [],
+      Resources.formatPiecesOfWork(rows.length), newest.chatId, new Set(rows.map(t => t.chatId)).size, newest.replyId, newest.startedAt);
   }
 
   public static ofReply(reply: Message, step: string | null): WorkingRow {

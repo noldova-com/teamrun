@@ -22343,7 +22343,7 @@ export declare class TeammateLastReply {
 
   /**
    * Initializes the teammate's last reply.
-   * @throws ArgumentException when a field other than `providerId` is blank.
+   * @throws ArgumentException when a field is blank; `providerId` may be `null`, but not blank.
    */
   public constructor(teammateId: string, chatId: string, messageId: string, text: string, endedAt: string, providerId?: string | null);
 
