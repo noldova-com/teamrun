@@ -126,7 +126,7 @@ export class TimeFormatService {
 
   public past(at: string | number, now: number): string {
     const day = this.dayWord(at, now);
-    return Object.isNull(day) ? this.shortDateTime(at) : Resources.formatDayAndTime(day, this.time(at));
+    return Object.isNull(day) ? this.shortDateTime(at) : Resources.formatDayAndTime(day.toLowerCase(), this.time(at));
   }
 
   public day(at: string | number, now: number): string {

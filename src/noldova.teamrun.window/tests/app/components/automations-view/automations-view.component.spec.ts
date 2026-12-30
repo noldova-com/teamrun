@@ -255,6 +255,21 @@ describe("AutomationsViewComponent", () => {
     expect([lastLine(".run-reason"), element().innerText.includes(Resources.noAutomations), all(".nol-teamrun-stop-all").length]).toEqual([["Failed"], true, 0]);
   });
 
+  it("writes the day of a last run as a word up to yesterday and as a date before, wide and narrow", async () => {
+    const days: string[] = [];
+    for (const day of [28, 27, 20]) {
+      const ended = new Date(2026, 11, day, 9, 0).toISOString();
+      await widenAsync(1000);
+      await show(new AutomationsPayload(shown.automations.slice(0, 1), [runOf("timed", AutomationRunState.Failed, ended, null)], false));
+      const wide = lastLine(".last");
+      await widenAsync(400);
+      expect(lastLine(".nol-teamrun-item .details")[0]?.startsWith(`${wide[0] ?? ""} \u00b7 `)).toBe(true);
+      days.push(...wide);
+    }
+
+    expect(days).toEqual(["Failed today, 9:00 AM", "Failed yesterday, 9:00 AM", "Failed Dec 20, 9:00 AM"]);
+  });
+
   it("says the day of an automation that starts once", async () => {
     const once = new AutomationTime(AutomationRepeat.Once, "09:00", "2026-12-30", [], null);
     await show(new AutomationsPayload([new Automation("once", ruleOf("Once", once, null), true, next, null, null)], [], false));
@@ -344,7 +359,25 @@ describe("AutomationsViewComponent", () => {
 
     expect([before, stopped]).toEqual([1, [[Resources.automationsAgentsStoppedNote], [], 1]]);
     expect([lastLine(".nol-teamrun-held"), context.allParametersOf(MethodName.AutomationRunNow)]).toEqual([
-      [Resources.automationsHeldNote, Resources.automationsAgentsStoppedNote], []]);
+      [Resources.automationsHeldNote], []]);
+  });
+
+  it("says in one place whether automations start, and moves no row as it changes, also where the sentence wraps", async () => {
+    const heights: number[] = [];
+    for (const width of [320, 1000]) {
+      await widenAsync(width);
+      const seen: string[] = [];
+      const tops = new Set<number>();
+      for (const [isHeld, areAgentsStopped] of [[false, false], [true, false], [false, true], [true, true]] as const) {
+        await show(new AutomationsPayload(shown.automations, shown.runs, isHeld, areAgentsStopped));
+        seen.push(...lastLine(".state"));
+        tops.add(Required.of(all(".nol-teamrun-item")[0]).getBoundingClientRect().top - Required.of(all(".header")[0]).getBoundingClientRect().top);
+      }
+      heights.push(Required.of(all(".state")[0]).getBoundingClientRect().height);
+      expect([seen, tops.size]).toEqual([[Resources.automationsHint, Resources.automationsHeldNote, Resources.automationsAgentsStoppedNote, Resources.automationsHeldNote], 1]);
+    }
+
+    expect(heights[0]).toBeGreaterThan(heights[1] ?? 0);
   });
 
   describe("keeps the keyboard's focus", () => {

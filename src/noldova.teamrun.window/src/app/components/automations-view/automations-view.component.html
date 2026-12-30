@@ -23,13 +23,20 @@ LICENSE file in the root directory of this source tree.
         }
         <button type="button" nol-button class="nol-teamrun-add" (click)="edit(null)">{{ resources.addAutomationLabel }}</button>
       </div>
-      <p class="hint">{{ resources.automationsHint }}</p>
-      @if (shown.isHeld) {
-        <p class="nol-teamrun-held" role="status">{{ resources.automationsHeldNote }}</p>
-      }
-      @if (shown.areAgentsStopped) {
-        <p class="nol-teamrun-held" role="status">{{ resources.automationsAgentsStoppedNote }}</p>
-      }
+      <p class="hint state" [class.nol-teamrun-held]="isHeld()" role="status">
+        <span>
+          @if (shown.isHeld) {
+            {{ resources.automationsHeldNote }}
+          } @else if (shown.areAgentsStopped) {
+            {{ resources.automationsAgentsStoppedNote }}
+          } @else {
+            {{ resources.automationsHint }}
+          }
+        </span>
+        @for (sentence of resources.automationsStateSentences; track sentence) {
+          <span class="state-room" aria-hidden="true">{{ sentence }}</span>
+        }
+      </p>
     </header>
     @if (shown.automations.length === 0) {
       <p class="hint">{{ resources.noAutomations }}</p>

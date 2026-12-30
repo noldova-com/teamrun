@@ -324,6 +324,8 @@ export class Resources {
   public static readonly automationsHint: string = "A teammate starts work by itself while TeamRun is open.";
   public static readonly automationsHeldNote: string = "Nothing runs now, because all are stopped.";
   public static readonly automationsAgentsStoppedNote: string = "Nothing runs now, because agents are stopped.";
+  public static readonly automationsStateSentences: readonly string[] = [Resources.automationsHint, Resources.automationsHeldNote,
+    Resources.automationsAgentsStoppedNote];
   public static readonly noAutomations: string = `No ${ProtocolResources.automationsWord} yet`;
   public static readonly addAutomationLabel: string = `Add ${ProtocolResources.automationWord}`;
   public static readonly editAutomationLabel: string = `Edit ${ProtocolResources.automationWord}`;
@@ -5141,7 +5143,7 @@ export class Resources {
       case AutomationRunState.WaitsForPerson:
         return Resources.automationWaitsLabel;
       default:
-        return `${run.state} ${at.charAt(0).toLowerCase()}${at.slice(1)}`;
+        return `${run.state} ${at}`;
     }
   }
 

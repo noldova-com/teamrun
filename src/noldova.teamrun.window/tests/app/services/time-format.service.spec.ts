@@ -136,7 +136,7 @@ describe("TimeFormatService", () => {
     const day = (days: number): number => new Date(2026, 9, 22 + days, 9, 15).getTime();
 
     expect([0, 1, 2].map(t => times.next(day(t), at))).toEqual(["today, 9:15 AM", "tomorrow, 9:15 AM", "Sat, 9:15 AM"]);
-    expect([0, -1, -2].map(t => times.past(day(t), at))).toEqual(["Today, 9:15 AM", "Yesterday, 9:15 AM", "Oct 20, 9:15 AM"]);
+    expect([0, -1, -2].map(t => times.past(day(t), at))).toEqual(["today, 9:15 AM", "yesterday, 9:15 AM", "Oct 20, 9:15 AM"]);
     expect([0, -1, -2].map(t => times.day(day(t), at))).toEqual(["Today", "Yesterday", "Oct 20, 2026"]);
   });
 
