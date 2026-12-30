@@ -80,10 +80,8 @@ export class KeptMessage {
   }
 
   private isFrom(state: DraftState): boolean {
-    if (state.revision === this.revision)
-      return true;
-    return !Object.isNull(this.writeId)
-      && (state.draft?.writeId === this.writeId || state.lastWrite?.id === this.writeId && state.lastWrite.revision === state.revision);
+    const lastWriteId = state.lastWrite?.revision === state.revision ? state.lastWrite.id : null;
+    return state.revision === this.revision || !Object.isNull(this.writeId) && (state.draft?.writeId ?? lastWriteId) === this.writeId;
   }
 
   private static holds(whole: string, part: string): boolean {
