@@ -103,6 +103,10 @@
   min-width: 0;
 }
 
+.nol-teamrun-waiting-bubble {
+  padding-top: calc(var(--nol-message-sender-gap) - var(--nol-teamrun-before-bubble, 0) * (var(--nol-space-1) + var(--nol-space-half)));
+}
+
 .nol-teamrun-waiting-row + .nol-teamrun-waiting-row > .nol-teamrun-waiting-bubble {
   padding-top: calc(var(--nol-message-sender-gap) - var(--nol-space-1));
 }
