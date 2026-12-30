@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { expect } from "playwright/test";
+import { expect, type Locator } from "playwright/test";
 
 import { DocsScene } from "../fixtures/docs-scene.ts";
 import { DocsShot } from "../fixtures/docs-shot.ts";
@@ -49,22 +49,24 @@ test("the Today page's shot: a request and a flag that need the person, one that
   await expect(explorer).toBeVisible({ timeout: 60_000 });
   await explorer.click();
   const today = page.getByRole("region", { name: "Today", exact: true });
-  const listed = (name: string): ReturnType<typeof today.locator> => today.getByRole("region", { name, exact: true }).getByRole("listitem");
+  const listed = (name: string): Locator => today.getByRole("region", { name, exact: true }).getByRole("listitem");
+  const finished = (asked: string): Locator => listed("Finished").getByRole("button", { name: asked, exact: true });
   await expect(listed("Working now")).toHaveCount(3, { timeout: 60_000 });
-  scene.release(Asked.SEARCH).variablesIn(app.work);
-  await expect(listed("Finished")).toHaveCount(1, { timeout: 60_000 });
-  scene.release(Asked.PHOTOS).variablesIn(app.work);
-  await expect(listed("Finished")).toHaveCount(2, { timeout: 60_000 });
+  for (const asked of [Asked.SEARCH, Asked.PHOTOS]) {
+    scene.release(asked).variablesIn(app.work);
+    await expect(finished(asked)).toBeVisible({ timeout: 60_000 });
+  }
+  expect((await listed("Finished").getByRole("button").allInnerTexts()).toSorted()).toEqual([Asked.SEARCH, Asked.PHOTOS].toSorted());
   await expect(listed("Needs you")).toHaveCount(2);
   await expect(listed("Working now")).toHaveCount(1);
   await DocsShot.takeAsync(page, "today", today);
 
   await listed("Needs you").getByRole("button", { name: "Allow once", exact: true }).click();
   await expect(listed("Needs you")).toHaveCount(1, { timeout: 60_000 });
-  await listed("Finished").getByRole("button", { name: Asked.SEARCH, exact: true }).click();
+  await finished(Asked.SEARCH).click();
   const opened = page.getByRole("tabpanel", { name: /^Offline search(,|$)/u });
   await expect(opened.getByText("The search finds a trail by its hut.", { exact: true })).toBeVisible({ timeout: 60_000 });
   await page.getByRole("button", { name: "Today, 1", exact: true }).click();
-  await expect(listed("Finished").getByRole("button", { name: Asked.SEARCH, exact: true })).toHaveCount(0, { timeout: 60_000 });
+  await expect(finished(Asked.SEARCH)).toHaveCount(0, { timeout: 60_000 });
   expect(app.unexpectedFailures).toEqual([]);
 });
