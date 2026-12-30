@@ -21189,10 +21189,12 @@ export declare class WorkStore {
    * may still come.
    */
   public listAtRestAsync(recentIds: readonly string[], transaction?: SqlTransaction): Promise<readonly string[]>;
+  /** Lists which of the messages belong to work that hasn't ended. */
+  public listOpenAsync(messageIds: readonly string[]): Promise<readonly string[]>;
   /** Lists the ids of the listed finished work whose last reply is in the chat. */
   public listShownInAsync(chatId: string): Promise<readonly string[]>;
   /** Ends a piece of work with the reply that ended last; one without a reply, whose last reply was stopped, or that is seen now, is hidden at once. */
-  public endAsync(workId: string, now: string, isSeen: (chatId: string) => boolean, transaction: SqlTransaction): Promise<void>;
+  public endAsync(workId: string, now: string, isSeen: (chatId: string, replyId: string) => boolean, transaction: SqlTransaction): Promise<void>;
   /** Hides finished work. Gives whether that changed something. */
   public hideAsync(workIds: readonly string[], now: string, transaction: SqlTransaction): Promise<boolean>;
   /** Hides the finished work with these last replies. Gives whether that changed something. */

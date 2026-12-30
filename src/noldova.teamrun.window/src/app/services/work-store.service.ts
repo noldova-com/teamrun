@@ -16,6 +16,7 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
+import { FinishedRow } from "../models/finished-row";
 import { WorkingRow } from "../models/working-row";
 import { ChatStoreService } from "./chat-store.service";
 import { ClockService } from "./clock.service";
@@ -39,7 +40,7 @@ export class WorkStoreService {
   });
   private version: number = 0;
   private isFollowing: boolean = false;
-  private isReading: boolean = false;
+  private reading: Promise<void> | null = null;
 
   public readonly isRead: Signal<boolean> = computed(() => !Object.isNull(this.listSignal()));
   public readonly isFailed: Signal<boolean> = this.failedSignal.asReadonly();
@@ -54,7 +55,7 @@ export class WorkStoreService {
     return [...own, ...several, ...this.unlisted(all).filter(t => this.isPastGrace(Date.parse(t.createdAt))).map(t => WorkingRow.ofReply(t, this.readStep(t)))]
       .toSorted((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
   }, { equal: WorkingRow.sameAll });
-  public readonly finished: Signal<readonly Work[]> = computed(() => this.known(this.listSignal()?.finished ?? []));
+  public readonly finished: Signal<readonly FinishedRow[]> = computed(() => FinishedRow.ofAll(this.known(this.listSignal()?.finished ?? [])));
 
   public constructor() {
     const isShown = inject(WindowPartTokens.shown);
@@ -62,8 +63,8 @@ export class WorkStoreService {
       if (!isShown())
         return;
       const releases = [
-        ...[EventName.WorksChanged, EventName.StateInvalidated].map(t => this.context.onEvent(Resources.formatQualifiedName(t), () => this.read())),
-        EngineResync.on(this.context, () => this.read())
+        ...[EventName.WorksChanged, EventName.StateInvalidated].map(t => this.context.onEvent(Resources.formatQualifiedName(t), () => void this.read())),
+        EngineResync.on(this.context, () => void this.read())
       ];
       this.isFollowing = true;
       onCleanup(() => {
@@ -71,7 +72,7 @@ export class WorkStoreService {
         for (const release of releases)
           release();
       });
-      untracked(() => this.read());
+      untracked(() => void this.read());
     });
     effect(onCleanup => {
       const end = this.graceEnd();
@@ -80,15 +81,16 @@ export class WorkStoreService {
     });
   }
 
-  public read(): void {
+  public read(): Promise<void> {
     this.version++;
-    if (!this.isReading)
-      void this.readAsync();
+    if (Object.isNull(this.reading) && this.isFollowing)
+      this.reading = this.readAsync();
+    return this.reading ?? Promise.resolve();
   }
 
   public async clearAsync(replyIds: readonly string[]): Promise<void> {
     await this.context.requestAsync(Resources.formatQualifiedName(MethodName.WorkClear), new WorkClearParams(replyIds).toJson());
-    this.read();
+    await this.read();
   }
 
   private unlisted(works: readonly Work[]): readonly Message[] {
@@ -131,7 +133,6 @@ export class WorkStoreService {
   }
 
   private async readAsync(): Promise<void> {
-    this.isReading = true;
     try {
       for (let read = -1; read !== this.version && this.isFollowing;) {
         read = this.version;
@@ -144,7 +145,7 @@ export class WorkStoreService {
       }
     }
     finally {
-      this.isReading = false;
+      this.reading = null;
     }
   }
 

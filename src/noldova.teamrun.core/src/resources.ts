@@ -1259,6 +1259,8 @@ export class Resources {
     + "AND w.id NOT IN (SELECT t.workId FROM chatWakes c JOIN workMessages t ON t.messageId = json_extract(c.json, '$.sourceMessageId') "
     + `WHERE c.state IN ('${ChatWakeState.Waiting}', '${ChatWakeState.Ready}') `
     + `AND json_extract(c.json, '$.kind') IN ('${ChatWakeKind.Reply}', '${ChatWakeKind.SubAgent}', '${ChatWakeKind.Unreached}'))`;
+  public static readonly selectMessagesOfOpenWorks: string = "SELECT t.messageId AS id FROM workMessages t JOIN works w ON w.id = t.workId "
+    + "WHERE w.endedAt IS NULL AND t.messageId IN (SELECT value FROM json_each(?))";
   public static readonly saveWorkReplyEnds: string = "UPDATE workMessages SET endedAt = "
     + `(SELECT coalesce(json_extract(${Resources.formatStoredJson("m")}, '$.endedAt'), m.updatedAt) FROM messages m WHERE m.id = workMessages.messageId) `
     + "WHERE workId = ? AND isReply = 1 AND endedAt IS NULL";

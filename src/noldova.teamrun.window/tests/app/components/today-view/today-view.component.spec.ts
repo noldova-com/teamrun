@@ -6,13 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { onTestFinished } from "vitest";
+
 import "@noldova/context.core";
 import {
   ApprovalDecideParams, ApprovalKind, ApprovalQuestion, Chat, Department, DetailKind, EventName, MessageDetail, MessageStatus, MethodName, Organization,
   OrganizationChat, OrganizationParent, PersonFlagIdParams, PlanStep,
   PlanStepStatus,
   QuestionOption,
-  ReplyPlan, TeammateLastReply, TeammatePlacement, WorkList
+  ReplyPlan, TeammateLastReply, TeammatePlacement, type Work, WorkClearParams, WorkList
 } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
@@ -23,6 +25,7 @@ import { PersonFlagStoreService } from "../../../../src/app/services/person-flag
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { HoverTooltip } from "../../../fixtures/hover-tooltip.fixture";
+import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SampleFlags } from "../../../fixtures/sample-flags.fixture";
@@ -63,7 +66,7 @@ describe("TodayViewComponent", () => {
     await today.openAsync();
 
     expect([today.headings(), today.texts()]).toEqual([["Needs you 4", "Working now 1"], [
-      "Builder | Runnpm test | Trail notes | 2 min",
+      "Builder | Run npm test | Trail notes | 2 min",
       `Designer | ${unit.text} | Hut map | 14 min`,
       "Translator | Signed out of “Texts” | German texts | 26 min",
       "Writer | The release notes need your look before Friday. | Release notes | 1 h",
@@ -302,7 +305,7 @@ describe("TodayViewComponent", () => {
     point("pointerleave");
     await today.settleAsync();
 
-    expect(today.texts()).toEqual(["Builder | Runnpm test | Trail notes | now"]);
+    expect(today.texts()).toEqual(["Builder | Run npm test | Trail notes | now"]);
   });
 
   it("opens the chat a row named when the pointer came, though the teammate's newest piece has changed", async () => {
@@ -421,7 +424,7 @@ describe("TodayViewComponent", () => {
       Required.of(t.getAttribute("aria-describedby")).split(" ").map(u => document.getElementById(u)?.textContent).join(" | "));
 
     expect(described).toEqual([
-      ...["Trail notes", "Trail notes", "Hut map", "Hut map"].map(t => `Builder | Runnpm test | ${t}`),
+      ...["Trail notes", "Trail notes", "Hut map", "Hut map"].map(t => `Builder | Run npm test | ${t}`),
       ...["Trail notes", "Trail notes", "Hut map", "Hut map"].map(t => `Writer | Look at this. | ${t}`)
     ]);
   });
@@ -431,7 +434,7 @@ describe("TodayViewComponent", () => {
     await today.openAsync("480px");
 
     expect([today.texts()[0]?.split(" | ")[1], today.buttons(today.row("Builder"))])
-      .toEqual([`Runnpm install leaflet${Resources.answerLineFolderGlyph}${Resources.formatAnsweredFolder("/w/notes")}`, ["Allow once", "Deny"]]);
+      .toEqual([`Run npm install leaflet ${Resources.answerLineFolderGlyph}${Resources.formatAnsweredFolder("/w/notes")}`, ["Allow once", "Deny"]]);
   });
 
   it.each([
@@ -572,7 +575,7 @@ describe("TodayViewComponent", () => {
     const allow = today.button(today.row("Builder"), "Allow once");
     const described = Required.of(allow.getAttribute("aria-describedby")).split(" ").map(t => document.getElementById(t)?.textContent);
 
-    expect(described).toEqual(["Builder", "Runnpm test", "Trail notes"]);
+    expect(described).toEqual(["Builder", "Run npm test", "Trail notes"]);
     expect(AccessibilityFixture.expectNamed(today.element())).toBeGreaterThan(0);
     expect([AccessibilityFixture.roleless(today.element()), AccessibilityFixture.unresolved(today.element()),
       AccessibilityFixture.stateless(today.element())]).toEqual([[], [], []]);
@@ -586,6 +589,164 @@ describe("TodayViewComponent", () => {
     await today.settleAsync();
 
     expect(today.texts()).toEqual(["Writer | Look at this. | Release notes | now"]);
+  });
+
+  const finish = (count: number): readonly Work[] => Array.from({ length: count }, (_, index) =>
+    TodayPart.finished(`f${index + 1}`, `Piece ${index + 1}`, index + 1, "c1", "builder"));
+  const clear = (): HTMLButtonElement => PartReads.buttonOf(today.element().querySelector(".nol-teamrun-today-clear"));
+  const more = (): HTMLButtonElement | null => today.element().querySelector<HTMLButtonElement>(".nol-teamrun-today-more");
+
+  it("lists finished work, the newest first, with who worked on it and how it ended, and folds what teammates started among themselves", async () => {
+    today.works = new WorkList([], [TodayPart.finished("m1", "Add a distance field", 3, "c1", "tester", true, ["builder"]),
+      TodayPart.finished("m2", "Read the tracks", 4, "c2", "builder", false),
+      TodayPart.finished("m3", "Draw the map", 5, "c2", "builder", true, [], MessageStatus.Failed),
+      TodayPart.finished("m4", "Turn the photos", 6, "c3", "builder", false), TodayPart.finished("m5", "Check the page", 7, "c4", "writer", false)]);
+    await today.openAsync();
+
+    expect([today.headings(), today.texts()]).toEqual([["Finished 4"], [
+      "Tester, Builder | Add a distance field | Trail notes | 3 min",
+      "Builder | 2 pieces of work | 2 chats | 4 min",
+      "Builder | Failed Draw the map | Hut map | 5 min",
+      "Writer | Check the page | German texts | 7 min"]]);
+  });
+
+  it("shows when finished work began while its end isn't known", async () => {
+    today.works = new WorkList([], [TodayPart.work("m1", "Add a distance field", 11, "c1", "tester")]);
+    await today.openAsync();
+
+    expect(today.texts()).toEqual(["Tester | Add a distance field | Trail notes | 11 min"]);
+  });
+
+  it("opens the last answer of finished work, and keeps its tab with Ctrl+Enter", async () => {
+    today.works = new WorkList([], finish(1));
+    today.reply("last-f1", "c1", "builder", 1);
+    await today.openAsync();
+    const opener = Required.of(today.element().querySelector<HTMLElement>("nol-teamrun-today-finished .nol-teamrun-today-open"));
+    await today.pressAsync(opener);
+    opener.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true }));
+    await today.settleAsync();
+
+    expect(today.context.openedDocuments.map(t => [t.instance, t.options?.preview])).toEqual([["c1", true], ["c1", false]]);
+  });
+
+  it.each([[8, null, 8], [17, "Show 9 more", 17]])("shows the newest 8 of %i, then all with the focus on the next", async (count, label, all) => {
+    today.works = new WorkList([], finish(count));
+    await today.openAsync();
+    point("pointermove");
+    expect([today.rows().length, today.headings(), more()?.textContent.trim() ?? null]).toEqual([8, [`Finished ${count}`], label]);
+
+    const button = more();
+    if (!Object.isNull(button)) {
+      await today.pressAsync(button);
+      expect(today.rows().at(8)?.contains(document.activeElement)).toBe(true);
+    }
+
+    expect([today.rows().length, more()]).toEqual([all, null]);
+  });
+
+  it("clears every finished piece at once under the pointer, also those it doesn't show, and gives the page the focus", async () => {
+    today.works = new WorkList([], [...finish(10), TodayPart.finished("o1", "One", 20, "c2", "tester", false),
+      TodayPart.finished("o2", "Two", 21, "c2", "tester", false)]);
+    await today.openAsync();
+    point("pointermove");
+    await today.pressAsync(clear());
+    await Wait.until(() => expect(today.rows()).toHaveLength(0));
+
+    expect(today.context.allParametersOf(MethodName.WorkClear).map(t => WorkClearParams.fromJson(t).replyIds.length)).toEqual([12]);
+    expect([today.headings(), today.element().textContent.trim(), document.activeElement]).toEqual([[], Resources.todayEmpty,
+      today.element().querySelector(".page")]);
+  });
+
+  it("keeps work that finished while the pointer held the list, which the person hasn't seen, when they clear it", async () => {
+    today.works = new WorkList([], finish(2));
+    await today.openAsync();
+    point("pointermove");
+    today.works = new WorkList([], [TodayPart.finished("n1", "Just now", 0, "c2", "tester"), ...finish(2)]);
+    today.context.emit(EventName.WorksChanged, null);
+    await today.settleAsync();
+    const held = today.rows().length;
+    await today.pressAsync(clear());
+    await Wait.until(() => expect(today.texts()).toEqual(["Tester | Just now | Hut map | now"]));
+
+    expect([held, today.context.allParametersOf(MethodName.WorkClear).map(t => WorkClearParams.fromJson(t).replyIds)]).toEqual([2, [["last-f1", "last-f2"]]]);
+  });
+
+  it("leaves the focus where the person put it while finished work was cleared", async () => {
+    today.works = new WorkList([], finish(2));
+    await today.openAsync();
+    const elsewhere = document.createElement("button");
+    today.element().after(elsewhere);
+    onTestFinished(() => elsewhere.remove());
+    clear().click();
+    elsewhere.focus();
+    await today.settleAsync();
+    await Wait.until(() => expect(today.rows()).toHaveLength(0));
+
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it.each<[string, (pieces: readonly Work[]) => WorkList]>([
+    ["finished", t => new WorkList([], t.map(u => TodayPart.finished(u.id, u.text, 5, u.chatId, "builder", false)))],
+    ["working", t => new WorkList(t, [])]
+  ])("keeps a teammate's %s row open to a click under the pointer as pieces join and leave it", async (_, listOf) => {
+    const pieces = ["c1", "c2"].map((chat, index) => TodayPart.work(`n${index + 1}`, `n${index + 1}`, 5, chat, "builder", [], [], false));
+    today.works = listOf(pieces.slice(0, 1));
+    await today.openAsync();
+    for (const [shown, next, text] of [[1, 2, "n1"], [2, 1, "2 pieces of work"]] as const) {
+      point("pointermove");
+      await today.changeWorksAsync(listOf(pieces.slice(0, next)));
+      expect([shown, today.rows().map(t => t.inert), today.texts()[0]?.split(" | ")[1]]).toEqual([shown, [false], text]);
+      point("pointerleave");
+      await today.settleAsync();
+    }
+
+    expect(today.texts().map(t => t.split(" | ")[1])).toEqual(["n1"]);
+  });
+
+  it("says when the finished work couldn't be cleared, and keeps it", async () => {
+    today.works = new WorkList([], finish(2));
+    await today.openAsync();
+    today.context.fail(MethodName.WorkClear, "The engine is busy.");
+    const report = vi.spyOn(ChatStoreService.of(today.context), "reportFailure").mockReturnValue();
+    await today.pressAsync(clear());
+
+    expect([report.mock.calls.map(t => t[2]), today.rows().length]).toEqual([[Resources.todayNotCleared], 2]);
+  });
+
+  it("holds a finished row that goes in its place under the pointer", async () => {
+    today.works = new WorkList([], finish(3));
+    await today.openAsync();
+    const top = Required.of(today.rows()[2]).getBoundingClientRect().top;
+    point("pointermove");
+    await today.changeWorksAsync(new WorkList([], finish(3).slice(1)));
+    expect([today.rows().map(t => t.inert), Required.of(today.rows()[2]).getBoundingClientRect().top, today.headings()])
+      .toEqual([[true, false, false], top, ["Finished 2"]]);
+    point("pointerleave");
+    await today.settleAsync();
+
+    expect(today.rows()).toHaveLength(2);
+  });
+
+  it.each(["900px", "400px"])("lines Clear up with the times and Show more with the names, at %s wide", async width => {
+    AppearanceFixture.apply();
+    today.works = new WorkList([], finish(12));
+    await today.openAsync(width);
+    const edgesOf = (button: Element): DOMRect => Required.of(button.querySelector(".nol-button-label")).getBoundingClientRect();
+    const row = Required.of(today.rows()[0]);
+
+    AppearanceFixture.expectPixels(edgesOf(clear()).right, Required.of(row.querySelector(".time")).getBoundingClientRect().right);
+    AppearanceFixture.expectPixels(edgesOf(Required.of(more())).left, Required.of(row.querySelector(".name")).getBoundingClientRect().left);
+  });
+
+  it("works by keyboard, in high contrast and for a screen reader with finished work", async () => {
+    today.works = new WorkList([], finish(12));
+    await today.openAsync();
+
+    expect(AccessibilityFixture.expectNamed(today.element())).toBeGreaterThan(0);
+    expect([AccessibilityFixture.roleless(today.element()), AccessibilityFixture.unresolved(today.element()),
+      AccessibilityFixture.stateless(today.element())]).toEqual([[], [], []]);
+    expect(await AccessibilityFixture.expectKeyboardAsync(today.element())).toBeGreaterThan(0);
+    expect(await AccessibilityFixture.expectVisibleForcedAsync(today.element())).toBeGreaterThan(0);
   });
 
   it("counts the chats of a teammate at work in several", async () => {

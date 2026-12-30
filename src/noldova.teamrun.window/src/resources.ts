@@ -2365,6 +2365,11 @@ export class Resources {
   public static readonly todayNeedsHeadingId: string = "nol-teamrun-today-needs";
   public static readonly todayWorkingTitle: string = "Working now";
   public static readonly todayWorkingHeadingId: string = "nol-teamrun-today-working";
+  public static readonly todayFinishedTitle: string = "Finished";
+  public static readonly todayFinishedHeadingId: string = "nol-teamrun-today-finished";
+  public static readonly todayFinishedShown: number = 8;
+  public static readonly todayClearLabel: string = "Clear";
+  public static readonly todayNotCleared: string = "TeamRun couldn't save it. Try again.";
   public static readonly todayEmpty: string = "Nothing needs you, and no teammate is working.";
   public static readonly todayNotRead: string = "TeamRun couldn't read who is working.";
   public static readonly todayRunLabel: string = "Run";
@@ -2554,6 +2559,7 @@ export class Resources {
     [ChatAction.EndNotPutBack]: "Couldn't end the note about files not put back",
     [ChatAction.GiveIssue]: "Couldn't give the issue",
     [ChatAction.TakeIssue]: "Couldn't remove the issue",
+    [ChatAction.ClearFinished]: "Couldn't clear the finished work",
     [ChatAction.KeepRunOutput]: "Couldn't keep a Run's output with its block",
     [ChatAction.ShowRequests]: "Couldn't show what a teammate asked"
   };

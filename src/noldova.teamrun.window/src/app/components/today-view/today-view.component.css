@@ -29,32 +29,6 @@
   outline: none;
 }
 
-.heading {
-  display: flex;
-  align-items: center;
-  gap: var(--nol-space-2);
-  min-height: var(--nol-button-height);
-  margin-block-end: var(--nol-space-1);
-  color: var(--nol-text-muted);
-}
-
-h2 {
-  margin: 0;
-  color: var(--nol-text-strong);
-  font: inherit;
-  font-weight: var(--nol-weight-emphasis);
-}
-
-.count {
-  font-variant-numeric: tabular-nums;
-}
-
-.rows {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nol-row-gap);
-}
-
 .note {
   display: flex;
   flex-wrap: wrap;

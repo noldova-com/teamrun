@@ -40,8 +40,9 @@ export class WorkingRow implements IIdentified {
   }
 
   public static ofTeammate(newest: WorkingRow, rows: readonly WorkingRow[]): WorkingRow {
-    return rows.length === 1 ? newest : new WorkingRow(Resources.formatSeveralWorksId(newest.teammateId), newest.teammateId, [],
-      Resources.formatPiecesOfWork(rows.length), newest.chatId, new Set(rows.map(t => t.chatId)).size, newest.replyId, newest.startedAt);
+    const [teammateIds, text] = rows.length === 1 ? [newest.teammateIds, newest.text] : [[], Resources.formatPiecesOfWork(rows.length)];
+    return new WorkingRow(Resources.formatSeveralWorksId(newest.teammateId), newest.teammateId, teammateIds, text, newest.chatId,
+      new Set(rows.map(t => t.chatId)).size, newest.replyId, newest.startedAt);
   }
 
   public static ofReply(reply: Message, step: string | null): WorkingRow {
