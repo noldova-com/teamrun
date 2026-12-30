@@ -341,6 +341,7 @@ export class ChatStoreService {
   private readonly setAsideConversationIdSignal: WritableSignal<string | null> = signal(null);
   private readonly openingConversationIdSignal: WritableSignal<string | null> = signal(null);
   private readonly organizationInViewSignal: WritableSignal<string | null> = signal(null);
+  private readonly isTodayInViewSignal: WritableSignal<boolean> = signal(false);
   private readonly teammateColors: Signal<ReadonlyMap<string, number>> = computed(() => TeammateColor.byCreation(this.teammatesSignal()),
     { equal: (t, u) => t.size === u.size && [...t.keys()].every(id => u.get(id) === t.get(id)) });
   private readonly conversationsByProjectSignal: WritableSignal<ReadonlyMap<string | null, readonly Chat[]>> = signal(new Map());
@@ -441,6 +442,8 @@ export class ChatStoreService {
   private openTicket: number = 0;
   private shownOpenTicket: number = 0;
   private messageOpenTicket: number = 0;
+  private messageShowTicket: number = 0;
+  private messageShowConversationId: string | null = null;
   private messageOpenConversationId: string | null = null;
   private requestedConversationId: string | null = null;
   private requestedWindow: ConversationWindow | null = null;
@@ -520,8 +523,11 @@ export class ChatStoreService {
   });
   public readonly markedConversationId: Signal<string | null> = computed(() => {
     const shown = this.shownConversationId();
-    return this.openingConversationIdSignal() ?? (!Object.isNull(this.organizationInViewSignal()) || shown === this.setAsideConversationIdSignal() ? null : shown);
+    const isPageInView = this.isTodayInViewSignal() || !Object.isNull(this.organizationInViewSignal());
+    return this.openingConversationIdSignal() ?? (isPageInView || shown === this.setAsideConversationIdSignal() ? null : shown);
   });
+  public readonly isTodayMarked: Signal<boolean> = computed(() =>
+    this.isTodayInViewSignal() && Object.isNull(this.openingConversationIdSignal()) && Object.isNull(this.organizationInViewSignal()));
   public readonly organizationInView: Signal<string | null> = this.organizationInViewSignal.asReadonly();
   public readonly screenConversationId: Signal<string | null> = computed(() => {
     const shown = this.shownConversationId();
@@ -904,10 +910,18 @@ export class ChatStoreService {
   }
 
   public showOrganization(organizationId: string, active: boolean): void {
-    if (active)
+    if (active) {
+      this.markOpening(null);
       this.organizationInViewSignal.set(organizationId);
+    }
     else if (this.organizationInViewSignal() === organizationId)
       this.organizationInViewSignal.set(null);
+  }
+
+  public showToday(active: boolean): void {
+    if (active)
+      this.markOpening(null);
+    this.isTodayInViewSignal.set(active);
   }
 
   public leaveOrganization(): void {
@@ -946,6 +960,20 @@ export class ChatStoreService {
   public terminalNameOf(conversationId: string, terminalId: string): string | null {
     const working = [...this.workingSignal().values()].filter(t => t.chatId === conversationId);
     return HiddenKeys.namesIn(working, this.terminalNamesSignal().get(conversationId)).get(terminalId)?.title ?? null;
+  }
+
+  public async sequenceOfAsync(messageId: string): Promise<number | null> {
+    const working = this.workingSignal().get(messageId);
+    if (!Object.isUndefined(working))
+      return working.sequence;
+    try {
+      const summary = await this.request(MethodName.MessageSummary, new MessageIdParams(messageId).toJson());
+      return Object.isNull(summary) ? null : ReplySummary.fromJson(summary).preview.sequence;
+    }
+    catch (error) {
+      ChatStoreService.rethrowUnlessRead(error);
+      return null;
+    }
   }
 
   public async readTerminalNames(conversationId: string, messageId: string): Promise<void> {
@@ -1012,6 +1040,8 @@ export class ChatStoreService {
   }
 
   public focusMessage(focus: MessageFocus | null): void {
+    if (!Object.isNull(focus))
+      this.messageShowTicket++;
     this.focusSignal.set(focus);
   }
 
@@ -1130,7 +1160,17 @@ export class ChatStoreService {
       this.focusMessage(new MessageFocus(hit.chatId, hit.messageId, hit.sequence, false, null, text));
   }
 
+  public async showWhenReadAsync(conversationId: string, reading: Promise<MessageFocus | null>): Promise<void> {
+    const selecting = this.selectForMessage(conversationId);
+    const ticket = this.messageShowTicket;
+    const [focus] = await Promise.all([reading, selecting]);
+    if (!Object.isNull(focus) && ticket === this.messageShowTicket && conversationId === this.selectedConversationId())
+      this.focusMessage(focus);
+  }
+
   public async selectForMessage(conversationId: string): Promise<void> {
+    this.messageShowTicket++;
+    this.messageShowConversationId = conversationId;
     const ticket = ++this.messageOpenTicket;
     this.messageOpenConversationId = conversationId;
     try {
@@ -1271,6 +1311,10 @@ export class ChatStoreService {
 
   public teammate(id: string | null): Teammate | null {
     return this.teammates().find(t => t.id === id) ?? null;
+  }
+
+  public namesBeside(id: string | null, ids: readonly string[]): readonly string[] {
+    return ids.filter(t => t !== id).map(t => this.teammate(t)?.name).filter(t => !Object.isUndefined(t));
   }
 
   public teammateIn(conversationId: string | null, id: string | null): Teammate | null {
@@ -1871,6 +1915,8 @@ export class ChatStoreService {
 
   public async selectConversation(conversationId: string): Promise<void> {
     this.shownOpenTicket = this.openTicket;
+    if (conversationId !== this.messageShowConversationId)
+      this.messageShowTicket++;
     const conversation = this.findConversation(conversationId);
     if (Object.isNull(conversation) || (conversationId === this.selectedConversationId() && conversationId === this.requestedConversationId
       && this.holdsItself(conversationId))) {
@@ -1916,6 +1962,8 @@ export class ChatStoreService {
   }
 
   public conversationClosed(conversationId: string): void {
+    if (conversationId === this.messageShowConversationId)
+      this.messageShowTicket++;
     this.settleOpening(conversationId);
     if (this.requestedWindow?.conversationId === conversationId)
       this.holdRequested(null);
@@ -1925,6 +1973,7 @@ export class ChatStoreService {
 
   public deselectConversation(): void {
     this.selectionGeneration += 1;
+    this.messageShowTicket++;
     this.requestedConversationId = null;
     this.selectedConversationIdSignal.set(null);
     this.announceShown();

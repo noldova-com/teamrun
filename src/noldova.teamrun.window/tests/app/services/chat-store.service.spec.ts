@@ -320,7 +320,7 @@ describe("ChatStoreService", () => {
       "teamrun.providerSignInsChanged", "teamrun.providerUpdated", "teamrun.pullRequestCreated", "teamrun.pullRequestReleased", "teamrun.remindersChanged", "teamrun.replyCheckpointEnded", "teamrun.replyCheckpointStarted", "teamrun.replyCompactionEnded",
       "teamrun.replyCompactionStarted", "teamrun.replyRetryEnded", "teamrun.replyRetrying", "teamrun.replyThinking", "teamrun.signInLink",
       "teamrun.stateInvalidated", "teamrun.stateResyncRequested", "teamrun.teammateIssuesChanged", "teamrun.teammatePullRequestsChanged", "teamrun.usedTeammatesChanged", "teamrun.waitingMessagesChanged", "teamrun.windowReloadRequested",
-      "teamrun.workChecksChanged"
+      "teamrun.workChecksChanged", "teamrun.worksChanged"
     ]);
     expect(context.events.filter(t => !declaration.contributes.events.includes(t))).toEqual([]);
     expect(context.watchedSettings).toEqual(["teamrun.sendKey", "teamrun.whileReplying"]);
@@ -2218,6 +2218,52 @@ describe("ChatStoreService", () => {
     record();
 
     expect(marks).toEqual([[null, "c1"], ["o1", null], ["o1", null], [null, "c1"], ["o2", null], [null, "c1"]]);
+  });
+
+  it("marks Today and no chat while its page is in front, giving way to a chat being opened and to an organization", async () => {
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
+    await store.initialize();
+    await store.conversationInView("c1");
+    const marks = [[store.isTodayMarked(), store.markedConversationId()]];
+    const record = (): void => void marks.push([store.isTodayMarked(), store.markedConversationId()]);
+
+    store.showToday(true);
+    record();
+    store.conversationOpening("c2");
+    record();
+    store.conversationOutOfView("c2");
+    record();
+    store.showOrganization("o1", true);
+    record();
+    store.leaveOrganization();
+    record();
+    store.showToday(false);
+    record();
+
+    expect(marks).toEqual([[false, "c1"], [true, null], [false, "c2"], [true, null], [false, null], [true, null], [false, "c1"]]);
+  });
+
+  it("keeps the mark on a chat being opened while its tab is chosen, and gives it up once Today or an organization is in front again", async () => {
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
+    await store.initialize();
+    await store.conversationInView("c1");
+    const marked = (): readonly (string | boolean | null)[] => [store.isTodayMarked(), store.organizationInView(), store.markedConversationId()];
+    const today = (active: boolean): void => store.showToday(active);
+    const organization = (active: boolean): void => store.showOrganization("o1", active);
+    const marks: (readonly (string | boolean | null)[])[][] = [];
+
+    for (const [from, to] of [[today, today], [today, organization], [organization, today], [organization, organization]] as const) {
+      from(true);
+      store.conversationOpening("c2");
+      from(false);
+      const chosen = marked();
+      to(true);
+      marks.push([chosen, marked()]);
+      to(false);
+    }
+
+    const opening = [false, null, "c2"];
+    expect(marks).toEqual([[opening, [true, null, null]], [opening, [false, "o1", null]], [opening, [true, null, null]], [opening, [false, "o1", null]]]);
   });
 
   it("colours each teammate by when it was made, keeps the colours through a rename, gives a teammate made later the next colour, and one outside the team its id colour", async () => {

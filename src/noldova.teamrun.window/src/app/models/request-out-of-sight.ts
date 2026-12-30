@@ -19,6 +19,11 @@ export class RequestOutOfSight {
     this.note = note;
   }
 
+  public static sameAll(first: readonly RequestOutOfSight[], second: readonly RequestOutOfSight[]): boolean {
+    return first.length === second.length && first.every((request, index) => second[index]?.approval === request.approval
+      && second[index].note.chatId === request.note.chatId && second[index].note.teammateName === request.note.teammateName);
+  }
+
   public get id(): string {
     return this.approval.id;
   }

@@ -72,7 +72,7 @@ describe("PanelRequests", () => {
     expect(new Set(sent(MethodName.WindowFocused).map(t => WindowFocusedParams.fromJson(t).windowId))).toEqual(new Set([store.windowId]));
   });
 
-  it("reports its own window, by its store's window id, at once, on each focus and when the shown chat changes, focused only on a focus, and that it closed when released", () => {
+  it("reports its own window, by its store's window id, at once, on each focus and blur and when the shown chat changes, focused only on a focus, and that it closed when released", () => {
     const other = answering();
     PanelRequests.register(other, ChatStoreService.watch(other));
 
@@ -82,10 +82,15 @@ describe("PanelRequests", () => {
     store.deselectConversation();
     expect(reports()).toEqual([null, null, "c1", null]);
     expect(focuses()).toEqual([false, true, false, false]);
+    globalThis.dispatchEvent(new Event("focus"));
+    globalThis.dispatchEvent(new Event("blur"));
+    expect(reports().slice(4)).toEqual([null, null]);
+    expect(focuses().slice(4)).toEqual([true, false]);
     PanelRequests.release(context);
     globalThis.dispatchEvent(new Event("focus"));
+    globalThis.dispatchEvent(new Event("blur"));
 
-    expect(reports()).toHaveLength(4);
+    expect(reports()).toHaveLength(6);
     expect(new Set(sent(MethodName.WindowFocused).map(t => WindowFocusedParams.fromJson(t).windowId))).toEqual(new Set([windowOf()]));
     expect(windowOf()).toBe(store.windowId);
     expect(sent(MethodName.WindowClosed).map(t => WindowIdParams.fromJson(t).windowId)).toEqual([windowOf()]);

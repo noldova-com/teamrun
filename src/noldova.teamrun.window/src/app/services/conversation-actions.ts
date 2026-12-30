@@ -28,6 +28,10 @@ export class ConversationActions {
     ConversationActions.open(context, store, conversation);
   }
 
+  public static openToday(context: IWindowPartContext): void {
+    context.openDocument(Resources.todayDocumentName, Resources.todayDocumentInstance, Resources.todayTitle, { imageGlyph: Resources.todayIcon });
+  }
+
   public static openArchive(context: IWindowPartContext): void {
     context.openDocument(Resources.archivedChatsDocumentName, Resources.archivedChatsDocumentInstance, Resources.archivedChatsTitle,
       { imageGlyph: Resources.archivedChatsIcon });
@@ -50,12 +54,38 @@ export class ConversationActions {
 
   public static async showFlagAsync(context: IWindowPartContext, store: ChatStoreService, flag: PersonFlag, preview: boolean = true): Promise<void> {
     const conversation = store.conversation(flag.chatId);
+    if (!Object.isNull(conversation))
+      await ConversationActions.openAtAsync(context, store, conversation, new MessageFocus(flag.chatId, flag.messageId, flag.messageSequence), preview);
+  }
+
+  public static titleOf(context: IWindowPartContext, store: ChatStoreService, chatId: string): string {
+    const chat = store.conversation(chatId);
+    return Object.isNull(chat) ? String.empty : OrganizationTabs.placeOf(context, store, chat);
+  }
+
+  public static tooltipOf(context: IWindowPartContext, store: ChatStoreService, chatId: string): string | null {
+    const chat = store.conversation(chatId);
+    return Object.isNull(chat) ? null : OrganizationTabs.tooltipOf(context, store, chat);
+  }
+
+  public static showReplyClicked(context: IWindowPartContext, store: ChatStoreService, chatId: string, messageId: string | null): void {
+    SecondClick.watch(document, () => void ConversationActions.showReplyAsync(context, store, chatId, messageId, false));
+    void ConversationActions.showReplyAsync(context, store, chatId, messageId);
+  }
+
+  public static async showReplyAsync(context: IWindowPartContext, store: ChatStoreService, chatId: string, messageId: string | null,
+    preview: boolean = true): Promise<void> {
+    const conversation = store.conversation(chatId);
     if (Object.isNull(conversation))
       return;
+    store.leaveOrganization();
+    if (Object.isNull(messageId)) {
+      ConversationActions.open(context, store, conversation, preview);
+      return;
+    }
+    const sequence = store.sequenceOfAsync(messageId);
     ConversationActions.open(context, store, conversation, preview);
-    await store.selectForMessage(conversation.id);
-    if (conversation.id === store.selectedConversationId())
-      store.focusMessage(new MessageFocus(flag.chatId, flag.messageId, flag.messageSequence));
+    await store.showWhenReadAsync(chatId, sequence.then(t => Object.isNull(t) ? null : new MessageFocus(chatId, messageId, t)));
   }
 
   public static async showNewestFlagAsync(context: IWindowPartContext, store: ChatStoreService, flags: readonly PersonFlag[],
@@ -100,6 +130,12 @@ export class ConversationActions {
   public static folderNameOf(folder: string): string {
     const name = folder.slice(Math.max(folder.lastIndexOf(Resources.slash), folder.lastIndexOf(Resources.backslash)) + 1);
     return String.isNullOrWhitespace(name) ? folder : name;
+  }
+
+  private static async openAtAsync(context: IWindowPartContext, store: ChatStoreService, conversation: Chat, focus: MessageFocus,
+    preview: boolean): Promise<void> {
+    ConversationActions.open(context, store, conversation, preview);
+    await store.showWhenReadAsync(conversation.id, Promise.resolve(focus));
   }
 
   private static async startNext(context: IWindowPartContext, store: ChatStoreService, projectId: string | null,

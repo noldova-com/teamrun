@@ -1,0 +1,33 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: block;
+}
+
+.heading > .nol-teamrun-today-clear {
+  width: max-content;
+  margin-inline: auto calc(-1 * var(--nol-button-padding));
+}
+
+section > .nol-teamrun-today-more {
+  width: max-content;
+  margin-block-start: var(--nol-row-gap);
+  margin-inline-start: calc(var(--nol-avatar-small) + var(--nol-space-2) - var(--nol-button-padding));
+}
+
+.status {
+  margin-inline-end: var(--nol-space-1);
+  color: var(--nol-text-muted);
+}
+
+@container (min-width: 44rem) {
+  section > .nol-teamrun-today-more {
+    margin-inline-start: calc(var(--nol-avatar-small) + var(--nol-space-3) - var(--nol-button-padding));
+  }
+}

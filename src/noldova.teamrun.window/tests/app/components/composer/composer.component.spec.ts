@@ -117,6 +117,7 @@ import { PanelRequests } from "../../../../src/app/services/panel-requests";
 import { PlanUsageStatus } from "../../../../src/app/services/plan-usage-status";
 import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { UsageFormatterService } from "../../../../src/app/services/usage-formatter.service";
+import { PersonFlagStoreService } from "../../../../src/app/services/person-flag-store.service";
 import { Resources } from "../../../../src/resources";
 import { RewindDialogComponent } from "../../../../src/app/components/rewind-dialog/rewind-dialog.component";
 import { TeammateAvatarComponent } from "../../../../src/app/components/teammate-avatar/teammate-avatar.component";
@@ -1972,6 +1973,42 @@ describe("ComposerComponent", () => {
       await send();
 
       await Wait.until(() => expect(answering().map(t => t.split(",").sort().join(","))).toEqual([flags.map(t => t.id).sort().join(",")]));
+    });
+
+    it("starts the answer to a flag the person chose to answer on another page, only in that flag's chat", async () => {
+      const elsewhere = SampleFlags.of("f9", "Another chat's.", "bob", "c2");
+      SampleFlags.listIn(context, price, elsewhere);
+      const kept = PersonFlagStoreService.of(context);
+      kept.ask(elsewhere);
+      await prepare();
+      await render();
+      expect([box().value, kept.asked()]).toEqual(["", elsewhere]);
+
+      kept.ask(price);
+      await fixture.whenStable();
+
+      expect([box().value.includes(`> ${price.line}`), document.activeElement === box(), kept.asked()]).toEqual([true, true, null]);
+    });
+
+    it("leaves the message box and its links alone when the flag to answer ends while the draft is restored", async () => {
+      SampleFlags.listIn(context, price);
+      const kept = PersonFlagStoreService.of(context);
+      await Wait.until(() => expect(kept.flags()).toEqual([price]));
+      const reading = new DeferredResponse();
+      context.answer(MethodName.DraftRead, () => reading.promise);
+      await prepare();
+      fixture = TestBed.createComponent(ComposerComponent);
+      fixture.componentRef.setInput("conversationId", "c1");
+      fixture.detectChanges();
+      kept.ask(price);
+      fixture.detectChanges();
+      expect([kept.asked(), holds()?.split(",").includes(SendHold.ReadsDraft)]).toEqual([price, true]);
+      SampleFlags.emitIn(context, "c1");
+      reading.resolve(SampleData.draftState(new Draft("c1", "My own words", [], [], 3, SampleData.timestamp)));
+
+      await Wait.until(() => expect(box().value).toBe("My own words"));
+      await fixture.whenStable();
+      expect([box().value, kept.asked(), kept.answeredIn("c1", box().value)]).toEqual(["My own words", null, []]);
     });
 
     it("answers after a start neither a flag that has ended nor one whose line was only pasted", async () => {

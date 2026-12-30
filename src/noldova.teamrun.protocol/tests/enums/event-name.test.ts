@@ -63,6 +63,7 @@ export class EventNameTests {
     Assert.areEqual("NotPutBackChanged", EventName.NotPutBackChanged);
     Assert.areEqual("DailyBackupChanged", EventName.DailyBackupChanged);
     Assert.areEqual("OutsideConnectionChanged", EventName.OutsideConnectionChanged);
+    Assert.areEqual("WorksChanged", EventName.WorksChanged);
   }
 
   @TestMethod

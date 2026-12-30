@@ -234,9 +234,9 @@
     "@noldova/desktop.electron": "0.0.97",
     "@noldova/desktop.protocol": "0.0.97",
     "@noldova/desktop.runtime": "0.0.97",
-    "@noldova/git": "0.0.89",
-    "@noldova/git.azure-devops": "0.0.89",
-    "@noldova/git.github": "0.0.89",
+    "@noldova/git": "0.0.90",
+    "@noldova/git.azure-devops": "0.0.90",
+    "@noldova/git.github": "0.0.90",
     "@noldova/teamrun": "0.0.48",
     "@noldova/terminal": "0.0.33"
   },
@@ -252,8 +252,8 @@
     "electron": {
       "@types/node": "26.6.12"
     },
-    "tar": "8.1.12",
-    "minimatch@>=7.0.0 <11.0.10": "11.0.10",
+    "tar": "8.2.1",
+    "minimatch@>=7.0.0 <11.0.25": "11.0.25",
     "electron-updater": {
       "semver": "7.8.6"
     },

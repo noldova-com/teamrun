@@ -24,6 +24,7 @@ export class PersonFlagStoreService {
 
   private readonly context: IWindowPartContext;
   private readonly flagsSignal: WritableSignal<readonly PersonFlag[]> = signal([]);
+  private readonly askedSignal: WritableSignal<PersonFlag | null> = signal(null);
   private readonly releases: readonly (() => void)[];
   private readonly notedTabs: Map<string, () => void> = new Map();
   private readonly answered: Map<string, readonly AnsweredFlag[]> = new Map();
@@ -35,6 +36,7 @@ export class PersonFlagStoreService {
   private released: boolean = false;
 
   public readonly flags: Signal<readonly PersonFlag[]> = this.flagsSignal.asReadonly();
+  public readonly asked: Signal<PersonFlag | null> = this.askedSignal.asReadonly();
 
   public constructor(context: IWindowPartContext) {
     this.context = context;
@@ -76,6 +78,10 @@ export class PersonFlagStoreService {
 
   public elsewhereOf(chatId: string | null, teammateIds: readonly string[]): readonly PersonFlag[] {
     return Object.isNull(chatId) ? [] : this.flags().filter(t => t.chatId !== chatId && !Object.isNull(t.teammateId) && teammateIds.includes(t.teammateId));
+  }
+
+  public ask(flag: PersonFlag | null): void {
+    this.askedSignal.set(flag);
   }
 
   public answer(flag: PersonFlag, text: string): boolean {
@@ -223,6 +229,9 @@ export class PersonFlagStoreService {
       return;
     this.flagsSignal.set(flags.toSorted((a, b) => a.createdAt.localeCompare(b.createdAt)));
     this.noteTabs(new Set(flags.map(t => t.chatId)));
+    const asked = this.asked();
+    if (!Object.isNull(asked) && (this.isListed || asked.chatId === told) && !flags.some(t => t.id === asked.id))
+      this.ask(null);
     for (const chatId of [...this.histories.keys()].filter(t => (this.isListed || t === told) && !flags.some(u => u.chatId === t)))
       this.forgetAnswered(chatId);
   }
