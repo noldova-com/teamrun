@@ -24,4 +24,5 @@ export interface IAutomationChange {
   readonly cursor?: string | null;
   readonly events?: readonly AutomationEvent[];
   readonly starts?: readonly number[];
+  readonly generation?: number;
 }

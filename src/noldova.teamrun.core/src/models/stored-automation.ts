@@ -29,10 +29,11 @@ export class StoredAutomation {
   public readonly cursor: string | null;
   public readonly events: readonly AutomationEvent[];
   public readonly starts: readonly number[];
+  public readonly generation: number;
 
   public constructor(id: string, rule: AutomationRule, mode: AutomationMode, isOn: boolean, dueAt: number | null,
     zone: string, ownChatId: string | null, failures: number, note: string | null, unread: string | null, cursor: string | null,
-    events: readonly AutomationEvent[], starts: readonly number[]) {
+    events: readonly AutomationEvent[], starts: readonly number[], generation: number) {
     this.id = id;
     this.rule = rule;
     this.mode = mode;
@@ -46,10 +47,11 @@ export class StoredAutomation {
     this.cursor = cursor;
     this.events = [...events];
     this.starts = [...starts];
+    this.generation = generation;
   }
 
   public static create(id: string, rule: AutomationRule, mode: AutomationMode, dueAt: number | null, zone: string): StoredAutomation {
-    return new StoredAutomation(id, rule, mode, true, dueAt, zone, null, 0, null, null, null, [], []);
+    return new StoredAutomation(id, rule, mode, true, dueAt, zone, null, 0, null, null, null, [], [], 0);
   }
 
   public static fromJson(value: unknown): StoredAutomation {
@@ -58,9 +60,12 @@ export class StoredAutomation {
       new AutomationMode(reader.readNonBlankString(Resources.modeKindField), reader.readNullableString(Resources.modeIdField),
         reader.readNullableInteger(Resources.modeLevelField), reader.readNullableString(Resources.modeNameField)), reader.readBoolean(Resources.isOnField),
       reader.readNullableInteger(Resources.dueAtField), reader.readNonBlankString(Resources.zoneField), reader.readNullableString(Resources.ownChatIdField),
-      reader.readInteger(Resources.failuresField), reader.readNullableString(Resources.noteField), reader.readNullableString(Resources.unreadField),
-      reader.readNullableString(Resources.cursorField), reader.readObjectArray(Resources.eventsField).map(t => AutomationEvent.fromReader(t)),
-      reader.readNumberArray(Resources.startsField));
+      reader.readInteger(Resources.failuresField), reader.readNullableString(Resources.noteField),
+      reader.hasField(Resources.unreadField) ? reader.readNullableString(Resources.unreadField) : null,
+      reader.hasField(Resources.cursorField) ? reader.readNullableString(Resources.cursorField) : null,
+      reader.hasField(Resources.eventsField) ? reader.readObjectArray(Resources.eventsField).map(t => AutomationEvent.fromReader(t)) : [],
+      reader.hasField(Resources.startsField) ? reader.readNumberArray(Resources.startsField) : [],
+      reader.hasField(Resources.generationField) ? reader.readInteger(Resources.generationField) : 0);
   }
 
   public with(change: IAutomationChange): StoredAutomation {
@@ -68,7 +73,12 @@ export class StoredAutomation {
       Object.isUndefined(change.dueAt) ? this.dueAt : change.dueAt, change.zone ?? this.zone,
       Object.isUndefined(change.ownChatId) ? this.ownChatId : change.ownChatId, change.failures ?? this.failures,
       Object.isUndefined(change.note) ? this.note : change.note, Object.isUndefined(change.unread) ? this.unread : change.unread,
-      Object.isUndefined(change.cursor) ? this.cursor : change.cursor, change.events ?? this.events, change.starts ?? this.starts);
+      Object.isUndefined(change.cursor) ? this.cursor : change.cursor, change.events ?? this.events, change.starts ?? this.starts,
+      change.generation ?? this.generation);
+  }
+
+  public unwatched(): StoredAutomation {
+    return this.with({ unread: null, cursor: null, events: [], generation: this.generation + 1 });
   }
 
   public get sender(): SenderAutomation {
@@ -97,7 +107,8 @@ export class StoredAutomation {
       [Resources.unreadField]: this.unread,
       [Resources.cursorField]: this.cursor,
       [Resources.eventsField]: this.events.map(t => t.toJson()),
-      [Resources.startsField]: this.starts
+      [Resources.startsField]: this.starts,
+      [Resources.generationField]: this.generation
     };
   }
 }

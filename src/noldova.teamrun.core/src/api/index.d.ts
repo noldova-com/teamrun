@@ -5229,6 +5229,8 @@ export declare class Resources {
   public static readonly automationStartsReached: string;
   /** The line of a run for what happened on GitHub and couldn't be read any more. */
   public static readonly automationEventsMissed: string;
+  /** The note of an automation turned off since what happened on GitHub can't be followed from its place any more. */
+  public static readonly automationPlaceLost: string;
   /** The note of an automation while GitHub can't be read, when the failure has no words of its own. */
   public static readonly automationWatchFailed: string;
   /** The page of an issue or a pull request. */

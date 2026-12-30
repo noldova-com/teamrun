@@ -15,7 +15,6 @@ import {
 import { ServiceException } from "@noldova/teamrun.services";
 
 import type { IAutomationEngine } from "../../interfaces/i-automation-engine.js";
-import type { IAutomationChange } from "../../interfaces/i-automation-change.js";
 import type { IAutomationWatcher } from "../../interfaces/i-automation-watcher.js";
 import type { IAutomationsService } from "../../interfaces/i-automations.service.js";
 import type { IComputerZone } from "../../interfaces/i-computer-zone.js";
@@ -38,7 +37,6 @@ import { OrderedWork } from "../ordered-work.js";
 import { AutomationStore } from "./automation-store.js";
 
 export class AutomationsService implements IAutomationsService {
-  private static readonly unwatched: IAutomationChange = { unread: null, cursor: null, events: [] };
   private readonly store: AutomationStore;
   private readonly engine: IAutomationEngine;
   private readonly chats: IChatsService;
@@ -111,10 +109,11 @@ export class AutomationsService implements IAutomationsService {
         return;
       }
       const isPlaceKept = old.rule.teammateId === rule.teammateId && old.rule.projectId === rule.projectId;
-      await this.store.putAsync(old.with({ rule: kept, mode, dueAt: old.isOn ? dueAt : null, zone, failures: 0, note: null,
-        ...isPlaceKept ? {} : { ownChatId: null },
-        ...AutomationsService.isSameWatch(old.rule.watch, rule.watch) ? {} : AutomationsService.unwatched }));
-      this.readAt.delete(old.id);
+      const saved = old.with({ rule: kept, mode, dueAt: old.isOn ? dueAt : null, zone, failures: 0, note: null, ...isPlaceKept ? {} : { ownChatId: null } });
+      const isSameWork = AutomationsService.workOf(old) === AutomationsService.workOf(saved);
+      await this.store.putAsync(isSameWork ? saved : saved.unwatched());
+      if (!isSameWork)
+        this.readAt.delete(old.id);
     });
   }
 
@@ -131,7 +130,7 @@ export class AutomationsService implements IAutomationsService {
       const automation = await this.requireAsync(params.automationId);
       const zone = await this.zone.readAsync();
       const dueAt = params.isOn ? this.requireNext(automation.rule, zone) : null;
-      await this.store.putAsync(automation.with({ isOn: params.isOn, dueAt, zone, failures: 0, note: null, ...AutomationsService.unwatched }));
+      await this.store.putAsync(automation.unwatched().with({ isOn: params.isOn, dueAt, zone, failures: 0, note: null }));
       this.readAt.delete(automation.id);
     });
   }
@@ -281,16 +280,16 @@ export class AutomationsService implements IAutomationsService {
     if (await this.isHeldAsync())
       return null;
     const readUntil = this.timer.now() - Resources.automationWatchInterval;
-    for (const automation of await this.store.listAsync()) {
-      const { id, rule: { watch }, isOn, events } = automation;
-      if (isOn && !Object.isNull(watch) && events.length < Resources.automationEventsKept && (this.readAt.get(id) ?? readUntil) <= readUntil)
-        return { automation, watch };
-    }
-    return null;
+    const [next] = (await this.store.listAsync()).flatMap(t => {
+      const { id, rule: { watch }, isOn, events } = t;
+      const readAt = this.readAt.get(id) ?? Number.NEGATIVE_INFINITY;
+      return isOn && !Object.isNull(watch) && events.length < Resources.automationEventsKept && readAt <= readUntil ? [{ automation: t, watch, readAt }] : [];
+    }).toSorted((t, u) => t.readAt === u.readAt ? 0 : t.readAt - u.readAt);
+    return next ?? null;
   }
 
   private async readOneAsync(automation: StoredAutomation, watch: AutomationWatch): Promise<void> {
-    const { id, cursor } = automation;
+    const { id, cursor, generation } = automation;
     this.readAt.set(id, this.timer.now());
     const stopped = AbortSignal.any([this.closing.signal, this.holding.signal]);
     let found: AutomationFindings | null = null;
@@ -307,28 +306,32 @@ export class AutomationsService implements IAutomationsService {
     }
     await this.work.runAsync(async () => {
       const current = (await this.store.listAsync()).find(t => t.id === id);
-      if (!Object.isUndefined(current) && current.isOn && current.cursor === cursor && AutomationsService.isSameWatch(current.rule.watch, watch))
+      if (!Object.isUndefined(current) && current.isOn && current.generation === generation)
         await this.keepReadAsync(current, found, unread);
     }, false);
   }
 
   private async keepReadAsync(automation: StoredAutomation, found: AutomationFindings | null, unread: string | null): Promise<void> {
-    const isRestarted = found?.isRestarted === true;
-    const isTold = isRestarted || unread !== automation.unread;
+    if (found?.isRestarted === true) {
+      await this.store.putBothAsync(automation.unwatched().with({ isOn: false, note: Resources.automationPlaceLost }),
+        [AutomationsService.unstarted(automation, AutomationRunState.Missed, this.timer.now(), Resources.automationEventsMissed)]);
+      await this.tellAsync();
+      return;
+    }
+    const isTold = unread !== automation.unread;
     const cursor = found?.cursor ?? automation.cursor;
     if (!isTold && cursor === automation.cursor)
       return;
     const events = [...new Map([...automation.events, ...found?.events ?? []].map(t => [t.key, t])).values()];
-    await this.store.putBothAsync(automation.with({ cursor, events, unread }), isRestarted
-      ? [AutomationsService.unstarted(automation, AutomationRunState.Missed, this.timer.now(), Resources.automationEventsMissed)] : []);
+    await this.store.putAsync(automation.with({ cursor, events, unread }));
     if (isTold)
       await this.tellAsync();
     if (events.length > 0)
       this.wake();
   }
 
-  private static isSameWatch(watch: AutomationWatch | null, other: AutomationWatch | null): boolean {
-    return JSON.stringify(watch) === JSON.stringify(other);
+  private static workOf({ rule: { teammateId, projectId, chatId, text, watch }, mode: { kind, id, level } }: StoredAutomation): string {
+    return JSON.stringify([teammateId, projectId, chatId, text, watch, kind, id, level]);
   }
 
   private async settleAsync(): Promise<boolean> {
@@ -397,7 +400,7 @@ export class AutomationsService implements IAutomationsService {
   private static failed(automation: StoredAutomation, reason: string | null): StoredAutomation {
     const failures = automation.failures + 1;
     return failures < Resources.automationFailuresAllowed ? automation.with({ failures })
-      : automation.with({ failures, isOn: false, dueAt: null, ...AutomationsService.unwatched, note: Resources.formatAutomationTurnedOff(failures, reason) });
+      : automation.unwatched().with({ failures, isOn: false, dueAt: null, note: Resources.formatAutomationTurnedOff(failures, reason) });
   }
 
   private async checkOneAsync(automation: StoredAutomation): Promise<boolean> {
@@ -427,15 +430,15 @@ export class AutomationsService implements IAutomationsService {
     }
     const started = automation.with({ note: null });
     if (Object.isNull(dueAt))
-      await this.launchAsync(started.with({ events: [], starts: [...starts, now] }), [], now, Resources.formatAutomationEvents(automation.events),
+      await this.launchAsync(started.with({ events: [], starts }), [], now, Resources.formatAutomationEvents(automation.events),
         automation.events);
     else
       await this.launchDueAsync(started, dueAt, now);
     return true;
   }
 
-  private async waitReasonOfAsync({ rule, ownChatId, sender }: StoredAutomation, starts: readonly number[]): Promise<string | null> {
-    if (starts.length >= Resources.automationStartsAllowed)
+  private async waitReasonOfAsync({ rule, ownChatId, sender, dueAt }: StoredAutomation, starts: readonly number[]): Promise<string | null> {
+    if (Object.isNull(dueAt) && starts.length >= Resources.automationStartsAllowed)
       return Resources.automationStartsReached;
     const usage = await this.engine.automationUsageAsync(rule.teammateId, rule.chatId ?? ownChatId, sender);
     return Object.isNull(usage) ? null : Resources.formatAutomationUsedUp(usage.until);
@@ -447,11 +450,13 @@ export class AutomationsService implements IAutomationsService {
       now - last > Resources.automationLateAfter ? Resources.automationLate : null);
   }
 
-  private async launchAsync(automation: StoredAutomation, missed: readonly AutomationRun[], dueAt: number, reason: string | null,
+  private async launchAsync(due: StoredAutomation, missed: readonly AutomationRun[], dueAt: number, reason: string | null,
     events: readonly AutomationEvent[] = []): Promise<void> {
+    const now = this.timer.now();
+    const automation = events.length === 0 ? due : due.with({ starts: [...due.starts, now] });
     const { rule } = automation;
     const id = Guid.createVersion7().toString();
-    const startedAt = new Date(this.timer.now()).toISOString();
+    const startedAt = new Date(now).toISOString();
     const runOf = (state: AutomationRunState, endedAt: string | null, text: string | null, chatId: string | null, replyId: string | null): AutomationRun =>
       new AutomationRun(id, automation.id, rule.name, state, new Date(dueAt).toISOString(), startedAt, endedAt, text, chatId, replyId);
     try {
