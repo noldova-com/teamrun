@@ -518,6 +518,19 @@ describe("AutomationDialogComponent", () => {
     expect(shown).toEqual([new AutomationModeLevel(kind, "edit", 2), new AutomationModeLevel(kind, "read", 0), null]);
   });
 
+  it("names the mode it can't read, the teammate's own or that of the chosen chat, as one of which TeamRun can't tell what it allows", async () => {
+    await create(null, t => t.fail(MethodName.ProviderModelCatalog, "It can't be read."));
+    await fill();
+    await save();
+    const shown = [sent()?.shownMode];
+    await choose("chat", "c1");
+    await save();
+    shown.push(sent()?.shownMode);
+
+    const { kind } = SampleData.provider;
+    expect(shown).toEqual([new AutomationModeLevel(kind, "edit", null), new AutomationModeLevel(kind, "all", null)]);
+  });
+
   it("says why a save was refused and stays open, also while one runs", async () => {
     const late = new DeferredResponse();
     await create(null, t => t.answer(MethodName.AutomationSave, () => late.promise));

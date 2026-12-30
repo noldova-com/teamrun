@@ -102,7 +102,8 @@ export class AutomationDialogComponent {
     const [catalog, provider, chat] = [this.catalog(), this.provider(), this.chat()];
     if (Object.isNull(catalog) || Object.isNull(provider))
       return null;
-    const chosen = catalog.keptMode(chat?.mode ?? null, this.store().kinds().find(t => t.id === provider.kind));
+    const own = chat?.mode ?? null;
+    const chosen = catalog.failed ? own : catalog.keptMode(own, this.store().kinds().find(t => t.id === provider.kind));
     const followed = chat?.followsDefaultMode === true ? null : this.answering()?.mode ?? null;
     return new AutomationModes(catalog, provider, chosen ?? followed);
   });

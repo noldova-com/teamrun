@@ -35,7 +35,8 @@ describe("AutomationModes", () => {
     const modes = modesOf("edit");
 
     expect([modes.nameOf(null), modes.nameOf("ask"), modes.nameOf("gone"), modes.isOwn("edit"), modes.isOwn("ask"), modes.ownId, modesOf("gone").ownId])
-      .toEqual(["Edit files", "Ask first", "gone", true, false, "edit", null]);
+      .toEqual(["Edit files", "Ask first", "gone", true, false, "edit", "gone"]);
+    expect([modesOf(null).ownId, new AutomationModes(new ModelCatalog([], 1, true), provider, null).ownId]).toEqual(["ask", null]);
   });
 
   it("says of a mode what it shows: its provider, its id and what it allows, or that TeamRun can't tell", () => {

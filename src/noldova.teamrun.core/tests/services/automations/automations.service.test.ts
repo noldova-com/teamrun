@@ -588,7 +588,7 @@ export class AutomationsServiceTests {
   @TestData("fake", "ask", 1, "saved")
   @TestData("fake", "ask", 2, "saved")
   @TestData("fake", "ask", null, "saved")
-  @TestData("fake", null, null, "saved")
+  @TestData("fake", null, null, "refused")
   @TestData("fake", "ask", 0, "refused")
   @TestData("fake", "edit", 2, "refused")
   @TestData("fake", "edit", null, "refused")
@@ -608,11 +608,52 @@ export class AutomationsServiceTests {
     const outcomes: string[] = [];
     for (const [automationId, opened] of [[null, null], [old?.id ?? "", old?.mode ?? null]] as const) {
       const params = new AutomationSaveParams(automationId, AutomationsServiceTests.ruleOf(teammate, { mode: "ask" }), opened, shown);
-      outcomes.push(expected === "refused" ? await AutomationsServiceTests.refusalAsync(() => host.automations.saveAsync(params))
-        : (await host.automations.saveAsync(params)).automations.find(t => t.mode?.id === "ask")?.isOn === true ? "saved" : "lost");
+      const before = (await host.automations.listAsync()).automations.map(t => t.id);
+      const refusal = await AutomationsServiceTests.outcomeAsync(host, params);
+      const after = (await host.automations.listAsync()).automations.find(t => Object.isNull(automationId) ? !before.includes(t.id) : t.id === automationId);
+      outcomes.push(`${refusal} ${String(after?.isOn)} ${String(after?.mode?.id)} ${String(after?.mode?.level)}`);
     }
 
-    Assert.areEqual([1, 2].map(() => expected === "refused" ? Resources.automationModeOutdated : "saved").join(), outcomes.join());
+    const isSaved = expected === "saved";
+    const outcome = isSaved ? " true ask 1" : `${Resources.automationModeOutdated} `;
+    Assert.areEqual(`${outcome}${isSaved ? "" : "undefined undefined undefined"},${outcome}${isSaved ? "" : "true read 0"}`, outcomes.join());
+  }
+
+  @TestMethod
+  @TestData("Bea", 1, "edits", "refused true Ada 2")
+  @TestData("Bea", 2, "edits", "saved true Bea 2")
+  @TestData("Ada", 1, "edits", "refused true Ada 2")
+  @TestData("Ada", 2, "edits", "saved true Ada 2")
+  @TestData("Bea", 1, "asks", "saved true Bea 1")
+  @TestData("Bea", 2, "all", "saved false Bea 2")
+  public async comparesTheSameModeWithWhatTheFormShowedAlsoForAnotherTeammate(name: string, level: number, now: string, expected: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const ada = await AutomationsServiceTests.teammateAsync(host, "all");
+    const bea = await host.teammates.createAsync(new TeammateCreateParams("Bea", null, ada.providerId, Harness.Provider, null, null, null, "all", null));
+    const { automations: [old] } = await AutomationsServiceTests.saveAsync(host, ada, { mode: "edit" });
+    const rule = AutomationsServiceTests.ruleOf(name === "Bea" ? bea : ada, { mode: "edit", name: "Changed" });
+    AutomationsServiceTests.mark(host, "edit", now);
+
+    const refusal = await AutomationsServiceTests.outcomeAsync(host,
+      new AutomationSaveParams(old?.id ?? "", rule, old?.mode ?? null, new AutomationModeLevel("fake", "edit", level)));
+    const { automations: [after] } = await host.automations.listAsync();
+
+    const outcome = refusal === Resources.automationModeOutdated ? "refused" : `saved${refusal}`;
+    const teammate = after?.rule.teammateId === bea.id ? "Bea" : "Ada";
+    Assert.areEqual(expected, `${outcome} ${String(after?.isOn)} ${teammate} ${String(after?.mode?.level)}`);
+    Assert.areEqual(outcome === "refused" ? "Morning check" : "Changed", after?.rule.name);
+  }
+
+  @TestMethod
+  public async savesWithoutAModeOnlyWhereTheProviderHasNone(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    const teammate = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, null, null, null, null, null));
+    const params = new AutomationSaveParams(null, AutomationsServiceTests.ruleOf(teammate, {}), null, new AutomationModeLevel("fake", null, null));
+
+    const { automations: [saved] } = await host.automations.saveAsync(params);
+
+    Assert.areEqual("true null null", `${String(saved?.isOn)} ${String(saved?.mode?.id)} ${String(saved?.mode?.level)}`);
   }
 
   @TestMethod
@@ -2038,6 +2079,10 @@ export class AutomationsServiceTests {
 
   private static async refusalAsync(work: () => Promise<unknown>): Promise<string> {
     return (await Assert.throwsAsync(work, ServiceException)).info.message;
+  }
+
+  private static outcomeAsync(host: CoreHost, params: AutomationSaveParams): Promise<string> {
+    return host.automations.saveAsync(params).then(() => String.empty, (error: unknown) => error instanceof ServiceException ? error.info.message : String(error));
   }
 
   private static async runsAsync(host: CoreHost): Promise<string> {

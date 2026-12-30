@@ -19,16 +19,18 @@ export class AutomationModes {
   private static readonly unrestrictedLevel: number = 3;
   private readonly catalog: ModelCatalog;
   private readonly provider: Provider;
+  private readonly mode: string | null;
   private readonly own: ProviderMode | undefined;
 
   public constructor(catalog: ModelCatalog, provider: Provider, mode: string | null) {
     this.catalog = catalog;
     this.provider = provider;
+    this.mode = mode ?? catalog.defaultMode;
     this.own = catalog.modeOf(mode);
   }
 
   public get ownId(): string | null {
-    return this.own?.id ?? null;
+    return this.mode;
   }
 
   public get lower(): readonly ProviderMode[] {

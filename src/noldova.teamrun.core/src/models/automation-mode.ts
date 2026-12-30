@@ -38,7 +38,7 @@ export class AutomationMode {
   }
 
   public isWithin(shown: AutomationModeLevel | null): boolean {
-    return this.kind === shown?.kind && (Object.isNull(shown.id) || this.id === shown.id)
+    return this.kind === shown?.kind && this.id === shown.id
       && (Object.isNull(shown.level) || !AutomationModes.allowsMore(this.level, shown.level));
   }
 
