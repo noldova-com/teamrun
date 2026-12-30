@@ -242,6 +242,33 @@ export class WorksServiceTests {
   }
 
   @TestMethod
+  public async leavesWorkGoingWhoseReplyEndsAsACheckReadsTheDatabase(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await using works = new Works(host);
+    const { id } = await host.createChatAsync();
+    await works.askAsync(id, "first");
+    await works.replyAsync(id, "r1", "first", "bob");
+    await works.askAsync(id, "second");
+    await works.replyAsync(id, "r2", "second", "tess");
+    await works.settleAsync();
+    await works.endAsync("r1");
+
+    const store = host.context.works;
+    const list = store.listAtRestAsync.bind(store);
+    store.listAtRestAsync = async (recentIds, transaction) => {
+      store.listAtRestAsync = list;
+      await works.endAsync("r2");
+      return list(recentIds, transaction);
+    };
+    await works.tickAsync();
+    const between = [await works.workingAsync(), await works.finishedAsync()];
+    await works.settleAsync();
+
+    Assert.areEqual("second>r2(tess)|first>r1(bob)", between.join("|"));
+    Assert.areEqual("second>r2(tess),first>r1(bob)", await works.finishedAsync());
+  }
+
+  @TestMethod
   public async takesOutAnAnswerThePersonSawEndThoughTheyLeftItsChatRightAfter(): Promise<void> {
     await using host = await CoreHost.createAsync();
     await using works = new Works(host);
