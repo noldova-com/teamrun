@@ -205,7 +205,8 @@ export class ProfileScenarios {
     for (let i = 0; i < ProfileScenarios.NEW_CHATS; i++) {
       await this.frame.locator("nol-teamrun-projects-view").getByRole("button", { name: ProfileScenarios.NEW_CHAT, exact: true }).click();
       await this.frame.getByRole("tab", { name: ProfileScenarios.NEW_CHAT, selected: true }).first().waitFor({ timeout: ProfileScenarios.OPEN_LIMIT });
-      await this.frame.locator(`${ProfileScenarios.COMPOSER}:focus`).waitFor({ timeout: ProfileScenarios.OPEN_LIMIT });
+      if (i > 0)
+        await this.frame.locator(`${ProfileScenarios.COMPOSER}:focus`).waitFor({ timeout: ProfileScenarios.OPEN_LIMIT });
       await delay(ProfileScenarios.SETTLE);
     }
     this.log(`tabs after new chats: ${await this.tabs.count()}`);
