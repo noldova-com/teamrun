@@ -22,7 +22,8 @@ import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, Com
   StorageList } from "@noldova/checkpoints.protocol";
 import type { ServiceException, ServiceResponseInfo } from "@noldova/teamrun.services";
 import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ImageHeader, IMcpToolHost, McpToolCallParams, McpToolListParams, MessageStatus, ModelListSource,
-  MessageSender, ProviderSignInCommand, SenderAutomation, UsageResetAnswer, UsageResetParams, UsageResets } from "@noldova/teamrun.protocol";
+  MessageSender, ProviderSignInCommand, SenderAutomation, UsageResetAnswer, UsageResetParams, UsageResets, WorkClearParams,
+  WorkList } from "@noldova/teamrun.protocol";
 import type {
   AccountOrder,
   AutomationHoldParams,
@@ -3089,8 +3090,9 @@ export interface IMessagesService {
    * Inserts a message and logs the insert.
    * @param message The message.
    * @param transaction The transaction to work in, or none for its own.
+   * @param originId The reply that sent the message with TeamRun's tools, so that it joins that reply's piece of work, or `null`.
    */
-  insertAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
+  insertAsync(message: Message, transaction?: SqlTransaction, originId?: string | null): Promise<void>;
 
   /**
    * Replaces a message's stored form and logs the update.
@@ -3335,6 +3337,13 @@ export interface IWindowsService {
    * @returns True when a window last reported it as its shown chat.
    */
   isShown(chatId: string): boolean;
+
+  /**
+   * Tells whether the window that has the focus shows the chat in its middle area, so the person sees it now.
+   * @param chatId The chat.
+   * @returns True when that window last reported it as its shown chat.
+   */
+  isSeen(chatId: string): boolean;
 
   /**
    * Calls the listener each time a window reports that it shows a chat, even the one it showed before.
@@ -6306,6 +6315,73 @@ export declare class Resources {
    * teammate, the pending approvals, the unsent answers, and the wakes by chat.
    */
   public static readonly createHistoryIndexes: readonly string[];
+  /** The works migration's fixed id: `20261230020000_Works`. */
+  public static readonly worksMigrationId: string;
+  /** The statements of the works migration: the `works` and `workMessages` tables with their indexes. */
+  public static readonly createWorks: readonly string[];
+  /** How long a piece of work waits after a reply ended before it may end, in milliseconds, since a hand-off is saved after that reply. */
+  public static readonly workSettleDelay: number;
+  /** How many finished pieces of the person's work stay listed, and as many of the others'. */
+  public static readonly worksListed: number;
+  /** How long finished work stays listed, in milliseconds: 14 days. */
+  public static readonly workListedTime: number;
+  /** How many ended pieces of work stay in the database, so a later reply still finds its own. */
+  public static readonly worksKept: number;
+  /** How long ended work stays in the database, in milliseconds: 30 days. */
+  public static readonly workKeptTime: number;
+  /** How many characters of its message a listed piece of work gives. */
+  public static readonly workTextLength: number;
+  /** The column of a message's piece of work. */
+  public static readonly workIdColumn: string;
+  /** The column of a message's status. */
+  public static readonly statusColumn: string;
+  /** Inserts a piece of work: its id, the message that names it, whether that is the person's own, and when it started. */
+  public static readonly insertWork: string;
+  /** Adds a message to a piece of work, unless it belongs to one. */
+  public static readonly insertWorkMessage: string;
+  /** Adds a saved reply to a piece of work, unless it belongs to one. */
+  public static readonly joinReplyToWork: string;
+  /** Reads which piece of work a message belongs to. */
+  public static readonly selectWorkOfMessage: string;
+  /** Lets an ended piece of work go on again. */
+  public static readonly reopenWork: string;
+  /** Makes a piece of work the person's, named by their message, when the work that message started is theirs. */
+  public static readonly giveWorkToPerson: string;
+  /** Moves the messages of one piece of work to another. */
+  public static readonly moveWorkMessages: string;
+  /** Marks a reply that says nothing, since a running reply read its message. */
+  public static readonly markReadWithoutAnswer: string;
+  /** Deletes the pieces of work named by a chat's messages from a sequence on. */
+  public static readonly deleteWorksFromSequence: string;
+  /** Takes a chat's messages from a sequence on out of the pieces of work they belong to. */
+  public static readonly deleteWorkMessagesFromSequence: string;
+  /** Deletes a piece of work with its messages' rows; the messages stay. */
+  public static readonly deleteWork: string;
+  /**
+   * Reads the ids of the work that goes on but has no open reply, waits for no other reply, sub-agent or unreached teammate, and holds none of the
+   * messages of a JSON array of ids.
+   */
+  public static readonly selectWorksAtRest: string;
+  /** Keeps when each ended reply of a piece of work ended. */
+  public static readonly saveWorkReplyEnds: string;
+  /** Reads the reply of a piece of work that ended last. */
+  public static readonly selectLastWorkReply: string;
+  /** Ends a piece of work with its end, its last reply and when it was seen. */
+  public static readonly endWork: string;
+  /** Reads the listed finished work whose last reply is in a chat. */
+  public static readonly selectShownWorks: string;
+  /** Hides the finished work of a JSON array of ids. */
+  public static readonly hideWorks: string;
+  /** Hides the finished work whose last replies a JSON array names. */
+  public static readonly clearWorks: string;
+  /** Hides the finished work before a time or beyond the newest of its kind. */
+  public static readonly hideWorksBeyond: string;
+  /** Deletes the ended work before a time or beyond the newest. */
+  public static readonly deleteOldWorks: string;
+  /** Reads the work that goes on as `Work` JSON, the newest first. */
+  public static readonly selectWorkingWorks: string;
+  /** Reads the finished work not hidden since a time as `Work` JSON, the newest first. */
+  public static readonly selectFinishedWorks: string;
   /** The open reply steps migration's fixed id: `20261214110000_OpenReplySteps`. */
   public static readonly openReplyStepsMigrationId: string;
   /** The open reply steps table's name: `openReplySteps`. */
@@ -10675,6 +10751,12 @@ export declare class Resources {
 
   /** Refuses to take back a flag that isn't open or isn't the teammate's. */
   public static formatPersonFlagNotFound(flagId: string): string;
+
+  /** Gives the statement that reads pieces of work as `Work` JSON: whose last reply is `replyId`, for the works that meet `condition`. */
+  public static formatSelectWorks(replyId: string, condition: string): string;
+
+  /** The log line for finished work that couldn't be saved. */
+  public static formatWorksNotSaved(kind: string): string;
 
   /**
    * Builds a query for one page of a conversation's messages: it adds up their stored sizes from SQLite's record headers, without reading
@@ -15260,6 +15342,8 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * The teammates' open flags for the person.
    */
   public readonly personFlags: PersonFlagStore;
+  /** Which message each reply goes back to, and the finished work. */
+  public readonly works: WorkStore;
   /**
    * The folders with files a restore couldn't put back that the person hasn't said Done to.
    */
@@ -16934,7 +17018,7 @@ export declare class MessagesService implements IMessagesService {
   /**
    * @inheritdoc
    */
-  public insertAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
+  public insertAsync(message: Message, transaction?: SqlTransaction, originId?: string | null): Promise<void>;
 
   /**
    * @inheritdoc
@@ -17157,6 +17241,11 @@ export declare class WindowsService implements IWindowsService {
    * @inheritdoc
    */
   public isShown(chatId: string): boolean;
+
+  /**
+   * @inheritdoc
+   */
+  public isSeen(chatId: string): boolean;
 
   /**
    * @inheritdoc
@@ -19403,7 +19492,7 @@ export declare class CommandWrites {
 
   /**
    * Returns the key two paths to one file share: its folder's real path when it exists and `paths` doesn't leave it alone, and its name,
-   * in lower case.
+   * in lower case unless the folder keeps names apart that differ only in letter case.
    * @param path The path.
    * @param paths Tells which paths may be looked at.
    * @returns The key.
@@ -19441,6 +19530,14 @@ export declare class ToolPaths {
    * drive isn't known, it has more than `Resources.maximumLinkHops` links or a null character, or one of its folders can't be read.
    */
   public reach(path: string): string | null;
+
+  /**
+   * Tells whether a folder takes names that differ only in letter case for one, read from the names in it, or from those of the nearest folder
+   * above it that tells, and remembered.
+   * @param folder The absolute path of the folder.
+   * @returns Whether it does; false when no folder tells.
+   */
+  public isLetterCaseIgnored(folder: string): boolean;
 
   /**
    * Tells whether a path is on this computer or on the network share one of the folders names, by their text alone; nothing looks at the path or
@@ -21048,6 +21145,80 @@ export declare class AutomationUsage {
   public constructor(until: string | null);
 }
 
+/**
+ * Creates the `works` table, one row for each piece of work, and `workMessages`, the messages and replies that belong to it. Neither holds a
+ * message's text, and what was written before it belongs to no work.
+ */
+export declare class WorksMigration extends SqlMigration {
+  public constructor();
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** Keeps which message each reply goes back to, across hand-offs and chats, and the finished work the person hasn't seen or cleared. */
+export interface IWorksService {
+  /** Lists the work that goes on and the finished work of the last 14 days not seen or cleared yet, at most 100 of the person's and 100 of others. */
+  listAsync(): Promise<WorkList>;
+  /** Takes the finished work whose last replies are named out of the list and publishes `WorksChanged` when that changed something. */
+  clearAsync(params: WorkClearParams): Promise<void>;
+}
+
+/** Reads and writes the `works` and `workMessages` tables. */
+export declare class WorkStore {
+  public constructor(context: DatabaseContext);
+  /**
+   * Notes a new message: one that goes back to nothing starts a piece of work, and any other joins the work of the reply or message it goes back
+   * to, which then goes on again when it had ended. A message that goes back to something without a work belongs to none, and a compaction never does.
+   * @param message The message.
+   * @param originId The reply that sent it, or `null`.
+   * @param transaction The transaction that inserts the message.
+   */
+  public addAsync(message: Message, originId: string | null, transaction: SqlTransaction): Promise<void>;
+  /**
+   * Notes that a running reply read a message, so the message's own reply says nothing: the message joins the reply's work, which becomes the
+   * person's when the message is theirs.
+   */
+  public readIntoAsync(message: Message, unread: Message, readerId: string, transaction: SqlTransaction): Promise<void>;
+  /** Lists the work that goes on, and the finished work not hidden that ended at `since` or later, each the newest first. */
+  public listAsync(since: string): Promise<WorkList>;
+  /** Calls the listener when something that keeps work going may have changed, with whether messages were removed; the call it returns stops that. */
+  public onChanged(listener: (isRemoved: boolean) => void): () => void;
+  /** Tells the listeners, within the transaction that changes a wake or removes messages. */
+  public noteChanged(isRemoved: boolean): void;
+  /**
+   * Lists the ids of the work that goes on though nothing of it works or is waited for, but for work that holds one of the messages, whose hand-off
+   * may still come.
+   */
+  public listAtRestAsync(recentIds: readonly string[], transaction?: SqlTransaction): Promise<readonly string[]>;
+  /** Lists the ids of the listed finished work whose last reply is in the chat. */
+  public listShownInAsync(chatId: string): Promise<readonly string[]>;
+  /** Ends a piece of work with the reply that ended last; one without a reply, whose last reply was stopped, or that is seen now, is hidden at once. */
+  public endAsync(workId: string, now: string, isSeen: (chatId: string) => boolean, transaction: SqlTransaction): Promise<void>;
+  /** Hides finished work. Gives whether that changed something. */
+  public hideAsync(workIds: readonly string[], now: string, transaction: SqlTransaction): Promise<boolean>;
+  /** Hides the finished work with these last replies. Gives whether that changed something. */
+  public clearAsync(replyIds: readonly string[], now: string, transaction: SqlTransaction): Promise<boolean>;
+  /** Hides finished work older than 14 days or beyond the newest 100, and deletes what ended 30 days ago or lies beyond the newest 1,000. */
+  public pruneAsync(now: number, transaction: SqlTransaction): Promise<void>;
+}
+
+/**
+ * Ends a piece of work a second after its last reply ended, since a hand-off is saved after the reply that makes it, and hides it once a window shows
+ * the chat of its last reply and has the focus.
+ */
+export declare class WorksService implements IWorksService, IEventListener {
+  public constructor(context: DatabaseContext, windows: IWindowsService, events: IEventSink, timer: ITimer, log: ILog | null);
+  /** Ends the work whose replies ended while TeamRun was closed, in the background; without such work it writes nothing. */
+  public start(): void;
+  /** Ends the work that waited for its second at once, and lets the last write finish. */
+  public stopAsync(): Promise<void>;
+  /** @inheritdoc */
+  public listAsync(): Promise<WorkList>;
+  /** @inheritdoc */
+  public clearAsync(params: WorkClearParams): Promise<void>;
+  /** @inheritdoc */
+  public onEvent(event: Event): void;
+}
+
 /** Creates the `automations` and `automationRuns` tables, each row its JSON, with an index on a run's automation. */
 export declare class AutomationsMigration extends SqlMigration {
   public constructor();
@@ -21934,6 +22105,7 @@ export declare class RequestDispatcher {
    * @param scratch The chats' scratch folders for the person; without them the `ChatScratch` methods are unknown.
    * @param scratchRules The cleanup rules for those folders; without them the `ScratchRules` methods are unknown.
    * @param unusedFiles The files that belong to no chat; without them the `Unused` methods are unknown.
+   * @param works The finished work; without it the `Work` methods are unknown.
    */
   public constructor(
     kinds: IProviderKindsService,
@@ -21965,7 +22137,8 @@ export declare class RequestDispatcher {
     unusedFiles?: IUnusedFilesService | null,
     notPutBack?: INotPutBackService | null,
     issues?: ITeammateIssuesService | null,
-    automations?: IAutomationsService | null);
+    automations?: IAutomationsService | null,
+    works?: IWorksService | null);
 
   /**
    * Answers one request; never throws.

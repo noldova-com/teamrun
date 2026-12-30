@@ -1653,7 +1653,7 @@ export declare enum MethodName {
    */
   NotPutBackDone = "NotPutBackDone",
   /**
-   * A TeamRun window was focused, or the chat its middle area shows changed; the engine keeps the chat it shows and puts it first
+   * A TeamRun window got or lost the focus, or the chat its middle area shows changed; the engine keeps the chat it shows and puts it first
    * in its focus order only when `focused` is true, so a window behind keeps its place and one the engine doesn't know yet joins
    * last. Answers only the app's main process. Parameters: `WindowFocusedParams`. Result: null.
    */
@@ -1868,7 +1868,17 @@ export declare enum MethodName {
    * Stops every run and holds all automations, or lets them start again, and publishes `AutomationsChanged`.
    * Parameters: `AutomationHoldParams`. Result: `AutomationsPayload`.
    */
-  AutomationHold = "AutomationHold"
+  AutomationHold = "AutomationHold",
+  /**
+   * Lists the pieces of work that go on and the finished ones not seen or cleared yet, each the newest first. Parameters: none.
+   * Result: `WorkList`.
+   */
+  WorkList = "WorkList",
+  /**
+   * Takes finished work out of the list and publishes `WorksChanged`; its chats and answers stay, and work that has a later answer meanwhile stays
+   * listed. Parameters: `WorkClearParams`. Result: `null`.
+   */
+  WorkClear = "WorkClear"
 }
 
 /**
@@ -2115,7 +2125,9 @@ export declare enum EventName {
   /** The outside sessions' settings were applied or their token was reset, so `OutsideConnectionRead` can answer something else. Payload: none. */
   OutsideConnectionChanged = "OutsideConnectionChanged",
   /** An automation, a run or whether all are held changed. Payload: `AutomationsPayload`. */
-  AutomationsChanged = "AutomationsChanged"
+  AutomationsChanged = "AutomationsChanged",
+  /** A piece of work started, went on, finished, was seen or was cleared, so `WorkList` answers something else. Payload: none. */
+  WorksChanged = "WorksChanged"
 }
 
 /**
@@ -2294,6 +2306,16 @@ export declare class Resources {
   public static readonly automationWord: string;
   /** Wire field name of `AutomationRun.replyId`. */
   public static readonly replyIdField: string;
+  /** The replyIds protocol value: the last replies `WorkClearParams` names. */
+  public static readonly replyIdsField: string;
+  /** The openReplyIds protocol value: a piece of work's replies that haven't ended. */
+  public static readonly openReplyIdsField: string;
+  /** The isFromPerson protocol value: whether a message of the person's own is behind a piece of work. */
+  public static readonly isFromPersonField: string;
+  /** The working protocol value: the work that goes on in `WorkList`. */
+  public static readonly workingField: string;
+  /** The finished protocol value: the finished work in `WorkList`. */
+  public static readonly finishedField: string;
   /** Between the hour and the minute of `AutomationTime.time`. */
   public static readonly automationTimeSeparator: string;
   /** Between the parts of `AutomationTime.date`. */
@@ -22314,16 +22336,20 @@ export declare class TeammateLastReply {
    * ISO 8601 timestamp of the reply's end.
    */
   public readonly endedAt: string;
+  /**
+   * The id of the account that gave the reply, or `null` when it isn't known.
+   */
+  public readonly providerId: string | null;
 
   /**
    * Initializes the teammate's last reply.
-   * @throws ArgumentException when a field is blank.
+   * @throws ArgumentException when a field is blank; `providerId` may be `null`, but not blank.
    */
-  public constructor(teammateId: string, chatId: string, messageId: string, text: string, endedAt: string);
+  public constructor(teammateId: string, chatId: string, messageId: string, text: string, endedAt: string, providerId?: string | null);
 
   /**
    * Reads the teammate's last reply from untrusted JSON.
-   * @param value The untrusted value, with `teammateId`, `chatId`, `messageId`, `text` and `endedAt`.
+   * @param value The untrusted value, with `teammateId`, `chatId`, `messageId`, `text`, `endedAt` and `providerId`.
    * @param path Path to report for the value; the root path `$` by default.
    * @throws JsonException when a field is missing or blank.
    */
@@ -22878,6 +22904,110 @@ export declare class PersonFlagRemoveParams {
    * @throws JsonException when a field is missing or malformed; the exception names its path.
    */
   public static fromJson(value: unknown, path?: string): PersonFlagRemoveParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A piece of work: one message and every reply that goes back to it, across hand-offs and chats.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class Work {
+  /** The id of the message that started it. */
+  public readonly id: string;
+  /** The beginning of the message that names it, empty when that message has only files. */
+  public readonly text: string;
+  /** Whether a message of the person's own is behind it; otherwise a teammate, an automation or an outside session started it. */
+  public readonly isFromPerson: boolean;
+  /** When it started, as an ISO 8601 date and time. */
+  public readonly startedAt: string;
+  /** When its last reply ended, or `null` while it goes on. */
+  public readonly endedAt: string | null;
+  /** The chat of its last reply. */
+  public readonly chatId: string;
+  /** Its last reply: the newest one while it goes on, the one that ended last once it's finished. */
+  public readonly replyId: string;
+  /** That reply's status. */
+  public readonly status: MessageStatus;
+  /** The teammate of that reply, or `null` for a reply without one. */
+  public readonly teammateId: string | null;
+  /** Every teammate that worked on it, in the order they joined. */
+  public readonly teammateIds: readonly string[];
+  /** Its replies that wait, work or ask for a permission now. */
+  public readonly openReplyIds: readonly string[];
+
+  /**
+   * Initializes the value.
+   * @throws ArgumentException when the id, the start, the chat or the reply is blank.
+   */
+  public constructor(id: string, text: string, isFromPerson: boolean, startedAt: string, endedAt: string | null, chatId: string, replyId: string,
+    status: MessageStatus, teammateId: string | null, teammateIds: readonly string[], openReplyIds: readonly string[]);
+
+  /**
+   * Reads the value from a reader.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromReader(reader: JsonReader): Work;
+
+  /** Renders the JSON object `fromReader` accepts. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The result of `WorkList`.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class WorkList {
+  /** The work that goes on, the newest first. */
+  public readonly working: readonly Work[];
+  /** The finished work not seen or cleared yet, the newest first. */
+  public readonly finished: readonly Work[];
+
+  /** Initializes the value. */
+  public constructor(working: readonly Work[], finished: readonly Work[]);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): WorkList;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The parameters of `WorkClear`: the finished work to take out of the list.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class WorkClearParams {
+  /** The last reply of each piece of work, as the list showed it. */
+  public readonly replyIds: readonly string[];
+
+  /** Initializes the value. */
+  public constructor(replyIds: readonly string[]);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): WorkClearParams;
 
   /**
    * Renders the JSON object `fromJson` accepts.

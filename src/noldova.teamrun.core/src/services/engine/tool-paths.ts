@@ -13,6 +13,7 @@ import "@noldova/context.core";
 
 import type { KnownDrive } from "../../models/known-drive.js";
 import { Resources } from "../../resources.js";
+import { FolderCase } from "../checks/folder-case.js";
 import { KnownDrives } from "../projects/known-drives.js";
 import { FileSystemErrors } from "./file-system-errors.js";
 
@@ -22,6 +23,7 @@ export class ToolPaths {
   private readonly linkOf: (path: string) => string | null;
   private readonly realPathOf: (path: string) => string;
   private readonly driveOf: (letter: string) => KnownDrive | null;
+  private readonly letterCase: FolderCase = new FolderCase(this);
   private readonly plain: Set<string> = new Set();
   private readonly realShares: Map<string, string | null> = new Map();
 
@@ -47,6 +49,10 @@ export class ToolPaths {
         throw error;
       return null;
     }
+  }
+
+  public isLetterCaseIgnored(folder: string): boolean {
+    return this.letterCase.isIgnored(folder);
   }
 
   public isNear(path: string): boolean {

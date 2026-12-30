@@ -1,0 +1,38 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<nol-teamrun-today-row [teammate]="teammate()" [chat]="chatTitle()" [at]="request().approval.createdAt" [now]="now()" [isGone]="isGone()" [nameId]="nameId" [chatNameId]="chatNameId" [chatTooltip]="chatTooltip()" (opened)="show()">
+  <div class="asks">
+    <button #what type="button" class="nol-teamrun-today-open" [id]="id" data-truncates [nolTooltip]="words()" [nolTooltipTruncated]="true"
+      (nolTeamrunKeepsTab)="keep()">@if (verb(); as verb) {<span class="label">{{ verb }}</span>}<span class="words" [class.code]="row().isCode">{{ words() }}</span>@if (row().folder; as folder) {<span
+      class="folder"><span class="folder-glyph material-symbols-rounded" aria-hidden="true">{{ resources.answerLineFolderGlyph }}</span>{{ resources.formatAnsweredFolder(folder) }}</span>}</button>
+    <span class="actions">
+      @if (isOpen()) {
+        <button type="button" nol-button [variant]="secondary" aria-expanded="true" [attr.aria-controls]="cardId" [attr.aria-describedby]="contextIds" (click)="toggled.emit()">{{ resources.showLessLabel }}</button>
+      } @else if (row().isQuestion) {
+        <button type="button" nol-button [variant]="secondary" aria-expanded="false" [attr.aria-describedby]="contextIds" (click)="review()">{{ resources.answerLineAnswer }}</button>
+      } @else {
+        @if (allows() && row().allow; as allowed) {
+          <button type="button" nol-button [variant]="secondary" [attr.aria-describedby]="contextIds" [busy]="isSendingOf(allowed.id)"
+            [attr.aria-disabled]="isSending() ? 'true' : null" (click)="allow()">{{ labelOf(allowed.label) }}</button>
+        } @else {
+          <button type="button" nol-button [variant]="secondary" aria-expanded="false" [attr.aria-describedby]="contextIds" (click)="review()">{{ resources.answerLineReview }}</button>
+        }
+        @if (row().deny; as denied) {
+          <button type="button" nol-button [variant]="secondary" [attr.aria-describedby]="contextIds" [busy]="isSendingOf(denied.id)"
+            [attr.aria-disabled]="isSending() ? 'true' : null" (click)="decide(denied.id)">{{ labelOf(denied.label) }}</button>
+        }
+      }
+    </span>
+  </div>
+  @if (isOpen()) {
+    <div class="nol-teamrun-today-card" ngProjectAs=".nol-teamrun-today-card" [id]="cardId">
+      <nol-teamrun-request-card [row]="row()" [source]="source()" [chatId]="request().note.chatId" (decided)="decide($event)" (answered)="answer($event)" (skipped)="skip()" />
+    </div>
+  }
+</nol-teamrun-today-row>

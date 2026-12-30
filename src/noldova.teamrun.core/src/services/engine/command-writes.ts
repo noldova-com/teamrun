@@ -131,7 +131,8 @@ export class CommandWrites {
     const directory = dirname(absolute);
     const target = paths.reach(directory);
     const parent = !Object.isNull(target) && existsSync(target) ? realpathSync.native(target) : directory;
-    return join(parent, basename(absolute)).toLowerCase();
+    const key = join(parent, basename(absolute));
+    return Object.isNull(target) || paths.isLetterCaseIgnored(parent) ? key.toLowerCase() : key;
   }
 
   private changeOf(path: string, before: FileSnapshot | null, after: FileSnapshot): WorkingTreeChange | null {

@@ -1,0 +1,65 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<div #page class="page" tabindex="-1" [attr.aria-label]="resources.todayTitle" role="region">
+  @if (isFailed()) {
+    <p class="note" role="status">{{ resources.todayNotRead }}<button type="button" nol-button [variant]="secondary" (click)="readAgain()">{{ resources.tryAgainLabel }}</button></p>
+  } @else if (isEmpty()) {
+    <p class="note">{{ resources.todayEmpty }}</p>
+  }
+  @if (hasNeeds()) {
+    <section [attr.aria-labelledby]="needsHeadingId">
+      <div class="heading"><h2 [id]="needsHeadingId">{{ resources.todayNeedsTitle }}</h2><span class="count">{{ needs.count() }}</span></div>
+      <div #rows class="rows" role="list">
+        @for (request of requests.rows(); track request.row.id) {
+          <nol-teamrun-today-request role="none" [request]="request.row" [isGone]="request.isGone" [isOpen]="openId() === request.row.id" [place]="place()" [rows]="rows"
+            [now]="now()" (toggled)="toggle(request.row.id)" />
+        }
+        @for (account of accounts.rows(); track account.row.id) {
+          <nol-teamrun-today-row [teammate]="store.teammate(account.row.last.teammateId)" [others]="othersOf(account.row.last.teammateId, account.row.teammateIds)"
+            [chat]="chatOf(account.row.last.chatId)" [chatTooltip]="tooltipOf(account.row.last.chatId)" [at]="account.row.last.endedAt" [now]="now()" [isGone]="account.isGone" (opened)="showReply(account.row.last.chatId, account.row.last.messageId)">
+            <div class="asks">
+              <button type="button" class="nol-teamrun-today-open" data-truncates [nolTooltip]="resources.formatSignedOutOf(account.row.label)" [nolTooltipTruncated]="true"
+                (nolTeamrunKeepsTab)="keepReply(account.row.last.chatId, account.row.last.messageId)">{{ resources.formatSignedOutOf(account.row.label) }}</button>
+              <span class="actions"><button type="button" nol-button [variant]="secondary" [busy]="store.signingIn().has(account.row.id)"
+                [attr.aria-label]="resources.formatSignInTo(account.row.label)" (click)="signIn(account.row.id)">{{ resources.signInLabel }}</button></span>
+            </div>
+          </nol-teamrun-today-row>
+        }
+        @for (flag of flags.rows(); track flag.row.id) {
+          <nol-teamrun-today-row [teammate]="store.teammate(flag.row.teammateId)" [chat]="chatOf(flag.row.chatId)" [chatTooltip]="tooltipOf(flag.row.chatId)"
+            [nameId]="flagNameIdOf(flag.row)" [chatNameId]="flagChatIdOf(flag.row)" [at]="flag.row.createdAt" [now]="now()" [isGone]="flag.isGone"
+            (opened)="showFlag(flag.row)">
+            <div class="asks">
+              <button type="button" class="nol-teamrun-today-open" [id]="flagIdOf(flag.row)" data-truncates [nolTooltip]="flag.row.line" [nolTooltipTruncated]="true"
+                (nolTeamrunKeepsTab)="keepFlag(flag.row)">{{ flag.row.line }}</button>
+              <span class="actions">
+                <button type="button" nol-button [variant]="secondary" [attr.aria-describedby]="flagContextOf(flag.row)" (click)="answerAsync(flag.row)">{{ resources.answerFlagLabel }}</button>
+                <button type="button" nol-button [variant]="secondary" [attr.aria-describedby]="flagContextOf(flag.row)" (click)="endAsync(flag.row)">{{ resources.doneLabel }}</button>
+              </span>
+            </div>
+          </nol-teamrun-today-row>
+        }
+      </div>
+    </section>
+  }
+  @if (working.rows().length > 0) {
+    <section [attr.aria-labelledby]="workingHeadingId">
+      <div class="heading"><h2 [id]="workingHeadingId">{{ resources.todayWorkingTitle }}</h2><span class="count">{{ work.working().length }}</span></div>
+      <div class="rows" role="list">
+        @for (piece of working.rows(); track piece.row.id) {
+          <nol-teamrun-today-row [teammate]="store.teammate(piece.row.teammateId)" [others]="othersOf(piece.row.teammateId, piece.row.teammateIds)" [chat]="chatsOf(piece.row)" [chatTooltip]="chatsTooltipOf(piece.row)"
+            [at]="piece.row.startedAt" [now]="now()" [isGone]="piece.isGone" (opened)="showReply(piece.row.chatId, piece.row.replyId)">
+            <button type="button" class="nol-teamrun-today-open" data-truncates [nolTooltip]="piece.row.text" [nolTooltipTruncated]="true"
+              (nolTeamrunKeepsTab)="keepReply(piece.row.chatId, piece.row.replyId)">{{ piece.row.text }}</button>
+          </nol-teamrun-today-row>
+        }
+      </div>
+    </section>
+  }
+</div>

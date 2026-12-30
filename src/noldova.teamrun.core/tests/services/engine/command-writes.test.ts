@@ -6,12 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type CommandTargets, CommandWrites, Resources, type ReplyEvidence, ToolPaths } from "@noldova/teamrun.core";
 
 import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.fixture.js";
@@ -257,6 +257,41 @@ export class CommandWritesTests {
     writeFileSync(reported, "x\n");
 
     Assert.areEqual(String.empty, CommandWritesTests.changes(writes.changesSince(t => t === reported)));
+  }
+
+  @TestMethod
+  public keepsTwoNamesThatDifferOnlyInCaseApartWhereTheirFolderDoesAndFollowsALinkToIt(): void {
+    using directory = new TemporaryDataDirectory();
+    const { root, outside } = CommandWritesTests.folders(directory);
+    const linked = join(directory.path, "linked");
+    symlinkSync(outside, linked, "junction");
+    writeFileSync(join(outside, "Cart.ts"), "one\n");
+    const isOneName = existsSync(join(outside, "cart.ts"));
+    const paths = new ToolPaths([root]);
+    const reported = CommandWrites.pathKey(join(linked, "Cart.ts"), paths);
+    const writes = new CommandWrites(root, Date.now());
+
+    writes.note({ writes: [join(outside, "Cart.ts"), join(outside, "cart.ts")], unnamedWrites: [] });
+    writeFileSync(join(outside, "Cart.ts"), "two\n");
+    writeFileSync(join(outside, "cart.ts"), "three\n");
+    const all = writes.changesSince(() => false).changes.map(t => t.path);
+    const others = writes.changesSince(t => CommandWrites.pathKey(t, paths) === reported).changes.map(t => t.path);
+
+    const lower = isOneName ? [] : [join(outside, "cart.ts")];
+    Assert.areEqual([join(outside, "Cart.ts"), ...lower].join("|"), all.join("|"));
+    Assert.areEqual(lower.join("|"), others.join("|"));
+  }
+
+  @TestMethod
+  @TestData(true, "cart.ts")
+  @TestData(false, "Cart.ts")
+  public keysANameByWhatItsFolderSaysOfLetterCase(isIgnored: boolean, name: string): void {
+    using directory = new TemporaryDataDirectory();
+    const { root, outside } = CommandWritesTests.folders(directory);
+    const paths = new ToolPaths([root]);
+    paths.isLetterCaseIgnored = () => isIgnored;
+
+    Assert.areEqual(name, basename(CommandWrites.pathKey(join(outside, "Cart.ts"), paths)));
   }
 
   @TestMethod

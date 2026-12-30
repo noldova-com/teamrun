@@ -488,6 +488,10 @@ export { ArchivedChatsMigration } from "../models/migrations/archived-chats-migr
 export { IssueDecisionsMigration } from "../models/migrations/issue-decisions-migration.js";
 export { AutomationUsage } from "../models/automation-usage.js";
 export { AutomationsMigration } from "../models/migrations/automations-migration.js";
+export { WorksMigration } from "../models/migrations/works-migration.js";
+export type { IWorksService } from "../interfaces/i-works.service.js";
+export { WorkStore } from "../services/works/work-store.js";
+export { WorksService } from "../services/works/works.service.js";
 export { AutomationsService } from "../services/automations/automations.service.js";
 export { ComputerZone } from "../services/automations/computer-zone.js";
 export type { IAutomationsService } from "../interfaces/i-automations.service.js";
