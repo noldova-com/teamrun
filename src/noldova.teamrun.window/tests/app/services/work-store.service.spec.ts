@@ -84,17 +84,20 @@ describe("WorkStoreService", () => {
     expect([rows().map(t => t[0]), today.context.count(MethodName.WorkList)]).toEqual([["m1"], reads]);
   });
 
-  it.each([[true, "m1"], [false, Resources.formatSeveralWorksId("writer")]])(
-    "opens the reply that still runs, not the newer one that has ended, from the person: %s", async (isFromPerson, id) => {
-      today.reply("w1", "c1", "tester", 5);
-      today.reply("w2", "c2", "writer", 3, [], MessageStatus.Completed);
-      today.works = new WorkList([
-        new Work("m1", "Two replies", isFromPerson, TodayPart.ago(4), null, "c2", "w2", MessageStatus.Completed, "writer", ["tester", "writer"], ["w1"]),
-        ...isFromPerson ? [] : [TodayPart.work("m2", "Another", 9, "c3", "writer", [], [], false)]], []);
-      await createAsync();
+  it.each<[string, boolean, string, readonly (readonly [string, string | null, string, string, number])[]]>([
+    ["of the other, which the person asked for", true, "writer", [["m1", "tester", "c1", "w1", 1], ["m2", "writer", "c3", "r9", 1]]],
+    ["of the one whose reply ended", false, "writer", [["m1", "tester", "c1", "w1", 1], ["m2", "writer", "c3", "r9", 1]]],
+    ["of the one who works on", false, "tester", [[Resources.formatSeveralWorksId("tester"), "tester", "c1", "w1", 2]]]
+  ])("names and opens the reply that still runs, not the newer one that has ended, beside a piece %s", async (_, isFromPerson, teammate, expected) => {
+    today.reply("w1", "c1", "tester", 5);
+    today.reply("w2", "c2", "writer", 3, [], MessageStatus.Completed);
+    today.works = new WorkList([
+      new Work("m1", "Two replies", isFromPerson, TodayPart.ago(4), null, "c2", "w2", MessageStatus.Completed, "writer", ["tester", "writer"], ["w1"]),
+      new Work("m2", "Another", false, TodayPart.ago(9), null, "c3", "r9", MessageStatus.Running, teammate, [], [])], []);
+    await createAsync();
 
-      expect(work.working().map(t => [t.id, t.teammateId, t.chatId, t.replyId])).toEqual([[id, isFromPerson ? "tester" : "writer", "c1", "w1"]]);
-    });
+    expect(work.working().map(t => [t.id, t.teammateId, t.chatId, t.replyId, t.chatCount])).toEqual(expected);
+  });
 
   it("keeps work whose last reply has ended until the engine says that it is finished", async () => {
     today.reply("w1", "c1", "tester", 3);

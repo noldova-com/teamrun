@@ -30,6 +30,8 @@ export class TeammateLastReply {
     ArgumentException.throwIfNullOrWhitespace(messageId, Resources.messageIdField);
     ArgumentException.throwIfNullOrWhitespace(text, Resources.textField);
     ArgumentException.throwIfNullOrWhitespace(endedAt, Resources.endedAtField);
+    if (!Object.isNull(providerId))
+      ArgumentException.throwIfNullOrWhitespace(providerId, Resources.providerIdField);
 
     this.teammateId = teammateId;
     this.chatId = chatId;
@@ -43,7 +45,7 @@ export class TeammateLastReply {
     const reader = JsonReader.fromValue(value, path);
     return new TeammateLastReply(reader.readNonBlankString(Resources.teammateIdField), reader.readNonBlankString(Resources.chatIdField),
       reader.readNonBlankString(Resources.messageIdField), reader.readNonBlankString(Resources.textField), reader.readNonBlankString(Resources.endedAtField),
-      reader.readNullableString(Resources.providerIdField));
+      Object.isNull(reader.readNullableString(Resources.providerIdField)) ? null : reader.readNonBlankString(Resources.providerIdField));
   }
 
   public static of(message: Message): TeammateLastReply | null {

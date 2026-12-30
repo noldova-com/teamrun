@@ -47,16 +47,10 @@ export class WorkStoreService {
     const replies = new Map(this.store.workingReplies().map(t => [t.id, t]));
     const all = this.listSignal()?.working ?? [];
     const works = this.known(all).filter(t => !this.waitsForPerson(t, replies));
-    const others = works.filter(t => !t.isFromPerson);
-    const own = works.filter(t => t.isFromPerson || others.filter(u => u.teammateId === t.teammateId).length === 1)
-      .map(t => {
-        const reply = this.runningOf(t, replies);
-        return WorkingRow.ofWork(t, reply, Object.isNull(reply) ? null : this.readStep(reply));
-      });
-    const several = others.filter((t, index) => others.findIndex(u => u.teammateId === t.teammateId) === index).flatMap(t => {
-      const pieces = others.filter(u => u.teammateId === t.teammateId);
-      return pieces.length === 1 ? [] : [WorkingRow.ofSeveral(t, pieces, this.runningOf(t, replies))];
-    });
+    const own = works.filter(t => t.isFromPerson).map(t => this.rowOf(t, replies));
+    const others = works.filter(t => !t.isFromPerson).map(t => this.rowOf(t, replies));
+    const several = others.filter((t, index) => others.findIndex(u => u.teammateId === t.teammateId) === index)
+      .map(t => WorkingRow.ofTeammate(t, others.filter(u => u.teammateId === t.teammateId)));
     return [...own, ...several, ...this.unlisted(all).filter(t => this.isPastGrace(Date.parse(t.createdAt))).map(t => WorkingRow.ofReply(t, this.readStep(t)))]
       .toSorted((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
   }, { equal: WorkingRow.sameAll });
@@ -104,6 +98,11 @@ export class WorkStoreService {
 
   private isPastGrace(createdAt: number): boolean {
     return createdAt < this.seenAt() - Resources.unlistedReplyMilliseconds;
+  }
+
+  private rowOf(work: Work, replies: ReadonlyMap<string, Message>): WorkingRow {
+    const reply = this.runningOf(work, replies);
+    return WorkingRow.ofWork(work, reply, Object.isNull(reply) ? null : this.readStep(reply));
   }
 
   private runningOf(work: Work, replies: ReadonlyMap<string, Message>): Message | null {

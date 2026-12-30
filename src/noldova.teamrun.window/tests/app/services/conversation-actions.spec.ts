@@ -38,6 +38,7 @@ import { ChatStoreService } from "../../../src/app/services/chat-store.service";
 import { CommandTargetsService } from "../../../src/app/services/command-targets.service";
 import { ConversationActions } from "../../../src/app/services/conversation-actions";
 import { Resources } from "../../../src/resources";
+import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import { DocumentMark } from "../../fixtures/document-mark.fixture";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { HeldAnswer } from "../../fixtures/held-answer.fixture";
@@ -157,6 +158,35 @@ describe("ConversationActions", () => {
     await Promise.all([showing, store.selectConversation("c3")]);
 
     expect([store.selectedConversationId(), store.focus()]).toEqual(["c3", null]);
+  });
+
+  it.each([true, false])("stays at the message opened last in the same chat, when the first one's place is read before it: %s", async isReadFirst => {
+    const reading = new DeferredResponse();
+    context.answer(MethodName.MessageSummary, () => reading.promise);
+    const answer = (): void => reading.resolve(ReplySummary.fromMessage(SampleData.reply).toJson());
+    const showing = ConversationActions.showReplyAsync(context, store, "c1", "r9");
+    if (isReadFirst) {
+      answer();
+      await showing;
+      expect(store.focus()?.messageId).toBe("r9");
+    }
+    await ConversationActions.showFlagAsync(context, store, SampleFlags.of("f1", "Which branch?"));
+    answer();
+    await showing;
+
+    expect(store.focus()?.messageId).toBe("m-f1");
+  });
+
+  it("points at no reply whose place is read once the person has left the chat and come back", async () => {
+    const reading = new DeferredResponse();
+    context.answer(MethodName.MessageSummary, () => reading.promise);
+    const showing = ConversationActions.showReplyAsync(context, store, "c1", "r9");
+    await store.selectConversation("c3");
+    await store.selectConversation("c1");
+    reading.resolve(ReplySummary.fromMessage(SampleData.reply).toJson());
+    await showing;
+
+    expect([store.selectedConversationId(), store.focus()]).toEqual(["c1", null]);
   });
 
   it("keeps the tab of a chat opened with a double-click", async () => {
