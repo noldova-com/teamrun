@@ -176,7 +176,7 @@ export class TodayViewComponent {
 
   protected async clearAsync(): Promise<void> {
     try {
-      await this.work.clearAsync(this.work.finished().flatMap(t => t.works.map(u => u.replyId)));
+      await this.work.clearAsync(this.finished.rows().flatMap(t => t.row.works.map(u => u.replyId)));
     }
     catch {
       this.store.reportFailure(ChatAction.ClearFinished, Resources.todayFinishedHeadingId, Resources.todayNotCleared, null);

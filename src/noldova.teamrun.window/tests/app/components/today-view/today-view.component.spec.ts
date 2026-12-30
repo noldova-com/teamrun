@@ -654,6 +654,20 @@ describe("TodayViewComponent", () => {
       today.element().querySelector(".page")]);
   });
 
+  it("keeps work that finished while the pointer held the list, which the person hasn't seen, when they clear it", async () => {
+    today.works = new WorkList([], finish(2));
+    await today.openAsync();
+    point("pointermove");
+    today.works = new WorkList([], [TodayPart.finished("n1", "Just now", 0, "c2", "tester"), ...finish(2)]);
+    today.context.emit(EventName.WorksChanged, null);
+    await today.settleAsync();
+    const held = today.rows().length;
+    await today.pressAsync(clear());
+    await Wait.until(() => expect(today.texts()).toEqual(["Tester | Just now | Hut map | now"]));
+
+    expect([held, today.context.allParametersOf(MethodName.WorkClear).map(t => WorkClearParams.fromJson(t).replyIds)]).toEqual([2, [["last-f1", "last-f2"]]]);
+  });
+
   it("leaves the focus where the person put it while finished work was cleared", async () => {
     today.works = new WorkList([], finish(2));
     await today.openAsync();
