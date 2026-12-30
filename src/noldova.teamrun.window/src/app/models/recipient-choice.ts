@@ -12,10 +12,12 @@ export class RecipientChoice {
   public readonly teammateId: string;
   public readonly settings: ChatMemberSettings | null;
   public readonly mode: string | null;
+  public readonly followedMode: string | null;
 
-  public constructor(teammateId: string, settings: ChatMemberSettings | null, mode: string | null) {
+  public constructor(teammateId: string, settings: ChatMemberSettings | null, mode: string | null, followedMode: string | null) {
     this.teammateId = teammateId;
     this.settings = settings;
     this.mode = mode;
+    this.followedMode = followedMode;
   }
 }

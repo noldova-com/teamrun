@@ -348,6 +348,7 @@ export class ComposerComponent {
   protected readonly selectedMode: Signal<ProviderMode | undefined>;
   protected readonly modeName: Signal<string>;
   protected readonly defaultModeId: Signal<string | null>;
+  protected readonly defaultModeName: Signal<string>;
   protected readonly defaultModeTag: Signal<string | null>;
   protected readonly offersDefaultMode: Signal<boolean>;
   protected readonly hasNoModes: Signal<boolean>;
@@ -663,7 +664,7 @@ export class ComposerComponent {
       const responder = this.responder();
       if (Object.isNull(responder) || this.asksMode())
         return null;
-      return this.catalog().keptMode(this.memberMode(), this.chosenDescriptor()) ?? responder.mode;
+      return this.catalog().keptMode(this.memberMode(), this.chosenDescriptor()) ?? this.followedModeOf(responder);
     });
     this.selectedMode = computed(() => this.asksMode() ? undefined : this.catalog().modeOf(this.chosenMode()));
     this.modeName = computed(() => {
@@ -672,8 +673,10 @@ export class ComposerComponent {
         return Resources.choosePermissionsLabel;
       return this.selectedMode()?.name ?? (Object.isNull(chosen) ? Resources.permissionsLabel : Resources.formatUnlisted(chosen));
     });
-    this.defaultModeId = computed(() => this.responder()?.mode ?? this.catalog().defaultMode);
-    this.defaultModeTag = computed(() => this.asksMode() ? null : Resources.formatOwnDefaultMode(String(this.responder()?.name)));
+    this.defaultModeId = computed(() => this.followedModeOf(this.responder()) ?? this.catalog().defaultMode);
+    this.defaultModeName = computed(() => this.followsDefaultMode(this.responder()) ? Resources.defaultModeTag
+      : Resources.formatOwnDefaultMode(String(this.responder()?.name)));
+    this.defaultModeTag = computed(() => this.asksMode() ? null : this.defaultModeName());
     this.offersDefaultMode = computed(() => !Object.isNull(this.memberMode()) && this.chosenMode() === this.memberMode()
       && Object.isUndefined(this.catalog().modeOf(this.defaultModeId())));
     this.hasNoModes = computed(() => this.catalog().modes.length === 0 && !this.offersDefaultMode());
@@ -1487,11 +1490,19 @@ export class ComposerComponent {
     const kept = catalog.keptMode(member, kind);
     if (catalog.failed && catalog.modes.length === 0)
       return new RecipientMode(Object.isNull(kept) ? Resources.permissionsLabel : Resources.formatUnlisted(kept), true);
-    const id = kept ?? teammate.mode;
+    const id = kept ?? this.followedModeOf(teammate);
     const mode = catalog.modeOf(id);
     if (!Object.isNull(catalog.planMode) && mode?.readOnly !== true && this.store.conversation(this.conversationId())?.plansFirst(teammate.id) === true)
       return new RecipientMode(Resources.planFirstLabel, false);
     return new RecipientMode(mode?.name ?? (Object.isNull(id) ? Resources.permissionsLabel : Resources.formatUnlisted(id)), mode?.unrestricted === true);
+  }
+
+  private followsDefaultMode(teammate: Teammate | null): boolean {
+    return this.store.membersOf(this.conversationId()).some(t => t.teammateId === teammate?.id && t.followsDefaultMode);
+  }
+
+  private followedModeOf(teammate: Teammate | null): string | null {
+    return this.followsDefaultMode(teammate) ? null : teammate?.mode ?? null;
   }
 
   protected openRecipient(teammate: Teammate): void {
@@ -1911,22 +1922,24 @@ export class ComposerComponent {
     const members = this.store.membersOf(this.conversationId());
     return this.recipients().map(t => {
       const member = members.find(u => u.teammateId === t.id);
-      return new RecipientChoice(t.id, member?.settings ?? null, member?.mode ?? null);
+      return new RecipientChoice(t.id, member?.settings ?? null, member?.mode ?? null, this.followedModeOf(t));
     });
   }
 
   private allowsMoreThan(shown: RecipientChoice): boolean {
     const teammate = this.store.teammateIn(this.conversationId(), shown.teammateId);
-    const mode = this.recipientChoices().find(t => t.teammateId === shown.teammateId)?.mode ?? null;
-    if (Object.isNull(teammate) || mode === shown.mode)
+    const choice = this.recipientChoices().find(t => t.teammateId === shown.teammateId);
+    const [mode, followedMode] = [choice?.mode ?? null, choice?.followedMode ?? null];
+    if (Object.isNull(teammate) || mode === shown.mode && followedMode === shown.followedMode)
       return false;
     const catalog = this.catalogOf(teammate);
-    return Object.isUndefined(catalog) || this.widens(catalog, teammate, shown.mode, mode);
+    return Object.isUndefined(catalog) || this.widens(catalog, teammate, catalog.resolveMode(shown.mode) ?? shown.followedMode,
+      catalog.resolveMode(mode) ?? followedMode);
   }
 
   private widens(catalog: ModelCatalog, teammate: Teammate, from: string | null, to: string | null): boolean {
-    const before = catalog.modeOf(catalog.resolveMode(from) ?? teammate.mode);
-    const after = catalog.modeOf(catalog.resolveMode(to) ?? teammate.mode);
+    const before = catalog.modeOf(from);
+    const after = catalog.modeOf(to);
     if (!Object.isNull(catalog.planMode) && after?.readOnly !== true && this.store.conversation(this.conversationId())?.plansFirst(teammate.id) === true)
       return false;
     return after?.id !== before?.id && UnaskedLevel.of(after, UnaskedLevel.UNRESTRICTED) > UnaskedLevel.of(before, UnaskedLevel.READS);
