@@ -42,16 +42,16 @@ describe("HistoryComponent's system lines", () => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
       const panel = AppearanceFixture.readColor(DefaultTheme.theme, mode, "panel");
       const selectors = ["nol-teamrun-work-line .sent-toggle", "nol-teamrun-work-line .work-time", ".run-toggle", ".nol-message-header .nol-message-time",
-        ".nol-message-header .name-text"];
+        ".nol-message-header .name-text", ".sustain-note"];
       const colors = selectors.map(t => TokenColor.paint(getComputedStyle(Required.of(feed.all(t)[0])).color));
 
       expect(colors).toEqual(selectors.map(() => gray));
       expect(AppearanceFixture.contrast(gray, panel)).toBeGreaterThanOrEqual(4.5);
       const texts = [Required.of(feed.all("[data-message-id=m1] .nol-markdown-view")[0]), Required.of(feed.all(".nol-teamrun-waiting-line")[0]),
-        Required.of(feed.all(".sustain-note")[0]), Required.of(feed.all(".hand-off-note")[0])];
+        Required.of(feed.all(".hand-off-note")[0])];
       expect(texts.map(t => getComputedStyle(t).color))
-        .toEqual(["--nol-text", "--nol-text-muted", "--nol-text-muted", "--nol-text-muted"].map(t => TokenColor.read(t, feed.view.element())));
-      expect(getComputedStyle(Required.of(texts[3])).borderInlineStartColor).toBe(TokenColor.read("--nol-text-muted", feed.view.element()));
+        .toEqual(["--nol-text", "--nol-text-muted", "--nol-text-muted"].map(t => TokenColor.read(t, feed.view.element())));
+      expect(getComputedStyle(Required.of(texts[2])).borderInlineStartColor).toBe(TokenColor.read("--nol-text-muted", feed.view.element()));
     });
 
   it("turns a chat's name in a line to the link's colour under the pointer and on keyboard focus only", async () => {
