@@ -27,8 +27,11 @@ import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, Image
 import type {
   AccountOrder,
   AutomationEventKind,
+  AutomationAgreeParams,
   AutomationHoldParams,
   AutomationIdParams,
+  AutomationModeLevel,
+  AutomationOffer,
   AutomationSaveParams,
   AutomationsPayload,
   AutomationSwitchParams,
@@ -5229,8 +5232,18 @@ export declare class Resources {
   public static readonly automationStartsReached: string;
   /** The line of a run for what happened on GitHub and couldn't be read any more. */
   public static readonly automationEventsMissed: string;
-  /** The note of an automation turned off since its mode may allow more than when the person saved it, and why a start or the first save after that is refused. */
+  /** The note of an automation turned off since its mode may allow more than when the person saved it, and why a start is refused after that. */
   public static readonly automationModeRaised: string;
+  /** The same where TeamRun can't tell any more what the mode allows. */
+  public static readonly automationModeUnclear: string;
+  /** What the automation says while its menu offers the higher level. */
+  public static readonly automationModeOffered: string;
+  /** What it says while there is nothing to offer: TeamRun can't tell the level, the mode is gone, the teammate has less, or it allows no more after all. */
+  public static readonly automationModeChanged: string;
+  /** Why a save is refused: the automation has another mode than when the form opened, or the chosen one allows more than the form showed. */
+  public static readonly automationModeOutdated: string;
+  /** Why agreeing to a level is refused: the automation or its mode changed since the person saw the offer. */
+  public static readonly automationOfferPassed: string;
   /** The note of an automation turned off since what happened on GitHub can't be followed from its place any more. */
   public static readonly automationPlaceLost: string;
   /** The note of an automation while GitHub can't be read, when the failure has no words of its own. */
@@ -21177,6 +21190,16 @@ export declare class AutomationMode {
   /** The name a person reads, or null for a mode the provider doesn't list. */
   public readonly name: string | null;
   public constructor(kind: string, id: string | null, level: number | null, name: string | null);
+  /** The mode as a person sees it. */
+  public get shown(): AutomationModeLevel;
+  /** Whether this is just what a person saw. */
+  public isAt(shown: AutomationModeLevel | null): boolean;
+  /** Whether a person who saw this mode saw what it allows: it allows no more than that, or they saw that TeamRun can't tell. */
+  public isWithin(shown: AutomationModeLevel | null): boolean;
+  /** Whether both are one mode of one provider, whatever it allows. */
+  public isModeOf(other: AutomationMode): boolean;
+  /** What saving keeps: the other, or this one where the other is the same mode and allows more now or TeamRun can't tell. */
+  public savedAgain(now: AutomationMode): AutomationMode;
   /** Whether the other is this same mode and may allow more now. */
   public isRaisedTo(now: AutomationMode): boolean;
 }
@@ -21192,7 +21215,11 @@ export declare class AutomationModes {
   /** The same mode, refused with a Conflict where there is none. */
   public static requireWithin(adapter: IProviderAdapter, mode: string | null, saved: SenderAutomation): string | null;
   /** Why no mode is left: the saved one may allow more now, or none keeps to it. */
-  public static refusalOf(adapter: IProviderAdapter, mode: string | null, saved: SenderAutomation): string;
+  public static refusalOf(adapter: IProviderAdapter, saved: SenderAutomation): string;
+  /** What a person reads once the saved mode may allow more: at this level, or null where TeamRun can't tell. */
+  public static raisedNoteOf(level: number | null): string;
+  /** Whether an automation is off with that reason. */
+  public static isRaisedNote(text: string | null): text is string;
   /** Whether a level may allow more than the saved one; an unknown level, null, may allow more than any known one but full access. */
   public static allowsMore(level: number | null, saved: number | null): boolean;
 }
@@ -21351,6 +21378,8 @@ export interface IAutomationsService {
   switchAsync(params: AutomationSwitchParams): Promise<AutomationsPayload>;
   runNowAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
   stopAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
+  /** Lets an automation use its mode at the level the offer names and leaves it off; refused once either changed. */
+  agreeAsync(params: AutomationAgreeParams): Promise<AutomationsPayload>;
   holdAsync(params: AutomationHoldParams): Promise<AutomationsPayload>;
 }
 
@@ -21381,6 +21410,7 @@ export declare class AutomationsService implements IAutomationsService {
   public switchAsync(params: AutomationSwitchParams): Promise<AutomationsPayload>;
   public runNowAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
   public stopAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
+  public agreeAsync(params: AutomationAgreeParams): Promise<AutomationsPayload>;
   public holdAsync(params: AutomationHoldParams): Promise<AutomationsPayload>;
 }
 

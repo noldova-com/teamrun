@@ -178,7 +178,7 @@ export class AutomationRunsTests {
     const states = (await host.context.database.connection.queryAsync(new SqlQuery("SELECT state FROM chatWakes ORDER BY id"))).map(t => t.readString("state"));
     const told = (await host.messages.listAsync(new MessageListParams(chat.id, null))).flatMap(t => t.details.map(u => u.text)).join("|");
     Assert.areEqual("Undeliverable,Delivered ask,all,all", `${states.join()} ${AutomationRunsTests.modesOf(host)}`);
-    Assert.isTrue(told.includes(Resources.formatAutomationModeUnkept(host.adapter.descriptor.displayName)), told);
+    Assert.isTrue(told.includes(Resources.automationModeUnclear), told);
   }
 
   @TestMethod
@@ -510,8 +510,7 @@ export class AutomationRunsTests {
 
     const ended = await host.messages.findAsync(reply.id);
     Assert.areEqual(`0 ${MessageStatus.Failed}`, `${String(host.adapter.requests.length)} ${String(ended?.status)}`);
-    Assert.isTrue(ended?.details.some(t => t.text.includes(Resources.formatAutomationModeUnkept(host.adapter.descriptor.displayName))) === true,
-      ended?.details.map(t => t.text).join("|"));
+    Assert.isTrue(ended?.details.some(t => t.text.includes(Resources.automationModeUnclear)) === true, ended?.details.map(t => t.text).join("|"));
   }
 
   @TestMethod
@@ -529,10 +528,11 @@ export class AutomationRunsTests {
   }
 
   @TestMethod
-  @TestData("write", "look")
-  @TestData("confirm", "look")
-  @TestData("look", "look")
-  public async startsNothingOnceTheProviderRenamedItsModesUntilTheTeammateHasOneThatAllowsLess(now: string, ran: string): Promise<void> {
+  @TestData("look")
+  @TestData("confirm")
+  @TestData("write")
+  @TestData("free")
+  public async startsNothingOnceTheProviderRenamedItsModesWhateverTheTeammateHasThen(now: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, ada } = await AutomationRunsTests.arrangeAsync(host, "ask");
     const kept = await host.engine.automationModeAsync(ada.id, chat.id, null);
@@ -542,26 +542,11 @@ export class AutomationRunsTests {
     host.adapter.editsUnaskedModes = ["write"];
     host.adapter.unrestrictedModes = ["free"];
     host.adapter.planMode = null;
+    await AutomationRunsTests.setModeAsync(host, ada, now);
 
     const refused = await Assert.throwsAsync(() => AutomationRunsTests.sendAsync(host, chat, ada, kept), ServiceException);
-    await AutomationRunsTests.setModeAsync(host, ada, now);
-    await AutomationRunsTests.runAsync(host, chat, ada, kept);
 
-    Assert.areEqual(Resources.formatAutomationModeUnkept(host.adapter.descriptor.displayName), refused.message);
-    Assert.areEqual(ran, AutomationRunsTests.modesOf(host));
-  }
-
-  @TestMethod
-  public async runsInALowerModeOnceTheProviderRemovedTheSavedOne(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    const { chat, ada } = await AutomationRunsTests.arrangeAsync(host, "ask");
-    const kept = await host.engine.automationModeAsync(ada.id, chat.id, null);
-    host.adapter.modeIds = ["read", "edit", "all"];
-    await AutomationRunsTests.setModeAsync(host, ada, "all");
-
-    await AutomationRunsTests.runAsync(host, chat, ada, kept);
-
-    Assert.areEqual("read", AutomationRunsTests.modesOf(host));
+    Assert.areEqual(`${Resources.automationModeUnclear} 0`, `${refused.message} ${host.adapter.requests.length}`);
   }
 
   @TestMethod
@@ -587,7 +572,7 @@ export class AutomationRunsTests {
 
     const error = await Assert.throwsAsync(() => AutomationRunsTests.sendAsync(host, chat, ada, AutomationRunsTests.reads), ServiceException);
 
-    Assert.areEqual(Resources.formatAutomationModeUnkept(host.adapter.descriptor.displayName), error.message);
+    Assert.areEqual(Resources.automationModeUnclear, error.message);
     Assert.areEqual("0 0", `${String(host.adapter.requests.length)} ${String((await host.messages.listAsync(new MessageListParams(chat.id, null))).length)}`);
   }
 
@@ -716,7 +701,7 @@ export class AutomationRunsTests {
     ended.resolve();
     const error = await Assert.throwsAsync(() => host.engine.waitForIdle(), ServiceException);
 
-    Assert.areEqual(Resources.formatAutomationModeUnkept(host.adapter.descriptor.displayName), error.message);
+    Assert.areEqual(Resources.automationModeUnclear, error.message);
     Assert.areEqual("all,ask", AutomationRunsTests.modesOf(host));
     Assert.areEqual([MessageStatus.Completed, MessageStatus.Failed].join(), (await AutomationRunsTests.repliesAsync(host, other)).map(t => t.status).join());
   }
