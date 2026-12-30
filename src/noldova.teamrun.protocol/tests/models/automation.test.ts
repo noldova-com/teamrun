@@ -10,7 +10,9 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Automation, AutomationEventKind, AutomationOffer, AutomationRepeat, AutomationRule, AutomationTime, AutomationWatch } from "@noldova/teamrun.protocol";
+import {
+  Automation, AutomationEventKind, AutomationModeLevel, AutomationOffer, AutomationRepeat, AutomationRule, AutomationTime, AutomationWatch
+} from "@noldova/teamrun.protocol";
 
 @TestClass
 export class AutomationTests {
@@ -22,7 +24,7 @@ export class AutomationTests {
     for (const automation of [
       new Automation("a1", new AutomationRule("Morning summary", "t1", "p1", null, "Read what changed.", "plan", AutomationTests.time, null), true, "2026-12-29T17:00:00.000Z", "Plan", null),
       new Automation("a2", new AutomationRule("Checks", "t1", null, "c1", "Look at it.", null, null, AutomationTests.watch), false, null, null, "Turned off.",
-        new AutomationOffer("1", "Allow it"))
+        new AutomationOffer("1", "Allow it"), new AutomationModeLevel("claude", "ask", 1))
     ])
       Assert.areEqual(JSON.stringify(automation.toJson()), JSON.stringify(Automation.fromReader(JsonReader.fromValue(automation.toJson())).toJson()));
   }
@@ -39,7 +41,8 @@ export class AutomationTests {
       ["text", ruleOf({ text: " " })], ["text", ruleOf({ text: "a".repeat(20_001) })], ["mode", ruleOf({ mode: " " })],
       ["timeRule", ruleOf({ watch: AutomationTests.watch })], ["timeRule", ruleOf({ time: null })],
       ["id", (): unknown => new Automation(" ", ruleOf({})(), true, null, null, null)],
-      ["offerKey", (): unknown => new AutomationOffer(" ", "Allow it")], ["label", (): unknown => new AutomationOffer("1", " ")]
+      ["offerKey", (): unknown => new AutomationOffer(" ", "Allow it")], ["label", (): unknown => new AutomationOffer("1", " ")],
+      ["kind", (): unknown => new AutomationModeLevel(" ", "ask", 1)]
     ];
 
     for (const [field, create] of refused)

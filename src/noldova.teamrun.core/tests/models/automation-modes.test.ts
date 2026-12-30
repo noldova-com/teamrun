@@ -8,7 +8,7 @@
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { AutomationMode, AutomationModes, Resources } from "@noldova/teamrun.core";
-import { SenderAutomation } from "@noldova/teamrun.protocol";
+import { AutomationModeLevel, SenderAutomation } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { FakeProviderAdapter } from "../fixtures/fake-provider-adapter.fixture.js";
@@ -80,6 +80,16 @@ export class AutomationModesTests {
   @TestData("other", "ask", 2, false)
   public tellsWhetherAModeMayAllowMoreNow(kind: string, id: string, level: number | null, isRaised: boolean): void {
     Assert.areEqual(isRaised, new AutomationMode("fake", "ask", 1, "Ask").isRaisedTo(new AutomationMode(kind, id, level, "Ask")));
+  }
+
+  @TestMethod
+  @TestData("fake", "ask", 1, true)
+  @TestData("fake", "ask", 2, false)
+  @TestData("fake", "edit", 1, false)
+  @TestData("other", "ask", 1, false)
+  @TestData(null, null, null, false)
+  public knowsWhetherItIsJustWhatAPersonSaw(kind: string | null, id: string | null, level: number | null, isAt: boolean): void {
+    Assert.areEqual(isAt, new AutomationMode("fake", "ask", 1, "Ask").isAt(Object.isNull(kind) ? null : new AutomationModeLevel(kind, id, level)));
   }
 
   @TestMethod

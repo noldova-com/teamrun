@@ -17,6 +17,7 @@ export class ProtocolApiTests {
   public exportsTheCompleteCatalog(): void {
     Assert.isDefined(api.AcpAgentEntry);
     Assert.isDefined(api.Automation);
+    Assert.isDefined(api.AutomationModeLevel);
     Assert.isDefined(api.AutomationOffer);
     Assert.isDefined(api.AutomationEventKind);
     Assert.isDefined(api.AutomationRepeat);

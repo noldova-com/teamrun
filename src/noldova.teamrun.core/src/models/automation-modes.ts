@@ -44,6 +44,10 @@ export class AutomationModes {
     return Object.isNull(level) ? Resources.automationModeUnclear : Resources.automationModeRaised;
   }
 
+  public static isRaisedNote(text: string | null): text is string {
+    return text === Resources.automationModeRaised || text === Resources.automationModeUnclear;
+  }
+
   public static allowsMore(level: number | null, saved: number | null): boolean {
     return level !== saved && level !== Resources.handOffReadOnlyLevel && saved !== Resources.handOffUnrestrictedLevel
       && (Object.isNull(level) || Object.isNull(saved) || level > saved);

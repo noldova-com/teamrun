@@ -62,6 +62,7 @@ export { AutomationTime } from "../models/automation-time.js";
 export { AutomationWatch } from "../models/automation-watch.js";
 export { AutomationRule } from "../models/automation-rule.js";
 export { Automation } from "../models/automation.js";
+export { AutomationModeLevel } from "../models/automation-mode-level.js";
 export { AutomationOffer } from "../models/automation-offer.js";
 export { AutomationRun } from "../models/automation-run.js";
 export { AutomationsPayload } from "../models/events/automations-payload.js";

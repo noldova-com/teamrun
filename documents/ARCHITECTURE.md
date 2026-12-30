@@ -4802,7 +4802,8 @@ A coding agent running outside TeamRun on the same computer, such as a Codex or 
   The reply runs in the teammate's mode in that chat where that is the saved one or is known to allow less, and in the saved one where the teammate's is known to allow more (`AutomationModes`).
   An automation keeps the level it was saved with: a start whose saved mode may allow more now is refused, the history says so, and the automation turns itself off.
   Saving it never raises that level: only `AutomationAgree` does, the row's menu item that names the new level, and only while its `AutomationOffer` still names what the mode allows; the automation stays off until the person turns it on.
-  A save that finds the raised level first is refused once in the same way, so that the person reads it before they agree.
+  Saving the same mode then keeps the person's other changes, the level and the automation off.
+  A form sends back the mode it opened with and the one it showed: a save is refused once the automation has another mode, or a newly chosen one allows more than the form showed.
   Two modes of one level can't be told apart, so where the teammate has the other one, the run takes the highest mode of a lower level; on another provider's kind only the level is left to compare.
   Where TeamRun knows no mode that keeps to the saved one, nothing starts and the reason is told: a wake ends undeliverable, a named teammate is noted as not started, and a usage hand-off passes such a teammate over.
   The same holds for every turn that follows from it: a teammate it sends to, a wake, a reminder, a sub-agent and an account that takes over, since each of them reads the limit (`AnswerLimit`) from the message the work began with, and where one turn follows from several, from all of them, the lowest counting.

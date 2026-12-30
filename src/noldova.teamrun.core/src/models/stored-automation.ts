@@ -14,6 +14,7 @@ import type { IAutomationChange } from "../interfaces/i-automation-change.js";
 import { Resources } from "../resources.js";
 import { AutomationEvent } from "./automation-event.js";
 import { AutomationMode } from "./automation-mode.js";
+import { AutomationModes } from "./automation-modes.js";
 
 export class StoredAutomation {
   public readonly id: string;
@@ -85,14 +86,19 @@ export class StoredAutomation {
     return new SenderAutomation(this.id, this.mode.kind, this.mode.id, this.mode.level);
   }
 
+  public get isUnagreed(): boolean {
+    return AutomationModes.isRaisedNote(this.note);
+  }
+
   public offerOf(now: AutomationMode): AutomationOffer | null {
     return Object.isNull(now.level) || !this.mode.isRaisedTo(now) ? null
-      : new AutomationOffer(JSON.stringify([this.generation, now.kind, now.id, now.level]), Resources.formatAutomationLevelOffer(now.level));
+      : new AutomationOffer(JSON.stringify([this.id, this.generation, now.kind, now.id, now.level]), Resources.formatAutomationLevelOffer(now.level));
   }
 
   public toAutomation(offer: AutomationOffer | null): Automation {
+    const note = !this.isUnagreed ? this.note ?? this.unread : Object.isNull(offer) ? Resources.automationModeChanged : Resources.automationModeOffered;
     return new Automation(this.id, this.rule, this.isOn, !this.isOn || Object.isNull(this.dueAt) ? null : new Date(this.dueAt).toISOString(),
-      this.mode.name, this.note ?? this.unread, offer);
+      this.mode.name, note, offer, this.mode.shown);
   }
 
   public toJson(): JsonObject {

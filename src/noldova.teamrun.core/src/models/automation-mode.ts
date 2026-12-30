@@ -8,6 +8,8 @@
 
 import "@noldova/context.core";
 
+import { AutomationModeLevel } from "@noldova/teamrun.protocol";
+
 import { AutomationModes } from "./automation-modes.js";
 
 export class AutomationMode {
@@ -24,7 +26,20 @@ export class AutomationMode {
   }
 
   public isSame(other: AutomationMode): boolean {
-    return this.kind === other.kind && this.id === other.id && this.level === other.level;
+    return this.isAt(other.shown);
+  }
+
+  public get shown(): AutomationModeLevel {
+    return new AutomationModeLevel(this.kind, this.id, this.level);
+  }
+
+  public isAt(shown: AutomationModeLevel | null): boolean {
+    return this.kind === shown?.kind && this.id === shown.id && this.level === shown.level;
+  }
+
+  public isWithin(shown: AutomationModeLevel | null): boolean {
+    return this.kind === shown?.kind && (Object.isNull(shown.id) || this.id === shown.id)
+      && (Object.isNull(shown.level) || !AutomationModes.allowsMore(this.level, shown.level));
   }
 
   public savedAgain(now: AutomationMode): AutomationMode {
@@ -35,7 +50,7 @@ export class AutomationMode {
     return this.isModeOf(now) && AutomationModes.allowsMore(now.level, this.level);
   }
 
-  private isModeOf(other: AutomationMode): boolean {
+  public isModeOf(other: AutomationMode): boolean {
     return this.kind === other.kind && this.id === other.id;
   }
 }

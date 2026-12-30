@@ -100,20 +100,24 @@ export class AutomationsService implements IAutomationsService {
   }
 
   public addAsync(rule: AutomationRule, shown: AutomationMode): Promise<AutomationsPayload> {
-    return this.putAsync(new AutomationSaveParams(null, rule), shown);
+    return this.putAsync(new AutomationSaveParams(null, rule, null, shown.shown), shown);
   }
 
   private putAsync(params: AutomationSaveParams, shown: AutomationMode | null): Promise<AutomationsPayload> {
     return this.changeAsync(async () => {
-      const { rule } = params;
+      const { rule, openedMode, shownMode } = params;
       await this.requireTargetsAsync(rule);
       const automations = await this.store.listAsync();
       const old = Object.isNull(params.automationId) ? null : AutomationsService.requireIn(automations, params.automationId);
+      if (!Object.isNull(old) && !old.mode.isAt(openedMode))
+        throw new ServiceException(ErrorCode.Conflict, Resources.automationModeOutdated, [old.id]);
       if (Object.isNull(old) && automations.length >= Resources.maximumAutomations)
         throw new ServiceException(ErrorCode.Conflict, Resources.automationsFull, []);
       const mode = await this.engine.automationModeAsync(rule.teammateId, rule.chatId, Object.isNull(shown) ? rule.mode : null);
       if (!Object.isNull(shown) && !shown.isSame(mode))
         throw new ServiceException(ErrorCode.Conflict, Resources.automationModeMoved, [rule.teammateId]);
+      if ((Object.isNull(old) || !old.mode.isModeOf(mode)) && !mode.isWithin(shownMode))
+        throw new ServiceException(ErrorCode.Conflict, Resources.automationModeOutdated, [rule.teammateId]);
       const kept = new AutomationRule(rule.name, rule.teammateId, rule.projectId, rule.chatId, rule.text, mode.id, rule.time, rule.watch);
       const zone = await this.zone.readAsync();
       const dueAt = this.requireNext(rule, zone);
@@ -155,7 +159,7 @@ export class AutomationsService implements IAutomationsService {
     return this.changeAsync(async () => {
       const automation = await this.requireAsync(params.automationId);
       const mode = await this.currentModeOfAsync(automation);
-      if (Object.isNull(mode) || automation.offerOf(mode)?.key !== params.offerKey) {
+      if (Object.isNull(mode) || !automation.isUnagreed || automation.offerOf(mode)?.key !== params.offerKey) {
         await this.tellAsync();
         throw new ServiceException(ErrorCode.Conflict, Resources.automationOfferPassed, [automation.id]);
       }
@@ -364,7 +368,7 @@ export class AutomationsService implements IAutomationsService {
   }
 
   private async offerOfAsync(automation: StoredAutomation): Promise<AutomationOffer | null> {
-    const mode = automation.note === Resources.automationModeRaised ? await this.currentModeOfAsync(automation) : null;
+    const mode = automation.isUnagreed ? await this.currentModeOfAsync(automation) : null;
     return Object.isNull(mode) ? null : automation.offerOf(mode);
   }
 
@@ -447,7 +451,7 @@ export class AutomationsService implements IAutomationsService {
   }
 
   private static failed(automation: StoredAutomation, reason: string | null): StoredAutomation {
-    if (reason === Resources.automationModeRaised || reason === Resources.automationModeUnclear)
+    if (AutomationModes.isRaisedNote(reason))
       return AutomationsService.unagreed(automation, reason);
     const failures = automation.failures + 1;
     return failures < Resources.automationFailuresAllowed ? automation.with({ failures })

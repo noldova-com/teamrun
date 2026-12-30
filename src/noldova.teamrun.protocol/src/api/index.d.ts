@@ -6366,6 +6366,32 @@ export declare class AutomationRule {
 }
 
 /**
+ * A permission mode with what it allowed at one time, as an automation keeps it or a person saw it.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class AutomationModeLevel {
+  /** The id of the provider's kind. */
+  public readonly kind: string;
+  /** The mode's id, or `null` for a default the provider doesn't name. */
+  public readonly id: string | null;
+  /** How much it allows: 0 only reads, 1 asks before changes, 2 changes files without asking, 3 is full access, `null` where TeamRun can't tell. */
+  public readonly level: number | null;
+  /**
+   * Initializes a validated instance.
+   * @param kind The id of the provider's kind.
+   * @param id The mode's id, or `null` for a default the provider doesn't name.
+   * @param level How much it allows, or `null` where TeamRun can't tell.
+   * @throws ArgumentException when a value does not fit its field.
+   */
+  public constructor(kind: string, id: string | null, level: number | null);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromReader(reader: JsonReader): AutomationModeLevel;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
+/**
  * What a person can agree to once an automation's permission mode allows more than when it was saved.
  * @remarks
  * Instances are immutable.
@@ -6408,6 +6434,8 @@ export declare class Automation {
   public readonly note: string | null;
   /** What the person can agree to while its permission mode allows more than when it was saved, or `null`. */
   public readonly offer: AutomationOffer | null;
+  /** The mode it was saved with, which a form sends back when it saves, or `null` where nobody read it. */
+  public readonly mode: AutomationModeLevel | null;
   /**
    * Initializes a validated instance.
    * @param id Its id.
@@ -6417,10 +6445,11 @@ export declare class Automation {
    * @param modeName The name of the highest permission mode its runs get, or `null` when the provider has none.
    * @param note What keeps it from starting, or why it was turned off, or `null`.
    * @param offer What the person can agree to, or `null`, the default.
+   * @param mode The mode it was saved with, or `null`, the default.
    * @throws ArgumentException when a value does not fit its field.
    */
   public constructor(id: string, rule: AutomationRule, isOn: boolean, nextAt: string | null, modeName: string | null, note: string | null,
-    offer?: AutomationOffer | null);
+    offer?: AutomationOffer | null, mode?: AutomationModeLevel | null);
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromReader(reader: JsonReader): Automation;
   /** Returns the wire representation. */
@@ -6517,13 +6546,19 @@ export declare class AutomationSaveParams {
   public readonly automationId: string | null;
   /** What it does and when. */
   public readonly rule: AutomationRule;
+  /** The automation's mode when the form opened, or `null` for a new one; the save is refused once the automation has another. */
+  public readonly openedMode: AutomationModeLevel | null;
+  /** The rule's mode with what the form showed that it allows, or `null` where it couldn't; choosing a mode that allows more is refused. */
+  public readonly shownMode: AutomationModeLevel | null;
   /**
    * Initializes a validated instance.
    * @param automationId The automation to change, or `null` for a new one.
    * @param rule What it does and when.
+   * @param openedMode The automation's mode when the form opened, or `null` for a new one.
+   * @param shownMode The rule's mode with what the form showed that it allows, or `null` where it couldn't.
    * @throws ArgumentException when a value does not fit its field.
    */
-  public constructor(automationId: string | null, rule: AutomationRule);
+  public constructor(automationId: string | null, rule: AutomationRule, openedMode: AutomationModeLevel | null, shownMode: AutomationModeLevel | null);
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): AutomationSaveParams;
   /** Returns the wire representation. */

@@ -30,6 +30,7 @@ import type {
   AutomationAgreeParams,
   AutomationHoldParams,
   AutomationIdParams,
+  AutomationModeLevel,
   AutomationOffer,
   AutomationRule,
   AutomationSaveParams,
@@ -5234,8 +5235,14 @@ export declare class Resources {
   public static readonly automationEventsMissed: string;
   /** The note of an automation turned off since its mode may allow more than when the person saved it, and why a start is refused after that. */
   public static readonly automationModeRaised: string;
-  /** The same where TeamRun can't tell any more what the mode allows, so that a person can only choose another one. */
+  /** The same where TeamRun can't tell any more what the mode allows. */
   public static readonly automationModeUnclear: string;
+  /** What the automation says while its menu offers the higher level. */
+  public static readonly automationModeOffered: string;
+  /** What it says while there is nothing to offer: TeamRun can't tell the level, the mode is gone, the teammate has less, or it allows no more after all. */
+  public static readonly automationModeChanged: string;
+  /** Why a save is refused: the automation has another mode than when the form opened, or the chosen one allows more than the form showed. */
+  public static readonly automationModeOutdated: string;
   /** Why agreeing to a level is refused: the automation or its mode changed since the person saw the offer. */
   public static readonly automationOfferPassed: string;
   /** The note of an automation turned off since what happened on GitHub can't be followed from its place any more. */
@@ -21188,6 +21195,14 @@ export declare class AutomationMode {
   public constructor(kind: string, id: string | null, level: number | null, name: string | null);
   /** Whether the other allows the same: the same mode of the same kind of provider, at the same level. */
   public isSame(other: AutomationMode): boolean;
+  /** The mode as a person sees it. */
+  public get shown(): AutomationModeLevel;
+  /** Whether this is just what a person saw. */
+  public isAt(shown: AutomationModeLevel | null): boolean;
+  /** Whether a person who chose what they saw chose this too: it allows no more than that, or they saw that it may allow anything. */
+  public isWithin(shown: AutomationModeLevel | null): boolean;
+  /** Whether both are one mode of one provider, whatever it allows. */
+  public isModeOf(other: AutomationMode): boolean;
   /** What saving keeps: the other, or this one where the other is the same mode and allows more now or TeamRun can't tell. */
   public savedAgain(now: AutomationMode): AutomationMode;
   /** Whether the other is this same mode and may allow more now. */
@@ -21208,6 +21223,8 @@ export declare class AutomationModes {
   public static refusalOf(adapter: IProviderAdapter, saved: SenderAutomation): string;
   /** What a person reads once the saved mode may allow more: at this level, or null where TeamRun can't tell. */
   public static raisedNoteOf(level: number | null): string;
+  /** Whether an automation is off with that reason. */
+  public static isRaisedNote(text: string | null): text is string;
   /** Whether a level may allow more than the saved one; an unknown level, null, may allow more than any known one but full access. */
   public static allowsMore(level: number | null, saved: number | null): boolean;
 }
