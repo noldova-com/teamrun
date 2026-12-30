@@ -2615,6 +2615,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   While it is the active document, its row in the Explorer is marked in the selected fill with `aria-current`, and no chat, organization or project is: the page tells `ChatStoreService.showToday`, and `isTodayMarked` gives way to a chat that is opening.
   `NeedsYouService` gathers what waits for an answer: the pending requests, then the signed-out accounts a teammate last replied with, then the teammates' flags, newest first in each.
   `WorkStoreService` reads `WorkList` and follows `WorksChanged` only while the page is shown, so the page costs nothing while it's closed or behind another tab.
+  That, the page's minute clock and its mark in the Explorer are effects of the window's environment, since a hidden tab's own change detection is off.
   A working row shows the running step of its reply's plan, or else the start of the message; work whose every open reply waits for the person is left out, since it already stands under Needs you, and a teammate's several pieces that the person didn't ask for share one row.
   `AnswerableRow` holds the one rule for a request answered from its row, there and in the row of a request from another chat: Allow stands in the row only when the whole request can be read in it, and Review opens the card otherwise.
   While the pointer moves in the page and for three seconds after, `HeldRows` keeps every row in its place: a new one waits, and one that is gone stays, without its actions.

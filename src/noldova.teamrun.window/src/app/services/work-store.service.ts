@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { computed, effect, inject, Injectable, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
+import { computed, DestroyRef, effect, EnvironmentInjector, inject, Injectable, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
 import { JsonException } from "@noldova/context.json";
@@ -58,7 +58,8 @@ export class WorkStoreService {
 
   public constructor() {
     const isShown = inject(WindowPartTokens.shown);
-    effect(onCleanup => {
+    const environment = inject(EnvironmentInjector);
+    const follow = effect(onCleanup => {
       if (!isShown())
         return;
       const releases = [
@@ -72,11 +73,15 @@ export class WorkStoreService {
           release();
       });
       untracked(() => this.read());
-    });
-    effect(onCleanup => {
+    }, { injector: environment });
+    const grace = effect(onCleanup => {
       const end = this.graceEnd();
       if (isShown() && !Object.isNull(end))
         onCleanup(this.clock.after(Math.max(0, end - this.clock.now()), () => this.seenAt.set(this.clock.now())));
+    }, { injector: environment });
+    inject(DestroyRef).onDestroy(() => {
+      follow.destroy();
+      grace.destroy();
     });
   }
 

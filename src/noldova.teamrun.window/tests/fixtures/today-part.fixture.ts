@@ -139,6 +139,20 @@ export class TodayPart {
     this.clock.advance(Resources.answerLineGuardMilliseconds + 1);
   }
 
+  public async concealAsync(): Promise<void> {
+    this.shown.set(false);
+    this.active.set(false);
+    this.fixture?.changeDetectorRef.detach();
+    await this.settleAsync();
+  }
+
+  public async revealAsync(): Promise<void> {
+    this.fixture?.changeDetectorRef.reattach();
+    this.shown.set(true);
+    this.active.set(true);
+    await this.settleAsync();
+  }
+
   public close(): void {
     this.fixture?.destroy();
   }

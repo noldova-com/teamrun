@@ -72,16 +72,15 @@ describe("TodayViewComponent", () => {
     expect(NeedsYouService.of(today.context).count()).toBe(4);
   });
 
-  it("marks Today in the Explorer while its page is the active document, and gives the mark up when another page is or it closes", async () => {
+  it("marks Today in the Explorer while its page is the active document, and gives the mark up once another tab hides it or it closes", async () => {
     await today.openAsync();
     const store = ChatStoreService.of(today.context);
     const marks = [store.isTodayMarked()];
 
-    for (const active of [false, true]) {
-      today.active.set(active);
-      await today.settleAsync();
-      marks.push(store.isTodayMarked());
-    }
+    await today.concealAsync();
+    marks.push(store.isTodayMarked());
+    await today.revealAsync();
+    marks.push(store.isTodayMarked());
     today.close();
 
     expect([...marks, store.isTodayMarked()]).toEqual([true, false, true, false]);
@@ -492,14 +491,12 @@ describe("TodayViewComponent", () => {
     await today.settleAsync();
     expect(today.texts()).toEqual(["Tester | Draw the map | Trail notes | 5 min"]);
 
-    today.shown.set(false);
-    await today.settleAsync();
+    await today.concealAsync();
     const reads = today.context.count(MethodName.WorkList);
     today.context.emit(EventName.WorksChanged, null);
     await today.settleAsync();
     expect([today.context.count(MethodName.WorkList) - reads, today.clock.intervals.includes(Resources.minuteMilliseconds)]).toEqual([0, false]);
-    today.shown.set(true);
-    await today.settleAsync();
+    await today.revealAsync();
 
     expect(today.context.count(MethodName.WorkList) - reads).toBe(1);
   });
@@ -510,13 +507,11 @@ describe("TodayViewComponent", () => {
     today.works = new WorkList([TodayPart.work("m1", "Two replies", 5, "c1", "builder", ["r-a1", "w1"])], []);
     await today.openAsync();
     expect(today.headings()).toEqual(["Working now 1"]);
-    today.shown.set(false);
-    await today.settleAsync();
+    await today.concealAsync();
     await today.arriveAsync(today.ask("a1", "c1", "builder", "npm test", 2));
     today.endReply("w1");
     today.works = new WorkList([TodayPart.work("m1", "Two replies", 5, "c1", "builder", ["r-a1"])], []);
-    today.shown.set(true);
-    await today.settleAsync();
+    await today.revealAsync();
 
     expect(today.headings()).toEqual(["Needs you 1"]);
   });
