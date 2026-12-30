@@ -14,7 +14,7 @@ import { CheckRepository } from "./fixtures/check-repository.fixture.ts";
 import type { CheckRun } from "./fixtures/check-run.fixture.ts";
 
 const VIEW = "src/noldova.teamrun.window/src/app/view.component";
-const FINDING = "an icon button has no tooltip; show its label with [nolTooltip], or a short form of it.";
+const FINDING = "an icon button has no tooltip";
 
 const repositories: CheckRepository[] = [];
 
