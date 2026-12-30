@@ -18,6 +18,6 @@ export class FilledResultCase {
   }
 
   public static get places(): readonly FilledResultCase[] {
-    return [new FilledResultCase("in the middle of the chat", 12), new FilledResultCase("at the chat's end", 0)];
+    return [new FilledResultCase("in the middle of the chat", 10), new FilledResultCase("at the chat's end", 0)];
   }
 }

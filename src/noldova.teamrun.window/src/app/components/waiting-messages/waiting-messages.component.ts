@@ -89,7 +89,7 @@ export class WaitingMessagesComponent {
         for (const { blockSize } of entries.flatMap(t => t.borderBoxSize))
           section.style.setProperty(Resources.waitingFootProperty, `${blockSize}px`);
       });
-      sizes.observe(foot);
+      sizes.observe(foot, { box: "border-box" });
       onCleanup(() => sizes.disconnect());
     });
   }
