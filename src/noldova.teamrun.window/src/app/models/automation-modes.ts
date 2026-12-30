@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import type { ProviderMode } from "@noldova/teamrun.protocol";
+import { AutomationModeLevel, type Provider, type ProviderMode } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import type { ModelCatalog } from "./model-catalog";
@@ -18,22 +18,28 @@ export class AutomationModes {
   private static readonly editsLevel: number = 2;
   private static readonly unrestrictedLevel: number = 3;
   private readonly catalog: ModelCatalog;
-  private readonly provider: string;
+  private readonly provider: Provider;
+  private readonly mode: string | null;
   private readonly own: ProviderMode | undefined;
 
-  public constructor(catalog: ModelCatalog, provider: string, mode: string | null) {
+  public constructor(catalog: ModelCatalog, provider: Provider, mode: string | null) {
     this.catalog = catalog;
     this.provider = provider;
+    this.mode = mode ?? catalog.defaultMode;
     this.own = catalog.modeOf(mode);
   }
 
   public get ownId(): string | null {
-    return this.own?.id ?? null;
+    return this.mode;
   }
 
   public get lower(): readonly ProviderMode[] {
     const most = AutomationModes.levelOf(this.own);
     return this.catalog.modes.filter(t => t.id !== this.catalog.planMode && t !== this.own && AutomationModes.isLower(AutomationModes.levelOf(t), most));
+  }
+
+  public shownAs(mode: string | null): AutomationModeLevel {
+    return new AutomationModeLevel(this.provider.kind, mode ?? this.ownId, AutomationModes.levelOf(this.modeOf(mode)));
   }
 
   public isOwn(mode: string): boolean {
@@ -46,7 +52,7 @@ export class AutomationModes {
 
   public warningOf(mode: string | null): string | null {
     if (this.catalog.modes.length === 0 && !this.catalog.failed)
-      return Resources.formatAutomationWithoutModes(this.provider);
+      return Resources.formatAutomationWithoutModes(this.provider.label);
     const level = AutomationModes.levelOf(this.modeOf(mode));
     if (Object.isNull(level))
       return Resources.automationUnknownModeWarning;
