@@ -501,6 +501,18 @@ describe("TodayViewComponent", () => {
     expect(today.context.count(MethodName.WorkList) - reads).toBe(1);
   });
 
+  it("stops reading the work and its clock when it closes in view", async () => {
+    today.works = new WorkList([TodayPart.work("m1", "Draw the map", 4, "c1", "tester")], []);
+    await today.openAsync();
+    const before = today.clock.intervals.includes(Resources.minuteMilliseconds);
+
+    today.close();
+    const reads = today.context.count(MethodName.WorkList);
+    today.context.emit(EventName.WorksChanged, null);
+
+    expect([before, today.clock.intervals.includes(Resources.minuteMilliseconds), today.context.count(MethodName.WorkList) - reads]).toEqual([true, false, 0]);
+  });
+
   it("leaves out work that came to wait for the person while the page was closed", async () => {
     today.reply("r-a1", "c1", "builder", 2);
     today.reply("w1", "c1", "tester", 3);

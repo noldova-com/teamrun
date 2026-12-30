@@ -75,8 +75,8 @@ export class WorkStoreService {
       untracked(() => this.read());
     }, { injector: environment });
     const grace = effect(onCleanup => {
-      const end = this.graceEnd();
-      if (isShown() && !Object.isNull(end))
+      const end = isShown() ? this.graceEnd() : null;
+      if (!Object.isNull(end))
         onCleanup(this.clock.after(Math.max(0, end - this.clock.now()), () => this.seenAt.set(this.clock.now())));
     }, { injector: environment });
     inject(DestroyRef).onDestroy(() => {
