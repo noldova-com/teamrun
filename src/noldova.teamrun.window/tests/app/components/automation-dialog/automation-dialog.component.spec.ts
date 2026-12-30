@@ -459,6 +459,25 @@ describe("AutomationDialogComponent", () => {
     expect(sent()?.toJson()).toEqual(new AutomationSaveParams("x1", ruleOf(daily, null, "ask")).toJson());
   });
 
+  it("opens a saved one with its own weekdays", async () => {
+    await create(savedOf(ruleOf(new AutomationTime(AutomationRepeat.Weekdays, "07:30", null, [0, 3], null))));
+
+    expect([...element().querySelectorAll<HTMLElement>(".nol-teamrun-automation-day[aria-pressed='true']")].map(t => t.innerText.trim())).toEqual(["Wed", "Sun"]);
+  });
+
+  it("keeps what is chosen and written when a value or an event isn't its own", async () => {
+    await create();
+    await type("name", "Morning check");
+    await choose("repeat", "Never");
+    fixture.debugElement.query(By.css(".nol-teamrun-automation-name")).triggerEventHandler("input", new Event("input"));
+    await settle();
+    expect([select("repeat").value(), find<HTMLInputElement>("automation-name").value]).toEqual(["Weekdays", "Morning check"]);
+
+    await start(AutomationStart.GitHub);
+    await choose("event", "Never");
+    expect(select("event").value()).toBe(AutomationEventKind.CheckFailed);
+  });
+
   it("shows a saved mode that is the teammate's own as such, and keeps one the teammate no longer may have", async () => {
     await create(savedOf(ruleOf(daily, null, "edit")));
     expect([select("mode").value(), titles("mode")]).toEqual(["", ["Edit files, as Ada has now", "Read only", "Ask first"]]);
