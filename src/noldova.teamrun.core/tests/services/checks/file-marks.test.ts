@@ -8,6 +8,7 @@
 
 import { createHash } from "node:crypto";
 import { mkdirSync, renameSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import { type FileHandle, open } from "node:fs/promises";
 import { join } from "node:path";
 
 import { Assert, Skip, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -91,6 +92,30 @@ export class FileMarksTests {
     writeFileSync(join(folder.path, "large.txt"), text);
 
     Assert.areEqual(FileMarksTests.markOf(text), (await FileMarks.readAsync(folder.path, ["large.txt"])).get("large.txt"));
+  }
+
+  @TestMethod
+  public async readsAFileToItsEndWhenEachReadBringsLess(): Promise<void> {
+    using folder = new TemporaryDataDirectory();
+    const file = join(folder.path, "cart.ts");
+    writeFileSync(file, "same");
+    const handle = await open(file);
+    const prototype = Reflect.getPrototypeOf(handle) ?? handle;
+    await handle.close();
+    const read: (this: FileHandle, ...values: unknown[]) => unknown = Reflect.get(prototype, "read");
+    Reflect.set(prototype, "read", function (this: FileHandle, buffer: Buffer, offset: number, length: number, position: number | null): unknown {
+      return read.call(this, buffer, offset, Math.min(length, 2), position);
+    });
+    try {
+      const marks = [await FileMarks.readAsync(folder.path, ["cart.ts"])];
+      writeFileSync(file, "sand");
+      marks.push(await FileMarks.readAsync(folder.path, ["cart.ts"]));
+
+      Assert.areEqual(["same", "sand"].map(t => FileMarksTests.markOf(t)).join(), marks.map(t => t.get("cart.ts")).join());
+    }
+    finally {
+      Reflect.set(prototype, "read", read);
+    }
   }
 
   @TestMethod

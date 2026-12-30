@@ -34,6 +34,7 @@ export class WorkCheckStoreService {
   private readonly newsSignal: WritableSignal<ReadonlyMap<string, CheckNews>> = signal(new Map());
   private readonly followed: WorkCheck[] = [];
   private readonly looks: Map<string, number> = new Map();
+  private readonly shownKeys: Map<string, Map<string, string>> = new Map();
   private readonly loads: Map<string, number> = new Map();
   private readonly reads: Map<string, Promise<void>> = new Map();
   private readonly drafts: Map<string, CheckDraft> = new Map();
@@ -140,6 +141,7 @@ export class WorkCheckStoreService {
       return null;
     const news = CheckNews.of(WorkCheckChanges.fromJson(changes));
     this.looks.delete(work.messageId);
+    this.shownKeysOf(work.chatId).set(Resources.formatShownFiles(work.messageId, news.at, news.said), news.key);
     this.tell(work.messageId, news);
     return news;
   }
@@ -178,7 +180,7 @@ export class WorkCheckStoreService {
       this.stopTicks();
   }
 
-  private async lookAsync({ messageId, at }: WorkCheck): Promise<void> {
+  private async lookAsync({ chatId, messageId, at }: WorkCheck): Promise<void> {
     const look = ++this.generation;
     this.looks.set(messageId, look);
     const news = await this.requestAsync(MethodName.WorkCheckChanges, new MessageIdParams(messageId).toJson())
@@ -186,7 +188,20 @@ export class WorkCheckStoreService {
     if (this.looks.get(messageId) !== look)
       return;
     this.looks.delete(messageId);
-    this.tell(messageId, news);
+    this.tell(messageId, news.files.length === 0 ? news : this.asFirstShown(chatId, messageId, news));
+  }
+
+  private asFirstShown(chatId: string, messageId: string, news: CheckNews): CheckNews {
+    const [keys, shown] = [this.shownKeysOf(chatId), Resources.formatShownFiles(messageId, news.at, news.said)];
+    const key = keys.get(shown) ?? news.key;
+    keys.set(shown, key);
+    return news.withKey(key);
+  }
+
+  private shownKeysOf(chatId: string): Map<string, string> {
+    const keys = this.shownKeys.get(chatId) ?? new Map<string, string>();
+    this.shownKeys.set(chatId, keys);
+    return keys;
   }
 
   private tell(messageId: string, news: CheckNews): void {
@@ -224,6 +239,7 @@ export class WorkCheckStoreService {
 
   private forget(chatId: string): void {
     this.drop(chatId);
+    this.shownKeys.delete(chatId);
     for (const [messageId, draft] of [...this.drafts])
       if (draft.chatId === chatId)
         this.drafts.delete(messageId);

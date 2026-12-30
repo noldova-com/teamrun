@@ -165,7 +165,7 @@ export class WorkCheckComponent {
   protected accept(work: WorkCheck, seen: CheckNews | null): void {
     void this.runAsync(async () => {
       const refused = await this.checks.acceptAsync(work, seen);
-      if (!Object.isNull(refused) && refused.names === seen?.names)
+      if (!Object.isNull(refused) && (seen?.files ?? []).length > 0)
         this.problem.set(Resources.workChangedAgain);
     });
   }

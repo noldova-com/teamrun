@@ -376,6 +376,36 @@ describe("WorkCheckComponent", () => {
     expect(context.allParametersOf(MethodName.WorkCheckAccept)).toEqual(["k1", "k2"].map(t => new WorkCheckAcceptParams("m1", done.at, t).toJson()));
   });
 
+  it("says that nothing is accepted when the named files changed again and the card read them since, each time", async () => {
+    const readAgainAsync = async (key: string): Promise<void> => {
+      const before = WorkCheckStoreService.of(context).newsOf(done);
+      context.answer(MethodName.WorkCheckChanges, () => new WorkCheckChanges("m1", done.at, ["a.ts"], key).toJson());
+      context.emit(EventName.MessageUpdated, SampleData.replyWithSpeed(null, null, null).toJson());
+      await Wait.until(() => expect(WorkCheckStoreService.of(context).newsOf(done)).not.toBe(before));
+      await fixture.whenStable();
+    };
+    const refuseAsync = async (key: string): Promise<void> => {
+      context.answer(MethodName.WorkCheckAccept, () => new WorkCheckChanges("m1", done.at, ["a.ts"], key).toJson());
+      await press("Accept");
+      await Wait.until(() => expect(WorkCheckStoreService.of(context).newsOf(done)?.key).toBe(key));
+      await Wait.until(() => expect(element().querySelector("[role='alert']")?.textContent)
+        .toContain("The files changed again just now, so nothing is accepted yet."));
+    };
+    answerChanges(["a.ts"]);
+    await createAsync([done]);
+    await Wait.until(() => expect(element().querySelector(".since")?.textContent).toContain("a.ts"));
+
+    await readAgainAsync("k2");
+    await refuseAsync("k2");
+    await readAgainAsync("k3");
+    await refuseAsync("k3");
+    context.answer(MethodName.WorkCheckAccept, () => null);
+    await press("Accept");
+
+    await Wait.until(() => expect(element().querySelector("[role='alert']")).toBeNull());
+    expect(context.allParametersOf(MethodName.WorkCheckAccept)).toEqual(["k1", "k2", "k3"].map(t => new WorkCheckAcceptParams("m1", done.at, t).toJson()));
+  });
+
   it("asks what changed only while it is in view, and again when the window comes back or a new check ends", async () => {
     const asked = (): number => context.count(MethodName.WorkCheckChanges);
     await createAsync([]);

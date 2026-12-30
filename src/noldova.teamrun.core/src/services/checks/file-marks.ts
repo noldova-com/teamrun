@@ -67,7 +67,7 @@ export class FileMarks {
   private static async hashAsync(file: FileHandle, size: number, signal: AbortSignal | undefined): Promise<string> {
     const hash = createHash(Resources.keyDigestAlgorithm);
     const buffer = Buffer.allocUnsafe(Math.min(size + 1, Resources.markedFileReadLength));
-    for (let read = buffer.length; read === buffer.length;) {
+    for (let read = buffer.length; read > 0;) {
       read = (await file.read(buffer, 0, buffer.length, null)).bytesRead;
       signal?.throwIfAborted();
       hash.update(buffer.subarray(0, read));

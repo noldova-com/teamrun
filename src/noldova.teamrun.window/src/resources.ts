@@ -5552,6 +5552,10 @@ export class Resources {
     return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
   }
 
+  public static formatShownFiles(messageId: string, at: string, said: string): string {
+    return `${messageId} ${at} ${said}`;
+  }
+
   public static formatWorkAccepted(checker: string): string {
     return `${checker} checked it, and you accepted it.`;
   }

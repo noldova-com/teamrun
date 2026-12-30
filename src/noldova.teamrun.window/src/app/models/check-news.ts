@@ -30,6 +30,10 @@ export class CheckNews {
     return new CheckNews(at, [], String.empty, false);
   }
 
+  public withKey(key: string): CheckNews {
+    return new CheckNews(this.at, this.files, key, this.isRead);
+  }
+
   public get said(): string {
     if (!this.isRead)
       return "The files can't be read now";

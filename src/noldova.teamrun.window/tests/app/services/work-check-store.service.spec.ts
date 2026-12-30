@@ -235,6 +235,39 @@ describe("WorkCheckStoreService", () => {
     expect(clock.running).toBe(0);
   });
 
+  it.each([
+    { how: "a reply ends", tell: (): void => context.emit(EventName.MessageUpdated, SampleData.replyWithSpeed(null, null, null).toJson()) },
+    { how: "the clock ticks", tell: (clock: FakeClock): void => clock.advance(Resources.checkedFilesReadIntervalMilliseconds) }
+  ])("accepts by the files as they were when their number first showed, though $how and as many changed again", async ({ tell }) => {
+    const clock = new FakeClock(0);
+    const work = new WorkCheck("c1", "m1", "ben", "Ben", "Codex", "Ada", WorkCheckState.Done, SampleData.timestamp);
+    const change = (key: string, files: readonly string[] = ["a.ts"]): FakeWindowPartContext =>
+      context.answer(MethodName.WorkCheckChanges, () => new WorkCheckChanges("m1", work.at, files, key).toJson());
+    const tellAsync = async (key: string, files?: readonly string[]): Promise<string | undefined> => {
+      const before = store.newsOf(work);
+      change(key, files);
+      tell(clock);
+      await Wait.until(() => expect(store.newsOf(work)).not.toBe(before));
+      return store.newsOf(work)?.key;
+    };
+    WorkCheckStoreService.release(context);
+    store = new WorkCheckStoreService(context, clock);
+    await store.openAsync("c1");
+    change("k1");
+    const leave = store.follow(work);
+    await Wait.until(() => expect(store.newsOf(work)?.key).toBe("k1"));
+
+    const again = await tellAsync("k2");
+    const other = [await tellAsync("k3", ["a.ts", "b.ts"]), await tellAsync("k4")];
+    context.answer(MethodName.WorkCheckAccept, () => new WorkCheckChanges("m1", work.at, ["a.ts"], "k5").toJson());
+    const refused = await store.acceptAsync(work, store.newsOf(work));
+    const after = [await tellAsync("k6"), await tellAsync("k7", ["b.ts"])];
+    leave();
+
+    expect([again, other, refused?.key, after]).toEqual(["k1", ["k3", "k1"], "k5", ["k5", "k5"]]);
+    expect(context.allParametersOf(MethodName.WorkCheckAccept)).toEqual([new WorkCheckAcceptParams("m1", work.at, "k1").toJson()]);
+  });
+
   it("forgets what changed once the chat was left, so its next opening claims nothing", async () => {
     const work = new WorkCheck("c1", "m1", "ben", "Ben", "Codex", "Ada", WorkCheckState.Done, SampleData.timestamp);
     context.answer(MethodName.WorkCheckChanges, () => new WorkCheckChanges("m1", work.at, [], "k1").toJson());
