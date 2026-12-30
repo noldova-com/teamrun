@@ -34,6 +34,7 @@ export class WakeTurn implements ITurnListener {
   public readonly planFirst: boolean;
   public readonly mode: string | null;
   public readonly planAccount: number;
+  public readonly whenReplyEndsAsync: () => Promise<void>;
   private readonly result: PromiseWithResolvers<TurnResult> = Promise.withResolvers<TurnResult>();
   private readonly queued: { readonly run: (target: ITurnListener) => Promise<void>; readonly fail?: (error: unknown) => void }[] = [];
   private readonly replay: PromiseWithResolvers<void> = Promise.withResolvers<void>();
@@ -55,7 +56,8 @@ export class WakeTurn implements ITurnListener {
     mode: string | null = null, reach: () => Promise<WakeReach | null> = WakeTurn.unknownReachAsync,
     readPlanFirst: () => Promise<boolean> = () => Promise.resolve(planFirst),
     readInstructionEdits: () => Promise<ReadonlyMap<string, string>> = () => Promise.resolve(Resources.noInstructionEdits),
-    planAccount: number = 0) {
+    planAccount: number = 0, whenReplyEndsAsync: () => Promise<void> = () => Promise.resolve()) {
+    this.whenReplyEndsAsync = whenReplyEndsAsync;
     this.environment = environment;
     this.planFirst = planFirst;
     this.mode = mode;

@@ -29,7 +29,6 @@ import { PlacedMessage } from "../../models/placed-message.js";
 import type { ReplyStep } from "../../models/reply-step.js";
 import { ReplyWork } from "../../models/reply-work.js";
 import type { SessionReminder } from "../../models/session-reminder.js";
-import { TurnRequest } from "../../models/turn-request.js";
 import type { TurnWake } from "../../models/turn-wake.js";
 import { WakeTurn } from "../../models/wake-turn.js";
 import { WakeLink } from "../../models/wake-link.js";
@@ -52,6 +51,7 @@ import type { ReplyAccounts } from "./reply-accounts.js";
 import { ReplyOrder } from "./reply-order.js";
 import type { ReplyPlaces } from "./reply-places.js";
 import type { ReplyRun } from "./reply-run.js";
+import type { ReplyTurns } from "./reply-turns.js";
 import type { SessionReminders } from "./session-reminders.js";
 import { ReplyOrigins } from "./reply-origins.js";
 import type { TurnState } from "./turn-state.js";
@@ -81,6 +81,7 @@ export class WakeTurns {
   private readonly timer: ITimer;
   private readonly sustain: SustainRouter;
   private readonly accounts: ReplyAccounts;
+  private readonly replies: ReplyTurns;
   private readonly findWorkFolderAsync: IEngineCallbacks["findWorkFolderAsync"];
   private readonly findProviderAsync: IEngineCallbacks["findProviderAsync"];
   private readonly wakeRequestedAsync: IEngineCallbacks["wakeRequestedAsync"];
@@ -112,7 +113,8 @@ export class WakeTurns {
   public constructor(services: EngineServices, state: TurnState, callbacks: IEngineCallbacks, replyHops: Map<string, Map<string, ReplyStep>>,
     followed: Map<ReplyWork, Promise<ReplyRun>>, toolCalls: McpToolCalls, childRuns: ChildRuns, readIdleCompaction: () => boolean, wakes: ChatWakes,
     readTurnLimit: () => number, ownCompactions: OwnCompactions, owedWakes: OwedWakes, reminders: SessionReminders, timer: ITimer,
-    sustain: SustainRouter, accounts: ReplyAccounts) {
+    sustain: SustainRouter, accounts: ReplyAccounts, replies: ReplyTurns) {
+    this.replies = replies;
     this.context = services.context;
     this.chats = services.chats;
     this.messages = services.messages;
@@ -252,8 +254,10 @@ export class WakeTurns {
     const checked = requested.withPlanFirst(planFirst);
     if (!Object.isNull(await this.modeCeilingRefusalAsync(source, checked, ModeGatePath.Wake, ownerIds)))
       return null;
-    const turn = new WakeTurn(SenderEnvironment.of(token), planFirst, t => this.adoptSender(t, token), requested.mode,
-      () => this.wakeReachAsync(source, provenance, ownerIds), plansFirst, () => this.context.instructionEdits.readTextsAsync(), planAccount);
+    const turn: WakeTurn = new WakeTurn(SenderEnvironment.of(token), planFirst, t => this.adoptSender(t, token), requested.mode,
+      () => this.wakeReachAsync(source, provenance, ownerIds), plansFirst, () => this.context.instructionEdits.readTextsAsync(), planAccount, async () => {
+        await (this.followed.get(item) ?? item.ended);
+      });
     const steps = this.replyHops.get(source.chatId);
     const step = steps?.get(source.id);
     if (Object.isUndefined(steps) || Object.isUndefined(step) || this.state.closing)
@@ -395,8 +399,8 @@ export class WakeTurns {
     const run = this.createRun(item, folder, requested, item.message, new RequestedSettings(requested.kind, requested.model, requested.effort,
       requested.speed, wake.mode, wake.planFirst || requested.planFirst, requested.contextWindow));
     run.beginOn(wake.planAccount);
-    run.guardLaunch(new PlanFirstGate(item.message.chatId, item.message.teammateId, new RequestedSettings(requested.kind, requested.model, requested.effort,
-      requested.speed, wake.mode, wake.planFirst, requested.contextWindow), null, this.registry, this.restrictionEpochOf, this.plansFirstAsync, this.log));
+    const gate = new PlanFirstGate(item.message.chatId, item.message.teammateId, new RequestedSettings(requested.kind, requested.model, requested.effort,
+      requested.speed, wake.mode, wake.planFirst, requested.contextWindow), null, this.registry, this.restrictionEpochOf, this.plansFirstAsync, this.log);
     wake.selectServersWith((provider, signal) => ReadOnlyLaunch.wokenServersAsync(run, wake, signal, () => this.sharedOfAsync(provider,
       item.message.teammateId, folder.path, item.message.chatId, run, AbortSignal.any([item.run.signal, signal]))));
     const tools = await this.toolCalls.openToolsAsync(item.message, run, SenderEnvironment.read(wake.environment), folder, requested);
@@ -406,12 +410,9 @@ export class WakeTurns {
     try {
       await wake.useToolsAsync(tools);
       const extraFolders = await this.extraFoldersOfAsync(await this.requireChatAsync(item.message.chatId), folder.path);
-      const resume = async (session: string): Promise<TurnRequest> => new TurnRequest(item.provider, folder.path, Resources.continueAfterExit,
-        run.requested, session, [], item.instructions,
-        null, wake.environment, false, tools, [], null, token => wake.adoptSender(token), undefined, null,
-        false, null, false, null, extraFolders, null, true, await wake.instructionEditsNowAsync(), signal => wake.selectServersAsync(item.provider, signal),
-        null, false, false, null, true);
-      await run.followAsync(wake, this.registry.get(requested.kind), extraFolders, ReplyOrigins.isCompaction(item.message) ? null : resume);
+      run.guardLaunch(gate, ReplyOrigins.isCompaction(item.message) ? null : (session, settings) =>
+        this.replies.continuationAsync(item, folder, run, settings, session, wake.environment, tools, extraFolders, token => wake.adoptSender(token)));
+      await run.followAsync(wake, this.registry.get(requested.kind), extraFolders);
       if ((await this.messages.findAsync(item.message.id))?.status === MessageStatus.Completed)
         await this.reminders.releaseAsync(item.message.chatId, item.message.teammateId);
       const participants = new ParticipantContext(this.messages, this.teammates, this.chats, this.context.instructionEdits, this.context.personFlags);

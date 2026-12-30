@@ -80,7 +80,7 @@ export class ClaudeTurn {
   private started: boolean = false;
   private accountRefused: boolean = false;
   private sent: boolean = false;
-  private heldAtExit: boolean = false;
+  private heldAtExit: (() => Promise<void>) | null = null;
   private billed: boolean = false;
   private approvalCounter: number = 0;
   private readonly stream: DeltaStream;
@@ -227,12 +227,23 @@ export class ClaudeTurn {
     this.stopped.abort();
   }
 
-  public markHeldAtExit(): void {
-    this.heldAtExit = true;
+  public markHeldAtExit(wait: () => Promise<void>): void {
+    this.heldAtExit = wait;
   }
 
-  public get wasHeldAtExit(): boolean {
-    return this.heldAtExit && !this.sent;
+  public async canSendAfterWakeAsync(signal: AbortSignal): Promise<boolean> {
+    if (Object.isNull(this.heldAtExit) || this.sent || signal.aborted)
+      return false;
+    const stopped = Promise.withResolvers<void>();
+    const stop = (): void => stopped.resolve();
+    signal.addEventListener(Resources.abortEvent, stop, { once: true });
+    try {
+      await Promise.race([this.heldAtExit(), stopped.promise]);
+      return !signal.aborted;
+    }
+    finally {
+      signal.removeEventListener(Resources.abortEvent, stop);
+    }
   }
 
   public markSent(): void {

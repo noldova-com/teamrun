@@ -338,6 +338,12 @@ Product names and trademarks, such as the providers' names above, belong to thei
 - When a provider program ends during a reply, the adapter passes its exit code and signal to `ITurnListener.onProgramExit`.
   `ReplyRun` logs both and distinguishes a termination signal (HUP, INT, KILL or TERM) or its shell exit code from a program that exits with code 0 before it finishes the reply.
   For either kind of exit, a sent turn with a native session on a provider that can resume gets one automatic continuation in that session.
+  This applies to replies to a person or teammate and to replies started by a background command, a sub-agent or a reminder.
+  Compaction never continues this way.
+  `ReplyTurns` builds the new part as it would a first launch in the current mode, checking Plan first again even after an earlier approval.
+  Its items get their own IDs in the same reply.
+  An unfinished request from the old program is withdrawn, while a running helper keeps its row and requests.
+  A message waiting behind a wake waits for that reply to end before it uses the session.
   `TurnRequest.continueIn` asks the provider to check what finished before continuing, without sending the original prompt, command or attachments again.
   This request requires the original session, so the adapter fails if it cannot reopen it.
   A second exit leaves the reply failed, and a requested stop or a crash gets no automatic continuation.

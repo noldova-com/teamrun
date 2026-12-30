@@ -612,7 +612,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
       wakeSenderOfAsync: (wake, transaction) => this.wakeSenderOfAsync(wake, transaction)
     });
     this.wakeTurns = new WakeTurns(services, this.state, callbacks, this.replyHops, this.followed, this.toolCalls, this.childRuns, readIdleCompaction, this.wakes,
-      readTurnLimit, this.ownCompactions, this.owedWakes, this.reminders, timer, sustain, this.accounts);
+      readTurnLimit, this.ownCompactions, this.owedWakes, this.reminders, timer, sustain, this.accounts, this.replyTurns);
   }
 
   public get activeRunCount(): number {

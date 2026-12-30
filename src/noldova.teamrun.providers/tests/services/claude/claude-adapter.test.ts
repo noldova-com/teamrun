@@ -669,7 +669,9 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
-  public async reportsTheExitToTheWakeAndSendsTheHeldMessageOnce(): Promise<void> {
+  @TestData(false)
+  @TestData(true)
+  public async reportsTheExitToTheWakeAndSendsTheHeldMessageOnce(cancel: boolean): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
     const provider = host.createProvider().withOwnMcpServers(true);
@@ -689,13 +691,20 @@ export class ClaudeAdapterTests {
     host.factory.queued.push(new FakeClaudeQuery([
       new WaitForInputStep(),
       SdkMessages.init("s-held", "none", null, []),
+      new StampedStep(SdkMessages.success("s-held", "Continued")),
+      new WaitForInputStep(),
       new StampedStep(SdkMessages.success("s-held", "Second answer")),
       new WaitForCloseStep()
     ]));
     const request = (prompt: string, resume: string | null, token: string): TurnRequest => new TurnRequest(provider, host.directory.path, prompt,
       new RequestedSettings("claude", null, null), resume, [], null, null, { [ProtocolResources.senderTokenVariable]: token });
     const listener = new RecordingTurnListener();
-    listener.wakeTurn = new WakeTurn({});
+    const waiting = Promise.withResolvers<void>();
+    const finished = Promise.withResolvers<void>();
+    listener.wakeTurn = new WakeTurn({}, false, undefined, null, undefined, undefined, undefined, 0, () => {
+      waiting.resolve();
+      return finished.promise;
+    });
     const follower = new RecordingTurnListener();
     const woken = listener.wakeTurn.follow(follower, new AbortController().signal);
     const second = new RecordingTurnListener();
@@ -708,14 +717,27 @@ export class ClaudeAdapterTests {
       await Wait.until(() => second.starts.length === 1, "The held message's turn did not start.");
       host.factory.onExit?.(0, null);
       own.open();
-      const result = await next;
       Assert.areEqual(TurnOutcome.Failed, (await woken).outcome);
+      if (cancel) {
+        await waiting.promise;
+        stop.abort();
+        Assert.areEqual(TurnOutcome.Failed, (await next).outcome);
+        Assert.areEqual("First", host.factory.promptTexts.join());
+        Assert.areEqual(1, host.factory.queries.length);
+        return;
+      }
+      const continued = await adapter.runTurn(request("Wake", "s-held", "wake-token").continueIn("s-held"), follower, stop.signal);
+      finished.resolve();
+      const result = await next;
+      Assert.areEqual(TurnOutcome.Completed, continued.outcome, continued.error ?? "Continuation");
       Assert.areEqual(JSON.stringify([new ProcessExit(0, null)]), JSON.stringify(follower.programExits));
       Assert.areEqual(0, second.programExits.length);
       Assert.areEqual(TurnOutcome.Completed, result.outcome, result.error ?? "Second");
-      Assert.areEqual("First,Second", host.factory.promptTexts.join());
+      Assert.areEqual(2, host.factory.queries.length);
+      Assert.areEqual(`First,${CoreResources.continueAfterExit},Second`, host.factory.promptTexts.join());
     }
     finally {
+      finished.resolve();
       own.open();
       await adapter.shutdown();
     }

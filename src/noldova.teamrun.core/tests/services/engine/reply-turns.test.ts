@@ -10,7 +10,7 @@ import { join } from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ApprovalAsk, Resources, SharedMcpSelection, SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnStart, TurnWake } from "@noldova/teamrun.core";
+import { ApprovalAsk, Resources, SharedMcpSelection, SignInCheck, TeammateCommand, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnStart, TurnWake } from "@noldova/teamrun.core";
 import { AbilityCell, AbilitySource, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, AttachmentInput, AuthStatus, type BackgroundTask, BackgroundTaskIdParams, type ChatMember, ChatMemberModeParams,
   ChatCreateParams, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatRewindParams, CommandStartParams, DetailKind, EventName, Harness, InstructionKey, MentionToken,
   Message, MessageIdParams, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, OwnMcpServer, OwnMcpServerState, type Provenance,
@@ -24,23 +24,30 @@ import { Listed } from "../../fixtures/listed.fixture.js";
 @TestClass
 export class ReplyTurnsTests {
   @TestMethod
-  public async resumesAReplyToAMessageFromAnotherTeammate(): Promise<void> {
+  @TestData("person", "working")
+  @TestData("person", "plan")
+  @TestData("person", "read")
+  @TestData("teammate", "working")
+  @TestData("teammate", "plan")
+  @TestData("teammate", "read")
+  public async resumesAReplyToAMessageFromAnotherTeammate(origin: string, mode: string): Promise<void> {
     await using host = await CoreHost.createAsync();
-    host.adapter.modeIds = ["bypass"];
+    const providerId = await ReplyTurnsTests.sharingProviderAsync(host);
+    host.adapter.modeIds = ["bypass", "plan", "read"];
+    host.adapter.readOnlyModes = ["plan", "read"];
     host.adapter.unrestrictedModes = ["bypass"];
     const project = await host.openProjectAsync();
     const source = await host.createChatAsync(project);
     const target = await host.createChatAsync(project);
-    const provider = await host.createProviderAsync();
-    const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, provider.id, Harness.Provider, null, null));
-    const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, provider.id, Harness.Provider, null, null));
+    const alice = await host.teammates.createAsync(new TeammateCreateParams("Alice", null, providerId, Harness.Provider, null, null));
+    const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, providerId, Harness.Provider, null, null));
     await host.chats.addMemberAsync(new ChatMemberParams(source.id, alice.id));
     await host.chats.addMemberAsync(new ChatMemberParams(target.id, bob.id));
     const sends: Promise<MessageSendResult>[] = [];
     const requests: TurnRequest[] = [];
     host.adapter.runTurn = async (request, listener) => {
       requests.push(request);
-      const session = requests.length === 1 ? "alice" : "bob";
+      const session = origin === "teammate" && requests.length === 1 ? "alice" : "bob";
       const observed = new ObservedSettings("fake", null, null, "1");
       await listener.onStartedAsync(new TurnStart(session, request.requiresSession, null));
       if (session === "alice") {
@@ -52,20 +59,32 @@ export class ReplyTurnsTests {
       else {
         await listener.onDetailAsync(new TurnDetail(DetailKind.Text, request.requiresSession ? "After" : "Before", null, "part"));
         if (!request.requiresSession) {
+          if (mode === "plan")
+            listener.onPlanReturned?.();
+          if (mode === "read")
+            listener.onWorkingMode?.("read");
           listener.onProgramExit?.(143, null);
           return new TurnResult(TurnOutcome.Failed, session, observed, "exit 143");
         }
       }
       return new TurnResult(TurnOutcome.Completed, session, observed, null);
     };
-    await host.engine.sendAsync(new MessageSendParams(source.id, "@Alice ask Bob", null, null, [], [alice.id]));
+    if (origin === "person")
+      sends.push(host.engine.sendAsync(new MessageSendParams(target.id, "@Bob check", null, null, [], [bob.id])));
+    else
+      await host.engine.sendAsync(new MessageSendParams(source.id, "@Alice ask Bob", null, null, [], [alice.id]));
     await host.engine.waitForIdle();
     const sent = await Listed.at(sends, 0);
     const answer = Listed.at(sent.replies, 0);
     Assert.areEqual(bob.id, answer.teammateId);
     await host.engine.waitForIdle();
-    Assert.areEqual(3, requests.length);
-    const resumed = Listed.at(requests, 2);
+    Assert.areEqual(origin === "person" ? 2 : 3, requests.length);
+    const resumed = Listed.at(requests, -1);
+    Assert.areEqual(mode === "plan", resumed.requested.planFirst);
+    if (mode === "read")
+      Assert.areEqual("read", resumed.requested.mode);
+    Assert.areEqual(mode === "working", resumed.provider?.ownMcpServers);
+    Assert.areEqual(mode === "working" ? "search" : String.empty, resumed.sharedServers.map(t => t.name).join());
     const reply = await ReplyTurnsTests.messageAsync(host, answer.id);
     Assert.areEqual("Before,After", reply.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join());
     Assert.areEqual("bob", resumed.resumeNativeSessionId);
@@ -114,13 +133,20 @@ export class ReplyTurnsTests {
   }
 
   @TestMethod
-  @TestData("command")
-  @TestData("sub-agent")
-  @TestData("compaction")
-  public async continuesAnInterruptedWakeInItsOwnSessionUnlessCompacting(source: string): Promise<void> {
-    await using host = await CoreHost.createAsync();
+  @TestData("command", "working")
+  @TestData("command", "plan")
+  @TestData("command", "read")
+  @TestData("sub-agent", "working")
+  @TestData("sub-agent", "plan")
+  @TestData("sub-agent", "read")
+  @TestData("compaction", "working")
+  public async continuesAnInterruptedWakeInItsOwnSessionUnlessCompacting(source: string, mode: string): Promise<void> {
+    await using host = await CoreHost.createAsync(false, false, undefined, undefined,
+      () => Promise.resolve(new TeammateCommand("acme teamrun", { PATH: "/command" })), null, true, undefined, () => true);
     const chat = await host.createChatAsync();
     const providerId = await ReplyTurnsTests.sharingProviderAsync(host);
+    host.adapter.modeIds = ["ask", "plan", "read"];
+    host.adapter.readOnlyModes = ["plan", "read"];
     const bob = await host.teammates.createAsync(new TeammateCreateParams("Bob", null, providerId, Harness.Provider, null, null));
     await host.chats.addMemberAsync(new ChatMemberParams(chat.id, bob.id));
     await host.engine.sendAsync(new MessageSendParams(chat.id, "@Bob go", null, null, [], [bob.id]));
@@ -140,8 +166,13 @@ export class ReplyTurnsTests {
     const wake = await listener.onWakeAsync(cause);
     Assert.isNotNull(wake);
     await wake.onStartedAsync(new TurnStart("session-1", true, null));
+    if (mode === "plan")
+      wake.onPlanReturned();
+    if (mode === "read")
+      wake.onWorkingMode("read");
     wake.onProgramExit(0, null);
     wake.end(new TurnResult(TurnOutcome.Failed, "session-1", new ObservedSettings("fake", null, null, null), "exit 0"));
+    await wake.whenReplyEndsAsync();
     await host.engine.waitForIdle();
     Assert.areEqual(source === "compaction" ? 1 : 2, host.adapter.requests.length);
     if (source === "compaction") {
@@ -151,8 +182,19 @@ export class ReplyTurnsTests {
     }
     else {
       const next = Listed.at(host.adapter.requests, 1);
+      const first = Listed.at(host.adapter.requests, 0);
+      Assert.areEqual(mode === "plan", next.requested.planFirst);
+      if (mode === "read")
+        Assert.areEqual("read", next.requested.mode);
+      Assert.areEqual(mode === "working", next.provider?.ownMcpServers);
+      Assert.areEqual(mode === "working" ? "search" : String.empty, next.sharedServers.map(t => t.name).join());
+      Assert.areEqual(first.instructions, next.instructions);
+      Assert.areEqual(first.scratchDirectory, next.scratchDirectory);
+      Assert.areEqual(JSON.stringify(first.memory), JSON.stringify(next.memory));
+      Assert.areEqual(first.compactsWhenIdle, next.compactsWhenIdle);
+      Assert.areEqual("/command", next.environment["PATH"]);
       Assert.isTrue(adopted);
-      Assert.areEqual("search", servers);
+      Assert.areEqual((await first.selectServersAsync()).servers.map(t => t.name).join(), servers);
       Assert.areEqual("session-1", next.resumeNativeSessionId);
       Assert.isTrue(next.requiresSession);
       Assert.areEqual(Resources.continueAfterExit, next.prompt);

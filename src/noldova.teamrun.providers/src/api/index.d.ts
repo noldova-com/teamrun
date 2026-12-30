@@ -12241,11 +12241,18 @@ export declare class ClaudeTurn {
    */
   public markInterrupted(): void;
 
-  /** Records that the program ended while the message waited behind a wake. */
-  public markHeldAtExit(): void;
+  /**
+   * Records that the program ended while the message waited behind a wake.
+   * @param wait Waits until the session is free.
+   */
+  public markHeldAtExit(wait: () => Promise<void>): void;
 
-  /** Whether the message was still waiting at exit and never went to the program. */
-  public get wasHeldAtExit(): boolean;
+  /**
+   * Waits for an interrupted wake to finish before sending the waiting message.
+   * @param signal Stops the wait.
+   * @returns Whether the message is still unsent and can go out.
+   */
+  public canSendAfterWakeAsync(signal: AbortSignal): Promise<boolean>;
 
   /**
    * Records that the turn's message was sent to Claude Code, or that Claude Code started the turn itself.

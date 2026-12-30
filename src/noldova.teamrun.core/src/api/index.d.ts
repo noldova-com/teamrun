@@ -1942,9 +1942,10 @@ export interface ILaunchGate {
   /**
    * Hands the gate the native session the launch started, after it was stored, so a restriction that came after the last look still reaches it.
    * @param session The session's id.
+   * @param renewed Whether a new request to plan supersedes the earlier approval.
    * @returns `false` when the launch is now restricted and its provider didn't confirm that the session follows that.
    */
-  startedAsync(session: string): Promise<boolean>;
+  startedAsync(session: string, renewed?: boolean): Promise<boolean>;
 }
 
 /**
@@ -14753,6 +14754,9 @@ export declare class WakeTurn implements ITurnListener {
    */
   public readonly planAccount: number;
 
+  /** Waits for the reply, including its continuation, to release the session. */
+  public readonly whenReplyEndsAsync: () => Promise<void>;
+
   /**
    * @param environment The variables with the turn's sender token.
    * @param planFirst Whether the reply's member plans first when the turn begins.
@@ -14762,10 +14766,11 @@ export declare class WakeTurn implements ITurnListener {
    * @param readPlanFirst Reads whether the reply's member plans first now; answers `planFirst` by default.
    * @param readInstructionEdits Reads the person's edits of the texts TeamRun adds, as they are now; none by default.
    * @param planAccount The number of the account the reply that started the turn's work began on; 0, the first, by default.
+   * @param whenReplyEndsAsync Waits for this reply to finish using its session. Resolves immediately by default.
    */
   public constructor(environment: Readonly<Record<string, string>>, planFirst?: boolean, adoptSender?: (token: string) => boolean, mode?: string | null,
     reach?: () => Promise<WakeReach | null>, readPlanFirst?: () => Promise<boolean>,
-    readInstructionEdits?: () => Promise<ReadonlyMap<string, string>>, planAccount?: number);
+    readInstructionEdits?: () => Promise<ReadonlyMap<string, string>>, planAccount?: number, whenReplyEndsAsync?: () => Promise<void>);
 
   /**
    * Reads, each time it is called, what a fresh launch for the turn would reach now: the account a new message would use, whether the
@@ -20636,10 +20641,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * @param wake The turn.
    * @param adapter The provider's adapter, which closes the turn's session when the provider didn't confirm that it plans first.
    * @param extraFolders The chat's extra folders that are present, whose shares count as its own for `ToolPaths`; none by default.
-   * @param resume Builds a same-session request only if the wake was interrupted, or null to leave it failed.
    */
-  public followAsync(wake: WakeTurn, adapter: IProviderAdapter, extraFolders?: readonly string[],
-    resume?: ((session: string) => Promise<TurnRequest>) | null): Promise<void>;
+  public followAsync(wake: WakeTurn, adapter: IProviderAdapter, extraFolders?: readonly string[]): Promise<void>;
 
   /**
    * The reply's id.
@@ -20842,8 +20845,9 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * current, and starts nothing, ending with a note, when the gate restricts the launch; the first start that names a native session is then handed to
    * the gate once the session is stored.
    * @param gate The launch's gate.
+   * @param resume Builds the continuation in the same session and current mode after an interruption, or null for no continuation.
    */
-  public guardLaunch(gate: ILaunchGate): void;
+  public guardLaunch(gate: ILaunchGate, resume?: ((session: string, settings: RequestedSettings) => Promise<TurnRequest>) | null): void;
 
   /**
    * Tells the reply who keeps its run once a helper starts after the run was released, and who hears that a helper's row couldn't be saved.
@@ -20911,7 +20915,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   /**
    * @inheritdoc
    */
-  public onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal): Promise<readonly QuestionAnswer[] | null>;
+  public onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal, helper?: string | null): Promise<readonly QuestionAnswer[] | null>;
 
   /**
    * @inheritdoc
