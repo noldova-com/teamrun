@@ -115,7 +115,7 @@ The checker reads the change and names what it thinks is wrong.
 The teammate who wrote the work then fixes or answers each point, once, in the chat, and the checker looks again.
 After that the ticked commands run, for at most 30 minutes together.
 
-![The card of a finished check: one open point with the author's answer, the build and tests that passed, and the buttons Accept as it is and Send back](/screenshots/approving-check-card.png)
+![The card of a finished check: one open point with the author's answer, the build and tests that passed, that nothing changed since, and the buttons Accept as it is, Send back and Show the change](/screenshots/approving-check-card.png)
 
 The card says what changed and why, which points are still open and what the commands said.
 It also says what the checker didn't see, and which files changed since the check.
