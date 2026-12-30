@@ -330,10 +330,19 @@ describe("WorkCheckComponent", () => {
     await createAsync([]);
     Required.of(element().parentElement).append(box);
     box.append(space, element());
+    await new Promise<void>(resolve => {
+      const sight = new IntersectionObserver(entries => {
+        if (entries.some(t => t.isIntersecting))
+          return;
+        sight.disconnect();
+        resolve();
+      });
+      sight.observe(element());
+    });
     context.answer(MethodName.WorkCheckList, () => new WorkChecksPayload("c1", [done], true).toJson());
     context.emit(EventName.WorkChecksChanged, new WorkChecksPayload("c1", [done], true).toJson());
     await Wait.until(() => expect(button("Accept")).toBeDefined());
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await fixture.whenStable();
     const outOfView = asked();
     window.dispatchEvent(new Event("focus"));
     await fixture.whenStable();
