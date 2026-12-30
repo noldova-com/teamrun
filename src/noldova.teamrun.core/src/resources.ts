@@ -211,7 +211,7 @@ export class Resources {
   public static readonly automationStartsAllowed: number = 6;
   public static readonly automationStartsPeriod: number = 3_600_000;
   public static readonly automationStartsReached: string = "Waits: it already started six times in the last hour.";
-  public static readonly automationEventsMissed: string = "Missed what happened on GitHub before now: it was too much or too long ago to read";
+  public static readonly automationEventsMissed: string = "TeamRun couldn't continue from its last place on GitHub, so it may have missed events";
   public static readonly automationPlaceLost: string = "Turned off: TeamRun lost its place on GitHub, or another repository has this address now. "
     + "Check the repository, then turn the automation on again.";
   public static readonly automationWatchFailed: string = "GitHub couldn't be read. TeamRun tries again in a minute.";
