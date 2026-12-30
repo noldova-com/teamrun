@@ -6355,6 +6355,10 @@ export declare class Resources {
   public static readonly moveWorkMessages: string;
   /** Marks a reply that says nothing, since a running reply read its message. */
   public static readonly markReadWithoutAnswer: string;
+  /** Deletes the pieces of work named by a chat's messages from a sequence on. */
+  public static readonly deleteWorksFromSequence: string;
+  /** Takes a chat's messages from a sequence on out of the pieces of work they belong to. */
+  public static readonly deleteWorkMessagesFromSequence: string;
   /** Deletes a piece of work with its messages' rows; the messages stay. */
   public static readonly deleteWork: string;
   /** Finds a piece of work that goes on but has no open reply and waits for no other reply, sub-agent or unreached teammate. */
@@ -21195,9 +21199,9 @@ export declare class WorkStore {
  */
 export declare class WorksService implements IWorksService, IEventListener {
   public constructor(context: DatabaseContext, windows: IWindowsService, events: IEventSink, timer: ITimer, log: ILog | null);
-  /** Ends the work whose replies ended while TeamRun was closed, in the background. */
+  /** Ends the work whose replies ended while TeamRun was closed, in the background; without such work it writes nothing. */
   public start(): void;
-  /** Stops the waits and lets the last write finish. */
+  /** Ends the work that waited for its second at once, and lets the last write finish. */
   public stopAsync(): Promise<void>;
   /** @inheritdoc */
   public listAsync(): Promise<WorkList>;

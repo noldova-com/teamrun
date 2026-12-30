@@ -262,7 +262,7 @@ export class WorksServiceTests {
     await works.restAsync();
 
     Assert.areEqual("|b>r-b()", left);
-    Assert.areEqual("a,b", await WorksServiceTests.idsAsync(host));
+    Assert.areEqual("b", await WorksServiceTests.idsAsync(host));
   }
 
   @TestMethod
@@ -275,9 +275,9 @@ export class WorksServiceTests {
       await works.replyAsync(id, "r1", "ask", "bob");
       await works.askAsync(id, "open");
       await works.replyAsync(id, "r2", "open", "bob");
-      await works.endAsync("r1", MessageStatus.Interrupted);
     }
     await using next = new Works(host);
+    await host.context.database.connection.executeAsync(new SqlQuery("UPDATE messages SET status = 'Interrupted' WHERE id = 'r1'"));
 
     const before = await next.finishedAsync();
     next.service.start();
@@ -285,6 +285,60 @@ export class WorksServiceTests {
 
     Assert.areEqual("", before);
     Assert.areEqual("open>r2(bob)|ask>r1(bob)", `${await next.workingAsync()}|${await next.finishedAsync()}`);
+  }
+
+  @TestMethod
+  public async endsWhatJustEndedAsItStops(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await using works = new Works(host);
+    const { id } = await host.createChatAsync();
+    await works.askAsync(id, "ask");
+    await works.replyAsync(id, "r1", "ask", "bob");
+    await works.endAsync("r1");
+    const before = await works.finishedAsync();
+
+    await works.service.stopAsync();
+
+    Assert.areEqual("|ask>r1(bob)", `${before}|${await works.finishedAsync()}`);
+  }
+
+  @TestMethod
+  public async forgetsTheWorkOfTheMessagesARewindRemovesAndKeepsWhatCameBefore(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await using works = new Works(host);
+    const { id } = await host.createChatAsync();
+    const other = await host.createChatAsync();
+    await works.askAsync(id, "first");
+    await works.replyAsync(id, "r1", "first", "bob");
+    await works.askAsync(other.id, "elsewhere");
+    await works.replyAsync(id, "r2", "elsewhere", "tess");
+    await works.askAsync(id, "second");
+    await works.replyAsync(id, "r3", "second", "bob");
+
+    await host.context.database.connection.runInTransactionAsync(t => host.context.messageTable.deleteFromSequenceAsync(id, 2, t));
+
+    Assert.areEqual("elsewhere,first", await WorksServiceTests.idsAsync(host));
+    const members = await host.context.database.connection.queryAsync(new SqlQuery("SELECT messageId FROM workMessages ORDER BY messageId"));
+    Assert.areEqual("elsewhere,first,r1", members.map(t => t.readString("messageId")).join());
+  }
+
+  @TestMethod
+  public async leavesAReplysWorkAsItIsWhenItReadsAMessageThatBelongsToNone(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await using works = new Works(host);
+    const { id } = await host.createChatAsync();
+    const sender = new MessageSender(id, null, "Claude");
+    await works.askAsync(id, "ask");
+    await works.replyAsync(id, "r1", "ask", "bob");
+    await works.askAsync(id, "old", sender, null, "gone");
+    await works.replyAsync(id, "r2", "old", "bob");
+    const [message, unread] = [await host.messages.findAsync("old"), await host.messages.findAsync("r2")];
+    Assert.isNotNull(message);
+    Assert.isNotNull(unread);
+
+    await host.context.database.connection.runInTransactionAsync(t => host.context.works.readIntoAsync(message, unread, "r1", t));
+
+    Assert.areEqual("ask>r1(bob)", await works.workingAsync());
   }
 
   @TestMethod
@@ -306,10 +360,10 @@ export class WorksServiceTests {
     await rowsOf("late", 1, 5, 15 * WorksServiceTests.day);
     await rowsOf("old", 1, 5, 31 * WorksServiceTests.day);
 
-    works.service.start();
-    await works.restAsync();
+    await works.endAsync("r");
+    await works.settleAsync();
     const { finished } = await works.service.listAsync();
-    const kept = (await WorksServiceTests.idsAsync(host)).split(",").filter(t => t !== "mine");
+    const kept = (await WorksServiceTests.idsAsync(host)).split(",");
     works.timer.jump(15 * WorksServiceTests.day);
     const later = (await works.service.listAsync()).finished.length;
 
