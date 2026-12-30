@@ -27,6 +27,9 @@ That pull request also adds the release's notes for people who use the app to th
   A folded unit shows when somebody inside waits for you, has something for you, or works.
   Drag a teammate or a unit into another unit, to a place among its rows, or out to the top, or choose **Move to unit** in its menu.
   The tooltip of a teammate or an organization shows its whole name, with its folder under it.
+- **A repository's history tab has a name of its own,** "Git: " and its folder's name, such as "Git: shop", with Git's icon (#3320).
+- **Window opacity and Blur change every open window at once on a Mac:** a window no longer has to be closed and opened again (#3322).
+- **Settings shows less that does nothing:** Menus shows only on Windows and Linux, and the spelling languages only while **Check spelling** is on (#3322).
 
 ### Fixed
 
@@ -50,6 +53,12 @@ That pull request also adds the release's notes for people who use the app to th
   Now each shows its label when you point at it or reach it with the keyboard.
 - **The line that says a teammate moved to another account looks like the lines of work around it:** it has their size and gray, and its arrow is centered on the text (#3311).
 - **The message box shows the mode the reply runs in:** in some chats it showed the wrong mode (#3317).
+- **A chat you open shows its messages at once:** the page you leave stays in view until they are there, for at most a second, instead of an empty chat (#3322).
+- **A quick drag of an edge beside a web page moves it:** it did nothing when the pointer was over the page at once (#3322).
+- **Keys typed right after a shortcut in a web page arrive in their order** (#3322).
+- **A short program's output in a terminal is no longer lost on a Mac** (#3322).
+- **TeamRun goes on when the terminal or script that started it has ended:** it ran out of memory after a while (#3322).
+- **No shells stay behind on Linux and macOS** when the system ends the process that holds TeamRun's terminals (#3322).
 - **The Explorer highlights the tab in front again:** after an organization, choosing the tab of an open chat left the organization highlighted (#3331).
 
 ## 0.0.48

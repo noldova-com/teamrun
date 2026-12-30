@@ -24,10 +24,11 @@ One page shows what needs you, who is working and what is finished, and your org
   Drag a teammate or a unit to another place, or choose **Move to unit** in its menu.
 - **Undo works in more folders.**
   Replies in a folder with a built Electron app can be undone again.
-  In a folder with too many new files for a checkpoint, a reply no longer waits for a long search.
+  In a folder with more than 1 GiB of new files, which gets no checkpoint, a reply no longer waits for a long search.
 - **Git.**
   Where a diff needs files that a partial clone left out, **Load it** gets just those from the remote.
   The status of a large repository stays quick after a checkout or a copy.
+  A repository's history tab carries the name of its folder, such as "Git: shop".
 - **Going on with another account.**
   A new message no longer shows the wrong account for a moment, and the line about the change looks like the lines of work around it.
   What a background command found, and a reminder, reach the teammate's next provider when its last one was turned off meanwhile.
@@ -35,6 +36,13 @@ One page shows what needs you, who is working and what is finished, and your org
   The buttons under a message you sent no longer touch it.
   The message box shows the mode the reply really runs in.
   A waiting message that is just being sent shows no error, and a change you were making to it stays in the message box.
+- **Windows and tabs.**
+  On a Mac, **Window opacity** and **Blur** change every open window at once.
+  A chat you open shows its messages at once, not an empty page first.
+  The edge beside a web page moves with a quick drag too.
+- **Terminals.**
+  On a Mac, the output of a very short program is no longer lost.
+  TeamRun goes on when the terminal you started it from has ended.
 - **Codex.**
   Titles and summaries written by Codex need Codex 0.179 or newer.
 - **Smaller fixes.**
