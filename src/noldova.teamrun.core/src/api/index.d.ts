@@ -21199,7 +21199,7 @@ export declare class AutomationMode {
   public get shown(): AutomationModeLevel;
   /** Whether this is just what a person saw. */
   public isAt(shown: AutomationModeLevel | null): boolean;
-  /** Whether a person who saw this mode saw what it allows: it allows no more than that, or they saw that TeamRun can't tell. */
+  /** Whether it is the mode a person saw and allows no more than they saw; one of which TeamRun can't tell what it allows is only within one seen as such. */
   public isWithin(shown: AutomationModeLevel | null): boolean;
   /** Whether both are one mode of one provider, whatever it allows. */
   public isModeOf(other: AutomationMode): boolean;

@@ -109,14 +109,12 @@ export class AutomationsService implements IAutomationsService {
       await this.requireTargetsAsync(rule);
       const automations = await this.store.listAsync();
       const old = Object.isNull(params.automationId) ? null : AutomationsService.requireIn(automations, params.automationId);
-      if (!Object.isNull(old) && !old.mode.isAt(openedMode))
-        throw new ServiceException(ErrorCode.Conflict, Resources.automationModeOutdated, [old.id]);
       if (Object.isNull(old) && automations.length >= Resources.maximumAutomations)
         throw new ServiceException(ErrorCode.Conflict, Resources.automationsFull, []);
       const mode = await this.engine.automationModeAsync(rule.teammateId, rule.chatId, Object.isNull(shown) ? rule.mode : null);
       if (!Object.isNull(shown) && !shown.isSame(mode))
         throw new ServiceException(ErrorCode.Conflict, Resources.automationModeMoved, [rule.teammateId]);
-      if (!mode.isWithin(shownMode) && old?.mode.isRaisedTo(mode) !== true)
+      if (!mode.isWithin(shownMode) || !Object.isNull(old) && !old.mode.isAt(openedMode))
         throw new ServiceException(ErrorCode.Conflict, Resources.automationModeOutdated, [rule.teammateId]);
       const kept = new AutomationRule(rule.name, rule.teammateId, rule.projectId, rule.chatId, rule.text, mode.id, rule.time, rule.watch);
       const zone = await this.zone.readAsync();

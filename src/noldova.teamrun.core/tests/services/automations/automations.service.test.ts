@@ -586,15 +586,12 @@ export class AutomationsServiceTests {
 
   @TestMethod
   @TestData("fake", "ask", 1, "saved")
-  @TestData("fake", "ask", 2, "saved")
-  @TestData("fake", "ask", null, "saved")
   @TestData("fake", null, null, "refused")
-  @TestData("fake", "ask", 0, "refused")
   @TestData("fake", "edit", 2, "refused")
   @TestData("fake", "edit", null, "refused")
   @TestData("other", "ask", 1, "refused")
   @TestData(null, null, null, "refused")
-  public async takesANewChoiceOnlyWhereItAllowsNoMoreThanTheFormShowed(
+  public async takesOnlyTheProviderAndTheModeTheFormShowed(
     kind: string | null,
     id: string | null,
     level: number | null,
@@ -620,28 +617,44 @@ export class AutomationsServiceTests {
   }
 
   @TestMethod
-  @TestData("Bea", 1, "edits", "refused true Ada 2")
-  @TestData("Bea", 2, "edits", "saved true Bea 2")
-  @TestData("Ada", 1, "edits", "refused true Ada 2")
-  @TestData("Ada", 2, "edits", "saved true Ada 2")
-  @TestData("Bea", 1, "asks", "saved true Bea 1")
-  @TestData("Bea", 2, "all", "saved false Bea 2")
-  public async comparesTheSameModeWithWhatTheFormShowedAlsoForAnotherTeammate(name: string, level: number, now: string, expected: string): Promise<void> {
+  @TestData("asks", "asks")
+  @TestData("edits", "asks,edits")
+  @TestData("all", "asks,edits,all")
+  @TestData("unknown", "asks,edits,all,unknown")
+  public async savesNothingThatAllowsMoreThanTheFormShowed(shown: string, taken: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const ada = await AutomationsServiceTests.teammateAsync(host, "all");
     const bea = await host.teammates.createAsync(new TeammateCreateParams("Bea", null, ada.providerId, Harness.Provider, null, null, null, "all", null));
-    const { automations: [old] } = await AutomationsServiceTests.saveAsync(host, ada, { mode: "edit" });
-    const rule = AutomationsServiceTests.ruleOf(name === "Bea" ? bea : ada, { mode: "edit", name: "Changed" });
-    AutomationsServiceTests.mark(host, "edit", now);
+    const levels = ["asks", "edits", "all", "unknown"];
+    const levelOf = (name: string): number | null => name === "unknown" ? null : levels.indexOf(name) + 1;
+    const expected: string[] = [];
+    const actual: string[] = [];
 
-    const refusal = await AutomationsServiceTests.outcomeAsync(host,
-      new AutomationSaveParams(old?.id ?? "", rule, old?.mode ?? null, new AutomationModeLevel("fake", "edit", level)));
-    const { automations: [after] } = await host.automations.listAsync();
+    for (const now of levels)
+      for (const mode of ["edit", "ask"])
+        for (const target of ["new", "Ada", "Bea"]) {
+          AutomationsServiceTests.mark(host, "edit", "edits");
+          const { automations: [old] } = await AutomationsServiceTests.saveAsync(host, ada, { mode: "edit" });
+          AutomationsServiceTests.mark(host, mode, now);
+          const isNew = target === "new";
+          const rule = AutomationsServiceTests.ruleOf(target === "Bea" ? bea : ada, { mode, name: "Changed" });
+          const refusal = await AutomationsServiceTests.outcomeAsync(host, new AutomationSaveParams(isNew ? null : old?.id ?? "", rule,
+            isNew ? null : old?.mode ?? null, new AutomationModeLevel("fake", mode, levelOf(shown))));
+          const { automations } = await host.automations.listAsync();
+          const kept = automations.map(t => [t.rule.name, t.rule.teammateId === bea.id ? "Bea" : "Ada", t.mode?.id, t.mode?.level, t.isOn].join(" "));
+          for (const automation of automations)
+            await host.automations.removeAsync(new AutomationIdParams(automation.id));
 
-    const outcome = refusal === Resources.automationModeOutdated ? "refused" : `saved${refusal}`;
-    const teammate = after?.rule.teammateId === bea.id ? "Bea" : "Ada";
-    Assert.areEqual(expected, `${outcome} ${String(after?.isOn)} ${teammate} ${String(after?.mode?.level)}`);
-    Assert.areEqual(outcome === "refused" ? "Morning check" : "Changed", after?.rule.name);
+          const isTaken = taken.split(",").includes(now);
+          const isRaised = !isNew && mode === "edit" && ["all", "unknown"].includes(now);
+          const change = `Changed ${target === "Bea" ? "Bea" : "Ada"} ${mode} ${String(isRaised ? 2 : levelOf(now) ?? "")} ${String(!isRaised)}`;
+          const before = "Morning check Ada edit 2 true";
+          const told = isTaken ? "" : Resources.automationModeOutdated;
+          expected.push(`${now} ${mode} ${target}: ${told} ${(isTaken ? isNew ? [change, before] : [change] : [before]).join("; ")}`);
+          actual.push(`${now} ${mode} ${target}: ${refusal} ${kept.sort().join("; ")}`);
+        }
+
+    Assert.areEqual(expected.join("\n"), actual.join("\n"));
   }
 
   @TestMethod
