@@ -1371,6 +1371,40 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
+  public async keepsWhyATaskWasEndedForTheNextMessageWhenTheOneThatWouldTellItWasStoppedUnsent(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider("acc-1", "work");
+    host.factory.next = ClaudeAdapterTests.servingQuery("s-unsent");
+    host.factory.queued.push(new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-unsent", "none", null, []),
+      new StampedStep(SdkMessages.success("s-unsent", "Compacted")), new WaitForInputStep(), new StampedStep(SdkMessages.success("s-unsent", "Again")),
+      new WaitForCloseStep()]));
+    const signal = new AbortController().signal;
+    const stop = new AbortController();
+    const started = new RecordingTurnListener();
+    const second = new RecordingTurnListener();
+    const onStarted = second.onStartedAsync.bind(second);
+    second.onStartedAsync = start => {
+      stop.abort();
+      return onStarted(start);
+    };
+
+    try {
+      await adapter.runTurn(host.createRequest("Start", provider), started, signal);
+      await adapter.signOut(provider);
+      await Wait.until(() => started.taskEnds.length === 1, "The running task did not end.");
+      await adapter.runTurn(new TurnRequest(provider, host.directory.path, "Compact", new RequestedSettings("claude", null, null), "s-unsent", [], null, null, {},
+        true), new RecordingTurnListener(), signal);
+      const stopped = await adapter.runTurn(host.createRequest("Stopped", provider, "s-unsent"), second, stop.signal);
+      await adapter.runTurn(host.createRequest("Again", provider, "s-unsent"), new RecordingTurnListener(), signal);
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, false, 2]), JSON.stringify([stopped.outcome, stopped.isSent, host.factory.queries.length]));
+      Assert.areEqual(`Start|/compact|${ClaudeAdapterTests.cutNotice(Resources.claudeEndedForSignOut)}\n\nAgain`, host.factory.promptTexts.join("|"));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async saysOncePerChatThatAProjectsOwnSetupIsNotLoadedUntilThePersonTrustsItInClaudeCodeAsync(): Promise<void> {
     using host = new ClaudeTestHost();
     const provider = host.createProvider();
