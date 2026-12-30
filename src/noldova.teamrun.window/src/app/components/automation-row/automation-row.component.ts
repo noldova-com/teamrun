@@ -60,7 +60,7 @@ export class AutomationRowComponent {
   private readonly times: TimeFormatService = inject(TimeFormatService);
 
   protected readonly isOpen: Signal<boolean> = computed(() => this.last()?.isOpen === true);
-  protected readonly isWaiting: Signal<boolean> = computed(() => !this.isOpen() && (this.isBusy() || this.isHeld()));
+  protected readonly isRunDisabled: Signal<boolean> = computed(() => !this.isOpen() && (this.isBusy() || this.isHeld() || !Object.isNull(this.automation().offer)));
   protected readonly runLabel: Signal<string> = computed(() => this.isOpen() ? Resources.stopAutomationLabel : Resources.runAutomationLabel);
   protected readonly teammate: Signal<Teammate | null> = computed(() => this.store().teammates().find(t => t.id === this.automation().rule.teammateId) ?? null);
   protected readonly told: Signal<AutomationRun | null> = computed(() => {
@@ -96,7 +96,7 @@ export class AutomationRowComponent {
   protected runOrStop(): void {
     if (this.isOpen())
       this.stopped.emit();
-    else if (!this.isWaiting())
+    else if (!this.isRunDisabled())
       this.ran.emit();
   }
 

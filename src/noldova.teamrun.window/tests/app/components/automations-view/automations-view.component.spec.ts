@@ -390,6 +390,7 @@ describe("AutomationsViewComponent", () => {
     await Wait.until(() => expect(document.querySelector(".nol-teamrun-delete")).toBeNull());
     const agree = await menuItem(1, ".nol-teamrun-agree");
     expect(agree.innerText.trim()).toBe("Allow changing files without asking");
+    expect([".nol-teamrun-run", ".nol-teamrun-edit"].map(t => document.querySelector(t)?.matches(":disabled, [aria-disabled=true]"))).toEqual([true, false]);
     agree.click();
     await Wait.until(() => expect(context.parametersOf(MethodName.AutomationAgree)).toEqual(new AutomationAgreeParams("off", "k1").toJson()));
   });

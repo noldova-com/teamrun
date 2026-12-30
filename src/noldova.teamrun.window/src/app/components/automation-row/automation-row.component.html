@@ -45,7 +45,7 @@ LICENSE file in the root directory of this source tree.
         <nol-menu-separator />
       }
       <button type="button" nol-menu-item [class.nol-teamrun-stop]="isOpen()" [class.nol-teamrun-run]="!isOpen()"
-        [icon]="isOpen() ? resources.stopReplyIcon : resources.runAutomationIcon" [label]="runLabel()" [disabled]="isWaiting()" (triggered)="runOrStop()"></button>
+        [icon]="isOpen() ? resources.stopReplyIcon : resources.runAutomationIcon" [label]="runLabel()" [disabled]="isRunDisabled()" (triggered)="runOrStop()"></button>
       <button type="button" nol-menu-item class="nol-teamrun-edit" [icon]="resources.editIcon" [label]="resources.editLabel" (triggered)="edited.emit()"></button>
       <nol-menu-separator />
       @for (chat of chats(); track chat.id) {

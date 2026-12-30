@@ -212,7 +212,7 @@ export class Resources {
   public static readonly automationStartsPeriod: number = 3_600_000;
   public static readonly automationStartsReached: string = "Waits: it already started six times in the last hour.";
   public static readonly automationEventsMissed: string = "TeamRun couldn't continue from its last place on GitHub, so it may have missed events";
-  public static readonly automationModeRaised: string = "Turned off: its permission mode allows more now than when it was saved.";
+  public static readonly automationModeRaised: string = "Turned off: it may do more now than when you saved it.";
   public static readonly automationModeUnclear: string = "Turned off: TeamRun can't tell any more what its permission mode allows.";
   public static readonly automationModeOffered: string = `${Resources.automationModeRaised} Allow that in its menu or choose another mode, then turn it on.`;
   public static readonly automationModeChanged: string = "Turned off: what its permission mode allows changed since it was saved. "
