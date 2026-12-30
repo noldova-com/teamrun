@@ -158,7 +158,7 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
     await feed.openAsync();
     expect(feed.all("nol-teamrun-work-check")).toEqual([]);
     const copied = await copyOfAsync(1);
-    expect([copied.includes("file0.ts"), copied.includes("Ben")]).toEqual([true, false]);
+    expect([copied.includes("Edited2files"), copied.includes("Ben")]).toEqual([true, false]);
   });
 
   it("says that a check changed under an open field, and leaves the words out that aren't sent", async () => {
