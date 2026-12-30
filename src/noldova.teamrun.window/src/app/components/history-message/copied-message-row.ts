@@ -128,7 +128,7 @@ export class CopiedMessageRow extends PlacedMessageRow {
 
   private checked(): readonly CopiedPart[] {
     const reply = this.checkedReply();
-    const work = Object.isNull(reply) ? null : this.checks.checkOf(reply.chatId, reply.id);
+    const work = Object.isUndefined(reply) ? null : this.checks.checkOf(reply.chatId, reply.id);
     if (Object.isNull(work))
       return [];
     return work.state === WorkCheckState.Accepted ? [CopiedPart.words(Resources.formatWorkAccepted(work.checker))]

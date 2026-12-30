@@ -151,6 +151,16 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
     expect((await copyOfAsync(1)).includes("Ben")).toBe(!Object.isNull(work));
   });
 
+  it("copies the files of a reply without a teammate, which no check is offered for", async () => {
+    feed = new OtherChatsFeed().own("Go.", 0).replyWith([changed(2), said(1)], 1).change(1, { teammateId: null, teammateName: null }).own("Then?", 2);
+    feed.context.answer(MethodName.WorkCheckList, () => new WorkChecksPayload("c1", [CheckedWork.done], true).toJson());
+
+    await feed.openAsync();
+    expect(feed.all("nol-teamrun-work-check")).toEqual([]);
+    const copied = await copyOfAsync(1);
+    expect([copied.includes("file0.ts"), copied.includes("Ben")]).toEqual([true, false]);
+  });
+
   it("says that a check changed under an open field, and leaves the words out that aren't sent", async () => {
     feed = new OtherChatsFeed().own("Go.", 0).replyWith([changed(2), said(1)], 1).own("Then?", 2);
     const tell = (at: string): void => feed.context.emit(EventName.WorkChecksChanged,

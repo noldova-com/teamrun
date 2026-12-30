@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join, parse } from "node:path";
 
 import { type JsonObject, JsonReader } from "@noldova/context.json";
@@ -62,6 +62,16 @@ export class PrivateFolderWriterTests {
     Assert.areEqual(`${link},${shop}`, added.join());
     Assert.areEqual(0, after.folders.length);
     Assert.areEqual(`${link},${shop}`, after.freed.map(t => t.folder).join());
+  }
+
+  @TestMethod
+  public async writesNothingWhenNoFolderIsTakenOff(): Promise<void> {
+    using data = new TemporaryDataDirectory("teamrun", "modules", "teamrun");
+    const { reader, writer } = new PrivateFolderHost(data);
+
+    await writer.removeAsync(() => Promise.resolve([]));
+
+    Assert.isFalse(existsSync(reader.file));
   }
 
   @TestMethod

@@ -347,11 +347,11 @@ export abstract class MessageRowRules {
   private readonly cardRows: Signal<readonly CardFile[]> = computed(() =>
     CardFile.of(this.cardFiles().map(t => t.files), this.cardFiles().map(t => t.reply.id)));
   protected readonly edits: Signal<readonly (FileEdit | FileChangeSummary)[]> = computed(() => this.cardRows().map(t => t.edit));
-  protected readonly checkedReply: Signal<Message | null> = computed(() => {
+  protected readonly checkedReply: Signal<Message | undefined> = computed(() => {
     const replies = this.cardFiles().filter(t => t.hasChanges).map(t => t.reply);
     if (replies.some(t => Object.isNull(t.endedAt) || Object.isNull(t.teammateId)))
-      return null;
-    return replies.find(t => !Object.isNull(this.checks.checkOf(t.chatId, t.id))) ?? replies.at(0) ?? null;
+      return undefined;
+    return replies.find(t => !Object.isNull(this.checks.checkOf(t.chatId, t.id))) ?? replies.at(0);
   });
   protected readonly filesExpansion: Signal<ReplyExpansion> = computed(() => {
     const own = this.state().expansion;
@@ -811,12 +811,12 @@ export abstract class MessageRowRules {
     const text = first instanceof MessageText && !first.interim ? first : null;
     const cards = blocks.slice(Object.isNull(text) ? 0 : 1).map(t => t instanceof MessageSlot ? t.id : null);
     const files = cards.includes(Resources.filesSlot) && !this.filesExpansion().fileList() ? new EditedFilesSummary(this.edits(), this.formatter) : null;
-    const checked = Object.isNull(files) ? null : this.checkedReply();
+    const checked = Object.isNull(files) ? undefined : this.checkedReply();
     const [error, outcome] = [this.plainError(), this.outcome()];
     const known = [...Object.isNull(error) ? [] : [this.errorSlotOf(error)], ...Object.isNull(files) ? [] : [Resources.filesSlot],
       ...Object.isNull(outcome) ? [] : [Resources.outcomeSlot]];
     if (cards.length !== known.length || cards.some((t, index) => t !== known.at(index)) || !this.isPlain()
-      || !Object.isNull(checked) && !Object.isNull(this.checks.checkOf(checked.chatId, checked.id)))
+      || !Object.isUndefined(checked) && !Object.isNull(this.checks.checkOf(checked.chatId, checked.id)))
       return null;
     const [message, author] = [this.message(), this.author()];
     const [name = null] = this.hasNameWork() ? this.nameTexts() : [];
