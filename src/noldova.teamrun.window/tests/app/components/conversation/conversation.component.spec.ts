@@ -581,6 +581,21 @@ describe("ConversationComponent", () => {
         await scrollToEnd();
       };
 
+      it("stands a waiting message two rem below a sent one that ends the history, clear of that one's whole buttons", async () => {
+        await show(new WaitingGapCase("a sent message", 0, false, false, [], String.empty), [sent("m3", 4, "And the map.")]);
+        await showPersonWaiting();
+        const bubble = Required.of([...element().querySelectorAll("nol-teamrun-history-message nol-message.nol-message-bubble")].at(-1));
+        const box = Required.of(bubble.querySelector(".nol-message-content")).getBoundingClientRect();
+        const waiting = lastOf(".nol-teamrun-waiting-bubble .nol-message-content").getBoundingClientRect();
+        const footer = Required.of(bubble.querySelector(".nol-message-footer")).getBoundingClientRect();
+
+        expect(bubble.textContent).toContain("And the map.");
+        expect(Math.abs(waiting.top - box.bottom - AppearanceFixture.toPixels(2))).toBeLessThan(0.5);
+        expect(footer.bottom).toBeLessThan(waiting.top);
+        expect(waiting.top - lastOf(".nol-teamrun-waiting").getBoundingClientRect().top).toBeGreaterThanOrEqual(-0.5);
+        expect(viewport().getBoundingClientRect().bottom - footer.bottom).toBeGreaterThanOrEqual(-0.5);
+      });
+
       it.each(WaitingGapCase.all)("stands $count waiting below $name as far as its steps stand apart, at the start of the reply's text, and the message box as close below", async waiting => {
         await show(waiting);
         const first = Required.of(waitingNames().at(0));

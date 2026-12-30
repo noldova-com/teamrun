@@ -3345,6 +3345,62 @@ describe("ComposerComponent", () => {
     expect([modeLabel(), memberModes()]).toEqual(["Full Access", [["c1", "bob", "read-only"]]]);
   });
 
+  describe("in a chat that follows the provider's default mode", () => {
+    const arrange = (mode: string | null): void => {
+      const data = new TeammateFixture(context);
+      const own = (t: Teammate): Teammate => new Teammate(t.id, t.name, t.role, t.providerId, t.harness, t.model, t.effort, t.createdAt, t.updatedAt, null, "full-access");
+      data.teammates = [own(data.alice), own(data.bob)];
+      data.members = [data.alice, data.bob].map(t => new ChatMember("c1", t.id, "t", null, false, mode));
+      context.answer(MethodName.ChatListMembers, () => data.members.map(t => t.followingDefaultMode().toJson()));
+    };
+
+    it("shows that mode and not the teammate's own, tags it, and sets the teammate's own only after asking", async () => {
+      arrange(null);
+      withModes();
+      await prepare();
+      await render();
+      await ready();
+
+      const before = [modeLabel(), risky()];
+      await click(access());
+      const tags = modeRows().map(t => [t[0], t[2], t[4]]);
+      await click(access());
+      await chooseMode("Full Access");
+      await answerConfirm(".nol-teamrun-confirm");
+      await Wait.until(() => expect(modeLabel()).toBe("Full Access"));
+      await chooseMode("Default");
+      await Wait.until(() => expect(modeLabel()).toBe("Default"));
+
+      expect([before, tags]).toEqual([["Default", null], [["Default", Resources.defaultModeTag, "true"], ["Read Only", "", "false"], ["Full Access", "", "false"],
+        [Resources.formatChangeDefaultMode("Alice"), "", "null"]]]);
+      expect(memberModes()).toEqual([["c1", "alice", "full-access"], ["c1", "alice", null]]);
+    });
+
+    it("names it for each of several recipients, and warns of none", async () => {
+      arrange(null);
+      withModes();
+      await prepare();
+      await render();
+      await ready();
+      await type("@Bob and @Alice, have a look");
+
+      await Wait.until(() => expect(buttonLabel()).toBe("@Bob, @Alice"));
+      await Wait.until(() => expect([modeLabel(), risky()]).toEqual(["Default", null]));
+    });
+
+    it("offers it on a row of its own when the list has only the mode saved for the chat", async () => {
+      arrange("read-only");
+      context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", null, true, null, true)], true, false, null, false,
+        modes.slice(1, 2), null));
+      await prepare();
+      await render();
+      await ready();
+
+      await click(access());
+      expect(modeRows().map(t => [t[0], t[4]])).toEqual([["Read Only", "true"], [Resources.defaultModeTag, "false"], [Resources.formatChangeDefaultMode("Alice"), "null"]]);
+    });
+  });
+
   describe("of a teammate whose agent learns its modes from its sessions", () => {
     const learning = ProviderKind.fromJson({ ...SampleData.codex.toJson(), learnsModes: true });
     const listing = (listed: readonly ProviderMode[]): void => {
@@ -4821,8 +4877,9 @@ describe("ComposerComponent", () => {
           await type("@Zoe hello");
         await fixture.whenStable();
       };
-      const zoe = (mode: string | null, settings: ChatMemberSettings | null = null): JsonValue =>
-        [new ChatMember("c1", "alice", "t", null, false).toJson(), new ChatMember("c1", "zoe", "t", null, false, mode, settings).toJson()];
+      const zoe = (mode: string | null, settings: ChatMemberSettings | null = null, follows: boolean = false): JsonValue =>
+        [new ChatMember("c1", "alice", "t", null, false).toJson(),
+          new ChatMember("c1", "zoe", "t", null, false, mode, settings, null, null, [], [], null, follows).toJson()];
 
       it.each(people.flatMap(who => [{ who, name: "model", mode: null, settings: new ChatMemberSettings("gpt-5-mini", null) },
         { who, name: "effort", mode: null, settings: new ChatMemberSettings(null, "high") },
@@ -4847,9 +4904,11 @@ describe("ComposerComponent", () => {
           expect([sent()[0]?.responderTeammateId, sent()[0]?.mentionedTeammateIds].flat()).toContain("zoe");
         });
 
-      it.each(people.flatMap(who => [{ who, own: "read-only", mode: "full-access", marked: true }, { who, own: "auto", mode: "full-access", marked: true },
-        { who, own: "read-only", mode: "auto", marked: false }, { who, own: "ask", mode: "auto", marked: false }]))(
-        "gives a message it held back when the first load lets $who, shown as $own, work as $mode, and sends it at the next Enter", async ({ who, own, mode, marked }) => {
+      it.each(people.flatMap(who => [{ who, own: "read-only", mode: "full-access", follows: false, marked: true },
+        { who, own: "auto", mode: "full-access", follows: false, marked: true }, { who, own: "read-only", mode: "auto", follows: false, marked: false },
+        { who, own: "ask", mode: "auto", follows: false, marked: false }, { who, own: "read-only", mode: null, follows: true, marked: false }]))(
+        "gives a message it held back when the first load lets $who, shown as $own, work as $mode (the provider's default: $follows), and sends it at the next Enter",
+        async ({ who, own, mode, follows, marked }) => {
           const chat = new DeferredResponse();
           const list = new DeferredResponse();
           const members = new DeferredResponse();
@@ -4861,7 +4920,7 @@ describe("ComposerComponent", () => {
           const before = risky();
           await key("Enter");
 
-          members.resolve(zoe(mode));
+          members.resolve(zoe(mode, null, follows));
           await Wait.until(() => expect(box().readOnly).toBe(false));
           await ready();
           const back = [box().value, sent().length, !Object.isNull(risky()), unsentReasons()];

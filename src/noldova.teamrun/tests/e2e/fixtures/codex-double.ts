@@ -179,7 +179,11 @@ export class CodexDouble {
   private static async waitAsync(variable: string): Promise<void> {
     const address = process.env[variable];
     if (!Object.isUndefined(address))
-      await (await fetch(address)).arrayBuffer();
+      await CodexDouble.untilReleasedAsync(address);
+  }
+
+  private static async untilReleasedAsync(address: string): Promise<void> {
+    await (await fetch(address)).arrayBuffer();
   }
 
   private handleLine(line: string): void {
@@ -548,11 +552,11 @@ export class CodexDouble {
     }
   }
 
-  private async askApprovalAsync(turn: DoubleTurn, command: string): Promise<void> {
+  private async askApprovalAsync(turn: DoubleTurn, command: string, cwd: string = process.cwd()): Promise<void> {
     this.askCounter += 1;
     const id = `double-ask-${this.askCounter}`;
     const answered = new Promise<JsonReader>(resolve => this.asks.set(id, resolve));
-    this.write({ id, method: "item/commandExecution/requestApproval", params: { ...turn.toJson(), itemId: id, command, cwd: process.cwd(), reason: null } });
+    this.write({ id, method: "item/commandExecution/requestApproval", params: { ...turn.toJson(), itemId: id, command, cwd, reason: null } });
     const answer = await answered;
     CodexDouble.log(`${CodexDouble.ASK_PREFIX}${JSON.stringify(answer.toJson())}`);
     this.answer(turn, `${CodexDouble.ASK_PREFIX}${answer.hasField("decision") ? JSON.stringify(answer.readValue("decision")) : "no decision"}`);
@@ -636,6 +640,12 @@ export class CodexDouble {
 
   private async playAsync(turn: { threadId: string; turnId: string }, scripted: JsonReader): Promise<void> {
     CodexDouble.log(`scene: ${scripted.readString("asked")}`);
+    if (scripted.hasField("asks")) {
+      await this.askApprovalAsync(new DoubleTurn(turn.threadId, turn.turnId), scripted.readString("asks"), this.folderOf(turn.threadId));
+      return;
+    }
+    if (scripted.hasField("heldBy"))
+      await CodexDouble.untilReleasedAsync(scripted.readString("heldBy"));
     for (const item of scripted.hasField("items") ? scripted.readObjectArray("items") : []) {
       const shown = item.toJson();
       if (scripted.hasField("outputParts"))
@@ -726,6 +736,11 @@ export class CodexDouble {
     finally {
       client.stop();
     }
+  }
+
+  private folderOf(threadId: string): string {
+    const thread = this.threads.get(threadId);
+    return thread?.hasField("cwd") === true ? thread.readString("cwd") : process.cwd();
   }
 
   private connect(threadId: string): IMcpClient {

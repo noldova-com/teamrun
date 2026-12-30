@@ -58,6 +58,7 @@ export class Resources {
   public static readonly inlineRowClass: string = "inline";
   public static readonly columnRowClass: string = "nol-teamrun-column";
   public static readonly fromPersonRowClass: string = "from-person";
+  public static readonly ownWordsRowClass: string = "own-words";
   public static readonly emptyReplyShownRowClass: string = "empty-reply-shown";
   public static readonly blankRowClass: string = "blank";
   public static readonly followsTextRowClass: string = "follows-text";

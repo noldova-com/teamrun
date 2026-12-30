@@ -974,10 +974,11 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Only where the rows below end too soon, near the chat's end, it brings more above, until the view is full.
   One request is enough for either opening, and the chat's approvals are asked for at the same time, so a busy runtime is waited for once.
   The window asks as soon as the person clicks the chat, while its tab is drawn (`ChatStoreService.conversationOpening`), and the tab waits for that same read; when it fails first, the tab asks again.
-  The page of a chat the person opens is loaded only once the chat's messages are read (`ConversationLoader`), so the window keeps the tab before in view until the new one can show them; the tab and its title change at once.
-  It waits for at most `Resources.openingReadPatienceMilliseconds`, which is shorter than the window keeps a tab in view.
-  When no tab was open at the click, nothing could stay in view, so the page is loaded at once.
-  So is the page of a tab from the last session when the person first clicks that tab: the window doesn't tell the loader which tab it loads, so such a tab opens with its message box first.
+  Desktop loads the conversation component once and asks `ConversationLoader.whenReady` about each chat tab separately.
+  The tab and its title change at once.
+  If the messages are ready, the function returns immediately so the page can appear in the same frame.
+  While the selected chat's opening read is pending, the previous page stays in view for up to `Resources.openingReadPatienceMilliseconds`.
+  With no previous tab or no matching opening read, as for a restored tab, the page can show as soon as its component loads.
   A tab whose chat still isn't read then is painted once without messages, and `HistoryComponent` draws them after that paint (`PaintPacerService`); until then it shows nothing of the chat a reused tab showed before, and a jump to a message waits; a window that isn't shown paints nothing, so it draws them at once.
   The core parses each stored message of such a page once (`ExpandedRecord.value`), and writes it as JSON again only for the reply that brings it.
   A read of the rows just before or after the ones held is such a page too.
@@ -2664,6 +2665,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A working reply keeps its Activity line in its body, above or under its text as Show only a reply's last text says, until it ends.
   While the history is at least `Resources.hangingHistoryWidth`, 65rem, wide, `HistoryComponent` binds `hanging`, from a `ResizeObserver` on its host, so the avatar hangs in the margin before the text; narrower, the avatar leads the name line.
   The person's own message keeps the column layout, `MessageLayout.Column`, which draws it as a bubble at the end side with no avatar or name, and Rewind to here and Copy in the same footer line under the bubble.
+  The footer line's buttons stand `--nol-space-1` under the bubble, in space the message has anyway, so nothing moves as they show; before another sent or a waiting message that space is `--nol-space-2` more, so they lie on no bubble.
   A chat's wake that brought replies back, `WakeReceived.isChatReply`, draws no wake row: `HistoryComponent` draws one history message per reply, each by its `replyIndex` under its own teammate, the reply's name, never the wake message's sender, keyed by the message id for the first and `<message id>#<index>` for the others, the first carrying the row's label, and hides no other row for it.
   Each keeps its reply's outcome: a failed, cancelled or interrupted reply shows its state chip on its name line and a muted line under its text, such as "Carol · Failed", and one that came back without text shows only that line; the wake's own notes follow the last reply, and no message groups under a reply with such a line.
   A message also continues the shown row above it when both have the same author, by the kit author's id, and the same sender chat, on the same local day, less than the Chat details setting Group messages within (`teamrun.groupMinutes`, 0 to 60 minutes, 10 by default, read through `ChatDetails.groupMinutes`) apart, so at 0 none joins, and it has nothing of its own for the name line: no state chip or outside chip.
@@ -4780,6 +4782,7 @@ A coding agent running outside TeamRun on the same computer, such as a Codex or 
 - Each teammate has one chat for outside messages, without a project, titled `From outside TeamRun · <name>` and made again when it is gone.
   Making it publishes `StateInvalidated`, so it shows under Chats at once, as a chat made through a request does.
   It starts on the provider's default mode, never an unrestricted one, and never takes the teammate's own mode, so it never inherits Full Access; a mode the person raises by hand in that chat stays for that chat only.
+  `ChatListMembers` says so of that chat's members (`followsDefaultMode`), and the message box shows the provider's default mode there.
   A teammate whose outside chat is still answering refuses the next outside message, so an outside agent reads the reply before it sends again.
 - With `chat_id`, the message goes into that existing chat instead, any chat while the sessions are on, since the switch is the person's opt-in: to `teammate_id` when it is one of the chat's members, or to the chat's own teammate as `teamrun_list_chats` names it; an unknown or deleted chat, a teammate that isn't a member, or a chat with no teammate to answer is refused by name, and a chat still answering refuses it as busy, so it never queues.
   The reply runs in the teammate's mode in that chat, except that an unrestricted one, such as Full Access the person confirmed there or for the teammate, runs as the provider's default mode for that reply and every turn that follows from it, such as a wake or a sub-agent, also when the person changes the mode while it runs; the chat's mode stays as the person set it, and only the teammate's own outside chat keeps a mode the person raised by hand for outside messages.

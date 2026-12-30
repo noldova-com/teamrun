@@ -14,6 +14,7 @@ import "@noldova/context.core";
 import { CodexDouble } from "./codex-double.ts";
 import { DocsShot } from "./docs-shot.ts";
 import type { DocsTool } from "./docs-tool.ts";
+import type { HeldAnswer } from "./held-answer.ts";
 
 export class DocsScene {
   public static readonly SHOT_SWITCHES: readonly string[] = Object.isNull(DocsShot.folder) ? []
@@ -53,6 +54,16 @@ export class DocsScene {
 
   public reply(asked: string, answer: string, items: readonly object[] = []): this {
     this.turns.push({ asked, answer, items });
+    return this;
+  }
+
+  public ask(asked: string, command: string): this {
+    this.turns.push({ asked, asks: command });
+    return this;
+  }
+
+  public hold(asked: string, answer: string, held: HeldAnswer): this {
+    this.turns.push({ asked, answer, heldBy: held.address });
     return this;
   }
 

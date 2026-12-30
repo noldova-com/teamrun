@@ -308,7 +308,7 @@ LICENSE file in the root directory of this source tree.
               (triggered)="selectMode(teammate, choice.id, descriptor.displayName)"></button>
           }
           @if (offersDefaultMode()) {
-            <button type="button" nol-menu-item class="nol-teamrun-default-mode" [label]="resources.formatOwnDefaultMode(teammate.name)" [checked]="false" [disabled]="locked()"
+            <button type="button" nol-menu-item class="nol-teamrun-default-mode" [label]="defaultModeName()" [checked]="false" [disabled]="locked()"
               (triggered)="followDefaultMode(teammate)"></button>
           }
           @for (refused of refusedModes(); track refused.name) {
