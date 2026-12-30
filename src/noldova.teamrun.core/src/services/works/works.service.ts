@@ -47,7 +47,7 @@ export class WorksService implements IWorksService, IEventListener {
   }
 
   public start(): void {
-    this.save(() => this.checkAsync([], new Set(), false));
+    this.save(() => this.checkAsync(new Set(), false));
   }
 
   public async stopAsync(): Promise<void> {
@@ -89,28 +89,31 @@ export class WorksService implements IWorksService, IEventListener {
       const isRemoved = this.isRemovalOwed;
       this.isCheckOwed = false;
       this.isRemovalOwed = false;
-      const ended = [...this.ended];
-      this.ended.clear();
+      const due = new Set(this.ended.keys());
       if (!this.closing.signal.aborted)
         await this.timer.delayAsync(Resources.workSettleDelay, this.closing.signal).catch(() => undefined);
-      const recent = this.closing.signal.aborted ? [] : [...this.ended.keys()];
-      const seen = new Set([...ended, ...this.ended].filter(([, isSeen]) => isSeen).map(([id]) => id));
-      this.save(() => this.checkAsync(recent, seen, isRemoved));
+      this.save(() => this.checkAsync(due, isRemoved));
     }
     this.settling = null;
   }
 
-  private async checkAsync(recentIds: readonly string[], seenIds: ReadonlySet<string>, isRemoved: boolean): Promise<void> {
+  private async checkAsync(dueIds: ReadonlySet<string>, isRemoved: boolean): Promise<void> {
     const { works } = this.context;
-    if ((await works.listAtRestAsync(recentIds)).length > 0)
+    if ((await works.listAtRestAsync(this.recentIds(dueIds))).length > 0)
       await this.changeAsync(async transaction => {
-        for (const workId of await works.listAtRestAsync(recentIds, transaction))
-          await works.endAsync(workId, this.now(), (chatId, replyId) => seenIds.has(replyId) || this.windows.isSeen(chatId), transaction);
+        for (const workId of await works.listAtRestAsync(this.recentIds(dueIds), transaction))
+          await works.endAsync(workId, this.now(), (chatId, replyId) => this.ended.get(replyId) === true || this.windows.isSeen(chatId), transaction);
         await works.pruneAsync(this.timer.now(), transaction);
         return true;
       });
     else if (isRemoved)
       this.tell();
+    for (const id of dueIds)
+      this.ended.delete(id);
+  }
+
+  private recentIds(dueIds: ReadonlySet<string>): readonly string[] {
+    return this.closing.signal.aborted ? [] : [...this.ended.keys()].filter(t => !dueIds.has(t));
   }
 
   private async seeAsync(chatId: string): Promise<void> {
