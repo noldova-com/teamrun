@@ -18611,6 +18611,10 @@ export declare class Draft {
    */
   public readonly answeredFlags: readonly AnsweredFlag[];
   /**
+   * The id of the save that stored this text, whichever window made it, or null when that save had none. Omitted from JSON when null.
+   */
+  public readonly writeId: string | null;
+  /**
    * Initializes a draft.
    * @param chatId Nonblank chat id.
    * @param text The text.
@@ -18619,14 +18623,15 @@ export declare class Draft {
    * @param revision Positive safe integer revision.
    * @param updatedAt Nonblank timestamp.
    * @param answeredFlags The flags the text answers; none by default.
+   * @param writeId The nonblank id of the save that stored it; null by default.
    * @throws ArgumentException when a string is blank or the revision is not a positive safe integer.
    */
   public constructor(
     chatId: string, text: string, attachments: readonly MessageAttachment[], missing: readonly string[], revision: number, updatedAt: string,
-    answeredFlags?: readonly AnsweredFlag[]);
+    answeredFlags?: readonly AnsweredFlag[], writeId?: string | null);
   /**
    * Decodes a draft.
-   * @param value Object with chatId, text, attachments, missing, revision and updatedAt, and optional answeredFlags.
+   * @param value Object with chatId, text, attachments, missing, revision and updatedAt, and optional answeredFlags and writeId.
    * @param path Diagnostic field path; defaults to the JSON root.
    * @returns The draft; does not access the filesystem.
    * @throws JsonException for missing or incorrectly typed fields.

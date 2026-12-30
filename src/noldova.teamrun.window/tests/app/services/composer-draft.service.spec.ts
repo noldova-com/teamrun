@@ -774,6 +774,24 @@ describe("ComposerDraftService", () => {
     expect([box.text, new Set(context.forgottenTexts)]).toEqual(["Hello world", new Set(context.keptTexts.map(t => t.key))]);
   });
 
+  it.each([["Hello wor", "Hello world"], ["one line\nremoved", "one line"]])("puts a message back once in another window after a save of %j that got no answer", async (saved, typed) => {
+    const box = await DraftBox.openAsync(services.provide());
+    stored.losesSaves = true;
+    box.type(saved);
+    await box.draft.flush();
+    stored.losesSaves = false;
+    box.type(typed);
+    const [handed] = [...context.textReaders.values()].map(t => t());
+    const before = stored.textOf("c1");
+    context.windowKey = "window-2";
+    context.keptTexts = [Required.of(handed)];
+
+    const opened = new DraftBox(startAgain());
+
+    await Wait.until(() => expect(context.forgottenTexts).toHaveLength(1));
+    expect([before, stored.textOf("c1"), opened.text]).toEqual([saved, typed, typed]);
+  });
+
   it("hands over the flags an unsent message answers, and saves them with it once it is put back", async () => {
     const flags = SampleFlags.answered(SampleFlags.of("f1", "Which branch?"));
     const text = "> Which branch?\n\nFrom main.";

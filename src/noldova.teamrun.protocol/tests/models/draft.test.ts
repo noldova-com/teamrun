@@ -39,12 +39,22 @@ export class DraftTests {
   }
 
   @TestMethod
+  public namesTheSaveThatStoredItOnlyWhenItHasAnId(): void {
+    const json = { ...DraftTests.json, writeId: "save-1" };
+
+    Assert.areEqual(JSON.stringify(json), JSON.stringify(Draft.fromJson(json).toJson()));
+    Assert.isNull(Draft.fromJson(DraftTests.json).writeId);
+    Assert.throws(() => Draft.fromJson({ ...DraftTests.json, writeId: " " }), JsonException);
+  }
+
+  @TestMethod
   public rejectsInvalidArguments(): void {
     const files = [new MessageAttachment("notes.txt", "text/plain", 4, "/notes.txt")];
 
     Assert.throws(() => new Draft(String.empty, "", files, [], 1, "now"), ArgumentException);
     Assert.throws(() => new Draft("conv-1", "", files, [], 1, String.empty), ArgumentException);
     Assert.throws(() => new Draft("conv-1", "", files, [" "], 1, "now"), ArgumentException);
+    Assert.throws(() => new Draft("conv-1", "", files, [], 1, "now", [], " "), ArgumentException);
     for (const revision of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1])
       Assert.throws(() => new Draft("conv-1", "", files, [], revision, "now"), ArgumentException);
   }

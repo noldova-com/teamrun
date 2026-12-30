@@ -76,8 +76,7 @@ export class KeptMessage {
   }
 
   private isFrom(state: DraftState): boolean {
-    return state.revision === this.revision
-      || !Object.isNull(this.writeId) && state.lastWrite?.id === this.writeId && state.lastWrite.revision === state.revision;
+    return state.revision === this.revision || !Object.isNull(this.writeId) && state.draft?.writeId === this.writeId;
   }
 
   private static holds(whole: string, part: string): boolean {
