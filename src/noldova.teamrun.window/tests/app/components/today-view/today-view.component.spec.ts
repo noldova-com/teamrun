@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { onTestFinished } from "vitest";
+
 import "@noldova/context.core";
 import {
   ApprovalDecideParams, ApprovalKind, ApprovalQuestion, DetailKind, EventName, MessageDetail, MessageStatus, MethodName, PersonFlagIdParams, PlanStep,
@@ -353,6 +355,13 @@ describe("TodayViewComponent", () => {
       "Writer | Check the page | German texts | 7 min"]]);
   });
 
+  it("shows when finished work began while its end isn't known", async () => {
+    today.works = new WorkList([], [TodayPart.work("m1", "Add a distance field", 11, "c1", "tester")]);
+    await today.openAsync();
+
+    expect(today.texts()).toEqual(["Tester | Add a distance field | Trail notes | 11 min"]);
+  });
+
   it("opens the last answer of finished work, and keeps its tab with Ctrl+Enter", async () => {
     today.works = new WorkList([], finish(1));
     today.reply("last-f1", "c1", "builder", 1);
@@ -391,6 +400,20 @@ describe("TodayViewComponent", () => {
     expect(today.context.allParametersOf(MethodName.WorkClear).map(t => WorkClearParams.fromJson(t).replyIds.length)).toEqual([12]);
     expect([today.headings(), today.element().textContent.trim(), document.activeElement]).toEqual([[], Resources.todayEmpty,
       today.element().querySelector(".page")]);
+  });
+
+  it("leaves the focus where the person put it while finished work was cleared", async () => {
+    today.works = new WorkList([], finish(2));
+    await today.openAsync();
+    const elsewhere = document.createElement("button");
+    today.element().after(elsewhere);
+    onTestFinished(() => elsewhere.remove());
+    clear().click();
+    elsewhere.focus();
+    await today.settleAsync();
+    await Wait.until(() => expect(today.rows()).toHaveLength(0));
+
+    expect(document.activeElement).toBe(elsewhere);
   });
 
   it("says when the finished work couldn't be cleared, and keeps it", async () => {
