@@ -18,7 +18,7 @@ export class ProvidersApiTests {
       "AbortTimer", "AgentSdkQueryFactory", "AppServerClient", "AppServerClientInfo", "AppServerException", "AppServerInitialization", "SummaryText",
       "AppServerUnavailableException", "BoundedOutput", "TailOutput", "ClaudeAdapter", "ClaudeChat", "ClaudeCompactionReader", "ClaudeSessionFile",
       "ClaudeMemoryFolder", "ClaudeMemoryMerge", "ClaudeEnvironment", "ApiKeyGrant", "ApiKeyPrinter", "ApiKeyCommand", "ApiKeyServer", "ClaudeInput",
-      "ClaudeLaunch", "ClaudePlan", "ClaudePrompt", "ClaudeReminders", "ClaudeRun", "ClaudeSignInReader", "ClaudeSubAgents",
+      "ClaudeLaunch", "ClaudePlan", "ClaudePrompt", "ClaudeReminders", "ClaudeCutTask", "ClaudeRun", "ClaudeSignInReader", "ClaudeSubAgents",
       "ClaudeDiagnostics", "ClaudeOutputScope", "ClaudeHiddenListener", "ClaudeHiddenWake", "ClaudeShownQuestions", "ClaudeKeyHandoff", "ClaudeKeyHandoffs",
       "ClaudeManagedPolicy", "ClaudePolicyReader", "CodexFileChange",
       "ClaudeTasks", "ClaudeTurn", "ClaudeUsageLedger", "ClaudeUsageReader", "CodexAccount", "CodexChildAnswer", "CodexAdapter", "CodexAppServerDownload", "CodexAppServerProgram", "CodexServerChoice", "CodexServerReading", "CodexKeyTicket", "CodexKeyStart", "CodexKeyDelivery", "CodexCompactionReader", "CodexSessionFile", "JsonlTail", "SessionFileCarry", "SessionLoss", "CodexEnvironment", "CodexItemReader", "CodexLogin", "CodexMoveEnds", "CodexMoves", "CodexSteers", "CodexRateLimits", "CodexRequestRouter", "CodexLeftAgents", "CodexSubAgents", "CodexTasks", "CodexTerminals", "CodexTurn",

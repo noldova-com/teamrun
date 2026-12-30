@@ -108,6 +108,7 @@ jobs:
           path: |
             ${{ env.CHECKOUT || github.workspace }}/node_modules/.vite
             ${{ env.CHECKOUT || github.workspace }}/_build/angular-tests.log
+            ${{ env.CHECKOUT || github.workspace }}/_build/angular-activity.jsonl
             ${{ env.CHECKOUT || github.workspace }}/_build/angular-pre-bundle.json
             ${{ env.CHECKOUT || github.workspace }}/_build/angular-spec-transforms
             ${{ env.CHECKOUT || github.workspace }}/src/.vitest/attachments

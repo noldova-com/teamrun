@@ -501,6 +501,27 @@ export class AutomationsServiceTests {
   }
 
   @TestMethod
+  public async keepsTheYesThatTheWindowSends(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { automations: [saved] } = await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+    const id = saved?.id ?? "";
+    AutomationsServiceTests.mark(host, "ask", "edits");
+    await AutomationsServiceTests.nextRunAsync(host);
+    const key = (await host.automations.listAsync()).automations[0]?.offer?.key ?? "none";
+
+    const response = await host.dispatcher.dispatch(new Request("1", MethodName.AutomationAgree, new AutomationAgreeParams(id, key).toJson()));
+    const { automations: [answered] } = AutomationsPayload.fromJson(response.payload);
+    const { automations: [listed] } = await host.automations.listAsync();
+    await host.automations.switchAsync(new AutomationSwitchParams(id, true));
+    await AutomationsServiceTests.nextRunAsync(host);
+
+    Assert.areNotEqual("none", key);
+    for (const automation of [answered, listed])
+      Assert.areEqual(`${id} false null null`, `${String(automation?.id)} ${String(automation?.isOn)} ${String(automation?.note)} ${String(automation?.offer)}`);
+    Assert.areEqual("ask", host.adapter.requests.map(t => t.requested.mode).join());
+  }
+
+  @TestMethod
   @TestData("more", "Allow everything without asking")
   @TestData("saved", "Allow changing files without asking")
   @TestData("unclear", "nothing")

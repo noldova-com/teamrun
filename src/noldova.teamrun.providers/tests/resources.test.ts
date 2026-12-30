@@ -96,6 +96,15 @@ export class ResourcesTests {
   }
 
   @TestMethod
+  public namesEveryTaskTeamRunEndedOnALineOfItsOwnWithTheReasonAndThatThePersonDidNotStopThem(): void {
+    const tasks = [Resources.formatClaudeCutTask(" npm test\n  --watch", "b1"), Resources.formatClaudeCutTask("Run the probes", "b2")];
+
+    Assert.areEqual("From TeamRun: since your last turn here, TeamRun ended these background tasks of yours, so they no longer run and won't wake this chat:\n"
+      + "- \"npm test\" (b1)\n- \"Run the probes\" (b2)\nThe person didn't stop them. The reason: TeamRun started Claude Code again because the model changed.",
+      Resources.formatClaudeTasksCut(tasks, Resources.formatClaudeStartedAgain([Resources.claudeModelCause])));
+  }
+
+  @TestMethod
   public wrapsTheRoleAsBeforeAndAsThePersonEditedIt(): void {
     Assert.areEqual("TeamRun teammate role for this turn (replaces any previous teammate role):\nBe brief\n\nTask:\n\nHi", Resources.formatRolePrompt("Be brief", "Hi"));
     Assert.areEqual("TeamRun teammate role for this turn (replaces any previous teammate role):\nNo additional teammate role instructions.\n\nTask:\n\nHi",

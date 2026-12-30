@@ -13,6 +13,7 @@ import { type ILog, type ITimer, type ITurnListener, MovableCommand, NodeTimer, 
 import { BackgroundTaskStatus } from "@noldova/teamrun.protocol";
 
 import type { IClaudeQuery } from "../../interfaces/i-claude-query.js";
+import { ClaudeCutTask } from "../../models/claude-cut-task.js";
 import { ForegroundClaudeTask } from "../../models/foreground-claude-task.js";
 import { RunningClaudeTask } from "../../models/running-claude-task.js";
 import { Resources } from "../../resources.js";
@@ -27,6 +28,7 @@ export class ClaudeTasks {
   private readonly foreground: Map<string, ForegroundClaudeTask> = new Map();
   private readonly running: Map<string, RunningClaudeTask> = new Map();
   private readonly movedCalls: Set<string> = new Set();
+  private cut: readonly ClaudeCutTask[] = [];
   private activity: (() => void) | null = null;
   private endReason: string | null = null;
 
@@ -37,6 +39,17 @@ export class ClaudeTasks {
 
   public get hasRunning(): boolean {
     return this.running.size > 0;
+  }
+
+  public takeCut(): readonly ClaudeCutTask[] {
+    const cut = this.cut;
+    this.cut = [];
+    return cut;
+  }
+
+  public noteEntry(entryId: string): void {
+    for (const task of this.running.values())
+      task.noteEntry(entryId);
   }
 
   public watch(activity: () => void): void {
@@ -117,7 +130,7 @@ export class ClaudeTasks {
     }
     task.listener.onWakeOwed?.(message.task_id);
     const status = Resources.claudeTaskStatuses[message.status];
-    const reason = status === BackgroundTaskStatus.Stopped ? this.reasonOf(task) : null;
+    const reason = status === BackgroundTaskStatus.Stopped ? this.cutReasonOf(message.task_id, task) : null;
     const code = Resources.claudeExitCodePattern.exec(message.summary)?.[1];
     await task.listener.onTaskEndedAsync(new TaskEnd(message.task_id, Object.isNull(reason) ? status : BackgroundTaskStatus.Ended,
       Object.isUndefined(code) ? null : Number(code), reason));
@@ -137,15 +150,18 @@ export class ClaudeTasks {
       task.follower?.finish();
     for (const [taskId, task] of running)
       try {
-        await task.listener.onTaskEndedAsync(new TaskEnd(taskId, BackgroundTaskStatus.Ended, null, this.reasonOf(task)));
+        await task.listener.onTaskEndedAsync(new TaskEnd(taskId, BackgroundTaskStatus.Ended, null, this.cutReasonOf(taskId, task)));
       }
       catch (error) {
         log?.write(Resources.formatClaudeTaskEndUnrecorded(taskId, FailureDescriber.describe(error)));
       }
   }
 
-  private reasonOf(task: RunningClaudeTask): string | null {
-    return task.isStopAsked ? null : this.endReason;
+  private cutReasonOf(taskId: string, task: RunningClaudeTask): string | null {
+    const reason = task.isStopAsked ? null : this.endReason;
+    if (!Object.isNull(reason))
+      this.cut = [...this.cut, new ClaudeCutTask(Resources.formatClaudeCutTask(task.description ?? task.command, taskId), task.entries)];
+    return reason;
   }
 
   private settle(taskId: string): void {
