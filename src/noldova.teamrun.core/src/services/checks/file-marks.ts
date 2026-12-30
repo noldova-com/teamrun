@@ -34,6 +34,10 @@ export class FileMarks {
     return [...marks].filter(([path, mark]) => Resources.marksWithoutContent.includes(mark) || now.get(path) !== mark).map(([path]) => path);
   }
 
+  public static uncomparedOf(marks: ReadonlyMap<string, string | null>, now: ReadonlyMap<string, string | null>): readonly string[] {
+    return [...now].filter(([path, mark]) => [mark, marks.get(path) ?? null].some(t => Resources.marksWithoutContent.includes(t))).map(([path]) => path);
+  }
+
   private static async markLeftAsync(folder: string, tools: ToolPaths, left: Iterable<string>, marks: Map<string, string | null>,
     signal: AbortSignal | undefined): Promise<void> {
     for (const path of left) {

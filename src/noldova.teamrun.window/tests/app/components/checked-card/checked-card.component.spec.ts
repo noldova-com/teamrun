@@ -51,6 +51,8 @@ describe("CheckedCardComponent", () => {
     await fixture.whenStable();
   };
   const newsOf = (...files: readonly string[]): CheckNews => CheckNews.of(new WorkCheckChanges("m1", base.at, files, "k1"));
+  const uncomparedOf = (files: readonly string[], ...uncompared: readonly string[]): CheckNews =>
+    CheckNews.of(new WorkCheckChanges("m1", base.at, files, "k1", uncompared));
   const showAsync = async (work: WorkCheck, news: CheckNews | null = null): Promise<void> => {
     fixture.componentRef.setInput("work", work);
     fixture.componentRef.setInput("news", news);
@@ -103,7 +105,8 @@ describe("CheckedCardComponent", () => {
   it("keeps an empty line until the files are read, then says what changed, and has none for a check without a result", async () => {
     const line = (): string | undefined => element().querySelector(".since")?.textContent.replace("history", "").replaceAll(/\s+/gu, " ").trim();
     const said: (string | undefined)[] = [];
-    for (const news of [null, newsOf(), newsOf("a.ts"), newsOf("a.ts", "b.ts"), CheckNews.unread(base.at)]) {
+    for (const news of [null, newsOf(), newsOf("a.ts"), newsOf("a.ts", "b.ts"), CheckNews.unread(base.at), uncomparedOf([], "shared"),
+      uncomparedOf([], "shared", "data"), uncomparedOf(["a.ts"], "shared")]) {
       await showAsync(base, news);
       said.push(line());
     }
@@ -113,6 +116,9 @@ describe("CheckedCardComponent", () => {
     }
 
     expect(said).toEqual(["", "Nothing changed since", "1 file changed since a.ts", "2 files changed since a.ts, b.ts", "The files can't be read now",
+      "1 path couldn't be compared shared; later changes there may go undetected",
+      "2 paths couldn't be compared shared, data; later changes there may go undetected",
+      "1 file changed since, 1 couldn't be compared a.ts; not compared: shared; later changes there may go undetected",
       undefined, undefined, undefined]);
   });
 
@@ -250,7 +256,7 @@ describe("CheckedCardComponent", () => {
       const line = parseFloat(getComputedStyle(Required.of(element().querySelector(".rows p"))).lineHeight);
 
       for (const news of [newsOf(), newsOf("a.ts"), newsOf(...Array.from({ length: 40 }, (_, index) => `src/parts/part-${index}.ts`)),
-        CheckNews.unread(base.at)]) {
+        CheckNews.unread(base.at), uncomparedOf(["src/cart.ts"], "src/shared")]) {
         await showAsync(base.with({ what: "The cart keeps its items." }), news);
         expect(places()).toEqual(first);
       }

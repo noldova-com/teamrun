@@ -27643,6 +27643,13 @@ export declare class FileMarks {
    * @returns The paths of the files that hold something else, with each that couldn't be read or was no regular file then, or is so now.
    */
   public static changedOf(marks: ReadonlyMap<string, string | null>, now: ReadonlyMap<string, string | null>): readonly string[];
+  /**
+   * Finds the paths a comparison tells nothing sure about.
+   * @param marks The marks read before.
+   * @param now The marks read now.
+   * @returns The paths that couldn't be read or were no regular file then, or are so now.
+   */
+  public static uncomparedOf(marks: ReadonlyMap<string, string | null>, now: ReadonlyMap<string, string | null>): readonly string[];
 }
 
 /**

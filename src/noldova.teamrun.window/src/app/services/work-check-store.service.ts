@@ -188,14 +188,14 @@ export class WorkCheckStoreService {
     if (this.looks.get(messageId) !== look)
       return;
     this.looks.delete(messageId);
-    this.tell(messageId, news.files.length === 0 ? news : this.asFirstShown(chatId, messageId, news));
+    this.tell(messageId, news.isNaming ? this.asFirstShown(chatId, messageId, news) : news);
   }
 
   private asFirstShown(chatId: string, messageId: string, news: CheckNews): CheckNews {
     const [keys, shown] = [this.shownKeysOf(chatId), Resources.formatShownFiles(messageId, news.at, news.said)];
-    const key = keys.get(shown) ?? news.key;
-    keys.set(shown, key);
-    return news.withKey(key);
+    const first = keys.get(shown) ?? news.key;
+    keys.set(shown, first);
+    return news.key === first ? news : news.asUnseen();
   }
 
   private shownKeysOf(chatId: string): Map<string, string> {

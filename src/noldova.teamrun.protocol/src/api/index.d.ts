@@ -24402,20 +24402,29 @@ export declare class WorkCheckChanges {
   public readonly messageId: string;
   /** The time of the check the files were compared with, as `WorkCheck.at`. */
   public readonly at: string;
-  /** The files that hold something else now; none when nothing changed or the check has no result. */
+  /** The files known to hold something else now; none when nothing changed or the check has no result. */
   public readonly files: readonly string[];
-  /** What the checked files hold now, as one key; it changes when one of them does. */
+  /** What the checked files hold now, as one key; it changes when one of them does, but not with what an `uncompared` path holds. */
   public readonly filesKey: string;
+  /**
+   * The paths whose content couldn't be read at the check or can't be now, so a change there may go undetected; one that is another kind now, such as a file
+   * that became a folder, is in `files` too.
+   */
+  public readonly uncompared: readonly string[];
 
   /**
    * Initializes the value.
    * @param messageId The checked reply's id.
    * @param at The time of the check the files were compared with.
-   * @param files The files that hold something else now.
+   * @param files The files known to hold something else now.
    * @param filesKey What the checked files hold now, as one key.
+   * @param uncompared The paths whose content couldn't be read at the check or can't be now; none by default.
    * @throws {ArgumentException} When `messageId` is blank.
    */
-  public constructor(messageId: string, at: string, files: readonly string[], filesKey: string);
+  public constructor(messageId: string, at: string, files: readonly string[], filesKey: string, uncompared?: readonly string[]);
+
+  /** Whether there is nothing to tell: no file changed, and each could be compared. */
+  public get isEmpty(): boolean;
 
   /**
    * Reads the value from JSON.

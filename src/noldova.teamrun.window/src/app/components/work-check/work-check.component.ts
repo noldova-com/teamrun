@@ -62,7 +62,7 @@ export class WorkCheckComponent {
   protected readonly isAccepted: Signal<boolean> = computed(() => this.check()?.state === WorkCheckState.Accepted);
   protected readonly canRepeat: Signal<boolean> = computed(() => {
     const check = this.check();
-    return check?.state !== WorkCheckState.Done || (this.checks.newsOf(check)?.files ?? []).length > 0;
+    return check?.state !== WorkCheckState.Done || this.checks.newsOf(check)?.isNaming === true;
   });
   private readonly isInView: WritableSignal<boolean> = signal(false);
 
@@ -165,7 +165,7 @@ export class WorkCheckComponent {
   protected accept(work: WorkCheck, seen: CheckNews | null): void {
     void this.runAsync(async () => {
       const refused = await this.checks.acceptAsync(work, seen);
-      if (!Object.isNull(refused) && (seen?.files ?? []).length > 0)
+      if (!Object.isNull(refused) && seen?.isNaming === true)
         this.problem.set(Resources.workChangedAgain);
     });
   }

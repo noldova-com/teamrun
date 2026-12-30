@@ -403,7 +403,7 @@ describe("WorkCheckComponent", () => {
     await press("Accept");
 
     await Wait.until(() => expect(element().querySelector("[role='alert']")).toBeNull());
-    expect(context.allParametersOf(MethodName.WorkCheckAccept)).toEqual(["k1", "k2", "k3"].map(t => new WorkCheckAcceptParams("m1", done.at, t).toJson()));
+    expect(context.allParametersOf(MethodName.WorkCheckAccept)).toEqual(["", "", "k3"].map(t => new WorkCheckAcceptParams("m1", done.at, t).toJson()));
   });
 
   it("asks what changed only while it is in view, and again when the window comes back or a new check ends", async () => {

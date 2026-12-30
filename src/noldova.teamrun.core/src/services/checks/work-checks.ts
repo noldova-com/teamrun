@@ -127,7 +127,7 @@ export class WorkChecks {
       if (![WorkCheckState.Done, WorkCheckState.Accepted].includes(kept.check.state))
         throw new ServiceException(ErrorCode.Conflict, Resources.workCheckUnfinished, [messageId]);
       const changes = await this.changesOfAsync(kept);
-      if (changes.files.length > 0 && changes.filesKey !== seenKey)
+      if (!changes.isEmpty && changes.filesKey !== seenKey)
         return changes;
       await this.store.saveAsync(kept.withCheck(kept.check.with({ state: WorkCheckState.Accepted })));
       this.publish(kept.check.chatId);
@@ -344,7 +344,8 @@ export class WorkChecks {
     if ([...now].some(([path, mark]) => mark === Resources.unreadFileMark && marks.get(path) !== mark))
       throw new ServiceException(ErrorCode.Unavailable, Resources.workCheckFilesUnread, [check.messageId]);
     const key = createHash(Resources.keyDigestAlgorithm).update(JSON.stringify([...now])).digest("hex");
-    return new WorkCheckChanges(check.messageId, check.at, FileMarks.changedOf(marks, now), key);
+    const files = [...now].filter(([path, mark]) => marks.get(path) !== mark && marks.get(path) !== Resources.unreadFileMark).map(([path]) => path);
+    return new WorkCheckChanges(check.messageId, check.at, files, key, FileMarks.uncomparedOf(marks, now));
   }
 
   private async requireKeptAsync(messageId: string): Promise<KeptCheck> {
@@ -398,9 +399,11 @@ export class WorkChecks {
   }
 
   private showChange(running: RunningCheck, change: WorkChange): void {
+    const uncompared = FileMarks.uncomparedOf(change.marks, change.marks);
     this.show(running, {
       files: change.marks.size, added: change.added, removed: change.removed,
       limits: [...change.left.length === 0 ? [] : [Resources.formatWorkCheckNotShown(running.check.checker, change.left)],
+        ...uncompared.length === 0 ? [] : [Resources.formatWorkCheckNotCompared(uncompared)],
         ...change.isComplete ? [] : [Resources.workCheckIncomplete]]
     });
   }

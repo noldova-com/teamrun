@@ -16,23 +16,30 @@ export class WorkCheckChanges {
   public readonly at: string;
   public readonly files: readonly string[];
   public readonly filesKey: string;
+  public readonly uncompared: readonly string[];
 
-  public constructor(messageId: string, at: string, files: readonly string[], filesKey: string) {
+  public constructor(messageId: string, at: string, files: readonly string[], filesKey: string, uncompared: readonly string[] = []) {
     ArgumentException.throwIfNullOrWhitespace(messageId, Resources.messageIdField);
 
     this.messageId = messageId;
     this.at = at;
     this.files = [...files];
     this.filesKey = filesKey;
+    this.uncompared = [...uncompared];
   }
 
   public static fromJson(value: unknown, path?: string): WorkCheckChanges {
     const reader = JsonReader.fromValue(value, path);
     return new WorkCheckChanges(reader.readNonBlankString(Resources.messageIdField), reader.readString(Resources.atField),
-      reader.readStringArray(Resources.filesField), reader.readString(Resources.filesKeyField));
+      reader.readStringArray(Resources.filesField), reader.readString(Resources.filesKeyField),
+      reader.readStringArray(Resources.uncomparedField));
+  }
+
+  public get isEmpty(): boolean {
+    return this.files.length === 0 && this.uncompared.length === 0;
   }
 
   public toJson(): JsonObject {
-    return { messageId: this.messageId, at: this.at, files: [...this.files], filesKey: this.filesKey };
+    return { messageId: this.messageId, at: this.at, files: [...this.files], filesKey: this.filesKey, uncompared: [...this.uncompared] };
   }
 }

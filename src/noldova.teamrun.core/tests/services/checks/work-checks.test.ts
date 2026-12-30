@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { SqlQuery } from "@noldova/context.data.sql";
@@ -417,17 +417,17 @@ export class WorkChecksTests {
   }
 
   @TestMethod
-  @TestData("a link to a folder", "shared")
-  @TestData("a file that became a folder", "src/cart.ts")
-  @TestData("a file that couldn't be read at the check either", "src/cart.ts")
-  public async acceptsAPathThatHoldsNothingToReadOnceItWasNamed(what: string, named: string): Promise<void> {
+  @TestData("a link to a folder", " shared", "shared")
+  @TestData("a file that became a folder", "src/cart.ts src/cart.ts", "")
+  @TestData("a file that couldn't be read at the check either", " src/cart.ts", "src/cart.ts")
+  public async acceptsAPathThatHoldsNothingToReadOnceItWasNamed(what: string, named: string, limited: string): Promise<void> {
     await using host = await CoreHost.createInDataRootAsync();
     const work = await CheckedChat.createAsync(host);
     work.answer([]);
     const file = join(work.folder, "src/cart.ts");
     const reply = await work.replyAsync({ "src/cart.ts": "one\ntwo\n" }, what === "a link to a folder" ? { shared: "src" } : {});
     using _ = new HeldDatabases(() => what === "a file that couldn't be read at the check either" ? [file] : []);
-    await work.checkAsync(reply);
+    const { limits } = await work.checkAsync(reply);
     if (what === "a file that became a folder") {
       rmSync(file);
       mkdirSync(file);
@@ -437,7 +437,41 @@ export class WorkChecksTests {
     const { state } = await work.checkOfAsync(reply);
     const accepted = await work.acceptAsync(reply, unseen?.filesKey);
 
-    Assert.areEqual(`${named} Done null Accepted`, `${unseen?.files.join()} ${state} ${accepted} ${(await work.checkOfAsync(reply)).state}`);
+    Assert.areEqual(`${named} Done null Accepted`,
+      `${unseen?.files.join()} ${unseen?.uncompared.join()} ${state} ${accepted} ${(await work.checkOfAsync(reply)).state}`);
+    Assert.areEqual(limited === "" ? "" : `Can't be compared: ${limited}. Later changes there may go undetected.`,
+      limits.filter(t => t.startsWith("Can't be compared")).join());
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  @TestData("a link to a folder", "shared", "nothing")
+  @TestData("a link to a folder", "shared", "a file in it")
+  @TestData("a link to a folder", "shared", "the folder it leads to")
+  @TestData("a file it can't read", "src/cart.ts", "nothing")
+  @TestData("a file it can't read", "src/cart.ts", "its text")
+  public async saysThatAPathCantBeComparedWhetherItChangedOrNot(what: string, named: string, changed: string): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    work.answer([]);
+    const reply = await work.replyAsync({ "src/cart.ts": "one\ntwo\n", "other/cart.ts": "one\n" }, what === "a link to a folder" ? { shared: "src" } : {});
+    using _ = new HeldDatabases(() => what === "a file it can't read" ? [join(work.folder, "src/cart.ts")] : []);
+    const { limits } = await work.checkAsync(reply);
+    const before = await work.changesAsync(reply);
+    if (changed === "a file in it")
+      work.write({ "src/new.ts": "three\n" });
+    if (changed === "its text")
+      work.write({ "src/cart.ts": "three\n" });
+    if (changed === "the folder it leads to") {
+      unlinkSync(join(work.folder, "shared"));
+      symlinkSync(join(work.folder, "other"), join(work.folder, "shared"), "junction");
+    }
+
+    const now = await work.changesAsync(reply);
+
+    Assert.areEqual(` ${named}| ${named}`, [before, now].map(t => `${t.files.join()} ${t.uncompared.join()}`).join("|"));
+    Assert.areEqual(before.filesKey, now.filesKey);
+    Assert.isTrue(limits.includes(`Can't be compared: ${named}. Later changes there may go undetected.`));
     await host.engine.shutdown();
   }
 

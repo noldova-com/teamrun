@@ -238,7 +238,7 @@ describe("WorkCheckStoreService", () => {
   it.each([
     { how: "a reply ends", tell: (): void => context.emit(EventName.MessageUpdated, SampleData.replyWithSpeed(null, null, null).toJson()) },
     { how: "the clock ticks", tell: (clock: FakeClock): void => clock.advance(Resources.checkedFilesReadIntervalMilliseconds) }
-  ])("accepts by the files as they were when their number first showed, though $how and as many changed again", async ({ tell }) => {
+  ])("names no files as seen while they differ from those first shown, though $how and as many changed again", async ({ tell }) => {
     const clock = new FakeClock(0);
     const work = new WorkCheck("c1", "m1", "ben", "Ben", "Codex", "Ada", WorkCheckState.Done, SampleData.timestamp);
     const change = (key: string, files: readonly string[] = ["a.ts"]): FakeWindowPartContext =>
@@ -264,8 +264,77 @@ describe("WorkCheckStoreService", () => {
     const after = [await tellAsync("k6"), await tellAsync("k7", ["b.ts"])];
     leave();
 
-    expect([again, other, refused?.key, after]).toEqual(["k1", ["k3", "k1"], "k5", ["k5", "k5"]]);
-    expect(context.allParametersOf(MethodName.WorkCheckAccept)).toEqual([new WorkCheckAcceptParams("m1", work.at, "k1").toJson()]);
+    expect([again, other, refused?.key, after]).toEqual(["", ["k3", ""], "k5", ["", ""]]);
+    expect(context.allParametersOf(MethodName.WorkCheckAccept)).toEqual([new WorkCheckAcceptParams("m1", work.at, "").toJson()]);
+  });
+
+  it.each([
+    { how: "a reply ends", isRefused: false, tell: (): void => context.emit(EventName.MessageUpdated, SampleData.replyWithSpeed(null, null, null).toJson()) },
+    { how: "a reply ends", isRefused: true, tell: (): void => context.emit(EventName.MessageUpdated, SampleData.replyWithSpeed(null, null, null).toJson()) },
+    { how: "the clock ticks", isRefused: false, tell: (clock: FakeClock): void => clock.advance(Resources.checkedFilesReadIntervalMilliseconds) },
+    { how: "the clock ticks", isRefused: true, tell: (clock: FakeClock): void => clock.advance(Resources.checkedFilesReadIntervalMilliseconds) }
+  ])("sends no key when the first files are back while others are drawn, as $how, after a refusal: $isRefused", async ({ isRefused, tell }) => {
+    const clock = new FakeClock(0);
+    const work = new WorkCheck("c1", "m1", "ben", "Ben", "Codex", "Ada", WorkCheckState.Done, SampleData.timestamp);
+    let [file, key] = ["a.ts", "kA"];
+    const changes = (): WorkCheckChanges => new WorkCheckChanges("m1", work.at, [file], key);
+    context.answer(MethodName.WorkCheckChanges, () => changes().toJson());
+    context.answer(MethodName.WorkCheckAccept, t => WorkCheckAcceptParams.fromJson(t).seenKey === key ? null : changes().toJson());
+    WorkCheckStoreService.release(context);
+    store = new WorkCheckStoreService(context, clock);
+    await store.openAsync("c1");
+    const leave = store.follow(work);
+    if (isRefused)
+      await store.acceptAsync(work, null);
+    await Wait.until(() => expect(store.newsOf(work)?.key).toBe("kA"));
+    [file, key] = ["b.ts", "kB"];
+    tell(clock);
+    await Wait.until(() => expect(store.newsOf(work)?.files).toEqual(["b.ts"]));
+    [file, key] = ["a.ts", "kA"];
+
+    const refused = await store.acceptAsync(work, store.newsOf(work));
+    const accepted = await store.acceptAsync(work, store.newsOf(work));
+    leave();
+
+    expect([refused?.names, accepted]).toEqual(["a.ts", null]);
+    expect(context.allParametersOf(MethodName.WorkCheckAccept).slice(-2)).toEqual(["", "kA"].map(t => new WorkCheckAcceptParams("m1", work.at, t).toJson()));
+  });
+
+  it("accepts only the files it drew or those that were checked, in every order of readings and presses", async () => {
+    const work = new WorkCheck("c1", "m1", "ben", "Ben", "Codex", "Ada", WorkCheckState.Done, SampleData.timestamp);
+    const states: readonly (readonly string[])[] = [[], ["a.ts"], ["b.ts"], ["a.ts", "b.ts"]];
+    const steps = states.flatMap(t => [{ files: t, isPress: false }, { files: t, isPress: true }]);
+    const orders = steps.flatMap(t => steps.flatMap(u => steps.map(v => [t, u, v])));
+    let now: readonly string[] = [];
+    const changes = (): WorkCheckChanges => new WorkCheckChanges("m1", work.at, now, `k ${now.join()}`);
+    const wrong: string[] = [];
+    context.answer(MethodName.WorkCheckChanges, () => changes().toJson());
+    context.answer(MethodName.WorkCheckAccept, t =>
+      now.length === 0 || WorkCheckAcceptParams.fromJson(t).seenKey === changes().filesKey ? null : changes().toJson());
+
+    for (const order of orders) {
+      WorkCheckStoreService.release(context);
+      store = WorkCheckStoreService.of(context);
+      await store.openAsync("c1");
+      for (const { files, isPress } of order) {
+        now = files;
+        const drawn = store.newsOf(work);
+        if (!isPress) {
+          store.follow(work)();
+          for (let turn = 0; turn < 100 && store.newsOf(work) === drawn; turn++)
+            await Promise.resolve();
+          expect(store.newsOf(work)?.files).toEqual(files);
+          continue;
+        }
+        const refused = await store.acceptAsync(work, drawn);
+        const isDrawn = files.length === 0 || drawn?.files.join() === files.join();
+        const isTakenNext = Object.isNull(refused) || Object.isNull(await store.acceptAsync(work, store.newsOf(work)));
+        if (Object.isNull(refused) && !isDrawn || !isTakenNext)
+          wrong.push(order.map(t => `${t.isPress ? "press" : "read"} ${t.files.join()}`).join(", "));
+      }
+    }
+
+    expect([orders.length, wrong]).toEqual([512, []]);
   });
 
   it("forgets what changed once the chat was left, so its next opening claims nothing", async () => {

@@ -164,6 +164,7 @@ export class Resources {
   public static readonly commandsField: string = "commands";
   public static readonly commandsKeyField: string = "commandsKey";
   public static readonly filesKeyField: string = "filesKey";
+  public static readonly uncomparedField: string = "uncompared";
   public static readonly seenKeyField: string = "seenKey";
   public static readonly isTrustedField: string = "isTrusted";
   public static readonly goneFoldersField: string = "goneFolders";

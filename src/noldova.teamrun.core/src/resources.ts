@@ -6172,8 +6172,16 @@ export class Resources {
   }
 
   public static formatWorkCheckNotShown(checker: string, left: readonly string[]): string {
-    const more = left.length - Resources.maximumShownLeftFiles;
-    return `Not shown to ${checker}: ${left.slice(0, Resources.maximumShownLeftFiles).join(", ")}${more > 0 ? ` and ${more} more` : String.empty}.`;
+    return `Not shown to ${checker}: ${Resources.formatFirstPaths(left)}.`;
+  }
+
+  public static formatWorkCheckNotCompared(paths: readonly string[]): string {
+    return `Can't be compared: ${Resources.formatFirstPaths(paths)}. Later changes there may go undetected.`;
+  }
+
+  private static formatFirstPaths(paths: readonly string[]): string {
+    const more = paths.length - Resources.maximumShownLeftFiles;
+    return `${paths.slice(0, Resources.maximumShownLeftFiles).join(", ")}${more > 0 ? ` and ${more} more` : String.empty}`;
   }
 
   public static formatWorkCheckGone(name: string): string {

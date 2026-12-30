@@ -80,7 +80,7 @@ export class CheckedCardComponent implements ICopiedLine {
     return found === 0 ? "checked it and found no fault."
       : `checked it. It found ${found === 1 ? "1 fault" : `${found} faults`}, and ${writer} settled ${found === 1 ? "it" : found === 2 ? "both" : "them all"}.`;
   });
-  protected readonly hasChanges: Signal<boolean> = computed(() => (this.news()?.files ?? []).length > 0);
+  protected readonly hasChanges: Signal<boolean> = computed(() => this.news()?.isNaming === true);
   protected readonly outdated: string = "The check changed while you wrote. Read it before you send your words back.";
   public readonly copiedParts: Signal<readonly (CopiedPart | string)[]> = computed(() => {
     const work = this.work();
