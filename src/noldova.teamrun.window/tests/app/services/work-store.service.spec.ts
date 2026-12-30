@@ -12,7 +12,7 @@ import { TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  DetailKind, EventName, MessageDetail, MessageStatus, MethodName, PlanStep, PlanStepStatus, ReplyPlan, WorkClearParams, WorkList
+  DetailKind, EventName, MessageDetail, MessageStatus, MethodName, PlanStep, PlanStepStatus, ReplyPlan, WorkClearParams, Work, WorkList
 } from "@noldova/teamrun.protocol";
 
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
@@ -20,6 +20,7 @@ import { ClockService } from "../../../src/app/services/clock.service";
 import { WorkStoreService } from "../../../src/app/services/work-store.service";
 import { Resources } from "../../../src/resources";
 import { HeldAnswer } from "../../fixtures/held-answer.fixture";
+import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { TodayPart } from "../../fixtures/today-part.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
@@ -57,6 +58,56 @@ describe("WorkStoreService", () => {
     expect(rows().map(t => t[0])).toEqual(["m3", "m4"]);
   });
 
+  it.each([true, false])("leaves out work without another read once one reply waits and the other has ended, asked first: %s", async isAskedFirst => {
+    today.reply("r-a1", "c1", "builder", 2);
+    today.reply("w1", "c1", "tester", 3);
+    today.works = new WorkList([TodayPart.work("m1", "Two replies", 5, "c1", "builder", ["r-a1", "w1"])], []);
+    await createAsync();
+    const reads = today.context.count(MethodName.WorkList);
+    const end = (): void => today.endReply("w1");
+    const ask = (): Promise<void> => today.arriveAsync(today.ask("a1", "c1", "builder", "npm test", 2));
+    if (isAskedFirst)
+      await ask();
+    else
+      end();
+    expect(rows().map(t => t[0])).toEqual(["m1"]);
+    if (isAskedFirst)
+      end();
+    else
+      await ask();
+
+    expect([rows(), today.context.count(MethodName.WorkList)]).toEqual([[], reads]);
+    const decided = Required.of(today.approvals.get("a1")).withDecision("yes", SampleData.timestamp);
+    today.context.emit(EventName.ApprovalUpdated, decided.toJson());
+    today.context.emit(EventName.MessageUpdated, today.reply("r-a1", "c1", "builder", 2).toJson());
+
+    expect([rows().map(t => t[0]), today.context.count(MethodName.WorkList)]).toEqual([["m1"], reads]);
+  });
+
+  it.each<[string, boolean, string, readonly (readonly [string, string | null, string, string, number])[]]>([
+    ["of the other, which the person asked for", true, "writer", [["m1", "tester", "c1", "w1", 1], ["m2", "writer", "c3", "r9", 1]]],
+    ["of the one whose reply ended", false, "writer", [["m1", "tester", "c1", "w1", 1], ["m2", "writer", "c3", "r9", 1]]],
+    ["of the one who works on", false, "tester", [[Resources.formatSeveralWorksId("tester"), "tester", "c1", "w1", 2]]]
+  ])("names and opens the reply that still runs, not the newer one that has ended, beside a piece %s", async (_, isFromPerson, teammate, expected) => {
+    today.reply("w1", "c1", "tester", 5);
+    today.reply("w2", "c2", "writer", 3, [], MessageStatus.Completed);
+    today.works = new WorkList([
+      new Work("m1", "Two replies", isFromPerson, TodayPart.ago(4), null, "c2", "w2", MessageStatus.Completed, "writer", ["tester", "writer"], ["w1"]),
+      new Work("m2", "Another", false, TodayPart.ago(9), null, "c3", "r9", MessageStatus.Running, teammate, [], [])], []);
+    await createAsync();
+
+    expect(work.working().map(t => [t.id, t.teammateId, t.chatId, t.replyId, t.chatCount])).toEqual(expected);
+  });
+
+  it("keeps work whose last reply has ended until the engine says that it is finished", async () => {
+    today.reply("w1", "c1", "tester", 3);
+    today.works = new WorkList([TodayPart.work("m1", "One reply", 5, "c1", "tester", ["w1"])], []);
+    await createAsync();
+    today.endReply("w1");
+
+    expect(rows().map(t => t[0])).toEqual(["m1"]);
+  });
+
   it("puts what teammates started among themselves in one row for each teammate", async () => {
     today.works = new WorkList([TodayPart.work("m1", "Mine", 5, "c1", "builder"), TodayPart.work("m2", "", 6, "c1", "builder", [], [], false),
       TodayPart.work("m3", "Two", 7, "c2", "builder", [], [], false), TodayPart.work("m4", "Alone", 8, "c2", "tester", [], [], false)], []);
@@ -79,6 +130,19 @@ describe("WorkStoreService", () => {
     await createAsync();
 
     expect(rows()).toEqual([["old", Resources.workingLabel, 1]]);
+  });
+
+  it("shows a reply the list doesn't name once its first moment is over, without another read", async () => {
+    today.reply("new", "c2", "builder", 0);
+    await createAsync();
+    const reads = today.context.count(MethodName.WorkList);
+    today.clock.advance(Resources.unlistedReplyMilliseconds);
+    TestBed.tick();
+    expect(rows()).toEqual([]);
+    today.clock.advance(1);
+    TestBed.tick();
+
+    expect([rows(), today.clock.remaining, today.context.count(MethodName.WorkList)]).toEqual([[["new", Resources.workingLabel, 1]], [], reads]);
   });
 
   it("leaves out work in a chat it doesn't know", async () => {

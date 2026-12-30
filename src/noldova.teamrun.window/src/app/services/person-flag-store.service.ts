@@ -229,6 +229,9 @@ export class PersonFlagStoreService {
       return;
     this.flagsSignal.set(flags.toSorted((a, b) => a.createdAt.localeCompare(b.createdAt)));
     this.noteTabs(new Set(flags.map(t => t.chatId)));
+    const asked = this.asked();
+    if (!Object.isNull(asked) && (this.isListed || asked.chatId === told) && !flags.some(t => t.id === asked.id))
+      this.ask(null);
     for (const chatId of [...this.histories.keys()].filter(t => (this.isListed || t === told) && !flags.some(u => u.chatId === t)))
       this.forgetAnswered(chatId);
   }

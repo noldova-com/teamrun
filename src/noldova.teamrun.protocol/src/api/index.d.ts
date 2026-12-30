@@ -22336,16 +22336,20 @@ export declare class TeammateLastReply {
    * ISO 8601 timestamp of the reply's end.
    */
   public readonly endedAt: string;
+  /**
+   * The id of the account that gave the reply, or `null` when it isn't known.
+   */
+  public readonly providerId: string | null;
 
   /**
    * Initializes the teammate's last reply.
-   * @throws ArgumentException when a field is blank.
+   * @throws ArgumentException when a field is blank; `providerId` may be `null`, but not blank.
    */
-  public constructor(teammateId: string, chatId: string, messageId: string, text: string, endedAt: string);
+  public constructor(teammateId: string, chatId: string, messageId: string, text: string, endedAt: string, providerId?: string | null);
 
   /**
    * Reads the teammate's last reply from untrusted JSON.
-   * @param value The untrusted value, with `teammateId`, `chatId`, `messageId`, `text` and `endedAt`.
+   * @param value The untrusted value, with `teammateId`, `chatId`, `messageId`, `text`, `endedAt` and `providerId`.
    * @param path Path to report for the value; the root path `$` by default.
    * @throws JsonException when a field is missing or blank.
    */

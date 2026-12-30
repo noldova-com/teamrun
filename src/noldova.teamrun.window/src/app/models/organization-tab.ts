@@ -13,10 +13,12 @@ import { Resources } from "../../resources";
 
 export class OrganizationTab {
   public readonly title: string;
+  public readonly place: string;
   public readonly tooltip: string;
 
-  private constructor(title: string, tooltip: string) {
+  private constructor(title: string, place: string, tooltip: string) {
     this.title = title;
+    this.place = place;
     this.tooltip = tooltip;
   }
 
@@ -25,8 +27,9 @@ export class OrganizationTab {
       .flatMap(t => organization.departments.filter(u => u.id === t.id).map(u => u.name));
     const place = [Resources.organizationTitle, organization.name, ...units, teammate.name];
     if (chat.titleChosen)
-      return new OrganizationTab(chat.title, OrganizationTab.join([chat.title, ...place]));
-    return new OrganizationTab(isNameShared ? OrganizationTab.join([teammate.name, organization.name]) : teammate.name, OrganizationTab.join(place));
+      return new OrganizationTab(chat.title, chat.title, OrganizationTab.join([chat.title, ...place]));
+    const title = isNameShared ? OrganizationTab.join([teammate.name, organization.name]) : teammate.name;
+    return new OrganizationTab(title, organization.name, OrganizationTab.join(place));
   }
 
   public equals(other: OrganizationTab | null): boolean {

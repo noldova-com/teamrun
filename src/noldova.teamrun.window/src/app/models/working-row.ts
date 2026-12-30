@@ -33,14 +33,15 @@ export class WorkingRow implements IIdentified {
     this.startedAt = startedAt;
   }
 
-  public static ofWork(work: Work, step: string | null): WorkingRow {
-    return new WorkingRow(work.id, work.teammateId, work.teammateIds, step ?? Resources.formatWorkText(work.text), work.chatId, 1, work.replyId,
-      work.startedAt);
+  public static ofWork(work: Work, reply: Message | null, step: string | null): WorkingRow {
+    const { teammateId, chatId } = reply ?? work;
+    return new WorkingRow(work.id, teammateId, work.teammateIds, step ?? Resources.formatWorkText(work.text), chatId, 1,
+      reply?.id ?? work.replyId, work.startedAt);
   }
 
-  public static ofSeveral(newest: Work, works: readonly Work[]): WorkingRow {
-    return new WorkingRow(Resources.formatSeveralWorksId(newest.teammateId), newest.teammateId, [], Resources.formatPiecesOfWork(works.length), newest.chatId,
-      new Set(works.map(t => t.chatId)).size, newest.replyId, newest.startedAt);
+  public static ofTeammate(newest: WorkingRow, rows: readonly WorkingRow[]): WorkingRow {
+    return rows.length === 1 ? newest : new WorkingRow(Resources.formatSeveralWorksId(newest.teammateId), newest.teammateId, [],
+      Resources.formatPiecesOfWork(rows.length), newest.chatId, new Set(rows.map(t => t.chatId)).size, newest.replyId, newest.startedAt);
   }
 
   public static ofReply(reply: Message, step: string | null): WorkingRow {

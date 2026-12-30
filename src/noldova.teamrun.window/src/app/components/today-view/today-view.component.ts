@@ -18,6 +18,8 @@ import { ButtonComponent, ButtonVariant, TooltipDirective } from "@noldova/ui.co
 
 import { Resources } from "../../../resources";
 import { ChatAction } from "../../enums/chat-action";
+import type { IIdentified } from "../../interfaces/i-identified";
+import type { HeldRow } from "../../models/held-row";
 import { HeldRows } from "../../models/held-rows";
 import type { RequestOutOfSight } from "../../models/request-out-of-sight";
 import { SecondClick } from "../../models/second-click";
@@ -61,13 +63,18 @@ export class TodayViewComponent {
   protected readonly requests: HeldRows<RequestOutOfSight> = new HeldRows(this.needs.requests, this.isHeld);
   protected readonly accounts: HeldRows<SignedOutAccount> = new HeldRows(this.needs.accounts, this.isHeld);
   protected readonly flags: HeldRows<PersonFlag> = new HeldRows(this.needs.flags, this.isHeld);
-  protected readonly working: HeldRows<WorkingRow> = new HeldRows(this.work.working, this.isHeld);
+  protected readonly working: HeldRows<WorkingRow> = new HeldRows(this.work.working, this.isHeld, true);
+  private readonly lists: readonly HeldRows<IIdentified>[] = [this.requests, this.accounts, this.flags, this.working];
+  private readonly hasRows: Signal<boolean> = computed(() => this.lists.some(t => t.rows().length > 0));
   protected readonly hasNeeds: Signal<boolean> = computed(() => this.requests.rows().length + this.accounts.rows().length + this.flags.rows().length > 0);
-  protected readonly isEmpty: Signal<boolean> = computed(() => this.work.isRead() && !this.hasNeeds() && this.working.rows().length === 0
-    && this.work.finished().length === 0);
-  protected readonly openId: WritableSignal<string | null> = linkedSignal<readonly RequestOutOfSight[], string | null>({
-    source: this.needs.requests,
-    computation: (requests, before) => requests.find(t => t.id === before?.value)?.id ?? null
+  protected readonly isEmpty: Signal<boolean> = computed(() => this.work.isRead() && !this.hasRows() && this.work.finished().length === 0);
+  protected readonly isFailed: Signal<boolean> = linkedSignal<boolean, boolean>({
+    source: this.work.isFailed,
+    computation: (isFailed, before) => this.isHeld() && !Object.isUndefined(before) ? before.value : isFailed
+  });
+  protected readonly openId: WritableSignal<string | null> = linkedSignal<readonly HeldRow<RequestOutOfSight>[], string | null>({
+    source: this.requests.rows,
+    computation: (requests, before) => requests.find(t => t.row.id === before?.value)?.row.id ?? null
   });
   protected readonly place: Signal<string> = computed(() => JSON.stringify([this.openId(), ...this.requests.rows().map(t => t.row.id)]));
 
@@ -80,8 +87,9 @@ export class TodayViewComponent {
       onCleanup(this.clock.every(Resources.minuteMilliseconds, () => this.now.set(this.clock.now())));
     });
     effect(() => {
-      for (const rows of [this.requests, this.accounts, this.flags, this.working])
+      for (const rows of this.lists)
         rows.rows();
+      this.isFailed();
       untracked(() => {
         this.now.set(this.clock.now());
         this.keepFocus();
@@ -89,7 +97,7 @@ export class TodayViewComponent {
     });
     this.host.addEventListener("pointermove", () => this.hold(), { passive: true });
     this.host.addEventListener("pointerleave", () => this.release());
-    inject(DestroyRef).onDestroy(() => this.release());
+    inject(DestroyRef).onDestroy(() => this.stopHolding?.());
   }
 
   protected toggle(id: string): void {
@@ -100,16 +108,41 @@ export class TodayViewComponent {
     return teammateIds.filter(t => t !== teammateId).map(t => this.store.teammate(t)?.name).filter(t => !Object.isUndefined(t));
   }
 
+  protected readAgain(): void {
+    this.release();
+    void this.work.read();
+  }
+
   protected chatOf(chatId: string): string {
     return ConversationActions.titleOf(this.context, this.store, chatId);
+  }
+
+  protected tooltipOf(chatId: string): string | null {
+    return ConversationActions.tooltipOf(this.context, this.store, chatId);
   }
 
   protected chatsOf(row: WorkingRow): string {
     return row.chatCount === 1 ? this.chatOf(row.chatId) : Resources.formatChatCount(row.chatCount);
   }
 
+  protected chatsTooltipOf(row: WorkingRow): string | null {
+    return row.chatCount === 1 ? this.tooltipOf(row.chatId) : null;
+  }
+
   protected flagIdOf(flag: PersonFlag): string {
     return Resources.formatTodayFlagId(flag.id);
+  }
+
+  protected flagNameIdOf(flag: PersonFlag): string {
+    return `${this.flagIdOf(flag)}${Resources.waitingRowNameSuffix}`;
+  }
+
+  protected flagChatIdOf(flag: PersonFlag): string {
+    return `${this.flagIdOf(flag)}${Resources.todayChatSuffix}`;
+  }
+
+  protected flagContextOf(flag: PersonFlag): string {
+    return `${this.flagNameIdOf(flag)} ${this.flagIdOf(flag)} ${this.flagChatIdOf(flag)}`;
   }
 
   protected showReply(chatId: string, messageId: string): void {
@@ -143,6 +176,8 @@ export class TodayViewComponent {
   }
 
   private hold(): void {
+    if (!this.hasRows())
+      return;
     this.stopHolding?.();
     this.stopHolding = this.clock.after(Resources.todayHoldMilliseconds, () => this.release());
     this.isHeld.set(true);
@@ -151,20 +186,47 @@ export class TodayViewComponent {
   private release(): void {
     this.stopHolding?.();
     this.stopHolding = null;
+    if (!this.isHeld())
+      return;
+    const focused = this.focused();
+    const wasInView = !Object.isNull(focused) && this.isInView(focused);
     this.isHeld.set(false);
+    if (wasInView)
+      afterNextRender(() => {
+        if (this.focused() === focused)
+          focused.scrollIntoView({ block: "nearest" });
+      }, { injector: this.injector });
   }
 
   private keepFocus(): void {
     const row = this.host.ownerDocument.activeElement?.closest<HTMLElement>(Resources.todayRowSelector);
     if (Object.isNullOrUndefined(row) || !this.host.contains(row))
       return;
+    const isHeld = this.isHeld();
     const index = this.openers().findIndex(t => row.contains(t));
     afterNextRender(() => {
       if (row.isConnected && !row.inert)
         return;
       const openers = this.openers();
-      (openers[Math.min(index, openers.length - 1)] ?? this.page().nativeElement).focus();
+      const next = isHeld ? this.nearestInView(row, openers) : openers[Math.min(index, openers.length - 1)];
+      (next ?? this.page().nativeElement).focus();
     }, { injector: this.injector });
+  }
+
+  private nearestInView(row: HTMLElement, openers: readonly HTMLElement[]): HTMLElement | undefined {
+    const { top } = row.getBoundingClientRect();
+    return openers.filter(t => this.isInView(t))
+      .toSorted((a, b) => Math.abs(a.getBoundingClientRect().top - top) - Math.abs(b.getBoundingClientRect().top - top))[0];
+  }
+
+  private focused(): Element | null {
+    const { activeElement } = this.host.ownerDocument;
+    return this.host.contains(activeElement) ? activeElement : null;
+  }
+
+  private isInView(element: Element): boolean {
+    const [shown, view] = [element.getBoundingClientRect(), this.host.getBoundingClientRect()];
+    return shown.top >= view.top && shown.bottom <= view.bottom;
   }
 
   private openers(): readonly HTMLElement[] {

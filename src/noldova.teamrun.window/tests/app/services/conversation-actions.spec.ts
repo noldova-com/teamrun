@@ -9,6 +9,9 @@
 import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
+import type { JsonValue } from "@noldova/context.json";
+import { FailureCode } from "@noldova/desktop.protocol";
+import { RuntimeRequestException } from "@noldova/desktop.window";
 import {
   Chat,
   ChatCreateParams,
@@ -24,6 +27,7 @@ import {
   Harness,
   MethodName,
   ProjectOpenParams,
+  ReplySummary,
   RequestedSettings,
   Teammate,
   UsedTeammatesPayload
@@ -34,6 +38,7 @@ import { ChatStoreService } from "../../../src/app/services/chat-store.service";
 import { CommandTargetsService } from "../../../src/app/services/command-targets.service";
 import { ConversationActions } from "../../../src/app/services/conversation-actions";
 import { Resources } from "../../../src/resources";
+import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import { DocumentMark } from "../../fixtures/document-mark.fixture";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { HeldAnswer } from "../../fixtures/held-answer.fixture";
@@ -130,7 +135,58 @@ describe("ConversationActions", () => {
   it("names and opens nothing for a chat that is gone", async () => {
     await ConversationActions.showReplyAsync(context, store, "gone", "m1");
 
-    expect([ConversationActions.titleOf(context, store, "gone"), context.openedDocuments]).toEqual([String.empty, []]);
+    expect([ConversationActions.titleOf(context, store, "gone"), ConversationActions.tooltipOf(context, store, "gone"), context.openedDocuments])
+      .toEqual([String.empty, null, []]);
+  });
+
+  it.each<[string, () => JsonValue, MessageFocus | null]>([
+    ["gone", (): JsonValue => null, null],
+    ["not read", (): JsonValue => {
+      throw new RuntimeRequestException(FailureCode.Internal, "Not read");
+    }, null],
+    ["ended", (): JsonValue => ReplySummary.fromMessage(SampleData.reply).toJson(), new MessageFocus("c1", "r9", SampleData.reply.sequence)]
+  ])("opens the chat of a reply that is %s, at its place when it has one", async (_, summary, focus) => {
+    context.answer(MethodName.MessageSummary, summary);
+    await ConversationActions.showReplyAsync(context, store, "c1", "r9");
+
+    expect([context.openedDocuments.map(t => t.instance), store.selectedConversationId(), store.focus()]).toEqual([["c1"], "c1", focus]);
+  });
+
+  it("points at no ended reply once another chat was opened meanwhile", async () => {
+    context.answer(MethodName.MessageSummary, () => ReplySummary.fromMessage(SampleData.reply).toJson());
+    const showing = ConversationActions.showReplyAsync(context, store, "c1", "r9");
+    await Promise.all([showing, store.selectConversation("c3")]);
+
+    expect([store.selectedConversationId(), store.focus()]).toEqual(["c3", null]);
+  });
+
+  it.each([true, false])("stays at the message opened last in the same chat, when the first one's place is read before it: %s", async isReadFirst => {
+    const reading = new DeferredResponse();
+    context.answer(MethodName.MessageSummary, () => reading.promise);
+    const answer = (): void => reading.resolve(ReplySummary.fromMessage(SampleData.reply).toJson());
+    const showing = ConversationActions.showReplyAsync(context, store, "c1", "r9");
+    if (isReadFirst) {
+      answer();
+      await showing;
+      expect(store.focus()?.messageId).toBe("r9");
+    }
+    await ConversationActions.showFlagAsync(context, store, SampleFlags.of("f1", "Which branch?"));
+    answer();
+    await showing;
+
+    expect(store.focus()?.messageId).toBe("m-f1");
+  });
+
+  it("points at no reply whose place is read once the person has left the chat and come back", async () => {
+    const reading = new DeferredResponse();
+    context.answer(MethodName.MessageSummary, () => reading.promise);
+    const showing = ConversationActions.showReplyAsync(context, store, "c1", "r9");
+    await store.selectConversation("c3");
+    await store.selectConversation("c1");
+    reading.resolve(ReplySummary.fromMessage(SampleData.reply).toJson());
+    await showing;
+
+    expect([store.selectedConversationId(), store.focus()]).toEqual(["c1", null]);
   });
 
   it("keeps the tab of a chat opened with a double-click", async () => {

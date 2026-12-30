@@ -16,13 +16,16 @@ import { WindowPartTokens } from "@noldova/desktop.window";
 import {
   Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, type ApprovalQuestion, ApprovalScope, ApprovalStatus, AuthStatus,
   Chat, ChatListParams, EventName,
-  Harness, Message, MessageAuthor, type MessageDetail, MessageStatus, MethodName, PersonFlag, Provider, Teammate, TeammateLastReply, Work, WorkList
+  Harness, Message, MessageAuthor, type MessageDetail, MessageIdParams, MessageStatus, MethodName, type Organization, PersonFlag, Provider, ReplySummary,
+  Teammate, TeammateLastReply, Work, WorkList
 } from "@noldova/teamrun.protocol";
 
 import { TodayViewComponent } from "../../src/app/components/today-view/today-view.component";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
 import { ClockService } from "../../src/app/services/clock.service";
 import { NeedsYouService } from "../../src/app/services/needs-you.service";
+import { OrganizationCatalog } from "../../src/app/services/organization-catalog";
+import { OrganizationTabs } from "../../src/app/services/organization-tabs";
 import { PersonFlagStoreService } from "../../src/app/services/person-flag-store.service";
 import { TeammateStatusStoreService } from "../../src/app/services/teammate-status-store.service";
 import { Resources } from "../../src/resources";
@@ -64,7 +67,11 @@ export class TodayPart {
         new Provider("a2", "codex", "Texts", "D:\\profiles\\texts", AuthStatus.LoggedOut, null, "1.0",
           SampleData.timestamp, null, SampleData.timestamp).toJson()])
       .answer(MethodName.TeammateLastReplyList, () => this.lastReplies.map(t => t.toJson()))
-      .answer(MethodName.MessageListOpen, () => [...this.replies.values()].map(t => t.toJson()))
+      .answer(MethodName.MessageListOpen, () => [...this.replies.values()].filter(t => Object.isNull(t.endedAt)).map(t => t.toJson()))
+      .answer(MethodName.MessageSummary, t => {
+        const reply = this.replies.get(MessageIdParams.fromJson(t).messageId);
+        return Object.isUndefined(reply) ? null : ReplySummary.fromMessage(reply).toJson();
+      })
       .answer(MethodName.ApprovalListPending, () => [...this.approvals.values()].filter(t => t.status === ApprovalStatus.Pending).map(t => t.toJson()))
       .answer(MethodName.ApprovalList, () => [])
       .answer(MethodName.ApprovalDecide, t => {
@@ -92,18 +99,18 @@ export class TodayPart {
     status: MessageStatus = MessageStatus.Running): Message {
     const at = TodayPart.ago(minutes);
     const reply = new Message(id, chatId, 4, MessageAuthor.Provider, null, status, details, SampleData.provenance, at,
-      status === MessageStatus.Pending ? null : at, null, [], teammateId, teammateId);
+      status === MessageStatus.Pending ? null : at, status === MessageStatus.Completed ? at : null, [], teammateId, teammateId);
     this.replies.set(id, reply);
     return reply;
   }
 
   public ask(id: string, chatId: string, teammateId: string, words: string, minutes: number, kind: ApprovalKind = ApprovalKind.Command,
     payload: JsonValue = { command: words },
-    questions: readonly ApprovalQuestion[] = []): Approval {
+    questions: readonly ApprovalQuestion[] = [], nativeKind: string = Resources.approvalCodexCommandKind, isWhole: boolean = true): Approval {
     this.reply(`r-${id}`, chatId, teammateId, minutes, [], MessageStatus.AwaitingApproval);
-    const approval = new Approval(id, `r-${id}`, kind, Resources.approvalCodexCommandKind, words, payload,
+    const approval = new Approval(id, `r-${id}`, kind, nativeKind, words, payload,
       kind === ApprovalKind.Question ? TodayPart.replies : TodayPart.options,
-      ApprovalStatus.Pending, null, TodayPart.ago(minutes), null, questions, null, true);
+      ApprovalStatus.Pending, null, TodayPart.ago(minutes), null, questions, null, isWhole);
     this.approvals.set(id, approval);
     return approval;
   }
@@ -132,6 +139,8 @@ export class TodayPart {
 
   public release(): void {
     this.fixture?.destroy();
+    OrganizationTabs.release(this.context);
+    OrganizationCatalog.release(this.context);
     NeedsYouService.release(this.context);
     TeammateStatusStoreService.release(this.context);
     PersonFlagStoreService.release(this.context);
@@ -170,6 +179,31 @@ export class TodayPart {
     button.focus();
     button.click();
     await this.settleAsync();
+  }
+
+  public organize(organizations: readonly Organization[], chats: readonly Chat[]): void {
+    this.context.answer(MethodName.OrganizationList, () => organizations.map(t => t.toJson()))
+      .answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id
+        ? [new Chat("c1", SampleData.project.id, "Trail notes", SampleData.timestamp, SampleData.timestamp).toJson()] : chats.map(u => u.toJson()));
+  }
+
+  public endReply(id: string): void {
+    const { chatId, teammateId } = Required.of(this.replies.get(id));
+    const ended = this.reply(id, chatId, Required.of(teammateId), 0, [], MessageStatus.Completed);
+    this.context.emit(EventName.MessageUpdated, ended.toJson());
+  }
+
+  public async arriveAsync(approval: Approval): Promise<void> {
+    const needs = NeedsYouService.of(this.context).count();
+    this.context.emit(EventName.MessageUpdated, Required.of(this.replies.get(approval.messageId)).toJson());
+    this.context.emit(EventName.ApprovalCreated, approval.toJson());
+    await this.needsAsync(needs + 1);
+  }
+
+  public async needsAsync(count: number): Promise<void> {
+    await Wait.until(() => expect(NeedsYouService.of(this.context).count()).toBe(count));
+    if (!Object.isNull(this.fixture))
+      await this.settleAsync();
   }
 
   public async changeWorksAsync(works: WorkList): Promise<void> {
