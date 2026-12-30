@@ -6,12 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { JsonObject } from "@noldova/context.json";
+import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { PermissionDecision, ToolCall, ToolRisk } from "@noldova/desktop.runtime";
-import { AutomationMode } from "@noldova/teamrun.core";
-import { type AutomationSaveParams, AutomationsPayload, ErrorCode } from "@noldova/teamrun.protocol";
-import { AutomationProposeTool, Resources } from "@noldova/teamrun.runtime";
+import { type IToolCallPermissions, PermissionDecision, PermissionOutcome, PermissionQuestion, ToolCall, ToolRisk } from "@noldova/desktop.runtime";
+import { AutomationMode, PermissionAnswer, type PermissionAsk } from "@noldova/teamrun.core";
+import { type AutomationRule, AutomationsPayload, ErrorCode } from "@noldova/teamrun.protocol";
+import { AutomationProposeTool, PermissionAnswerer, Resources } from "@noldova/teamrun.runtime";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { ChangeServices } from "../fixtures/change-services.fixture.js";
@@ -22,8 +22,9 @@ import { ToolFailureText } from "../fixtures/tool-failure-text.fixture.js";
 export class AutomationProposeToolTests {
   private static readonly DAILY: JsonObject = { name: "Morning check", text: "Look at what is new", repeat: "Daily", time: "08:00" };
 
-  private readonly saved: AutomationSaveParams[] = [];
-  private modes: readonly AutomationMode[] = [new AutomationMode("fake", "ask", 1, "Ask first")];
+  private readonly saved: AutomationRule[] = [];
+  private readonly shown: AutomationMode[] = [];
+  private mode: AutomationMode = new AutomationMode("fake", "ask", 1, "Ask first");
   private failure: Error | null = null;
 
   @TestMethod
@@ -38,8 +39,10 @@ export class AutomationProposeToolTests {
     Assert.areEqual(JSON.stringify([ToolRisk.High, "Add the automation \"Morning check\", which starts Ada by itself", [["Starts", "Every day at 08:00"],
       ["Task", "Look at what is new"], ["Mode", "Ask first"], ["Chat", "A chat of its own"]]]),
     JSON.stringify([permissions.requests[0]?.risk, permissions.requests[0]?.title, permissions.requests[0]?.details.map(t => [t.label, t.value])]));
-    Assert.areEqual(JSON.stringify([[null, "Morning check", "t1", "p1", null, "ask"]]), JSON.stringify(this.saved.map(t =>
-      [t.automationId, t.rule.name, t.rule.teammateId, t.rule.projectId, t.rule.chatId, t.rule.mode])));
+    Assert.areEqual(JSON.stringify([["Morning check", "t1", "p1", null, "ask"]]), JSON.stringify(this.saved.map(t =>
+      [t.name, t.teammateId, t.projectId, t.chatId, t.mode])));
+    Assert.areEqual(1, this.shown.length);
+    Assert.areEqual(this.mode, this.shown[0]);
   }
 
   @TestMethod
@@ -96,7 +99,7 @@ export class AutomationProposeToolTests {
 
     await this.toolOf().handleAsync(AutomationProposeToolTests.callOf({ ...AutomationProposeToolTests.DAILY, in_this_chat: true }, permissions));
 
-    Assert.areEqual(JSON.stringify([null, "c2"]), JSON.stringify(this.saved.flatMap(t => [t.rule.projectId, t.rule.chatId])));
+    Assert.areEqual(JSON.stringify([null, "c2"]), JSON.stringify(this.saved.flatMap(t => [t.projectId, t.chatId])));
     Assert.isFalse(permissions.requests[0]?.details[3]?.value === "A chat of its own");
   }
 
@@ -105,7 +108,7 @@ export class AutomationProposeToolTests {
   @TestData(null, "Bold", "Bold. TeamRun doesn't know what this mode allows, so a run may work without asking you")
   @TestData(1, null, "The teammate's own")
   public async warnsOfAModeThatAsksNothing(level: number | null, name: string | null, words: string): Promise<void> {
-    this.modes = [new AutomationMode("fake", "m", level, name)];
+    this.mode = new AutomationMode("fake", "m", level, name);
     const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
 
     await this.toolOf().handleAsync(AutomationProposeToolTests.callOf(AutomationProposeToolTests.DAILY, permissions));
@@ -114,18 +117,31 @@ export class AutomationProposeToolTests {
   }
 
   @TestMethod
-  @TestData("fake", "all", 3)
-  @TestData("fake", "ask", 3)
-  @TestData("other", "ask", 1)
-  public async savesNothingWhenTheModeIsAnotherOnceThePersonAllowsIt(kind: string, id: string, level: number): Promise<void> {
-    this.modes = [new AutomationMode("fake", "ask", 1, "Ask first"), new AutomationMode(kind, id, level, "Other")];
-    const permissions = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
+  @TestData(PermissionAnswer.AllowedOnce, 1)
+  @TestData(PermissionAnswer.Denied, 0)
+  public async asksWithARequestNoModeAnswersByItselfAndSavesNothingWhileItWaits(answer: PermissionAnswer, saved: number): Promise<void> {
+    const asked = Promise.withResolvers<PermissionAsk>();
+    const answered = Promise.withResolvers<PermissionAnswer>();
+    const answerer = new PermissionAnswerer({
+      askPermissionAsync: (_session, _module, ask) => {
+        asked.resolve(ask);
+        return answered.promise;
+      }
+    });
+    const permissions: IToolCallPermissions = {
+      requestAsync: async request => new PermissionOutcome(await answerer.answerAsync(new PermissionQuestion("teamrun", "s1", "c2/t1", request),
+        new AbortController().signal))
+    };
 
-    const failure = await ToolFailureText.ofAsync(this.toolOf(), AutomationProposeToolTests.callOf(AutomationProposeToolTests.DAILY, permissions));
+    const ended = this.toolOf().handleAsync(AutomationProposeToolTests.callOf(AutomationProposeToolTests.DAILY, permissions)).then(() => true, () => false);
+    const { payload, remembersInChat, offersAllowOnce, isSessionOwned } = await asked.promise;
+    const whileWaiting = this.saved.length;
+    answered.resolve(answer);
 
-    Assert.areEqual(1, permissions.requests.length);
-    Assert.isTrue(failure.endsWith(Resources.automationModeMoved), failure);
-    Assert.areEqual(0, this.saved.length);
+    Assert.areEqual(saved === 1, await ended);
+    Assert.areEqual("High false true false", [JsonReader.fromValue(payload).readString("risk"), remembersInChat, offersAllowOnce, isSessionOwned].join(" "));
+    Assert.areEqual(0, whileWaiting);
+    Assert.areEqual(saved, this.saved.length);
   }
 
   @TestMethod
@@ -145,23 +161,20 @@ export class AutomationProposeToolTests {
   private toolOf(isStartedByItself: boolean = false, token: string | null = "token-1"): AutomationProposeTool {
     const services = new ChangeServices();
     return new AutomationProposeTool("teamrun", {
-      saveAsync: params => {
+      addAsync: (rule, shown) => {
         if (this.failure instanceof Error)
           return Promise.reject(this.failure);
-        this.saved.push(params);
+        this.saved.push(rule);
+        this.shown.push(shown);
         return Promise.resolve(new AutomationsPayload([], [], false, false));
       }
     }, {
-      automationModeAsync: () => {
-        const [mode, ...later] = this.modes;
-        this.modes = later.length === 0 ? this.modes : later;
-        return Object.isUndefined(mode) ? Promise.reject(new Error("No mode")) : Promise.resolve(mode);
-      },
+      automationModeAsync: () => Promise.resolve(this.mode),
       startedByItselfAsync: () => Promise.resolve(isStartedByItself)
     }, { senderTokenOf: () => token }, services.chatsService, services.teammatesService);
   }
 
-  private static callOf(input: JsonObject, permissions: ScriptedPermissions): ToolCall {
+  private static callOf(input: JsonObject, permissions: IToolCallPermissions): ToolCall {
     return new ToolCall("s1", "c2/t1", {}, input, 30_000, new AbortController().signal, permissions);
   }
 }

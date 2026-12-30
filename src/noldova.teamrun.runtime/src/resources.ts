@@ -227,7 +227,7 @@ export class Resources {
   public static readonly proposeAutomationDescription: string = `Proposes an ${ProtocolResources.automationWord}: TeamRun then starts you with a saved task at a time or when something happens on GitHub. Use it only when the person asks for that. `
     + "They see the task, when it starts and the mode, and nothing is saved until they allow it. Give either repeat with its time, or event with a repository.";
   public static readonly automationNameDescription: string = "A short name the person knows it by, of at most 60 characters, without @.";
-  public static readonly automationTextDescription: string = "The task each run gets, complete in itself: a run starts with an empty session.";
+  public static readonly automationTextDescription: string = "The task each run gets, complete in itself: a run in a chat of its own starts with an empty session.";
   public static readonly automationRepeatDescription: string = "How often: Daily or Weekdays at time, Once at date and time, or Hours for every so many hours.";
   public static readonly automationTimeDescription: string = "The time on the person's computer, such as 08:00; not with Hours.";
   public static readonly automationDateDescription: string = "The date, such as 2027-01-15; only with Once.";
@@ -248,7 +248,6 @@ export class Resources {
   public static readonly inThisChatArgument: string = "in_this_chat";
   public static readonly weekdayNames: readonly string[] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   public static readonly automationRunRefused: string = `A run that an ${ProtocolResources.automationWord} started can't add or change ${ProtocolResources.automationsWord}. Only the person or a reply to the person can.`;
-  public static readonly automationModeMoved: string = "The permission mode changed while the person was asked, so nothing was saved. Propose it again.";
   public static readonly automationNoRunningTurn: string = `This call's turn has ended, so it can't propose an ${ProtocolResources.automationWord}.`;
   public static readonly startsLabel: string = "Starts";
   public static readonly automationTextLabel: string = "Task";

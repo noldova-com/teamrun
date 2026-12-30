@@ -5243,6 +5243,8 @@ export declare class Resources {
   public static formatAutomationText(text: string, events: readonly AutomationEvent[]): string;
   /** The refusal of one more automation than TeamRun keeps. */
   public static readonly automationsFull: string;
+  /** Why nothing was saved when the mode the person was shown isn't the teammate's any more. */
+  public static readonly automationModeMoved: string;
   /** The refusal of a rule that runs once, whose time has passed. */
   public static readonly automationTimePassed: string;
   /** The refusal of a start by hand while the last run works. */
@@ -21175,6 +21177,8 @@ export declare class AutomationMode {
   /** The name a person reads, or null for a mode the provider doesn't list. */
   public readonly name: string | null;
   public constructor(kind: string, id: string | null, level: number | null, name: string | null);
+  /** Whether the other allows the same: the same mode of the same kind of provider, at the same level. */
+  public isSame(other: AutomationMode): boolean;
 }
 
 /** Which modes a run may use: the saved one, and those TeamRun knows to allow no more. */
@@ -21339,6 +21343,8 @@ export interface IAutomationEngine {
 export interface IAutomationsService {
   listAsync(): Promise<AutomationsPayload>;
   saveAsync(params: AutomationSaveParams): Promise<AutomationsPayload>;
+  /** Adds an automation in the teammate's own mode, and refuses it with a Conflict when that isn't the mode the person was shown any more. */
+  addAsync(rule: AutomationRule, shown: AutomationMode): Promise<AutomationsPayload>;
   removeAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
   switchAsync(params: AutomationSwitchParams): Promise<AutomationsPayload>;
   runNowAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
@@ -21369,6 +21375,7 @@ export declare class AutomationsService implements IAutomationsService {
   public watchAsync(): Promise<void>;
   public listAsync(): Promise<AutomationsPayload>;
   public saveAsync(params: AutomationSaveParams): Promise<AutomationsPayload>;
+  public addAsync(rule: AutomationRule, shown: AutomationMode): Promise<AutomationsPayload>;
   public removeAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
   public switchAsync(params: AutomationSwitchParams): Promise<AutomationsPayload>;
   public runNowAsync(params: AutomationIdParams): Promise<AutomationsPayload>;

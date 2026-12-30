@@ -2609,7 +2609,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A row shows the run that is still open before a later one that was skipped, and the focus moves to the row that takes a gone one's place.
   A message an automation sent shows its name and the automations' icon in the chat (`MessageHeaders`).
   A teammate suggests one with `teamrun_propose_automation` (`AutomationProposeTool`), which shows the person the name, when it starts, the task, the mode and the chat, and saves nothing until they allow it, in every mode.
-  It warns of a mode that asks nothing or that TeamRun doesn't know, saves nothing once the teammate's mode isn't the shown one any more, and refuses a run an automation started.
+  It warns of a mode that asks nothing or that TeamRun doesn't know, saves nothing once the teammate's mode isn't the shown one any more, which `AutomationsService.addAsync` compares with the mode it stores, in the same turn of its queue, and refuses a run an automation started.
 - **Every reply belongs to a piece of work, the message it goes back to.**
   `WorkStore` keeps the pieces in `works` and their messages and replies in `workMessages`, written in the transaction that inserts a message, so one lookup by an id finds a new reply's work.
   A message that goes back to nothing starts a piece of work: the person's own, or that of an automation, the command line or an outside session.

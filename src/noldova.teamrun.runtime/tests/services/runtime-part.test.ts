@@ -3149,6 +3149,66 @@ export class RuntimePartTests {
   }
 
   @TestMethod
+  @TestData("ask", "allowOnce", null, 1, "ask")
+  @TestData("edit", "allowOnce", null, 1, "edit")
+  @TestData("all", "allowOnce", null, 1, "all")
+  @TestData("read", "allowOnce", null, 0, "")
+  @TestData("ask", "deny", null, 1, "")
+  @TestData("all", "deny", null, 1, "")
+  @TestData("ask", "allowOnce", "all", 1, "")
+  public async savesASuggestedAutomationOnlyOnceThePersonAllowsItInEveryMode(mode: string, optionId: string, changedTo: string | null, cards: number,
+    saved: string): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    await using _center = await OpenPermissionCenter.openAsync(context.tools.center);
+    const registry = new ProviderKindRegistry();
+    const adapter = new ChangingAdapter(context);
+    adapter.modes = [new ProviderMode("ask", "Ask", null, false, false, false, true), new ProviderMode("edit", "Edit", null, false, false, true, false),
+      new ProviderMode("all", "Everything", null, true, false, false, false), new ProviderMode("read", "Read", null, false, true, false, false)];
+    adapter.defaultMode = "ask";
+    registry.register(adapter);
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    await part.activateAsync(context);
+    const modesAsync = async (): Promise<string> => AutomationsPayload.fromJson(await RuntimePartTests.callAsync(context, "teamrun.automationList", null))
+      .automations.map(t => t.rule.mode).join();
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: null, title: "Work" }));
+    const providerId = await RuntimePartTests.providerIdAsync(context, ChangingAdapter.id, directory.path);
+    const message = await RuntimePartTests.toTeammateAsync(context, chat.id, "Suggest it", providerId, mode);
+    const [teammate] = RuntimePartTests.itemsOf(await RuntimePartTests.callAsync(context, "teamrun.teammateList", null));
+    Assert.isDefined(teammate);
+    const whileWaiting: string[] = [];
+    const decideAsync = async (approval: JsonReader): Promise<void> => {
+      const isCard = approval.readString("nativeKind") === "teamrun.proposeAutomation";
+      if (isCard) {
+        whileWaiting.push(await modesAsync());
+        if (!Object.isNull(changedTo))
+          await RuntimePartTests.callAsync(context, "teamrun.teammateUpdate",
+            TeammateUpdateParams.of(teammate.readString("id"), { mode: changedTo }, providerId).toJson(), ShellClients.mainProcess);
+      }
+      await RuntimePartTests.callAsync(context, "teamrun.approvalDecide", { approvalId: approval.readString("id"), optionId: isCard ? optionId : "allowOnce" },
+        ShellClients.mainProcess);
+    };
+    context.onPublished = (name, payload) => {
+      if (name === "teamrun.approvalCreated")
+        void decideAsync(JsonReader.fromValue(payload));
+    };
+    adapter.calls = [["teamrun_propose_automation", { name: "Check", text: "Look at what is new", repeat: "Hours", hours: 1 }]];
+
+    const ended = context.whenRepliesEnd();
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend", message.toJson(), ShellClients.mainProcess);
+    await ended;
+    const kept = await modesAsync();
+    await part.deactivateAsync();
+
+    Assert.areEqual(Array.from({ length: cards }, () => "").join(), whileWaiting.join());
+    Assert.areEqual(cards, whileWaiting.length);
+    Assert.areEqual(saved, kept, JSON.stringify(adapter.results));
+    Assert.areEqual(saved.length > 0, adapter.results[0] instanceof ToolResult, JSON.stringify(adapter.results));
+  }
+
+  @TestMethod
   public async asksBeforeASendOnlyByTeamRunsCardSinceTheProviderHasTheSendApproved(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);

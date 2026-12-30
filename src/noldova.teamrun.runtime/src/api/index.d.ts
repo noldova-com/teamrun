@@ -1959,8 +1959,6 @@ export declare class Resources {
   public static readonly weekdayNames: readonly string[];
   /** Why a run an automation started proposes nothing. */
   public static readonly automationRunRefused: string;
-  /** Why nothing was saved when the mode the person was shown isn't the teammate's any more. */
-  public static readonly automationModeMoved: string;
   /** Why a call without a running turn proposes nothing. */
   public static readonly automationNoRunningTurn: string;
   /** A permission request detail's label, which the person sees. */
@@ -3322,7 +3320,7 @@ export declare class AutomationProposeTool implements IToolHandler {
    * @param chats The chats, to name the chat in the ask.
    * @param teammates The teammates, to name the teammate in the ask.
    */
-  public constructor(moduleId: string, automations: Pick<IAutomationsService, "saveAsync">,
+  public constructor(moduleId: string, automations: Pick<IAutomationsService, "addAsync">,
     engine: Pick<IAutomationEngine, "automationModeAsync" | "startedByItselfAsync">, senders: ISenderTokens, chats: IChatsService,
     teammates: ITeammatesService);
 

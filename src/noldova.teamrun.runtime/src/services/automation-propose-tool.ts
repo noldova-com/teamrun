@@ -22,14 +22,13 @@ import {
   ToolRisk
 } from "@noldova/desktop.runtime";
 import {
-  type AutomationMode,
   type IAutomationEngine,
   type IAutomationsService,
   type IChatsService,
   type ISenderTokens,
   type ITeammatesService
 } from "@noldova/teamrun.core";
-import { AutomationEventKind, AutomationRepeat, AutomationRule, AutomationSaveParams, AutomationTime, AutomationWatch } from "@noldova/teamrun.protocol";
+import { AutomationEventKind, AutomationRepeat, AutomationRule, AutomationTime, AutomationWatch } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { PermissionTitle } from "../models/permission-title.js";
@@ -40,13 +39,13 @@ import { ToolScope } from "./tool-scope.js";
 
 export class AutomationProposeTool implements IToolHandler {
   private readonly moduleId: string;
-  private readonly automations: Pick<IAutomationsService, "saveAsync">;
+  private readonly automations: Pick<IAutomationsService, "addAsync">;
   private readonly engine: Pick<IAutomationEngine, "automationModeAsync" | "startedByItselfAsync">;
   private readonly senders: ISenderTokens;
   private readonly chats: IChatsService;
   private readonly teammates: ITeammatesService;
 
-  public constructor(moduleId: string, automations: Pick<IAutomationsService, "saveAsync">,
+  public constructor(moduleId: string, automations: Pick<IAutomationsService, "addAsync">,
     engine: Pick<IAutomationEngine, "automationModeAsync" | "startedByItselfAsync">, senders: ISenderTokens, chats: IChatsService, teammates: ITeammatesService) {
     this.moduleId = moduleId;
     this.automations = automations;
@@ -87,20 +86,14 @@ export class AutomationProposeTool implements IToolHandler {
       });
       if (!outcome.isAllowed)
         throw new ToolFailureException(MethodFailures.ofDecision(outcome.decision));
-      if (!AutomationProposeTool.isSame(mode, await this.engine.automationModeAsync(teammate.id, place, mode.id)))
-        throw AutomationProposeTool.refused(Resources.automationModeMoved);
       call.markSending();
-      await this.automations.saveAsync(new AutomationSaveParams(null, rule));
+      await this.automations.addAsync(rule, mode);
       return new ToolResult([ToolContent.fromText(Resources.formatAutomationAdded(rule.name), Resources.formatToolOrigin(Resources.proposeAutomationTool))]);
     }
     catch (error) {
       throw error instanceof ServiceException || error instanceof ArgumentException || error instanceof JsonException
         ? AutomationProposeTool.refused(error.message) : error;
     }
-  }
-
-  private static isSame(mode: AutomationMode, now: AutomationMode): boolean {
-    return mode.kind === now.kind && mode.id === now.id && mode.level === now.level;
   }
 
   private static timeOf(input: JsonReader): AutomationTime | null {

@@ -18,4 +18,8 @@ export class AutomationMode {
     this.level = level;
     this.name = name;
   }
+
+  public isSame(other: AutomationMode): boolean {
+    return this.kind === other.kind && this.id === other.id && this.level === other.level;
+  }
 }
