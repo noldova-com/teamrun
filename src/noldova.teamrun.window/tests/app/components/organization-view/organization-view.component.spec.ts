@@ -315,6 +315,17 @@ describe("OrganizationViewComponent", () => {
     expect([touched, other, focused, store.organizationInView()]).toEqual(["my-organization", "o2", "my-organization", null]);
   });
 
+  it("gives up its mark once another tab hides it, with its change detection off", async () => {
+    await create();
+    const store = ChatStoreService.of(context);
+    await Wait.until(() => expect(store.organizationInView()).toBe("my-organization"));
+
+    active.set(false);
+    fixture.changeDetectorRef.detach();
+
+    await Wait.until(() => expect(store.organizationInView()).toBeNull());
+  });
+
   it("shows the organization its document instance names, with its own layout, and only that organization's changes", async () => {
     const second = new Organization("o2", "Second", null, 1, "c", "u", [SampleData.departmentType], [new Department("ops", "Ops", "department", OrganizationParent.person, null, 0, "c", "u")],
       [new TeammatePlacement("alice", OrganizationParent.department("ops"), 0)]);
