@@ -17,7 +17,13 @@ import {
   AutomationsPayload,
   AutomationTime,
   Event,
-  EventName
+  EventName,
+  Message,
+  MessageAuthor,
+  MessageStatus,
+  ObservedSettings,
+  Provenance,
+  RequestedSettings
 } from "@noldova/teamrun.protocol";
 import { AutomationNotices, Resources } from "@noldova/teamrun.runtime";
 
@@ -58,6 +64,7 @@ export class AutomationNoticesTests {
     using notices = new AutomationNotices(context, windows, []);
 
     notices.onEvent(AutomationNoticesTests.changed(AutomationRunState.WaitsForPerson));
+    windows.show("c2");
     const hidden = context.shownNotices().length;
     windows.show("c1");
     const shown = context.shownNotices().length;
@@ -65,6 +72,35 @@ export class AutomationNoticesTests {
     notices.onEvent(AutomationNoticesTests.changed(AutomationRunState.WaitsForPerson));
 
     Assert.areEqual("1,0,0", [hidden, shown, context.shownNotices().length].join());
+  }
+
+  @TestMethod
+  @TestData("m1")
+  @TestData("m2")
+  public tellsOfASecondRequestWhenTheRunNeverSaidThatItWorkedInBetween(replyId: string): void {
+    using database = new MemoryModuleDatabase();
+    const context = new RecordingPartContext("/module", database);
+    using notices = new AutomationNotices(context, new ShownWindows(), []);
+    const reply = (id: string, status: MessageStatus, questionId: string | null = "m0"): number => {
+      notices.onEvent(AutomationNoticesTests.updated(id, status, questionId));
+      return context.shownNotices().length;
+    };
+
+    const early = reply("m1", MessageStatus.AwaitingApproval);
+    notices.onEvent(AutomationNoticesTests.changed(AutomationRunState.Working));
+    const others = [reply("m8", MessageStatus.AwaitingApproval, "m7"), reply("m9", MessageStatus.AwaitingApproval, null)];
+    reply("m1", MessageStatus.Running);
+    const first = reply(replyId, MessageStatus.AwaitingApproval);
+    notices.onEvent(AutomationNoticesTests.changed(AutomationRunState.WaitsForPerson));
+    const answered = reply(replyId, MessageStatus.Running);
+    notices.onEvent(AutomationNoticesTests.changed(AutomationRunState.WaitsForPerson));
+    const between = context.shownNotices().length;
+    const second = reply(replyId, MessageStatus.AwaitingApproval);
+    const again = reply(replyId, MessageStatus.AwaitingApproval);
+    const ended = reply(replyId, MessageStatus.Completed);
+
+    Assert.areEqual("0,0,0,1,0,0,1,1,0", [early, ...others, first, answered, between, second, again, ended].join());
+    Assert.areEqual(2, context.notifications.length);
   }
 
   @TestMethod
@@ -162,6 +198,13 @@ export class AutomationNoticesTests {
 
   private static listed(...automations: readonly Automation[]): Event {
     return new Event(EventName.AutomationsChanged, new AutomationsPayload(automations, [], false).toJson());
+  }
+
+  private static updated(id: string, status: MessageStatus, questionId: string | null): Event {
+    const { time } = AutomationNoticesTests;
+    const provenance = new Provenance("a1", new RequestedSettings("codex", null, null), new ObservedSettings(null, null, null, null), null, false);
+    return new Event(EventName.MessageUpdated,
+      new Message(id, "c1", 1, MessageAuthor.Provider, questionId, status, [], provenance, time, time, null, [], "t1", "Ada").toJson());
   }
 
   private static changed(state: AutomationRunState, ...automations: readonly Automation[]): Event {

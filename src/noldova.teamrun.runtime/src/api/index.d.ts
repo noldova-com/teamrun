@@ -5236,7 +5236,8 @@ export declare class WrittenTimes {
 /**
  * Posts `teamrun.automationOff` for an automation that turned itself off, with the reason, which opens the automations, and
  * `teamrun.automationWaits` for a run that waits for the person's permission, which opens the run's chat. The first goes once the automation is
- * turned on or changed, or is gone; the second once a window shows that chat or the run waits no longer.
+ * turned on or changed, or is gone; the second once a window shows that chat or the run waits no longer, and
+ * a later request of the run posts it again.
  */
 export declare class AutomationNotices implements IEventListener, Disposable {
   /**
@@ -5248,7 +5249,7 @@ export declare class AutomationNotices implements IEventListener, Disposable {
   public constructor(context: INotificationContext, windows: IShownChats, automations: readonly Automation[]);
 
   /**
-   * Posts and dismisses the notices as `AutomationsChanged` reports the automations and their runs.
+   * Posts and dismisses the notices as `AutomationsChanged` reports the automations and their runs, and `MessageUpdated` a run's reply.
    * @param event Core's event.
    */
   public onEvent(event: Event): void;

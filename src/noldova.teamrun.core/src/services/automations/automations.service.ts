@@ -135,8 +135,8 @@ export class AutomationsService implements IAutomationsService {
       if (Object.isNull(dueAt) || dueAt > now)
         await this.launchAsync(automation, [], now, Resources.automationStartedByPerson);
       else
-        await this.launchAsync(AutomationsService.movedOn(automation, dueAt, now), AutomationsService.missedOf(automation, dueAt, now), now,
-          Resources.automationStartedByPerson);
+        await this.launchAsync(AutomationsService.movedOn(automation.with({ note: null }), dueAt, now),
+          AutomationsService.missedOf(automation, dueAt, now), now, Resources.automationStartedByPerson);
     });
   }
 
