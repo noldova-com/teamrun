@@ -892,11 +892,20 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The methods a window or a program can call are registered only after that, since the engine would take a reply they start for one the last run left.
 - Each TeamRun method is a Noldova Desktop method named `teamrun.<method>`, with the method's first letter lowered, such as `teamrun.projectOpen`.
 - A program pipes a question into `teamrun teamrun ask`.
-  Only the command-line client can call `teamrun.teammateAsk`.
+  Only the command-line client can call `teamrun.teammateAsk`, `teamrun.modelAsk`, `teamrun.askTeammateList` and `teamrun.askProviderList`.
+  The lists read saved choices without starting a provider or checking sign-in.
+  `AskCatalogs` keeps only model ids, names, efforts and defaults in `askModels` in each provider's record after a complete read.
+  A failed or partial read leaves the last list intact.
+  Changing the server address or profile folder drops the list and prevents a read from the old location from replacing it.
+  Removing the provider removes its list.
+  Without an enabled account order, a question uses the teammate's own account or the provider the caller named.
+  Within an enabled order, `SustainRouter` chooses an account for the requested model as it does for a reply, without moving the order or trying another model.
+  The provider list keeps the requested id and describes the account that would answer.
   `AskCommand` checks the optional schema before sending anything, and checks the answer against it once, without a retry.
-  `TeammateAskMethod` checks the teammate's provider, sign-in and plan limits, then calls `askIsolated` in the data directory's `questions` folder.
+  `TeammateAskMethod` checks the selected provider, sign-in and plan limits, then calls `askIsolated` in the data directory's `questions` folder.
+  Only a complete catalog can rule out the model or effort of a direct question.
   Only Claude, Local and Pi's built-in providers can answer.
-  They get the teammate's model, effort and speed, with no chat history, tools, shared servers or approvals.
+  They get the teammate's model, effort and speed or the caller's model and effort, with no chat history, tools, shared servers or approvals.
   If isolation is unavailable the request ends with `IsolationUnavailable`.
   It never starts an ordinary turn.
   The command watches its parent until the answer arrives.

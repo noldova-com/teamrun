@@ -180,6 +180,7 @@ import { MemberSettingsLine } from "../../models/member-settings-line.js";
 import { SessionChangedLine } from "../../models/session-changed-line.js";
 import { LoweredMode } from "../../models/lowered-mode.js";
 import { UpdatedTeammate } from "../../models/updated-teammate.js";
+import { UsageLimit } from "../../models/usage-limit.js";
 import { ModeCeiling } from "../../models/mode-ceiling.js";
 import { MovedTeammate } from "../../models/moved-teammate.js";
 import { OfferedChoice } from "../../models/offered-choice.js";
@@ -372,6 +373,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
   private readonly sendPlanner: SendPlanner;
   private readonly teammateHandOffs: TeammateHandOffs;
   private readonly accounts: ReplyAccounts;
+  private readonly questionRouter: SustainRouter;
   private readonly orders: AccountOrders;
   private readonly teammateReplies: TeammateReplies;
   private readonly urgentSends: UrgentSends;
@@ -537,6 +539,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
       async (t, model, transaction) => this.limitPoolOf(await this.providers.findAsync(t, transaction), model),
       async (t, transaction) => (await this.providers.findAsync(t, transaction))?.kind ?? String.empty);
     this.orders = new AccountOrders(context, providers, t => this.readsLimits(t), (t, model, transaction) => this.offers(t, model, transaction));
+    this.questionRouter = sustain;
     this.accounts = new ReplyAccounts(services, sustain, this.orders, callbacks);
     this.teammateReplies = new TeammateReplies(services, this.accounts, callbacks);
     this.keptReplies = new KeptReplies(services);
@@ -1050,6 +1053,20 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
 
   public listAccountOrdersAsync(): Promise<readonly AccountOrder[]> {
     return this.orders.listAsync();
+  }
+
+  public async questionAccountAsync(order: AccountOrder, providerId: string, model: string | null, lacking: readonly string[]): Promise<string | null> {
+    const skip = new Set(lacking);
+    for (const provider of await this.providers.listAsync())
+      if (provider.authStatus === AuthStatus.Expired || provider.id !== order.inUse && !this.readsLimits(provider))
+        skip.add(provider.id);
+    const selected = await this.questionRouter.nextInOrderAsync(order, new TeammateFallback(providerId, model), skip);
+    return selected?.providerId ?? null;
+  }
+
+  public async questionLimitAsync(providerId: string, model: string | null): Promise<UsageLimit | null> {
+    const entry = new TeammateFallback(providerId, model);
+    return await this.questionRouter.isEntryOutAsync(entry) ? new UsageLimit(await this.questionRouter.resetOfAsync(entry)) : null;
   }
 
   public saveAccountOrderAsync(order: AccountOrder): Promise<AccountOrder> {

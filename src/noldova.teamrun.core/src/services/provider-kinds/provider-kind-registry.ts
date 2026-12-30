@@ -22,7 +22,7 @@ export class ProviderKindRegistry {
   private readonly refreshes: Map<string, Promise<boolean>> = new Map();
   private readonly changeListeners: Set<() => void> = new Set();
 
-  public keepCatalogAsync: ((provider: Provider, list: ProviderModelList) => Promise<void>) | null = null;
+  public keepCatalogAsync: ((provider: Provider, list: ProviderModelList, isolated?: boolean) => Promise<void>) | null = null;
 
   public async catalogAsync(adapter: IProviderAdapter, provider: Provider | null, read: () => Promise<ProviderModelList>,
     signal: AbortSignal | null = null): Promise<ProviderModelList> {

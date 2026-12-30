@@ -17380,7 +17380,7 @@ export declare class WindowsService implements IWindowsService {
  */
 export declare class ProviderKindRegistry {
   /** Receives each catalog for a saved provider. Only complete results are kept. */
-  public keepCatalogAsync: ((provider: Provider, list: ProviderModelList) => Promise<void>) | null;
+  public keepCatalogAsync: ((provider: Provider, list: ProviderModelList, isolated?: boolean) => Promise<void>) | null;
   /** Reads a catalog while holding the provider in use and passes it to the catalog keeper. */
   public catalogAsync(adapter: IProviderAdapter, provider: Provider | null, read: () => Promise<ProviderModelList>, signal?: AbortSignal | null): Promise<ProviderModelList>;
 
@@ -18395,6 +18395,9 @@ export declare class SustainRouter {
    */
   public nextAsync(teammate: Teammate, own: TeammateFallback, tried: ReadonlySet<string>, current?: string | null,
     transaction?: SqlTransaction, pinned?: readonly TeammateFallback[]): Promise<TeammateFallback | null>;
+
+  /** Chooses an account for the same model from the order alone, leaving out accounts that cannot take this question. */
+  public nextInOrderAsync(order: AccountOrder, own: TeammateFallback, skip: ReadonlySet<string>): Promise<TeammateFallback | null>;
 
   /**
    * Finds the account a teammate works on: `Teammate.worksOn`'s in all its chats, else, as where the chat has another account, its session's in the chat.
@@ -22114,6 +22117,12 @@ export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILast
 
   /** Lists the orders of accounts, each with the providers there are now. */
   public listAccountOrdersAsync(): Promise<readonly AccountOrder[]>;
+
+  /** Finds the next account that can answer without moving the order or loading a provider. */
+  public questionAccountAsync(order: AccountOrder, providerId: string, model: string | null, lacking: readonly string[]): Promise<string | null>;
+
+  /** Reads the selected account's limit, including a refusal kept across restarts. */
+  public questionLimitAsync(providerId: string, model: string | null): Promise<UsageLimit | null>;
 
   /** Saves a kind's order of accounts and keeps the account in use while it's in the order. */
   public saveAccountOrderAsync(order: AccountOrder): Promise<AccountOrder>;

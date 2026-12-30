@@ -16,6 +16,7 @@ import {
   type IPlanUsageService, type IProvidersService, type ProviderKindRegistry, SharedMcpValues, type TeammatesService, SummaryTurn, TurnOutcome, TurnRequest
 } from "@noldova/teamrun.core";
 import { AuthStatus, MethodName, ReplyAction, RequestedSettings, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import { PiAdapter } from "@noldova/teamrun.providers";
 
 import { Resources } from "../resources.js";
 import { AskAccounts } from "./ask-accounts.js";
@@ -53,7 +54,9 @@ export class TeammateAskMethod implements IMethodHandler {
     if (!direct && Object.isNull(teammate))
       return Resources.askMissingTeammate;
     const id = teammate?.providerId ?? reader.readNonBlankString(Resources.providerIdField);
-    const selected = AskAccounts.selectedId(await this.accounts.listAsync(), id, teammate);
+    const model = Object.isNull(teammate) ? reader.readOptionalString(Resources.modelField) ?? null : teammate.model;
+    const orders = await this.accounts.listAsync();
+    const selected = await this.accounts.selectedIdAsync(orders, id, teammate, model);
     const provider = await this.providers.findAsync(selected);
     if (Object.isNull(provider))
       return Resources.askMissingProvider;
@@ -62,7 +65,6 @@ export class TeammateAskMethod implements IMethodHandler {
       return Resources.askUnsupported;
     if (provider.authStatus === AuthStatus.LoggedOut || provider.authStatus === AuthStatus.Expired)
       return Resources.askSignIn;
-    const model = Object.isNull(teammate) ? reader.readOptionalString(Resources.modelField) ?? null : teammate.model;
     const effort = Object.isNull(teammate) ? reader.readOptionalString(Resources.effortField) ?? null : teammate.effort;
     if (direct && Object.isNull(model) && !Object.isNull(effort))
       return Resources.askMissingModel;
@@ -71,6 +73,11 @@ export class TeammateAskMethod implements IMethodHandler {
       && t.usedUp && (Object.isNull(t.usedUpUntil) || Date.parse(t.usedUpUntil) > Date.now()));
     if (!Object.isUndefined(limit))
       return TeammateAskMethod.limitOf(limit.usedUpUntil);
+    if (orders.some(t => t.enabled && t.accounts.includes(selected))) {
+      const kept = await this.accounts.limitAsync(selected, model);
+      if (!Object.isNull(kept))
+        return TeammateAskMethod.limitOf(kept.resetsAt);
+    }
 
     const requested = new RequestedSettings(provider.kind, model, effort, teammate?.speed ?? null);
     const request = new TurnRequest(provider, this.folder, Resources.formatQuestion(text, schema), requested, null, [], null, null, {}, false, null, [], null,
@@ -79,15 +86,19 @@ export class TeammateAskMethod implements IMethodHandler {
     try {
       signal.throwIfAborted();
       if (direct && !Object.isNull(model)) {
-        const catalog = await this.registry.catalogAsync(adapter, provider, () => adapter.listModels(provider, true), signal);
+        const catalog = await this.registry.usingAsync(adapter, () => adapter instanceof PiAdapter
+          ? adapter.listModels(provider, true, null, null, true) : adapter.listModels(provider, true), signal);
+        await this.registry.keepCatalogAsync?.(provider, catalog, true);
         signal.throwIfAborted();
         if (catalog.signedIn === false)
           return Resources.askSignIn;
-        const choice = catalog.models.find(t => t.id === model && Object.isNull(t.unavailableReason));
-        if (Object.isUndefined(choice))
-          return Resources.askMissingModel;
-        if (!Object.isNull(effort) && !choice.effortLevels?.includes(effort))
-          return Resources.askMissingEffort;
+        if (!catalog.partial && !catalog.awaitsTurn) {
+          const choice = catalog.models.find(t => t.id === model && Object.isNull(t.unavailableReason));
+          if (Object.isUndefined(choice))
+            return Resources.askMissingModel;
+          if (!Object.isNull(effort) && !choice.effortLevels?.includes(effort))
+            return Resources.askMissingEffort;
+        }
       }
       await mkdir(this.folder, { recursive: true });
       const result = await this.registry.usingAsync(adapter, () => {

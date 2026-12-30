@@ -7,16 +7,20 @@
  */
 
 import "@noldova/context.core";
-import type { ChatEngine, ProviderKindRegistry } from "@noldova/teamrun.core";
+import type { JsonObject } from "@noldova/context.json";
+import type { ChatEngine, ProviderKindRegistry, UsageLimit } from "@noldova/teamrun.core";
 import type { AccountOrder, Provider, Teammate } from "@noldova/teamrun.protocol";
 import { ClaudeAdapter, LocalAdapter, PiAdapter } from "@noldova/teamrun.providers";
 
 import { Resources } from "../resources.js";
+import type { AskCatalogs } from "./ask-catalogs.js";
 
 export class AskAccounts {
   private readonly engine: ChatEngine;
+  private readonly catalogs: AskCatalogs;
 
-  public constructor(engine: ChatEngine) {
+  public constructor(engine: ChatEngine, catalogs: AskCatalogs) {
+    this.catalogs = catalogs;
     this.engine = engine;
   }
 
@@ -24,12 +28,20 @@ export class AskAccounts {
     return this.engine.listAccountOrdersAsync();
   }
 
-  public static selectedId(orders: readonly AccountOrder[], id: string, teammate: Teammate | null): string {
+  public limitAsync(id: string, model: string | null): Promise<UsageLimit | null> {
+    return this.engine.questionLimitAsync(id, model);
+  }
+
+  public async selectedIdAsync(orders: readonly AccountOrder[], id: string, teammate: Teammate | null, model: string | null,
+    known?: ReadonlyMap<string, JsonObject[]>): Promise<string> {
     const order = orders.find(t => Object.isNull(teammate) ? t.enabled && t.accounts.length > 1 && t.accounts.includes(id) : t.isFollowedBy(teammate));
     if (Object.isUndefined(order))
       return id;
-    const selected = Object.isNull(teammate) ? order.inUse : teammate.inOrder(order).worksOn?.providerId;
-    return order.accounts.find(t => t === selected) ?? id;
+    if (teammate?.worksOnChosen)
+      return order.accounts.find(t => t === teammate.worksOn?.providerId) ?? id;
+    const saved = known ?? await this.catalogs.readAsync();
+    const lacking = Object.isNull(model) ? [] : order.accounts.filter(t => saved.get(t)?.some(u => u["id"] === model) === false);
+    return await this.engine.questionAccountAsync(order, id, model, lacking) ?? order.inUse ?? id;
   }
 
   public static isPrivate(provider: Provider, value: string): boolean {

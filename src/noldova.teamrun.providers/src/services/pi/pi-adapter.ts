@@ -59,6 +59,8 @@ import { PiRpcClient } from "./pi-rpc-client.js";
 import { PiTurn } from "./pi-turn.js";
 
 export class PiAdapter implements IProviderAdapter {
+  private static readonly questionArguments: readonly string[] = [Resources.piNoSessionArgument, Resources.piNoToolsArgument, Resources.piNoExtensionsArgument,
+    ...Resources.piBuiltInProviderExtensions.flatMap(t => [Resources.piExtensionArgument, t]), ...Resources.piSetupOffArguments];
   private static readonly launch: SharedMcpLaunch = new SharedMcpLaunch();
 
   public readonly descriptor: ProviderKind;
@@ -91,6 +93,7 @@ export class PiAdapter implements IProviderAdapter {
   private readonly sessionsWithoutChat: PiChatlessSessions;
   private readonly kept: Map<PiRpcClient, { readonly key: string; readonly sessionFile: string; readonly sender: string | null; readonly idle: Deadline }> =
     new Map();
+  private readonly questionModels: Map<string, readonly ProviderModel[]> = new Map();
   private readonly models: Map<string, readonly ProviderModel[]> = new Map();
   private readonly defaults: Map<string, PiDefaults> = new Map();
   private readonly tokens: Map<PiRpcClient, { readonly token: string; readonly revoke: () => void }> = new Map();
@@ -160,19 +163,26 @@ export class PiAdapter implements IProviderAdapter {
   }
 
   public async listModels(provider: Provider | null, refresh: boolean = false, _workingDirectory: string | null = null,
-    wait: ISecretWait | null = null): Promise<ProviderModelList> {
+    wait: ISecretWait | null = null, isolated: boolean = false): Promise<ProviderModelList> {
     const key = provider?.profileDir ?? this.usualFolder;
-    const kept = refresh ? undefined : this.models.get(key);
+    const cache = isolated ? this.questionModels : this.models;
+    const kept = refresh ? undefined : cache.get(key);
     if (!Object.isUndefined(kept))
       return this.modelList(kept);
-    const client = await this.openAsync(provider, null, null, [Resources.piNoSessionArgument, ...Resources.piSetupOffArguments], null, wait);
+    const client = await this.openAsync(provider, null, null,
+      isolated ? PiAdapter.questionArguments : [Resources.piNoSessionArgument, ...Resources.piSetupOffArguments], null, wait);
     try {
       const listed = await client.request(Resources.piGetModelsCommand, {}, this.timings.requestTimeout);
       const defaults = await this.readDefaults(client, PiAdapter.settingsTimeOf(key));
-      this.defaults.set(key, defaults);
+      if (!isolated) {
+        this.defaults.set(key, defaults);
+        this.questionModels.delete(key);
+      }
       const models = listed.readObjectArray(Resources.piModelsField).map(t => PiAdapter.toModel(t, defaults.model));
       if (models.length > 0)
-        this.models.set(key, models);
+        cache.set(key, models);
+      else
+        cache.delete(key);
       return this.modelList(models);
     }
     finally {
@@ -245,8 +255,7 @@ export class PiAdapter implements IProviderAdapter {
       try {
         client = taken?.client ?? await this.openAsync(request.provider, request.requested.mode, { ...request.environment, ...served?.variables, ...shared },
           request.isolated
-          ? [Resources.piNoSessionArgument, Resources.piNoToolsArgument, Resources.piNoExtensionsArgument,
-            ...Resources.piBuiltInProviderExtensions.flatMap(t => [Resources.piExtensionArgument, t]), ...Resources.piSetupOffArguments]
+          ? PiAdapter.questionArguments
           : [Resources.piExtensionArgument, this.writeExtension(), ...Object.isNull(resume) ? [] : [Resources.piSessionArgument, resume]], request.workingDirectory,
           listener.secretWait ?? null);
       }

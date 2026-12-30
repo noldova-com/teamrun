@@ -16669,9 +16669,9 @@ export declare class PiAdapter implements IProviderAdapter {
 
   /**
    * Pi's `get_available_models` as `provider/id` models, kept for each profile folder until `refresh`; a reasoning model takes the thinking levels
-   * off to high, and Pi's current model is the default.
+   * off to high, and Pi's current model is the default. Isolated questions use a separate list without the person's extensions.
    */
-  public listModels(provider: Provider | null, refresh?: boolean, workingDirectory?: string | null, wait?: ISecretWait | null): Promise<ProviderModelList>;
+  public listModels(provider: Provider | null, refresh?: boolean, workingDirectory?: string | null, wait?: ISecretWait | null, isolated?: boolean): Promise<ProviderModelList>;
 
   /**
    * Runs an isolated turn, a chat's title or a handover summary: a Pi started with `--no-session`, `--no-tools` and `--no-extensions`, keeping only Pi's built-in

@@ -11,6 +11,7 @@ import { type SqlConnection, SqlQuery } from "@noldova/context.data.sql";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { type ProviderKindRegistry, Resources as CoreResources } from "@noldova/teamrun.core";
 import { type Provider, type ProviderModel, type ProviderModelList, Resources as Fields } from "@noldova/teamrun.protocol";
+import { PiAdapter } from "@noldova/teamrun.providers";
 
 import { Resources } from "../resources.js";
 import { AskAccounts } from "./ask-accounts.js";
@@ -24,14 +25,20 @@ export class AskCatalogs {
     this.registry = registry;
   }
 
-  public async saveAsync(provider: Provider, list: ProviderModelList): Promise<void> {
-    if (list.partial || list.awaitsTurn || list.signedIn === false || Object.isNull(AskAccounts.adapterOf(this.registry, provider)))
+  public async saveAsync(provider: Provider, list: ProviderModelList, isolated: boolean = false): Promise<void> {
+    const adapter = AskAccounts.adapterOf(this.registry, provider);
+    if (list.partial || list.awaitsTurn || list.signedIn === false || Object.isNull(adapter))
       return;
+    if (!isolated && adapter instanceof PiAdapter) {
+      const questions = await this.registry.usingAsync(adapter, () => adapter.listModels(provider, false, null, null, true));
+      await this.saveAsync(provider, questions, true);
+      return;
+    }
     const models = list.models.filter(t => Object.isNull(t.unavailableReason) && !AskAccounts.isPrivate(provider, t.id))
       .map(t => AskCatalogs.modelOf(provider, t));
     const json = JSON.stringify(models);
     await this.connection.runInTransactionAsync(async transaction => {
-      await transaction.executeAsync(new SqlQuery(Resources.saveAskModels, [json, provider.id, json]));
+      await transaction.executeAsync(new SqlQuery(Resources.saveAskModels, [json, provider.id, json, provider.profileDir, provider.serverAddress]));
     });
   }
 

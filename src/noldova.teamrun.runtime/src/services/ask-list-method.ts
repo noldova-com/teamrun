@@ -55,21 +55,22 @@ export class AskListMethod implements IMethodHandler {
       });
     }
     const rows: JsonObject[] = [];
+    const saved = await this.catalogs.readAsync();
     if (this.method === MethodName.AskProviderList) {
-      const saved = await this.catalogs.readAsync();
-      for (const [id, provider] of choices) {
-        const selected = AskAccounts.selectedId(orders, id, null);
-        if (!choices.has(selected))
+      for (const id of choices.keys()) {
+        const selected = await this.accounts.selectedIdAsync(orders, id, null, null, saved);
+        const provider = choices.get(selected);
+        if (Object.isUndefined(provider))
           continue;
         const models = saved.get(selected);
-        rows.push(Object.isUndefined(models) ? provider : { ...provider, models });
+        rows.push(Object.isUndefined(models) ? { ...provider, id } : { ...provider, id, models });
       }
     }
     else {
       const teammates = await this.teammates.listAsync();
       const colors = Teammate.colorsByCreation(teammates);
       for (const teammate of NameOrder.sort(teammates, t => t.name)) {
-        const provider = choices.get(AskAccounts.selectedId(orders, teammate.providerId, teammate));
+        const provider = choices.get(await this.accounts.selectedIdAsync(orders, teammate.providerId, teammate, teammate.model, saved));
         if (!Object.isUndefined(provider)) {
           const avatar = teammate.avatar(colors);
           rows.push({ id: teammate.id, name: teammate.name, avatar, provider });

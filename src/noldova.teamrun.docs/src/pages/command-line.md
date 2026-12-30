@@ -168,13 +168,14 @@ Each of the two `list-ask-` commands returns a JSON array in Settings order.
 Neither command starts a provider or checks sign-in.
 TeamRun remembers the last complete list of models for each provider, even after a restart.
 A failed or partial read leaves the previous list in place.
-Removing a provider removes its list.
+Removing a provider or changing its server address or profile folder clears its list.
 
 - Each teammate has `id`, `name`, `avatar` and `provider`.
   The avatar contains `initials` (text or null) and `color` (the `nol-avatar` author color from 1 to 8, or null).
   Programs without the kit can ignore the color and show the initials or the first letter of the name.
 - A provider has `id`, `displayName`, `service` and `company`.
   Use `displayName` for the person's label and `service` and `company` to say where the question goes.
+  When accounts follow an order, the provider list keeps the requested `id` but shows the name, service, company and models of the account that would answer now.
   `service` and `company` are each null when unknown.
 - In the provider list, an absent `models` field means TeamRun has yet to read a complete list.
   You can still ask the provider’s default model.

@@ -128,7 +128,7 @@ export class FakePi {
           this.write({ type: "agent_settled", aborted: false });
         return;
       case "get_available_models":
-        answer({ models: this.environment["TEAMRUN_FAKE_PI_MODELS"] === "none" ? [] : FakePi.MODELS });
+        answer({ models: this.environment["TEAMRUN_FAKE_PI_MODELS"] === "none" ? [] : this.environment["TEAMRUN_FAKE_PI_MODELS"] === "extended" ? this.available : FakePi.MODELS });
         return;
       case "get_commands":
         answer({ commands: this.environment["TEAMRUN_FAKE_PI_COMMANDS"] === "none" ? [] : FakePi.COMMANDS });

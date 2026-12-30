@@ -418,7 +418,7 @@ export class RuntimePart implements IRuntimePart {
       ReplyStepLimitSetting.readerOf(context.settings));
     this.registry = registry;
     const askCatalogs = new AskCatalogs(database.database.connection, registry);
-    registry.keepCatalogAsync = (account, list) => askCatalogs.saveAsync(account, list)
+    registry.keepCatalogAsync = (account, list, isolated) => askCatalogs.saveAsync(account, list, isolated)
       .catch(() => context.log.write(Resources.askModelsNotSaved));
     for (const adapter of registry.all())
       if (adapter instanceof ClaudeAdapter)
@@ -578,7 +578,7 @@ export class RuntimePart implements IRuntimePart {
       () => this.endpoints(context.log), context.log, context.appWindows, events);
     this.outside = outside;
     await outside.startAsync();
-    const askAccounts = new AskAccounts(engine);
+    const askAccounts = new AskAccounts(engine, askCatalogs);
     for (const method of [MethodName.TeammateAsk, MethodName.ModelAsk])
       context.registerMethod(Resources.formatQualifiedName(context.moduleId, method),
         new TeammateAskMethod(teammates, providers, registry, planUsage, join(database.dataDirectory, Resources.askFolder), askAccounts, method));

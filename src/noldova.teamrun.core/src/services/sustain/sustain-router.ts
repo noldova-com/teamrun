@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type { SqlTransaction } from "@noldova/context.data.sql";
-import { type ChatMember, type PlanUsage, SustainEntry, SustainOrder, type Teammate, TeammateFallback } from "@noldova/teamrun.protocol";
+import { type AccountOrder, type ChatMember, type PlanUsage, SustainEntry, SustainOrder, type Teammate, TeammateFallback } from "@noldova/teamrun.protocol";
 
 import type { ITimer } from "../../interfaces/i-timer.js";
 import { LimitedAccount } from "../../models/limited-account.js";
@@ -60,15 +60,29 @@ export class SustainRouter {
     transaction?: SqlTransaction, pinned: readonly TeammateFallback[] = []): Promise<TeammateFallback | null> {
     if (!teammate.sustain)
       return own;
+    return this.nextFromAsync(own, teammate.takeOvers, t => this.canTakeAsync(teammate, t, pinned, transaction), tried, current,
+      teammate.resetsSoonestFirst, pinned, teammate, transaction);
+  }
+
+  public async nextInOrderAsync(order: AccountOrder, own: TeammateFallback, skip: ReadonlySet<string>): Promise<TeammateFallback | null> {
+    const others = order.after(own.providerId).map(t => new TeammateFallback(t, own.model));
+    const current = Object.isNull(order.inUse) ? null : (await this.accountOfAsync(new TeammateFallback(order.inUse, own.model))).key;
+    return this.nextFromAsync(own, others, async t => !skip.has(t.providerId) && await this.usableAsync(t.providerId),
+      new Set(), current, order.resetsSoonestFirst, [], null);
+  }
+
+  private async nextFromAsync(own: TeammateFallback, others: readonly TeammateFallback[], canTake: (entry: TeammateFallback) => Promise<boolean>,
+    tried: ReadonlySet<string>, current: string | null, resetsSoonestFirst: boolean, pinned: readonly TeammateFallback[], teammate: Teammate | null,
+    transaction?: SqlTransaction): Promise<TeammateFallback | null> {
     const entries: SustainEntry[] = [];
-    for (const entry of teammate.takeOvers)
-      entries.push(await this.entryOfAsync(entry, tried, await this.canTakeAsync(teammate, entry, pinned, transaction), transaction));
-    const first = await this.entryOfAsync(own, tried, await this.canTakeAsync(teammate, own, pinned, transaction), transaction);
+    for (const entry of others)
+      entries.push(await this.entryOfAsync(entry, tried, await canTake(entry), transaction));
+    const first = await this.entryOfAsync(own, tried, await canTake(own), transaction);
     const accounts: string[] = [];
     for (const entry of pinned)
       accounts.push((await this.accountOfAsync(entry, transaction)).key);
-    const worksOn = Object.isNull(teammate.worksOn) ? pinned : [...pinned, teammate.worksOn];
-    const order = new SustainOrder(first, entries, teammate.ownEntry, teammate.resetsSoonestFirst, teammate.ownList);
+    const worksOn = Object.isNull(teammate) || Object.isNull(teammate.worksOn) ? pinned : [...pinned, teammate.worksOn];
+    const order = new SustainOrder(first, entries, teammate?.ownEntry ?? null, resetsSoonestFirst, teammate?.ownList ?? null);
     return order.leftFrom(current, accounts, worksOn)[0]?.entry ?? null;
   }
 

@@ -180,7 +180,7 @@ import {
   WaitingMessageIdParams,
   WaitingMessagesPayload
 } from "@noldova/teamrun.protocol";
-import { ExecutableLocator, type IProcessStarter, NodeProcessStarter, ProcessCommand, ProcessOrigin, ProcessTerminator } from "@noldova/teamrun.providers";
+import { ExecutableLocator, type IProcessStarter, NodeProcessStarter, PiAdapter, ProcessCommand, ProcessOrigin, ProcessTerminator } from "@noldova/teamrun.providers";
 import {
   HostedMigrations,
   type IProviderKindRegistryFactory,
@@ -306,6 +306,19 @@ export class RuntimePartTests {
           database.run("DROP TRIGGER refuseCatalog");
           await load();
           Assert.areEqual(0, (await rows())[0]?.readObjectArray("models").length);
+          for (const address of ["", "http://127.0.0.1:1234"]) {
+            const profileDir = join(directory.path, "profiles", address === "" ? "changed" : "claude");
+            const previous = Provider.fromJson(await RuntimePartTests.callAsync(context, "teamrun.providerUpdate",
+              { providerId: id, label: "Home", profileDir, serverAddress: address }, ShellClients.mainProcess));
+            Assert.isFalse((await rows())[0]?.hasField("models") ?? true);
+            await load();
+            Assert.isTrue((await rows())[0]?.hasField("models") ?? false);
+            await RuntimePartTests.callAsync(context, "teamrun.providerUpdate",
+              { providerId: id, label: "Home", profileDir: join(directory.path, "profiles", "claude"), serverAddress: "" }, ShellClients.mainProcess);
+            await registry.keepCatalogAsync?.(previous, catalog);
+            Assert.isFalse((await rows())[0]?.hasField("models") ?? true);
+            await load();
+          }
           await RuntimePartTests.callAsync(context, "teamrun.providerDelete", { providerId: id }, ShellClients.mainProcess);
           Assert.areEqual(0, (await rows()).length);
           Assert.isUndefined(database.read("SELECT id FROM providers WHERE id = ?", id));
@@ -364,12 +377,50 @@ export class RuntimePartTests {
         new TeammateCreateParams("Ada", null, second, Harness.Provider, "fast", null, null, null).toJson(), ShellClients.mainProcess);
       const teammates = async () => RuntimePartTests.itemsOf(await RuntimePartTests.callAsync(context, "teamrun.askTeammateList", null, ShellClients.commandLine));
       Assert.areEqual("Ada,Alice", (await teammates()).map(t => t.readString("name")).join());
+      database.run("UPDATE providers SET json = json_set(json, '$.serverAddress', 'http://127.0.0.1:1234') WHERE id = ?", second);
+      for (const id of [first, second]) {
+        await RuntimePartTests.callAsync(context, "teamrun.accountOrderUse", { providerId: id }, ShellClients.mainProcess);
+        const choices = await providers();
+        Assert.areEqual(2, choices.length);
+        for (const row of choices) {
+          Assert.areEqual(id === first ? "Work" : "Other", row.readString("displayName"));
+          Assert.areEqual(id === first ? "Anthropic" : null, row.readNullableString("company"));
+          Assert.areEqual(id === first ? "Claude" : null, row.readNullableString("service"));
+        }
+      }
+      database.run("UPDATE providers SET json = json_set(json, '$.serverAddress', NULL) WHERE id = ?", second);
       await RuntimePartTests.callAsync(context, "teamrun.accountOrderUse", { providerId: second }, ShellClients.mainProcess);
+      for (const reason of ["disabled", "signed out", "used up", "model"]) {
+        if (reason === "used up")
+          database.run("INSERT INTO accountLimits(providerId, pool, seenAt) VALUES (?, '', ?)", second, new Date().toISOString());
+        else if (reason === "model")
+          database.run("UPDATE providers SET json = json_set(json, '$.askModels', json('[]')) WHERE id = ?", second);
+        else
+          database.run("UPDATE providers SET json = json_set(json, '$.enabled', json(?), '$.authStatus', ?) WHERE id = ?",
+            reason === "disabled" ? "false" : "true", reason === "signed out" ? "LoggedOut" : "LoggedIn", second);
+        Assert.areEqual(first, (await teammates())[1]?.readObject("provider").readString("id"), reason);
+        asked.length = 0;
+        await RuntimePartTests.callAsync(context, "teamrun.teammateAsk", { teammateId: teammate.id, text: "Hello" }, ShellClients.commandLine);
+        await RuntimePartTests.callAsync(context, "teamrun.modelAsk", { providerId: first, model: "fast", text: "Hello" }, ShellClients.commandLine);
+        Assert.areEqual([first, first].join(), asked.join(), reason);
+        if (reason === "used up") {
+          database.run("UPDATE providers SET json = json_set(json, '$.serverAddress', 'http://127.0.0.1:1234') WHERE id = ?", first);
+          const blocked = await RuntimePartTests.callAsync(context, "teamrun.modelAsk",
+            { providerId: second, model: "fast", text: "Hello" }, ShellClients.commandLine);
+          Assert.areEqual("UsageExhausted", JsonReader.fromValue(blocked).readString("error"));
+          Assert.areEqual(2, asked.length);
+          database.run("UPDATE providers SET json = json_set(json, '$.serverAddress', NULL) WHERE id = ?", first);
+        }
+        database.run("DELETE FROM accountLimits WHERE providerId = ?", second);
+        database.run("UPDATE providers SET json = json_set(json, '$.enabled', json('true'), '$.authStatus', 'LoggedIn') WHERE id = ?", second);
+      }
       database.run("UPDATE teammates SET json = json_set(json, '$.worksOnChosen', json('true'), '$.worksOn', "
         + "json_object('providerId', 'removed', 'model', 'fast', 'effort', NULL)) WHERE id = ?", teammate.id);
       Assert.areEqual(first, (await teammates())[1]?.readObject("provider").readString("id"));
       database.run("UPDATE providers SET json = json_set(json, '$.enabled', json('false')) WHERE id = ?", second);
-      Assert.areEqual(0, (await providers()).length);
+      Assert.areEqual(first, (await providers())[0]?.readString("id"));
+      await RuntimePartTests.callAsync(context, "teamrun.modelAsk", { providerId: first, model: "fast", text: "Hello" }, ShellClients.commandLine);
+      Assert.areEqual(first, asked[2]);
     }
     finally {
       await part.deactivateAsync();
@@ -397,6 +448,12 @@ export class RuntimePartTests {
       reads++;
       return new ProviderModelList(offered ? [model] : [], true, false, "Private plan");
     };
+    if (adapter instanceof PiAdapter) {
+      const ordinary = adapter.listModels;
+      adapter.listModels = async (provider, refresh, folder, wait, isolated) => isolated
+        ? ordinary(provider, refresh, folder, wait)
+        : new ProviderModelList([model, new ProviderModel("extension", "Extension", "", null, false, null, null)], true);
+    }
     const questions: TurnRequest[] = [];
     adapter.askIsolated = async (request, listener) => {
       questions.push(request);
@@ -430,6 +487,12 @@ export class RuntimePartTests {
       Assert.areEqual(kind === "claude" ? "Claude" : null, provider.readNullableString("service"));
       Assert.areEqual(kind === "claude" ? "Anthropic" : null, provider.readNullableString("company"));
       const [listed] = provider.readObjectArray("models");
+      Assert.areEqual(1, provider.readObjectArray("models").length);
+      if (kind === "pi") {
+        const extension = await RuntimePartTests.callAsync(context, "teamrun.modelAsk",
+          { providerId, model: "extension", text: "Hello" }, ShellClients.commandLine);
+        Assert.areEqual("ModelNotFound", JsonReader.fromValue(extension).readString("error"));
+      }
       Assert.isDefined(listed);
       Assert.areEqual("model", listed.readString("id"));
       Assert.isTrue(listed.readBoolean("isDefault"));
@@ -441,7 +504,7 @@ export class RuntimePartTests {
         Assert.areEqual(adapter.descriptor.displayName, RuntimePartTests.itemsOf(safe)[0]?.readString("displayName"));
         Assert.isFalse(JSON.stringify(safe).toLowerCase().includes("private"));
       }
-      Assert.areEqual(before, reads);
+      Assert.areEqual(before + (kind === "pi" ? 1 : 0), reads);
       const denied = await RuntimePartTests.callAsync(context, "teamrun.askProviderList", null, ShellClients.mainProcess);
       Assert.areEqual("IsolationUnavailable", JsonReader.fromValue(denied).readString("error"));
       Assert.areEqual("EffortNotFound", (await ask("gone")).readString("error"));
@@ -471,6 +534,12 @@ export class RuntimePartTests {
       Assert.areEqual("Answer", JsonReader.fromValue(usual).readString("text"));
       Assert.areEqual(2, questions.length);
       Assert.isNull(questions[1]?.requested.model ?? null);
+      for (const models of [[], [model]]) {
+        adapter.listModels = async () => new ProviderModelList(models, null, false, null, false, [], null, false, null, true);
+        Assert.areEqual("Answer", (await ask("other")).readString("text"));
+        Assert.areEqual("other", questions.at(-1)?.requested.effort);
+        Assert.areEqual("model", questions.at(-1)?.requested.model);
+      }
       Assert.areEqual(0, RuntimePartTests.itemsOf(await RuntimePartTests.callAsync(context, "teamrun.chatList", { projectId: null })).length);
     }
     finally {

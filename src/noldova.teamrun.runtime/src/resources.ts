@@ -26,7 +26,8 @@ export class Resources {
   public static readonly askEffortsField: string = "efforts";
   public static readonly askModelsNotSaved: string = "Could not save the model list for command-line questions.";
   public static readonly saveAskModels: string = "UPDATE providers SET json = json_set(json, '$.askModels', json(?)) "
-    + "WHERE id = ? AND json_extract(json, '$.askModels') IS NOT ?";
+    + "WHERE id = ? AND json_extract(json, '$.askModels') IS NOT ? AND json_extract(json, '$.profileDir') IS ? "
+    + "AND json_extract(json, '$.serverAddress') IS ?";
   public static readonly readAskModels: string = "SELECT id, json_object('models', json_extract(json, '$.askModels')) AS json FROM providers "
     + "WHERE json_type(json, '$.askModels') = 'array'";
   public static readonly askFolder: string = "questions";
