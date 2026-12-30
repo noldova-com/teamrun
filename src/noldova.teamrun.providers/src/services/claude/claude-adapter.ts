@@ -59,6 +59,7 @@ import { ModelServer } from "../local/model-server.js";
 import type { ServedModel } from "../local/served-model.js";
 import { ToolThinking } from "../local/tool-thinking.js";
 import { ClaudeEnvironment } from "./claude-environment.js";
+import { ClaudeCutTasks } from "./claude-cut-tasks.js";
 import { ClaudeDiagnostics } from "./claude-diagnostics.js";
 import { ClaudeHiddenListener } from "./claude-hidden-listener.js";
 import { ApiKeyCommand } from "../keys/api-key-command.js";
@@ -126,7 +127,7 @@ export class ClaudeAdapter implements IProviderAdapter {
   private readonly listed: Map<string | null, readonly ProviderModel[]> = new Map();
   private readonly plans: Map<string, ClaudePlan> = new Map();
   private readonly sessionsWithoutChat: Set<string> = new Set();
-  private readonly untoldEnds: Map<string, readonly string[]> = new Map();
+  private readonly cutTasks: ClaudeCutTasks = new ClaudeCutTasks();
   private readonly opening: Map<string, Promise<void>> = new Map();
   private shutdowns: number = 0;
 
@@ -375,7 +376,7 @@ export class ClaudeAdapter implements IProviderAdapter {
         continue;
       }
       this.chats.delete(chat);
-      void this.endForAsync(chat, Resources.claudeEndedForSignOut);
+      void this.cutTasks.endAsync(chat, Resources.claudeEndedForSignOut);
     }
   }
 
@@ -452,8 +453,10 @@ export class ClaudeAdapter implements IProviderAdapter {
       mkdirSync(profileDir, { recursive: true });
 
     const resume = request.resumeNativeSessionId;
-    if (!Object.isNull(resume))
+    if (!Object.isNull(resume)) {
       await this.opening.get(resume);
+      await this.cutTasks.waitForEndsAsync(resume);
+    }
     if (request.compacts && Object.isNull(resume))
       return await ClaudeAdapter.answerNothingToCompactAsync(listener, new ObservedSettings(Resources.claudeKindId, null, null, null));
     const prompt = request.compacts ? CoreResources.compactCommand : request.prompt;
@@ -786,8 +789,9 @@ export class ClaudeAdapter implements IProviderAdapter {
         return turn;
       }
       const withChat = Object.isNull(alone) && !Object.isNull(resume) && this.sessionsWithoutChat.delete(resume);
-      const session = request.compacts || !Object.isNull(alone) ? null : request.resumeNativeSessionId;
-      const untold = Object.isNull(session) ? [] : this.untoldEnds.get(session) ?? [];
+      const session = request.resumeNativeSessionId;
+      const tells = !request.compacts && Object.isNull(alone);
+      const untold = tells && !Object.isNull(session) ? this.cutTasks.noticesOf(session, request.resumeAt) : [];
       const sent = alone ?? [...untold, withChat ? request.freshPrompt ?? text : text].join(CoreResources.transcriptSeparator);
       const message = ClaudePrompt.create(request, sent, randomUUID());
       const onAbort = (): void => chat.interrupt(turn);
@@ -810,8 +814,8 @@ export class ClaudeAdapter implements IProviderAdapter {
           this.sessionsWithoutChat.add(turn.sessionId);
         if (withChat && (!turn.isSent || !turn.hasStarted && turn.outcome === TurnOutcome.Failed))
           this.sessionsWithoutChat.add(resume);
-        if (!Object.isNull(session) && turn.isSent && turn.hasStarted)
-          this.untoldEnds.delete(session);
+        if (!Object.isNull(session) && Object.isNull(request.resumeAt))
+          this.cutTasks.noteReply(session, tells && turn.isSent && turn.hasStarted, turn.toResult().nativeTurnId);
         stopWait.stop();
         if (!Object.isNull(chat.sessionId)) {
           this.keepPlan(chat.sessionId, chat.plan);
@@ -928,7 +932,7 @@ export class ClaudeAdapter implements IProviderAdapter {
           await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatClaudeChatEndedForChange(changed), null, null));
         stopWait.stop();
         this.chats.delete(open);
-        await this.endForAsync(open, Resources.formatClaudeStartedAgain(causes));
+        await this.cutTasks.endAsync(open, Resources.formatClaudeStartedAgain(causes));
       }
     }
     catch (error) {
@@ -1232,13 +1236,6 @@ export class ClaudeAdapter implements IProviderAdapter {
     const kept = launch.withTrustOf(open.launch);
     const waits = trust === true && open.isRunningTasks && open.launch.causesOf(kept).length === 0;
     return Object.isNull(trust) || waits ? kept : launch;
-  }
-
-  private async endForAsync(chat: ClaudeChat, reason: string): Promise<void> {
-    await chat.stop(reason);
-    const ended = chat.tasks.endedByTeamRun;
-    if (ended.length > 0 && !Object.isNull(chat.sessionId))
-      this.untoldEnds.set(chat.sessionId, [...this.untoldEnds.get(chat.sessionId) ?? [], Resources.formatClaudeTasksCut(ended, reason)]);
   }
 
   private endCausesOf(open: ClaudeChat, launch: ClaudeLaunch, request: TurnRequest): readonly string[] {

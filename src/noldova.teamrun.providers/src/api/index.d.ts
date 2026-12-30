@@ -11361,6 +11361,20 @@ export declare class ClaudeTasks {
   public get endedByTeamRun(): readonly string[];
 
   /**
+   * The lines of {@link ClaudeTasks.endedByTeamRun} whose task was already running when a transcript entry came, so a session forked at that entry
+   * holds the task's start.
+   * @param entryId The entry's id.
+   * @returns The lines, none for an entry this chat didn't see.
+   */
+  public endedStartedBefore(entryId: string): readonly string[];
+
+  /**
+   * Notes a transcript entry that came while the running tasks run.
+   * @param entryId The entry's id.
+   */
+  public noteEntry(entryId: string): void;
+
+  /**
    * Sets what is called each time a followed task writes output, as its chat's activity.
    * @param activity Called with each piece of output, before the task's listener gets it.
    */

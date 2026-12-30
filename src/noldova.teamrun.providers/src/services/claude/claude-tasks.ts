@@ -27,7 +27,7 @@ export class ClaudeTasks {
   private readonly foreground: Map<string, ForegroundClaudeTask> = new Map();
   private readonly running: Map<string, RunningClaudeTask> = new Map();
   private readonly movedCalls: Set<string> = new Set();
-  private readonly cut: string[] = [];
+  private readonly cut: Map<string, RunningClaudeTask> = new Map();
   private activity: (() => void) | null = null;
   private endReason: string | null = null;
 
@@ -41,7 +41,16 @@ export class ClaudeTasks {
   }
 
   public get endedByTeamRun(): readonly string[] {
-    return this.cut;
+    return [...this.cut.keys()];
+  }
+
+  public endedStartedBefore(entryId: string): readonly string[] {
+    return [...this.cut].filter(([, task]) => task.startedBefore(entryId)).map(([line]) => line);
+  }
+
+  public noteEntry(entryId: string): void {
+    for (const task of this.running.values())
+      task.noteEntry(entryId);
   }
 
   public watch(activity: () => void): void {
@@ -152,7 +161,7 @@ export class ClaudeTasks {
   private cutReasonOf(taskId: string, task: RunningClaudeTask): string | null {
     const reason = task.isStopAsked ? null : this.endReason;
     if (!Object.isNull(reason))
-      this.cut.push(Resources.formatClaudeCutTask(task.description ?? task.command, taskId));
+      this.cut.set(Resources.formatClaudeCutTask(task.description ?? task.command, taskId), task);
     return reason;
   }
 
