@@ -72,6 +72,8 @@ export class PermissionAsksTests {
     { module: "notes", subject: null, risk: "Low", details: [] }, false);
   private static readonly ownedAsk: PermissionAsk = new PermissionAsk("terminal.run", "Run a command in a terminal",
     { module: "terminal", subject: "run-1", risk: "High", details: [] }, false, null, null, undefined, true, true);
+  private static readonly automationAsk: PermissionAsk = new PermissionAsk("teamrun.proposeAutomation", "Add the automation \"Check\"",
+    { module: "teamrun", subject: "c1/t1", risk: "High", details: [] }, false);
   private static readonly sendAsk: PermissionAsk = new PermissionAsk("teamrun.sendMessage", "Send a message to the chat \"Bugs\"",
     { module: "teamrun", subject: "c2", risk: "Medium", details: [] }, false);
 
@@ -349,6 +351,32 @@ export class PermissionAsksTests {
     Assert.areEqual(PermissionAnswer.AllowedOnce, low);
     Assert.areEqual(0, unasked);
     Assert.areEqual(PermissionAnswer.Denied, high);
+  }
+
+  @TestMethod
+  @TestData("ask", 1, PermissionAnswer.AllowedOnce)
+  @TestData("edit", 1, PermissionAnswer.AllowedOnce)
+  @TestData("bypass", 1, PermissionAnswer.AllowedOnce)
+  @TestData("read", 0, PermissionAnswer.Denied)
+  public async asksBeforeAnAutomationIsAddedInEveryModeThatCanChangeAnything(mode: string, cards: number, expected: PermissionAnswer): Promise<void> {
+    await using host = await PermissionAsksTests.hostAsync();
+    host.adapter.modeIds = ["ask", "edit", "bypass", "read"];
+    host.adapter.editsUnaskedModes = ["edit"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    host.adapter.readOnlyModes = ["read"];
+    const chat = await host.createChatAsync();
+    const reply = await PermissionAsksTests.startTurnAsync(host, chat.id, mode);
+
+    const asking = host.engine.askPermissionAsync("session-1", "teamrun", PermissionAsksTests.automationAsk, new AbortController().signal);
+    if (cards > 0)
+      await host.engine.decideAsync(new ApprovalDecideParams((await PermissionAsksTests.pendingAsync(host, chat.id)).id, "allowOnce"));
+    const answer = await asking;
+    const shown = host.listener.count(EventName.ApprovalCreated);
+    await host.engine.cancelAsync(new MessageIdParams(reply));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(expected, answer);
+    Assert.areEqual(cards, shown);
   }
 
   @TestMethod

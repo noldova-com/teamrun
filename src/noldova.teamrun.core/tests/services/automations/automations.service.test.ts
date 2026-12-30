@@ -12,7 +12,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import type { JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  ApprovalAsk, AutomationEvent, AutomationsService, type IAutomationEngine, ReminderReport, Resources, TurnOutcome, TurnReminder, UsageLimit
+  ApprovalAsk, AutomationEvent, AutomationMode, AutomationsService, type IAutomationEngine, ReminderReport, Resources, TurnOutcome, TurnReminder, UsageLimit
 } from "@noldova/teamrun.core";
 import {
   AccountOrder, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, type Automation, AutomationAgreeParams,
@@ -25,6 +25,7 @@ import {
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 import { EarlierOrganizationChat } from "../../fixtures/earlier-organization-chat.fixture.js";
 
 interface IRuleChoices {
@@ -197,6 +198,71 @@ export class AutomationsServiceTests {
       Assert.areEqual(ErrorCode.InvalidParams, error.info.name);
     }
     Assert.areEqual(0, (await host.automations.listAsync()).automations.length);
+  }
+
+  @TestMethod
+  @TestData("nothing", "ask")
+  @TestData("raised", "")
+  @TestData("lowered", "")
+  @TestData("same id at another level", "")
+  @TestData("same id under another provider", "")
+  public async addsOneOnlyInTheModeThePersonWasShownAlsoWhenThatChangesWhileTheSaveWaits(change: string, saved: string): Promise<void> {
+    for (const isWaiting of [false, true]) {
+      await using host = await CoreHost.createAsync();
+      const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
+      const shown = await host.engine.automationModeAsync(teammate.id, null, null);
+      const rule = AutomationsServiceTests.ruleOf(teammate, {});
+      const reached = Promise.withResolvers<void>();
+      const released = Promise.withResolvers<void>();
+      const automations = AutomationsServiceTests.zonedServiceOf(host, async () => {
+        reached.resolve();
+        await released.promise;
+        return "UTC";
+      });
+      const other = await AutomationsServiceTests.freshAsync(host, AutomationsServiceTests.ruleOf(teammate, { name: "Earlier" }), null);
+      const earlier = isWaiting ? automations.saveAsync(other) : null;
+      if (isWaiting)
+        await reached.promise;
+      const added = isWaiting ? automations.addAsync(rule, shown).then(() => String.empty, AutomationsServiceTests.messageOf) : null;
+
+      await AutomationsServiceTests.changeModeAsync(host, teammate, change);
+      released.resolve();
+      await earlier;
+      const failure = await (added ?? automations.addAsync(rule, shown).then(() => String.empty, AutomationsServiceTests.messageOf));
+      const kept = (await automations.listAsync()).automations.filter(t => t.rule.name === rule.name);
+
+      Assert.areEqual(saved.length > 0 ? String.empty : Resources.automationModeMoved, failure);
+      Assert.areEqual(saved, kept.map(t => t.rule.mode).join());
+    }
+  }
+
+  @TestMethod
+  public async addsNoneForAProviderWithoutModesOnceItHasThem(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    const teammate = await host.teammates.createAsync(new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, null, null, null, null, null));
+    const rule = AutomationsServiceTests.ruleOf(teammate, {});
+    const shown = await host.engine.automationModeAsync(teammate.id, null, null);
+
+    await host.automations.addAsync(rule, shown);
+    host.adapter.modeIds = ["all"];
+    host.adapter.unrestrictedModes = ["all"];
+    const refused = await AutomationsServiceTests.refusalAsync(() => host.automations.addAsync(rule, shown));
+
+    Assert.isNull(shown.id);
+    Assert.areEqual(Resources.automationModeMoved, refused);
+    Assert.areEqual(1, (await host.automations.listAsync()).automations.length);
+  }
+
+  @TestMethod
+  @TestData("fake", "ask", 1, true)
+  @TestData("other", "ask", 1, false)
+  @TestData("fake", "edit", 1, false)
+  @TestData("fake", null, 1, false)
+  @TestData("fake", "ask", 3, false)
+  @TestData("fake", "ask", null, false)
+  public tellsWhetherAModeAllowsTheSame(kind: string, id: string | null, level: number | null, isSame: boolean): void {
+    Assert.areEqual(isSame, new AutomationMode("fake", "ask", 1, "Ask first").isSame(new AutomationMode(kind, id, level, "Ask")));
   }
 
   @TestMethod
@@ -1975,6 +2041,41 @@ export class AutomationsServiceTests {
 
   private static async executeAsync(host: CoreHost, sql: string): Promise<void> {
     await host.context.database.connection.executeAsync(new SqlQuery(sql, []));
+  }
+
+  private static zonedServiceOf(host: CoreHost, readAsync: () => Promise<string>): AutomationsService {
+    return new AutomationsService(host.context, host.engine, host.chats, host.messages, host.projects, host.teammates, { readAsync }, host.automationWatcher,
+      host.events, host.timer, host.log);
+  }
+
+  private static messageOf(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
+  }
+
+  private static async changeModeAsync(host: CoreHost, teammate: Teammate, change: string): Promise<void> {
+    switch (change) {
+      case "raised":
+        await AutomationsServiceTests.setModeAsync(host, teammate, "all");
+        break;
+      case "lowered":
+        await AutomationsServiceTests.setModeAsync(host, teammate, "read");
+        break;
+      case "same id at another level":
+        host.adapter.asksBeforeEditsModes = [];
+        host.adapter.unrestrictedModes = ["all", "ask"];
+        break;
+      case "same id under another provider": {
+        const other = new FakeProviderAdapter("other");
+        other.modeIds = ["ask"];
+        other.asksBeforeEditsModes = ["ask"];
+        host.registry.register(other);
+        const provider = await host.createProviderAsync("other", "Other");
+        await host.teammates.updateAsync(TeammateUpdateParams.of(teammate.id, { providerId: provider.id, mode: "ask" }));
+        break;
+      }
+      default:
+        break;
+    }
   }
 
   private static async setModeAsync(host: CoreHost, teammate: Teammate, mode: string): Promise<void> {

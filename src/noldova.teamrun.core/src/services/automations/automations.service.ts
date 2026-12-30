@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import {
   type AutomationAgreeParams, AutomationHoldParams, type AutomationIdParams, type AutomationOffer, AutomationRepeat, AutomationRule, AutomationRun,
-  AutomationRunState, type AutomationSaveParams, AutomationsPayload, type AutomationSwitchParams, type AutomationWatch, ChatCreateParams,
+  AutomationRunState, AutomationSaveParams, AutomationsPayload, type AutomationSwitchParams, type AutomationWatch, ChatCreateParams,
   ChatIdParams, ChatMemberParams, DetailKind, ErrorCode, Event, EventName, type Message, type MessageDetail, MessageIdParams, MessageStatus,
   Resources as ProtocolResources
 } from "@noldova/teamrun.protocol";
@@ -96,6 +96,14 @@ export class AutomationsService implements IAutomationsService {
   }
 
   public saveAsync(params: AutomationSaveParams): Promise<AutomationsPayload> {
+    return this.putAsync(params, null);
+  }
+
+  public addAsync(rule: AutomationRule, shown: AutomationMode): Promise<AutomationsPayload> {
+    return this.putAsync(new AutomationSaveParams(null, rule, null, shown.shown), shown);
+  }
+
+  private putAsync(params: AutomationSaveParams, shown: AutomationMode | null): Promise<AutomationsPayload> {
     return this.changeAsync(async () => {
       const { rule, openedMode, shownMode } = params;
       await this.requireTargetsAsync(rule);
@@ -103,7 +111,9 @@ export class AutomationsService implements IAutomationsService {
       const old = Object.isNull(params.automationId) ? null : AutomationsService.requireIn(automations, params.automationId);
       if (Object.isNull(old) && automations.length >= Resources.maximumAutomations)
         throw new ServiceException(ErrorCode.Conflict, Resources.automationsFull, []);
-      const mode = await this.engine.automationModeAsync(rule.teammateId, rule.chatId, rule.mode);
+      const mode = await this.engine.automationModeAsync(rule.teammateId, rule.chatId, Object.isNull(shown) ? rule.mode : null);
+      if (!Object.isNull(shown) && !shown.isSame(mode))
+        throw new ServiceException(ErrorCode.Conflict, Resources.automationModeMoved, [rule.teammateId]);
       if (!mode.isWithin(shownMode) || !Object.isNull(old) && !old.mode.isAt(openedMode))
         throw new ServiceException(ErrorCode.Conflict, Resources.automationModeOutdated, [rule.teammateId]);
       const kept = new AutomationRule(rule.name, rule.teammateId, rule.projectId, rule.chatId, rule.text, mode.id, rule.time, rule.watch);

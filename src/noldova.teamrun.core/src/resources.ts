@@ -223,6 +223,7 @@ export class Resources {
     + "Check the repository, then turn the automation on again.";
   public static readonly automationWatchFailed: string = "GitHub couldn't be read. TeamRun tries again in a minute.";
   public static readonly automationNumberInvalid: string = "The number must be a whole number from 1.";
+  public static readonly automationModeMoved: string = "The permission mode changed while the person was asked, so nothing was saved. Propose it again.";
   public static readonly automationsFull: string = `There are 50 ${ProtocolResources.automationsWord} already. Delete one first.`;
   public static readonly automationTimePassed: string = "That time has passed. Choose a later one.";
   public static readonly automationsAreHeld: string = `All ${ProtocolResources.automationsWord} are stopped. Resume them first.`;
