@@ -204,7 +204,7 @@ export class AutomationNoticesTests {
     const { time } = AutomationNoticesTests;
     const provenance = new Provenance("a1", new RequestedSettings("codex", null, null), new ObservedSettings(null, null, null, null), null, false);
     return new Event(EventName.MessageUpdated,
-      new Message(id, "c1", 1, MessageAuthor.Provider, questionId, status, [], provenance, time, time, null, [], "t1", "Ada").toJson());
+      new Message(id, "c1", 1, MessageAuthor.Provider, questionId, status, [], provenance, time, time, status === MessageStatus.Completed ? time : null, [], "t1", "Ada").toJson());
   }
 
   private static changed(state: AutomationRunState, ...automations: readonly Automation[]): Event {
