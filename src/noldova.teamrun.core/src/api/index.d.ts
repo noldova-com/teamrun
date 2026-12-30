@@ -5191,7 +5191,7 @@ export declare class Resources {
   public static readonly handOffEditsUnaskedLevel: number;
   /** The permission level of an unrestricted mode, and of one the provider doesn't list. */
   public static readonly handOffUnrestrictedLevel: number;
-  /** How many runs are kept besides those still open. */
+  /** How many runs are kept besides those still open and the last one each automation started. */
   public static readonly automationRunsKept: number;
   /** How long the clock waits for the next check at most, in milliseconds. */
   public static readonly automationCheckInterval: number;
@@ -21286,13 +21286,16 @@ export interface IAutomationsService {
 /**
  * Keeps the automations and starts their runs while TeamRun is open. A run that finds its last one still open is skipped, at most two run at once,
  * a missed time runs once, and three failures in a row turn an automation off.
- * A time of day counts in the zone the computer has now, also when that changed since. Publishes `AutomationsChanged` after each change.
+ * A time of day counts in the zone the computer has now, also when that changed since. Publishes `AutomationsChanged` after each change, and once a check finds
+ * that the agents stopped or resumed.
  */
 export declare class AutomationsService implements IAutomationsService {
   public constructor(context: DatabaseContext, engine: IAutomationEngine, chats: IChatsService, messages: IMessagesService, projects: IProjectsService,
     teammates: ITeammatesService, zone: IComputerZone, events: IEventSink, timer: ITimer, log: ILog | null);
   /** Starts the clock. */
   public start(): void;
+  /** Lets the clock look at once, as after the agents stopped or resumed. */
+  public wake(): void;
   /** Stops the clock; nothing starts from then on. */
   public stopClockAsync(): Promise<void>;
   /** Looks once at what is due. */

@@ -94,6 +94,7 @@ import {
   ApprovalOutcome,
   ApprovalScope,
   AuthStatus,
+  AutomationsPayload,
   BackgroundTask,
   BackgroundTaskIdParams,
   BackgroundTaskListParams,
@@ -2736,6 +2737,22 @@ export class RuntimePartTests {
     Assert.isTrue(stopped.includes(`"status":"${MessageStatus.Cancelled}"`), stopped);
     Assert.areEqual(2, listening);
     Assert.areEqual(0, context.tools.stopListeners);
+  }
+
+  @TestMethod
+  public async tellsTheWindowAtOnceWhatHoldsTheAutomationsWhenThePersonStopsAgents(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
+    await part.activateAsync(context);
+
+    context.tools.stopAll("The person stopped agents.");
+    const told = AutomationsPayload.fromJson(await context.whenPublished("teamrun.automationsChanged"));
+    await part.deactivateAsync();
+
+    Assert.isTrue(told.areAgentsStopped && !told.isHeld);
   }
 
   @TestMethod

@@ -2354,6 +2354,10 @@ export declare class Resources {
   public static readonly runsField: string;
   /** Wire field name of `AutomationsPayload.isHeld`. */
   public static readonly isHeldField: string;
+  /** Wire field name of `AutomationsPayload.areAgentsStopped`. */
+  public static readonly areAgentsStoppedField: string;
+  /** The note of an automation on GitHub while nobody is signed in there; the page shows it once for all of them. */
+  public static readonly automationGitHubSignedOut: string;
   /** The word a person reads for several automations. */
   public static readonly automationsWord: string;
   /** Why a value of an automation is refused. */
@@ -6453,14 +6457,17 @@ export declare class AutomationsPayload {
   public readonly runs: readonly AutomationRun[];
   /** Whether the person stopped all of them. */
   public readonly isHeld: boolean;
+  /** Whether the app's own Stop agents is on, which keeps them from starting too. */
+  public readonly areAgentsStopped: boolean;
   /**
    * Initializes a validated instance.
    * @param automations The automations, by name.
    * @param runs The last runs, the newest first.
    * @param isHeld Whether the person stopped all of them.
+   * @param areAgentsStopped Whether the app's own Stop agents is on; `false` by default.
    * @throws ArgumentException when a value does not fit its field.
    */
-  public constructor(automations: readonly Automation[], runs: readonly AutomationRun[], isHeld: boolean);
+  public constructor(automations: readonly Automation[], runs: readonly AutomationRun[], isHeld: boolean, areAgentsStopped?: boolean);
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): AutomationsPayload;
   /** Returns the wire representation. */

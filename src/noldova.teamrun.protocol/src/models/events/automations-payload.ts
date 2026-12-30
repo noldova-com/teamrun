@@ -18,27 +18,31 @@ export class AutomationsPayload {
   public readonly automations: readonly Automation[];
   public readonly runs: readonly AutomationRun[];
   public readonly isHeld: boolean;
+  public readonly areAgentsStopped: boolean;
 
-  public constructor(automations: readonly Automation[], runs: readonly AutomationRun[], isHeld: boolean) {
+  public constructor(automations: readonly Automation[], runs: readonly AutomationRun[], isHeld: boolean, areAgentsStopped: boolean = false) {
     if (new Set(automations.map(t => t.id)).size !== automations.length)
       throw new ArgumentException(Resources.automationTwice, Resources.automationsField);
 
     this.automations = [...automations];
     this.runs = [...runs];
     this.isHeld = isHeld;
+    this.areAgentsStopped = areAgentsStopped;
   }
 
   public static fromJson(value: unknown, path?: string): AutomationsPayload {
     const reader = JsonReader.fromValue(value, path);
     return new AutomationsPayload(reader.readObjectArray(Resources.automationsField).map(t => Automation.fromReader(t)),
-      reader.readObjectArray(Resources.runsField).map(t => AutomationRun.fromReader(t)), reader.readBoolean(Resources.isHeldField));
+      reader.readObjectArray(Resources.runsField).map(t => AutomationRun.fromReader(t)), reader.readBoolean(Resources.isHeldField),
+      reader.readBoolean(Resources.areAgentsStoppedField));
   }
 
   public toJson(): JsonObject {
     return {
       [Resources.automationsField]: this.automations.map(t => t.toJson()),
       [Resources.runsField]: this.runs.map(t => t.toJson()),
-      [Resources.isHeldField]: this.isHeld
+      [Resources.isHeldField]: this.isHeld,
+      [Resources.areAgentsStoppedField]: this.areAgentsStopped
     };
   }
 }

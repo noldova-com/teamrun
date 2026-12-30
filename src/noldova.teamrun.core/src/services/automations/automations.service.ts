@@ -50,6 +50,7 @@ export class AutomationsService implements IAutomationsService {
   private waking: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private running: Promise<void> | null = null;
   private zoneReadAt: number = Number.NEGATIVE_INFINITY;
+  private wereAgentsStopped: boolean = false;
 
   public constructor(context: DatabaseContext, engine: IAutomationEngine, chats: IChatsService, messages: IMessagesService, projects: IProjectsService,
     teammates: ITeammatesService, zone: IComputerZone, events: IEventSink, timer: ITimer, log: ILog | null) {
@@ -69,13 +70,18 @@ export class AutomationsService implements IAutomationsService {
     this.running ??= this.runAsync();
   }
 
+  public wake(): void {
+    this.waking.resolve();
+  }
+
   public async stopClockAsync(): Promise<void> {
     this.closing.abort();
     await this.running;
   }
 
   public async listAsync(): Promise<AutomationsPayload> {
-    return new AutomationsPayload((await this.store.listAsync()).map(t => t.toAutomation()), await this.store.listRunsAsync(), await this.store.isHeldAsync());
+    return new AutomationsPayload((await this.store.listAsync()).map(t => t.toAutomation()), await this.store.listRunsAsync(), await this.store.isHeldAsync(),
+      this.engine.areAgentsStopped);
   }
 
   public saveAsync(params: AutomationSaveParams): Promise<AutomationsPayload> {
@@ -158,7 +164,10 @@ export class AutomationsService implements IAutomationsService {
 
   public async checkAsync(): Promise<void> {
     await this.work.runAsync(async () => {
-      let isChanged = await this.moveToZoneAsync();
+      const { areAgentsStopped } = this.engine;
+      let isChanged = areAgentsStopped !== this.wereAgentsStopped;
+      this.wereAgentsStopped = areAgentsStopped;
+      isChanged = await this.moveToZoneAsync() || isChanged;
       isChanged = await this.settleAsync() || isChanged;
       if (!await this.isHeldAsync())
         for (const { id } of await this.store.listAsync()) {
@@ -176,7 +185,7 @@ export class AutomationsService implements IAutomationsService {
       await workAsync();
       await this.settleAsync();
       const payload = await this.tellAsync();
-      this.waking.resolve();
+      this.wake();
       return payload;
     }, isUrgent);
   }
