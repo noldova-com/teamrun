@@ -25,6 +25,7 @@ import {
   type IFileGrantOptions,
   type IFilePathChoiceOptions,
   type IInAppBrowser,
+  type IKeptTabGroup,
   type ILinkOpenOptions,
   IssuedFileGrant,
   IssuedFileGrants,
@@ -296,6 +297,14 @@ export class RecordingWindowPartContext implements IWindowPartContext {
 
   public onTabRenamed(_name: string, _listener: (instance: string, title: string) => void): () => void {
     throw new Error("The fixture follows no renamed tabs.");
+  }
+
+  public onTabGroupClosing(_document: string, _listener: (group: IKeptTabGroup) => void): () => void {
+    throw new Error("The fixture follows no closing tab groups.");
+  }
+
+  public openTabGroup(_document: string, _group: IKeptTabGroup): void {
+    throw new Error("The fixture opens no tab groups.");
   }
 
   public listOpenDocumentsAsync(name: string): Promise<readonly string[] | null> {
