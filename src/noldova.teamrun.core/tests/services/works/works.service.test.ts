@@ -290,6 +290,49 @@ export class WorksServiceTests {
   }
 
   @TestMethod
+  public async takesOutAnAnswerThePersonSawEndWhileItsWorkStillWaited(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await using works = new Works(host);
+    const [asking, answering] = [await host.createChatAsync(), await host.createChatAsync()];
+    await works.askAsync(asking.id, "release");
+    await works.replyAsync(asking.id, "r1", "release", "bob");
+    await works.askAsync(answering.id, "test", new MessageSender(asking.id, null, "Claude"), null, "r1");
+    await works.replyAsync(answering.id, "r2", "test", "tess");
+    await WorksServiceTests.insertWakeAsync(host, { id: "w", kind: "Reply", chatId: asking.id, sourceMessageId: "r1", watchedChatId: answering.id,
+      watchedIds: ["r2"], state: "Waiting", text: null, hop: 1, createdAt: "t", quiet: true });
+    await works.endAsync("r2");
+    host.windows.focus(new WindowFocusedParams("w", asking.id, true));
+    await works.endAsync("r1");
+    await works.settleAsync();
+    const waiting = await works.workingAsync();
+    host.windows.focus(new WindowFocusedParams("w", null, true));
+
+    await host.engine.forgetAsync([answering.id]);
+    await works.settleAsync();
+
+    Assert.isTrue(waiting.startsWith("release>"), waiting);
+    Assert.areEqual("|", `${await works.workingAsync()}|${await works.finishedAsync()}`);
+  }
+
+  @TestMethod
+  public async takesOutAnAnswerWhoseChatThePersonOpenedAndLeftBeforeItsWorkEnded(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await using works = new Works(host);
+    const [read, missed] = [await host.createChatAsync(), await host.createChatAsync()];
+    for (const [chatId, name] of [[read.id, "read"], [missed.id, "missed"]] as const) {
+      await works.askAsync(chatId, name);
+      await works.replyAsync(chatId, `r-${name}`, name);
+      await works.endAsync(`r-${name}`);
+    }
+
+    host.windows.focus(new WindowFocusedParams("w", read.id, true));
+    host.windows.focus(new WindowFocusedParams("w", null, true));
+    await works.settleAsync();
+
+    Assert.areEqual("|missed>r-missed()", `${await works.workingAsync()}|${await works.finishedAsync()}`);
+  }
+
+  @TestMethod
   public async dropsTheWorkOfADeletedChatAndOfMessagesTakenBack(): Promise<void> {
     await using host = await CoreHost.createAsync();
     await using works = new Works(host);
