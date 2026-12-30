@@ -7,8 +7,8 @@
  */
 
 import {
-  ChatIdParams, CheckCandidate, EventName, MessageIdParams, MethodName, PrivateFolder, WorkCheck, WorkCheckAcceptParams, WorkCheckChanges, WorkCheckOptions,
-  WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams, WorkCheckState
+  ChatIdParams, CheckCandidate, EventName, MessageIdParams, MessageStatus, MethodName, PrivateFolder, WorkCheck, WorkCheckAcceptParams, WorkCheckChanges,
+  WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams, WorkCheckState
 } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../../src/resources";
@@ -180,17 +180,18 @@ describe("WorkCheckStoreService", () => {
       [new WorkCheckSendBackParams("m1", work.at, "Keep the total.").toJson()]]);
   });
 
-  it("asks once what changed after a check, takes no answer about an older check, asks again on the next round and says when it can't be read", async () => {
+  it("takes no answer about an older check, asks again when a reply ends and says when the files can't be read", async () => {
     const work = new WorkCheck("c1", "m1", "ben", "Ben", "Codex", "Ada", WorkCheckState.Done, SampleData.timestamp);
     const newer = work.with({ at: "2026-12-29T10:00:00.000Z" });
+    const ended = SampleData.replyWithSpeed(null, null, null);
     const late = new DeferredResponse();
     context.answer(MethodName.WorkCheckChanges, () => late.promise);
-    store.look(work);
-    store.look(work);
+    context.emit(EventName.MessageUpdated, ended.toJson());
+    store.follow(work)();
     expect([store.newsOf(work), context.allParametersOf(MethodName.WorkCheckChanges)]).toEqual([null, [new MessageIdParams("m1").toJson()]]);
 
     context.answer(MethodName.WorkCheckChanges, () => new WorkCheckChanges("m1", newer.at, ["b.ts"], "k2").toJson());
-    store.look(newer);
+    store.follow(newer);
     await Wait.until(() => expect(store.newsOf(newer)?.files).toEqual(["b.ts"]));
     late.resolve(new WorkCheckChanges("m1", work.at, ["a.ts"], "k1").toJson());
     await late.promise;
@@ -198,17 +199,47 @@ describe("WorkCheckStoreService", () => {
     expect([store.newsOf(work), store.newsOf(newer)?.files]).toEqual([null, ["b.ts"]]);
 
     context.fail(MethodName.WorkCheckChanges, "The folder is gone.");
-    EngineResync.request(context);
-    store.look(newer);
+    context.emit(EventName.MessageUpdated, SampleData.withStatus(ended, MessageStatus.Running).toJson());
+    expect(context.count(MethodName.WorkCheckChanges)).toBe(2);
+    context.emit(EventName.MessageUpdated, ended.toJson());
     await Wait.until(() => expect(store.newsOf(newer)?.isRead).toBe(false));
     expect(context.count(MethodName.WorkCheckChanges)).toBe(3);
+  });
+
+  it("asks from time to time while a card is followed and the window shows, and never while an answer is still to come", async () => {
+    const clock = new FakeClock(0);
+    const work = new WorkCheck("c1", "m1", "ben", "Ben", "Codex", "Ada", WorkCheckState.Done, SampleData.timestamp);
+    const late = new DeferredResponse();
+    const asked = (): number => context.count(MethodName.WorkCheckChanges);
+    WorkCheckStoreService.release(context);
+    store = new WorkCheckStoreService(context, clock);
+    context.answer(MethodName.WorkCheckChanges, () => late.promise);
+    const leaves = [store.follow(work), store.follow(work.with({ messageId: "m2" }))];
+    expect(clock.intervals).toEqual([Resources.checkedFilesReadIntervalMilliseconds]);
+    clock.advance(Resources.checkedFilesReadIntervalMilliseconds);
+    expect(asked()).toBe(2);
+
+    late.resolve(new WorkCheckChanges("m1", work.at, [], "k1").toJson());
+    await Wait.until(() => expect(store.newsOf(work)?.files).toEqual([]));
+    context.answer(MethodName.WorkCheckChanges, () => new WorkCheckChanges("m1", work.at, ["a.ts"], "k2").toJson());
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    clock.advance(Resources.checkedFilesReadIntervalMilliseconds);
+    hidden.mockRestore();
+    expect(asked()).toBe(2);
+    leaves[1]?.();
+    clock.advance(Resources.checkedFilesReadIntervalMilliseconds);
+    await Wait.until(() => expect(store.newsOf(work)?.files).toEqual(["a.ts"]));
+    expect([asked(), clock.running]).toEqual([3, 1]);
+
+    leaves[0]?.();
+    expect(clock.running).toBe(0);
   });
 
   it("forgets what changed once the chat was left, so its next opening claims nothing", async () => {
     const work = new WorkCheck("c1", "m1", "ben", "Ben", "Codex", "Ada", WorkCheckState.Done, SampleData.timestamp);
     context.answer(MethodName.WorkCheckChanges, () => new WorkCheckChanges("m1", work.at, [], "k1").toJson());
     await store.openAsync("c1");
-    store.look(work);
+    store.follow(work)();
     await Wait.until(() => expect(store.newsOf(work)?.files).toEqual([]));
 
     WorkCheckStoreService.leave(context, "c1");
@@ -216,18 +247,22 @@ describe("WorkCheckStoreService", () => {
     context.answer(MethodName.WorkCheckAccept, () => new WorkCheckChanges("m1", work.at, ["a.ts"], "k2").toJson());
     await store.acceptAsync(work);
     expect(store.newsOf(work)).toBeNull();
-    store.look(work);
+    store.follow(work)();
 
     await Wait.until(() => expect(store.newsOf(work)?.files).toEqual([]));
     expect(context.count(MethodName.WorkCheckChanges)).toBe(2);
   });
 
   it("listens no more once its window part has closed", () => {
+    const [every, clear] = [vi.spyOn(globalThis, "setInterval"), vi.spyOn(globalThis, "clearInterval")];
     store.watch("c1");
+    store.follow(new WorkCheck("c1", "m1", "ben", "Ben", "Codex", "Ada", WorkCheckState.Done, SampleData.timestamp));
     WorkCheckStoreService.release(context);
     WorkCheckStoreService.release(context);
     window.dispatchEvent(new Event("focus"));
 
     expect(context.count(MethodName.WorkCheckList)).toBe(1);
+    expect(clear).toHaveBeenCalledExactlyOnceWith(every.mock.results[0]?.value);
+    vi.restoreAllMocks();
   });
 });

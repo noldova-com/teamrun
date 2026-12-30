@@ -36,6 +36,7 @@ describe("WorkCheckComponent", () => {
   const options = new WorkCheckOptions("m1", null, [ada, ben], ["npm run build", "npm test"], "k1", false);
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<WorkCheckComponent>;
+  let box: HTMLElement | null = null;
 
   const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const menu = (): HTMLElement | null => document.querySelector("nol-menu");
@@ -62,6 +63,25 @@ describe("WorkCheckComponent", () => {
   };
   const answerChanges = (files: readonly string[]): FakeWindowPartContext =>
     context.answer(MethodName.WorkCheckChanges, () => new WorkCheckChanges("m1", done.at, files, "k1").toJson());
+  const sightAsync = (isInView: boolean): Promise<void> => new Promise(resolve => {
+    const sight = new IntersectionObserver(entries => {
+      if (entries.at(-1)?.isIntersecting !== isInView)
+        return;
+      sight.disconnect();
+      resolve();
+    });
+    sight.observe(element());
+  });
+  const scrollableAsync = async (): Promise<HTMLElement> => {
+    const [scrolled, space] = [document.createElement("div"), document.createElement("div")];
+    box = scrolled;
+    scrolled.style.cssText = "height: 200px; overflow: auto;";
+    space.style.height = "3000px";
+    Required.of(element().parentElement).append(scrolled);
+    scrolled.append(space, element());
+    await sightAsync(false);
+    return scrolled;
+  };
   const openAsync = async (name: string = "Have it checked"): Promise<void> => {
     await press(name);
     await Wait.until(() => expect(rows().length).toBeGreaterThan(0));
@@ -75,6 +95,8 @@ describe("WorkCheckComponent", () => {
 
   afterEach(() => {
     fixture.destroy();
+    box?.remove();
+    box = null;
     WorkCheckStoreService.release(context);
     AppearanceFixture.reset();
   });
@@ -323,22 +345,8 @@ describe("WorkCheckComponent", () => {
 
   it("asks what changed only while it is in view, and again when the window comes back or a new check ends", async () => {
     const asked = (): number => context.count(MethodName.WorkCheckChanges);
-    const box = document.createElement("div");
-    const space = document.createElement("div");
-    box.style.cssText = "height: 200px; overflow: auto;";
-    space.style.height = "3000px";
     await createAsync([]);
-    Required.of(element().parentElement).append(box);
-    box.append(space, element());
-    await new Promise<void>(resolve => {
-      const sight = new IntersectionObserver(entries => {
-        if (entries.some(t => t.isIntersecting))
-          return;
-        sight.disconnect();
-        resolve();
-      });
-      sight.observe(element());
-    });
+    const scrolled = await scrollableAsync();
     context.answer(MethodName.WorkCheckList, () => new WorkChecksPayload("c1", [done], true).toJson());
     context.emit(EventName.WorkChecksChanged, new WorkChecksPayload("c1", [done], true).toJson());
     await Wait.until(() => expect(button("Accept")).toBeDefined());
@@ -348,7 +356,7 @@ describe("WorkCheckComponent", () => {
     await fixture.whenStable();
     expect([outOfView, asked()]).toEqual([0, 0]);
 
-    box.scrollTop = box.scrollHeight;
+    scrolled.scrollTop = scrolled.scrollHeight;
     await Wait.until(() => expect(element().textContent).toContain("Nothing changed since"));
     expect(asked()).toBe(1);
     window.dispatchEvent(new Event("focus"));
@@ -359,8 +367,26 @@ describe("WorkCheckComponent", () => {
     await Wait.until(() => expect(element().querySelector(".line")).not.toBeNull());
 
     expect(asked()).toBe(3);
-    element().remove();
-    box.remove();
+  });
+
+  it("names a file that a reply changed while the card was in view, and asks again when it comes back into view", async () => {
+    await createAsync([done]);
+    await Wait.until(() => expect(element().textContent).toContain("Nothing changed since"));
+    answerChanges(["a.ts"]);
+    context.emit(EventName.MessageUpdated, SampleData.replyWithSpeed(null, null, null).toJson());
+    await Wait.until(() => expect(element().querySelector(".since")?.textContent).toContain("a.ts"));
+    expect(button("Check again")).toBeDefined();
+
+    const scrolled = await scrollableAsync();
+    await fixture.whenStable();
+    const asked = context.count(MethodName.WorkCheckChanges);
+    answerChanges([]);
+    context.emit(EventName.MessageUpdated, SampleData.replyWithSpeed(null, null, null).toJson());
+    expect(context.count(MethodName.WorkCheckChanges)).toBe(asked);
+    scrolled.scrollTop = scrolled.scrollHeight;
+
+    await Wait.until(() => expect(element().textContent).toContain("Nothing changed since"));
+    expect([context.count(MethodName.WorkCheckChanges), button("Check again")]).toEqual([asked + 1, undefined]);
   });
 
   it("starts with the box ticked for trusted commands, and without one where there are none", async () => {

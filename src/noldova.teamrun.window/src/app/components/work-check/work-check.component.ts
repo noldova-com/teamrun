@@ -75,10 +75,10 @@ export class WorkCheckComponent {
     sight.observe(this.host.nativeElement);
     inject(DestroyRef).onDestroy(() => sight.disconnect());
     effect(() => this.checks.watch(this.chatId()));
-    effect(() => {
+    effect(onCleanup => {
       const check = this.check();
       if (this.isInView() && !Object.isNull(check) && check.state === WorkCheckState.Done)
-        this.checks.look(check);
+        onCleanup(this.checks.follow(check));
     });
     effect(() => {
       const check = this.check();

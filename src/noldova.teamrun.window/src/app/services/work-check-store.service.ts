@@ -12,8 +12,8 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import {
-  ChatIdParams, type CheckCandidate, EventName, MessageIdParams, MethodName, type PrivateFolder, type WorkCheck,
-  WorkCheckAcceptParams, WorkCheckChanges, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams
+  ChatIdParams, type CheckCandidate, EventName, Message, MessageIdParams, MethodName, type PrivateFolder, type WorkCheck, WorkCheckAcceptParams,
+  WorkCheckChanges, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams
 } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
@@ -32,13 +32,14 @@ export class WorkCheckStoreService {
   private readonly clock: ClockService;
   private readonly chatsSignal: WritableSignal<ReadonlyMap<string, WorkChecksPayload>> = signal(new Map());
   private readonly newsSignal: WritableSignal<ReadonlyMap<string, CheckNews>> = signal(new Map());
-  private readonly roundSignal: WritableSignal<number> = signal(0);
-  private readonly looks: Map<string, string> = new Map();
+  private readonly followed: WorkCheck[] = [];
+  private readonly looks: Map<string, number> = new Map();
   private readonly loads: Map<string, number> = new Map();
   private readonly reads: Map<string, Promise<void>> = new Map();
   private readonly drafts: Map<string, CheckDraft> = new Map();
   private readonly leaving: AbortController = new AbortController();
   private readonly subscriptions: readonly (() => void)[];
+  private stopTicks: () => void = () => undefined;
   private generation: number = 0;
 
   public readonly chats: Signal<ReadonlyMap<string, WorkChecksPayload>> = this.chatsSignal.asReadonly();
@@ -48,6 +49,7 @@ export class WorkCheckStoreService {
     this.clock = clock;
     this.subscriptions = [
       context.onEvent(Resources.formatQualifiedName(EventName.WorkChecksChanged), t => this.put(WorkChecksPayload.fromJson(t))),
+      context.onEvent(Resources.formatQualifiedName(EventName.MessageUpdated), t => this.onMessage(t)),
       context.onEvent(Resources.formatQualifiedName(EventName.ChatDeleted), t => this.forget(ChatIdParams.fromJson(t).chatId)),
       context.onEvent(Resources.formatQualifiedName(EventName.StateInvalidated), () => this.reload()),
       EngineResync.on(context, () => this.reload())
@@ -111,12 +113,12 @@ export class WorkCheckStoreService {
     return news?.at === at ? news : null;
   }
 
-  public look(work: WorkCheck): void {
-    const look = Resources.formatCheckLook(work.at, this.roundSignal());
-    if (this.looks.get(work.messageId) === look)
-      return;
-    this.looks.set(work.messageId, look);
-    void this.lookAsync(work, look);
+  public follow(work: WorkCheck): () => void {
+    if (this.followed.length === 0)
+      this.stopTicks = this.clock.every(Resources.checkedFilesReadIntervalMilliseconds, () => this.tick());
+    this.followed.push(work);
+    void this.lookAsync(work);
+    return () => this.unfollow(work);
   }
 
   public async readAsync(messageId: string): Promise<WorkCheckOptions> {
@@ -153,11 +155,36 @@ export class WorkCheckStoreService {
     await this.requestAsync(MethodName.PrivateFolderFree, folder.toJson());
   }
 
-  private async lookAsync({ messageId, at }: WorkCheck, look: string): Promise<void> {
+  private onMessage(updated: JsonValue): void {
+    if (this.followed.length === 0 || Object.isNull(Message.fromJson(updated).endedAt))
+      return;
+    for (const work of this.followed)
+      void this.lookAsync(work);
+  }
+
+  private tick(): void {
+    if (document.hidden)
+      return;
+    for (const work of this.followed)
+      if (!this.looks.has(work.messageId))
+        void this.lookAsync(work);
+  }
+
+  private unfollow(work: WorkCheck): void {
+    this.followed.splice(this.followed.indexOf(work), 1);
+    if (this.followed.length === 0)
+      this.stopTicks();
+  }
+
+  private async lookAsync({ messageId, at }: WorkCheck): Promise<void> {
+    const look = ++this.generation;
+    this.looks.set(messageId, look);
     const news = await this.requestAsync(MethodName.WorkCheckChanges, new MessageIdParams(messageId).toJson())
       .then(t => CheckNews.of(WorkCheckChanges.fromJson(t))).catch(() => CheckNews.unread(at));
-    if (this.looks.get(messageId) === look)
-      this.tell(messageId, news);
+    if (this.looks.get(messageId) !== look)
+      return;
+    this.looks.delete(messageId);
+    this.tell(messageId, news);
   }
 
   private tell(messageId: string, news: CheckNews): void {
@@ -211,7 +238,6 @@ export class WorkCheckStoreService {
   }
 
   private reload(): void {
-    this.roundSignal.update(t => t + 1);
     for (const chatId of [...this.loads.keys()])
       this.load(chatId);
   }
@@ -221,6 +247,7 @@ export class WorkCheckStoreService {
     for (const unsubscribe of this.subscriptions)
       unsubscribe();
     this.loads.clear();
+    this.stopTicks();
   }
 
   private requestAsync(method: MethodName, parameters: JsonValue): Promise<JsonValue> {
