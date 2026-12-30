@@ -51,8 +51,8 @@ export class TeammateLastReply {
   public static of(message: Message): TeammateLastReply | null {
     const text = message.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(" ");
     return message.author !== MessageAuthor.Provider || message.status !== MessageStatus.Completed || Object.isNull(message.teammateId)
-      || Object.isNull(message.endedAt) || String.isNullOrWhitespace(text)
-      ? null : new TeammateLastReply(message.teammateId, message.chatId, message.id, text, message.endedAt, message.provenance?.providerId ?? null);
+      || Object.isNull(message.endedAt) || Object.isNull(message.provenance) || String.isNullOrWhitespace(text)
+      ? null : new TeammateLastReply(message.teammateId, message.chatId, message.id, text, message.endedAt, message.provenance.providerId);
   }
 
   public equals(other: TeammateLastReply): boolean {
