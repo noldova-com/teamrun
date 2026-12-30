@@ -476,6 +476,25 @@ export class WorkChecksTests {
   }
 
   @TestMethod
+  public async comparesAFileThatWasGoneAtTheCheckLikeAnyOther(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    work.answer([]);
+    work.write({ "src/old.ts": "zero\n" });
+    const reply = await work.replyAsync({ "src/cart.ts": "one\ntwo\n", "src/old.ts": "one\n" });
+    rmSync(join(work.folder, "src/old.ts"));
+    const { limits } = await work.checkAsync(reply);
+
+    const gone = await work.changesAsync(reply);
+    work.write({ "src/old.ts": "one\n" });
+    const back = await work.changesAsync(reply);
+
+    Assert.areEqual(" |src/old.ts ", [gone, back].map(t => `${t.files.join()} ${t.uncompared.join()}`).join("|"));
+    Assert.isFalse(limits.some(t => t.startsWith("Can't be compared")));
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
   public async acceptsNothingWhileACheckedFileCantBeRead(): Promise<void> {
     await using host = await CoreHost.createInDataRootAsync();
     const work = await CheckedChat.createAsync(host);
