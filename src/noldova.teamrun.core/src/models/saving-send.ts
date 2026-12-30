@@ -12,6 +12,7 @@ import type { Message } from "@noldova/teamrun.protocol";
 import { SendTakenBackException } from "../exceptions/send-taken-back.exception.js";
 import type { IQueuedSend } from "../interfaces/i-queued-send.js";
 import type { ISendMark } from "../interfaces/i-send-mark.js";
+import type { ISendTie } from "../interfaces/i-send-tie.js";
 import type { ISendUndo } from "../interfaces/i-send-undo.js";
 import { Resources } from "../resources.js";
 import type { ReplyStop } from "./reply-stop.js";
@@ -21,6 +22,7 @@ export class SavingSend {
   public readonly queued: IQueuedSend | null;
   public readonly isTakeable: boolean;
   public readonly mark: ISendMark | null;
+  public readonly tie: ISendTie | null;
   public readonly checkedReplyId: string | null;
   private readonly settled: AbortController = new AbortController();
   private readonly takenBack: PromiseWithResolvers<never> = Promise.withResolvers<never>();
@@ -35,11 +37,12 @@ export class SavingSend {
   public ended: Promise<void> = Promise.resolve();
 
   public constructor(chatId: string, queued: IQueuedSend | null = null, isTakeable: boolean = true, mark: ISendMark | null = null,
-    checkedReplyId: string | null = null) {
+    tie: ISendTie | null = null, checkedReplyId: string | null = null) {
     this.chatId = chatId;
     this.queued = queued;
     this.isTakeable = isTakeable;
     this.mark = mark;
+    this.tie = tie;
     this.checkedReplyId = checkedReplyId;
     this.takenBack.promise.catch(() => undefined);
   }

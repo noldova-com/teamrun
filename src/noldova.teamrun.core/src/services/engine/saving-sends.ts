@@ -175,13 +175,16 @@ export class SavingSends {
   private async storeAsync<T>(send: SavingSend, save: ISendSave<T>, undo: SendUndo<T>): Promise<T> {
     const stored = await this.context.database.connection.runInTransactionAsync(async transaction => {
       await this.undoChatAsync(send.chatId, transaction, send);
+      await send.tie?.beforeAsync(transaction);
       const stored = await save.storeAsync(transaction);
       await send.mark?.storeAsync(transaction);
+      await send.tie?.afterAsync(save.repliesOf(stored), transaction);
       send.requireWanted();
       undo.keep(stored);
       send.replies = save.repliesOf(stored);
       return stored;
     });
+    send.tie?.saved();
     const releaseAsync = save.releaseAsync;
     if (!Object.isNull(releaseAsync))
       await UnflushedTransaction.runAsync(this.context.database.connection, async transaction => {

@@ -11,8 +11,9 @@ import { GitHubNames } from "@noldova/git.github.protocol";
 import { CheckState, MergeMethod, type MergeRule, MergeRuleKind, PullRequestAction, PullRequestBlock, ReferenceState,
   ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
-import { type AnsweredFlag, ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, AuthStatus, type ChatWork,
-  DetailKind, type FilesNotPutBack, MessageDelivery, type OrganizationTarget, SteerHold, LinkTargetKind, MessageStatus, MethodName, ModelNames,
+import { type AnsweredFlag, ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, AuthStatus,
+  AutomationEventKind, AutomationRepeat, type AutomationTime, type ChatWork, DetailKind, type FilesNotPutBack, MessageDelivery,
+  type OrganizationTarget, SteerHold, LinkTargetKind, MessageStatus, MethodName, ModelNames,
   type NodeType, PermissionRisk, type PersonFlag,
   PlanStepStatus as ReplyPlanStepStatus, PlanWindowName, type ProviderKindInstallation, ProviderModel, ProviderUse, ReplyPanel, Resources as ProtocolResources,
   SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, TextCut, UnusedFilesKind, UsageResetAnswer,
@@ -319,6 +320,85 @@ export class Resources {
   public static readonly contextWindowNextMessage: string = "A change applies from the teammate's next message.";
   public static readonly recommendedEffortTag: string = "Recommended";
   public static readonly permissionModeLabel: string = "Permission mode";
+  public static readonly addAutomationLabel: string = `Add ${ProtocolResources.automationWord}`;
+  public static readonly editAutomationLabel: string = `Edit ${ProtocolResources.automationWord}`;
+  public static readonly automationNameLabel: string = "Name";
+  public static readonly automationTeammateLabel: string = "Teammate";
+  public static readonly automationProjectLabel: string = "Project";
+  public static readonly automationNoProjectLabel: string = "No project";
+  public static readonly automationTextLabel: string = "What to do";
+  public static readonly automationStartsLabel: string = "Starts";
+  public static readonly automationTimeLabel: string = "Time";
+  public static readonly automationDateLabel: string = "Date";
+  public static readonly automationHoursLabel: string = "Hours between runs";
+  public static readonly automationDaysLabel: string = "Weekdays";
+  public static readonly automationRepeatLabel: string = "Repeat";
+  public static readonly automationAtTimeLabel: string = "At a time";
+  public static readonly automationOnGitHubLabel: string = "When something happens on GitHub";
+  public static readonly automationEventLabel: string = "What happens";
+  public static readonly automationRepositoryLabel: string = "Repository";
+  public static readonly automationRepositoryPlaceholder: string = "owner/name";
+  public static readonly automationOnlyMineLabel: string = "Only on what I opened";
+  public static readonly automationGitHubHint: string = "Only people who can write to the repository start it. Your own comments start nothing.";
+  public static readonly automationChatLabel: string = "Chat";
+  public static readonly automationOwnChatLabel: string = "Its own chat";
+  public static readonly automationOwnChatHint: string = "Each run starts afresh there and doesn't remember the earlier ones.";
+  public static readonly automationOtherChatHint: string = "Each run goes on with that chat.";
+  public static readonly automationModeHint: string = "Never more than the teammate has. What needs your permission waits for you.";
+  public static readonly automationModeHeld: string = "The mode can't be changed until the teammate's chats are read.";
+  public static readonly automationUnrestrictedWarning: string =
+    "In this mode the teammate changes files and runs commands without asking, also while you are away.";
+  public static readonly automationUnknownModeWarning: string =
+    "TeamRun doesn't know what this mode allows. The teammate may change files and run commands without asking, also while you are away.";
+  public static readonly automationRunsUnasked: string = "Runs without asking";
+  public static readonly automationMayRunUnasked: string = "May run without asking";
+  public static readonly automationTextMissing: string = "Say what the teammate should do.";
+  public static readonly automationNameMissing: string = "Give it a name.";
+  public static readonly automationTeammateMissing: string = "Add a teammate first.";
+  public static readonly automationTeammateUnchosen: string = "Choose a teammate.";
+  public static readonly automationChatsUnread: string = "The teammate's chats couldn't be read. Close this and open it again to try once more.";
+  public static readonly automationDateMissing: string = "Choose a date.";
+  public static readonly automationDatePassed: string = "Choose a date and time still ahead.";
+  public static readonly automationTimeMissing: string = "Choose a time.";
+  public static readonly automationDaysMissing: string = "Choose at least one day.";
+  public static readonly automationHoursWrong: string = "Enter a whole number from 1 to 168.";
+  public static readonly automationRepositoryMissing: string = "Enter the repository, such as owner/name.";
+  public static readonly automationProblemSelector: string =
+    "[aria-invalid='true'], [role='group'][aria-describedby] button, nol-select:has(~ .nol-teamrun-automation-problem) button:not(:disabled)";
+  public static readonly automationDefaultTime: string = "09:00";
+  public static readonly automationDefaultHours: number = 4;
+  public static readonly automationWorkDays: readonly number[] = [1, 2, 3, 4, 5];
+  public static readonly automationWeek: readonly number[] = [1, 2, 3, 4, 5, 6, 0];
+  public static readonly automationDayNames: readonly string[] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  public static readonly automationEveryOpening: string = "Every";
+  public static readonly automationOnceOpening: string = "Once, on";
+  public static readonly automationAtOpening: string = "At";
+  public static readonly automationWhenOpening: string = "When";
+  public static readonly automationSentenceEnd: string = "does this:";
+  public static readonly automationSomeTeammate: string = "a teammate";
+  public static readonly automationSomeRepository: string = "a repository";
+  public static readonly automationSomeTime: string = "a time you choose";
+  public static readonly automationDayFullNames: readonly string[] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  public static readonly automationOwnEventLabels: Readonly<Record<AutomationEventKind, string>> = {
+    [AutomationEventKind.CheckFailed]: "A check fails on your pull requests",
+    [AutomationEventKind.CheckPassed]: "All checks pass on your pull requests",
+    [AutomationEventKind.PullRequestOpened]: "You open a pull request",
+    [AutomationEventKind.IssueOpened]: "You open an issue",
+    [AutomationEventKind.Commented]: "Someone comments on what you opened"
+  };
+  public static readonly automationRepeatLabels: Readonly<Record<AutomationRepeat, string>> = {
+    [AutomationRepeat.Once]: "Once",
+    [AutomationRepeat.Hours]: "Every few hours",
+    [AutomationRepeat.Daily]: "Every day",
+    [AutomationRepeat.Weekdays]: "Chosen weekdays"
+  };
+  public static readonly automationEventLabels: Readonly<Record<AutomationEventKind, string>> = {
+    [AutomationEventKind.CheckFailed]: "A check fails",
+    [AutomationEventKind.CheckPassed]: "All checks pass",
+    [AutomationEventKind.PullRequestOpened]: "A pull request opens",
+    [AutomationEventKind.IssueOpened]: "An issue opens",
+    [AutomationEventKind.Commented]: "Someone comments"
+  };
   public static readonly shownChatOwnChoices: number = 3;
   public static readonly permissionsLabel: string = "Permissions";
   public static readonly defaultModeTag: string = "Default";
@@ -4898,6 +4978,44 @@ export class Resources {
 
   public static formatUnrestrictedModeTitle(mode: string): string {
     return `Use ${mode}?`;
+  }
+
+  public static formatAutomationWatch(event: AutomationEventKind, isOnlyMine: boolean, repository: string): string {
+    return `${(isOnlyMine ? Resources.automationOwnEventLabels : Resources.automationEventLabels)[event]} in ${repository}`;
+  }
+
+  public static formatAutomationWhen(event: AutomationEventKind, isOnlyMine: boolean, repository: string): string {
+    const words = Resources.formatAutomationWatch(event, isOnlyMine, repository);
+    return `${words.charAt(0).toLowerCase()}${words.slice(1)}`;
+  }
+
+  public static formatAutomationEvery(time: AutomationTime, formatTime: (at: number) => string, formatDate: (at: number) => string): string {
+    if (!Object.isNull(time.hours))
+      return time.hours === 1 ? "hour" : `${String(time.hours)} hours`;
+    const at = Date.parse(`${time.date ?? "2000-01-01"}T${String(time.time)}`);
+    if (!Object.isNull(time.date))
+      return formatDate(at);
+    const names = Resources.automationWeek.filter(t => time.days.includes(t)).map(t => Resources.automationDayFullNames[t]);
+    const days = time.repeat === AutomationRepeat.Daily || names.length === Resources.automationWeek.length ? "day"
+      : time.days.join() === Resources.automationWorkDays.join() ? "weekday"
+      : names.length === 1 ? names.join() : `${names.slice(0, -1).join(", ")} and ${names.slice(-1).join()}`;
+    return `${days} at ${formatTime(at)}`;
+  }
+
+  public static formatAutomationOwnMode(teammate: string, mode: string | null): string {
+    return Object.isNull(mode) ? `As ${teammate} has now` : `${mode}, as ${teammate} has now`;
+  }
+
+  public static formatAutomationNext(next: string): string {
+    return `Next: ${next}. If TeamRun is closed or the computer sleeps, it runs once when you are back.`;
+  }
+
+  public static formatAutomationWithoutModes(provider: string): string {
+    return `${provider} has no permission modes. The teammate may change files and run commands without asking, also while you are away.`;
+  }
+
+  public static formatAutomationMessageId(field: string): string {
+    return `nol-teamrun-automation-${field.toLowerCase()}-message`;
   }
 
   public static formatUnrestrictedModeText(provider: string, description: string | null): string {

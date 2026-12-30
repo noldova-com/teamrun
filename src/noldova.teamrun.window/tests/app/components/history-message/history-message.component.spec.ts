@@ -7124,7 +7124,7 @@ describe("HistoryMessageComponent", () => {
       probe.remove();
     });
 
-    it("shows a Sustain move note as the reply's first muted line at the message size, led by its glyph 6 px before its text from the answer's start edge, with no bar", async () => {
+    it("shows a Sustain move note as the reply's first muted line at the label size, led by its glyph a small gap before its text from the answer's start edge, with no bar", async () => {
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         detail(0, DetailKind.Note, "Moved to Codex, Spare because Work reached its usage limit; new session with a handover", { source: "sustain" }),
         detail(1, DetailKind.Command, "> npm test\nok", { tool: "Bash" }),
@@ -7140,11 +7140,10 @@ describe("HistoryMessageComponent", () => {
       const text = one(".sustain-note-text");
       const probe = element().appendChild(document.createElement("span"));
       probe.style.color = "var(--nol-text-muted)";
-      probe.style.fontSize = "var(--nol-text-message)";
-      probe.style.lineHeight = "calc(var(--nol-text-message) * var(--nol-line-message))";
+      probe.style.fontSize = "var(--nol-text-label)";
+      probe.style.lineHeight = "var(--nol-line-label)";
       const look = (view: Element): string[] => [getComputedStyle(view).color, getComputedStyle(view).fontSize, getComputedStyle(view).lineHeight];
       const mark = line.getBoundingClientRect();
-      const glyphLine = Number.parseFloat(getComputedStyle(one(".sustain-note-glyph")).height);
 
       expect(reply.contains(line)).toBe(true);
       expect(mark.top).toBeGreaterThanOrEqual(header.bottom);
@@ -7153,16 +7152,14 @@ describe("HistoryMessageComponent", () => {
       AppearanceFixture.expectPixels(glyph.left, answer.getBoundingClientRect().left);
       AppearanceFixture.expectPixels(glyph.width, AppearanceFixture.measureLook("icon"));
       AppearanceFixture.expectPixels(glyph.top, mark.top);
-      AppearanceFixture.expectPixels(textStart(text) - glyph.right, AppearanceFixture.measureLook("space-1") * 1.5);
+      AppearanceFixture.expectPixels(textStart(text) - glyph.right, AppearanceFixture.measureLook("space-2"));
       AppearanceFixture.expectPixels(text.getBoundingClientRect().top, mark.top);
-      AppearanceFixture.expectPixels(glyphLine, AppearanceFixture.measureLook("icon"));
-      AppearanceFixture.expectPixels(Number.parseFloat(getComputedStyle(probe).fontSize), 13);
       expect(getComputedStyle(line).borderInlineStartWidth).toBe("0px");
       expect(look(text)).toEqual(look(probe));
       probe.remove();
     });
 
-    it("draws Show handover in the link colour right after the note's text, and opened, the handover as a raised box 20 px in under the note, its heading strong, its parts with the summary's line one under another and its closing line muted", async () => {
+    it("draws Show handover in the link colour right after the note's text, and opened, the handover as a raised box under the note's text, its heading strong, its parts with the summary's line one under another and its closing line muted", async () => {
       render(SampleData.withStatus(SampleData.reply, MessageStatus.Completed, [
         detail(0, DetailKind.Note, "Moved to Codex, Spare because Work reached its usage limit; new session with a handover.",
           { source: "sustain", handover: "Bob's chat so far", carried: ["Bob's first message, the original request",
@@ -7186,7 +7183,7 @@ describe("HistoryMessageComponent", () => {
       const start = answer.getBoundingClientRect().left;
 
       AppearanceFixture.expectPixels(glyph.left, start);
-      AppearanceFixture.expectPixels(textStart(text) - glyph.right, AppearanceFixture.measureLook("space-1") * 1.5);
+      AppearanceFixture.expectPixels(textStart(text) - glyph.right, AppearanceFixture.measureLook("space-2"));
       expect(button.getBoundingClientRect().left).toBeGreaterThan(words.getBoundingClientRect().left);
       expect(button.getBoundingClientRect().top).toBeGreaterThanOrEqual(line.getBoundingClientRect().top - 0.5);
       expect(button.getBoundingClientRect().bottom).toBeLessThanOrEqual(line.getBoundingClientRect().bottom + 0.5);
@@ -7206,7 +7203,8 @@ describe("HistoryMessageComponent", () => {
       };
 
       AppearanceFixture.expectPixels(shown.top - line.getBoundingClientRect().bottom, AppearanceFixture.measureLook("space-1"));
-      AppearanceFixture.expectPixels(shown.left - start, AppearanceFixture.measureLook("icon") + AppearanceFixture.measureLook("space-1"));
+      AppearanceFixture.expectPixels(shown.left, textStart(text));
+      expect(style.fontSize).toBe(getComputedStyle(answer).fontSize);
       expect(box(".activity-label").bottom).toBeLessThanOrEqual(line.getBoundingClientRect().top + 0.5);
       expect(answer.getBoundingClientRect().top).toBeGreaterThan(shown.bottom);
       AppearanceFixture.expectPixels(Number.parseFloat(style.borderTopWidth), AppearanceFixture.measureLook("border-width"));

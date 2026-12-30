@@ -117,7 +117,7 @@ export class CheckedChat {
     this.edit({ "src/cart.ts": "one\ntwo\n" });
     const { kind, id, level } = await this.host.engine.automationModeAsync(this.author.id, this.chat.id, mode);
     await this.host.engine.sendAutomationAsync(new AutomationSend(this.chat.id, this.author.id, "Keep the items.", "Morning check",
-      new SenderAutomation("automation-1", kind, id, level)), new AbortController().signal);
+      new SenderAutomation("automation-1", kind, id, level), false), new AbortController().signal, () => Promise.resolve());
     return this.lastReplyAsync();
   }
 

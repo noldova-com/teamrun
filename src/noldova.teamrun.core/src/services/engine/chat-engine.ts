@@ -99,6 +99,7 @@ import {
   type McpToolCallParams,
   type McpToolListParams,
   ReplyPlan,
+  type SenderAutomation,
   SenderEnvironment,
   Resources as ProtocolResources,
   type Provider,
@@ -165,6 +166,7 @@ import type { ITurnToolSessions } from "../../interfaces/i-turn-tool-sessions.js
 import { AutomationMode } from "../../models/automation-mode.js";
 import { AutomationModes } from "../../models/automation-modes.js";
 import type { AutomationSend } from "../../models/automation-send.js";
+import type { AutomationUsage } from "../../models/automation-usage.js";
 import type { IAutomationEngine } from "../../interfaces/i-automation-engine.js";
 import { AnswerLimit } from "../../models/answer-limit.js";
 import type { ActiveRun } from "../../models/active-run.js";
@@ -184,6 +186,9 @@ import { OfferedSettings } from "../../models/offered-settings.js";
 import type { OutsideReply } from "../../models/outside-reply.js";
 import { PermissionAsk } from "../../models/permission-ask.js";
 import type { PlacedMessage } from "../../models/placed-message.js";
+import { EndedSession } from "../../models/ended-session.js";
+import { SavingSend } from "../../models/saving-send.js";
+import { AutomationStart } from "./automation-start.js";
 import { DeliveredWake } from "../../models/delivered-wake.js";
 import { PlanApproval } from "../../models/plan-approval.js";
 import { ReplyProvenance } from "../../models/reply-provenance.js";
@@ -879,34 +884,40 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     if (Object.isNull(teammateId))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.teammateRequired, [params.chatId]);
     const teammate = await this.requireTeammateAsync(teammateId);
-    this.ownCompactions.forget(params.chatId);
-    let left: string | null = null;
-    const divider = await this.context.database.connection.runInTransactionAsync(async transaction => {
-      const chat = await this.requireChatAsync(params.chatId, transaction);
-      const member = new ChatMemberParams(chat.id, teammate.id);
-      const joined = await this.chats.findMemberAsync(member, transaction);
-      if (Object.isNull(joined))
-        throw new ServiceException(ErrorCode.InvalidParams, Resources.formatMemberNotFound(chat.title), [chat.id, teammate.id]);
-      left = joined.nativeSessionId;
-      await this.refuseStaleResetAsync(chat, teammate.id, params.nativeSessionId, transaction);
-      await this.chats.forgetMemberSessionsAsync(member, transaction);
-      await this.reminders.forgetAsync(chat.id, teammate.id, transaction);
-      const now = new Date().toISOString();
-      const payload = {
-        [ProtocolResources.sourceField]: ProtocolResources.sessionResetSource,
-        [ProtocolResources.teammateIdField]: teammate.id,
-        [ProtocolResources.teammateNameField]: teammate.name,
-        [ProtocolResources.byTeammateIdField]: sender?.teammateId ?? null,
-        [ProtocolResources.byNameField]: sender?.name ?? null
-      };
-      return this.places.insertAsync(chat.id, sequence => new Message(Guid.createVersion7().toString(), chat.id, sequence, MessageAuthor.TeamRun, null,
-        MessageStatus.Completed, [new MessageDetail(0, DetailKind.Note, Resources.formatSessionReset(teammate.name, sender?.name ?? null), payload, now)],
-        null, now, null, now), transaction);
-    });
-    this.places.tellInserted(divider);
-    this.log?.write(Resources.formatSessionEnded(params.chatId, teammate.id, left, Resources.sessionResetReason));
+    const ended = await this.context.database.connection.runInTransactionAsync(t => this.endSessionAsync(params, teammate, sender, t));
+    this.tellSessionEnded(teammate.id, ended);
     await this.reminders.tellAsync(params.chatId);
-    return divider.message;
+    return ended.divider.message;
+  }
+
+  private async endSessionAsync(params: ChatSessionResetParams, teammate: Teammate, sender: MessageSender | null,
+    transaction: SqlTransaction): Promise<EndedSession> {
+    this.ownCompactions.forget(params.chatId);
+    const chat = await this.requireChatAsync(params.chatId, transaction);
+    const member = new ChatMemberParams(chat.id, teammate.id);
+    const joined = await this.chats.findMemberAsync(member, transaction);
+    if (Object.isNull(joined))
+      throw new ServiceException(ErrorCode.InvalidParams, Resources.formatMemberNotFound(chat.title), [chat.id, teammate.id]);
+    await this.refuseStaleResetAsync(chat, teammate.id, params.nativeSessionId, transaction);
+    await this.chats.forgetMemberSessionsAsync(member, transaction);
+    await this.reminders.forgetAsync(chat.id, teammate.id, transaction);
+    const now = new Date().toISOString();
+    const payload = {
+      [ProtocolResources.sourceField]: ProtocolResources.sessionResetSource,
+      [ProtocolResources.teammateIdField]: teammate.id,
+      [ProtocolResources.teammateNameField]: teammate.name,
+      [ProtocolResources.byTeammateIdField]: sender?.teammateId ?? null,
+      [ProtocolResources.byNameField]: sender?.name ?? null
+    };
+    const divider = await this.places.insertAsync(chat.id, sequence => new Message(Guid.createVersion7().toString(), chat.id, sequence,
+      MessageAuthor.TeamRun, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Note, Resources.formatSessionReset(teammate.name, sender?.name ?? null), payload, now)], null, now, null, now), transaction);
+    return new EndedSession(divider, joined.nativeSessionId);
+  }
+
+  private tellSessionEnded(teammateId: string, { divider, nativeSessionId }: EndedSession): void {
+    this.places.tellInserted(divider);
+    this.log?.write(Resources.formatSessionEnded(divider.message.chatId, teammateId, nativeSessionId, Resources.sessionResetReason));
   }
 
   private async refuseStaleResetAsync(chat: Chat, teammateId: string, nativeSessionId: string | null, transaction: SqlTransaction): Promise<void> {
@@ -1716,7 +1727,16 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     await this.ownCompactions.idleAsync();
   }
 
-  public async sendAutomationAsync(send: AutomationSend, stopped: AbortSignal): Promise<MessageSendResult> {
+  public get areAgentsStopped(): boolean {
+    return this.state.agentStops.isStopped;
+  }
+
+  public async isChatBusyAsync(chatId: string): Promise<boolean> {
+    return !await this.isIdleAsync(chatId) || await this.isHeldAsync(chatId);
+  }
+
+  public async sendAutomationAsync(send: AutomationSend, stopped: AbortSignal,
+    keepAsync: (reply: Message, transaction: SqlTransaction) => Promise<void>): Promise<MessageSendResult> {
     const sender = new MessageSender(send.chatId, null, send.name, false, false, send.automation);
     const teammate = await this.requireTeammateAsync(send.teammateId);
     const refusal = await this.limitRefusalAsync(teammate, send.chatId, AnswerLimit.of(sender));
@@ -1724,8 +1744,16 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
       throw new ServiceException(ErrorCode.Conflict, refusal, [send.teammateId]);
     if (await this.capEndsTasksAsync(teammate, send.chatId, AnswerLimit.of(sender)))
       throw new ServiceException(ErrorCode.Conflict, Resources.automationEndsTasks, [send.chatId]);
-    return await this.sendPlanner.sendMessageAsync(new MessageSendParams(send.chatId, send.text, null, null, [], [], teammate.id), null, null, undefined,
-      sender, false, stopped);
+    const params = new MessageSendParams(send.chatId, send.text, null, null, [], [], teammate.id);
+    const start = new AutomationStart(send.startsAnew
+      ? t => this.endSessionAsync(new ChatSessionResetParams(send.chatId, teammate.id), teammate, null, t) : null, keepAsync,
+    ended => this.tellSessionEnded(teammate.id, ended), stopped);
+    const saving = new SavingSend(send.chatId, null, false, null, start);
+    const result = await this.savingSends.followAsync(saving, undefined,
+      () => this.sendPlanner.sendMessageAsync(params, null, null, undefined, sender, false, stopped, saving));
+    if (send.startsAnew)
+      await this.reminders.tellAsync(send.chatId);
+    return result;
   }
 
   public async listAutomationRepliesAsync(automationId: string | null): Promise<readonly Message[]> {
@@ -1752,6 +1780,10 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     if (id !== own && !AutomationModes.isLower(adapter, id, own))
       throw new ServiceException(ErrorCode.InvalidParams, Resources.formatAutomationModeTooHigh(teammate.name), [teammateId]);
     return new AutomationMode(kind, id, AutomationModes.levelOf(adapter, id), adapter.modes.find(t => t.id === id)?.name ?? null);
+  }
+
+  public automationUsageAsync(teammateId: string, chatId: string | null, automation: SenderAutomation): Promise<AutomationUsage | null> {
+    return this.usageHandOffs.usageOfAsync(teammateId, chatId, new AnswerLimit(false, automation));
   }
 
   public async startedByItselfAsync(senderToken: string): Promise<boolean> {
@@ -2561,7 +2593,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     const providerId = item.provider?.id ?? provenance.providerId;
     const started = requested === provenance.requested && providerId === provenance.providerId ? provenance
       : new Provenance(providerId, requested, provenance.observed, provenance.nativeSessionId, provenance.resumedNativeSession, provenance.nativeTurnId,
-        provenance.roleApplied, provenance.usage);
+        provenance.roleApplied, provenance.usage, provenance.commandAlone, provenance.awaitsAccount);
     const run = new ReplyRun(message, started, item.run, this.messages, this.approvals, this.events, this.context.dataDirectory,
       this.chats, this.log, this.tasks, this.planUsage, (source, wake, stoppedTaskIds, planAccount) =>
         this.wakeTurns.startWakeAsync(source, wake, stoppedTaskIds, planAccount),

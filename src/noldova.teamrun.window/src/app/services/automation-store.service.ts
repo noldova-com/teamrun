@@ -1,0 +1,105 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { DestroyRef, inject, Injectable, type Signal, signal, type WritableSignal } from "@angular/core";
+
+import "@noldova/context.core";
+import { JsonException, type JsonObject } from "@noldova/context.json";
+import { type IWindowPartContext, RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
+import { GitFolderParams, GitNames, GitStatus } from "@noldova/git.protocol";
+import { type Automation, AutomationHoldParams, AutomationIdParams, type AutomationRule, type AutomationRun, AutomationSaveParams, AutomationsPayload,
+  AutomationSwitchParams, EventName, MethodName } from "@noldova/teamrun.protocol";
+
+import { Resources } from "../../resources";
+import { EngineResync } from "./engine-resync";
+import { GitHubReferenceLinks } from "./github-reference-links";
+
+@Injectable()
+export class AutomationStoreService {
+  private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
+  private readonly payload: WritableSignal<AutomationsPayload | null> = signal(null);
+  private readonly busySignal: WritableSignal<boolean> = signal(false);
+
+  public readonly shown: Signal<AutomationsPayload | null> = this.payload.asReadonly();
+  public readonly isBusy: Signal<boolean> = this.busySignal.asReadonly();
+
+  public constructor() {
+    const releases = [
+      this.context.onEvent(Resources.formatQualifiedName(EventName.AutomationsChanged), t => this.payload.set(AutomationsPayload.fromJson(t))),
+      EngineResync.on(this.context, () => void this.readAsync())
+    ];
+    inject(DestroyRef).onDestroy(() => releases.forEach(t => t()));
+    void this.readAsync();
+  }
+
+  public saveAsync(automationId: string | null, rule: AutomationRule): Promise<string | null> {
+    return this.changeAsync(MethodName.AutomationSave, new AutomationSaveParams(automationId, rule).toJson());
+  }
+
+  public removeAsync(automation: Automation): Promise<string | null> {
+    return this.changeAsync(MethodName.AutomationRemove, new AutomationIdParams(automation.id).toJson());
+  }
+
+  public switchAsync(automation: Automation, isOn: boolean): Promise<string | null> {
+    return this.changeAsync(MethodName.AutomationSwitch, new AutomationSwitchParams(automation.id, isOn).toJson());
+  }
+
+  public runNowAsync(automation: Automation): Promise<string | null> {
+    return this.changeAsync(MethodName.AutomationRunNow, new AutomationIdParams(automation.id).toJson());
+  }
+
+  public stopAsync(automation: Automation): Promise<string | null> {
+    return this.changeAsync(MethodName.AutomationStop, new AutomationIdParams(automation.id).toJson());
+  }
+
+  public holdAsync(isHeld: boolean): Promise<string | null> {
+    return this.changeAsync(MethodName.AutomationHold, new AutomationHoldParams(isHeld).toJson());
+  }
+
+  public lastRunOf(automation: Automation): AutomationRun | null {
+    return this.shown()?.runs.find(t => t.automationId === automation.id) ?? null;
+  }
+
+  public async repositoryOfAsync(folder: string): Promise<string | null> {
+    try {
+      const status = GitStatus.fromJson(await this.context.requestAsync(GitNames.statusMethod, new GitFolderParams(folder).toJson()));
+      return GitHubReferenceLinks.homeOf(status.remote);
+    }
+    catch (error) {
+      if (error instanceof RuntimeRequestException)
+        return null;
+      throw error;
+    }
+  }
+
+  private async changeAsync(method: MethodName, params: JsonObject): Promise<string | null> {
+    this.busySignal.set(true);
+    try {
+      this.payload.set(AutomationsPayload.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(method), params)));
+      return null;
+    }
+    catch (error) {
+      if (error instanceof RuntimeRequestException)
+        return error.message;
+      throw error;
+    }
+    finally {
+      this.busySignal.set(false);
+    }
+  }
+
+  private async readAsync(): Promise<void> {
+    try {
+      this.payload.set(AutomationsPayload.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(MethodName.AutomationList), null)));
+    }
+    catch (error) {
+      if (!(error instanceof RuntimeRequestException) && !(error instanceof JsonException))
+        throw error;
+    }
+  }
+}

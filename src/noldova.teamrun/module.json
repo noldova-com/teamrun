@@ -4,8 +4,8 @@
   "displayName": "TeamRun",
   "description": "Holds chats with AI agents from several providers as teammates, and lets people follow and approve their work.",
   "parts": ["runtime", "window", "cli"],
-  "dependencies": { "checkpoints": "0.0.30", "terminal": "0.0.33" },
-  "optionalDependencies": { "browser": "0.0.32", "computer-use": "0.0.11", "git": "0.0.87", "git-github": "0.0.87" },
+  "dependencies": { "checkpoints": "0.0.31", "terminal": "0.0.33" },
+  "optionalDependencies": { "browser": "0.0.32", "computer-use": "0.0.11", "git": "0.0.89", "git-github": "0.0.89" },
   "noldovaDesktop": ">=0.0.97 <0.1.0",
   "contributes": {
     "methods": [
@@ -31,7 +31,9 @@
       "teamrun.messageDetailsAfter", "teamrun.messageDetailsPage", "teamrun.messageContentRead", "teamrun.messageCutRead", "teamrun.computerUseGrantList", "teamrun.computerUseGrantRevoke", "teamrun.outsideConnectionRead", "teamrun.outsideTokenReset", "teamrun.teammateWorkRead",
       "teamrun.waitingMessageAdd", "teamrun.waitingMessageList", "teamrun.waitingMessageEdit", "teamrun.waitingMessageRemove",
       "teamrun.waitingMessageSendNow",
-      "teamrun.pageOpen", "teamrun.pageRead", "teamrun.pageRestore", "teamrun.pageList", "teamrun.pageEditedList", "teamrun.canvasOpen"
+      "teamrun.pageOpen", "teamrun.pageRead", "teamrun.pageRestore", "teamrun.pageList", "teamrun.pageEditedList", "teamrun.canvasOpen",
+      "teamrun.automationList", "teamrun.automationSave", "teamrun.automationRemove", "teamrun.automationSwitch", "teamrun.automationRunNow",
+      "teamrun.automationStop", "teamrun.automationHold"
     ],
     "events": [
       "teamrun.stateInvalidated", "teamrun.stateResyncRequested", "teamrun.messageCreated", "teamrun.messageUpdated",
@@ -43,7 +45,7 @@
       "teamrun.panelRequested", "teamrun.windowReloadRequested", "teamrun.waitingMessagesChanged", "teamrun.remindersChanged", "teamrun.workChecksChanged", "teamrun.personFlagsChanged", "teamrun.organizationChanged", "teamrun.organizationRemoved", "teamrun.organizationLayoutUpdated",
       "teamrun.messageSending", "teamrun.messageSendAbandoned", "teamrun.messagesMoved", "teamrun.pageShown", "teamrun.pageUpdated", "teamrun.pageStopped", "teamrun.pageAnswered",
       "teamrun.apiKeysChanged", "teamrun.instructionsChanged", "teamrun.dailyBackupChanged", "teamrun.outsideConnectionChanged",
-      "teamrun.notPutBackChanged"
+      "teamrun.notPutBackChanged", "teamrun.automationsChanged"
     ],
     "commands": [
       "teamrun.showTeammates", "teamrun.showProviders", "teamrun.showArchivedChats", "teamrun.showMcpServers", "teamrun.showComputerUseGrants", "teamrun.showOutsideSessions", "teamrun.showOrganizationChat", "teamrun.hideOrganizationChat",

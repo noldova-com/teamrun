@@ -61,5 +61,6 @@ export enum EventName {
   MessageSendAbandoned = "MessageSendAbandoned",
   DailyBackupChanged = "DailyBackupChanged",
   ModelListWaitsChanged = "ModelListWaitsChanged",
-  OutsideConnectionChanged = "OutsideConnectionChanged"
+  OutsideConnectionChanged = "OutsideConnectionChanged",
+  AutomationsChanged = "AutomationsChanged"
 }

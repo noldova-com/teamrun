@@ -486,6 +486,12 @@ export { PushTextsMigration } from "../models/migrations/push-texts-migration.js
 export { HeldRepliesMigration } from "../models/migrations/held-replies-migration.js";
 export { ArchivedChatsMigration } from "../models/migrations/archived-chats-migration.js";
 export { IssueDecisionsMigration } from "../models/migrations/issue-decisions-migration.js";
+export { AutomationUsage } from "../models/automation-usage.js";
+export { AutomationsMigration } from "../models/migrations/automations-migration.js";
+export { AutomationsService } from "../services/automations/automations.service.js";
+export { ComputerZone } from "../services/automations/computer-zone.js";
+export type { IAutomationsService } from "../interfaces/i-automations.service.js";
+export type { IComputerZone } from "../interfaces/i-computer-zone.js";
 export { RefusedWindowsMigration } from "../models/migrations/refused-windows-migration.js";
 export { IssueAddress } from "../models/issue-address.js";
 export { IssueDecision } from "../models/issue-decision.js";

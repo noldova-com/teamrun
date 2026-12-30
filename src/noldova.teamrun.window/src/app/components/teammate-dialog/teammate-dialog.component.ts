@@ -433,7 +433,7 @@ export class TeammateDialogComponent {
     }
     const listed = await this.store().listTeammateChatSettings(teammate.id);
     if (teammate === this.teammate())
-      this.chatSettings.set(listed);
+      this.chatSettings.set(listed ?? []);
   }
 
   protected dismiss(): void {

@@ -26,6 +26,7 @@ export class AccessibilityFixture {
   private static readonly PSEUDOS: readonly (string | null)[] = [null, "::before", "::after"];
   private static readonly RING_DEPTH: number = 3;
   private static readonly TAB_LIMIT: number = 300;
+  private static readonly PARTED: string = "input:is([type='time'], [type='date'])";
   private static readonly SHOW_FRAMES: number = 60;
   private static readonly SHOW_TIME: number = 1_000;
   private static readonly SLACK: number = 1;
@@ -194,14 +195,18 @@ export class AccessibilityFixture {
     root.before(start);
     const seen = new Set<Element>([start]);
     const found: string[] = [];
+    let last: Element = start;
     try {
       start.focus();
       for (let step = 0; step < AccessibilityFixture.TAB_LIMIT; step++) {
         await userEvent.tab();
         await AccessibilityFixture.transitionedAsync();
         const focused = document.activeElement;
+        if (focused === last && last.matches(AccessibilityFixture.PARTED))
+          continue;
         if (Object.isNull(focused) || focused === document.body || seen.has(focused))
           break;
+        last = focused;
         seen.add(focused);
         const before = resting.get(focused);
         if (!root.contains(focused))

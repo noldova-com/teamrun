@@ -29,7 +29,7 @@ LICENSE file in the root directory of this source tree.
               <span class="nol-teamrun-waiting-files">{{ resources.formatFileCount(waiting.message.attachments.length) }}</span>
             }
             <button type="button" nol-icon-button class="nol-teamrun-waiting-menu" [icon]="resources.providerMenuIcon"
-              [label]="resources.formatWaitingMenu(line)" [disabled]="waiting.isGoing" [nolMenuTriggerFor]="waitingMenu" [nolMenuAlignment]="end"></button>
+              [label]="resources.formatWaitingMenu(line)" [nolTooltip]="resources.rowMenuLabel" [disabled]="waiting.isGoing" [nolMenuTriggerFor]="waitingMenu" [nolMenuAlignment]="end"></button>
             @if (waiting.failure; as failure) {
               <span class="nol-teamrun-waiting-state failed" role="status">{{ failure }}</span>
             } @else {

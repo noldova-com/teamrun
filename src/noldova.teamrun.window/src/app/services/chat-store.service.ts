@@ -2544,13 +2544,13 @@ export class ChatStoreService {
     return ChatStoreService.readArray(await this.request(MethodName.SharedMcpServerList, null), SharedMcpServerListing.fromJson);
   }
 
-  public async listTeammateChatSettings(teammateId: string): Promise<readonly TeammateChatSettings[]> {
+  public async listTeammateChatSettings(teammateId: string): Promise<readonly TeammateChatSettings[] | null> {
     try {
       return ChatStoreService.readArray(await this.request(MethodName.TeammateChatSettingsList, new TeammateIdParams(teammateId).toJson()), TeammateChatSettings.fromJson);
     }
     catch (error) {
       ChatStoreService.rethrowUnlessRead(error);
-      return [];
+      return null;
     }
   }
 
