@@ -2609,6 +2609,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A background command or a reminder doesn't hold it open; a reply they start lets it go on, and it finishes anew.
   A quit ends what still waits for its second, and the next start ends in the background what ended after that.
   Finished work leaves the list when the window with the focus shows the chat of its last reply (`IWindowsService.isSeen`), when the person clears it (`WorkClear`, by last reply, so newer work stays), or when the person stopped its last reply.
+  A last reply that ended while that window showed its chat never enters the list, even if the person left the chat right after.
   The list holds the last 14 days and at most 100 pieces of the person's and 100 of others; ended work stays in the tables for 30 days and at most 1,000 pieces, so a late reply still finds its own.
   `WorksChanged` carries nothing: a page that shows the list reads it again, and no other part of the app reads it.
 - The page "Today", `TodayViewComponent`, lists what needs the person and what works now, across every chat; no part of the window opens it yet.
