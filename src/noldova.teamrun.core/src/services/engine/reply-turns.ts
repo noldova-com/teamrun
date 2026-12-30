@@ -199,6 +199,7 @@ export class ReplyTurns {
       else if (compacts && Object.isNull(resume))
         await run.answerAsync(Resources.nothingToCompact, moved, noted);
       else if (ownCompact && !Object.isNull(item.provider) && !Object.isNull(resume)) {
+        await run.takeAccountAsync();
         if (!await this.compactNowAsync(item, run, item.provider, requested, folder, resume, context,
           async (text, payload, keepAsync) => {
             await run.answerAsync(text, moved, noted, payload);

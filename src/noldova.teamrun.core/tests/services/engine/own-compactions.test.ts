@@ -17,7 +17,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { ApprovalAsk, type ITurnListener, Resources, type SessionCompaction, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
 import {
   AbilityCell, AbilitySource, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ChatCreateParams, ChatIdParams, ChatMemberParams,
-  ChatMemberSettings, ChatMemberSettingsParams, ChatRewindParams, ChatSessionResetParams, ContextUsage, Harness, type Message, MessageAuthor, MessageDetail, MessageIdParams,
+  ChatMemberSettings, ChatMemberSettingsParams, ChatRewindParams, ChatSessionResetParams, ContextUsage, EventName, Harness, Message, MessageAuthor, MessageDetail, MessageIdParams,
   MessageIdsParams, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, ProviderAbilities, ProviderAbility,
   ProviderKind, Resources as ProtocolResources, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams
 } from "@noldova/teamrun.protocol";
@@ -187,6 +187,28 @@ export class OwnCompactionsTests {
 
     Assert.areEqual(0, compactions.length);
     Assert.isFalse((await OwnCompactionsTests.chatAsync(host, chat.id)).some(t => t.author === MessageAuthor.TeamRun));
+  }
+
+  @TestMethod
+  public async namesTheAccountOfACompactReplyWhileItsSummaryIsWrittenAndAfterwards(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    OwnCompactionsTests.compactingKind(host, AbilityCell.cannot("it has no compaction of its own"));
+    const chat = await host.createChatAsync();
+    const alice = await OwnCompactionsTests.teammateAsync(host);
+    await OwnCompactionsTests.askAsync(host, chat.id, "@Alice write the release notes", alice);
+    const held = OwnCompactionsTests.holdSummaries(host);
+    const [reply] = (await OwnCompactionsTests.sendAsync(host, chat.id, "@Alice /compact", alice)).replies;
+    Assert.isDefined(reply);
+    await held.reached.promise;
+
+    const told = host.listener.events.filter(t => t.name === EventName.MessageUpdated).map(t => Message.fromJson(t.payload)).findLast(t => t.id === reply.id);
+    const running = await host.messages.findAsync(reply.id);
+    held.released.resolve();
+    await host.engine.waitForIdle();
+    const ended = await host.messages.findAsync(reply.id);
+
+    Assert.areEqual("Pending true,Running false,Running false,Completed false",
+      [reply, told, running, ended].map(t => `${t?.status} ${t?.provenance?.awaitsAccount}`).join());
   }
 
   @TestMethod

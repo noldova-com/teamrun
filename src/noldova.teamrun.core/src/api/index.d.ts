@@ -20538,6 +20538,12 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public onCommandAlone(): void;
 
   /**
+   * Shows the reply as started on its account (`Provenance.awaitsAccount`), for work TeamRun asks of the account itself, without `executeAsync`.
+   * @returns When the reply is stored and told.
+   */
+  public takeAccountAsync(): Promise<void>;
+
+  /**
    * Notes a helper of this reply, so its asks are checked against its own planning when it is a handed teammate.
    * @param helper The helper.
    */

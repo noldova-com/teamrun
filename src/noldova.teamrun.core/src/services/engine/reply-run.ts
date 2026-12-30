@@ -1368,6 +1368,11 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return record.isCallOf(payload[ProtocolResources.servedToolField], payload[ProtocolResources.servedInputField]);
   }
 
+  public async takeAccountAsync(): Promise<void> {
+    this.takeAccount();
+    await this.startAsync();
+  }
+
   private takeAccount(): void {
     if (!this.provenance.awaitsAccount)
       return;
