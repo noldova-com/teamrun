@@ -29,14 +29,14 @@ export class DraftRows {
     const draft = this.draftOf(params.chatId);
     if (!Object.isNull(params.unansweredId) && params.unansweredId !== lastWrite?.id)
       this.keep(params.chatId, Object.isNull(draft) ? null : new Draft(draft.chatId, draft.text, draft.attachments, [], draft.revision + 1, draft.updatedAt,
-        draft.answeredFlags));
+        draft.answeredFlags, draft.writeId));
     return new DraftState(this.revisionOf(params.chatId), this.draftOf(params.chatId), lastWrite);
   }
 
   public save(params: DraftSaveParams, files: () => readonly MessageAttachment[]): Draft {
     this.check(params);
     const draft = new Draft(params.chatId, params.text, files(), [], this.revisionOf(params.chatId) + 1, SampleData.timestamp,
-      params.answeredFlags);
+      params.answeredFlags, params.write?.id ?? null);
     this.keep(params.chatId, draft);
     this.record(params, draft.attachments);
     return draft;

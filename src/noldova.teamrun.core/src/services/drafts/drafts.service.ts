@@ -55,7 +55,8 @@ export class DraftsService implements IDraftsService {
         written = files.filter(t => !given.has(t.path));
         const held = AttachmentNames.draft(params.chatId, files.map(t => t.path));
         dropped = earlier.filter(t => !held.includes(t));
-        const saved = new Draft(params.chatId, params.text, files, [], revision, new Date().toISOString(), params.answeredFlags);
+        const saved = new Draft(params.chatId, params.text, files, [], revision, new Date().toISOString(), params.answeredFlags,
+          params.write?.id ?? null);
         await transaction.executeAsync(new SqlQuery(Resources.upsertDraft,
           [saved.chatId, JSON.stringify(saved.toJson()), saved.revision, saved.updatedAt]));
         await this.recordAsync(params, revision, files, transaction);
@@ -81,7 +82,7 @@ export class DraftsService implements IDraftsService {
 
     const present = draft.attachments.filter(t => this.attachments.exists(t));
     const missing = draft.attachments.filter(t => !present.includes(t)).map(t => t.name);
-    return new Draft(draft.chatId, draft.text, present, missing, draft.revision, draft.updatedAt, draft.answeredFlags);
+    return new Draft(draft.chatId, draft.text, present, missing, draft.revision, draft.updatedAt, draft.answeredFlags, draft.writeId);
   }
 
   public readStateAsync(params: DraftReadParams): Promise<DraftState> {

@@ -535,6 +535,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The draft it read says which flags the text answers, not what the window remembers of the chat, since another window may have changed the draft.
   Each save and discard carries Desktop's key of the window, `windowKey`, and an id of its own.
   Core applies it, raises the draft's revision and records it as that window's last write, with its id, its revision and its stored files in order, all in one transaction; the `draftWrites` table keeps one such row per chat and window.
+  The draft itself names the save that stored it, `writeId`, so any window can tell that a kept text was typed on top of it, also once the closed window's row is gone.
+  A draft stored before drafts named their save is matched by the window's own last write, while that write's revision is still the draft's.
   A save or a discard without an answer may have reached Core, so the draft counts as unsaved, and the window reads the draft before it writes again, naming that write.
   When it is the window's last recorded write, it was applied, so the window compares with exactly that text and knows its new files' stored paths; otherwise it wasn't, and the read raises the revision in the same transaction, so a copy of it that arrives later is refused.
   A new file of that write which another window's newer draft no longer holds stays in the box and is stored again, since the window never learned that it was saved.
@@ -559,7 +561,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   With that call it gives a function that returns the text, so a close or a quit that can't save it, because the runtime doesn't answer or the save fails, such as on a full disk, keeps it on the device in Noldova Desktop; its files aren't kept.
   Each `ChatDraft` keeps its text under a key of its own, so it never takes the place of one that an earlier close kept and that isn't back in the draft yet.
   With the text go the chat's id, the revision of the draft it was changed from, the id of a save that got no answer, and the keys of the kept texts that it already holds, which the next start leaves out.
-  At the next start `ComposerDraftService` reads what was kept and puts each text into its chat's draft once that draft is read: it takes the place of the draft it was changed from and of one whose lines it holds, stays out when the draft already holds its lines, and else goes below it.
+  At the next start `ComposerDraftService` reads what was kept and puts each text into its chat's draft once that draft is read: it takes the place of the draft it was changed from, also when the closed window's save without an answer stored that draft, and of one whose lines it holds, stays out when the draft already holds its lines, and else goes below it.
+  Of several kept texts, the one changed from the stored draft goes first, so another text joined to that draft can't keep it from taking the draft's place.
   When another window saves the draft first, the kept text is put on the new draft again by the same rule, so two windows that both got it don't join it twice.
   It leaves the device once the draft is saved, or when the chat is gone.
   A draft of files alone and a waiting message's edit being saved are registered without a text, so the person reads that they will be lost.

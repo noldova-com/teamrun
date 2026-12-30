@@ -294,6 +294,7 @@ export class Resources {
   public static readonly writeField: string = "write";
   public static readonly unansweredIdField: string = "unansweredId";
   public static readonly lastWriteField: string = "lastWrite";
+  public static readonly writeIdField: string = "writeId";
   public static readonly draftAttachmentsTooMany: string = "A draft holds at most 10 attachments.";
   public static readonly draftRevisionInvalid: string = "A draft's revision is a positive whole number.";
   public static readonly draftBaseRevisionInvalid: string = "The revision a draft's write is based on is a whole number, 0 when the draft was never written.";
