@@ -29,6 +29,14 @@
   padding-inline: 0;
 }
 
+.nol-teamrun-automation-day[aria-pressed="true"]:not(:disabled) {
+  @media (forced-colors: active) {
+    color: HighlightText;
+    forced-color-adjust: none;
+    background-color: Highlight;
+  }
+}
+
 .nol-teamrun-automation-text {
   resize: vertical;
 }
