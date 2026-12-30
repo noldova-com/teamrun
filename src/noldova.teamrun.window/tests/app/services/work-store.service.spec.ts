@@ -11,12 +11,16 @@ import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { MessageStatus, MethodName, WorkClearParams, WorkList } from "@noldova/teamrun.protocol";
+import {
+  DetailKind, EventName, MessageDetail, MessageStatus, MethodName, PlanStep, PlanStepStatus, ReplyPlan, WorkClearParams, WorkList
+} from "@noldova/teamrun.protocol";
 
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
 import { ClockService } from "../../../src/app/services/clock.service";
 import { WorkStoreService } from "../../../src/app/services/work-store.service";
 import { Resources } from "../../../src/resources";
+import { HeldAnswer } from "../../fixtures/held-answer.fixture";
+import { SampleData } from "../../fixtures/sample-data.fixture";
 import { TodayPart } from "../../fixtures/today-part.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
 
@@ -111,5 +115,41 @@ describe("WorkStoreService", () => {
     work.read();
 
     expect([await failed, read.mock.calls.length]).toEqual([failure, 1]);
+  });
+
+  it("knows no finished work before the first answer, and reads once more for changes that came during a read", async () => {
+    const first = new HeldAnswer();
+    today.context.answer(MethodName.WorkList, () => first.promise);
+    const created = createAsync();
+    await Wait.until(() => expect(today.context.count(MethodName.WorkList)).toBe(1));
+    const before = [work.isRead(), work.finished()];
+
+    today.context.answer(MethodName.WorkList, () => new WorkList([], [TodayPart.work("m1", "Done", 5, "c1", "builder")]).toJson());
+    work.read();
+    work.read();
+    const during = today.context.count(MethodName.WorkList);
+    first.resolve(new WorkList([], []).toJson());
+    await created;
+    await Wait.until(() => expect(work.finished().map(t => t.id)).toEqual(["m1"]));
+
+    expect([before, during, today.context.count(MethodName.WorkList)]).toEqual([[false, []], 1, 2]);
+  });
+
+  it("reads the lists again when the window reads everything again", async () => {
+    await createAsync();
+    today.works = new WorkList([TodayPart.work("m1", "Missed", 5, "c1", "builder")], []);
+    today.context.emit(EventName.StateResyncRequested, null);
+
+    await Wait.until(() => expect(rows()).toEqual([["m1", "Missed", 1]]));
+  });
+
+  it("names a step by its text when it has no words for its work, and times a reply that hasn't started from when it was made", async () => {
+    today.reply("w1", "c1", "tester", 3, [new MessageDetail(0, DetailKind.Plan, "",
+      new ReplyPlan([new PlanStep("Read it", PlanStepStatus.InProgress, null)], null).toJson(), SampleData.timestamp)]);
+    today.reply("w2", "c2", "builder", 4, [], MessageStatus.Pending);
+    await createAsync();
+
+    expect(work.working().map(t => [t.id, t.text, t.startedAt]))
+      .toEqual([["w1", "Read it", TodayPart.ago(3)], ["w2", Resources.workingLabel, TodayPart.ago(4)]]);
   });
 });

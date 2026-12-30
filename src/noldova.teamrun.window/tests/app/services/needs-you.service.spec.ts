@@ -7,10 +7,11 @@
  */
 
 import "@noldova/context.core";
-import { TeammateLastReply } from "@noldova/teamrun.protocol";
+import { AuthStatus, Harness, MethodName, Provider, Teammate, TeammateLastReply } from "@noldova/teamrun.protocol";
 
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
 import { NeedsYouService } from "../../../src/app/services/needs-you.service";
+import { SampleData } from "../../fixtures/sample-data.fixture";
 import { TodayPart } from "../../fixtures/today-part.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
 
@@ -56,5 +57,21 @@ describe("NeedsYouService", () => {
     NeedsYouService.release(today.context);
 
     expect(NeedsYouService.of(today.context)).not.toBe(needs);
+  });
+
+  it("lists the account that stopped a teammate last first, each with its teammates in the same order", async () => {
+    const accounts = [["a1", "Work"], ["a2", "Texts"]] as const;
+    const people = [["builder", "a1"], ["tester", "a2"], ["writer", "a2"], ["designer", "a2"]] as const;
+    today.context.answer(MethodName.ProviderList, () => accounts.map(([id, label]) => new Provider(id, "codex", label, `D:\\profiles\\${id}`,
+      AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null, SampleData.timestamp).toJson()))
+      .answer(MethodName.TeammateList, () => people.map(([id, providerId]) => new Teammate(id, id, null, providerId, Harness.Provider, null, null,
+        SampleData.timestamp, SampleData.timestamp).toJson()));
+    today.lastReplies = [new TeammateLastReply("builder", "c1", "m1", "Done.", TodayPart.ago(9)),
+      new TeammateLastReply("tester", "c2", "m2", "Done.", TodayPart.ago(12)),
+      new TeammateLastReply("writer", "c3", "m3", "Done.", TodayPart.ago(3))];
+    const needs = NeedsYouService.of(today.context);
+    await Wait.until(() => expect(needs.accounts()).toHaveLength(2));
+
+    expect(needs.accounts().map(t => [t.id, t.teammateIds])).toEqual([["a2", ["writer", "tester"]], ["a1", ["builder"]]]);
   });
 });

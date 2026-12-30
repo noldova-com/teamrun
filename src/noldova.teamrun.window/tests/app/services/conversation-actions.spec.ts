@@ -127,6 +127,19 @@ describe("ConversationActions", () => {
       .toEqual([[0, "o1"], null, ["c3"], "c3", new MessageFocus("c3", "m-f2", 5)]);
   });
 
+  it("names and opens nothing for a chat that is gone", async () => {
+    await ConversationActions.showReplyAsync(context, store, "gone", "m1");
+
+    expect([ConversationActions.titleOf(context, store, "gone"), context.openedDocuments]).toEqual([String.empty, []]);
+  });
+
+  it("keeps the tab of a chat opened with a double-click", async () => {
+    ConversationActions.showReplyClicked(context, store, "c1", null);
+    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 2 }));
+
+    await Wait.until(() => expect(context.openedDocuments.map(t => [t.instance, t.options?.preview])).toEqual([["c1", true], ["c1", false]]));
+  });
+
   it("opens the chat a step away among the recent chats, and nothing when there are no chats", async () => {
     const bare = SampleData.createContext().answer(MethodName.ChatList, () => []);
     const bareStore = ChatStoreService.of(bare);

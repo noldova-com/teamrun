@@ -332,4 +332,32 @@ describe("TodayViewComponent", () => {
 
     expect(today.texts()).toEqual(["Writer | Look at this. | Release notes | now"]);
   });
+
+  it("counts the chats of a teammate at work in several", async () => {
+    today.works = new WorkList([TodayPart.work("m1", "One", 4, "c1", "builder", [], [], false),
+      TodayPart.work("m2", "Two", 6, "c2", "builder", [], [], false)], []);
+    await today.openAsync();
+
+    expect(today.texts()).toEqual([`Builder | 2 pieces of work | ${Resources.formatChatCount(2)} | 4 min`]);
+  });
+
+  it("keeps the tab of a flag's chat opened with a double-click", async () => {
+    today.flag("f1", "c3", "writer", "Look at this.", 65);
+    await today.openAsync();
+    await today.pressAsync(Required.of(today.row("Writer").querySelector<HTMLElement>(".nol-teamrun-today-open")));
+    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 2 }));
+    await today.settleAsync();
+
+    expect(today.context.openedDocuments.map(t => [t.instance, t.options?.preview])).toEqual([["c3", true], ["c3", false]]);
+  });
+
+  it("shows a request of a teammate that is gone, and opens its chat from the row's words", async () => {
+    today.ask("a1", "c1", "gone", "npm test", 2);
+    await today.openAsync();
+    const row = today.row(Resources.wakeTeammateName);
+    Required.of(row.querySelector(".chat")?.firstChild).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await today.settleAsync();
+
+    expect([today.buttons(row), opened()]).toEqual([["Allow once", "Deny"], ["c1"]]);
+  });
 });
