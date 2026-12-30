@@ -32,10 +32,30 @@ export class AutomationModes {
   public static requireWithin(adapter: IProviderAdapter, mode: string | null, saved: SenderAutomation): string | null {
     for (const kept of AutomationModes.within(adapter, mode, saved))
       return kept;
-    throw new ServiceException(ErrorCode.Conflict, Resources.formatAutomationModeUnkept(adapter.descriptor.displayName), []);
+    throw new ServiceException(ErrorCode.Conflict, AutomationModes.refusalOf(adapter, saved), []);
+  }
+
+  public static refusalOf(adapter: IProviderAdapter, saved: SenderAutomation): string {
+    return AutomationModes.isRaised(adapter, saved) ? AutomationModes.raisedNoteOf(AutomationModes.levelOf(adapter, saved.modeId))
+      : Resources.formatAutomationModeUnkept(adapter.descriptor.displayName);
+  }
+
+  public static raisedNoteOf(level: number | null): string {
+    return Object.isNull(level) ? Resources.automationModeUnclear : Resources.automationModeRaised;
+  }
+
+  public static isRaisedNote(text: string | null): text is string {
+    return text === Resources.automationModeRaised || text === Resources.automationModeUnclear;
+  }
+
+  public static allowsMore(level: number | null, saved: number | null): boolean {
+    return level !== saved && level !== Resources.handOffReadOnlyLevel && saved !== Resources.handOffUnrestrictedLevel
+      && (Object.isNull(level) || Object.isNull(saved) || level > saved);
   }
 
   public static within(adapter: IProviderAdapter, mode: string | null, saved: SenderAutomation): readonly (string | null)[] {
+    if (AutomationModes.isRaised(adapter, saved))
+      return [];
     const own = mode ?? adapter.defaultMode;
     const level = AutomationModes.levelOf(adapter, own);
     const ceiling = saved.modeLevel;
@@ -48,18 +68,18 @@ export class AutomationModes {
     const countsLevel = saved.isLevelOnly || !isSameKind;
     if (level < ceiling || countsLevel && level === ceiling)
       return [mode];
-    if (!countsLevel && level > ceiling && AutomationModes.keepsLevel(adapter, saved.modeId, ceiling))
+    if (!countsLevel && level > ceiling)
       return [saved.modeId];
     const lower = ModeLevels.translate(adapter, countsLevel ? ceiling : Math.max(ceiling - 1, Resources.handOffReadOnlyLevel));
     return Object.isNull(lower) ? [] : [lower];
   }
 
-  private static isKnown(adapter: IProviderAdapter, id: string | null): boolean {
-    return Object.isNull(id) || adapter.descriptor.learnsModes || adapter.modes.some(t => t.id === id);
+  private static isRaised(adapter: IProviderAdapter, saved: SenderAutomation): boolean {
+    return saved.kind === adapter.descriptor.id && !saved.isLevelOnly
+      && AutomationModes.allowsMore(AutomationModes.levelOf(adapter, saved.modeId), saved.modeLevel);
   }
 
-  private static keepsLevel(adapter: IProviderAdapter, id: string | null, ceiling: number): boolean {
-    const level = AutomationModes.levelOf(adapter, id);
-    return !Object.isNull(level) && level <= ceiling;
+  private static isKnown(adapter: IProviderAdapter, id: string | null): boolean {
+    return Object.isNull(id) || adapter.descriptor.learnsModes || adapter.modes.some(t => t.id === id);
   }
 }

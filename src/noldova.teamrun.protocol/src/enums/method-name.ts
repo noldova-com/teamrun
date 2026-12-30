@@ -256,6 +256,7 @@ export enum MethodName {
   AutomationRunNow = "AutomationRunNow",
   AutomationStop = "AutomationStop",
   AutomationHold = "AutomationHold",
+  AutomationAgree = "AutomationAgree",
   WorkList = "WorkList",
   WorkClear = "WorkClear"
 }
