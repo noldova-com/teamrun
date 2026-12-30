@@ -1764,9 +1764,20 @@ describe("HistoryMessageComponent", () => {
       const burst = 48;
       const timeAt = (index: number): number => Required.of(frames[index]).time;
       const shownAt = (index: number): number => Required.of(frames[index]).shown;
-      const lastShowing = (index: number): number => frames.findLastIndex((t, at) => at > 0 && at < index && t.shown !== shownAt(at - 1));
-      const lastArrival = (index: number): number => frames.findLastIndex((t, at) => at > 0 && at < index && t.arrived !== frames[at - 1]?.arrived);
-      const batchStart = (index: number): number => frames.findLastIndex((t, at) => at > 0 && at < index && t.arrived !== frames[at - 1]?.arrived && !Object.isUndefined(frames[at - 1]?.arrived));
+      const lastBefore = (isOne: (sampled: SampledFrame, before: SampledFrame) => boolean): ((index: number) => number) => {
+        let last = -1;
+        const places = frames.map((sampled, index) => {
+          const place = last;
+          const before = frames[index - 1];
+          if (!Object.isUndefined(before) && isOne(sampled, before))
+            last = index;
+          return place;
+        });
+        return index => Required.of(places[index]);
+      };
+      const lastShowing = lastBefore((sampled, before) => sampled.shown !== before.shown);
+      const lastArrival = lastBefore((sampled, before) => sampled.arrived !== before.arrived);
+      const batchStart = lastBefore((sampled, before) => sampled.arrived !== before.arrived && !Object.isUndefined(before.arrived));
       const sinceBase = (index: number, base: number): BurstSince[] =>
         [new BurstSince(base, timeAt(index) - timeAt(base)), new BurstSince(base, timeAt(index - 1) - timeAt(base - 1))];
       const sinceBursts = (index: number): BurstSince[] => [lastShowing(index), lastArrival(index), lastArrival(index) + 1]
