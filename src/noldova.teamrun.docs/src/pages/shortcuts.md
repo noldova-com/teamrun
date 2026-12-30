@@ -10,6 +10,7 @@ You can change most keys in Settings, on the **Keyboard shortcuts** page.
 | Ctrl+K | Search |
 | Ctrl+Shift+P | Find a command |
 | Ctrl+N | New chat |
+| Ctrl+Shift+D | [Today](today.md): what needs you, across all chats |
 | Ctrl+O | Open folder |
 | Ctrl+L | Go to the message box. In a page of the browser, go to the address field. |
 | Ctrl+. | Stop the running reply |
