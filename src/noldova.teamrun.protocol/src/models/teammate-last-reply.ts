@@ -22,8 +22,9 @@ export class TeammateLastReply {
   public readonly messageId: string;
   public readonly text: string;
   public readonly endedAt: string;
+  public readonly providerId: string | null;
 
-  public constructor(teammateId: string, chatId: string, messageId: string, text: string, endedAt: string) {
+  public constructor(teammateId: string, chatId: string, messageId: string, text: string, endedAt: string, providerId: string | null = null) {
     ArgumentException.throwIfNullOrWhitespace(teammateId, Resources.teammateIdField);
     ArgumentException.throwIfNullOrWhitespace(chatId, Resources.chatIdField);
     ArgumentException.throwIfNullOrWhitespace(messageId, Resources.messageIdField);
@@ -35,24 +36,26 @@ export class TeammateLastReply {
     this.messageId = messageId;
     this.text = text;
     this.endedAt = endedAt;
+    this.providerId = providerId;
   }
 
   public static fromJson(value: unknown, path?: string): TeammateLastReply {
     const reader = JsonReader.fromValue(value, path);
     return new TeammateLastReply(reader.readNonBlankString(Resources.teammateIdField), reader.readNonBlankString(Resources.chatIdField),
-      reader.readNonBlankString(Resources.messageIdField), reader.readNonBlankString(Resources.textField), reader.readNonBlankString(Resources.endedAtField));
+      reader.readNonBlankString(Resources.messageIdField), reader.readNonBlankString(Resources.textField), reader.readNonBlankString(Resources.endedAtField),
+      reader.readNullableString(Resources.providerIdField));
   }
 
   public static of(message: Message): TeammateLastReply | null {
     const text = message.details.filter(t => t.kind === DetailKind.Text).map(t => t.text).join(" ");
     return message.author !== MessageAuthor.Provider || message.status !== MessageStatus.Completed || Object.isNull(message.teammateId)
       || Object.isNull(message.endedAt) || String.isNullOrWhitespace(text)
-      ? null : new TeammateLastReply(message.teammateId, message.chatId, message.id, text, message.endedAt);
+      ? null : new TeammateLastReply(message.teammateId, message.chatId, message.id, text, message.endedAt, message.provenance?.providerId ?? null);
   }
 
   public equals(other: TeammateLastReply): boolean {
     return this.teammateId === other.teammateId && this.chatId === other.chatId && this.messageId === other.messageId && this.text === other.text
-      && this.endedAt === other.endedAt;
+      && this.endedAt === other.endedAt && this.providerId === other.providerId;
   }
 
   public toJson(): JsonObject {
@@ -61,7 +64,8 @@ export class TeammateLastReply {
       [Resources.chatIdField]: this.chatId,
       [Resources.messageIdField]: this.messageId,
       [Resources.textField]: this.text,
-      [Resources.endedAtField]: this.endedAt
+      [Resources.endedAtField]: this.endedAt,
+      [Resources.providerIdField]: this.providerId
     };
   }
 }

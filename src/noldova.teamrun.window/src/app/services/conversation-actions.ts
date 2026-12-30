@@ -56,7 +56,12 @@ export class ConversationActions {
 
   public static titleOf(context: IWindowPartContext, store: ChatStoreService, chatId: string): string {
     const chat = store.conversation(chatId);
-    return Object.isNull(chat) ? String.empty : OrganizationTabs.titleOf(context, store, chat);
+    return Object.isNull(chat) ? String.empty : OrganizationTabs.placeOf(context, store, chat);
+  }
+
+  public static tooltipOf(context: IWindowPartContext, store: ChatStoreService, chatId: string): string | null {
+    const chat = store.conversation(chatId);
+    return Object.isNull(chat) ? null : OrganizationTabs.tooltipOf(context, store, chat);
   }
 
   public static showReplyClicked(context: IWindowPartContext, store: ChatStoreService, chatId: string, messageId: string | null): void {
@@ -69,12 +74,14 @@ export class ConversationActions {
     const conversation = store.conversation(chatId);
     if (Object.isNull(conversation))
       return;
-    const reply = store.workingReplies().find(t => t.id === messageId);
     store.leaveOrganization();
-    if (Object.isUndefined(reply))
+    if (Object.isNull(messageId)) {
       ConversationActions.open(context, store, conversation, preview);
-    else
-      await ConversationActions.openAtAsync(context, store, conversation, new MessageFocus(chatId, reply.id, reply.sequence), preview);
+      return;
+    }
+    const sequence = store.sequenceOfAsync(messageId);
+    ConversationActions.open(context, store, conversation, preview);
+    await ConversationActions.focusAsync(store, chatId, sequence.then(t => Object.isNull(t) ? null : new MessageFocus(chatId, messageId, t)));
   }
 
   public static async showNewestFlagAsync(context: IWindowPartContext, store: ChatStoreService, flags: readonly PersonFlag[],
@@ -124,8 +131,12 @@ export class ConversationActions {
   private static async openAtAsync(context: IWindowPartContext, store: ChatStoreService, conversation: Chat, focus: MessageFocus,
     preview: boolean): Promise<void> {
     ConversationActions.open(context, store, conversation, preview);
-    await store.selectForMessage(conversation.id);
-    if (conversation.id === store.selectedConversationId())
+    await ConversationActions.focusAsync(store, conversation.id, Promise.resolve(focus));
+  }
+
+  private static async focusAsync(store: ChatStoreService, chatId: string, reading: Promise<MessageFocus | null>): Promise<void> {
+    const [focus] = await Promise.all([reading, store.selectForMessage(chatId)]);
+    if (!Object.isNull(focus) && chatId === store.selectedConversationId())
       store.focusMessage(focus);
   }
 

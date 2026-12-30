@@ -26,6 +26,10 @@
   opacity: 0.5;
 }
 
+:host(.gone) ::ng-deep .asks > .actions {
+  visibility: hidden;
+}
+
 .name {
   grid-area: 1 / 2;
   color: var(--nol-text-strong);

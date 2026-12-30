@@ -51,6 +51,10 @@ export class TodayFinishedComponent {
     return row.chatCount === 1 ? ConversationActions.titleOf(this.context, this.store, row.newest.chatId) : Resources.formatChatCount(row.chatCount);
   }
 
+  protected tooltipOf(row: FinishedRow): string | null {
+    return row.chatCount === 1 ? ConversationActions.tooltipOf(this.context, this.store, row.newest.chatId) : null;
+  }
+
   protected showReply(row: FinishedRow): void {
     ConversationActions.showReplyClicked(this.context, this.store, row.newest.chatId, row.newest.replyId);
   }

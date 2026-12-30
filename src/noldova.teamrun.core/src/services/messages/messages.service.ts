@@ -438,7 +438,7 @@ export class MessagesService implements IMessagesService {
     });
     return rows.map(t => new TeammateLastReply(
       t.readString(Resources.teammateIdColumn), t.readString(Resources.chatIdColumn), t.readString(Resources.idColumn), t.readString(Resources.textColumn),
-      t.readString(Resources.endedAtColumn)));
+      t.readString(Resources.endedAtColumn), t.readNullableString(Resources.providerIdColumn)));
   }
 
   public async readTeammateWorkAsync(teammateId: string): Promise<TeammateWork> {

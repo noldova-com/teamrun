@@ -26,12 +26,12 @@ export class LastReplies {
   }
 
   public async saveAsync(sequence: number, teammateId: string, endedAt: string, text: string): Promise<void> {
-    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    const provenance = new Provenance(this.providerId, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
     await this.host.messages.insertAsync(new Message(`reply-${sequence}`, this.chatId, sequence, MessageAuthor.Provider, null, MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Text, text, null, "t")], provenance, "t", "t", endedAt, [], teammateId, teammateId));
   }
 
   public async listAsync(): Promise<string> {
-    return (await this.host.messages.listTeammateLastRepliesAsync()).map(t => `${t.messageId} ${t.text}`).sort().join("|");
+    return (await this.host.messages.listTeammateLastRepliesAsync()).map(t => `${t.messageId} ${t.text}${t.providerId === this.providerId ? String.empty : " of another account"}`).sort().join("|");
   }
 }
