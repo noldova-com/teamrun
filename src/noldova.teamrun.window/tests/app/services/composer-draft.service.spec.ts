@@ -774,8 +774,10 @@ describe("ComposerDraftService", () => {
     expect([box.text, new Set(context.forgottenTexts)]).toEqual(["Hello world", new Set(context.keptTexts.map(t => t.key))]);
   });
 
-  it.each([["Hello wor", "Hello world"], ["one line\nremoved", "one line"]])(
-    "puts a message back once in another window after a save of %j that got no answer", async (saved, typed) => {
+  it.each([
+    ["Hello wor", "Hello world", "alone"], ["Hello wor", "Hello world", "before another text"], ["Hello wor", "Hello world", "after another text"],
+    ["one line\nremoved", "one line", "alone"], ["one line\nremoved", "one line", "before another text"], ["one line\nremoved", "one line", "after another text"]
+  ])("puts a message back once in another window after a save of %j that got no answer, when %j is kept %s", async (saved, typed, place) => {
     const box = await DraftBox.openAsync(services.provide());
     stored.losesSaves = true;
     box.type(saved);
@@ -785,12 +787,15 @@ describe("ComposerDraftService", () => {
     const [handed] = [...context.textReaders.values()].map(t => t());
     const before = stored.textOf("c1");
     context.windowKey = "window-2";
-    context.keptTexts = [Required.of(handed)];
+    const own = Required.of(handed);
+    const other = kept("c1", "other");
+    context.keptTexts = place === "alone" ? [own] : place.startsWith("before") ? [own, other] : [other, own];
+    const whole = place === "alone" ? typed : `${typed}\n\nother`;
 
     const opened = new DraftBox(startAgain());
 
-    await Wait.until(() => expect(context.forgottenTexts).toHaveLength(1));
-    expect([before, stored.textOf("c1"), opened.text]).toEqual([saved, typed, typed]);
+    await Wait.until(() => expect(new Set(context.forgottenTexts)).toEqual(new Set(context.keptTexts.map(t => t.key))));
+    expect([before, stored.textOf("c1"), opened.text]).toEqual([saved, whole, whole]);
   });
 
   it("hands over the flags an unsent message answers, and saves them with it once it is put back", async () => {

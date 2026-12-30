@@ -11,6 +11,7 @@ import { AnsweredFlag, Draft, DraftState, DraftWrite, MessageAttachment } from "
 
 import { ComposerDraft } from "../../../src/app/models/composer-draft";
 import { KeptMessage } from "../../../src/app/models/kept-message";
+import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 
 describe("KeptMessage", () => {
@@ -28,6 +29,19 @@ describe("KeptMessage", () => {
     expect(put(message("a red car", 3, "w1"), stateOf("a small red car", 4, "w1"))).toBe("a red car");
     expect(put(message("one line", 3, null), stateOf("one line\nremoved", 3))).toBe("one line");
     expect(put(message("one line", 3, "w1"), stateOf("one line\nremoved", 4, "w1"))).toBe("one line");
+  });
+
+  it("takes the place of the draft that its window's last save stored before drafts named their save", () => {
+    expect(put(message("one line", 3, "w1"), stateOf("one line\nremoved", 4, null, new DraftWrite("w1", 4, [])))).toBe("one line");
+  });
+
+  it("takes the place of its draft before the other kept texts join it, in whichever order they were kept", () => {
+    const state = stateOf("one line\nremoved", 4, "w1");
+    const own = message("one line", 3, "w1");
+    const others = [message("first", 1, null, [], "k2"), message("second", 2, "w2", [], "k3")];
+    const joined = (kept: readonly KeptMessage[]): string => KeptMessage.allOn(kept, ComposerDraft.from(Required.of(state.draft)), state).text;
+
+    expect([joined([own, ...others]), joined([...others, own])]).toEqual(Array.from({ length: 2 }, () => "one line\n\nfirst\n\nsecond"));
   });
 
   it("goes below a draft that something else has changed since", () => {

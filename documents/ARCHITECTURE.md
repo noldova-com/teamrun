@@ -561,6 +561,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Each `ChatDraft` keeps its text under a key of its own, so it never takes the place of one that an earlier close kept and that isn't back in the draft yet.
   With the text go the chat's id, the revision of the draft it was changed from, the id of a save that got no answer, and the keys of the kept texts that it already holds, which the next start leaves out.
   At the next start `ComposerDraftService` reads what was kept and puts each text into its chat's draft once that draft is read: it takes the place of the draft it was changed from, also when the closed window's save without an answer stored that draft, and of one whose lines it holds, stays out when the draft already holds its lines, and else goes below it.
+  Of several kept texts, the one changed from the stored draft goes first, so another text joined to that draft can't keep it from taking the draft's place.
   When another window saves the draft first, the kept text is put on the new draft again by the same rule, so two windows that both got it don't join it twice.
   It leaves the device once the draft is saved, or when the chat is gone.
   A draft of files alone and a waiting message's edit being saved are registered without a text, so the person reads that they will be lost.

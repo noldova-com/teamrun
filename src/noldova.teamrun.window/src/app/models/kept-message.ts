@@ -52,6 +52,10 @@ export class KeptMessage {
     return kept.filter(t => !held.has(t.key));
   }
 
+  public static allOn(kept: readonly KeptMessage[], draft: ComposerDraft, state: DraftState): ComposerDraft {
+    return [...kept.filter(t => t.isFrom(state)), ...kept.filter(t => !t.isFrom(state))].reduce((joined, t) => t.on(joined, state), draft);
+  }
+
   public on(draft: ComposerDraft, state: DraftState): ComposerDraft {
     if (String.isNullOrWhitespace(this.text))
       return draft;
@@ -76,7 +80,10 @@ export class KeptMessage {
   }
 
   private isFrom(state: DraftState): boolean {
-    return state.revision === this.revision || !Object.isNull(this.writeId) && state.draft?.writeId === this.writeId;
+    if (state.revision === this.revision)
+      return true;
+    return !Object.isNull(this.writeId)
+      && (state.draft?.writeId === this.writeId || state.lastWrite?.id === this.writeId && state.lastWrite.revision === state.revision);
   }
 
   private static holds(whole: string, part: string): boolean {
