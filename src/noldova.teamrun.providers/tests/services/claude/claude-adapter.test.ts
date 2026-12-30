@@ -1393,8 +1393,8 @@ export class ClaudeAdapterTests {
       await adapter.runTurn(host.createRequest("Start", provider), started, signal);
       await adapter.signOut(provider);
       await Wait.until(() => started.taskEnds.length === 1, "The running task did not end.");
-      await adapter.runTurn(new TurnRequest(provider, host.directory.path, "Compact", new RequestedSettings("claude", null, null), "s-unsent", [], null, null, {},
-        true), new RecordingTurnListener(), signal);
+      await adapter.runTurn(new TurnRequest(provider, host.directory.path, "Compact", new RequestedSettings("claude", null, null), "s-unsent", [], null, null,
+        {}, true), new RecordingTurnListener(), signal);
       const stopped = await adapter.runTurn(host.createRequest("Stopped", provider, "s-unsent"), second, stop.signal);
       await adapter.runTurn(host.createRequest("Again", provider, "s-unsent"), new RecordingTurnListener(), signal);
 
