@@ -8352,8 +8352,10 @@ export class ClaudeAdapterTests {
     const kept: UUID = "11111111-1111-1111-1111-111111111111";
     const started = new RecordingTurnListener();
     const sessions = Array.from({ length: Resources.maximumToldClaudeCuts + 2 }, (_, index) => `s-${index}`);
-    const waiting = sessions.map(t => ClaudeAdapterTests.servingQuery(t, kept));
-    host.factory.repeat = () => waiting.shift() ?? new FakeClaudeQuery([SdkMessages.init("s-other", "none", null, []), SdkMessages.success("s-other", "Next")]);
+    const last = sessions.at(-1) ?? String.empty;
+    const queries = [...sessions.map(t => ClaudeAdapterTests.servingQuery(t, kept)),
+      ...[...sessions, "s-0", last].map(t => new FakeClaudeQuery([SdkMessages.init(t, "none", null, []), SdkMessages.success(t, "Next")]))];
+    host.factory.repeat = () => queries.shift() ?? new FakeClaudeQuery([]);
     const nextAsync = async (session: string, resumeAt: string | null): Promise<string> => {
       await adapter.runTurn(new TurnRequest(provider, host.directory.path, session, new RequestedSettings("claude", null, null), session, [], null, null, {},
         false, null, [], resumeAt), new RecordingTurnListener(), signal);
@@ -8367,12 +8369,12 @@ export class ClaudeAdapterTests {
     const told: string[] = [];
     for (const session of sessions)
       told.push(await nextAsync(session, null));
-    const rewound = [await nextAsync("s-0", kept), await nextAsync(sessions.at(-1) ?? String.empty, kept)];
+    const rewound = [await nextAsync("s-0", kept), await nextAsync(last, kept)];
     await adapter.shutdown();
 
     const withNotice = (session: string): string => `${ClaudeAdapterTests.cutNotice(Resources.claudeEndedForSignOut)}\n\n${session}`;
     Assert.areEqual(sessions.map(t => withNotice(t)).join("|"), told.join("|"));
-    Assert.areEqual(["s-0", withNotice(sessions.at(-1) ?? String.empty)].join("|"), rewound.join("|"));
+    Assert.areEqual(["s-0", withNotice(last)].join("|"), rewound.join("|"));
   }
 
   private static commandRequest(host: ClaudeTestHost, prompt: string, resume: string | null, command: string | null, freshPrompt: string | null = null,
