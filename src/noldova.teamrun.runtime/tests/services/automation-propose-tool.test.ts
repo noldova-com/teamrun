@@ -46,18 +46,21 @@ export class AutomationProposeToolTests {
   }
 
   @TestMethod
-  public async savesNothingWhenDeniedForARunAnAutomationStartedAndForAnEndedTurn(): Promise<void> {
+  public async savesNothingWhenDeniedForARunAnAutomationStartedAnEndedTurnOrNoTeammate(): Promise<void> {
     const denying = new ScriptedPermissions(() => PermissionDecision.Denied);
     const allowing = new ScriptedPermissions(() => PermissionDecision.AllowedOnce);
 
     const failures = [
       await ToolFailureText.ofAsync(this.toolOf(), AutomationProposeToolTests.callOf(AutomationProposeToolTests.DAILY, denying)),
       await ToolFailureText.ofAsync(this.toolOf(true), AutomationProposeToolTests.callOf(AutomationProposeToolTests.DAILY, allowing)),
-      await ToolFailureText.ofAsync(this.toolOf(false, null), AutomationProposeToolTests.callOf(AutomationProposeToolTests.DAILY, allowing))
+      await ToolFailureText.ofAsync(this.toolOf(false, null), AutomationProposeToolTests.callOf(AutomationProposeToolTests.DAILY, allowing)),
+      await ToolFailureText.ofAsync(this.toolOf(), AutomationProposeToolTests.callOf(AutomationProposeToolTests.DAILY, allowing, "c2/default"))
     ];
 
     Assert.isTrue(failures[1]?.endsWith(Resources.automationRunRefused) ?? false, failures[1]);
-    Assert.areEqual(3, failures.length);
+    for (const failure of failures.slice(2))
+      Assert.isTrue(failure.endsWith(Resources.automationNoRunningTurn), failure);
+    Assert.areEqual(4, failures.length);
     Assert.areEqual(0, this.saved.length);
     Assert.areEqual(0, allowing.requests.length);
   }
@@ -174,7 +177,7 @@ export class AutomationProposeToolTests {
     }, { senderTokenOf: () => token }, services.chatsService, services.teammatesService);
   }
 
-  private static callOf(input: JsonObject, permissions: IToolCallPermissions): ToolCall {
-    return new ToolCall("s1", "c2/t1", {}, input, 30_000, new AbortController().signal, permissions);
+  private static callOf(input: JsonObject, permissions: IToolCallPermissions, scope: string = "c2/t1"): ToolCall {
+    return new ToolCall("s1", scope, {}, input, 30_000, new AbortController().signal, permissions);
   }
 }
