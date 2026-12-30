@@ -30,6 +30,7 @@ export class CheckedCart {
     await DocsTeam.runCommandAsync(page, "Manage providers");
     await providers.getByRole("button", { name: "Add provider", exact: true }).click({ timeout: 60_000 });
     await providers.getByRole("group", { name: "Provider type" }).locator("[data-kind='local']").click();
+    await expect(providers.locator(".nol-teamrun-add-name")).toBeFocused();
     await providers.getByRole("textbox", { name: "Server address", exact: true }).fill(address);
     const save = providers.locator(".nol-teamrun-add-save");
     await expect(save).toBeEnabled({ timeout: 60_000 });
