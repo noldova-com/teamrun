@@ -33,7 +33,7 @@
       "teamrun.waitingMessageSendNow",
       "teamrun.pageOpen", "teamrun.pageRead", "teamrun.pageRestore", "teamrun.pageList", "teamrun.pageEditedList", "teamrun.canvasOpen",
       "teamrun.automationList", "teamrun.automationSave", "teamrun.automationRemove", "teamrun.automationSwitch", "teamrun.automationRunNow",
-      "teamrun.automationStop", "teamrun.automationHold", "teamrun.workList", "teamrun.workClear"
+      "teamrun.automationStop", "teamrun.automationHold", "teamrun.automationAgree", "teamrun.workList", "teamrun.workClear"
     ],
     "events": [
       "teamrun.stateInvalidated", "teamrun.stateResyncRequested", "teamrun.messageCreated", "teamrun.messageUpdated",

@@ -12,6 +12,7 @@ import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json
 import { ServiceException, ServiceResponseInfo } from "@noldova/teamrun.services";
 import {
   AccountOrder,
+  AutomationAgreeParams,
   AutomationHoldParams,
   AutomationIdParams,
   AutomationSaveParams,
@@ -799,6 +800,8 @@ export class RequestDispatcher {
         return (await RequestDispatcher.require(this.automations, method).runNowAsync(AutomationIdParams.fromJson(payload))).toJson();
       case MethodName.AutomationStop:
         return (await RequestDispatcher.require(this.automations, method).stopAsync(AutomationIdParams.fromJson(payload))).toJson();
+      case MethodName.AutomationAgree:
+        return (await RequestDispatcher.require(this.automations, method).agreeAsync(AutomationAgreeParams.fromJson(payload))).toJson();
       case MethodName.AutomationHold:
         return (await RequestDispatcher.require(this.automations, method).holdAsync(AutomationHoldParams.fromJson(payload))).toJson();
       case MethodName.TeammateIssueList:

@@ -284,6 +284,15 @@ export class Resources {
   public static readonly computerUseAppsService: string = "computer-use.apps";
   public static readonly gitHubAccessService: string = "git-github.access";
   public static readonly gitHubReferencesService: string = "git-github.references";
+  public static readonly gitHubEventsService: string = "git-github.repositoryEvents";
+  public static readonly gitHubEventKinds: Readonly<Record<AutomationEventKind, string>> = {
+    [AutomationEventKind.CheckFailed]: "ChecksFailed",
+    [AutomationEventKind.CheckPassed]: "ChecksPassed",
+    [AutomationEventKind.PullRequestOpened]: "PullRequestOpened",
+    [AutomationEventKind.IssueOpened]: "IssueOpened",
+    [AutomationEventKind.Commented]: "Commented"
+  };
+  public static readonly automationGitHubNotOn: string = "GitHub isn't on in this app, so nothing on GitHub can start this.";
   public static readonly gitHubIssueKind: string = "Issue";
   public static readonly gitHubNotOn: string = "TeamRun's GitHub part isn't on.";
   public static readonly gitHubRepositoryHidden: string = "The repository isn't there, or no GitHub account signed in to TeamRun can read it.";
@@ -983,6 +992,10 @@ export class Resources {
   public static readonly toolTextPartLength: number = 80_000;
   public static readonly toolAnswerBytes: number = 2 * 1024 * 1024 - 128 * 1024;
   public static readonly toolAnswerCut: string = "The rest of this answer was left out, because one answer holds at most about 2 MB. Ask for less at once where the tool allows it.";
+
+  public static formatAutomationRepositoryHidden(repository: string): string {
+    return `GitHub doesn't show ${repository} to the signed-in account.`;
+  }
 
   public static formatQuestion(question: string, schema: JsonObject | null): string {
     const form = Object.isNull(schema) ? "Answer with text only." : `Answer with one JSON value matching this schema: ${JSON.stringify(schema)}`;

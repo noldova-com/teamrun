@@ -7,7 +7,8 @@
  */
 
 import type {
-  AutomationHoldParams, AutomationIdParams, AutomationRule, AutomationSaveParams, AutomationsPayload, AutomationSwitchParams
+  AutomationAgreeParams, AutomationHoldParams, AutomationIdParams, AutomationRule, AutomationSaveParams, AutomationsPayload,
+  AutomationSwitchParams
 } from "@noldova/teamrun.protocol";
 
 import type { AutomationMode } from "../models/automation-mode.js";
@@ -20,5 +21,6 @@ export interface IAutomationsService {
   switchAsync(params: AutomationSwitchParams): Promise<AutomationsPayload>;
   runNowAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
   stopAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
+  agreeAsync(params: AutomationAgreeParams): Promise<AutomationsPayload>;
   holdAsync(params: AutomationHoldParams): Promise<AutomationsPayload>;
 }

@@ -7,13 +7,14 @@
  */
 
 import "@noldova/context.core";
-import { ProviderMode } from "@noldova/teamrun.protocol";
+import { AuthStatus, AutomationModeLevel, Provider, ProviderMode } from "@noldova/teamrun.protocol";
 
 import { AutomationModes } from "../../../src/app/models/automation-modes";
 import { ModelCatalog } from "../../../src/app/models/model-catalog";
 import { Resources } from "../../../src/resources";
 
 describe("AutomationModes", () => {
+  const provider = new Provider("a1", "codex", "Codex", "/profiles/a1", AuthStatus.LoggedIn, null, null, null, null, "t");
   const read = new ProviderMode("read", "Read only", null, false, true);
   const ask = new ProviderMode("ask", "Ask first", null, false, false, false, true);
   const edit = new ProviderMode("edit", "Edit files", null, false, false, true);
@@ -23,7 +24,7 @@ describe("AutomationModes", () => {
   const every = [read, ask, edit, all, odd, plan];
   const catalogOf = (modes: readonly ProviderMode[], failed: boolean = false): ModelCatalog =>
     new ModelCatalog([], 1, failed, null, false, null, false, modes, "ask", false, "plan");
-  const modesOf = (mode: string | null): AutomationModes => new AutomationModes(catalogOf(every), "Codex", mode);
+  const modesOf = (mode: string | null): AutomationModes => new AutomationModes(catalogOf(every), provider, mode);
 
   it("offers only the modes below the one the teammate has, every one below full access, and never the plan mode", () => {
     expect([null, "read", "ask", "edit", "all", "odd", "gone"].map(t => `${String(t)}: ${modesOf(t).lower.map(u => u.id).join()}`)).toEqual([
@@ -34,21 +35,28 @@ describe("AutomationModes", () => {
     const modes = modesOf("edit");
 
     expect([modes.nameOf(null), modes.nameOf("ask"), modes.nameOf("gone"), modes.isOwn("edit"), modes.isOwn("ask"), modes.ownId, modesOf("gone").ownId])
-      .toEqual(["Edit files", "Ask first", "gone", true, false, "edit", null]);
+      .toEqual(["Edit files", "Ask first", "gone", true, false, "edit", "gone"]);
+    expect([modesOf(null).ownId, new AutomationModes(new ModelCatalog([], 1, true), provider, null).ownId]).toEqual(["ask", null]);
+  });
+
+  it("says of a mode what it shows: its provider, its id and what it allows, or that TeamRun can't tell", () => {
+    expect([null, "read", "ask", "edit", "all", "odd", "gone"].map(t => modesOf("edit").shownAs(t))).toEqual([new AutomationModeLevel("codex", "edit", 2),
+      new AutomationModeLevel("codex", "read", 0), new AutomationModeLevel("codex", "ask", 1), new AutomationModeLevel("codex", "edit", 2),
+      new AutomationModeLevel("codex", "all", 3), new AutomationModeLevel("codex", "odd", null), new AutomationModeLevel("codex", "gone", null)]);
   });
 
   it("warns of a mode in which the teammate asks nothing, of an unknown one and of a provider without modes", () => {
     const warnings = [null, "read", "ask", "edit", "odd", "gone"].map(t => modesOf("all").warningOf(t));
 
     expect(warnings).toEqual([Resources.automationUnrestrictedWarning, null, null, null, Resources.automationUnknownModeWarning, Resources.automationUnknownModeWarning]);
-    expect(new AutomationModes(catalogOf([]), "Codex", null).warningOf(null)).toBe(Resources.formatAutomationWithoutModes("Codex"));
-    expect(new AutomationModes(catalogOf([], true), "Codex", null).warningOf(null)).toBe(Resources.automationUnknownModeWarning);
+    expect(new AutomationModes(catalogOf([]), provider, null).warningOf(null)).toBe(Resources.formatAutomationWithoutModes("Codex"));
+    expect(new AutomationModes(catalogOf([], true), provider, null).warningOf(null)).toBe(Resources.automationUnknownModeWarning);
   });
 
   it("says shortly that a mode asks nothing, and only that it may of an unknown one and of a provider without modes", () => {
     const notes = [null, "read", "ask", "edit", "odd", "gone"].map(t => modesOf("all").noteOf(t));
 
     expect(notes).toEqual([Resources.automationRunsUnasked, null, null, null, Resources.automationMayRunUnasked, Resources.automationMayRunUnasked]);
-    expect(new AutomationModes(catalogOf([]), "Codex", null).noteOf(null)).toBe(Resources.automationMayRunUnasked);
+    expect(new AutomationModes(catalogOf([]), provider, null).noteOf(null)).toBe(Resources.automationMayRunUnasked);
   });
 });

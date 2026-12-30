@@ -53,12 +53,14 @@ import type { Exception } from "@noldova/context.exceptions";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
   AppLook,
+  AutomationFindings,
   AutomationMode,
   ChatEngine,
   DatabaseContext,
   EventSubscription,
   IAcpAgentCatalog,
   IAppDescriptions,
+  IAutomationWatcher,
   IAutomationEngine,
   IAutomationsService,
   ICommandStarter,
@@ -120,6 +122,7 @@ import type {
   AttachmentInput,
   Automation,
   AutomationEventKind,
+  AutomationWatch,
   AutomationRule,
   Chat,
   ChatWork,
@@ -1147,6 +1150,14 @@ export declare class Resources {
   public static readonly flagTool: string;
   /** The GitHub module's service for one issue or pull request, `git-github.references`, which `IssueGiveTool` finds as an optional dependency's service. */
   public static readonly gitHubReferencesService: string;
+  /** The GitHub module's service for what happens in a repository, `git-github.repositoryEvents`, which `GitHubAutomationWatcher` finds. */
+  public static readonly gitHubEventsService: string;
+  /** The GitHub module's name of each event an automation waits for. */
+  public static readonly gitHubEventKinds: Readonly<Record<AutomationEventKind, string>>;
+  /** Why GitHub can't be read for an automation while the GitHub module isn't on. */
+  public static readonly automationGitHubNotOn: string;
+  /** Why GitHub can't be read for an automation when it doesn't show the repository. */
+  public static formatAutomationRepositoryHidden(repository: string): string;
   /** The kind the GitHub module gives an issue. */
   public static readonly gitHubIssueKind: string;
   /** Why an issue couldn't be read while the GitHub module isn't on. */
@@ -3329,6 +3340,52 @@ export interface IGitHubItem {
   readonly kind: string;
   /** When it was closed, or `null` while it is open. */
   readonly closedAt: number | null;
+}
+
+/** What happened in a repository, as the GitHub module's `git-github.repositoryEvents` answers it, with the fields TeamRun reads. */
+export interface IGitHubRepositoryEvent {
+  /** What tells the event from every other one of the repository. */
+  readonly id: string;
+  readonly number: number;
+  readonly isPullRequest: boolean;
+  /** Whether the person who caused it, for checks the pull request's author, is known to be able to write to the repository. */
+  readonly canWrite: boolean;
+  /** Whether the signed-in account caused it. */
+  readonly isOwn: boolean;
+  /** Whether the signed-in account opened the issue or the pull request. */
+  readonly isOnOwnItem: boolean;
+}
+
+/** The GitHub module's service for what happens in a repository, `git-github.repositoryEvents`, as TeamRun calls it. */
+export interface IGitHubRepositoryEvents {
+  /**
+   * Reads what happened since the place an earlier read reached.
+   * @param host The repository's host.
+   * @param path The repository's owner and name.
+   * @param kind The event's name there.
+   * @param since The earlier read's `until`, unchanged, or `null` to start now, which answers no events.
+   * @param signal Withdraws the call.
+   * @returns The events and the place reached, which is `null` while signed out or for a repository GitHub doesn't show.
+   * @throws {MethodFailureException} When GitHub can't be read for another reason.
+   */
+  readAsync(host: string, path: string, kind: string, since: string | null, signal: AbortSignal): Promise<{
+    readonly rows: readonly IGitHubRepositoryEvent[];
+    readonly until: string | null;
+    readonly isRestarted: boolean;
+    readonly isSignedIn: boolean;
+  }>;
+}
+
+/**
+ * Looks at GitHub for the automations through the GitHub module, an optional dependency. Only what a person who can write to the repository caused starts
+ * a run, a comment of the signed-in account's own never does, and a rule for one's own items leaves out the rest.
+ */
+export declare class GitHubAutomationWatcher implements IAutomationWatcher {
+  /** @param find Finds the GitHub module's service, or `null` while the module isn't on. */
+  public constructor(find: () => IGitHubRepositoryEvents | null);
+  /** Whether a service found by its name has the method TeamRun calls. */
+  public static isRepositoryEvents(service: object): service is IGitHubRepositoryEvents;
+  public readAsync(watch: AutomationWatch, cursor: string | null, signal: AbortSignal): Promise<AutomationFindings>;
 }
 
 /** The GitHub module's service for one issue or pull request, `git-github.references`, as TeamRun calls it. */

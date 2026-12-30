@@ -6,9 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AutomationModes, Resources } from "@noldova/teamrun.core";
-import { SenderAutomation } from "@noldova/teamrun.protocol";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { AutomationMode, AutomationModes, Resources } from "@noldova/teamrun.core";
+import { AutomationModeLevel, SenderAutomation } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { FakeProviderAdapter } from "../fixtures/fake-provider-adapter.fixture.js";
@@ -49,10 +49,47 @@ export class AutomationModesTests {
     const saved = AutomationModesTests.savedOf(adapter, "ask");
     adapter.modeIds = ["edit", "all"];
 
-    const error = Assert.throws(() => AutomationModes.requireWithin(adapter, "all", saved), ServiceException);
+    const error = Assert.throws(() => AutomationModes.requireWithin(adapter, "all", saved.withLevelOnly(Resources.handOffAsksLevel)), ServiceException);
+    const gone = Assert.throws(() => AutomationModes.requireWithin(adapter, "all", saved), ServiceException);
 
     Assert.areEqual(Resources.formatAutomationModeUnkept(adapter.descriptor.displayName), error.message);
+    Assert.areEqual(Resources.automationModeUnclear, gone.message);
     Assert.areEqual("edit", AutomationModes.requireWithin(adapter, "edit", new SenderAutomation("a1", "fake", "edit", Resources.handOffEditsUnaskedLevel)));
+  }
+
+  @TestMethod
+  public refusesTheSavedModeOnceItMayAllowMoreThanWhenItWasSaved(): void {
+    const adapter = AutomationModesTests.adapter();
+    const levels = [null, Resources.handOffReadOnlyLevel, Resources.handOffAsksLevel, Resources.handOffEditsUnaskedLevel, Resources.handOffUnrestrictedLevel];
+
+    const rows = ["read", "ask", "edit", "plain", "all"].map(id => `${id}: ${levels.map(t =>
+      AutomationModes.within(adapter, id, new SenderAutomation("a1", "fake", id, t)).join() || "-").join(" ")}`);
+    const raised = Assert.throws(() => AutomationModes.requireWithin(adapter, "edit", new SenderAutomation("a1", "fake", "edit", Resources.handOffAsksLevel)),
+      ServiceException);
+
+    Assert.areEqual(["read: read read read read read", "ask: - - ask ask ask", "edit: - - - edit edit", "plain: plain - - - plain", "all: - - - - all"].join("\n"), rows.join("\n"));
+    Assert.areEqual(Resources.automationModeRaised, raised.message);
+  }
+
+  @TestMethod
+  @TestData("fake", "ask", 2, true)
+  @TestData("fake", "ask", 1, false)
+  @TestData("fake", "ask", 0, false)
+  @TestData("fake", "ask", null, true)
+  @TestData("fake", "edit", 2, false)
+  @TestData("other", "ask", 2, false)
+  public tellsWhetherAModeMayAllowMoreNow(kind: string, id: string, level: number | null, isRaised: boolean): void {
+    Assert.areEqual(isRaised, new AutomationMode("fake", "ask", 1, "Ask").isRaisedTo(new AutomationMode(kind, id, level, "Ask")));
+  }
+
+  @TestMethod
+  @TestData("fake", "ask", 1, true)
+  @TestData("fake", "ask", 2, false)
+  @TestData("fake", "edit", 1, false)
+  @TestData("other", "ask", 1, false)
+  @TestData(null, null, null, false)
+  public knowsWhetherItIsJustWhatAPersonSaw(kind: string | null, id: string | null, level: number | null, isAt: boolean): void {
+    Assert.areEqual(isAt, new AutomationMode("fake", "ask", 1, "Ask").isAt(Object.isNull(kind) ? null : new AutomationModeLevel(kind, id, level)));
   }
 
   @TestMethod

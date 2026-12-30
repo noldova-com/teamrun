@@ -26,12 +26,17 @@ import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, Image
   WorkList } from "@noldova/teamrun.protocol";
 import type {
   AccountOrder,
+  AutomationEventKind,
+  AutomationAgreeParams,
   AutomationHoldParams,
   AutomationIdParams,
+  AutomationModeLevel,
+  AutomationOffer,
   AutomationRule,
   AutomationSaveParams,
   AutomationsPayload,
   AutomationSwitchParams,
+  AutomationWatch,
   ApiKey,
   ApiKeyCreateParams,
   Instruction,
@@ -5216,6 +5221,42 @@ export declare class Resources {
   public static readonly automationReplyFailed: string;
   /** Why a run failed: nobody replied, as the teammate's provider is signed out or turned off. */
   public static readonly automationNoReply: string;
+  /** How long TeamRun waits between two looks at GitHub for one automation, in milliseconds. */
+  public static readonly automationWatchInterval: number;
+  /** With how many events waiting for a run TeamRun looks for no more. */
+  public static readonly automationEventsKept: number;
+  /** How many runs GitHub starts at most within the period, for one automation. */
+  public static readonly automationStartsAllowed: number;
+  /** The period those runs count in, in milliseconds. */
+  public static readonly automationStartsPeriod: number;
+  /** The note of an automation that GitHub has started that often. */
+  public static readonly automationStartsReached: string;
+  /** The line of a run for what happened on GitHub and couldn't be read any more. */
+  public static readonly automationEventsMissed: string;
+  /** The note of an automation turned off since its mode may allow more than when the person saved it, and why a start is refused after that. */
+  public static readonly automationModeRaised: string;
+  /** The same where TeamRun can't tell any more what the mode allows. */
+  public static readonly automationModeUnclear: string;
+  /** What the automation says while its menu offers the higher level. */
+  public static readonly automationModeOffered: string;
+  /** What it says while there is nothing to offer: TeamRun can't tell the level, the mode is gone, the teammate has less, or it allows no more after all. */
+  public static readonly automationModeChanged: string;
+  /** Why a save is refused: the automation has another mode than when the form opened, or the chosen one allows more than the form showed. */
+  public static readonly automationModeOutdated: string;
+  /** Why agreeing to a level is refused: the automation or its mode changed since the person saw the offer. */
+  public static readonly automationOfferPassed: string;
+  /** The note of an automation turned off since what happened on GitHub can't be followed from its place any more. */
+  public static readonly automationPlaceLost: string;
+  /** The note of an automation while GitHub can't be read, when the failure has no words of its own. */
+  public static readonly automationWatchFailed: string;
+  /** The page of an issue or a pull request. */
+  public static formatAutomationItemUrl(repository: string, number: number, isPullRequest: boolean): string;
+  /** What happened, in words. */
+  public static formatAutomationEvent(event: AutomationEvent): string;
+  /** Why a run started: the first event, and how many more there were. */
+  public static formatAutomationEvents(events: readonly AutomationEvent[]): string;
+  /** A run's message: the saved task, and below it what happened on GitHub, if anything did. */
+  public static formatAutomationText(text: string, events: readonly AutomationEvent[]): string;
   /** The refusal of one more automation than TeamRun keeps. */
   public static readonly automationsFull: string;
   /** Why nothing was saved when the mode the person was shown isn't the teammate's any more. */
@@ -9461,6 +9502,13 @@ export declare class Resources {
    * @param teammate The teammate's name.
    */
   public static formatAutomationModeTooHigh(teammate: string): string;
+
+  /**
+   * Why an automation isn't saved with the teammate's own mode while the provider has modes, but not which one is its default.
+   *
+   * @param teammate The teammate's name.
+   */
+  public static formatAutomationModeUnknown(teammate: string): string;
 
   /**
    * The words before an automation's message in the prompt of the teammate that answers it.
@@ -21105,6 +21153,43 @@ export declare class AnswerLimit {
   public equals(other: AnswerLimit): boolean;
 }
 
+/** Something that happened on GitHub, as a run's message names it: only what TeamRun knows itself, with no title and no text of others. */
+export declare class AutomationEvent {
+  /** What tells it from every other event of its automation, the same each time it is read. */
+  public readonly key: string;
+  public readonly kind: AutomationEventKind;
+  /** The repository's owner and name. */
+  public readonly repository: string;
+  /** The issue's or the pull request's number. */
+  public readonly number: number;
+  public readonly isPullRequest: boolean;
+  public constructor(key: string, kind: AutomationEventKind, repository: string, number: number, isPullRequest: boolean);
+  public static fromReader(reader: JsonReader): AutomationEvent;
+  /** The issue's or the pull request's page. */
+  public get url(): string;
+  public toJson(): JsonObject;
+}
+
+/** What one look at GitHub found. */
+export declare class AutomationFindings {
+  /** Only the events that may start a run. */
+  public readonly events: readonly AutomationEvent[];
+  /** The place the look reached, for the next one. */
+  public readonly cursor: string;
+  /** Whether it started over, so that what happened in between isn't among the events. */
+  public readonly isRestarted: boolean;
+  public constructor(events: readonly AutomationEvent[], cursor: string, isRestarted: boolean);
+}
+
+/** Looks at GitHub for the automations. */
+export interface IAutomationWatcher {
+  /**
+   * What happened since the place the last look reached; the first look, with null, finds nothing and only says where to go on.
+   * Throws a ServiceException whose message tells the person why GitHub can't be read.
+   */
+  readAsync(watch: AutomationWatch, cursor: string | null, signal: AbortSignal): Promise<AutomationFindings>;
+}
+
 /** The permission mode an automation is saved with, on the kind of the teammate's provider. */
 export declare class AutomationMode {
   public readonly kind: string;
@@ -21117,9 +21202,21 @@ export declare class AutomationMode {
   public constructor(kind: string, id: string | null, level: number | null, name: string | null);
   /** Whether the other allows the same: the same mode of the same kind of provider, at the same level. */
   public isSame(other: AutomationMode): boolean;
+  /** The mode as a person sees it. */
+  public get shown(): AutomationModeLevel;
+  /** Whether this is just what a person saw. */
+  public isAt(shown: AutomationModeLevel | null): boolean;
+  /** Whether it is the mode a person saw and allows no more than they saw; one of which TeamRun can't tell what it allows is only within one seen as such. */
+  public isWithin(shown: AutomationModeLevel | null): boolean;
+  /** Whether both are one mode of one provider, whatever it allows. */
+  public isModeOf(other: AutomationMode): boolean;
+  /** What saving keeps: the other, or this one where the other is the same mode and allows more now or TeamRun can't tell. */
+  public savedAgain(now: AutomationMode): AutomationMode;
+  /** Whether the other is this same mode and may allow more now. */
+  public isRaisedTo(now: AutomationMode): boolean;
 }
 
-/** Which modes a run may use: the saved one, and those TeamRun knows to allow no more. */
+/** Which modes a run may use: the saved one while it allows no more than when it was saved, and those TeamRun knows to allow no more. */
 export declare class AutomationModes {
   /** How much a mode allows, or null for one the provider doesn't list or doesn't mark. */
   public static levelOf(adapter: IProviderAdapter, id: string | null): number | null;
@@ -21129,6 +21226,14 @@ export declare class AutomationModes {
   public static within(adapter: IProviderAdapter, mode: string | null, saved: SenderAutomation): readonly (string | null)[];
   /** The same mode, refused with a Conflict where there is none. */
   public static requireWithin(adapter: IProviderAdapter, mode: string | null, saved: SenderAutomation): string | null;
+  /** Why no mode is left: the saved one may allow more now, or none keeps to it. */
+  public static refusalOf(adapter: IProviderAdapter, saved: SenderAutomation): string;
+  /** What a person reads once the saved mode may allow more: at this level, or null where TeamRun can't tell. */
+  public static raisedNoteOf(level: number | null): string;
+  /** Whether an automation is off with that reason. */
+  public static isRaisedNote(text: string | null): text is string;
+  /** Whether a level may allow more than the saved one; an unknown level, null, may allow more than any known one but full access. */
+  public static allowsMore(level: number | null, saved: number | null): boolean;
 }
 
 /** The message a run starts with. */
@@ -21287,18 +21392,22 @@ export interface IAutomationsService {
   switchAsync(params: AutomationSwitchParams): Promise<AutomationsPayload>;
   runNowAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
   stopAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
+  /** Lets an automation use its mode at the level the offer names and leaves it off; refused once either changed. */
+  agreeAsync(params: AutomationAgreeParams): Promise<AutomationsPayload>;
   holdAsync(params: AutomationHoldParams): Promise<AutomationsPayload>;
 }
 
 /**
  * Keeps the automations and starts their runs while TeamRun is open. A run that finds its last one still open is skipped, at most two run at once,
  * a missed time runs once, and three failures in a row turn an automation off.
+ * What happens on GitHub while a run works or can't start waits for the next one, which gets all of it; GitHub starts one automation at most six times an hour,
+ * and what happens while an automation is off starts nothing. A look at GitHub never holds up the clock.
  * A time of day counts in the zone the computer has now, also when that changed since. Publishes `AutomationsChanged` after each change, and once a check finds
  * that the agents stopped or resumed.
  */
 export declare class AutomationsService implements IAutomationsService {
   public constructor(context: DatabaseContext, engine: IAutomationEngine, chats: IChatsService, messages: IMessagesService, projects: IProjectsService,
-    teammates: ITeammatesService, zone: IComputerZone, events: IEventSink, timer: ITimer, log: ILog | null);
+    teammates: ITeammatesService, zone: IComputerZone, watcher: IAutomationWatcher, events: IEventSink, timer: ITimer, log: ILog | null);
   /** Starts the clock. */
   public start(): void;
   /** Lets the clock look at once, as after the agents stopped or resumed. */
@@ -21307,6 +21416,8 @@ export declare class AutomationsService implements IAutomationsService {
   public stopClockAsync(): Promise<void>;
   /** Looks once at what is due. */
   public checkAsync(): Promise<void>;
+  /** Looks at GitHub once for each automation that waits for something there and wasn't looked at in the last minute. */
+  public watchAsync(): Promise<void>;
   public listAsync(): Promise<AutomationsPayload>;
   public saveAsync(params: AutomationSaveParams): Promise<AutomationsPayload>;
   public addAsync(rule: AutomationRule, shown: AutomationMode): Promise<AutomationsPayload>;
@@ -21314,6 +21425,7 @@ export declare class AutomationsService implements IAutomationsService {
   public switchAsync(params: AutomationSwitchParams): Promise<AutomationsPayload>;
   public runNowAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
   public stopAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
+  public agreeAsync(params: AutomationAgreeParams): Promise<AutomationsPayload>;
   public holdAsync(params: AutomationHoldParams): Promise<AutomationsPayload>;
 }
 

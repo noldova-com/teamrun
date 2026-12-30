@@ -1870,6 +1870,12 @@ export declare enum MethodName {
    */
   AutomationHold = "AutomationHold",
   /**
+   * Lets an automation use its permission mode at the level its offer names, leaves it off, and publishes `AutomationsChanged`.
+   * Refused once the automation or its mode is no longer what the offer named.
+   * Parameters: `AutomationAgreeParams`. Result: `AutomationsPayload`.
+   */
+  AutomationAgree = "AutomationAgree",
+  /**
    * Lists the pieces of work that go on and the finished ones not seen or cleared yet, each the newest first. Parameters: none.
    * Result: `WorkList`.
    */
@@ -6360,6 +6366,55 @@ export declare class AutomationRule {
 }
 
 /**
+ * A permission mode with what it allowed at one time, as an automation keeps it or a person saw it.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class AutomationModeLevel {
+  /** The id of the provider's kind. */
+  public readonly kind: string;
+  /** The mode's id, or `null` for a default the provider doesn't name. */
+  public readonly id: string | null;
+  /** How much it allows: 0 only reads, 1 asks before changes, 2 changes files without asking, 3 is full access, `null` where TeamRun can't tell. */
+  public readonly level: number | null;
+  /**
+   * Initializes a validated instance.
+   * @param kind The id of the provider's kind.
+   * @param id The mode's id, or `null` for a default the provider doesn't name.
+   * @param level How much it allows, or `null` where TeamRun can't tell.
+   * @throws ArgumentException when a value does not fit its field.
+   */
+  public constructor(kind: string, id: string | null, level: number | null);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromReader(reader: JsonReader): AutomationModeLevel;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * What a person can agree to once an automation's permission mode allows more than when it was saved.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class AutomationOffer {
+  /** Names this one offer; another one follows each change of the automation or of its mode. */
+  public readonly key: string;
+  /** What the mode allows now, in words a person agrees to. */
+  public readonly label: string;
+  /**
+   * Initializes a validated instance.
+   * @param key Names this one offer.
+   * @param label What the mode allows now, in words a person agrees to.
+   * @throws ArgumentException when a value does not fit its field.
+   */
+  public constructor(key: string, label: string);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromReader(reader: JsonReader): AutomationOffer;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
+/**
  * A saved automation as the window shows it.
  * @remarks
  * Instances are immutable.
@@ -6377,6 +6432,10 @@ export declare class Automation {
   public readonly modeName: string | null;
   /** What keeps it from starting, or why it was turned off, or `null`. */
   public readonly note: string | null;
+  /** What the person can agree to while its permission mode allows more than when it was saved, or `null`. */
+  public readonly offer: AutomationOffer | null;
+  /** The mode it was saved with, which a form sends back when it saves, or `null` where nobody read it. */
+  public readonly mode: AutomationModeLevel | null;
   /**
    * Initializes a validated instance.
    * @param id Its id.
@@ -6385,9 +6444,12 @@ export declare class Automation {
    * @param nextAt Its next start as an ISO time, or `null`.
    * @param modeName The name of the highest permission mode its runs get, or `null` when the provider has none.
    * @param note What keeps it from starting, or why it was turned off, or `null`.
+   * @param offer What the person can agree to, or `null`, the default.
+   * @param mode The mode it was saved with, or `null`, the default.
    * @throws ArgumentException when a value does not fit its field.
    */
-  public constructor(id: string, rule: AutomationRule, isOn: boolean, nextAt: string | null, modeName: string | null, note: string | null);
+  public constructor(id: string, rule: AutomationRule, isOn: boolean, nextAt: string | null, modeName: string | null, note: string | null,
+    offer?: AutomationOffer | null, mode?: AutomationModeLevel | null);
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromReader(reader: JsonReader): Automation;
   /** Returns the wire representation. */
@@ -6484,13 +6546,19 @@ export declare class AutomationSaveParams {
   public readonly automationId: string | null;
   /** What it does and when. */
   public readonly rule: AutomationRule;
+  /** The automation's mode when the form opened, or `null` for a new one; the save is refused once the automation has another. */
+  public readonly openedMode: AutomationModeLevel | null;
+  /** The rule's mode with what the form showed that it allows, or `null` where it couldn't; choosing a mode that allows more is refused. */
+  public readonly shownMode: AutomationModeLevel | null;
   /**
    * Initializes a validated instance.
    * @param automationId The automation to change, or `null` for a new one.
    * @param rule What it does and when.
+   * @param openedMode The automation's mode when the form opened, or `null` for a new one.
+   * @param shownMode The rule's mode with what the form showed that it allows, or `null` where it couldn't.
    * @throws ArgumentException when a value does not fit its field.
    */
-  public constructor(automationId: string | null, rule: AutomationRule);
+  public constructor(automationId: string | null, rule: AutomationRule, openedMode: AutomationModeLevel | null, shownMode: AutomationModeLevel | null);
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): AutomationSaveParams;
   /** Returns the wire representation. */
@@ -6536,6 +6604,29 @@ export declare class AutomationSwitchParams {
   public constructor(automationId: string, isOn: boolean);
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): AutomationSwitchParams;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `AutomationAgree`.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class AutomationAgreeParams {
+  /** The `Automation` id. */
+  public readonly automationId: string;
+  /** The key of the `AutomationOffer` the person agreed to. */
+  public readonly offerKey: string;
+  /**
+   * Initializes a validated instance.
+   * @param automationId The `Automation` id.
+   * @param offerKey The key of the `AutomationOffer` the person agreed to.
+   * @throws ArgumentException when a value does not fit its field.
+   */
+  public constructor(automationId: string, offerKey: string);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): AutomationAgreeParams;
   /** Returns the wire representation. */
   public toJson(): JsonObject;
 }
