@@ -1046,6 +1046,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   `ConversationHistorySource` keeps every row between the first and the last one drawn while the chat has a selection, past its limit of held rows.
   Quote asks the list the same way when it is pressed, with a `copy` event of its own, so it quotes what a copy would copy.
 - The engine's tables live in the module's database, and its migrations are the part's Noldova Desktop migrations.
+  A new migration reads only the rows it needs and reads them once per chat, even when several replies in that chat need work.
+  When the work can wait, record what is owed and do it in small parts after startup, as for the search index.
   `DataFolderRead` answers the module's folder, `modules/teamrun` in the data directory, and its database there, `teamrun.sqlite`, as Noldova Desktop keeps them; the command-line client works through the same runtime, so it uses the same folder.
   The part's connection turns foreign keys on, whatever the host does.
   It also turns on SQLite's `secure_delete`, so content a write deletes or replaces, such as a message's earlier version, is overwritten with zeros rather than left in free pages.
