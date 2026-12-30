@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { CompareOutcome } from "@noldova/checkpoints.protocol";
@@ -81,6 +81,21 @@ export class OwedComparisonsTests {
     await (await OwedComparisonsTests.startAgainAsync(host)).waitForIdle();
 
     Assert.areEqual("told,made.txt", OwedComparisonsTests.filesOf(await OwedComparisonsTests.replyAsync(host, stopped)));
+  }
+
+  @TestMethod
+  public async listsAFileWhoseNameDiffersOnlyInCaseFromOneTheReplyToldWhereTheFolderKeepsThemApart(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.createChatAsync(project);
+    host.adapter.steps = [new TurnDetail(DetailKind.FileChange, "told", { files: [join(project.rootPath, "Cart.ts")], status: "completed" }, "told")];
+    writeFileSync(join(project.rootPath, "Notes.md"), "kept\n");
+    const isOneName = existsSync(join(project.rootPath, "notes.md"));
+    const stopped = await OwedComparisonsTests.stopAsync(host, chat, { "Cart.ts": "one\n", "cart.ts": "two\n" });
+
+    await (await OwedComparisonsTests.startAgainAsync(host)).waitForIdle();
+
+    Assert.areEqual(isOneName ? "told" : "told,cart.ts", OwedComparisonsTests.filesOf(await OwedComparisonsTests.replyAsync(host, stopped)));
   }
 
   @TestMethod
