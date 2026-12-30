@@ -11,7 +11,9 @@ import { join } from "node:path";
 
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { CheckerReach, PrivateFolders, type PrivateStanding, ReplyInProgressException, Resources, TurnDetail, TurnOutcome } from "@noldova/teamrun.core";
+import {
+  CheckerReach, HeldDatabases, PrivateFolders, type PrivateStanding, ReplyInProgressException, Resources, TurnDetail, TurnOutcome
+} from "@noldova/teamrun.core";
 import {
   ChatIdParams, ChatMemberModeParams, ChatMemberParams, ChatRewindParams, CheckCandidate, DetailKind, Harness, type Message, MessageIdParams,
   MessageSendParams, PlanWindow, PlanWindowName, ProviderEnabledParams, ProviderKind, TeammateCreateParams, TeammateUpdateParams, type WorkCheck,
@@ -56,7 +58,7 @@ export class WorkChecksTests {
     Assert.areEqual("Done Bob Ada 1 2 0 0", WorkChecksTests.lineOf(check));
     Assert.areEqual("The cart keeps its items. You asked for it.", `${check.what} ${check.why}`);
     Assert.areEqual("Nothing was built or tested.", check.runs.map(t => t.text).join());
-    Assert.areEqual("", [...check.limits, ...check.changedSince, ...check.points, check.step].join());
+    Assert.areEqual("", [...check.limits, ...check.points, check.step, await work.changesAsync(reply)].join(""));
     Assert.areEqual(1, (await work.messagesAsync()).length);
     await host.engine.shutdown();
   }
@@ -352,6 +354,28 @@ export class WorkChecksTests {
   }
 
   @TestMethod
+  public async readsTheCheckedFilesOnlyWhenAskedWhatChanged(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    work.answer([]);
+    const reply = await work.replyAsync();
+    const missing = await Assert.throwsAsync(() => work.changesAsync(reply), ServiceException);
+    await work.checkAsync(reply);
+    let files = 0;
+    using _ = new HeldDatabases(() => {
+      files++;
+      return [];
+    });
+
+    const listed = (await work.listAsync()).checks.length;
+    const readForTheList = files;
+    await work.changesAsync(reply);
+
+    Assert.areEqual("NotFound 1 0 1", [missing.code, listed, readForTheList, files].join(" "));
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
   public async checksTheSameChangeOnceAndAChangedOneAgain(): Promise<void> {
     await using host = await CoreHost.createInDataRootAsync();
     const work = await CheckedChat.createAsync(host);
@@ -364,11 +388,11 @@ export class WorkChecksTests {
     const accepted = await Assert.throwsAsync(() => work.startAsync(reply), ServiceException);
     const state = (await work.checkOfAsync(reply)).state;
     work.write({ "src/cart.ts": "other\n" });
-    const changed = await work.checkOfAsync(reply);
+    const changed = await work.changesAsync(reply);
     const again = await work.checkAsync(reply);
 
     Assert.areEqual("This change is checked already.|This change is checked already.", `${same.message}|${accepted.message}`);
-    Assert.areEqual("Accepted src/cart.ts Done", `${state} ${changed.changedSince.join()} ${again.state}`);
+    Assert.areEqual("Accepted src/cart.ts Done", `${state} ${changed} ${again.state}`);
     await host.engine.shutdown();
   }
 

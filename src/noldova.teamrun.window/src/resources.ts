@@ -5550,6 +5550,10 @@ export class Resources {
     return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
   }
 
+  public static formatCheckLook(at: string, round: number): string {
+    return `${at} ${round}`;
+  }
+
   public static formatWorkAccepted(checker: string): string {
     return `${checker} checked it, and you accepted it.`;
   }

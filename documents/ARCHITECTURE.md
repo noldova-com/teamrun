@@ -1481,7 +1481,10 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Before each question TeamRun reads both again, what the provider can keep to and the private folders, and ends the check when either no longer allows it.
   The adapter calls `TurnRequest.confirmSending`, which reads the private folders, on every start, with no other wait before it sends.
   A list that changes while it is read is read again, at most `Resources.privateFoldersLooks` times; then it counts as unreadable and the check ends.
-  A chat's messages wait for its list of checks, at most `Resources.checksReadPatienceMilliseconds`, so the first drawn rows have their button or card and nothing moves; `WorkCheckStoreService` keeps the list as long as the chat's window is held, and the words of an open Send back in a `CheckDraft`, so they outlive the row and the chat's window.
+  A chat's messages wait for its list of checks, at most `Resources.checksReadPatienceMilliseconds`, so the first drawn rows have their button or card and nothing moves; the list comes from the database alone, without a look at a checked file; `WorkCheckStoreService` keeps the list as long as the chat's window is held, and the words of an open Send back in a `CheckDraft`, so they outlive the row and the chat's window.
+  A card that comes into view in the drawn chat asks `WorkCheckChanges` for its files, once until the window reads its lists again, and only for a check with a result.
+  Until the answer comes the card says when it was checked, so it never claims that nothing changed before the files are read.
+  That line is one line high in every state and "Check again" keeps its place while it is hidden, so an answer changes words and never moves a row.
   The page Private folders, `PrivateFoldersPageComponent`, shows that list, adds and removes folders, and asks about each one that left it without a click; the list that opens at "Have it checked" asks the same about the folders of its chat.
   A change there publishes `StateInvalidated`, so each window reads again where it offers a check.
   Each change goes through `PrivateFolderWriter`, which reads the list again under its lock: a whole drive is refused with `InvalidParams`, and a list that can't be read, or a path on it or in a question that can't be followed then, leaves the list as it is.

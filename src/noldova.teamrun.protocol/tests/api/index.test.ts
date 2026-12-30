@@ -407,6 +407,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.CheckedRun);
     Assert.isDefined(api.CheckCandidate);
     Assert.isDefined(api.WorkCheckOptions);
+    Assert.isDefined(api.WorkCheckChanges);
     Assert.isDefined(api.WorkChecksPayload);
     Assert.isDefined(api.WorkCheckStartParams);
     Assert.isDefined(api.WorkCheckAcceptParams);

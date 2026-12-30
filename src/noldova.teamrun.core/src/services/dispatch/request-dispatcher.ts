@@ -914,6 +914,8 @@ export class RequestDispatcher {
         return (await this.engine.listWorkChecksAsync(ChatIdParams.fromJson(payload))).toJson();
       case MethodName.WorkCheckRead:
         return (await this.engine.readWorkCheckAsync(MessageIdParams.fromJson(payload))).toJson();
+      case MethodName.WorkCheckChanges:
+        return (await this.engine.readWorkCheckChangesAsync(MessageIdParams.fromJson(payload))).toJson();
       case MethodName.WorkCheckStart:
         return (await this.engine.startWorkCheckAsync(WorkCheckStartParams.fromJson(payload))).toJson();
       case MethodName.WorkCheckStop:

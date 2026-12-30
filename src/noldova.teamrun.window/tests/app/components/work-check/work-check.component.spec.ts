@@ -11,7 +11,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
-  CheckCandidate, EventName, MethodName, PrivateFolder, WorkCheck, WorkCheckAcceptParams, WorkCheckOptions,
+  CheckCandidate, EventName, MethodName, PrivateFolder, WorkCheck, WorkCheckAcceptParams, WorkCheckChanges, WorkCheckOptions,
   WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams, WorkCheckState
 } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
@@ -41,7 +41,8 @@ describe("WorkCheckComponent", () => {
   const menu = (): HTMLElement | null => document.querySelector("nol-menu");
   const rows = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("nol-menu [nol-menu-item]")];
   const row = (name: string): HTMLElement => Required.of(rows().find(t => t.textContent?.includes(name)));
-  const button = (name: string): HTMLButtonElement | undefined => [...element().querySelectorAll("button")].find(t => t.textContent?.trim() === name);
+  const button = (name: string): HTMLButtonElement | undefined => [...element().querySelectorAll("button")]
+    .find(t => t.textContent?.trim() === name && t.checkVisibility({ visibilityProperty: true }));
   const press = async (name: string): Promise<void> => {
     Required.of(button(name)).click();
     await fixture.whenStable();
@@ -59,6 +60,8 @@ describe("WorkCheckComponent", () => {
     await Wait.until(() => expect(WorkCheckStoreService.of(context).chats().has("c1")).toBe(true));
     await fixture.whenStable();
   };
+  const answerChanges = (files: readonly string[]): FakeWindowPartContext =>
+    context.answer(MethodName.WorkCheckChanges, () => new WorkCheckChanges("m1", done.at, files).toJson());
   const openAsync = async (name: string = "Have it checked"): Promise<void> => {
     await press(name);
     await Wait.until(() => expect(rows().length).toBeGreaterThan(0));
@@ -77,11 +80,12 @@ describe("WorkCheckComponent", () => {
   });
 
   it("shows nothing where no check is offered, and still the check there was", async () => {
+    answerChanges(["a.ts"]);
     await createAsync([], false);
     expect([element().textContent?.trim(), getComputedStyle(element()).display]).toEqual(["", "none"]);
 
-    context.emit(EventName.WorkChecksChanged, new WorkChecksPayload("c1", [done.with({ changedSince: ["a.ts"] })], false).toJson());
-    await Wait.until(() => expect(button("Accept as it is")).toBeDefined());
+    context.emit(EventName.WorkChecksChanged, new WorkChecksPayload("c1", [done], false).toJson());
+    await Wait.until(() => expect(element().textContent).toContain("1 file changed since"));
     expect(button("Check again")).toBeUndefined();
   });
 
@@ -280,6 +284,50 @@ describe("WorkCheckComponent", () => {
     expect(document.activeElement).toBe(button("Show the change"));
   });
 
+  it("keeps the focus when Check again goes, as the files hold again what was checked", async () => {
+    answerChanges(["a.ts"]);
+    await createAsync([done]);
+    await Wait.until(() => expect(button("Check again")).toBeDefined());
+    button("Check again")?.focus();
+    answerChanges([]);
+    window.dispatchEvent(new Event("focus"));
+
+    await Wait.until(() => expect(document.activeElement).toBe(button("Show the change")));
+    expect([button("Check again"), element().textContent?.includes("Nothing changed since")]).toEqual([undefined, true]);
+  });
+
+  it("asks what changed only while it is in view, and again when the window comes back or a new check ends", async () => {
+    const asked = (): number => context.count(MethodName.WorkCheckChanges);
+    const box = document.createElement("div");
+    const space = document.createElement("div");
+    box.style.cssText = "height: 200px; overflow: auto;";
+    space.style.height = "3000px";
+    await createAsync([]);
+    Required.of(element().parentElement).append(box);
+    box.append(space, element());
+    context.emit(EventName.WorkChecksChanged, new WorkChecksPayload("c1", [done], true).toJson());
+    await Wait.until(() => expect(button("Accept")).toBeDefined());
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const outOfView = asked();
+    window.dispatchEvent(new Event("focus"));
+    await fixture.whenStable();
+    expect([outOfView, asked()]).toEqual([0, 0]);
+
+    box.scrollTop = box.scrollHeight;
+    await Wait.until(() => expect(element().textContent).toContain("Nothing changed since"));
+    expect(asked()).toBe(1);
+    window.dispatchEvent(new Event("focus"));
+    await Wait.until(() => expect(asked()).toBe(2));
+    context.emit(EventName.WorkChecksChanged, new WorkChecksPayload("c1", [done.with({ at: "2026-12-29T10:00:00.000Z" })], true).toJson());
+    await Wait.until(() => expect(asked()).toBe(3));
+    context.emit(EventName.WorkChecksChanged, new WorkChecksPayload("c1", [done.with({ state: WorkCheckState.Accepted })], true).toJson());
+    await Wait.until(() => expect(element().querySelector(".line")).not.toBeNull());
+
+    expect(asked()).toBe(3);
+    element().remove();
+    box.remove();
+  });
+
   it("starts with the box ticked for trusted commands, and without one where there are none", async () => {
     context.answer(MethodName.WorkCheckRead, () => new WorkCheckOptions("m1", null, options.candidates, ["npm test"], "k1", true).toJson());
     await createAsync([]);
@@ -337,7 +385,8 @@ describe("WorkCheckComponent", () => {
     await press("Show the change");
     expect([shown, button("Check again")]).toEqual([1, undefined]);
 
-    context.emit(EventName.WorkChecksChanged, new WorkChecksPayload("c1", [done.with({ changedSince: ["a.ts"] })], true).toJson());
+    answerChanges(["a.ts"]);
+    window.dispatchEvent(new Event("focus"));
     await Wait.until(() => expect(button("Check again")).toBeDefined());
     await openAsync("Check again");
     await userEvent.keyboard("{Escape}");
@@ -351,7 +400,9 @@ describe("WorkCheckComponent", () => {
 
   it.each([ThemeMode.Light, ThemeMode.Dark])("cuts nothing at 15 rem in the %s theme, in the list and the card", async mode => {
     AppearanceFixture.apply(DefaultTheme.theme, mode);
-    await createAsync([done.with({ changedSince: ["a.ts"] })]);
+    answerChanges(["a.ts"]);
+    await createAsync([done]);
+    await Wait.until(() => expect(button("Check again")).toBeDefined());
     element().style.width = "15rem";
     await openAsync("Check again");
     const list = Required.of(menu());

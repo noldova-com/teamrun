@@ -34,6 +34,10 @@ p:focus-visible {
   color: var(--nol-text-muted);
 }
 
+.waiting {
+  visibility: hidden;
+}
+
 .line {
   display: grid;
   grid-template-columns: var(--nol-avatar-byline) minmax(0, 1fr);

@@ -51,13 +51,15 @@ LICENSE file in the root directory of this source tree.
     @for (limit of work().limits; track $index) {
       <div class="row"><span class="material-symbols-rounded icon soft" aria-hidden="true">visibility_off</span><p>{{ limit }}</p></div>
     }
-    @if (work().changedSince.length > 0) {
-      <div class="row">
-        <span class="material-symbols-rounded icon open" aria-hidden="true">history</span>
-        <p><span class="name">Changed after the check:</span> {{ changed() }}</p>
-      </div>
-    }
   </div>
+  @if (isDone()) {
+    <div class="row since">
+      <span class="material-symbols-rounded icon" [class]="hasChanges() ? 'open' : 'soft'" aria-hidden="true">history</span>
+      <p [nolTooltip]="names()" [nolTooltipTruncated]="true">
+        <span [class]="hasChanges() ? 'name' : 'soft'">{{ since() }}</span>@if (hasChanges()) {&ngsp;<span class="soft">{{ names() }}</span>}
+      </p>
+    </div>
+  }
   @if (draft().asked() !== null) {
     <textarea #words nol-text-field class="words" rows="2" [placeholder]="'What should ' + work().writer + ' change?'"
       [attr.aria-label]="'What should ' + work().writer + ' change?'" [value]="draft().text()"
@@ -83,14 +85,16 @@ LICENSE file in the root directory of this source tree.
         <button type="button" nol-button [variant]="secondary" (click)="stopped.emit()">Stop the check</button>
       } @else {
         @if (isDone()) {
-          <button type="button" nol-button [variant]="isClean() ? primary : secondary" (click)="accepted.emit()">
+          <button type="button" nol-button [variant]="isClean() && !hasChanges() ? primary : secondary" (click)="accepted.emit()">
             {{ isClean() ? "Accept" : "Accept as it is" }}
           </button>
         }
         <button #back type="button" nol-button [variant]="secondary" (click)="open()">Send back</button>
-        <ng-content select="[nolCheckedAgain]" />
       }
       <button type="button" nol-button [variant]="secondary" (click)="shown.emit()">Show the change</button>
+      @if (!work().isRunning) {
+        <ng-content select="[nolCheckedAgain]" />
+      }
     }
   </div>
 </nol-card>

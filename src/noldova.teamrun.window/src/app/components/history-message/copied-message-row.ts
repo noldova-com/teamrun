@@ -132,7 +132,8 @@ export class CopiedMessageRow extends PlacedMessageRow {
     if (Object.isNull(work))
       return [];
     return work.state === WorkCheckState.Accepted ? [CopiedPart.words(Resources.formatWorkAccepted(work.checker))]
-      : this.line(CheckedCardComponent, [["work", work], ["time", this.written.time(work.at)], ["draft", this.checks.draftFor(work)]]);
+      : this.line(CheckedCardComponent, [["work", work], ["time", this.written.time(work.at)], ["checkedAt", this.written.shortDateTime(work.at)],
+        ["changes", this.checks.changesOf(work)], ["draft", this.checks.draftFor(work)]]);
   }
 
   private sustained(): readonly CopiedPart[] {

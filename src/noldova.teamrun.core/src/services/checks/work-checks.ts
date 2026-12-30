@@ -8,8 +8,8 @@
 import "@noldova/context.core";
 import {
   ChatIdParams, CheckCandidate, CheckedPoint, CheckedRunState, DetailKind, ErrorCode, Event, EventName, type Message, MessageIdParams, MessageSendParams,
-  type Teammate, WorkCheck, type WorkCheckAcceptParams, WorkCheckOptions, type WorkCheckSendBackParams, WorkChecksPayload, type WorkCheckStartParams,
-  WorkCheckState
+  type Teammate, WorkCheck, type WorkCheckAcceptParams, WorkCheckChanges, WorkCheckOptions, type WorkCheckSendBackParams, WorkChecksPayload,
+  type WorkCheckStartParams, WorkCheckState
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -72,10 +72,8 @@ export class WorkChecks {
 
   public async listAsync({ chatId }: ChatIdParams): Promise<WorkChecksPayload> {
     const checks: WorkCheck[] = [];
-    for (const row of await this.store.listAsync(chatId)) {
-      const { check, folder, marks } = await this.settledAsync(row);
-      checks.push(check.isRunning ? check : check.with({ changedSince: await FileMarks.changedSinceAsync(folder, marks) }));
-    }
+    for (const row of await this.store.listAsync(chatId))
+      checks.push((await this.settledAsync(row)).check);
     const { path } = await this.callbacks.requireWorkFolderAsync(await this.callbacks.requireChatAsync(chatId), false);
     return new WorkChecksPayload(chatId, checks, (await this.privates.standingOfAsync(path)).state !== PrivateStandingState.Private);
   }
@@ -96,6 +94,11 @@ export class WorkChecks {
     const commands = await CheckCommandReader.readAsync(folder.path);
     return new WorkCheckOptions(messageId, null, candidates, commands.all, commands.key,
       commands.all.length > 0 && await this.store.trustsAsync(folder.path, commands.key));
+  }
+
+  public async readChangesAsync({ messageId }: MessageIdParams): Promise<WorkCheckChanges> {
+    const { check, folder, marks } = await this.settledAsync(await this.requireKeptAsync(messageId));
+    return new WorkCheckChanges(messageId, check.at, await FileMarks.changedSinceAsync(folder, marks));
   }
 
   public startAsync(params: WorkCheckStartParams): Promise<WorkCheck> {
@@ -327,10 +330,15 @@ export class WorkChecks {
       throw new ServiceException(ErrorCode.Conflict, Resources.workCheckNotNew, [messageId]);
   }
 
-  private async requireEndedAsync(messageId: string, at: string): Promise<KeptCheck> {
+  private async requireKeptAsync(messageId: string): Promise<KeptCheck> {
     const kept = await this.store.findAsync(messageId);
     if (Object.isNull(kept))
       throw new ServiceException(ErrorCode.NotFound, Resources.workCheckNotFound, [messageId]);
+    return kept;
+  }
+
+  private async requireEndedAsync(messageId: string, at: string): Promise<KeptCheck> {
+    const kept = await this.requireKeptAsync(messageId);
     this.requireNoRewind(kept.check.chatId, messageId);
     const settled = await this.settledAsync(kept);
     if (settled.check.isRunning)

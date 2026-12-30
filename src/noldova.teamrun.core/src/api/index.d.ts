@@ -286,7 +286,7 @@ import type {
   LinkTarget,
   UnreadCommits,
   CheckedRun, PrivateFolder, PrivateFoldersParams, PrivateFoldersPayload,
-  WorkCheck, WorkCheckAcceptParams, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams
+  WorkCheck, WorkCheckAcceptParams, WorkCheckChanges, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams
 } from "@noldova/teamrun.protocol";
 
 /**
@@ -4086,7 +4086,7 @@ export interface IChatEngine {
    */
   cancelReminderAsync(params: ReminderCancelParams): Promise<ChatRemindersPayload>;
   /**
-   * Lists the checks of a chat's replies, each with the files that changed since; one that TeamRun was closed during reads as failed.
+   * Lists the checks of a chat's replies without reading a checked file; one that TeamRun was closed during reads as failed.
    * @param params The chat.
    */
   listWorkChecksAsync(params: ChatIdParams): Promise<WorkChecksPayload>;
@@ -4095,6 +4095,12 @@ export interface IChatEngine {
    * @param params The reply.
    */
   readWorkCheckAsync(params: MessageIdParams): Promise<WorkCheckOptions>;
+  /**
+   * Reads a check's files again, to tell which of them changed after it.
+   * @param params The reply.
+   * @throws {ServiceException} When the check is gone.
+   */
+  readWorkCheckChangesAsync(params: MessageIdParams): Promise<WorkCheckChanges>;
   /**
    * Starts a check of a reply's work and goes on with it after the answer.
    * @param params The reply, the checker and the commands the person agreed to.
@@ -21488,7 +21494,7 @@ export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILast
   /** @inheritdoc */
   public cancelReminderAsync(params: ReminderCancelParams): Promise<ChatRemindersPayload>;
   /**
-   * Lists the checks of a chat's replies, each with the files that changed since; one that TeamRun was closed during reads as failed.
+   * Lists the checks of a chat's replies without reading a checked file; one that TeamRun was closed during reads as failed.
    * @param params The chat.
    */
   public listWorkChecksAsync(params: ChatIdParams): Promise<WorkChecksPayload>;
@@ -21497,6 +21503,12 @@ export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILast
    * @param params The reply.
    */
   public readWorkCheckAsync(params: MessageIdParams): Promise<WorkCheckOptions>;
+  /**
+   * Reads a check's files again, to tell which of them changed after it.
+   * @param params The reply.
+   * @throws {ServiceException} When the check is gone.
+   */
+  public readWorkCheckChangesAsync(params: MessageIdParams): Promise<WorkCheckChanges>;
   /**
    * Starts a check of a reply's work and goes on with it after the answer.
    * @param params The reply, the checker and the commands the person agreed to.

@@ -159,7 +159,6 @@ export class Resources {
   public static readonly runsField: string = "runs";
   public static readonly unsureField: string = "unsure";
   public static readonly limitsField: string = "limits";
-  public static readonly changedSinceField: string = "changedSince";
   public static readonly replyField: string = "reply";
   public static readonly candidatesField: string = "candidates";
   public static readonly commandsField: string = "commands";

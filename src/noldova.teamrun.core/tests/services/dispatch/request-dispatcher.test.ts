@@ -24,7 +24,8 @@ import { ChatPosition, ModelListSource, ObservedSettings, PanelAnsweredParams, P
 import { SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServer, SharedMcpServerDefinition, SharedMcpServerIdParams, SharedMcpServerListing,
   SharedMcpServerUpdateParams, SharedMcpSetting, SharedMcpSignInStarted, SharedMcpTeammateSetParams, SharedMcpTransport } from "@noldova/teamrun.protocol";
 import {
-  PrivateFoldersParams, PrivateFoldersPayload, WorkCheck, WorkCheckAcceptParams, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckState
+  PrivateFoldersParams, PrivateFoldersPayload, WorkCheck, WorkCheckAcceptParams, WorkCheckChanges, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload,
+  WorkCheckState
 } from "@noldova/teamrun.protocol";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { InstructionsService } from "@noldova/teamrun.core";
@@ -248,6 +249,7 @@ export class RequestDispatcherTests {
     const options = WorkCheckOptions.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WorkCheckRead, params));
     const started = WorkCheck.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WorkCheckStart, start));
     const { at } = await work.endedAsync(reply);
+    const { files } = WorkCheckChanges.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WorkCheckChanges, params));
     const stopped = await RequestDispatcherTests.succeed(host, MethodName.WorkCheckStop, params);
     const accepted = await RequestDispatcherTests.succeed(host, MethodName.WorkCheckAccept, new WorkCheckAcceptParams(reply.id, at).toJson());
     const listed = WorkChecksPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WorkCheckList, chat));
@@ -268,7 +270,7 @@ export class RequestDispatcherTests {
     told.push(host.listener.count(EventName.StateInvalidated));
 
     Assert.areEqual(work.checker.id, options.candidates.map(t => t.teammateId).join());
-    Assert.areEqual(WorkCheckState.Running, started.state);
+    Assert.areEqual(`${WorkCheckState.Running} 0`, `${started.state} ${files.length}`);
     Assert.areEqual("Accepted true 0 false", [listed.checks.map(t => t.state).join(), listed.isOffered, hidden.checks.length, hidden.isOffered].join(" "));
     Assert.areEqual("true 0 0", [read.isReadable, read.folders.length, read.goneFolders.length].join(" "));
     Assert.areEqual("1 1 1 1", told.slice(1).map((t, i) => t - (told[i] ?? 0)).join(" "));

@@ -13,7 +13,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 import {
   ChatIdParams, type CheckCandidate, EventName, MessageIdParams, MethodName, type PrivateFolder, type WorkCheck,
-  WorkCheckAcceptParams, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams
+  WorkCheckAcceptParams, WorkCheckChanges, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams
 } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
@@ -30,6 +30,9 @@ export class WorkCheckStoreService {
   private readonly context: IWindowPartContext;
   private readonly clock: ClockService;
   private readonly chatsSignal: WritableSignal<ReadonlyMap<string, WorkChecksPayload>> = signal(new Map());
+  private readonly changesSignal: WritableSignal<ReadonlyMap<string, WorkCheckChanges>> = signal(new Map());
+  private readonly roundSignal: WritableSignal<number> = signal(0);
+  private readonly looks: Map<string, string> = new Map();
   private readonly loads: Map<string, number> = new Map();
   private readonly reads: Map<string, Promise<void>> = new Map();
   private readonly drafts: Map<string, CheckDraft> = new Map();
@@ -102,6 +105,19 @@ export class WorkCheckStoreService {
     return this.chatsSignal().get(chatId)?.checks.find(t => t.messageId === messageId) ?? null;
   }
 
+  public changesOf({ messageId, at }: WorkCheck): readonly string[] | null {
+    const changes = this.changesSignal().get(messageId);
+    return changes?.at === at ? changes.files : null;
+  }
+
+  public look({ messageId, at }: WorkCheck): void {
+    const look = Resources.formatCheckLook(at, this.roundSignal());
+    if (this.looks.get(messageId) === look)
+      return;
+    this.looks.set(messageId, look);
+    void this.lookAsync(messageId, look);
+  }
+
   public async readAsync(messageId: string): Promise<WorkCheckOptions> {
     return WorkCheckOptions.fromJson(await this.requestAsync(MethodName.WorkCheckRead, new MessageIdParams(messageId).toJson()));
   }
@@ -129,6 +145,17 @@ export class WorkCheckStoreService {
 
   public async freeFolderAsync(folder: PrivateFolder): Promise<void> {
     await this.requestAsync(MethodName.PrivateFolderFree, folder.toJson());
+  }
+
+  private async lookAsync(messageId: string, look: string): Promise<void> {
+    try {
+      const changes = WorkCheckChanges.fromJson(await this.requestAsync(MethodName.WorkCheckChanges, new MessageIdParams(messageId).toJson()));
+      if (this.looks.get(messageId) === look)
+        this.changesSignal.update(t => new Map([...t, [messageId, changes]]));
+    }
+    catch {
+      return;
+    }
   }
 
   private load(chatId: string): void {
@@ -170,10 +197,15 @@ export class WorkCheckStoreService {
   private drop(chatId: string): void {
     this.loads.delete(chatId);
     this.reads.delete(chatId);
+    const left = (untracked(this.chatsSignal).get(chatId)?.checks ?? []).map(t => t.messageId);
+    for (const messageId of left)
+      this.looks.delete(messageId);
+    this.changesSignal.update(t => new Map([...t].filter(([id]) => !left.includes(id))));
     this.chatsSignal.update(t => new Map([...t].filter(([id]) => id !== chatId)));
   }
 
   private reload(): void {
+    this.roundSignal.update(t => t + 1);
     for (const chatId of [...this.loads.keys()])
       this.load(chatId);
   }

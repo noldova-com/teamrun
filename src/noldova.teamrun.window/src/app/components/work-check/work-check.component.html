@@ -13,10 +13,11 @@ LICENSE file in the root directory of this source tree.
       <span>{{ acceptedBy(work) }}</span>
     </p>
   } @else {
-    <nol-checked-card [work]="work" [time]="timeOf(work)" [initials]="initialsOf(work)" [color]="colorOf(work)" [problem]="problem()"
+    <nol-checked-card [work]="work" [time]="timeOf(work)" [checkedAt]="dayOf(work)" [changes]="changes()"
+      [initials]="initialsOf(work)" [color]="colorOf(work)" [problem]="problem()"
       [draft]="draftFor(work)" (accepted)="accept(work)" (stopped)="stop()" (sentBack)="sendBack(work, $event)" (shown)="shown.emit()">
-      @if (canRepeat()) {
-        <button type="button" nol-button nolCheckedAgain [variant]="secondary" [nolMenuTriggerFor]="checkMenu"
+      @if (isOffered()) {
+        <button type="button" nol-button nolCheckedAgain [class.waiting]="!canRepeat()" [variant]="secondary" [nolMenuTriggerFor]="checkMenu"
           (cdkMenuOpened)="readAsync()">Check again</button>
       }
     </nol-checked-card>

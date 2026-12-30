@@ -473,6 +473,7 @@ export { CheckedPoint } from "../models/checked-point.js";
 export { CheckedRun } from "../models/checked-run.js";
 export { CheckCandidate } from "../models/check-candidate.js";
 export { WorkCheckOptions } from "../models/work-check-options.js";
+export { WorkCheckChanges } from "../models/work-check-changes.js";
 export { WorkChecksPayload } from "../models/work-checks-payload.js";
 export { WorkCheckStartParams } from "../models/methods/work-check-start-params.js";
 export { WorkCheckAcceptParams } from "../models/methods/work-check-accept-params.js";

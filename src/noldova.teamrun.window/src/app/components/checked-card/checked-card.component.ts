@@ -11,7 +11,8 @@ import { afterNextRender, Component, computed, ElementRef, inject, Injector, inp
 
 import "@noldova/context.core";
 import { CheckedRunState, type WorkCheck, WorkCheckState } from "@noldova/teamrun.protocol";
-import { AvatarComponent, AvatarSize, ButtonComponent, ButtonVariant, CardComponent, TextFieldComponent } from "@noldova/ui.components.angular";
+import { AvatarComponent, AvatarSize, ButtonComponent, ButtonVariant, CardComponent, TextFieldComponent,
+  TooltipDirective } from "@noldova/ui.components.angular";
 
 import type { ICopiedLine } from "../../interfaces/i-copied-line";
 import { CheckDraft } from "../../models/check-draft";
@@ -19,7 +20,7 @@ import { CopiedPart } from "../../models/copied-part";
 
 @Component({
   selector: "nol-checked-card",
-  imports: [AvatarComponent, ButtonComponent, CardComponent, TextFieldComponent],
+  imports: [AvatarComponent, ButtonComponent, CardComponent, TextFieldComponent, TooltipDirective],
   templateUrl: "./checked-card.component.html",
   styleUrl: "./checked-card.component.css"
 })
@@ -30,6 +31,8 @@ export class CheckedCardComponent implements ICopiedLine {
 
   public readonly work: InputSignal<WorkCheck> = input.required<WorkCheck>();
   public readonly time: InputSignal<string> = input.required<string>();
+  public readonly checkedAt: InputSignal<string> = input.required<string>();
+  public readonly changes: InputSignal<readonly string[] | null> = input<readonly string[] | null>(null);
   public readonly initials: InputSignal<string | null> = input<string | null>(null);
   public readonly color: InputSignal<number | null> = input<number | null>(null);
   public readonly problem: InputSignal<string | null> = input<string | null>(null);
@@ -57,8 +60,7 @@ export class CheckedCardComponent implements ICopiedLine {
   });
   protected readonly isClean: Signal<boolean> = computed(() => {
     const check = this.work();
-    return this.isDone() && check.points.length === 0 && check.changedSince.length === 0
-      && check.runs.every(t => t.state !== CheckedRunState.Failed);
+    return this.isDone() && check.points.length === 0 && check.runs.every(t => t.state !== CheckedRunState.Failed);
   });
   protected readonly said: Signal<string> = computed(() => {
     const check = this.work();
@@ -77,9 +79,15 @@ export class CheckedCardComponent implements ICopiedLine {
     return found === 0 ? "checked it and found no fault."
       : `checked it. It found ${found === 1 ? "1 fault" : `${found} faults`}, and ${writer} settled ${found === 1 ? "it" : found === 2 ? "both" : "them all"}.`;
   });
-  protected readonly changed: Signal<string> = computed(() => {
-    const names = this.work().changedSince;
-    return names.length > 3 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.join(", ");
+  protected readonly names: Signal<string> = computed(() => (this.changes() ?? []).join(", "));
+  protected readonly hasChanges: Signal<boolean> = computed(() => this.names() !== String.empty);
+  protected readonly since: Signal<string> = computed(() => {
+    const changes = this.changes();
+    if (Object.isNull(changes))
+      return `Checked ${this.checkedAt()}`;
+    if (changes.length === 0)
+      return "Nothing changed since";
+    return `${changes.length} ${changes.length === 1 ? "file" : "files"} changed since`;
   });
   protected readonly outdated: string = "The check changed while you wrote. Read it before you send your words back.";
   public readonly copiedParts: Signal<readonly (CopiedPart | string)[]> = computed(() => {
@@ -91,7 +99,7 @@ export class CheckedCardComponent implements ICopiedLine {
       ...work.runs.flatMap(t => [t.text, CopiedPart.block(t.output)]),
       ...work.unsure.map(t => `Not sure: ${t}`),
       ...work.limits,
-      ...work.changedSince.length > 0 ? [`Changed after the check: ${this.changed()}`] : [],
+      ...this.isDone() ? [`${this.since()} ${this.names()}`.trim()] : [],
       ...this.isOutdated() ? [this.outdated] : []
     ];
   });

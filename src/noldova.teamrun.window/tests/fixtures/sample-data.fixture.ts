@@ -42,6 +42,7 @@ import {
   MessageAttachment,
   MessageAuthor,
   MessageDetail,
+  MessageIdParams,
   MessagePage,
   MessageSender,
   MessageStatus,
@@ -78,6 +79,7 @@ import {
   UnusedFilesParams,
   UsedTeammatesPayload,
   WaitingMessagesPayload,
+  WorkCheckChanges,
   WorkChecksPayload
 } from "@noldova/teamrun.protocol";
 
@@ -207,6 +209,7 @@ export class SampleData {
       .answer(MethodName.RunOutputList, () => [])
       .answer(MethodName.PersonFlagList, () => new PersonFlagList([]).toJson())
       .answer(MethodName.WorkCheckList, t => new WorkChecksPayload(ChatIdParams.fromJson(t).chatId, [], false).toJson())
+      .answer(MethodName.WorkCheckChanges, t => new WorkCheckChanges(MessageIdParams.fromJson(t).messageId, SampleData.timestamp, []).toJson())
       .answer(MethodName.NotPutBackList, () => new NotPutBackList([]).toJson())
       .answer(MethodName.TeammateIssueList, () => new TeammateIssueList([]).toJson())
       .answer(MethodName.TeammatePullRequestList, () => new TeammatePullRequestList([], [], []).toJson())

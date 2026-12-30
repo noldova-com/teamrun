@@ -48,6 +48,7 @@ import {
   type PrivateFoldersPayload,
   type ReminderCancelParams,
   type WorkCheck,
+  type WorkCheckChanges,
   type WorkCheckOptions,
   type WorkCheckSendBackParams,
   type WorkChecksPayload,
@@ -778,6 +779,10 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
 
   public readWorkCheckAsync(params: MessageIdParams): Promise<WorkCheckOptions> {
     return this.workChecks.readAsync(params);
+  }
+
+  public readWorkCheckChangesAsync(params: MessageIdParams): Promise<WorkCheckChanges> {
+    return this.workChecks.readChangesAsync(params);
   }
 
   public startWorkCheckAsync(params: WorkCheckStartParams): Promise<WorkCheck> {

@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { afterNextRender, Component, computed, effect, ElementRef, inject, Injector, input, type InputSignal, output, type OutputEmitterRef, type Signal,
-  signal, type WritableSignal } from "@angular/core";
+import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, type InputSignal, output,
+  type OutputEmitterRef, type Signal, signal, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
 import { type CheckCandidate, type PrivateFolder, type Teammate, TeammateName, type WorkCheck, type WorkCheckOptions,
@@ -59,18 +59,32 @@ export class WorkCheckComponent {
   protected readonly isOffered: Signal<boolean> = computed(() => this.checks.isOffered(this.chatId()));
   protected readonly check: Signal<WorkCheck | null> = computed(() => this.checks.checkOf(this.chatId(), this.messageId()));
   protected readonly isAccepted: Signal<boolean> = computed(() => this.check()?.state === WorkCheckState.Accepted);
-  protected readonly canRepeat: Signal<boolean> = computed(() => {
+  protected readonly changes: Signal<readonly string[] | null> = computed(() => {
     const check = this.check();
-    return !Object.isNull(check) && this.isOffered() && !check.isRunning && (check.state !== WorkCheckState.Done || check.changedSince.length > 0);
+    return Object.isNull(check) ? null : this.checks.changesOf(check);
   });
+  protected readonly canRepeat: Signal<boolean> = computed(() => this.check()?.state !== WorkCheckState.Done || (this.changes() ?? []).length > 0);
+  private readonly isInView: WritableSignal<boolean> = signal(false);
 
   public constructor() {
+    const sight = new IntersectionObserver(entries => {
+      for (const { isIntersecting } of entries)
+        this.isInView.set(isIntersecting);
+    });
+    sight.observe(this.host.nativeElement);
+    inject(DestroyRef).onDestroy(() => sight.disconnect());
     effect(() => this.checks.watch(this.chatId()));
+    effect(() => {
+      const check = this.check();
+      if (this.isInView() && !Object.isNull(check) && check.state === WorkCheckState.Done)
+        this.checks.look(check);
+    });
     effect(() => {
       const check = this.check();
       if (!Object.isNull(check))
         this.draftFor(check).asked();
       this.isOffered();
+      this.canRepeat();
       if (this.host.nativeElement.contains(document.activeElement))
         afterNextRender(() => this.keepFocus(), { injector: this.injector });
     });
@@ -78,6 +92,10 @@ export class WorkCheckComponent {
 
   protected timeOf({ at }: WorkCheck): string {
     return this.times.time(at);
+  }
+
+  protected dayOf({ at }: WorkCheck): string {
+    return this.times.shortDateTime(at);
   }
 
   protected acceptedBy({ checker }: WorkCheck): string {
@@ -170,7 +188,8 @@ export class WorkCheckComponent {
 
   private keepFocus(): void {
     const host = this.host.nativeElement;
-    if (!host.contains(document.activeElement))
-      ([...host.querySelectorAll("button")].at(-1) ?? host.querySelector<HTMLElement>("p[tabindex]"))?.focus();
+    const seen = [...host.querySelectorAll("button")].filter(t => t.checkVisibility({ visibilityProperty: true }));
+    if (!host.contains(document.activeElement) || host.querySelector(".waiting") === document.activeElement)
+      (seen.at(-1) ?? host.querySelector<HTMLElement>("p[tabindex]"))?.focus();
   }
 }

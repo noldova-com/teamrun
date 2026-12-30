@@ -156,6 +156,12 @@ export class CheckedChat {
     return this.host.engine.readWorkCheckAsync(new MessageIdParams(reply.id));
   }
 
+  public async changesAsync(reply: Message): Promise<string> {
+    const { messageId, at, files } = await this.host.engine.readWorkCheckChangesAsync(new MessageIdParams(reply.id));
+    Assert.areEqual(`${reply.id} ${(await this.checkOfAsync(reply)).at}`, `${messageId} ${at}`);
+    return files.join();
+  }
+
   public listAsync(): Promise<WorkChecksPayload> {
     return this.host.engine.listWorkChecksAsync(new ChatIdParams(this.chat.id));
   }
