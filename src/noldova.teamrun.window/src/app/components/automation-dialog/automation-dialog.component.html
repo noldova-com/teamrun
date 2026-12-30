@@ -142,11 +142,12 @@ LICENSE file in the root directory of this source tree.
       <span class="nol-teamrun-field-label">{{ resources.permissionModeLabel }}</span>
       <nol-select class="nol-teamrun-automation-mode" [label]="resources.permissionModeLabel" [options]="modeOptions()" [value]="mode()" [disabled]="saving()"
         [describedBy]="modeHintId" (valueChange)="changeMode($event)" />
-      <span class="nol-teamrun-muted" [id]="modeHintId">{{ resources.automationModeHint }}</span>
+      @if (modeWarning(); as message) {
+        <nol-field-message class="nol-teamrun-automation-warning" [id]="modeHintId" [kind]="warning">{{ message }}</nol-field-message>
+      } @else {
+        <span class="nol-teamrun-muted" [id]="modeHintId">{{ resources.automationModeHint }}</span>
+      }
     </div>
-    @if (modeWarning(); as message) {
-      <nol-field-message class="nol-teamrun-automation-warning" [kind]="warning">{{ message }}</nol-field-message>
-    }
     @if (error(); as message) {
       <nol-field-message class="nol-teamrun-dialog-error">{{ message }}</nol-field-message>
     }

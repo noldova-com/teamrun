@@ -25,6 +25,7 @@ import {
   Chat,
   ChatArchive,
   ChatListParams,
+  ChatListPart,
   ChatMemberSettings,
   Harness,
   MethodName,
@@ -124,9 +125,10 @@ describe("AutomationDialogComponent", () => {
       .answer(MethodName.AutomationList, () => new AutomationsPayload([], [], false).toJson())
       .answer(MethodName.AutomationSave, () => new AutomationsPayload([], [], false).toJson())
       .answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), home.toJson()])
-      .answer(MethodName.ProviderModelCatalog, t => SampleData.catalog([], true, false, null, false,
-        ProviderListModelsParams.fromJson(t).providerId === "a1" ? modes : modes.slice(0, 1), "ask"))
-      .answer(MethodName.ChatList, t => chats.filter(u => u.projectId === ChatListParams.fromJson(t).projectId).map(u => u.toJson()))
+      .answer(MethodName.ProviderModelCatalog, t => ProviderListModelsParams.fromJson(t).providerId === "a1"
+        ? SampleData.catalog([], true, false, null, false, modes, "ask") : SampleData.catalog([], true, false, null, false, modes.slice(0, 1)))
+      .answer(MethodName.ChatListArchived, () => new ChatListPart(chats.filter(t => t.isArchived), null).toJson())
+      .answer(MethodName.ChatList, t => chats.filter(u => !u.isArchived && u.projectId === ChatListParams.fromJson(t).projectId).map(u => u.toJson()))
       .answer(MethodName.TeammateChatSettingsList, t => TeammateIdParams.fromJson(t).teammateId !== "ada" ? []
         : chats.map(u => new TeammateChatSettings(u.id, u.title, u.id === "c1" ? "all" : null, u.id === "c2" ? new ChatMemberSettings(null, null, null, "a2") : null).toJson()))
       .answerModule("git.status", () => new GitStatus("main", null, null, [], false, "f", null,
@@ -294,8 +296,9 @@ describe("AutomationDialogComponent", () => {
     await choose("chat", "c1");
     expect([titles("mode"), textOf("automation-warning")])
       .toEqual([["Full access, as Ada has now", "Read only", "Ask first", "Edit files"], Resources.automationUnrestrictedWarning]);
+    expect(select("mode").describedBy()).toBe(find("automation-warning").id);
     await choose("mode", "ask");
-    expect(textOf("automation-warning")).toBeNull();
+    expect([textOf("automation-warning"), document.getElementById(select("mode").describedBy() ?? "")?.innerText]).toEqual([null, Resources.automationModeHint]);
     await choose("chat", "c2");
     await Wait.until(() => expect(titles("mode")).toEqual(["As Ada has now", "ask", "Read only"]));
     expect(textOf("automation-warning")).toBe(Resources.automationUnknownModeWarning);
@@ -438,7 +441,6 @@ describe("AutomationDialogComponent", () => {
 
   it("is reached whole by keyboard, named for a screen reader, seen under forced colors and fits at 200% zoom", async () => {
     await create();
-    await save();
 
     expect(await AccessibilityFixture.expectKeyboardAsync(element())).toBeGreaterThan(0);
     expect(AccessibilityFixture.expectNamed(element())).toBeGreaterThan(0);
