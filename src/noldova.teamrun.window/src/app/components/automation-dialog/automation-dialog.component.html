@@ -152,8 +152,12 @@ LICENSE file in the root directory of this source tree.
       <nol-field-message class="nol-teamrun-dialog-error">{{ message }}</nol-field-message>
     }
   </form>
+  @if (modeNote(); as message) {
+    <nol-field-message nolDialogAction class="nol-teamrun-automation-footer-note" [id]="footerNoteId" [kind]="warning">{{ message }}</nol-field-message>
+  }
   <button type="button" nol-button nolDialogAction class="nol-teamrun-cancel" [variant]="variants.Text" [disabled]="saving()"
     (click)="dismiss()">{{ resources.cancelLabel }}</button>
   <button type="submit" form="nol-teamrun-automation-form" nol-button nolDialogAction class="nol-teamrun-save"
+    [attr.aria-describedby]="modeNote() === null ? null : footerNoteId"
     [disabled]="saving() || isReading()">{{ resources.saveLabel }}</button>
 </nol-dialog>

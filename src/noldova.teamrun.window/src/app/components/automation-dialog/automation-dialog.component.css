@@ -37,6 +37,11 @@
   }
 }
 
+.nol-teamrun-automation-footer-note {
+  align-self: center;
+  margin-inline-end: auto;
+}
+
 .nol-teamrun-automation-text {
   resize: vertical;
 }

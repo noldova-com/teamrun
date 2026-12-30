@@ -306,6 +306,20 @@ describe("AutomationDialogComponent", () => {
     expect([select("mode").value(), titles("mode"), textOf("automation-warning"), find<HTMLButtonElement>("save").disabled]).toEqual(["", ["As Cy has now"], null, false]);
   });
 
+  it("says beside Save, outside what scrolls, that the chosen mode runs without asking, from where the fields start", async () => {
+    await create();
+    expect([textOf("automation-footer-note"), find("save").getAttribute("aria-describedby")]).toEqual([null, null]);
+    await choose("chat", "c1");
+    const [note, cancel, warning] = [find("automation-footer-note"), find("cancel").getBoundingClientRect(), find("automation-warning").getBoundingClientRect()];
+    const box = note.getBoundingClientRect();
+
+    expect([note.innerText.trim(), Object.isNull(note.closest(".nol-dialog-body")), find("save").getAttribute("aria-describedby")])
+      .toEqual([Resources.automationRunsUnasked, true, note.id]);
+    expect([Math.abs(box.left - warning.left) < 1, box.right <= cancel.left, box.top >= cancel.top && box.bottom <= cancel.bottom]).toEqual([true, true, true]);
+    await choose("mode", "edit");
+    expect(textOf("automation-footer-note")).toBeNull();
+  });
+
   it("warns of a provider that has no permission modes", async () => {
     await create(null, t => t.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([])));
 

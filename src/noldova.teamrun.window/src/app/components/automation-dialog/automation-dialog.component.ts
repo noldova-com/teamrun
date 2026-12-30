@@ -43,6 +43,7 @@ export class AutomationDialogComponent {
   protected readonly warning: FieldMessageKind = FieldMessageKind.Warning;
   protected readonly chatHintId: string = "nol-teamrun-automation-chat-hint";
   protected readonly modeHintId: string = "nol-teamrun-automation-mode-hint";
+  protected readonly footerNoteId: string = "nol-teamrun-automation-footer-note";
   private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly injector: Injector = inject(Injector);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -99,6 +100,7 @@ export class AutomationDialogComponent {
   protected readonly mode: Signal<string> = computed(() => this.modes()?.isOwn(this.chosenMode()) === true ? String.empty : this.chosenMode());
   protected readonly isReading: Signal<boolean> = computed(() => !Object.isNull(this.provider()) && Object.isNull(this.catalog()));
   protected readonly modeWarning: Signal<string | null> = computed(() => this.modes()?.warningOf(this.mode() === String.empty ? null : this.mode()) ?? null);
+  protected readonly modeNote: Signal<string | null> = computed(() => this.modes()?.noteOf(this.mode() === String.empty ? null : this.mode()) ?? null);
   protected readonly teammateOptions: Signal<readonly SelectOption[]> = computed(() => this.store().teammates()
     .filter(t => !t.temporary || t.id === this.teammateId()).map(t => new SelectOption(t.id, t.name)));
   protected readonly projectOptions: Signal<readonly SelectOption[]> = computed(() => [new SelectOption(String.empty, Resources.automationNoProjectLabel),

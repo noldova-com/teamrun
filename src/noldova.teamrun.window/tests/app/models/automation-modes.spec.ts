@@ -44,4 +44,11 @@ describe("AutomationModes", () => {
     expect(new AutomationModes(catalogOf([]), "Codex", null).warningOf(null)).toBe(Resources.formatAutomationWithoutModes("Codex"));
     expect(new AutomationModes(catalogOf([], true), "Codex", null).warningOf(null)).toBe(Resources.automationUnknownModeWarning);
   });
+
+  it("says shortly that a mode asks nothing, and only that it may of an unknown one and of a provider without modes", () => {
+    const notes = [null, "read", "ask", "edit", "odd", "gone"].map(t => modesOf("all").noteOf(t));
+
+    expect(notes).toEqual([Resources.automationRunsUnasked, null, null, null, Resources.automationMayRunUnasked, Resources.automationMayRunUnasked]);
+    expect(new AutomationModes(catalogOf([]), "Codex", null).noteOf(null)).toBe(Resources.automationMayRunUnasked);
+  });
 });

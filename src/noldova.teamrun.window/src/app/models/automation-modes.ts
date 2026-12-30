@@ -49,6 +49,12 @@ export class AutomationModes {
     return level === AutomationModes.unrestrictedLevel ? Resources.automationUnrestrictedWarning : null;
   }
 
+  public noteOf(mode: string | null): string | null {
+    if (Object.isNull(this.warningOf(mode)))
+      return null;
+    return this.modeOf(mode)?.unrestricted === true ? Resources.automationRunsUnasked : Resources.automationMayRunUnasked;
+  }
+
   private static levelOf(mode: ProviderMode | undefined): number | null {
     if (mode?.unrestricted === true)
       return AutomationModes.unrestrictedLevel;

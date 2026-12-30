@@ -349,6 +349,8 @@ export class Resources {
     "In this mode the teammate changes files and runs commands without asking, also while you are away.";
   public static readonly automationUnknownModeWarning: string =
     "TeamRun doesn't know what this mode allows. The teammate may change files and run commands without asking, also while you are away.";
+  public static readonly automationRunsUnasked: string = "Runs without asking";
+  public static readonly automationMayRunUnasked: string = "May run without asking";
   public static readonly automationTextMissing: string = "Say what the teammate should do.";
   public static readonly automationNameMissing: string = "Give it a name.";
   public static readonly automationTeammateMissing: string = "Add a teammate first.";
