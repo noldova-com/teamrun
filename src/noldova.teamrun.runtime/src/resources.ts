@@ -210,6 +210,7 @@ export class Resources {
     [SaveStep.Flush]: "waiting for the disk to flush it"
   };
   public static readonly showAutomationsCommand: string = "showAutomations";
+  public static readonly automationIdArgument: string = "automationId";
   public static readonly automationOffNotice: string = "automationOff";
   public static readonly automationWaitsNotice: string = "automationWaits";
   public static readonly automationWaitsText: string = "It asks for your permission. Open its chat to answer.";

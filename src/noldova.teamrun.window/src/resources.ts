@@ -397,6 +397,10 @@ export class Resources {
   public static readonly automationNextRoom: number = 48;
   public static readonly automationLastRoom: number = 36;
   public static readonly automationTimeGroupLabel: string = "At a set time";
+  public static readonly automationRunsLabel: string = "Runs";
+  public static readonly automationWaitsInside: string = "Something in here waits for you";
+  public static readonly automationFailedInside: string = "Something in here failed or turned itself off";
+  public static readonly automationIdArgument: string = "automationId";
   public static readonly todayLabel: string = "Today";
   public static readonly todayWord: string = "today";
   public static readonly tomorrowWord: string = "tomorrow";
@@ -2236,6 +2240,7 @@ export class Resources {
   public static readonly finishedTasksTitle: string = "Finished";
   public static readonly finishedToggleSelector: string = ".tasks-finished .tasks-toggle";
   public static readonly closedTaskGroupsStorageKey: string = "teamrun.closedTaskGroups";
+  public static readonly closedAutomationSectionsStorageKey: string = "teamrun.closedAutomationSections";
   public static readonly finishedTasksShown: number = 10;
   public static readonly listFollowDistance: number = 120;
   public static readonly backgroundTaskPageSize: number = 100;
@@ -5062,6 +5067,10 @@ export class Resources {
 
   public static formatDeleteAutomation(name: string): string {
     return `Delete “${name}”? A run that still works stops. Its chats stay.`;
+  }
+
+  public static formatAutomationSectionId(section: string): string {
+    return `nol-teamrun-automations-${section}`;
   }
 
   public static formatAutomationMenu(name: string): string {

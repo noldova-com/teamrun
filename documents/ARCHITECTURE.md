@@ -2606,6 +2606,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   It saves the mode it shows, also when that is the teammate's own, so the runtime refuses it if the teammate no longer has it, and while the chats aren't read, or can't be, it keeps the saved mode of a chosen chat's automation, says why it can't be changed, and doesn't save.
   In high-contrast colors the form gives its pressed weekdays a look of its own, until ui-components#1075 gives the kit's plain button one.
   `AutomationsViewComponent` lists the automations by what starts them, with the newest runs below, and opens the form; as the page narrows, the next time leaves a row first and then the last run, and one that waits, failed, was stopped, skipped or missed moves to the row's second line.
+  Each group and the runs fold by their heading; `AutomationFoldsService` keeps what is folded in the window's local storage, as `TaskGroupFoldsService` does, both on `StoredFolds`.
+  A folded heading shows a dot while something in it waits for the person, failed or turned itself off, and `teamrun.showAutomations` with an automation's id, as the notice of one that turned itself off runs it, opens that automation's group.
   A row shows its switch and the button of its menu, which a right click on the row opens too: Run now or Stop, Edit, the chats the automation started and Delete automation.
   A row shows the run that is still open before a later one that was skipped, and the focus moves to the row that takes a gone one's place.
   A message an automation sent shows its name and the automations' icon in the chat (`MessageHeaders`).

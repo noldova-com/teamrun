@@ -117,7 +117,7 @@ export class AutomationNoticesTests {
     Assert.areEqual("0,1", [working, context.notifications.length].join());
     Assert.areEqual(JSON.stringify([["teamrun.automationOff", "a1", Resources.formatAutomationOff("Morning check"), "It failed.", NotificationSeverity.Error]]),
       JSON.stringify(context.shownNotices().map(t => [t.kind.text, t.key, t.title, t.text, t.severity])));
-    Assert.areEqual(JSON.stringify(new CommandRun(QualifiedName.parse("teamrun.showAutomations"), {}).toJson()),
+    Assert.areEqual(JSON.stringify(new CommandRun(QualifiedName.parse("teamrun.showAutomations"), { automationId: "a1" }).toJson()),
       JSON.stringify(context.shownNotices()[0]?.open?.toJson()));
   }
 

@@ -1882,6 +1882,8 @@ export declare class Resources {
   public static formatHeldRuntime(held: number, processor: number, times: ReadonlyMap<string, number>, requests: readonly string[]): string;
   /** The command that opens the page of the automations. */
   public static readonly showAutomationsCommand: string;
+  /** The argument naming the automation `showAutomations` leads to: `automationId`. */
+  public static readonly automationIdArgument: string;
   /** The kind of the notice that an automation turned itself off, without the module's id. */
   public static readonly automationOffNotice: string;
   /** The kind of the notice that a run of an automation waits for the person's permission, without the module's id. */

@@ -72,6 +72,9 @@ describe("AutomationsViewComponent", () => {
     runOf("watched", AutomationRunState.Done, yesterday, "started late, since TeamRun was closed, the computer slept or another run went first")
   ], false);
 
+  const foldsKey = "teamrun.closedAutomationSections";
+  const labels = [Resources.automationTimeGroupLabel, Resources.automationOnGitHubLabel, Resources.automationRunsLabel];
+
   let clock: FakeClock;
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<AutomationsViewComponent>;
@@ -98,6 +101,13 @@ describe("AutomationsViewComponent", () => {
   };
   const menuNames = (): string[] => [...document.querySelectorAll<HTMLElement>("nol-menu > *")]
     .map(t => t.querySelector<HTMLElement>(".nol-menu-item-label")?.innerText.trim() ?? "|");
+  const heading = (label: string): HTMLElement => Required.of(all(".nol-section-header-toggle").find(t => t.textContent.includes(label)));
+  const foldAsync = async (label: string): Promise<void> => {
+    heading(label).click();
+    await settleAsync();
+  };
+  const headings = (): string[] => all("nol-section-header").map(t => [t.querySelector(".nol-section-header-toggle")?.getAttribute("aria-expanded"),
+    t.querySelector("[role=img]")?.getAttribute("aria-label") ?? "-"].join(" "));
   const lastLine = (selector: string): string[] => all(selector).map(t => t.innerText.replaceAll("\u202f", " ").trim());
   const show = async (payload: AutomationsPayload): Promise<void> => {
     context.emit(EventName.AutomationsChanged, payload.toJson());
@@ -120,6 +130,7 @@ describe("AutomationsViewComponent", () => {
   afterEach(() => {
     ChatStoreService.release(context);
     AppearanceFixture.reset();
+    localStorage.removeItem(foldsKey);
     vi.useRealTimers();
   });
 
@@ -150,7 +161,7 @@ describe("AutomationsViewComponent", () => {
   });
 
   it("groups the automations by what starts them, with one sign-in above those on GitHub, and leaves out an empty group", async () => {
-    const groupsOf = (): string[] => all(".list > .group").map(t => t.innerText);
+    const groupsOf = (): string[] => all(".list .nol-section-header-label").map(t => t.textContent.trim());
     const [both, signIns, text] = [groupsOf(), all(".sign-in").length, element().innerText.split(ProtocolResources.automationGitHubSignedOut).length - 1];
     all(".nol-teamrun-sign-in")[0]?.click();
     await Wait.until(() => expect(context.ranCommands).toEqual([new RanCommand(Resources.openSettingsCommand,
@@ -159,6 +170,98 @@ describe("AutomationsViewComponent", () => {
     await Wait.until(() => expect(all(".nol-teamrun-item")).toHaveLength(1));
 
     expect([both, signIns, text, groupsOf()]).toEqual([[Resources.automationTimeGroupLabel, Resources.automationOnGitHubLabel], 1, 1, [Resources.automationTimeGroupLabel]]);
+  });
+
+  it("folds each group and the runs by their heading, which keeps the focus, and keeps them folded when the page is opened again", async () => {
+    const rowsOf = (): number[] => [".nol-teamrun-item", ".sign-in", ".nol-teamrun-automation-run"].map(t => all(t).length);
+    const seen = [rowsOf()];
+    for (const label of labels) {
+      heading(label).focus();
+      await foldAsync(label);
+      seen.push(rowsOf());
+      expect(document.activeElement).toBe(heading(label));
+    }
+    expect(seen).toEqual([[3, 1, 2], [1, 1, 2], [0, 0, 2], [0, 0, 0]]);
+    expect(all(".nol-section-header-toggle").map(t => document.getElementById(t.getAttribute("aria-controls") ?? "")?.childElementCount)).toEqual([0, 0, 0]);
+
+    fixture.destroy();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: ClockService, useValue: clock }] });
+    fixture = TestBed.createComponent(AutomationsViewComponent);
+    fixture.autoDetectChanges();
+    await Wait.until(() => expect(all("nol-section-header")).toHaveLength(3));
+    await settleAsync();
+    expect(rowsOf()).toEqual([0, 0, 0]);
+    all(".nol-teamrun-stop-all")[0]?.click();
+    await Wait.until(() => expect(context.parametersOf(MethodName.AutomationHold)).toEqual(new AutomationHoldParams(true).toJson()));
+
+    await foldAsync(Resources.automationTimeGroupLabel);
+    expect(rowsOf()).toEqual([2, 0, 0]);
+  });
+
+  it.each([{ what: "waits for an answer", state: AutomationRunState.WaitsForPerson, isOn: true, note: null,
+    dots: [Resources.automationWaitsInside, Resources.automationWaitsInside] },
+    { what: "failed", state: AutomationRunState.Failed, isOn: true, note: null, dots: [Resources.automationFailedInside, Resources.automationFailedInside] },
+    { what: "turned itself off", state: AutomationRunState.Done, isOn: false, note: "It failed three times.", dots: [Resources.automationFailedInside, "-"] },
+    { what: "was turned off by the person", state: AutomationRunState.Done, isOn: false, note: null, dots: ["-", "-"] },
+    { what: "went well", state: AutomationRunState.Done, isOn: true, note: null, dots: ["-", "-"] },
+    { what: "waits for usage", state: AutomationRunState.Working, isOn: true, note: "Waits for usage.", dots: ["-", "-"] }])(
+    "shows on a folded heading that something in it $what, and nothing while it is open",
+    async ({ state, isOn, note, dots }) => {
+      const earlier = new AutomationRun("earlier", "timed", "Morning summary", AutomationRunState.Failed, yesterday, yesterday, yesterday, null, null, null);
+      await show(new AutomationsPayload([new Automation("timed", ruleOf("Morning summary", weekdays, null), isOn, null, null, note)],
+        [runOf("timed", state, at, null), earlier], false));
+      const open = headings();
+      await foldAsync(Resources.automationTimeGroupLabel);
+      await foldAsync(Resources.automationRunsLabel);
+
+      expect([open, headings()]).toEqual([["true -", "true -"], dots.map(t => `false ${t}`)]);
+    });
+
+  it("shows on the folded GitHub heading that a sign-in is missing", async () => {
+    await foldAsync(Resources.automationOnGitHubLabel);
+
+    expect(headings()).toEqual(["true -", `false ${Resources.automationWaitsInside}`, "true -"]);
+  });
+
+  it("sets its headings to the page's edges, words and dot alike, with the same space above each", async () => {
+    await show(new AutomationsPayload([Required.of(shown.automations[0]), new Automation("quiet", ruleOf("Quiet", null, issues), true, null, null, null)], shown.runs, false));
+    for (const width of [400, 1000]) {
+      await widenAsync(width);
+      const startOf = (selector: string): number => Math.round(Required.of(all(selector)[0]).getBoundingClientRect().left * 10) / 10;
+      expect([startOf("nol-section-header"), startOf(".list .nol-section-header-label")]).toEqual([startOf(".run"), startOf(".title")]);
+      const gapAbove = (label: string, row: number): number => Math.round((Required.of(heading(label).closest("nol-section-header")).getBoundingClientRect().top
+        - Required.of(all(".nol-teamrun-item")[row]).getBoundingClientRect().bottom) * 10) / 10;
+      expect(gapAbove(Resources.automationRunsLabel, 1)).toBe(gapAbove(Resources.automationOnGitHubLabel, 0));
+    }
+    await foldAsync(Resources.automationTimeGroupLabel);
+    expect(Required.of(all("[role=img]")[0]).getBoundingClientRect().right).toBeCloseTo(Required.of(all(".header")[0]).getBoundingClientRect().right, 0);
+  });
+
+  it("opens the group of the automation it is led to, brings its row into view, and leaves the others folded", async () => {
+    for (const label of labels)
+      await foldAsync(label);
+    ChatStoreService.of(context).openAutomations("watched");
+    await Wait.until(() => expect(all(".nol-teamrun-item")).toHaveLength(1));
+
+    expect(headings().map(t => t.split(" ")[0])).toEqual(["false", "true", "false"]);
+    await foldAsync(Resources.automationOnGitHubLabel);
+    ChatStoreService.of(context).openAutomations("gone");
+    await settleAsync();
+    expect(all(".nol-teamrun-item")).toEqual([]);
+  });
+
+  it("opens the group that a new automation goes into once the form closes", async () => {
+    await foldAsync(Resources.automationTimeGroupLabel);
+    all(".nol-teamrun-add")[0]?.click();
+    await Wait.until(() => Required.of(document.querySelector("nol-teamrun-automation-dialog")));
+    const added = new Automation("added", ruleOf("Added", weekdays, null), true, next, null, null);
+    await show(new AutomationsPayload([...shown.automations, added], shown.runs, false));
+    const during = all(".nol-teamrun-item").length;
+    document.querySelector<HTMLElement>("nol-teamrun-automation-dialog .nol-teamrun-cancel")?.click();
+    await Wait.until(() => expect(all(".nol-teamrun-item")).toHaveLength(4));
+
+    expect(during).toBe(1);
   });
 
   it("drops the next time first and the last run after it as the page gets narrower", async () => {
@@ -254,7 +357,7 @@ describe("AutomationsViewComponent", () => {
     all(".run")[0]?.click();
     await Wait.until(() => expect(context.ranCommands).toEqual([new RanCommand(Resources.openChatCommand, { [Resources.chatIdArgument]: "c1" })]));
 
-    expect(all(".runs > .group").map(t => t.innerText)).toEqual([Resources.todayLabel, Resources.yesterdayLabel]);
+    expect(all(".days > .group").map(t => t.innerText)).toEqual([Resources.todayLabel, Resources.yesterdayLabel]);
     expect(lines).toEqual([["The run of timed", "Waits for your answer · Started by you"],
       ["The run of watched", "Started late, since TeamRun was closed, the computer slept or another run went first · Done in 1s"]]);
   });
@@ -562,11 +665,11 @@ describe("AutomationsViewComponent", () => {
 
   it("follows the clock while it is open", async () => {
     await show(new AutomationsPayload(shown.automations, [runOf("timed", AutomationRunState.Done, at, null)], false));
-    const before = lastLine(".runs > .group");
+    const before = lastLine(".days > .group");
     clock.advance(86_400_000);
     await settleAsync();
 
-    expect([before, lastLine(".runs > .group"), clock.intervals]).toEqual([[Resources.todayLabel], [Resources.yesterdayLabel], [Resources.automationClockInterval]]);
+    expect([before, lastLine(".days > .group"), clock.intervals]).toEqual([[Resources.todayLabel], [Resources.yesterdayLabel], [Resources.automationClockInterval]]);
     fixture.destroy();
     expect(clock.running).toBe(0);
   });

@@ -183,6 +183,23 @@ describe("TeamRun's window part", () => {
     expect([context.dialogs, context.keptDocuments]).toEqual([[], []]);
   });
 
+  it("opens the automations from their command, led to the one it names, or to none", async () => {
+    const context = new FakeWindowPartContext();
+    await createPart().activateAsync(context);
+    const store = ChatStoreService.of(context);
+    const show = context.commands.find(t => t.name === Resources.showAutomationsCommand);
+
+    const led: (string | null)[] = [];
+    for (const argument of [{ [Resources.automationIdArgument]: "a1" }, null, { [Resources.automationIdArgument]: 7 }]) {
+      await show?.runAsync(argument);
+      led.push(store.wantedAutomationId());
+    }
+
+    expect(led).toEqual(["a1", null, null]);
+    expect(context.openedDocuments.map(t => [t.name, t.instance, t.title])).toEqual([1, 2, 3].map(() =>
+      [Resources.automationsDocumentName, Resources.automationsDocumentInstance, Resources.automationsTitle]));
+  });
+
   it("opens Providers from Manage providers under the first teammate step's name while that step shows, and as Providers once it closes", async () => {
     const context = new FakeWindowPartContext();
     await createPart().activateAsync(context);

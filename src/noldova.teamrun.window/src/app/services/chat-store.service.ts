@@ -535,6 +535,7 @@ export class ChatStoreService {
   });
   public readonly rewoundDraft: Signal<RewoundDraft | null> = this.rewoundDraftSignal.asReadonly();
   public readonly loaded: Signal<boolean> = this.loadedSignal.asReadonly();
+  public readonly wantedAutomationId: WritableSignal<string | null> = signal(null);
   public readonly waitingControls: MessageControlState = new MessageControlState();
   public readonly resyncs: Signal<number> = this.resyncsSignal.asReadonly();
   public readonly sendKey: Signal<SendKey> = this.sendKeySignal.asReadonly();
@@ -2996,6 +2997,11 @@ export class ChatStoreService {
 
   public openProviders(): void {
     this.context.openDocument(Resources.providersDocumentName, Resources.providersDocumentInstance, this.providersTitle());
+  }
+
+  public openAutomations(automationId: string | null): void {
+    this.wantedAutomationId.set(automationId);
+    this.context.openDocument(Resources.automationsDocumentName, Resources.automationsDocumentInstance, Resources.automationsTitle);
   }
 
   public async showChatPageAsync(conversationId: string): Promise<void> {
