@@ -371,7 +371,7 @@ export class PermissionAsksTests {
     if (cards > 0)
       await host.engine.decideAsync(new ApprovalDecideParams((await PermissionAsksTests.pendingAsync(host, chat.id)).id, "allowOnce"));
     const answer = await asking;
-    const shown = (await host.approvals.listAsync(new ChatIdParams(chat.id))).length;
+    const shown = host.listener.count(EventName.ApprovalCreated);
     await host.engine.cancelAsync(new MessageIdParams(reply));
     await host.engine.waitForIdle();
 
