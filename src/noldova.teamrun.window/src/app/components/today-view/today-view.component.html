@@ -24,8 +24,8 @@ LICENSE file in the root directory of this source tree.
           <nol-teamrun-today-row [teammate]="store.teammate(account.row.last.teammateId)" [others]="othersOf(account.row.last.teammateId, account.row.teammateIds)"
             [chat]="chatOf(account.row.last.chatId)" [at]="account.row.last.endedAt" [now]="now()" [isGone]="account.isGone" (opened)="showReply(account.row.last.chatId, account.row.last.messageId)">
             <div class="asks">
-              <button type="button" class="nol-teamrun-today-open" data-truncates [nolTooltip]="resources.formatSignedOutAccount(account.row.label)" [nolTooltipTruncated]="true"
-                (nolTeamrunKeepsTab)="keepReply(account.row.last.chatId, account.row.last.messageId)">{{ resources.formatSignedOutAccount(account.row.label) }}</button>
+              <button type="button" class="nol-teamrun-today-open" data-truncates [nolTooltip]="resources.formatSignedOutOf(account.row.label)" [nolTooltipTruncated]="true"
+                (nolTeamrunKeepsTab)="keepReply(account.row.last.chatId, account.row.last.messageId)">{{ resources.formatSignedOutOf(account.row.label) }}</button>
               @if (!account.isGone) {
                 <span class="actions"><button type="button" nol-button [variant]="secondary" [busy]="store.signingIn().has(account.row.id)"
                   [attr.aria-label]="resources.formatSignInTo(account.row.label)" (click)="signIn(account.row.id)">{{ resources.signInLabel }}</button></span>

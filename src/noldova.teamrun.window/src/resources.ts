@@ -5775,7 +5775,7 @@ export class Resources {
     return `nol-teamrun-today-flag-${id}`;
   }
 
-  public static formatSignedOutAccount(label: string): string {
+  public static formatSignedOutOf(label: string): string {
     return `Signed out of “${label}”`;
   }
 
