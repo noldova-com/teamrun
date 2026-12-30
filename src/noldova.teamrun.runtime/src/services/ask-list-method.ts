@@ -11,7 +11,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { ShellClients } from "@noldova/desktop.protocol";
 import type { IMethodHandler, RequestContext } from "@noldova/desktop.runtime";
 import type { IProvidersService, ProviderKindRegistry, TeammatesService } from "@noldova/teamrun.core";
-import { AccountOrder, MethodName, NameOrder, Teammate, TeammateName } from "@noldova/teamrun.protocol";
+import { AccountOrder, MethodName, NameOrder, Teammate } from "@noldova/teamrun.protocol";
 import { ClaudeAdapter } from "@noldova/teamrun.providers";
 
 import { Resources } from "../resources.js";
@@ -71,7 +71,7 @@ export class AskListMethod implements IMethodHandler {
       for (const teammate of NameOrder.sort(teammates, t => t.name)) {
         const provider = choices.get(AskAccounts.selectedId(orders, teammate.providerId, teammate));
         if (!Object.isUndefined(provider)) {
-          const avatar = { initials: TeammateName.initials(teammate.name), color: colors.get(teammate.id) ?? null };
+          const avatar = teammate.avatar(colors);
           rows.push({ id: teammate.id, name: teammate.name, avatar, provider });
         }
       }

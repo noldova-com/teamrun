@@ -321,7 +321,8 @@ export class RuntimePartTests {
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
     const asked: string[] = [];
-    adapter.listModels = async () => new ProviderModelList([new ProviderModel("fast", "Fast", "", [], true, null, true)], true);
+    adapter.listModels = async () => new ProviderModelList([new ProviderModel("fast", "Fast", "", ["low"], true, null, true),
+      new ProviderModel("plain", "Plain", "", null, false, null, null)], true);
     adapter.askIsolated = async (request, listener) => {
       asked.push(request.provider?.id ?? "");
       if (asked.length === 2)
@@ -348,6 +349,20 @@ export class RuntimePartTests {
       await RuntimePartTests.callAsync(context, "teamrun.accountOrderUse", { providerId: first }, ShellClients.mainProcess);
       await RuntimePartTests.callAsync(context, "teamrun.modelAsk", { providerId: second, model: "fast", text: "Hello" }, ShellClients.commandLine);
       Assert.areEqual([second, second, first].join(), asked.join());
+      const providers = async () => RuntimePartTests.itemsOf(await RuntimePartTests.callAsync(context, "teamrun.askProviderList", null, ShellClients.commandLine));
+      const known = (await providers())[0]?.readObjectArray("models");
+      Assert.areEqual("low", known?.[0]?.readObjectArray("efforts")[0]?.readString("displayName"));
+      Assert.areEqual(0, known?.[1]?.readObjectArray("efforts").length);
+      await RuntimePartTests.callAsync(context, "teamrun.teammateCreate",
+        new TeammateCreateParams("Ada", null, second, Harness.Provider, "fast", null, null, null).toJson(), ShellClients.mainProcess);
+      const teammates = async () => RuntimePartTests.itemsOf(await RuntimePartTests.callAsync(context, "teamrun.askTeammateList", null, ShellClients.commandLine));
+      Assert.areEqual("Ada,Alice", (await teammates()).map(t => t.readString("name")).join());
+      await RuntimePartTests.callAsync(context, "teamrun.accountOrderUse", { providerId: second }, ShellClients.mainProcess);
+      database.run("UPDATE teammates SET json = json_set(json, '$.worksOnChosen', json('true'), '$.worksOn', "
+        + "json_object('providerId', 'removed', 'model', 'fast', 'effort', NULL)) WHERE id = ?", teammate.id);
+      Assert.areEqual(first, (await teammates())[1]?.readObject("provider").readString("id"));
+      database.run("UPDATE providers SET json = json_set(json, '$.enabled', json('false')) WHERE id = ?", second);
+      Assert.areEqual(0, (await providers()).length);
     }
     finally {
       await part.deactivateAsync();

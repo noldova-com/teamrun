@@ -19345,6 +19345,8 @@ export declare class Teammate {
   public withWorksOn(entry: TeammateFallback | null, isChosen?: boolean): Teammate;
   /** Reads a wire value and reports malformed fields at their JSON path; a value without `sustain`, `fallbacks`, `resetsSoonestFirst`, `temporary` or `worksOn` takes its default. */
   public static fromJson(value: unknown, path?: string): Teammate;
+  /** Returns initials and the assigned avatar color, or a null color when the teammate has no assignment. */
+  public avatar(colors: ReadonlyMap<string, number>): JsonObject;
   /** Assigns avatar colors in creation order across all teammates, reserving the first color for the default teammate. */
   public static colorsByCreation(teammates: readonly Teammate[]): ReadonlyMap<string, number>;
   /**

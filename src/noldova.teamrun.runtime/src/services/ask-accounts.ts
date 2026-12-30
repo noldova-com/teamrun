@@ -25,15 +25,11 @@ export class AskAccounts {
   }
 
   public static selectedId(orders: readonly AccountOrder[], id: string, teammate: Teammate | null): string {
-    const order = orders.find(t => t.enabled && t.accounts.length > 1 && t.accounts.includes(id));
+    const order = orders.find(t => Object.isNull(teammate) ? t.enabled && t.accounts.length > 1 && t.accounts.includes(id) : t.isFollowedBy(teammate));
     if (Object.isUndefined(order))
       return id;
-    if (Object.isNull(teammate))
-      return order.inUse ?? id;
-    if (!order.isFollowedBy(teammate))
-      return id;
-    const chosen = teammate.inOrder(order).worksOn;
-    return !Object.isNull(chosen) && order.accounts.includes(chosen.providerId) ? chosen.providerId : id;
+    const selected = Object.isNull(teammate) ? order.inUse : teammate.inOrder(order).worksOn?.providerId;
+    return order.accounts.find(t => t === selected) ?? id;
   }
 
   public static isPrivate(provider: Provider, value: string): boolean {

@@ -220,7 +220,7 @@
     {
       "name": "teamrun.listAskTeammates",
       "summary": "Lists teammates for text questions.",
-      "description": "Shows each teammate's id, name, avatar and provider without account information.",
+      "description": "Shows each teammate's id, name, avatar and provider.",
       "arguments": [],
       "options": []
     },

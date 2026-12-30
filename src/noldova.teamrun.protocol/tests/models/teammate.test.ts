@@ -20,6 +20,10 @@ export class TeammateTests {
 
     const colors = Teammate.colorsByCreation(teammates);
 
+    const [first] = teammates;
+    Assert.isDefined(first);
+    Assert.areEqual(null, first.avatar(new Map())["color"]);
+    Assert.areEqual(2, first.avatar(colors)["color"]);
     Assert.areEqual("h,a,b,c,d,e,f,g", [...colors.keys()].join());
     Assert.areEqual("2,3,4,5,6,7,8,2", [...colors.values()].join());
     Assert.areEqual("h,b,f,c,a,e,d,g", teammates.map(t => t.id).join());
