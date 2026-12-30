@@ -98,6 +98,7 @@ export { PermissionAnswerer } from "../services/permission-answerer.js";
 export { RuntimeAppDescriptions } from "../services/runtime-app-descriptions.js";
 export { RuntimeRememberedAppGrants } from "../services/runtime-remembered-app-grants.js";
 export { ProviderKindRegistryFactory } from "../services/provider-kind-registry-factory.js";
+export { AutomationProposeTool } from "../services/automation-propose-tool.js";
 export { AutomationNotices } from "../services/automation-notices.js";
 export { ReplyFailureNotices } from "../services/reply-failure-notices.js";
 export { ProviderUpdateNotices } from "../services/provider-update-notices.js";

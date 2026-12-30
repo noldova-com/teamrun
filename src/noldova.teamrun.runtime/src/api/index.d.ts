@@ -53,11 +53,14 @@ import type { Exception } from "@noldova/context.exceptions";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
   AppLook,
+  AutomationMode,
   ChatEngine,
   DatabaseContext,
   EventSubscription,
   IAcpAgentCatalog,
   IAppDescriptions,
+  IAutomationEngine,
+  IAutomationsService,
   ICommandStarter,
   IScratchTrash,
   ScratchTrashOutcome,
@@ -116,6 +119,8 @@ import type { SqlConnection, SqlDialect, SqlProvider, SqlQuery, SqlSession, SqlT
 import type {
   AttachmentInput,
   Automation,
+  AutomationEventKind,
+  AutomationRule,
   Chat,
   ChatWork,
   CreatedPullRequest,
@@ -1893,6 +1898,80 @@ export declare class Resources {
   public static formatProviderNotUpdatedReason(reason: string): string;
   /** The window command that opens a chat, without the module's id: `openChat`. */
   public static readonly openChatCommand: string;
+  /** The tool that proposes an automation: `teamrun_propose_automation`. */
+  public static readonly proposeAutomationTool: string;
+  /** The title of `teamrun_propose_automation`. */
+  public static readonly proposeAutomationTitle: string;
+  /** The description of `teamrun_propose_automation`. */
+  public static readonly proposeAutomationDescription: string;
+  /** A description of an argument of `teamrun_propose_automation`. */
+  public static readonly automationNameDescription: string;
+  /** A description of an argument of `teamrun_propose_automation`. */
+  public static readonly automationTextDescription: string;
+  /** A description of an argument of `teamrun_propose_automation`. */
+  public static readonly automationRepeatDescription: string;
+  /** A description of an argument of `teamrun_propose_automation`. */
+  public static readonly automationTimeDescription: string;
+  /** A description of an argument of `teamrun_propose_automation`. */
+  public static readonly automationDateDescription: string;
+  /** A description of an argument of `teamrun_propose_automation`. */
+  public static readonly automationDaysDescription: string;
+  /** A description of an argument of `teamrun_propose_automation`. */
+  public static readonly automationHoursDescription: string;
+  /** A description of an argument of `teamrun_propose_automation`. */
+  public static readonly automationEventDescription: string;
+  /** A description of an argument of `teamrun_propose_automation`. */
+  public static readonly automationRepositoryDescription: string;
+  /** A description of an argument of `teamrun_propose_automation`. */
+  public static readonly automationOnlyMineDescription: string;
+  /** A description of an argument of `teamrun_propose_automation`. */
+  public static readonly automationInThisChatDescription: string;
+  /** An argument of `teamrun_propose_automation`. */
+  public static readonly repeatArgument: string;
+  /** An argument of `teamrun_propose_automation`. */
+  public static readonly timeArgument: string;
+  /** An argument of `teamrun_propose_automation`. */
+  public static readonly dateArgument: string;
+  /** An argument of `teamrun_propose_automation`. */
+  public static readonly daysArgument: string;
+  /** An argument of `teamrun_propose_automation`. */
+  public static readonly hoursArgument: string;
+  /** An argument of `teamrun_propose_automation`. */
+  public static readonly eventArgument: string;
+  /** An argument of `teamrun_propose_automation`. */
+  public static readonly repositoryArgument: string;
+  /** An argument of `teamrun_propose_automation`. */
+  public static readonly onlyMineArgument: string;
+  /** An argument of `teamrun_propose_automation`. */
+  public static readonly inThisChatArgument: string;
+  /** The days of the week, from Sunday. */
+  public static readonly weekdayNames: readonly string[];
+  /** Why a run an automation started proposes nothing. */
+  public static readonly automationRunRefused: string;
+  /** Why nothing was saved when the mode the person was shown isn't the teammate's any more. */
+  public static readonly automationModeMoved: string;
+  /** Why a call without a running turn proposes nothing. */
+  public static readonly automationNoRunningTurn: string;
+  /** A permission request detail's label, which the person sees. */
+  public static readonly startsLabel: string;
+  /** A permission request detail's label, which the person sees. */
+  public static readonly automationTextLabel: string;
+  /** A permission request detail's label, which the person sees. */
+  public static readonly automationModeLabel: string;
+  /** The mode's name when its provider names none. */
+  public static readonly automationOwnMode: string;
+  /** Where the runs write when not in an existing chat. */
+  public static readonly automationOwnChat: string;
+  /** What each event an automation can wait for is called on the card. */
+  public static readonly gitHubEventTexts: Readonly<Record<AutomationEventKind, string>>;
+  /** The card's title. */
+  public static formatProposeAutomationRequest(name: string, teammate: string): string;
+  /** The mode on the card, with what it does without asking where that is everything or unknown. */
+  public static formatAutomationMode(mode: AutomationMode): string;
+  /** The tool's answer once the automation is saved. */
+  public static formatAutomationAdded(name: string): string;
+  /** When a rule starts, in words. */
+  public static formatAutomationStarts(rule: AutomationRule): string;
   /** The argument naming the chat `openChat` opens: `chatId`. */
   public static readonly openChatIdArgument: string;
   public static readonly rewindWork: string;
@@ -2773,6 +2852,8 @@ export declare class TeamRunChanges {
   public static readonly resetSession: IToolDescriptor;
   /** `teamrun_move_command_to_background`: moves a direct report's running commands in a chat to the background, without asking. */
   public static readonly moveCommand: IToolDescriptor;
+  /** `teamrun_propose_automation`, which always asks the person first. */
+  public static readonly proposeAutomation: IToolDescriptor;
   /** `teamrun_flag_for_person`: puts one line in front of the person, for something that can wait, without asking. */
   public static readonly flag: IToolDescriptor;
   /** `teamrun_remove_flag`: takes back one of the caller's flags, without asking. */
@@ -3212,6 +3293,34 @@ export declare class OwnSettingsTool implements IToolHandler {
    * @param call The call, which takes no arguments.
    * @returns The provider, model, effort, speed and mode as JSON, without those that aren't set.
    * @throws ToolFailureException `Refused` when the calling turn has ended.
+   */
+  public handleAsync(call: ToolCall): Promise<ToolResult>;
+}
+
+/**
+ * Handles `teamrun_propose_automation`: shows the person the task, when it starts and the mode, and saves nothing until they allow it, in every mode. A
+ * run that an automation started can't propose one.
+ */
+export declare class AutomationProposeTool implements IToolHandler {
+  /**
+   * Initializes the handler.
+   * @param moduleId The module's id.
+   * @param automations The automations, which it saves the allowed one in.
+   * @param engine The engine, which knows the caller's mode and whether an automation started the calling turn.
+   * @param senders The source of the calling turn's token.
+   * @param chats The chats, to name the chat in the ask.
+   * @param teammates The teammates, to name the teammate in the ask.
+   */
+  public constructor(moduleId: string, automations: Pick<IAutomationsService, "saveAsync">,
+    engine: Pick<IAutomationEngine, "automationModeAsync" | "startedByItselfAsync">, senders: ISenderTokens, chats: IChatsService,
+    teammates: ITeammatesService);
+
+  /**
+   * Asks the person and saves the automation once they allow it.
+   * @param call The call.
+   * @returns A line that it was added.
+   * @throws {ToolFailureException} `Refused` for a run an automation started, for an ended turn and for a time or repository that isn't valid; the
+   * person's denial.
    */
   public handleAsync(call: ToolCall): Promise<ToolResult>;
 }
