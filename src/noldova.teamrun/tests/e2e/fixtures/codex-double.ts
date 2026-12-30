@@ -637,8 +637,13 @@ export class CodexDouble {
   }
 
   private isHeld(asked: string): boolean {
-    const turn = this.scriptedTurnOf(asked);
-    return turn?.hasField("holds") === true && turn.readBoolean("holds");
+    try {
+      const turn = this.scriptedTurnOf(asked);
+      return turn?.hasField("holds") === true && turn.readBoolean("holds");
+    }
+    catch {
+      return true;
+    }
   }
 
   private async playAsync(turn: { threadId: string; turnId: string }, scripted: JsonReader): Promise<void> {
@@ -649,7 +654,7 @@ export class CodexDouble {
       return;
     }
     while (this.isHeld(asked))
-      await setTimeout(CodexDouble.HOLD_POLL);
+      await setTimeout(CodexDouble.HOLD_POLL, null, { ref: false });
     for (const item of scripted.hasField("items") ? scripted.readObjectArray("items") : []) {
       const shown = item.toJson();
       if (scripted.hasField("outputParts"))

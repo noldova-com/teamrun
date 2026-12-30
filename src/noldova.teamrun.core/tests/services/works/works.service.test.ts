@@ -503,14 +503,16 @@ export class WorksServiceTests {
     await using works = new Works(host);
     const { id } = await host.createChatAsync();
     const alice = await WorksServiceTests.teammateAsync(host, "Alice");
+    const replyIds = new Map<string, string>();
     for (const text of ["first", "second"]) {
       const sent = await host.engine.sendAsync(new MessageSendParams(id, `@Alice ${text}`, null, null, [], [alice.id]));
       await host.engine.waitForIdle();
-      const reply = Listed.at(sent.replies, 0);
-      await WorksServiceTests.insertWakeAsync(host, { id: text, kind: "SubAgent", chatId: id, sourceMessageId: reply.id, watchedChatId: id,
-        watchedIds: [`run-${text}`], state: "Ready", text: `${text} ended.`, hop: 1, createdAt: "t", turns: 1, place: 1,
-        view: { kind: "subAgent", name: text, ending: "completed", text: "Done" } });
+      replyIds.set(text, Listed.at(sent.replies, 0).id);
     }
+    for (const [text, sourceMessageId] of replyIds)
+      await WorksServiceTests.insertWakeAsync(host, { id: text, kind: "SubAgent", chatId: id, sourceMessageId, watchedChatId: id, watchedIds: [`run-${text}`],
+        state: "Ready", text: `${text} ended.`, hop: 1, createdAt: "t", turns: 1, place: 1,
+        view: { kind: "subAgent", name: text, ending: "completed", text: "Done" } });
     await works.settleAsync();
     const waiting = (await works.service.listAsync()).working.length;
 
