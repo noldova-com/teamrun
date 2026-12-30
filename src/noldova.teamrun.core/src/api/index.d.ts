@@ -27,8 +27,10 @@ import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, Image
 import type {
   AccountOrder,
   AutomationEventKind,
+  AutomationAgreeParams,
   AutomationHoldParams,
   AutomationIdParams,
+  AutomationOffer,
   AutomationRule,
   AutomationSaveParams,
   AutomationsPayload,
@@ -5230,8 +5232,12 @@ export declare class Resources {
   public static readonly automationStartsReached: string;
   /** The line of a run for what happened on GitHub and couldn't be read any more. */
   public static readonly automationEventsMissed: string;
-  /** The note of an automation turned off since its mode may allow more than when the person saved it, and why a start or the first save after that is refused. */
+  /** The note of an automation turned off since its mode may allow more than when the person saved it, and why a start is refused after that. */
   public static readonly automationModeRaised: string;
+  /** The same where TeamRun can't tell any more what the mode allows, so that a person can only choose another one. */
+  public static readonly automationModeUnclear: string;
+  /** Why agreeing to a level is refused: the automation or its mode changed since the person saw the offer. */
+  public static readonly automationOfferPassed: string;
   /** The note of an automation turned off since what happened on GitHub can't be followed from its place any more. */
   public static readonly automationPlaceLost: string;
   /** The note of an automation while GitHub can't be read, when the failure has no words of its own. */
@@ -21182,6 +21188,8 @@ export declare class AutomationMode {
   public constructor(kind: string, id: string | null, level: number | null, name: string | null);
   /** Whether the other allows the same: the same mode of the same kind of provider, at the same level. */
   public isSame(other: AutomationMode): boolean;
+  /** What saving keeps: the other, or this one where the other is the same mode and allows more now or TeamRun can't tell. */
+  public savedAgain(now: AutomationMode): AutomationMode;
   /** Whether the other is this same mode and may allow more now. */
   public isRaisedTo(now: AutomationMode): boolean;
 }
@@ -21197,7 +21205,9 @@ export declare class AutomationModes {
   /** The same mode, refused with a Conflict where there is none. */
   public static requireWithin(adapter: IProviderAdapter, mode: string | null, saved: SenderAutomation): string | null;
   /** Why no mode is left: the saved one may allow more now, or none keeps to it. */
-  public static refusalOf(adapter: IProviderAdapter, mode: string | null, saved: SenderAutomation): string;
+  public static refusalOf(adapter: IProviderAdapter, saved: SenderAutomation): string;
+  /** What a person reads once the saved mode may allow more: at this level, or null where TeamRun can't tell. */
+  public static raisedNoteOf(level: number | null): string;
   /** Whether a level may allow more than the saved one; an unknown level, null, may allow more than any known one but full access. */
   public static allowsMore(level: number | null, saved: number | null): boolean;
 }
@@ -21358,6 +21368,8 @@ export interface IAutomationsService {
   switchAsync(params: AutomationSwitchParams): Promise<AutomationsPayload>;
   runNowAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
   stopAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
+  /** Lets an automation use its mode at the level the offer names and leaves it off; refused once either changed. */
+  agreeAsync(params: AutomationAgreeParams): Promise<AutomationsPayload>;
   holdAsync(params: AutomationHoldParams): Promise<AutomationsPayload>;
 }
 
@@ -21389,6 +21401,7 @@ export declare class AutomationsService implements IAutomationsService {
   public switchAsync(params: AutomationSwitchParams): Promise<AutomationsPayload>;
   public runNowAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
   public stopAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
+  public agreeAsync(params: AutomationAgreeParams): Promise<AutomationsPayload>;
   public holdAsync(params: AutomationHoldParams): Promise<AutomationsPayload>;
 }
 

@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { AutomationModes } from "./automation-modes.js";
 
 export class AutomationMode {
@@ -25,7 +27,15 @@ export class AutomationMode {
     return this.kind === other.kind && this.id === other.id && this.level === other.level;
   }
 
+  public savedAgain(now: AutomationMode): AutomationMode {
+    return this.isModeOf(now) && (Object.isNull(now.level) || this.isRaisedTo(now)) ? this : now;
+  }
+
   public isRaisedTo(now: AutomationMode): boolean {
-    return this.kind === now.kind && this.id === now.id && AutomationModes.allowsMore(now.level, this.level);
+    return this.isModeOf(now) && AutomationModes.allowsMore(now.level, this.level);
+  }
+
+  private isModeOf(other: AutomationMode): boolean {
+    return this.kind === other.kind && this.id === other.id;
   }
 }

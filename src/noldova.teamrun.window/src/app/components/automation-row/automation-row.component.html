@@ -40,6 +40,10 @@ LICENSE file in the root directory of this source tree.
   <span hidden [nolContextMenuTriggerFor]="menu" nolTeamrunContextMenuState (menuOpened)="isMenuOpen.set(true)" (menuClosed)="isMenuOpen.set(false)"></span>
   <ng-template #menu>
     <nol-menu [attr.aria-label]="resources.formatAutomationMenu(automation().rule.name)">
+      @if (automation().offer; as offer) {
+        <button type="button" nol-menu-item class="nol-teamrun-agree" [label]="offer.label" (triggered)="agreed.emit(offer)"></button>
+        <nol-menu-separator />
+      }
       <button type="button" nol-menu-item [class.nol-teamrun-stop]="isOpen()" [class.nol-teamrun-run]="!isOpen()"
         [icon]="isOpen() ? resources.stopReplyIcon : resources.runAutomationIcon" [label]="runLabel()" [disabled]="isWaiting()" (triggered)="runOrStop()"></button>
       <button type="button" nol-menu-item class="nol-teamrun-edit" [icon]="resources.editIcon" [label]="resources.editLabel" (triggered)="edited.emit()"></button>

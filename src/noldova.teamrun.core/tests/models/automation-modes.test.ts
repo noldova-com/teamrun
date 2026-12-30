@@ -49,9 +49,11 @@ export class AutomationModesTests {
     const saved = AutomationModesTests.savedOf(adapter, "ask");
     adapter.modeIds = ["edit", "all"];
 
-    const error = Assert.throws(() => AutomationModes.requireWithin(adapter, "all", saved), ServiceException);
+    const error = Assert.throws(() => AutomationModes.requireWithin(adapter, "all", saved.withLevelOnly(Resources.handOffAsksLevel)), ServiceException);
+    const gone = Assert.throws(() => AutomationModes.requireWithin(adapter, "all", saved), ServiceException);
 
     Assert.areEqual(Resources.formatAutomationModeUnkept(adapter.descriptor.displayName), error.message);
+    Assert.areEqual(Resources.automationModeUnclear, gone.message);
     Assert.areEqual("edit", AutomationModes.requireWithin(adapter, "edit", new SenderAutomation("a1", "fake", "edit", Resources.handOffEditsUnaskedLevel)));
   }
 

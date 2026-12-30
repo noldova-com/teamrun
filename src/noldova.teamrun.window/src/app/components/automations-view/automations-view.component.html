@@ -59,7 +59,7 @@ LICENSE file in the root directory of this source tree.
             [chats]="chatsOf(automation)" [now]="now()" [isBusy]="automations.isBusy()" [isHeld]="isHeld()"
             [showsNext]="showsNext()" [showsLast]="showsLast()"
             (ran)="run(automation)" (stopped)="stop(automation)" (edited)="edit(automation)" (removed)="remove(automation)" (turned)="turn(automation, $event)"
-            (chatOpened)="openChat($event)"></li>
+            (agreed)="agree(automation, $event)" (chatOpened)="openChat($event)"></li>
         }
       </ul>
     }

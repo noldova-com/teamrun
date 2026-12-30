@@ -15,8 +15,8 @@ import {
   ApprovalAsk, AutomationEvent, AutomationMode, AutomationsService, type IAutomationEngine, ReminderReport, Resources, TurnOutcome, TurnReminder, UsageLimit
 } from "@noldova/teamrun.core";
 import {
-  AccountOrder, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, AutomationEventKind, AutomationHoldParams,
-  AutomationIdParams, AutomationRepeat, AutomationRule, AutomationRunState, AutomationSaveParams, AutomationsPayload, AutomationSwitchParams,
+  AccountOrder, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, AutomationAgreeParams, AutomationEventKind,
+  AutomationHoldParams, AutomationIdParams, AutomationRepeat, AutomationRule, AutomationRunState, AutomationSaveParams, AutomationsPayload, AutomationSwitchParams,
   AutomationTime, AutomationWatch, type Chat, ChatCreateParams, ChatIdParams, ChatMemberParams, ErrorCode, EventName, Harness, type Message,
   MessageAuthor, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, MethodName, ProviderEnabledParams, Request, SenderEnvironment,
   type Teammate, TeammateCreateParams, TeammateFallback, TeammateIdParams, TeammateUpdateParams
@@ -416,35 +416,146 @@ export class AutomationsServiceTests {
   }
 
   @TestMethod
+  @TestData("ask", false, ["ask", "edit"], ["read", "ask", "edit", "all", "plan"], true)
+  @TestData("ask", true, ["ask", "edit"], ["read", "ask", "edit", "all", "plan"], true)
+  @TestData("all", false, ["ask", "edit"], ["read", "ask", "edit", "all", "plan"], true)
+  @TestData("all", true, ["ask", "edit"], ["read", "ask", "edit", "all", "plan"], true)
+  @TestData("all", false, ["edit"], ["read", "ask", "edit", "all", "plan"], false)
+  @TestData("all", true, ["edit"], ["read", "ask", "edit", "all", "plan"], false)
+  @TestData("all", false, ["edit"], ["read", "edit", "all", "plan"], false)
+  @TestData("all", true, ["edit"], ["read", "edit", "all", "plan"], false)
+  public async turnsItselfOffWhereItsSavedModeMayAllowMoreWhateverModeTheTeammateIsIn(own: string, isDue: boolean, editsUnasked: readonly string[],
+    modeIds: readonly string[], isKnown: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { automations: [saved] } = await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, own), { mode: "ask" });
+    host.adapter.modeIds = modeIds;
+    host.adapter.asksBeforeEditsModes = [];
+    host.adapter.editsUnaskedModes = editsUnasked;
+
+    if (isDue)
+      await AutomationsServiceTests.nextRunAsync(host);
+    else
+      await host.automations.runNowAsync(new AutomationIdParams(saved?.id ?? ""));
+    await host.engine.waitForIdle();
+    const { automations: [after] } = await host.automations.listAsync();
+
+    const note = isKnown ? Resources.automationModeRaised : Resources.automationModeUnclear;
+    Assert.areEqual(`Failed: ${note}`, await AutomationsServiceTests.runsAsync(host));
+    Assert.areEqual(`false ${note} ${isKnown ? "Allow changing files without asking" : "nothing"}`,
+      `${String(after?.isOn)} ${String(after?.note)} ${after?.offer?.label ?? "nothing"}`);
+    Assert.areEqual(0, host.adapter.requests.length);
+  }
+
+  @TestMethod
   @TestData(true)
   @TestData(false)
-  public async startsNothingOnceItsModeAllowsMoreUntilThePersonSavedItAgainAndTurnedItOn(isDue: boolean): Promise<void> {
+  public async savesFromAnOpenEditorWithoutAllowingMore(isKnown: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
     const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
     const { automations: [saved] } = await AutomationsServiceTests.saveAsync(host, teammate);
     const id = saved?.id ?? "";
     host.adapter.asksBeforeEditsModes = [];
-    host.adapter.editsUnaskedModes = ["edit", "ask"];
+    host.adapter.editsUnaskedModes = isKnown ? ["ask", "edit"] : ["edit"];
+    const note = isKnown ? Resources.automationModeRaised : Resources.automationModeUnclear;
 
-    if (isDue)
-      await AutomationsServiceTests.nextRunAsync(host);
-    else
-      Assert.areEqual(Resources.automationModeRaised, await AutomationsServiceTests.refusalAsync(() => AutomationsServiceTests.saveAsync(host, teammate, { id })));
-    const { automations: [raised] } = await host.automations.listAsync();
+    const { automations: [before] } = await AutomationsServiceTests.saveAsync(host, teammate, { id, name: "Before the run" });
     await host.automations.switchAsync(new AutomationSwitchParams(id, true));
     await AutomationsServiceTests.nextRunAsync(host);
-    const { automations: [again] } = await host.automations.listAsync();
-    const refused = await AutomationsServiceTests.runsAsync(host);
+    const { automations: [open] } = await AutomationsServiceTests.saveAsync(host, teammate, { id, name: "Open since before the run" });
+    const { automations: [second] } = await AutomationsServiceTests.saveAsync(host, teammate, { id, name: "Second editor" });
+    await host.automations.switchAsync(new AutomationSwitchParams(id, true));
+    await AutomationsServiceTests.nextRunAsync(host);
+
+    Assert.areEqual(["Before the run", "Open since before the run", "Second editor"].map(t => `${t} false ${note}`).join("\n"),
+      [before, open, second].map(t => `${String(t?.rule.name)} ${String(t?.isOn)} ${String(t?.note)}`).join("\n"));
+    Assert.areEqual([1, 2].map(() => `Failed: ${note}`).join("; "), await AutomationsServiceTests.runsAsync(host));
+    Assert.areEqual(0, host.adapter.requests.length);
+    const { automations: [other] } = await AutomationsServiceTests.saveAsync(host, teammate, { id, mode: "read" });
+    Assert.areEqual("null null", `${String(other?.note)} ${String(other?.offer)}`);
+  }
+
+  @TestMethod
+  @TestData("read", "asks", "Allow changes that it asks for first")
+  @TestData("ask", "edits", "Allow changing files without asking")
+  @TestData("ask", "all", "Allow everything without asking")
+  public async usesTheLevelThePersonAgreedToOnceItIsTurnedOn(mode: string, now: string, label: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { automations: [saved] } = await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, mode));
+    const id = saved?.id ?? "";
+    AutomationsServiceTests.mark(host, mode, now);
+    await AutomationsServiceTests.nextRunAsync(host);
+    const offer = (await host.automations.listAsync()).automations[0]?.offer ?? null;
+
+    const { automations: [agreed] } = await host.automations.agreeAsync(new AutomationAgreeParams(id, offer?.key ?? "none"));
+    await AutomationsServiceTests.nextRunAsync(host);
     const before = host.adapter.requests.length;
-    const { automations: [agreed] } = await AutomationsServiceTests.saveAsync(host, teammate, { id });
     await host.automations.switchAsync(new AutomationSwitchParams(id, true));
     await AutomationsServiceTests.nextRunAsync(host);
 
-    Assert.areEqual([raised, again].map(() => `false ${Resources.automationModeRaised}`).join(), [raised, again].map(t => `${String(t?.isOn)} ${String(t?.note)}`).join());
-    Assert.areEqual((isDue ? [1, 2] : [1]).map(() => `Failed: ${Resources.automationModeRaised}`).join("; "), refused);
-    Assert.areEqual(0, before);
-    Assert.areEqual("false null", `${String(agreed?.isOn)} ${String(agreed?.note)}`);
-    Assert.areEqual("ask", host.adapter.requests.map(t => t.requested.mode).join());
+    Assert.areEqual(label, offer?.label);
+    Assert.areEqual("false null null", `${String(agreed?.isOn)} ${String(agreed?.note)} ${String(agreed?.offer)}`);
+    Assert.areEqual(`0 ${mode}`, `${before} ${host.adapter.requests.map(t => t.requested.mode).join()}`);
+  }
+
+  @TestMethod
+  @TestData("more", "Allow everything without asking")
+  @TestData("saved", "Allow changing files without asking")
+  @TestData("unclear", "nothing")
+  @TestData("gone", "nothing")
+  public async allowsNothingOnceTheOfferNamesNoLongerWhatIsThere(change: string, label: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "all");
+    const { automations: [saved] } = await AutomationsServiceTests.saveAsync(host, teammate, { mode: "ask" });
+    const id = saved?.id ?? "";
+    AutomationsServiceTests.mark(host, "ask", "edits");
+    await AutomationsServiceTests.nextRunAsync(host);
+    const key = (await host.automations.listAsync()).automations[0]?.offer?.key ?? "none";
+    if (change === "saved")
+      await AutomationsServiceTests.saveAsync(host, teammate, { id, mode: "ask", text: "Something else" });
+    else
+      AutomationsServiceTests.mark(host, "ask", change === "more" ? "all" : "nothing");
+    if (change === "gone")
+      host.adapter.modeIds = ["read", "edit", "all", "plan"];
+    const told = host.listener.count(EventName.AutomationsChanged);
+
+    const refused = await AutomationsServiceTests.refusalAsync(() => host.automations.agreeAsync(new AutomationAgreeParams(id, key)));
+    const isTold = host.listener.count(EventName.AutomationsChanged) > told;
+    const { automations: [after] } = await host.automations.listAsync();
+    await host.automations.switchAsync(new AutomationSwitchParams(id, true));
+    await AutomationsServiceTests.nextRunAsync(host);
+
+    Assert.areEqual(`${Resources.automationOfferPassed} true`, `${refused} ${String(isTold)}`);
+    Assert.areEqual(`false ${Resources.automationModeRaised} ${label}`, `${String(after?.isOn)} ${String(after?.note)} ${after?.offer?.label ?? "nothing"}`);
+    Assert.areEqual(0, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async keepsFullAccessAsSavedWhileTeamRunCannotTellWhatItsModeAllows(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "all");
+    const { automations: [saved] } = await AutomationsServiceTests.saveAsync(host, teammate);
+    host.adapter.unrestrictedModes = [];
+
+    await AutomationsServiceTests.nextRunAsync(host);
+    await AutomationsServiceTests.saveAsync(host, teammate, { id: saved?.id ?? "", name: "Still full" });
+    await AutomationsServiceTests.nextRunAsync(host);
+    host.adapter.unrestrictedModes = ["all"];
+    await AutomationsServiceTests.nextRunAsync(host);
+
+    const { automations: [after] } = await host.automations.listAsync();
+    Assert.areEqual("all,all,all", host.adapter.requests.map(t => t.requested.mode).join());
+    Assert.areEqual("Still full true null", `${String(after?.rule.name)} ${String(after?.isOn)} ${String(after?.note)}`);
+  }
+
+  @TestMethod
+  public async letsAFaultWhileItReadsWhatAModeAllowsThrough(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+    AutomationsServiceTests.mark(host, "ask", "edits");
+    await AutomationsServiceTests.nextRunAsync(host);
+    host.engine.automationModeAsync = (): Promise<never> => Promise.reject(new Error("broken"));
+
+    Assert.areEqual("broken", (await Assert.throwsAsync(() => host.automations.listAsync(), Error)).message);
   }
 
   @TestMethod
@@ -1279,12 +1390,14 @@ export class AutomationsServiceTests {
     const id = first?.id ?? "";
     const off = await askAsync(MethodName.AutomationSwitch, new AutomationSwitchParams(id, false).toJson());
     const saved = await askAsync(MethodName.AutomationSave, new AutomationSaveParams(id, AutomationsServiceTests.ruleOf(teammate, {})).toJson());
+    const refused = await host.dispatcher.dispatch(new Request("1", MethodName.AutomationAgree, new AutomationAgreeParams(id, "none").toJson()));
     const started = await askAsync(MethodName.AutomationRunNow, new AutomationIdParams(id).toJson());
     await askAsync(MethodName.AutomationStop, new AutomationIdParams(id).toJson());
     await host.engine.waitForIdle();
     const held = await askAsync(MethodName.AutomationHold, new AutomationHoldParams(true).toJson());
     const listed = await askAsync(MethodName.AutomationList, null);
 
+    Assert.areEqual(Resources.automationOfferPassed, refused.info?.message);
     Assert.areEqual(both.toSorted().join(), both.join());
     Assert.areEqual(2, both.length);
     for (const { automations } of [off, saved]) {
@@ -1731,6 +1844,14 @@ export class AutomationsServiceTests {
     host.adapter.planMode = "plan";
     const provider = await host.createProviderAsync();
     return await host.teammates.createAsync(new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, null, null, null, mode, null));
+  }
+
+  private static mark(host: CoreHost, mode: string, level: string): void {
+    const { adapter } = host;
+    adapter.readOnlyModes = adapter.readOnlyModes.filter(t => t !== mode);
+    adapter.asksBeforeEditsModes = [...adapter.asksBeforeEditsModes.filter(t => t !== mode), ...level === "asks" ? [mode] : []];
+    adapter.editsUnaskedModes = [...adapter.editsUnaskedModes.filter(t => t !== mode), ...level === "edits" ? [mode] : []];
+    adapter.unrestrictedModes = [...adapter.unrestrictedModes.filter(t => t !== mode), ...level === "all" ? [mode] : []];
   }
 
   private static question(): ApprovalAsk {

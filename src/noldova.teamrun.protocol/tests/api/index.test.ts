@@ -17,6 +17,7 @@ export class ProtocolApiTests {
   public exportsTheCompleteCatalog(): void {
     Assert.isDefined(api.AcpAgentEntry);
     Assert.isDefined(api.Automation);
+    Assert.isDefined(api.AutomationOffer);
     Assert.isDefined(api.AutomationEventKind);
     Assert.isDefined(api.AutomationRepeat);
     Assert.isDefined(api.AutomationRule);
@@ -32,6 +33,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.WorkList);
     Assert.isDefined(api.AutomationSwitchParams);
     Assert.isDefined(api.AutomationHoldParams);
+    Assert.isDefined(api.AutomationAgreeParams);
     Assert.isDefined(api.SenderAutomation);
     Assert.isDefined(api.ChatReminder);
     Assert.isDefined(api.ChatRemindersPayload);

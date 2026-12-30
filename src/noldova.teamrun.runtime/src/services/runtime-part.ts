@@ -214,7 +214,7 @@ export class RuntimePart implements IRuntimePart {
     MethodName.InstructionEdit, MethodName.InstructionReset, MethodName.InstructionKeep,
     MethodName.ChatScratchClean, MethodName.ScratchRulesSave, MethodName.ScratchRulesRun, MethodName.UnusedFilesClean, MethodName.UnusedCheckpointsDelete,
     MethodName.UnusedCheckpointsFinish, MethodName.AutomationSave, MethodName.AutomationRemove, MethodName.AutomationSwitch, MethodName.AutomationRunNow,
-    MethodName.AutomationStop, MethodName.AutomationHold]);
+    MethodName.AutomationStop, MethodName.AutomationHold, MethodName.AutomationAgree]);
   private static readonly PERSON: ReadonlySet<string> = new Set([MethodName.DraftSave, MethodName.DraftRead, MethodName.DraftDiscard, MethodName.MessageSearch,
     MethodName.MessageList, MethodName.MessageListOpen, MethodName.MessagePage, MethodName.MessageSummary, MethodName.MessageDetails, MethodName.MessageSend,
     MethodName.WaitingMessageAdd]);

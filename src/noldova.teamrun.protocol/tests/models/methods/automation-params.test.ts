@@ -10,8 +10,8 @@ import { JsonException } from "@noldova/context.json";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import {
-  Automation, AutomationHoldParams, AutomationIdParams, AutomationRepeat, AutomationRule, AutomationSaveParams, AutomationsPayload, AutomationSwitchParams,
-  AutomationTime
+  Automation, AutomationAgreeParams, AutomationHoldParams, AutomationIdParams, AutomationRepeat, AutomationRule, AutomationSaveParams, AutomationsPayload,
+  AutomationSwitchParams, AutomationTime
 } from "@noldova/teamrun.protocol";
 
 @TestClass
@@ -31,6 +31,7 @@ export class AutomationParamsTests {
     Assert.isTrue(same(new AutomationSaveParams("a1", AutomationParamsTests.RULE), t => AutomationSaveParams.fromJson(t)));
     Assert.isTrue(same(new AutomationIdParams("a1"), t => AutomationIdParams.fromJson(t)));
     Assert.isTrue(same(new AutomationSwitchParams("a1", false), t => AutomationSwitchParams.fromJson(t)));
+    Assert.isTrue(same(new AutomationAgreeParams("a1", "1"), t => AutomationAgreeParams.fromJson(t)));
     Assert.isTrue(same(new AutomationHoldParams(true), t => AutomationHoldParams.fromJson(t)));
   }
 
@@ -41,6 +42,8 @@ export class AutomationParamsTests {
     Assert.throws(() => new AutomationSaveParams(" ", AutomationParamsTests.RULE), ArgumentException);
     Assert.throws(() => new AutomationIdParams(" "), ArgumentException);
     Assert.throws(() => new AutomationSwitchParams(" ", true), ArgumentException);
+    Assert.throws(() => new AutomationAgreeParams(" ", "1"), ArgumentException);
+    Assert.throws(() => new AutomationAgreeParams("a1", " "), ArgumentException);
     Assert.throws(() => new AutomationsPayload([automation, automation], [], false), ArgumentException);
     Assert.throws(() => AutomationHoldParams.fromJson({}), JsonException);
   }
