@@ -1175,6 +1175,10 @@ export class Resources {
   public static readonly isRememberedField: string = "isRemembered";
   public static readonly isAskedField: string = "isAsked";
   public static readonly noteField: string = "note";
+  public static readonly offerField: string = "offer";
+  public static readonly openedModeField: string = "openedMode";
+  public static readonly shownModeField: string = "shownMode";
+  public static readonly offerKeyField: string = "offerKey";
   public static readonly fetchedAtField: string = "fetchedAt";
   public static readonly environmentField: string = "environment";
   public static readonly referenceField: string = "reference";

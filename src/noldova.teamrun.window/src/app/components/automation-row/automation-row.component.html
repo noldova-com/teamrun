@@ -44,6 +44,10 @@ LICENSE file in the root directory of this source tree.
     (cdkMenuOpened)="isMenuOpen.set(true)" (cdkMenuClosed)="isMenuOpen.set(false)"></button>
   <ng-template #menu>
     <nol-menu [attr.aria-label]="resources.formatAutomationMenu(automation().rule.name)">
+      @if (automation().offer; as offer) {
+        <button type="button" nol-menu-item class="nol-teamrun-agree" [label]="offer.label" (triggered)="agreed.emit(offer)"></button>
+        <nol-menu-separator />
+      }
       @for (chat of chats(); track chat.id) {
         <button type="button" nol-menu-item class="nol-teamrun-open-chat" [label]="resources.formatOpenAutomationChat(chat.title)"
           (triggered)="chatOpened.emit(chat.id)"></button>

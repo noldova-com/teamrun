@@ -9,7 +9,7 @@
 import { Component, computed, inject, input, type InputSignal, output, type OutputEmitterRef, type Signal, signal, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
-import { type Automation, type AutomationRun, type Chat, Resources as ProtocolResources, type Teammate } from "@noldova/teamrun.protocol";
+import { type Automation, type AutomationOffer, type AutomationRun, type Chat, Resources as ProtocolResources, type Teammate } from "@noldova/teamrun.protocol";
 import { AvatarSize, IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, OverlayAlignment, SwitchComponent,
   TooltipDirective } from "@noldova/ui.components.angular";
 
@@ -40,6 +40,7 @@ export class AutomationRowComponent {
   public readonly stopped: OutputEmitterRef<void> = output<void>();
   public readonly edited: OutputEmitterRef<void> = output<void>();
   public readonly removed: OutputEmitterRef<void> = output<void>();
+  public readonly agreed: OutputEmitterRef<AutomationOffer> = output<AutomationOffer>();
   public readonly turned: OutputEmitterRef<boolean> = output<boolean>();
   public readonly chatOpened: OutputEmitterRef<string> = output<string>();
 
