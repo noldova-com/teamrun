@@ -382,7 +382,7 @@ describe("WorkCheckComponent", () => {
     await createAsync([done.with({ state: WorkCheckState.Running, step: "Reading" })]);
     await press("Stop the check");
     context.emit(EventName.WorkChecksChanged, new WorkChecksPayload("c1", [done], true).toJson());
-    await Wait.until(() => expect(button("Accept")).toBeDefined());
+    await Wait.until(() => expect(element().textContent).toContain("Nothing changed since"));
     context.fail(MethodName.WorkCheckAccept, "The chat is gone.");
     await press("Accept");
     await Wait.until(() => expect(element().querySelector("[role='alert']")?.textContent).toBe("The chat is gone."));
