@@ -29,7 +29,10 @@ describe("HistoryComponent with the checks of replies' work", () => {
     feed.context.answer(MethodName.WorkCheckList, () => new WorkChecksPayload("c1", [], true).toJson());
   });
 
-  afterEach(() => feed.release());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    feed.release();
+  });
 
   const checkOf = (messageId: string): WorkCheck =>
     new WorkCheck("c1", messageId, "ben", "Ben", "Codex", "Lead", WorkCheckState.Done, SampleData.timestamp);
@@ -88,7 +91,6 @@ describe("HistoryComponent with the checks of replies' work", () => {
     await tellAsync(checks, true);
 
     expect(tops()).toEqual(first);
-    wait.mockRestore();
   });
 
   it.each([true, false])("keeps an open field with its words, and takes no focus, when the row comes back after the chat was left: %s", async isChatLeft => {

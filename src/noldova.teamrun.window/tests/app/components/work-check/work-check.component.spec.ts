@@ -247,6 +247,37 @@ describe("WorkCheckComponent", () => {
     await Wait.until(() => expect(document.activeElement).toBe(Required.of(element().querySelector(".line"))));
   });
 
+  it("keeps the focus when the words are sent before the new list comes", async () => {
+    await createAsync([done]);
+    await press("Send back");
+    const field = Required.of(element().querySelector("textarea"));
+    field.value = "Keep the total.";
+    field.dispatchEvent(new Event("input"));
+    await fixture.whenStable();
+
+    button("Send back")?.focus();
+    await press("Send back");
+    await Wait.until(() => expect(element().querySelector("textarea")).toBeNull());
+    expect(document.activeElement).toBe(button("Show the change"));
+    context.emit(EventName.WorkChecksChanged, new WorkChecksPayload("c1", [], true).toJson());
+    await Wait.until(() => expect(button("Have it checked")).toBeDefined());
+
+    expect(document.activeElement).toBe(button("Have it checked"));
+  });
+
+  it("keeps the focus on Cancel while a newer check runs", async () => {
+    await createAsync([done]);
+    await press("Send back");
+    context.emit(EventName.WorkChecksChanged, new WorkChecksPayload("c1", [done.with({ state: WorkCheckState.Running })], true).toJson());
+    await Wait.until(() => expect(button("Send back")).toBeDefined());
+
+    button("Cancel")?.focus();
+    await press("Cancel");
+
+    expect(button("Stop the check")).toBeDefined();
+    expect(document.activeElement).toBe(button("Show the change"));
+  });
+
   it("starts with the box ticked for trusted commands, and without one where there are none", async () => {
     context.answer(MethodName.WorkCheckRead, () => new WorkCheckOptions("m1", null, options.candidates, ["npm test"], "k1", true).toJson());
     await createAsync([]);

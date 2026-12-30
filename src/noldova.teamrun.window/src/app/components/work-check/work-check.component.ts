@@ -67,7 +67,9 @@ export class WorkCheckComponent {
   public constructor() {
     effect(() => this.checks.watch(this.chatId()));
     effect(() => {
-      this.check();
+      const check = this.check();
+      if (!Object.isNull(check))
+        this.draftFor(check).asked();
       this.isOffered();
       if (this.host.nativeElement.contains(document.activeElement))
         afterNextRender(() => this.keepFocus(), { injector: this.injector });
