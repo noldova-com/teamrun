@@ -98,6 +98,7 @@ It trusts a release source only as far as the checks below go.
   A command runs the folder's own scripts, so agreeing to `npm test` also runs what those scripts hold at that time.
 - **Private folders:** TeamRun offers no check in a folder on the list `~/.noldova/private-folders.json`, and reads the list again before each question goes out.
   A list it can't read makes every folder private, and a folder that left the list without the person's click stays private until they answer.
+  The rule is about the checker, the teammate the person adds: the author already works in the folder, so it may still be asked to fix or answer the points when the folder turns private during the check.
   The questions don't name files outside the chat's folder, only their number, but the author's own words can name them.
   The list is no lock: a program that runs as the person can change the file and TeamRun's own data.
 
