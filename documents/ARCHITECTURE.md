@@ -335,6 +335,18 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The teammate's own then doesn't count there: the reply starts without that setting, and the model's own default applies.
   The window sends them for a model whose list lacks the teammate's own effort or speed, and for **Model default** as the speed of a teammate with one of its own.
   A choice without them is still checked with the teammate's own and refused, so a teammate's tool or the command line learns what the model offers.
+- When a provider program ends during a reply, the adapter passes its exit code and signal to `ITurnListener.onProgramExit`.
+  `ReplyRun` logs both and distinguishes a termination signal (HUP, INT, KILL or TERM) or its shell exit code from a program that exits with code 0 before it finishes the reply.
+  For either kind of exit, a sent turn with a native session on a provider that can resume gets one automatic continuation in that session.
+  This applies to replies to a person or teammate and to replies started by a background command, a sub-agent or a reminder.
+  Compaction never continues this way.
+  `ReplyTurns` builds the new part as it would a first launch in the current mode, checking Plan first again even after an earlier approval.
+  Its items get their own IDs in the same reply.
+  An unfinished request from the old program is withdrawn, while a running helper keeps its row and requests.
+  A message waiting behind a wake waits for that reply to end before it uses the session.
+  `TurnRequest.continueIn` asks the provider to check what finished before continuing, without sending the original prompt, command or attachments again.
+  This request requires the original session, so the adapter fails if it cannot reopen it.
+  A second exit leaves the reply failed, and a requested stop or a crash gets no automatic continuation.
 - A teammate's provider in one chat is `ChatMemberSettings.providerId`, in the JSON only when it's set; without one the chat uses the teammate's own.
   `Teammate.inChat` gives the teammate as that chat runs it, on the chat's provider with only the chat's model, effort and speed, and without the teammate's own mode and context window, which belong to its own provider; the engine, the wakes, the hand-offs and the window all ask it.
   `ChatEngine.setMemberSettingsAsync` moves it: it refuses with a conflict while a reply in the chat is open, puts the teammate's session aside, and carries the mode over with the same authority or less, as a usage hand-off does.

@@ -13,6 +13,7 @@ import type {
 } from "@noldova/teamrun.core";
 import type { ObservedSettings, PlanWindow, QuestionAnswer, ReplyUsage, SteerHold } from "@noldova/teamrun.protocol";
 
+import { ProcessExit } from "../../src/models/process-exit.js";
 import { ListenerWait } from "./listener-wait.fixture.js";
 import { TextWait } from "./text-wait.fixture.js";
 
@@ -21,6 +22,7 @@ export class RecordingTurnListener implements ITurnListener {
   public readonly starts: TurnStart[] = [];
   public readonly titles: string[] = [];
   public readonly compactions: boolean[] = [];
+  public readonly programExits: ProcessExit[] = [];
   public readonly retries: (TurnRetry | null)[] = [];
   public readonly timeline: string[] = [];
   public readonly details: TurnDetail[] = [];
@@ -143,6 +145,10 @@ export class RecordingTurnListener implements ITurnListener {
   public onCompacting(compacting: boolean): void {
     this.compactions.push(compacting);
     this.timeline.push(compacting ? "compacting" : "compacted");
+  }
+
+  public onProgramExit(code: number | null, signal: string | null): void {
+    this.programExits.push(new ProcessExit(code, signal));
   }
 
   public onRetrying(retry: TurnRetry | null): void {

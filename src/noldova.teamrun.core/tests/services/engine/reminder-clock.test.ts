@@ -22,7 +22,7 @@ import {
   type Chat, ChatIdParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams, type ChatReminder, ChatRemindersPayload,
   ChatSessionResetParams, CommandStartParams, ErrorCode, EventName, Harness, type Message, MessageAuthor,
   MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, ObservedSettings, OwnReminderCancelParams, OwnReminderListParams,
-  ProviderEnabledParams, ReminderCancelParams, RequestedSettings,
+  ProviderEnabledParams, ReminderCancelParams, RequestedSettings, SharedMcpProviderSetParams, SharedMcpServerDefinition, SharedMcpTransport,
   Resources as ProtocolResources, SenderEnvironment, type Teammate, TeammateCreateParams, TeammateFallback, TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -172,6 +172,50 @@ export class ReminderClockTests {
     Assert.areEqual("Started by a reminder.", (await ReminderClockTests.messagesAsync(host, chat)).at(-1)?.details[0]?.text);
     Assert.areEqual("c0ffee01,later", await ReminderClockTests.storedAsync(host));
     Assert.isTrue(Listed.at(await ReminderClockTests.remindersAsync(host), 0).dueAt > host.timer.now());
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  @TestData("working")
+  @TestData("plan")
+  @TestData("read")
+  public async resumesTheReplyStartedByAReminderInItsSession(mode: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["ask", "plan", "read"];
+    host.adapter.readOnlyModes = ["plan", "read"];
+    host.adapter.planMode = "plan";
+    host.adapter.sharedServerUnavailable = () => null;
+    const provider = await host.providerOfAsync();
+    const server = await host.sharedServers.createAsync(new SharedMcpServerDefinition("search", SharedMcpTransport.Stdio, "npx", [], [], null, [], null));
+    await host.sharedServers.setProviderAsync(new SharedMcpProviderSetParams(server.id, provider.id, true));
+    const chat = await host.createChatAsync();
+    const reply = await ReminderClockTests.setAsync(host, chat, null, ReminderClockTests.repeating());
+    const listener = host.adapter.lastListener;
+    Assert.isNotNull(listener);
+    host.adapter.sessionOpenedAt = () => 0;
+    await ReminderClockTests.passAsync(host, 20);
+    await listener.onRemindersAsync?.(new ReminderReport(reply.provenance?.nativeSessionId ?? "none", 0, host.timer.now(),
+      [new TurnReminder("c0ffee01", "0 * * * *", true, "Check the runs", true, 70 * ReminderClockTests.minute), ReminderClockTests.later]));
+    const before = host.adapter.requests.length;
+    const wake = await listener.onWakeAsync(new TurnWake(null, null));
+    Assert.isNotNull(wake);
+    if (mode === "plan")
+      wake.onPlanReturned();
+    if (mode === "read")
+      wake.onWorkingMode("read");
+    wake.onProgramExit(null, "SIGTERM");
+    wake.end(new TurnResult(TurnOutcome.Failed, "session-1", new ObservedSettings("fake", null, null, null), "terminated"));
+    await host.engine.waitForIdle();
+    Assert.areEqual("Started by a reminder.", (await ReminderClockTests.messagesAsync(host, chat)).at(-1)?.details[0]?.text);
+    Assert.areEqual(before + 1, host.adapter.requests.length);
+    const resumed = Listed.at(host.adapter.requests, before);
+    Assert.areEqual(mode === "plan", resumed.requested.planFirst);
+    if (mode === "read")
+      Assert.areEqual("read", resumed.requested.mode);
+    Assert.areEqual(mode === "working", resumed.provider?.ownMcpServers);
+    Assert.areEqual(mode === "working" ? "search" : String.empty, resumed.sharedServers.map(t => t.name).join());
+    Assert.areEqual("session-1", resumed.resumeNativeSessionId);
+    Assert.isTrue(resumed.requiresSession);
     await host.engine.shutdown();
   }
 

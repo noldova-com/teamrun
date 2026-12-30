@@ -128,6 +128,10 @@ export class ClaudeHiddenListener implements ITurnListener {
     this.#listener.onSteerable?.(Object.isNull(steer) ? null : t => this.steerAsync(steer, t), hold);
   }
 
+  public onProgramExit(code: number | null, signal: string | null): void {
+    this.#listener.onProgramExit?.(code, signal);
+  }
+
   public onRetrying(retry: TurnRetry | null): void {
     this.#listener.onRetrying?.(Object.isNull(retry) ? null : new TurnRetry(retry.attempt, retry.maximum, this.#diagnostics.hide(retry.reason)));
   }

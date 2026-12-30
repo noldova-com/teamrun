@@ -45,6 +45,7 @@ import { RecordingLeftGit } from "../../fixtures/recording-left-git.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
 import { RealCodex } from "../../fixtures/real-codex.fixture.js";
+import { ProcessExit } from "../../../src/models/process-exit.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { SavingTaskListener } from "../../fixtures/saving-task-listener.fixture.js";
 import { FlakyStopStarter } from "../../fixtures/flaky-stop-starter.fixture.js";
@@ -94,6 +95,50 @@ export class CodexAdapterTests {
       supportedReasoningEfforts: [{ reasoningEffort: "medium" }, { reasoningEffort: "xhigh" }], inputModalities: ["text", "image"], defaultServiceTier: "priority",
       serviceTiers: [{ id: "priority", name: "Fast", description: "" }] },
     { model: "gpt-hidden", hidden: true }], nextCursor: null });
+
+  @TestMethod
+  public async refusesToContinueAnInterruptedReplyInAFreshSession(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const session = "gone";
+    const listener = new RecordingTurnListener();
+    const request = host.createRequest("complete", null, session).continueIn(session);
+
+    const result = await adapter.runTurn(request, listener, new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Failed, result.outcome);
+    Assert.areEqual(session, result.nativeSessionId);
+    Assert.isFalse(result.isSent);
+    Assert.areEqual(0, listener.starts.length);
+  }
+
+  @TestMethod
+  @TestData(null)
+  @TestData(143)
+  @TestData(0)
+  @TestData(1)
+  public async reportsTheProgramsExitDuringAReply(code: number | null): Promise<void> {
+    await using host = new CodexTestHost();
+    const programs = host.programs;
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+
+    const run = adapter.runTurn(host.createRequest(Object.isNull(code) ? "hold" : code === 1 ? "streamExit" : `streamExit${code}`), listener, new AbortController().signal);
+    if (Object.isNull(code)) {
+      await Wait.untilOrSettled(() => listener.details.length === 1, run);
+      const server = programs.started[0];
+      Assert.isDefined(server);
+      Assert.isTrue(TestProgram.end(server.processId));
+    }
+    const result = await run;
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Failed, result.outcome);
+    Assert.areEqual("thread-1", result.nativeSessionId);
+    const expected = Object.isNull(code) ? process.platform === "win32" ? new ProcessExit(1, null) : new ProcessExit(null, "SIGTERM") : new ProcessExit(code, null);
+    Assert.areEqual(JSON.stringify([expected]), JSON.stringify(listener.programExits), programs.closed.map(t => t.stderr).join("\n"));
+  }
 
   @TestMethod
   public async readsAThreadsCompactionSummaryFromTheProvidersProfileOrTheDefaultOneAndKnowsWhichThreadsAreThere(): Promise<void> {
@@ -4547,6 +4592,27 @@ export class CodexAdapterTests {
     const result = command ? "> done" : "notes.txt says hello.";
     Assert.areEqual(1, next.texts.join("").split(result).length - 1);
     await first.wakeTurn.follow(new RecordingTurnListener(), signal);
+  }
+
+  @TestMethod
+  public async reportsAnExitDuringASubAgentWakeOnlyToTheWake(): Promise<void> {
+    await using host = new CodexTestHost();
+    const end = host.directory.resolve("work-ended");
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_STORED: "kept", TEAMRUN_FAKE_CODEX_SUB_AGENT_END: end,
+      TEAMRUN_FAKE_CODEX_WAKE: "exit" });
+    const signal = new AbortController().signal;
+    const first = new RecordingTurnListener();
+    const wake = new FollowableWakeTurn();
+    first.wakeTurn = wake;
+    await adapter.runTurn(host.createRequest("subAgentWakes", host.createProvider().withOwnMcpServers(false), "kept"), first, signal);
+    writeFileSync(end, "completed");
+    await wake.followableAsync();
+    const follower = new RecordingTurnListener();
+    const result = await wake.follow(follower, signal);
+    Assert.areEqual(TurnOutcome.Failed, result.outcome);
+    Assert.areEqual("kept", result.nativeSessionId);
+    Assert.areEqual(0, first.programExits.length);
+    Assert.areEqual(JSON.stringify([new ProcessExit(0, null)]), JSON.stringify(follower.programExits));
   }
 
   @TestMethod

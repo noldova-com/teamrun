@@ -228,6 +228,8 @@ export class PiAdapter implements IProviderAdapter {
         return new TurnResult(TurnOutcome.Failed, resume, observed, unsupported, null, null, null, null, false);
       const taken = await this.take(key, resume, request);
       if (Object.isNull(taken) && !Object.isNull(resume) && !existsSync(resolve(request.workingDirectory, resume))) {
+        if (request.requiresSession)
+          return TurnResult.ofUnopenedSession(resume, observed, Resources.formatPiSessionGone(resume));
         if (request.compacts) {
           await listener.onDetailAsync(new TurnDetail(DetailKind.Note, CoreResources.nothingToCompact, null, null));
           return new TurnResult(TurnOutcome.Completed, null, observed, null);
@@ -305,7 +307,11 @@ export class PiAdapter implements IProviderAdapter {
         prompted = !progress.isRefused;
         throw error;
       })]);
-      current.listenForExit(exit => turn.settle(TurnOutcome.Failed, current.stopReason ?? Resources.formatPiExited(exit.code, exit.signal, current.stderr)));
+      current.listenForExit(exit => {
+        if (Object.isNull(current.stopReason))
+          listener.onProgramExit?.(exit.code, exit.signal);
+        turn.settle(TurnOutcome.Failed, current.stopReason ?? Resources.formatPiExited(exit.code, exit.signal, current.stderr));
+      });
       await turn.waitForSettled();
       await turn.drainAsync();
       const stats = await client.request(Resources.piGetStatsCommand, {}, this.timings.requestTimeout).catch(() => null);

@@ -36,7 +36,9 @@ import type { ReplyWork } from "../../models/reply-work.js";
 import type { SessionReminder } from "../../models/session-reminder.js";
 import type { SharedMcpSelection } from "../../models/shared-mcp-selection.js";
 import type { TeammateCommand } from "../../models/teammate-command.js";
+import type { TurnMemory } from "../../models/turn-memory.js";
 import { TurnRequest } from "../../models/turn-request.js";
+import type { TurnTools } from "../../models/turn-tools.js";
 import type { WorkFolder } from "../../models/work-folder.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
@@ -162,7 +164,7 @@ export class ReplyTurns {
       : keptPrompt ?? continued ?? await context.createAsync(reply, item.trigger, resume, useFork ? fork : null, item.handOffs, requested.kind);
     const command = await this.readCommand();
     const token = randomBytes(Resources.senderTokenBytes).toString("base64url");
-    const environment = { ...command?.environment, ...SenderEnvironment.of(token) };
+    const environment = SenderEnvironment.of(token);
     const isWoken = ParticipantContext.isWoken(item.continued);
     const compacts = !isWoken && ParticipantContext.asksToCompact(item.trigger);
     const slashCommand = isWoken ? null : ParticipantContext.commandOf(item.trigger);
@@ -187,7 +189,6 @@ export class ReplyTurns {
         tools = await this.toolCalls.openToolsAsync(reply, run, token, folder, requested);
         [servers, handOffRefusal] = await this.launchChecksAsync(item, folder, run, requested, undefined);
       }
-      const { provider: launched, shared } = servers;
       const descriptor = adapter.descriptor;
       const ownCompact = compacts && this.ownCompactions.compactsItself(requested.kind, null);
       const refusal = compacts && !ownCompact ? descriptor.reasonAgainst(ProviderAbility.Compact) : null;
@@ -208,9 +209,6 @@ export class ReplyTurns {
           await run.endStoppedAsync();
       }
       else {
-        const hasTools = !Object.isNull(this.tools) && adapter.takesTeamRunTools === true;
-        const scratch = this.context.chatScratch.prepare(reply.chatId);
-        const instructionsOf = (withTools: boolean): string => ReplyTurns.instructionsOf(adapter, item, command, withTools, scratch, extras, edits);
         const stopped = compacts || !Object.isNull(slashCommand) ? [] : this.stoppedCommands.of(reply.chatId, reply.teammateId);
         const hasLeft = !Object.isNullOrUndefined(member?.nativeSessionId) && member.nativeSessionId !== resume;
         const running = hasLeft && !compacts && Object.isNull(slashCommand) ? await this.runningCommandsAsync(reply, resume) : [];
@@ -219,14 +217,16 @@ export class ReplyTurns {
           const asked = awaited ? `${known}${Resources.transcriptSeparator}${Resources.formatInstruction(InstructionKey.Awaited, edits)}` : known;
           return stopped.length === 0 ? asked : `${Resources.formatStoppedCommands(stopped, edits)}${Resources.transcriptSeparator}${asked}`;
         };
+        const adopt = (sender: string): boolean => this.adoptSender(sender, token);
         run.guardLaunch(new PlanFirstGate(reply.chatId, reply.teammateId, requested, epoch, this.registry, this.restrictionEpochOf, this.plansFirstAsync,
-          this.log));
+          this.log), compacts ? null : (session, settings) => this.continuationAsync(item, folder, run, settings, session, environment, tools,
+          extras, adopt));
         if (compacts)
           run.onCommandAlone();
-        await run.executeAsync(adapter, new TurnRequest(launched, folder.path, told(prompt), requested, resume,
-          item.trigger.attachments, instructionsOf(hasTools), told(freshPrompt), environment, compacts, tools, shared.servers,
-          useFork ? fork.resumeAt : null, t => this.adoptSender(t, token), shared.values, hasTools ? instructionsOf(false) : null, false, slashCommand,
-          this.readIdleCompaction(), scratch, extras, memories, true, edits, signal => this.plannedServersAsync(item, folder, run, signal)), shared.notes, moved,
+        const request = this.requestOf(item, folder, requested, servers, command, edits, environment, tools, extras, memories, told(prompt), resume,
+          adopt, signal => this.plannedServersAsync(item, folder, run, signal), told(freshPrompt), compacts,
+          useFork ? fork.resumeAt : null, slashCommand);
+        await run.executeAsync(adapter, request, servers.shared.notes, moved,
           this.replySustain.handoverNoteOf(told(freshPrompt), handover, item.provider), noted);
         if (run.isDispatched && (await this.messages.findAsync(reply.id))?.status === MessageStatus.Completed) {
           this.stoppedCommands.told(reply.chatId, reply.teammateId, stopped);
@@ -326,18 +326,14 @@ export class ReplyTurns {
       const [servers, refusal] = await this.launchChecksAsync(item, folder, run, requested, null, [reminder.setByMessageId]);
       if (!Object.isNull(refusal))
         return SessionOpening.Refused;
-      const hasTools = !Object.isNull(this.tools) && adapter.takesTeamRunTools === true;
-      const scratch = this.context.chatScratch.prepare(reply.chatId);
       const extras = await this.extraFoldersOfAsync(await this.requireChatAsync(reply.chatId), folder.path);
-      const instructionsOf = (withTools: boolean): string => ReplyTurns.instructionsOf(adapter, item, command, withTools, scratch, extras, edits);
       const memories = await this.memories.ofAsync(String(reply.teammateId), requested.kind);
       if (!await this.isIdleAsync(reply.chatId) || this.registry.uses.isHeld(requested.kind))
         return SessionOpening.Busy;
       use = this.registry.uses.use(requested.kind);
-      await adapter.openSessionAsync(new TurnRequest(servers.provider, folder.path, Resources.reminderNote, requested, reminder.sessionId, [],
-        instructionsOf(hasTools), null, { ...command?.environment, ...SenderEnvironment.of(token) }, false, tools, servers.shared.servers, null,
-        undefined, servers.shared.values, hasTools ? instructionsOf(false) : null, false, null, this.readIdleCompaction(), scratch, extras,
-        memories, true, edits), reminder.reminder, run, item.run.signal);
+      const request = this.requestOf(item, folder, requested, servers, command, edits, SenderEnvironment.of(token), tools, extras, memories,
+        Resources.reminderNote, reminder.sessionId);
+      await adapter.openSessionAsync(request, reminder.reminder, run, item.run.signal);
       return SessionOpening.Opened;
     }
     finally {
@@ -345,6 +341,32 @@ export class ReplyTurns {
       leaveScratch();
       this.toolCalls.closeTools(tools);
     }
+  }
+
+  public async continuationAsync(item: ReplyWork, folder: WorkFolder, run: ReplyRun, requested: RequestedSettings, session: string,
+    environment: Readonly<Record<string, string>>, tools: TurnTools | null, extras: readonly string[], adopt: (token: string) => boolean): Promise<TurnRequest> {
+    const command = await this.readCommand();
+    const edits = await this.context.instructionEdits.readTextsAsync();
+    const memories = await this.memories.ofAsync(String(item.message.teammateId), requested.kind);
+    const servers = await this.serversAsync(item, folder, run, requested);
+    await run.noteServersAsync(servers.shared.notes);
+    return this.requestOf(item, folder, requested, servers, command, edits, environment, tools, extras, memories, Resources.continueAfterExit, session,
+      adopt, signal => this.plannedServersAsync(item, folder, run, signal)).continueIn(session);
+  }
+
+  private requestOf(item: ReplyWork, folder: WorkFolder, requested: RequestedSettings, servers: LaunchServers, command: TeammateCommand | null,
+    edits: ReadonlyMap<string, string>, environment: Readonly<Record<string, string>>, tools: TurnTools | null, extras: readonly string[],
+    memories: TurnMemory | null, prompt: string, session: string | null, adopt?: (token: string) => boolean,
+    select?: (signal: AbortSignal) => Promise<SharedMcpSelection>, freshPrompt: string | null = null, compacts: boolean = false,
+    resumeAt: string | null = null, slashCommand: string | null = null): TurnRequest {
+    const adapter = this.registry.get(requested.kind);
+    const hasTools = !Object.isNull(this.tools) && adapter.takesTeamRunTools === true;
+    const scratch = this.context.chatScratch.prepare(item.message.chatId);
+    const instructionsOf = (withTools: boolean): string => ReplyTurns.instructionsOf(adapter, item, command, withTools, scratch, extras, edits);
+    return new TurnRequest(servers.provider, folder.path, prompt, requested, session, Object.isNull(freshPrompt) ? [] : item.trigger.attachments,
+      instructionsOf(hasTools), freshPrompt, { ...command?.environment, ...environment }, compacts, tools, servers.shared.servers, resumeAt,
+      adopt, servers.shared.values, hasTools ? instructionsOf(false) : null, false, slashCommand, this.readIdleCompaction(), scratch, extras, memories,
+      true, edits, select);
   }
 
   private static instructionsOf(adapter: IProviderAdapter, item: ReplyWork, command: TeammateCommand | null, withTools: boolean, scratch: string,
@@ -394,10 +416,14 @@ export class ReplyTurns {
     known: string | null | undefined, ownerIds: readonly string[] = []): Promise<[LaunchServers, string | null]> {
     const reply = item.message;
     const ceilingRefusal = await this.modeCeilingRefusalAsync(reply, requested, ModeGatePath.TurnStart, ownerIds);
-    const readOnly = ReadOnlyLaunch.isReadOnly(requested, this.registry.get(requested.kind)) || !Object.isNull(ceilingRefusal);
-    const servers = await ReadOnlyLaunch.serversAsync(readOnly, item.provider,
-      provider => this.sharedOfAsync(provider, reply.teammateId, folder.path, reply.chatId, run, item.run.signal));
+    const servers = await this.serversAsync(item, folder, run, requested, !Object.isNull(ceilingRefusal));
     return [servers, ceilingRefusal ?? (Object.isUndefined(known) ? await this.handOffRefusalAsync(item, run, requested) : known)];
+  }
+
+  private serversAsync(item: ReplyWork, folder: WorkFolder, run: ReplyRun, requested: RequestedSettings, refused: boolean = false): Promise<LaunchServers> {
+    const readOnly = refused || ReadOnlyLaunch.isReadOnly(requested, this.registry.get(requested.kind));
+    return ReadOnlyLaunch.serversAsync(readOnly, item.provider,
+      provider => this.sharedOfAsync(provider, item.message.teammateId, folder.path, item.message.chatId, run, item.run.signal));
   }
 
   private plannedServersAsync(item: ReplyWork, folder: WorkFolder, run: ReplyRun, signal: AbortSignal): Promise<SharedMcpSelection> {

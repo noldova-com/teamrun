@@ -1735,6 +1735,13 @@ export interface ITurnListener {
   onCommandSettled?(toolUseId: string): void;
 
   /**
+   * Reports the unexpected end of the provider program during a turn.
+   * @param code The exit code, when the system gave one.
+   * @param signal The signal that ended the program, when known.
+   */
+  onProgramExit?(code: number | null, signal: string | null): void;
+
+  /**
    * Reports that the provider is retrying a request that failed, such as on a rate limit, an overloaded service or a lost connection, so the
    * reply shows it isn't hung; absent on a listener that shows no retries.
    * @param retry Which retry it is and why, sent anew on each retry; `null` once the turn goes on or ends its retries.
@@ -1935,9 +1942,10 @@ export interface ILaunchGate {
   /**
    * Hands the gate the native session the launch started, after it was stored, so a restriction that came after the last look still reaches it.
    * @param session The session's id.
+   * @param renewed Whether a new request to plan supersedes the earlier approval.
    * @returns `false` when the launch is now restricted and its provider didn't confirm that the session follows that.
    */
-  startedAsync(session: string): Promise<boolean>;
+  startedAsync(session: string, renewed?: boolean): Promise<boolean>;
 }
 
 /**
@@ -8566,6 +8574,27 @@ export declare class Resources {
    * Why a send ended without a message: the person stopped it while it waited for the disk.
    */
   public static readonly messageTakenBack: string;
+  /** The message for a clean exit before a reply finished. */
+  public static readonly programClosed: string;
+  /** The message for a termination signal. */
+  public static readonly programEndedOutside: string;
+  /** The notice before the session resumes. */
+  public static readonly resumingProgram: string;
+  /** The instruction to continue the interrupted reply. */
+  public static readonly continueAfterExit: string;
+  /** Signals that end the provider from outside. */
+  public static readonly terminationSignals: readonly string[];
+  /** The exit codes corresponding to those signals. */
+  public static readonly terminationCodes: readonly number[];
+  /**
+   * Formats the program exit for the log.
+   * @param kind The provider kind.
+   * @param code The exit code, when known.
+   * @param signal The termination signal, when known.
+   * @returns The diagnostic line.
+   */
+  public static formatProgramExit(kind: string, code: number | null, signal: string | null): string;
+
   /** The note of a reply that an update ended after it had done something. */
   public static readonly replyInterruptedByUpdate: string;
   /**
@@ -12963,6 +12992,8 @@ export declare class TurnRequest {
    * waits for and with no other wait before it sends; a rejection ends the turn with nothing sent.
    */
   public readonly confirmSending: (() => Promise<void>) | null;
+  /** Whether the prompt may go only to the specified session. */
+  public readonly requiresSession: boolean;
   /** The requested JSON form for an isolated answer, or null for plain text. */
   public readonly answerSchema: JsonObject | null;
 
@@ -12997,6 +13028,7 @@ export declare class TurnRequest {
    * @param requiresCompleteAnswer Reject a truncated answer to a question from another program.
    * @param leavesSecretFiles Whether the provider's rules keep the turn from files that usually hold secrets; `false` by default.
    * @param confirmSending Asks right before the prompt goes out whether it may; `null` by default.
+   * @param requiresSession Whether to fail if the session cannot be resumed. Defaults to `false`.
    * @throws ArgumentException when a text is blank.
    */
   public constructor(
@@ -13028,7 +13060,8 @@ export declare class TurnRequest {
     answerSchema?: JsonObject | null,
     requiresCompleteAnswer?: boolean,
     leavesSecretFiles?: boolean,
-    confirmSending?: (() => Promise<void>) | null);
+    confirmSending?: (() => Promise<void>) | null,
+    requiresSession?: boolean);
 
   /**
    * Makes the request of a turn that only reads: without TeamRun's tools, shared servers, sub-agents, extra folders or memory, and away from
@@ -13072,7 +13105,15 @@ export declare class TurnRequest {
   public withoutImages(): TurnRequest;
 
   /**
+   * Continues an interrupted reply without sending its command or attachments again.
+   * @param sessionId The session in which the program stopped.
+   * @returns A continuation without a fork point.
+   */
+  public continueIn(sessionId: string): TurnRequest;
+
+  /**
    * This request for a fresh session, for when the one it names can't be resumed.
+   * @throws ArgumentException when the prompt requires the original session.
    * @returns A new request with no session to resume, whose prompt is the fresh prompt when it has one, the same in all else.
    */
   public withoutSession(): TurnRequest;
@@ -14713,6 +14754,9 @@ export declare class WakeTurn implements ITurnListener {
    */
   public readonly planAccount: number;
 
+  /** Waits for the reply, including its continuation, to release the session. */
+  public readonly whenReplyEndsAsync: () => Promise<void>;
+
   /**
    * @param environment The variables with the turn's sender token.
    * @param planFirst Whether the reply's member plans first when the turn begins.
@@ -14722,10 +14766,11 @@ export declare class WakeTurn implements ITurnListener {
    * @param readPlanFirst Reads whether the reply's member plans first now; answers `planFirst` by default.
    * @param readInstructionEdits Reads the person's edits of the texts TeamRun adds, as they are now; none by default.
    * @param planAccount The number of the account the reply that started the turn's work began on; 0, the first, by default.
+   * @param whenReplyEndsAsync Waits for this reply to finish using its session. Resolves immediately by default.
    */
   public constructor(environment: Readonly<Record<string, string>>, planFirst?: boolean, adoptSender?: (token: string) => boolean, mode?: string | null,
     reach?: () => Promise<WakeReach | null>, readPlanFirst?: () => Promise<boolean>,
-    readInstructionEdits?: () => Promise<ReadonlyMap<string, string>>, planAccount?: number);
+    readInstructionEdits?: () => Promise<ReadonlyMap<string, string>>, planAccount?: number, whenReplyEndsAsync?: () => Promise<void>);
 
   /**
    * Reads, each time it is called, what a fresh launch for the turn would reach now: the account a new message would use, whether the
@@ -14827,6 +14872,8 @@ export declare class WakeTurn implements ITurnListener {
   public onStartedAsync(start: TurnStart): Promise<void>;
   /** @inheritdoc */
   public onDetailAsync(detail: TurnDetail): Promise<void>;
+  /** @inheritdoc */
+  public onProgramExit(code: number | null, signal: string | null): void;
   /** @inheritdoc */
   public onThinking(): void;
   /** @inheritdoc */
@@ -20798,8 +20845,9 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * current, and starts nothing, ending with a note, when the gate restricts the launch; the first start that names a native session is then handed to
    * the gate once the session is stored.
    * @param gate The launch's gate.
+   * @param resume Builds the continuation in the same session and current mode after an interruption, or null for no continuation.
    */
-  public guardLaunch(gate: ILaunchGate): void;
+  public guardLaunch(gate: ILaunchGate, resume?: ((session: string, settings: RequestedSettings) => Promise<TurnRequest>) | null): void;
 
   /**
    * Tells the reply who keeps its run once a helper starts after the run was released, and who hears that a helper's row couldn't be saved.
@@ -20832,6 +20880,11 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public onCompacting(compacting: boolean): void;
 
   /**
+   * @inheritdoc
+   */
+  public onProgramExit(code: number | null, signal: string | null): void;
+
+  /**
    * Publishes `ReplyRetrying` with the retry, or `ReplyRetryEnded` for `null`, while the reply runs.
    */
   public onRetrying(retry: TurnRetry | null): void;
@@ -20862,7 +20915,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   /**
    * @inheritdoc
    */
-  public onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal): Promise<readonly QuestionAnswer[] | null>;
+  public onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal, helper?: string | null): Promise<readonly QuestionAnswer[] | null>;
 
   /**
    * @inheritdoc
