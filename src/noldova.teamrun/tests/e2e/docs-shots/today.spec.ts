@@ -68,5 +68,8 @@ test("the Today page's shot: a request and a flag that need the person, one that
   await expect(opened.getByText("The search finds a trail by its hut.", { exact: true })).toBeVisible({ timeout: 60_000 });
   await page.getByRole("button", { name: "Today, 1", exact: true }).click();
   await expect(finished(Asked.SEARCH)).toHaveCount(0, { timeout: 60_000 });
+  scene.release(Asked.DISTANCE).variablesIn(app.work);
+  await expect(finished(Asked.DISTANCE)).toBeVisible({ timeout: 60_000 });
+  await expect(listed("Working now")).toHaveCount(0);
   expect(app.unexpectedFailures).toEqual([]);
 });
