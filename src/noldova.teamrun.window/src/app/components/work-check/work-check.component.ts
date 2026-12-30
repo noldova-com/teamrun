@@ -60,11 +60,10 @@ export class WorkCheckComponent {
   protected readonly isOffered: Signal<boolean> = computed(() => this.checks.isOffered(this.chatId()));
   protected readonly check: Signal<WorkCheck | null> = computed(() => this.checks.checkOf(this.chatId(), this.messageId()));
   protected readonly isAccepted: Signal<boolean> = computed(() => this.check()?.state === WorkCheckState.Accepted);
-  protected readonly news: Signal<CheckNews | null> = computed(() => {
+  protected readonly canRepeat: Signal<boolean> = computed(() => {
     const check = this.check();
-    return Object.isNull(check) ? null : this.checks.newsOf(check);
+    return check?.state !== WorkCheckState.Done || (this.checks.newsOf(check)?.files ?? []).length > 0;
   });
-  protected readonly canRepeat: Signal<boolean> = computed(() => this.check()?.state !== WorkCheckState.Done || (this.news()?.files ?? []).length > 0);
   private readonly isInView: WritableSignal<boolean> = signal(false);
 
   public constructor() {
@@ -97,6 +96,10 @@ export class WorkCheckComponent {
 
   protected acceptedBy({ checker }: WorkCheck): string {
     return Resources.formatWorkAccepted(checker);
+  }
+
+  protected newsOf(work: WorkCheck): CheckNews | null {
+    return this.checks.newsOf(work);
   }
 
   protected draftFor(work: WorkCheck): CheckDraft {

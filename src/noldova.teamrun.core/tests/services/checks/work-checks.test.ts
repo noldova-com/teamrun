@@ -579,6 +579,31 @@ export class WorkChecksTests {
   }
 
   @TestMethod
+  public async tellsTheEndOfACheckThatEndsWhileTheListIsRead(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    work.answer([]);
+    const reply = await work.replyAsync();
+    const check = await work.checkAsync(reply);
+    const saveAsync = (state: string): Promise<void> => WorkChecksTests.executeAsync(host, "UPDATE workChecks SET json = ?",
+      [JSON.stringify({ check: { ...check.toJson(), state }, folder: work.folder, marks: [], open: [] })]);
+    await saveAsync("Running");
+    const { connection } = host.context.database;
+    const queryAsync = connection.queryAsync.bind(connection);
+    connection.queryAsync = async statement => {
+      const rows = await queryAsync(statement);
+      if (statement.text === Resources.selectWorkChecks)
+        await saveAsync("Done");
+      return rows;
+    };
+
+    const found = await work.checkOfAsync(reply);
+
+    Assert.areEqual(`Done ${check.step}`, `${found.state} ${found.step}`);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
   @TestData("the first reading")
   @TestData("the second reading")
   @TestData("the build")
