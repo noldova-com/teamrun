@@ -1068,6 +1068,8 @@ export class FakeCodexAppServer {
     }
     if (prompt.startsWith("A sub-agent ")) {
       this.respond(id, { turn: { id: turnId } });
+      if (process.env["TEAMRUN_FAKE_CODEX_WAKE"] === "exit")
+        return void process.stdout.write("", () => process.exit(0));
       if (process.env["TEAMRUN_FAKE_CODEX_WAKE"] === "hold") {
         this.holding.set(threadId, turnId);
         this.notify("item/completed", { threadId, turnId, item: { id: "wake-held", type: "agentMessage", text: "Waking" } });

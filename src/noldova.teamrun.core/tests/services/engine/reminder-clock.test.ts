@@ -176,6 +176,31 @@ export class ReminderClockTests {
   }
 
   @TestMethod
+  public async resumesTheReplyStartedByAReminderInItsSession(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const reply = await ReminderClockTests.setAsync(host, chat, null, ReminderClockTests.repeating());
+    const listener = host.adapter.lastListener;
+    Assert.isNotNull(listener);
+    host.adapter.sessionOpenedAt = () => 0;
+    await ReminderClockTests.passAsync(host, 20);
+    await listener.onRemindersAsync?.(new ReminderReport(reply.provenance?.nativeSessionId ?? "none", 0, host.timer.now(),
+      [new TurnReminder("c0ffee01", "0 * * * *", true, "Check the runs", true, 70 * ReminderClockTests.minute), ReminderClockTests.later]));
+    const before = host.adapter.requests.length;
+    const wake = await listener.onWakeAsync(new TurnWake(null, null));
+    Assert.isNotNull(wake);
+    wake.onProgramExit(null, "SIGTERM");
+    wake.end(new TurnResult(TurnOutcome.Failed, "session-1", new ObservedSettings("fake", null, null, null), "terminated"));
+    await host.engine.waitForIdle();
+    Assert.areEqual("Started by a reminder.", (await ReminderClockTests.messagesAsync(host, chat)).at(-1)?.details[0]?.text);
+    Assert.areEqual(before + 1, host.adapter.requests.length);
+    const resumed = Listed.at(host.adapter.requests, before);
+    Assert.areEqual("session-1", resumed.resumeNativeSessionId);
+    Assert.isTrue(resumed.requiresSession);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
   public async namesTheReminderInAWakeThatStartsAfterAReportFromAfterItsTime(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

@@ -29,6 +29,7 @@ import { PlacedMessage } from "../../models/placed-message.js";
 import type { ReplyStep } from "../../models/reply-step.js";
 import { ReplyWork } from "../../models/reply-work.js";
 import type { SessionReminder } from "../../models/session-reminder.js";
+import { TurnRequest } from "../../models/turn-request.js";
 import type { TurnWake } from "../../models/turn-wake.js";
 import { WakeTurn } from "../../models/wake-turn.js";
 import { WakeLink } from "../../models/wake-link.js";
@@ -52,6 +53,7 @@ import { ReplyOrder } from "./reply-order.js";
 import type { ReplyPlaces } from "./reply-places.js";
 import type { ReplyRun } from "./reply-run.js";
 import type { SessionReminders } from "./session-reminders.js";
+import { ReplyOrigins } from "./reply-origins.js";
 import type { TurnState } from "./turn-state.js";
 import { WaitingMessages } from "./waiting-messages.js";
 
@@ -404,7 +406,12 @@ export class WakeTurns {
     try {
       await wake.useToolsAsync(tools);
       const extraFolders = await this.extraFoldersOfAsync(await this.requireChatAsync(item.message.chatId), folder.path);
-      await run.followAsync(wake, this.registry.get(requested.kind), extraFolders);
+      const resume = async (session: string): Promise<TurnRequest> => new TurnRequest(item.provider, folder.path, Resources.continueAfterExit,
+        run.requested, session, [], item.instructions,
+        null, wake.environment, false, tools, [], null, token => wake.adoptSender(token), undefined, null,
+        false, null, false, null, extraFolders, null, true, await wake.instructionEditsNowAsync(), signal => wake.selectServersAsync(item.provider, signal),
+        null, false, false, null, true);
+      await run.followAsync(wake, this.registry.get(requested.kind), extraFolders, ReplyOrigins.isCompaction(item.message) ? null : resume);
       if ((await this.messages.findAsync(item.message.id))?.status === MessageStatus.Completed)
         await this.reminders.releaseAsync(item.message.chatId, item.message.teammateId);
       const participants = new ParticipantContext(this.messages, this.teammates, this.chats, this.context.instructionEdits, this.context.personFlags);

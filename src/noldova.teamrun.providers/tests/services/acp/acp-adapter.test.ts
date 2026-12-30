@@ -31,6 +31,7 @@ import { LimitWaits } from "../../fixtures/limit-waits.fixture.js";
 import { RecordedMcpServers } from "../../fixtures/recorded-mcp-servers.fixture.js";
 import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
+import { ProcessExit } from "../../../src/models/process-exit.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { StoppingInstructionEdits } from "../../fixtures/stopping-instruction-edits.fixture.js";
 import { TestAcpAgent } from "../../fixtures/test-acp-agent.fixture.js";
@@ -67,7 +68,7 @@ export class AcpAdapterTests {
     await adapter.shutdown();
 
     Assert.areEqual(TurnOutcome.Failed, result.outcome);
-    Assert.areEqual("[[9,null]]", JSON.stringify(listener.programExits));
+    Assert.areEqual(JSON.stringify([new ProcessExit(9, null)]), JSON.stringify(listener.programExits));
   }
 
   @TestMethod

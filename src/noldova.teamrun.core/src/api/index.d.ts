@@ -14868,6 +14868,8 @@ export declare class WakeTurn implements ITurnListener {
   /** @inheritdoc */
   public onDetailAsync(detail: TurnDetail): Promise<void>;
   /** @inheritdoc */
+  public onProgramExit(code: number | null, signal: string | null): void;
+  /** @inheritdoc */
   public onThinking(): void;
   /** @inheritdoc */
   public onCompacting(compacting: boolean): void;
@@ -20634,8 +20636,10 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * @param wake The turn.
    * @param adapter The provider's adapter, which closes the turn's session when the provider didn't confirm that it plans first.
    * @param extraFolders The chat's extra folders that are present, whose shares count as its own for `ToolPaths`; none by default.
+   * @param resume Builds a same-session request only if the wake was interrupted, or null to leave it failed.
    */
-  public followAsync(wake: WakeTurn, adapter: IProviderAdapter, extraFolders?: readonly string[]): Promise<void>;
+  public followAsync(wake: WakeTurn, adapter: IProviderAdapter, extraFolders?: readonly string[],
+    resume?: ((session: string) => Promise<TurnRequest>) | null): Promise<void>;
 
   /**
    * The reply's id.

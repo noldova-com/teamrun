@@ -460,6 +460,8 @@ export class ClaudeAdapter implements IProviderAdapter {
     let reason: string;
     for (let isTried = false; ; isTried = true) {
       turn = await this.runQuery(command, request, served, resume, prompt, effort, profileDir, listener, signal, shutdowns);
+      if (!isTried && !Object.isNull(resume) && turn.wasHeldAtExit && turn.outcome === TurnOutcome.Failed && !signal.aborted && shutdowns === this.shutdowns)
+        continue;
       if (Object.isNull(resume) || turn.hasStarted || turn.outcome !== TurnOutcome.Failed || signal.aborted || shutdowns !== this.shutdowns)
         return this.remember(request, turn);
       if (request.requiresSession) {

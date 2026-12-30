@@ -12065,7 +12065,7 @@ export declare class ClaudeChat {
   public outdate(): void;
 
   /**
-   * Reports a program exit to the pending turn of an open chat.
+   * Reports an exit to the active turn and marks any message waiting behind it as held.
    * @param code The process exit code, when available.
    * @param signal The termination signal, when available.
    */
@@ -12240,6 +12240,12 @@ export declare class ClaudeTurn {
    * Records that an interruption was requested, so later failures count as interruptions and add no note, and aborts `stopSignal`.
    */
   public markInterrupted(): void;
+
+  /** Records that the program ended while the message waited behind a wake. */
+  public markHeldAtExit(): void;
+
+  /** Whether the message was still waiting at exit and never went to the program. */
+  public get wasHeldAtExit(): boolean;
 
   /**
    * Records that the turn's message was sent to Claude Code, or that Claude Code started the turn itself.

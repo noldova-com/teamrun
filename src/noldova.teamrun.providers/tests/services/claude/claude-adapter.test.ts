@@ -59,6 +59,7 @@ import { ScriptedMessagesServer } from "../../fixtures/scripted-messages-server.
 import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
+import { ProcessExit } from "../../../src/models/process-exit.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { RunningProgramsStarter } from "../../fixtures/running-programs-starter.fixture.js";
 import { SdkMessages } from "../../fixtures/sdk-messages.fixture.js";
@@ -126,7 +127,7 @@ export class ClaudeAdapterTests {
 
     Assert.areEqual(TurnOutcome.Failed, result.outcome);
     Assert.areEqual("12345678-1234-4123-8123-123456789012", result.nativeSessionId);
-    const expected = Object.isNull(code) ? process.platform === "win32" ? [1, null] : [null, "SIGTERM"] : [code, null];
+    const expected = Object.isNull(code) ? process.platform === "win32" ? new ProcessExit(1, null) : new ProcessExit(null, "SIGTERM") : new ProcessExit(code, null);
     Assert.areEqual(JSON.stringify([expected]), JSON.stringify(listener.programExits), programs.closed.map(t => t.stderr).join("\n"));
   }
 
@@ -665,6 +666,59 @@ export class ClaudeAdapterTests {
       Assert.areEqual(0, listener.details.length);
     }
     finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async reportsTheExitToTheWakeAndSendsTheHeldMessageOnce(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider().withOwnMcpServers(true);
+    const own = new GateStep();
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-held", "none", null, []),
+      SdkMessages.taskStarted("s-held", "server", undefined, true, "npm start"),
+      SdkMessages.taskStarted("s-held", "watcher", undefined, true, "npm run watch"),
+      new StampedStep(SdkMessages.success("s-held", "First")),
+      SdkMessages.taskNotification("s-held", "server", "completed", host.directory.resolve("missing.output")),
+      SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.text("The server stopped")], "claude-opus-5"),
+      own,
+      new FailureStep(new Error("program closed"))
+    ]);
+    host.factory.next = query;
+    host.factory.queued.push(new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-held", "none", null, []),
+      new StampedStep(SdkMessages.success("s-held", "Second answer")),
+      new WaitForCloseStep()
+    ]));
+    const request = (prompt: string, resume: string | null, token: string): TurnRequest => new TurnRequest(provider, host.directory.path, prompt,
+      new RequestedSettings("claude", null, null), resume, [], null, null, { [ProtocolResources.senderTokenVariable]: token });
+    const listener = new RecordingTurnListener();
+    listener.wakeTurn = new WakeTurn({});
+    const follower = new RecordingTurnListener();
+    const woken = listener.wakeTurn.follow(follower, new AbortController().signal);
+    const second = new RecordingTurnListener();
+    const stop = new AbortController();
+
+    try {
+      await adapter.runTurn(request("First", null, "token-one"), listener, new AbortController().signal);
+      await own.reached;
+      const next = adapter.runTurn(request("Second", "s-held", "token-two"), second, stop.signal);
+      await Wait.until(() => second.starts.length === 1, "The held message's turn did not start.");
+      host.factory.onExit?.(0, null);
+      own.open();
+      const result = await next;
+      Assert.areEqual(TurnOutcome.Failed, (await woken).outcome);
+      Assert.areEqual(JSON.stringify([new ProcessExit(0, null)]), JSON.stringify(follower.programExits));
+      Assert.areEqual(0, second.programExits.length);
+      Assert.areEqual(TurnOutcome.Completed, result.outcome, result.error ?? "Second");
+      Assert.areEqual("First,Second", host.factory.promptTexts.join());
+    }
+    finally {
+      own.open();
+      await adapter.shutdown();
+    }
   }
 
   @TestMethod

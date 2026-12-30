@@ -80,6 +80,7 @@ export class ClaudeTurn {
   private started: boolean = false;
   private accountRefused: boolean = false;
   private sent: boolean = false;
+  private heldAtExit: boolean = false;
   private billed: boolean = false;
   private approvalCounter: number = 0;
   private readonly stream: DeltaStream;
@@ -224,6 +225,14 @@ export class ClaudeTurn {
   public markInterrupted(): void {
     this.interrupted = true;
     this.stopped.abort();
+  }
+
+  public markHeldAtExit(): void {
+    this.heldAtExit = true;
+  }
+
+  public get wasHeldAtExit(): boolean {
+    return this.heldAtExit && !this.sent;
   }
 
   public markSent(): void {

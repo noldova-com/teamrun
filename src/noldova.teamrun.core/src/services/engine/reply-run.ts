@@ -44,7 +44,7 @@ import { type ChatMember,
   ReplyPlan,
   ReplyRetryingPayload,
   type SteerHold,
-  type RequestedSettings,
+  RequestedSettings,
   HiddenRequest,
   type QuestionAnswer,
   type ReplyUsage,
@@ -212,6 +212,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly owedWakes: OwedWakes | null;
   private readonly releaseSession: ((reply: Message, session: string) => Promise<void>) | null;
   private unconfirmedNote: string = String.empty;
+  private workingMode: string | null = null;
   private programClosure: string | null = null;
   private unconfirmed: string | null = null;
   private allOut: TimedText | null = null;
@@ -450,7 +451,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       this.run.signal.throwIfAborted();
       this.dispatched = true;
       this.unconfirmedNote = Resources.formatPlanFirstNotConfirmed(adapter.descriptor.displayName);
-      const result = await this.runProviderAsync(adapter, request);
+      const resume = request.compacts ? null : (session: string): Promise<TurnRequest> => Promise.resolve(request.continueIn(session));
+      const result = await this.runProviderAsync(adapter, () => adapter.runTurn(request, this, this.run.signal), resume);
       this.afterTurn = this.run.afterTurn();
       await this.toolCalls;
       const compared = await this.reportChangesAsync(checkpoint, this.afterTurn);
@@ -483,23 +485,65 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
   }
 
-  private async runProviderAsync(adapter: IProviderAdapter, request: TurnRequest): Promise<TurnResult> {
-    for (let resumed = false; ; resumed = true) {
-      this.programClosure = null;
-      const result = await adapter.runTurn(request, this, this.run.signal);
-      if (result.outcome !== TurnOutcome.Failed || Object.isNull(this.programClosure) || this.run.isCancelled || this.hasRefusedProgram()
-        || !Object.isNull(result.action) || !Object.isNull(result.limit))
-        return result;
-      const session = result.nativeSessionId ?? this.provenance.nativeSessionId;
-      if (resumed || Object.isNull(session) || !result.isSent || adapter.descriptor.abilities?.cellOf(ProviderAbility.Resume).answer !== AbilityAnswer.Works)
-        return new TurnResult(TurnOutcome.Failed, session, result.observed, this.programClosure, result.nativeTurnId, null, null, null, result.isSent);
-      await this.appendDetailAsync(DetailKind.Note, `${this.programClosure} ${Resources.resumingProgram}`, null);
-      this.run.signal.throwIfAborted();
-      request = request.continueIn(session);
+  private async runProviderAsync(adapter: IProviderAdapter, first: () => Promise<TurnResult>,
+    resume: ((session: string) => Promise<TurnRequest>) | null): Promise<TurnResult> {
+    this.programClosure = null;
+    const result = await first();
+    if (result.outcome !== TurnOutcome.Failed || Object.isNull(this.programClosure) || this.run.isCancelled || this.hasRefusedProgram()
+      || !Object.isNull(result.action) || !Object.isNull(result.limit))
+      return result;
+    const session = result.nativeSessionId ?? this.provenance.nativeSessionId;
+    if (Object.isNull(resume) || Object.isNull(session) || !result.isSent
+      || adapter.descriptor.abilities?.cellOf(ProviderAbility.Resume).answer !== AbilityAnswer.Works)
+      return new TurnResult(TurnOutcome.Failed, session, result.observed, this.programClosure, result.nativeTurnId, null, null, null, result.isSent);
+
+    await this.toolCalls;
+    for (const approval of await this.approvals.listPendingAsync(this.message.id)) {
+      if (Object.isNull(ReplyRun.replyToOf(approval)))
+        await this.withdrawAsync(approval, undefined);
     }
+    await this.appendDetailAsync(DetailKind.Note, `${this.programClosure} ${Resources.resumingProgram}`, null);
+    this.detailsByItem.clear();
+    this.reportedByItem.clear();
+    this.recordsByItem.clear();
+    this.secretsByItem.clear();
+    this.deniedCalls.clear();
+    this.answerCalls.clear();
+    this.askedIds.clear();
+
+    const next = await resume(session);
+    const requested = next.requested;
+    const mode = this.workingMode ?? requested.mode;
+    const gate = this.launchGate;
+    let planning = !this.leftPlan && (requested.planFirst || this.returnedToPlan);
+    let refresh = !this.leftPlan;
+    for (;;) {
+      while (!Object.isNull(gate) && (refresh || !gate.isCurrent())) {
+        refresh = false;
+        if (await gate.restrictsAsync()) {
+          this.onPlanReturned();
+          planning = true;
+        }
+      }
+      const refusal = await this.passAsync(new ModeGateItem(ModeGatePath.TurnStart, this.message, requested.kind, mode, planning, this.leftPlan));
+      if (!Object.isNull(refusal))
+        return new TurnResult(TurnOutcome.Failed, session, result.observed, refusal);
+      if (Object.isNull(gate) || gate.isCurrent())
+        break;
+    }
+    this.run.signal.throwIfAborted();
+    this.startGate = gate;
+    this.programClosure = null;
+    const settings = new RequestedSettings(requested.kind, requested.model, requested.effort, requested.speed, mode, planning, requested.contextWindow);
+    const continued = await adapter.runTurn(next.withRequested(settings), this, this.run.signal);
+    const closed = continued.outcome === TurnOutcome.Failed && !this.run.isCancelled && !this.hasRefusedProgram()
+      && Object.isNull(continued.action) && Object.isNull(continued.limit);
+    return new TurnResult(continued.outcome, session, continued.observed, closed ? this.programClosure ?? continued.error : continued.error,
+      continued.nativeTurnId, continued.action, continued.limit, continued.code, true, continued.isSessionUnopened);
   }
 
-  public async followAsync(wake: WakeTurn, adapter: IProviderAdapter, extraFolders: readonly string[] = []): Promise<void> {
+  public async followAsync(wake: WakeTurn, adapter: IProviderAdapter, extraFolders: readonly string[] = [],
+    resume: ((session: string) => Promise<TurnRequest>) | null = null): Promise<void> {
     this.extraFolders = extraFolders;
     this.keepUse(this.uses.use(adapter.descriptor.id));
     this.followsWake = true;
@@ -516,7 +560,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       }
       this.dispatched = true;
       this.unconfirmedNote = Resources.formatPlanFirstNotConfirmed(adapter.descriptor.displayName);
-      const result = await wake.follow(this, this.run.signal);
+      const result = await this.runProviderAsync(adapter, () => wake.follow(this, this.run.signal), resume);
       this.afterTurn = this.run.afterTurn();
       await this.toolCalls;
       const compared = await this.reportChangesAsync(checkpoint, this.afterTurn);
@@ -699,6 +743,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   public onWorkingMode(mode: string): void {
+    this.workingMode = mode;
     this.ceiling.noteMode(mode, this.leaveGrant);
     this.levelChanged?.();
   }
@@ -908,6 +953,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   public onProgramExit(code: number | null, signal: string | null): void {
+    this.programClosure = null;
     this.log?.write(Resources.formatProgramExit(this.provenance.requested.kind, code, signal));
     if (!Object.isNull(signal) ? Resources.terminationSignals.includes(signal) : !Object.isNull(code) && Resources.terminationCodes.includes(code))
       this.programClosure = Resources.programEndedOutside;
@@ -1020,6 +1066,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   public onPlanLeftAsync(mode: string): Promise<void> {
+    this.workingMode = mode;
     this.ceiling.leavePlan(mode, this.leaveGrant);
     this.levelChanged?.();
     return Promise.resolve();

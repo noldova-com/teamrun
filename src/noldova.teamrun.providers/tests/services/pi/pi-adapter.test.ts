@@ -31,6 +31,7 @@ import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixtur
 import { FinishedReplies } from "../../fixtures/finished-replies.fixture.js";
 import { PiTestHost } from "../../fixtures/pi-test-host.fixture.js";
 import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
+import { ProcessExit } from "../../../src/models/process-exit.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { SteerableTurn } from "../../fixtures/steerable-turn.fixture.js";
 import { StoppingInstructionEdits } from "../../fixtures/stopping-instruction-edits.fixture.js";
@@ -1521,7 +1522,7 @@ export class PiAdapterTests {
       "flood": Resources.piMessageTooLarge
     };
     if (scenario === "exit")
-      Assert.areEqual("[[3,null]]", JSON.stringify(listener.programExits));
+      Assert.areEqual(JSON.stringify([new ProcessExit(3, null)]), JSON.stringify(listener.programExits));
     Assert.areEqual(outcome, result.outcome);
     Assert.areEqual(scenario === "exit" ? "exited" : errors[scenario] ?? null, exited ? "exited" : result.error);
     Assert.areEqual(scenario === "unknown-model" ? ReplyAction.ChooseModel : null, result.action);

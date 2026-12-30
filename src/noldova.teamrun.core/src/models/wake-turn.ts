@@ -150,6 +150,10 @@ export class WakeTurn implements ITurnListener {
     return this.forwardAsync(t => t.onDetailAsync(detail));
   }
 
+  public onProgramExit(code: number | null, signal: string | null): void {
+    this.forward(t => t.onProgramExit?.(code, signal));
+  }
+
   public onThinking(): void {
     this.forward(t => t.onThinking());
   }

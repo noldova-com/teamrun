@@ -22,6 +22,7 @@ export class FakeClaudeQueryFactory implements IClaudeQueryFactory {
   public next: FakeClaudeQuery = new FakeClaudeQuery([]);
   public readonly queued: FakeClaudeQuery[] = [];
   public repeat: (() => FakeClaudeQuery) | null = null;
+  public onExit: ((code: number | null, signal: string | null) => void) | undefined;
   public startError: Error | null = null;
 
   public get lastOptions(): Options | undefined {
@@ -32,7 +33,9 @@ export class FakeClaudeQueryFactory implements IClaudeQueryFactory {
     return this.queries.flatMap(query => query.inputs).map(input => typeof input.message.content === "string" ? input.message.content : "(blocks)");
   }
 
-  public start(prompt: string | AsyncIterable<SDKUserMessage>, options: Options, origin: ProcessOrigin, secret: ProcessSecret | null): IClaudeQuery {
+  public start(prompt: string | AsyncIterable<SDKUserMessage>, options: Options, origin: ProcessOrigin, secret: ProcessSecret | null,
+    onExit?: (code: number | null, signal: string | null) => void): IClaudeQuery {
+    this.onExit = onExit;
     const query = this.repeat?.() ?? this.next;
     query.options = options;
     query.prompt = prompt;

@@ -64,6 +64,10 @@ export class ClaudeHiddenWake extends WakeTurn {
     return this.#hidden.onDetailAsync(detail);
   }
 
+  public override onProgramExit(code: number | null, signal: string | null): void {
+    this.#hidden.onProgramExit?.(code, signal);
+  }
+
   public override onThinking(): void {
     this.#hidden.onThinking();
   }
