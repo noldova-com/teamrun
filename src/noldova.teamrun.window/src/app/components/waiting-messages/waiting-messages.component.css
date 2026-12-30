@@ -13,7 +13,7 @@
   box-sizing: border-box;
   max-width: var(--nol-teamrun-column-width);
   max-height: var(--nol-teamrun-waiting-height);
-  margin: var(--nol-message-block-gap) auto;
+  margin: calc(var(--nol-message-block-gap) - var(--nol-teamrun-before-bubble, 0) * (var(--nol-space-1) + var(--nol-space-half))) auto var(--nol-message-block-gap);
   overflow: hidden auto;
   color: var(--nol-text);
   container-type: scroll-state inline-size;
@@ -101,10 +101,6 @@
 
 .nol-teamrun-waiting-row {
   min-width: 0;
-}
-
-.nol-teamrun-waiting-row > .nol-teamrun-waiting-bubble {
-  padding-top: calc(var(--nol-message-sender-gap) - var(--nol-teamrun-before-bubble, 0) * (var(--nol-space-1) + var(--nol-space-half)));
 }
 
 .nol-teamrun-waiting-row + .nol-teamrun-waiting-row > .nol-teamrun-waiting-bubble {

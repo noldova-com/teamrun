@@ -11,6 +11,7 @@ import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
 import { BubbleGap } from "../../../fixtures/bubble-gap.fixture";
+import { FollowingCase } from "../../../fixtures/following-case.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -29,12 +30,10 @@ describe("the gap between a sent message's box and its buttons", () => {
     ["sent into a running reply", feed => feed.own("Run the tests.", 0)
       .replyWith([SampleData.detail(0, DetailKind.Text, "I start now."), WorkingGroup.testing], 0, MessageStatus.Running).steer(words, 1, "m1")]
   ]);
-  const sent = "nol-message.nol-message-bubble .nol-message-content";
-  const following: ReadonlyMap<string, readonly [string, string, (feed: OtherChatsFeed) => OtherChatsFeed]> = new Map([
-    ["a reply", ["0px", ".nol-message-gutter > .nol-message-avatar", feed => feed.own(words, 0).reply("Done.", 1)]],
-    ["another sent message", ["var(--nol-space-2)", sent, feed => feed.own(words, 0).own("Then the rest.", 0).own("And the docs.", 1)]],
-    ["another sent message, later", ["var(--nol-space-2)", sent, feed => feed.own(words, 0).own("Then the rest.", 45)]]
-  ]);
+  const endOf = (text: string): number => {
+    const message = Required.of(feed.all("nol-message").find(t => t.textContent.includes(text)));
+    return Required.of(message.closest("nol-teamrun-history-message")).getBoundingClientRect().bottom - message.getBoundingClientRect().bottom;
+  };
   let feed: OtherChatsFeed;
 
   afterEach(() => {
@@ -68,25 +67,42 @@ describe("the gap between a sent message's box and its buttons", () => {
       });
   });
 
-  it.each([...following.keys()].flatMap(next => [13, 18].map(size => ({ next, size }))))(
-    "leaves a turn's space from the box to $next, more to a box so the buttons stay off it, with text of $size", async ({ next, size }) => {
-      const [more, selector, fill] = Required.of(following.get(next));
-      feed = fill(new OtherChatsFeed("900px"));
+  it.each(FollowingCase.all.flatMap(next => [13, 18].map(size => ({ next, size }))))(
+    "leaves a turn's space from the box to $next.name, more to a box so the buttons stay off it, with text of $size", async ({ next, size }) => {
+      feed = new OtherChatsFeed("900px").own(words, 0);
+      next.fill(feed);
       SizedChat.paint(TextSizeCase.default.withMessage(size));
       await feed.openAsync();
       await Wait.until(() => expect(feed.all(".nol-message-content .nol-markdown-view").length).toBeGreaterThan(1), MarkdownWait.coldImport);
       await feed.view.settleAsync();
       const bubble = Required.of(feed.all("nol-message.nol-message-bubble").find(t => t.textContent.includes(words)));
       const box = Required.of(bubble.querySelector(".nol-message-content")).getBoundingClientRect();
-      const follows = feed.all(selector).filter(t => !bubble.contains(t));
+      const follows = feed.all(next.selector).filter(t => !bubble.contains(t));
       const top = Required.of(follows[0]).getBoundingClientRect().top;
       const text = Required.of(feed.all(".nol-markdown-view").find(t => !bubble.contains(t))).getBoundingClientRect();
       const bottoms = [...bubble.querySelectorAll(".nol-message-footer > *")].map(t => t.getBoundingClientRect().bottom);
 
-      AppearanceFixture.expectPixels(top - box.bottom, BubbleGap.lengthIn(bubble, `calc(var(--nol-space-6) + ${more})`));
+      AppearanceFixture.expectPixels(top - box.bottom, BubbleGap.lengthIn(bubble, `calc(var(--nol-space-6) + ${next.more})`));
       expect(bottoms.length).toBeGreaterThan(0);
-      if (selector === sent)
+      if (next.isBox)
         expect(Math.max(...bottoms)).toBeLessThan(top);
       expect(Math.max(...bottoms)).toBeLessThan(text.top);
     });
+
+  it("adds no space under a program's message, which has no box", async () => {
+    feed = new OtherChatsFeed("900px").fromProgram("Nightly", "Look at the map.", 0).reply("Done.", 1).fromProgram("Deploy", "Look at the notes.", 2).own(words, 3);
+    await feed.openAsync();
+    await feed.view.settleAsync();
+
+    AppearanceFixture.expectPixels(endOf("Look at the notes."), endOf("Look at the map."));
+  });
+
+  it("ends a chat under a program's message as under a reply", async () => {
+    feed = new OtherChatsFeed("900px").own(words, 0).fromProgram("Deploy", "Look at the notes.", 1);
+    await feed.openAsync();
+    await feed.view.settleAsync();
+    const row = Required.of(feed.all("nol-message").find(t => t.textContent.includes("Look at the notes.")));
+
+    AppearanceFixture.expectPixels(endOf("Look at the notes."), BubbleGap.lengthIn(row, "var(--nol-space-3)"));
+  });
 });

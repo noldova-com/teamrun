@@ -592,6 +592,7 @@ describe("ConversationComponent", () => {
         expect(bubble.textContent).toContain("And the map.");
         expect(Math.abs(waiting.top - box.bottom - AppearanceFixture.toPixels(2))).toBeLessThan(0.5);
         expect(footer.bottom).toBeLessThan(waiting.top);
+        expect(waiting.top - lastOf(".nol-teamrun-waiting").getBoundingClientRect().top).toBeGreaterThanOrEqual(-0.5);
         expect(viewport().getBoundingClientRect().bottom - footer.bottom).toBeGreaterThanOrEqual(-0.5);
       });
 
