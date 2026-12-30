@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { ServiceException } from "@noldova/teamrun.services";
-import { ErrorCode } from "@noldova/teamrun.protocol";
+import { ErrorCode, type Provider, type ProviderModelList } from "@noldova/teamrun.protocol";
 
 import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
 import type { IProviderTool } from "../../interfaces/i-provider-tool.js";
@@ -21,6 +21,16 @@ export class ProviderKindRegistry {
   private readonly toolsByKind: Map<string, IProviderTool> = new Map();
   private readonly refreshes: Map<string, Promise<boolean>> = new Map();
   private readonly changeListeners: Set<() => void> = new Set();
+
+  public keepCatalogAsync: ((provider: Provider, list: ProviderModelList) => Promise<void>) | null = null;
+
+  public async catalogAsync(adapter: IProviderAdapter, provider: Provider | null, read: () => Promise<ProviderModelList>,
+    signal: AbortSignal | null = null): Promise<ProviderModelList> {
+    const list = await this.usingAsync(adapter, read, signal);
+    if (!Object.isNull(provider))
+      await this.keepCatalogAsync?.(provider, list);
+    return list;
+  }
 
   public readonly uses: ProviderUseGate = new ProviderUseGate();
 

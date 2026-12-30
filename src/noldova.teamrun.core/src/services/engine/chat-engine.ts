@@ -2619,7 +2619,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
 
   private listModelsAsync(provider: Provider): Promise<ProviderModelList> {
     const adapter = this.registry.get(provider.kind);
-    return this.registry.usingAsync(adapter, () => adapter.listModels(provider));
+    return this.registry.catalogAsync(adapter, provider, () => adapter.listModels(provider));
   }
 
   private limitPoolOf(provider: Provider | null, model: string | null): string | null {

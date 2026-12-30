@@ -10,28 +10,29 @@ import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { ShellClients } from "@noldova/desktop.protocol";
 import type { IMethodHandler, RequestContext } from "@noldova/desktop.runtime";
-import type { IProvidersService, ProviderKindRegistry, ProviderKindsService, TeammatesService } from "@noldova/teamrun.core";
-import { AccountOrder, MethodName, NameOrder, type ProviderModel, Teammate, TeammateName } from "@noldova/teamrun.protocol";
+import type { IProvidersService, ProviderKindRegistry, TeammatesService } from "@noldova/teamrun.core";
+import { AccountOrder, MethodName, NameOrder, Teammate, TeammateName } from "@noldova/teamrun.protocol";
 import { ClaudeAdapter } from "@noldova/teamrun.providers";
 
 import { Resources } from "../resources.js";
 import { AskAccounts } from "./ask-accounts.js";
+import type { AskCatalogs } from "./ask-catalogs.js";
 import { DispatchedMethod } from "./dispatched-method.js";
 
 export class AskListMethod implements IMethodHandler {
   private readonly teammates: TeammatesService;
   private readonly providers: IProvidersService;
   private readonly registry: ProviderKindRegistry;
-  private readonly kinds: ProviderKindsService;
+  private readonly catalogs: AskCatalogs;
   private readonly accounts: AskAccounts;
   private readonly method: MethodName;
 
-  public constructor(teammates: TeammatesService, providers: IProvidersService, registry: ProviderKindRegistry, kinds: ProviderKindsService,
+  public constructor(teammates: TeammatesService, providers: IProvidersService, registry: ProviderKindRegistry, catalogs: AskCatalogs,
     accounts: AskAccounts, method: MethodName) {
     this.teammates = teammates;
     this.providers = providers;
     this.registry = registry;
-    this.kinds = kinds;
+    this.catalogs = catalogs;
     this.accounts = accounts;
     this.method = method;
   }
@@ -48,23 +49,20 @@ export class AskListMethod implements IMethodHandler {
         continue;
       const claude = adapter instanceof ClaudeAdapter && Object.isNull(provider.serverAddress);
       const label = provider.label;
-      const user = provider.identity?.userName;
-      const privateLabel = label.includes("@") || (!Object.isUndefined(user)
-        && label.toLowerCase().includes(user.toLowerCase()));
       choices.set(provider.id, {
-        id: provider.id, displayName: privateLabel ? adapter.descriptor.displayName : label,
+        id: provider.id, displayName: AskAccounts.isPrivate(provider, label) ? adapter.descriptor.displayName : label,
         service: claude ? Resources.askClaude : null, company: claude ? Resources.askAnthropic : null
       });
     }
     const rows: JsonObject[] = [];
     if (this.method === MethodName.AskProviderList) {
+      const saved = await this.catalogs.readAsync();
       for (const [id, provider] of choices) {
         const selected = AskAccounts.selectedId(orders, id, null);
         if (!choices.has(selected))
           continue;
-        const models = this.kinds.knownModelsOf(selected).filter(t => Object.isNull(t.unavailableReason)).map(t => AskListMethod.modelOf(t));
-        if (models.length > 0)
-          rows.push({ ...provider, models });
+        const models = saved.get(selected);
+        rows.push(Object.isUndefined(models) ? provider : { ...provider, models });
       }
     }
     else {
@@ -79,10 +77,5 @@ export class AskListMethod implements IMethodHandler {
       }
     }
     return DispatchedMethod.replyOf(this.method, context.payload, rows);
-  }
-
-  private static modelOf(model: ProviderModel): JsonObject {
-    const efforts = (model.effortLevels ?? []).map(id => ({ id, displayName: model.effortNames[id] ?? id }));
-    return { id: model.id, displayName: model.displayName, isDefault: model.isDefault, efforts, defaultEffort: model.defaultEffort };
   }
 }

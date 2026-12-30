@@ -608,7 +608,7 @@ export class SendPlanner {
     if (provider.authStatus !== AuthStatus.LoggedOut || !this.registry.has(provider.kind) || this.registry.uses.isHeld(provider.kind))
       return false;
     const adapter = this.registry.get(provider.kind);
-    const list = await this.registry.usingAsync(adapter, () => adapter.listModels(provider, false, folder)).catch(() => null);
+    const list = await this.registry.catalogAsync(adapter, provider, () => adapter.listModels(provider, false, folder)).catch(() => null);
     return list?.saysSignedOut === true;
   }
 

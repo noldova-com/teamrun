@@ -21,6 +21,14 @@ export class Resources {
   public static readonly askMissingEffort: JsonObject = { error: "EffortNotFound", text: "The model does not offer this effort." };
   public static readonly askClaude: string = "Claude";
   public static readonly askAnthropic: string = "Anthropic";
+  public static readonly privateAskValue: RegExp = /@|\\|(?:^|\s)(?:[a-z]:|~|\.{1,2})?\/|:\/\//iu;
+  public static readonly askModelsField: string = "models";
+  public static readonly askEffortsField: string = "efforts";
+  public static readonly askModelsNotSaved: string = "Could not save the model list for command-line questions.";
+  public static readonly saveAskModels: string = "UPDATE providers SET json = json_set(json, '$.askModels', json(?)) "
+    + "WHERE id = ? AND json_extract(json, '$.askModels') IS NOT ?";
+  public static readonly readAskModels: string = "SELECT id, json_object('models', json_extract(json, '$.askModels')) AS json FROM providers "
+    + "WHERE json_type(json, '$.askModels') = 'array'";
   public static readonly askFolder: string = "questions";
   public static readonly askSchemaField: string = "schema";
   public static readonly askUnsupported: JsonObject = { error: "IsolationUnavailable", text: "This provider cannot answer a question without tools." };

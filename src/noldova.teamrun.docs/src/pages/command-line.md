@@ -166,8 +166,9 @@ Use `teamrun teamrun list-ask-teammates --json` or `teamrun teamrun list-ask-pro
 The ordinary `list-teammates` and `list-providers` commands include account information.
 Each of the two `list-ask-` commands returns a JSON array in Settings order.
 Neither command starts a provider or checks sign-in.
-The provider list includes only models TeamRun has already loaded in this session.
-If a provider is missing, open its model list in Settings and try again.
+TeamRun remembers the last complete list of models for each provider, even after a restart.
+A failed or partial read leaves the previous list in place.
+Removing a provider removes its list.
 
 - Each teammate has `id`, `name`, `avatar` and `provider`.
   The avatar contains `initials` (text or null) and `color` (the `nol-avatar` author color from 1 to 8, or null).
@@ -175,7 +176,9 @@ If a provider is missing, open its model list in Settings and try again.
 - A provider has `id`, `displayName`, `service` and `company`.
   Use `displayName` for the person's label and `service` and `company` to say where the question goes.
   `service` and `company` are each null when unknown.
-- In the provider list each provider also has `models`.
+- In the provider list, an absent `models` field means TeamRun has yet to read a complete list.
+  You can still ask the provider’s default model.
+  An empty `models` array means TeamRun found no available models.
   Each model has `id`, `displayName`, `isDefault`, `efforts` and `defaultEffort`.
   Each effort has `id` and `displayName`.
   An empty array means the model offers no effort choices.

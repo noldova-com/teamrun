@@ -17262,6 +17262,11 @@ export declare class WindowsService implements IWindowsService {
  * The registered provider adapters, keyed by provider id.
  */
 export declare class ProviderKindRegistry {
+  /** Receives each catalog for a saved provider. Only complete results are kept. */
+  public keepCatalogAsync: ((provider: Provider, list: ProviderModelList) => Promise<void>) | null;
+  /** Reads a catalog while holding the provider in use and passes it to the catalog keeper. */
+  public catalogAsync(adapter: IProviderAdapter, provider: Provider | null, read: () => Promise<ProviderModelList>, signal?: AbortSignal | null): Promise<ProviderModelList>;
+
   /**
    * Which kinds' programs are in use, and which are being updated.
    */

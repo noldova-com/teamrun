@@ -2746,7 +2746,8 @@ export class Resources {
   public static readonly insertProvider: string = "INSERT INTO providers (id, kind, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)";
   public static readonly selectProviderById: string = "SELECT json FROM providers WHERE id = ?";
   public static readonly selectProviders: string = "SELECT json FROM providers ORDER BY createdAt, rowid";
-  public static readonly updateProvider: string = "UPDATE providers SET json = ?, updatedAt = ? WHERE id = ?";
+  public static readonly updateProvider: string = "UPDATE providers SET json = json_patch(?, CASE WHEN json_type(json, '$.askModels') = 'array' "
+    + "THEN json_object('askModels', json_extract(json, '$.askModels')) ELSE '{}' END), updatedAt = ? WHERE id = ?";
 
   public static readonly adapterParameterName: string = "adapter";
   public static readonly questionsParameterName: string = "questions";

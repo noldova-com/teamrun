@@ -112,7 +112,7 @@ export class ProviderKindsService implements IProviderKindsService {
     if (provider?.enabled === false)
       throw new ServiceException(ErrorCode.Unavailable, Resources.formatProviderDisabled(provider.label), [provider.id]);
     const wait = Object.isNull(provider) ? null : this.listWaits.waitOf(new ModelListSource(provider.id, params.workingDirectory));
-    const list = await this.registry.usingAsync(adapter, () => adapter.listModels(provider, params.refresh, params.workingDirectory, wait));
+    const list = await this.registry.catalogAsync(adapter, provider, () => adapter.listModels(provider, params.refresh, params.workingDirectory, wait));
     if (!Object.isNull(provider) && !list.partial && Object.isNull(params.workingDirectory)) {
       this.catalogs.set(provider.id, list);
       await this.keepExactModelsAsync(provider.id, list);

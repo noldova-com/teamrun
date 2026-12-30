@@ -244,6 +244,73 @@ export class RuntimePartTests {
   };
 
   @TestMethod
+  public async keepsOnlyCompleteCatalogsWithTheirProviderAcrossRestarts(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    let id = "";
+    let reads = 0;
+    const model = new ProviderModel("fast", "private@example.invalid", "Private notes", ["high", "/private/effort"], true, null, true, "high",
+      { high: "C:\\Private\\file" });
+    const privateModel = new ProviderModel("/private/model", "Private", "", null, false, null, null);
+    for (const restart of [false, true]) {
+      const registry = new ProviderKindRegistry();
+      const adapter = RuntimePartTests.realAdapterOf("claude", directory);
+      registry.register(adapter);
+      const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+      const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+      let catalog = new ProviderModelList([model, privateModel], true, false, "Private plan");
+      adapter.listModels = async () => {
+        reads++;
+        return catalog;
+      };
+      await part.activateAsync(context);
+      try {
+        const rows = async () => RuntimePartTests.itemsOf(await RuntimePartTests.callAsync(context, "teamrun.askProviderList", null, ShellClients.commandLine));
+        const load = async () => RuntimePartTests.callAsync(context, "teamrun.providerModelCatalog",
+          new ProviderListModelsParams("claude", id).toJson(), ShellClients.mainProcess);
+        if (!restart) {
+          id = await RuntimePartTests.providerIdAsync(context, "claude", directory.path);
+          Assert.isFalse((await rows())[0]?.hasField("models") ?? true);
+          Assert.areEqual(0, reads);
+          await load();
+          const saved = database.read("SELECT json_extract(json, '$.askModels') AS models FROM providers WHERE id = ?", id);
+          Assert.areEqual(JSON.stringify([{ id: "fast", displayName: "fast", isDefault: true,
+            efforts: [{ id: "high", displayName: "high" }], defaultEffort: "high" }]), saved?.["models"]);
+          database.run("UPDATE providers SET json = json_set(json, '$.askModels[0].account', 'Private', '$.askModels[0].efforts[0].path', 'Private')");
+          Assert.isFalse(JSON.stringify((await rows())[0]?.toJson()).includes("Private"));
+          catalog = new ProviderModelList([], null, false, null, false, [], null, false, null, true);
+          await load();
+          await RuntimePartTests.callAsync(context, "teamrun.providerUpdate",
+            { providerId: id, label: "Home", profileDir: join(directory.path, "profiles", "claude") }, ShellClients.mainProcess);
+        }
+        else {
+          const [provider] = await rows();
+          Assert.isDefined(provider);
+          Assert.areEqual("Home", provider.readString("displayName"));
+          Assert.areEqual("fast", provider.readObjectArray("models")[0]?.readString("id"));
+          Assert.areEqual(2, reads);
+          catalog = new ProviderModelList([], true, true);
+          database.run("CREATE TRIGGER refuseCatalog BEFORE UPDATE ON providers BEGIN SELECT RAISE(ABORT, 'Private error'); END");
+          await load();
+          Assert.isTrue(context.lines.some(t => t.includes("Could not save the model list")));
+          Assert.isFalse(context.lines.some(t => t.includes("Private error")));
+          Assert.areEqual("fast", (await rows())[0]?.readObjectArray("models")[0]?.readString("id"));
+          database.run("DROP TRIGGER refuseCatalog");
+          await load();
+          Assert.areEqual(0, (await rows())[0]?.readObjectArray("models").length);
+          await RuntimePartTests.callAsync(context, "teamrun.providerDelete", { providerId: id }, ShellClients.mainProcess);
+          Assert.areEqual(0, (await rows()).length);
+          Assert.isUndefined(database.read("SELECT id FROM providers WHERE id = ?", id));
+        }
+      }
+      finally {
+        await part.deactivateAsync();
+      }
+    }
+  }
+
+  @TestMethod
   public async followsTheAccountInSettingsForBothKindsOfQuestion(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);

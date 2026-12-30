@@ -11,6 +11,8 @@ import type { ChatEngine, ProviderKindRegistry } from "@noldova/teamrun.core";
 import type { AccountOrder, Provider, Teammate } from "@noldova/teamrun.protocol";
 import { ClaudeAdapter, LocalAdapter, PiAdapter } from "@noldova/teamrun.providers";
 
+import { Resources } from "../resources.js";
+
 export class AskAccounts {
   private readonly engine: ChatEngine;
 
@@ -32,6 +34,11 @@ export class AskAccounts {
       return id;
     const chosen = teammate.inOrder(order).worksOn;
     return !Object.isNull(chosen) && order.accounts.includes(chosen.providerId) ? chosen.providerId : id;
+  }
+
+  public static isPrivate(provider: Provider, value: string): boolean {
+    const user = provider.identity?.userName;
+    return Resources.privateAskValue.test(value) || (!Object.isUndefined(user) && user.length > 0 && value.toLowerCase().includes(user.toLowerCase()));
   }
 
   public static adapterOf(registry: ProviderKindRegistry, provider: Provider): ClaudeAdapter | LocalAdapter | PiAdapter | null {
