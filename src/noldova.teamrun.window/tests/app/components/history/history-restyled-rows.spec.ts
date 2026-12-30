@@ -95,7 +95,7 @@ describe("HistoryComponent restyling the rows it draws", () => {
     expect(rows.size).toBeLessThan(30);
     expect([...rows.values()].every(t => t.length > 0)).toBe(true);
 
-    feed.view.element().style.height = "2400px";
+    feed.view.element().style.height = "2500px";
     await feed.view.settleAsync();
     context.signal.throwIfAborted();
     const kept = [...rows].filter(([row]) => row.isConnected);
@@ -108,7 +108,7 @@ describe("HistoryComponent restyling the rows it draws", () => {
   });
 
   it("restyles of what it has drawn only the row whose style changes when another comes after the last one", async context => {
-    const [feed, restyled] = await watchAsync(60, "2400px", context);
+    const [feed, restyled] = await watchAsync(60, "2500px", context);
     expect(countRows(feed)).toBeGreaterThan(40);
 
     const slot = Required.of(feed.all(".nol-virtual-list-slot").at(-1));
