@@ -167,6 +167,7 @@ export class MethodNameTests {
     Assert.areEqual("ReminderCancel", MethodName.ReminderCancel);
     Assert.areEqual("WorkCheckList", MethodName.WorkCheckList);
     Assert.areEqual("WorkCheckRead", MethodName.WorkCheckRead);
+    Assert.areEqual("WorkCheckChanges", MethodName.WorkCheckChanges);
     Assert.areEqual("WorkCheckStart", MethodName.WorkCheckStart);
     Assert.areEqual("WorkCheckStop", MethodName.WorkCheckStop);
     Assert.areEqual("WorkCheckAccept", MethodName.WorkCheckAccept);

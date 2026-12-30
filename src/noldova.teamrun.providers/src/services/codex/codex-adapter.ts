@@ -519,7 +519,7 @@ export class CodexAdapter implements IProviderAdapter {
       return null;
     }
     catch (error) {
-      if (!SessionLoss.isSaidIn(FailureDescriber.describe(error), threadId) || !await SessionLoss.canBeJudgedInAsync(request.workingDirectory))
+      if (request.requiresSession || !SessionLoss.isSaidIn(FailureDescriber.describe(error), threadId) || !await SessionLoss.canBeJudgedInAsync(request.workingDirectory))
         throw new SessionUnopenedException(error);
       return new SessionLoss(threadId, CodexAdapter.describeFor(request.provider, error));
     }
@@ -1143,7 +1143,7 @@ export class CodexAdapter implements IProviderAdapter {
     const moveNotifications = Object.isNull(moves) ? null : client.subscribe(moves, listener);
     const notifications = client.subscribe(turn, listener);
     const moveEndNotifications = Object.isNull(moves) ? null : client.subscribe(new CodexMoveEnds(moves), listener);
-    const exits = client.subscribeExit(CodexAdapter.createExitHandler(client, turn));
+    const exits = client.subscribeExit(CodexAdapter.createExitHandler(client, turn, listener));
     const grace = new AbortTimer(signal, this.timings.interruptGrace);
     const onAbort = (): void => this.interrupt(client, turn, tasks, moves, subAgents);
     signal.addEventListener(Resources.abortEvent, onAbort, { once: true });
@@ -2253,7 +2253,7 @@ export class CodexAdapter implements IProviderAdapter {
     catch (error) {
       if (signal.aborted || !client.isAlive)
         throw error;
-      if (!SessionLoss.isSaidIn(FailureDescriber.describe(error), resumeId) || !await SessionLoss.canBeJudgedInAsync(request.workingDirectory))
+      if (request.requiresSession || !SessionLoss.isSaidIn(FailureDescriber.describe(error), resumeId) || !await SessionLoss.canBeJudgedInAsync(request.workingDirectory))
         throw new SessionUnopenedException(error);
       if (request.compacts)
         return null;
@@ -2644,9 +2644,11 @@ export class CodexAdapter implements IProviderAdapter {
     return settings.flatMap(([name, value]) => [Resources.codexConfigArgument, `${name}=${JSON.stringify(value)}`]);
   }
 
-  private static createExitHandler(client: AppServerClient, turn: CodexTurn): IExitHandler {
+  private static createExitHandler(client: AppServerClient, turn: CodexTurn, listener: ITurnListener): IExitHandler {
     return {
-      handleExitAsync: (): Promise<void> => {
+      handleExitAsync: exit => {
+        if (Object.isNull(client.stopReason))
+          listener.onProgramExit?.(exit.code, exit.signal);
         turn.fail(client.stopReason ?? Resources.appServerExitedDuringTurn);
         return Promise.resolve();
       }

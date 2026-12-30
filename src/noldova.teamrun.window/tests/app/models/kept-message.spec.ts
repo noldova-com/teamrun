@@ -11,23 +11,54 @@ import { AnsweredFlag, Draft, DraftState, DraftWrite, MessageAttachment } from "
 
 import { ComposerDraft } from "../../../src/app/models/composer-draft";
 import { KeptMessage } from "../../../src/app/models/kept-message";
+import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 
 describe("KeptMessage", () => {
-  const stateOf = (text: string, revision: number, write: string | null = null, writeRevision: number = revision): DraftState => new DraftState(revision,
-    new Draft("c1", text, [new MessageAttachment("a.txt", "text/plain", 1, "D:/a.txt")], [], revision, SampleData.timestamp),
-    Object.isNull(write) ? null : new DraftWrite(write, writeRevision, []));
+  const stateOf = (text: string, revision: number, write: string | null = null, last: DraftWrite | null = null): DraftState => new DraftState(revision,
+    new Draft("c1", text, [new MessageAttachment("a.txt", "text/plain", 1, "D:/a.txt")], [], revision, SampleData.timestamp, [], write), last);
   const message = (text: string, revision: number, writeId: string | null, held: readonly string[] = [], key: string = "k1"): KeptMessage => new KeptMessage(key, "c1", text, revision, writeId, held);
   const put = (kept: KeptMessage, state: DraftState, draft: ComposerDraft = Object.isNull(state.draft) ? new ComposerDraft("c1", "", []) : ComposerDraft.from(state.draft)): string =>
     kept.on(draft, state).text;
 
-  it("takes the place of the draft it was changed from, with that draft's files, also when its own last save is what the disk holds", () => {
+  it("takes the place of the draft it was changed from, with that draft's files, also when a save of its own window stored that one", () => {
     const changed = message("a red car", 3, "w1").on(ComposerDraft.from(new Draft("c1", "a small red car", [new MessageAttachment("a.txt", "text/plain", 1, "D:/a.txt")], [], 3,
       SampleData.timestamp)), stateOf("a small red car", 3));
 
     expect([changed.text, changed.attachments.map(t => t.name)]).toEqual(["a red car", ["a.txt"]]);
     expect(put(message("a red car", 3, "w1"), stateOf("a small red car", 4, "w1"))).toBe("a red car");
     expect(put(message("one line", 3, null), stateOf("one line\nremoved", 3))).toBe("one line");
+    expect(put(message("one line", 3, "w1"), stateOf("one line\nremoved", 4, "w1"))).toBe("one line");
+  });
+
+  it("takes the place of a draft that names no save only when its window's last save stored that draft", () => {
+    const kept = message("a red car", 3, "w1");
+    const below = "a small red car\n\na red car";
+
+    expect([
+      put(kept, stateOf("a small red car", 4, null, new DraftWrite("w1", 4, []))),
+      put(kept, stateOf("a small red car", 5, null, new DraftWrite("w1", 4, []))),
+      put(kept, stateOf("a small red car", 4, "w2", new DraftWrite("w1", 4, [])))
+    ]).toEqual(["a red car", below, below]);
+  });
+
+  it("takes the place of its draft before the other kept texts join it, in whichever order they were kept", () => {
+    const state = stateOf("one line\nremoved", 4, "w1");
+    const own = message("one line", 3, "w1");
+    const others = [message("first", 1, null, [], "k2"), message("second", 2, "w2", [], "k3")];
+    const joined = (kept: readonly KeptMessage[]): string => KeptMessage.allOn(kept, ComposerDraft.from(Required.of(state.draft)), state).text;
+
+    expect([joined([own, ...others]), joined([...others, own])]).toEqual(Array.from({ length: 2 }, () => "one line\n\nfirst\n\nsecond"));
+  });
+
+  it.each([["Hello wor", "Hello world"], ["one line\nremoved", "one line"]])(
+    "is kept whole and once beside another text that was changed from the same draft %j, in either order", (stored, typed) => {
+    const state = stateOf(stored, 1, "w1");
+    const own = message(typed, 0, "w1");
+    const other = message("other", 1, null, [], "k2");
+    const joined = (kept: readonly KeptMessage[]): string => KeptMessage.allOn(kept, ComposerDraft.from(Required.of(state.draft)), state).text;
+
+    expect([joined([own, other]), joined([other, own])]).toEqual([`${typed}\n\nother`, `other\n\n${typed}`]);
   });
 
   it("goes below a draft that something else has changed since", () => {
@@ -36,7 +67,7 @@ describe("KeptMessage", () => {
     expect([
       put(kept, stateOf("a small red car", 4)),
       put(kept, stateOf("a small red car", 4, "w2")),
-      put(kept, stateOf("a small red car", 5, "w1", 4)),
+      put(kept, stateOf("a small red car", 5, "w2", new DraftWrite("w1", 4, []))),
       put(message("a red car", 3, null), stateOf("a small red car", 4, "w1")),
       put(kept, stateOf("a small red car", 3), new ComposerDraft("c1", "another window's", []))
     ]).toEqual([...Array.from({ length: 4 }, () => "a small red car\n\na red car"), "another window's\n\na red car"]);

@@ -18,7 +18,7 @@ export class WorkCheckTests {
     what: "The cart keeps its items.", why: "They were lost at a restart.", files: 3, added: 40, removed: 7, found: 2,
     points: [{ text: "It stops at zero.", reply: null, path: "src/cart.ts", line: 12 }], runs: [{ text: "The build failed.", state: "Failed",
     output: "one error" }],
-    unsure: ["Keep it for a week?"], limits: ["Not shown to Ada: big.csv."], changedSince: ["src/cart.ts"]
+    unsure: ["Keep it for a week?"], limits: ["Not shown to Ada: big.csv."]
   };
 
   @TestMethod
@@ -31,8 +31,8 @@ export class WorkCheckTests {
   public startsWithNothingFoundAndRefusesBlankIds(): void {
     const check = new WorkCheck("c1", "m1", "t1", "Ada", "Codex", "Ben", WorkCheckState.Running, "2026-12-29T10:00:00.000Z");
 
-    Assert.areEqual("true,,,,0,0,0,0,0,0,0,0,0", [check.isRunning, check.step, check.what, check.why, check.files, check.added, check.removed, check.found,
-      check.points.length, check.runs.length, check.unsure.length, check.limits.length, check.changedSince.length].join(","));
+    Assert.areEqual("true,,,,0,0,0,0,0,0,0,0", [check.isRunning, check.step, check.what, check.why, check.files, check.added, check.removed, check.found,
+      check.points.length, check.runs.length, check.unsure.length, check.limits.length].join(","));
     Assert.areEqual("chatId", Assert.throws(() => new WorkCheck(" ", "m1", "", "", "", "", WorkCheckState.Running, ""), ArgumentException).parameterName);
     Assert.areEqual("messageId", Assert.throws(() => new WorkCheck("c1", " ", "", "", "", "", WorkCheckState.Running, ""), ArgumentException).parameterName);
   }

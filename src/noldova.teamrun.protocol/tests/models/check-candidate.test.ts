@@ -15,11 +15,20 @@ import { CheckCandidate } from "@noldova/teamrun.protocol";
 export class CheckCandidateTests {
   @TestMethod
   public roundTripsThroughJsonAndRefusesABlankId(): void {
-    const json = { teammateId: "t1", name: "Ada", provider: "Codex", isSameProvider: false };
+    const json = { teammateId: "t1", name: "Ada", provider: "Codex", isSameProvider: false, providerId: "p1", model: "large" };
 
     Assert.areEqual(JSON.stringify(json), JSON.stringify(CheckCandidate.fromJson(json).toJson()));
-    Assert.areEqual(JSON.stringify(json), JSON.stringify(new CheckCandidate("t1", "Ada", "Codex", false).toJson()));
-    Assert.areEqual("teammateId", Assert.throws(() => new CheckCandidate(" ", "Ada", "Codex", false), ArgumentException).parameterName);
+    Assert.areEqual(JSON.stringify(json), JSON.stringify(new CheckCandidate("t1", "Ada", "Codex", false, "p1", "large").toJson()));
+    Assert.areEqual("teammateId", Assert.throws(() => new CheckCandidate(" ", "Ada", "Codex", false, "p1", null), ArgumentException).parameterName);
     Assert.throws(() => CheckCandidate.fromJson({ ...json, isSameProvider: "no" }), JsonException);
+  }
+
+  @TestMethod
+  public answersAsBeforeOnlyWithTheSameProviderAndModel(): void {
+    const shown = new CheckCandidate("t1", "Ada", "Codex", false, "p1", "large");
+    const others = [["Codex", "p1", "large"], ["Local", "p1", "large"], ["Codex", "p2", "large"], ["Codex", "p1", null]] as const;
+
+    Assert.areEqual("true false false false",
+      others.map(([provider, providerId, model]) => shown.answersAs(new CheckCandidate("t1", "Ada B.", provider, true, providerId, model))).join(" "));
   }
 }

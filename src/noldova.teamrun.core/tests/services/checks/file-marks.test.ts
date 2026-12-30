@@ -6,14 +6,19 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import fs, { mkdirSync, rmSync, symlinkSync, truncateSync, unlinkSync, writeFileSync } from "node:fs";
+import type { FileHandle } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
+import { mock } from "node:test";
 
-import { Assert, Skip, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, Skip, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { FileMarks, HeldDatabases, Resources } from "@noldova/teamrun.core";
 
 import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.fixture.js";
 
+const whereLinksAreFollowedLate = process.platform === "win32" ? Skip("Windows follows a path's links before it looks at the file.") : (): void => undefined;
 const onWindows = process.platform === "win32" ? (): void => undefined : Skip("Only Windows reaches a share by a path.");
 
 @TestClass
@@ -45,7 +50,7 @@ export class FileMarksTests {
 
     const marks = await FileMarks.readAsync(folder.path, ["folder", "app.sqlite", "with\0nothing"]);
 
-    Assert.areEqual(Array(3).fill(Resources.unreadFileMark).join(), [...marks.values()].join());
+    Assert.areEqual([Resources.noFileMark, Resources.unreadFileMark, Resources.unreadFileMark].join(), [...marks.values()].join());
     Assert.areEqual(3, (await FileMarks.changedSinceAsync(folder.path, marks)).length);
   }
 
@@ -58,6 +63,106 @@ export class FileMarksTests {
     });
 
     Assert.areEqual(Resources.unreadFileMark, (await FileMarks.readAsync(folder.path, ["cart.ts"])).get("cart.ts"));
+  }
+
+  @TestMethod
+  public async readsSeveralFilesAtOnceAndKeepsTheirOrder(): Promise<void> {
+    using folder = new TemporaryDataDirectory();
+    const names = Array.from({ length: Resources.filesMarkedAtOnce * 2 }, (_, index) => `part-${index}.ts`);
+    for (const name of names)
+      writeFileSync(join(folder.path, name), name);
+    const { signal } = new AbortController();
+    let begun = 0;
+    signal.throwIfAborted = (): void => {
+      begun++;
+    };
+
+    const reading = FileMarks.readAsync(folder.path, names, signal);
+    const atOnce = begun;
+    const marks = await reading;
+
+    Assert.areEqual(Resources.filesMarkedAtOnce, atOnce);
+    Assert.areEqual(names.map(t => `${t} ${FileMarksTests.markOf(t)}`).join(), [...marks].map(([path, mark]) => `${path} ${mark}`).join());
+  }
+
+  @TestMethod
+  @TestData(-1)
+  @TestData(0)
+  @TestData(1)
+  public async marksAFileOfAnySizeByAllItHolds(more: number): Promise<void> {
+    using folder = new TemporaryDataDirectory();
+    const text = "a".repeat(Resources.markedFileReadLength + more);
+    writeFileSync(join(folder.path, "large.txt"), text);
+
+    Assert.areEqual(FileMarksTests.markOf(text), (await FileMarks.readAsync(folder.path, ["large.txt"])).get("large.txt"));
+  }
+
+  @TestMethod
+  public async readsAFileToItsEndWhenEachReadBringsLess(): Promise<void> {
+    using folder = new TemporaryDataDirectory();
+    const file = join(folder.path, "cart.ts");
+    const marks: ReadonlyMap<string, string | null>[] = [];
+
+    await FileMarksTests.whileOpenedAsync(handle => {
+      const read = handle.read.bind(handle);
+      Object.defineProperty(handle, "read", {
+        value: (buffer: Buffer, offset: number, length: number, position: number | null) => read(buffer, offset, Math.min(length, 2), position)
+      });
+    }, async () => {
+      for (const text of ["same", "sand"]) {
+        writeFileSync(file, text);
+        marks.push(await FileMarks.readAsync(folder.path, ["cart.ts"]));
+      }
+    });
+
+    Assert.areEqual(["same", "sand"].map(t => FileMarksTests.markOf(t)).join(), marks.map(t => t.get("cart.ts")).join());
+  }
+
+  @TestMethod
+  public async readsNoFileThatIsAnotherOnceItIsOpen(): Promise<void> {
+    using folder = new TemporaryDataDirectory();
+    writeFileSync(join(folder.path, "cart.ts"), "one");
+    const marks: ReadonlyMap<string, string | null>[] = [];
+
+    await FileMarksTests.whileOpenedAsync(handle => {
+      const statAsync = handle.stat.bind(handle);
+      Object.defineProperty(handle, "stat", {
+        value: async () => {
+          const found = await statAsync({ bigint: true });
+          found.ino += 1n;
+          return found;
+        }
+      });
+    }, async () => {
+      marks.push(await FileMarks.readAsync(folder.path, ["cart.ts"]));
+    });
+
+    Assert.areEqual(Resources.unreadFileMark, marks[0]?.get("cart.ts"));
+  }
+
+  @TestMethod
+  @whereLinksAreFollowedLate
+  public async readsNoFileThatTookTheOnesPlaceWhileItWasOpened(): Promise<void> {
+    using folder = new TemporaryDataDirectory();
+    const [link, one, two] = [join(folder.path, "shop"), join(folder.path, "one"), join(folder.path, "two")];
+    for (const place of [one, two]) {
+      mkdirSync(place);
+      writeFileSync(join(place, "cart.ts"), place);
+    }
+    symlinkSync(one, link, "junction");
+    let isReplaced = false;
+    using _ = new HeldDatabases(() => {
+      if (!isReplaced) {
+        unlinkSync(link);
+        symlinkSync(two, link, "junction");
+      }
+      isReplaced = true;
+      return [];
+    });
+
+    const marks = [await FileMarks.readAsync(folder.path, ["shop/cart.ts"]), await FileMarks.readAsync(folder.path, ["shop/cart.ts"])];
+
+    Assert.areEqual(`${Resources.unreadFileMark} ${FileMarksTests.markOf(two)}`, marks.map(t => t.get("shop/cart.ts")).join(" "));
   }
 
   @TestMethod
@@ -94,5 +199,26 @@ export class FileMarksTests {
     const error = await Assert.throwsAsync(() => FileMarks.readAsync(folder.path, ["large.bin"], stop.signal), RangeError);
 
     Assert.areEqual("stopped", error.message);
+  }
+
+  private static async whileOpenedAsync(change: (handle: FileHandle) => void, action: () => Promise<void>): Promise<void> {
+    const openAsync = fs.promises.open;
+    const mocked = mock.method(fs.promises, "open", async (...values: Parameters<typeof openAsync>) => {
+      const handle = await openAsync(...values);
+      change(handle);
+      return handle;
+    });
+    syncBuiltinESMExports();
+    try {
+      await action();
+    }
+    finally {
+      mocked.mock.restore();
+      syncBuiltinESMExports();
+    }
+  }
+
+  private static markOf(text: string): string {
+    return createHash(Resources.keyDigestAlgorithm).update(text).digest("base64");
   }
 }

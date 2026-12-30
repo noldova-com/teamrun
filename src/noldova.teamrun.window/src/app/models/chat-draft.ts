@@ -290,7 +290,7 @@ export class ChatDraft {
     const before = this.restored.length > 0 ? this.origin : this.stored;
     this.restored = [...this.restored, ...this.restoring];
     this.restoring = [];
-    this.origin = this.restored.reduce((draft, kept) => kept.on(draft, state), found);
+    this.origin = KeptMessage.allOn(this.restored, found, state);
     const merged = this.origin.merged(before, this.content);
     for (const attachment of this.content.attachments)
       if (!merged.attachments.includes(attachment))

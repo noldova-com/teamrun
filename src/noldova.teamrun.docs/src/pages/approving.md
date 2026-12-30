@@ -99,6 +99,39 @@ Files that changed while the reply ran but not by its tools, such as by a pull o
 The note leaves out the files that Finder and File Explorer write by themselves: `.DS_Store`, `Thumbs.db` and `desktop.ini`.
 More on checkpoints is on [Projects and folders](projects.md#checkpoints).
 
+### Have it checked
+
+Under a finished reply that changed files, **Have it checked** lets another teammate look at the work before you accept it.
+Nothing is checked until you choose who does it.
+
+![The list under Have it checked: two teammates with their providers, the build and test commands to tick, and what goes to the checker](/screenshots/approving-check-list.png)
+
+The list names the teammates who can check it, those with another provider first.
+TeamRun offers only teammates whose provider it can keep to reading: now Claude Code 2.1.358 or newer and Codex CLI 0.180 or newer, both on macOS, and [local models](providers.md#local-models).
+**Build and test** shows the exact commands that run after the check, and they run only when you tick it.
+Once you did, the tick is there again for the same commands in the same folder; when a command changes, you're asked anew.
+
+The checker reads the change and names what it thinks is wrong.
+The teammate who wrote the work then fixes or answers each point, once, in the chat, and the checker looks again.
+After that the ticked commands run, for at most 30 minutes together.
+
+![The card of a finished check: one open point with the author's answer, the build and tests that passed, that nothing changed since, and the buttons Accept as it is, Send back and Show the change](/screenshots/approving-check-card.png)
+
+The card says what changed and why, which points are still open and what the commands said.
+It also says what the checker didn't see, and which files changed since the check.
+
+- **Accept** closes the check, and one line stays under the reply; with points still open, the button says **Accept as it is**.
+  TeamRun compares the checked files first: when one changed that the card didn't name yet, nothing is accepted, and the card names it so you can decide again.
+  A link to a folder, or a file that couldn't be read, can't be compared: the card names it and says so, and a later change there may go undetected.
+- **Send back** sends the open points and your own words to the teammate who wrote the work.
+  When a newer check takes this one's place while you write, your words stay, and you read the new one before you send them.
+- **Check again** starts a new check, for a check that didn't finish or when files changed since.
+- **Stop the check** ends a check that runs.
+
+A check is another pair of eyes, not a proof: it can miss a fault or name one that isn't there.
+Work in a [private folder](settings.md#private-folders) is never offered for a check.
+What goes to the checker's provider is on [Privacy and network](privacy.md#when-another-teammate-checks-work).
+
 ### Links to files
 
 A link a teammate writes to a file in the chat's folders shows as a chip with the file's folder and name.

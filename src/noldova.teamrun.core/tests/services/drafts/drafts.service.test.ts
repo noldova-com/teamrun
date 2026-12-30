@@ -235,6 +235,25 @@ export class DraftsServiceTests {
   }
 
   @TestMethod
+  public async namesTheSaveThatStoredTheDraftToEveryWindowAlsoOnceItsOwnIsForgotten(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const stored = async (unansweredId: string | null = null): Promise<string> => {
+      const { revision, draft } = await host.drafts.readStateAsync(new DraftReadParams(chat.id, "window-2", unansweredId));
+      return `${revision} ${draft?.writeId ?? "none"}`;
+    };
+
+    await host.drafts.saveAsync(new DraftSaveParams(chat.id, "Hello wor", [], 0, new DraftWriteId("main", "save-1")));
+    const beside = await stored();
+    await host.drafts.sweepWritesAsync(new Set(["window-2"]));
+    const forgotten = await stored();
+    const raised = await stored("save-of-window-2");
+    await host.drafts.saveAsync(new DraftSaveParams(chat.id, "Hello", []));
+
+    Assert.areEqual("1 save-1,1 save-1,2 save-1,3 none", [beside, forgotten, raised, await stored()].join());
+  }
+
+  @TestMethod
   public async sweepsOnlyTheLastWritesOfWindowsDesktopHasForgottenAndKeepsTheDraft(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

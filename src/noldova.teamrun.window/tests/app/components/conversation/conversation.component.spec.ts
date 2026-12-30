@@ -581,16 +581,23 @@ describe("ConversationComponent", () => {
         await scrollToEnd();
       };
 
-      it("stands a waiting message two rem below a sent one that ends the history, clear of that one's whole buttons", async () => {
+      it.each([400, 400.25, 400.5])("stands a waiting message two rem below a sent one that ends the history, clear of that one's whole buttons, in a chat %d px tall", async height => {
         await show(new WaitingGapCase("a sent message", 0, false, false, [], String.empty), [sent("m3", 4, "And the map.")]);
+        element().style.height = `${height}px`;
         await showPersonWaiting();
         const bubble = Required.of([...element().querySelectorAll("nol-teamrun-history-message nol-message.nol-message-bubble")].at(-1));
         const box = Required.of(bubble.querySelector(".nol-message-content")).getBoundingClientRect();
         const waiting = lastOf(".nol-teamrun-waiting-bubble .nol-message-content").getBoundingClientRect();
         const footer = Required.of(bubble.querySelector(".nol-message-footer")).getBoundingClientRect();
+        const history = Required.of(element().querySelector(".history")).getBoundingClientRect();
+        const rows = Required.of(viewport().querySelector(".nol-virtual-list-rows")).getBoundingClientRect();
+        const view = viewport().getBoundingClientRect();
 
         expect(bubble.textContent).toContain("And the map.");
-        expect(Math.abs(waiting.top - box.bottom - AppearanceFixture.toPixels(2))).toBeLessThan(0.5);
+        AppearanceFixture.expectPixels(rows.bottom - box.bottom + waiting.top - history.bottom, AppearanceFixture.toPixels(2));
+        expect(Math.abs(rows.bottom - view.bottom)).toBeLessThanOrEqual(0.5);
+        expect(history.bottom - view.bottom).toBeGreaterThanOrEqual(0);
+        expect(history.bottom - view.bottom).toBeLessThan(1);
         expect(footer.bottom).toBeLessThan(waiting.top);
         expect(waiting.top - lastOf(".nol-teamrun-waiting").getBoundingClientRect().top).toBeGreaterThanOrEqual(-0.5);
         expect(viewport().getBoundingClientRect().bottom - footer.bottom).toBeGreaterThanOrEqual(-0.5);

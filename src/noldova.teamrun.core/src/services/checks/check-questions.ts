@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { isAbsolute } from "node:path";
+
 import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 
@@ -137,12 +139,15 @@ export class CheckQuestions {
 
   private static changesOf(change: WorkChange): readonly string[] {
     const patch = change.changes.filter(t => !change.left.includes(t.path)).map(t => Resources.formatWorkCheckFile(t.path, t.kind, String(t.diff)));
-    const named = change.left.slice(0, Resources.maximumNamedLeftFiles);
+    const inside = change.left.filter(t => !isAbsolute(t));
+    const outside = change.left.length - inside.length;
+    const named = inside.slice(0, Resources.maximumNamedLeftFiles);
     const names = named.map(t => JSON.stringify(t)).join(Resources.lineSeparator);
     return [
       CheckQuestions.marked(Resources.workCheckChanges, CheckQuestions.joined(patch)),
       ...named.length === 0 ? [] : [Resources.workCheckLeft, CheckQuestions.marked(Resources.workCheckLeftNames, names)],
-      ...named.length === change.left.length ? [] : [Resources.formatWorkCheckMoreLeft(change.left.length - named.length)],
+      ...named.length === inside.length ? [] : [Resources.formatWorkCheckMoreLeft(inside.length - named.length)],
+      ...outside === 0 ? [] : [Resources.formatWorkCheckOutside(outside)],
       ...change.isComplete ? [] : [Resources.workCheckIncomplete]
     ];
   }

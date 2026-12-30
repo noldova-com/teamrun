@@ -5,10 +5,15 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
+
+import { createHash } from "node:crypto";
+import { stat } from "node:fs/promises";
+
 import "@noldova/context.core";
 import {
   ChatIdParams, CheckCandidate, CheckedPoint, CheckedRunState, DetailKind, ErrorCode, Event, EventName, type Message, MessageIdParams, MessageSendParams,
-  type Teammate, WorkCheck, WorkCheckOptions, type WorkCheckSendBackParams, WorkChecksPayload, type WorkCheckStartParams, WorkCheckState
+  type Teammate, WorkCheck, type WorkCheckAcceptParams, WorkCheckChanges, WorkCheckOptions, type WorkCheckSendBackParams, WorkChecksPayload,
+  type WorkCheckStartParams, WorkCheckState
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -19,6 +24,7 @@ import type { ICommandStarter } from "../../interfaces/i-command-starter.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IPlanUsageService } from "../../interfaces/i-plan-usage.service.js";
 import type { ITimer } from "../../interfaces/i-timer.js";
+import { AnswerLimit } from "../../models/answer-limit.js";
 import type { CheckCommands } from "../../models/check-commands.js";
 import { CheckerFault } from "../../models/checker-fault.js";
 import type { CheckerReading } from "../../models/checker-reading.js";
@@ -70,10 +76,8 @@ export class WorkChecks {
 
   public async listAsync({ chatId }: ChatIdParams): Promise<WorkChecksPayload> {
     const checks: WorkCheck[] = [];
-    for (const row of await this.store.listAsync(chatId)) {
-      const { check, folder, marks } = await this.settledAsync(row);
-      checks.push(check.isRunning ? check : check.with({ changedSince: await FileMarks.changedSinceAsync(folder, marks) }));
-    }
+    for (const row of await this.store.listAsync(chatId))
+      checks.push((await this.settledAsync(row)).check);
     const { path } = await this.callbacks.requireWorkFolderAsync(await this.callbacks.requireChatAsync(chatId), false);
     return new WorkChecksPayload(chatId, checks, (await this.privates.standingOfAsync(path)).state !== PrivateStandingState.Private);
   }
@@ -96,6 +100,10 @@ export class WorkChecks {
       commands.all.length > 0 && await this.store.trustsAsync(folder.path, commands.key));
   }
 
+  public async readChangesAsync({ messageId }: MessageIdParams): Promise<WorkCheckChanges> {
+    return this.changesOfAsync(await this.settledAsync(await this.requireKeptAsync(messageId)));
+  }
+
   public startAsync(params: WorkCheckStartParams): Promise<WorkCheck> {
     return this.inTurnAsync(params.messageId, () => this.startInTurnAsync(params));
   }
@@ -113,19 +121,23 @@ export class WorkChecks {
     await this.publishing;
   }
 
-  public acceptAsync({ messageId }: MessageIdParams): Promise<void> {
+  public acceptAsync({ messageId, at, seenKey }: WorkCheckAcceptParams): Promise<WorkCheckChanges | null> {
     return this.inTurnAsync(messageId, async () => {
-      const kept = await this.requireEndedAsync(messageId);
+      const kept = await this.requireEndedAsync(messageId, at);
       if (![WorkCheckState.Done, WorkCheckState.Accepted].includes(kept.check.state))
         throw new ServiceException(ErrorCode.Conflict, Resources.workCheckUnfinished, [messageId]);
+      const changes = await this.changesOfAsync(kept);
+      if (!changes.isEmpty && changes.filesKey !== seenKey)
+        return changes;
       await this.store.saveAsync(kept.withCheck(kept.check.with({ state: WorkCheckState.Accepted })));
       this.publish(kept.check.chatId);
+      return null;
     });
   }
 
-  public sendBackAsync({ messageId, text }: WorkCheckSendBackParams): Promise<void> {
+  public sendBackAsync({ messageId, at, text }: WorkCheckSendBackParams): Promise<void> {
     return this.inTurnAsync(messageId, async () => {
-      const { check, open } = await this.requireEndedAsync(messageId);
+      const { check, open } = await this.requireEndedAsync(messageId, at);
       const { chatId, teammateId } = await this.callbacks.requireMessageAsync(messageId);
       const failed = check.runs.filter(t => t.state === CheckedRunState.Failed).map(t => `${t.text}${Resources.lineSeparator}${t.output}`);
       await this.callbacks.sendMessageAsync(new MessageSendParams(chatId, CheckQuestions.sentBack(text, open, failed), null, null, [], [], teammateId, null,
@@ -157,12 +169,14 @@ export class WorkChecks {
     const refusal = await this.refusalOfAsync(reply, await this.privates.standingOfAsync(folder.path));
     if (!Object.isNull(refusal))
       throw new ServiceException(ErrorCode.Conflict, refusal, [reply.id]);
-    const chosen = (await this.possibleAsync(reply)).find(t => t.candidate.teammateId === params.teammateId);
+    const chosen = (await this.possibleAsync(reply)).find(t => t.candidate.teammateId === params.checker.teammateId);
     if (Object.isUndefined(chosen))
-      throw new ServiceException(ErrorCode.Unavailable, Resources.workCheckNoChecker, [params.teammateId]);
+      throw new ServiceException(ErrorCode.Unavailable, Resources.workCheckNoChecker, [params.checker.teammateId]);
     const checker = chosen.candidate;
+    if (!checker.answersAs(params.checker))
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatWorkCheckAnswersElse(checker.name), [checker.teammateId]);
     if (chosen.reach === CheckerReach.None)
-      throw new ServiceException(ErrorCode.Unavailable, Resources.formatWorkCheckNotKept(checker.provider), [params.teammateId]);
+      throw new ServiceException(ErrorCode.Unavailable, Resources.formatWorkCheckNotKept(checker.provider), [checker.teammateId]);
     const commands = await CheckCommandReader.readAsync(folder.path);
     if (params.runsCommands && commands.key !== params.commandsKey)
       throw new ServiceException(ErrorCode.Conflict, Resources.workCheckCommandsOutdated, [reply.id]);
@@ -170,7 +184,7 @@ export class WorkChecks {
     await this.requireNewAsync(reply.id);
     const check = new WorkCheck(reply.chatId, reply.id, checker.teammateId, checker.name, checker.provider, this.callbacks.nameOf(reply),
       WorkCheckState.Running, new Date().toISOString(), Resources.workCheckReads);
-    const running = this.begin(check);
+    const running = this.begin(check, checker);
     try {
       if (isRun)
         await this.store.trustAsync(folder.path, commands.key);
@@ -203,11 +217,11 @@ export class WorkChecks {
       throw new ServiceException(ErrorCode.Conflict, Resources.workCheckRewinds, [messageId]);
   }
 
-  private begin(check: WorkCheck): RunningCheck {
+  private begin(check: WorkCheck, checker: CheckCandidate): RunningCheck {
     this.requireNoRewind(check.chatId, check.messageId);
     if (this.isHeld)
       throw new ServiceException(ErrorCode.Conflict, Resources.workCheckHeld, [check.messageId]);
-    const running = new RunningCheck(check);
+    const running = new RunningCheck(check, checker);
     this.running.set(check.messageId, running);
     return running;
   }
@@ -323,14 +337,32 @@ export class WorkChecks {
       throw new ServiceException(ErrorCode.Conflict, Resources.workCheckNotNew, [messageId]);
   }
 
-  private async requireEndedAsync(messageId: string): Promise<KeptCheck> {
+  private async changesOfAsync({ check, folder, marks }: KeptCheck): Promise<WorkCheckChanges> {
+    if (!(await stat(folder).catch(() => null))?.isDirectory())
+      throw new ServiceException(ErrorCode.Unavailable, Resources.workCheckFilesUnread, [check.messageId]);
+    const now = await FileMarks.readAsync(folder, [...marks.keys()]);
+    if ([...now].some(([path, mark]) => mark === Resources.unreadFileMark && marks.get(path) !== mark))
+      throw new ServiceException(ErrorCode.Unavailable, Resources.workCheckFilesUnread, [check.messageId]);
+    const key = createHash(Resources.keyDigestAlgorithm).update(JSON.stringify([...now])).digest("hex");
+    const files = [...now].filter(([path, mark]) => marks.get(path) !== mark && marks.get(path) !== Resources.unreadFileMark).map(([path]) => path);
+    return new WorkCheckChanges(check.messageId, check.at, files, key, FileMarks.uncomparedOf(marks, now));
+  }
+
+  private async requireKeptAsync(messageId: string): Promise<KeptCheck> {
     const kept = await this.store.findAsync(messageId);
     if (Object.isNull(kept))
       throw new ServiceException(ErrorCode.NotFound, Resources.workCheckNotFound, [messageId]);
+    return kept;
+  }
+
+  private async requireEndedAsync(messageId: string, at: string): Promise<KeptCheck> {
+    const kept = await this.requireKeptAsync(messageId);
     this.requireNoRewind(kept.check.chatId, messageId);
     const settled = await this.settledAsync(kept);
     if (settled.check.isRunning)
       throw new ServiceException(ErrorCode.Conflict, Resources.workCheckRuns, [messageId]);
+    if (settled.check.at !== at)
+      throw new ServiceException(ErrorCode.Conflict, Resources.workCheckNewer, [messageId]);
     return settled;
   }
 
@@ -361,14 +393,17 @@ export class WorkChecks {
     if (Object.isNull(provider) || !this.callbacks.canReply(provider) || !this.services.registry.has(provider.kind))
       return null;
     const adapter = this.services.registry.get(provider.kind);
-    return new PossibleChecker(new CheckCandidate(teammate.id, teammate.name, adapter.descriptor.displayName, provider.kind === writerKind),
+    const { model } = await this.callbacks.teammateSettingsOfAsync(teammate, provider.kind, chatId, AnswerLimit.none);
+    return new PossibleChecker(new CheckCandidate(teammate.id, teammate.name, adapter.descriptor.displayName, provider.kind === writerKind, provider.id, model),
       await CheckerSession.reachOfAsync(adapter));
   }
 
   private showChange(running: RunningCheck, change: WorkChange): void {
+    const uncompared = FileMarks.uncomparedOf(change.marks, change.marks);
     this.show(running, {
       files: change.marks.size, added: change.added, removed: change.removed,
       limits: [...change.left.length === 0 ? [] : [Resources.formatWorkCheckNotShown(running.check.checker, change.left)],
+        ...uncompared.length === 0 ? [] : [Resources.formatWorkCheckNotCompared(uncompared)],
         ...change.isComplete ? [] : [Resources.workCheckIncomplete]]
     });
   }
@@ -405,7 +440,8 @@ export class WorkChecks {
   }
 
   private static isSame(before: ReadonlyMap<string, string | null>, now: ReadonlyMap<string, string | null>): boolean {
-    return now.size === before.size && [...now].every(([path, mark]) => mark !== Resources.unreadFileMark && before.has(path) && before.get(path) === mark);
+    return now.size === before.size
+      && [...now].every(([path, mark]) => !Resources.marksWithoutContent.includes(mark) && before.has(path) && before.get(path) === mark);
   }
 
   private static textOf(messages: readonly (Message | null)[]): string {

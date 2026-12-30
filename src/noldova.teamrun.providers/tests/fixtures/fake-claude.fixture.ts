@@ -46,6 +46,16 @@ export class FakeClaude {
     createInterface({ input: process.stdin }).on("line", line => {
       appendFileSync(received, `${line}\n`);
       const message = JsonReader.parse(line);
+      const exit = process.env["TEAMRUN_FAKE_CLAUDE_EXIT"];
+      if (message.readString("type") === "user" && typeof exit === "string") {
+        const init = { type: "system", subtype: "init", session_id: "12345678-1234-4123-8123-123456789012", tools: [], model: "claude",
+          claude_code_version: "2.1.10", slash_commands: [], mcp_servers: [], effort: "medium", apiKeySource: "none" };
+        process.stdout.write(`${JSON.stringify(init)}\n`, () => {
+          if (exit !== "hold")
+            process.exit(Number(exit));
+        });
+        return;
+      }
       if (message.readString("type") !== "control_request")
         return;
       const request = message.readObject("request");

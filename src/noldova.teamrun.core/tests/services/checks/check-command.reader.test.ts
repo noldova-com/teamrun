@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { writeFileSync } from "node:fs";
+import { realpathSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -82,12 +82,35 @@ export class CheckCommandReaderTests {
   }
 
   @TestMethod
-  public async findsNoneInAFolderItCantRead(): Promise<void> {
+  @TestData("gone")
+  @TestData("a file")
+  public async findsNoneInAFolderItCantRead(name: string): Promise<void> {
     using folder = new TemporaryDataDirectory();
+    writeFileSync(join(folder.path, "a file"), "text");
 
-    const commands = await CheckCommandReader.readAsync(join(folder.path, "gone"));
+    const commands = await CheckCommandReader.readAsync(join(folder.path, name));
 
-    Assert.areEqual("null null ", `${commands.build} ${commands.test} ${commands.key}`);
+    Assert.areEqual("null null ", `${commands.build} ${commands.test} ${commands.key}${commands.place}`);
+  }
+
+  @TestMethod
+  public async changesItsKeyWhenALinkLeadsElsewhereWithTheSameCommands(): Promise<void> {
+    using one = new TemporaryDataDirectory("shop");
+    using other = new TemporaryDataDirectory("shop");
+    const link = `${one.path}-link`;
+    for (const folder of [one, other])
+      writeFileSync(join(folder.path, "package.json"), JSON.stringify({ scripts: { build: "tsc" } }));
+    symlinkSync(one.path, link, "junction");
+    const first = await CheckCommandReader.readAsync(link);
+    const again = await CheckCommandReader.readAsync(link);
+    const itself = await CheckCommandReader.readAsync(one.path);
+    unlinkSync(link);
+    symlinkSync(other.path, link, "junction");
+    const moved = await CheckCommandReader.readAsync(link);
+
+    Assert.areEqual(`${first.key} ${first.key}`, `${again.key} ${itself.key}`);
+    Assert.areNotEqual(first.key, moved.key);
+    Assert.areEqual(`${realpathSync(one.path)} ${realpathSync(other.path)}`, `${first.place} ${moved.place}`);
   }
 
   @TestMethod
@@ -111,8 +134,8 @@ export class CheckCommandReaderTests {
 
   @TestMethod
   public namesEachCommandsStep(): void {
-    Assert.areEqual("make,make check", new CheckCommands("make", "make check", "k").steps.map(([, command]) => command).join());
-    Assert.areEqual(Resources.workCheckBuild, new CheckCommands("make", null, "k").steps.map(([name]) => name).join());
-    Assert.areEqual(Resources.workCheckTests, new CheckCommands(null, "make check", "k").steps.map(([name]) => name).join());
+    Assert.areEqual("make,make check", new CheckCommands("make", "make check", "k", "/shop").steps.map(([, command]) => command).join());
+    Assert.areEqual(Resources.workCheckBuild, new CheckCommands("make", null, "k", "/shop").steps.map(([name]) => name).join());
+    Assert.areEqual(Resources.workCheckTests, new CheckCommands(null, "make check", "k", "/shop").steps.map(([name]) => name).join());
   }
 }

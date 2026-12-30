@@ -330,7 +330,8 @@ export class SubAgentRun implements ITurnListener, ICeilingWatcher, ITrackedSubA
   }
 
   public onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal): Promise<readonly QuestionAnswer[] | null> {
-    return this.parent.onQuestionsAsked(new QuestionAsk(ask.providerRequestId, ask.nativeKind, ask.questions, ask.subAgent ?? this.row.description), this.signalOf(signal));
+    return this.parent.onQuestionsAsked(new QuestionAsk(ask.providerRequestId, ask.nativeKind, ask.questions, ask.subAgent ?? this.row.description),
+      this.signalOf(signal), this.id);
   }
 
   public onQuestionsPostedAsync(): Promise<void> {

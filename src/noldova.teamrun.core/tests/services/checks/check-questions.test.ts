@@ -65,6 +65,22 @@ export class CheckQuestionsTests {
   }
 
   @TestMethod
+  public tellsOnlyTheNumberOfTheFilesOutsideTheFolder(): void {
+    const [one, two] = [["/other/plans.txt"], ["big.csv", "/other/plans.txt", "/other/notes.txt"]].map(t => CheckQuestionsTests.changeOf("+1", t, true));
+    Assert.isDefined(one);
+    Assert.isDefined(two);
+
+    const first = CheckQuestions.reading(one, "", "");
+    const second = CheckQuestions.confirming("Ben", [], "", two);
+
+    Assert.isFalse([first, second].some(t => t.includes("other") || t.includes("plans.txt") || t.includes("notes.txt")));
+    Assert.isTrue(first.includes("Not named here: 1 file outside this folder that the work changed too."));
+    Assert.isTrue(second.includes("Not named here: 2 files outside this folder that the work changed too."));
+    Assert.isFalse(first.includes(Resources.workCheckLeft));
+    Assert.isTrue(second.includes(Resources.workCheckLeft) && second.includes("\"big.csv\""));
+  }
+
+  @TestMethod
   public asksAgainWithTheFaultsTheAnswerAndTheChangeAsItIs(): void {
     const faults = [new CheckerFault(1, "src/cart.ts", 12, "It stops at zero."), new CheckerFault(2, "", null, "Nothing is saved."),
       new CheckerFault(3, "a.ts", null, "Gone.")];
