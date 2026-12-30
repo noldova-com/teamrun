@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
@@ -32,7 +31,7 @@ describe("WorkStoreService", () => {
   const createAsync = async (): Promise<void> => {
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: today.context },
       { provide: ClockService, useValue: today.clock },
-      { provide: WindowPartTokens.shown, useValue: signal(true).asReadonly() }, ChatStoreService.provider, WorkStoreService] });
+      { provide: WindowPartTokens.shown, useValue: today.shown.asReadonly() }, ChatStoreService.provider, WorkStoreService] });
     const store = ChatStoreService.of(today.context);
     await Wait.until(() => expect(store.loaded()).toBe(true));
     work = TestBed.inject(WorkStoreService);
@@ -159,6 +158,19 @@ describe("WorkStoreService", () => {
     expect([today.context.allParametersOf(MethodName.WorkClear).map(t => WorkClearParams.fromJson(t).replyIds),
       today.context.count(MethodName.WorkList) - reads])
       .toEqual([[["r1", "r2"]], 1]);
+  });
+
+  it("clears finished work without reading the lists while its page isn't shown, and reads them once it is", async () => {
+    await createAsync();
+    today.shown.set(false);
+    TestBed.tick();
+    const reads = today.context.count(MethodName.WorkList);
+    await work.clearAsync(["r1"]);
+    const hidden = today.context.count(MethodName.WorkList) - reads;
+    today.shown.set(true);
+    TestBed.tick();
+
+    expect([today.context.count(MethodName.WorkClear), hidden, today.context.count(MethodName.WorkList) - reads]).toEqual([1, 0, 1]);
   });
 
   it("throws what isn't the engine's answer", async () => {
