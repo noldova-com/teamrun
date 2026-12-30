@@ -536,6 +536,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Each save and discard carries Desktop's key of the window, `windowKey`, and an id of its own.
   Core applies it, raises the draft's revision and records it as that window's last write, with its id, its revision and its stored files in order, all in one transaction; the `draftWrites` table keeps one such row per chat and window.
   The draft itself names the save that stored it, `writeId`, so any window can tell that a kept text was typed on top of it, also once the closed window's row is gone.
+  A draft stored before drafts named their save is matched by the window's own last write, while that write's revision is still the draft's.
   A save or a discard without an answer may have reached Core, so the draft counts as unsaved, and the window reads the draft before it writes again, naming that write.
   When it is the window's last recorded write, it was applied, so the window compares with exactly that text and knows its new files' stored paths; otherwise it wasn't, and the read raises the revision in the same transaction, so a copy of it that arrives later is refused.
   A new file of that write which another window's newer draft no longer holds stays in the box and is stored again, since the window never learned that it was saved.
