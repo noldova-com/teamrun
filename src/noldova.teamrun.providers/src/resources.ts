@@ -3311,6 +3311,7 @@ export class Resources {
   public static readonly claudePlanInputField: string = "plan";
   public static readonly claudePlanOwnFields: readonly string[] = [Resources.claudePlanInputField, "planFilePath"];
   public static readonly maximumClaudePlans: number = 50;
+  public static readonly maximumToldClaudeCuts: number = 50;
   public static readonly claudePlanTools: readonly string[] = ["TodoWrite", "TaskCreate", "TaskUpdate", "TaskGet", "TaskList"];
   public static readonly claudeTodosField: string = "todos";
   public static readonly claudeSubjectField: string = "subject";
@@ -4077,6 +4078,17 @@ export class Resources {
 
   public static formatClaudeStartedAgain(causes: readonly string[]): string {
     return `TeamRun started Claude Code again because ${Resources.joinCauses(causes)}.`;
+  }
+
+  public static formatClaudeCutTask(name: string, taskId: string): string {
+    return `- "${name.trim().split(Resources.lineSeparator, 1).join().trim()}" (${taskId})`;
+  }
+
+  public static formatClaudeTasksCut(tasks: readonly string[], reason: string): string {
+    const ended = tasks.length === 1 ? "this background task of yours, so it no longer runs and won't wake this chat"
+      : "these background tasks of yours, so they no longer run and won't wake this chat";
+    return [`From TeamRun: since your last turn here, TeamRun ended ${ended}:`, ...tasks,
+      `The person didn't stop ${tasks.length === 1 ? "it" : "them"}. The reason: ${reason}`].join(Resources.lineSeparator);
   }
 
   public static formatClaudeChatEndedForChange(causes: readonly string[]): string {

@@ -59,6 +59,7 @@ import { ModelServer } from "../local/model-server.js";
 import type { ServedModel } from "../local/served-model.js";
 import { ToolThinking } from "../local/tool-thinking.js";
 import { ClaudeEnvironment } from "./claude-environment.js";
+import { ClaudeCutTasks } from "./claude-cut-tasks.js";
 import { ClaudeDiagnostics } from "./claude-diagnostics.js";
 import { ClaudeHiddenListener } from "./claude-hidden-listener.js";
 import { ApiKeyCommand } from "../keys/api-key-command.js";
@@ -126,6 +127,7 @@ export class ClaudeAdapter implements IProviderAdapter {
   private readonly listed: Map<string | null, readonly ProviderModel[]> = new Map();
   private readonly plans: Map<string, ClaudePlan> = new Map();
   private readonly sessionsWithoutChat: Set<string> = new Set();
+  private readonly cutTasks: ClaudeCutTasks = new ClaudeCutTasks();
   private readonly opening: Map<string, Promise<void>> = new Map();
   private shutdowns: number = 0;
 
@@ -374,7 +376,7 @@ export class ClaudeAdapter implements IProviderAdapter {
         continue;
       }
       this.chats.delete(chat);
-      void chat.stop(Resources.claudeEndedForSignOut);
+      void this.cutTasks.endAsync(chat, Resources.claudeEndedForSignOut);
     }
   }
 
@@ -781,6 +783,9 @@ export class ClaudeAdapter implements IProviderAdapter {
       const refusal = this.commandRefusalOf(request, asked, alone, listed);
       if (!Object.isNull(alone) || !Object.isNull(refusal))
         listener.onCommandAlone?.();
+      const session = request.resumeNativeSessionId;
+      for (let ends = this.cutTasks.endsOf(session); ends.length > 0; ends = this.cutTasks.endsOf(session))
+        await Promise.allSettled(ends);
       if (signal.aborted)
         await turn.endUnsentAsync(null);
       else if (!Object.isNull(refusal))
@@ -791,7 +796,9 @@ export class ClaudeAdapter implements IProviderAdapter {
         return turn;
       }
       const withChat = Object.isNull(alone) && !Object.isNull(resume) && this.sessionsWithoutChat.delete(resume);
-      const sent = alone ?? (withChat ? request.freshPrompt ?? text : text);
+      const tells = !request.compacts && Object.isNull(alone);
+      const untold = Object.isNull(session) ? [] : this.cutTasks.untoldOf(session, request.resumeAt);
+      const sent = alone ?? [...tells ? untold.map(t => t.notice) : [], withChat ? request.freshPrompt ?? text : text].join(CoreResources.transcriptSeparator);
       const message = ClaudePrompt.create(request, sent, randomUUID());
       const onAbort = (): void => chat.interrupt(turn);
       signal.addEventListener(Resources.abortEvent, onAbort, { once: true });
@@ -813,6 +820,8 @@ export class ClaudeAdapter implements IProviderAdapter {
           this.sessionsWithoutChat.add(turn.sessionId);
         if (withChat && (!turn.isSent || !turn.hasStarted && turn.outcome === TurnOutcome.Failed))
           this.sessionsWithoutChat.add(resume);
+        if (!Object.isNull(turn.sessionId))
+          this.cutTasks.noteReply(turn.sessionId, untold, tells && turn.isSent && turn.hasStarted, turn.toResult().nativeTurnId);
         stopWait.stop();
         if (!Object.isNull(chat.sessionId)) {
           this.keepPlan(chat.sessionId, chat.plan);
@@ -878,12 +887,14 @@ export class ClaudeAdapter implements IProviderAdapter {
     const launch = ClaudeLaunch.of(command.executable, request, effort, profileDir, tools, stepLimit, trusted);
     const continued = Object.isNull(request.resumeAt) ? resume : null;
     await Promise.all([...this.chats].filter(t => !Object.isNull(resume) && t.sessionId === resume).map(t => t.closing));
+    for (let ends = this.cutTasks.endsOf(resume); ends.length > 0; ends = this.cutTasks.endsOf(resume))
+      await Promise.allSettled(ends);
     const open = Object.isNull(continued) ? undefined : [...this.chats].find(t => t.sessionId === continued && !t.isClosed && !t.isBusy && !t.isReserved);
     if (signal.aborted)
       return null;
     if (!Object.isUndefined(open))
       stopWait.follow(signal, () => open.giveUpUnsent());
-    const wanted = Object.isNull(trust) && !Object.isUndefined(open) ? launch.withTrustOf(open.launch) : launch;
+    const wanted = Object.isUndefined(open) ? launch : ClaudeAdapter.wantedOf(open, launch, trust);
     let refusedCause: string | null = null;
     try {
       if (!Object.isUndefined(open) && open.stepLimit !== stepLimit) {
@@ -929,7 +940,7 @@ export class ClaudeAdapter implements IProviderAdapter {
           await listener.onDetailAsync(new TurnDetail(DetailKind.Note, Resources.formatClaudeChatEndedForChange(changed), null, null));
         stopWait.stop();
         this.chats.delete(open);
-        await open.stop(Resources.formatClaudeStartedAgain(causes));
+        await this.cutTasks.endAsync(open, Resources.formatClaudeStartedAgain(causes));
       }
     }
     catch (error) {
@@ -1227,6 +1238,12 @@ export class ClaudeAdapter implements IProviderAdapter {
 
   private static senderOf(request: TurnRequest): Record<string, string> {
     return Object.fromEntries(Object.entries(request.environment).filter(([name]) => name === ProtocolResources.senderTokenVariable));
+  }
+
+  private static wantedOf(open: ClaudeChat, launch: ClaudeLaunch, trust: boolean | null): ClaudeLaunch {
+    const kept = launch.withTrustOf(open.launch);
+    const waits = trust === true && open.isRunningTasks && open.launch.causesOf(kept).length === 0;
+    return Object.isNull(trust) || waits ? kept : launch;
   }
 
   private endCausesOf(open: ClaudeChat, launch: ClaudeLaunch, request: TurnRequest): readonly string[] {

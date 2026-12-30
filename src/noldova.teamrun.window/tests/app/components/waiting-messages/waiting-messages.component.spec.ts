@@ -26,13 +26,16 @@ import { userEvent } from "vitest/browser";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
+import { BubbleGap } from "../../../fixtures/bubble-gap.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { FocusRing } from "../../../fixtures/focus-ring.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { PointedRow } from "../../../fixtures/pointed-row.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { SizedChat } from "../../../fixtures/sized-chat.fixture";
 import { TextCover } from "../../../fixtures/text-cover.fixture";
+import { TextSizeCase } from "../../../fixtures/text-size-case.fixture";
 import { WaitingMessagesFixture as Waiting } from "../../../fixtures/waiting-messages.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -156,6 +159,31 @@ describe("WaitingMessagesComponent", () => {
       expect(TextCover.of(buttons, texts)).toEqual([]);
     });
   });
+
+  it.each([13, 18].flatMap(size => [ThemeMode.Light, ThemeMode.Dark].flatMap(mode => [null, "Not sent."].map(failure => ({ size, mode, failure })))))(
+    "keeps the small space between each box and its button's fill, and the next message in its place, with text of $size and the failure $failure: $mode",
+    async ({ size, mode, failure }) => {
+      onTestFinished(() => SizedChat.paint(TextSizeCase.default));
+      AppearanceFixture.apply(FixtureTheme.theme, mode);
+      SizedChat.paint(TextSizeCase.default.withMessage(size));
+      await list.renderAsync();
+      list.root.style.width = "900px";
+      await list.listAsync("c1", ...["one", "two", "three"].map(t => Waiting.waiting(t, t, MessageDelivery.Queue, [], failure)));
+      await Wait.until(() => expect(list.bubbles.map(t => t.querySelector(".nol-markdown-view")?.textContent?.trim())).toEqual(["one", "two", "three"]),
+        MarkdownWait.coldImport);
+      const boxes = list.bubbles.map(t => Waiting.present(t.querySelector(".nol-message-content")));
+      const section = Waiting.present(list.section);
+      const gap = BubbleGap.lengthIn(section, "var(--nol-space-1)");
+      const step = BubbleGap.lengthIn(section, "calc(var(--nol-icon-button-target) + var(--nol-message-sender-gap))");
+
+      expect([getComputedStyle(Waiting.present(boxes[0])).fontSize, getComputedStyle(document.documentElement).colorScheme]).toEqual([`${size}px`, mode.toLowerCase()]);
+      expect(gap).toBeGreaterThan(2);
+      for (const [index, box] of boxes.entries())
+        AppearanceFixture.expectPixels(BubbleGap.of(box, Waiting.present(list.rows[index]?.querySelector(".nol-teamrun-waiting-menu"))), gap);
+      for (const [index, box] of boxes.slice(1).entries())
+        AppearanceFixture.expectPixels(Waiting.box(box).top - Waiting.box(boxes[index]).bottom, step);
+      expect(section.scrollHeight).toBe(section.clientHeight);
+    });
 
   it("names a message's way in Waiting's tooltip, or why a Steer message waits while the reply's provider can't steer, until the reply ends, and shows a failure in its place", async () => {
     context.answer(MethodName.ProviderKindList, () => [Waiting.steerless.toJson(), SampleData.claude.toJson()]);
@@ -292,7 +320,7 @@ describe("WaitingMessagesComponent", () => {
       AppearanceFixture.expectPixels(Waiting.present(state).right, box.right);
       AppearanceFixture.expectPixels(Waiting.present(menu).right, Waiting.present(state).left - Waiting.space(1));
       for (const part of [files, menu, state])
-        expect(Math.abs(Waiting.middle(Waiting.present(part)) - Waiting.middle(Waiting.present(foot)))).toBeLessThan(1);
+        expect(Math.abs(Waiting.middle(Waiting.present(part)) - Waiting.middle(Waiting.present(menu)))).toBeLessThan(1);
       expect(Waiting.present(foot).height).toBeGreaterThanOrEqual(Waiting.present(menu).height - 0.5);
     });
 

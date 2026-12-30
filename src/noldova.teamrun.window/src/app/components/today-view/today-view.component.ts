@@ -7,8 +7,8 @@
  */
 
 import {
-  afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, linkedSignal, type Signal, signal, untracked, viewChild,
-  type WritableSignal
+  afterNextRender, Component, computed, DestroyRef, effect, ElementRef, EnvironmentInjector, inject, Injector, linkedSignal, type Signal, signal,
+  untracked, viewChild, type WritableSignal
 } from "@angular/core";
 
 import "@noldova/context.core";
@@ -19,6 +19,7 @@ import { ButtonComponent, ButtonVariant, TooltipDirective } from "@noldova/ui.co
 import { Resources } from "../../../resources";
 import { ChatAction } from "../../enums/chat-action";
 import type { IIdentified } from "../../interfaces/i-identified";
+import type { FinishedRow } from "../../models/finished-row";
 import type { HeldRow } from "../../models/held-row";
 import { HeldRows } from "../../models/held-rows";
 import type { RequestOutOfSight } from "../../models/request-out-of-sight";
@@ -32,15 +33,16 @@ import { NeedsYouService } from "../../services/needs-you.service";
 import { PersonFlagStoreService } from "../../services/person-flag-store.service";
 import { WorkStoreService } from "../../services/work-store.service";
 import { KeepsTabDirective } from "../keeps-tab.directive";
+import { TodayFinishedComponent } from "../today-finished/today-finished.component";
 import { TodayRequestComponent } from "../today-request/today-request.component";
 import { TodayRowComponent } from "../today-row/today-row.component";
 
 @Component({
   selector: "nol-teamrun-today-view",
-  imports: [ButtonComponent, KeepsTabDirective, TodayRequestComponent, TodayRowComponent, TooltipDirective],
+  imports: [ButtonComponent, KeepsTabDirective, TodayFinishedComponent, TodayRequestComponent, TodayRowComponent, TooltipDirective],
   providers: [ChatStoreService.provider, NeedsYouService.provider, WorkStoreService],
   templateUrl: "./today-view.component.html",
-  styleUrls: ["../today-words.css", "./today-view.component.css"]
+  styleUrls: ["../today-words.css", "../today-list.css", "./today-view.component.css"]
 })
 export class TodayViewComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
@@ -64,10 +66,11 @@ export class TodayViewComponent {
   protected readonly accounts: HeldRows<SignedOutAccount> = new HeldRows(this.needs.accounts, this.isHeld);
   protected readonly flags: HeldRows<PersonFlag> = new HeldRows(this.needs.flags, this.isHeld);
   protected readonly working: HeldRows<WorkingRow> = new HeldRows(this.work.working, this.isHeld, true);
-  private readonly lists: readonly HeldRows<IIdentified>[] = [this.requests, this.accounts, this.flags, this.working];
+  protected readonly finished: HeldRows<FinishedRow> = new HeldRows(this.work.finished, this.isHeld, true);
+  private readonly lists: readonly HeldRows<IIdentified>[] = [this.requests, this.accounts, this.flags, this.working, this.finished];
   private readonly hasRows: Signal<boolean> = computed(() => this.lists.some(t => t.rows().length > 0));
   protected readonly hasNeeds: Signal<boolean> = computed(() => this.requests.rows().length + this.accounts.rows().length + this.flags.rows().length > 0);
-  protected readonly isEmpty: Signal<boolean> = computed(() => this.work.isRead() && !this.hasRows() && this.work.finished().length === 0);
+  protected readonly isEmpty: Signal<boolean> = computed(() => this.work.isRead() && !this.hasRows());
   protected readonly isFailed: Signal<boolean> = linkedSignal<boolean, boolean>({
     source: this.work.isFailed,
     computation: (isFailed, before) => this.isHeld() && !Object.isUndefined(before) ? before.value : isFailed
@@ -80,12 +83,20 @@ export class TodayViewComponent {
 
   public constructor() {
     const isShown = inject(WindowPartTokens.shown);
-    effect(onCleanup => {
-      if (!isShown())
-        return;
-      untracked(() => this.now.set(this.clock.now()));
-      onCleanup(this.clock.every(Resources.minuteMilliseconds, () => this.now.set(this.clock.now())));
-    });
+    const isActive = inject(WindowPartTokens.activeDocument);
+    const environment = inject(EnvironmentInjector);
+    const follows = [
+      effect(() => {
+        const active = isActive();
+        untracked(() => this.store.showToday(active));
+      }, { injector: environment }),
+      effect(onCleanup => {
+        if (!isShown())
+          return;
+        untracked(() => this.now.set(this.clock.now()));
+        onCleanup(this.clock.every(Resources.minuteMilliseconds, () => this.now.set(this.clock.now())));
+      }, { injector: environment })
+    ];
     effect(() => {
       for (const rows of this.lists)
         rows.rows();
@@ -97,15 +108,15 @@ export class TodayViewComponent {
     });
     this.host.addEventListener("pointermove", () => this.hold(), { passive: true });
     this.host.addEventListener("pointerleave", () => this.release());
-    inject(DestroyRef).onDestroy(() => this.stopHolding?.());
+    inject(DestroyRef).onDestroy(() => {
+      this.stopHolding?.();
+      follows.forEach(t => t.destroy());
+      this.store.showToday(false);
+    });
   }
 
   protected toggle(id: string): void {
     this.openId.update(t => t === id ? null : id);
-  }
-
-  protected othersOf(teammateId: string | null, teammateIds: readonly string[]): readonly string[] {
-    return teammateIds.filter(t => t !== teammateId).map(t => this.store.teammate(t)?.name).filter(t => !Object.isUndefined(t));
   }
 
   protected readAgain(): void {
@@ -173,6 +184,20 @@ export class TodayViewComponent {
 
   protected signIn(providerId: string): void {
     void this.store.signInProvider(providerId);
+  }
+
+  protected async clearAsync(): Promise<void> {
+    try {
+      await this.work.clearAsync(this.finished.rows().flatMap(t => t.row.works.map(u => u.replyId)));
+    }
+    catch {
+      this.store.reportFailure(ChatAction.ClearFinished, Resources.todayFinishedHeadingId, Resources.todayNotCleared, null);
+      return;
+    }
+    this.release();
+    const { activeElement, body } = this.host.ownerDocument;
+    if (activeElement === body || this.host.contains(activeElement))
+      this.page().nativeElement.focus();
   }
 
   private hold(): void {

@@ -9,7 +9,7 @@ LICENSE file in the root directory of this source tree.
 <nol-teamrun-today-row [teammate]="teammate()" [chat]="chatTitle()" [at]="request().approval.createdAt" [now]="now()" [isGone]="isGone()" [nameId]="nameId" [chatNameId]="chatNameId" [chatTooltip]="chatTooltip()" (opened)="show()">
   <div class="asks">
     <button #what type="button" class="nol-teamrun-today-open" [id]="id" data-truncates [nolTooltip]="words()" [nolTooltipTruncated]="true"
-      (nolTeamrunKeepsTab)="keep()">@if (verb(); as verb) {<span class="label">{{ verb }}</span>}<span class="words" [class.code]="row().isCode">{{ words() }}</span>@if (row().folder; as folder) {<span
+      (nolTeamrunKeepsTab)="keep()">@if (verb(); as verb) {<span class="label">{{ verb }}</span>&ngsp;}<span class="words" [class.code]="row().isCode">{{ words() }}</span>@if (row().folder; as folder) {&ngsp;<span
       class="folder"><span class="folder-glyph material-symbols-rounded" aria-hidden="true">{{ resources.answerLineFolderGlyph }}</span>{{ resources.formatAnsweredFolder(folder) }}</span>}</button>
     <span class="actions">
       @if (isOpen()) {

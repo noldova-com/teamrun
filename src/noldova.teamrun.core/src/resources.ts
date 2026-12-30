@@ -186,7 +186,9 @@ export class Resources {
     + "ON CONFLICT (id) DO UPDATE SET json = excluded.json, updatedAt = excluded.updatedAt";
   public static readonly deleteOldAutomationRuns: string = "DELETE FROM automationRuns "
     + "WHERE (json_extract(json, '$.endedAt') IS NOT NULL OR json_extract(json, '$.startedAt') IS NULL) "
-    + "AND id NOT IN (SELECT id FROM automationRuns ORDER BY rowid DESC LIMIT ?)";
+    + "AND id NOT IN (SELECT id FROM automationRuns ORDER BY rowid DESC LIMIT ?) "
+    + "AND rowid NOT IN (SELECT MAX(r.rowid) FROM automationRuns r JOIN automations a ON a.id = r.automationId "
+    + "WHERE json_extract(r.json, '$.startedAt') IS NOT NULL GROUP BY r.automationId)";
   public static readonly automationRunsKept: number = 50;
   public static readonly maximumAutomations: number = 50;
   public static readonly automationsAtOnce: number = 2;
@@ -201,8 +203,8 @@ export class Resources {
   public static readonly automationsBusy: string = `Two ${ProtocolResources.automationsWord} already work. Try again when one is done.`;
   public static readonly automationChatBusy: string = "A teammate is working in its chat. Try again when the reply is done.";
   public static readonly automationStartedByPerson: string = "started by you";
-  public static readonly automationSkippedWorking: string = "Skipped: the last run still worked.";
-  public static readonly automationSkippedWaiting: string = "Skipped: the last run still waited for you.";
+  public static readonly automationSkippedWorking: string = "Skipped: the last run was still working";
+  public static readonly automationSkippedWaiting: string = "Skipped: the last run was still waiting for you";
   public static readonly automationLate: string = "started late, since TeamRun was closed, the computer slept or another run went first";
   public static readonly automationReplyGone: string = "its reply is gone";
   public static readonly automationReplyFailed: string = "The reply failed. Open the chat to see why.";
@@ -1259,6 +1261,8 @@ export class Resources {
     + "AND w.id NOT IN (SELECT t.workId FROM chatWakes c JOIN workMessages t ON t.messageId = json_extract(c.json, '$.sourceMessageId') "
     + `WHERE c.state IN ('${ChatWakeState.Waiting}', '${ChatWakeState.Ready}') `
     + `AND json_extract(c.json, '$.kind') IN ('${ChatWakeKind.Reply}', '${ChatWakeKind.SubAgent}', '${ChatWakeKind.Unreached}'))`;
+  public static readonly selectMessagesOfOpenWorks: string = "SELECT t.messageId AS id FROM workMessages t JOIN works w ON w.id = t.workId "
+    + "WHERE w.endedAt IS NULL AND t.messageId IN (SELECT value FROM json_each(?))";
   public static readonly saveWorkReplyEnds: string = "UPDATE workMessages SET endedAt = "
     + `(SELECT coalesce(json_extract(${Resources.formatStoredJson("m")}, '$.endedAt'), m.updatedAt) FROM messages m WHERE m.id = workMessages.messageId) `
     + "WHERE workId = ? AND isReply = 1 AND endedAt IS NULL";
@@ -4413,7 +4417,7 @@ export class Resources {
   }
 
   public static formatAutomationMissed(count: number): string {
-    return count === 1 ? "Missed one earlier time." : `Missed ${String(count)} earlier times.`;
+    return count === 1 ? "Missed one earlier time" : `Missed ${String(count)} earlier times`;
   }
 
   public static formatAutomationUsedUp(until: string | null): string {

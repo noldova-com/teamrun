@@ -1,12 +1,12 @@
 {
   "id": "teamrun",
-  "version": "0.0.48",
+  "version": "0.0.49",
   "displayName": "TeamRun",
   "description": "Holds chats with AI agents from several providers as teammates, and lets people follow and approve their work.",
   "parts": ["runtime", "window", "cli"],
   "dependencies": { "checkpoints": "0.0.31", "terminal": "0.0.33" },
   "optionalDependencies": { "browser": "0.0.32", "computer-use": "0.0.11", "git": "0.0.90", "git-github": "0.0.90" },
-  "noldovaDesktop": ">=0.0.97 <0.1.0",
+  "noldovaDesktop": ">=0.0.99 <0.1.0",
   "contributes": {
     "methods": [
       "teamrun.teammateList", "teamrun.teammateCreate", "teamrun.teammateUpdate", "teamrun.teammateMoveTo", "teamrun.teammateDelete", "teamrun.organizationList", "teamrun.organizationCreate", "teamrun.organizationUpdate", "teamrun.organizationDelete", "teamrun.organizationMove", "teamrun.organizationChatOpen", "teamrun.organizationPlaceRead", "teamrun.organizationReportChatOpen", "teamrun.reportCommandMove", "teamrun.departmentCreate", "teamrun.departmentUpdate",
@@ -48,7 +48,7 @@
       "teamrun.notPutBackChanged", "teamrun.automationsChanged", "teamrun.worksChanged"
     ],
     "commands": [
-      "teamrun.showTeammates", "teamrun.showProviders", "teamrun.showArchivedChats", "teamrun.showMcpServers", "teamrun.showComputerUseGrants", "teamrun.showOutsideSessions", "teamrun.showOrganizationChat", "teamrun.hideOrganizationChat",
+      "teamrun.showTeammates", "teamrun.showProviders", "teamrun.showArchivedChats", "teamrun.showMcpServers", "teamrun.showComputerUseGrants", "teamrun.showOutsideSessions", "teamrun.showToday", "teamrun.showOrganizationChat", "teamrun.hideOrganizationChat",
       "teamrun.newConversation", "teamrun.openProject", "teamrun.openBrowser", "teamrun.searchConversations", "teamrun.focusComposer", "teamrun.quote", "teamrun.quoteInNewChat", "teamrun.searchSelection", "teamrun.openSelectedFile", "teamrun.showSelectedFile", "teamrun.openChatPage",
       "teamrun.stopReply", "teamrun.previousConversation", "teamrun.nextConversation", "teamrun.moveRowUp", "teamrun.moveRowDown",
       "teamrun.showDataFolder", "teamrun.showBackupsFolder", "teamrun.letBackupsGo", "teamrun.showKeptBackup", "teamrun.openDocumentation", "teamrun.openChat", "teamrun.undoArchive", "teamrun.enableProvider", "teamrun.updateProvider", "teamrun.reload", "teamrun.newChatTerminal"
@@ -58,7 +58,7 @@
     "statusBarItems": ["teamrun.planUsage"],
     "topBarActions": ["teamrun.chatPage"],
     "menus": ["teamrun.chats"],
-    "documents": ["teamrun.conversation", "teamrun.image", "teamrun.organization", "teamrun.teammates", "teamrun.providers", "teamrun.mcpServers", "teamrun.computerUseGrants", "teamrun.outsideConnection", "teamrun.archivedChats", "teamrun.page", "teamrun.canvas"],
+    "documents": ["teamrun.conversation", "teamrun.image", "teamrun.organization", "teamrun.teammates", "teamrun.providers", "teamrun.mcpServers", "teamrun.computerUseGrants", "teamrun.outsideConnection", "teamrun.archivedChats", "teamrun.today", "teamrun.page", "teamrun.canvas"],
     "placeholders": ["teamrun.noChat"],
     "settings": ["teamrun.chainHopLimit", "teamrun.chainTurnLimit", "teamrun.replyStepLimit", "teamrun.preventSleep", "teamrun.titleModel", "teamrun.showLiveStep", "teamrun.showTokenCounts", "teamrun.showLastTextOnly", "teamrun.openFailedSteps", "teamrun.showFinishedTasks", "teamrun.otherChatMessages", "teamrun.emptyReplies", "teamrun.groupMinutes", "teamrun.otherChatFlags", "teamrun.messageFooter", "teamrun.sendKey", "teamrun.whileReplying", "teamrun.imageOpenMode", "teamrun.organizationMessageFlow", "teamrun.newTerminals", "teamrun.runOpensIn", "teamrun.manageTeammates", "teamrun.manageProviders", "teamrun.providerUpdates", "teamrun.manageMcpServers", "teamrun.manageComputerUse", "teamrun.idleCompaction", "teamrun.claudeMemory", "teamrun.outsideSessions", "teamrun.outsidePort", "teamrun.connectOutsideAgents", "teamrun.dataFolder", "teamrun.dailyBackup", "teamrun.backupsFolder"],
     "settingsPages": ["teamrun.abilities", "teamrun.apiKeys", "teamrun.instructions", "teamrun.scratchFolders"],

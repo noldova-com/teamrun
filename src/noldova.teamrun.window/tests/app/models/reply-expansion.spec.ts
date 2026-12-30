@@ -83,4 +83,14 @@ describe("ReplyExpansion", () => {
 
     expect([new ReplyExpansion().planChoice(), opened.hasChanges, folded.hasChanges]).toEqual([null, true, true]);
   });
+
+  it("has changes also once a plan is folded, in its reply or in the Plans view, and is opened only by a plan that is open", () => {
+    const states = Array.from({ length: 4 }, () => new ReplyExpansion());
+    states[0]?.plan.set(true);
+    states[1]?.plan.set(false);
+    states[2]?.planChoice.set(true);
+    states[3]?.planChoice.set(false);
+
+    expect(states.map(t => [t.hasChanges, t.isOpened])).toEqual([[true, true], [true, false], [true, true], [true, false]]);
+  });
 });

@@ -17,7 +17,7 @@ import {
   Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, type ApprovalQuestion, ApprovalScope, ApprovalStatus, AuthStatus,
   Chat, ChatListParams, EventName,
   Harness, Message, MessageAuthor, type MessageDetail, MessageIdParams, MessageStatus, MethodName, type Organization, PersonFlag, Provider, ReplySummary,
-  Teammate, TeammateLastReply, Work, WorkList
+  Teammate, TeammateLastReply, Work, WorkClearParams, WorkList
 } from "@noldova/teamrun.protocol";
 
 import { TodayViewComponent } from "../../src/app/components/today-view/today-view.component";
@@ -35,6 +35,7 @@ import { PartReads } from "./part-reads.fixture";
 import { Required } from "./required.fixture";
 import { SampleData } from "./sample-data.fixture";
 import { SampleFlags } from "./sample-flags.fixture";
+import { TabHost } from "./tab-host.fixture";
 import { Wait } from "./wait.fixture";
 
 export class TodayPart {
@@ -50,12 +51,13 @@ export class TodayPart {
   public readonly context: FakeWindowPartContext = SampleData.createContext();
   public readonly clock: FakeClock = new FakeClock(TodayPart.now);
   public readonly shown: WritableSignal<boolean> = signal(true);
+  public readonly active: WritableSignal<boolean> = signal(true);
   public readonly approvals: Map<string, Approval> = new Map();
   public readonly replies: Map<string, Message> = new Map();
   public flags: readonly PersonFlag[] = [];
   public works: WorkList = new WorkList([], []);
   public lastReplies: readonly TeammateLastReply[] = [];
-  private fixture: ComponentFixture<TodayViewComponent> | null = null;
+  private fixture: ComponentFixture<TabHost> | null = null;
 
   public constructor() {
     this.context.answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id
@@ -81,7 +83,12 @@ export class TodayPart {
         return decided.toJson();
       })
       .answer(MethodName.PersonFlagDone, () => null)
-      .answer(MethodName.WorkList, () => this.works.toJson());
+      .answer(MethodName.WorkList, () => this.works.toJson())
+      .answer(MethodName.WorkClear, t => {
+        const { replyIds } = WorkClearParams.fromJson(t);
+        this.works = new WorkList(this.works.working, this.works.finished.filter(u => !replyIds.includes(u.replyId)));
+        return null;
+      });
   }
 
   public static ago(minutes: number): string {
@@ -93,6 +100,12 @@ export class TodayPart {
     isFromPerson: boolean = true): Work {
     return new Work(id, text, isFromPerson, TodayPart.ago(minutes), null, chatId, openReplyIds.at(-1) ?? `last-${id}`, MessageStatus.Running, teammateId,
       [...others, ...Object.isNull(teammateId) ? [] : [teammateId]], openReplyIds);
+  }
+
+  public static finished(id: string, text: string, minutes: number, chatId: string, teammateId: string | null, isFromPerson: boolean = true,
+    others: readonly string[] = [], status: MessageStatus = MessageStatus.Completed): Work {
+    return new Work(id, text, isFromPerson, TodayPart.ago(minutes + 5), TodayPart.ago(minutes), chatId, `last-${id}`, status, teammateId,
+      [...others, ...Object.isNull(teammateId) ? [] : [teammateId]], []);
   }
 
   public reply(id: string, chatId: string, teammateId: string, minutes: number, details: readonly MessageDetail[] = [],
@@ -124,17 +137,34 @@ export class TodayPart {
   public async openAsync(width: string = "900px"): Promise<void> {
     SampleFlags.listIn(this.context, ...this.flags);
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: this.context }, { provide: ClockService, useValue: this.clock },
-      { provide: WindowPartTokens.shown, useValue: this.shown.asReadonly() }, provideMarkdown()] });
-    const fixture = TestBed.createComponent(TodayViewComponent);
-    this.fixture = fixture;
+      { provide: WindowPartTokens.shown, useValue: this.shown.asReadonly() },
+      { provide: WindowPartTokens.activeDocument, useValue: this.active.asReadonly() }, provideMarkdown()] });
+    this.fixture = TabHost.open(TodayViewComponent);
     this.element().style.width = width;
     this.element().style.height = "700px";
-    fixture.autoDetectChanges();
     const store = ChatStoreService.of(this.context);
     await Wait.until(() => expect([store.loaded(), store.teammates().length, PersonFlagStoreService.of(this.context).flags().length])
       .toEqual([true, TodayPart.people.length, this.flags.length]));
     await this.settleAsync();
     this.clock.advance(Resources.answerLineGuardMilliseconds + 1);
+  }
+
+  public async concealAsync(): Promise<void> {
+    this.shown.set(false);
+    this.active.set(false);
+    this.fixture?.componentInstance.conceal();
+    await this.settleAsync();
+  }
+
+  public async revealAsync(): Promise<void> {
+    this.fixture?.componentInstance.reveal();
+    this.shown.set(true);
+    this.active.set(true);
+    await this.settleAsync();
+  }
+
+  public close(): void {
+    this.fixture?.destroy();
   }
 
   public release(): void {
@@ -148,7 +178,7 @@ export class TodayPart {
   }
 
   public element(): HTMLElement {
-    return PartReads.elementOf(Required.of(this.fixture).nativeElement);
+    return PartReads.elementOf(PartReads.elementOf(Required.of(this.fixture).nativeElement).firstElementChild);
   }
 
   public rows(): readonly HTMLElement[] {
@@ -164,7 +194,7 @@ export class TodayPart {
   }
 
   public headings(): readonly string[] {
-    return PartReads.texts(this.element(), ".heading").map(t => t.replaceAll(/(?<=[a-z])(?=\d)/gu, " "));
+    return [...this.element().querySelectorAll(".heading")].map(t => `${PartReads.text(t, "h2")} ${PartReads.text(t, ".count")}`);
   }
 
   public buttons(row: HTMLElement): readonly string[] {

@@ -149,6 +149,10 @@ nol-teamrun-history-message.after-line {
   padding-block-start: var(--nol-space-1);
 }
 
+nol-teamrun-history-message.before-box.own-words {
+  padding-block-end: var(--nol-space-2);
+}
+
 nol-teamrun-history-message.after-work.from-person {
   padding-block-start: calc(var(--nol-space-2) - var(--nol-space-half));
 }
@@ -162,7 +166,7 @@ nol-teamrun-history-message.after-work.from-person {
 }
 
 .last-row:last-child {
-  --nol-teamrun-bubble-room: calc(var(--nol-teamrun-turn-gap) - var(--nol-space-2) - var(--nol-space-half));
+  --nol-teamrun-bubble-room: calc(var(--nol-teamrun-turn-gap) - var(--nol-space-1));
 
   padding-block-end: calc((1 - var(--nol-teamrun-before-bubble, 0)) * var(--nol-teamrun-message-end)
     + var(--nol-teamrun-before-bubble, 0) * (var(--nol-teamrun-bubble-room) - (var(--nol-line-label) - 0.727 * var(--nol-text-label)) / 2));
@@ -175,5 +179,9 @@ nol-teamrun-work-line.ends-in-waiting.last-row:last-child {
 }
 
 nol-teamrun-history-message.last-row:last-child {
-  padding-block-end: calc((1 - var(--nol-teamrun-before-bubble, 0)) * var(--nol-space-3));
+  padding-block-end: calc((1 - var(--nol-teamrun-before-bubble, 0)) * var(--nol-space-3) + var(--nol-teamrun-before-bubble, 0) * (var(--nol-space-1) + var(--nol-space-half)));
+}
+
+nol-teamrun-history-message.last-row.own-words:last-child {
+  padding-block-end: calc(var(--nol-space-2) + var(--nol-space-1) + var(--nol-space-half));
 }

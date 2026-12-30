@@ -43,27 +43,26 @@ describe("ConversationLoader", () => {
 
   afterEach(() => ChatStoreService.release(context));
 
-  it("loads the page of a chat the person opens once the chat's messages are read, so its tab never shows empty", async () => {
+  it("loads the component independently and waits only for the tab whose messages are being read", async () => {
     const page = new DeferredResponse();
     answerSecond(() => page.promise);
     store.conversationOpening("c2");
-    const steps: string[] = [];
-    const loaded = loader.loadAsync().then(t => {
-      steps.push(`loaded ${String(store.isHistoryLoaded("c2"))}`);
-      return t;
-    });
-    await import("../../../src/app/components/conversation/conversation.component");
-    await new Promise<number>(resolve => requestAnimationFrame(resolve));
-    steps.push("read");
-    page.resolve(SampleData.page([], false, false).toJson());
+    const opening = loader.whenReady("c2");
 
-    expect(await loaded).toBe(ConversationComponent);
-    expect(steps).toEqual(["read", "loaded true"]);
+    expect(opening).toBeInstanceOf(Promise);
+    expect(loader.whenReady("c1")).toBeUndefined();
+    expect(await loader.loadAsync()).toBe(ConversationComponent);
+    expect(store.isHistoryLoaded("c2")).toBe(false);
+    page.resolve(SampleData.page([], false, false).toJson());
+    await opening;
+    expect(store.isHistoryLoaded("c2")).toBe(true);
+    expect(loader.whenReady("c2")).toBeUndefined();
     expect(clock.remaining).toEqual([]);
   });
 
-  it("loads the page at once when the person opens no chat, as for a tab the window brings back", async () => {
-    expect(await loader.loadAsync()).toBe(ConversationComponent);
+  it("returns immediately when there is no opening read", () => {
+    expect(loader.whenReady(undefined)).toBeUndefined();
+    expect(loader.whenReady("c2")).toBeUndefined();
     expect(clock.remaining).toEqual([]);
   });
 
@@ -74,7 +73,7 @@ describe("ConversationLoader", () => {
     store.conversationOpening("c2");
     context.hasDocuments.set(true);
 
-    expect(await loader.loadAsync()).toBe(ConversationComponent);
+    expect(loader.whenReady("c2")).toBeUndefined();
     expect([store.isHistoryLoaded("c2"), clock.remaining]).toEqual([false, []]);
     page.resolve(SampleData.page([], false, false).toJson());
     await store.historyReadAsync("c2");
@@ -84,14 +83,14 @@ describe("ConversationLoader", () => {
     const page = new DeferredResponse();
     answerSecond(() => page.promise);
     store.conversationOpening("c2");
-    const loading = loader.loadAsync();
+    const loading = loader.whenReady("c2");
     const waits = clock.remaining;
     clock.advance(Resources.openingReadPatienceMilliseconds);
 
-    expect(await loading).toBe(ConversationComponent);
+    await loading;
     expect([waits, store.isHistoryLoaded("c2")]).toEqual([[800], false]);
     page.resolve(SampleData.page([], false, false).toJson());
-    await store.openingReadAsync();
+    await store.historyReadAsync("c2");
   });
 
   it("loads the page when the messages can't be read", async () => {
@@ -100,7 +99,7 @@ describe("ConversationLoader", () => {
     });
     store.conversationOpening("c2");
 
-    expect(await loader.loadAsync()).toBe(ConversationComponent);
+    await loader.whenReady("c2");
     expect(store.isHistoryLoaded("c2")).toBe(false);
   });
 });

@@ -11,4 +11,9 @@ import type { IDocumentContributionOptions } from "@noldova/desktop.window";
 
 export class WorkDotDocument implements IDocumentContributionOptions {
   public readonly showsWorkDot: boolean = true;
+  public readonly whenReady: (instance: string | undefined) => void | Promise<void>;
+
+  public constructor(whenReady: (instance: string | undefined) => void | Promise<void>) {
+    this.whenReady = whenReady;
+  }
 }

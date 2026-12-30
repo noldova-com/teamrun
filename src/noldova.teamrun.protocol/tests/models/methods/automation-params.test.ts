@@ -26,6 +26,7 @@ export class AutomationParamsTests {
       JSON.stringify(read(value.toJson()).toJson()) === JSON.stringify(value.toJson());
 
     Assert.isTrue(same(new AutomationsPayload([automation], [], true), t => AutomationsPayload.fromJson(t)));
+    Assert.isTrue(AutomationsPayload.fromJson(new AutomationsPayload([], [], false, true).toJson()).areAgentsStopped);
     Assert.isTrue(same(new AutomationSaveParams(null, AutomationParamsTests.RULE), t => AutomationSaveParams.fromJson(t)));
     Assert.isTrue(same(new AutomationSaveParams("a1", AutomationParamsTests.RULE), t => AutomationSaveParams.fromJson(t)));
     Assert.isTrue(same(new AutomationIdParams("a1"), t => AutomationIdParams.fromJson(t)));

@@ -83,8 +83,9 @@ export class MessageHeaders {
         const sender = message.sender;
         if (Object.isNull(sender))
           return new Author(this.authorIdOf(message), name, MessageAuthorKind.Person);
-        return new Author(this.authorIdOf(message), MessageHeaders.shownNameOf(sender), MessageAuthorKind.Agent, null,
-            this.formatter.authorInitials(sender.teammateId, name), this.store.teammateColor(sender.teammateId), null,
+        return new Author(this.authorIdOf(message), MessageHeaders.shownNameOf(sender), MessageAuthorKind.Agent,
+            Object.isNull(sender.automation) ? null : Resources.automationAvatar, this.formatter.authorInitials(sender.teammateId, name),
+            this.store.teammateColor(sender.teammateId), null,
             !Object.isNull(sender.teammateId) && this.store.isTeammateUnavailable(sender.teammateId, sender.chatId));
       }
       case MessageAuthor.Provider: {
@@ -98,7 +99,7 @@ export class MessageHeaders {
 
   public static isOwnWords(message: Message): boolean {
     const { sender } = message;
-    return message.author === MessageAuthor.User && (Object.isNull(sender) || !sender.outside && sender.chatId === message.chatId);
+    return message.author === MessageAuthor.User && (Object.isNull(sender) || !sender.outside && sender.chatId === message.chatId && Object.isNull(sender.automation));
   }
 
   private authorIdOf(message: Message): string {

@@ -33,7 +33,9 @@ describe("HistoryComponent keeping a sent message's buttons in the pointer's rea
     ["another sent message", (feed, words) => feed.own(words, 1).own("Back soon.", 2)],
     ["a message that waits", (feed, words) => feed.own("Go.", 0).put(1, "m0", [WorkingGroup.testing], running, 0).own(words, 3).put(3, "m2", [], pending, 3)
       .own("Back soon.", 4).put(5, "m4", [], pending, 4)],
-    ["the chat's end", (feed, words) => feed.own("Go.", 0).reply("Done.", 0).own(words, 1)]
+    ["the chat's end", (feed, words) => feed.own("Go.", 0).reply("Done.", 0).own(words, 1)],
+    ["the end of a chat whose reply it was sent into", (feed, words) => feed.own("Go.", 0)
+      .put(1, "m0", [text(0, "I start.", 1)], ended, 1).steer(words, 3, "m1")]
   ]);
   const cases: readonly SentShape[] = [
     ...[...pairs.keys()].map(t => new SentShape("a short message", t, short)),
@@ -114,7 +116,7 @@ describe("HistoryComponent keeping a sent message's buttons in the pointer's rea
     feed = Required.of(pairs.get(name))(new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false), short);
     await openAsync();
     const row = footer().getBoundingClientRect();
-    const distances = name === "a line of work" ? [1] : [1, -2];
+    const distances = [1, -2];
     const seen: boolean[] = [];
     for (const distance of distances) {
       await pointer.toAsync(row.left + row.width / 2, row.bottom + distance);
@@ -124,7 +126,7 @@ describe("HistoryComponent keeping a sent message's buttons in the pointer's rea
     expect(seen).toEqual(distances.map(() => false));
   });
 
-  it.each(["a reply", "another sent message"])("leaves the pointer to %s below them after a press on one, once they're hidden again", async name => {
+  it.each(["a reply", "a line of work", "another sent message"])("leaves the pointer to %s below them after a press on one, once they're hidden again", async name => {
     feed = Required.of(pairs.get(name))(new OtherChatsFeed().set(Resources.showLastTextOnlySetting, false), short);
     await openAsync();
     const copy = partOf(".nol-message-copy");

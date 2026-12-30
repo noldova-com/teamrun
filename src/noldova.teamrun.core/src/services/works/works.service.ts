@@ -31,7 +31,9 @@ export class WorksService implements IWorksService, IEventListener {
   private readonly closing: AbortController = new AbortController();
   private readonly stopShown: () => void;
   private readonly stopChanged: () => void;
-  private readonly ended: Set<string> = new Set();
+  private readonly recent: Set<string> = new Set();
+  private readonly ended: Map<string, string> = new Map();
+  private readonly seen: Set<string> = new Set();
   private isCheckOwed: boolean = false;
   private isRemovalOwed: boolean = false;
   private settling: Promise<void> | null = null;
@@ -42,12 +44,12 @@ export class WorksService implements IWorksService, IEventListener {
     this.events = events;
     this.timer = timer;
     this.log = log;
-    this.stopShown = windows.onShown(t => this.save(() => this.seeAsync(t)));
+    this.stopShown = windows.onShown(t => this.see(t));
     this.stopChanged = context.works.onChanged(t => this.check(t));
   }
 
   public start(): void {
-    this.save(() => this.checkAsync([], false));
+    this.save(() => this.checkAsync(new Set(this.recent), false));
   }
 
   public async stopAsync(): Promise<void> {
@@ -71,7 +73,12 @@ export class WorksService implements IWorksService, IEventListener {
       return;
     const message = JsonReader.fromValue(event.payload);
     if (Resources.endedMessageStatuses.includes(message.readOneOf(ProtocolResources.statusField, Object.values(MessageStatus)))) {
-      this.ended.add(message.readNonBlankString(ProtocolResources.idField));
+      const id = message.readNonBlankString(ProtocolResources.idField);
+      const chatId = message.readNonBlankString(ProtocolResources.chatIdField);
+      this.recent.add(id);
+      this.ended.set(id, chatId);
+      if (this.windows.isSeen(chatId))
+        this.seen.add(id);
       this.check(false);
     }
     if (event.name === EventName.MessageCreated)
@@ -89,30 +96,53 @@ export class WorksService implements IWorksService, IEventListener {
       const isRemoved = this.isRemovalOwed;
       this.isCheckOwed = false;
       this.isRemovalOwed = false;
-      this.ended.clear();
+      const due = new Set(this.recent);
       if (!this.closing.signal.aborted)
         await this.timer.delayAsync(Resources.workSettleDelay, this.closing.signal).catch(() => undefined);
-      const recent = this.closing.signal.aborted ? [] : [...this.ended];
-      this.save(() => this.checkAsync(recent, isRemoved));
+      this.save(() => this.checkAsync(due, isRemoved));
     }
     this.settling = null;
   }
 
-  private async checkAsync(recentIds: readonly string[], isRemoved: boolean): Promise<void> {
+  private async checkAsync(dueIds: ReadonlySet<string>, isRemoved: boolean): Promise<void> {
     const { works } = this.context;
-    if ((await works.listAtRestAsync(recentIds)).length > 0)
+    if ((await works.listAtRestAsync(this.recentIds(dueIds))).length > 0)
       await this.changeAsync(async transaction => {
-        for (const workId of await works.listAtRestAsync(recentIds, transaction))
-          await works.endAsync(workId, this.now(), t => this.windows.isSeen(t), transaction);
+        for (const workId of await works.listAtRestAsync(this.recentIds(dueIds), transaction))
+          await works.endAsync(workId, this.now(), (chatId, replyId) => this.seen.has(replyId) || this.windows.isSeen(chatId), transaction);
         await works.pruneAsync(this.timer.now(), transaction);
         return true;
       });
     else if (isRemoved)
       this.tell();
+    for (const id of dueIds)
+      this.recent.delete(id);
+    await this.forgetAsync([...this.ended.keys()]);
+  }
+
+  private async forgetAsync(ids: readonly string[]): Promise<void> {
+    const open = new Set(await this.context.works.listOpenAsync(ids));
+    for (const id of ids.filter(t => !open.has(t))) {
+      this.ended.delete(id);
+      this.seen.delete(id);
+    }
+  }
+
+  private recentIds(dueIds: ReadonlySet<string>): readonly string[] {
+    return this.closing.signal.aborted ? [] : [...this.recent].filter(t => !dueIds.has(t));
+  }
+
+  private see(chatId: string): void {
+    if (!this.windows.isSeen(chatId))
+      return;
+    for (const [id, endedIn] of this.ended)
+      if (endedIn === chatId)
+        this.seen.add(id);
+    this.save(() => this.seeAsync(chatId));
   }
 
   private async seeAsync(chatId: string): Promise<void> {
-    const seen = this.windows.isSeen(chatId) ? await this.context.works.listShownInAsync(chatId) : [];
+    const seen = await this.context.works.listShownInAsync(chatId);
     if (seen.length > 0)
       await this.changeAsync(t => this.context.works.hideAsync(seen, this.now(), t));
   }

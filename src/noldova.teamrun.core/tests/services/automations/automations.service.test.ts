@@ -106,6 +106,39 @@ export class AutomationsServiceTests {
   }
 
   @TestMethod
+  public async keepsTheLastRunEachAutomationStartedBesideTheNewestUntilItIsDeleted(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
+    const { automations: [rare] } = await AutomationsServiceTests.saveAsync(host, teammate, { time: AutomationsServiceTests.once("2030-01-01") });
+    const id = new AutomationIdParams(rare?.id ?? "");
+    for (let run = 0; run < 2; run++) {
+      await host.automations.runNowAsync(id);
+      await host.engine.waitForIdle();
+    }
+    host.adapter.holdUntilAbort = true;
+    await AutomationsServiceTests.saveAsync(host, teammate, { name: "Often" });
+    const requests = host.adapter.requests.length;
+    host.timer.advance(AutomationsServiceTests.HOUR);
+    await host.automations.checkAsync();
+    await host.until("The run's turn", () => host.adapter.requests.length > requests);
+    const skipAsync = async (hours: number): Promise<readonly string[]> => {
+      for (let hour = 0; hour < hours; hour++) {
+        host.timer.advance(AutomationsServiceTests.HOUR);
+        await host.automations.checkAsync();
+      }
+      return (await host.automations.listAsync()).runs.filter(t => t.automationId === rare?.id).map(t => `${t.state} ${!Object.isNull(t.chatId)}`);
+    };
+
+    const kept = await skipAsync(Resources.automationRunsKept + 5);
+    await host.automations.removeAsync(id);
+    const left = await skipAsync(1);
+    await host.automations.holdAsync(new AutomationHoldParams(true));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("Done true|", [kept.join(), left.join()].join("|"));
+  }
+
+  @TestMethod
   public async keepsARunToTheModeItWasSavedWithAndToALowerOneSinceThen(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
@@ -249,6 +282,28 @@ export class AutomationsServiceTests {
     await host.engine.waitForIdle();
 
     Assert.areEqual("0,1", [stopped, host.adapter.requests.length].join());
+  }
+
+  @TestMethod
+  public async tellsOnceAndAtOnceThatTheAppsAgentsStoppedAndThatTheyResumed(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.automations.start();
+    await AutomationsServiceTests.waitsAgainAsync(host, 0);
+    const toldAsync = async (): Promise<string> => {
+      const { begun } = host.timer;
+      host.automations.wake();
+      await AutomationsServiceTests.waitsAgainAsync(host, begun);
+      return `${host.listener.count(EventName.AutomationsChanged)} ${(await host.automations.listAsync()).areAgentsStopped}`;
+    };
+
+    const before = await toldAsync();
+    await host.engine.stopAgentsAsync();
+    const stopped = [await toldAsync(), await toldAsync()];
+    await host.engine.resumeAgentsAsync();
+    const resumed = await toldAsync();
+    await host.automations.stopClockAsync();
+
+    Assert.areEqual("0 false,1 true,1 true,2 false", [before, ...stopped, resumed].join());
   }
 
   @TestMethod
@@ -1124,7 +1179,7 @@ export class AutomationsServiceTests {
 
   @TestMethod
   public wordsOneMissedTimeAndWhatHasNoTimeOrReason(): void {
-    Assert.areEqual("Missed one earlier time.", Resources.formatAutomationMissed(1));
+    Assert.areEqual("Missed one earlier time", Resources.formatAutomationMissed(1));
     Assert.areEqual("Waits: the account is used up.", Resources.formatAutomationUsedUp(null));
     Assert.areEqual("Turned off after 3 failures in a row.", Resources.formatAutomationTurnedOff(3, null));
   }

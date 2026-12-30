@@ -528,6 +528,8 @@ The shared workflow's own "Separate test" job is skipped, by its `separate-test-
 Part 1, such as "macOS x64 / Angular tests and app, 1 of 4", runs `npm run test:angular -- --shard=1/4`, which also runs the Failure screenshots check, and installs and builds the app; each later part, such as "macOS x64 / Angular tests, 2 of 4", runs only its share of the Angular tests.
 Each part keeps its blob report, `_build/angular-blob.json`, as the artifact `angular-blob-<target>-<part>` for a day, which a re-run of that part replaces, so "Re-run failed jobs" merges the re-run part with the parts that passed before, and "<target> / Angular tests' parts merged", on the same kind of runner, or on a macOS arm64 one for macOS x64, whose own runners take about three times as long for it, starts when that target's own parts have passed, whatever the other targets still run, takes every part's report and runs `npm run test:angular -- --merge <folder>`, which merges the parts' tests and coverage and checks the coverage thresholds `src/angular.json` gives, as a whole run does.
 When a part's machine loses its network as the report is uploaded, the part waits up to 10 minutes and uploads it once more.
+If the download fails, the merge job downloads all reports once more into a fresh folder.
+It fails if the second download fails or if any expected report is missing or empty.
 "Docs site tests" installs and builds on Linux x64, then runs `npm run test:docs`, which builds the [documentation site](#documentation-site) and runs its tests, their report check and the built-site check; the site is static and the same on every system, so it runs on Linux only, and when its tests fail it keeps their report, `_build/docs-tests.json`, and the failed specs' screenshots as its artifact `docs-tests-<attempt>` for 14 days.
 The jobs run side by side, so the run takes about the longest of them, not their sum.
 `NOLDOVA_SEPARATE_TEST` takes `angular` or nothing, and `npm test` refuses any other value before it runs a check.
@@ -655,6 +657,19 @@ So `src/noldova.teamrun.window/tests/running-tests.setup.ts` tells the Vitest pr
 A test still running 60 s after it started is logged with its full name, file first, and then what its page did when asked to evaluate `true`: answered, so the test waits on something that never came; didn't answer within 10 s, so the page's main thread is busy or frozen; or failed, so the run has lost the page.
 One that ends while its page is asked is logged as slow, not stuck.
 The page probe only reports what it finds.
+During the window's Angular tests, `scripts/angular/angular-activity.ts` writes one JSON object about every second to `_build/angular-activity.jsonl`.
+Each records the UTC time, the Node timer's lateness, the largest page timer delay reported since the last sample, free memory in MiB, the percentage of processor time in use across the machine and the last count of Chromium browser and helper processes.
+The count comes from the test browser's own process list through Playwright and is null if no answer arrived in the interval.
+The largest page delay keeps the reporting test ID and its sample even if that test has already ended.
+The active tests give their file and test ID, how long they have run and how long since the page last reported, in milliseconds.
+Each page checks its timer every 250 ms.
+The recorder observes requests and cancellations through the page's frame APIs without requesting frames itself.
+It reports about once a second and at the end of the test, with the timer's greatest lateness, the number of requested frames that came, the longest frame wait including a pending one, and the names and elapsed times of outstanding browser commands.
+The record leaves out command arguments and page content.
+A passing run prints only the largest heartbeat delay and lowest free memory from this record.
+On failure the log also shows the samples around the failing test, and the Angular job keeps the file with its other failure artifacts.
+If the process exits before the run ends, the log shows the last five samples available.
+These measurements leave all test limits unchanged.
 `scripts/angular/test-hang-guard.ts` watches each file from Node in the window's Angular tests, in each part and in the docs site's Angular tests.
 After two minutes without progress in a file, it names the file and the current test or hook when known, then fails the run even if other files are still running.
 It also watches for silence before the first file and between files, and stops when the last file finishes, before coverage reporting.

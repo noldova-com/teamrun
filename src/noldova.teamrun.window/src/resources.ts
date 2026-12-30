@@ -12,7 +12,7 @@ import { CheckState, MergeMethod, type MergeRule, MergeRuleKind, PullRequestActi
   ReviewDecision } from "@noldova/git.hosting.protocol";
 import { GitNames } from "@noldova/git.protocol";
 import { type AnsweredFlag, ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, AuthStatus,
-  AutomationEventKind, AutomationRepeat, type AutomationTime, type ChatWork, DetailKind, type FilesNotPutBack, MessageDelivery,
+  AutomationEventKind, AutomationRepeat, type AutomationRun, AutomationRunState, type AutomationTime, type ChatWork, DetailKind, type FilesNotPutBack, MessageDelivery,
   type OrganizationTarget, SteerHold, LinkTargetKind, MessageStatus, MethodName, ModelNames,
   type NodeType, PermissionRisk, type PersonFlag,
   PlanStepStatus as ReplyPlanStepStatus, PlanWindowName, type ProviderKindInstallation, ProviderModel, ProviderUse, ReplyPanel, Resources as ProtocolResources,
@@ -58,6 +58,7 @@ export class Resources {
   public static readonly inlineRowClass: string = "inline";
   public static readonly columnRowClass: string = "nol-teamrun-column";
   public static readonly fromPersonRowClass: string = "from-person";
+  public static readonly ownWordsRowClass: string = "own-words";
   public static readonly emptyReplyShownRowClass: string = "empty-reply-shown";
   public static readonly blankRowClass: string = "blank";
   public static readonly followsTextRowClass: string = "follows-text";
@@ -320,8 +321,21 @@ export class Resources {
   public static readonly contextWindowNextMessage: string = "A change applies from the teammate's next message.";
   public static readonly recommendedEffortTag: string = "Recommended";
   public static readonly permissionModeLabel: string = "Permission mode";
+  public static readonly automationsTitle: string = `${ProtocolResources.automationsWord.charAt(0).toUpperCase()}${ProtocolResources.automationsWord.slice(1)}`;
+  public static readonly automationsHint: string = "A teammate starts work by itself while TeamRun is open.";
+  public static readonly automationsHeldNote: string = "Nothing runs now, because all are stopped.";
+  public static readonly automationsAgentsStoppedNote: string = "Nothing runs now, because agents are stopped.";
+  public static readonly automationsStateSentences: readonly string[] = [Resources.automationsHint, Resources.automationsHeldNote,
+    Resources.automationsAgentsStoppedNote];
+  public static readonly noAutomations: string = `No ${ProtocolResources.automationsWord} yet`;
   public static readonly addAutomationLabel: string = `Add ${ProtocolResources.automationWord}`;
   public static readonly editAutomationLabel: string = `Edit ${ProtocolResources.automationWord}`;
+  public static readonly deleteAutomationLabel: string = `Delete ${ProtocolResources.automationWord}`;
+  public static readonly runAutomationLabel: string = "Run now";
+  public static readonly runAutomationIcon: IconName = "play_arrow";
+  public static readonly stopAutomationLabel: string = "Stop";
+  public static readonly stopAutomationsLabel: string = "Stop all";
+  public static readonly resumeAutomationsLabel: string = "Resume";
   public static readonly automationNameLabel: string = "Name";
   public static readonly automationTeammateLabel: string = "Teammate";
   public static readonly automationProjectLabel: string = "Project";
@@ -365,11 +379,27 @@ export class Resources {
   public static readonly automationRepositoryMissing: string = "Enter the repository, such as owner/name.";
   public static readonly automationProblemSelector: string =
     "[aria-invalid='true'], [role='group'][aria-describedby] button, nol-select:has(~ .nol-teamrun-automation-problem) button:not(:disabled)";
+  public static readonly automationOffLabel: string = "Off";
+  public static readonly automationOnTimeLabel: string = "On time";
+  public static readonly automationWaitsLabel: string = "Waits for your answer";
+  public static readonly automationAvatar: string = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-340 -1300 1640 1640'%3E"
+    + "%3Cstyle%3Epath{fill:%231d4ed8}@media(prefers-color-scheme:dark){path{fill:%23bfdbfe}}%3C/style%3E%3Cpath d='M200-80q-33 0-56.5-23.5T120-160v-560"
+    + "q0-33 23.5-56.5T200-800h40v-80h80v80h320v-80h80v80h40q33 0 56.5 23.5T840-720v240h-80v-80H200v400h280v80H200ZM760 0q-73 0-127.5-45.5T564-160h62"
+    + "q13 44 49.5 72T760-60q58 0 99-41t41-99q0-58-41-99t-99-41q-29 0-54 10.5T662-300h58v60H560v-160h60v57q27-26 63-41.5t77-15.5q83 0 141.5 58.5T960-200"
+    + "q0 83-58.5 141.5T760 0ZM200-640h560v-80H200v80Z'/%3E%3C/svg%3E";
   public static readonly automationDefaultTime: string = "09:00";
   public static readonly automationDefaultHours: number = 4;
+  public static readonly automationAttribute: string = "data-automation";
+  public static readonly automationClockInterval: number = 30_000;
   public static readonly automationWorkDays: readonly number[] = [1, 2, 3, 4, 5];
   public static readonly automationWeek: readonly number[] = [1, 2, 3, 4, 5, 6, 0];
   public static readonly automationDayNames: readonly string[] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  public static readonly automationNextRoom: number = 48;
+  public static readonly automationLastRoom: number = 36;
+  public static readonly automationTimeGroupLabel: string = "At a set time";
+  public static readonly todayLabel: string = "Today";
+  public static readonly todayWord: string = "today";
+  public static readonly tomorrowWord: string = "tomorrow";
   public static readonly automationEveryOpening: string = "Every";
   public static readonly automationOnceOpening: string = "Once, on";
   public static readonly automationAtOpening: string = "At";
@@ -391,6 +421,17 @@ export class Resources {
     [AutomationRepeat.Hours]: "Every few hours",
     [AutomationRepeat.Daily]: "Every day",
     [AutomationRepeat.Weekdays]: "Chosen weekdays"
+  };
+  public static readonly automationToldStates: readonly AutomationRunState[] = [AutomationRunState.WaitsForPerson, AutomationRunState.Failed,
+    AutomationRunState.Stopped, AutomationRunState.Skipped, AutomationRunState.Missed];
+  public static readonly automationRunDots: Readonly<Record<AutomationRunState, string>> = {
+    [AutomationRunState.Working]: "nol-teamrun-status-dot-live",
+    [AutomationRunState.WaitsForPerson]: "nol-teamrun-status-dot-warning",
+    [AutomationRunState.Done]: "nol-teamrun-status-dot-connected",
+    [AutomationRunState.Failed]: "nol-teamrun-status-dot-failed",
+    [AutomationRunState.Stopped]: String.empty,
+    [AutomationRunState.Skipped]: String.empty,
+    [AutomationRunState.Missed]: String.empty
   };
   public static readonly automationEventLabels: Readonly<Record<AutomationEventKind, string>> = {
     [AutomationEventKind.CheckFailed]: "A check fails",
@@ -2360,11 +2401,22 @@ export class Resources {
   public static readonly relativeTime: Intl.RelativeTimeFormat = new Intl.RelativeTimeFormat("en-US", { numeric: "always" });
   public static readonly relativeTimeUnits: readonly RelativeTimeUnit[] = [new RelativeTimeUnit("minute", 1), new RelativeTimeUnit("hour", 60),
     new RelativeTimeUnit("day", 1_440), new RelativeTimeUnit("month", 43_200), new RelativeTimeUnit("year", 525_600)];
+  public static readonly todayDocumentName: string = "teamrun.today";
+  public static readonly todayDocumentInstance: string = "today";
   public static readonly todayTitle: string = "Today";
+  public static readonly todayIcon: IconName = "inbox";
+  public static readonly showTodayCommand: string = "teamrun.showToday";
+  public static readonly showTodayTitle: string = "Show Today";
+  public static readonly showTodayKey: string = "Mod+Shift+D";
   public static readonly todayNeedsTitle: string = "Needs you";
   public static readonly todayNeedsHeadingId: string = "nol-teamrun-today-needs";
   public static readonly todayWorkingTitle: string = "Working now";
   public static readonly todayWorkingHeadingId: string = "nol-teamrun-today-working";
+  public static readonly todayFinishedTitle: string = "Finished";
+  public static readonly todayFinishedHeadingId: string = "nol-teamrun-today-finished";
+  public static readonly todayFinishedShown: number = 8;
+  public static readonly todayClearLabel: string = "Clear";
+  public static readonly todayNotCleared: string = "TeamRun couldn't save it. Try again.";
   public static readonly todayEmpty: string = "Nothing needs you, and no teammate is working.";
   public static readonly todayNotRead: string = "TeamRun couldn't read who is working.";
   public static readonly todayRunLabel: string = "Run";
@@ -2554,6 +2606,7 @@ export class Resources {
     [ChatAction.EndNotPutBack]: "Couldn't end the note about files not put back",
     [ChatAction.GiveIssue]: "Couldn't give the issue",
     [ChatAction.TakeIssue]: "Couldn't remove the issue",
+    [ChatAction.ClearFinished]: "Couldn't clear the finished work",
     [ChatAction.KeepRunOutput]: "Couldn't keep a Run's output with its block",
     [ChatAction.ShowRequests]: "Couldn't show what a teammate asked"
   };
@@ -4997,6 +5050,22 @@ export class Resources {
     return `Use ${mode}?`;
   }
 
+  public static formatAutomationSwitch(name: string): string {
+    return `${name} is on`;
+  }
+
+  public static formatDeleteAutomation(name: string): string {
+    return `Delete “${name}”? A run that still works stops. Its chats stay.`;
+  }
+
+  public static formatAutomationMenu(name: string): string {
+    return `More for ${name}`;
+  }
+
+  public static formatOpenAutomationChat(title: string): string {
+    return `Open chat “${title}”`;
+  }
+
   public static formatAutomationWatch(event: AutomationEventKind, isOnlyMine: boolean, repository: string): string {
     return `${(isOnlyMine ? Resources.automationOwnEventLabels : Resources.automationEventLabels)[event]} in ${repository}`;
   }
@@ -5025,6 +5094,58 @@ export class Resources {
 
   public static formatAutomationNext(next: string): string {
     return `Next: ${next}. If TeamRun is closed or the computer sleeps, it runs once when you are back.`;
+  }
+
+  public static formatAutomationTime(time: AutomationTime, formatTime: (at: number) => string, formatDate: (at: number) => string): string {
+    if (!Object.isNull(time.hours))
+      return time.hours === 1 ? "Every hour" : `Every ${String(time.hours)} hours`;
+    const at = Date.parse(`${time.date ?? "2000-01-01"}T${String(time.time)}`);
+    if (!Object.isNull(time.date))
+      return `Once, ${formatDate(at)}`;
+    const days = time.repeat === AutomationRepeat.Daily || time.days.length === Resources.automationWeek.length ? "Every day"
+      : time.days.join() === Resources.automationWorkDays.join() ? "Weekdays"
+      : time.days.length === 1 ? `${time.days.map(t => Resources.automationDayFullNames[t]).join()}s`
+      : Resources.automationWeek.filter(t => time.days.includes(t)).map(t => Resources.automationDayNames[t]).join(", ");
+    return `${days} at ${formatTime(at)}`;
+  }
+
+  public static formatAutomationNextTime(next: string): string {
+    return `Next: ${next}`;
+  }
+
+  public static formatAutomationDetails(parts: readonly (string | null)[]): string {
+    return parts.filter(t => !String.isNullOrEmpty(t)).join(" · ");
+  }
+
+  public static formatAutomationRun(run: AutomationRun, now: number): string {
+    const reason = Object.isNull(run.reason) ? null : `${run.reason.charAt(0).toUpperCase()}${run.reason.slice(1)}`;
+    const worked = Resources.formatDuration(Resources.workedOf(run, now));
+    switch (run.state) {
+      case AutomationRunState.Working:
+        return Resources.formatAutomationDetails([reason ?? Resources.automationOnTimeLabel, `Working, ${worked}`]);
+      case AutomationRunState.WaitsForPerson:
+        return Resources.formatAutomationDetails([Resources.automationWaitsLabel, reason ?? Resources.automationOnTimeLabel]);
+      case AutomationRunState.Done:
+        return Resources.formatAutomationDetails([reason ?? Resources.automationOnTimeLabel, `${run.state} in ${worked}`]);
+      case AutomationRunState.Skipped:
+      case AutomationRunState.Missed:
+        return reason ?? run.state;
+      case AutomationRunState.Failed:
+        return Object.isNull(reason) ? run.state : `${run.state}: ${reason}`;
+      default:
+        return Resources.formatAutomationDetails([reason, run.state]);
+    }
+  }
+
+  public static formatAutomationLast(run: AutomationRun, at: string, now: number): string {
+    switch (run.state) {
+      case AutomationRunState.Working:
+        return `Working, ${Resources.formatDuration(Resources.workedOf(run, now))}`;
+      case AutomationRunState.WaitsForPerson:
+        return Resources.automationWaitsLabel;
+      default:
+        return `${run.state} ${at}`;
+    }
   }
 
   public static formatAutomationWithoutModes(provider: string): string {
@@ -5878,6 +5999,10 @@ export class Resources {
     return hours < Resources.dayHours ? `${hours} h` : `${Math.floor(hours / Resources.dayHours)} d`;
   }
 
+  public static formatTodayRow(count: number): string {
+    return count === 0 ? Resources.todayTitle : `${Resources.todayTitle}, ${count}`;
+  }
+
   public static formatTodayOthers(names: readonly string[]): string {
     return names.map(t => `, ${t}`).join(String.empty);
   }
@@ -6428,5 +6553,9 @@ export class Resources {
 
   public static formatWorkSent(count: number): string {
     return `${count} sent`;
+  }
+
+  private static workedOf(run: AutomationRun, now: number): number {
+    return Object.isNull(run.startedAt) ? 0 : Math.max((Object.isNull(run.endedAt) ? now : Date.parse(run.endedAt)) - Date.parse(run.startedAt), 0);
   }
 }

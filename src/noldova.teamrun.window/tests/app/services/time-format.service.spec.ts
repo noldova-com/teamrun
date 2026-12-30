@@ -131,6 +131,15 @@ describe("TimeFormatService", () => {
       .toEqual(["Just now", "Just now", "3 hours ago", "Yesterday", "2 days ago", "6 days ago", "Oct 15, 2026"]);
   });
 
+  it("writes the next time with its day in words, and a past time and its day with Today or Yesterday", () => {
+    const times = TestBed.inject(TimeFormatService);
+    const day = (days: number): number => new Date(2026, 9, 22 + days, 9, 15).getTime();
+
+    expect([0, 1, 2].map(t => times.next(day(t), at))).toEqual(["today, 9:15 AM", "tomorrow, 9:15 AM", "Sat, 9:15 AM"]);
+    expect([0, -1, -2].map(t => times.past(day(t), at))).toEqual(["today, 9:15 AM", "yesterday, 9:15 AM", "Oct 20, 9:15 AM"]);
+    expect([0, -1, -2].map(t => times.day(day(t), at))).toEqual(["Today", "Yesterday", "Oct 20, 2026"]);
+  });
+
   it("keeps the defaults for a blank or missing format, and goes back to them and stops listening once released", () => {
     const times = TestBed.inject(TimeFormatService);
     context.changeSetting("desktop.timeFormat", " ");

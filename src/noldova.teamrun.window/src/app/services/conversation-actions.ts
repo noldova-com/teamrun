@@ -28,6 +28,10 @@ export class ConversationActions {
     ConversationActions.open(context, store, conversation);
   }
 
+  public static openToday(context: IWindowPartContext): void {
+    context.openDocument(Resources.todayDocumentName, Resources.todayDocumentInstance, Resources.todayTitle, { imageGlyph: Resources.todayIcon });
+  }
+
   public static openArchive(context: IWindowPartContext): void {
     context.openDocument(Resources.archivedChatsDocumentName, Resources.archivedChatsDocumentInstance, Resources.archivedChatsTitle,
       { imageGlyph: Resources.archivedChatsIcon });

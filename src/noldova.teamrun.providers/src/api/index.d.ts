@@ -7619,6 +7619,11 @@ export declare class Resources {
    * How many Claude sessions' to-do lists the adapter keeps for the queries that resume them, the least recently used leaving first.
    */
   public static readonly maximumClaudePlans: number;
+  /**
+   * How many notices of ended background tasks the adapter keeps, for a rewind, after Claude was told of them, the oldest leaving first; one Claude
+   * wasn't told of yet always stays.
+   */
+  public static readonly maximumToldClaudeCuts: number;
   public static readonly claudePlanTools: readonly string[];
   public static readonly claudeTodosField: string;
   public static readonly claudeSubjectField: string;
@@ -9234,6 +9239,22 @@ export declare class Resources {
    * @returns The sentence.
    */
   public static formatClaudeStartedAgain(causes: readonly string[]): string;
+
+  /**
+   * Formats one background task that TeamRun ended, as a line of {@link Resources.formatClaudeTasksCut}.
+   * @param name The task's short description, or its command, of which the first line is shown.
+   * @param taskId The task's id.
+   * @returns The line.
+   */
+  public static formatClaudeCutTask(name: string, taskId: string): string;
+
+  /**
+   * Formats what a teammate's next message starts with after TeamRun ended its background tasks: which, why, and that the person didn't stop them.
+   * @param tasks The tasks' lines, at least one, each from {@link Resources.formatClaudeCutTask}.
+   * @param reason Why TeamRun ended them, as a sentence.
+   * @returns The text.
+   */
+  public static formatClaudeTasksCut(tasks: readonly string[], reason: string): string;
 
   /**
    * Formats the note on a Claude turn that stopped the open chat, and its background tasks, because what it was started with changed.
@@ -11328,6 +11349,29 @@ export declare class ClaudeUsageReader {
 }
 
 /**
+ * A background task that ended because TeamRun ended its Claude Code: what the next message says of it, without the ended query.
+ */
+export declare class ClaudeCutTask {
+  /**
+   * The task's line in that message, from {@link Resources.formatClaudeCutTask}.
+   */
+  public readonly line: string;
+
+  /**
+   * Keeps what a later message needs of an ended task.
+   * @param line The task's line.
+   * @param entries The ids of the transcript entries that came while the task ran.
+   */
+  public constructor(line: string, entries: ReadonlySet<string>);
+
+  /**
+   * Whether the task ran when a transcript entry came, so a session forked at that entry holds the task's start.
+   * @param entryId The entry's id.
+   */
+  public ranAt(entryId: string): boolean;
+}
+
+/**
  * Maps Claude Code's shell tasks in one chat's query to background tasks: a backgrounded command shows from its start, a foreground one once it moves
  * to the background, and each ends with its notification or with the query. Each task reports to the listener of the reply that started it.
  */
@@ -11342,6 +11386,18 @@ export declare class ClaudeTasks {
    * Whether a shown task is still running.
    */
   public get hasRunning(): boolean;
+
+  /**
+   * Hands out the tasks that ended because TeamRun ended the chat for a reason, without those a person stopped or that ended by themselves, once.
+   * @returns The tasks, none when they were taken before.
+   */
+  public takeCut(): readonly ClaudeCutTask[];
+
+  /**
+   * Notes a transcript entry that came while the running tasks run.
+   * @param entryId The entry's id.
+   */
+  public noteEntry(entryId: string): void;
 
   /**
    * Sets what is called each time a followed task writes output, as its chat's activity.

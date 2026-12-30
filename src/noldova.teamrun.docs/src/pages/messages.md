@@ -524,7 +524,7 @@ Click the dot in the Projects view, or choose **Show what's for you** in the row
 
 ![The Projects view: Ada with a still blue dot, Leo with a blue dot halfway through its fade, Mia working in green and Zoe idle](/screenshots/messages-flags-dots.png)
 
-The line shows above the message box:
+The line shows above the message box, and on the page [Today](today.md):
 
 ![A teammate's question on a line above the message box, with a blue dot, Answer and Done](/screenshots/messages-flags.png)
 

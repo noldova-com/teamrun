@@ -348,7 +348,7 @@ export class SendPlanner {
       this.events.publish(new Event(EventName.MessageCreated, message.toJson()));
       for (const item of pending)
         this.events.publish(new Event(EventName.MessageCreated, item.message.toJson()));
-      send.queued?.endSend();
+      send.queued?.endSend(pending.map(t => t.message.id));
       if (!Object.isNull(flags))
         this.events.publish(new Event(EventName.PersonFlagsChanged, flags.toJson()));
       if (usedOrder.length > 0)
