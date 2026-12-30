@@ -65,11 +65,11 @@ export class OpeningVersion {
       await this.runAsync(process.execPath, [npm, "run", script]);
   }
 
-  public async seedAsync(checkout: string): Promise<void> {
+  public async seedAsync(checkout: string, update: boolean = false): Promise<void> {
     const folder = path.join(this.root, ...OpeningVersion.FOLDER);
     for (const file of OpeningVersion.SEED_FILES)
       await copyFile(path.join(checkout, ...OpeningVersion.FOLDER, file), path.join(folder, file));
-    await this.runAsync(process.execPath, [path.join(folder, OpeningVersion.SEED), this.data]);
+    await this.runAsync(process.execPath, [path.join(folder, OpeningVersion.SEED), this.data, ...update ? ["--update"] : []]);
   }
 
   public async settleAsync(): Promise<void> {

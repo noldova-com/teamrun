@@ -27,6 +27,7 @@ export class OpeningMessages {
   private static readonly BIGGEST_FROM_END: number = 3;
   private static readonly PERSONS_EVERY: number = 50;
   private static readonly NEWEST_FROM_END: number = 25;
+  private static readonly HELD_PAIRS: number = 40;
   private static readonly KEPT_FROM_END: number = 175;
 
   private readonly chat: OpeningChat;
@@ -38,17 +39,20 @@ export class OpeningMessages {
     this.chatId = chatId;
   }
 
-  public *compose(start: number): Generator<Message> {
+  public *compose(start: number, withHeldReplies: boolean = false): Generator<Message> {
     const interval = Math.floor(OpeningMessages.SPAN / this.chat.pairs);
     for (let pair = 0; pair < this.chat.pairs; pair++) {
       this.state = (pair + 1) * 7919 + this.chat.pairs;
       const asked = new Date(start + pair * interval).toISOString();
-      const ended = new Date(start + pair * interval + Math.floor(interval / 2)).toISOString();
+      const paired = withHeldReplies && pair < 2 * OpeningMessages.HELD_PAIRS;
+      const wake = paired && pair % 2 === 1;
+      const finish = paired && !wake ? pair + 1 : pair;
+      const ended = new Date(start + finish * interval + Math.floor(interval * (wake ? 0.25 : 0.5))).toISOString();
       const request = new Message(this.formatId(pair * 2), this.chatId, pair * 2, MessageAuthor.User, null, MessageStatus.Completed,
         [new MessageDetail(0, DetailKind.Text, this.requestOf(pair), null, asked)], null, asked, null, asked, [], null, null, [], this.senderOf(pair));
       yield request;
       yield new Message(this.formatId(pair * 2 + 1), this.chatId, pair * 2 + 1, MessageAuthor.Provider, request.id, MessageStatus.Completed,
-        [...this.stepsOf(pair), new TurnDetail(DetailKind.Text, this.answerOf(pair), null, null)]
+        [...wake ? [new TurnDetail(DetailKind.Note, "Background command ended", null, null)] : [], ...this.stepsOf(pair), new TurnDetail(DetailKind.Text, this.answerOf(pair), null, null)]
           .map((t, index) => new MessageDetail(index, t.kind, t.text, t.payload, ended)),
         OpeningMessages.PROVENANCE, asked, asked, ended, [], null, null, [], null, false, null, this.isFolded(pair), this.isFolded(pair));
     }

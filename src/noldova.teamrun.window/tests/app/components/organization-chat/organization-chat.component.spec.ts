@@ -15,10 +15,11 @@ import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import {
-  AttachmentInput, AuthStatus, ChatResponder, Chat, ChatIdParams, ChatListParams, ChatMember, ChatMemberSettings, Department, DetailKind, EventName, Harness,
+  AttachmentInput, AuthStatus, ChatResponder, Chat, ChatIdParams, ChatListParams, ChatMember, ChatMemberSettings, Department, DetailKind, ErrorCode,
+  EventName, Harness,
   Message, MessageAttachment, MessageAuthor, MessageDelivery, MessageIdParams, MessagePageParams, MessageSendOutcome, MessageSendParams, MessageSendResult,
   MessageStatus, MethodName, Organization, OrganizationChat, OrganizationParent, OrganizationTarget, OrganizationTargetKind,
-  Provider, Teammate, TeammateLastReply, TeammatePlacement, WaitingMessage,
+  Provider, Resources as ProtocolResources, SentWaitingMessage, Teammate, TeammateLastReply, TeammatePlacement, WaitingMessage,
   WaitingMessageAddParams, WaitingMessageIdParams, WaitingMessagesPayload
 } from "@noldova/teamrun.protocol";
 import { ThemeMode } from "@noldova/ui.components.angular";
@@ -42,6 +43,7 @@ import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { MessageGlyphs } from "../../../fixtures/message-glyphs.fixture";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { RefusedError } from "../../../fixtures/refused-error.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SampleFlags } from "../../../fixtures/sample-flags.fixture";
@@ -1711,6 +1713,123 @@ describe("OrganizationChatComponent", () => {
         await Wait.until(() => expect(isSendOff()).toBe(false));
 
         expect([during, removed(), cancelled()]).toEqual([[true, true], ["w1", "w1"], isEndedFirst ? [] : ["org-bob"]]);
+      });
+
+      const went = (): JsonValue => new WaitingMessagesPayload("org-alice", [], false, [], false, [],
+        [new SentWaitingMessage("w1", ["org-alice-r10"])]).toJson();
+      const stoppedIds = (): string[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.MessageCancel))
+        .map(t => MessageIdParams.fromJson(t.parameters).messageId);
+
+      it("ends the reply it started once it went, and leaves the other reply of that chat alone", async () => {
+        await type("Status?");
+        await sendNow();
+        await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replying"]));
+        context.emit(EventName.MessageUpdated, reply("org-bob", MessageStatus.Completed).toJson());
+        context.emit(EventName.MessageCreated, reply("org-alice", MessageStatus.Running, "org-alice-r10").toJson());
+        context.emit(EventName.WaitingMessagesChanged, went());
+
+        await stop();
+        await Wait.until(() => expect(stoppedIds()).toEqual(["org-alice-r10"]));
+        context.emit(EventName.MessageUpdated, reply("org-alice", MessageStatus.Cancelled, "org-alice-r10").toJson());
+        await Wait.until(() => expect(stopButton()).toBeNull());
+
+        expect([stoppedIds(), removed()]).toEqual([["org-alice-r10"], []]);
+      });
+
+      it("ends the reply it started when it went as Stop came, before the window knew", async () => {
+        await type("Status?");
+        await sendNow();
+        await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replying"]));
+        context.emit(EventName.MessageUpdated, reply("org-bob", MessageStatus.Completed).toJson());
+        context.answer(MethodName.WaitingMessageRemove, () => {
+          context.emit(EventName.MessageCreated, reply("org-alice", MessageStatus.Running, "org-alice-r10").toJson());
+          context.answer(MethodName.WaitingMessageList, () => went());
+          return Promise.reject(new RefusedError("The message waits no more.", ErrorCode.NotFound, "w1"));
+        });
+
+        await stop();
+        await Wait.until(() => expect(stoppedIds()).toEqual(["org-alice-r10"]));
+
+        expect(removed()).toEqual(["w1"]);
+      });
+
+      it("ends only the reply it started when Stop came while it was being sent", async () => {
+        await type("Status?");
+        await sendNow();
+        await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replying"]));
+        context.emit(EventName.MessageUpdated, reply("org-bob", MessageStatus.Completed).toJson());
+        context.answer(MethodName.WaitingMessageRemove, () => Promise.reject(removed().length < 3
+          ? new RefusedError("It is being sent.", ErrorCode.Conflict, "w1", ProtocolResources.messageSentRefusal)
+          : new RefusedError("The message waits no more.", ErrorCode.NotFound, "w1")));
+
+        await stop();
+        await Wait.until(() => expect(removed().length).toBe(1));
+        showWaiting([...waiting]);
+        await Wait.until(() => expect(removed().length).toBe(2));
+        const before = stoppedIds();
+        context.answer(MethodName.WaitingMessageList, () => went());
+        context.emit(EventName.MessageCreated, reply("org-alice", MessageStatus.Running, "org-alice-r10").toJson());
+        context.emit(EventName.WaitingMessagesChanged, went());
+        await Wait.until(() => expect(stoppedIds()).toEqual(["org-alice-r10"]));
+
+        expect([before, removed()]).toEqual([[], ["w1", "w1", "w1"]]);
+      });
+
+      it.each([
+        { name: "before Core refused", isFirst: true },
+        { name: "after Core refused", isFirst: false }
+      ])("ends only the reply it started when just the next page of a list names it, $name, and no list comes after it", async ({ isFirst }) => {
+        const [refusal, page] = [new DeferredResponse(), new DeferredResponse()];
+        await type("Status?");
+        await sendNow();
+        await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replying"]));
+        context.emit(EventName.MessageUpdated, reply("org-bob", MessageStatus.Completed).toJson());
+        context.answer(MethodName.WaitingMessageRemove, () => removed().length < 2 ? refusal.promise
+          : Promise.reject(new RefusedError("The message waits no more.", ErrorCode.NotFound, "w1")));
+        const lists = context.count(MethodName.WaitingMessageList);
+        context.answer(MethodName.WaitingMessageList, () => page.promise);
+        context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("org-alice", waiting, true).toJson());
+        context.emit(EventName.MessageCreated, reply("org-alice", MessageStatus.Running, "org-alice-r10").toJson());
+        const refuse = (): void => refusal.reject(new RefusedError("It is being sent.", ErrorCode.Conflict, "w1", ProtocolResources.messageSentRefusal));
+
+        await stop();
+        await Wait.until(() => expect(removed().length).toBe(1));
+        if (!isFirst)
+          refuse();
+        page.resolve(went());
+        await Wait.until(() => expect(context.count(MethodName.WaitingMessageList)).toBeGreaterThan(lists));
+        await page.promise;
+        if (isFirst)
+          refuse();
+        await Wait.until(() => expect(stoppedIds()).toEqual(["org-alice-r10"]));
+
+        expect(removed()).toEqual(["w1", "w1"]);
+      });
+
+      it.each([
+        { name: "before Stop", isStopped: false },
+        { name: "while Stop withdraws it", isStopped: true }
+      ])("offers no Stop for a listed one whose chat is deleted $name, and says nothing failed", async ({ isStopped }) => {
+        const removal = new DeferredResponse();
+        await type("Status?");
+        await sendNow();
+        await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replying"]));
+        context.emit(EventName.MessageUpdated, reply("org-bob", MessageStatus.Completed).toJson());
+        await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replied"]));
+        context.answer(MethodName.WaitingMessageRemove, () => removal.promise)
+          .answer(MethodName.WaitingMessageList, () => Promise.reject(new RefusedError("The chat is gone.", ErrorCode.NotFound, "org-alice")));
+        const before = [waiting.map(t => t.id), stopButton()?.disabled];
+        if (isStopped) {
+          await stop();
+          await Wait.until(() => expect(removed()).toEqual(["w1"]));
+        }
+
+        context.emit(EventName.ChatDeleted, new ChatIdParams("org-alice").toJson());
+        if (isStopped)
+          removal.reject(new RefusedError("The message waits no more.", ErrorCode.NotFound, "w1"));
+        await Wait.until(() => expect(stopButton()).toBeNull());
+
+        expect([before, removed(), context.noticeText()]).toEqual([[["w1"], false], isStopped ? ["w1"] : [], null]);
       });
 
       it("offers no Stop for it once Core says that it waits no more", async () => {

@@ -11,7 +11,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
   Chat, ChatSearchHit, ContentClip, DetailEventPayload, DetailKind, EventName, type FileChangeSummary, Harness, Message, type MessageAttachment, MessageAuthor, MessageDetail,
-  MessagePage, MessagePageParams, MessageSender, MessageStatus, MethodName, type PictureSize, ReplyStartReader, ReplyUsage, Resources as ProtocolResources, Teammate
+  MessagePage, MessagePageParams, MessageSender, MessageStatus, MethodName, type PictureSize, Provenance, ReplyPlan, ReplyStartReader, ReplyUsage, Resources as ProtocolResources, Teammate
 } from "@noldova/teamrun.protocol";
 import { TimeFormats, provideTimeFormats } from "@noldova/ui.components.angular";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
@@ -149,6 +149,15 @@ export class OtherChatsFeed {
 
   public replyWith(details: readonly MessageDetail[], minute: number, status: MessageStatus = MessageStatus.Completed): this {
     return this.add(MessageAuthor.Provider, details, minute, "Lead", null, status);
+  }
+
+  public planned(text: string, minute: number): this {
+    this.context.answer(MethodName.ChatList, () => [SampleData.conversation.withPlanFirst(true).toJson()]);
+    this.replyWith([new MessageDetail(0, DetailKind.Plan, "Plan", new ReplyPlan([], null, text, false, false).toJson(), OtherChatsFeed.at(minute))], minute);
+    const { requested, observed, nativeSessionId } = SampleData.provenance;
+    const provenance = new Provenance("a1", requested.withPlanFirst(true), observed, nativeSessionId, false);
+    this.messages.push(...this.messages.splice(-1).map(t => t.withProvenance(provenance)));
+    return this;
   }
 
   public shortened(details: readonly MessageDetail[], minute: number, files: readonly FileChangeSummary[]): this {

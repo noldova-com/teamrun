@@ -12,11 +12,11 @@ import type { IQueuedSend } from "../../interfaces/i-queued-send.js";
 
 export class QueuedSend implements IQueuedSend {
   private readonly giveBackAsync: (transaction: SqlTransaction) => Promise<void>;
-  private readonly end: () => void;
+  private readonly end: (replyIds: readonly string[]) => void;
 
   public readonly waitingId: string;
 
-  public constructor(waitingId: string, giveBackAsync: (transaction: SqlTransaction) => Promise<void>, end: () => void) {
+  public constructor(waitingId: string, giveBackAsync: (transaction: SqlTransaction) => Promise<void>, end: (replyIds: readonly string[]) => void) {
     this.waitingId = waitingId;
     this.giveBackAsync = giveBackAsync;
     this.end = end;
@@ -27,10 +27,10 @@ export class QueuedSend implements IQueuedSend {
   }
 
   public endReturn(): void {
-    this.end();
+    this.end([]);
   }
 
-  public endSend(): void {
-    this.end();
+  public endSend(replyIds: readonly string[]): void {
+    this.end(replyIds);
   }
 }
