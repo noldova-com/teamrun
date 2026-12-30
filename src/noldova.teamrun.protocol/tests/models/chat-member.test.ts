@@ -162,6 +162,18 @@ export class ChatMemberTests {
   }
 
   @TestMethod
+  public saysOnlyOfAListedMemberThatItsChatFollowsTheDefaultMode(): void {
+    const value = new ChatMember("chat-1", "teammate-1", "2026-12-28T00:00:00Z", null, false);
+    const listed = value.withUnfitProviders(["spare"]).followingDefaultMode();
+
+    Assert.areEqual(JSON.stringify({ ...value.toJson(), unfitProviderIds: ["spare"], followsDefaultMode: true }), JSON.stringify(listed.toJson()));
+    Assert.isFalse("followsDefaultMode" in value.toJson());
+    Assert.areEqual("true false false", [ChatMember.fromJson(listed.toJson()), ChatMember.fromJson(value.toJson()), listed.withMode("ask")]
+      .map(t => t.followsDefaultMode).join(" "));
+    Assert.areEqual("$.followsDefaultMode", Assert.throws(() => ChatMember.fromJson({ ...value.toJson(), followsDefaultMode: "yes" }), JsonException).path);
+  }
+
+  @TestMethod
   public validatesConstructorArguments(): void {
     Assert.throws(() => new ChatMember(" ", "teammateId-1", "2026-09-15T00:00:00Z", "native-1", true), ArgumentException);
     Assert.throws(() => new ChatMember("conversationId-1", " ", "2026-09-15T00:00:00Z", "native-1", true), ArgumentException);
