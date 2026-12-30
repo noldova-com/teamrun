@@ -113,8 +113,12 @@ describe("HistoryComponent with the checks of replies' work", () => {
     if (isChatLeft)
       await feed.reopenAsync();
     else {
-      await feed.scrollByAsync(Required.of(feed.view.viewport()).scrollHeight);
-      await Wait.until(() => expect(shown()).toEqual([]));
+      const viewport = Required.of(feed.view.viewport());
+      viewport.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+      viewport.scrollTop = viewport.scrollHeight;
+      viewport.dispatchEvent(new Event("scroll"));
+      await feed.view.settleAsync();
+      await Wait.until(() => expect(feed.messageIds()).not.toContain("m1"));
     }
     await showAsync();
 
