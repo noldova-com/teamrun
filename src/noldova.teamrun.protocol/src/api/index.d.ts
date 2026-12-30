@@ -1801,8 +1801,8 @@ export declare enum MethodName {
    */
   TeammateWorkRead = "TeammateWorkRead",
   /**
-   * Lists the chats in which a teammate has a permission mode, or a model, effort and speed, chosen for that chat, which its replies there use
-   * instead of its own. Parameters: `TeammateIdParams`. Result: an array of `TeammateChatSettings`, the chat last updated first.
+   * Lists the chats a teammate is in, each with the permission mode, or the model, effort and speed, chosen for that chat, which its replies there
+   * use instead of its own. Parameters: `TeammateIdParams`. Result: an array of `TeammateChatSettings`, the chat last updated first.
    */
   TeammateChatSettingsList = "TeammateChatSettingsList",
   /**

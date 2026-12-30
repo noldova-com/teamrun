@@ -1,0 +1,158 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<nol-dialog [title]="automation() ? resources.editAutomationLabel : resources.addAutomationLabel" [size]="medium" (dismissed)="dismiss()">
+  <form id="nol-teamrun-automation-form" class="nol-teamrun-form" novalidate (submit)="save($event)">
+    <p class="nol-teamrun-automation-sentence" aria-live="polite">{{ sentence().opening }} <strong>{{ sentence().when }}</strong>,
+      <strong>{{ sentence().who }}</strong>
+      {{ resources.automationSentenceEnd }}</p>
+    <label class="nol-teamrun-field">
+      <span class="nol-teamrun-field-label">{{ resources.automationTextLabel }}</span>
+      <textarea nol-text-field class="nol-teamrun-automation-text"
+        [attr.aria-invalid]="isWrong(fields.Text)" [attr.aria-describedby]="idOf(fields.Text)"
+        name="text" rows="4" [attr.aria-label]="resources.automationTextLabel" [value]="text()"
+        [disabled]="saving()" (input)="text.set(valueOf($event))"></textarea>
+      @if (messageOf(fields.Text); as message) {
+        <nol-field-message class="nol-teamrun-automation-problem" [attr.id]="messageIdOf(fields.Text)">{{ message }}</nol-field-message>
+      }
+    </label>
+    <label class="nol-teamrun-field">
+      <span class="nol-teamrun-field-label">{{ resources.automationNameLabel }}</span>
+      <input nol-text-field class="nol-teamrun-automation-name"
+        [attr.aria-invalid]="isWrong(fields.Name)" [attr.aria-describedby]="idOf(fields.Name)"
+        name="name" [attr.aria-label]="resources.automationNameLabel" [value]="name()" [disabled]="saving()"
+        (input)="name.set(valueOf($event))">
+      @if (messageOf(fields.Name); as message) {
+        <nol-field-message class="nol-teamrun-automation-problem" [attr.id]="messageIdOf(fields.Name)">{{ message }}</nol-field-message>
+      }
+    </label>
+    <div class="nol-teamrun-automation-pair">
+      <div class="nol-teamrun-field">
+        <span class="nol-teamrun-field-label">{{ resources.automationTeammateLabel }}</span>
+        <nol-select class="nol-teamrun-automation-teammate" [label]="resources.automationTeammateLabel" [options]="teammateOptions()" [value]="teammateId()"
+          [describedBy]="idOf(fields.Teammate)" [disabled]="saving() || teammateOptions().length === 0" (valueChange)="changeTeammate($event)" />
+        @if (messageOf(fields.Teammate); as message) {
+          <nol-field-message class="nol-teamrun-automation-problem" [attr.id]="messageIdOf(fields.Teammate)">{{ message }}</nol-field-message>
+        }
+      </div>
+      <div class="nol-teamrun-field">
+        <span class="nol-teamrun-field-label">{{ resources.automationProjectLabel }}</span>
+        <nol-select class="nol-teamrun-automation-project" [label]="resources.automationProjectLabel" [options]="projectOptions()" [value]="shownProjectId()"
+          [disabled]="saving() || chatId() !== ''" (valueChange)="projectId.set($event)" />
+      </div>
+    </div>
+    <div class="nol-teamrun-field">
+      <span class="nol-teamrun-field-label">{{ resources.automationStartsLabel }}</span>
+      <nol-radio-group class="nol-teamrun-automation-kind" [label]="resources.automationStartsLabel" [value]="kind()" (valueChange)="changeKind($event)">
+        <nol-radio class="nol-teamrun-automation-at-time" [value]="kinds.Time" [disabled]="saving()">{{ resources.automationAtTimeLabel }}</nol-radio>
+        <nol-radio class="nol-teamrun-automation-on-github" [value]="kinds.GitHub" [disabled]="saving()">{{ resources.automationOnGitHubLabel }}</nol-radio>
+      </nol-radio-group>
+    </div>
+    @if (kind() === kinds.Time) {
+      <div class="nol-teamrun-automation-pair">
+        <div class="nol-teamrun-field">
+          <span class="nol-teamrun-field-label">{{ resources.automationRepeatLabel }}</span>
+          <nol-select class="nol-teamrun-automation-repeat" [label]="resources.automationRepeatLabel" [options]="repeatOptions" [value]="repeat()"
+            [disabled]="saving()" (valueChange)="changeRepeat($event)" />
+        </div>
+        @if (repeat() === repeats.Hours) {
+          <label class="nol-teamrun-field">
+            <span class="nol-teamrun-field-label">{{ resources.automationHoursLabel }}</span>
+            <input nol-text-field type="number" min="1" max="168" class="nol-teamrun-automation-hours"
+              [attr.aria-invalid]="isWrong(fields.Hours)" [attr.aria-describedby]="idOf(fields.Hours)"
+              name="hours" [attr.aria-label]="resources.automationHoursLabel"
+              [value]="hours()" [disabled]="saving()" (input)="hours.set(valueOf($event))">
+            @if (messageOf(fields.Hours); as message) {
+              <nol-field-message class="nol-teamrun-automation-problem" [attr.id]="messageIdOf(fields.Hours)">{{ message }}</nol-field-message>
+            }
+          </label>
+        } @else {
+          <label class="nol-teamrun-field">
+            <span class="nol-teamrun-field-label">{{ resources.automationTimeLabel }}</span>
+            <input nol-text-field type="time" class="nol-teamrun-automation-time"
+              [attr.aria-invalid]="isWrong(fields.Time)" [attr.aria-describedby]="idOf(fields.Time)"
+              name="time" [attr.aria-label]="resources.automationTimeLabel" [value]="time()"
+              [disabled]="saving()" (input)="time.set(valueOf($event))">
+            @if (messageOf(fields.Time); as message) {
+              <nol-field-message class="nol-teamrun-automation-problem" [attr.id]="messageIdOf(fields.Time)">{{ message }}</nol-field-message>
+            }
+          </label>
+        }
+      </div>
+      @if (repeat() === repeats.Once) {
+        <label class="nol-teamrun-field">
+          <span class="nol-teamrun-field-label">{{ resources.automationDateLabel }}</span>
+          <input nol-text-field type="date" class="nol-teamrun-automation-date"
+            [attr.aria-invalid]="isWrong(fields.Date)" [attr.aria-describedby]="idOf(fields.Date)"
+            name="date" [attr.aria-label]="resources.automationDateLabel" [value]="date()"
+            [disabled]="saving()" (input)="date.set(valueOf($event))">
+          @if (messageOf(fields.Date); as message) {
+            <nol-field-message class="nol-teamrun-automation-problem" [attr.id]="messageIdOf(fields.Date)">{{ message }}</nol-field-message>
+          }
+        </label>
+      } @else if (repeat() === repeats.Weekdays) {
+        <div class="nol-teamrun-automation-days" role="group" [attr.aria-label]="resources.automationDaysLabel" [attr.aria-describedby]="idOf(fields.Days)">
+          @for (day of resources.automationWeek; track day) {
+            <button type="button" nol-button class="nol-teamrun-automation-day" [variant]="days().includes(day) ? variants.Primary : variants.Outlined"
+              [attr.aria-label]="resources.automationDayFullNames[day]" [attr.aria-pressed]="days().includes(day)" [disabled]="saving()"
+              (click)="toggleDay(day)">{{ resources.automationDayNames[day] }}</button>
+          }
+        </div>
+        @if (messageOf(fields.Days); as message) {
+          <nol-field-message class="nol-teamrun-automation-problem" [attr.id]="messageIdOf(fields.Days)">{{ message }}</nol-field-message>
+        }
+      }
+      @if (next(); as next) {
+        <span class="nol-teamrun-muted nol-teamrun-automation-next">{{ next }}</span>
+      }
+    } @else {
+      <div class="nol-teamrun-automation-pair">
+        <div class="nol-teamrun-field">
+          <span class="nol-teamrun-field-label">{{ resources.automationEventLabel }}</span>
+          <nol-select class="nol-teamrun-automation-event" [label]="resources.automationEventLabel" [options]="eventOptions" [value]="event()" [disabled]="saving()"
+            (valueChange)="changeEvent($event)" />
+        </div>
+        <label class="nol-teamrun-field">
+          <span class="nol-teamrun-field-label">{{ resources.automationRepositoryLabel }}</span>
+          <input nol-text-field class="nol-teamrun-automation-repository"
+            [attr.aria-invalid]="isWrong(fields.Repository)" [attr.aria-describedby]="idOf(fields.Repository)"
+            name="repository" [attr.aria-label]="resources.automationRepositoryLabel"
+            [placeholder]="resources.automationRepositoryPlaceholder" [value]="repository()" [disabled]="saving()" (input)="typedRepository.set(valueOf($event))">
+          @if (messageOf(fields.Repository); as message) {
+            <nol-field-message class="nol-teamrun-automation-problem" [attr.id]="messageIdOf(fields.Repository)">{{ message }}</nol-field-message>
+          }
+        </label>
+      </div>
+      <nol-checkbox class="nol-teamrun-automation-mine" [checked]="isOnlyMine()" [disabled]="saving()"
+        (checkedChange)="isOnlyMine.set($event)">{{ resources.automationOnlyMineLabel }}</nol-checkbox>
+      <span class="nol-teamrun-muted">{{ resources.automationGitHubHint }}</span>
+    }
+    <div class="nol-teamrun-field">
+      <span class="nol-teamrun-field-label">{{ resources.automationChatLabel }}</span>
+      <nol-select class="nol-teamrun-automation-chat" [label]="resources.automationChatLabel" [options]="chatOptions()" [value]="chatId()" [disabled]="saving()"
+        [describedBy]="chatHintId" (valueChange)="chatId.set($event)" />
+      <span class="nol-teamrun-muted" [id]="chatHintId">{{ chatId() === '' ? resources.automationOwnChatHint : resources.automationOtherChatHint }}</span>
+    </div>
+    <div class="nol-teamrun-field">
+      <span class="nol-teamrun-field-label">{{ resources.permissionModeLabel }}</span>
+      <nol-select class="nol-teamrun-automation-mode" [label]="resources.permissionModeLabel" [options]="modeOptions()" [value]="mode()" [disabled]="saving()"
+        [describedBy]="modeHintId" (valueChange)="changeMode($event)" />
+      <span class="nol-teamrun-muted" [id]="modeHintId">{{ resources.automationModeHint }}</span>
+    </div>
+    @if (modeWarning(); as message) {
+      <nol-field-message class="nol-teamrun-automation-warning" [kind]="warning">{{ message }}</nol-field-message>
+    }
+    @if (error(); as message) {
+      <nol-field-message class="nol-teamrun-dialog-error">{{ message }}</nol-field-message>
+    }
+  </form>
+  <button type="button" nol-button nolDialogAction class="nol-teamrun-cancel" [variant]="variants.Text" [disabled]="saving()"
+    (click)="dismiss()">{{ resources.cancelLabel }}</button>
+  <button type="submit" form="nol-teamrun-automation-form" nol-button nolDialogAction class="nol-teamrun-save"
+    [disabled]="saving() || isReading()">{{ resources.saveLabel }}</button>
+</nol-dialog>

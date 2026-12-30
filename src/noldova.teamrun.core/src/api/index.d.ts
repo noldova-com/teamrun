@@ -2128,7 +2128,7 @@ export interface IChatsService extends IGitHubAccountAnswers {
   listMembersAsync(params: ChatIdParams, transaction?: SqlTransaction): Promise<readonly ChatMember[]>;
 
   /**
-   * Lists the chats in which a teammate has its own permission mode, or model, effort and speed, the chat last updated first; none for an unknown teammate.
+   * Lists the chats a teammate is in, each with the permission mode, or model, effort and speed, it has only there, the chat last updated first; none for an unknown teammate.
    */
   listTeammateSettingsAsync(params: TeammateIdParams): Promise<readonly TeammateChatSettings[]>;
 
@@ -16222,7 +16222,7 @@ export declare class ChatsService implements IChatsService {
   public listMembersAsync(params: ChatIdParams, transaction?: SqlTransaction): Promise<readonly ChatMember[]>;
 
   /**
-   * Lists the chats in which a teammate has its own permission mode, or model, effort and speed, the chat last updated first; none for an unknown teammate.
+   * Lists the chats a teammate is in, each with the permission mode, or model, effort and speed, it has only there, the chat last updated first; none for an unknown teammate.
    */
   public listTeammateSettingsAsync(params: TeammateIdParams): Promise<readonly TeammateChatSettings[]>;
 
