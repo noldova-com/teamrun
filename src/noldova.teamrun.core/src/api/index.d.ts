@@ -287,7 +287,7 @@ import type {
   LinkTarget,
   UnreadCommits,
   CheckedRun, PrivateFolder, PrivateFoldersParams, PrivateFoldersPayload,
-  WorkCheck, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams
+  WorkCheck, WorkCheckAcceptParams, WorkCheckChanges, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams
 } from "@noldova/teamrun.protocol";
 
 /**
@@ -4103,7 +4103,7 @@ export interface IChatEngine {
    */
   cancelReminderAsync(params: ReminderCancelParams): Promise<ChatRemindersPayload>;
   /**
-   * Lists the checks of a chat's replies, each with the files that changed since; one that TeamRun was closed during reads as failed.
+   * Lists the checks of a chat's replies without reading a checked file; one that TeamRun was closed during reads as failed.
    * @param params The chat.
    */
   listWorkChecksAsync(params: ChatIdParams): Promise<WorkChecksPayload>;
@@ -4112,6 +4112,12 @@ export interface IChatEngine {
    * @param params The reply.
    */
   readWorkCheckAsync(params: MessageIdParams): Promise<WorkCheckOptions>;
+  /**
+   * Reads a check's files again, to tell which of them changed after it.
+   * @param params The reply.
+   * @throws {ServiceException} When the check is gone, or its folder or one of its files can't be read.
+   */
+  readWorkCheckChangesAsync(params: MessageIdParams): Promise<WorkCheckChanges>;
   /**
    * Starts a check of a reply's work and goes on with it after the answer.
    * @param params The reply, the checker and the commands the person agreed to.
@@ -4124,15 +4130,16 @@ export interface IChatEngine {
    */
   stopWorkCheckAsync(params: MessageIdParams): Promise<void>;
   /**
-   * Notes that the person accepts checked work.
-   * @param params The reply.
-   * @throws {ServiceException} While the check runs, or when there is none.
+   * Notes that the person accepts checked work, unless a checked file changed and the person didn't see that.
+   * @param params The reply, the check and the changes the person saw.
+   * @returns `null` once it is accepted, or the changes the person has to see first.
+   * @throws {ServiceException} While the check runs, when there is none or a newer one, or when the folder or a file can't be read.
    */
-  acceptWorkCheckAsync(params: MessageIdParams): Promise<void>;
+  acceptWorkCheckAsync(params: WorkCheckAcceptParams): Promise<WorkCheckChanges | null>;
   /**
    * Sends checked work back to its author, once, and ends the check.
-   * @param params The reply and the person's words.
-   * @throws {ServiceException} While the check runs or the work is on its way, or when there is none.
+   * @param params The reply, the check the person saw and the person's words.
+   * @throws {ServiceException} While the check runs or the work is on its way, or when there is none or a newer one.
    */
   sendWorkBackAsync(params: WorkCheckSendBackParams): Promise<void>;
   /** Reads the list of private folders, with the folders to ask the person about. */
@@ -5407,6 +5414,14 @@ export declare class Resources {
   public static readonly privateFoldersLooks: number;
   /** The mark of a file whose content couldn't be read, which counts as changed. */
   public static readonly unreadFileMark: string;
+  /** The mark of a path that leads to something other than a regular file, such as a folder, which counts as changed. */
+  public static readonly noFileMark: string;
+  /** The marks that tell nothing of what a path holds, so each counts as changed. */
+  public static readonly marksWithoutContent: readonly (string | null)[];
+  /** The most files read at once for their marks. */
+  public static readonly filesMarkedAtOnce: number;
+  /** The most bytes of a file read at once for its mark. */
+  public static readonly markedFileReadLength: number;
   /** The longest text of one changed file a checker is shown: 40,000 characters. */
   public static readonly maximumCheckedFileLength: number;
   /** The longest text of all changed files a checker is shown: 100,000 characters. */
@@ -5453,6 +5468,8 @@ export declare class Resources {
   public static readonly workCheckFailedRun: string;
   /** Says how many more files a checker isn't told the names of. */
   public static formatWorkCheckMoreLeft(count: number): string;
+  /** Says how many files outside the chat's folder the work changed, without their names. */
+  public static formatWorkCheckOutside(count: number): string;
   public static readonly millisecondsPerSecond: number;
   /**
    * How many characters of a sub-agent's last message its result keeps: 20,000.
@@ -9381,6 +9398,11 @@ export declare class Resources {
   public static readonly replyToField: string;
   /** The payload field of a user message's `Text` detail holding the prompt the provider gets instead of the shown text. */
   public static readonly promptField: string;
+  /**
+   * The payload field of a user message's `Text` detail naming the reply whose check it belongs to, so the answer to it keeps within the
+   * limits of that reply.
+   */
+  public static readonly checkedReplyField: string;
   /** The payload field of a user message's `Text` detail holding the Organization role line its chat's teammate gets before the message. */
   public static readonly organizationRoleField: string;
   /** The payload field of a user message's `Text` detail naming the teammate whose reply gets the Organization role line. */
@@ -21706,7 +21728,7 @@ export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILast
   /** @inheritdoc */
   public cancelReminderAsync(params: ReminderCancelParams): Promise<ChatRemindersPayload>;
   /**
-   * Lists the checks of a chat's replies, each with the files that changed since; one that TeamRun was closed during reads as failed.
+   * Lists the checks of a chat's replies without reading a checked file; one that TeamRun was closed during reads as failed.
    * @param params The chat.
    */
   public listWorkChecksAsync(params: ChatIdParams): Promise<WorkChecksPayload>;
@@ -21715,6 +21737,12 @@ export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILast
    * @param params The reply.
    */
   public readWorkCheckAsync(params: MessageIdParams): Promise<WorkCheckOptions>;
+  /**
+   * Reads a check's files again, to tell which of them changed after it.
+   * @param params The reply.
+   * @throws {ServiceException} When the check is gone, or its folder or one of its files can't be read.
+   */
+  public readWorkCheckChangesAsync(params: MessageIdParams): Promise<WorkCheckChanges>;
   /**
    * Starts a check of a reply's work and goes on with it after the answer.
    * @param params The reply, the checker and the commands the person agreed to.
@@ -21727,15 +21755,16 @@ export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILast
    */
   public stopWorkCheckAsync(params: MessageIdParams): Promise<void>;
   /**
-   * Notes that the person accepts checked work.
-   * @param params The reply.
-   * @throws {ServiceException} While the check runs, or when there is none.
+   * Notes that the person accepts checked work, unless a checked file changed and the person didn't see that.
+   * @param params The reply, the check and the changes the person saw.
+   * @returns `null` once it is accepted, or the changes the person has to see first.
+   * @throws {ServiceException} While the check runs, when there is none or a newer one, or when the folder or a file can't be read.
    */
-  public acceptWorkCheckAsync(params: MessageIdParams): Promise<void>;
+  public acceptWorkCheckAsync(params: WorkCheckAcceptParams): Promise<WorkCheckChanges | null>;
   /**
    * Sends checked work back to its author, once, and ends the check.
-   * @param params The reply and the person's words.
-   * @throws {ServiceException} While the check runs or the work is on its way, or when there is none.
+   * @param params The reply, the check the person saw and the person's words.
+   * @throws {ServiceException} While the check runs or the work is on its way, or when there is none or a newer one.
    */
   public sendWorkBackAsync(params: WorkCheckSendBackParams): Promise<void>;
   /** Reads the list of private folders, with the folders to ask the person about. */
@@ -27631,15 +27660,18 @@ export declare class CheckCommands {
   public readonly build: string | null;
   /** The command that tests it, or `null`. */
   public readonly test: string | null;
-  /** What the person agrees to: it changes with the folder, a command or a script of the folder's package. Empty without a command. */
+  /** What the person agrees to: it changes with the folder's real place, a command or a script of the folder's package. Empty without a command. */
   public readonly key: string;
+  /** The folder's real place, with every link followed, where the commands run. Empty without a command. */
+  public readonly place: string;
   /**
    * Initializes the commands.
    * @param build The build command, or `null`.
    * @param test The test command, or `null`.
    * @param key What the person agrees to.
+   * @param place The folder's real place.
    */
-  public constructor(build: string | null, test: string | null, key: string);
+  public constructor(build: string | null, test: string | null, key: string, place: string);
   /** The commands there are, in the order they run. */
   public get all(): readonly string[];
   /** What each command does, `"build"` or `"tests"`, with the command, in the order they run. */
@@ -27823,17 +27855,32 @@ export declare class FileMarks {
    * @param folder The folder the paths are in.
    * @param paths The paths.
    * @param signal Stops the reading; none by default.
-   * @returns The marks: `null` for a file that isn't there, and `Resources.unreadFileMark` for one that can't be read, isn't a regular file, is a database
-   * this process holds open, or lies on a drive or network share the folder isn't on.
+   * @returns The marks: `null` for a file that isn't there, `Resources.noFileMark` for a path that leads to something other than a regular file, and
+   * `Resources.unreadFileMark` for a file that can't be read, is a database this process holds open, is replaced while it is opened, or lies on a drive or
+   * network share the folder isn't on.
    */
   public static readAsync(folder: string, paths: readonly string[], signal?: AbortSignal): Promise<ReadonlyMap<string, string | null>>;
   /**
    * Finds the files that hold something else now.
    * @param folder The folder the paths are in.
    * @param marks The marks read before.
-   * @returns Their paths, with each that couldn't be read then or can't be read now.
+   * @returns Their paths, with each that couldn't be read or was no regular file then, or is so now.
    */
   public static changedSinceAsync(folder: string, marks: ReadonlyMap<string, string | null>): Promise<readonly string[]>;
+  /**
+   * Compares marks with those read before.
+   * @param marks The marks read before.
+   * @param now The marks read now.
+   * @returns The paths of the files that hold something else, with each that couldn't be read or was no regular file then, or is so now.
+   */
+  public static changedOf(marks: ReadonlyMap<string, string | null>, now: ReadonlyMap<string, string | null>): readonly string[];
+  /**
+   * Finds the paths a comparison tells nothing sure about.
+   * @param marks The marks read before.
+   * @param now The marks read now.
+   * @returns The paths that couldn't be read or were no regular file then, or are so now.
+   */
+  public static uncomparedOf(marks: ReadonlyMap<string, string | null>, now: ReadonlyMap<string, string | null>): readonly string[];
 }
 
 /**
@@ -28036,6 +28083,12 @@ export declare class PrivateFolderWriter {
    * @throws {ServiceException} When the list can't be read or saved, or another app holds it for 2 seconds.
    */
   public restoreAsync(folders: readonly string[]): Promise<void>;
+  /**
+   * Drops the notes that a click took folders off, since the list holds them again.
+   * @param folders The folders, spelled as the notes name them; with none of them noted, nothing is written.
+   * @throws {ServiceException} When the list can't be read or saved, or another app holds it for 2 seconds.
+   */
+  public forgetFreedAsync(folders: readonly string[]): Promise<void>;
 }
 
 /** Tells which folders are private, and remembers the list, so that a folder that leaves it without a click stays private until the person answers. */

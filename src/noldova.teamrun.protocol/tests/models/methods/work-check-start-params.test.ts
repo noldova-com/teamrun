@@ -9,18 +9,18 @@
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { WorkCheckStartParams } from "@noldova/teamrun.protocol";
+import { CheckCandidate, WorkCheckStartParams } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class WorkCheckStartParamsTests {
   @TestMethod
   public roundTripsThroughJsonAndRefusesABlankId(): void {
-    const json = { messageId: "m1", teammateId: "t1", runsCommands: true, commandsKey: "k1" };
+    const checker = new CheckCandidate("t1", "Ada", "Codex", false, "p1", null);
+    const json = { messageId: "m1", checker: checker.toJson(), runsCommands: true, commandsKey: "k1" };
 
     Assert.areEqual(JSON.stringify(json), JSON.stringify(WorkCheckStartParams.fromJson(json).toJson()));
-    Assert.areEqual(JSON.stringify(json), JSON.stringify(new WorkCheckStartParams("m1", "t1", true, "k1").toJson()));
-    Assert.areEqual("messageId", Assert.throws(() => new WorkCheckStartParams(" ", "t1", true, "k1"), ArgumentException).parameterName);
-    Assert.areEqual("teammateId", Assert.throws(() => new WorkCheckStartParams("m1", " ", true, "k1"), ArgumentException).parameterName);
+    Assert.areEqual(JSON.stringify(json), JSON.stringify(new WorkCheckStartParams("m1", checker, true, "k1").toJson()));
+    Assert.areEqual("messageId", Assert.throws(() => new WorkCheckStartParams(" ", checker, true, "k1"), ArgumentException).parameterName);
     Assert.throws(() => WorkCheckStartParams.fromJson({ ...json, runsCommands: "yes" }), JsonException);
   }
 }

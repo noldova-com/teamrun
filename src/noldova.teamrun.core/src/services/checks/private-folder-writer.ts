@@ -57,13 +57,20 @@ export class PrivateFolderWriter {
     return this.changeAsync(list => Promise.resolve(list.state === PrivateListState.Missing ? PrivateFolderWriter.textOf(list, folders, []) : null));
   }
 
-  private async changeAsync(change: (list: PrivateFolderList) => Promise<string | null>): Promise<void> {
+  public forgetFreedAsync(folders: readonly string[]): Promise<void> {
+    return this.changeAsync(list => {
+      const freed = list.freed.filter(t => !folders.includes(t.folder));
+      return Promise.resolve(freed.length === list.freed.length ? null : PrivateFolderWriter.textOf(list, list.folders, freed));
+    }, false);
+  }
+
+  private async changeAsync(change: (list: PrivateFolderList) => Promise<string | null>, needsPlaces: boolean = true): Promise<void> {
     const token = randomUUID();
     const partial = `${this.reader.file}.${token}${Resources.privateFoldersPartialSuffix}`;
     await this.takeLockAsync(token);
     try {
       const list = await this.reader.readAsync();
-      if (list.state === PrivateListState.Unreadable || !await PrivateFolderReader.followsAsync(list.folders))
+      if (list.state === PrivateListState.Unreadable || needsPlaces && !await PrivateFolderReader.followsAsync(list.folders))
         throw new ServiceException(ErrorCode.Unavailable, Resources.privateFoldersUnreadable, []);
       const text = await change(list);
       if (Object.isNull(text))

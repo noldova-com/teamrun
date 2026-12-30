@@ -13,12 +13,15 @@ import { Resources } from "../../resources.js";
 
 export class WorkCheckSendBackParams {
   public readonly messageId: string;
+  public readonly at: string;
   public readonly text: string;
 
-  public constructor(messageId: string, text: string) {
+  public constructor(messageId: string, at: string, text: string) {
     ArgumentException.throwIfNullOrWhitespace(messageId, Resources.messageIdField);
+    ArgumentException.throwIfNullOrWhitespace(at, Resources.atField);
 
     this.messageId = messageId;
+    this.at = at;
     this.text = text;
   }
 
@@ -28,10 +31,11 @@ export class WorkCheckSendBackParams {
 
   public static fromReader(reader: JsonReader): WorkCheckSendBackParams {
     return new WorkCheckSendBackParams(reader.readNonBlankString(Resources.messageIdField),
+      reader.readNonBlankString(Resources.atField),
       reader.readString(Resources.textField));
   }
 
   public toJson(): JsonObject {
-    return { messageId: this.messageId, text: this.text };
+    return { messageId: this.messageId, at: this.at, text: this.text };
   }
 }

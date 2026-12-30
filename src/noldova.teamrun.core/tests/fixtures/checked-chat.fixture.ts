@@ -5,17 +5,19 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { Assert } from "@noldova/context.testing";
-import { CheckerReach, Resources, TurnDetail } from "@noldova/teamrun.core";
+import { AutomationSend, CheckerReach, Resources, TurnDetail } from "@noldova/teamrun.core";
 import {
-  type Chat, ChatIdParams, ChatMemberParams, DetailKind, EventName, Harness, type Message, MessageAuthor, MessageIdParams, MessageListParams,
-  MessageSendParams, type Teammate, TeammateCreateParams, type WorkCheck, type WorkCheckOptions, type WorkChecksPayload, WorkCheckStartParams
+  type Chat, ChatIdParams, ChatMemberParams, CheckCandidate, DetailKind, EventName, Harness, type Message, MessageAuthor, MessageIdParams,
+  MessageListParams, MessageSendParams, SenderAutomation, type Teammate, TeammateCreateParams, type WorkCheck, WorkCheckAcceptParams, type WorkCheckChanges,
+  type WorkCheckOptions,
+  WorkCheckSendBackParams, type WorkChecksPayload, WorkCheckStartParams
 } from "@noldova/teamrun.protocol";
 
 import { ChangeSignal } from "./change-signal.fixture.js";
@@ -84,10 +86,14 @@ export class CheckedChat {
     return `\`\`\`json\n${JSON.stringify({ what: "The cart keeps its items.", why: "You asked for it.", faults: [...faults], unsure: [...unsure] })}\n\`\`\``;
   }
 
-  public edit(files: Readonly<Record<string, string>>): void {
-    const changes = Object.keys(files).map(t => ({ path: t, kind: "update", diff: "@@ -1 +1 @@\n-a\n+b\n" }));
+  public edit(files: Readonly<Record<string, string>>, links: Readonly<Record<string, string>> = {}): void {
+    const changes = [...Object.keys(files), ...Object.keys(links)].map(t => ({ path: t, kind: "update", diff: "@@ -1 +1 @@\n-a\n+b\n" }));
     this.host.adapter.steps = [
-      () => this.write(files), new TurnDetail(DetailKind.FileChange, "changes", { changes, status: "completed" }, null)
+      () => {
+        this.write(files);
+        for (const [name, target] of Object.entries(links))
+          symlinkSync(join(this.folder, target), join(this.folder, name), "junction");
+      }, new TurnDetail(DetailKind.FileChange, "changes", { changes, status: "completed" }, null)
     ];
   }
 
@@ -99,23 +105,65 @@ export class CheckedChat {
     }
   }
 
-  public async replyAsync(files: Readonly<Record<string, string>> = { "src/cart.ts": "one\ntwo\n" }): Promise<Message> {
-    this.edit(files);
+  public async replyAsync(files: Readonly<Record<string, string>> = { "src/cart.ts": "one\ntwo\n" },
+    links: Readonly<Record<string, string>> = {}): Promise<Message> {
+    this.edit(files, links);
     const sent = await this.host.engine.sendAsync(new MessageSendParams(this.chat.id, "Keep the items.", null, null, [], [], this.author.id));
     await this.host.engine.waitForIdle();
-    const reply = await this.host.messages.findAsync(sent.replies[0]?.id ?? String.empty);
+    return this.repliedAsync(sent.replies[0]?.id);
+  }
+
+  public async replyOutsideAsync(): Promise<Message> {
+    this.edit({ "src/cart.ts": "one\ntwo\n" });
+    await this.host.engine.sendOutsideAsync(this.author.id, "Keep the items.", "Codex", this.chat.id);
+    return this.lastReplyAsync();
+  }
+
+  public async replyAutomationAsync(mode: string): Promise<Message> {
+    this.edit({ "src/cart.ts": "one\ntwo\n" });
+    const { kind, id, level } = await this.host.engine.automationModeAsync(this.author.id, this.chat.id, mode);
+    await this.host.engine.sendAutomationAsync(new AutomationSend(this.chat.id, this.author.id, "Keep the items.", "Morning check",
+      new SenderAutomation("automation-1", kind, id, level), false), new AbortController().signal, () => Promise.resolve());
+    return this.lastReplyAsync();
+  }
+
+  private async lastReplyAsync(): Promise<Message> {
+    await this.host.engine.waitForIdle();
+    return this.repliedAsync((await this.host.messages.listAsync(new MessageListParams(this.chat.id, null))).at(-1)?.id);
+  }
+
+  private async repliedAsync(id: string | undefined): Promise<Message> {
+    const reply = await this.host.messages.findAsync(id ?? String.empty);
     Assert.isNotNull(reply);
     this.host.adapter.steps = [];
     return reply;
   }
 
   public async startAsync(reply: Message, runsCommands: boolean = false): Promise<WorkCheck> {
-    const { commandsKey } = await this.readAsync(reply);
-    return this.host.engine.startWorkCheckAsync(new WorkCheckStartParams(reply.id, this.checker.id, runsCommands, commandsKey));
+    return this.host.engine.startWorkCheckAsync(await this.startOfAsync(reply, runsCommands));
+  }
+
+  public async startOfAsync(reply: Message, runsCommands: boolean = false, key: string | null = null): Promise<WorkCheckStartParams> {
+    const { candidates, commandsKey } = await this.readAsync(reply);
+    const shown = candidates.find(t => t.teammateId === this.checker.id);
+    const checker = shown ?? new CheckCandidate(this.checker.id, this.checker.name, this.other.descriptor.displayName, false, this.checker.providerId, null);
+    return new WorkCheckStartParams(reply.id, checker, runsCommands, key ?? commandsKey);
+  }
+
+  public async acceptAsync(reply: Message, seenKey?: string): Promise<WorkCheckChanges | null> {
+    return this.host.engine.acceptWorkCheckAsync(new WorkCheckAcceptParams(reply.id, (await this.checkOfAsync(reply)).at, seenKey));
+  }
+
+  public async sendBackAsync(reply: Message, text: string = "Please finish it."): Promise<void> {
+    await this.host.engine.sendWorkBackAsync(new WorkCheckSendBackParams(reply.id, (await this.checkOfAsync(reply)).at, text));
   }
 
   public readAsync(reply: Message): Promise<WorkCheckOptions> {
     return this.host.engine.readWorkCheckAsync(new MessageIdParams(reply.id));
+  }
+
+  public changesAsync(reply: Message): Promise<WorkCheckChanges> {
+    return this.host.engine.readWorkCheckChangesAsync(new MessageIdParams(reply.id));
   }
 
   public listAsync(): Promise<WorkChecksPayload> {

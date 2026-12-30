@@ -187,6 +187,9 @@ export class Resources {
   public static readonly historyReadsAtOnce: number = 1;
   public static readonly historyReadPatienceMilliseconds: number = 200;
   public static readonly openingReadPatienceMilliseconds: number = 800;
+  public static readonly checksReadPatienceMilliseconds: number = 400;
+  public static readonly checkedFilesReadIntervalMilliseconds: number = 30_000;
+  public static readonly workChangedAgain: string = "The files changed again just now, so nothing is accepted yet.";
   public static readonly slowSendMilliseconds: number = 1_000;
   public static readonly loadedContentLength: number = 64 * 1024 * 1024;
   public static readonly stepTextLimit: number = 16 * 1024 * 1024;
@@ -2020,6 +2023,8 @@ export class Resources {
   public static readonly apiKeysPageName: string = "teamrun.apiKeys";
   public static readonly instructionsPageName: string = "teamrun.instructions";
   public static readonly scratchFoldersPageName: string = "teamrun.scratchFolders";
+  public static readonly privateFoldersPageName: string = "teamrun.privateFolders";
+  public static readonly lightCheckTextSelector: string = "nol-teamrun-work-check p";
   public static readonly windowsPlatformPrefix: string = "Win";
   public static readonly trashName: string = ProtocolResources.trashNameOf(navigator.platform);
   public static readonly scratchFoldersTitle: string = "Scratch folders";
@@ -5685,6 +5690,14 @@ export class Resources {
     if (minutes < 60)
       return `${minutes}m ${seconds % 60}s`;
     return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+  }
+
+  public static formatShownFiles(messageId: string, at: string, said: string): string {
+    return `${messageId} ${at} ${said}`;
+  }
+
+  public static formatWorkAccepted(checker: string): string {
+    return `${checker} checked it, and you accepted it.`;
   }
 
   public static formatShowMoreFiles(count: number): string {

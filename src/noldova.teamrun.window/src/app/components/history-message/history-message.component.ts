@@ -145,6 +145,7 @@ import { UsageHandOffLineComponent } from "../usage-hand-off-line/usage-hand-off
 import { WaitingCountComponent } from "../waiting-count/waiting-count.component";
 import { WaitingLineComponent } from "../waiting-line/waiting-line.component";
 import { WakeLineComponent } from "../wake-line/wake-line.component";
+import { WorkCheckComponent } from "../work-check/work-check.component";
 import { MessageRowRules } from "./message-row-rules";
 
 @Component({
@@ -156,7 +157,7 @@ import { MessageRowRules } from "./message-row-rules";
     MessageFooterEndDirective, MessageImageDirective, MessageSlotDirective, NgTemplateOutlet, RowStartDirective,
     PageCardComponent, PlanCardComponent, PopoverTriggerDirective, ReplyApprovalsComponent, ReplyLineComponent, ReplyStatsComponent, RequestCardComponent, RequestLineComponent, RunningWorkComponent, SentMessageComponent,
     ShellRunOutputDirective, StatsWidthDirective, TextClickDirective, TooltipDirective, UsageHandOffLineComponent, VirtualRowEndDirective, WaitingCountComponent, WaitingLineComponent,
-    WakeLineComponent
+    WakeLineComponent, WorkCheckComponent
   ],
   providers: [ImageViewerService.provider, BackgroundTaskStoreService.provider, ClippedContentService.provider, ReplyLinksService],
   host: {
@@ -646,6 +647,11 @@ export class HistoryMessageComponent extends MessageRowRules implements ILightRo
 
   protected retryClipped(sequences: readonly number[]): void {
     void this.clipped.loadAsync(this.message(), sequences);
+  }
+
+  protected showFiles(): void {
+    this.filesExpansion().fileList.set(true);
+    this.filesExpansion().allFiles.set(true);
   }
 
   protected retryChanges(): void {

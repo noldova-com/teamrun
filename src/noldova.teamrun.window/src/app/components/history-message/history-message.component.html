@@ -388,6 +388,9 @@ LICENSE file in the root directory of this source tree.
   <ng-template [nolMessageSlot]="resources.filesSlot" [nolMessageSlotKind]="resources.cardSlotKind">
     @if (areSlotsShown()) {
       <nol-teamrun-edited-files class="reply-files" [edits]="edits()" [fullEdits]="openEdits()" [rootPath]="rootPath()" [expansion]="filesExpansion()" [foldable]="true" />
+      @if (checkedReply(); as reply) {
+        <nol-teamrun-work-check [chatId]="reply.chatId" [messageId]="reply.id" [writer]="author().name" (shown)="showFiles()" />
+      }
     }
   </ng-template>
   <ng-template [nolMessageSlot]="resources.clippedFilesSlot">

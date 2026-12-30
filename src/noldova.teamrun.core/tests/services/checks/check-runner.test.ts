@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -43,6 +43,59 @@ export class CheckRunnerTests {
     Assert.areEqual("The build runs now.|The tests run now.", this.shown.join("|"));
     Assert.areEqual("Passed The build and the tests passed.", `${ended.state} ${ended.text}${ended.output}`);
     Assert.areEqual(0, this.timer.pending);
+  }
+
+  @TestMethod
+  public async startsACommandInTheFolderALinkLeadsTo(): Promise<void> {
+    using work = CheckRunnerTests.folder({ build: "tsc" });
+    const link = `${work.path}-link`;
+    symlinkSync(work.path, link, "junction");
+    const run = new CheckRunner(this.starter, this.timer).runAsync(link, [], await CheckCommandReader.readAsync(link), this.stopping.signal,
+      () => Promise.resolve());
+
+    const build = await this.commandAsync(1);
+    build.end(0);
+
+    Assert.areEqual(`${realpathSync(work.path)} Passed`, `${build.directory} ${(await run).state}`);
+  }
+
+  @TestMethod
+  @TestData("before the start", "tsc", "Nothing was built or tested, as the commands for it or their folder changed.", 0)
+  @TestData("while the build is prepared", "tsc", "Nothing was built or tested, as the commands for it or their folder changed.", 0)
+  @TestData("while the build is prepared", "tsc -b", "Nothing was built or tested, as the commands for it or their folder changed.", 0)
+  @TestData("between the build and the tests", "tsc", "The build passed. The tests didn't run, as the command for them or its folder changed.", 1)
+  @TestData("while the tests are prepared", "tsc", "The build passed. The tests didn't run, as the command for them or its folder changed.", 1)
+  public async runsNothingWhereALinkLeadsLater(when: string, build: string, text: string, count: number): Promise<void> {
+    using first = CheckRunnerTests.folder({ build: "tsc", test: "node --test" });
+    using second = CheckRunnerTests.folder({ build, test: "node --test" });
+    const link = `${first.path}-link`;
+    const turn = (): void => {
+      unlinkSync(link);
+      symlinkSync(second.path, link, "junction");
+    };
+    symlinkSync(first.path, link, "junction");
+    const commands = await CheckCommandReader.readAsync(link);
+    let prepared = 0;
+    this.starter.preparing = () => {
+      prepared++;
+      if (when === "while the build is prepared" && prepared === 1 || when === "while the tests are prepared" && prepared === 2)
+        turn();
+      return Promise.resolve();
+    };
+    if (when === "before the start")
+      turn();
+
+    const run = new CheckRunner(this.starter, this.timer).runAsync(link, [], commands, this.stopping.signal, t => this.show(t));
+    if (count > 0) {
+      const started = await this.commandAsync(1);
+      if (when === "between the build and the tests")
+        turn();
+      started.end(0);
+    }
+    const ended = await run;
+
+    Assert.areEqual(`None ${text}`, `${ended.state} ${ended.text}`);
+    Assert.areEqual([first.path].slice(0, count).map(t => realpathSync(t)).join(), this.starter.started.map(t => t.directory).join());
   }
 
   @TestMethod
@@ -175,8 +228,8 @@ export class CheckRunnerTests {
     build.end(0);
     const half = await run;
 
-    Assert.areEqual("None Nothing was built or tested, as the work changed the commands for it.", `${never.state} ${never.text}`);
-    Assert.areEqual("None The build passed. The tests didn't run, as the command for them changed.", `${half.state} ${half.text}`);
+    Assert.areEqual("None Nothing was built or tested, as the commands for it or their folder changed.", `${never.state} ${never.text}`);
+    Assert.areEqual("None The build passed. The tests didn't run, as the command for them or its folder changed.", `${half.state} ${half.text}`);
     Assert.areEqual(1, this.starter.started.length);
   }
 

@@ -48,9 +48,11 @@ import {
   type PrivateFoldersPayload,
   type ReminderCancelParams,
   type WorkCheck,
+  type WorkCheckChanges,
   type WorkCheckOptions,
   type WorkCheckSendBackParams,
   type WorkChecksPayload,
+  type WorkCheckAcceptParams,
   type WorkCheckStartParams,
   type ChatRewindParams,
   ChatRewindResult,
@@ -464,8 +466,8 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
       answeredAsync: (reply, transaction) => this.answeredAsync(reply, transaction),
       requireTeammateAsync: (id, transaction) => this.requireTeammateAsync(id, transaction),
       capEndsTasksAsync: (teammate, chatId, limit) => this.capEndsTasksAsync(teammate, chatId, limit),
-      sendMessageAsync: (params, prompt, allowed, signal, outside, commandLine, revoked, queued, place, mark) =>
-        this.sendPlanner.sendMessageAsync(params, prompt, allowed, signal, outside, commandLine, revoked, queued, place, mark),
+      sendMessageAsync: (params, prompt, allowed, signal, outside, commandLine, revoked, queued, place, mark, checkedReplyId) =>
+        this.sendPlanner.sendMessageAsync(params, prompt, allowed, signal, outside, commandLine, revoked, queued, place, mark, checkedReplyId),
       toolModeOfAsync: open => this.toolModeOfAsync(open),
       modeIn: requested => this.modeIn(requested),
       nameOf: reply => this.nameOf(reply),
@@ -779,6 +781,10 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     return this.workChecks.readAsync(params);
   }
 
+  public readWorkCheckChangesAsync(params: MessageIdParams): Promise<WorkCheckChanges> {
+    return this.workChecks.readChangesAsync(params);
+  }
+
   public startWorkCheckAsync(params: WorkCheckStartParams): Promise<WorkCheck> {
     return this.workChecks.startAsync(params);
   }
@@ -787,7 +793,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     return this.workChecks.stopAsync(params);
   }
 
-  public acceptWorkCheckAsync(params: MessageIdParams): Promise<void> {
+  public acceptWorkCheckAsync(params: WorkCheckAcceptParams): Promise<WorkCheckChanges | null> {
     return this.workChecks.acceptAsync(params);
   }
 
@@ -2046,7 +2052,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
       return [];
     if (owners.length > 0)
       return owners;
-    const sources = payloads.map(t => t[Resources.wakeSourceMessageField]);
+    const sources = payloads.flatMap(t => [t[Resources.wakeSourceMessageField], t[Resources.checkedReplyField]]);
     return (await this.foundAsync([message.inReplyTo, ...sources].filter(Object.isString), transaction)).slice(0, 1);
   }
 

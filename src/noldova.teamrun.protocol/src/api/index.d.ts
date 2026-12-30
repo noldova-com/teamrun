@@ -1523,7 +1523,7 @@ export declare enum MethodName {
    * Publishes `RemindersChanged`. Parameters: `ReminderCancelParams`. Result: `ChatRemindersPayload`, with those that still wait.
    */
   ReminderCancel = "ReminderCancel",
-  /** Lists the checks of a chat's replies. Parameters: `ChatIdParams`. Result: `WorkChecksPayload`. */
+  /** Lists the checks of a chat's replies without reading a checked file. Parameters: `ChatIdParams`. Result: `WorkChecksPayload`. */
   WorkCheckList = "WorkCheckList",
   /**
    * Reads who can check a reply's work and what would build and test it, or why no check can start. Parameters: `MessageIdParams`.
@@ -1531,18 +1531,27 @@ export declare enum MethodName {
    */
   WorkCheckRead = "WorkCheckRead",
   /**
+   * Reads the checked files again, to tell which of them changed after the check. Parameters: `MessageIdParams`. Result: `WorkCheckChanges`;
+   * `NotFound` when the check is gone, and `Unavailable` when the folder can't be read.
+   */
+  WorkCheckChanges = "WorkCheckChanges",
+  /**
    * Starts a check of a reply's work and publishes `WorkChecksChanged` at every step. Parameters: `WorkCheckStartParams`. Result: `WorkCheck`;
-   * `Conflict` while one runs, for a change that is checked already, for changed commands, and where `WorkCheckRead` tells a refusal, and
-   * `Unavailable` for a teammate that can't check.
+   * `Conflict` while one runs, for a change that is checked already, for changed commands, for a teammate that answers with another provider or model
+   * than it was shown with, and where `WorkCheckRead` tells a refusal, and `Unavailable` for a teammate that can't check.
    */
   WorkCheckStart = "WorkCheckStart",
   /** Stops a running check with everything it started, and answers once it has ended. Parameters: `MessageIdParams`. Result: `null`. */
   WorkCheckStop = "WorkCheckStop",
-  /** Notes that the person accepts checked work; commits nothing. Parameters: `MessageIdParams`. Result: `null`; `Conflict` while it runs. */
+  /**
+   * Compares the checked files and notes that the person accepts the work, unless one changed and the person didn't see that; commits nothing.
+   * Parameters: `WorkCheckAcceptParams`. Result: `null` once it is accepted, or the `WorkCheckChanges` the person has to see first; `Conflict` while it
+   * runs, or when a newer check took its place, and `Unavailable` when the folder can't be read.
+   */
   WorkCheckAccept = "WorkCheckAccept",
   /**
    * Sends checked work back to its author, with the person's words and what the check left open, and ends the check. Parameters:
-   * `WorkCheckSendBackParams`. Result: `null`; `Conflict` while it runs or is on its way back already.
+   * `WorkCheckSendBackParams`. Result: `null`; `Conflict` while it runs, is on its way back already, or a newer check took its place.
    */
   WorkCheckSendBack = "WorkCheckSendBack",
   /** Reads the list of private folders. Parameters: `null`. Result: `PrivateFoldersPayload`. */
@@ -24324,8 +24333,6 @@ export declare class WorkCheck {
   public readonly unsure: readonly string[];
   /** What the check did not cover, in sentences. */
   public readonly limits: readonly string[];
-  /** The files that changed after the check. */
-  public readonly changedSince: readonly string[];
 
   /**
    * Initializes the value.
@@ -24348,12 +24355,11 @@ export declare class WorkCheck {
    * @param runs How the build and the tests ended.
    * @param unsure The questions only the person can answer.
    * @param limits What the check did not cover, in sentences.
-   * @param changedSince The files that changed after the check.
    * @throws {ArgumentException} When `chatId` or `messageId` is blank.
    */
   public constructor(chatId: string, messageId: string, checkerId: string, checker: string, provider: string, writer: string, state: WorkCheckState,
     at: string, step?: string, what?: string, why?: string, files?: number, added?: number, removed?: number, found?: number,
-    points?: readonly CheckedPoint[], runs?: readonly CheckedRun[], unsure?: readonly string[], limits?: readonly string[], changedSince?: readonly string[]);
+    points?: readonly CheckedPoint[], runs?: readonly CheckedRun[], unsure?: readonly string[], limits?: readonly string[]);
 
   /** Whether the check still runs. */
   public get isRunning(): boolean;
@@ -24468,6 +24474,10 @@ export declare class CheckCandidate {
   public readonly provider: string;
   /** Whether the reply's author has the same provider. */
   public readonly isSameProvider: boolean;
+  /** The id of its provider. */
+  public readonly providerId: string;
+  /** The model it answers with, or `null` for its provider's own choice. */
+  public readonly model: string | null;
 
   /**
    * Initializes the value.
@@ -24475,9 +24485,17 @@ export declare class CheckCandidate {
    * @param name Its name.
    * @param provider The name of its provider.
    * @param isSameProvider Whether the reply's author has the same provider.
+   * @param providerId The id of its provider.
+   * @param model The model it answers with, or `null` for its provider's own choice.
    * @throws {ArgumentException} When `teammateId` is blank.
    */
-  public constructor(teammateId: string, name: string, provider: string, isSameProvider: boolean);
+  public constructor(teammateId: string, name: string, provider: string, isSameProvider: boolean, providerId: string, model: string | null);
+
+  /**
+   * Tells whether the teammate answers with the same provider and model.
+   * @param other The teammate at another time.
+   */
+  public answersAs(other: CheckCandidate): boolean;
 
   /**
    * Reads the value from JSON.
@@ -24548,6 +24566,48 @@ export declare class WorkCheckOptions {
   public toJson(): JsonObject;
 }
 
+/** Which checked files changed after a check. */
+export declare class WorkCheckChanges {
+  /** The checked reply's id. */
+  public readonly messageId: string;
+  /** The time of the check the files were compared with, as `WorkCheck.at`. */
+  public readonly at: string;
+  /** The files known to hold something else now; none when nothing changed or the check has no result. */
+  public readonly files: readonly string[];
+  /** A key for the checked files' current marks; a change to content that can't be read now may leave it as it is. */
+  public readonly filesKey: string;
+  /**
+   * The paths whose content couldn't be read at the check or can't be now, so a change there may go undetected; one that is another kind now, such as a file
+   * that became a folder, is in `files` too.
+   */
+  public readonly uncompared: readonly string[];
+
+  /**
+   * Initializes the value.
+   * @param messageId The checked reply's id.
+   * @param at The time of the check the files were compared with.
+   * @param files The files known to hold something else now.
+   * @param filesKey A key for the checked files' current marks.
+   * @param uncompared The paths whose content couldn't be read at the check or can't be now; none by default.
+   * @throws {ArgumentException} When `messageId` is blank.
+   */
+  public constructor(messageId: string, at: string, files: readonly string[], filesKey: string, uncompared?: readonly string[]);
+
+  /** Whether there is nothing to tell: no file changed, and each could be compared. */
+  public get isEmpty(): boolean;
+
+  /**
+   * Reads the value from JSON.
+   * @param value The JSON value.
+   * @param path The JSON path errors name.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromJson(value: unknown, path?: string): WorkCheckChanges;
+
+  /** Returns the JSON object. */
+  public toJson(): JsonObject;
+}
+
 /** The checks of a chat's replies. */
 export declare class WorkChecksPayload {
   /** The chat's id. */
@@ -24589,8 +24649,8 @@ export declare class WorkChecksPayload {
 export declare class WorkCheckStartParams {
   /** The reply's id. */
   public readonly messageId: string;
-  /** The checker's id. */
-  public readonly teammateId: string;
+  /** The checker, as `WorkCheckRead` gave it. */
+  public readonly checker: CheckCandidate;
   /** Whether the person wants the build and the tests to run. */
   public readonly runsCommands: boolean;
   /** The key of the commands the person saw. */
@@ -24599,12 +24659,12 @@ export declare class WorkCheckStartParams {
   /**
    * Initializes the value.
    * @param messageId The reply's id.
-   * @param teammateId The checker's id.
+   * @param checker The checker, as `WorkCheckRead` gave it.
    * @param runsCommands Whether the person wants the build and the tests to run.
    * @param commandsKey The key of the commands the person saw.
-   * @throws {ArgumentException} When `messageId` or `teammateId` is blank.
+   * @throws {ArgumentException} When `messageId` is blank.
    */
-  public constructor(messageId: string, teammateId: string, runsCommands: boolean, commandsKey: string);
+  public constructor(messageId: string, checker: CheckCandidate, runsCommands: boolean, commandsKey: string);
 
   /**
    * Reads the value from JSON.
@@ -24625,20 +24685,60 @@ export declare class WorkCheckStartParams {
   public toJson(): JsonObject;
 }
 
+/** Names the check the person accepts. */
+export declare class WorkCheckAcceptParams {
+  /** The reply's id. */
+  public readonly messageId: string;
+  /** The time of the check the person saw, its `at`. */
+  public readonly at: string;
+  /** The `filesKey` of the changes the person saw; empty when the card showed none. */
+  public readonly seenKey: string;
+
+  /**
+   * Initializes the value.
+   * @param messageId The reply's id.
+   * @param at The time of the check the person saw, its `at`.
+   * @param seenKey The `filesKey` of the changes the person saw; empty by default, when the card showed none.
+   * @throws {ArgumentException} When `messageId` or `at` is blank.
+   */
+  public constructor(messageId: string, at: string, seenKey?: string);
+
+  /**
+   * Reads the value from JSON.
+   * @param value The JSON value.
+   * @param path The JSON path errors name.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromJson(value: unknown, path?: string): WorkCheckAcceptParams;
+
+  /**
+   * Reads the value from a reader.
+   * @param reader The reader.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromReader(reader: JsonReader): WorkCheckAcceptParams;
+
+  /** Returns the JSON object. */
+  public toJson(): JsonObject;
+}
+
 /** What sends checked work back to its author. */
 export declare class WorkCheckSendBackParams {
   /** The reply's id. */
   public readonly messageId: string;
+  /** The time of the check the person saw, its `at`. */
+  public readonly at: string;
   /** The person's words, or empty. */
   public readonly text: string;
 
   /**
    * Initializes the value.
    * @param messageId The reply's id.
+   * @param at The time of the check the person saw, its `at`.
    * @param text The person's words, or empty.
-   * @throws {ArgumentException} When `messageId` is blank.
+   * @throws {ArgumentException} When `messageId` or `at` is blank.
    */
-  public constructor(messageId: string, text: string);
+  public constructor(messageId: string, at: string, text: string);
 
   /**
    * Reads the value from JSON.

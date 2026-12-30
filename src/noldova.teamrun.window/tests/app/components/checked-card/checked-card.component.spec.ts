@@ -9,12 +9,13 @@
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
-import { CheckedPoint, CheckedRun, CheckedRunState, WorkCheck, WorkCheckState } from "@noldova/teamrun.protocol";
+import { CheckedPoint, CheckedRun, CheckedRunState, WorkCheck, WorkCheckChanges, WorkCheckState } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
 import { CheckedCardComponent } from "../../../../src/app/components/checked-card/checked-card.component";
+import { CheckNews } from "../../../../src/app/models/check-news";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -22,6 +23,7 @@ import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("CheckedCardComponent", () => {
   const base = new WorkCheck("c1", "m1", "ben", "Ben", "Codex", "Ada", WorkCheckState.Done, SampleData.timestamp);
+  const newer = "2026-09-10T09:00:00.000Z";
   const open = new CheckedPoint("The total is lost at zero.", null, "src/cart.ts", 12);
   const answered = new CheckedPoint("The name is cut.", "It is meant to be.", null, null);
   const full = base.with({
@@ -29,7 +31,7 @@ describe("CheckedCardComponent", () => {
     runs: [new CheckedRun("Build passed.", CheckedRunState.Passed, ""), new CheckedRun("The tests failed.", CheckedRunState.Failed,
       `cart.test.ts: ${"x".repeat(300)}`),
       new CheckedRun("Nothing was run.", CheckedRunState.None, "")],
-    unsure: ["Should an empty cart stay?"], limits: ["Ben didn't see the text of big.csv."], changedSince: ["a.ts", "b.ts", "c.ts", "d.ts", "e.ts"]
+    unsure: ["Should an empty cart stay?"], limits: ["Ben didn't see the text of big.csv."]
   });
   let fixture: ComponentFixture<CheckedCardComponent>;
   let said: string[];
@@ -48,8 +50,12 @@ describe("CheckedCardComponent", () => {
     field.dispatchEvent(new Event("input"));
     await fixture.whenStable();
   };
-  const showAsync = async (work: WorkCheck): Promise<void> => {
+  const newsOf = (...files: readonly string[]): CheckNews => CheckNews.of(new WorkCheckChanges("m1", base.at, files, "k1"));
+  const uncomparedOf = (files: readonly string[], ...uncompared: readonly string[]): CheckNews =>
+    CheckNews.of(new WorkCheckChanges("m1", base.at, files, "k1", uncompared));
+  const showAsync = async (work: WorkCheck, news: CheckNews | null = null): Promise<void> => {
     fixture.componentRef.setInput("work", work);
+    fixture.componentRef.setInput("news", news);
     await fixture.whenStable();
   };
 
@@ -84,17 +90,36 @@ describe("CheckedCardComponent", () => {
     expect(text()).toContain(`Ben Codex ${sentence}`);
   });
 
-  it("shows what changed, the points with the answers, the runs, the questions, what wasn't seen and what changed since", async () => {
+  it("shows what changed, the points with the answers, the runs, the questions, and what wasn't seen", async () => {
     await showAsync(full);
 
     for (const part of ["The cart keeps its items.", "They were lost on a restart.", "2 files, 14 lines added, 3 removed", "8:00 AM",
       "The total is lost at zero. src/cart.ts",
       "Ada answered: It is meant to be.", "Build passed.", "The tests failed.", "cart.test.ts", "Nothing was run.", "Not sure: Should an empty cart stay?",
-      "Ben didn't see the text of big.csv.", "Changed after the check: a.ts, b.ts, c.ts and 2 more"])
+      "Ben didn't see the text of big.csv."])
       expect(text()).toContain(part);
-    await showAsync(base.with({ files: 1, added: 1, changedSince: ["a.ts"] }));
+    await showAsync(base.with({ files: 1, added: 1 }));
     expect(text()).toContain("1 file, 1 line added, 0 removed");
-    expect(text()).toContain("Changed after the check: a.ts");
+  });
+
+  it("keeps an empty line until the files are read, then says what changed, and has none for a check without a result", async () => {
+    const line = (): string | undefined => element().querySelector(".since")?.textContent.replace("history", "").replaceAll(/\s+/gu, " ").trim();
+    const said: (string | undefined)[] = [];
+    for (const news of [null, newsOf(), newsOf("a.ts"), newsOf("a.ts", "b.ts"), CheckNews.unread(base.at), uncomparedOf([], "shared"),
+      uncomparedOf([], "shared", "data"), uncomparedOf(["a.ts"], "shared")]) {
+      await showAsync(base, news);
+      said.push(line());
+    }
+    for (const state of [WorkCheckState.Running, WorkCheckState.Stopped, WorkCheckState.Failed]) {
+      await showAsync(base.with({ state }), newsOf());
+      said.push(line());
+    }
+
+    expect(said).toEqual(["", "Nothing changed since", "1 file changed since a.ts", "2 files changed since a.ts, b.ts", "The files can't be read now",
+      "1 path couldn't be compared shared; later changes there may go undetected",
+      "2 paths couldn't be compared shared, data; later changes there may go undetected",
+      "1 file changed since, 1 couldn't be compared a.ts; not compared: shared; later changes there may go undetected",
+      undefined, undefined, undefined]);
   });
 
   it("offers Stop while it runs, a plain Accept only for work without anything open and none for an unfinished check, and says each press", async () => {
@@ -103,7 +128,7 @@ describe("CheckedCardComponent", () => {
     const rows = element().querySelector(".rows");
     await press("Stop the check");
 
-    for (const work of [full, base.with({ changedSince: ["a.ts"] }),
+    for (const work of [full,
       base.with({ runs: [new CheckedRun("The tests failed.", CheckedRunState.Failed, "")] })]) {
       await showAsync(work);
       expect(buttons()[0]).toBe("Accept as it is");
@@ -115,7 +140,14 @@ describe("CheckedCardComponent", () => {
     await showAsync(base);
     expect([buttons(), element().querySelector(".rows") === rows, rows?.getAttribute("aria-live")])
       .toEqual([["Accept", "Send back", "Show the change"], true, "polite"]);
+    const accept = Required.of(element().querySelector(".acts button"));
+    const looks = [accept.className];
+    await showAsync(base, newsOf("a.ts"));
+    looks.push(accept.className);
+    const line = Required.of(element().querySelector(".since"));
+    expect([buttons()[0], looks[0] === looks[1], line.getAttribute("aria-live")]).toEqual(["Accept", false, null]);
     await press("Accept");
+    expect(line.getAttribute("aria-live")).toBe("polite");
     await press("Show the change");
 
     expect(said).toEqual(["stopped", "accepted", "shown"]);
@@ -141,6 +173,26 @@ describe("CheckedCardComponent", () => {
     await type("Keep the name.");
     await press("Send back");
     expect(said).toEqual(["Keep the name."]);
+  });
+
+  it.each([
+    { what: "ended again", later: base.with({ at: newer }) },
+    { what: "is another reply's", later: new WorkCheck("c1", "m2", "ben", "Ben", "Codex", "Ada", WorkCheckState.Done, SampleData.timestamp) }
+  ])("keeps the words when the check $what, and sends them only once the person read it", async ({ later }) => {
+    await press("Send back");
+    await type("Keep the total.");
+
+    await showAsync(later.with({ state: WorkCheckState.Running }));
+    expect([words()?.value, buttons()]).toEqual(["Keep the total.", ["Cancel"]]);
+    await showAsync(later);
+    expect([words()?.value, buttons()]).toEqual(["Keep the total.", ["I've read it", "Cancel"]]);
+    expect(element().querySelector("[role='alert']")?.textContent).toBe("The check changed while you wrote. Read it before you send your words back.");
+
+    await press("I've read it");
+    expect([document.activeElement, element().querySelector("[role='alert']"), buttons()]).toEqual([words(), null, ["Send back", "Cancel"]]);
+    expect(said).toEqual([]);
+    await press("Send back");
+    expect(said).toEqual(["Keep the total."]);
   });
 
   it("takes the words from its field alone, not from an input event of something in it", async () => {
@@ -193,10 +245,33 @@ describe("CheckedCardComponent", () => {
 
     afterEach(() => AppearanceFixture.reset());
 
-    it.each([15, 20, 48])("cuts and covers nothing at %i rem, names every control and starts all texts at one edge", async width => {
+    it.each([15, 20, 48])("moves nothing at %d rem, whatever the files turn out to hold", async width => {
       element().style.width = `${width}rem`;
-      await showAsync(full);
+      const places = (): readonly (readonly number[])[] => [element(), ...element().querySelectorAll(".row, button")].map(t => {
+        const { top, left, width: across, height } = t.getBoundingClientRect();
+        return [top, left, across, height].map(u => Math.round(u * 10));
+      });
+      await showAsync(base.with({ what: "The cart keeps its items." }));
+      const first = places();
+      const line = parseFloat(getComputedStyle(Required.of(element().querySelector(".rows p"))).lineHeight);
+
+      for (const news of [newsOf(), newsOf("a.ts"), newsOf(...Array.from({ length: 40 }, (_, index) => `src/parts/part-${index}.ts`)),
+        CheckNews.unread(base.at), uncomparedOf(["src/cart.ts"], "src/shared")]) {
+        await showAsync(base.with({ what: "The cart keeps its items." }), news);
+        expect(places()).toEqual(first);
+      }
+      expect(Required.of(element().querySelector(".since p")).getBoundingClientRect().height).toBeCloseTo(line, 0);
+      expect([AccessibilityFixture.clipped(element()), AccessibilityFixture.overlapping(element())]).toEqual([[], []]);
+    });
+
+    it.each([
+      { width: 15, isLater: false }, { width: 15, isLater: true }, { width: 20, isLater: false }, { width: 48, isLater: false }, { width: 48, isLater: true }
+    ])("cuts and covers nothing at $width rem, names every control and starts all texts at one edge, later: $isLater", async ({ width, isLater }) => {
+      element().style.width = `${width}rem`;
+      await showAsync(full, newsOf("a.ts"));
       await press("Send back");
+      if (isLater)
+        await showAsync(full.with({ at: newer }), newsOf("a.ts"));
       const card = element().getBoundingClientRect();
 
       expect(element().scrollWidth).toBeLessThanOrEqual(element().clientWidth);
