@@ -440,6 +440,7 @@ If you deny, the reply says the teammate didn't start, and why.
 A `teamrun send` with no teammate's sender token counts as read-only here: see [Messages with no sender token](command-line.md#messages-with-no-sender-token).
 
 While a request waits, its chat in the Explorer says **Waiting for permission**; the reply shows the card.
+You can also answer it on the page [Today](today.md), which lists the requests of all chats.
 
 If you lower a mode while a request waits, each waiting request the new mode refuses closes at once, so a late **Allow once** can't grant it.
 It closes as denied, or as cancelled when the new mode stops the reply first.

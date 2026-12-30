@@ -14,6 +14,7 @@ export class DocsWords {
     "\\b\\d{1,2}:\\d{2}(?=\\s[AP]M\\b)": "10:24",
     "(?<=\\b10:24\\s)[AP]M\\b": "AM",
     "(?<=\\bLast backup: .*, )\\d+(?:\\.\\d)? [KMG]B\\b": "1.2 MB",
+    "^(?:now|\\d{1,2} min)$": "2 min",
     "(?<=\\bWork(?:ed|ing) for )\\d+s\\b": "4s",
     "(?:\\/[^\\s\\/]+)+\\/tre-[A-Za-z0-9]{6}\\b": "/tmp/tre-000000",
     "\\btre-[A-Za-z0-9]{6}\\b": "tre-000000",
