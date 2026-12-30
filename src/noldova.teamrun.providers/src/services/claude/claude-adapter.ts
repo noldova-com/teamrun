@@ -462,6 +462,10 @@ export class ClaudeAdapter implements IProviderAdapter {
       turn = await this.runQuery(command, request, served, resume, prompt, effort, profileDir, listener, signal, shutdowns);
       if (Object.isNull(resume) || turn.hasStarted || turn.outcome !== TurnOutcome.Failed || signal.aborted || shutdowns !== this.shutdowns)
         return this.remember(request, turn);
+      if (request.requiresSession) {
+        const failed = turn.toResult();
+        return TurnResult.ofUnopenedSession(resume, failed.observed, String(failed.error), failed.action, failed.limit);
+      }
       if (turn.isAccountRefused) {
         reason = Resources.claudeAccountRefused;
         break;
@@ -974,7 +978,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       this.throwIfStopped(shutdowns);
       query = this.queryFactory.start(chat.input,
         this.createOptions(command, request, model, resume, effort, chat, { ...environment, ...handoff.environment }, trusted, memory, handoff, readsRoleAnew),
-        this.originOf(request.provider), handoff.secret);
+        this.originOf(request.provider), handoff.secret, (code, endedBy) => chat.onProgramExit(code, endedBy));
     }
     catch (error) {
       chat.close();

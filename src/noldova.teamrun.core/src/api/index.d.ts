@@ -1735,6 +1735,13 @@ export interface ITurnListener {
   onCommandSettled?(toolUseId: string): void;
 
   /**
+   * Reports the unexpected end of the provider program during a turn.
+   * @param code The exit code, when the system gave one.
+   * @param signal The signal that ended the program, when known.
+   */
+  onProgramExit?(code: number | null, signal: string | null): void;
+
+  /**
    * Reports that the provider is retrying a request that failed, such as on a rate limit, an overloaded service or a lost connection, so the
    * reply shows it isn't hung; absent on a listener that shows no retries.
    * @param retry Which retry it is and why, sent anew on each retry; `null` once the turn goes on or ends its retries.
@@ -8566,6 +8573,27 @@ export declare class Resources {
    * Why a send ended without a message: the person stopped it while it waited for the disk.
    */
   public static readonly messageTakenBack: string;
+  /** The message for a clean exit before a reply finished. */
+  public static readonly programClosed: string;
+  /** The message for a termination signal. */
+  public static readonly programEndedOutside: string;
+  /** The notice before the session resumes. */
+  public static readonly resumingProgram: string;
+  /** The instruction to continue the interrupted reply. */
+  public static readonly continueAfterExit: string;
+  /** Signals that end the provider from outside. */
+  public static readonly terminationSignals: readonly string[];
+  /** The exit codes corresponding to those signals. */
+  public static readonly terminationCodes: readonly number[];
+  /**
+   * Formats the program exit for the log.
+   * @param kind The provider kind.
+   * @param code The exit code, when known.
+   * @param signal The termination signal, when known.
+   * @returns The diagnostic line.
+   */
+  public static formatProgramExit(kind: string, code: number | null, signal: string | null): string;
+
   /** The note of a reply that an update ended after it had done something. */
   public static readonly replyInterruptedByUpdate: string;
   /**
@@ -12963,6 +12991,8 @@ export declare class TurnRequest {
    * waits for and with no other wait before it sends; a rejection ends the turn with nothing sent.
    */
   public readonly confirmSending: (() => Promise<void>) | null;
+  /** Whether the prompt may go only to the specified session. */
+  public readonly requiresSession: boolean;
   /** The requested JSON form for an isolated answer, or null for plain text. */
   public readonly answerSchema: JsonObject | null;
 
@@ -12997,6 +13027,7 @@ export declare class TurnRequest {
    * @param requiresCompleteAnswer Reject a truncated answer to a question from another program.
    * @param leavesSecretFiles Whether the provider's rules keep the turn from files that usually hold secrets; `false` by default.
    * @param confirmSending Asks right before the prompt goes out whether it may; `null` by default.
+   * @param requiresSession Whether to fail if the session cannot be resumed. Defaults to `false`.
    * @throws ArgumentException when a text is blank.
    */
   public constructor(
@@ -13028,7 +13059,8 @@ export declare class TurnRequest {
     answerSchema?: JsonObject | null,
     requiresCompleteAnswer?: boolean,
     leavesSecretFiles?: boolean,
-    confirmSending?: (() => Promise<void>) | null);
+    confirmSending?: (() => Promise<void>) | null,
+    requiresSession?: boolean);
 
   /**
    * Makes the request of a turn that only reads: without TeamRun's tools, shared servers, sub-agents, extra folders or memory, and away from
@@ -13072,7 +13104,15 @@ export declare class TurnRequest {
   public withoutImages(): TurnRequest;
 
   /**
+   * Continues an interrupted reply without sending its command or attachments again.
+   * @param sessionId The session in which the program stopped.
+   * @returns A continuation without a fork point.
+   */
+  public continueIn(sessionId: string): TurnRequest;
+
+  /**
    * This request for a fresh session, for when the one it names can't be resumed.
+   * @throws ArgumentException when the prompt requires the original session.
    * @returns A new request with no session to resume, whose prompt is the fresh prompt when it has one, the same in all else.
    */
   public withoutSession(): TurnRequest;
@@ -20830,6 +20870,11 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * @inheritdoc
    */
   public onCompacting(compacting: boolean): void;
+
+  /**
+   * @inheritdoc
+   */
+  public onProgramExit(code: number | null, signal: string | null): void;
 
   /**
    * Publishes `ReplyRetrying` with the retry, or `ReplyRetryEnded` for `null`, while the reply runs.

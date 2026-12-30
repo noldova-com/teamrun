@@ -10,10 +10,10 @@ import { join } from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ApprovalAsk, Resources, SharedMcpSelection, SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnWake } from "@noldova/teamrun.core";
+import { ApprovalAsk, Resources, SharedMcpSelection, SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnStart, TurnWake } from "@noldova/teamrun.core";
 import { AbilityCell, AbilitySource, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, AttachmentInput, AuthStatus, type BackgroundTask, BackgroundTaskIdParams, type ChatMember, ChatMemberModeParams,
   ChatCreateParams, ChatIdParams, ChatMemberParams, ChatPlanFirstParams, ChatRewindParams, CommandStartParams, DetailKind, EventName, Harness, InstructionKey, MentionToken,
-  Message, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, OwnMcpServer, OwnMcpServerState, type Provenance,
+  Message, MessageIdParams, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, OwnMcpServer, OwnMcpServerState, type Provenance,
   ProviderAbilities, ProviderAbility, ProviderEnabledParams, ProviderKind, ReplyAction, ReplyPlan, RequestedSettings, RoleApplication, SenderEnvironment, SharedMcpProviderSetParams,
   SharedMcpServerDefinition, SharedMcpTransport, type Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
 
@@ -23,6 +23,105 @@ import { Listed } from "../../fixtures/listed.fixture.js";
 
 @TestClass
 export class ReplyTurnsTests {
+  @TestMethod
+  public async doesNotResumeWhenStopEndsTheProgram(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const started = Promise.withResolvers<void>();
+    let turns = 0;
+    host.adapter.runTurn = async (_, listener, signal) => {
+      ++turns;
+      await listener.onStartedAsync(new TurnStart("kept", false, null));
+      const stopped = Promise.withResolvers<void>();
+      signal.addEventListener("abort", () => stopped.resolve(), { once: true });
+      started.resolve();
+      await stopped.promise;
+      listener.onProgramExit?.(null, "SIGTERM");
+      return new TurnResult(TurnOutcome.Interrupted, "kept", new ObservedSettings("fake", null, null, "1"), null);
+    };
+
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "start", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    const id = Listed.at(sent.replies, 0).id;
+    await started.promise;
+    await host.engine.cancelAsync(new MessageIdParams(id));
+    await host.engine.waitForIdle();
+    const reply = await ReplyTurnsTests.messageAsync(host, id);
+    Assert.areEqual(1, turns);
+    Assert.areEqual(MessageStatus.Cancelled, reply.status);
+    Assert.isFalse(reply.details.some(t => t.text.includes("closed from outside TeamRun")));
+  }
+
+  @TestMethod
+  @TestData(null, "SIGHUP", false)
+  @TestData(null, "SIGINT", false)
+  @TestData(null, "SIGTERM", false)
+  @TestData(129, null, false)
+  @TestData(130, null, false)
+  @TestData(137, null, false)
+  @TestData(143, null, false)
+  @TestData(0, null, false)
+  @TestData(0, null, true)
+  @TestData(null, "SIGKILL", true)
+  public async resumesOnceAfterTheProviderProgramCloses(code: number | null, signal: string | null, twice: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const requests: TurnRequest[] = [];
+    host.adapter.runTurn = async (request, listener) => {
+      requests.push(request);
+      await listener.onStartedAsync(new TurnStart("kept", requests.length > 1, null));
+      const observed = new ObservedSettings("fake", null, null, "1");
+      if (requests.length === 1)
+        listener.onProgramExit?.(code, signal);
+      else if (twice && requests.length === 2)
+        listener.onProgramExit?.(code === 0 ? 143 : 0, null);
+      else
+        return new TurnResult(TurnOutcome.Completed, "kept", observed, null);
+      return new TurnResult(TurnOutcome.Failed, "kept", observed, "raw exit code");
+    };
+
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "start", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+    const reply = await ReplyTurnsTests.messageAsync(host, Listed.at(sent.replies, 0).id);
+    Assert.areEqual(2, requests.length);
+    Assert.areEqual("kept", Listed.at(requests, 1).resumeNativeSessionId);
+    Assert.areEqual(twice ? MessageStatus.Failed : MessageStatus.Completed, reply.status);
+    const text = reply.details.map(t => t.text).join("\n");
+    Assert.isTrue(text.includes(code === 0 ? "The program closed before the reply finished" : "closed from outside TeamRun"), text);
+    Assert.isFalse(text.includes("exit code"), text);
+    Assert.isTrue(host.log.lines.some(t => t.includes(`closed during a reply (code ${String(code)}, signal ${String(signal)})`)));
+    Assert.areEqual(Resources.continueAfterExit, Listed.at(requests, 1).prompt);
+    Assert.areEqual(twice, text.includes(code === 0 ? "closed from outside TeamRun" : "The program closed before the reply finished"));
+  }
+
+  @TestMethod
+  @TestData(1, null, "kept", "original failure")
+  @TestData(null, "SIGSEGV", "kept", "original failure")
+  @TestData(143, null, null, "closed from outside TeamRun")
+  @TestData(0, null, null, "The program closed before the reply finished")
+  public async neverStartsAFreshReplyAfterACrashOrWithoutASession(code: number | null, signal: string | null, session: string | null, reason: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    let turns = 0;
+    host.adapter.runTurn = async (_, listener) => {
+      ++turns;
+      if (!Object.isNull(session))
+        await listener.onStartedAsync(new TurnStart(session, false, null));
+      listener.onProgramExit?.(code, signal);
+      return new TurnResult(TurnOutcome.Failed, session, new ObservedSettings("fake", null, null, "1"), "original failure");
+    };
+
+    const sent = await host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, "start", null, null),
+      new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+    await host.engine.waitForIdle();
+    const reply = await ReplyTurnsTests.messageAsync(host, Listed.at(sent.replies, 0).id);
+    Assert.areEqual(1, turns);
+    Assert.areEqual(MessageStatus.Failed, reply.status);
+    const text = reply.details.map(t => t.text).join("\n");
+    Assert.isTrue(text.includes(reason), text);
+  }
+
   @TestMethod
   public async givesATurnItsAdaptersBackgroundSubAgentsNoteOnlyWhenTheAdapterHasOne(): Promise<void> {
     await using host = await CoreHost.createAsync();

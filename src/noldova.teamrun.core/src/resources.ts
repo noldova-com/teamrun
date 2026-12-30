@@ -2788,6 +2788,13 @@ export class Resources {
   public static readonly draftStale: string = "The chat's draft changed since this write read it.";
   public static readonly noReplyInProgress: string = "No reply or helper was working in the chat.";
   public static readonly messageTakenBack: string = "The message was stopped before it was sent.";
+  public static readonly programClosed: string = "The program closed before the reply finished.";
+  public static readonly programEndedOutside: string = "The provider's program was closed from outside TeamRun.";
+  public static readonly resumingProgram: string = "Continuing in the same session.";
+  public static readonly continueAfterExit: string = "Continue the interrupted reply from where you stopped. Check what already finished before repeating any action.";
+  public static readonly terminationSignals: readonly string[] = ["SIGHUP", "SIGINT", "SIGKILL", "SIGTERM"];
+  public static readonly terminationCodes: readonly number[] = [129, 130, 137, 143];
+
   public static readonly replyInterruptedByUpdate: string = "An update of TeamRun ended this reply. What it had done until then is kept.";
   public static readonly planApprovedPrompt: string = "Go ahead with the plan.";
   public static readonly listSeparator: string = ", ";
@@ -3913,6 +3920,10 @@ export class Resources {
   public static formatComparisonNotOwed(replyId: string, failureKind: string): string {
     const reply = replyId.slice(-Resources.loggedIdLength);
     return `TeamRun couldn't note that the files the reply ending in "${reply}" changed are still to be compared: ${failureKind}.`;
+  }
+
+  public static formatProgramExit(kind: string, code: number | null, signal: string | null): string {
+    return `${kind} closed during a reply (code ${String(code)}, signal ${String(signal)}).`;
   }
 
   public static formatReplyFailed(kind: string, providerId: string | null, failureKind: string): string {

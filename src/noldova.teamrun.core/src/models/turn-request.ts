@@ -45,6 +45,7 @@ export class TurnRequest {
   public readonly instructionEdits: ReadonlyMap<string, string>;
   public readonly leavesSecretFiles: boolean;
   public readonly confirmSending: (() => Promise<void>) | null;
+  public readonly requiresSession: boolean;
   private readonly senderAdopter: (token: string) => boolean;
   private readonly serverSelector: (signal: AbortSignal) => Promise<SharedMcpSelection>;
 
@@ -77,10 +78,11 @@ export class TurnRequest {
     answerSchema: JsonObject | null = null,
     requiresCompleteAnswer: boolean = false,
     leavesSecretFiles: boolean = false,
-    confirmSending: (() => Promise<void>) | null = null) {
+    confirmSending: (() => Promise<void>) | null = null,
+    requiresSession: boolean = false) {
     ArgumentException.throwIfNullOrWhitespace(workingDirectory, Resources.workingDirectoryParameterName);
     ArgumentException.throwIfNullOrWhitespace(prompt, Resources.promptParameterName);
-    if (!Object.isNull(resumeNativeSessionId))
+    if (requiresSession || !Object.isNull(resumeNativeSessionId))
       ArgumentException.throwIfNullOrWhitespace(resumeNativeSessionId, Resources.resumeNativeSessionIdParameterName);
     if (!Object.isNull(instructions))
       ArgumentException.throwIfNullOrWhitespace(instructions, Resources.instructionsParameterName);
@@ -124,6 +126,7 @@ export class TurnRequest {
     this.serverSelector = selectServers;
     this.leavesSecretFiles = leavesSecretFiles;
     this.confirmSending = confirmSending;
+    this.requiresSession = requiresSession;
   }
 
   public static reading(provider: Provider | null, workingDirectory: string, prompt: string, requested: RequestedSettings,
@@ -150,21 +153,28 @@ export class TurnRequest {
     return new TurnRequest(this.provider, this.workingDirectory, this.prompt, this.requested, this.resumeNativeSessionId, this.attachments, this.instructions,
       this.freshPrompt, this.environment, this.compacts, this.tools, selection.servers, this.resumeAt, this.senderAdopter, selection.values,
       this.instructionsWithoutTools, this.isolated, this.command, this.compactsWhenIdle, this.scratchDirectory, this.extraDirectories, this.memory,
-      this.delegates, this.instructionEdits, this.serverSelector, this.answerSchema, this.requiresCompleteAnswer, this.leavesSecretFiles, this.confirmSending);
+      this.delegates, this.instructionEdits, this.serverSelector, this.answerSchema, this.requiresCompleteAnswer, this.leavesSecretFiles, this.confirmSending, this.requiresSession);
   }
 
   public withRequested(requested: RequestedSettings): TurnRequest {
     return new TurnRequest(this.provider, this.workingDirectory, this.prompt, requested, this.resumeNativeSessionId, this.attachments, this.instructions,
       this.freshPrompt, this.environment, this.compacts, this.tools, this.sharedServers, this.resumeAt, this.senderAdopter, this.sharedValues, this.instructionsWithoutTools,
       this.isolated, this.command, this.compactsWhenIdle, this.scratchDirectory, this.extraDirectories, this.memory, this.delegates,
-      this.instructionEdits, this.serverSelector, this.answerSchema, this.requiresCompleteAnswer, this.leavesSecretFiles, this.confirmSending);
+      this.instructionEdits, this.serverSelector, this.answerSchema, this.requiresCompleteAnswer, this.leavesSecretFiles, this.confirmSending, this.requiresSession);
+  }
+
+  public continueIn(sessionId: string): TurnRequest {
+    return new TurnRequest(this.provider, this.workingDirectory, Resources.continueAfterExit, this.requested, sessionId, [], this.instructions,
+      null, this.environment, false, this.tools, this.sharedServers, null, this.senderAdopter, this.sharedValues, this.instructionsWithoutTools,
+      this.isolated, null, this.compactsWhenIdle, this.scratchDirectory, this.extraDirectories, this.memory, this.delegates,
+      this.instructionEdits, this.serverSelector, this.answerSchema, this.requiresCompleteAnswer, this.leavesSecretFiles, this.confirmSending, true);
   }
 
   public withoutSession(): TurnRequest {
     return new TurnRequest(this.provider, this.workingDirectory, this.freshPrompt ?? this.prompt, this.requested, null, this.attachments, this.instructions,
       this.freshPrompt, this.environment, this.compacts, this.tools, this.sharedServers, null, this.senderAdopter, this.sharedValues,
       this.instructionsWithoutTools, this.isolated, this.command, this.compactsWhenIdle, this.scratchDirectory, this.extraDirectories, this.memory,
-      this.delegates, this.instructionEdits, this.serverSelector, this.answerSchema, this.requiresCompleteAnswer, this.leavesSecretFiles, this.confirmSending);
+      this.delegates, this.instructionEdits, this.serverSelector, this.answerSchema, this.requiresCompleteAnswer, this.leavesSecretFiles, this.confirmSending, this.requiresSession);
   }
 
   public withoutImages(): TurnRequest {
@@ -175,6 +185,6 @@ export class TurnRequest {
       this.attachments.filter(t => !t.isImage), this.instructions, Object.isNull(this.freshPrompt) ? null : Resources.formatImagesLeftOut(this.freshPrompt, images, this.instructionEdits),
       this.environment, this.compacts, this.tools, this.sharedServers, this.resumeAt, this.senderAdopter, this.sharedValues, this.instructionsWithoutTools,
       this.isolated, this.command, this.compactsWhenIdle, this.scratchDirectory, this.extraDirectories, this.memory, this.delegates,
-      this.instructionEdits, this.serverSelector, this.answerSchema, this.requiresCompleteAnswer, this.leavesSecretFiles, this.confirmSending);
+      this.instructionEdits, this.serverSelector, this.answerSchema, this.requiresCompleteAnswer, this.leavesSecretFiles, this.confirmSending, this.requiresSession);
   }
 }

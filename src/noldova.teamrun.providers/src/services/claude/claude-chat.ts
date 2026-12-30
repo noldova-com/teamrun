@@ -570,6 +570,11 @@ export class ClaudeChat {
     this.closeWhenIdle();
   }
 
+  public onProgramExit(code: number | null, signal: string | null): void {
+    if (!this.closed)
+      this.pending?.turn.turnListener.onProgramExit?.(code, signal);
+  }
+
   public close(): void {
     if (this.closed)
       return;

@@ -70,6 +70,7 @@ import { StepLimitRun } from "../../fixtures/step-limit-run.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 import { TestSteps } from "../../fixtures/test-steps.fixture.js";
 import { ToolAskStep } from "../../fixtures/tool-ask-step.fixture.js";
+import { TestProgram } from "../../fixtures/test-program.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 import { WaitForCloseStep } from "../../fixtures/wait-for-close-step.fixture.js";
 import { WaitForInputStep } from "../../fixtures/wait-for-input-step.fixture.js";
@@ -79,6 +80,55 @@ import { WatchingProcessStarter } from "../../fixtures/watching-process-starter.
 @TestClass
 export class ClaudeAdapterTests {
   private static readonly TIPS: Settings["spinnerTipsOverride"] = { excludeDefault: true, tips: ["TeamRun"] };
+
+  @TestMethod
+  public async refusesToContinueAnInterruptedReplyInAFreshSession(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const session = "gone";
+    host.factory.next = new FakeClaudeQuery([SdkMessages.failure(session, "error_during_execution", ["No conversation found with session ID: gone"])]);
+    host.factory.queued.push(new FakeClaudeQuery([SdkMessages.init("fresh", "none", null, []), SdkMessages.success("fresh", "ok")]));
+    const listener = new RecordingTurnListener();
+    const request = ClaudeAdapterTests.resumeRequest(host, session).continueIn(session);
+
+    const result = await adapter.runTurn(request, listener, new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Failed, result.outcome);
+    Assert.areEqual(session, result.nativeSessionId);
+    Assert.isFalse(result.isSent);
+    Assert.areEqual(0, listener.starts.length);
+  }
+
+  @TestMethod
+  @TestData(null)
+  @TestData(143)
+  @TestData(0)
+  @TestData(1)
+  public async reportsTheProgramsExitDuringAReply(code: number | null): Promise<void> {
+    using host = new ClaudeTestHost();
+    const programs = new ProgramRecorder();
+    const environment = { ...process.env, TEAMRUN_FAKE_CLAUDE_TURN: "control", TEAMRUN_FAKE_CLAUDE_STDIN: host.directory.resolve("received"),
+      TEAMRUN_FAKE_CLAUDE_EXIT: String(code ?? "hold") };
+    const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeTestHost.FAKE_CLAUDE_PATH, []), environment, "0.0.1-test",
+      new AgentSdkQueryFactory(programs.wrap(new RunningProgramsStarter())), host.runner, host.versionReader, host.timings);
+    const listener = new RecordingTurnListener();
+
+    const run = adapter.runTurn(host.createRequest("Hello"), listener, new AbortController().signal);
+    if (Object.isNull(code)) {
+      await Wait.untilOrSettled(() => listener.starts.length > 0, run);
+      const server = programs.started[0];
+      Assert.isDefined(server);
+      Assert.isTrue(TestProgram.end(server.processId));
+    }
+    const result = await run;
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Failed, result.outcome);
+    Assert.areEqual("12345678-1234-4123-8123-123456789012", result.nativeSessionId);
+    const expected = Object.isNull(code) ? process.platform === "win32" ? [1, null] : [null, "SIGTERM"] : [code, null];
+    Assert.areEqual(JSON.stringify([expected]), JSON.stringify(listener.programExits), programs.closed.map(t => t.stderr).join("\n"));
+  }
 
   @TestMethod
   public async readsTheFolderWithThreeToolsAndTheFileRulesOnlyForACheckersTurn(): Promise<void> {

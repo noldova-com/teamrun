@@ -96,6 +96,50 @@ export class CodexAdapterTests {
     { model: "gpt-hidden", hidden: true }], nextCursor: null });
 
   @TestMethod
+  public async refusesToContinueAnInterruptedReplyInAFreshSession(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter();
+    const session = "gone";
+    const listener = new RecordingTurnListener();
+    const request = host.createRequest("complete", null, session).continueIn(session);
+
+    const result = await adapter.runTurn(request, listener, new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Failed, result.outcome);
+    Assert.areEqual(session, result.nativeSessionId);
+    Assert.isFalse(result.isSent);
+    Assert.areEqual(0, listener.starts.length);
+  }
+
+  @TestMethod
+  @TestData(null)
+  @TestData(143)
+  @TestData(0)
+  @TestData(1)
+  public async reportsTheProgramsExitDuringAReply(code: number | null): Promise<void> {
+    await using host = new CodexTestHost();
+    const programs = host.programs;
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+
+    const run = adapter.runTurn(host.createRequest(Object.isNull(code) ? "hold" : code === 1 ? "streamExit" : `streamExit${code}`), listener, new AbortController().signal);
+    if (Object.isNull(code)) {
+      await Wait.untilOrSettled(() => listener.details.length === 1, run);
+      const server = programs.started[0];
+      Assert.isDefined(server);
+      Assert.isTrue(TestProgram.end(server.processId));
+    }
+    const result = await run;
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Failed, result.outcome);
+    Assert.areEqual("thread-1", result.nativeSessionId);
+    const expected = Object.isNull(code) ? process.platform === "win32" ? [1, null] : [null, "SIGTERM"] : [code, null];
+    Assert.areEqual(JSON.stringify([expected]), JSON.stringify(listener.programExits), programs.closed.map(t => t.stderr).join("\n"));
+  }
+
+  @TestMethod
   public async readsAThreadsCompactionSummaryFromTheProvidersProfileOrTheDefaultOneAndKnowsWhichThreadsAreThere(): Promise<void> {
     await using host = new CodexTestHost();
     const provider = host.createProvider();

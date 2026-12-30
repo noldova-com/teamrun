@@ -1280,6 +1280,7 @@ export class FakeCodexAppServer {
     const turn = { threadId, turnId };
     switch (scenario) {
       case "complete":
+      case "Continue":
       case "/tmp":
         this.emitCompleteScenario(threadId, turnId);
         break;
@@ -1490,10 +1491,12 @@ export class FakeCodexAppServer {
       case "backgroundPolledEnds":
         this.emitPolledScenario(threadId, turnId, scenario === "backgroundPolledEnds");
         break;
+      case "streamExit143":
+      case "streamExit0":
       case "streamExit":
         this.notify("item/started", { ...turn, item: { id: "last", type: "agentMessage", text: "" } });
         this.notify("item/agentMessage/delta", { ...turn, itemId: "last", delta: "Last words" });
-        process.stdout.write(String.empty, () => process.exit(1));
+        process.stdout.write("", () => process.exit(Number(scenario.slice("streamExit".length) || "1")));
         break;
       case "streamFlood":
         this.notify("item/started", { ...turn, item: { id: "last", type: "agentMessage", text: "" } });

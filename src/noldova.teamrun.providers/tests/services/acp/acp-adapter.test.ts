@@ -58,6 +58,36 @@ export class AcpAdapterTests {
   ];
 
   @TestMethod
+  public async reportsTheProgramsExitDuringAReply(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = AcpAdapterTests.adapter(host, [model], resumable);
+    const listener = new RecordingTurnListener();
+
+    const result = await adapter.runTurn(host.request("exit"), listener, new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Failed, result.outcome);
+    Assert.areEqual("[[9,null]]", JSON.stringify(listener.programExits));
+  }
+
+  @TestMethod
+  public async refusesToContinueAnInterruptedReplyInAFreshSession(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = AcpAdapterTests.adapter(host, [model], resumable);
+    const session = "moved";
+    const listener = new RecordingTurnListener();
+    const request = host.request("complete", session).continueIn(session);
+
+    const result = await adapter.runTurn(request, listener, new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Failed, result.outcome);
+    Assert.areEqual(session, result.nativeSessionId);
+    Assert.isFalse(result.isSent);
+    Assert.areEqual(0, listener.starts.length);
+  }
+
+  @TestMethod
   public async answersThatTheAgentListedNoCommandsAfterItsWaitAndStopsWaitingWhenTheTurnIsStopped(): Promise<void> {
     await using host = new GrokTestHost();
     const agent = new TestAcpAgent(host.command, host.environment, host.directory.path);

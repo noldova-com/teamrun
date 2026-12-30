@@ -14,6 +14,8 @@ import type { SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
 import { type ChatMember,
+  AbilityAnswer,
+  ProviderAbility,
   ChatMemberParams,
   Approval,
   ApprovalDecideParams,
@@ -210,6 +212,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private readonly owedWakes: OwedWakes | null;
   private readonly releaseSession: ((reply: Message, session: string) => Promise<void>) | null;
   private unconfirmedNote: string = String.empty;
+  private programClosure: string | null = null;
   private unconfirmed: string | null = null;
   private allOut: TimedText | null = null;
   private fullAccounts: FullAccounts | null = null;
@@ -447,7 +450,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       this.run.signal.throwIfAborted();
       this.dispatched = true;
       this.unconfirmedNote = Resources.formatPlanFirstNotConfirmed(adapter.descriptor.displayName);
-      const result = await adapter.runTurn(request, this, this.run.signal);
+      const result = await this.runProviderAsync(adapter, request);
       this.afterTurn = this.run.afterTurn();
       await this.toolCalls;
       const compared = await this.reportChangesAsync(checkpoint, this.afterTurn);
@@ -477,6 +480,22 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       finally {
         await this.endAsync();
       }
+    }
+  }
+
+  private async runProviderAsync(adapter: IProviderAdapter, request: TurnRequest): Promise<TurnResult> {
+    for (let resumed = false; ; resumed = true) {
+      this.programClosure = null;
+      const result = await adapter.runTurn(request, this, this.run.signal);
+      if (result.outcome !== TurnOutcome.Failed || Object.isNull(this.programClosure) || this.run.isCancelled || this.hasRefusedProgram()
+        || !Object.isNull(result.action) || !Object.isNull(result.limit))
+        return result;
+      const session = result.nativeSessionId ?? this.provenance.nativeSessionId;
+      if (resumed || Object.isNull(session) || !result.isSent || adapter.descriptor.abilities?.cellOf(ProviderAbility.Resume).answer !== AbilityAnswer.Works)
+        return new TurnResult(TurnOutcome.Failed, session, result.observed, this.programClosure, result.nativeTurnId, null, null, null, result.isSent);
+      await this.appendDetailAsync(DetailKind.Note, `${this.programClosure} ${Resources.resumingProgram}`, null);
+      this.run.signal.throwIfAborted();
+      request = request.continueIn(session);
     }
   }
 
@@ -886,6 +905,14 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   public onCompacting(compacting: boolean): void {
     if (!this.finished)
       this.events.publish(new Event(compacting ? EventName.ReplyCompactionStarted : EventName.ReplyCompactionEnded, new MessageIdParams(this.message.id).toJson()));
+  }
+
+  public onProgramExit(code: number | null, signal: string | null): void {
+    this.log?.write(Resources.formatProgramExit(this.provenance.requested.kind, code, signal));
+    if (!Object.isNull(signal) ? Resources.terminationSignals.includes(signal) : !Object.isNull(code) && Resources.terminationCodes.includes(code))
+      this.programClosure = Resources.programEndedOutside;
+    else if (code === 0 && Object.isNull(signal))
+      this.programClosure = Resources.programClosed;
   }
 
   public onRetrying(retry: TurnRetry | null): void {

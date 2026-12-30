@@ -1169,9 +1169,10 @@ export interface IClaudeQueryFactory {
    * @param options The Agent SDK options.
    * @param origin The kind and provider the session's process runs for.
    * @param secret The API key the session's process reads on file descriptor 3, or `null` for none.
+   * @param onExit Receives the exit code and signal if the program ends on its own.
    * @returns The session.
    */
-  start(prompt: string | AsyncIterable<SDKUserMessage>, options: Options, origin: ProcessOrigin, secret: ProcessSecret | null): IClaudeQuery;
+  start(prompt: string | AsyncIterable<SDKUserMessage>, options: Options, origin: ProcessOrigin, secret: ProcessSecret | null, onExit?: (code: number | null, signal: string | null) => void): IClaudeQuery;
 }
 
 /**
@@ -3057,6 +3058,7 @@ export declare class Resources {
   public static readonly acpSessionCapabilitiesField: string;
   public static readonly acpResumeCapabilityField: string;
   public static readonly acpLoadSessionCapabilityField: string;
+  public static readonly acpSessionUnavailable: string;
   public static readonly acpKeepsNoSessions: string;
   public static readonly acpCloseCapabilityField: string;
   public static readonly acpAdditionalDirectoriesField: string;
@@ -10106,9 +10108,10 @@ export declare class AgentSdkQueryFactory implements IClaudeQueryFactory {
    * @param options The Agent SDK options.
    * @param origin The kind and provider the session's process runs for, given to the starter with its command.
    * @param secret The API key the session's process reads on file descriptor 3, given to the starter with its command; `null` for none.
+   * @param onExit Receives the exit code and signal if the program ends on its own.
    * @returns The session.
    */
-  public start(prompt: string | AsyncIterable<SDKUserMessage>, options: Options, origin: ProcessOrigin, secret: ProcessSecret | null): IClaudeQuery;
+  public start(prompt: string | AsyncIterable<SDKUserMessage>, options: Options, origin: ProcessOrigin, secret: ProcessSecret | null, onExit?: (code: number | null, signal: string | null) => void): IClaudeQuery;
 }
 
 /**
@@ -10780,6 +10783,7 @@ export declare class ClaudeHiddenListener implements ITurnListener {
   public onSharedServerFailedAsync(failure: SharedMcpFailure): Promise<void>;
   public onTitleAsync(title: string): Promise<void>;
   public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold?: SteerHold | null): void;
+  public onProgramExit(code: number | null, signal: string | null): void;
   public onRetrying(retry: TurnRetry | null): void;
   /** Passes the command on with its tool use id, as one whose move gives the same answer and rethrows a refusal without a kept key. */
   public onCommandMovable(command: MovableCommand): void;
@@ -12059,6 +12063,13 @@ export declare class ClaudeChat {
    * ends its background tasks.
    */
   public outdate(): void;
+
+  /**
+   * Reports a program exit to the pending turn of an open chat.
+   * @param code The process exit code, when available.
+   * @param signal The termination signal, when available.
+   */
+  public onProgramExit(code: number | null, signal: string | null): void;
 
   /**
    * Ends the input and closes the query, tolerating one that already ended.
@@ -16066,6 +16077,11 @@ export declare class AcpClient {
    * Starts the process; a second start throws.
    */
   public start(): void;
+
+  /**
+   * The program's exit if it ended before the client asked it to stop.
+   */
+  public get unexpectedExit(): ProcessExit | null;
 
   /**
    * The agent process's id, or `null` before it started.

@@ -21,6 +21,7 @@ export class RecordingTurnListener implements ITurnListener {
   public readonly starts: TurnStart[] = [];
   public readonly titles: string[] = [];
   public readonly compactions: boolean[] = [];
+  public readonly programExits: [number | null, string | null][] = [];
   public readonly retries: (TurnRetry | null)[] = [];
   public readonly timeline: string[] = [];
   public readonly details: TurnDetail[] = [];
@@ -143,6 +144,10 @@ export class RecordingTurnListener implements ITurnListener {
   public onCompacting(compacting: boolean): void {
     this.compactions.push(compacting);
     this.timeline.push(compacting ? "compacting" : "compacted");
+  }
+
+  public onProgramExit(code: number | null, signal: string | null): void {
+    this.programExits.push([code, signal]);
   }
 
   public onRetrying(retry: TurnRetry | null): void {
