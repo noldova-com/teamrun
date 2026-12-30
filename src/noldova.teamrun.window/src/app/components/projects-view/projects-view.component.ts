@@ -362,7 +362,8 @@ export class ProjectsViewComponent {
   }
 
   protected isMarked(projectId: string): boolean {
-    return Object.isNull(this.store.markedConversationId()) && Object.isNull(this.store.organizationInView()) && projectId === this.store.selectedProjectId();
+    return Object.isNull(this.store.markedConversationId()) && Object.isNull(this.store.organizationInView()) && !this.store.isTodayMarked() &&
+      projectId === this.store.selectedProjectId();
   }
 
   protected keepOpen(conversation: Chat): void {

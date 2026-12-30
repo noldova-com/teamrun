@@ -1570,6 +1570,35 @@ describe("ProjectsViewComponent", () => {
     expect(context.openedDocuments).toEqual([{ name: "teamrun.today", instance: "today", title: "Today", options: { imageGlyph: "inbox" } }]);
   });
 
+  it("marks the row of Today and no chat while its page is in front, and the chat again once the person goes back to its tab", async () => {
+    await create();
+    await store.conversationInView(second.id);
+    const marked = (): readonly (string | null | undefined)[] => [...texts(".nol-teamrun-selected :is(.nol-teamrun-label, .nol-teamrun-conversation-title)"),
+      action(Resources.todayTitle).getAttribute("aria-current"), conversationRow(second.title).getAttribute("aria-selected")];
+    const marks: (readonly (string | null | undefined)[])[] = [];
+
+    for (const active of [false, true, false]) {
+      store.showToday(active);
+      await settle();
+      marks.push(marked());
+    }
+
+    expect(marks).toEqual([[second.title, null, "true"], [Resources.todayTitle, "page", "false"], [second.title, null, "true"]]);
+  });
+
+  it("marks no project while Today is in front", async () => {
+    await create();
+    await store.selectProject(SampleData.otherProject.id);
+    await settle();
+    const row = projectRow(SampleData.otherProject.name);
+    const before = row.getAttribute("aria-selected");
+
+    store.showToday(true);
+    await settle();
+
+    expect([before, row.getAttribute("aria-selected"), texts(".nol-teamrun-selected .nol-teamrun-label")]).toEqual(["true", "false", [Resources.todayTitle]]);
+  });
+
   it("lists Open browser right after Open folder, with the Browser's globe, while the Browser module is on, and drops it while the module is off", async () => {
     await create(withBrowser);
     const [, , openFolder, openBrowser, next] = [...part(element(), ".nol-teamrun-projects").children];
@@ -3399,6 +3428,29 @@ describe("ProjectsViewComponent", () => {
         expect(colors()[0]).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted"));
       AppearanceFixture.expectPixels(box(row).height, height);
       AppearanceFixture.expectPixels(box(row).height, treeRow());
+      probe.remove();
+    });
+
+    it("marks the row of Today in the selected fill, or under forced colours in Highlight with HighlightText, at the same height", async () => {
+      await create();
+      SampleFlags.emitIn(context, SampleData.conversation.id, SampleFlags.of("f1", "Which branch?"));
+      await settle();
+      const row = action(Resources.todayTitle);
+      const parts = [".nol-teamrun-glyph", ".nol-teamrun-label", ".nol-teamrun-action-count"].map(t => part(row, t));
+      const colors = (): readonly string[] => parts.map(t => getComputedStyle(t).color);
+      const height = box(row).height;
+      const unmarked = colors();
+      const probe = document.body.appendChild(document.createElement("div"));
+      probe.style.cssText = forcedColors === "active" ? "forced-color-adjust: none; background-color: Highlight; color: HighlightText"
+        : "background-color: var(--nol-selected)";
+
+      store.showToday(true);
+      await settle();
+
+      expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
+      expect(getComputedStyle(row).backgroundColor).toBe(getComputedStyle(probe).backgroundColor);
+      expect(colors()).toEqual(forcedColors === "active" ? parts.map(() => getComputedStyle(probe).color) : unmarked);
+      AppearanceFixture.expectPixels(box(row).height, height);
       probe.remove();
     });
 

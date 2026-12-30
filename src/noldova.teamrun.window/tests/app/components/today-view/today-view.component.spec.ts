@@ -72,6 +72,21 @@ describe("TodayViewComponent", () => {
     expect(NeedsYouService.of(today.context).count()).toBe(4);
   });
 
+  it("marks Today in the Explorer while its page is the active document, and gives the mark up when another page is or it closes", async () => {
+    await today.openAsync();
+    const store = ChatStoreService.of(today.context);
+    const marks = [store.isTodayMarked()];
+
+    for (const active of [false, true]) {
+      today.active.set(active);
+      await today.settleAsync();
+      marks.push(store.isTodayMarked());
+    }
+    today.close();
+
+    expect([...marks, store.isTodayMarked()]).toEqual([true, false, true, false]);
+  });
+
   it("shows no heading without rows, and says that nothing needs the person", async () => {
     await today.openAsync();
 

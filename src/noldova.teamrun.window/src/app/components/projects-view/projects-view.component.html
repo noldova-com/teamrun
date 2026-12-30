@@ -9,6 +9,7 @@ LICENSE file in the root directory of this source tree.
 <nav #menu cdkScrollable class="nol-teamrun-projects" [attr.aria-label]="resources.projectsViewTitle"
   (pointerdown)="keepScroll(menu)">
   <button type="button" class="nol-teamrun-row nol-teamrun-action nol-teamrun-today" [class.nol-teamrun-action-news]="needs.count() > 0"
+    [class.nol-teamrun-selected]="store.isTodayMarked()" [attr.aria-current]="store.isTodayMarked() ? 'page' : null"
     [attr.aria-label]="resources.formatTodayRow(needs.count())" (click)="openToday()">
     <span class="nol-teamrun-glyph material-symbols-rounded" aria-hidden="true">{{ resources.todayIcon }}</span>
     <span class="nol-teamrun-label">{{ resources.todayTitle }}</span>

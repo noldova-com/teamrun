@@ -50,6 +50,7 @@ export class TodayPart {
   public readonly context: FakeWindowPartContext = SampleData.createContext();
   public readonly clock: FakeClock = new FakeClock(TodayPart.now);
   public readonly shown: WritableSignal<boolean> = signal(true);
+  public readonly active: WritableSignal<boolean> = signal(true);
   public readonly approvals: Map<string, Approval> = new Map();
   public readonly replies: Map<string, Message> = new Map();
   public flags: readonly PersonFlag[] = [];
@@ -124,7 +125,8 @@ export class TodayPart {
   public async openAsync(width: string = "900px"): Promise<void> {
     SampleFlags.listIn(this.context, ...this.flags);
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: this.context }, { provide: ClockService, useValue: this.clock },
-      { provide: WindowPartTokens.shown, useValue: this.shown.asReadonly() }, provideMarkdown()] });
+      { provide: WindowPartTokens.shown, useValue: this.shown.asReadonly() },
+      { provide: WindowPartTokens.activeDocument, useValue: this.active.asReadonly() }, provideMarkdown()] });
     const fixture = TestBed.createComponent(TodayViewComponent);
     this.fixture = fixture;
     this.element().style.width = width;
@@ -135,6 +137,10 @@ export class TodayPart {
       .toEqual([true, TodayPart.people.length, this.flags.length]));
     await this.settleAsync();
     this.clock.advance(Resources.answerLineGuardMilliseconds + 1);
+  }
+
+  public close(): void {
+    this.fixture?.destroy();
   }
 
   public release(): void {

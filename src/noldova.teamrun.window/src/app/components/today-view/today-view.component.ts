@@ -80,6 +80,11 @@ export class TodayViewComponent {
 
   public constructor() {
     const isShown = inject(WindowPartTokens.shown);
+    const isActive = inject(WindowPartTokens.activeDocument);
+    effect(() => {
+      const active = isActive();
+      untracked(() => this.store.showToday(active));
+    });
     effect(onCleanup => {
       if (!isShown())
         return;
@@ -97,7 +102,10 @@ export class TodayViewComponent {
     });
     this.host.addEventListener("pointermove", () => this.hold(), { passive: true });
     this.host.addEventListener("pointerleave", () => this.release());
-    inject(DestroyRef).onDestroy(() => this.stopHolding?.());
+    inject(DestroyRef).onDestroy(() => {
+      this.stopHolding?.();
+      this.store.showToday(false);
+    });
   }
 
   protected toggle(id: string): void {
