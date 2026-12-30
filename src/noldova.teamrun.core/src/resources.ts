@@ -331,7 +331,7 @@ export class Resources {
   ];
   public static readonly unreadFileMark: string = "unread";
   public static readonly filesMarkedAtOnce: number = 16;
-  public static readonly maximumFileReadWhole: number = 1_048_576;
+  public static readonly markedFileReadLength: number = 1_048_576;
   public static readonly maximumCheckedFileLength: number = 40_000;
   public static readonly maximumCheckedLength: number = 100_000;
   public static readonly maximumNamedLeftFiles: number = 200;

@@ -188,6 +188,7 @@ export class Resources {
   public static readonly openingReadPatienceMilliseconds: number = 800;
   public static readonly checksReadPatienceMilliseconds: number = 400;
   public static readonly checkedFilesReadIntervalMilliseconds: number = 30_000;
+  public static readonly workChangedAgain: string = "The files changed again just now, so nothing is accepted yet.";
   public static readonly slowSendMilliseconds: number = 1_000;
   public static readonly loadedContentLength: number = 64 * 1024 * 1024;
   public static readonly stepTextLimit: number = 16 * 1024 * 1024;

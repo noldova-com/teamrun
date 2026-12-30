@@ -159,8 +159,12 @@ export class WorkCheckComponent {
     void this.runAsync(() => this.checks.stopAsync(this.messageId()));
   }
 
-  protected accept(work: WorkCheck): void {
-    void this.runAsync(() => this.checks.acceptAsync(work));
+  protected accept(work: WorkCheck, seen: CheckNews | null): void {
+    void this.runAsync(async () => {
+      const refused = await this.checks.acceptAsync(work, seen);
+      if (!Object.isNull(refused) && refused.names === seen?.names)
+        this.problem.set(Resources.workChangedAgain);
+    });
   }
 
   protected sendBack(work: WorkCheck, text: string): void {

@@ -4098,7 +4098,7 @@ export interface IChatEngine {
   /**
    * Reads a check's files again, to tell which of them changed after it.
    * @param params The reply.
-   * @throws {ServiceException} When the check is gone, or its folder can't be read.
+   * @throws {ServiceException} When the check is gone, or its folder or one of its files can't be read.
    */
   readWorkCheckChangesAsync(params: MessageIdParams): Promise<WorkCheckChanges>;
   /**
@@ -4116,7 +4116,7 @@ export interface IChatEngine {
    * Notes that the person accepts checked work, unless a checked file changed and the person didn't see that.
    * @param params The reply, the check and the changes the person saw.
    * @returns `null` once it is accepted, or the changes the person has to see first.
-   * @throws {ServiceException} While the check runs, when there is none or a newer one, or when the folder can't be read.
+   * @throws {ServiceException} While the check runs, when there is none or a newer one, or when the folder or a file can't be read.
    */
   acceptWorkCheckAsync(params: WorkCheckAcceptParams): Promise<WorkCheckChanges | null>;
   /**
@@ -5399,8 +5399,8 @@ export declare class Resources {
   public static readonly unreadFileMark: string;
   /** The most files read at once for their marks. */
   public static readonly filesMarkedAtOnce: number;
-  /** The most bytes of a file that is read whole for its mark; a larger one is read in parts. */
-  public static readonly maximumFileReadWhole: number;
+  /** The most bytes of a file read at once for its mark. */
+  public static readonly markedFileReadLength: number;
   /** The longest text of one changed file a checker is shown: 40,000 characters. */
   public static readonly maximumCheckedFileLength: number;
   /** The longest text of all changed files a checker is shown: 100,000 characters. */
@@ -21507,7 +21507,7 @@ export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILast
   /**
    * Reads a check's files again, to tell which of them changed after it.
    * @param params The reply.
-   * @throws {ServiceException} When the check is gone, or its folder can't be read.
+   * @throws {ServiceException} When the check is gone, or its folder or one of its files can't be read.
    */
   public readWorkCheckChangesAsync(params: MessageIdParams): Promise<WorkCheckChanges>;
   /**
@@ -21525,7 +21525,7 @@ export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILast
    * Notes that the person accepts checked work, unless a checked file changed and the person didn't see that.
    * @param params The reply, the check and the changes the person saw.
    * @returns `null` once it is accepted, or the changes the person has to see first.
-   * @throws {ServiceException} While the check runs, when there is none or a newer one, or when the folder can't be read.
+   * @throws {ServiceException} While the check runs, when there is none or a newer one, or when the folder or a file can't be read.
    */
   public acceptWorkCheckAsync(params: WorkCheckAcceptParams): Promise<WorkCheckChanges | null>;
   /**
@@ -27621,7 +27621,7 @@ export declare class FileMarks {
    * @param paths The paths.
    * @param signal Stops the reading; none by default.
    * @returns The marks: `null` for a file that isn't there, and `Resources.unreadFileMark` for one that can't be read, isn't a regular file, is a database
-   * this process holds open, or lies on a drive or network share the folder isn't on.
+   * this process holds open, is replaced while it is opened, or lies on a drive or network share the folder isn't on.
    */
   public static readAsync(folder: string, paths: readonly string[], signal?: AbortSignal): Promise<ReadonlyMap<string, string | null>>;
   /**

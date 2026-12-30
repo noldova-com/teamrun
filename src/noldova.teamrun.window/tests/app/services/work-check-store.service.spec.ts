@@ -171,7 +171,7 @@ describe("WorkCheckStoreService", () => {
     expect(await store.readAsync("m1")).toEqual(options);
     await store.startAsync("m1", ben, true, "k1");
     await store.stopAsync("m1");
-    await store.acceptAsync(work);
+    await store.acceptAsync(work, null);
     await store.sendBackAsync(work, "Keep the total.");
 
     expect([MethodName.WorkCheckRead, MethodName.WorkCheckStart, MethodName.WorkCheckStop, MethodName.WorkCheckAccept, MethodName.WorkCheckSendBack]
@@ -245,8 +245,7 @@ describe("WorkCheckStoreService", () => {
     WorkCheckStoreService.leave(context, "c1");
     expect(store.newsOf(work)).toBeNull();
     context.answer(MethodName.WorkCheckAccept, () => new WorkCheckChanges("m1", work.at, ["a.ts"], "k2").toJson());
-    await store.acceptAsync(work);
-    expect(store.newsOf(work)).toBeNull();
+    expect([await store.acceptAsync(work, null), store.newsOf(work)]).toEqual([null, null]);
     store.follow(work)();
 
     await Wait.until(() => expect(store.newsOf(work)?.files).toEqual([]));

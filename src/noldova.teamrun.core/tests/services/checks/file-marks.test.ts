@@ -7,7 +7,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdirSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { Assert, Skip, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -82,14 +82,34 @@ export class FileMarksTests {
   }
 
   @TestMethod
+  @TestData(-1)
   @TestData(0)
   @TestData(1)
   public async marksAFileOfAnySizeByAllItHolds(more: number): Promise<void> {
     using folder = new TemporaryDataDirectory();
-    const text = "a".repeat(Resources.maximumFileReadWhole + more);
+    const text = "a".repeat(Resources.markedFileReadLength + more);
     writeFileSync(join(folder.path, "large.txt"), text);
 
     Assert.areEqual(FileMarksTests.markOf(text), (await FileMarks.readAsync(folder.path, ["large.txt"])).get("large.txt"));
+  }
+
+  @TestMethod
+  public async readsNoFileThatTookTheOnesPlaceWhileItWasOpened(): Promise<void> {
+    using folder = new TemporaryDataDirectory();
+    const [file, other] = [join(folder.path, "cart.ts"), join(folder.path, "other.ts")];
+    writeFileSync(file, "one");
+    writeFileSync(other, "two");
+    let isReplaced = false;
+    using _ = new HeldDatabases(() => {
+      if (!isReplaced)
+        renameSync(other, file);
+      isReplaced = true;
+      return [];
+    });
+
+    const marks = [await FileMarks.readAsync(folder.path, ["cart.ts"]), await FileMarks.readAsync(folder.path, ["cart.ts"])];
+
+    Assert.areEqual(`${Resources.unreadFileMark} ${FileMarksTests.markOf("two")}`, marks.map(t => t.get("cart.ts")).join(" "));
   }
 
   @TestMethod

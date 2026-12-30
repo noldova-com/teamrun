@@ -133,13 +133,15 @@ export class WorkCheckStoreService {
     await this.requestAsync(MethodName.WorkCheckStop, new MessageIdParams(messageId).toJson());
   }
 
-  public async acceptAsync(work: WorkCheck): Promise<void> {
-    const params = new WorkCheckAcceptParams(work.messageId, work.at, this.newsOf(work)?.key);
+  public async acceptAsync(work: WorkCheck, seen: CheckNews | null): Promise<CheckNews | null> {
+    const params = new WorkCheckAcceptParams(work.messageId, work.at, seen?.key);
     const changes = await this.requestAsync(MethodName.WorkCheckAccept, params.toJson());
     if (Object.isNull(changes) || !this.loads.has(work.chatId))
-      return;
+      return null;
+    const news = CheckNews.of(WorkCheckChanges.fromJson(changes));
     this.looks.delete(work.messageId);
-    this.tell(work.messageId, CheckNews.of(WorkCheckChanges.fromJson(changes)));
+    this.tell(work.messageId, news);
+    return news;
   }
 
   public async sendBackAsync({ messageId, at }: WorkCheck, text: string): Promise<void> {

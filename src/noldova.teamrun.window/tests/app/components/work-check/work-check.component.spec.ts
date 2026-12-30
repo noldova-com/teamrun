@@ -343,6 +343,39 @@ describe("WorkCheckComponent", () => {
       .toEqual(["", "k2"].map(t => new WorkCheckAcceptParams("m1", done.at, t).toJson()));
   });
 
+  it("accepts by what the card shows, not by an answer it didn't draw yet", async () => {
+    const reading = new DeferredResponse();
+    context.answer(MethodName.WorkCheckChanges, () => reading.promise);
+    await createAsync([done]);
+    await Wait.until(() => expect(context.count(MethodName.WorkCheckChanges)).toBe(1));
+    const accept = Required.of(button("Accept"));
+
+    reading.resolve(new WorkCheckChanges("m1", done.at, ["a.ts"], "k1").toJson());
+    for (let turn = 0; turn < 100 && Object.isNull(WorkCheckStoreService.of(context).newsOf(done)); turn++)
+      await Promise.resolve();
+    const [news, line] = [WorkCheckStoreService.of(context).newsOf(done), element().querySelector(".since")?.textContent?.trim()];
+    accept.click();
+
+    expect([news?.names, line]).toEqual(["a.ts", ""]);
+    expect(context.allParametersOf(MethodName.WorkCheckAccept)).toEqual([new WorkCheckAcceptParams("m1", done.at, "").toJson()]);
+  });
+
+  it("says that nothing is accepted when the named files changed again, and accepts them on the next press", async () => {
+    answerChanges(["a.ts"]);
+    context.answer(MethodName.WorkCheckAccept, () => new WorkCheckChanges("m1", done.at, ["a.ts"], "k2").toJson());
+    await createAsync([done]);
+    await Wait.until(() => expect(element().querySelector(".since")?.textContent).toContain("a.ts"));
+    const alert = (): string | undefined => element().querySelector("[role='alert']")?.textContent?.trim();
+
+    await press("Accept");
+    await Wait.until(() => expect(alert()).toBe("The files changed again just now, so nothing is accepted yet."));
+    context.answer(MethodName.WorkCheckAccept, () => null);
+    await press("Accept");
+
+    await Wait.until(() => expect(alert()).toBeUndefined());
+    expect(context.allParametersOf(MethodName.WorkCheckAccept)).toEqual(["k1", "k2"].map(t => new WorkCheckAcceptParams("m1", done.at, t).toJson()));
+  });
+
   it("asks what changed only while it is in view, and again when the window comes back or a new check ends", async () => {
     const asked = (): number => context.count(MethodName.WorkCheckChanges);
     await createAsync([]);

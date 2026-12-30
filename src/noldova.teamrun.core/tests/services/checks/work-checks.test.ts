@@ -417,6 +417,31 @@ export class WorkChecksTests {
   }
 
   @TestMethod
+  public async acceptsNothingWhileACheckedFileCantBeRead(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    work.answer([]);
+    const reply = await work.replyAsync();
+    await work.checkAsync(reply);
+    work.write({ "src/cart.ts": "other\n" });
+    const seen = await work.changesAsync(reply);
+    const refused: ServiceException[] = [];
+    {
+      using _ = new HeldDatabases(() => [join(work.folder, "src/cart.ts")]);
+      refused.push(await Assert.throwsAsync(() => work.changesAsync(reply), ServiceException));
+      work.write({ "src/cart.ts": "another\n" });
+      refused.push(await Assert.throwsAsync(() => work.acceptAsync(reply, seen.filesKey), ServiceException));
+    }
+    const { state } = await work.checkOfAsync(reply);
+    const now = await work.acceptAsync(reply, seen.filesKey);
+    const accepted = await work.acceptAsync(reply, now?.filesKey);
+
+    Assert.areEqual("The files can't be read now.|The files can't be read now.", refused.map(t => t.message).join("|"));
+    Assert.areEqual("Done src/cart.ts null Accepted", `${state} ${now?.files.join()} ${accepted} ${(await work.checkOfAsync(reply)).state}`);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
   public async checksTheSameChangeOnceAndAChangedOneAgain(): Promise<void> {
     await using host = await CoreHost.createInDataRootAsync();
     const work = await CheckedChat.createAsync(host);

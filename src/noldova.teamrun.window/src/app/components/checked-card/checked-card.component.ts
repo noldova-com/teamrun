@@ -37,7 +37,7 @@ export class CheckedCardComponent implements ICopiedLine {
   public readonly color: InputSignal<number | null> = input<number | null>(null);
   public readonly problem: InputSignal<string | null> = input<string | null>(null);
   public readonly draft: InputSignal<CheckDraft> = input(new CheckDraft(String.empty));
-  public readonly accepted: OutputEmitterRef<void> = output<void>();
+  public readonly accepted: OutputEmitterRef<CheckNews | null> = output<CheckNews | null>();
   public readonly stopped: OutputEmitterRef<void> = output<void>();
   public readonly shown: OutputEmitterRef<void> = output<void>();
   public readonly sentBack: OutputEmitterRef<string> = output<string>();
@@ -103,7 +103,7 @@ export class CheckedCardComponent implements ICopiedLine {
 
   protected accept(): void {
     this.isPressed.set(true);
-    this.accepted.emit();
+    this.accepted.emit(this.news());
   }
 
   protected write(field: EventTarget | null): void {

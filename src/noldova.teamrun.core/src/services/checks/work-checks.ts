@@ -341,6 +341,8 @@ export class WorkChecks {
     if (!(await stat(folder).catch(() => null))?.isDirectory())
       throw new ServiceException(ErrorCode.Unavailable, Resources.workCheckFilesUnread, [check.messageId]);
     const now = await FileMarks.readAsync(folder, [...marks.keys()]);
+    if ([...now.values()].includes(Resources.unreadFileMark))
+      throw new ServiceException(ErrorCode.Unavailable, Resources.workCheckFilesUnread, [check.messageId]);
     const key = createHash(Resources.keyDigestAlgorithm).update(JSON.stringify([...now])).digest("hex");
     return new WorkCheckChanges(check.messageId, check.at, FileMarks.changedOf(marks, now), key);
   }
