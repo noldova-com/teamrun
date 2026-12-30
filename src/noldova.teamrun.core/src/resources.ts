@@ -2656,13 +2656,16 @@ export class Resources {
   public static readonly selectOpenReplyByMember: string = `SELECT id, ${Resources.readableMember} AS readable FROM messages WHERE chatId = ? AND iif(${Resources.readableMember}, json_extract(json, '$.teammateId') = ?, 1) `
     + `AND status IN ('${MessageStatus.Pending}', '${MessageStatus.Running}', '${MessageStatus.AwaitingApproval}') ORDER BY sequence LIMIT 1`;
   public static readonly selectTeammateLastReplies: string =
-    "SELECT l.teammateId, m.chatId, m.id, t.text, json_extract(m.json, '$.endedAt') AS endedAt FROM (SELECT tm.id AS teammateId, "
+    "SELECT l.teammateId, m.chatId, m.id, t.text, json_extract(m.json, '$.endedAt') AS endedAt, json_extract(m.json, '$.provenance.providerId') AS providerId "
+    + "FROM (SELECT tm.id AS teammateId, "
     + "(SELECT r.rowid FROM messageFacts f CROSS JOIN messages r ON r.id = f.messageId CROSS JOIN messageText x ON x.rowid = r.rowid "
     + "WHERE f.isFinished = 1 AND f.teammateId = +tm.id AND f.endedAt IS NOT NULL AND trim(x.text, ?) <> '' "
     + "ORDER BY f.endedAt DESC, f.rowid DESC LIMIT 1) AS lastRowid FROM teammates tm) l "
     + "CROSS JOIN messages m ON m.rowid = l.lastRowid CROSS JOIN messageText t ON t.rowid = m.rowid ORDER BY l.teammateId";
   public static readonly selectTeammateLastRepliesUnindexed: string =
-    `SELECT l.teammateId, m.chatId, m.id, ${Resources.formatMessageText("m")} AS text, json_extract(m.json, '$.endedAt') AS endedAt FROM (SELECT tm.id AS teammateId, `
+    `SELECT l.teammateId, m.chatId, m.id, ${Resources.formatMessageText("m")} AS text, json_extract(m.json, '$.endedAt') AS endedAt, `
+    + "json_extract(m.json, '$.provenance.providerId') AS providerId "
+    + "FROM (SELECT tm.id AS teammateId, "
     + "(SELECT r.rowid FROM messageFacts f CROSS JOIN messages r ON r.id = f.messageId "
     + `WHERE f.isFinished = 1 AND f.teammateId = +tm.id AND f.endedAt IS NOT NULL AND trim(${Resources.formatMessageText("r")}, ?) <> '' `
     + "ORDER BY f.endedAt DESC, f.rowid DESC LIMIT 1) AS lastRowid FROM teammates tm) l "

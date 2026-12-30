@@ -15,9 +15,10 @@ import type { Chat } from "@noldova/teamrun.protocol";
 import { ButtonComponent, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
+import type { RequestOutOfSight } from "../../models/request-out-of-sight";
 import { ConversationActions } from "../../services/conversation-actions";
 import { TimeFormatService } from "../../services/time-format.service";
-import { AnswerableRowDirective } from "../answerable-row.directive";
+import { AnswerableRow } from "../answerable-row";
 import { KeepsTabDirective } from "../keeps-tab.directive";
 import { RequestCardComponent } from "../request-card/request-card.component";
 
@@ -25,16 +26,23 @@ import { RequestCardComponent } from "../request-card/request-card.component";
   selector: "nol-teamrun-waiting-row",
   imports: [ButtonComponent, KeepsTabDirective, RequestCardComponent, TooltipDirective],
   templateUrl: "./waiting-row.component.html",
-  styleUrls: ["./waiting-row.component.css"]
+  styleUrls: ["./waiting-row.component.css"],
+  host: { "[attr.data-nol-teamrun-approval]": "request().id", "(keydown)": "ignoreHeldKey($event)" }
 })
-export class WaitingRowComponent extends AnswerableRowDirective {
+export class WaitingRowComponent extends AnswerableRow {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly name: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("name");
+  protected readonly what: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("what");
 
+  public readonly request: InputSignal<RequestOutOfSight> = input.required<RequestOutOfSight>();
+  public readonly isOpen: InputSignal<boolean> = input.required<boolean>();
+  public readonly place: InputSignal<string> = input.required<string>();
+  public readonly rows: InputSignal<HTMLElement> = input.required<HTMLElement>();
   public readonly historyChatId: InputSignal<string> = input.required<string>();
   public readonly others: InputSignal<number> = input.required<number>();
   public readonly isListOpen: InputSignal<boolean> = input.required<boolean>();
+  public readonly toggled: OutputEmitterRef<void> = output<void>();
   public readonly listToggled: OutputEmitterRef<void> = output<void>();
 
   private readonly isNameCut: WritableSignal<boolean> = signal(false);
