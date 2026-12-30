@@ -47,7 +47,7 @@ export class WorksService implements IWorksService, IEventListener {
   }
 
   public start(): void {
-    this.save(() => this.checkAsync(new Set(), false));
+    this.save(() => this.checkAsync(new Set(this.ended.keys()), false));
   }
 
   public async stopAsync(): Promise<void> {
