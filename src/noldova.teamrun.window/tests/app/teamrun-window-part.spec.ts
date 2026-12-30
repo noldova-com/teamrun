@@ -13,7 +13,7 @@ import { CommandContribution, ContentPadding, DockSide, DocumentContribution, ty
   ViewContribution, WindowPartTokens } from "@noldova/desktop.window";
 import { GitFolder, GitFolderProvidedException } from "@noldova/git.window";
 import {
-  BackgroundTask, BackgroundTaskStatus, Chat, ChatListParams, ContentRange, EventName, MessageDelivery, MessageStatus, MethodName,
+  BackgroundTask, BackgroundTaskStatus, Chat, ChatListParams, ContentRange, EventName, MessageDelivery, MessagePageParams, MessageStatus, MethodName,
   OrganizationLayoutSaveParams
 } from "@noldova/teamrun.protocol";
 import { OwnersProvidedException, TerminalOwners, TerminalStartFolder } from "@noldova/terminal.window";
@@ -70,6 +70,7 @@ import { TimeFormatService } from "../../src/app/services/time-format.service";
 import { UsageFormatterService } from "../../src/app/services/usage-formatter.service";
 import { TeamRunWindowPart } from "../../src/app/teamrun-window-part";
 import { Resources } from "../../src/resources";
+import { DeferredResponse } from "../fixtures/deferred-response.fixture";
 import { FakeWindowPartContext } from "../fixtures/fake-window-part-context.fixture";
 import { JoinedFiles } from "../fixtures/joined-files.fixture";
 import { RecordingWindowPartContext } from "../fixtures/recording-window-part-context.fixture";
@@ -597,6 +598,39 @@ describe("TeamRun's window part", () => {
       .toEqual([ConversationComponent, ImageDocumentComponent, OrganizationViewComponent, TeammatesViewComponent, AutomationsViewComponent,
       ProvidersViewComponent, McpServersViewComponent, ComputerUseGrantsViewComponent, OutsideConnectionViewComponent, ArchivedChatsViewComponent,
       TodayViewComponent, PageDocumentComponent, CanvasDocumentComponent]);
+  });
+
+  it("waits for the second unread chat even after Desktop has cached the first chat's component", async () => {
+    const context = SampleData.createContext();
+    const first = new Chat("c2", null, "Second", SampleData.timestamp, SampleData.timestamp);
+    const second = new Chat("c3", null, "Third", SampleData.timestamp, SampleData.timestamp);
+    const page = new DeferredResponse();
+    context.hasDocuments.set(true);
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), first.toJson(), second.toJson()]);
+    context.answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === second.id ? page.promise : SampleData.page([], false, false).toJson());
+    await createPart().activateAsync(context);
+    const store = ChatStoreService.of(context);
+    await store.initialize();
+    const open = context.commands.find(t => t.name === Resources.openChatCommand);
+    const chat = context.documents.find(t => t.name === Resources.conversationDocumentName);
+
+    await open?.runAsync({ [Resources.chatIdArgument]: first.id });
+    await chat?.whenReady?.(first.id);
+    expect(await chat?.loadComponent()).toBe(ConversationComponent);
+    expect(store.isHistoryLoaded(first.id)).toBe(true);
+    expect(chat?.whenReady?.(first.id)).toBeUndefined();
+
+    await open?.runAsync({ [Resources.chatIdArgument]: second.id });
+    expect(context.openedDocuments.map(t => t.instance)).toEqual([first.id, second.id]);
+    const steps: string[] = [];
+    const ready = Promise.resolve(chat?.whenReady?.(second.id)).then(() => steps.push(`ready ${String(store.isHistoryLoaded(second.id))}`));
+    await new Promise<number>(resolve => requestAnimationFrame(resolve));
+    steps.push("read");
+    page.resolve(SampleData.page([], false, false).toJson());
+    await ready;
+
+    expect(steps).toEqual(["read", "ready true"]);
+    expect(chat?.whenReady?.(second.id)).toBeUndefined();
   });
 
   it("asks for the tab's work dot on a chat's tabs only, so every other document keeps the spinner", async () => {

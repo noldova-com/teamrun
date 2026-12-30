@@ -73,6 +73,10 @@ Choose **Show 12 unchanged lines**, for example, to see the lines between two ch
 
 A staged file with a new name is compared with the file it was before, so you see only your edits.
 
+A partial clone leaves some files' content on the remote until it is needed.
+Where a diff needs such content, **Load it** in the diff's place gets just that from the remote, and then shows the diff.
+Nothing is loaded without your click.
+
 Open a file's diff again, and you're back at the line where you left it.
 TeamRun remembers this for the last 50 files while its window stays open, and only as long as neither side of the diff has changed.
 

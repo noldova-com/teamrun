@@ -350,6 +350,19 @@ export class OutsideMessagesTests {
   }
 
   @TestMethod
+  public async listsOnlyTheMembersOfAnOutsideChatAsFollowingTheProvidersDefaultMode(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, alice } = await OutsideMessagesTests.unrestrictedAsync(host);
+    await host.engine.sendOutsideAsync(alice.id, "One", "Codex");
+    await host.engine.waitForIdle();
+
+    const listed = await Promise.all([String((await OutsideMessagesTests.chatsAsync(host))[alice.id]), chat.id]
+      .map(t => host.engine.listMembersAsync(new ChatIdParams(t))));
+
+    Assert.areEqual("true|false", listed.map(t => t.map(u => u.followsDefaultMode).join(",")).join("|"));
+  }
+
+  @TestMethod
   public async tellsOnlyTheTeammateAnsweringAnOutsideMessageThatItsReplyGoesBackToTheSenderNotALaterTurnThatReadsIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const alice = await OutsideMessagesTests.teammateAsync(host, null, "Alice");

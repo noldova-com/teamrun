@@ -343,6 +343,7 @@ When TeamRun doesn't hand Claude Code the key, the reply or the sign-in check sa
 - **Sign in:** TeamRun starts Codex's own sign-in.
 - **Update:** TeamRun updates a Codex it installed, and one npm installed; one installed by Homebrew updates by its own means.
   When Codex is updated while TeamRun runs, TeamRun starts using the new version once the work running on the old one ends.
+- **Titles and summaries:** Codex needs version 0.179 or newer to write chat titles and handover summaries.
 - **Your Codex app's recent chats:** to keep TeamRun's Codex chats out of them, TeamRun downloads the app server Codex publishes for your Codex version, from GitHub, when it looks for updates.
   Until then, TeamRun's Codex chats show among the Codex app's recent chats.
 - **Memories:** Codex reads its memories in TeamRun, and TeamRun's chats don't add to them.
