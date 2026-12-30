@@ -956,7 +956,7 @@ describe("ProvidersViewComponent", () => {
       await userEvent.unhover(target);
       await Wait.until(() => expect(tooltip()).toBeNull());
     }
-    await userEvent.keyboard("{Shift}");
+    await userEvent.keyboard("{Tab}");
     button(".nol-teamrun-check-all").focus();
     await Wait.until(() => expect(tooltip()).toBe(Resources.checkAllLabel));
     button(".nol-teamrun-check-all").blur();
@@ -4150,8 +4150,10 @@ describe("ProvidersViewComponent", () => {
       element().style.width = "60rem";
       await settle();
       const items = [...element().querySelectorAll<HTMLElement>(".nol-teamrun-item")];
+      const focusMark = /^cdk-(?:\w+-)?focused$/;
       const boxesOf = (item: HTMLElement): readonly (readonly [string, string, number, number, number, number])[] => [item, ...item.querySelectorAll<HTMLElement>("*")]
-        .map(t => [t.className, `${style(t).display} ${style(t).visibility} ${style(t).opacity}`, box(t).left, box(t).top, box(t).width, box(t).height]);
+        .map(t => [[...t.classList].filter(u => !focusMark.test(u)).join(" "), `${style(t).display} ${style(t).visibility} ${style(t).opacity}`,
+          box(t).left, box(t).top, box(t).width, box(t).height]);
 
       expect(items).toHaveLength(5);
       for (const item of items) {
