@@ -196,6 +196,7 @@ export class Resources {
   public static readonly automationCheckInterval: number = 30_000;
   public static readonly automationFollowInterval: number = 3_000;
   public static readonly automationLateAfter: number = 120_000;
+  public static readonly automationModeMoved: string = "The permission mode changed while the person was asked, so nothing was saved. Propose it again.";
   public static readonly automationsFull: string = `There are 50 ${ProtocolResources.automationsWord} already. Delete one first.`;
   public static readonly automationTimePassed: string = "That time has passed. Choose a later one.";
   public static readonly automationsAreHeld: string = `All ${ProtocolResources.automationsWord} are stopped. Resume them first.`;
