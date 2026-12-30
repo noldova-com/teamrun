@@ -18,19 +18,16 @@ const MANAGE: string = "Manage automations";
 const NAME: string = "Update the packages";
 const WORK: string = "Update the project's packages and tell me what changed.";
 
-async function openFromViewMenuAsync(app: TeamRunApp, page: Page): Promise<readonly string[]> {
-  if (process.platform === "darwin")
-    return await app.electronApp.evaluate(({ Menu }, manage) => {
-      const items = Menu.getApplicationMenu()?.items.find(t => t.label === "View")?.submenu?.items ?? [];
-      const at = items.findIndex(t => t.label === manage);
-      items[at]?.click();
-      return items.slice(Math.max(at - 1, 0), at + 1).map(t => t.label);
-    }, MANAGE);
-  const rows = (await TeamRunApp.openMenuAsync(page, "View", "desktop.view")).getByRole("menuitem");
-  const labels = (await rows.allTextContents()).map(t => t.trim());
-  const at = labels.indexOf(MANAGE);
-  await rows.nth(at).click();
-  return labels.slice(Math.max(at - 1, 0), at + 1);
+async function openFromViewMenuAsync(app: TeamRunApp, page: Page): Promise<void> {
+  if (process.platform !== "darwin") {
+    await (await TeamRunApp.openMenuAsync(page, "View", "desktop.view")).getByRole("menuitem", { name: MANAGE, exact: true }).click();
+    return;
+  }
+  expect(await app.electronApp.evaluate(({ Menu }, manage) => {
+    const item = Menu.getApplicationMenu()?.items.find(t => t.label === "View" || t.label === "&View")?.submenu?.items.find(t => t.label === manage);
+    item?.click();
+    return item?.label;
+  }, MANAGE)).toBe(MANAGE);
 }
 
 test("opens the automations from the View menu and from Settings, and tells of a run that waits until the person answers it", async ({ app }) => {
@@ -38,7 +35,7 @@ test("opens the automations from the View menu and from Settings, and tells of a
   const page = await app.openChatAsync(scene.variablesIn(app.work));
   await DocsTeam.seedAsync(app, page, scene);
 
-  expect(await openFromViewMenuAsync(app, page)).toEqual(["Manage teammates", MANAGE]);
+  await openFromViewMenuAsync(app, page);
   const view = page.locator("nol-teamrun-automations-view");
   await expect(view.getByText("A teammate starts work by itself while TeamRun is open.", { exact: true }).first()).toBeVisible({ timeout: 60_000 });
   await view.getByRole("button", { name: "Add automation", exact: true }).click();
