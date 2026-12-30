@@ -19492,7 +19492,7 @@ export declare class CommandWrites {
 
   /**
    * Returns the key two paths to one file share: its folder's real path when it exists and `paths` doesn't leave it alone, and its name,
-   * in lower case.
+   * in lower case unless the folder keeps names apart that differ only in letter case.
    * @param path The path.
    * @param paths Tells which paths may be looked at.
    * @returns The key.
@@ -19530,6 +19530,14 @@ export declare class ToolPaths {
    * drive isn't known, it has more than `Resources.maximumLinkHops` links or a null character, or one of its folders can't be read.
    */
   public reach(path: string): string | null;
+
+  /**
+   * Tells whether a folder takes names that differ only in letter case for one, read from the names in it, or from those of the nearest folder
+   * above it that tells, and remembered.
+   * @param folder The absolute path of the folder.
+   * @returns Whether it does; false when no folder tells.
+   */
+  public isLetterCaseIgnored(folder: string): boolean;
 
   /**
    * Tells whether a path is on this computer or on the network share one of the folders names, by their text alone; nothing looks at the path or
