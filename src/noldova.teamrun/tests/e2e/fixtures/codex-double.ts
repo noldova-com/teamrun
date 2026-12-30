@@ -550,11 +550,11 @@ export class CodexDouble {
     }
   }
 
-  private async askApprovalAsync(turn: DoubleTurn, command: string): Promise<void> {
+  private async askApprovalAsync(turn: DoubleTurn, command: string, cwd: string = process.cwd()): Promise<void> {
     this.askCounter += 1;
     const id = `double-ask-${this.askCounter}`;
     const answered = new Promise<JsonReader>(resolve => this.asks.set(id, resolve));
-    this.write({ id, method: "item/commandExecution/requestApproval", params: { ...turn.toJson(), itemId: id, command, cwd: process.cwd(), reason: null } });
+    this.write({ id, method: "item/commandExecution/requestApproval", params: { ...turn.toJson(), itemId: id, command, cwd, reason: null } });
     const answer = await answered;
     CodexDouble.log(`${CodexDouble.ASK_PREFIX}${JSON.stringify(answer.toJson())}`);
     this.answer(turn, `${CodexDouble.ASK_PREFIX}${answer.hasField("decision") ? JSON.stringify(answer.readValue("decision")) : "no decision"}`);
@@ -650,7 +650,7 @@ export class CodexDouble {
     const asked = scripted.readString("asked");
     CodexDouble.log(`scene: ${asked}`);
     if (scripted.hasField("asks")) {
-      await this.askApprovalAsync(new DoubleTurn(turn.threadId, turn.turnId), scripted.readString("asks"));
+      await this.askApprovalAsync(new DoubleTurn(turn.threadId, turn.turnId), scripted.readString("asks"), this.folderOf(turn.threadId));
       return;
     }
     while (this.isHeld(asked))
@@ -745,6 +745,11 @@ export class CodexDouble {
     finally {
       client.stop();
     }
+  }
+
+  private folderOf(threadId: string): string {
+    const thread = this.threads.get(threadId);
+    return thread?.hasField("cwd") === true ? thread.readString("cwd") : process.cwd();
   }
 
   private connect(threadId: string): IMcpClient {
