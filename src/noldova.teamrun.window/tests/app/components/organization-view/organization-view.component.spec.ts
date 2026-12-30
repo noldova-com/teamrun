@@ -5,7 +5,7 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
-import { ChangeDetectorRef, signal, type WritableSignal } from "@angular/core";
+import { signal, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 
@@ -48,6 +48,7 @@ import { RecordedRequest } from "../../../fixtures/recorded-request.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SurfaceLookCase } from "../../../fixtures/surface-look-case.fixture";
+import { TabHost } from "../../../fixtures/tab-host.fixture";
 import { TeammateFixture } from "../../../fixtures/teammate.fixture";
 import { ThemeCase } from "../../../fixtures/theme-case.fixture";
 import { UpdatedDocument } from "../../../fixtures/updated-document.fixture";
@@ -318,12 +319,15 @@ describe("OrganizationViewComponent", () => {
   it("gives up its mark once another tab hides it, with its change detection off", async () => {
     await create();
     const store = ChatStoreService.of(context);
+    fixture.destroy();
+    const tab = TabHost.open(OrganizationViewComponent);
     await Wait.until(() => expect(store.organizationInView()).toBe("my-organization"));
 
     active.set(false);
-    fixture.componentRef.injector.get(ChangeDetectorRef).detach();
+    tab.componentInstance.conceal();
 
     await Wait.until(() => expect(store.organizationInView()).toBeNull());
+    tab.destroy();
   });
 
   it("shows the organization its document instance names, with its own layout, and only that organization's changes", async () => {

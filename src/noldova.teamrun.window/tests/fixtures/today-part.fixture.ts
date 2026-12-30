@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ChangeDetectorRef, signal, type WritableSignal } from "@angular/core";
+import { signal, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 
@@ -35,6 +35,7 @@ import { PartReads } from "./part-reads.fixture";
 import { Required } from "./required.fixture";
 import { SampleData } from "./sample-data.fixture";
 import { SampleFlags } from "./sample-flags.fixture";
+import { TabHost } from "./tab-host.fixture";
 import { Wait } from "./wait.fixture";
 
 export class TodayPart {
@@ -56,7 +57,7 @@ export class TodayPart {
   public flags: readonly PersonFlag[] = [];
   public works: WorkList = new WorkList([], []);
   public lastReplies: readonly TeammateLastReply[] = [];
-  private fixture: ComponentFixture<TodayViewComponent> | null = null;
+  private fixture: ComponentFixture<TabHost> | null = null;
 
   public constructor() {
     this.context.answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === SampleData.project.id
@@ -127,11 +128,9 @@ export class TodayPart {
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: this.context }, { provide: ClockService, useValue: this.clock },
       { provide: WindowPartTokens.shown, useValue: this.shown.asReadonly() },
       { provide: WindowPartTokens.activeDocument, useValue: this.active.asReadonly() }, provideMarkdown()] });
-    const fixture = TestBed.createComponent(TodayViewComponent);
-    this.fixture = fixture;
+    this.fixture = TabHost.open(TodayViewComponent);
     this.element().style.width = width;
     this.element().style.height = "700px";
-    fixture.autoDetectChanges();
     const store = ChatStoreService.of(this.context);
     await Wait.until(() => expect([store.loaded(), store.teammates().length, PersonFlagStoreService.of(this.context).flags().length])
       .toEqual([true, TodayPart.people.length, this.flags.length]));
@@ -142,12 +141,12 @@ export class TodayPart {
   public async concealAsync(): Promise<void> {
     this.shown.set(false);
     this.active.set(false);
-    this.fixture?.componentRef.injector.get(ChangeDetectorRef).detach();
+    this.fixture?.componentInstance.conceal();
     await this.settleAsync();
   }
 
   public async revealAsync(): Promise<void> {
-    this.fixture?.componentRef.injector.get(ChangeDetectorRef).reattach();
+    this.fixture?.componentInstance.reveal();
     this.shown.set(true);
     this.active.set(true);
     await this.settleAsync();
@@ -168,7 +167,7 @@ export class TodayPart {
   }
 
   public element(): HTMLElement {
-    return PartReads.elementOf(Required.of(this.fixture).nativeElement);
+    return PartReads.elementOf(PartReads.elementOf(Required.of(this.fixture).nativeElement).firstElementChild);
   }
 
   public rows(): readonly HTMLElement[] {
