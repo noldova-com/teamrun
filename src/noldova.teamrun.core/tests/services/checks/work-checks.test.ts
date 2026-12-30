@@ -14,7 +14,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { CheckerReach, PrivateFolders, type PrivateStanding, ReplyInProgressException, Resources, TurnDetail, TurnOutcome } from "@noldova/teamrun.core";
 import {
   ChatIdParams, ChatMemberModeParams, ChatMemberParams, ChatRewindParams, CheckCandidate, DetailKind, Harness, type Message, MessageIdParams,
-  MessageSendParams, PlanWindow, PlanWindowName, ProviderKind, TeammateCreateParams, TeammateUpdateParams, type WorkCheck,
+  MessageSendParams, PlanWindow, PlanWindowName, ProviderEnabledParams, ProviderKind, TeammateCreateParams, TeammateUpdateParams, type WorkCheck,
   WorkCheckAcceptParams, WorkCheckSendBackParams, WorkCheckStartParams
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -935,6 +935,7 @@ export class WorkChecksTests {
 
   @TestMethod
   @TestData("the author's reply fails", "Ada didn't finish the round.")
+  @TestData("the author's provider is off", "Ada can't answer now.")
   @TestData("the checker's turn fails", "Bob has no room left.")
   @TestData("the checker's turn is cut off", "Bob didn't finish the answer.")
   @TestData("the checker's program breaks", "Something went wrong in TeamRun, so the check ended.")
@@ -945,6 +946,10 @@ export class WorkChecksTests {
     const work = await CheckedChat.createAsync(host);
     work.answer([CheckedChat.fault], []);
     const reply = await work.replyAsync();
+    if (what === "the author's provider is off")
+      work.other.holdTurn = async () => {
+        await host.providers.setEnabledAsync(new ProviderEnabledParams(work.author.providerId, false));
+      };
     host.adapter.steps = [async () => {
       if (what === "the author's reply fails")
         throw new Error("Fixture failed");
