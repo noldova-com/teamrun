@@ -20,7 +20,8 @@ export class CheckedWork {
     new CheckedWork("everything", CheckedWork.done.with({
       what: "The cart keeps its items.", why: "They were lost on a restart.", files: 2, added: 14, removed: 3, found: 3,
       points: [new CheckedPoint("The total is lost at zero.", null, "src/cart.ts", 12), new CheckedPoint("The name is cut.", "It is meant to be.", null, null)],
-      runs: [new CheckedRun("Build passed.", CheckedRunState.Passed, ""), new CheckedRun("The tests failed.", CheckedRunState.Failed, "cart.test.ts: 1 failed")],
+      runs: [new CheckedRun("Build passed.", CheckedRunState.Passed, ""),
+        new CheckedRun("The tests failed.", CheckedRunState.Failed, "cart.test.ts: 1 failed")],
       unsure: ["Should an empty cart stay?"], limits: ["Ben didn't see the text of big.csv."], changedSince: ["a.ts", "b.ts", "c.ts", "d.ts"]
     }))
   ];
