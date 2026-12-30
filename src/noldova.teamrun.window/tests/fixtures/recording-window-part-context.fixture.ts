@@ -298,6 +298,14 @@ export class RecordingWindowPartContext implements IWindowPartContext {
     throw new Error("The fixture follows no renamed tabs.");
   }
 
+  public onTabGroupClosing(): () => void {
+    throw new Error("The fixture follows no closing tab groups.");
+  }
+
+  public openTabGroup(): void {
+    throw new Error("The fixture opens no tab groups.");
+  }
+
   public listOpenDocumentsAsync(name: string): Promise<readonly string[] | null> {
     if (!declaration.contributes.documents.includes(name))
       return Promise.reject(new Error(`TeamRun's module.json does not declare the document ${name}.`));
