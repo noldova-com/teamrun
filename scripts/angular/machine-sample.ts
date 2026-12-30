@@ -8,23 +8,17 @@
 
 import { cpus, freemem } from "node:os";
 
-interface ISession {
-  send(method: "SystemInfo.getProcessInfo"): Promise<{ processInfo: readonly unknown[] }>;
-  detach(): Promise<void>;
-}
-
-interface IBrowser {
-  newBrowserCDPSession(): Promise<ISession>;
-}
+import type { IProcessBrowser } from "./interfaces/i-process-browser.ts";
+import type { IProcessSession } from "./interfaces/i-process-session.ts";
 
 export class MachineSample {
-  private browser: IBrowser | null = null;
-  private session: Promise<ISession> | null = null;
+  private browser: IProcessBrowser | null = null;
+  private session: Promise<IProcessSession> | null = null;
   private previous = MachineSample.times();
   private counting: boolean = false;
   private browsers: number | null = null;
 
-  public observe(browser: IBrowser | null): void {
+  public observe(browser: IProcessBrowser | null): void {
     if (this.browser !== browser) {
       this.close();
       this.browser = browser;
@@ -50,7 +44,7 @@ export class MachineSample {
     return { freeMiB: Math.round(freemem() / 1_048_576), cpuPercent, browsers };
   }
 
-  private async countAsync(browser: IBrowser): Promise<void> {
+  private async countAsync(browser: IProcessBrowser): Promise<void> {
     this.counting = true;
     try {
       this.session ??= browser.newBrowserCDPSession();

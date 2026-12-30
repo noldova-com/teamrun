@@ -9,23 +9,10 @@
 import "@noldova/context.core";
 import { appendFileSync, writeFileSync } from "node:fs";
 
+import type { IActivePage } from "./interfaces/i-active-page.ts";
+import type { IPageSample } from "./interfaces/i-page-sample.ts";
 import type { IVitestReporterContext } from "./interfaces/i-vitest-reporter-context.ts";
 import { MachineSample } from "./machine-sample.ts";
-
-interface IPageSample {
-  readonly gapMs: number;
-  readonly frames: number;
-  readonly frameMs: number;
-  readonly commands: readonly string[];
-}
-
-interface IPage {
-  readonly file: string;
-  readonly start: number;
-  seen: number;
-  ended?: boolean;
-  sample?: IPageSample;
-}
 
 export class AngularActivity {
   private static readonly INTERVAL: number = 1_000;
@@ -33,7 +20,7 @@ export class AngularActivity {
 
   private readonly file: URL;
   public readonly machine: MachineSample = new MachineSample();
-  private readonly pages: Map<string, IPage> = new Map();
+  private readonly pages: Map<string, IActivePage> = new Map();
   private readonly samples: { time: number; line: string }[] = [];
   private readonly log: (line: string) => void;
   private peak: { id: string; file: string; sample: IPageSample } | null = null;
