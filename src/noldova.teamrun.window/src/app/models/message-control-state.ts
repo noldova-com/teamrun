@@ -58,7 +58,7 @@ export class MessageControlState {
   }
 
   public get isOpened(): boolean {
-    return this.activityChoice() === true || [...this.runs().values()].includes(RunChoice.Opened) || this.expansion.hasChanges
+    return this.activityChoice() === true || [...this.runs().values()].includes(RunChoice.Opened) || this.expansion.isOpened
       || [...this.sentChoices().values()].includes(true);
   }
 

@@ -56,4 +56,18 @@ describe("HistoryComponent's message whose row leaves before its click is drawn"
 
     expect(seen).toEqual(["false", "true", "false"]);
   });
+
+  it("keeps a plan that waits for approval folded, and open again, when the person comes back to the chat", async () => {
+    const header = "[data-message-id=m1] nol-teamrun-plan-card .header";
+    feed.planned("Tidy the cache first.", 1);
+    await feed.openAsync();
+    const seen = [await showAsync(header)];
+    for (let round = 0; round < 2; round++) {
+      Required.of(feed.all(header)[0]).click();
+      await feed.reopenAsync();
+      seen.push(await showAsync(header));
+    }
+
+    expect([seen, feed.all(".approve").length]).toEqual([["true", "false", "true"], 1]);
+  });
 });
