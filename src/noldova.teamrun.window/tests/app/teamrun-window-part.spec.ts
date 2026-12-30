@@ -276,8 +276,9 @@ describe("TeamRun's window part", () => {
       ["teamrun.reload", "Load TeamRun's data again", "refresh", undefined],
       ["teamrun.newChatTerminal", "New chat terminal", "terminal", "Mod+Alt+Backquote"]
     ]);
-    expect([...context.commands.slice(20, 24), ...context.commands.slice(34)].map(t => [t.defaultKey?.label("darwin"), t.defaultKey?.label("win32"),
-      t.defaultKey?.label("linux")])).toEqual([["⌥↑", "Alt+Up", "Alt+Up"], ["⌥↓", "Alt+Down", "Alt+Down"], ["⇧⌘↑", "Ctrl+Shift+Up", "Ctrl+Shift+Up"],
+    expect([...context.commands.slice(6, 7), ...context.commands.slice(21, 25), ...context.commands.slice(35)].map(t => [t.defaultKey?.label("darwin"), t.defaultKey?.label("win32"),
+      t.defaultKey?.label("linux")])).toEqual([["⇧⌘D", "Ctrl+Shift+D", "Ctrl+Shift+D"], ["⌥↑", "Alt+Up", "Alt+Up"], ["⌥↓", "Alt+Down", "Alt+Down"],
+      ["⇧⌘↑", "Ctrl+Shift+Up", "Ctrl+Shift+Up"],
       ["⇧⌘↓", "Ctrl+Shift+Down", "Ctrl+Shift+Down"], ["⌥⌘`", "Ctrl+Alt+`", "Ctrl+Alt+`"]]);
   });
 
