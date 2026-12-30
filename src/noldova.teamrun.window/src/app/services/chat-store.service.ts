@@ -660,6 +660,7 @@ export class ChatStoreService {
   public dispose(): void {
     this.disposed = true;
     this.stepTexts.dispose();
+    WorkCheckStoreService.release(this.context);
     this.selectionGeneration += 1;
     this.snapshots.clear();
     this.messageIndexes.clear();

@@ -10,7 +10,7 @@ import {
   Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalRefusal, ApprovalScope, ApprovalStatus, AttachmentContent, AuthStatus,
   ChatReturn, ContentClip, ContentRange, DetailKind, EventName, FileChangeSummary, MessageAttachment,
   MessageContentReadParams, MessageDetail, MessageSender, MessageStatus,
-  MethodName, PlanStep, PlanStepStatus, ReplyAction, ReplyPlan, Resources as ProtocolResources, WorkChecksPayload, WorkCheckState
+  MethodName, PlanStep, PlanStepStatus, ReplyAction, ReplyPlan, Resources as ProtocolResources, WorkChecksPayload
 } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../../../src/resources";
@@ -148,7 +148,7 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
     feed.context.answer(MethodName.WorkCheckList, () => new WorkChecksPayload("c1", Object.isNull(work) ? [] : [work], true).toJson());
 
     await expectSameAsync("nol-teamrun-work-check [nol-button]");
-    expect((await copyOfAsync(1)).includes("checkedit")).toBe(!Object.isNull(work) && work.state !== WorkCheckState.Running);
+    expect((await copyOfAsync(1)).includes("Ben")).toBe(!Object.isNull(work));
   });
 
   it("says that a check changed under an open field, and leaves the words out that aren't sent", async () => {

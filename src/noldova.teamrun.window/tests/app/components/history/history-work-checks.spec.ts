@@ -122,6 +122,19 @@ describe("HistoryComponent with the checks of replies' work", () => {
     expect(document.activeElement).not.toBe(fields()[0]);
   });
 
+  it("reads no list again on the window's focus once the chats were let go of", async () => {
+    joined.reply("I fixed it.", 1, edit);
+    await feed.openAsync();
+    window.dispatchEvent(new Event("focus"));
+    const asked = feed.context.count(MethodName.WorkCheckList);
+
+    feed.release();
+    window.dispatchEvent(new Event("focus"));
+
+    expect(asked).toBeGreaterThan(1);
+    expect(feed.context.count(MethodName.WorkCheckList)).toBe(asked);
+  });
+
   it("opens the whole list of files when the card is asked for the change", async () => {
     joined.reply("I fixed it.", 1, ...["a", "b", "c", "d", "e", "f", "g", "h"].map((t, i) => JoinedFiles.edit(`${t}.ts`, "new\n", "add", i)));
     feed.context.answer(MethodName.WorkCheckList, () => new WorkChecksPayload("c1", [checkOf("m1")], true).toJson());
