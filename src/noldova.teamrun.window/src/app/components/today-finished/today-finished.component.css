@@ -22,7 +22,7 @@ section > .nol-teamrun-today-more {
 }
 
 .status {
-  margin-inline-end: var(--nol-space-2);
+  margin-inline-end: var(--nol-space-1);
   color: var(--nol-text-muted);
 }
 

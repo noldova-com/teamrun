@@ -28,7 +28,7 @@ export class FinishedRow implements IIdentified {
       const pieces = work.isFromPerson ? [work] : others.filter(t => t.teammateId === work.teammateId);
       if (pieces[0] !== work)
         return [];
-      return [new FinishedRow(pieces.length === 1 ? work.id : Resources.formatSeveralWorksId(work.teammateId), work, pieces)];
+      return [new FinishedRow(work.isFromPerson ? work.id : Resources.formatSeveralWorksId(work.teammateId), work, pieces)];
     });
   }
 

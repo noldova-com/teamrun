@@ -84,8 +84,10 @@ describe("WorkStoreService", () => {
   });
 
   it.each<[string, boolean, string, readonly (readonly [string, string | null, string, string, number])[]]>([
-    ["of the other, which the person asked for", true, "writer", [["m1", "tester", "c1", "w1", 1], ["m2", "writer", "c3", "r9", 1]]],
-    ["of the one whose reply ended", false, "writer", [["m1", "tester", "c1", "w1", 1], ["m2", "writer", "c3", "r9", 1]]],
+    ["of the other, which the person asked for", true, "writer", [["m1", "tester", "c1", "w1", 1],
+      [Resources.formatSeveralWorksId("writer"), "writer", "c3", "r9", 1]]],
+    ["of the one whose reply ended", false, "writer", [[Resources.formatSeveralWorksId("tester"), "tester", "c1", "w1", 1],
+      [Resources.formatSeveralWorksId("writer"), "writer", "c3", "r9", 1]]],
     ["of the one who works on", false, "tester", [[Resources.formatSeveralWorksId("tester"), "tester", "c1", "w1", 2]]]
   ])("names and opens the reply that still runs, not the newer one that has ended, beside a piece %s", async (_, isFromPerson, teammate, expected) => {
     today.reply("w1", "c1", "tester", 5);
@@ -112,7 +114,8 @@ describe("WorkStoreService", () => {
       TodayPart.work("m3", "Two", 7, "c2", "builder", [], [], false), TodayPart.work("m4", "Alone", 8, "c2", "tester", [], [], false)], []);
     await createAsync();
 
-    expect(rows()).toEqual([["m1", "Mine", 1], [Resources.formatSeveralWorksId("builder"), "2 pieces of work", 2], ["m4", "Alone", 1]]);
+    expect(rows()).toEqual([["m1", "Mine", 1], [Resources.formatSeveralWorksId("builder"), "2 pieces of work", 2],
+      [Resources.formatSeveralWorksId("tester"), "Alone", 1]]);
   });
 
   it("names work without a text, and work of no teammate", async () => {

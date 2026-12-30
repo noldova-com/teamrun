@@ -2609,13 +2609,15 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A background command or a reminder doesn't hold it open; a reply they start lets it go on, and it finishes anew.
   A quit ends what still waits for its second, and the next start ends in the background what ended after that.
   Finished work leaves the list when the window with the focus shows the chat of its last reply (`IWindowsService.isSeen`), when the person clears it (`WorkClear`, by last reply, so newer work stays), or when the person stopped its last reply.
-  A last reply that ended while that window showed its chat never enters the list, even if the person left the chat right after.
+  A last reply the person saw never enters the list: `WorksService` remembers, until the work ends or TeamRun quits, whether that window showed the reply's chat as the reply ended or since.
   The list holds the last 14 days and at most 100 pieces of the person's and 100 of others; ended work stays in the tables for 30 days and at most 1,000 pieces, so a late reply still finds its own.
   `WorksChanged` carries nothing: a page that shows the list reads it again, and no other part of the app reads it.
-- The page "Today", `TodayViewComponent`, lists what needs the person and what works now, across every chat; no part of the window opens it yet.
+- The page "Today", `TodayViewComponent`, lists what needs the person, what works now and what is finished, across every chat; no part of the window opens it yet.
   `NeedsYouService` gathers what waits for an answer: the pending requests, then the signed-out accounts a teammate last replied with, then the teammates' flags, newest first in each.
   `WorkStoreService` reads `WorkList` and follows `WorksChanged` only while the page is shown, so the page costs nothing while it's closed or behind another tab.
   A working row shows the running step of its reply's plan, or else the start of the message; work whose every open reply waits for the person is left out, since it already stands under Needs you, and a teammate's several pieces that the person didn't ask for share one row.
+  A finished row shows the start of the message that started the work and opens its last reply; `FinishedRow` folds what a teammate finished that the person didn't ask for into one row, which keeps its id for any number of pieces.
+  `TodayFinishedComponent` shows the newest 8 of these rows until the person asks for the rest, and Clear takes only the work the page holds, so work that finished while the pointer kept the rows in place stays.
   `AnswerableRow` holds the one rule for a request answered from its row, there and in the row of a request from another chat: Allow stands in the row only when the whole request can be read in it, and Review opens the card otherwise.
   While the pointer moves in the page and for three seconds after, `HeldRows` keeps every row in its place: a new one waits, and one that is gone stays, without its actions.
 - A provider may start a turn on its own, as Claude Code and Grok do when a background task ends: the turn shows as a new reply from the same teammate, in reply to the reply whose session woke, with that reply's requested settings and provider but the mode the chat holds when the wake starts (`WakeTurn.mode`): the teammate's `ChatMember.mode` in that chat.

@@ -66,7 +66,7 @@ describe("TodayViewComponent", () => {
     await today.openAsync();
 
     expect([today.headings(), today.texts()]).toEqual([["Needs you 4", "Working now 1"], [
-      "Builder | Runnpm test | Trail notes | 2 min",
+      "Builder | Run npm test | Trail notes | 2 min",
       `Designer | ${unit.text} | Hut map | 14 min`,
       "Translator | Signed out of “Texts” | German texts | 26 min",
       "Writer | The release notes need your look before Friday. | Release notes | 1 h",
@@ -305,7 +305,7 @@ describe("TodayViewComponent", () => {
     point("pointerleave");
     await today.settleAsync();
 
-    expect(today.texts()).toEqual(["Builder | Runnpm test | Trail notes | now"]);
+    expect(today.texts()).toEqual(["Builder | Run npm test | Trail notes | now"]);
   });
 
   it("opens the chat a row named when the pointer came, though the teammate's newest piece has changed", async () => {
@@ -424,7 +424,7 @@ describe("TodayViewComponent", () => {
       Required.of(t.getAttribute("aria-describedby")).split(" ").map(u => document.getElementById(u)?.textContent).join(" | "));
 
     expect(described).toEqual([
-      ...["Trail notes", "Trail notes", "Hut map", "Hut map"].map(t => `Builder | Runnpm test | ${t}`),
+      ...["Trail notes", "Trail notes", "Hut map", "Hut map"].map(t => `Builder | Run npm test | ${t}`),
       ...["Trail notes", "Trail notes", "Hut map", "Hut map"].map(t => `Writer | Look at this. | ${t}`)
     ]);
   });
@@ -434,7 +434,7 @@ describe("TodayViewComponent", () => {
     await today.openAsync("480px");
 
     expect([today.texts()[0]?.split(" | ")[1], today.buttons(today.row("Builder"))])
-      .toEqual([`Runnpm install leaflet${Resources.answerLineFolderGlyph}${Resources.formatAnsweredFolder("/w/notes")}`, ["Allow once", "Deny"]]);
+      .toEqual([`Run npm install leaflet ${Resources.answerLineFolderGlyph}${Resources.formatAnsweredFolder("/w/notes")}`, ["Allow once", "Deny"]]);
   });
 
   it.each([
@@ -575,7 +575,7 @@ describe("TodayViewComponent", () => {
     const allow = today.button(today.row("Builder"), "Allow once");
     const described = Required.of(allow.getAttribute("aria-describedby")).split(" ").map(t => document.getElementById(t)?.textContent);
 
-    expect(described).toEqual(["Builder", "Runnpm test", "Trail notes"]);
+    expect(described).toEqual(["Builder", "Run npm test", "Trail notes"]);
     expect(AccessibilityFixture.expectNamed(today.element())).toBeGreaterThan(0);
     expect([AccessibilityFixture.roleless(today.element()), AccessibilityFixture.unresolved(today.element()),
       AccessibilityFixture.stateless(today.element())]).toEqual([[], [], []]);
@@ -606,7 +606,7 @@ describe("TodayViewComponent", () => {
     expect([today.headings(), today.texts()]).toEqual([["Finished 4"], [
       "Tester, Builder | Add a distance field | Trail notes | 3 min",
       "Builder | 2 pieces of work | 2 chats | 4 min",
-      "Builder | FailedDraw the map | Hut map | 5 min",
+      "Builder | Failed Draw the map | Hut map | 5 min",
       "Writer | Check the page | German texts | 7 min"]]);
   });
 
@@ -683,6 +683,24 @@ describe("TodayViewComponent", () => {
     await Wait.until(() => expect(today.rows()).toHaveLength(0));
 
     expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it.each<[string, (pieces: readonly Work[]) => WorkList]>([
+    ["finished", t => new WorkList([], t.map(u => TodayPart.finished(u.id, u.text, 5, u.chatId, "builder", false)))],
+    ["working", t => new WorkList(t, [])]
+  ])("keeps a teammate's %s row open to a click under the pointer as pieces join and leave it", async (_, listOf) => {
+    const pieces = ["c1", "c2"].map((chat, index) => TodayPart.work(`n${index + 1}`, `n${index + 1}`, 5, chat, "builder", [], [], false));
+    today.works = listOf(pieces.slice(0, 1));
+    await today.openAsync();
+    for (const [shown, next, text] of [[1, 2, "n1"], [2, 1, "2 pieces of work"]] as const) {
+      point("pointermove");
+      await today.changeWorksAsync(listOf(pieces.slice(0, next)));
+      expect([shown, today.rows().map(t => t.inert), today.texts()[0]?.split(" | ")[1]]).toEqual([shown, [false], text]);
+      point("pointerleave");
+      await today.settleAsync();
+    }
+
+    expect(today.texts().map(t => t.split(" | ")[1])).toEqual(["n1"]);
   });
 
   it("says when the finished work couldn't be cleared, and keeps it", async () => {

@@ -74,6 +74,11 @@ export class WorkStore {
     return (await this.context.messageTable.queryAsync(query, transaction)).map(t => t.readString(Resources.idColumn));
   }
 
+  public async listOpenAsync(messageIds: readonly string[]): Promise<readonly string[]> {
+    return (await this.context.messageTable.queryAsync(new MessageQuery(Resources.selectMessagesOfOpenWorks, [JSON.stringify(messageIds)], MessageReach.none)))
+      .map(t => t.readString(Resources.idColumn));
+  }
+
   public async listShownInAsync(chatId: string): Promise<readonly string[]> {
     return (await this.context.messageTable.queryAsync(new MessageQuery(Resources.selectShownWorks, [chatId], MessageReach.none)))
       .map(t => t.readString(Resources.idColumn));
