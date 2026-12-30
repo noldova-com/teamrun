@@ -909,7 +909,7 @@ describe("TeamRun's commands", () => {
     const steps: string[] = [];
 
     await command(Resources.openChatCommand).runAsync({ [Resources.chatIdArgument]: "c2" });
-    const read = store.openingReadAsync().then(() => steps.push(`waited ${String(store.isHistoryLoaded("c2"))}`));
+    const read = Promise.resolve(store.openingReadAsync("c2")).then(() => steps.push(`waited ${String(store.isHistoryLoaded("c2"))}`));
     await new Promise<number>(resolve => requestAnimationFrame(resolve));
     steps.push("read");
     page.resolve(SampleData.page([], false, false).toJson());
