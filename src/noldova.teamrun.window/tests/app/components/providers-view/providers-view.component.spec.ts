@@ -944,7 +944,7 @@ describe("ProvidersViewComponent", () => {
     expect(document.activeElement).toBe(search);
   });
 
-  it("says in a tooltip what its refresh and a row's menu do, under the pointer and at keyboard focus", async () => {
+  it("says in a tooltip the whole label of its refresh and a row's menu, once to a screen reader, under the pointer and at keyboard focus", async () => {
     await create();
     const tooltip = (): string | null => document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim() ?? null;
     const seen: (string | null)[] = [];
@@ -961,7 +961,10 @@ describe("ProvidersViewComponent", () => {
     await Wait.until(() => expect(tooltip()).toBe(Resources.checkAllLabel));
     button(".nol-teamrun-check-all").blur();
 
-    expect(seen).toEqual([Resources.checkAllLabel, Resources.rowMenuLabel]);
+    const menu = button(".nol-teamrun-row-menu");
+    expect(seen).toEqual([Resources.checkAllLabel, menu.getAttribute("aria-label")]);
+    expect(seen.at(1)).not.toBe(Resources.rowMenuLabel);
+    expect([button(".nol-teamrun-check-all"), menu].map(t => t.hasAttribute("aria-describedby"))).toEqual([false, false]);
   });
 
   it("checks every enabled provider's sign-in and plan in the list's order and every tool's version from its refresh, whose tooltip says so, with no time of the " +

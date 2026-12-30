@@ -51,6 +51,34 @@ describe("IconButtonTooltipCheck", () => {
     assert.deepEqual(lines, [`${VIEW}.html:2: ${FINDING}`, `${VIEW}.html:4: ${FINDING}`, `${VIEW}.ts:2: ${FINDING}`, "Checked the tooltips of 3 icon buttons."]);
   });
 
+  it("refuses an empty tooltip and one that is switched off for good, but not one that is off at times", async () => {
+    const blanks = ["nolTooltip", "nolTooltip=\" \"", "[nolTooltip]=\"''\"", "[nolTooltip]=\"' '\"", "[nolTooltip]=\"\"",
+      "[nolTooltip]=\"null\"", "[nolTooltip]='undefined'"];
+    const off = ["nolTooltipDisabled", "[nolTooltipDisabled]=\"true\"", "nolTooltipDisabled=\"true\""];
+    const { passed, lines } = await runAsync({
+      [`${VIEW}.html`]: [...blanks.map(t => `<button nol-icon-button ${t}></button>`),
+        ...off.map(t => `<button nol-icon-button [nolTooltip]="label" ${t}></button>`),
+        "<button nol-icon-button [nolTooltip]=\"label\" [nolTooltipDisabled]=\"isOpen()\"></button>"].join("\n")
+    });
+
+    assert.equal(passed, false);
+    assert.deepEqual(lines, [...blanks.map((_, index) => `${VIEW}.html:${index + 1}: an icon button's tooltip is empty`),
+      ...off.map((_, index) => `${VIEW}.html:${blanks.length + index + 1}: an icon button's tooltip is switched off for good`),
+      "Checked the tooltips of 11 icon buttons."]);
+  });
+
+  it("names an icon button it can't read, beside one that passes", async () => {
+    const { passed, lines } = await runAsync({
+      [`${VIEW}.html`]: "<button nol-icon-button [nolTooltip]=\"label\"></button>\n<button type=button nol-icon-button></button>\n"
+        + "<button type=button\n  nol-icon-button></button>\n",
+      [`${VIEW}.ts`]: "const template = \"<button type=\\\"button\\\" nol-icon-button></button>\";\n"
+    });
+
+    assert.equal(passed, false);
+    assert.deepEqual(lines, [`${VIEW}.html:2: this icon button can't be read`, `${VIEW}.html:4: this icon button can't be read`,
+      `${VIEW}.ts:1: this icon button can't be read`, "Checked the tooltips of 4 icon buttons."]);
+  });
+
   it("fails when it finds no icon button to check", async () => {
     const { passed, lines } = await runAsync({ [`${VIEW}.html`]: "<button nol-button>Save</button>\n" });
 

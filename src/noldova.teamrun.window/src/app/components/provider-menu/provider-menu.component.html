@@ -9,7 +9,7 @@ LICENSE file in the root directory of this source tree.
 @let item = provider();
 @let chatStore = store();
 <button type="button" nol-icon-button class="nol-teamrun-row-menu" [icon]="resources.providerMenuIcon" [label]="resources.formatProviderMenu(item.label)"
-  [nolTooltip]="resources.rowMenuLabel" [nolMenuTriggerFor]="providerMenu" [nolMenuAlignment]="end"></button>
+  [nolTooltip]="resources.formatProviderMenu(item.label)" [nolMenuTriggerFor]="providerMenu" [nolMenuAlignment]="end"></button>
 <ng-template #providerMenu>
   <nol-menu [attr.aria-label]="resources.formatProviderMenu(item.label)">
     @if (item.enabled && chatStore.terminalSignOuts().has(item.id)) {

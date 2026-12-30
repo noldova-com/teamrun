@@ -17,9 +17,9 @@ LICENSE file in the root directory of this source tree.
             <span class="type-icon"><nol-teamrun-organization-type-icon [type]="type" /></span>
             <span class="type-name">{{ type.name }}</span>
             <button type="button" nol-icon-button class="type-edit" [icon]="resources.organizationEditTypeIcon"
-              [label]="resources.formatOrganizationEditType(type.name)" [nolTooltip]="resources.organizationEditTypeTitle" (click)="edit(type)"></button>
+              [label]="resources.formatOrganizationEditType(type.name)" [nolTooltip]="resources.formatOrganizationEditType(type.name)" (click)="edit(type)"></button>
             <button type="button" nol-icon-button class="type-delete" [icon]="resources.organizationDeleteIcon"
-              [label]="resources.formatOrganizationDeleteNamed(type.name)" [nolTooltip]="resources.organizationDeleteLabel" (click)="remove(type)"></button>
+              [label]="resources.formatOrganizationDeleteNamed(type.name)" [nolTooltip]="resources.formatOrganizationDeleteNamed(type.name)" (click)="remove(type)"></button>
           </li>
         }
       </ul>

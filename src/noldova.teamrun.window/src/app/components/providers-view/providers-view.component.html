@@ -188,10 +188,10 @@ LICENSE file in the root directory of this source tree.
       <span class="nol-teamrun-order-arrows">
         <button type="button" nol-icon-button class="nol-teamrun-account-up" [icon]="resources.accountUpGlyph"
           [disabled]="store.isBusy() || !canMove(provider, -1)"
-          [label]="resources.formatRowAction(resources.moveUpLabel, provider.label)" [nolTooltip]="resources.moveUpLabel" (click)="moveAccount(view.order, provider, -1)"></button>
+          [label]="resources.formatRowAction(resources.moveUpLabel, provider.label)" [nolTooltip]="resources.formatRowAction(resources.moveUpLabel, provider.label)" (click)="moveAccount(view.order, provider, -1)"></button>
         <button type="button" nol-icon-button class="nol-teamrun-account-down" [icon]="resources.accountDownGlyph"
           [disabled]="store.isBusy() || !canMove(provider, 1)"
-          [label]="resources.formatRowAction(resources.moveDownLabel, provider.label)" [nolTooltip]="resources.moveDownLabel" (click)="moveAccount(view.order, provider, 1)"></button>
+          [label]="resources.formatRowAction(resources.moveDownLabel, provider.label)" [nolTooltip]="resources.formatRowAction(resources.moveDownLabel, provider.label)" (click)="moveAccount(view.order, provider, 1)"></button>
       </span>
     }
   }

@@ -20,11 +20,11 @@ LICENSE file in the root directory of this source tree.
   </div>
   @if (editsIn(); as department) {
     <button type="button" nol-icon-button class="remove" [icon]="resources.organizationLeaveUnitIcon"
-      [label]="resources.formatOrganizationLeaveUnitNamed(teammate().name, department.name)" [nolTooltip]="resources.organizationRemoveMemberTitle" (click)="confirmLeaveUnit(department)"></button>
+      [label]="resources.formatOrganizationLeaveUnitNamed(teammate().name, department.name)" [nolTooltip]="resources.formatOrganizationLeaveUnitNamed(teammate().name, department.name)" (click)="confirmLeaveUnit(department)"></button>
   }
   @if (editing()) {
     <button type="button" nol-icon-button class="remove-from-organization" [icon]="resources.organizationRemoveIcon" [label]="resources.formatOrganizationRemoveNamed(teammate().name)"
-      [nolTooltip]="resources.organizationRemoveTeammate" (click)="confirmRemove()"></button>
+      [nolTooltip]="resources.formatOrganizationRemoveNamed(teammate().name)" (click)="confirmRemove()"></button>
   }
   <button type="button" nol-icon-button class="tune" [icon]="resources.organizationCardsShowIcon"
     [label]="resources.formatOrganizationCardMenu(teammate().name)" [nolTooltip]="resources.formatOrganizationCardMenu(teammate().name)" [nolMenuTriggerFor]="fieldsMenu"></button>
