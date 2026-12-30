@@ -20,7 +20,9 @@ import { CancelCommand } from "./cancel-command.js";
 import { ChatCommand } from "./chat-command.js";
 import { ChatsCommand } from "./chats-command.js";
 import { CheckProviderCommand } from "./check-provider-command.js";
+import { ArchiveChatCommand } from "./archive-chat-command.js";
 import { DeleteChatCommand } from "./delete-chat-command.js";
+import { UnarchiveChatCommand } from "./unarchive-chat-command.js";
 import { FlagForPersonCommand } from "./flag-for-person-command.js";
 import { ForgetProjectCommand } from "./forget-project-command.js";
 import { LiveCheckCommand } from "./live-check-command.js";
@@ -72,6 +74,8 @@ export class CliPart implements ICliPart {
       new ChatsCommand(client),
       new NewChatCommand(client),
       new RenameChatCommand(client),
+      new ArchiveChatCommand(client),
+      new UnarchiveChatCommand(client),
       new DeleteChatCommand(client),
       new MoveChatCommand(client),
       new SearchCommand(client),

@@ -140,6 +140,7 @@ export class RecordingWindowPartContext implements IWindowPartContext {
   public chosenFolder: string | null = null;
   public folderChoices: number = 0;
   public notifications: PostedNotice[] = [];
+  public readonly momentaryNotifications: NotificationPost[] = [];
   public notificationFailure: unknown = null;
   public notificationHold: Promise<void> | null = null;
   public readonly dependencyListeners: Set<(moduleId: string, isActive: boolean) => void> = new Set();
@@ -422,8 +423,11 @@ export class RecordingWindowPartContext implements IWindowPartContext {
     throw new Error("The fixture finds no window commands.");
   }
 
-  public showMomentaryNotification(): never {
-    throw new Error("The fixture shows no notification for the moment.");
+  public showMomentaryNotification(post: NotificationPost): () => void {
+    if (!declaration.contributes.notifications.includes(post.kind.text))
+      throw new Error(`TeamRun's module.json does not declare the notification ${post.kind.text}.`);
+    this.momentaryNotifications.push(post);
+    return () => undefined;
   }
 
   public postNotificationAsync(post: NotificationPost): Promise<NotificationHandle> {
@@ -437,8 +441,7 @@ export class RecordingWindowPartContext implements IWindowPartContext {
     const posted = new PostedNotice(replaced.at(0)?.id ?? String(this.notifications.length + 1), post, true);
     this.notifications.push(posted);
     const handle = new NotificationHandle(posted.id, () => {
-      for (const notice of this.notifications.filter(t => t.id === posted.id))
-        notice.isShown = false;
+      posted.isShown = false;
     });
     return Object.isNull(this.notificationHold) ? Promise.resolve(handle) : this.notificationHold.then(() => handle);
   }

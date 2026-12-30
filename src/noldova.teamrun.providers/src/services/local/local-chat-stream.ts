@@ -35,7 +35,7 @@ export class LocalChatStream {
   }
 
   public static async sendAsync(endpoint: LocalEndpoint, model: string, messages: readonly LocalChatMessage[], tools: readonly LocalChatTool[],
-    listener: ILocalChatListener, signal: AbortSignal, thinking: JsonObject): Promise<LocalChatAnswer> {
+    listener: ILocalChatListener, signal: AbortSignal, thinking: JsonObject, confirm: (() => Promise<void>) | null = null): Promise<LocalChatAnswer> {
     const body: JsonObject = {
       [LocalResources.modelField]: model,
       [LocalResources.messagesField]: messages.map(t => t.toJson()),
@@ -45,7 +45,7 @@ export class LocalChatStream {
       ...thinking
     };
     const response = await LocalHttpRequest.sendAsync(`${endpoint.address}${LocalResources.chatPath}`, LocalResources.postMethod, endpoint.headers,
-      JSON.stringify(body), signal);
+      JSON.stringify(body), signal, confirm);
     if (!response.ok || Object.isNull(response.body))
       throw new Error(LocalResources.formatAnswered(response.status, (await response.text()).slice(0, LocalResources.answeredLength)));
     const stream = new LocalChatStream(listener, response.status);

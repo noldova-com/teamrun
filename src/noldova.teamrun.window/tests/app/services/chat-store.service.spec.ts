@@ -14,6 +14,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { CommandRun, FailureCode, NotificationAction, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
 import { LinkPlace, RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import {
+  AccountOrder,
   AcpAgentEntry,
   AcpAgentIdParams,
   AcpAgentListing,
@@ -30,6 +31,7 @@ import {
   AttachmentInput,
   AttachmentReadParams,
   AuthStatus,
+  ChatArchive,
   ChatIdParams,
   ChatFindHit,
   ChatFindResult,
@@ -42,6 +44,7 @@ import {
   Chat,
   ChatCreateParams,
   ChatInheritance,
+  ChatListArchivedParams,
   ChatListMark,
   ChatListParams,
   ChatListPart,
@@ -51,11 +54,13 @@ import {
   ChatRenameParams,
   ChatResponder,
   ChatResponderParams,
+  ChatReturn,
   ChatRewindParams,
   ChatRewindResult,
   ChatRewoundPayload,
   DataFolder,
   ChatSearchHit,
+  ChatWork,
   ContextUsage,
   DetailEventPayload,
   DetailKind,
@@ -126,6 +131,7 @@ import {
   ReplySummary,
   ReplyUsage,
   RequestedSettings,
+  Resources as ProtocolResources,
   SignInLinkPayload,
   Teammate,
   TeammateCreateParams, TeammateFallback,
@@ -149,6 +155,7 @@ import { LaunchArgumentRefusedException, LaunchedTerminal, TerminalEnd, Terminal
 import { LinkGesture } from "@noldova/ui.components.angular";
 
 import { ChatAction } from "../../../src/app/enums/chat-action";
+import { EditOutcome } from "../../../src/app/enums/edit-outcome";
 import { SendKey } from "../../../src/app/enums/send-key";
 import { TerminalStep } from "../../../src/app/enums/terminal-step";
 import { FileGrantException } from "../../../src/app/exceptions/file-grant.exception";
@@ -181,6 +188,7 @@ import { Listed } from "../../fixtures/listed.fixture";
 import { RefusedError } from "../../fixtures/refused-error.fixture";
 import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
+import { SampleFlags } from "../../fixtures/sample-flags.fixture";
 import { SelectionReading } from "../../fixtures/selection-reading.fixture";
 import { SessionResets } from "../../fixtures/session-resets.fixture";
 import { TeammateFixture } from "../../fixtures/teammate.fixture";
@@ -228,11 +236,11 @@ describe("ChatStoreService", () => {
     return failures;
   };
   const marks = (...instances: string[]): DocumentMark[] => instances.map(t => new DocumentMark(Resources.conversationDocumentName, t));
-  const gone = (...conversationIds: string[]): void => void context.answer(MethodName.ChatListMembers, t => {
+  const gone = (...conversationIds: string[]): void => void context.answer(MethodName.ChatRead, t => {
     const conversationId = ChatIdParams.fromJson(t).chatId;
     if (conversationIds.includes(conversationId))
       throw new RefusedError(`Conversation ${conversationId} was not found.`, ErrorCode.NotFound, conversationId);
-    return [];
+    return SampleData.chatOf(conversationId);
   });
 
   beforeEach(() => {
@@ -305,13 +313,14 @@ describe("ChatStoreService", () => {
     await store.initialize();
     expect([...context.events].sort()).toEqual([
       "teamrun.apiKeysChanged",
-      "teamrun.approvalCreated", "teamrun.approvalUpdated", "teamrun.attachedFolderChanged", "teamrun.backgroundTaskOutput", "teamrun.backgroundTaskUpdated", "teamrun.backgroundTasksCleared",
+      "teamrun.approvalCreated", "teamrun.approvalUpdated", "teamrun.attachedFolderChanged", "teamrun.automationsChanged", "teamrun.backgroundTaskOutput", "teamrun.backgroundTaskUpdated", "teamrun.backgroundTasksCleared",
       "teamrun.branchPushed", "teamrun.chatDeleted", "teamrun.chatRewound", "teamrun.dailyBackupChanged", "teamrun.detailAppended", "teamrun.detailUpdated",
       "teamrun.instructionsChanged", "teamrun.messageCreated", "teamrun.messageSendAbandoned", "teamrun.messageSending", "teamrun.messageUpdated", "teamrun.messagesMoved", "teamrun.modelListWaitsChanged", "teamrun.notPutBackChanged",
       "teamrun.organizationChanged", "teamrun.organizationLayoutUpdated", "teamrun.organizationRemoved", "teamrun.outsideConnectionChanged", "teamrun.panelRequested", "teamrun.personFlagsChanged", "teamrun.planUsageCleared", "teamrun.planUsageUpdated", "teamrun.plansCleared", "teamrun.projectFolderChanged", "teamrun.projectsLayoutUpdated", "teamrun.providerKindInstallationChanged", "teamrun.providerKindsChanged",
       "teamrun.providerSignInsChanged", "teamrun.providerUpdated", "teamrun.pullRequestCreated", "teamrun.pullRequestReleased", "teamrun.remindersChanged", "teamrun.replyCheckpointEnded", "teamrun.replyCheckpointStarted", "teamrun.replyCompactionEnded",
       "teamrun.replyCompactionStarted", "teamrun.replyRetryEnded", "teamrun.replyRetrying", "teamrun.replyThinking", "teamrun.signInLink",
-      "teamrun.stateInvalidated", "teamrun.stateResyncRequested", "teamrun.teammateIssuesChanged", "teamrun.teammatePullRequestsChanged", "teamrun.usedTeammatesChanged", "teamrun.waitingMessagesChanged", "teamrun.windowReloadRequested"
+      "teamrun.stateInvalidated", "teamrun.stateResyncRequested", "teamrun.teammateIssuesChanged", "teamrun.teammatePullRequestsChanged", "teamrun.usedTeammatesChanged", "teamrun.waitingMessagesChanged", "teamrun.windowReloadRequested",
+      "teamrun.workChecksChanged"
     ]);
     expect(context.events.filter(t => !declaration.contributes.events.includes(t))).toEqual([]);
     expect(context.watchedSettings).toEqual(["teamrun.sendKey", "teamrun.whileReplying"]);
@@ -324,9 +333,9 @@ describe("ChatStoreService", () => {
 
   it("calls the runtime part's methods by their qualified names", async () => {
     await store.initialize();
-    await Wait.until(() => expect(context.methods).toEqual(["teamrun.readingPositionList", "teamrun.providerKindList", "teamrun.providerList", "teamrun.providerSignInList", "teamrun.teammateList",
-      "teamrun.usedTeammateList", "teamrun.projectList", "teamrun.attachedFolderList", "teamrun.modelListWaitList", "teamrun.chatListPart", "teamrun.chatListPart", "teamrun.messageListOpen", "teamrun.approvalListPending",
-      "teamrun.providerKindInstallationList", "teamrun.planUsageList", "teamrun.teammateUsageList"]));
+    await Wait.until(() => expect(context.methods).toEqual(["teamrun.readingPositionList", "teamrun.providerKindList", "teamrun.providerList", "teamrun.accountOrderList", "teamrun.providerSignInList",
+      "teamrun.teammateList", "teamrun.usedTeammateList", "teamrun.projectList", "teamrun.attachedFolderList", "teamrun.modelListWaitList", "teamrun.chatListPart", "teamrun.chatListPart", "teamrun.messageListOpen", "teamrun.approvalListPending",
+      "teamrun.providerKindInstallationList", "teamrun.planUsageList", "teamrun.chatListArchived", "teamrun.teammateUsageList"]));
   });
 
   it("moves teammates to an entry of their list, everywhere or in one chat, and says who was refused and why", async () => {
@@ -721,6 +730,28 @@ describe("ChatStoreService", () => {
       }
 
       expect([sent, updates]).toEqual([[["alice", "c1", "a1", "gpt-5"]], [0, 1]]);
+    });
+
+    it.each([false, true])("takes a teammate back to its own account in the chat while the order has another one in use, with its own Sustain on: %s", async sustain => {
+      const sent: unknown[] = [];
+      context.answer(MethodName.AccountOrderList, () => [new AccountOrder("codex", true, ["a1", "a3"], [], false, "a3").toJson()])
+        .answer(MethodName.TeammateMoveTo, t => {
+          const params = TeammateMoveToParams.fromJson(t);
+          sent.push([params.teammateIds.join(), params.chatId, params.providerId, params.model]);
+          return [new TeammateMoveResult("alice", new TeammateFallback("a1", "gpt-5", "high"), null, null, "Alice goes on with Work").toJson()];
+        });
+      ChatStoreService.release(context);
+      const alice = new Teammate("alice", "Alice", "Review", "a1", Harness.Provider, "gpt-5", "high", "t", "t", null, null, null, [], sustain,
+        sustain ? [new TeammateFallback("a3")] : []);
+      data.teammates = [alice];
+      data.members = [new ChatMember("c1", "alice", "t", "s1", false, null, null, "a3")];
+      store = ChatStoreService.of(context);
+      await store.initialize();
+      await store.selectConversation("c1");
+      const elsewhere = store.isWorkingElsewhere("c1", alice, null);
+
+      expect(await store.moveMember("c1", "alice", work)).toBe(true);
+      expect([elsewhere, sent, context.count(MethodName.TeammateUpdate), chosen()]).toEqual([true, [["alice", "c1", "a1", "gpt-5"]], 0, []]);
     });
 
     it("goes back to the teammate's own settings after a move that still saves, and saves nothing once the chat has none", async () => {
@@ -2305,7 +2336,7 @@ describe("ChatStoreService", () => {
     const selecting = store.selectConversation("c4");
     await Wait.until(() => expect(context.count(MethodName.MessagePage)).toBe(pages + 1));
 
-    context.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project)]);
+    context.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.project)]).answer(MethodName.ChatRead, () => elsewhere.toJson());
     context.emit(EventName.StateInvalidated, null);
     await Wait.until(() => expect(store.conversation("c4")).toBeNull());
     page.resolve(SampleData.page([], false, false).toJson());
@@ -3257,7 +3288,8 @@ describe("ChatStoreService", () => {
     await store.initialize();
     await store.selectConversation("c2");
     store.rememberPosition("c1", new ReadingPosition("m1", 0, 10));
-    context.answer(MethodName.ChatList, () => []);
+    context.answer(MethodName.ChatList, () => [])
+      .answer(MethodName.ChatRead, t => (ChatIdParams.fromJson(t).chatId === "c2" ? second : SampleData.conversation).toJson());
     context.answer(MethodName.ProjectList, () => [SampleData.listed(SampleData.otherProject)]);
     context.emit(EventName.StateInvalidated, null);
     await Wait.until(() => expect(store.selectedConversationId()).toBeNull());
@@ -3978,7 +4010,11 @@ describe("ChatStoreService", () => {
   it("asks Core about each chat a resync no longer lists, keeps one Core still has, and drops one it doesn't, telling the watchers before it forgets the tab", async () => {
     const kept = new Chat("c2", "p1", "Created meanwhile", SampleData.timestamp, SampleData.timestamp);
     context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), kept.toJson()]);
-    gone("c1");
+    context.answer(MethodName.ChatRead, t => {
+      if (ChatIdParams.fromJson(t).chatId === "c1")
+        throw new RefusedError("Conversation c1 was not found.", ErrorCode.NotFound, "c1");
+      return kept.toJson();
+    });
     await store.initialize();
     await store.selectConversation("c1");
     const deleted: string[] = [];
@@ -4006,9 +4042,9 @@ describe("ChatStoreService", () => {
     const lists = context.count(MethodName.ChatListPart);
     const listed: boolean[] = [];
     context.answer(MethodName.ChatList, () => listing.promise).answer(MethodName.ChatCreate, () => second.toJson())
-      .answer(MethodName.ChatListMembers, () => {
+      .answer(MethodName.ChatRead, () => {
         listed.push(!Object.isNull(store.conversation("c2")));
-        return [];
+        return second.toJson();
       });
     context.emit(EventName.StateInvalidated, null);
     await Wait.until(() => expect(context.count(MethodName.ChatListPart)).toBe(lists + 2));
@@ -4028,7 +4064,7 @@ describe("ChatStoreService", () => {
 
   it("keeps a chat a resync no longer lists when Core can't say whether it still has it, and shows why", async () => {
     await store.initialize();
-    context.answer(MethodName.ChatList, () => []).fail(MethodName.ChatListMembers, "The runtime stopped.");
+    context.answer(MethodName.ChatList, () => []).fail(MethodName.ChatRead, "The runtime stopped.");
 
     context.emit(EventName.StateInvalidated, null);
 
@@ -4042,7 +4078,7 @@ describe("ChatStoreService", () => {
     await store.initialize();
     const listing = new DeferredResponse();
     const lists = context.count(MethodName.ChatListPart);
-    context.answer(MethodName.ChatList, () => listing.promise).fail(MethodName.ChatListMembers, "The runtime stopped.");
+    context.answer(MethodName.ChatList, () => listing.promise).fail(MethodName.ChatRead, "The runtime stopped.");
     context.emit(EventName.StateInvalidated, null);
     await Wait.until(() => expect(context.count(MethodName.ChatListPart)).toBe(lists + 2));
 
@@ -4056,13 +4092,13 @@ describe("ChatStoreService", () => {
   });
 
   it("asks Core about a chat it doesn't list, and drops one Core no longer has", async () => {
-    context.answer(MethodName.ChatListMembers, t => {
+    context.answer(MethodName.ChatRead, t => {
       const conversationId = ChatIdParams.fromJson(t).chatId;
       if (conversationId === "gone")
         throw new RefusedError("Conversation gone was not found.", ErrorCode.NotFound, "gone");
       if (conversationId === "down")
         throw new Error("The runtime stopped.");
-      return [];
+      return SampleData.chatOf(conversationId);
     });
     await store.initialize();
     const deleted: string[] = [];
@@ -4072,17 +4108,18 @@ describe("ChatStoreService", () => {
       await store.confirmConversation("gone"), await store.confirmConversation("down")];
 
     expect(answers).toEqual([true, true, false, false, true]);
-    expect(context.count(MethodName.ChatListMembers)).toBe(3);
+    expect(context.count(MethodName.ChatRead)).toBe(3);
     expect(deleted).toEqual(["gone"]);
-    expect(context.forgottenDocuments).toEqual([{ name: Resources.conversationDocumentName, instance: "gone" }]);
+    expect(context.forgottenDocuments).toEqual([]);
+    expect(store.conversation("elsewhere")?.id).toBe("elsewhere");
     expect(context.noticeText()).toBe("The runtime stopped.");
   });
 
-  it("asks Core once about a chat it doesn't list while several ask at once, and again once that answer is in", async () => {
-    context.answer(MethodName.ChatListMembers, t => {
+  it("asks Core once about a chat it doesn't list while several ask at once, and not again once it holds the chat", async () => {
+    context.answer(MethodName.ChatRead, t => {
       if (ChatIdParams.fromJson(t).chatId === "gone")
         throw new RefusedError("Conversation gone was not found.", ErrorCode.NotFound, "gone");
-      return [];
+      return SampleData.chatOf(ChatIdParams.fromJson(t).chatId);
     });
     await store.initialize();
     const deleted: string[] = [];
@@ -4090,24 +4127,24 @@ describe("ChatStoreService", () => {
 
     const answers = await Promise.all([store.confirmConversation("gone"), store.confirmConversation("gone"), store.confirmConversation("elsewhere"),
       store.confirmConversation("elsewhere")]);
-    const asked = context.count(MethodName.ChatListMembers);
+    const asked = context.count(MethodName.ChatRead);
     const later = await store.confirmConversation("elsewhere");
 
     expect(answers).toEqual([false, false, true, true]);
     expect(asked).toBe(2);
     expect(deleted).toEqual(["gone"]);
     expect(later).toBe(true);
-    expect(context.count(MethodName.ChatListMembers)).toBe(3);
+    expect(context.count(MethodName.ChatRead)).toBe(2);
   });
 
   it("asks Core once about a chat several confirm at once when the question fails, keeps it for both, and asks again later", async () => {
-    context.answer(MethodName.ChatListMembers, () => {
+    context.answer(MethodName.ChatRead, () => {
       throw new Error("The runtime stopped.");
     });
     await store.initialize();
 
     const answers = await Promise.all([store.confirmConversation("down"), store.confirmConversation("down")]);
-    const asked = context.count(MethodName.ChatListMembers);
+    const asked = context.count(MethodName.ChatRead);
     const error = context.noticeText();
     await store.confirmConversation("down");
 
@@ -4115,7 +4152,146 @@ describe("ChatStoreService", () => {
     expect(asked).toBe(1);
     expect(error).toBe("The runtime stopped.");
     expect(store.isDeleted("down")).toBe(false);
-    expect(context.count(MethodName.ChatListMembers)).toBe(2);
+    expect(context.count(MethodName.ChatRead)).toBe(2);
+  });
+
+  describe("the archive", () => {
+    const archivedOf = (id: string, at: string, hasNews: boolean = false): Chat =>
+      new Chat(id, "p1", id, SampleData.timestamp, SampleData.timestamp).withArchive(new ChatArchive(at, at, hasNews));
+    const listedIds = (): string[] => store.conversationsOf("p1").map(t => t.id);
+    const archivedIds = (): string[] => store.archivedConversations().map(t => t.id);
+
+    it("reads the archived chats once the others are shown, keeps them out of every list, and gives the one archived last first", async () => {
+      const held = new DeferredResponse();
+      context.answer(MethodName.ChatListArchived, t => Object.isNull(ChatListArchivedParams.fromJson(t).after) ? held.promise
+        : new ChatListPart([archivedOf("a1", "t1")], null).toJson());
+
+      await store.initialize();
+      const early = [listedIds(), archivedIds()];
+      held.resolve(new ChatListPart([archivedOf("a2", "t2")], new ChatListMark("t2", "a2")).toJson());
+      await Wait.until(() => expect(archivedIds()).toEqual(["a2", "a1"]));
+
+      expect(early).toEqual([["c1"], []]);
+      expect([listedIds(), store.recentConversations().map(t => t.id)]).toEqual([["c1"], ["c1"]]);
+      expect(store.conversation("a1")?.isArchived).toBe(true);
+    });
+
+    it("moves a chat between the lists as it is archived and taken back, and leaves both as they are when that fails", async () => {
+      await store.initialize();
+      context.answer(MethodName.ChatArchive, () => SampleData.conversation.withArchive(new ChatArchive("t")).toJson())
+        .answer(MethodName.ChatUnarchive, () => SampleData.conversation.toJson());
+
+      const done = await store.archiveConversation("c1", true);
+      const away = [listedIds(), archivedIds()];
+      await store.unarchiveConversation("c1");
+      const back = [listedIds(), archivedIds()];
+      context.fail(MethodName.ChatArchive, "The disk is full.");
+      const failed = await store.archiveConversation("c1", false);
+
+      expect(context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatArchive)).map(t => t.parameters))
+        .toEqual([{ chatId: "c1", anyway: true }, { chatId: "c1", anyway: false }]);
+      expect([done, failed, away, back]).toEqual([true, false, [[], ["c1"]], [["c1"], []]]);
+      expect([listedIds(), context.noticeText()]).toEqual([["c1"], "The disk is full."]);
+    });
+
+    it("tells a refusal over open work from a failure, and shows no notice for it", async () => {
+      await store.initialize();
+      context.refuse(MethodName.ChatArchive, ErrorCode.Conflict, "Builder still replies.", "c1");
+
+      const refused = await store.archiveConversation("c1", false);
+
+      expect([refused, listedIds(), context.shownNotices()]).toEqual([null, ["c1"], []]);
+    });
+
+    it("shows no notice when it can't note that the person has seen an archived chat", async () => {
+      await store.initialize();
+      context.fail(MethodName.ChatArchiveSeen, "The runtime stopped.");
+
+      await store.seeArchivedAsync("c1");
+
+      expect([context.count(MethodName.ChatArchiveSeen), context.shownNotices()]).toEqual([1, []]);
+    });
+
+    it("reads what still goes on in a chat, and nothing when that fails", async () => {
+      await store.initialize();
+      context.answer(MethodName.ChatWorkRead, () => new ChatWork(["Builder"], [], 0, null).toJson());
+
+      const work = await store.readWorkAsync("c1");
+      context.fail(MethodName.ChatWorkRead, "The runtime stopped.");
+
+      expect([work?.repliers, await store.readWorkAsync("c1"), context.noticeText()]).toEqual([["Builder"], null, "The runtime stopped."]);
+    });
+
+    it("shows an archived chat among the others again once a message brings it back, and its news once a reply ends in it", async () => {
+      context.answer(MethodName.ChatListArchived, () => new ChatListPart([archivedOf("a1", "t1")], null).toJson())
+        .answer(MethodName.ChatRead, () => archivedOf("a1", "t1", true).toJson());
+      await store.initialize();
+      await Wait.until(() => expect(archivedIds()).toEqual(["a1"]));
+      const message = new Message("n1", "a1", 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t");
+      const running = new Message("n2", "a1", 1, MessageAuthor.Provider, "n1", MessageStatus.Running, [], SampleData.provenance, "t", "t", null);
+
+      context.emit(EventName.MessageUpdated, running.toJson());
+      const whileRunning = context.count(MethodName.ChatRead);
+      context.emit(EventName.MessageUpdated, SampleData.withStatus(running, MessageStatus.Completed).toJson());
+      await Wait.until(() => expect(store.archivedConversations().map(t => t.archive?.hasNews)).toEqual([true]));
+      context.answer(MethodName.ChatRead, () => archivedOf("a1", "t1").withArchive(null, new ChatReturn("n1", "Reviewer")).toJson());
+      context.emit(EventName.MessageCreated, message.toJson());
+      await Wait.until(() => expect(archivedIds()).toEqual([]));
+
+      expect([whileRunning, listedIds().toSorted(), store.conversation("a1")?.returnedBy?.senderName]).toEqual([0, ["a1", "c1"], "Reviewer"]);
+    });
+
+    it("shows an archived chat among the others again once a teammate raises a flag in it", async () => {
+      context.answer(MethodName.ChatListArchived, () => new ChatListPart([archivedOf("a1", "t1")], null).toJson())
+        .answer(MethodName.ChatRead, () => archivedOf("a1", "t1").withArchive(null).toJson());
+      await store.initialize();
+      await Wait.until(() => expect(archivedIds()).toEqual(["a1"]));
+
+      SampleFlags.emitIn(context, "a1", SampleFlags.of("f1", "Which name?", "alice", "a1"));
+
+      await Wait.until(() => expect([archivedIds(), listedIds().toSorted()]).toEqual([[], ["a1", "c1"]]));
+    });
+
+    it("keeps the archived chats it has, without a notice, when it can't read one or all of them again, and reads on after that", async () => {
+      const failures = unhandled();
+      const message = (id: string): Message => new Message(id, "a1", 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t");
+      context.answer(MethodName.ChatListArchived, () => new ChatListPart([archivedOf("a1", "t1")], null).toJson());
+      await store.initialize();
+      await Wait.until(() => expect(archivedIds()).toEqual(["a1"]));
+      context.fail(MethodName.ChatRead, "The runtime stopped.").fail(MethodName.ChatListArchived, "The runtime stopped.");
+
+      context.emit(EventName.MessageCreated, message("n1").toJson());
+      await Wait.until(() => expect(context.count(MethodName.ChatRead)).toBe(1));
+      context.emit(EventName.StateInvalidated, null);
+      await Wait.until(() => expect(context.count(MethodName.ChatListArchived)).toBe(2));
+      const kept = [listedIds(), archivedIds()];
+      context.answer(MethodName.ChatRead, () => archivedOf("a1", "t1").withArchive(null).toJson());
+      context.emit(EventName.MessageCreated, message("n2").toJson());
+      await Wait.until(() => expect(archivedIds()).toEqual([]));
+
+      expect([kept, listedIds().toSorted()]).toEqual([[["c1"], ["a1"]], ["a1", "c1"]]);
+      expect([failures, context.shownNotices()]).toEqual([[], []]);
+    });
+
+    it("corrects on a resync the chats another window archived, took back or deleted", async () => {
+      context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()])
+        .answer(MethodName.ChatListArchived, () => new ChatListPart([archivedOf("a1", "t1"), archivedOf("a2", "t2")], null).toJson());
+      await store.initialize();
+      await Wait.until(() => expect(archivedIds()).toEqual(["a2", "a1"]));
+      context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), archivedOf("a2", "t2").withArchive(null).toJson()])
+        .answer(MethodName.ChatListArchived, () => new ChatListPart([second.withArchive(new ChatArchive("t3"))], null).toJson())
+        .answer(MethodName.ChatRead, t => {
+          const { chatId } = ChatIdParams.fromJson(t);
+          if (chatId === "a1")
+            throw new RefusedError("Conversation a1 was not found.", ErrorCode.NotFound, "a1");
+          return second.withArchive(new ChatArchive("t3")).toJson();
+        });
+
+      context.emit(EventName.StateInvalidated, null);
+      await Wait.until(() => expect(store.isDeleted("a1")).toBe(true));
+
+      expect([listedIds().toSorted(), archivedIds()]).toEqual([["a2", "c1"], ["c2"]]);
+    });
   });
 
   it("leaves a chat deleted since out of the chats and messages the search finds, and out of their totals, keeping whether Core capped the count", async () => {
@@ -4239,19 +4415,19 @@ describe("ChatStoreService", () => {
       context.answer(MethodName.ChatListPart, t => {
         const { projectId, after } = ChatListPartParams.fromJson(t);
         return Object.isNull(projectId) ? new ChatListPart([], null).toJson() : Object.isNull(after) ? first.promise : rest.promise;
-      }).answer(MethodName.ChatListMembers, () => []).answer(MethodName.ChatCreate, () => created.toJson());
+      }).answer(MethodName.ChatRead, () => created.toJson()).answer(MethodName.ChatCreate, () => created.toJson());
       const loading = store.initialize();
       await Wait.until(() => expect(context.count(MethodName.ChatListPart)).toBe(2));
       await store.createConversation("New", "p1");
-      const before = context.count(MethodName.ChatListMembers);
+      const before = context.count(MethodName.ChatRead);
 
       first.resolve(new ChatListPart([late], new ChatListMark(late.updatedAt, late.id)).toJson());
       await Wait.until(() => expect(shown()).toEqual(["c-late Late", "c-new New"]));
-      const asked = context.count(MethodName.ChatListMembers) - before;
+      const asked = context.count(MethodName.ChatRead) - before;
       rest.resolve(new ChatListPart([early], null).toJson());
       await loading;
 
-      expect([asked, context.count(MethodName.ChatListMembers) > before]).toEqual([0, true]);
+      expect([asked, context.count(MethodName.ChatRead) > before]).toEqual([0, true]);
       expect(shown()).toEqual(["c-early Early", "c-late Late", "c-new New"]);
     });
   });
@@ -4700,6 +4876,26 @@ describe("ChatStoreService", () => {
 
     expect([isSent, before, isSentLate, removed]).toEqual([true, [], true, ["w1"]]);
     expect([context.count(MethodName.MessageCancel), context.shownNotices(Resources.messageNotSentNotice)]).toEqual([0, []]);
+  });
+
+  it.each([
+    { when: "is being sent", code: ErrorCode.Conflict, ids: ["w1", ProtocolResources.messageSentRefusal] },
+    { when: "was sent", code: ErrorCode.NotFound, ids: ["w1"] }
+  ])("says that Stop came too late for a message Core left waiting that $when", async ({ code, ids }) => {
+    const params = new MessageSendParams("c1", "Hello", SampleData.provenance.requested, "a1");
+    const waiting = new WaitingMessage("w1", MessageDelivery.Queue, params, SampleData.timestamp);
+    const saving = new DeferredResponse();
+    context.answer(MethodName.MessageSend, () => saving.promise).answer(MethodName.ChatCancel, () => []);
+    context.refuse(MethodName.WaitingMessageRemove, code, "It already went.", ...ids);
+    await store.initialize();
+    const sending = store.send("Hello", "c1");
+    await store.takeBack("c1");
+    saving.resolve(MessageSendOutcome.ofWaiting(waiting).toJson());
+    const isSent = await sending;
+
+    expect([isSent, context.count(MethodName.WaitingMessageRemove)]).toEqual([true, 1]);
+    expect(context.shownNotices(Resources.chatActionFailedNotice).map(t => t.title)).toEqual([Resources.chatActionTitles[ChatAction.StopReplies]]);
+    expect(context.noticeText()).toBe("It already went.");
   });
 
   it("offers Stop for a queued message that waits long to go out, takes only that message back, and offers none once it went", async () => {
@@ -6973,7 +7169,7 @@ describe("ChatStoreService", () => {
       await store.initialize();
       await store.selectConversation("c1");
 
-      expect(await store.editWaiting(kept, "Changed", [], ["bob"], ["f1"])).toBe(true);
+      expect(await store.editWaiting(kept, "Changed", [], ["bob"], ["f1"])).toBe(EditOutcome.Saved);
       const edited = WaitingMessageEditParams.fromJson(context.parametersOf(MethodName.WaitingMessageEdit));
       expect([edited.id, edited.message.text, edited.message.providerId, edited.message.responderTeammateId, ...edited.message.mentionedTeammateIds,
         ...edited.message.answeredFlagIds]).toEqual(["w1", "Changed", "a1", "alice", "bob", "f1"]);
@@ -6982,7 +7178,7 @@ describe("ChatStoreService", () => {
       expect(await store.sendWaitingNow(kept)).toBe(true);
       expect(WaitingMessageIdParams.fromJson(context.parametersOf(MethodName.WaitingMessageSendNow)).id).toBe("w1");
 
-      const failed = async (method: MethodName, act: () => Promise<boolean>): Promise<string> => {
+      const failed = async (method: MethodName, act: () => Promise<boolean | EditOutcome>): Promise<string> => {
         context.fail(method, "It already went.");
         const done = await act();
         return `${done}|${context.shownNotices(Resources.chatActionFailedNotice).at(-1)?.title}|${context.noticeText()}`;
@@ -6991,7 +7187,30 @@ describe("ChatStoreService", () => {
         await failed(MethodName.WaitingMessageEdit, () => store.editWaiting(kept, "Again", [], [], [])),
         await failed(MethodName.WaitingMessageRemove, () => store.removeWaiting(kept)),
         await failed(MethodName.WaitingMessageSendNow, () => store.sendWaitingNow(kept))
-      ]).toEqual([ChatAction.EditWaiting, ChatAction.RemoveWaiting, ChatAction.SendWaitingNow].map(t => `false|${Resources.chatActionTitles[t]}|It already went.`));
+      ]).toEqual([ChatAction.EditWaiting, ChatAction.RemoveWaiting, ChatAction.SendWaitingNow]
+        .map((t, index) => `${index === 0 ? EditOutcome.Failed : false}|${Resources.chatActionTitles[t]}|It already went.`));
+    });
+
+    it.each([
+      { when: "is being sent", code: ErrorCode.Conflict, ids: ["w1", ProtocolResources.messageSentRefusal], isSent: true },
+      { when: "was sent", code: ErrorCode.NotFound, ids: ["w1"], isSent: true },
+      { when: "can't be changed until the reply's answer is stored", code: ErrorCode.Conflict, ids: ["w1"], isSent: false },
+      { when: "is of a chat that is gone", code: ErrorCode.NotFound, ids: ["c1"], isSent: false }
+    ])("shows a refused edit, removal or send now as a failure only when it is one: the message $when", async ({ code, ids, isSent }) => {
+      const kept = waiting("w1", "First");
+      const reply = SampleData.withStatus(SampleData.reply, MessageStatus.Pending);
+      await store.initialize();
+      await store.selectConversation("c1");
+      for (const method of [MethodName.WaitingMessageEdit, MethodName.WaitingMessageRemove, MethodName.WaitingMessageSendNow])
+        context.refuse(method, code, "Refused.", ...ids);
+      context.refuse(MethodName.MessageSteer, code, "Refused.", ...ids.map(t => t === "w1" ? reply.id : t));
+      const outcomes: string[] = [];
+      for (const act of [() => store.editWaiting(kept, "Again", [], [], []), () => store.removeWaiting(kept),
+        () => store.sendWaitingNow(kept), () => store.steerWaiting(reply)])
+        outcomes.push(`${await act()}|${context.shownNotices(Resources.chatActionFailedNotice).length > 0}`);
+
+      expect(outcomes).toEqual(isSent ? [`${EditOutcome.Sent}|false`, "true|false", "true|false", "true|false"]
+        : [`${EditOutcome.Failed}|true`, "false|true", "false|true", "false|true"]);
     });
   });
 
@@ -8680,11 +8899,11 @@ describe("ChatStoreService", () => {
 
     it("posts a chat whose existence couldn't be checked, and asks again from Try again", async () => {
       await store.initialize();
-      context.fail(MethodName.ChatListMembers, "The runtime stopped.");
+      context.fail(MethodName.ChatRead, "The runtime stopped.");
 
       expect(await store.confirmConversation("elsewhere")).toBe(true);
       expect(context.shownNotices(Resources.loadFailedNotice).map(t => [local(t.key), t.open])).toEqual([["chat/elsewhere", openChat("elsewhere")]]);
-      context.answer(MethodName.ChatListMembers, () => []);
+      context.answer(MethodName.ChatRead, () => SampleData.chatOf("elsewhere"));
       await store.reload();
 
       await Wait.until(() => expect(loads()).toEqual([]));

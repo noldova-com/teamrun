@@ -19,8 +19,10 @@ import type {
 import { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod, Timeout } from "@noldova/context.testing";
 import {
+  CheckerReach,
   Resources as CoreResources, ForkRequest, type IProviderApiKeys, ModeCeiling, NodeTimer, SessionCarry, SessionTokens, SharedMcpFailureKind, SharedMcpValues, TimeoutException,
-  SummaryTurn, TitleTurn, TurnMemory, TurnOutcome, TurnRequest, type TurnResult, TurnTools, WakeReach, WakeTurn, RemovedApiKeyDigest, type SignInCheck
+  SummaryTurn, TitleTurn, TurnMemory, TurnOutcome, TurnRequest, type TurnResult, TurnTools, WakeReach, WakeTurn, WorkCheckException,
+  RemovedApiKeyDigest, type SignInCheck
 } from "@noldova/teamrun.core";
 import { ApiKeyVendor, AuthStatus, BackgroundTaskStatus, ChatMemberSettings, ClaudeKeyGate, DetailKind, ErrorCode, MessageAttachment, type OwnMcpServer, type PlanWindow,
   Provider, ProviderAbility, ProviderModel, ReplyPlan, type ReplyUsage, RequestedSettings, Resources as ProtocolResources, SharedMcpHeader, SharedMcpServerDefinition,
@@ -50,6 +52,7 @@ import { IsolatedPath } from "../../fixtures/isolated-path.fixture.js";
 import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
 import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
 import { ProgramRecorder } from "../../fixtures/program-recorder.fixture.js";
+import { PromptHookStep } from "../../fixtures/prompt-hook-step.fixture.js";
 import { RealProgram } from "../../fixtures/real-program.fixture.js";
 import { RecordingModelServer } from "../../fixtures/recording-model-server.fixture.js";
 import { ScriptedMessagesServer } from "../../fixtures/scripted-messages-server.fixture.js";
@@ -76,6 +79,200 @@ import { WatchingProcessStarter } from "../../fixtures/watching-process-starter.
 @TestClass
 export class ClaudeAdapterTests {
   private static readonly TIPS: Settings["spinnerTipsOverride"] = { excludeDefault: true, tips: ["TeamRun"] };
+
+  @TestMethod
+  public async readsTheFolderWithThreeToolsAndTheFileRulesOnlyForACheckersTurn(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider().withOwnMcpServers(true);
+    mkdirSync(provider.profileDir, { recursive: true });
+    writeFileSync(join(provider.profileDir, ".claude.json"), "{}");
+    const plain = host.createRequest("Read", provider);
+    const seen: (Options | undefined)[] = [];
+    for (const request of [TurnRequest.reading(plain.provider, plain.workingDirectory, plain.prompt, plain.requested, null, "Read"), plain]) {
+      host.factory.next = new FakeClaudeQuery([...request === plain ? [] : ClaudeAdapterTests.gateSteps(), SdkMessages.init("s-read", "none", null, []),
+        SdkMessages.success("s-read", "done")]);
+      const { outcome } = await adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal);
+      Assert.areEqual(TurnOutcome.Completed, outcome);
+      seen.push(host.factory.lastOptions);
+    }
+    await adapter.shutdown();
+    const rules = seen.map(t => (t?.disallowedTools ?? []).filter(u => u.startsWith("Read(")).join());
+
+    Assert.areEqual(Resources.claudeSecretFileRules.join(), rules[0]);
+    Assert.isTrue(["Read(**/*.env)", "Read(//**/*.env)", "Read(**/.ssh/**)"].every(t => Resources.claudeSecretFileRules.includes(t)));
+    Assert.areEqual("", rules[1]);
+    Assert.areEqual('[["Read","Glob","Grep"],null]', JSON.stringify(seen.map(t => t?.tools ?? null)));
+    Assert.areEqual("true false", seen.map(t => t?.extraArgs?.["restricted"] === null).join(" "));
+    Assert.areEqual("true false", seen.map(t => t?.strictMcpConfig).join(" "));
+    Assert.areEqual("true false", seen.map(t => t?.settingSources?.length === 0).join(" "));
+    Assert.areEqual("true false", seen.map(t => t?.env?.["CLAUDE_CODE_DISABLE_ATTACHMENTS"] === "1").join(" "));
+  }
+
+  private static gateSteps(changes: Partial<SDKSystemMessage> = {}): FakeQueryStep[] {
+    return [new PromptHookStep("Ready to check?"), ...ClaudeAdapterTests.unblockedSteps({ num_turns: 0 }, changes)];
+  }
+
+  private static unblockedSteps(result: object, changes: Partial<SDKSystemMessage> = {}): FakeQueryStep[] {
+    return [{ ...SdkMessages.init("s-read", "none", null, []), tools: ["Grep", "Read", "Glob"], permissionMode: "plan", ...changes },
+      { ...SdkMessages.success("s-read", ""), ...result }, SdkMessages.sessionState("s-read", "idle")];
+  }
+
+  private static gatedQuery(...after: readonly FakeQueryStep[]): FakeClaudeQuery {
+    return new FakeClaudeQuery([new WaitForInputStep(), ...ClaudeAdapterTests.gateSteps(), new WaitForInputStep(), ...after]);
+  }
+
+  private static readingOf(host: ClaudeTestHost, resume: string | null = null, confirm: (() => Promise<void>) | null = null): TurnRequest {
+    const plain = host.createRequest("The change");
+    return TurnRequest.reading(null, plain.workingDirectory, "The change", plain.requested, resume, "The change", confirm);
+  }
+
+  @TestMethod
+  @TestData("a turn", true, { num_turns: 1 })
+  @TestData("no count", true, { num_turns: undefined })
+  @TestData("no blocked question", false, { num_turns: 0 })
+  public async sendsNothingWhenTheFirstQuestionWasNotBlocked(what: string, isBlocked: boolean, result: object): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    host.factory.next = new FakeClaudeQuery([new WaitForInputStep(), ...isBlocked ? [new PromptHookStep("Ready to check?")] : [],
+      ...ClaudeAdapterTests.unblockedSteps(result), new WaitForCloseStep()]);
+
+    const error = await Assert.throwsAsync(() => adapter.runTurn(ClaudeAdapterTests.readingOf(host), new RecordingTurnListener(), new AbortController().signal),
+      WorkCheckException);
+    await adapter.shutdown();
+
+    Assert.areEqual(`${what}: Claude Code didn't start the way a check needs it, so TeamRun sent it nothing. Ready to check?`,
+      `${what}: ${error.message} ${host.factory.promptTexts.join()}`);
+  }
+
+  @TestMethod
+  public async sendsOnlyTheFirstQuestionWhenTheChangeMayNoLongerGoOnceTheProgramHasStarted(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const started = new GateStep();
+    const query = new FakeClaudeQuery([new WaitForInputStep(), started, ...ClaudeAdapterTests.gateSteps(), new WaitForCloseStep()]);
+    host.factory.next = query;
+    let isPrivate = false;
+
+    const running = Assert.throwsAsync(() => adapter.runTurn(ClaudeAdapterTests.readingOf(host, null, () => isPrivate
+      ? Promise.reject(new WorkCheckException("The folder is private.")) : Promise.resolve()), new RecordingTurnListener(), new AbortController().signal),
+    WorkCheckException);
+    await started.reached;
+    isPrivate = true;
+    started.open();
+    const error = await running;
+    await adapter.shutdown();
+
+    Assert.areEqual("The folder is private. Ready to check?", `${error.message} ${host.factory.promptTexts.join()}`);
+    Assert.isTrue(query.closeCount > 0);
+  }
+
+  @TestMethod
+  public async asksAgainWhetherTheChangeMayGoWhenTheProgramStartsAgain(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    host.factory.next = ClaudeAdapterTests.gatedQuery(new FailureStep(new Error("The program ended.")));
+    host.factory.queued.push(ClaudeAdapterTests.gatedQuery(SdkMessages.init("s-read", "none", null, []), SdkMessages.success("s-read", "done")));
+    const seen: string[] = [];
+
+    const error = await Assert.throwsAsync(() => adapter.runTurn(ClaudeAdapterTests.readingOf(host, "s-read", () => {
+      seen.push(host.factory.promptTexts.join());
+      return seen.length === 1 ? Promise.resolve() : Promise.reject(new WorkCheckException("The folder is private."));
+    }), new RecordingTurnListener(), new AbortController().signal), WorkCheckException);
+    await adapter.shutdown();
+
+    Assert.areEqual("The folder is private.", error.message);
+    Assert.areEqual("Ready to check?|Ready to check?,The change,Ready to check?", seen.join("|"));
+    Assert.areEqual("Ready to check?,The change,Ready to check?", host.factory.promptTexts.join());
+  }
+
+  @TestMethod
+  public async asksTheCheckersQuestionOnlyAfterTheProgramToldHowItStarted(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const query = new FakeClaudeQuery([new WaitForInputStep(), ...ClaudeAdapterTests.gateSteps(), new WaitForInputStep(),
+      SdkMessages.init("s-read", "none", null, []), SdkMessages.success("s-read", "done")]);
+    host.factory.next = query;
+    const plain = host.createRequest("The change");
+
+    const result = await adapter.runTurn(TurnRequest.reading(null, plain.workingDirectory, "The change", plain.requested, null, "The change"),
+      new RecordingTurnListener(), new AbortController().signal);
+    const [hook] = host.factory.lastOptions?.hooks?.UserPromptSubmit?.[0]?.hooks ?? [];
+    const answers: (HookJSONOutput | undefined)[] = [];
+    for (const prompt of ["Ready to check?", "The change"])
+      answers.push(await hook?.({ hook_event_name: "UserPromptSubmit", prompt, session_id: "s-read", transcript_path: "", cwd: "" }, undefined,
+        { signal: new AbortController().signal }));
+    await adapter.shutdown();
+
+    Assert.areEqual("Completed Ready to check?,The change", `${result.outcome} ${host.factory.promptTexts.join()}`);
+    Assert.areEqual(JSON.stringify([{ decision: "block", reason: "TeamRun only reads how Claude Code started.",
+      hookSpecificOutput: { hookEventName: "UserPromptSubmit", suppressOriginalPrompt: true } }, {}]), JSON.stringify(answers));
+  }
+
+  @TestMethod
+  @TestData("another tool", { tools: ["Read", "Glob", "Grep", "Bash"] })
+  @TestData("a tool less", { tools: ["Read", "Glob"] })
+  @TestData("another mode", { permissionMode: "default" })
+  @TestData("a server", { mcp_servers: [{ name: "made-up", status: "connected" }] })
+  @TestData("no start", null)
+  public async sendsNothingToAProgramThatStartedInAnotherWay(what: string, changes: Partial<SDKSystemMessage> | null): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const query = new FakeClaudeQuery(Object.isNull(changes) ? [] : [...ClaudeAdapterTests.gateSteps(changes), new WaitForCloseStep()]);
+    host.factory.next = query;
+    const plain = host.createRequest("The change");
+
+    const error = await Assert.throwsAsync(() => adapter.runTurn(TurnRequest.reading(null, plain.workingDirectory, "The change", plain.requested, null,
+      "The change"), new RecordingTurnListener(), new AbortController().signal), WorkCheckException);
+    await adapter.shutdown();
+
+    Assert.areEqual(`${what}: Claude Code didn't start the way a check needs it, so TeamRun sent it nothing.`, `${what}: ${error.message}`);
+    Assert.isFalse(host.factory.promptTexts.includes("The change"));
+    Assert.isTrue(query.closeCount > 0);
+  }
+
+  @TestMethod
+  public async waitsOnlySoLongForTheProgramToTellHowItStarted(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const query = new FakeClaudeQuery([new WaitForInputStep(), new WaitForCloseStep()]);
+    host.factory.next = query;
+    const plain = host.createRequest("The change");
+
+    const running = Assert.throwsAsync(() => adapter.runTurn(TurnRequest.reading(null, plain.workingDirectory, "The change", plain.requested, null,
+      "The change"), new RecordingTurnListener(), new AbortController().signal), WorkCheckException);
+    await Wait.until(() => host.factory.promptTexts.length === 1, "The program got no first question.");
+    host.timer.advance(host.timings.initializeTimeout);
+    await running;
+    await adapter.shutdown();
+
+    Assert.areEqual("Ready to check? 1", `${host.factory.promptTexts.join()} ${query.closeCount}`);
+  }
+
+  @TestMethod
+  @TestData("2.1.357 (Claude Code)", "darwin", CheckerReach.None)
+  @TestData("2.1.358 (Claude Code)", "darwin", CheckerReach.Folder)
+  @TestData("2.2.0 (Claude Code)", "darwin", CheckerReach.Folder)
+  @TestData("unknown", "darwin", CheckerReach.None)
+  @TestData("2.2.0 (Claude Code)", "linux", CheckerReach.None)
+  @TestData("2.2.0 (Claude Code)", "win32", CheckerReach.None)
+  public async checksOnlyWithAVersionAndOnASystemThatKeepTheFileRules(version: string, platform: string, reach: CheckerReach): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CLAUDE_VERSION: version }, host.command, host.timings, undefined, null, undefined,
+      platform);
+
+    Assert.areEqual(`${version} ${platform} ${reach}`, `${version} ${platform} ${await adapter.checkerReachAsync()}`);
+    await adapter.shutdown();
+  }
+
+  @TestMethod
+  public async checksNothingWhereItIsNotInstalled(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter(host.environment, null, host.timings, undefined, null, undefined, "darwin");
+
+    Assert.areEqual(CheckerReach.None, await adapter.checkerReachAsync());
+    await adapter.shutdown();
+  }
 
   @TestMethod
   public async turnsItsOwnSubAgentToolsOffForATurnThatDelegatesNothingAndLeavesThemOnOtherwise(): Promise<void> {
@@ -1160,13 +1357,13 @@ export class ClaudeAdapterTests {
         Assert.areEqual(TurnOutcome.Completed, result.outcome, String(result.error));
       }
       await adapter.shutdown();
+      await Promise.all(exits);
       return readFileSync(marks, "utf8").split("\n").filter(t => t.length > 0).join(",");
     };
 
     Assert.areEqual(String.empty, await hooksOf(null));
     Assert.areEqual("project", await hooksOf(projects));
     Assert.areEqual("clone", await hooksOf(clone));
-    await Promise.all(exits);
   }
 
   @TestMethod

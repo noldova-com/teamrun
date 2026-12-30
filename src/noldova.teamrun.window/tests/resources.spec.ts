@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { MergeRule, MergeRuleKind } from "@noldova/git.hosting.protocol";
-import { MessageStatus, NodeType, PersonFlag, ProviderKindInstallation, ProviderKindInstallState, ProviderUse } from "@noldova/teamrun.protocol";
+import { ChatWork, MessageStatus, NodeType, PersonFlag, ProviderKindInstallation, ProviderKindInstallState, ProviderUse } from "@noldova/teamrun.protocol";
 
 import { ChatAction } from "../src/app/enums/chat-action";
 import { TeammateStatus } from "../src/app/enums/teammate-status";
@@ -143,9 +143,10 @@ describe("Resources", () => {
     expect(counted).toEqual(["1 file · PLAN.md", "2 files · PLAN.md, README.md", "3 files · NOTE.md, 1080.md, +1"]);
   });
 
-  it("never calls a provider an account in a text it holds or writes, leaving the organization chart's icon name alone", () => {
+  it("never calls a provider an account in a text it holds or writes, leaving the organization chart's icon name and the order of a provider's accounts alone", () => {
     const gitSettingsPageNeverShown = "git.accounts";
-    const all = Object.getOwnPropertyNames(Resources).flatMap(t => texts(Object.getOwnPropertyDescriptor(Resources, t)?.value));
+    const orderOfAccounts = ["oneAccountLabel", "accountsResetSoonestLabel", "formatOneAccount", "formatAccountOrder", "formatShortAccountOrder", "formatAccountResets"];
+    const all = Object.getOwnPropertyNames(Resources).filter(t => !orderOfAccounts.includes(t)).flatMap(t => texts(Object.getOwnPropertyDescriptor(Resources, t)?.value));
 
     expect(all.length).toBeGreaterThan(400);
     expect(all.filter(t => /account/i.test(t) && t !== Resources.organizationEditIcon && t !== gitSettingsPageNeverShown)).toEqual([]);
@@ -527,5 +528,19 @@ describe("Resources", () => {
     expect([[1, 0], [3, 0], [1, 1], [2, 2], [3, 2]].map(t => Resources.formatActingSkipped(t[0] ?? 0, t[1] ?? 0))).toEqual(["1 rule stands in the way.",
       "3 rules stand in the way.", "1 rule stands in the way. TeamRun can't check it.", "2 rules stand in the way. TeamRun can't check them.",
       "3 rules stand in the way. TeamRun can't check 2 of them."]);
+  });
+
+  it("names all that still goes on in a chat before it is archived, what goes on then, and what brings the chat back", () => {
+    const goesOn = "The work goes on, and Archived chats shows when a reply ends.";
+
+    expect(Resources.formatArchiveWork(new ChatWork(["Builder"], [], 0, null), null))
+      .toBe(`Builder is still replying. ${goesOn} The chat comes back when a teammate needs you.`);
+    expect(Resources.formatArchiveWork(new ChatWork(["Builder", "Mia"], [], 1, "t"), "4:00 PM"))
+      .toBe("Builder and Mia are still replying, 1 background task is running, and a reminder is set for 4:00 PM. "
+        + `${goesOn} The chat comes back when a teammate needs you or the reminder is due.`);
+    expect(Resources.formatArchiveWork(new ChatWork([], [], 0, "t"), "4:00 PM")).toBe("A reminder is set for 4:00 PM. The chat comes back when the reminder is due.");
+    expect(["Mia", "Mia,Builder"].map(t => Resources.formatArchiveWork(new ChatWork([], t.split(","), 0, null), null)))
+      .toEqual(["Mia waits for your answer. The question stays open in the chat.", "Mia and Builder wait for your answer. The question stays open in the chat."]);
+    expect(Resources.formatArchiveWork(new ChatWork([], [], 2, null), null)).toContain("2 background tasks are running.");
   });
 });

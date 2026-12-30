@@ -8,12 +8,14 @@
 
 import type { SqlMigration } from "@noldova/context.data.sql";
 
+import { AccountOrdersMigration } from "../../models/migrations/account-orders-migration.js";
 import { AccountLimitsMigration } from "../../models/migrations/account-limits-migration.js";
 import { FreedOrganizationChatsMigration } from "../../models/migrations/freed-organization-chats-migration.js";
 import { SustainAttemptReasonsMigration } from "../../models/migrations/sustain-attempt-reasons-migration.js";
 import { SustainAttemptsMigration } from "../../models/migrations/sustain-attempts-migration.js";
 import { AcpAgentsMigration } from "../../models/migrations/acp-agents-migration.js";
 import { ApprovalScopesMigration } from "../../models/migrations/approval-scopes-migration.js";
+import { ArchivedChatsMigration } from "../../models/migrations/archived-chats-migration.js";
 import { BackgroundTasksMigration } from "../../models/migrations/background-tasks-migration.js";
 import { ChatLayoutNamesMigration } from "../../models/migrations/chat-layout-names-migration.js";
 import { ChatNamesMigration } from "../../models/migrations/chat-names-migration.js";
@@ -74,11 +76,13 @@ import { PlanRepliesIndexMigration } from "../../models/migrations/plan-replies-
 import { ProviderUpdatesMigration } from "../../models/migrations/provider-updates-migration.js";
 import { SessionRemindersMigration } from "../../models/migrations/session-reminders-migration.js";
 import { PushTextsMigration } from "../../models/migrations/push-texts-migration.js";
+import { AutomationsMigration } from "../../models/migrations/automations-migration.js";
 import { HeldRepliesMigration } from "../../models/migrations/held-replies-migration.js";
 import { IssueDecisionsMigration } from "../../models/migrations/issue-decisions-migration.js";
 import { RefusedWindowsMigration } from "../../models/migrations/refused-windows-migration.js";
 import { SpaceMovesMigration } from "../../models/migrations/space-moves-migration.js";
 import { TeammateIssuesMigration } from "../../models/migrations/teammate-issues-migration.js";
+import { WorkChecksMigration } from "../../models/migrations/work-checks-migration.js";
 import { WrittenFoldersMigration } from "../../models/migrations/written-folders-migration.js";
 import { ReplyPanelIndexesMigration } from "../../models/migrations/reply-panel-indexes-migration.js";
 
@@ -105,5 +109,6 @@ export class MigrationCatalog {
     new OrganizationChatRespondersMigration(), new ChatInheritancesMigration(),
     new OwedComparisonsMigration(), new TeammateIssuesMigration(), new SpaceMovesMigration(),
     new FreedOrganizationChatsMigration(), new PushTextsMigration(), new IssueDecisionsMigration(), new HeldRepliesMigration(),
-    new RefusedWindowsMigration()];
+    new RefusedWindowsMigration(), new ArchivedChatsMigration(), new AccountOrdersMigration(), new WorkChecksMigration(),
+    new AutomationsMigration()];
 }

@@ -9,11 +9,22 @@
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import type { JsonObject } from "@noldova/context.json";
 import type {
+  AccountOrder,
+  ChatArchiveParams,
   ChatPlaceParams,
   ChatRemindersPayload,
+  ChatWork,
   OwnReminderCancelParams,
   OwnReminderListParams,
+  PrivateFolder,
+  PrivateFoldersParams,
+  PrivateFoldersPayload,
   ReminderCancelParams,
+  WorkCheck,
+  WorkCheckOptions,
+  WorkCheckSendBackParams,
+  WorkChecksPayload,
+  WorkCheckStartParams,
   ChatSessionResetParams,
   ChatMemberSettingsParams,
   ChatMemberModeParams,
@@ -113,6 +124,17 @@ export interface IChatEngine {
   listRemindersAsync(params: ChatIdParams): Promise<ChatRemindersPayload>;
   cancelReminderAsync(params: ReminderCancelParams): Promise<ChatRemindersPayload>;
   listOwnRemindersAsync(params: OwnReminderListParams): Promise<ChatRemindersPayload>;
+  listWorkChecksAsync(params: ChatIdParams): Promise<WorkChecksPayload>;
+  readWorkCheckAsync(params: MessageIdParams): Promise<WorkCheckOptions>;
+  startWorkCheckAsync(params: WorkCheckStartParams): Promise<WorkCheck>;
+  stopWorkCheckAsync(params: MessageIdParams): Promise<void>;
+  acceptWorkCheckAsync(params: MessageIdParams): Promise<void>;
+  sendWorkBackAsync(params: WorkCheckSendBackParams): Promise<void>;
+  listPrivateFoldersAsync(): Promise<PrivateFoldersPayload>;
+  removePrivateFolderAsync(folder: PrivateFolder): Promise<void>;
+  addPrivateFoldersAsync(params: PrivateFoldersParams): Promise<void>;
+  keepPrivateFolderAsync(folder: PrivateFolder): Promise<void>;
+  freePrivateFolderAsync(folder: PrivateFolder): Promise<void>;
   cancelOwnReminderAsync(params: OwnReminderCancelParams): Promise<ChatRemindersPayload>;
   editWaitingAsync(params: WaitingMessageEditParams, fromOutside?: boolean): Promise<WaitingMessage>;
   removeWaitingAsync(params: WaitingMessageIdParams): Promise<void>;
@@ -149,10 +171,15 @@ export interface IChatEngine {
   deleteProviderAsync(params: ProviderIdParams): Promise<void>;
   updateProviderAsync(params: ProviderUpdateParams): Promise<Provider>;
   updateTeammateAsync(params: TeammateUpdateParams, checked: Teammate): Promise<UpdatedTeammate>;
+  listAccountOrdersAsync(): Promise<readonly AccountOrder[]>;
+  saveAccountOrderAsync(order: AccountOrder): Promise<AccountOrder>;
+  useAccountAsync(params: ProviderIdParams): Promise<AccountOrder>;
   moveTeammatesAsync(params: TeammateMoveToParams): Promise<readonly TeammateMoveResult[]>;
   readOrganizationPlaceAsync(teammateId: string): Promise<readonly JsonObject[]>;
   openReportChatAsync(params: OrganizationReportParams): Promise<JsonObject>;
   owesWake(chatId: string): boolean;
+  readChatWorkAsync(params: ChatIdParams): Promise<ChatWork>;
+  archiveChatAsync(params: ChatArchiveParams): Promise<Chat>;
   requireNothingRunningAsync(chatId: string, change: string): Promise<void>;
   sweepFoldersAsync(signal: AbortSignal): Promise<void>;
   listMcpToolsAsync(params: McpToolListParams, signal?: AbortSignal): Promise<readonly JsonObject[]>;

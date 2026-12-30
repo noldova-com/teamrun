@@ -16,6 +16,20 @@ export class ProtocolApiTests {
   @TestMethod
   public exportsTheCompleteCatalog(): void {
     Assert.isDefined(api.AcpAgentEntry);
+    Assert.isDefined(api.Automation);
+    Assert.isDefined(api.AutomationEventKind);
+    Assert.isDefined(api.AutomationRepeat);
+    Assert.isDefined(api.AutomationRule);
+    Assert.isDefined(api.AutomationRun);
+    Assert.isDefined(api.AutomationRunState);
+    Assert.isDefined(api.AutomationTime);
+    Assert.isDefined(api.AutomationWatch);
+    Assert.isDefined(api.AutomationsPayload);
+    Assert.isDefined(api.AutomationSaveParams);
+    Assert.isDefined(api.AutomationIdParams);
+    Assert.isDefined(api.AutomationSwitchParams);
+    Assert.isDefined(api.AutomationHoldParams);
+    Assert.isDefined(api.SenderAutomation);
     Assert.isDefined(api.ChatReminder);
     Assert.isDefined(api.ChatRemindersPayload);
     Assert.isDefined(api.ReminderCancelParams);
@@ -33,6 +47,8 @@ export class ProtocolApiTests {
     Assert.isDefined(api.TeammateUsage);
     Assert.isDefined(api.SustainEntry);
     Assert.isDefined(api.SustainOrder);
+    Assert.isDefined(api.SustainList);
+    Assert.isDefined(api.AccountOrder);
     Assert.isDefined(api.ProviderUse);
     Assert.isDefined(api.ProviderRemovalEffect);
     Assert.isDefined(api.TeammateMoveRefusal);
@@ -177,6 +193,11 @@ export class ProtocolApiTests {
     Assert.isDefined(api.Chat);
     Assert.isDefined(api.ChatCreateParams);
     Assert.isDefined(api.ChatDeleteParams);
+    Assert.isDefined(api.ChatArchive);
+    Assert.isDefined(api.ChatReturn);
+    Assert.isDefined(api.ChatArchiveParams);
+    Assert.isDefined(api.ChatListArchivedParams);
+    Assert.isDefined(api.ChatWork);
     Assert.isDefined(api.ChatCancelParams);
     Assert.isDefined(api.ChatStoppedReply);
     Assert.isDefined(api.ChatIdParams);
@@ -281,6 +302,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.CommandMoveResult);
     Assert.isDefined(api.LinkedFileReadParams);
     Assert.isDefined(api.LinkedFile);
+    Assert.isDefined(api.AnsweredFlag);
     Assert.isDefined(api.Draft);
     Assert.isDefined(api.DraftDiscardParams);
     Assert.isDefined(api.DraftReadParams);
@@ -378,5 +400,18 @@ export class ProtocolApiTests {
     Assert.isDefined(api.WireDecoder);
     Assert.isDefined(api.WireMessage);
     Assert.isDefined(api.WireMessageKind);
+    Assert.isDefined(api.WorkCheckState);
+    Assert.isDefined(api.CheckedRunState);
+    Assert.isDefined(api.WorkCheck);
+    Assert.isDefined(api.CheckedPoint);
+    Assert.isDefined(api.CheckedRun);
+    Assert.isDefined(api.CheckCandidate);
+    Assert.isDefined(api.WorkCheckOptions);
+    Assert.isDefined(api.WorkChecksPayload);
+    Assert.isDefined(api.WorkCheckStartParams);
+    Assert.isDefined(api.WorkCheckSendBackParams);
+    Assert.isDefined(api.PrivateFoldersParams);
+    Assert.isDefined(api.PrivateFolder);
+    Assert.isDefined(api.PrivateFoldersPayload);
   }
 }

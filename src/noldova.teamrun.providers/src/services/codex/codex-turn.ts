@@ -36,6 +36,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   public readonly modelProvider: string | null;
   public readonly steers: CodexSteers = new CodexSteers();
   private readonly speed: string | null;
+  private readonly isTextOnly: boolean;
   private readonly listener: ITurnListener;
   private readonly declined: Set<string> = new Set();
   private readonly toolCalls: Map<string, string> = new Map();
@@ -67,7 +68,8 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   private held: PromiseWithResolvers<boolean> | null = null;
 
   public constructor(threadId: string, listener: ITurnListener, observed: ObservedSettings, itemReader: CodexItemReader, stream: DeltaStream,
-    keyLabel: string | null = null, serverAddress: string | null = null, modelProvider: string | null = null, speed: string | null = null) {
+    keyLabel: string | null = null, serverAddress: string | null = null, modelProvider: string | null = null, speed: string | null = null,
+    isTextOnly: boolean = false) {
     ArgumentException.throwIfNullOrWhitespace(threadId, Resources.threadIdParameterName);
 
     this.threadId = threadId;
@@ -80,6 +82,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     this.serverAddress = serverAddress;
     this.modelProvider = modelProvider;
     this.speed = speed;
+    this.isTextOnly = isTextOnly;
   }
 
   public get turnId(): string | null {
@@ -197,11 +200,13 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
 
     switch (method) {
       case Resources.itemStartedNotification:
-        await this.handleStartedAsync(params.readObject(Resources.itemField));
+        await this.handleItemAsync(params, t => this.handleStartedAsync(t));
         break;
       case Resources.itemCompletedNotification:
-        await this.flushAsync();
-        await this.handleCompletedItemAsync(params.readObject(Resources.itemField));
+        await this.handleItemAsync(params, async t => {
+          await this.flushAsync();
+          await this.handleCompletedItemAsync(t);
+        });
         break;
       case Resources.agentMessageDeltaNotification:
         this.stream.append(params.readNonBlankString(Resources.itemIdField), DetailKind.Text, params.readString(Resources.deltaField));
@@ -216,6 +221,7 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
         await this.handleErrorAsync(params);
         break;
       case Resources.turnPlanUpdatedNotification:
+        this.endCheck(Resources.codexUsedTool);
         await this.flushAsync();
         await this.handlePlanAsync(params);
         break;
@@ -235,6 +241,10 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
   }
 
   public async handleServerRequest(method: string, params: JsonReader, signal: AbortSignal): Promise<JsonValue> {
+    if (this.isTextOnly) {
+      this.endCheck(Resources.codexUsedTool);
+      throw new UnsupportedServerRequestException(method);
+    }
     this.countAsks(1);
     try {
       return await this.ask(method, params, signal, null);
@@ -279,6 +289,26 @@ export class CodexTurn implements INotificationHandler, IServerRequestHandler {
     catch (error) {
       this.streamFailure ??= FailureDescriber.describe(error);
     }
+  }
+
+  private async handleItemAsync(params: JsonReader, handle: (item: JsonReader) => Promise<void>): Promise<void> {
+    try {
+      const item = params.readObject(Resources.itemField);
+      if (!Resources.codexTextItemTypes.includes(item.readNonBlankString(Resources.typeField)))
+        this.endCheck(Resources.codexUsedTool);
+      await handle(item);
+    }
+    catch (error) {
+      this.endCheck(Resources.codexItemUnreadable);
+      throw error;
+    }
+  }
+
+  private endCheck(error: string): void {
+    if (!this.isTextOnly)
+      return;
+    this.stopping = true;
+    this.settle(TurnOutcome.Failed, error);
   }
 
   private countAsks(change: number): void {

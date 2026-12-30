@@ -77,7 +77,8 @@ export class ProjectlessConversationsMigrationTests {
     Assert.areEqual(["c1", "c2"].map(t => `${t} pr1 {"id":"${t}","inheritance":${inheritance},"responder":null} created updated`).join(","), (await connection.queryAsync(
       new SqlQuery("SELECT id, projectId, json, createdAt, updatedAt FROM chats ORDER BY id")))
       .map(t => [t.readString("id"), t.readString("projectId"), t.readString("json"), t.readString("createdAt"), t.readString("updatedAt")].join(" ")).join(","));
-    Assert.areEqual("IX_chats_projectId", await names("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'chats' AND name LIKE 'IX_%'"));
+    Assert.areEqual("IX_chats_projectId,IX_chats_projectId_updatedAt_id_listed,IX_chats_archivedAt_id",
+      await names("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'chats' AND name LIKE 'IX_%'"));
     Assert.areEqual("", await names("SELECT name FROM sqlite_master WHERE name = 'conversationsCopy'"));
     await connection.executeAsync(new SqlQuery("INSERT INTO chats (id, projectId, json, createdAt, updatedAt) VALUES ('c3', NULL, '{}', 't', 't')"));
     Assert.isNull((await connection.queryAsync(new SqlQuery("SELECT projectId FROM chats WHERE id = 'c3'")))[0]?.readNullableString("projectId"));

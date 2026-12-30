@@ -7,13 +7,18 @@
  */
 
 import { TestBed } from "@angular/core/testing";
+import {
+  BackgroundTask, BackgroundTaskStatus, DetailKind, MessageDetail, MessageStatus, MethodName, SubAgent, SubAgentStatus
+} from "@noldova/teamrun.protocol";
 import { page, userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
 import { DialogService } from "@noldova/ui.components.angular";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { ScratchDialogComponent } from "../../../src/app/components/scratch-dialog/scratch-dialog.component";
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
+import { Resources } from "../../../src/resources";
 import { CoveredEdge } from "../../fixtures/covered-edge.fixture";
 import { EmulatedMediaFixture } from "../../fixtures/emulated-media.fixture";
 import { LineSteps } from "../../fixtures/line-steps.fixture";
@@ -33,6 +38,7 @@ describe("Rows that stay in place while a list scrolls", () => {
   beforeEach(() => page.viewport(1100, 700));
 
   afterEach(async () => {
+    CoveredEdge.unfade();
     await EmulatedMediaFixture.resetAsync();
     await page.viewport(viewport.width, viewport.height);
   });
@@ -78,10 +84,39 @@ describe("Rows that stay in place while a list scrolls", () => {
     }
   });
 
+  it("cut the waiting messages at the strip at their end in a see-through window, and show the last one whole once it is reached", async () => {
+    const context = SampleData.createContext();
+    const list = new WaitingMessagesFixture(context);
+    try {
+      CoveredEdge.fade();
+      await list.renderAsync();
+      await list.listAsync("c1", ...Array.from({ length: 30 }, (_, index) => WaitingMessagesFixture.waiting(`w${index}`, `Message ${index}`)));
+      const section = Required.of(list.section);
+      const strip = getComputedStyle(section, "::after");
+      section.scrollTop = 206;
+
+      await Wait.until(() => expect([strip.visibility, strip.backgroundColor]).toEqual(["visible", "rgba(0, 0, 0, 0)"]));
+      const depth = Math.floor(Number.parseFloat(strip.height)) - 3;
+      expect(depth).toBeGreaterThan(20);
+      await CoveredEdge.expectBottomAsync(section, section, ".nol-teamrun-waiting-row", depth);
+
+      CoveredEdge.fade();
+      section.scrollTop = section.scrollHeight;
+      const rows = PartReads.one(section, ".nol-teamrun-waiting-list");
+      await Wait.until(() => expect([strip.visibility, getComputedStyle(rows).clipPath]).toEqual(["hidden", "none"]));
+    }
+    finally {
+      ChatStoreService.release(context);
+    }
+  });
+
   describe("in the chat, with an opened line", () => {
     let feed: OtherChatsFeed;
 
-    afterEach(() => feed.release());
+    afterEach(() => {
+      TestBed.resetTestingModule();
+      feed.release();
+    });
 
     const openAsync = async (): Promise<void> => {
       feed.view.element().style.height = "300px";
@@ -112,6 +147,96 @@ describe("Rows that stay in place while a list scrolls", () => {
         expect(feed.all("nol-teamrun-work-line.after-line.opened")).toHaveLength(1);
         await CoveredEdge.expectTopAsync(Required.of(feed.view.viewport()), feed.view.element(), ".work-entry, .work-entries, .work-row", 6);
       });
+
+    it("cut the list's rows at its edge in a see-through window, and nothing of its scrollbar", async () => {
+      CoveredEdge.fade();
+      feed = new OtherChatsFeed().own("Collect the updates.", 0);
+      await openAsync();
+      const viewport = Required.of(feed.view.viewport());
+      const list = Required.of(viewport.parentElement);
+
+      expect(getComputedStyle(list, "::after").backgroundColor).toBe("rgba(0, 0, 0, 0)");
+      CoveredEdge.expectClearOfScrollbar(list, viewport);
+      await CoveredEdge.expectTopAsync(viewport, feed.view.element(), ".nol-virtual-list-viewport, .nol-virtual-list-viewport *");
+    });
+
+    it("cut the line's steps under its name in a see-through window, and show them whole while nothing is scrolled", async () => {
+      CoveredEdge.fade();
+      feed = new OtherChatsFeed().own("Collect the updates.", 0).woken(["Bob"], 0, ["Bob's answer was cut."]);
+      await openAsync();
+      const viewport = Required.of(feed.view.viewport());
+      const line = Required.of(feed.all("nol-teamrun-work-line.opened")[0]);
+      const entries = PartReads.one(line, ".work-entries");
+      const name = PartReads.one(line, ".work-head");
+      const depth = Math.floor(name.getBoundingClientRect().bottom - viewport.getBoundingClientRect().top);
+
+      expect(getComputedStyle(line, "::before").backgroundColor).toBe("rgba(0, 0, 0, 0)");
+      expect(depth).toBeGreaterThan(15);
+      await CoveredEdge.expectTopAsync(viewport, feed.view.element(), ".work-entry, .work-entries, .work-row", depth);
+
+      CoveredEdge.fade();
+      await Wait.until(() => {
+        const box = entries.getBoundingClientRect();
+        const cut = Number.parseFloat(getComputedStyle(entries).clipPath.replace("inset(", "")) / 100;
+        const edge = box.top + box.height * cut - viewport.getBoundingClientRect().top;
+        expect(edge).toBeGreaterThanOrEqual(depth);
+        expect(edge).toBeLessThan(depth + 8);
+      });
+      await feed.scrollByAsync(-viewport.scrollTop);
+      expect(viewport.scrollTop).toBe(0);
+      await Wait.until(() => expect(getComputedStyle(entries).clipPath).toBe("none"));
+      expect(entries.getBoundingClientRect().top).toBeGreaterThanOrEqual(name.getBoundingClientRect().bottom);
+    });
+
+    const agent = new MessageDetail(9, DetailKind.SubAgent, "Search the code",
+      new SubAgent("a1", "Explore", "Search the code", null, SubAgentStatus.Running, true, null, null, null).toJson(), OtherChatsFeed.at(16));
+    it.each([
+      { layout: "one task beside the name", width: "60rem", tasks: 1, agents: [], rows: 1 },
+      { layout: "a task and an agent beside the name", width: "60rem", tasks: 1, agents: [agent], rows: 1 },
+      { layout: "a task and an agent below the name", width: "38rem", tasks: 1, agents: [agent], rows: 2 },
+      { layout: "one task below the name", width: "26rem", tasks: 1, agents: [], rows: 2 },
+      { layout: "a step below the time", width: "300px", tasks: 0, agents: [], rows: 2 },
+      { layout: "a waiting message, a task and an agent wrapped below the name", width: "200px", tasks: 1, agents: [agent], rows: 3 }
+    ])("cut a working line's steps under everything pinned in a see-through window: $layout", async ({ width, tasks, agents, rows }) => {
+      CoveredEdge.fade();
+      feed = new OtherChatsFeed(width).set(Resources.emptyRepliesSetting, ["."]).own("Collect the updates.", 0);
+      if (tasks === 0)
+        feed.set(Resources.showLastTextOnlySetting, false).reply("I'll collect them.", 0);
+      feed.view.element().style.height = "300px";
+      for (let index = 0; index < 30; index++)
+        feed.from(index % 2 === 0 ? "Bob" : "Alice", `Update ${index + 1}.`, 1).reply(".", 1);
+      feed.from("Bob", "The last update.", 16).replyWith([...LineSteps.timed(LineSteps.ran, 16), ...agents], 16, MessageStatus.Running);
+      const reply = feed.messageAt(feed.count() - 1).id;
+      if (rows > 2)
+        feed.from("Carol", "One more.", 17).put(feed.count(), `m${feed.count() - 1}`, [], MessageStatus.Pending, 17);
+      const running = new BackgroundTask("b1", "c1", reply, "codex", "npm test", BackgroundTaskStatus.Running, null, SampleData.timestamp, null, "");
+      feed.context.answer(MethodName.BackgroundTaskList, () => SampleData.tasks([running].slice(0, tasks)));
+      await feed.openAsync();
+      await feed.passAsync(17 * Resources.minuteMilliseconds + 40_000);
+      await feed.clickAsync(".work-open");
+      await feed.readAsync(".work-entry", 12, 10);
+      const viewport = Required.of(feed.view.viewport());
+      const line = Required.of(feed.all("nol-teamrun-work-line.opened")[0]);
+      const entries = PartReads.one(line, ".work-entries");
+      const boxOf = (selector: string): DOMRect => PartReads.one(line, selector).getBoundingClientRect();
+      const lineHeight = AppearanceFixture.measureLook("line-label");
+      const isWrapped = (): boolean => boxOf(".work-live").height > lineHeight * 1.5;
+      await Wait.until(() => {
+        const [head, live] = [boxOf(".work-head"), boxOf(".work-live")];
+        expect([feed.shownTexts("nol-teamrun-work-line .nol-chip").length, live.top >= head.bottom - 1, isWrapped()]).toEqual([tasks, rows > 1, rows > 2]);
+      });
+      const depth = Math.floor(Math.max(boxOf(".work-head").bottom, boxOf(".work-live").bottom) - viewport.getBoundingClientRect().top);
+
+      expect(depth).toBeGreaterThan(rows * lineHeight - 1);
+      await Wait.until(() => {
+        const box = entries.getBoundingClientRect();
+        const cut = Number.parseFloat(getComputedStyle(entries).clipPath.replace("inset(", "")) / 100;
+        const edge = box.top + box.height * cut - viewport.getBoundingClientRect().top;
+        expect(edge).toBeGreaterThanOrEqual(depth);
+        expect(edge).toBeLessThan(depth + 8);
+      });
+      await CoveredEdge.expectTopAsync(viewport, feed.view.element(), ".work-entry, .work-entries, .work-row", depth);
+    });
 
     it("cover nothing of the line above while nothing is scrolled", async () => {
       feed = new OtherChatsFeed().own("Collect the updates.", 0).woken(["Bob"], 0, ["Bob's answer was cut."])

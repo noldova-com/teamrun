@@ -57,7 +57,7 @@ export class ProviderTerminalComponent {
       const screen = this.screen().nativeElement;
       let opened: IEmbeddedTerminal;
       try {
-        opened = opener.open(sessionId, injector, Resources.providerTerminalRows);
+        opened = untracked(() => opener.open(sessionId, injector, Resources.providerTerminalRows));
       }
       catch {
         untracked(() => {

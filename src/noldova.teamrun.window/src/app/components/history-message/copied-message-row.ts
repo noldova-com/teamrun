@@ -77,6 +77,7 @@ export class CopiedMessageRow extends PlacedMessageRow {
     return new Map<string, () => readonly CopiedPart[]>([
       [Resources.wakeReceivedSlot, () => this.line(WakeLineComponent, [["message", this.message()], ["received", this.wakeReceived()], ["state", this.state()], ["alone", false]])],
       [Resources.outcomeSlot, () => CopiedMessageRow.wordsOf(this.outcome())],
+      [Resources.returnNoteSlot, () => CopiedMessageRow.wordsOf(this.returnNote())],
       [Resources.resumeNoteSlot, () => CopiedMessageRow.wordsOf(this.resumeNote())],
       [Resources.sustainNoteSlot, () => this.sustained()],
       [Resources.liveStepSlot, () => this.liveLine()],

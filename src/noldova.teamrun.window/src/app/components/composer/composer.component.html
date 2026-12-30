@@ -16,6 +16,7 @@ LICENSE file in the root directory of this source tree.
   <nol-teamrun-person-flags [chatId]="isFanOut() ? null : conversationId()" [followed]="notPutBack.isShown()" (answer)="answerFlag($event)" (ended)="box.focus()" />
   <nol-teamrun-not-put-back #notPutBack [chatId]="isFanOut() ? null : conversationId()" (ended)="box.focus()" />
   <nol-teamrun-waiting-messages [chatId]="conversationId()" [editable]="!restoring() && text().length === 0 && attachments().length === 0" (edit)="editWaiting($event)" />
+  <nol-teamrun-archived-note [chatId]="isFanOut() ? null : conversationId()" (ended)="box.focus()" />
   <div #card class="nol-teamrun-composer-card" [class.nol-teamrun-composer-dropping]="dropping()" [class.nol-teamrun-composer-idle]="preparing() && secretWaiting() === null" [attr.data-send-holds]="sendHolds()">
     <input #filePicker type="file" multiple hidden (change)="pickFiles(filePicker)">
     @if (attachments().length > 0) {

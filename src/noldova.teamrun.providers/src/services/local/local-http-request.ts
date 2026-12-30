@@ -16,10 +16,11 @@ import { Resources } from "../../resources.js";
 import { LocalResources } from "./local-resources.js";
 
 export class LocalHttpRequest {
-  public static async sendAsync(address: string | URL, method: string, sent: RequestInit["headers"], body: string | null, signal: AbortSignal): Promise<Response> {
+  public static async sendAsync(address: string | URL, method: string, sent: RequestInit["headers"], body: string | null, signal: AbortSignal,
+    confirm: (() => Promise<void>) | null = null): Promise<Response> {
     const url = new URL(address);
     const { promise, resolve, reject } = Promise.withResolvers<Response>();
-    const open = url.protocol === Resources.httpsProtocol ? openHttps : openHttp;
+    const [open, connected] = url.protocol === Resources.httpsProtocol ? [openHttps, Resources.secureConnectEvent] : [openHttp, Resources.connectEvent];
     const request = open(url, { agent: false, method, headers: Object.fromEntries(new Headers(sent)), signal },
       message => {
         try {
@@ -32,7 +33,13 @@ export class LocalHttpRequest {
       });
     request.on(Resources.errorEvent, (error: NodeJS.ErrnoException) =>
       reject(signal.aborted ? signal.reason : new Error(LocalResources.formatUnanswered(String(error.code)), { cause: error })));
-    request.end(body);
+    if (Object.isNull(confirm))
+      request.end(body);
+    else
+      request.once(Resources.socketEvent, socket => socket.once(connected, () => void confirm().then(() => request.end(body), error => {
+        reject(error);
+        request.destroy();
+      })));
     return await promise;
   }
 

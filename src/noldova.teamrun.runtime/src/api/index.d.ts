@@ -62,6 +62,7 @@ import type {
   IScratchTrash,
   ScratchTrashOutcome,
   IApprovalsService,
+  IChatEngine,
   IChatsService,
   IEventListener,
   IEventSink,
@@ -114,7 +115,9 @@ import type { DataRecord, DataSource } from "@noldova/context.data";
 import type { SqlConnection, SqlDialect, SqlProvider, SqlQuery, SqlSession, SqlTransaction } from "@noldova/context.data.sql";
 import type {
   AttachmentInput,
+  Automation,
   Chat,
+  ChatWork,
   CreatedPullRequest,
   Event,
   IMcpTransport,
@@ -948,6 +951,10 @@ export declare class Resources {
   /** A tool's name, as `module.json` declares it. */
   public static readonly moveChatTool: string;
   /** A tool's name, as `module.json` declares it. */
+  public static readonly archiveChatTool: string;
+  /** A tool's name, as `module.json` declares it. */
+  public static readonly unarchiveChatTool: string;
+  /** A tool's name, as `module.json` declares it. */
   public static readonly deleteChatTool: string;
   /** A tool's name, as `module.json` declares it. */
   public static readonly giveIssueTool: string;
@@ -1021,6 +1028,10 @@ export declare class Resources {
   public static readonly renameChatTitle: string;
   /** A tool's title. */
   public static readonly moveChatTitle: string;
+  /** A tool's title. */
+  public static readonly archiveChatTitle: string;
+  /** A tool's title. */
+  public static readonly unarchiveChatTitle: string;
   /** A tool's title. */
   public static readonly deleteChatTitle: string;
   /** A tool's title. */
@@ -1227,6 +1238,16 @@ export declare class Resources {
   public static readonly renameChatDescription: string;
   /** A tool's description, which the teammate reads. */
   public static readonly moveChatDescription: string;
+  /** A tool's description, which the teammate reads. */
+  public static readonly archiveChatDescription: string;
+  /** A tool's description, which the teammate reads. */
+  public static readonly unarchiveChatDescription: string;
+  /** What `anyway` of the tool that archives a chat does, which the teammate reads. */
+  public static readonly anywayDescription: string;
+  /** The archive tool's argument for a chat in which something still goes on. */
+  public static readonly anywayArgument: string;
+  /** The field of `ChatArchiveParams` that argument fills. */
+  public static readonly anywayField: string;
   /** A tool's description, which the teammate reads. */
   public static readonly deleteChatDescription: string;
   /** A tool's description, which the teammate reads. */
@@ -1503,6 +1524,8 @@ export declare class Resources {
   public static readonly filesLabel: string;
   /** A permission request detail's label, which the person sees. */
   public static readonly chatLabel: string;
+  /** Labels what still goes on in the chat a teammate asks to archive. */
+  public static readonly openWorkLabel: string;
   /** A permission request detail's label, which the person sees. */
   public static readonly teammateLabel: string;
   /** A permission request detail's label, which the person sees. */
@@ -1841,6 +1864,14 @@ export declare class Resources {
    * @returns The line.
    */
   public static formatHeldRuntime(held: number, processor: number, times: ReadonlyMap<string, number>, requests: readonly string[]): string;
+  /** The command that opens the page of the automations. */
+  public static readonly showAutomationsCommand: string;
+  /** The kind of the notice that an automation turned itself off, without the module's id. */
+  public static readonly automationOffNotice: string;
+  /** The kind of the notice that a run of an automation waits for the person's permission, without the module's id. */
+  public static readonly automationWaitsNotice: string;
+  /** The text of the notice that a run waits for the person's permission. */
+  public static readonly automationWaitsText: string;
   /** The notice kind of a provider's new version, without the module's id. */
   public static readonly providerUpdateAvailableNotice: string;
   /** The notice kind of an update that ended well, without the module's id. */
@@ -1976,6 +2007,18 @@ export declare class Resources {
   public static formatChatPagesNotRemoved(chatId: string, kind: string): string;
 
   /**
+   * The title of the notice that a run waits for the person's permission.
+   * @param name The automation's name when the run started.
+   * @returns The title.
+   */
+  public static formatAutomationWaits(name: string): string;
+  /**
+   * The title of the notice that an automation turned itself off.
+   * @param name The automation's name.
+   * @returns The title.
+   */
+  public static formatAutomationOff(name: string): string;
+  /**
    * The title of a failed reply's notice.
    * @param name The teammate's name, or null for a reply from before every reply had a teammate.
    * @returns The title, such as "Alice's reply failed".
@@ -2079,6 +2122,12 @@ export declare class Resources {
    * @returns The title.
    */
   public static formatForgetProjectRequest(name: string, chats: number): string;
+
+  /**
+   * Titles the ask for archiving a chat.
+   * @param title The chat's title.
+   */
+  public static formatArchiveChatRequest(title: string): string;
 
   /**
    * The title of the request to delete a chat, naming the files a chat without a project holds.
@@ -2587,7 +2636,9 @@ export declare enum ChangeGuard {
    * it doesn't exist yet; the folder must be a full path, present for an attach or an add, one of the chat's extra folders for a remove, as typed,
    * resolved or with links followed, and an attach's chat must have no project.
    */
-  ChatFolder = "ChatFolder"
+  ChatFolder = "ChatFolder",
+  /** A chat something still goes on in, which only a call that says `anyway` archives. */
+  OpenWork = "OpenWork"
 }
 
 /**
@@ -2747,12 +2798,22 @@ export declare class ChangeSubjects {
    * @param providers The providers.
    * @param organization The organizations, which tell whether the caller is placed in a new chat's or an organization change's organization,
    * and what an organization change shows the person.
+   * @param works Reads what still goes on in a chat, which the request to archive it names.
+   * @param times Writes the time of a reminder in that request in the person's format.
    * @param platform The platform, as `process.platform` names it, which it is by default; on Windows a folder on another network share than the
    * caller's chat's folders, also one a link or a mapped drive leads to, is shown before anything looks at it.
    * @param realPathOfAsync Gives a folder's real path, with its links followed; `realpath` by default.
    */
   public constructor(projects: IProjectsService, chats: IChatsService, teammates: ITeammatesService, providers: IProvidersService,
-    organization: IOrganizationService, platform?: string, realPathOfAsync?: (path: string) => Promise<string>);
+    organization: IOrganizationService, works: Pick<IChatEngine, "readChatWorkAsync">, times: WrittenTimes, platform?: string,
+    realPathOfAsync?: (path: string) => Promise<string>);
+
+  /**
+   * Reads what still goes on in a chat.
+   * @param chatId The chat's id.
+   * @returns What goes on, or `null` when nothing does or the chat doesn't exist.
+   */
+  public openWorkOfAsync(chatId: string): Promise<ChatWork | null>;
 
   /**
    * Turns a new chat's place fields into the teammate who answers there and its `place`, when the call names one.
@@ -5170,6 +5231,33 @@ export declare class WrittenTimes {
    * @returns It in `desktop.dateTimeFormat`.
    */
   public dateTimeOf(at: string): string;
+}
+
+/**
+ * Posts `teamrun.automationOff` for an automation that turned itself off, with the reason, which opens the automations, and
+ * `teamrun.automationWaits` for a run that waits for the person's permission, which opens the run's chat. The first goes once the automation is
+ * turned on or changed, or is gone; the second once a window shows that chat or the run waits no longer, and
+ * a later request of the run posts it again.
+ */
+export declare class AutomationNotices implements IEventListener, Disposable {
+  /**
+   * Initializes the notices and starts following the shown chats.
+   * @param context The part's context, which posts the notices and logs one it refuses.
+   * @param windows Core's windows, which tell whether a window shows a chat and when one does.
+   * @param automations The automations as they are now, so that one already off isn't told again.
+   */
+  public constructor(context: INotificationContext, windows: IShownChats, automations: readonly Automation[]);
+
+  /**
+   * Posts and dismisses the notices as `AutomationsChanged` reports the automations and their runs, and `MessageUpdated` a run's reply.
+   * @param event Core's event.
+   */
+  public onEvent(event: Event): void;
+
+  /**
+   * Stops following the shown chats and dismisses the notices still up.
+   */
+  public [Symbol.dispose](): void;
 }
 
 /**

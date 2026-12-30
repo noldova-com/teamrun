@@ -70,6 +70,10 @@ export class PushRecording {
       Object.isNull(t.endedAt) ? null : to)));
   }
 
+  public static async messageIdsAsync(host: CoreHost): Promise<readonly string[]> {
+    return (await host.context.database.connection.queryAsync(new SqlQuery("SELECT id FROM messages ORDER BY id"))).map(t => t.readString("id"));
+  }
+
   public static async pushesAsync(host: CoreHost): Promise<string> {
     return (await host.context.database.connection.queryAsync(new SqlQuery("SELECT path, branch FROM branchPushes ORDER BY path, branch")))
       .map(t => `${t.readString("path")}:${t.readString("branch")}`).join();

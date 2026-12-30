@@ -28,6 +28,7 @@ import {
   ChatResponderParams,
   Chat,
   ChatListParams,
+  ChatListPart,
   ChatMember,
   ChatResponder,
   ChatScratch,
@@ -168,7 +169,7 @@ export class SampleData {
     const directory = `D:/data/attachments/drafts/${params.chatId}/`;
     const attachments = params.attachments.map(t =>
       new MessageAttachment(t.name, t.mediaType, 0, t.path?.startsWith(directory) ? t.path : `${directory}${t.name}`));
-    return new Draft(params.chatId, params.text, attachments, [], revision, SampleData.timestamp);
+    return new Draft(params.chatId, params.text, attachments, [], revision, SampleData.timestamp, params.answeredFlags);
   }
 
   public static keepCreatedEmpty(context: FakeWindowPartContext, create: (parameters: JsonValue) => Chat): FakeWindowPartContext {
@@ -182,6 +183,7 @@ export class SampleData {
         return chat.toJson();
       })
       .answer(MethodName.ChatListEmpty, t => created.filter(u => u.projectId === ChatListParams.fromJson(t).projectId).map(u => u.toJson()))
+      .answer(MethodName.ChatRead, t => created.find(u => u.id === ChatIdParams.fromJson(t).chatId)?.toJson() ?? SampleData.chatOf(ChatIdParams.fromJson(t).chatId))
       .answer(MethodName.ChatTouch, t => SampleData.touched(created.find(u => u.id === ChatIdParams.fromJson(t).chatId)!).toJson());
   }
 
@@ -216,6 +218,7 @@ export class SampleData {
       .answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), SampleData.claude.toJson()])
       .answer(MethodName.ProviderList, () => [SampleData.provider.toJson()])
       .answer(MethodName.ProviderSignInList, () => new ProviderSignIns([]).toJson())
+      .answer(MethodName.AccountOrderList, () => [])
       .answer(MethodName.ProviderRemovalPreview, () => [])
       .answer(MethodName.ModelListWaitList, () => [])
       .answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([]).toJson())
@@ -227,6 +230,8 @@ export class SampleData {
       .answer(MethodName.WaitingMessageList, t => new WaitingMessagesPayload(ChatIdParams.fromJson(t).chatId, []).toJson())
       .answer(MethodName.ChatResponderSet, t => SampleData.conversation.withResponder(ChatResponderParams.fromJson(t).responder).toJson())
       .answer(MethodName.ChatListEmpty, () => [])
+      .answer(MethodName.ChatRead, t => SampleData.chatOf(ChatIdParams.fromJson(t).chatId))
+      .answer(MethodName.ChatListArchived, () => new ChatListPart([], null).toJson())
       .answer(MethodName.ChatScratchRead, t => new ChatScratch(`/scratch/${ChatIdParams.fromJson(t).chatId}`, true, [], 0).toJson())
       .answer(MethodName.UnusedFilesRead, t => new UnusedFiles(UnusedFilesParams.fromJson(t).kind, "/unused", []).toJson())
       .answer(MethodName.UnusedCheckpointsList, () => [])
@@ -253,6 +258,11 @@ export class SampleData {
       .answerModule("terminal.showOwner", () => null)
       .answerModule("computer-use.borderColorSet", () => null)
       .answer(MethodName.ProviderModelCatalog, () => SampleData.catalog(["gpt-5", "gpt-5-mini"].map((id, index) => new ProviderModel(id, id, "Fixture", ["medium", "high"], index === 0, null, true))));
+  }
+
+  public static chatOf(chatId: string): JsonObject {
+    return (chatId === SampleData.conversation.id ? SampleData.conversation
+      : new Chat(chatId, null, "New chat", SampleData.timestamp, SampleData.timestamp)).toJson();
   }
 
   public static catalog(models: readonly ProviderModel[], signedIn: boolean | null = true, empty: boolean = false, planName: string | null = null,

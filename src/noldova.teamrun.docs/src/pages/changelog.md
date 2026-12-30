@@ -5,6 +5,52 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.48
+
+*December 29, 2026*
+
+You can put a chat away without deleting it, let all teammates share one account at a time, and see through TeamRun's windows.
+
+- **Archive a chat.**
+  Choose **Archive** in a chat's menu, and it leaves the Explorer while its messages and files stay as they are.
+  **Archived chats** at the end of the Explorer lists them, and search still finds them.
+  **Unarchive** or a message brings a chat back, and so does a question a teammate has for you in it.
+- **One account at a time.**
+  With several accounts of Claude Code or Codex, put them in an order on the Providers page.
+  All teammates then work on one of them until it is used up, and go on together with the next.
+  The page shows which one is in use, which one is next and when each resets, and **Use now** switches by hand.
+  It stays off until you turn it on.
+- **See-through windows.**
+  **Window opacity** on the **Appearance** page of Settings lets what is behind a window show through its background, while text and cards keep their full color.
+  It works on macOS, on Windows 11 version 22H2 or later, and on Linux in a Wayland session.
+  On macOS and Windows, **Blur** softens what is behind.
+- **Sustain keeps your choices.**
+  A model, effort or context window you chose stays when a teammate goes on with another account of the same provider, as far as that account offers it.
+  You can change the model and effort of an entry under **Fallback order** in place.
+  Teammates also go on by themselves when you remove, turn off or sign out of their account, and when a limit comes in the middle of a long reply.
+- **A clearer Providers page.**
+  The providers you use come first, and the disabled ones are folded below them.
+  TeamRun checks your sign-ins when you open the page, and a row speaks up only when something is wrong.
+  An account that reached its limit says "used up", and when it is back.
+- **Questions from other programs.**
+  A terminal or an editor can ask a teammate for a text, without opening a chat and without giving the teammate any tools.
+- **Two fingers magnify a page on a Mac.**
+  Move them apart on the trackpad to see a page in the browser, or a page or canvas in a chat, up to 4 times larger.
+- **Chats keep their order and their mode.**
+  Messages stay in the order you wrote them when a background task ends.
+  A reminder keeps the permission mode of the reply that set it, and a teammate that is moved keeps its mode, or gets the closest one that allows no more.
+- **Codex.**
+  Replies in parallel chats go on when one teammate is read-only and another isn't.
+  What a background command found reaches your next message, also after `/compact` or `/review`, and **Stop** ends a command that was just going to the background.
+- **Windows and notifications.**
+  A window that stayed blank loads again by itself.
+  Clicking a notification brings forward the window it came from, also a minimized one.
+  Icons are softer and all of one size.
+- **Smaller fixes.**
+  An unsent answer to a teammate's flag still closes the flag after a restart.
+  A chat that was deleted says so when you open it from an old tab or link.
+  Back and Forward in the browser are no longer lost when you press them just as a page appears.
+
 ## 0.0.47
 
 *December 28, 2026*

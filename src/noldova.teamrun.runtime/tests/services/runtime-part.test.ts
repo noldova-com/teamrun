@@ -1761,11 +1761,11 @@ export class RuntimePartTests {
 
     const [listed, projects, chats, messages, approvals, pending, missing, invalid, foreign] = adapter.answers;
     Assert.isTrue(JSON.stringify(adapter.answers.at(-1)).includes("noldova-com/app#12 isn't there"), JSON.stringify(adapter.answers.at(-1)));
-    Assert.areEqual(JSON.stringify(["teamrun_add_chat_folder", "teamrun_add_teammate_to_chat", "teamrun_attach_chat_folder", "teamrun_cancel_reminder", "teamrun_cancel_replies", "teamrun_canvas_add_artboard", "teamrun_canvas_arrange", "teamrun_canvas_create", "teamrun_canvas_read", "teamrun_canvas_revise_artboard", "teamrun_check_provider", "teamrun_close_panel",
+    Assert.areEqual(JSON.stringify(["teamrun_add_chat_folder", "teamrun_add_teammate_to_chat", "teamrun_archive_chat", "teamrun_attach_chat_folder", "teamrun_cancel_reminder", "teamrun_cancel_replies", "teamrun_canvas_add_artboard", "teamrun_canvas_arrange", "teamrun_canvas_create", "teamrun_canvas_read", "teamrun_canvas_revise_artboard", "teamrun_check_provider", "teamrun_close_panel",
       "teamrun_create_chat", "teamrun_create_organization", "teamrun_create_teammate", "teamrun_create_unit", "teamrun_create_unit_type", "teamrun_delete_chat", "teamrun_delete_organization", "teamrun_delete_teammate", "teamrun_delete_unit", "teamrun_delete_unit_type", "teamrun_edit_page", "teamrun_flag_for_person", "teamrun_forget_project", "teamrun_give_issue", "teamrun_list_approvals",
       "teamrun_list_chats", "teamrun_list_messages", "teamrun_list_pages", "teamrun_list_projects", "teamrun_list_providers", "teamrun_list_reminders", "teamrun_list_teammates", "teamrun_message_report", "teamrun_move_chat", "teamrun_move_command_to_background", "teamrun_move_organization", "teamrun_move_teammates", "teamrun_move_unit",
       "teamrun_open_panel", "teamrun_open_project", "teamrun_organization_place", "teamrun_own_settings", "teamrun_place_teammate", "teamrun_read_content", "teamrun_read_cut", "teamrun_read_organization", "teamrun_read_page", "teamrun_remove_chat_folder", "teamrun_remove_flag", "teamrun_remove_teammate_from_chat", "teamrun_remove_teammate_from_organization", "teamrun_rename_chat", "teamrun_rename_organization", "teamrun_rename_unit_type", "teamrun_reset_session", "teamrun_run_in_background",
-      "teamrun_send_message", "teamrun_set_chat_settings", "teamrun_show_page", "teamrun_start_sub_agent", "teamrun_stop_sub_agent", "teamrun_update_teammate", "teamrun_update_unit", "teamrun_wait_sub_agents"]),
+      "teamrun_send_message", "teamrun_set_chat_settings", "teamrun_show_page", "teamrun_start_sub_agent", "teamrun_stop_sub_agent", "teamrun_unarchive_chat", "teamrun_update_teammate", "teamrun_update_unit", "teamrun_wait_sub_agents"]),
       JSON.stringify(RuntimePartTests.itemsOf(listed).map(t => t.readString("name")).sort()));
     const described = RuntimePartTests.itemsOf(listed).find(t => t.readString("name") === "teamrun_list_messages");
     const checking = RuntimePartTests.itemsOf(listed).find(t => t.readString("name") === "teamrun_check_provider");
@@ -1793,13 +1793,13 @@ export class RuntimePartTests {
       "browser_wait_for", "computer_batch", "computer_click", "computer_drag", "computer_key", "computer_list_apps", "computer_list_displays", "computer_move",
       "computer_read_window", "computer_request_apps", "computer_screenshot", "computer_scroll", "computer_type", "computer_zoom",
       "git_branches", "git_commit", "git_create_branch", "git_diff", "git_github_pr_checks", "git_github_pr_create", "git_github_read", "git_log", "git_pull", "git_push",
-      "git_stage", "git_status", "git_switch_branch", "git_unstage", "teamrun_add_chat_folder", "teamrun_add_teammate_to_chat", "teamrun_answer_person", "teamrun_attach_chat_folder", "teamrun_cancel_reminder", "teamrun_cancel_replies", "teamrun_canvas_add_artboard", "teamrun_canvas_arrange", "teamrun_canvas_create", "teamrun_canvas_read", "teamrun_canvas_revise_artboard", "teamrun_close_panel", "teamrun_create_chat", "teamrun_create_organization",
+      "git_stage", "git_status", "git_switch_branch", "git_unstage", "teamrun_add_chat_folder", "teamrun_add_teammate_to_chat", "teamrun_answer_person", "teamrun_archive_chat", "teamrun_attach_chat_folder", "teamrun_cancel_reminder", "teamrun_cancel_replies", "teamrun_canvas_add_artboard", "teamrun_canvas_arrange", "teamrun_canvas_create", "teamrun_canvas_read", "teamrun_canvas_revise_artboard", "teamrun_close_panel", "teamrun_create_chat", "teamrun_create_organization",
       "teamrun_create_teammate", "teamrun_create_unit", "teamrun_create_unit_type", "teamrun_delete_chat", "teamrun_delete_organization", "teamrun_delete_teammate", "teamrun_delete_unit", "teamrun_delete_unit_type", "teamrun_edit_page", "teamrun_flag_for_person", "teamrun_forget_project", "teamrun_give_issue", "teamrun_list_approvals", "teamrun_list_chats", "teamrun_list_messages", "teamrun_list_pages",
       "teamrun_list_projects", "teamrun_list_providers", "teamrun_list_reminders", "teamrun_list_teammates", "teamrun_message_report", "teamrun_move_chat", "teamrun_move_command_to_background", "teamrun_move_organization", "teamrun_move_teammates", "teamrun_move_unit", "teamrun_open_panel", "teamrun_open_project",
       "teamrun_organization_place", "teamrun_own_settings", "teamrun_place_teammate", "teamrun_read_content",
       "teamrun_read_cut", "teamrun_read_organization", "teamrun_read_page",
       "teamrun_remove_chat_folder", "teamrun_remove_flag", "teamrun_remove_teammate_from_chat", "teamrun_remove_teammate_from_organization", "teamrun_rename_chat", "teamrun_rename_organization", "teamrun_rename_unit_type", "teamrun_reset_session", "teamrun_send_message", "teamrun_set_chat_settings", "teamrun_show_page", "teamrun_start_sub_agent", "teamrun_stop_sub_agent", "teamrun_take_waiting_messages",
-      "teamrun_update_teammate", "teamrun_update_unit", "teamrun_wait_sub_agents", "terminal_close", "terminal_interrupt",
+      "teamrun_unarchive_chat", "teamrun_update_teammate", "teamrun_update_unit", "teamrun_wait_sub_agents", "terminal_close", "terminal_interrupt",
       "terminal_list", "terminal_open", "terminal_read", "terminal_run", "terminal_write"]),
     JSON.stringify([...RuntimePartTests.toolsOf(adapter).approvedTools].sort()));
     const session = context.tools.sessions[0];
@@ -2576,20 +2576,25 @@ export class RuntimePartTests {
   }
 
   @TestMethod
-  public async searchesThroughTheThreadOfNoldovaDesktopsDatabase(): Promise<void> {
+  public async searchesAndReadsEarlierMessagesThroughTheThreadOfNoldovaDesktopsDatabase(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new ReadingModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
     const part = new RuntimePart(new RecordingRegistries(new ProviderKindRegistry()), "1.2.3");
-    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const context = new RecordingPartContext(directory.path, database, directory.path,
+      new Map<string, object>([...checkpoints.services, ["git.repositories", { readRemoteAsync: () => Promise.resolve(null) }]]));
     await part.activateAsync(context);
+    await database.whenEmptyAsync("earlierIssues");
+    await database.whenEmptyAsync("earlierPushes");
+    const earlier = database.background.splice(0);
 
     await RuntimePartTests.callAsync(context, "teamrun.messageSearch", { query: "nowhere", limit: 50 });
     await RuntimePartTests.callAsync(context, "teamrun.chatSearch", { query: "nowhere", limit: 50 });
     await part.deactivateAsync();
 
+    Assert.areEqual([Resources.selectEarlierReplies, Resources.selectEarlierIssueMessages].sort().join("|"), earlier.sort().join("|"));
     Assert.areEqual([Resources.selectPhraseStep, Resources.selectChatsByTitle, Resources.selectChatsMatching].join("|"), database.background.join("|"));
-    Assert.isFalse(database.own.some(t => database.background.includes(t)));
+    Assert.isFalse(database.own.some(t => [...earlier, ...database.background].includes(t)));
   }
 
   @TestMethod

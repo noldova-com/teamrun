@@ -1,0 +1,68 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<p>
+  TeamRun never offers work in these folders for a check by another teammate.
+  This is no lock: your teammates can still open these folders.
+</p>
+@if (problem() ?? unread(); as message) {
+  <p class="problem" role="alert">{{ message }}</p>
+}
+@if (list(); as read) {
+  @if (read.isReadable) {
+    @for (folder of read.goneFolders; track folder.folder) {
+      <section class="question" [attr.aria-label]="'Is ' + nameOf(folder.folder) + ' still private?'">
+        <p class="strong">This folder was private. Is that no longer so?</p>
+        <p>{{ nameOf(folder.folder) }} <span class="soft">{{ folder.folder }}</span></p>
+        @if (folder.place !== folder.folder) {
+          <p class="soft">Leads to {{ folder.place }}</p>
+        }
+        <p class="soft">It was taken off the list, but not by a click in one of your apps.</p>
+        <div class="acts">
+          <button type="button" nol-button [variant]="secondary" [attr.aria-disabled]="isBusy()"
+            (click)="keepAsync(folder)">Keep private</button>
+          <button type="button" nol-button [variant]="secondary" [attr.aria-disabled]="isBusy()"
+            (click)="freeAsync(folder)">No longer private</button>
+        </div>
+      </section>
+    }
+    @if (read.folders.length > 0) {
+      <ul aria-label="Private folders">
+        @for (folder of read.folders; track folder.folder) {
+          <li>
+            <div class="folder">
+              <p>{{ nameOf(folder.folder) }}</p>
+              <p class="soft" [id]="'nol-private-folder-' + $index">{{ folder.folder }}</p>
+              @if (folder.place !== folder.folder) {
+                <p class="soft">Leads to {{ folder.place }}</p>
+              }
+            </div>
+            <button type="button" nol-button class="remove" [variant]="secondary" [attr.aria-label]="'Remove ' + nameOf(folder.folder)"
+              [attr.aria-describedby]="'nol-private-folder-' + $index" [attr.aria-disabled]="isBusy()" (click)="removeAsync(folder)">Remove</button>
+          </li>
+        }
+      </ul>
+    } @else {
+      <p class="soft">No folder is on the list.</p>
+    }
+    <div>
+      <button #add type="button" nol-button [variant]="secondary" [attr.aria-disabled]="isBusy()" (click)="addAsync()">Add a folder…</button>
+    </div>
+    <p class="soft">
+      This list is a file on your computer. Programs you run, and teammates with full access, can change it.
+      If a folder leaves it without your click, it stays private here until you answer.
+    </p>
+  } @else {
+    <p role="alert">TeamRun can't read the list, so every folder counts as private, and nothing here changes the list.</p>
+  }
+}
+@if (canRetry()) {
+  <div>
+    <button #retry type="button" nol-button [variant]="secondary" [attr.aria-disabled]="isBusy()" (click)="retryAsync()">Try again</button>
+  </div>
+}

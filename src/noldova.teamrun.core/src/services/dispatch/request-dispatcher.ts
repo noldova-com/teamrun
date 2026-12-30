@@ -11,11 +11,18 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json";
 import { ServiceException, ServiceResponseInfo } from "@noldova/teamrun.services";
 import {
+  AccountOrder,
+  AutomationHoldParams,
+  AutomationIdParams,
+  AutomationSaveParams,
+  AutomationSwitchParams,
   AttachmentInput,
   AttachmentReadParams,
   WrittenImageReadParams,
   ChatMemberParams,
   ChatDeleteParams,
+  ChatArchiveParams,
+  ChatListArchivedParams,
   ChatFindParams,
   ChatWrittenFoldersParams,
   ChatFolderAttachParams,
@@ -89,7 +96,11 @@ import {
   ChatListPartParams,
   OwnReminderCancelParams,
   OwnReminderListParams,
+  PrivateFolder,
+  PrivateFoldersParams,
   ReminderCancelParams,
+  WorkCheckSendBackParams,
+  WorkCheckStartParams,
   RunningSettingsParams,
   ChatMoveParams,
   ChatRenameParams,
@@ -175,6 +186,7 @@ import type { IChatEngine } from "../../interfaces/i-chat-engine.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IDraftsService } from "../../interfaces/i-drafts.service.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
+import type { IAutomationsService } from "../../interfaces/i-automations.service.js";
 import type { IPlanUsageService } from "../../interfaces/i-plan-usage.service.js";
 import type { IProjectsService } from "../../interfaces/i-projects.service.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
@@ -203,12 +215,16 @@ export class RequestDispatcher {
     MethodName.ChatRemoveMember, MethodName.ChatSetMemberMode, MethodName.ChatSetMemberSettings,
     MethodName.ChatSetPlanFirst,
     MethodName.ProjectOpen, MethodName.ProjectForget, MethodName.ChatCreate, MethodName.ChatRename, MethodName.ChatTouch,
-    MethodName.ChatResponderSet, MethodName.ChatMove, MethodName.ChatPlace, MethodName.ChatSessionReset, MethodName.ChatDelete, MethodName.ChatFolderAttach, MethodName.ChatFolderDetach,
+    MethodName.ChatResponderSet, MethodName.ChatMove, MethodName.ChatPlace, MethodName.ChatSessionReset, MethodName.ChatDelete, MethodName.ChatArchive, MethodName.ChatUnarchive,
+    MethodName.ChatArchiveSeen,
+    MethodName.ChatFolderAttach, MethodName.ChatFolderDetach,
     MethodName.ChatFolderAdd, MethodName.ChatFolderRemove,
     MethodName.ProviderCreate, MethodName.ProviderUpdate,
-    MethodName.ProviderSetEnabled, MethodName.ProviderDelete, MethodName.SharedMcpServerCreate, MethodName.SharedMcpServerUpdate,
+    MethodName.ProviderSetEnabled, MethodName.AccountOrderSet, MethodName.AccountOrderUse, MethodName.ProviderDelete,
+    MethodName.SharedMcpServerCreate, MethodName.SharedMcpServerUpdate,
     MethodName.SharedMcpServerDelete, MethodName.SharedMcpProviderSet, MethodName.SharedMcpTeammateSet, MethodName.SharedMcpSecretSet,
-    MethodName.SharedMcpSignOut, MethodName.OrganizationDelete, MethodName.ApiKeyRemove, MethodName.ProviderApiKeySet
+    MethodName.SharedMcpSignOut, MethodName.OrganizationDelete, MethodName.ApiKeyRemove, MethodName.ProviderApiKeySet,
+    MethodName.PrivateFolderAdd, MethodName.PrivateFolderKeep, MethodName.PrivateFolderRemove, MethodName.PrivateFolderFree
   ]);
   private static readonly modeChanges: ReadonlySet<string> = new Set([
     MethodName.TeammateUpdate, MethodName.TeammateDelete, MethodName.ChatRemoveMember,
@@ -243,6 +259,7 @@ export class RequestDispatcher {
   private readonly unusedFiles: IUnusedFilesService | null;
   private readonly notPutBack: INotPutBackService | null;
   private readonly issues: ITeammateIssuesService | null;
+  private readonly automations: IAutomationsService | null;
 
   public constructor(
     kinds: IProviderKindsService,
@@ -273,7 +290,8 @@ export class RequestDispatcher {
     scratchRules: IScratchRulesService | null = null,
     unusedFiles: IUnusedFilesService | null = null,
     notPutBack: INotPutBackService | null = null,
-    issues: ITeammateIssuesService | null = null) {
+    issues: ITeammateIssuesService | null = null, automations: IAutomationsService | null = null) {
+    this.automations = automations;
     this.log = log;
     this.apiKeys = apiKeys;
     this.instructions = instructions;
@@ -580,6 +598,12 @@ export class RequestDispatcher {
         return (await this.providers.createAsync(ProviderCreateParams.fromJson(payload))).toJson();
       case MethodName.ProviderUpdate:
         return (await this.engine.updateProviderAsync(ProviderUpdateParams.fromJson(payload))).toJson();
+      case MethodName.AccountOrderList:
+        return (await this.engine.listAccountOrdersAsync()).map(t => t.toJson());
+      case MethodName.AccountOrderSet:
+        return (await this.engine.saveAccountOrderAsync(AccountOrder.fromJson(payload))).toJson();
+      case MethodName.AccountOrderUse:
+        return (await this.engine.useAccountAsync(ProviderIdParams.fromJson(payload))).toJson();
       case MethodName.ProviderSetEnabled:
         return (await this.providers.setEnabledAsync(ProviderEnabledParams.fromJson(payload))).toJson();
       case MethodName.ProviderCheck:
@@ -629,6 +653,23 @@ export class RequestDispatcher {
         return (await this.chats.listAsync(ChatListParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.ChatListPart:
         return await this.chats.listPartAsync(ChatListPartParams.fromJson(payload));
+      case MethodName.ChatListArchived:
+        return await this.chats.listArchivedAsync(ChatListArchivedParams.fromJson(payload));
+      case MethodName.ChatWorkRead:
+        return (await this.engine.readChatWorkAsync(ChatIdParams.fromJson(payload))).toJson();
+      case MethodName.ChatArchive:
+        return (await this.engine.archiveChatAsync(ChatArchiveParams.fromJson(payload))).toJson();
+      case MethodName.ChatArchiveSeen:
+        return (await this.chats.seeArchivedAsync(ChatIdParams.fromJson(payload).chatId)).toJson();
+      case MethodName.ChatRead: {
+        const { chatId } = ChatIdParams.fromJson(payload);
+        const chat = await this.chats.findAsync(chatId);
+        if (Object.isNull(chat))
+          throw new ServiceException(ErrorCode.NotFound, Resources.chatNotFound, [chatId]);
+        return chat.toJson();
+      }
+      case MethodName.ChatUnarchive:
+        return (await this.chats.unarchiveAsync(ChatIdParams.fromJson(payload).chatId)).toJson();
       case MethodName.ChatListEmpty:
         return (await this.chats.listEmptyAsync(ChatListParams.fromJson(payload))).map(t => t.toJson());
       case MethodName.ChatCreate:
@@ -737,6 +778,20 @@ export class RequestDispatcher {
       case MethodName.PullRequestTextSave:
         await RequestDispatcher.require(this.issues, method).saveTextAsync(PullRequestTextParams.fromJson(payload));
         return null;
+      case MethodName.AutomationList:
+        return (await RequestDispatcher.require(this.automations, method).listAsync()).toJson();
+      case MethodName.AutomationSave:
+        return (await RequestDispatcher.require(this.automations, method).saveAsync(AutomationSaveParams.fromJson(payload))).toJson();
+      case MethodName.AutomationRemove:
+        return (await RequestDispatcher.require(this.automations, method).removeAsync(AutomationIdParams.fromJson(payload))).toJson();
+      case MethodName.AutomationSwitch:
+        return (await RequestDispatcher.require(this.automations, method).switchAsync(AutomationSwitchParams.fromJson(payload))).toJson();
+      case MethodName.AutomationRunNow:
+        return (await RequestDispatcher.require(this.automations, method).runNowAsync(AutomationIdParams.fromJson(payload))).toJson();
+      case MethodName.AutomationStop:
+        return (await RequestDispatcher.require(this.automations, method).stopAsync(AutomationIdParams.fromJson(payload))).toJson();
+      case MethodName.AutomationHold:
+        return (await RequestDispatcher.require(this.automations, method).holdAsync(AutomationHoldParams.fromJson(payload))).toJson();
       case MethodName.TeammateIssueList:
         return (await RequestDispatcher.require(this.issues, method).listAsync()).toJson();
       case MethodName.TeammateIssueGive:
@@ -854,6 +909,35 @@ export class RequestDispatcher {
         return (await this.engine.listRemindersAsync(ChatIdParams.fromJson(payload))).toJson();
       case MethodName.ReminderCancel:
         return (await this.engine.cancelReminderAsync(ReminderCancelParams.fromJson(payload))).toJson();
+      case MethodName.WorkCheckList:
+        return (await this.engine.listWorkChecksAsync(ChatIdParams.fromJson(payload))).toJson();
+      case MethodName.WorkCheckRead:
+        return (await this.engine.readWorkCheckAsync(MessageIdParams.fromJson(payload))).toJson();
+      case MethodName.WorkCheckStart:
+        return (await this.engine.startWorkCheckAsync(WorkCheckStartParams.fromJson(payload))).toJson();
+      case MethodName.WorkCheckStop:
+        await this.engine.stopWorkCheckAsync(MessageIdParams.fromJson(payload));
+        return null;
+      case MethodName.WorkCheckAccept:
+        await this.engine.acceptWorkCheckAsync(MessageIdParams.fromJson(payload));
+        return null;
+      case MethodName.WorkCheckSendBack:
+        await this.engine.sendWorkBackAsync(WorkCheckSendBackParams.fromJson(payload));
+        return null;
+      case MethodName.PrivateFolderList:
+        return (await this.engine.listPrivateFoldersAsync()).toJson();
+      case MethodName.PrivateFolderRemove:
+        await this.engine.removePrivateFolderAsync(PrivateFolder.fromJson(payload));
+        return null;
+      case MethodName.PrivateFolderAdd:
+        await this.engine.addPrivateFoldersAsync(PrivateFoldersParams.fromJson(payload));
+        return null;
+      case MethodName.PrivateFolderKeep:
+        await this.engine.keepPrivateFolderAsync(PrivateFolder.fromJson(payload));
+        return null;
+      case MethodName.PrivateFolderFree:
+        await this.engine.freePrivateFolderAsync(PrivateFolder.fromJson(payload));
+        return null;
       case MethodName.OwnReminderList:
         return (await this.engine.listOwnRemindersAsync(OwnReminderListParams.fromJson(payload))).toJson();
       case MethodName.OwnReminderCancel:
@@ -1090,12 +1174,16 @@ export class RequestDispatcher {
         const params = DepartmentCreateParams.fromJson(payload);
         const department = await organization.createAsync(params);
         await this.publishOrganizationAsync(organization, params.organizationId);
+        if (!Object.isNull(params.leaderId))
+          this.publish(new Event(EventName.StateInvalidated, null));
         return department.toJson();
       }
       case MethodName.DepartmentUpdate: {
         const params = DepartmentUpdateParams.fromJson(payload);
         const department = await organization.updateAsync(params);
         await this.publishOrganizationAsync(organization, params.organizationId);
+        if (!Object.isNullOrUndefined(params.leaderId))
+          this.publish(new Event(EventName.StateInvalidated, null));
         return department.toJson();
       }
       case MethodName.DepartmentMove: {
@@ -1131,16 +1219,18 @@ export class RequestDispatcher {
       }
       case MethodName.TeammatePlace: {
         const params = TeammatePlaceParams.fromJson(payload);
-        await organization.placeAsync(params);
+        const isBack = await organization.placeAsync(params);
         await this.publishOrganizationAsync(organization, params.organizationId);
-        if (Object.isNull(params.parent))
+        if (isBack || Object.isNull(params.parent))
           this.publish(new Event(EventName.StateInvalidated, null));
         return null;
       }
       default: {
         const params = DepartmentMemberSetParams.fromJson(payload);
-        await organization.setMemberAsync(params);
+        const isBack = await organization.setMemberAsync(params);
         await this.publishOrganizationAsync(organization, params.organizationId);
+        if (isBack)
+          this.publish(new Event(EventName.StateInvalidated, null));
         return null;
       }
     }

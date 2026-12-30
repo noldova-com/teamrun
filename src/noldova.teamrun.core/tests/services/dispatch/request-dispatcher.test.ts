@@ -17,12 +17,15 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { AppLook, ApprovalAsk, ChatEngine, type IAcpAgentsService, type ITurnListener, PlanReading, ProfileSearch,
   ProviderKindVersions, RememberedAppGrant, ReminderReport, RequestDispatcher, Resources, SharedMcpAccess, SignInCheck, TaskEnd, TaskStart, TurnDetail, TurnReminder
 } from "@noldova/teamrun.core";
-import { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ChatRemindersPayload, OwnReminderCancelParams, OwnReminderListParams, ReminderCancelParams, ComputerUseGrant, ComputerUseGrantIdParams, ProviderContextWindows, ProviderSignInCommand,
+import { AccountOrder, AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ChatRemindersPayload, OwnReminderCancelParams, OwnReminderListParams, ReminderCancelParams, ComputerUseGrant, ComputerUseGrantIdParams, ProviderContextWindows, ProviderSignInCommand,
   type ITeammateChanges, TeammateFallback } from "@noldova/teamrun.protocol";
 import { ChatPosition, ModelListSource, ObservedSettings, PanelAnsweredParams, PanelName, PanelOutcome, PanelRequestedPayload, PlanUsage, PlanUsageParams, PlanWindow,
   PlanWindowName, Provenance, ReadingPositionSaveParams, ReplyUsage, RunOutput, TeammateChatSettings, TeammateLastReply, TeammateUsage, TeammateWork, UsageResetAnswer, UsageResetParams, WindowFocusedParams, WindowIdParams } from "@noldova/teamrun.protocol";
 import { SharedMcpProviderSetParams, SharedMcpSecretSetParams, SharedMcpServer, SharedMcpServerDefinition, SharedMcpServerIdParams, SharedMcpServerListing,
   SharedMcpServerUpdateParams, SharedMcpSetting, SharedMcpSignInStarted, SharedMcpTeammateSetParams, SharedMcpTransport } from "@noldova/teamrun.protocol";
+import {
+  PrivateFoldersParams, PrivateFoldersPayload, WorkCheck, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams, WorkCheckState
+} from "@noldova/teamrun.protocol";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { InstructionsService } from "@noldova/teamrun.core";
 import { Instruction, InstructionEditParams, InstructionKey, InstructionKeyParams } from "@noldova/teamrun.protocol";
@@ -141,6 +144,7 @@ import { DetailKind, MessageAuthor, MessageDetail, MessageStatus, ReplyPlan, Wri
 import { OwnMcpServer, OwnMcpServerState } from "@noldova/teamrun.protocol";
 import { BoundingWork } from "../../fixtures/bounding-work.fixture.js";
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
+import { CheckedChat } from "../../fixtures/checked-chat.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeProviderAdapter } from "../../fixtures/fake-provider-adapter.fixture.js";
 import { FakeProviderKindInstallation } from "../../fixtures/fake-provider-kind-installation.fixture.js";
@@ -232,6 +236,47 @@ export class RequestDispatcherTests {
   private static readonly unplaced: string = "unplaced";
 
   @TestMethod
+  public async servesTheChecksOfReplies(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    work.answer([], []);
+    const reply = await work.replyAsync();
+    const params = new MessageIdParams(reply.id).toJson();
+    const chat = new ChatIdParams(work.chat.id).toJson();
+    const start = new WorkCheckStartParams(reply.id, work.checker.id, false, "").toJson();
+
+    const options = WorkCheckOptions.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WorkCheckRead, params));
+    const started = WorkCheck.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WorkCheckStart, start));
+    await work.endedAsync(reply);
+    const stopped = await RequestDispatcherTests.succeed(host, MethodName.WorkCheckStop, params);
+    const accepted = await RequestDispatcherTests.succeed(host, MethodName.WorkCheckAccept, params);
+    const listed = WorkChecksPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WorkCheckList, chat));
+    const sent = await RequestDispatcherTests.succeed(host, MethodName.WorkCheckSendBack, new WorkCheckSendBackParams(reply.id, "Once more.").toJson());
+    await host.engine.waitForIdle();
+    const folders = new PrivateFoldersParams([work.folder]).toJson();
+    const told = [host.listener.count(EventName.StateInvalidated)];
+    const added = await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderAdd, folders);
+    told.push(host.listener.count(EventName.StateInvalidated));
+    const hidden = WorkChecksPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WorkCheckList, chat));
+    const { folders: [shown] } = PrivateFoldersPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderList, null));
+    const kept = await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderKeep, shown?.toJson() ?? null);
+    told.push(host.listener.count(EventName.StateInvalidated));
+    const removed = await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderRemove, shown?.toJson() ?? null);
+    told.push(host.listener.count(EventName.StateInvalidated));
+    const read = PrivateFoldersPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderList, null));
+    const freed = await RequestDispatcherTests.succeed(host, MethodName.PrivateFolderFree, shown?.toJson() ?? null);
+    told.push(host.listener.count(EventName.StateInvalidated));
+
+    Assert.areEqual(work.checker.id, options.candidates.map(t => t.teammateId).join());
+    Assert.areEqual(WorkCheckState.Running, started.state);
+    Assert.areEqual("Accepted true 0 false", [listed.checks.map(t => t.state).join(), listed.isOffered, hidden.checks.length, hidden.isOffered].join(" "));
+    Assert.areEqual("true 0 0", [read.isReadable, read.folders.length, read.goneFolders.length].join(" "));
+    Assert.areEqual("1 1 1 1", told.slice(1).map((t, i) => t - (told[i] ?? 0)).join(" "));
+    Assert.isTrue([stopped, accepted, sent, added, kept, removed, freed].every(t => Object.isNull(t)));
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
   public async routesAProvidersOwnMcpServerListing(): Promise<void> {
     await using host = await CoreHost.createAsync();
     host.adapter.listOwnMcpServers = () => Promise.resolve([new OwnMcpServer("docs", OwnMcpServerState.Configured)]);
@@ -301,7 +346,7 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
-  public async routesOrganizationMethodsAndPublishesTheWholeOrganizationAfterEachChangeInvalidatingTheCatalogOnlyAfterAUnitDelete(): Promise<void> {
+  public async routesOrganizationMethodsAndPublishesTheWholeOrganizationAfterEachChangeInvalidatingTheCatalogOnlyAfterALeaderIsSetOrAUnitDeleted(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const type = await host.typeAsync();
     const provider = await host.createProviderAsync();
@@ -327,7 +372,7 @@ export class RequestDispatcherTests {
     Assert.areEqual(1, changes().at(-1)?.departments.length);
     Assert.areEqual(ada.id, changes().at(-1)?.managerOf(bob.id));
     Assert.areEqual(ErrorCode.InvalidParams, refused.info?.name);
-    Assert.areEqual(1, host.listener.count(EventName.StateInvalidated));
+    Assert.areEqual(2, host.listener.count(EventName.StateInvalidated));
   }
 
   @TestMethod
@@ -1524,6 +1569,23 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
+  public async savesAnOrderOfAccountsListsItAndUsesOneOfThemAndInvalidatesTheState(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.reportLimits();
+    const [work, spare] = [await host.createProviderAsync("fake", "Work"), await host.createProviderAsync("fake", "Spare")];
+    const none = await RequestDispatcherTests.succeed(host, MethodName.AccountOrderList, null);
+
+    const saved = AccountOrder.fromJson(await RequestDispatcherTests.succeed(host, MethodName.AccountOrderSet,
+      new AccountOrder("fake", true, [spare.id, work.id]).toJson()));
+    const used = AccountOrder.fromJson(await RequestDispatcherTests.succeed(host, MethodName.AccountOrderUse, new ProviderIdParams(work.id).toJson()));
+
+    Assert.areEqual("[]", JSON.stringify(none));
+    Assert.areEqual([spare.id, work.id].join(), [saved.inUse, used.inUse].join());
+    Assert.areEqual(JSON.stringify([used.toJson()]), JSON.stringify(await RequestDispatcherTests.succeed(host, MethodName.AccountOrderList, null)));
+    Assert.areEqual(2, host.listener.count(EventName.StateInvalidated));
+  }
+
+  @TestMethod
   public async disablesAProviderAndInvalidatesTheState(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();
@@ -2571,7 +2633,7 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
-  public async listsTheChatsATeammateHasItsOwnModeOrModelInTheLastUpdatedFirst(): Promise<void> {
+  public async listsATeammatesChatsWithItsOwnModeAndModelInEachTheLastUpdatedFirst(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();
     const [ada, bo] = [await host.teammates.createAsync(new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, null, null)),
@@ -2587,11 +2649,14 @@ export class RequestDispatcherTests {
     while (Date.now() <= settled)
       await Promise.resolve();
     await host.chats.renameAsync(new ChatRenameParams(first.id, "Fix login"));
+    await host.context.database.connection.executeAsync(new SqlQuery(Resources.upsertPreference,
+      [Resources.outsideChatsPreference, JSON.stringify({ [ada.id]: plain.id }), new Date().toISOString()]));
 
     const listed = await RequestDispatcherTests.succeed(host, MethodName.TeammateChatSettingsList, new TeammateIdParams(ada.id).toJson());
     const unknown = await RequestDispatcherTests.succeed(host, MethodName.TeammateChatSettingsList, new TeammateIdParams("nobody").toJson());
 
     Assert.areEqual(JSON.stringify([new TeammateChatSettings(first.id, "Fix login", "plan", null).toJson(),
+      new TeammateChatSettings(plain.id, plain.title, null, null, true).toJson(),
       new TeammateChatSettings(second.id, second.title, null, new ChatMemberSettings("fake-large", "high")).toJson()]), JSON.stringify(listed));
     Assert.areEqual("[]", JSON.stringify(unknown));
   }

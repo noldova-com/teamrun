@@ -36,6 +36,15 @@
   user-select: text;
 }
 
+.return-note {
+  margin: var(--nol-space-3) 0 var(--nol-space-4);
+  color: var(--nol-teamrun-quiet, var(--nol-text-muted));
+  font-size: var(--nol-text-label);
+  line-height: var(--nol-line-label);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 .activity-line {
   --nol-teamrun-row-gap: var(--nol-space-2);
 
@@ -361,18 +370,8 @@
   flex: none;
 }
 
-.sustain-note {
-  --nol-teamrun-sustain-note-line: calc(var(--nol-text-message) * var(--nol-line-message));
-
-  gap: calc(var(--nol-space-1) * 1.5);
-  color: var(--nol-text-muted);
-  font-size: var(--nol-text-message);
-  line-height: var(--nol-teamrun-sustain-note-line);
-}
-
-.sustain-note-glyph {
-  height: var(--nol-icon);
-  line-height: 1;
+:host ::ng-deep .nol-message-part-line:has(> .sustain-note-fold > .sustain-handover) {
+  margin-block-end: 0;
 }
 
 .sustain-handover-toggle {
@@ -394,12 +393,14 @@
   flex-direction: column;
   gap: var(--nol-space-1);
   margin: var(--nol-space-1) 0 0;
-  margin-inline-start: calc(var(--nol-icon) + var(--nol-space-1));
+  margin-inline-start: calc(var(--nol-icon) + var(--nol-space-2));
   padding: calc((var(--nol-space-2) + var(--nol-space-3)) / 2) var(--nol-space-3);
   border: var(--nol-border-width) solid var(--nol-border);
   border-radius: var(--nol-radius-medium);
   background-color: var(--nol-raised);
   color: var(--nol-text);
+  font-size: var(--nol-text-message);
+  line-height: calc(var(--nol-text-message) * var(--nol-line-message));
   overflow-wrap: anywhere;
   user-select: text;
 }

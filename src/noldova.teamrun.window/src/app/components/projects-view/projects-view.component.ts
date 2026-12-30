@@ -7,7 +7,7 @@
  */
 
 import type { DialogRef } from "@angular/cdk/dialog";
-import { CdkDrag, type CdkDragDrop, CdkDragHandle, CdkDropList, moveItemInArray } from "@angular/cdk/drag-drop";
+import { CdkDrag, type CdkDragDrop, CdkDragHandle, type CdkDragMove, CdkDropList, moveItemInArray } from "@angular/cdk/drag-drop";
 import { CdkScrollable } from "@angular/cdk/scrolling";
 import { NgTemplateOutlet } from "@angular/common";
 import { ChangeDetectorRef, Component, DestroyRef, ElementRef, Injector, type Signal, type WritableSignal, computed, inject, signal, viewChildren } from "@angular/core";
@@ -32,24 +32,30 @@ import {
 } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
-import { ChatAction } from "../../enums/chat-action";
 import { ProjectsGroup } from "../../enums/projects-group";
 import { TeammateStatus } from "../../enums/teammate-status";
+import type { IOrganizationRows } from "../../interfaces/i-organization-rows";
 import type { AccountMoveRow } from "../../models/account-move-row";
 import { ConfirmRequest } from "../../models/confirm-request";
 import { KeepShortcut } from "../../models/keep-shortcut";
 import { OrganizationExplorer } from "../../models/organization-explorer";
 import type { OrganizationExplorerDepartment } from "../../models/organization-explorer-department";
+import { OrganizationExplorerRow } from "../../models/organization-explorer-row";
+import type { OrganizationPlaceChoice } from "../../models/organization-place-choice";
+import { OrganizationRowDrop } from "../../models/organization-row-drop";
 import { SecondClick } from "../../models/second-click";
 import { TreeFocus } from "../../models/tree-focus";
 import { AccountMoves } from "../../services/account-moves";
 import { BrowserAvailability } from "../../services/browser-availability";
+import { ChatArchiving } from "../../services/chat-archiving";
 import { ChatPlacement } from "../../services/chat-placement";
+import { ChatRemoval } from "../../services/chat-removal";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { CommandTargetsService } from "../../services/command-targets.service";
 import { ConversationActions } from "../../services/conversation-actions";
 import { OrganizationActions } from "../../services/organization-actions";
 import { OrganizationCatalog } from "../../services/organization-catalog";
+import { OrganizationRowDrag } from "../../services/organization-row-drag";
 import { PersonFlagStoreService } from "../../services/person-flag-store.service";
 import { ProjectsLayoutService } from "../../services/projects-layout.service";
 import { TeammateStatusStoreService } from "../../services/teammate-status-store.service";
@@ -85,6 +91,8 @@ export class ProjectsViewComponent {
   private readonly dialogs: DialogService = inject(DialogService);
   protected readonly placement: ChatPlacement = new ChatPlacement(this.context, this.store, this.dialogs);
   private readonly times: TimeFormatService = inject(TimeFormatService);
+  private readonly archiving: ChatArchiving = new ChatArchiving(this.context, this.store, this.dialogs, this.times);
+  protected readonly hasArchivedNews: Signal<boolean> = computed(() => this.store.archivedConversations().some(t => t.archive?.hasNews === true));
   protected readonly accountMoves: AccountMoves = new AccountMoves(this.store, inject(UsageFormatterService));
   protected readonly menuMembers: WritableSignal<readonly ChatMember[]> = signal([]);
   private readonly unfoldedProjects: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -100,6 +108,7 @@ export class ProjectsViewComponent {
   protected readonly projectsTree: TreeFocus = new TreeFocus(this.treeItems, this.store.shownConversationId, this.injector);
   protected readonly chatsTree: TreeFocus = new TreeFocus(this.treeItems, this.store.shownConversationId, this.injector);
   protected readonly organizationsTree: TreeFocus = new TreeFocus(this.treeItems, this.store.shownConversationId, this.injector);
+  private readonly rowDrag: OrganizationRowDrag = new OrganizationRowDrag(() => this.treeItems().filter(t => t.owner() === this.organizationsTree), () => this.organizations());
   protected readonly moveShortcuts: string = navigator.platform.startsWith(Resources.macPlatformPrefix) ? Resources.macTreeMoveShortcuts : Resources.treeMoveShortcuts;
   protected readonly groups: typeof ProjectsGroup = ProjectsGroup;
   protected readonly teammateShortcuts: string = `${this.moveShortcuts} ${KeepShortcut.current()}`;
@@ -190,10 +199,10 @@ export class ProjectsViewComponent {
     return this.withOrganizationChat(organizationId, teammate, t => this.keepOpen(t));
   }
 
-  protected placeOf(organizationId: string, teammate: Teammate): string {
+  protected placeOf(organizationId: string, teammate: Teammate): string | null {
     const chat = this.chatOf(organizationId, teammate);
     const project = this.store.projects().find(t => t.id === chat?.projectId);
-    return chat?.attachedFolder ?? project?.rootPath ?? this.organizations().find(t => t.id === organizationId)?.folder ?? teammate.name;
+    return chat?.attachedFolder ?? project?.rootPath ?? this.organizations().find(t => t.id === organizationId)?.folder ?? null;
   }
 
   protected teammateProjectOf(organizationId: string, teammate: Teammate): string | null {
@@ -231,6 +240,21 @@ export class ProjectsViewComponent {
 
   protected hasFlag(teammateId: string): boolean {
     return this.flags.ofTeammate(teammateId).length > 0;
+  }
+
+  protected explorerRowOf(parent: IOrganizationRows, item: Teammate | OrganizationExplorerDepartment): OrganizationExplorerRow {
+    return OrganizationExplorerRow.of(parent, item);
+  }
+
+  protected foldedStatusOf(organizationId: string, department: OrganizationExplorerDepartment): TeammateStatus | null {
+    const statuses = new Set(department.everyTeammate.map(t => this.statuses.statusOf(t.id)()));
+    const chats = [...department.everyDepartmentId.flatMap(t => this.chatsUnderDepartment(organizationId, t)),
+      ...department.everyTeammate.flatMap(t => this.chatsUnderTeammate(organizationId, t.id))];
+    if (statuses.has(TeammateStatus.WaitingForYou) || chats.some(t => this.store.isAwaitingApproval(t.id)))
+      return TeammateStatus.WaitingForYou;
+    if (statuses.has(TeammateStatus.ForYou) || chats.some(t => this.isFlagged(t.id)))
+      return TeammateStatus.ForYou;
+    return statuses.has(TeammateStatus.Working) || chats.some(t => this.store.isWorking(t.id)) ? TeammateStatus.Working : null;
   }
 
   protected isForYou(teammateId: string): boolean {
@@ -401,15 +425,14 @@ export class ProjectsViewComponent {
       keys => void this.catalog.moveAsync(organization.id, keys.indexOf(organization.key)));
   }
 
-  protected moveDepartment(organization: OrganizationExplorer, department: OrganizationExplorerDepartment, step: number): void {
-    this.moveRow(this.organizationsTree, department.id, department.path, organization.departments.map(t => t.id), step,
-      ids => this.arrangeDepartments(organization, department.id, ids));
+  protected moveDepartment(organization: OrganizationExplorer, parent: IOrganizationRows, department: OrganizationExplorerDepartment, step: number): void {
+    this.moveRow(this.organizationsTree, department.id, department.name, parent.departments.map(t => t.id), step,
+      ids => this.arrange(organization, this.explorerRowOf(parent, department), ids));
   }
 
-  protected moveTeammate(organization: OrganizationExplorer, listKey: string, group: readonly Teammate[], teammate: Teammate, step: number): void {
-    const listed = group.map(t => t.id);
-    this.moveRow(this.organizationsTree, teammate.id, teammate.name, [...listed], step, ids => this.arrangeTeammates(organization, listKey, teammate.id, listed, ids),
-      listKey + Resources.imageKeySeparator + teammate.id);
+  protected moveTeammate(organization: OrganizationExplorer, parent: IOrganizationRows, teammate: Teammate, step: number): void {
+    const row = this.explorerRowOf(parent, teammate);
+    this.moveRow(this.organizationsTree, teammate.id, teammate.name, parent.teammates.map(t => t.id), step, ids => this.arrange(organization, row, ids), row.key);
   }
 
   protected moveProject(project: Project, step: number): void {
@@ -464,16 +487,29 @@ export class ProjectsViewComponent {
       void this.catalog.moveAsync(event.item.data, ProjectsViewComponent.arranged(event, this.organizations()).indexOf(event.item.data));
   }
 
-  protected dropDepartment(organization: OrganizationExplorer, event: CdkDragDrop<unknown, unknown, string>): void {
-    const ids = organization.departments.map(t => t.id);
-    if (ids.indexOf(event.item.data) !== event.currentIndex)
-      this.arrangeDepartments(organization, event.item.data, ProjectsViewComponent.placed(ids, event.item.data, event.currentIndex));
+  protected holdRow(menu: HTMLElement): void {
+    this.holdRows(menu);
+    this.rowDrag.start(menu);
   }
 
-  protected dropTeammate(organization: OrganizationExplorer, listKey: string, teammates: readonly Teammate[], event: CdkDragDrop<unknown, unknown, string>): void {
-    const ids = teammates.map(t => t.id);
-    if (ids.includes(event.item.data) && ids.indexOf(event.item.data) !== event.currentIndex)
-      this.arrangeTeammates(organization, listKey, event.item.data, ids, ProjectsViewComponent.placed(ids, event.item.data, event.currentIndex));
+  protected aimRow(menu: HTMLElement, organization: OrganizationExplorer, row: OrganizationExplorerRow, event: CdkDragMove): void {
+    this.rowDrag.aim(menu, organization.id, row.node, event.event);
+  }
+
+  protected dropRow(menu: HTMLElement): void {
+    const drop = this.rowDrag.end(menu);
+    if (Object.isNull(drop))
+      return;
+    for (const preview of document.querySelectorAll(Resources.dragPreviewSelector))
+      preview.classList.add(Resources.droppedPreviewClass);
+    this.placeRow(drop);
+  }
+
+  protected moveToUnit(organization: OrganizationExplorer, row: OrganizationExplorerRow, choice: OrganizationPlaceChoice): void {
+    const container = organization.rowsUnder(choice.parent);
+    this.placeRow(OrganizationRowDrop.into(organization, row, container));
+    this.announceMove(Resources.formatRowMovedInto(row.name, container.name));
+    this.organizationsTree.focusLater(row.keyIn(container));
   }
 
   protected dropProject(event: CdkDragDrop<unknown, unknown, string>): void {
@@ -517,20 +553,29 @@ export class ProjectsViewComponent {
     });
   }
 
+  protected async archive(conversation: Chat, tree: TreeFocus): Promise<void> {
+    const neighbour = tree.neighbourOf(conversation.id);
+    if (await this.archiving.archiveAsync(conversation))
+      this.focusAfter(tree, neighbour);
+  }
+
+  private focusAfter(tree: TreeFocus, neighbour: string | undefined): void {
+    tree.focusIfLostLater(neighbour, () => this.host.nativeElement.querySelector<HTMLElement>(".nol-teamrun-action"));
+  }
+
+  protected openArchive(): void {
+    this.store.leaveOrganization();
+    ConversationActions.openArchive(this.context);
+  }
+
   protected async remove(conversation: Chat, tree: TreeFocus): Promise<void> {
-    const count = Object.isNull(conversation.projectId) ? await this.store.countFolderFilesAsync(conversation.id, ChatAction.DeleteChat) : 0;
-    if (Object.isNull(count))
+    const request = await ChatRemoval.requestAsync(this.store, conversation);
+    if (Object.isNull(request))
       return;
-    const kept = Object.isNull(conversation.attachedFolder) ? String.empty
-      : ` ${Resources.formatAttachedFolderKept(ConversationActions.folderNameOf(conversation.attachedFolder))}`;
-    const request = count === 0
-      ? new ConfirmRequest(Resources.deleteTitle, `${Resources.formatDeleteText(conversation.title)}${kept}`, Resources.deleteConversationLabel, null, true)
-      : new ConfirmRequest(Resources.deleteTitle, `${Resources.formatDeleteWithFilesText(conversation.title, count)}${kept}`, Resources.deleteConversationLabel,
-        Resources.moveToFolderLabel, true);
     const dialog = this.confirm(request, async () => {
       const neighbour = tree.neighbourOf(conversation.id);
       await this.store.deleteConversation(conversation.id);
-      tree.focusIfLostLater(neighbour, () => this.host.nativeElement.querySelector<HTMLElement>(".nol-teamrun-action"));
+      this.focusAfter(tree, neighbour);
     });
     dialog.componentInstance?.other.subscribe(() => {
       dialog.close();
@@ -569,6 +614,18 @@ export class ProjectsViewComponent {
     const checkpoints = await this.store.countProjectCheckpointsAsync(project.id);
     if (open && !Object.isNull(checkpoints))
       dialog.componentRef?.setInput("request", ProjectsViewComponent.forgetRequest(project.name, checkpoints));
+  }
+
+  private placeRow(drop: OrganizationRowDrop): void {
+    const { organization, row, container, placed } = drop;
+    if (!drop.isMove) {
+      this.arrange(organization, row, placed);
+      return;
+    }
+    this.layout.orderOrganizationRows(row.orderKeyIn(container), placed);
+    for (const folded of organization.pathTo(container).filter(t => this.isCollapsed(t.key)))
+      this.layout.toggleProject(folded.key);
+    void this.saveRowAsync(organization, row, organization.orderIn(container.parent, row, placed), container.parent);
   }
 
   private confirm(request: ConfirmRequest, action: () => Promise<void>): DialogRef<unknown, ConfirmDialogComponent> {
@@ -612,22 +669,16 @@ export class ProjectsViewComponent {
     return placed;
   }
 
-  private arrangeDepartments(organization: OrganizationExplorer, departmentId: string, placed: readonly string[]): void {
-    this.arrangeRows(organization, Resources.formatDepartmentsKey(organization.id), departmentId, organization.departments.map(t => t.id), placed,
-      t => OrganizationParent.department(t), t => this.catalog.moveDepartmentAsync(organization.id, departmentId, t));
+  private arrange(organization: OrganizationExplorer, row: OrganizationExplorerRow, placed: readonly string[]): void {
+    const nodeOf = (id: string): OrganizationParent => row.nodeOf(id);
+    const order = organization.siblingIndexOf(row.id, placed, nodeOf);
+    this.layout.orderOrganizationRows(row.orderKeyIn(row.container), placed);
+    if (order !== organization.siblingIndexOf(row.id, row.siblingsIn(row.container), nodeOf))
+      void this.saveRowAsync(organization, row, order);
   }
 
-  private arrangeTeammates(organization: OrganizationExplorer, listKey: string, teammateId: string, listed: readonly string[], placed: readonly string[]): void {
-    this.arrangeRows(organization, listKey, teammateId, listed, placed, t => OrganizationParent.teammate(t),
-      t => this.catalog.placeTeammateAsync(organization.id, teammateId, t));
-  }
-
-  private arrangeRows(organization: OrganizationExplorer, listKey: string, id: string, listed: readonly string[], placed: readonly string[],
-    nodeOf: (id: string) => OrganizationParent, saveAsync: (order: number) => Promise<void>): void {
-    const order = organization.siblingIndexOf(id, placed, nodeOf);
-    this.layout.orderOrganizationRows(listKey, placed);
-    if (order !== organization.siblingIndexOf(id, listed, nodeOf))
-      void saveAsync(order);
+  private saveRowAsync(organization: OrganizationExplorer, row: OrganizationExplorerRow, order: number, parent: OrganizationParent | null = null): Promise<void> {
+    return row.isTeammate ? this.catalog.placeTeammateAsync(organization.id, row.id, order, parent) : this.catalog.moveDepartmentAsync(organization.id, row.id, order, parent);
   }
 
   private moveRow(tree: TreeFocus, id: string, label: string, ids: string[], step: number, order: (ids: string[]) => void, key: string = id): void {
@@ -652,7 +703,8 @@ export class ProjectsViewComponent {
   }
 
   private isListed(conversation: Chat): boolean {
-    return Object.isNull(conversation.place) && (Object.isNull(conversation.organizationChat) || this.hasLeft(conversation.organizationChat));
+    return !conversation.isArchived && Object.isNull(conversation.place)
+      && (Object.isNull(conversation.organizationChat) || this.hasLeft(conversation.organizationChat));
   }
 
   private hasLeft(chat: OrganizationChat): boolean {

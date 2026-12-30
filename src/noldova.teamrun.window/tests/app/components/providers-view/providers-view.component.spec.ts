@@ -944,6 +944,29 @@ describe("ProvidersViewComponent", () => {
     expect(document.activeElement).toBe(search);
   });
 
+  it("says in a tooltip the whole label of its refresh and a row's menu, once to a screen reader, under the pointer and at keyboard focus", async () => {
+    await create();
+    const tooltip = (): string | null => document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim() ?? null;
+    const seen: (string | null)[] = [];
+
+    for (const target of [button(".nol-teamrun-check-all"), button(".nol-teamrun-row-menu")]) {
+      await userEvent.hover(target);
+      await Wait.until(() => expect(tooltip()).not.toBeNull());
+      seen.push(tooltip());
+      await userEvent.unhover(target);
+      await Wait.until(() => expect(tooltip()).toBeNull());
+    }
+    await userEvent.keyboard("{Tab}");
+    button(".nol-teamrun-check-all").focus();
+    await Wait.until(() => expect(tooltip()).toBe(Resources.checkAllLabel));
+    button(".nol-teamrun-check-all").blur();
+
+    const menu = button(".nol-teamrun-row-menu");
+    expect(seen).toEqual([Resources.checkAllLabel, menu.getAttribute("aria-label")]);
+    expect(seen.at(1)).not.toBe(Resources.rowMenuLabel);
+    expect([button(".nol-teamrun-check-all"), menu].map(t => t.hasAttribute("aria-describedby"))).toEqual([false, false]);
+  });
+
   it("checks every enabled provider's sign-in and plan in the list's order and every tool's version from its refresh, whose tooltip says so, with no time of the " +
     "last check", async () => {
     providers = [SampleData.provider, home, desk.withEnabled(false)];
@@ -2467,7 +2490,7 @@ describe("ProvidersViewComponent", () => {
     const account = button(".nol-teamrun-account", row("Work"));
     await userEvent.hover(account);
     await Wait.until(() => expect(document.querySelector(".cdk-overlay-container nol-tooltip")?.textContent?.trim())
-      .toContain("TeamRun doesn't check its sign-in or read its usage, and its teammates can't reply until you enable it."));
+      .toContain("TeamRun doesn't check its sign-in or read its usage, and its teammates reply only with another provider until you enable it."));
     await userEvent.unhover(account);
 
     await choose(".nol-teamrun-enable", row("Work"));
@@ -4130,8 +4153,10 @@ describe("ProvidersViewComponent", () => {
       element().style.width = "60rem";
       await settle();
       const items = [...element().querySelectorAll<HTMLElement>(".nol-teamrun-item")];
+      const focusMark = /^cdk-(?:\w+-)?focused$/;
       const boxesOf = (item: HTMLElement): readonly (readonly [string, string, number, number, number, number])[] => [item, ...item.querySelectorAll<HTMLElement>("*")]
-        .map(t => [t.className, `${style(t).display} ${style(t).visibility} ${style(t).opacity}`, box(t).left, box(t).top, box(t).width, box(t).height]);
+        .map(t => [[...t.classList].filter(u => !focusMark.test(u)).join(" "), `${style(t).display} ${style(t).visibility} ${style(t).opacity}`,
+          box(t).left, box(t).top, box(t).width, box(t).height]);
 
       expect(items).toHaveLength(5);
       for (const item of items) {

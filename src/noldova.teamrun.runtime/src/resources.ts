@@ -206,6 +206,10 @@ export class Resources {
     [SaveStep.Write]: "writing",
     [SaveStep.Flush]: "waiting for the disk to flush it"
   };
+  public static readonly showAutomationsCommand: string = "showAutomations";
+  public static readonly automationOffNotice: string = "automationOff";
+  public static readonly automationWaitsNotice: string = "automationWaits";
+  public static readonly automationWaitsText: string = "It asks for your permission. Open its chat to answer.";
   public static readonly providerUpdateAvailableNotice: string = "providerUpdateAvailable";
   public static readonly providerUpdatedNotice: string = "providerUpdateInstalled";
   public static readonly providerUpdateFailedNotice: string = "providerUpdateFailed";
@@ -406,8 +410,8 @@ export class Resources {
   public static readonly openPanelTitle: string = "Open a panel";
   public static readonly closePanelTitle: string = "Close a panel";
   public static readonly listProjectsDescription: string = "Lists each TeamRun project's id, name and folder.";
-  public static readonly listChatsDescription: string = "Lists each chat's id, title, teammates, whether a reply is running, and main and extra folders, "
-    + "of every project and the chats without one, or of the project given. "
+  public static readonly listChatsDescription: string = "Lists each chat's id, title, teammates, whether a reply is running, main and extra folders, "
+    + "and `archived` for one the person archived, of every project and the chats without one, or of the project given. "
     + "Each teammate's own provider, model, effort, speed, context window and mode stand once at the end, with its role, and one that isn't set is left out. "
     + "Under a chat it gives what a teammate's next reply there uses where that isn't its own, with a value set for that chat only marked `in this chat`; "
     + "a teammate without such a line uses its own there. "
@@ -462,6 +466,8 @@ export class Resources {
   public static readonly createChatTool: string = "teamrun_create_chat";
   public static readonly renameChatTool: string = "teamrun_rename_chat";
   public static readonly moveChatTool: string = "teamrun_move_chat";
+  public static readonly archiveChatTool: string = "teamrun_archive_chat";
+  public static readonly unarchiveChatTool: string = "teamrun_unarchive_chat";
   public static readonly deleteChatTool: string = "teamrun_delete_chat";
   public static readonly addTeammateToChatTool: string = "teamrun_add_teammate_to_chat";
   public static readonly removeTeammateFromChatTool: string = "teamrun_remove_teammate_from_chat";
@@ -498,6 +504,8 @@ export class Resources {
   public static readonly createChatTitle: string = "Create a chat";
   public static readonly renameChatTitle: string = "Rename a chat";
   public static readonly moveChatTitle: string = "Move a chat";
+  public static readonly archiveChatTitle: string = "Archive a chat";
+  public static readonly unarchiveChatTitle: string = "Take a chat back from the archive";
   public static readonly deleteChatTitle: string = "Delete a chat";
   public static readonly addTeammateToChatTitle: string = "Add a teammate to a chat";
   public static readonly removeTeammateFromChatTitle: string = "Remove a teammate from a chat";
@@ -543,6 +551,13 @@ export class Resources {
     + "and end your turn, since a new turn always brings the replies' last text once they end.";
   public static readonly renameChatDescription: string = "Renames a chat.";
   public static readonly moveChatDescription: string = "Moves a chat to another project.";
+  public static readonly archiveChatDescription: string = "Archives a chat, after the person allows it: it leaves the person's list of chats, "
+    + "and nothing of it is deleted. A message to it, or a question or a flag for the person in it, brings it back.";
+  public static readonly unarchiveChatDescription: string = "Takes a chat back from the archive into the person's list of chats.";
+  public static readonly anywayDescription: string = "Archives the chat also while a reply, a question, a background task or a reminder is open in it, "
+    + "which then goes on; without it, such a chat is refused.";
+  public static readonly anywayArgument: string = "anyway";
+  public static readonly anywayField: string = "anyway";
   public static readonly deleteChatDescription: string = "Deletes a chat and its messages, after the person allows it.";
   public static readonly addTeammateToChatDescription: string = "Adds a teammate to a chat.";
   public static readonly removeTeammateFromChatDescription: string = "Removes a teammate from a chat, after the person allows it.";
@@ -816,6 +831,7 @@ export class Resources {
   public static readonly chatsLabel: string = "Chats";
   public static readonly filesLabel: string = "Files";
   public static readonly chatLabel: string = "Chat";
+  public static readonly openWorkLabel: string = "Still open";
   public static readonly teammateLabel: string = "Teammate";
   public static readonly nameLabel: string = "Name";
   public static readonly roleLabel: string = "Role";
@@ -1065,6 +1081,10 @@ export class Resources {
     return `Forget the project "${name}" and delete its ${chats === 1 ? "chat" : `${chats} chats`}`;
   }
 
+  public static formatArchiveChatRequest(title: string): string {
+    return `Archive the chat "${title}"`;
+  }
+
   public static formatDeleteChatRequest(title: string, files: number): string {
     return files === 0 ? `Delete the chat "${title}"` : `Delete the chat "${title}" and the ${files === 1 ? "file" : `${files} files`} it holds`;
   }
@@ -1232,6 +1252,14 @@ export class Resources {
 
   public static formatReplyFailed(name: string | null): string {
     return Object.isNull(name) ? "A reply failed" : `${name}'s reply failed`;
+  }
+
+  public static formatAutomationWaits(name: string): string {
+    return `“${name}” waits for you`;
+  }
+
+  public static formatAutomationOff(name: string): string {
+    return `“${name}” turned itself off`;
   }
 
   public static formatProviderUpdateAvailable(name: string, version: string): string {

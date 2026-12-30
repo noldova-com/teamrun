@@ -558,7 +558,11 @@ export class WaitingSends {
   private async listShownAsync(chatId: string): Promise<readonly WaitingMessage[]> {
     const stored = (await this.waiting.listAsync(chatId)).filter(t => !this.adding.has(t.id) && !this.going.has(t.id));
     return WaitingMessages.merge(stored, [...this.going.values()].filter(t => t.chatId === chatId))
-      .map(t => this.savingSends.isReturning(t.id) ? t.withFailure(Resources.messageTakenBack) : t);
+      .map(t => this.savingSends.isReturning(t.id) ? t.withFailure(Resources.messageTakenBack) : this.isPastReturn(t.id) ? t.withGoing() : t);
+  }
+
+  private isPastReturn(id: string): boolean {
+    return this.going.has(id) && !this.savingSends.canReturn(id);
   }
 
   private discardUncertainCopies(chatId: string): void {
@@ -608,7 +612,7 @@ export class WaitingSends {
   private async requireWaitingAsync(id: string, transaction: SqlTransaction): Promise<WaitingMessage> {
     const found = await this.waiting.findAsync(id, transaction);
     if (this.going.has(id))
-      throw new ServiceException(ErrorCode.Conflict, Resources.waitingMessageGoing, [id]);
+      throw new ServiceException(ErrorCode.Conflict, Resources.waitingMessageGoing, [id, ProtocolResources.messageSentRefusal]);
     if (Object.isNull(found) || this.adding.has(id))
       throw new ServiceException(ErrorCode.NotFound, Resources.formatWaitingMessageNotFound(id), [id]);
     if (this.unsettled.has(id))
@@ -718,8 +722,10 @@ export class WaitingSends {
       }));
       const waiting = await this.savingSends.followAsync(send, undefined, () => this.takeAsync(t => this.markSteeredAsync(listed, reply, t)));
       tried = true;
-      if (!Object.isNull(waiting))
+      if (!Object.isNull(waiting)) {
+        await this.showWaitingAsync(chatId);
         await this.steerIntoAsync(waiting, reply, run);
+      }
     }
     catch (error) {
       if (error instanceof SendTakenBackException) {

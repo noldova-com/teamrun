@@ -27,6 +27,8 @@ The command works on the same data as the TeamRun window, in the [data folder](.
 | `list-chats [--project <id>]` | Lists the chats of every project and those without one, or of one project: id, title, teammates, whether a reply is running, and the provider, model, effort, speed, context window and mode a teammate's next reply there uses where they aren't its own. `in this chat` marks one chosen for that chat only. Each teammate's own settings stand once at the end. |
 | `new-chat [<projectId>] [--title <title>] [--teammate <name>]` | Starts a chat in a project, or a chat without a project in an empty folder of its own. `--teammate` chooses who answers in it. |
 | `rename-chat <chatId> <title…>` | Renames a chat. |
+| `archive-chat <chatId> [--anyway]` | Archives a chat: it leaves the list of chats, and nothing of it is deleted. A message to it, or a question or a flag for you in it, brings it back. While something still goes on in the chat, the command refuses and says what; with `--anyway` it archives the chat, and that goes on. |
+| `unarchive-chat <chatId>` | Takes a chat back from the archive. |
 | `delete-chat <chatId>` | Deletes a chat and its messages. |
 | `move-chat <chatId> <projectId>` | Moves a chat to another project. |
 | `search <text…> [--limit <count>]` | Lists the chats whose title or messages hold the text, ignoring case, the latest active first: 20 at most by default, and 100 at most. Each shows where the text is: in the title, or a message's number and the text around it. |

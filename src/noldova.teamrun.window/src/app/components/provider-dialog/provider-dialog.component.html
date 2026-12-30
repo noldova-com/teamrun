@@ -112,7 +112,7 @@ LICENSE file in the root directory of this source tree.
       <input nol-text-field class="nol-teamrun-profile-folder" name="profileDir" [attr.aria-label]="name" [value]="profileDir()"
         [disabled]="saving()" [attr.aria-describedby]="hintId" (input)="editProfileDir($event)">
       <button type="button" nol-icon-button class="nol-teamrun-choose-folder" [icon]="resources.openProjectIcon" [label]="resources.chooseProfileLabel"
-        [disabled]="saving()" (click)="pickProfile()"></button>
+        [nolTooltip]="resources.chooseProfileLabel" [disabled]="saving()" (click)="pickProfile()"></button>
     </span>
   </ng-template>
   <button type="button" nol-button nolDialogAction class="nol-teamrun-cancel" [variant]="text" [disabled]="saving()" (click)="dismiss()">{{ dismissLabel() }}</button>

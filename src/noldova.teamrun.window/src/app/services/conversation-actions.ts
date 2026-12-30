@@ -28,6 +28,11 @@ export class ConversationActions {
     ConversationActions.open(context, store, conversation);
   }
 
+  public static openArchive(context: IWindowPartContext): void {
+    context.openDocument(Resources.archivedChatsDocumentName, Resources.archivedChatsDocumentInstance, Resources.archivedChatsTitle,
+      { imageGlyph: Resources.archivedChatsIcon });
+  }
+
   public static openTab(context: IWindowPartContext, store: ChatStoreService, chat: Chat, options: IDocumentOptions): void {
     context.openDocument(Resources.conversationDocumentName, chat.id, OrganizationTabs.titleOf(context, store, chat),
       OrganizationTabs.optionsOf(context, store, chat, { ...options, breadcrumb: ConversationActions.breadcrumbOf(store, chat.projectId, chat.attachedFolder) }));

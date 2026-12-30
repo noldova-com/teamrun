@@ -1232,10 +1232,10 @@ describe("ConversationMembersComponent", () => {
         await Wait.until(() => expect(store.hasFailedLoads()).toBe(true));
       } },
       { change: "a read of the chats that carries the chat's row forward", run: async (chat: Chat) => {
-        const checks = context.count(MethodName.ChatListMembers);
-        context.answer(MethodName.ChatList, () => []);
+        const checks = context.count(MethodName.ChatRead);
+        context.answer(MethodName.ChatList, () => []).answer(MethodName.ChatRead, () => chat.toJson());
         context.emit(EventName.StateInvalidated, null);
-        await Wait.until(() => expect(context.count(MethodName.ChatListMembers)).toBeGreaterThan(checks));
+        await Wait.until(() => expect(context.count(MethodName.ChatRead)).toBeGreaterThan(checks));
         expect(store.conversation(chat.id)?.folder).toBe(shared);
       } }
     ];

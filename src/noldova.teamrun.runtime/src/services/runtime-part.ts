@@ -29,7 +29,9 @@ import type { JsonValue } from "@noldova/context.json";
 import {
   AccountLimits,
   ApprovalsService,
+  AutomationsService,
   BackgroundTasksService,
+  ComputerZone,
   AttachmentStore,
   ChangeRecordMove,
   ChatEngine,
@@ -207,7 +209,8 @@ export class RuntimePart implements IRuntimePart {
     MethodName.ApiKeyCreate, MethodName.ApiKeyRename, MethodName.ApiKeyRemove, MethodName.ProviderApiKeySet,
     MethodName.InstructionEdit, MethodName.InstructionReset, MethodName.InstructionKeep,
     MethodName.ChatScratchClean, MethodName.ScratchRulesSave, MethodName.ScratchRulesRun, MethodName.UnusedFilesClean, MethodName.UnusedCheckpointsDelete,
-    MethodName.UnusedCheckpointsFinish]);
+    MethodName.UnusedCheckpointsFinish, MethodName.AutomationSave, MethodName.AutomationRemove, MethodName.AutomationSwitch, MethodName.AutomationRunNow,
+    MethodName.AutomationStop, MethodName.AutomationHold]);
   private static readonly PERSON: ReadonlySet<string> = new Set([MethodName.DraftSave, MethodName.DraftRead, MethodName.DraftDiscard, MethodName.MessageSearch,
     MethodName.MessageList, MethodName.MessageListOpen, MethodName.MessagePage, MethodName.MessageSummary, MethodName.MessageDetails, MethodName.MessageSend,
     MethodName.WaitingMessageAdd]);
@@ -240,6 +243,7 @@ export class RuntimePart implements IRuntimePart {
   private failures: ReplyFailureNotices | null = null;
   private updates: ProviderUpdates | null = null;
   private planUsage: PlanUsageService | null = null;
+  private automations: AutomationsService | null = null;
   private awaited: WorkingMethod[] = [];
   private sweepStop: AbortController | null = null;
   private recorder: PushRecorder | null = null;
@@ -321,6 +325,8 @@ export class RuntimePart implements IRuntimePart {
     this.updates?.[Symbol.dispose]();
     this.updates = null;
     try {
+      await this.automations?.stopClockAsync();
+      this.automations = null;
       await this.mover?.[Symbol.asyncDispose]();
       this.mover = null;
       await this.pages?.closeAsync();
@@ -403,7 +409,8 @@ export class RuntimePart implements IRuntimePart {
     this.registry = registry;
     const attachments = new AttachmentStore(database.dataDirectory);
     const drafts = new DraftsService(database, attachments, context.log);
-    const chats = new ChatsService(database, drafts, context.log, new ModuleDatabaseReader(context.database, new ConnectionReader(database)));
+    const background = new ModuleDatabaseReader(context.database, new ConnectionReader(database));
+    const chats = new ChatsService(database, drafts, context.log, background);
     const projects = new ProjectsService(database, chats, drafts, events, new FolderProbe(stat, FolderCheckTimings.createDefault(), new NodeTimer()), context.log);
     const messages = new MessagesService(database);
     const approvals = new ApprovalsService(database);
@@ -481,7 +488,7 @@ export class RuntimePart implements IRuntimePart {
     const remotes = new PushRemotes(() => context.findService(Resources.gitRepositoriesService, SharedMcpAccounts.isGitRepositories));
     const recorder = new PushRecorder(database, messages, remotes, events, context.log);
     this.subscriptions.push(events.subscribe(recorder));
-    const issues = new IssueRecorder(database, messages, events, context.log);
+    const issues = new IssueRecorder(database, messages, events, context.log, background);
     this.subscriptions.push(events.subscribe(issues));
     const sweepStop = new AbortController();
     this.sweepStop = sweepStop;
@@ -495,11 +502,13 @@ export class RuntimePart implements IRuntimePart {
     const grants = Object.isNull(this.answerer) ? null
       : new ComputerUseGrantsService(new RuntimeRememberedAppGrants(context.permissions), chats, teammates, apps,
         ComputerUseGrantTimings.createDefault(), new NodeTimer());
+    const automations = new AutomationsService(database, engine, chats, messages, projects, teammates, new ComputerZone(context.log), events, new NodeTimer(), context.log);
+    this.automations = automations;
     const dispatcher = new RequestDispatcher(kinds, providers, projects, chats, messages, approvals, engine, teammates, events, drafts, folder,
       tasks, planUsage, new ReadingPositionsService(database), windows, sharedServers, grants, acpAgents, organization, context.log, apiKeys,
       new InstructionsService(database, events), new PersonFlagsService(database, events), new BranchPushesService(database, events),
       scratch, scratchRules, new UnusedFilesService(database, new RuntimeScratchTrash(context.trash), checkpoints, performance.timeOrigin, context.log),
-      notPutBack, new TeammateIssuesService(database, events));
+      notPutBack, new TeammateIssuesService(database, events), automations);
     const methods = new Map<string, IMethodHandler>();
     const clients = new WindowClients(new DispatchedMethod(MethodName.WindowFocused, dispatcher, held), windows);
     for (const method of Object.values(MethodName).filter(t => !RuntimePart.UNDISPATCHED.has(t))) {
@@ -510,13 +519,14 @@ export class RuntimePart implements IRuntimePart {
     }
     await this.registerToolsAsync(context, methods, windows);
     pages.register(context.moduleId, new FittedTools(context.tools));
-    RuntimePart.registerChanges(context, methods, new ChangeSubjects(projects, chats, teammates, providers, organization), chats, engine, teammates,
-      organization);
+    const times = new WrittenTimes(context.settings);
+    RuntimePart.registerChanges(context, methods, new ChangeSubjects(projects, chats, teammates, providers, organization, engine, times), chats, engine,
+      teammates, organization);
     const work = new ReplyWork(context, engine);
     this.work = work;
     const awake = new ReplyAwake(context, context.settings, engine);
     this.awake = awake;
-    const failures = new ReplyFailureNotices(context, windows, new WrittenTimes(context.settings));
+    const failures = new ReplyFailureNotices(context, windows, times);
     this.failures = failures;
     const closer = new ChatTerminalsCloser(() => context.getService(Resources.terminalOwnersServiceName, RuntimeTerminalOwners), context.log);
     const lasting = new LastingWorkReport(context, engine);
@@ -533,7 +543,7 @@ export class RuntimePart implements IRuntimePart {
       async () => await context.database.findCheckedBackupAsync?.() ?? null, new Date(performance.timeOrigin), this.quiet, new DiskRoom(context.moduleFolder),
       context.log, this.databaseTimer);
     this.sweeping = Promise.all([scratchRules.followAsync(sweepStop.signal), engine.sweepFoldersAsync(sweepStop.signal),
-      new EarlierPushes(database, recorder, remotes, context.log).runAsync(sweepStop.signal),
+      new EarlierPushes(database, recorder, remotes, context.log, background).runAsync(sweepStop.signal),
       new OwedPushes(database, recorder, remotes, context.log).runAsync(sweepStop.signal), issues.runAsync(sweepStop.signal), commitTexts.runAsync()]).then(() => undefined);
     context.onClientClosed(t => clients.close(t));
     context.onWindowKeys(t => drafts.sweepWritesAsync(t));
@@ -561,6 +571,7 @@ export class RuntimePart implements IRuntimePart {
     void lasting.refresh();
     void waiting.refresh();
     held.start();
+    automations.start();
   }
 
   private async registerToolsAsync(context: IRuntimePartContext, methods: ReadonlyMap<string, IMethodHandler>, windows: WindowsService): Promise<void> {

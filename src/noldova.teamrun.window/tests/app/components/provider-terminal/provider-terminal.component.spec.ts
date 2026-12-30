@@ -6,11 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { Resources } from "../../../../src/resources";
 import { CutTooltip } from "../../../fixtures/cut-tooltip.fixture";
 import { ProviderTerminalPart } from "../../../fixtures/provider-terminal-part.fixture";
+import { RealTerminals } from "../../../fixtures/real-terminals.fixture";
 import { RefusedSessionTerminals } from "../../../fixtures/refused-session-terminals.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -96,5 +98,27 @@ describe("ProviderTerminalComponent", () => {
     part = await ProviderTerminalPart.createAsync();
 
     expect(CutTooltip.of(part.one(".nol-teamrun-terminal-title"))).toBe(Resources.formatTerminalHeading("Desk"));
+  });
+
+  it.each([ThemeMode.Light, ThemeMode.Dark])("keeps its terminal's text readable on its own dark ground in a see-through window: %s", async mode => {
+    const words = ["plain", "red", "green", "yellow", "blue", "gray"];
+    const output = ["", 31, 32, 33, 34, 90].map((color, index) => `\u001b[${color}m${words[index]}\u001b[0m`).join(" ");
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    document.body.style.setProperty("--nol-view-surface", "color-mix(in srgb, var(--nol-panel) 60%, transparent)");
+    try {
+      part = await ProviderTerminalPart.createWithAsync(await RealTerminals.startAsync(output));
+      const shown = (): [string, string][] => [...part.root.querySelectorAll(".xterm-rows span")]
+        .map((t): [string, string] => [t.textContent?.trim() ?? "", getComputedStyle(t).color]).filter(([text]) => text !== "");
+      await Wait.until(() => expect(shown().map(([text]) => text)).toEqual(words), { timeout: 10_000 });
+      const ground = getComputedStyle(part.one(".nol-teamrun-terminal-screen")).backgroundColor;
+
+      expect(shown().filter(([, color]) => AppearanceFixture.contrast(color, ground) < 4.5)).toEqual([]);
+      part.fixture.destroy();
+    }
+    finally {
+      await RealTerminals.stopAsync();
+      document.body.style.removeProperty("--nol-view-surface");
+      AppearanceFixture.reset();
+    }
   });
 });

@@ -36,4 +36,5 @@ export interface ILocalTurnOptions {
   readonly requiresCompleteAnswer?: boolean;
   readonly answerSchema?: JsonObject;
   readonly summaryHeading?: string;
+  readonly confirmSending?: () => Promise<void>;
 }

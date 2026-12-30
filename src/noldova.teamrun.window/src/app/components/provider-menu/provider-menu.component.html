@@ -9,7 +9,7 @@ LICENSE file in the root directory of this source tree.
 @let item = provider();
 @let chatStore = store();
 <button type="button" nol-icon-button class="nol-teamrun-row-menu" [icon]="resources.providerMenuIcon" [label]="resources.formatProviderMenu(item.label)"
-  [nolMenuTriggerFor]="providerMenu" [nolMenuAlignment]="end"></button>
+  [nolTooltip]="resources.formatProviderMenu(item.label)" [nolMenuTriggerFor]="providerMenu" [nolMenuAlignment]="end"></button>
 <ng-template #providerMenu>
   <nol-menu [attr.aria-label]="resources.formatProviderMenu(item.label)">
     @if (item.enabled && chatStore.terminalSignOuts().has(item.id)) {
@@ -37,6 +37,10 @@ LICENSE file in the root directory of this source tree.
       }
     }
     <button nol-menu-item class="nol-teamrun-show-folder" [label]="resources.showProfileFolderLabel" (triggered)="showFolder()"></button>
+    @if (leaveOut(); as leave) {
+      <button nol-menu-item class="nol-teamrun-leave-out" [label]="resources.leaveAccountOutLabel"
+        [disabled]="chatStore.isBusy()" (triggered)="leave()"></button>
+    }
     <nol-menu-separator />
     @if (chatStore.hasKind(item.kind)) {
       @if (item.enabled) {

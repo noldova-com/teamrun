@@ -1,0 +1,143 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { type FactoryProvider, inject, type Signal, signal, type WritableSignal } from "@angular/core";
+
+import "@noldova/context.core";
+import type { JsonValue } from "@noldova/context.json";
+import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
+import {
+  ChatIdParams, EventName, MessageIdParams, MethodName, type PrivateFolder, type WorkCheck, WorkCheckOptions,
+  WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams
+} from "@noldova/teamrun.protocol";
+
+import { Resources } from "../../resources";
+import { EngineResync } from "./engine-resync";
+
+export class WorkCheckStoreService {
+  public static readonly provider: FactoryProvider =
+    { provide: WorkCheckStoreService, useFactory: (): WorkCheckStoreService => WorkCheckStoreService.of(inject(WindowPartTokens.context)) };
+
+  private static readonly stores: WeakMap<IWindowPartContext, WorkCheckStoreService> = new WeakMap();
+
+  private readonly context: IWindowPartContext;
+  private readonly chatsSignal: WritableSignal<ReadonlyMap<string, WorkChecksPayload>> = signal(new Map());
+  private readonly loads: Map<string, number> = new Map();
+  private readonly leaving: AbortController = new AbortController();
+  private readonly subscriptions: readonly (() => void)[];
+  private generation: number = 0;
+
+  public readonly chats: Signal<ReadonlyMap<string, WorkChecksPayload>> = this.chatsSignal.asReadonly();
+
+  public constructor(context: IWindowPartContext) {
+    this.context = context;
+    this.subscriptions = [
+      context.onEvent(Resources.formatQualifiedName(EventName.WorkChecksChanged), t => this.put(WorkChecksPayload.fromJson(t))),
+      context.onEvent(Resources.formatQualifiedName(EventName.ChatDeleted), t => this.forget(ChatIdParams.fromJson(t).chatId)),
+      context.onEvent(Resources.formatQualifiedName(EventName.StateInvalidated), () => this.reload()),
+      EngineResync.on(context, () => this.reload())
+    ];
+    window.addEventListener("focus", () => this.reload(), { signal: this.leaving.signal });
+  }
+
+  public static of(context: IWindowPartContext): WorkCheckStoreService {
+    const found = WorkCheckStoreService.stores.get(context);
+    if (!Object.isUndefined(found))
+      return found;
+    const store = new WorkCheckStoreService(context);
+    WorkCheckStoreService.stores.set(context, store);
+    return store;
+  }
+
+  public static release(context: IWindowPartContext): void {
+    WorkCheckStoreService.stores.get(context)?.dispose();
+    WorkCheckStoreService.stores.delete(context);
+  }
+
+  public watch(chatId: string): void {
+    if (!this.loads.has(chatId))
+      void this.loadAsync(chatId);
+  }
+
+  public isOffered(chatId: string): boolean {
+    return this.chatsSignal().get(chatId)?.isOffered === true;
+  }
+
+  public checkOf(chatId: string, messageId: string): WorkCheck | null {
+    return this.chatsSignal().get(chatId)?.checks.find(t => t.messageId === messageId) ?? null;
+  }
+
+  public async readAsync(messageId: string): Promise<WorkCheckOptions> {
+    return WorkCheckOptions.fromJson(await this.requestAsync(MethodName.WorkCheckRead, new MessageIdParams(messageId).toJson()));
+  }
+
+  public async startAsync(messageId: string, teammateId: string, runsCommands: boolean, commandsKey: string): Promise<void> {
+    await this.requestAsync(MethodName.WorkCheckStart, new WorkCheckStartParams(messageId, teammateId, runsCommands, commandsKey).toJson());
+  }
+
+  public async stopAsync(messageId: string): Promise<void> {
+    await this.requestAsync(MethodName.WorkCheckStop, new MessageIdParams(messageId).toJson());
+  }
+
+  public async acceptAsync(messageId: string): Promise<void> {
+    await this.requestAsync(MethodName.WorkCheckAccept, new MessageIdParams(messageId).toJson());
+  }
+
+  public async sendBackAsync(messageId: string, text: string): Promise<void> {
+    await this.requestAsync(MethodName.WorkCheckSendBack, new WorkCheckSendBackParams(messageId, text).toJson());
+  }
+
+  public async keepFolderAsync(folder: PrivateFolder): Promise<void> {
+    await this.requestAsync(MethodName.PrivateFolderKeep, folder.toJson());
+  }
+
+  public async freeFolderAsync(folder: PrivateFolder): Promise<void> {
+    await this.requestAsync(MethodName.PrivateFolderFree, folder.toJson());
+  }
+
+  private async loadAsync(chatId: string): Promise<void> {
+    const ticket = ++this.generation;
+    this.loads.set(chatId, ticket);
+    try {
+      const payload = WorkChecksPayload.fromJson(await this.requestAsync(MethodName.WorkCheckList, new ChatIdParams(chatId).toJson()));
+      if (this.loads.get(chatId) === ticket)
+        this.put(payload);
+    }
+    catch {
+      return;
+    }
+  }
+
+  private put(payload: WorkChecksPayload): void {
+    if (!this.loads.has(payload.chatId))
+      return;
+    this.loads.set(payload.chatId, ++this.generation);
+    this.chatsSignal.update(t => new Map([...t, [payload.chatId, payload]]));
+  }
+
+  private forget(chatId: string): void {
+    this.loads.delete(chatId);
+    this.chatsSignal.update(t => new Map([...t].filter(([id]) => id !== chatId)));
+  }
+
+  private reload(): void {
+    for (const chatId of [...this.loads.keys()])
+      void this.loadAsync(chatId);
+  }
+
+  private dispose(): void {
+    this.leaving.abort();
+    for (const unsubscribe of this.subscriptions)
+      unsubscribe();
+    this.loads.clear();
+  }
+
+  private requestAsync(method: MethodName, parameters: JsonValue): Promise<JsonValue> {
+    return this.context.requestAsync(Resources.formatQualifiedName(method), parameters);
+  }
+}

@@ -38,6 +38,17 @@ export class TeamRunApiTests {
   }
 
   @TestMethod
+  public showsNoCommandSettingNotificationToolOrPageForAutomationsYet(): void {
+    const shown = Object.entries(TeamRunApiTests.read("module.json")["contributes"] as Readonly<Record<string, unknown>>)
+      .filter(([kind]) => !["methods", "events"].includes(kind));
+
+    Assert.isTrue(shown.some(([, names]) => JSON.stringify(names).includes("teamrun.showTeammates")));
+    Assert.areEqual("", shown.filter(([, names]) => /automation/iu.test(JSON.stringify(names))).map(([kind]) => kind).join());
+    for (const file of ["menus.json", "settings.json"])
+      Assert.isFalse(/automation/iu.test(JSON.stringify(TeamRunApiTests.read(file))), file);
+  }
+
+  @TestMethod
   public dependsOnTheCheckpointsAndTerminalModulesAtTheVersionsItsPartsBuildOn(): void {
     const declaration = TeamRunApiTests.read("module.json");
     const peers = (name: string): Readonly<Record<string, string>> =>
@@ -102,7 +113,7 @@ export class TeamRunApiTests {
 
     await new cli.CliPart().activateAsync(context);
 
-    Assert.areEqual(29, defined.commands.length);
+    Assert.areEqual(31, defined.commands.length);
     Assert.areEqual(declared, defined.commands.map(t => t.name).join(","));
     Assert.areEqual(declared, registered.join(","));
   }

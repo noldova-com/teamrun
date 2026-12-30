@@ -11,6 +11,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonReader, type JsonObject } from "@noldova/context.json";
 
 import { Resources } from "../resources.js";
+import { AnsweredFlag } from "./answered-flag.js";
 import { MessageAttachment } from "./message-attachment.js";
 
 export class Draft {
@@ -20,9 +21,11 @@ export class Draft {
   public readonly missing: readonly string[];
   public readonly revision: number;
   public readonly updatedAt: string;
+  public readonly answeredFlags: readonly AnsweredFlag[];
 
   public constructor(
-    chatId: string, text: string, attachments: readonly MessageAttachment[], missing: readonly string[], revision: number, updatedAt: string) {
+    chatId: string, text: string, attachments: readonly MessageAttachment[], missing: readonly string[], revision: number, updatedAt: string,
+    answeredFlags: readonly AnsweredFlag[] = []) {
     ArgumentException.throwIfNullOrWhitespace(chatId, Resources.chatIdField);
     ArgumentException.throwIfNullOrWhitespace(updatedAt, Resources.updatedAtField);
     if (!Number.isSafeInteger(revision) || revision < 1)
@@ -36,6 +39,7 @@ export class Draft {
     this.missing = [...missing];
     this.revision = revision;
     this.updatedAt = updatedAt;
+    this.answeredFlags = [...answeredFlags];
   }
 
   public static fromJson(value: unknown, path?: string): Draft {
@@ -49,7 +53,8 @@ export class Draft {
       reader.readObjectArray(Resources.attachmentsField).map(t => MessageAttachment.fromReader(t)),
       reader.readStringArray(Resources.missingField),
       reader.readInteger(Resources.revisionField),
-      reader.readNonBlankString(Resources.updatedAtField));
+      reader.readNonBlankString(Resources.updatedAtField),
+      reader.hasField(Resources.answeredFlagsField) ? reader.readObjectArray(Resources.answeredFlagsField).map(t => AnsweredFlag.fromReader(t)) : []);
   }
 
   public toJson(): JsonObject {
@@ -59,7 +64,8 @@ export class Draft {
       [Resources.attachmentsField]: this.attachments.map(t => t.toJson()),
       [Resources.missingField]: [...this.missing],
       [Resources.revisionField]: this.revision,
-      [Resources.updatedAtField]: this.updatedAt
+      [Resources.updatedAtField]: this.updatedAt,
+      ...(this.answeredFlags.length === 0 ? {} : { [Resources.answeredFlagsField]: this.answeredFlags.map(t => t.toJson()) })
     };
   }
 }

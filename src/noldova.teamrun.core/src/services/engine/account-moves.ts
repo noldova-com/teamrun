@@ -16,21 +16,25 @@ import { ServiceException } from "@noldova/teamrun.services";
 
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { ITimer } from "../../interfaces/i-timer.js";
+import { AnswerLimit } from "../../models/answer-limit.js";
 import { AccountMove } from "../../models/account-move.js";
 import { Resources } from "../../resources.js";
+import type { AccountOrders } from "../sustain/account-orders.js";
 import type { SustainRouter } from "../sustain/sustain-router.js";
 import type { EngineServices } from "./engine-services.js";
 
 export class AccountMoves {
   private readonly services: EngineServices;
   private readonly sustain: SustainRouter;
+  private readonly orders: AccountOrders;
   private readonly timer: ITimer;
   private readonly canReply: IEngineCallbacks["canReply"];
   private readonly unkeptFallbacksAsync: IEngineCallbacks["unkeptFallbacksAsync"];
 
-  public constructor(services: EngineServices, sustain: SustainRouter, timer: ITimer, callbacks: IEngineCallbacks) {
+  public constructor(services: EngineServices, sustain: SustainRouter, orders: AccountOrders, timer: ITimer, callbacks: IEngineCallbacks) {
     this.services = services;
     this.sustain = sustain;
+    this.orders = orders;
     this.timer = timer;
     this.canReply = callbacks.canReply;
     this.unkeptFallbacksAsync = callbacks.unkeptFallbacksAsync;
@@ -73,10 +77,11 @@ export class AccountMoves {
   }
 
   private async weighAsync(teammate: Teammate, provider: Provider, params: TeammateMoveToParams): Promise<AccountMove> {
-    const called = Object.isNull(params.chatId) ? teammate : await this.services.chats.teammateInAsync(teammate, params.chatId);
+    const called = await this.orders.followingAsync(Object.isNull(params.chatId) ? teammate
+      : await this.services.chats.teammateInAsync(teammate, params.chatId));
     const entries = [new TeammateFallback(called.providerId, called.model, called.effort), ...called.takeOvers];
     const entry = await this.entryOfAsync(entries.filter(t => t.providerId === provider.id), params.model);
-    if (!teammate.sustain)
+    if (!called.sustain)
       return new AccountMove(teammate, entry, TeammateMoveRefusal.SustainOff);
     if (Object.isNull(entry))
       return new AccountMove(teammate, null, TeammateMoveRefusal.NotListed);
@@ -101,12 +106,12 @@ export class AccountMoves {
 
   private async isUnfitAsync(teammate: Teammate, called: Teammate, provider: Provider, chatId: string | null): Promise<boolean> {
     if (!Object.isNull(chatId))
-      return (await this.unkeptFallbacksAsync(called, chatId, false)).has(provider.id);
+      return (await this.unkeptFallbacksAsync(called, chatId, AnswerLimit.none)).has(provider.id);
     const { chats, context } = this.services;
     const following = (await context.database.connection.runInTransactionAsync(t => chats.listMembersOfTeammateAsync(teammate.id, t)))
       .filter(t => !teammate.isOnAnotherProvider(t.settings));
     for (const member of following)
-      if (!(await this.unkeptFallbacksAsync(teammate, member.chatId, false)).has(provider.id))
+      if (!(await this.unkeptFallbacksAsync(teammate, member.chatId, AnswerLimit.none)).has(provider.id))
         return false;
     return following.length > 0;
   }

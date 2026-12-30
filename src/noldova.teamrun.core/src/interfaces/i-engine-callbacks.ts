@@ -11,6 +11,7 @@ import type { BackgroundTask, Chat, ChatMember, ChatMemberSettings, Message, Mes
   Provider, ProviderMode, RequestedSettings, Teammate } from "@noldova/teamrun.protocol";
 
 import type { ModeGatePath } from "../enums/mode-gate-path.js";
+import type { AnswerLimit } from "../models/answer-limit.js";
 import type { GroupPlace } from "../models/group-place.js";
 import type { MovedTeammate } from "../models/moved-teammate.js";
 import type { NextSettings } from "../models/next-settings.js";
@@ -33,7 +34,7 @@ export interface IEngineCallbacks {
   isHeldAsync(chatId: string): Promise<boolean>;
   answeredAsync(reply: Message, transaction?: SqlTransaction): Promise<Message>;
   requireTeammateAsync(id: string | null, transaction?: SqlTransaction): Promise<Teammate>;
-  capEndsTasksAsync(teammate: Teammate, chatId: string): Promise<boolean>;
+  capEndsTasksAsync(teammate: Teammate, chatId: string, limit?: AnswerLimit): Promise<boolean>;
   sendMessageAsync(params: MessageSendParams, prompt: string | null, allowed: SendAllowance | null, signal: AbortSignal | undefined,
     outside?: MessageSender | null, commandLine?: boolean, revoked?: AbortSignal | null, queued?: SavingSend | null,
     place?: GroupPlace | null, mark?: ISendMark | null): Promise<MessageSendResult>;
@@ -67,24 +68,25 @@ export interface IEngineCallbacks {
   changeWork(): void;
   requireTurn(token: string): ReplyWork;
   nextSettingsAsync(member: ChatMember): Promise<NextSettings | null>;
-  chatModeOfAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<string | null>;
-  unkeptFallbacksAsync(teammate: Teammate, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<ReadonlySet<string>>;
-  modeCeilingRefusalAsync(reply: Message, requested: RequestedSettings, path: ModeGatePath): Promise<string | null>;
-  answersOutsideAsync(reply: Message, transaction?: SqlTransaction): Promise<boolean>;
+  chatModeOfAsync(teammate: Teammate, kind: string, chatId: string, limit: AnswerLimit, transaction?: SqlTransaction): Promise<string | null>;
+  unkeptFallbacksAsync(teammate: Teammate, chatId: string, limit: AnswerLimit, transaction?: SqlTransaction): Promise<ReadonlySet<string>>;
+  modeCeilingRefusalAsync(reply: Message, requested: RequestedSettings, path: ModeGatePath, ownerIds?: readonly string[]): Promise<string | null>;
+  answerLimitAsync(reply: Message, transaction?: SqlTransaction, ownerIds?: readonly string[]): Promise<AnswerLimit>;
+  limitRefusalAsync(teammate: Teammate, chatId: string, limit: AnswerLimit, transaction?: SqlTransaction): Promise<string | null>;
   plansFirstAsync(chatId: string, kind: string, teammateId: string | null, transaction?: SqlTransaction): Promise<boolean>;
   offeredOnAsync(provider: Provider, settings: ChatMemberSettings): Promise<ChatMemberSettings | null>;
   windowOnAsync(teammate: Teammate, provider: Provider, model: string | null): Promise<number | null>;
   prepareTeammateReplyAsync(teammate: Teammate, trigger: Message, sequence: number, createdAt: string, hop: number, turns: number, chain: string | null,
     continued: Message | null, transaction?: SqlTransaction): Promise<ReplyWork | null>;
-  teammateSettingsOfAsync(teammate: Teammate, kind: string, chatId: string, outside: boolean): Promise<RequestedSettings>;
+  teammateSettingsOfAsync(teammate: Teammate, kind: string, chatId: string, limit: AnswerLimit): Promise<RequestedSettings>;
   canReply(provider: Provider | null): boolean;
   movedTeammateAsync(current: Teammate, next: Teammate, isModeChosen: boolean, transaction: SqlTransaction): Promise<MovedTeammate>;
   insertLineAsync(chatId: string, line: SessionChangedLine, transaction: SqlTransaction): Promise<PlacedMessage>;
   cancelPendingAsync(item: ReplyWork): Promise<void>;
   findWorkFolderAsync(chat: Chat, prepare: boolean, transaction?: SqlTransaction): Promise<WorkFolder | null>;
   findProviderAsync(id: string | null, transaction?: SqlTransaction): Promise<Provider | null>;
-  wakeRequestedAsync(source: Message, requested: RequestedSettings, transaction?: SqlTransaction): Promise<RequestedSettings>;
-  wakeReachAsync(source: Message, provenance: Provenance): Promise<WakeReach>;
+  wakeRequestedAsync(source: Message, requested: RequestedSettings, ownerIds: readonly string[]): Promise<RequestedSettings>;
+  wakeReachAsync(source: Message, provenance: Provenance, ownerIds: readonly string[]): Promise<WakeReach>;
   adoptSender(token: string, own: string): boolean;
   holdWake(messageId: string, chatId: string, folder: string): () => void;
   interruptUnstartedAsync(reply: Message): Promise<void>;

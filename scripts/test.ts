@@ -28,6 +28,7 @@ import { FlakyRecord } from "./checks/flaky-record.ts";
 import type { FlakyTest } from "./checks/flaky-test.ts";
 import { GitHubConfigurationCheck } from "./checks/github-configuration-check.ts";
 import { GlobalMockCheck } from "./checks/global-mock-check.ts";
+import { IconButtonTooltipCheck } from "./checks/icon-button-tooltip-check.ts";
 import { LicenseHeaderCheck } from "./checks/license-header-check.ts";
 import type { ICheck } from "./checks/interfaces/i-check.ts";
 import type { ISelectableCheck } from "./checks/interfaces/i-selectable-check.ts";
@@ -298,6 +299,7 @@ export class Test {
       new DocsShotCheck(this.root, files),
       new GlobalMockCheck(this.root, files),
       new MessageReadCheck(this.root, files),
+      new IconButtonTooltipCheck(this.root, files),
       new FieldOrderCheck(this.root, files),
       new ReadingFilterCheck(async () => await this.createChecksAsync(null, TestOptions.parse([])), async () => await this.createSelectableChecksAsync(null, TestOptions.parse([]))),
       new BucketNameCheck(files, syntax),

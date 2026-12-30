@@ -24,6 +24,86 @@ import { WaitingCodex } from "../../fixtures/waiting-codex.fixture.js";
 @TestClass
 export class CodexTasksTests {
   @TestMethod
+  @TestData("queued", false)
+  @TestData("queued", true)
+  @TestData("refused", false)
+  @TestData("refused", true)
+  @TestData("completed", true)
+  public async stopsACommandWhileItsListingIsBeingHandled(order: string, finishBeforePromotion: boolean): Promise<void> {
+    const refuseFirst = order === "refused";
+    await using host = new CodexTestHost();
+    const client = host.createClient({ ...host.environment, TEAMRUN_FAKE_CODEX_LIST: "oneCommand", TEAMRUN_FAKE_CODEX_TERMINATE: refuseFirst ? "failOnce" : "" });
+    await client.start();
+    const listener = new RecordingTurnListener();
+    const threadId = "thread-1";
+    const tasks = new CodexTasks(client, threadId, listener, 5_000, () => Promise.resolve());
+    await tasks.handleNotificationAsync(Resources.itemStartedNotification, JsonReader.fromValue({ threadId,
+      item: { id: "server", type: "commandExecution", status: "inProgress", command: "npm run dev", processId: "p-1" } }));
+    const release = Promise.withResolvers<void>();
+    const held = client.runInOrderAsync(() => release.promise);
+    const before = client.settledAsync();
+    try {
+      await tasks.handleNotificationAsync(Resources.itemStartedNotification, JsonReader.fromValue({ threadId, item: { id: "said", type: "agentMessage" } }));
+      if (refuseFirst)
+        tasks.interrupt(null);
+      await host.programs.untilAsync(() => client.settledAsync() !== before, "The terminal list did not queue the command.");
+      Assert.areEqual(0, listener.taskStarts.length);
+      if (!refuseFirst)
+        tasks.interrupt(null);
+      if (finishBeforePromotion)
+        tasks.finishTurn();
+      if (order === "completed")
+        await tasks.handleNotificationAsync(Resources.itemCompletedNotification, JsonReader.fromValue({ threadId,
+          item: { id: "server", type: "commandExecution", status: "completed", exitCode: 0 } }));
+    }
+    finally {
+      release.resolve();
+      await held;
+    }
+    if (!finishBeforePromotion) {
+      await client.settledAsync();
+      tasks.finishTurn();
+    }
+
+    await host.programs.untilAsync(() => tasks.isIdle, () => "Stop left commands running: " + JSON.stringify(tasks.activeCommands));
+    if (order === "completed") {
+      Assert.areEqual(JSON.stringify([["server", BackgroundTaskStatus.Completed]]), JSON.stringify(listener.taskEnds.map(t => [t.taskId, t.status])));
+      Assert.areEqual(0, listener.owedTasks.length);
+      return;
+    }
+    const listed = await tasks.readListedAsync(new AbortController().signal);
+    Assert.areEqual(0, listed?.size);
+    Assert.areEqual(JSON.stringify([["server", BackgroundTaskStatus.Stopped]]), JSON.stringify(listener.taskEnds.map(t => [t.taskId, t.status])));
+    Assert.areEqual(0, listener.owedTasks.length);
+  }
+
+  @TestMethod
+  public async listsAgainForACommandStartedDuringTheFirstListing(): Promise<void> {
+    await using host = new CodexTestHost();
+    const client = host.createClient({ ...host.environment, TEAMRUN_FAKE_CODEX_LIST: "joined" });
+    await client.start();
+    const listener = new RecordingTurnListener();
+    const threadId = "thread-1";
+    const tasks = new CodexTasks(client, threadId, listener, 5_000, () => Promise.resolve());
+    client.subscribe(tasks);
+    client.subscribe({
+      handleNotificationAsync: async (method: string): Promise<void> => {
+        if (method === Resources.itemStartedNotification) {
+          await tasks.handleNotificationAsync(Resources.itemCompletedNotification, JsonReader.fromValue({ threadId,
+            item: { id: "first", type: "commandExecution", status: "completed", exitCode: 0 } }));
+          tasks.finishTurn();
+        }
+      }
+    });
+    await tasks.handleNotificationAsync(Resources.itemStartedNotification, JsonReader.fromValue({ threadId,
+      item: { id: "first", type: "commandExecution", status: "inProgress", command: "npm start", processId: "p-1" } }));
+    await tasks.handleNotificationAsync(Resources.itemStartedNotification, JsonReader.fromValue({ threadId, item: { id: "said", type: "agentMessage" } }));
+
+    await host.programs.untilAsync(() => listener.taskStarts.length > 0 || tasks.isIdle, "The second command was not listed.");
+    Assert.areEqual(JSON.stringify(["tests"]), JSON.stringify(listener.taskStarts.map(t => t.taskId)));
+  }
+
+  @TestMethod
   @TestData(false)
   @TestData(true)
   public async keepsTheCommandBusyUntilItsResultIsSaved(listing: boolean): Promise<void> {
