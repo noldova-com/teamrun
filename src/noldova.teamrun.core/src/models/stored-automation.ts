@@ -12,6 +12,7 @@ import { Automation, AutomationRule, SenderAutomation } from "@noldova/teamrun.p
 
 import type { IAutomationChange } from "../interfaces/i-automation-change.js";
 import { Resources } from "../resources.js";
+import { AutomationEvent } from "./automation-event.js";
 import { AutomationMode } from "./automation-mode.js";
 
 export class StoredAutomation {
@@ -24,9 +25,14 @@ export class StoredAutomation {
   public readonly ownChatId: string | null;
   public readonly failures: number;
   public readonly note: string | null;
+  public readonly unread: string | null;
+  public readonly cursor: string | null;
+  public readonly events: readonly AutomationEvent[];
+  public readonly starts: readonly number[];
 
   public constructor(id: string, rule: AutomationRule, mode: AutomationMode, isOn: boolean, dueAt: number | null,
-    zone: string, ownChatId: string | null, failures: number, note: string | null) {
+    zone: string, ownChatId: string | null, failures: number, note: string | null, unread: string | null, cursor: string | null,
+    events: readonly AutomationEvent[], starts: readonly number[]) {
     this.id = id;
     this.rule = rule;
     this.mode = mode;
@@ -36,10 +42,14 @@ export class StoredAutomation {
     this.ownChatId = ownChatId;
     this.failures = failures;
     this.note = note;
+    this.unread = unread;
+    this.cursor = cursor;
+    this.events = [...events];
+    this.starts = [...starts];
   }
 
   public static create(id: string, rule: AutomationRule, mode: AutomationMode, dueAt: number | null, zone: string): StoredAutomation {
-    return new StoredAutomation(id, rule, mode, true, dueAt, zone, null, 0, null);
+    return new StoredAutomation(id, rule, mode, true, dueAt, zone, null, 0, null, null, null, [], []);
   }
 
   public static fromJson(value: unknown): StoredAutomation {
@@ -48,14 +58,17 @@ export class StoredAutomation {
       new AutomationMode(reader.readNonBlankString(Resources.modeKindField), reader.readNullableString(Resources.modeIdField),
         reader.readNullableInteger(Resources.modeLevelField), reader.readNullableString(Resources.modeNameField)), reader.readBoolean(Resources.isOnField),
       reader.readNullableInteger(Resources.dueAtField), reader.readNonBlankString(Resources.zoneField), reader.readNullableString(Resources.ownChatIdField),
-      reader.readInteger(Resources.failuresField), reader.readNullableString(Resources.noteField));
+      reader.readInteger(Resources.failuresField), reader.readNullableString(Resources.noteField), reader.readNullableString(Resources.unreadField),
+      reader.readNullableString(Resources.cursorField), reader.readObjectArray(Resources.eventsField).map(t => AutomationEvent.fromReader(t)),
+      reader.readNumberArray(Resources.startsField));
   }
 
   public with(change: IAutomationChange): StoredAutomation {
     return new StoredAutomation(this.id, change.rule ?? this.rule, change.mode ?? this.mode, change.isOn ?? this.isOn,
       Object.isUndefined(change.dueAt) ? this.dueAt : change.dueAt, change.zone ?? this.zone,
       Object.isUndefined(change.ownChatId) ? this.ownChatId : change.ownChatId, change.failures ?? this.failures,
-      Object.isUndefined(change.note) ? this.note : change.note);
+      Object.isUndefined(change.note) ? this.note : change.note, Object.isUndefined(change.unread) ? this.unread : change.unread,
+      Object.isUndefined(change.cursor) ? this.cursor : change.cursor, change.events ?? this.events, change.starts ?? this.starts);
   }
 
   public get sender(): SenderAutomation {
@@ -64,7 +77,7 @@ export class StoredAutomation {
 
   public toAutomation(): Automation {
     return new Automation(this.id, this.rule, this.isOn, !this.isOn || Object.isNull(this.dueAt) ? null : new Date(this.dueAt).toISOString(),
-      this.mode.name, this.note);
+      this.mode.name, this.note ?? this.unread);
   }
 
   public toJson(): JsonObject {
@@ -80,7 +93,11 @@ export class StoredAutomation {
       [Resources.zoneField]: this.zone,
       [Resources.ownChatIdField]: this.ownChatId,
       [Resources.failuresField]: this.failures,
-      [Resources.noteField]: this.note
+      [Resources.noteField]: this.note,
+      [Resources.unreadField]: this.unread,
+      [Resources.cursorField]: this.cursor,
+      [Resources.eventsField]: this.events.map(t => t.toJson()),
+      [Resources.startsField]: this.starts
     };
   }
 }

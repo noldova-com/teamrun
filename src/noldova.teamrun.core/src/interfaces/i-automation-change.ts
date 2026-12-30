@@ -8,6 +8,7 @@
 
 import type { AutomationRule } from "@noldova/teamrun.protocol";
 
+import type { AutomationEvent } from "../models/automation-event.js";
 import type { AutomationMode } from "../models/automation-mode.js";
 
 export interface IAutomationChange {
@@ -19,4 +20,8 @@ export interface IAutomationChange {
   readonly ownChatId?: string | null;
   readonly failures?: number;
   readonly note?: string | null;
+  readonly unread?: string | null;
+  readonly cursor?: string | null;
+  readonly events?: readonly AutomationEvent[];
+  readonly starts?: readonly number[];
 }

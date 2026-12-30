@@ -26,11 +26,13 @@ import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, Image
   WorkList } from "@noldova/teamrun.protocol";
 import type {
   AccountOrder,
+  AutomationEventKind,
   AutomationHoldParams,
   AutomationIdParams,
   AutomationSaveParams,
   AutomationsPayload,
   AutomationSwitchParams,
+  AutomationWatch,
   ApiKey,
   ApiKeyCreateParams,
   Instruction,
@@ -5215,6 +5217,28 @@ export declare class Resources {
   public static readonly automationReplyFailed: string;
   /** Why a run failed: nobody replied, as the teammate's provider is signed out or turned off. */
   public static readonly automationNoReply: string;
+  /** How long TeamRun waits between two looks at GitHub for one automation, in milliseconds. */
+  public static readonly automationWatchInterval: number;
+  /** With how many events waiting for a run TeamRun looks for no more. */
+  public static readonly automationEventsKept: number;
+  /** How many runs GitHub starts at most within the period, for one automation. */
+  public static readonly automationStartsAllowed: number;
+  /** The period those runs count in, in milliseconds. */
+  public static readonly automationStartsPeriod: number;
+  /** The note of an automation that GitHub has started that often. */
+  public static readonly automationStartsReached: string;
+  /** The line of a run for what happened on GitHub and couldn't be read any more. */
+  public static readonly automationEventsMissed: string;
+  /** The note of an automation while GitHub can't be read, when the failure has no words of its own. */
+  public static readonly automationWatchFailed: string;
+  /** The page of an issue or a pull request. */
+  public static formatAutomationItemUrl(repository: string, number: number, isPullRequest: boolean): string;
+  /** What happened, in words. */
+  public static formatAutomationEvent(event: AutomationEvent): string;
+  /** Why a run started: the first event, and how many more there were. */
+  public static formatAutomationEvents(events: readonly AutomationEvent[]): string;
+  /** A run's message: the saved task, and below it what happened on GitHub, if anything did. */
+  public static formatAutomationText(text: string, events: readonly AutomationEvent[]): string;
   /** The refusal of one more automation than TeamRun keeps. */
   public static readonly automationsFull: string;
   /** The refusal of a rule that runs once, whose time has passed. */
@@ -21102,6 +21126,43 @@ export declare class AnswerLimit {
   public equals(other: AnswerLimit): boolean;
 }
 
+/** Something that happened on GitHub, as a run's message names it: only what TeamRun knows itself, with no title and no text of others. */
+export declare class AutomationEvent {
+  /** What tells it from every other event of its automation, the same each time it is read. */
+  public readonly key: string;
+  public readonly kind: AutomationEventKind;
+  /** The repository's owner and name. */
+  public readonly repository: string;
+  /** The issue's or the pull request's number. */
+  public readonly number: number;
+  public readonly isPullRequest: boolean;
+  public constructor(key: string, kind: AutomationEventKind, repository: string, number: number, isPullRequest: boolean);
+  public static fromReader(reader: JsonReader): AutomationEvent;
+  /** The issue's or the pull request's page. */
+  public get url(): string;
+  public toJson(): JsonObject;
+}
+
+/** What one look at GitHub found. */
+export declare class AutomationFindings {
+  /** Only the events that may start a run. */
+  public readonly events: readonly AutomationEvent[];
+  /** The place the look reached, for the next one. */
+  public readonly cursor: string;
+  /** Whether it started over, so that what happened in between isn't among the events. */
+  public readonly isRestarted: boolean;
+  public constructor(events: readonly AutomationEvent[], cursor: string, isRestarted: boolean);
+}
+
+/** Looks at GitHub for the automations. */
+export interface IAutomationWatcher {
+  /**
+   * What happened since the place the last look reached; the first look, with null, finds nothing and only says where to go on.
+   * Throws a ServiceException whose message tells the person why GitHub can't be read.
+   */
+  readAsync(watch: AutomationWatch, cursor: string | null, signal: AbortSignal): Promise<AutomationFindings>;
+}
+
 /** The permission mode an automation is saved with, on the kind of the teammate's provider. */
 export declare class AutomationMode {
   public readonly kind: string;
@@ -21286,12 +21347,14 @@ export interface IAutomationsService {
 /**
  * Keeps the automations and starts their runs while TeamRun is open. A run that finds its last one still open is skipped, at most two run at once,
  * a missed time runs once, and three failures in a row turn an automation off.
+ * What happens on GitHub while a run works or can't start waits for the next one, which gets all of it; GitHub starts one automation at most six times an hour,
+ * and what happens while an automation is off starts nothing. A look at GitHub never holds up the clock.
  * A time of day counts in the zone the computer has now, also when that changed since. Publishes `AutomationsChanged` after each change, and once a check finds
  * that the agents stopped or resumed.
  */
 export declare class AutomationsService implements IAutomationsService {
   public constructor(context: DatabaseContext, engine: IAutomationEngine, chats: IChatsService, messages: IMessagesService, projects: IProjectsService,
-    teammates: ITeammatesService, zone: IComputerZone, events: IEventSink, timer: ITimer, log: ILog | null);
+    teammates: ITeammatesService, zone: IComputerZone, watcher: IAutomationWatcher, events: IEventSink, timer: ITimer, log: ILog | null);
   /** Starts the clock. */
   public start(): void;
   /** Lets the clock look at once, as after the agents stopped or resumed. */
@@ -21300,6 +21363,8 @@ export declare class AutomationsService implements IAutomationsService {
   public stopClockAsync(): Promise<void>;
   /** Looks once at what is due. */
   public checkAsync(): Promise<void>;
+  /** Looks at GitHub once for each automation that waits for something there and wasn't looked at in the last minute. */
+  public watchAsync(): Promise<void>;
   public listAsync(): Promise<AutomationsPayload>;
   public saveAsync(params: AutomationSaveParams): Promise<AutomationsPayload>;
   public removeAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
