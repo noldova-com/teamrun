@@ -24,7 +24,7 @@ nol-teamrun-history-message {
 }
 
 nol-virtual-list {
-  --nol-teamrun-box-room: calc(var(--nol-space-4) - var(--nol-teamrun-before-bubble, 0) * (var(--nol-space-4) + var(--nol-space-1)));
+  --nol-teamrun-box-room: calc(var(--nol-space-4) - var(--nol-teamrun-before-bubble, 0) * (var(--nol-space-4) - var(--nol-space-half)));
   --nol-virtual-list-slot-gap: 0px;
   --nol-virtual-list-jump-gap: calc(var(--nol-message-block-gap) - var(--nol-teamrun-box-room) - var(--nol-teamrun-above-message-box));
 
@@ -101,7 +101,7 @@ nol-virtual-list ::ng-deep > .nol-virtual-list-viewport > .nol-virtual-list-rows
 
 nol-virtual-list.ends-in-waiting {
   --nol-teamrun-list-over: calc((1 - var(--nol-teamrun-before-bubble, 0)) * (var(--nol-space-4) - var(--nol-space-1) - (var(--nol-pointer-target) - 0.727 * var(--nol-text-label)) / 2));
-  --nol-teamrun-box-room: calc(var(--nol-space-4) - var(--nol-teamrun-before-bubble, 0) * (var(--nol-space-4) + var(--nol-space-1)) - var(--nol-teamrun-list-over));
+  --nol-teamrun-box-room: calc(var(--nol-space-4) - var(--nol-teamrun-before-bubble, 0) * (var(--nol-space-4) - var(--nol-space-half)) - var(--nol-teamrun-list-over));
 
   height: round(down, 100% - var(--nol-teamrun-request-room, 0px) + var(--nol-teamrun-list-over), 1px);
 }
