@@ -7425,6 +7425,64 @@ describe("ChatStoreService", () => {
       expect([await withdrawing, removals()]).toEqual([true, 2]);
     });
 
+    it.each([
+      { name: "before the refusal", isFirst: true },
+      { name: "after the refusal", isFirst: false }
+    ])("is withdrawn when only the next page of a list names its reply, $name, and no list comes after it", async ({ isFirst }) => {
+      const [refusal, page] = [new DeferredResponse(), new DeferredResponse()];
+      context.answer(MethodName.WaitingMessageRemove, () => removals() < 2 ? refusal.promise
+        : Promise.reject(new RefusedError("The message waits no more.", ErrorCode.NotFound, "w1")));
+      context.answer(MethodName.WaitingMessageList, () => page.promise);
+      context.emit(EventName.WaitingMessagesChanged, listed(true, other));
+      const withdrawing = store.withdrawWaiting(followed);
+      if (!isFirst) {
+        refusal.reject(going());
+        await expect(refusal.promise).rejects.toBeInstanceOf(RefusedError);
+      }
+      page.resolve(went("r1"));
+      await Wait.until(() => expect(store.startedBy(followed)).toEqual(["r1"]));
+      if (isFirst)
+        refusal.reject(going());
+
+      expect([await withdrawing, removals(), store.startedBy(followed), context.noticeText()]).toEqual([true, 2, ["r1"], null]);
+    });
+
+    it("is withdrawn when the next page of a list couldn't be read, and no list comes after it", async () => {
+      const page = new DeferredResponse();
+      context.answer(MethodName.WaitingMessageRemove, () => removals() < 2 ? Promise.reject(going()) : null);
+      context.answer(MethodName.WaitingMessageList, () => page.promise);
+      context.emit(EventName.WaitingMessagesChanged, listed(true, other));
+      const withdrawing = store.withdrawWaiting(followed);
+      await Wait.until(() => expect(removals()).toBe(1));
+      page.reject(new RuntimeRequestException(FailureCode.Internal, "Busy"));
+
+      expect([await withdrawing, removals()]).toEqual([true, 2]);
+    });
+
+    it("is withdrawn by Try again when the read after a reconnect failed, though no tab shows its chat and no list comes after it", async () => {
+      context.answer(MethodName.WaitingMessageRemove, () => Promise.reject(removals() < 2 ? going()
+        : new RefusedError("The message waits no more.", ErrorCode.NotFound, "w1")));
+      context.fail(MethodName.WaitingMessageList, "Busy");
+      const withdrawing = store.withdrawWaiting(followed);
+      await Wait.until(() => expect(removals()).toBe(1));
+      const failed = await store.resync();
+      const notices = context.shownNotices(Resources.loadFailedNotice).length;
+      context.answer(MethodName.WaitingMessageList, () => went("r1"));
+      await store.reload();
+
+      expect([failed, notices, await withdrawing, removals(), store.startedBy(followed), context.shownNotices(Resources.loadFailedNotice).length])
+        .toEqual([false, 1, true, 2, ["r1"], 0]);
+    });
+
+    it("ends its withdrawal when its chat is deleted while it is being sent", async () => {
+      context.answer(MethodName.WaitingMessageRemove, () => Promise.reject(going())).answer(MethodName.ChatDelete, () => null);
+      const withdrawing = store.withdrawWaiting(followed);
+      await Wait.until(() => expect(removals()).toBe(1));
+      await store.deleteConversation("c1");
+
+      expect([await withdrawing, removals(), context.noticeText()]).toEqual([true, 1, null]);
+    });
+
     it("reports any other failure of a second try", async () => {
       context.answer(MethodName.WaitingMessageRemove, () => Promise.reject(removals() < 2 ? going()
         : new RuntimeRequestException(FailureCode.Internal, "The disk is full.")));

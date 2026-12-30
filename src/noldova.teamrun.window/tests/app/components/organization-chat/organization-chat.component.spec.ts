@@ -1775,6 +1775,37 @@ describe("OrganizationChatComponent", () => {
         expect([before, removed()]).toEqual([[], ["w1", "w1", "w1"]]);
       });
 
+      it.each([
+        { name: "before Core refused", isFirst: true },
+        { name: "after Core refused", isFirst: false }
+      ])("ends only the reply it started when just the next page of a list names it, $name, and no list comes after it", async ({ isFirst }) => {
+        const [refusal, page] = [new DeferredResponse(), new DeferredResponse()];
+        await type("Status?");
+        await sendNow();
+        await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replying"]));
+        context.emit(EventName.MessageUpdated, reply("org-bob", MessageStatus.Completed).toJson());
+        context.answer(MethodName.WaitingMessageRemove, () => removed().length < 2 ? refusal.promise
+          : Promise.reject(new RefusedError("The message waits no more.", ErrorCode.NotFound, "w1")));
+        const lists = context.count(MethodName.WaitingMessageList);
+        context.answer(MethodName.WaitingMessageList, () => page.promise);
+        context.emit(EventName.WaitingMessagesChanged, new WaitingMessagesPayload("org-alice", waiting, true).toJson());
+        context.emit(EventName.MessageCreated, reply("org-alice", MessageStatus.Running, "org-alice-r10").toJson());
+        const refuse = (): void => refusal.reject(new RefusedError("It is being sent.", ErrorCode.Conflict, "w1", ProtocolResources.messageSentRefusal));
+
+        await stop();
+        await Wait.until(() => expect(removed().length).toBe(1));
+        if (!isFirst)
+          refuse();
+        page.resolve(went());
+        await Wait.until(() => expect(context.count(MethodName.WaitingMessageList)).toBeGreaterThan(lists));
+        await page.promise;
+        if (isFirst)
+          refuse();
+        await Wait.until(() => expect(stoppedIds()).toEqual(["org-alice-r10"]));
+
+        expect(removed()).toEqual(["w1", "w1"]);
+      });
+
       it("offers no Stop for it once Core says that it waits no more", async () => {
         const list = new DeferredResponse();
         isShown = false;
