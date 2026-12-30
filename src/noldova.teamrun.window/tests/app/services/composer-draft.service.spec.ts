@@ -776,7 +776,8 @@ describe("ComposerDraftService", () => {
 
   it.each([
     ["Hello wor", "Hello world", "alone"], ["Hello wor", "Hello world", "before another text"], ["Hello wor", "Hello world", "after another text"],
-    ["one line\nremoved", "one line", "alone"], ["one line\nremoved", "one line", "before another text"], ["one line\nremoved", "one line", "after another text"]
+    ["one line\nremoved", "one line", "alone"], ["one line\nremoved", "one line", "before another text"],
+    ["one line\nremoved", "one line", "after another text"]
   ])("puts a message back once in another window after a save of %j that got no answer, when %j is kept %s", async (saved, typed, place) => {
     const box = await DraftBox.openAsync(services.provide());
     stored.losesSaves = true;
