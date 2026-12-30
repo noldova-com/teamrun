@@ -28,7 +28,10 @@ export class FileMarks {
   }
 
   public static async changedSinceAsync(folder: string, marks: ReadonlyMap<string, string | null>): Promise<readonly string[]> {
-    const now = await FileMarks.readAsync(folder, [...marks.keys()]);
+    return FileMarks.changedOf(marks, await FileMarks.readAsync(folder, [...marks.keys()]));
+  }
+
+  public static changedOf(marks: ReadonlyMap<string, string | null>, now: ReadonlyMap<string, string | null>): readonly string[] {
     return [...marks].filter(([path, mark]) => mark === Resources.unreadFileMark || now.get(path) !== mark).map(([path]) => path);
   }
 

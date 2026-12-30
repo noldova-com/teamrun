@@ -5,6 +5,10 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
+
+import { createHash } from "node:crypto";
+import { stat } from "node:fs/promises";
+
 import "@noldova/context.core";
 import {
   ChatIdParams, CheckCandidate, CheckedPoint, CheckedRunState, DetailKind, ErrorCode, Event, EventName, type Message, MessageIdParams, MessageSendParams,
@@ -97,8 +101,7 @@ export class WorkChecks {
   }
 
   public async readChangesAsync({ messageId }: MessageIdParams): Promise<WorkCheckChanges> {
-    const { check, folder, marks } = await this.settledAsync(await this.requireKeptAsync(messageId));
-    return new WorkCheckChanges(messageId, check.at, await FileMarks.changedSinceAsync(folder, marks));
+    return this.changesOfAsync(await this.settledAsync(await this.requireKeptAsync(messageId)));
   }
 
   public startAsync(params: WorkCheckStartParams): Promise<WorkCheck> {
@@ -118,13 +121,17 @@ export class WorkChecks {
     await this.publishing;
   }
 
-  public acceptAsync({ messageId, at }: WorkCheckAcceptParams): Promise<void> {
+  public acceptAsync({ messageId, at, seenKey }: WorkCheckAcceptParams): Promise<WorkCheckChanges | null> {
     return this.inTurnAsync(messageId, async () => {
       const kept = await this.requireEndedAsync(messageId, at);
       if (![WorkCheckState.Done, WorkCheckState.Accepted].includes(kept.check.state))
         throw new ServiceException(ErrorCode.Conflict, Resources.workCheckUnfinished, [messageId]);
+      const changes = await this.changesOfAsync(kept);
+      if (changes.files.length > 0 && changes.filesKey !== seenKey)
+        return changes;
       await this.store.saveAsync(kept.withCheck(kept.check.with({ state: WorkCheckState.Accepted })));
       this.publish(kept.check.chatId);
+      return null;
     });
   }
 
@@ -328,6 +335,14 @@ export class WorkChecks {
       return;
     if ((await FileMarks.changedSinceAsync(kept.folder, kept.marks)).length === 0)
       throw new ServiceException(ErrorCode.Conflict, Resources.workCheckNotNew, [messageId]);
+  }
+
+  private async changesOfAsync({ check, folder, marks }: KeptCheck): Promise<WorkCheckChanges> {
+    if (!(await stat(folder).catch(() => null))?.isDirectory())
+      throw new ServiceException(ErrorCode.Unavailable, Resources.workCheckFilesUnread, [check.messageId]);
+    const now = await FileMarks.readAsync(folder, [...marks.keys()]);
+    const key = createHash(Resources.keyDigestAlgorithm).update(JSON.stringify([...now])).digest("hex");
+    return new WorkCheckChanges(check.messageId, check.at, FileMarks.changedOf(marks, now), key);
   }
 
   private async requireKeptAsync(messageId: string): Promise<KeptCheck> {

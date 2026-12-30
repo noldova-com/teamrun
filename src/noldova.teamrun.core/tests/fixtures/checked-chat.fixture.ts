@@ -15,7 +15,8 @@ import { Assert } from "@noldova/context.testing";
 import { AutomationSend, CheckerReach, Resources, TurnDetail } from "@noldova/teamrun.core";
 import {
   type Chat, ChatIdParams, ChatMemberParams, CheckCandidate, DetailKind, EventName, Harness, type Message, MessageAuthor, MessageIdParams,
-  MessageListParams, MessageSendParams, SenderAutomation, type Teammate, TeammateCreateParams, type WorkCheck, WorkCheckAcceptParams, type WorkCheckOptions,
+  MessageListParams, MessageSendParams, SenderAutomation, type Teammate, TeammateCreateParams, type WorkCheck, WorkCheckAcceptParams, type WorkCheckChanges,
+  type WorkCheckOptions,
   WorkCheckSendBackParams, type WorkChecksPayload, WorkCheckStartParams
 } from "@noldova/teamrun.protocol";
 
@@ -144,8 +145,8 @@ export class CheckedChat {
     return new WorkCheckStartParams(reply.id, checker, runsCommands, key ?? commandsKey);
   }
 
-  public async acceptAsync(reply: Message): Promise<void> {
-    await this.host.engine.acceptWorkCheckAsync(new WorkCheckAcceptParams(reply.id, (await this.checkOfAsync(reply)).at));
+  public async acceptAsync(reply: Message, seenKey?: string): Promise<WorkCheckChanges | null> {
+    return this.host.engine.acceptWorkCheckAsync(new WorkCheckAcceptParams(reply.id, (await this.checkOfAsync(reply)).at, seenKey));
   }
 
   public async sendBackAsync(reply: Message, text: string = "Please finish it."): Promise<void> {
@@ -156,10 +157,8 @@ export class CheckedChat {
     return this.host.engine.readWorkCheckAsync(new MessageIdParams(reply.id));
   }
 
-  public async changesAsync(reply: Message): Promise<string> {
-    const { messageId, at, files } = await this.host.engine.readWorkCheckChangesAsync(new MessageIdParams(reply.id));
-    Assert.areEqual(`${reply.id} ${(await this.checkOfAsync(reply)).at}`, `${messageId} ${at}`);
-    return files.join();
+  public changesAsync(reply: Message): Promise<WorkCheckChanges> {
+    return this.host.engine.readWorkCheckChangesAsync(new MessageIdParams(reply.id));
   }
 
   public listAsync(): Promise<WorkChecksPayload> {

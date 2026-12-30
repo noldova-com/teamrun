@@ -163,6 +163,8 @@ export class Resources {
   public static readonly candidatesField: string = "candidates";
   public static readonly commandsField: string = "commands";
   public static readonly commandsKeyField: string = "commandsKey";
+  public static readonly filesKeyField: string = "filesKey";
+  public static readonly seenKeyField: string = "seenKey";
   public static readonly isTrustedField: string = "isTrusted";
   public static readonly goneFoldersField: string = "goneFolders";
   public static readonly isReadableField: string = "isReadable";

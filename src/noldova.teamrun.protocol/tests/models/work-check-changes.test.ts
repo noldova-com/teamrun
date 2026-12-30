@@ -15,10 +15,10 @@ import { WorkCheckChanges } from "@noldova/teamrun.protocol";
 export class WorkCheckChangesTests {
   @TestMethod
   public roundTripsThroughJsonAndRefusesABlankId(): void {
-    const json = { messageId: "m1", at: "2026-12-29T10:00:00.000Z", files: ["src/cart.ts"] };
+    const json = { messageId: "m1", at: "2026-12-29T10:00:00.000Z", files: ["src/cart.ts"], filesKey: "k1" };
 
     Assert.areEqual(JSON.stringify(json), JSON.stringify(WorkCheckChanges.fromJson(json).toJson()));
-    Assert.areEqual("messageId", Assert.throws(() => new WorkCheckChanges(" ", "", []), ArgumentException).parameterName);
+    Assert.areEqual("messageId", Assert.throws(() => new WorkCheckChanges(" ", "", [], ""), ArgumentException).parameterName);
     Assert.throws(() => WorkCheckChanges.fromJson({ ...json, files: null }), JsonException);
   }
 }

@@ -61,7 +61,7 @@ describe("WorkCheckComponent", () => {
     await fixture.whenStable();
   };
   const answerChanges = (files: readonly string[]): FakeWindowPartContext =>
-    context.answer(MethodName.WorkCheckChanges, () => new WorkCheckChanges("m1", done.at, files).toJson());
+    context.answer(MethodName.WorkCheckChanges, () => new WorkCheckChanges("m1", done.at, files, "k1").toJson());
   const openAsync = async (name: string = "Have it checked"): Promise<void> => {
     await press(name);
     await Wait.until(() => expect(rows().length).toBeGreaterThan(0));
@@ -296,6 +296,31 @@ describe("WorkCheckComponent", () => {
     expect([button("Check again"), element().textContent?.includes("Nothing changed since")]).toEqual([undefined, true]);
   });
 
+  it("accepts nothing unseen when it is pressed before the files are read, and accepts what the person then saw", async () => {
+    const [reading, found] = [new DeferredResponse(), new WorkCheckChanges("m1", done.at, ["a.ts"], "k2")];
+    context.answer(MethodName.WorkCheckChanges, () => reading.promise);
+    context.answer(MethodName.WorkCheckAccept, () => found.toJson());
+    await createAsync([done]);
+    await Wait.until(() => expect(context.count(MethodName.WorkCheckChanges)).toBe(1));
+    const line = (): string => (element().querySelector(".since")?.textContent ?? "").trim();
+    const before = line();
+    const accept = Required.of(button("Accept"));
+    accept.focus();
+
+    await press("Accept");
+    await Wait.until(() => expect(line()).toContain("1 file changed since"));
+    reading.resolve(new WorkCheckChanges("m1", done.at, [], "k1").toJson());
+    await reading.promise;
+    await fixture.whenStable();
+    expect([before, line().includes("a.ts"), button("Check again") !== undefined, element().querySelector(".line"), document.activeElement === accept])
+      .toEqual(["", true, true, null, true]);
+    context.answer(MethodName.WorkCheckAccept, () => null);
+    await press("Accept");
+
+    expect(context.allParametersOf(MethodName.WorkCheckAccept))
+      .toEqual(["", "k2"].map(t => new WorkCheckAcceptParams("m1", done.at, t).toJson()));
+  });
+
   it("asks what changed only while it is in view, and again when the window comes back or a new check ends", async () => {
     const asked = (): number => context.count(MethodName.WorkCheckChanges);
     const box = document.createElement("div");
@@ -374,7 +399,7 @@ describe("WorkCheckComponent", () => {
 
     expect([context.count(MethodName.WorkCheckStop), context.count(MethodName.WorkCheckAccept)]).toEqual([1, 1]);
     expect(context.allParametersOf(MethodName.WorkCheckSendBack)).toEqual([new WorkCheckSendBackParams("m1", done.at, "Keep the total.").toJson()]);
-    expect(context.allParametersOf(MethodName.WorkCheckAccept)).toEqual([new WorkCheckAcceptParams("m1", done.at).toJson()]);
+    expect(context.allParametersOf(MethodName.WorkCheckAccept)).toEqual([new WorkCheckAcceptParams("m1", done.at, "k0").toJson()]);
     expect(element().querySelector("[role='alert']")).toBeNull();
   });
 

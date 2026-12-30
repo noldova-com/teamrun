@@ -15,22 +15,24 @@ export class WorkCheckChanges {
   public readonly messageId: string;
   public readonly at: string;
   public readonly files: readonly string[];
+  public readonly filesKey: string;
 
-  public constructor(messageId: string, at: string, files: readonly string[]) {
+  public constructor(messageId: string, at: string, files: readonly string[], filesKey: string) {
     ArgumentException.throwIfNullOrWhitespace(messageId, Resources.messageIdField);
 
     this.messageId = messageId;
     this.at = at;
     this.files = [...files];
+    this.filesKey = filesKey;
   }
 
   public static fromJson(value: unknown, path?: string): WorkCheckChanges {
     const reader = JsonReader.fromValue(value, path);
     return new WorkCheckChanges(reader.readNonBlankString(Resources.messageIdField), reader.readString(Resources.atField),
-      reader.readStringArray(Resources.filesField));
+      reader.readStringArray(Resources.filesField), reader.readString(Resources.filesKeyField));
   }
 
   public toJson(): JsonObject {
-    return { messageId: this.messageId, at: this.at, files: [...this.files] };
+    return { messageId: this.messageId, at: this.at, files: [...this.files], filesKey: this.filesKey };
   }
 }

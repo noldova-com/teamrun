@@ -420,6 +420,7 @@ export class Resources {
   public static readonly workCheckNewer: string = "A newer check took this one's place. Please look at it first.";
   public static readonly workCheckHeld: string = "TeamRun holds all teammates now, so no check can start.";
   public static readonly workCheckReplyRuns: string = "The reply is still being written.";
+  public static readonly workCheckFilesUnread: string = "The files can't be read now.";
   public static readonly workCheckNotFound: string = "This check isn't there any more.";
   public static readonly workCheckUnfinished: string = "The check didn't finish, so there is nothing to accept.";
   public static readonly workCheckRewinds: string = "The chat goes back to an earlier message now. Try again when it has.";

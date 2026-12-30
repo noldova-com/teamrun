@@ -53,11 +53,13 @@ LICENSE file in the root directory of this source tree.
     }
   </div>
   @if (isDone()) {
-    <div class="row since">
-      <span class="material-symbols-rounded icon" [class]="hasChanges() ? 'open' : 'soft'" aria-hidden="true">history</span>
-      <p [nolTooltip]="names()" [nolTooltipTruncated]="true">
-        <span [class]="hasChanges() ? 'name' : 'soft'">{{ since() }}</span>@if (hasChanges()) {&ngsp;<span class="soft">{{ names() }}</span>}
-      </p>
+    <div class="row since" [attr.aria-live]="isPressed() ? 'polite' : null">
+      @if (news(); as read) {
+        <span class="material-symbols-rounded icon" [class]="hasChanges() ? 'open' : 'soft'" aria-hidden="true">history</span>
+        <p [nolTooltip]="read.names" [nolTooltipTruncated]="true">
+          <span [class]="hasChanges() ? 'name' : 'soft'">{{ read.said }}</span>@if (hasChanges()) {&ngsp;<span class="soft">{{ read.names }}</span>}
+        </p>
+      }
     </div>
   }
   @if (draft().asked() !== null) {
@@ -85,7 +87,7 @@ LICENSE file in the root directory of this source tree.
         <button type="button" nol-button [variant]="secondary" (click)="stopped.emit()">Stop the check</button>
       } @else {
         @if (isDone()) {
-          <button type="button" nol-button [variant]="isClean() && !hasChanges() ? primary : secondary" (click)="accepted.emit()">
+          <button type="button" nol-button [variant]="isClean() && !hasChanges() ? primary : secondary" (click)="accept()">
             {{ isClean() ? "Accept" : "Accept as it is" }}
           </button>
         }

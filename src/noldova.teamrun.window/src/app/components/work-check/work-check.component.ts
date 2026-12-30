@@ -17,6 +17,7 @@ import { AvatarSize, ButtonComponent, ButtonVariant, MenuComponent, MenuGroupCom
 
 import { Resources } from "../../../resources";
 import type { CheckDraft } from "../../models/check-draft";
+import type { CheckNews } from "../../models/check-news";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ConversationActions } from "../../services/conversation-actions";
 import { OrganizationStoreService } from "../../services/organization-store.service";
@@ -59,11 +60,11 @@ export class WorkCheckComponent {
   protected readonly isOffered: Signal<boolean> = computed(() => this.checks.isOffered(this.chatId()));
   protected readonly check: Signal<WorkCheck | null> = computed(() => this.checks.checkOf(this.chatId(), this.messageId()));
   protected readonly isAccepted: Signal<boolean> = computed(() => this.check()?.state === WorkCheckState.Accepted);
-  protected readonly changes: Signal<readonly string[] | null> = computed(() => {
+  protected readonly news: Signal<CheckNews | null> = computed(() => {
     const check = this.check();
-    return Object.isNull(check) ? null : this.checks.changesOf(check);
+    return Object.isNull(check) ? null : this.checks.newsOf(check);
   });
-  protected readonly canRepeat: Signal<boolean> = computed(() => this.check()?.state !== WorkCheckState.Done || (this.changes() ?? []).length > 0);
+  protected readonly canRepeat: Signal<boolean> = computed(() => this.check()?.state !== WorkCheckState.Done || (this.news()?.files ?? []).length > 0);
   private readonly isInView: WritableSignal<boolean> = signal(false);
 
   public constructor() {
@@ -92,10 +93,6 @@ export class WorkCheckComponent {
 
   protected timeOf({ at }: WorkCheck): string {
     return this.times.time(at);
-  }
-
-  protected dayOf({ at }: WorkCheck): string {
-    return this.times.shortDateTime(at);
   }
 
   protected acceptedBy({ checker }: WorkCheck): string {

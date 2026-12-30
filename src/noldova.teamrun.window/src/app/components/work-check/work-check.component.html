@@ -13,7 +13,7 @@ LICENSE file in the root directory of this source tree.
       <span>{{ acceptedBy(work) }}</span>
     </p>
   } @else {
-    <nol-checked-card [work]="work" [time]="timeOf(work)" [checkedAt]="dayOf(work)" [changes]="changes()"
+    <nol-checked-card [work]="work" [time]="timeOf(work)" [news]="news()"
       [initials]="initialsOf(work)" [color]="colorOf(work)" [problem]="problem()"
       [draft]="draftFor(work)" (accepted)="accept(work)" (stopped)="stop()" (sentBack)="sendBack(work, $event)" (shown)="shown.emit()">
       @if (isOffered()) {

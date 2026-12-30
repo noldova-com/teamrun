@@ -112,9 +112,9 @@ describe("HistoryComponent with the checks of replies' work", () => {
     await feed.openAsync();
     await Wait.until(() => expect(asked()).toEqual([{ messageId: "m5" }]));
     const first = tops();
-    expect(feed.all("nol-checked-card .since").map(t => t.textContent.includes("Checked "))).toContain(true);
+    expect(new Set(feed.all("nol-checked-card .since").map(t => t.textContent.trim()))).toEqual(new Set([""]));
 
-    late.resolve(new WorkCheckChanges("m5", SampleData.timestamp, ["b.ts"]).toJson());
+    late.resolve(new WorkCheckChanges("m5", SampleData.timestamp, ["b.ts"], "k1").toJson());
     await Wait.until(() => expect(feed.all("nol-checked-card .since").at(-1)?.textContent).toContain("1 file changed since"));
     await feed.view.settleAsync();
 

@@ -251,7 +251,10 @@ export class RequestDispatcherTests {
     const { at } = await work.endedAsync(reply);
     const { files } = WorkCheckChanges.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WorkCheckChanges, params));
     const stopped = await RequestDispatcherTests.succeed(host, MethodName.WorkCheckStop, params);
-    const accepted = await RequestDispatcherTests.succeed(host, MethodName.WorkCheckAccept, new WorkCheckAcceptParams(reply.id, at).toJson());
+    work.write({ "src/cart.ts": "other\n" });
+    const unseen = WorkCheckChanges.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WorkCheckAccept,
+      new WorkCheckAcceptParams(reply.id, at).toJson()));
+    const accepted = await RequestDispatcherTests.succeed(host, MethodName.WorkCheckAccept, new WorkCheckAcceptParams(reply.id, at, unseen.filesKey).toJson());
     const listed = WorkChecksPayload.fromJson(await RequestDispatcherTests.succeed(host, MethodName.WorkCheckList, chat));
     const sent = await RequestDispatcherTests.succeed(host, MethodName.WorkCheckSendBack, new WorkCheckSendBackParams(reply.id, at, "Once more.").toJson());
     await host.engine.waitForIdle();
@@ -271,6 +274,7 @@ export class RequestDispatcherTests {
 
     Assert.areEqual(work.checker.id, options.candidates.map(t => t.teammateId).join());
     Assert.areEqual(`${WorkCheckState.Running} 0`, `${started.state} ${files.length}`);
+    Assert.areEqual("src/cart.ts", unseen.files.join());
     Assert.areEqual("Accepted true 0 false", [listed.checks.map(t => t.state).join(), listed.isOffered, hidden.checks.length, hidden.isOffered].join(" "));
     Assert.areEqual("true 0 0", [read.isReadable, read.folders.length, read.goneFolders.length].join(" "));
     Assert.areEqual("1 1 1 1", told.slice(1).map((t, i) => t - (told[i] ?? 0)).join(" "));

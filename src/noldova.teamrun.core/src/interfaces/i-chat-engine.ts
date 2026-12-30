@@ -131,7 +131,7 @@ export interface IChatEngine {
   readWorkCheckChangesAsync(params: MessageIdParams): Promise<WorkCheckChanges>;
   startWorkCheckAsync(params: WorkCheckStartParams): Promise<WorkCheck>;
   stopWorkCheckAsync(params: MessageIdParams): Promise<void>;
-  acceptWorkCheckAsync(params: WorkCheckAcceptParams): Promise<void>;
+  acceptWorkCheckAsync(params: WorkCheckAcceptParams): Promise<WorkCheckChanges | null>;
   sendWorkBackAsync(params: WorkCheckSendBackParams): Promise<void>;
   listPrivateFoldersAsync(): Promise<PrivateFoldersPayload>;
   removePrivateFolderAsync(folder: PrivateFolder): Promise<void>;

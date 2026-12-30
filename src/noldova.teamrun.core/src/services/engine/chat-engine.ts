@@ -793,7 +793,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     return this.workChecks.stopAsync(params);
   }
 
-  public acceptWorkCheckAsync(params: WorkCheckAcceptParams): Promise<void> {
+  public acceptWorkCheckAsync(params: WorkCheckAcceptParams): Promise<WorkCheckChanges | null> {
     return this.workChecks.acceptAsync(params);
   }
 

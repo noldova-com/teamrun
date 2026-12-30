@@ -4098,7 +4098,7 @@ export interface IChatEngine {
   /**
    * Reads a check's files again, to tell which of them changed after it.
    * @param params The reply.
-   * @throws {ServiceException} When the check is gone.
+   * @throws {ServiceException} When the check is gone, or its folder can't be read.
    */
   readWorkCheckChangesAsync(params: MessageIdParams): Promise<WorkCheckChanges>;
   /**
@@ -4113,11 +4113,12 @@ export interface IChatEngine {
    */
   stopWorkCheckAsync(params: MessageIdParams): Promise<void>;
   /**
-   * Notes that the person accepts checked work.
-   * @param params The reply and the check the person saw.
-   * @throws {ServiceException} While the check runs, or when there is none or a newer one.
+   * Notes that the person accepts checked work, unless a checked file changed and the person didn't see that.
+   * @param params The reply, the check and the changes the person saw.
+   * @returns `null` once it is accepted, or the changes the person has to see first.
+   * @throws {ServiceException} While the check runs, when there is none or a newer one, or when the folder can't be read.
    */
-  acceptWorkCheckAsync(params: WorkCheckAcceptParams): Promise<void>;
+  acceptWorkCheckAsync(params: WorkCheckAcceptParams): Promise<WorkCheckChanges | null>;
   /**
    * Sends checked work back to its author, once, and ends the check.
    * @param params The reply, the check the person saw and the person's words.
@@ -21506,7 +21507,7 @@ export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILast
   /**
    * Reads a check's files again, to tell which of them changed after it.
    * @param params The reply.
-   * @throws {ServiceException} When the check is gone.
+   * @throws {ServiceException} When the check is gone, or its folder can't be read.
    */
   public readWorkCheckChangesAsync(params: MessageIdParams): Promise<WorkCheckChanges>;
   /**
@@ -21521,11 +21522,12 @@ export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILast
    */
   public stopWorkCheckAsync(params: MessageIdParams): Promise<void>;
   /**
-   * Notes that the person accepts checked work.
-   * @param params The reply and the check the person saw.
-   * @throws {ServiceException} While the check runs, or when there is none or a newer one.
+   * Notes that the person accepts checked work, unless a checked file changed and the person didn't see that.
+   * @param params The reply, the check and the changes the person saw.
+   * @returns `null` once it is accepted, or the changes the person has to see first.
+   * @throws {ServiceException} While the check runs, when there is none or a newer one, or when the folder can't be read.
    */
-  public acceptWorkCheckAsync(params: WorkCheckAcceptParams): Promise<void>;
+  public acceptWorkCheckAsync(params: WorkCheckAcceptParams): Promise<WorkCheckChanges | null>;
   /**
    * Sends checked work back to its author, once, and ends the check.
    * @param params The reply, the check the person saw and the person's words.
@@ -27629,6 +27631,13 @@ export declare class FileMarks {
    * @returns Their paths, with each that couldn't be read then or can't be read now.
    */
   public static changedSinceAsync(folder: string, marks: ReadonlyMap<string, string | null>): Promise<readonly string[]>;
+  /**
+   * Compares marks with those read before.
+   * @param marks The marks read before.
+   * @param now The marks read now.
+   * @returns The paths of the files that hold something else, with each that couldn't be read then or can't be read now.
+   */
+  public static changedOf(marks: ReadonlyMap<string, string | null>, now: ReadonlyMap<string, string | null>): readonly string[];
 }
 
 /**

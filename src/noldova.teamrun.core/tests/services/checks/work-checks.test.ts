@@ -58,7 +58,7 @@ export class WorkChecksTests {
     Assert.areEqual("Done Bob Ada 1 2 0 0", WorkChecksTests.lineOf(check));
     Assert.areEqual("The cart keeps its items. You asked for it.", `${check.what} ${check.why}`);
     Assert.areEqual("Nothing was built or tested.", check.runs.map(t => t.text).join());
-    Assert.areEqual("", [...check.limits, ...check.points, check.step, await work.changesAsync(reply)].join(""));
+    Assert.areEqual("", [...check.limits, ...check.points, check.step, ...(await work.changesAsync(reply)).files].join(""));
     Assert.areEqual(1, (await work.messagesAsync()).length);
     await host.engine.shutdown();
   }
@@ -371,7 +371,48 @@ export class WorkChecksTests {
     const readForTheList = files;
     await work.changesAsync(reply);
 
-    Assert.areEqual("NotFound 1 0 1", [missing.code, listed, readForTheList, files].join(" "));
+    Assert.areEqual("NotFound 1 0 1", [missing.info.name, listed, readForTheList, files].join(" "));
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  public async acceptsChangedFilesOnlyAsThePersonSawThem(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    work.answer([]);
+    const reply = await work.replyAsync();
+    const { at } = await work.checkAsync(reply);
+    work.write({ "src/cart.ts": "other\n" });
+
+    const unseen = await work.acceptAsync(reply);
+    const kept = (await work.checkOfAsync(reply)).state;
+    const seen = await work.changesAsync(reply);
+    work.write({ "src/cart.ts": "another\n" });
+    const changedAgain = await work.acceptAsync(reply, seen.filesKey);
+    const accepted = await work.acceptAsync(reply, changedAgain?.filesKey);
+
+    Assert.areEqual(`${reply.id} ${at} src/cart.ts`, `${unseen?.messageId} ${unseen?.at} ${unseen?.files.join()}`);
+    Assert.areEqual(`Done ${seen.filesKey} src/cart.ts`, `${kept} ${unseen?.filesKey} ${changedAgain?.files.join()}`);
+    Assert.areNotEqual(seen.filesKey, changedAgain?.filesKey);
+    Assert.areEqual("null Accepted", `${accepted} ${(await work.checkOfAsync(reply)).state}`);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  public async acceptsNothingWhileTheFolderCantBeRead(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    work.answer([]);
+    const reply = await work.replyAsync();
+    await work.checkAsync(reply);
+    renameSync(work.folder, `${work.folder}-away`);
+
+    const refused = [await Assert.throwsAsync(() => work.changesAsync(reply), ServiceException),
+      await Assert.throwsAsync(() => work.acceptAsync(reply), ServiceException)];
+    renameSync(`${work.folder}-away`, work.folder);
+
+    Assert.areEqual("The files can't be read now.|The files can't be read now.", refused.map(t => t.message).join("|"));
+    Assert.areEqual("Done", (await work.checkOfAsync(reply)).state);
     await host.engine.shutdown();
   }
 
@@ -388,11 +429,11 @@ export class WorkChecksTests {
     const accepted = await Assert.throwsAsync(() => work.startAsync(reply), ServiceException);
     const state = (await work.checkOfAsync(reply)).state;
     work.write({ "src/cart.ts": "other\n" });
-    const changed = await work.changesAsync(reply);
+    const { files } = await work.changesAsync(reply);
     const again = await work.checkAsync(reply);
 
     Assert.areEqual("This change is checked already.|This change is checked already.", `${same.message}|${accepted.message}`);
-    Assert.areEqual("Accepted src/cart.ts Done", `${state} ${changed} ${again.state}`);
+    Assert.areEqual("Accepted src/cart.ts Done", `${state} ${files.join()} ${again.state}`);
     await host.engine.shutdown();
   }
 
@@ -678,10 +719,11 @@ export class WorkChecksTests {
     const old = await work.checkAsync(reply);
     work.write({ "src/cart.ts": "other\n" });
     const start = await work.startOfAsync(reply, false, "");
+    const { filesKey } = await work.changesAsync(reply);
     using held = new HeldSave(host.context.database.connection, statement);
     const order: string[] = [];
 
-    const changing = (what === "accepted" ? host.engine.acceptWorkCheckAsync(new WorkCheckAcceptParams(reply.id, old.at))
+    const changing = (what === "accepted" ? host.engine.acceptWorkCheckAsync(new WorkCheckAcceptParams(reply.id, old.at, filesKey))
       : host.engine.sendWorkBackAsync(new WorkCheckSendBackParams(reply.id, old.at, "Please finish it."))).then(() => order.push(what));
     await held.reached.promise;
     const starting = host.engine.startWorkCheckAsync(start).then(() => order.push("started"));

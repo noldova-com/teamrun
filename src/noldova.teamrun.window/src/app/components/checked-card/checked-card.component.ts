@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, type InputSignal, output, type OutputEmitterRef, type Signal,
-  viewChild } from "@angular/core";
+import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, type InputSignal, output, type OutputEmitterRef, type Signal, signal,
+  viewChild, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
 import { CheckedRunState, type WorkCheck, WorkCheckState } from "@noldova/teamrun.protocol";
@@ -16,6 +16,7 @@ import { AvatarComponent, AvatarSize, ButtonComponent, ButtonVariant, CardCompon
 
 import type { ICopiedLine } from "../../interfaces/i-copied-line";
 import { CheckDraft } from "../../models/check-draft";
+import type { CheckNews } from "../../models/check-news";
 import { CopiedPart } from "../../models/copied-part";
 
 @Component({
@@ -31,8 +32,7 @@ export class CheckedCardComponent implements ICopiedLine {
 
   public readonly work: InputSignal<WorkCheck> = input.required<WorkCheck>();
   public readonly time: InputSignal<string> = input.required<string>();
-  public readonly checkedAt: InputSignal<string> = input.required<string>();
-  public readonly changes: InputSignal<readonly string[] | null> = input<readonly string[] | null>(null);
+  public readonly news: InputSignal<CheckNews | null> = input<CheckNews | null>(null);
   public readonly initials: InputSignal<string | null> = input<string | null>(null);
   public readonly color: InputSignal<number | null> = input<number | null>(null);
   public readonly problem: InputSignal<string | null> = input<string | null>(null);
@@ -42,6 +42,7 @@ export class CheckedCardComponent implements ICopiedLine {
   public readonly shown: OutputEmitterRef<void> = output<void>();
   public readonly sentBack: OutputEmitterRef<string> = output<string>();
 
+  protected readonly isPressed: WritableSignal<boolean> = signal(false);
   protected readonly byline: AvatarSize = AvatarSize.Byline;
   protected readonly primary: ButtonVariant = ButtonVariant.Primary;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
@@ -79,16 +80,7 @@ export class CheckedCardComponent implements ICopiedLine {
     return found === 0 ? "checked it and found no fault."
       : `checked it. It found ${found === 1 ? "1 fault" : `${found} faults`}, and ${writer} settled ${found === 1 ? "it" : found === 2 ? "both" : "them all"}.`;
   });
-  protected readonly names: Signal<string> = computed(() => (this.changes() ?? []).join(", "));
-  protected readonly hasChanges: Signal<boolean> = computed(() => this.names() !== String.empty);
-  protected readonly since: Signal<string> = computed(() => {
-    const changes = this.changes();
-    if (Object.isNull(changes))
-      return `Checked ${this.checkedAt()}`;
-    if (changes.length === 0)
-      return "Nothing changed since";
-    return `${changes.length} ${changes.length === 1 ? "file" : "files"} changed since`;
-  });
+  protected readonly hasChanges: Signal<boolean> = computed(() => (this.news()?.files ?? []).length > 0);
   protected readonly outdated: string = "The check changed while you wrote. Read it before you send your words back.";
   public readonly copiedParts: Signal<readonly (CopiedPart | string)[]> = computed(() => {
     const work = this.work();
@@ -99,7 +91,7 @@ export class CheckedCardComponent implements ICopiedLine {
       ...work.runs.flatMap(t => [t.text, CopiedPart.block(t.output)]),
       ...work.unsure.map(t => `Not sure: ${t}`),
       ...work.limits,
-      ...this.isDone() ? [`${this.since()} ${this.names()}`.trim()] : [],
+      ...this.isDone() ? [this.news()].filter(t => !Object.isNull(t)).map(t => `${t.said} ${t.names}`.trim()) : [],
       ...this.isOutdated() ? [this.outdated] : []
     ];
   });
@@ -107,6 +99,11 @@ export class CheckedCardComponent implements ICopiedLine {
   protected open(): void {
     this.draft().asked.set(this.work());
     afterNextRender(() => this.words()?.nativeElement.focus(), { injector: this.injector });
+  }
+
+  protected accept(): void {
+    this.isPressed.set(true);
+    this.accepted.emit();
   }
 
   protected write(field: EventTarget | null): void {

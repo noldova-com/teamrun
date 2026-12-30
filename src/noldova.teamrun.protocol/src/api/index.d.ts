@@ -1532,7 +1532,7 @@ export declare enum MethodName {
   WorkCheckRead = "WorkCheckRead",
   /**
    * Reads the checked files again, to tell which of them changed after the check. Parameters: `MessageIdParams`. Result: `WorkCheckChanges`;
-   * `NotFound` when the check is gone.
+   * `NotFound` when the check is gone, and `Unavailable` when the folder can't be read.
    */
   WorkCheckChanges = "WorkCheckChanges",
   /**
@@ -1544,8 +1544,9 @@ export declare enum MethodName {
   /** Stops a running check with everything it started, and answers once it has ended. Parameters: `MessageIdParams`. Result: `null`. */
   WorkCheckStop = "WorkCheckStop",
   /**
-   * Notes that the person accepts checked work; commits nothing. Parameters: `WorkCheckAcceptParams`. Result: `null`; `Conflict` while it runs, or
-   * when a newer check took its place.
+   * Compares the checked files and notes that the person accepts the work, unless one changed and the person didn't see that; commits nothing.
+   * Parameters: `WorkCheckAcceptParams`. Result: `null` once it is accepted, or the `WorkCheckChanges` the person has to see first; `Conflict` while it
+   * runs, or when a newer check took its place, and `Unavailable` when the folder can't be read.
    */
   WorkCheckAccept = "WorkCheckAccept",
   /**
@@ -24403,15 +24404,18 @@ export declare class WorkCheckChanges {
   public readonly at: string;
   /** The files that hold something else now; none when nothing changed or the check has no result. */
   public readonly files: readonly string[];
+  /** What the checked files hold now, as one key; it changes when one of them does. */
+  public readonly filesKey: string;
 
   /**
    * Initializes the value.
    * @param messageId The checked reply's id.
    * @param at The time of the check the files were compared with.
    * @param files The files that hold something else now.
+   * @param filesKey What the checked files hold now, as one key.
    * @throws {ArgumentException} When `messageId` is blank.
    */
-  public constructor(messageId: string, at: string, files: readonly string[]);
+  public constructor(messageId: string, at: string, files: readonly string[], filesKey: string);
 
   /**
    * Reads the value from JSON.
@@ -24508,14 +24512,17 @@ export declare class WorkCheckAcceptParams {
   public readonly messageId: string;
   /** The time of the check the person saw, its `at`. */
   public readonly at: string;
+  /** The `filesKey` of the changes the person saw; empty when the card showed none. */
+  public readonly seenKey: string;
 
   /**
    * Initializes the value.
    * @param messageId The reply's id.
    * @param at The time of the check the person saw, its `at`.
+   * @param seenKey The `filesKey` of the changes the person saw; empty by default, when the card showed none.
    * @throws {ArgumentException} When `messageId` or `at` is blank.
    */
-  public constructor(messageId: string, at: string);
+  public constructor(messageId: string, at: string, seenKey?: string);
 
   /**
    * Reads the value from JSON.

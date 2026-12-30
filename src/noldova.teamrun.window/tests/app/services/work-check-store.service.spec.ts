@@ -180,42 +180,45 @@ describe("WorkCheckStoreService", () => {
       [new WorkCheckSendBackParams("m1", work.at, "Keep the total.").toJson()]]);
   });
 
-  it("asks once what changed after a check, takes no answer about an older check and asks again on the next round", async () => {
+  it("asks once what changed after a check, takes no answer about an older check, asks again on the next round and says when it can't be read", async () => {
     const work = new WorkCheck("c1", "m1", "ben", "Ben", "Codex", "Ada", WorkCheckState.Done, SampleData.timestamp);
     const newer = work.with({ at: "2026-12-29T10:00:00.000Z" });
     const late = new DeferredResponse();
     context.answer(MethodName.WorkCheckChanges, () => late.promise);
     store.look(work);
     store.look(work);
-    expect([store.changesOf(work), context.allParametersOf(MethodName.WorkCheckChanges)]).toEqual([null, [new MessageIdParams("m1").toJson()]]);
+    expect([store.newsOf(work), context.allParametersOf(MethodName.WorkCheckChanges)]).toEqual([null, [new MessageIdParams("m1").toJson()]]);
 
-    context.answer(MethodName.WorkCheckChanges, () => new WorkCheckChanges("m1", newer.at, ["b.ts"]).toJson());
+    context.answer(MethodName.WorkCheckChanges, () => new WorkCheckChanges("m1", newer.at, ["b.ts"], "k2").toJson());
     store.look(newer);
-    await Wait.until(() => expect(store.changesOf(newer)).toEqual(["b.ts"]));
-    late.resolve(new WorkCheckChanges("m1", work.at, ["a.ts"]).toJson());
+    await Wait.until(() => expect(store.newsOf(newer)?.files).toEqual(["b.ts"]));
+    late.resolve(new WorkCheckChanges("m1", work.at, ["a.ts"], "k1").toJson());
     await late.promise;
     await Promise.resolve();
-    expect([store.changesOf(work), store.changesOf(newer)]).toEqual([null, ["b.ts"]]);
+    expect([store.newsOf(work), store.newsOf(newer)?.files]).toEqual([null, ["b.ts"]]);
 
     context.fail(MethodName.WorkCheckChanges, "The folder is gone.");
     EngineResync.request(context);
     store.look(newer);
-    await Promise.resolve();
-    expect([store.changesOf(newer), context.count(MethodName.WorkCheckChanges)]).toEqual([["b.ts"], 3]);
+    await Wait.until(() => expect(store.newsOf(newer)?.isRead).toBe(false));
+    expect(context.count(MethodName.WorkCheckChanges)).toBe(3);
   });
 
   it("forgets what changed once the chat was left, so its next opening claims nothing", async () => {
     const work = new WorkCheck("c1", "m1", "ben", "Ben", "Codex", "Ada", WorkCheckState.Done, SampleData.timestamp);
-    context.answer(MethodName.WorkCheckChanges, () => new WorkCheckChanges("m1", work.at, []).toJson());
+    context.answer(MethodName.WorkCheckChanges, () => new WorkCheckChanges("m1", work.at, [], "k1").toJson());
     await store.openAsync("c1");
     store.look(work);
-    await Wait.until(() => expect(store.changesOf(work)).toEqual([]));
+    await Wait.until(() => expect(store.newsOf(work)?.files).toEqual([]));
 
     WorkCheckStoreService.leave(context, "c1");
-    expect(store.changesOf(work)).toBeNull();
+    expect(store.newsOf(work)).toBeNull();
+    context.answer(MethodName.WorkCheckAccept, () => new WorkCheckChanges("m1", work.at, ["a.ts"], "k2").toJson());
+    await store.acceptAsync(work);
+    expect(store.newsOf(work)).toBeNull();
     store.look(work);
 
-    await Wait.until(() => expect(store.changesOf(work)).toEqual([]));
+    await Wait.until(() => expect(store.newsOf(work)?.files).toEqual([]));
     expect(context.count(MethodName.WorkCheckChanges)).toBe(2);
   });
 

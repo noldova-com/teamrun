@@ -9,12 +9,13 @@
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import "@noldova/context.core";
-import { CheckedPoint, CheckedRun, CheckedRunState, WorkCheck, WorkCheckState } from "@noldova/teamrun.protocol";
+import { CheckedPoint, CheckedRun, CheckedRunState, WorkCheck, WorkCheckChanges, WorkCheckState } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { userEvent } from "vitest/browser";
 
 import { CheckedCardComponent } from "../../../../src/app/components/checked-card/checked-card.component";
+import { CheckNews } from "../../../../src/app/models/check-news";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -49,9 +50,10 @@ describe("CheckedCardComponent", () => {
     field.dispatchEvent(new Event("input"));
     await fixture.whenStable();
   };
-  const showAsync = async (work: WorkCheck, changes: readonly string[] | null = null): Promise<void> => {
+  const newsOf = (...files: readonly string[]): CheckNews => CheckNews.of(new WorkCheckChanges("m1", base.at, files, "k1"));
+  const showAsync = async (work: WorkCheck, news: CheckNews | null = null): Promise<void> => {
     fixture.componentRef.setInput("work", work);
-    fixture.componentRef.setInput("changes", changes);
+    fixture.componentRef.setInput("news", news);
     await fixture.whenStable();
   };
 
@@ -59,7 +61,6 @@ describe("CheckedCardComponent", () => {
     fixture = TestBed.createComponent(CheckedCardComponent);
     fixture.componentRef.setInput("work", base);
     fixture.componentRef.setInput("time", "8:00 AM");
-    fixture.componentRef.setInput("checkedAt", "Sep 10, 8:00 AM");
     said = [];
     fixture.componentInstance.accepted.subscribe(() => said.push("accepted"));
     fixture.componentInstance.stopped.subscribe(() => said.push("stopped"));
@@ -99,19 +100,19 @@ describe("CheckedCardComponent", () => {
     expect(text()).toContain("1 file, 1 line added, 0 removed");
   });
 
-  it("says when it was checked until the files are read, then what changed, and nothing for a check without a result", async () => {
-    const line = (): string | undefined => element().querySelector(".since p")?.textContent.replaceAll(/\s+/gu, " ").trim();
+  it("keeps an empty line until the files are read, then says what changed, and has none for a check without a result", async () => {
+    const line = (): string | undefined => element().querySelector(".since")?.textContent.replace("history", "").replaceAll(/\s+/gu, " ").trim();
     const said: (string | undefined)[] = [];
-    for (const changes of [null, [], ["a.ts"], ["a.ts", "b.ts"]]) {
-      await showAsync(base, changes);
+    for (const news of [null, newsOf(), newsOf("a.ts"), newsOf("a.ts", "b.ts"), CheckNews.unread(base.at)]) {
+      await showAsync(base, news);
       said.push(line());
     }
     for (const state of [WorkCheckState.Running, WorkCheckState.Stopped, WorkCheckState.Failed]) {
-      await showAsync(base.with({ state }), []);
+      await showAsync(base.with({ state }), newsOf());
       said.push(line());
     }
 
-    expect(said).toEqual(["Checked Sep 10, 8:00 AM", "Nothing changed since", "1 file changed since a.ts", "2 files changed since a.ts, b.ts",
+    expect(said).toEqual(["", "Nothing changed since", "1 file changed since a.ts", "2 files changed since a.ts, b.ts", "The files can't be read now",
       undefined, undefined, undefined]);
   });
 
@@ -135,10 +136,12 @@ describe("CheckedCardComponent", () => {
       .toEqual([["Accept", "Send back", "Show the change"], true, "polite"]);
     const accept = Required.of(element().querySelector(".acts button"));
     const looks = [accept.className];
-    await showAsync(base, ["a.ts"]);
+    await showAsync(base, newsOf("a.ts"));
     looks.push(accept.className);
-    expect([buttons()[0], looks[0] === looks[1]]).toEqual(["Accept", false]);
+    const line = Required.of(element().querySelector(".since"));
+    expect([buttons()[0], looks[0] === looks[1], line.getAttribute("aria-live")]).toEqual(["Accept", false, null]);
     await press("Accept");
+    expect(line.getAttribute("aria-live")).toBe("polite");
     await press("Show the change");
 
     expect(said).toEqual(["stopped", "accepted", "shown"]);
@@ -244,10 +247,11 @@ describe("CheckedCardComponent", () => {
       });
       await showAsync(base.with({ what: "The cart keeps its items." }));
       const first = places();
-      const line = parseFloat(getComputedStyle(Required.of(element().querySelector(".since p"))).lineHeight);
+      const line = parseFloat(getComputedStyle(Required.of(element().querySelector(".rows p"))).lineHeight);
 
-      for (const changes of [[], ["a.ts"], Array.from({ length: 40 }, (_, index) => `src/parts/part-${index}.ts`)]) {
-        await showAsync(base.with({ what: "The cart keeps its items." }), changes);
+      for (const news of [newsOf(), newsOf("a.ts"), newsOf(...Array.from({ length: 40 }, (_, index) => `src/parts/part-${index}.ts`)),
+        CheckNews.unread(base.at)]) {
+        await showAsync(base.with({ what: "The cart keeps its items." }), news);
         expect(places()).toEqual(first);
       }
       expect(Required.of(element().querySelector(".since p")).getBoundingClientRect().height).toBeCloseTo(line, 0);
@@ -258,10 +262,10 @@ describe("CheckedCardComponent", () => {
       { width: 15, isLater: false }, { width: 15, isLater: true }, { width: 20, isLater: false }, { width: 48, isLater: false }, { width: 48, isLater: true }
     ])("cuts and covers nothing at $width rem, names every control and starts all texts at one edge, later: $isLater", async ({ width, isLater }) => {
       element().style.width = `${width}rem`;
-      await showAsync(full, ["a.ts"]);
+      await showAsync(full, newsOf("a.ts"));
       await press("Send back");
       if (isLater)
-        await showAsync(full.with({ at: newer }), ["a.ts"]);
+        await showAsync(full.with({ at: newer }), newsOf("a.ts"));
       const card = element().getBoundingClientRect();
 
       expect(element().scrollWidth).toBeLessThanOrEqual(element().clientWidth);

@@ -18,6 +18,7 @@ import {
 
 import { Resources } from "../../resources";
 import { CheckDraft } from "../models/check-draft";
+import { CheckNews } from "../models/check-news";
 import { ClockService } from "./clock.service";
 import { EngineResync } from "./engine-resync";
 
@@ -30,7 +31,7 @@ export class WorkCheckStoreService {
   private readonly context: IWindowPartContext;
   private readonly clock: ClockService;
   private readonly chatsSignal: WritableSignal<ReadonlyMap<string, WorkChecksPayload>> = signal(new Map());
-  private readonly changesSignal: WritableSignal<ReadonlyMap<string, WorkCheckChanges>> = signal(new Map());
+  private readonly newsSignal: WritableSignal<ReadonlyMap<string, CheckNews>> = signal(new Map());
   private readonly roundSignal: WritableSignal<number> = signal(0);
   private readonly looks: Map<string, string> = new Map();
   private readonly loads: Map<string, number> = new Map();
@@ -105,17 +106,17 @@ export class WorkCheckStoreService {
     return this.chatsSignal().get(chatId)?.checks.find(t => t.messageId === messageId) ?? null;
   }
 
-  public changesOf({ messageId, at }: WorkCheck): readonly string[] | null {
-    const changes = this.changesSignal().get(messageId);
-    return changes?.at === at ? changes.files : null;
+  public newsOf({ messageId, at }: WorkCheck): CheckNews | null {
+    const news = this.newsSignal().get(messageId);
+    return news?.at === at ? news : null;
   }
 
-  public look({ messageId, at }: WorkCheck): void {
-    const look = Resources.formatCheckLook(at, this.roundSignal());
-    if (this.looks.get(messageId) === look)
+  public look(work: WorkCheck): void {
+    const look = Resources.formatCheckLook(work.at, this.roundSignal());
+    if (this.looks.get(work.messageId) === look)
       return;
-    this.looks.set(messageId, look);
-    void this.lookAsync(messageId, look);
+    this.looks.set(work.messageId, look);
+    void this.lookAsync(work, look);
   }
 
   public async readAsync(messageId: string): Promise<WorkCheckOptions> {
@@ -130,8 +131,13 @@ export class WorkCheckStoreService {
     await this.requestAsync(MethodName.WorkCheckStop, new MessageIdParams(messageId).toJson());
   }
 
-  public async acceptAsync({ messageId, at }: WorkCheck): Promise<void> {
-    await this.requestAsync(MethodName.WorkCheckAccept, new WorkCheckAcceptParams(messageId, at).toJson());
+  public async acceptAsync(work: WorkCheck): Promise<void> {
+    const params = new WorkCheckAcceptParams(work.messageId, work.at, this.newsOf(work)?.key);
+    const changes = await this.requestAsync(MethodName.WorkCheckAccept, params.toJson());
+    if (Object.isNull(changes) || !this.loads.has(work.chatId))
+      return;
+    this.looks.delete(work.messageId);
+    this.tell(work.messageId, CheckNews.of(WorkCheckChanges.fromJson(changes)));
   }
 
   public async sendBackAsync({ messageId, at }: WorkCheck, text: string): Promise<void> {
@@ -147,15 +153,15 @@ export class WorkCheckStoreService {
     await this.requestAsync(MethodName.PrivateFolderFree, folder.toJson());
   }
 
-  private async lookAsync(messageId: string, look: string): Promise<void> {
-    try {
-      const changes = WorkCheckChanges.fromJson(await this.requestAsync(MethodName.WorkCheckChanges, new MessageIdParams(messageId).toJson()));
-      if (this.looks.get(messageId) === look)
-        this.changesSignal.update(t => new Map([...t, [messageId, changes]]));
-    }
-    catch {
-      return;
-    }
+  private async lookAsync({ messageId, at }: WorkCheck, look: string): Promise<void> {
+    const news = await this.requestAsync(MethodName.WorkCheckChanges, new MessageIdParams(messageId).toJson())
+      .then(t => CheckNews.of(WorkCheckChanges.fromJson(t))).catch(() => CheckNews.unread(at));
+    if (this.looks.get(messageId) === look)
+      this.tell(messageId, news);
+  }
+
+  private tell(messageId: string, news: CheckNews): void {
+    this.newsSignal.update(t => new Map([...t, [messageId, news]]));
   }
 
   private load(chatId: string): void {
@@ -200,7 +206,7 @@ export class WorkCheckStoreService {
     const left = (untracked(this.chatsSignal).get(chatId)?.checks ?? []).map(t => t.messageId);
     for (const messageId of left)
       this.looks.delete(messageId);
-    this.changesSignal.update(t => new Map([...t].filter(([id]) => !left.includes(id))));
+    this.newsSignal.update(t => new Map([...t].filter(([id]) => !left.includes(id))));
     this.chatsSignal.update(t => new Map([...t].filter(([id]) => id !== chatId)));
   }
 
