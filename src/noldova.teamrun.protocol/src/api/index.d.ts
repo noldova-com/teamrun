@@ -2354,6 +2354,8 @@ export declare class Resources {
   public static readonly runsField: string;
   /** Wire field name of `AutomationsPayload.isHeld`. */
   public static readonly isHeldField: string;
+  /** The note of an automation on GitHub while nobody is signed in there; the page shows it once for all of them. */
+  public static readonly automationGitHubSignedOut: string;
   /** The word a person reads for several automations. */
   public static readonly automationsWord: string;
   /** Why a value of an automation is refused. */

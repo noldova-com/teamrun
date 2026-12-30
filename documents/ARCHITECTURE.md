@@ -2595,7 +2595,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The form reads the chats and the mode of the chosen teammate from `TeammateChatSettingsList`, and `AutomationModes` offers the modes that allow less than the teammate's in the chosen chat, and warns of one in which the teammate asks nothing or that TeamRun doesn't know.
   It saves the mode it shows, also when that is the teammate's own, so the runtime refuses it if the teammate no longer has it, and while the chats aren't read, or can't be, it keeps the saved mode of a chosen chat's automation, says why it can't be changed, and doesn't save.
   In high-contrast colors the form gives its pressed weekdays a look of its own, until ui-components#1075 gives the kit's plain button one.
-  Nothing in the window opens the form yet.
+  `AutomationsViewComponent` lists the automations by what starts them, with the newest runs below, and opens the form; as the page narrows, the next time leaves a row first and then the last run, and one that waits or failed moves to the row's second line.
+  A message an automation sent shows its name and the automations' icon in the chat (`MessageHeaders`).
+  Nothing in the window opens the page yet.
 - **Every reply belongs to a piece of work, the message it goes back to.**
   `WorkStore` keeps the pieces in `works` and their messages and replies in `workMessages`, written in the transaction that inserts a message, so one lookup by an id finds a new reply's work.
   A message that goes back to nothing starts a piece of work: the person's own, or that of an automation, the command line or an outside session.

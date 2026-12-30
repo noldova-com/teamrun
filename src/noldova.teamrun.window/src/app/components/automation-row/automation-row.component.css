@@ -1,0 +1,81 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  position: relative;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-width: 0;
+  height: auto;
+  overflow: visible;
+  margin-inline: calc(var(--nol-space-2) * -1);
+  padding: var(--nol-space-2);
+  border-radius: var(--nol-row-radius);
+}
+
+:host(:is(:hover, :focus-within, :has(> .actions.is-open))) {
+  background-color: var(--nol-hover);
+
+  @media (forced-colors: active) {
+    outline: var(--nol-border-width) dashed Highlight;
+    outline-offset: calc(var(--nol-border-width) * -1);
+  }
+}
+
+.avatar {
+  display: flex;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name,
+.details:not(.note) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note {
+  overflow-wrap: anywhere;
+}
+
+.name {
+  color: var(--nol-text-strong);
+  font-weight: var(--nol-weight-emphasis);
+}
+
+.details,
+.next,
+:host(.is-off) .name {
+  color: var(--nol-text-muted);
+}
+
+.next,
+.last {
+  padding-inline-start: var(--nol-space-4);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  gap: var(--nol-space-half);
+  padding-inline-start: var(--nol-space-4);
+}
+
+@media (hover: hover) {
+  :host(:not(:hover, :focus-within)) .actions:not(.is-open) {
+    opacity: 0;
+  }
+}

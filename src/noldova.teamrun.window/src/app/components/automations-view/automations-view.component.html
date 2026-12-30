@@ -1,0 +1,83 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<div class="nol-teamrun-settings-view">
+  @if (error(); as message) {
+    <div class="nol-teamrun-error" role="alert">
+      <span class="nol-teamrun-error-text">{{ message }}</span>
+      <button type="button" nol-button class="nol-teamrun-dismiss" [variant]="variants.Text" (click)="error.set(null)">{{ resources.dismissLabel }}</button>
+    </div>
+  }
+  @if (automations.shown(); as shown) {
+    <header class="header">
+      <h2 class="title">{{ resources.automationsTitle }}</h2>
+      <div class="header-actions">
+        @if (shown.isHeld) {
+          <button type="button" nol-button class="nol-teamrun-resume" [variant]="variants.Secondary" [disabled]="automations.isBusy()"
+            (click)="hold(false)">{{ resources.resumeAutomationsLabel }}</button>
+        } @else if (shown.automations.length > 0) {
+          <button type="button" nol-button class="nol-teamrun-stop-all" [variant]="variants.Secondary" (click)="hold(true)">{{ resources.stopAutomationsLabel }}</button>
+        }
+        <button type="button" nol-button class="nol-teamrun-add" (click)="edit(null)">{{ resources.addAutomationLabel }}</button>
+      </div>
+      <p class="hint">{{ resources.automationsHint }}</p>
+      @if (shown.isHeld) {
+        <p class="nol-teamrun-held" role="status">{{ resources.automationsHeldNote }}</p>
+      }
+    </header>
+    @if (shown.automations.length === 0) {
+      <p class="hint">{{ resources.noAutomations }}</p>
+    }
+  } @else if (automations.failure(); as message) {
+    <p class="hint nol-teamrun-unread" role="alert">{{ message }}</p>
+  }
+  <div class="list" [class.is-without-next]="!showsNext()" [class.is-without-last]="!showsLast()">
+    @for (group of groups(); track group.label) {
+      <h3 class="group">{{ group.label }}</h3>
+      @if (group.isSignedOut) {
+        <div class="sign-in">
+          <span class="sign-in-text">{{ signedOutNote }}</span>
+          <button type="button" nol-button class="nol-teamrun-sign-in" [variant]="variants.Secondary" (click)="signIn()">{{ resources.signInLabel }}</button>
+        </div>
+      }
+      <ul class="rows">
+        @for (automation of group.automations; track automation.id) {
+          <li nol-teamrun-automation-row class="nol-teamrun-item" [store]="store" [automation]="automation" [last]="automations.lastRunOf(automation)"
+            [chats]="chatsOf(automation)" [now]="now()" [isBusy]="automations.isBusy()" [isHeld]="automations.shown()?.isHeld === true"
+            [showsNext]="showsNext()" [showsLast]="showsLast()"
+            (ran)="run(automation)" (stopped)="stop(automation)" (edited)="edit(automation)" (removed)="remove(automation)" (turned)="turn(automation, $event)"
+            (chatOpened)="openChat($event)"></li>
+        }
+      </ul>
+    }
+  </div>
+  <div class="runs">
+    @for (day of days(); track day.label) {
+      <h3 class="group">{{ day.label }}</h3>
+      <ul class="rows">
+        @for (run of day.runs; track run.id) {
+          <li class="nol-teamrun-automation-run" [attr.data-state]="run.state">
+            @if (run.chatId; as chatId) {
+              <button type="button" class="run" [nolTooltip]="wordsOf(run)" [nolTooltipTruncated]="true" [nolTooltipAnchor]="reasonSelector" (click)="openChat(chatId)">
+                <ng-container [ngTemplateOutlet]="line" [ngTemplateOutletContext]="{ $implicit: run }" /></button>
+            } @else {
+              <div class="run" [nolTooltip]="wordsOf(run)" [nolTooltipTruncated]="true" [nolTooltipAnchor]="reasonSelector">
+                <ng-container [ngTemplateOutlet]="line" [ngTemplateOutletContext]="{ $implicit: run }" /></div>
+            }
+          </li>
+        }
+      </ul>
+    }
+  </div>
+</div>
+<ng-template #line let-run>
+  <span class="run-time">{{ times.time(run.startedAt ?? run.dueAt) }}</span>
+  <span class="nol-teamrun-status-dot" [class]="dotOf(run)" aria-hidden="true"></span>
+  <span class="run-name">{{ run.name }}</span>
+  <span class="run-reason" data-truncates>{{ wordsOf(run) }}</span>
+</ng-template>

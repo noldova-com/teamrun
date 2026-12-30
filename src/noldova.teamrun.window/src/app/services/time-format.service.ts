@@ -116,6 +116,30 @@ export class TimeFormatService {
     return time < dayAhead(2) ? Resources.formatTomorrow(this.time(at)) : Resources.formatDayAndTime(DatePattern.format(time, Resources.shortWeekdayToken), this.time(at));
   }
 
+  public next(at: string | number, now: number): string {
+    const [day, today] = [new Date(at).toDateString(), new Date(now)];
+    if (day === today.toDateString())
+      return Resources.formatDayAndTime(Resources.todayWord, this.time(at));
+    return day === new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).toDateString()
+      ? Resources.formatDayAndTime(Resources.tomorrowWord, this.time(at)) : this.upcoming(at, now);
+  }
+
+  public past(at: string | number, now: number): string {
+    const day = this.dayWord(at, now);
+    return Object.isNull(day) ? this.shortDateTime(at) : Resources.formatDayAndTime(day, this.time(at));
+  }
+
+  public day(at: string | number, now: number): string {
+    return this.dayWord(at, now) ?? this.date(at);
+  }
+
+  private dayWord(at: string | number, now: number): string | null {
+    const [day, today] = [new Date(at).toDateString(), new Date(now)];
+    if (day === today.toDateString())
+      return Resources.todayLabel;
+    return day === new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1).toDateString() ? Resources.yesterdayLabel : null;
+  }
+
   public weekdayTime(at: string | number): string {
     return DatePattern.format(new Date(at), TimeFormatService.weekdayTimePattern());
   }

@@ -90,15 +90,16 @@ describe("AutomationStoreService", () => {
     expect(store.isBusy()).toBe(false);
   });
 
-  it("shows nothing while the automations can't be read", async () => {
+  it("shows nothing and says why while the automations can't be read", async () => {
     create(t => t.fail(MethodName.AutomationList, "unread"));
     await Wait.until(() => expect(context.allParametersOf(MethodName.AutomationList)).toHaveLength(1));
+    await Wait.until(() => expect(store.failure()).toBe("unread"));
     context.answer(MethodName.AutomationList, () => ({}));
     EngineResync.request(context);
     await Wait.until(() => expect(context.allParametersOf(MethodName.AutomationList)).toHaveLength(2));
-    await Promise.resolve();
+    await Wait.until(() => expect(store.failure()).not.toBe("unread"));
 
-    expect(store.shown()).toBeNull();
+    expect([store.shown(), Object.isNull(store.failure())]).toEqual([null, false]);
   });
 
   it("lets a fault of its own through", async () => {

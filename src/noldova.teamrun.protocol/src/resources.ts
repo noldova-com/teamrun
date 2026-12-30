@@ -101,6 +101,7 @@ export class Resources {
   public static readonly automationTextTooLong: string = "The text is longer than 20,000 characters.";
   public static readonly automationsField: string = "automations";
   public static readonly isHeldField: string = "isHeld";
+  public static readonly automationGitHubSignedOut: string = "Sign in to GitHub, so that TeamRun can see what happens there.";
   public static readonly automationsWord: string = "automations";
   public static readonly automationTwice: string = "An automation is listed twice.";
   public static readonly outsideSenderAutomation: string = "An outside sender is no automation.";
