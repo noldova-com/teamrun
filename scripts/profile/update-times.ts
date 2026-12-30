@@ -58,7 +58,7 @@ export class UpdateTimes extends StartProgress {
   }
 
   public override report(): void {
-    if (this.started !== null) {
+    if (!Object.isNull(this.started)) {
       this.times.push(this.now() - this.started);
       this.started = null;
     }
