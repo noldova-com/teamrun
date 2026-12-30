@@ -173,7 +173,8 @@ import {
   TeammateFallback,
   TeammateFallbackEdit,
   WindowFocusedParams,
-  WindowIdParams
+  WindowIdParams,
+  WorkClearParams
 } from "@noldova/teamrun.protocol";
 
 import type { IApprovalsService } from "../../interfaces/i-approvals.service.js";
@@ -205,6 +206,7 @@ import type { ITeammatesService } from "../../interfaces/i-teammates.service.js"
 import type { INotPutBackService } from "../../interfaces/i-not-put-back.service.js";
 import type { IOrganizationService } from "../../interfaces/i-organization.service.js";
 import type { IWindowsService } from "../../interfaces/i-windows.service.js";
+import type { IWorksService } from "../../interfaces/i-works.service.js";
 import { OfferedSettings } from "../../models/offered-settings.js";
 import { Resources } from "../../resources.js";
 import { MovingModels } from "../teammates/moving-models.js";
@@ -260,6 +262,7 @@ export class RequestDispatcher {
   private readonly notPutBack: INotPutBackService | null;
   private readonly issues: ITeammateIssuesService | null;
   private readonly automations: IAutomationsService | null;
+  private readonly works: IWorksService | null;
 
   public constructor(
     kinds: IProviderKindsService,
@@ -290,8 +293,9 @@ export class RequestDispatcher {
     scratchRules: IScratchRulesService | null = null,
     unusedFiles: IUnusedFilesService | null = null,
     notPutBack: INotPutBackService | null = null,
-    issues: ITeammateIssuesService | null = null, automations: IAutomationsService | null = null) {
+    issues: ITeammateIssuesService | null = null, automations: IAutomationsService | null = null, works: IWorksService | null = null) {
     this.automations = automations;
+    this.works = works;
     this.log = log;
     this.apiKeys = apiKeys;
     this.instructions = instructions;
@@ -777,6 +781,11 @@ export class RequestDispatcher {
         return (await RequestDispatcher.require(this.branchPushes, method).listOfTeammateAsync(TeammateIdParams.fromJson(payload).teammateId)).toJson();
       case MethodName.PullRequestTextSave:
         await RequestDispatcher.require(this.issues, method).saveTextAsync(PullRequestTextParams.fromJson(payload));
+        return null;
+      case MethodName.WorkList:
+        return (await RequestDispatcher.require(this.works, method).listAsync()).toJson();
+      case MethodName.WorkClear:
+        await RequestDispatcher.require(this.works, method).clearAsync(WorkClearParams.fromJson(payload));
         return null;
       case MethodName.AutomationList:
         return (await RequestDispatcher.require(this.automations, method).listAsync()).toJson();

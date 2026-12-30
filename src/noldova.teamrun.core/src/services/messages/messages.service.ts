@@ -599,12 +599,13 @@ export class MessagesService implements IMessagesService {
       [place.chatId, Math.min(...moves.map(t => t.to)) - 1], MessageReach.ofChat(place.chatId)), transaction)));
   }
 
-  public async insertAsync(message: Message, transaction?: SqlTransaction): Promise<void> {
+  public async insertAsync(message: Message, transaction?: SqlTransaction, originId: string | null = null): Promise<void> {
     if (Object.isUndefined(transaction))
-      return this.context.database.connection.runInTransactionAsync(t => this.insertAsync(message, t));
+      return this.context.database.connection.runInTransactionAsync(t => this.insertAsync(message, t, originId));
     this.forgetHeld();
     const json = JSON.stringify(message.toJson());
     await this.table.insertAsync(message, json, transaction);
+    await this.context.works.addAsync(message, originId, transaction);
     if (message.author === MessageAuthor.User && !ReplyOrigins.isNotice(message))
       await this.archived.takeBackAsync(message.chatId, transaction,
         Object.isNull(message.sender) ? null : new ChatReturn(message.id, message.sender.name));

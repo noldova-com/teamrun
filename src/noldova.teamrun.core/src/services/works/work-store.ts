@@ -1,0 +1,141 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import type { DataRecord } from "@noldova/context.data";
+import type { SqlTransaction } from "@noldova/context.data.sql";
+import { JsonReader } from "@noldova/context.json";
+import { type Message, MessageAuthor, MessageStatus, ReplyDivision, Work, WorkList } from "@noldova/teamrun.protocol";
+
+import { JsonObjects } from "../../models/json-objects.js";
+import { MessageQuery } from "../../models/message-query.js";
+import { MessageReach } from "../../models/message-reach.js";
+import { Resources } from "../../resources.js";
+import type { DatabaseContext } from "../database-context.js";
+import { ReplyOrigins } from "../engine/reply-origins.js";
+
+export class WorkStore {
+  private readonly context: DatabaseContext;
+
+  public constructor(context: DatabaseContext) {
+    this.context = context;
+  }
+
+  public async addAsync(message: Message, originId: string | null, transaction: SqlTransaction): Promise<void> {
+    const isReply = message.author === MessageAuthor.Provider;
+    if (isReply && ReplyOrigins.isCompaction(message))
+      return;
+    const sourceId = originId ?? message.inReplyTo ?? WorkStore.wakeSourceOf(message);
+    const isNew = Object.isNull(sourceId) && !isReply;
+    const workId = isNew ? message.id : Object.isNull(sourceId) ? null : await this.findAsync(sourceId, transaction);
+    if (Object.isNull(workId))
+      return;
+    if (isNew)
+      await this.executeAsync(Resources.insertWork, [message.id, message.id, Object.isNull(message.sender) ? 1 : 0, message.createdAt], transaction);
+    await this.executeAsync(Resources.insertWorkMessage, [message.id, workId, isReply ? 1 : 0, message.teammateId], transaction);
+    if (isReply)
+      await this.executeAsync(Resources.reopenWork, [workId], transaction);
+    const readerId = ReplyDivision.steeredIntoOf(message);
+    if (!Object.isNull(readerId))
+      await this.mergeAsync(message.id, readerId, transaction);
+  }
+
+  public async readIntoAsync(message: Message, unread: Message, readerId: string, transaction: SqlTransaction): Promise<void> {
+    await this.executeAsync(Resources.markReadWithoutAnswer, [unread.id], transaction);
+    await this.mergeAsync(message.id, readerId, transaction);
+  }
+
+  public async listAsync(since: string): Promise<WorkList> {
+    return this.context.messageTable.readInTransactionAsync(async transaction => {
+      const working = await this.context.messageTable.queryAsync(new MessageQuery(Resources.selectWorkingWorks, [], MessageReach.none), transaction);
+      const finished = await this.context.messageTable.queryAsync(new MessageQuery(Resources.selectFinishedWorks, [since], MessageReach.none), transaction);
+      return new WorkList(working.map(t => WorkStore.read(t)), finished.map(t => WorkStore.read(t)));
+    });
+  }
+
+  public async listOpenAsync(): Promise<readonly string[]> {
+    return (await this.context.messageTable.queryAsync(new MessageQuery(Resources.selectOpenWorks, [], MessageReach.none)))
+      .map(t => t.readString(Resources.idColumn));
+  }
+
+  public async listOfMessagesAsync(messageIds: readonly string[]): Promise<readonly string[]> {
+    return (await this.context.messageTable.queryAsync(new MessageQuery(Resources.selectWorksOfMessages, [JSON.stringify(messageIds)], MessageReach.none)))
+      .map(t => t.readString(Resources.workIdColumn));
+  }
+
+  public async listShownInAsync(chatId: string): Promise<readonly string[]> {
+    return (await this.context.messageTable.queryAsync(new MessageQuery(Resources.selectShownWorks, [chatId], MessageReach.none)))
+      .map(t => t.readString(Resources.idColumn));
+  }
+
+  public async endAsync(workId: string, now: string, isSeen: (chatId: string) => boolean, transaction: SqlTransaction): Promise<boolean> {
+    if ((await this.queryAsync(Resources.selectWorkAtRest, [workId], transaction)).length === 0)
+      return false;
+    await this.executeAsync(Resources.saveWorkReplyEnds, [workId], transaction);
+    const [last] = await this.queryAsync(Resources.selectLastWorkReply, [workId], transaction);
+    if (Object.isUndefined(last)) {
+      await this.executeAsync(Resources.deleteWork, [workId], transaction);
+      return true;
+    }
+    const isHidden = last.readString(Resources.statusColumn) === MessageStatus.Cancelled || isSeen(last.readString(Resources.chatIdColumn));
+    await this.executeAsync(Resources.endWork,
+      [last.readNullableString(Resources.endedAtColumn) ?? now, last.readString(Resources.idColumn), isHidden ? now : null, workId], transaction);
+    return true;
+  }
+
+  public async hideAsync(workIds: readonly string[], now: string, transaction: SqlTransaction): Promise<boolean> {
+    return await this.executeAsync(Resources.hideWorks, [now, JSON.stringify(workIds)], transaction) > 0;
+  }
+
+  public async clearAsync(replyIds: readonly string[], now: string, transaction: SqlTransaction): Promise<boolean> {
+    return await this.executeAsync(Resources.clearWorks, [now, JSON.stringify(replyIds)], transaction) > 0;
+  }
+
+  public async pruneAsync(now: number, transaction: SqlTransaction): Promise<void> {
+    await this.executeAsync(Resources.hideWorksBeyond, [new Date(now).toISOString(), new Date(now - Resources.workListedTime).toISOString(),
+      Resources.worksListed, Resources.worksListed], transaction);
+    await this.executeAsync(Resources.deleteOldWorks, [new Date(now - Resources.workKeptTime).toISOString(), Resources.worksKept], transaction);
+  }
+
+  private async mergeAsync(messageId: string, readerId: string, transaction: SqlTransaction): Promise<void> {
+    const from = await this.findAsync(messageId, transaction);
+    if (Object.isNull(from))
+      return;
+    const into = await this.findAsync(readerId, transaction);
+    if (Object.isNull(into)) {
+      await this.executeAsync(Resources.joinReplyToWork, [from, readerId], transaction);
+      return;
+    }
+    if (from !== messageId || from === into)
+      return;
+    await this.executeAsync(Resources.giveWorkToPerson, [messageId, into, from], transaction);
+    await this.executeAsync(Resources.moveWorkMessages, [into, from], transaction);
+    await this.executeAsync(Resources.deleteWork, [from], transaction);
+  }
+
+  private async findAsync(messageId: string, transaction: SqlTransaction): Promise<string | null> {
+    const [record] = await this.queryAsync(Resources.selectWorkOfMessage, [messageId], transaction);
+    return record?.readString(Resources.workIdColumn) ?? null;
+  }
+
+  private queryAsync(statement: string, parameters: readonly string[], transaction: SqlTransaction): Promise<readonly DataRecord[]> {
+    return this.context.messageTable.queryAsync(new MessageQuery(statement, parameters, MessageReach.none), transaction);
+  }
+
+  private executeAsync(statement: string, parameters: readonly (string | number | null)[], transaction: SqlTransaction): Promise<number> {
+    return this.context.messageTable.executeAsync(new MessageQuery(statement, parameters, MessageReach.none), transaction);
+  }
+
+  private static wakeSourceOf(message: Message): string | null {
+    return message.details.map(t => t.payload).filter(JsonObjects.is).map(t => t[Resources.wakeSourceMessageField]).find(Object.isString) ?? null;
+  }
+
+  private static read(record: DataRecord): Work {
+    return Work.fromReader(JsonReader.parse(record.readString(Resources.jsonColumn)));
+  }
+}

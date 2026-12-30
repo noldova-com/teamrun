@@ -37,6 +37,10 @@ export class PageWindows implements IWindowsService {
     throw new Error("The tool sessions don't read the shown chats.");
   }
 
+  public isSeen(_chatId: string): boolean {
+    throw new Error("The tool sessions don't read the seen chats.");
+  }
+
   public onShown(_listener: (chatId: string) => void): () => void {
     throw new Error("The tool sessions don't follow the shown chats.");
   }

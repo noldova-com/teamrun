@@ -78,6 +78,11 @@ export class Resources {
   public static readonly modeLevelField: string = "modeLevel";
   public static readonly automationWord: string = "automation";
   public static readonly replyIdField: string = "replyId";
+  public static readonly replyIdsField: string = "replyIds";
+  public static readonly openReplyIdsField: string = "openReplyIds";
+  public static readonly isFromPersonField: string = "isFromPerson";
+  public static readonly workingField: string = "working";
+  public static readonly finishedField: string = "finished";
   public static readonly automationTimeSeparator: string = ":";
   public static readonly automationDateSeparator: string = "-";
   public static readonly automationTimePattern: RegExp = /^(?:[01]\d|2[0-3]):[0-5]\d$/u;

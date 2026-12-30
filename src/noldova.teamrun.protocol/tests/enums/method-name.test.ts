@@ -99,6 +99,8 @@ export class MethodNameTests {
     Assert.areEqual("AutomationRunNow", MethodName.AutomationRunNow);
     Assert.areEqual("AutomationStop", MethodName.AutomationStop);
     Assert.areEqual("AutomationHold", MethodName.AutomationHold);
+    Assert.areEqual("WorkList", MethodName.WorkList);
+    Assert.areEqual("WorkClear", MethodName.WorkClear);
     Assert.areEqual("PersonFlagList", MethodName.PersonFlagList);
     Assert.areEqual("PersonAnswer", MethodName.PersonAnswer);
     Assert.areEqual("WaitingMessagesTake", MethodName.WaitingMessagesTake);

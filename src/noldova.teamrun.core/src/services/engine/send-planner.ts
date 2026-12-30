@@ -294,7 +294,7 @@ export class SendPlanner {
         if (chosen?.temporary === false)
           usedOrder = await this.used.noteAsync(chosen.id, transaction);
         const moved = await this.places.makeRoomAsync(room, pending.length + 1, transaction);
-        await this.messages.insertAsync(message, transaction);
+        await this.messages.insertAsync(message, transaction, origin?.message.id ?? null);
         for (const item of pending)
           await this.messages.insertAsync(item.message, transaction);
         answered = await this.context.personFlags.answeredAsync(chat.id, params.answeredFlagIds, transaction);

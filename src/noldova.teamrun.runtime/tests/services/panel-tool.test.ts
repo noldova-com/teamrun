@@ -117,6 +117,10 @@ class ScriptedWindows implements IWindowsService {
     throw new Error("The tool doesn't read the shown chats.");
   }
 
+  public isSeen(_chatId: string): boolean {
+    throw new Error("The tool doesn't read the seen chats.");
+  }
+
   public onShown(_listener: (chatId: string) => void): () => void {
     throw new Error("The tool doesn't follow the shown chats.");
   }
