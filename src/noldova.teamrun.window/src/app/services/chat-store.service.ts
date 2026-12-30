@@ -1046,10 +1046,10 @@ export class ChatStoreService {
     return this.windowOf(conversationId)?.isLoaded() ?? false;
   }
 
-  public async openingReadAsync(): Promise<void> {
-    const opening = this.openingConversationIdSignal();
-    if (this.hasTabBefore && !Object.isNull(opening))
-      await this.historyReadAsync(opening);
+  public openingReadAsync(instance: string | undefined): Promise<void> | undefined {
+    if (this.hasTabBefore && instance === this.openingConversationIdSignal() && !this.isHistoryLoaded(instance))
+      return this.historyReadAsync(instance);
+    return undefined;
   }
 
   public async historyReadAsync(conversationId: string): Promise<void> {
