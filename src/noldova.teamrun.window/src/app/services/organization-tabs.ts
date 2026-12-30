@@ -49,6 +49,14 @@ export class OrganizationTabs {
     return Object.isNull(tab) ? chat.title : tab.title;
   }
 
+  public static placeOf(context: IWindowPartContext, store: ChatStoreService, chat: Chat): string {
+    return OrganizationTabs.tabOf(context, store, chat)?.place ?? chat.title;
+  }
+
+  public static tooltipOf(context: IWindowPartContext, store: ChatStoreService, chat: Chat): string | null {
+    return OrganizationTabs.tabOf(context, store, chat)?.tooltip ?? null;
+  }
+
   public static optionsOf(context: IWindowPartContext, store: ChatStoreService, chat: Chat, options: IDocumentOptions): IDocumentOptions {
     const tab = OrganizationTabs.tabOf(context, store, chat);
     return Object.isNull(tab) ? options : { ...options, imageGlyph: Resources.organizationViewIcon, tooltip: tab.tooltip };

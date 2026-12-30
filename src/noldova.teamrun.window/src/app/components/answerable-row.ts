@@ -7,9 +7,8 @@
  */
 
 import {
-  afterNextRender, afterRenderEffect, computed, Directive, effect, ElementRef, inject, Injector, input, type InputSignal, linkedSignal,
-  output, type OutputEmitterRef,
-  type Signal, untracked, viewChild, type WritableSignal
+  afterNextRender, afterRenderEffect, computed, effect, ElementRef, inject, Injector, linkedSignal, type OutputEmitterRef, type Signal, untracked,
+  type WritableSignal
 } from "@angular/core";
 
 import "@noldova/context.core";
@@ -24,31 +23,30 @@ import { UnseenCharacters } from "../models/unseen-characters";
 import { ChatStoreService } from "../services/chat-store.service";
 import { ClockService } from "../services/clock.service";
 
-@Directive({ host: { "[attr.data-nol-teamrun-approval]": "request().id", "(keydown)": "ignoreHeldKey($event)" } })
-export abstract class AnswerableRowDirective {
+export abstract class AnswerableRow {
   private static count: number = 0;
 
   protected readonly store: ChatStoreService = inject(ChatStoreService);
   protected readonly clock: ClockService = inject(ClockService);
-  private readonly injector: Injector = inject(Injector);
-  private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-  private readonly what: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("what");
+  protected readonly injector: Injector = inject(Injector);
+  protected readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private offeredAt: number = Number.NEGATIVE_INFINITY;
 
-  public readonly request: InputSignal<RequestOutOfSight> = input.required<RequestOutOfSight>();
-  public readonly isOpen: InputSignal<boolean> = input.required<boolean>();
-  public readonly place: InputSignal<string> = input.required<string>();
-  public readonly rows: InputSignal<HTMLElement> = input.required<HTMLElement>();
-  public readonly toggled: OutputEmitterRef<void> = output<void>();
+  public abstract readonly request: Signal<RequestOutOfSight>;
+  public abstract readonly isOpen: Signal<boolean>;
+  public abstract readonly place: Signal<string>;
+  public abstract readonly rows: Signal<HTMLElement>;
+  public abstract readonly toggled: OutputEmitterRef<void>;
+  protected abstract readonly what: Signal<ElementRef<HTMLElement>>;
 
-  private readonly isWhole: WritableSignal<boolean> = linkedSignal<string, boolean>({ source: this.place, computation: () => false });
-  private readonly cutAt: WritableSignal<number> = linkedSignal<string, number>({ source: this.place, computation: () => 0 });
+  private readonly isWhole: WritableSignal<boolean> = linkedSignal<string, boolean>({ source: () => this.place(), computation: () => false });
+  private readonly cutAt: WritableSignal<number> = linkedSignal<string, number>({ source: () => this.place(), computation: () => 0 });
   private readonly approval: Signal<Approval> = computed(() => this.request().approval);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly below: OverlaySide = OverlaySide.below;
-  protected readonly id: string = `${Resources.waitingRowIdPrefix}${AnswerableRowDirective.count++}`;
+  protected readonly id: string = `${Resources.waitingRowIdPrefix}${AnswerableRow.count++}`;
   protected readonly cardId: string = `${this.id}${Resources.answerLineCardSuffix}`;
   protected readonly source: Signal<RequestSource> = computed(() => new RequestSource(this.request().note, this.store));
   protected readonly row: Signal<AnswerLineRow> = computed(() => {

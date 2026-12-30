@@ -67,6 +67,7 @@ export class NeedsYouService {
 
   private stoppedRepliesOf(providerId: string): readonly TeammateLastReply[] {
     return this.store.teammates().filter(t => t.providerId === providerId && this.statuses.stopReasonOf(t.id)() === TeammateStopReason.SignedOut)
-      .map(t => this.statuses.lastReplyOf(t.id)()).filter(t => !Object.isNull(t)).toSorted((a, b) => Date.parse(b.endedAt) - Date.parse(a.endedAt));
+      .map(t => this.statuses.lastReplyOf(t.id)()).filter(t => !Object.isNull(t)).filter(t => t.providerId === providerId)
+      .toSorted((a, b) => Date.parse(b.endedAt) - Date.parse(a.endedAt));
   }
 }

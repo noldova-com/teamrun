@@ -1567,8 +1567,9 @@ export class Resources {
   public static readonly approvalCodexCommandKind: string = "commandExecution";
   public static readonly approvalFileChangeKind: string = "fileChange";
   public static readonly approvalUnnamedProvider: string = "The provider";
+  public static readonly runCommandPrefix: string = "Run command: ";
   public static readonly approvalSummaryPrefixes: ReadonlyMap<string, string> =
-    new Map([["command", "Run command: "], ["reason", "Apply file changes: "]]);
+    new Map([["command", Resources.runCommandPrefix], ["reason", "Apply file changes: "]]);
   public static readonly approvalToolCallField: string = "toolCall";
   public static readonly approvalRawInputField: string = "rawInput";
   public static readonly approvalCwdField: string = "cwd";
@@ -1842,6 +1843,7 @@ export class Resources {
   public static readonly answerLineIdPrefix: string = "nol-teamrun-answer-line-";
   public static readonly waitingRowIdPrefix: string = "nol-teamrun-waiting-row-";
   public static readonly waitingRowNameSuffix: string = "-name";
+  public static readonly todayChatSuffix: string = "-chat";
   public static readonly answerLineWordsSuffix: string = "-words";
   public static readonly answerLineCardSuffix: string = "-card";
   public static readonly answerLineLabelSuffix: string = "-line";
@@ -2384,6 +2386,7 @@ export class Resources {
   public static readonly todayRowSelector: string = "nol-teamrun-today-row";
   public static readonly todayOpenSelector: string = ".nol-teamrun-today-open";
   public static readonly todayOpenerSelector: string = `${Resources.todayRowSelector}:not([inert]) ${Resources.todayOpenSelector}`;
+  public static readonly todayActionSelector: string = ".asks > .actions button";
   public static readonly todayPressedSelector: string = "button, .nol-teamrun-today-card";
   public static readonly focusComposerCommand: string = "teamrun.focusComposer";
   public static readonly focusComposerTitle: string = "Go to the message box";

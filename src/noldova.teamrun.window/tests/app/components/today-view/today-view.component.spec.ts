@@ -6,11 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { onTestFinished } from "vitest";
+
 import "@noldova/context.core";
 import {
-  ApprovalDecideParams, ApprovalKind, ApprovalQuestion, DetailKind, EventName, MessageDetail, MessageStatus, MethodName, PersonFlagIdParams, PlanStep,
-  PlanStepStatus, QuestionOption,
-  ReplyPlan, TeammateLastReply, type Work, WorkClearParams, WorkList
+  ApprovalDecideParams, ApprovalKind, ApprovalQuestion, Chat, Department, DetailKind, EventName, MessageDetail, MessageStatus, MethodName, Organization,
+  OrganizationChat, OrganizationParent, PersonFlagIdParams, PlanStep,
+  PlanStepStatus,
+  QuestionOption,
+  ReplyPlan, TeammateLastReply, TeammatePlacement, type Work, WorkClearParams, WorkList
 } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
@@ -20,10 +24,12 @@ import { NeedsYouService } from "../../../../src/app/services/needs-you.service"
 import { PersonFlagStoreService } from "../../../../src/app/services/person-flag-store.service";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
+import { HoverTooltip } from "../../../fixtures/hover-tooltip.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SampleFlags } from "../../../fixtures/sample-flags.fixture";
+import { TodayMove } from "../../../fixtures/today-move.fixture";
 import { TodayPart } from "../../../fixtures/today-part.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -36,7 +42,8 @@ describe("TodayViewComponent", () => {
   const fill = (): void => {
     today.ask("a1", "c1", "builder", "npm test", 2);
     today.ask("a2", "c2", "designer", unit.text, 14, ApprovalKind.Question, null, [unit]);
-    today.lastReplies = [new TeammateLastReply("translator", "c4", "m9", "Done.", TodayPart.ago(26))];
+    today.lastReplies = [new TeammateLastReply("translator", "c4", "m9", "Done.", TodayPart.ago(26), "a2")];
+    today.reply("m9", "c4", "translator", 26, [], MessageStatus.Completed);
     today.flag("f1", "c3", "writer", "The release notes need your look before Friday.", 65);
     today.reply("w1", "c1", "tester", 11);
     today.works = new WorkList([TodayPart.work("m1", "Add a distance field to each trail note", 11, "c1", "tester", ["w1"], ["builder"])], []);
@@ -157,23 +164,24 @@ describe("TodayViewComponent", () => {
     await today.pressAsync(Required.of(today.row("Writer").querySelector<HTMLElement>(".nol-teamrun-today-open")));
     await Wait.until(() => expect(store.focus()).toEqual(new MessageFocus("c3", "m-f1", 2)));
     await today.pressAsync(Required.of(today.row("Translator").querySelector<HTMLElement>(".chat")));
+    await Wait.until(() => expect(store.focus()).toEqual(new MessageFocus("c4", "m9", 4)));
     await today.pressAsync(Required.of(today.row("Tester").querySelector<HTMLElement>(".nol-teamrun-today-open")));
     await Wait.until(() => expect(store.focus()).toEqual(new MessageFocus("c1", "w1", 4)));
 
     expect(opened()).toEqual(["c1", "c3", "c4", "c1"]);
   });
 
-  it("keeps the tab of a row opened with Ctrl+Enter", async () => {
-    fill();
-    await today.openAsync();
-    for (const name of ["Builder", "Writer", "Translator", "Tester"]) {
+  it.each([["Builder", "c1", "r-a1", 4], ["Writer", "c3", "m-f1", 2], ["Translator", "c4", "m9", 4], ["Tester", "c1", "w1", 4]])(
+    "opens the row of %s at its message with Ctrl+Enter and keeps the tab", async (name, chat, message, sequence) => {
+      fill();
+      await today.openAsync();
+      const store = ChatStoreService.of(today.context);
       Required.of(today.row(name).querySelector(".nol-teamrun-today-open"))
         .dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true }));
-      await today.settleAsync();
-    }
+      await Wait.until(() => expect(store.focus()).toEqual(new MessageFocus(chat, message, sequence)));
 
-    expect(today.context.openedDocuments.map(t => [t.instance, t.options?.preview])).toEqual([["c1", false], ["c3", false], ["c4", false], ["c1", false]]);
-  });
+      expect(today.context.openedDocuments.map(t => [t.instance, t.options?.preview])).toEqual([[chat, false]]);
+    });
 
   it("opens a flag's chat with the flag to answer, and ends a flag", async () => {
     const flag = today.flag("f1", "c3", "writer", "Look at this.", 65);
@@ -232,6 +240,199 @@ describe("TodayViewComponent", () => {
     expect(today.rows().map(t => t.querySelector(".name")?.textContent)).toEqual(["Writer"]);
   });
 
+  it.each([400, 480, 900].flatMap(width => TodayMove.all.map(move => ({ width, move, name: move.name }))))(
+    "keeps the rows in their places under the pointer when $name, at $width px", async ({ width, move }) => {
+      today.works = new WorkList([TodayPart.work("m1", "Draw the map", 4, "c1", "tester")], []);
+      move.start(today);
+      await today.openAsync(`${String(width)}px`);
+      await move.prepareAsync(today);
+      const top = today.row("Tester").getBoundingClientRect().top;
+
+      point("pointermove");
+      await move.changeAsync(today);
+      expect(today.row("Tester").getBoundingClientRect().top).toBe(top);
+      point("pointerleave");
+      await today.settleAsync();
+
+      expect(today.row("Tester").getBoundingClientRect().top).not.toBe(top);
+    });
+
+  it("shows the first row under the pointer of an empty page", async () => {
+    await today.openAsync();
+    point("pointermove");
+    SampleFlags.emitIn(today.context, "c3", today.flag("f1", "c3", "writer", "Look at this.", 0));
+    await today.needsAsync(1);
+
+    expect(today.rows()).toHaveLength(1);
+  });
+
+  it("offers nothing on a gone row, and keeps the room of its buttons below its words", async () => {
+    today.flag("f1", "c3", "writer", "The release notes need your look before Friday, and the hut map needs its new names.", 65);
+    await today.openAsync("400px");
+    const done = today.button(today.row("Writer"), "Done");
+    const words = Required.of(today.row("Writer").querySelector(".nol-teamrun-today-open"));
+    const height = today.row("Writer").offsetHeight;
+    expect(done.checkVisibility({ visibilityProperty: true })).toBe(true);
+    expect(done.getBoundingClientRect().top).toBeGreaterThanOrEqual(words.getBoundingClientRect().bottom);
+    point("pointermove");
+    SampleFlags.emitIn(today.context, "c3");
+    await today.needsAsync(0);
+
+    expect([today.row("Writer").inert, today.row("Writer").offsetHeight, done.checkVisibility({ visibilityProperty: true })]).toEqual([true, height, false]);
+  });
+
+  it("takes the note away at once under the pointer when asked to read the work again", async () => {
+    today.context.fail(MethodName.WorkList, "The engine is busy.");
+    today.flag("f1", "c3", "writer", "Look at this.", 65);
+    await today.openAsync();
+    point("pointermove");
+    today.context.answer(MethodName.WorkList, () => new WorkList([], []).toJson());
+    await today.pressAsync(Required.of(today.element().querySelector<HTMLElement>(".note button")));
+
+    await Wait.until(() => expect(today.element().querySelector(".note")).toBeNull());
+  });
+
+  it("keeps a new row waiting while the only row, already gone, holds its place, also as the pointer moves on", async () => {
+    today.flag("f1", "c3", "writer", "Look at this.", 65);
+    await today.openAsync();
+    const top = today.row("Writer").getBoundingClientRect().top;
+    point("pointermove");
+    SampleFlags.emitIn(today.context, "c3");
+    await today.needsAsync(0);
+    point("pointermove");
+    await today.arriveAsync(today.ask("a1", "c1", "builder", "npm test", 0));
+    expect([today.rows().length, today.row("Writer").inert, today.row("Writer").getBoundingClientRect().top]).toEqual([1, true, top]);
+    point("pointerleave");
+    await today.settleAsync();
+
+    expect(today.texts()).toEqual(["Builder | Runnpm test | Trail notes | now"]);
+  });
+
+  it("opens the chat a row named when the pointer came, though the teammate's newest piece has changed", async () => {
+    const pieces = [["m1", "c2", 1], ["m2", "c1", 4], ["m3", "c3", 9]] as const;
+    const works = pieces.map(([id, chat, minutes]) => TodayPart.work(id, id, minutes, chat, "builder", [], [], false));
+    today.works = new WorkList(works, []);
+    await today.openAsync();
+    point("pointermove");
+    await today.changeWorksAsync(new WorkList(works.slice(1), []));
+    await today.pressAsync(Required.of(today.row("Builder").querySelector<HTMLElement>(".nol-teamrun-today-open")));
+    expect([today.texts()[0]?.split(" | ")[1], opened()]).toEqual(["3 pieces of work", ["c2"]]);
+    point("pointerleave");
+    await today.settleAsync();
+
+    expect(today.texts()[0]?.split(" | ")[1]).toBe("2 pieces of work");
+  });
+
+  it("scrolls no row under the pointer when the last flag in view ends, and keeps the focus in view, also once the pointer leaves", async () => {
+    for (let index = 0; index < 60; index++)
+      today.flag(`f${String(index)}`, "c3", "writer", `Look at page ${String(index)}.`, 90 - index);
+    await today.openAsync();
+    const view = today.element();
+    const inView = (row: Element): boolean => row.getBoundingClientRect().bottom <= view.getBoundingClientRect().bottom
+      && row.getBoundingClientRect().top >= view.getBoundingClientRect().top;
+    view.scrollTop = 100;
+    const lowest = Required.of(today.rows().filter(t => inView(t)).at(-1)).getBoundingClientRect().bottom;
+    view.scrollTop -= Math.ceil(view.getBoundingClientRect().bottom - lowest) - 1;
+    const seen = today.rows().filter(t => inView(t));
+    const last = Required.of(seen.at(-1));
+    const tops = (): readonly number[] => seen.map(t => t.getBoundingClientRect().top);
+    const [before, scrolled] = [tops(), view.scrollTop];
+    expect(today.rows().indexOf(last)).toBeLessThan(59);
+    point("pointermove");
+    await today.pressAsync(today.button(last, "Done"));
+    await Wait.until(() => expect(last.inert).toBe(true));
+    await today.settleAsync();
+    const focused = Required.of(document.activeElement);
+    expect([tops(), view.scrollTop, seen.some(t => t !== last && t.contains(focused)), inView(focused)]).toEqual([before, scrolled, true, true]);
+    point("pointerleave");
+    await today.settleAsync();
+
+    expect([document.activeElement === focused, inView(focused)]).toEqual([true, true]);
+  });
+
+  it("brings the focused row back into view when the rows that waited come above it", async () => {
+    for (let index = 0; index < 40; index++)
+      today.flag(`f${String(index)}`, "c3", "writer", `Look at page ${String(index)}.`, 90 - index);
+    await today.openAsync();
+    const bottom = (row: Element): number => row.getBoundingClientRect().bottom - today.element().getBoundingClientRect().bottom;
+    const last = Required.of(today.rows().filter(t => bottom(t) <= 0).at(-1));
+    point("pointermove");
+    Required.of(last.querySelector<HTMLElement>(Resources.todayOpenSelector)).focus();
+    for (const id of ["a1", "a2", "a3"])
+      await today.arriveAsync(today.ask(id, "c1", "builder", `npm run ${id}`, 0));
+    const held = bottom(last);
+    point("pointerleave");
+    await today.settleAsync();
+
+    const focused = Required.of(document.activeElement);
+    expect([held <= 0, today.rows().length, last.contains(focused), bottom(focused) <= 0.5]).toEqual([true, 43, true, true]);
+  });
+
+  it("gives the page the focus without a scroll when no other row is in view", async () => {
+    today.flag("f1", "c3", "writer", "Look at this.", 65);
+    await today.openAsync();
+    point("pointermove");
+    await today.pressAsync(today.button(today.row("Writer"), "Done"));
+    await Wait.until(() => expect(document.activeElement).toBe(today.element().querySelector(".page")));
+
+    expect(today.row("Writer").inert).toBe(true);
+  });
+
+  it("keeps the focus on a request's buttons when its card closes and when a narrow page offers Review instead of Allow", async () => {
+    today.ask("a1", "c1", "builder", long, 2);
+    today.ask("a2", "c2", "designer", "node scripts/move-notes.ts --photos --into hut-map/2026", 3);
+    await today.openAsync();
+    await today.pressAsync(today.button(today.row("Builder"), "Review"));
+    await today.pressAsync(today.button(today.row("Builder"), Resources.showLessLabel));
+    expect(document.activeElement).toBe(today.button(today.row("Builder"), "Review"));
+
+    today.button(today.row("Designer"), "Allow once").focus();
+    today.element().style.width = "320px";
+    await Wait.until(() => expect(today.buttons(today.row("Designer"))).toEqual(["Review", "Deny"]));
+    await Wait.until(() => expect(document.activeElement).toBe(today.button(today.row("Designer"), "Review")));
+  });
+
+  it("describes the buttons of equal requests and equal flags by their chats", async () => {
+    for (const [index, chat] of ["c1", "c2"].entries()) {
+      today.ask(`a${chat}`, chat, "builder", "npm test", 2 + index);
+      today.flag(`f${chat}`, chat, "writer", "Look at this.", 60 + index);
+    }
+    await today.openAsync();
+    const described = today.rows().flatMap(t => [...t.querySelectorAll(".actions button")]).map(t =>
+      Required.of(t.getAttribute("aria-describedby")).split(" ").map(u => document.getElementById(u)?.textContent).join(" | "));
+
+    expect(described).toEqual([
+      ...["Trail notes", "Trail notes", "Hut map", "Hut map"].map(t => `Builder | Runnpm test | ${t}`),
+      ...["Trail notes", "Trail notes", "Hut map", "Hut map"].map(t => `Writer | Look at this. | ${t}`)
+    ]);
+  });
+
+  it("shows a Codex command without the words before it, and allows it when all of it fits", async () => {
+    today.ask("a1", "c1", "builder", "Run command: npm install leaflet", 2, ApprovalKind.Command, { command: "npm install leaflet", cwd: "/w/notes" });
+    await today.openAsync("480px");
+
+    expect([today.texts()[0]?.split(" | ")[1], today.buttons(today.row("Builder"))])
+      .toEqual([`Runnpm install leaflet${Resources.answerLineFolderGlyph}${Resources.formatAnsweredFolder("/w/notes")}`, ["Allow once", "Deny"]]);
+  });
+
+  it("names the organization of a teammate's work in each, with the whole place as the tooltip, and keeps a title the person chose", async () => {
+    const chatOf = (id: string, organizationId: string): Chat => new Chat(id, null, "Organization · Builder", SampleData.timestamp, SampleData.timestamp,
+      false, null, null, false, null, false, [], false, false, null, new OrganizationChat(organizationId, "builder"));
+    const organizationOf = (id: string, name: string): Organization => new Organization(id, name, null, 0, SampleData.timestamp, SampleData.timestamp,
+      [SampleData.departmentType], [new Department("d1", "Maps", "department", OrganizationParent.person, null, 0, SampleData.timestamp, SampleData.timestamp)],
+      [new TeammatePlacement("builder", OrganizationParent.department("d1"), 0)]);
+    today.organize([organizationOf("app", "Trail app"), organizationOf("site", "Trail site"), organizationOf("shop", "Trail shop")],
+      [chatOf("o1", "app"), chatOf("o2", "site"), chatOf("o3", "shop").withChosenTitle("Spring sale", SampleData.timestamp)]);
+    today.flag("f1", "o1", "builder", "Look at this.", 65);
+    today.works = new WorkList([TodayPart.work("m1", "Draw the map", 4, "o1", "builder"), TodayPart.work("m2", "Draw the map", 5, "o2", "builder"),
+      TodayPart.work("m3", "Draw the map", 6, "c1", "builder"), TodayPart.work("m4", "Draw the map", 7, "o3", "builder")], []);
+    await today.openAsync();
+    await Wait.until(() => expect(today.texts().map(t => t.split(" | ")[2])).toEqual(["Trail app", "Trail app", "Trail site", "Trail notes", "Spring sale"]));
+    const chat = Required.of(today.rows()[2]?.querySelector<HTMLElement>(".chat"));
+
+    expect(await HoverTooltip.readAsync(chat)).toBe("Organization · Trail site · Maps · Builder");
+  });
+
   it("reads and follows the work, and lets the time go on, only while the page shows", async () => {
     today.works = new WorkList([TodayPart.work("m1", "Draw the map", 4, "c1", "tester")], []);
     await today.openAsync();
@@ -250,6 +451,23 @@ describe("TodayViewComponent", () => {
     await today.settleAsync();
 
     expect(today.context.count(MethodName.WorkList) - reads).toBe(1);
+  });
+
+  it("leaves out work that came to wait for the person while the page was closed", async () => {
+    today.reply("r-a1", "c1", "builder", 2);
+    today.reply("w1", "c1", "tester", 3);
+    today.works = new WorkList([TodayPart.work("m1", "Two replies", 5, "c1", "builder", ["r-a1", "w1"])], []);
+    await today.openAsync();
+    expect(today.headings()).toEqual(["Working now 1"]);
+    today.shown.set(false);
+    await today.settleAsync();
+    await today.arriveAsync(today.ask("a1", "c1", "builder", "npm test", 2));
+    today.endReply("w1");
+    today.works = new WorkList([TodayPart.work("m1", "Two replies", 5, "c1", "builder", ["r-a1"])], []);
+    today.shown.set(true);
+    await today.settleAsync();
+
+    expect(today.headings()).toEqual(["Needs you 1"]);
   });
 
   it("says when the work couldn't be read, and reads it again when asked", async () => {
@@ -318,7 +536,7 @@ describe("TodayViewComponent", () => {
     const allow = today.button(today.row("Builder"), "Allow once");
     const described = Required.of(allow.getAttribute("aria-describedby")).split(" ").map(t => document.getElementById(t)?.textContent);
 
-    expect(described).toEqual(["Builder", "Runnpm test"]);
+    expect(described).toEqual(["Builder", "Runnpm test", "Trail notes"]);
     expect(AccessibilityFixture.expectNamed(today.element())).toBeGreaterThan(0);
     expect([AccessibilityFixture.roleless(today.element()), AccessibilityFixture.unresolved(today.element()),
       AccessibilityFixture.stateless(today.element())]).toEqual([[], [], []]);
@@ -351,6 +569,13 @@ describe("TodayViewComponent", () => {
       "Builder | 2 pieces of work | 2 chats | 4 min",
       "Builder | FailedDraw the map | Hut map | 5 min",
       "Writer | Check the page | German texts | 7 min"]]);
+  });
+
+  it("shows when finished work began while its end isn't known", async () => {
+    today.works = new WorkList([], [TodayPart.work("m1", "Add a distance field", 11, "c1", "tester")]);
+    await today.openAsync();
+
+    expect(today.texts()).toEqual(["Tester | Add a distance field | Trail notes | 11 min"]);
   });
 
   it("opens the last answer of finished work, and keeps its tab with Ctrl+Enter", async () => {
@@ -391,6 +616,20 @@ describe("TodayViewComponent", () => {
     expect(today.context.allParametersOf(MethodName.WorkClear).map(t => WorkClearParams.fromJson(t).replyIds.length)).toEqual([12]);
     expect([today.headings(), today.element().textContent.trim(), document.activeElement]).toEqual([[], Resources.todayEmpty,
       today.element().querySelector(".page")]);
+  });
+
+  it("leaves the focus where the person put it while finished work was cleared", async () => {
+    today.works = new WorkList([], finish(2));
+    await today.openAsync();
+    const elsewhere = document.createElement("button");
+    today.element().after(elsewhere);
+    onTestFinished(() => elsewhere.remove());
+    clear().click();
+    elsewhere.focus();
+    await today.settleAsync();
+    await Wait.until(() => expect(today.rows()).toHaveLength(0));
+
+    expect(document.activeElement).toBe(elsewhere);
   });
 
   it("says when the finished work couldn't be cleared, and keeps it", async () => {

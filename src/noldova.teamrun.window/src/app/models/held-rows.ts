@@ -16,18 +16,16 @@ import { HeldRow } from "./held-row";
 export class HeldRows<T extends IIdentified> {
   public readonly rows: Signal<readonly HeldRow<T>[]>;
 
-  public constructor(live: Signal<readonly T[]>, isHeld: Signal<boolean>) {
+  public constructor(live: Signal<readonly T[]>, isHeld: Signal<boolean>, isFrozen: boolean = false) {
     this.rows = linkedSignal<readonly T[], readonly HeldRow<T>[]>({
       source: live,
-      computation: (rows, before) => {
-        const shown = before?.value ?? [];
-        return isHeld() && shown.length > 0 ? shown.map(t => HeldRows.keep(t, rows)) : rows.map(t => new HeldRow(t, false));
-      }
+      computation: (rows, before) => isHeld() && !Object.isUndefined(before) ? before.value.map(t => HeldRows.keep(t, rows, isFrozen))
+        : rows.map(t => new HeldRow(t, false))
     });
   }
 
-  private static keep<T extends IIdentified>(shown: HeldRow<T>, rows: readonly T[]): HeldRow<T> {
+  private static keep<T extends IIdentified>(shown: HeldRow<T>, rows: readonly T[], isFrozen: boolean): HeldRow<T> {
     const row = rows.find(t => t.id === shown.row.id);
-    return new HeldRow(row ?? shown.row, Object.isUndefined(row));
+    return new HeldRow(isFrozen ? shown.row : row ?? shown.row, Object.isUndefined(row));
   }
 }

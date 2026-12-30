@@ -1976,8 +1976,9 @@ describe("ComposerComponent", () => {
     });
 
     it("starts the answer to a flag the person chose to answer on another page, only in that flag's chat", async () => {
-      const kept = PersonFlagStoreService.of(context);
       const elsewhere = SampleFlags.of("f9", "Another chat's.", "bob", "c2");
+      SampleFlags.listIn(context, price, elsewhere);
+      const kept = PersonFlagStoreService.of(context);
       kept.ask(elsewhere);
       await prepare();
       await render();
@@ -1987,6 +1988,27 @@ describe("ComposerComponent", () => {
       await fixture.whenStable();
 
       expect([box().value.includes(`> ${price.line}`), document.activeElement === box(), kept.asked()]).toEqual([true, true, null]);
+    });
+
+    it("leaves the message box and its links alone when the flag to answer ends while the draft is restored", async () => {
+      SampleFlags.listIn(context, price);
+      const kept = PersonFlagStoreService.of(context);
+      await Wait.until(() => expect(kept.flags()).toEqual([price]));
+      const reading = new DeferredResponse();
+      context.answer(MethodName.DraftRead, () => reading.promise);
+      await prepare();
+      fixture = TestBed.createComponent(ComposerComponent);
+      fixture.componentRef.setInput("conversationId", "c1");
+      fixture.detectChanges();
+      kept.ask(price);
+      fixture.detectChanges();
+      expect([kept.asked(), holds()?.split(",").includes(SendHold.ReadsDraft)]).toEqual([price, true]);
+      SampleFlags.emitIn(context, "c1");
+      reading.resolve(SampleData.draftState(new Draft("c1", "My own words", [], [], 3, SampleData.timestamp)));
+
+      await Wait.until(() => expect(box().value).toBe("My own words"));
+      await fixture.whenStable();
+      expect([box().value, kept.asked(), kept.answeredIn("c1", box().value)]).toEqual(["My own words", null, []]);
     });
 
     it("answers after a start neither a flag that has ended nor one whose line was only pasted", async () => {

@@ -26,10 +26,12 @@ export class TodayRowComponent {
   public readonly teammate: InputSignal<Teammate | null> = input.required<Teammate | null>();
   public readonly others: InputSignal<readonly string[]> = input<readonly string[]>([]);
   public readonly chat: InputSignal<string> = input.required<string>();
+  public readonly chatTooltip: InputSignal<string | null> = input<string | null>(null);
   public readonly at: InputSignal<string> = input.required<string>();
   public readonly now: InputSignal<number> = input.required<number>();
   public readonly isGone: InputSignal<boolean> = input<boolean>(false);
   public readonly nameId: InputSignal<string | null> = input<string | null>(null);
+  public readonly chatNameId: InputSignal<string | null> = input<string | null>(null);
   public readonly opened: OutputEmitterRef<void> = output<void>();
 
   protected readonly resources: typeof Resources = Resources;

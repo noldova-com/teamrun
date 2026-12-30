@@ -948,6 +948,20 @@ export class ChatStoreService {
     return HiddenKeys.namesIn(working, this.terminalNamesSignal().get(conversationId)).get(terminalId)?.title ?? null;
   }
 
+  public async sequenceOfAsync(messageId: string): Promise<number | null> {
+    const working = this.workingSignal().get(messageId);
+    if (!Object.isUndefined(working))
+      return working.sequence;
+    try {
+      const summary = await this.request(MethodName.MessageSummary, new MessageIdParams(messageId).toJson());
+      return Object.isNull(summary) ? null : ReplySummary.fromJson(summary).preview.sequence;
+    }
+    catch (error) {
+      ChatStoreService.rethrowUnlessRead(error);
+      return null;
+    }
+  }
+
   public async readTerminalNames(conversationId: string, messageId: string): Promise<void> {
     if (this.namedReplies.has(messageId))
       return;
