@@ -20,6 +20,7 @@ import type { ICommandStarter } from "../../interfaces/i-command-starter.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IPlanUsageService } from "../../interfaces/i-plan-usage.service.js";
 import type { ITimer } from "../../interfaces/i-timer.js";
+import { AnswerLimit } from "../../models/answer-limit.js";
 import type { CheckCommands } from "../../models/check-commands.js";
 import { CheckerFault } from "../../models/checker-fault.js";
 import type { CheckerReading } from "../../models/checker-reading.js";
@@ -366,7 +367,7 @@ export class WorkChecks {
     if (Object.isNull(provider) || !this.callbacks.canReply(provider) || !this.services.registry.has(provider.kind))
       return null;
     const adapter = this.services.registry.get(provider.kind);
-    const { model } = await this.callbacks.teammateSettingsOfAsync(teammate, provider.kind, chatId, false);
+    const { model } = await this.callbacks.teammateSettingsOfAsync(teammate, provider.kind, chatId, AnswerLimit.none);
     return new PossibleChecker(new CheckCandidate(teammate.id, teammate.name, adapter.descriptor.displayName, provider.kind === writerKind, provider.id, model),
       await CheckerSession.reachOfAsync(adapter));
   }
