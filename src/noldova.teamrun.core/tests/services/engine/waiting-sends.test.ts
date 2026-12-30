@@ -2687,6 +2687,42 @@ export class WaitingSendsTests {
   }
 
   @TestMethod
+  public async saysWhichReplyEachSentWaitingMessageStartedUntilTheChatsRepliesHaveEnded(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const builder = await WaitingSendsTests.placedTeammateAsync(host, "Builder");
+    const chat = await WaitingSendsTests.organizationChatAsync(host, builder);
+    const told = new Map<string, string>();
+    host.events.subscribe({ onEvent: event => {
+      ChangeSignal.notify();
+      if (event.name === EventName.WaitingMessagesChanged)
+        for (const sent of WaitingMessagesPayload.fromJson(event.payload).sent)
+          told.set(sent.id, sent.replyIds.join(","));
+    } });
+    const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    host.adapter.holdTurn = () => gates[host.adapter.requests.length - 1]?.promise ?? Promise.resolve();
+    const send = (text: string): MessageSendParams => new MessageSendParams(chat.id, text, null, null, [], [], builder.id);
+    await host.engine.sendAsync(send("First"));
+    await host.adapter.requested(1);
+    const added = [await host.engine.addWaitingAsync(new WaitingMessageAddParams(send("Second"), MessageDelivery.Queue)),
+      await host.engine.addWaitingAsync(new WaitingMessageAddParams(send("Third"), MessageDelivery.Queue))];
+    const before = (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).sent.length;
+
+    gates[0]?.resolve();
+    await host.adapter.requested(2);
+    await host.until("the second message's reply", () => Promise.resolve(told.has(String(added[0]?.id))));
+    const during = (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).sent;
+    gates[1]?.resolve();
+    await host.engine.waitForIdle();
+    const messages = await host.messages.listAsync(new MessageListParams(chat.id, null));
+    const replyTo = (text: string): string => messages.find(t => t.inReplyTo === messages.find(u => u.details[0]?.text === text)?.id)?.id ?? "none";
+
+    Assert.areEqual(0, before);
+    Assert.areEqual(`${added[0]?.id} ${replyTo("Second")}`, during.filter(t => t.id === added[0]?.id).map(t => `${t.id} ${t.replyIds.join(",")}`).join("|"));
+    Assert.areEqual([replyTo("Second"), replyTo("Third")].join("|"), added.map(t => told.get(t.id)).join("|"));
+    Assert.areEqual(0, (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).sent.length);
+  }
+
+  @TestMethod
   @TestData(MessageDelivery.Queue)
   @TestData(MessageDelivery.Steer)
   @TestData(MessageDelivery.StopAndSend)

@@ -150,6 +150,7 @@ import {
   ReadingPositionSaveParams,
   ReplySummary,
   Resources as ProtocolResources,
+  type SentWaitingMessage,
   SharedMcpProviderSetParams,
   SharedMcpSecret,
   SharedMcpSecretSetParams,
@@ -380,6 +381,7 @@ export class ChatStoreService {
   private readonly cancellingSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly steeringSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly steerableSignal: WritableSignal<ReadonlyMap<string, readonly string[]>> = signal(new Map());
+  private readonly sentWaitingSignal: WritableSignal<ReadonlyMap<string, readonly SentWaitingMessage[]>> = signal(new Map());
   private readonly stoppingSignal: WritableSignal<ReadonlyMap<string, readonly string[]>> = signal(new Map());
   private readonly slowSendsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly slowQueuesSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -426,6 +428,7 @@ export class ChatStoreService {
   private readonly noticesSignal: WritableSignal<ReadonlyMap<string, readonly WaitingNotice[]>> = signal(new Map());
   private readonly waitingSignal: WritableSignal<ReadonlyMap<string, readonly WaitingMessage[]>> = signal(new Map());
   private readonly followedSignal: WritableSignal<ReadonlyMap<string, string>> = signal(new Map());
+  private readonly followedAtEvents: WeakMap<Event, ReadonlyMap<string, string>> = new WeakMap();
   private readonly snapshots: Set<Map<string, Event>> = new Set();
   private readonly answeredHere: Set<string> = new Set();
   private readonly readReplies: Set<string> = new Set();
@@ -2227,6 +2230,10 @@ export class ChatStoreService {
       void this.loadWaiting(waiting.chatId).catch((error: unknown) => ChatStoreService.rethrowUnlessRead(error));
   }
 
+  public startedBy(waiting: WaitingMessage): readonly string[] {
+    return this.sentWaitingSignal().get(waiting.chatId)?.find(t => t.id === waiting.id)?.replyIds ?? [];
+  }
+
   public mayWait(waiting: WaitingMessage): boolean {
     return this.followedSignal().has(waiting.id) || this.waitingOf(waiting.chatId).some(t => t.id === waiting.id);
   }
@@ -2239,6 +2246,7 @@ export class ChatStoreService {
       catch (error) {
         if (!ChatStoreService.isRefusalOver(error, ErrorCode.NotFound, waiting.id))
           throw error;
+        await this.loadWaiting(waiting.chatId);
       }
     }, this.actionFailed(ChatAction.RemoveWaiting, waiting.id, waiting.chatId), waiting.chatId);
   }
@@ -3384,7 +3392,9 @@ export class ChatStoreService {
       case EventName.WaitingMessagesChanged: {
         const payload = WaitingMessagesPayload.fromJson(event.payload);
         this.captureEvent(event, JSON.stringify([EventName.WaitingMessagesChanged, payload.chatId]));
-        this.setWaiting(payload);
+        const followed = this.followedAtEvents.get(event) ?? untracked(this.followedSignal);
+        this.followedAtEvents.set(event, followed);
+        this.setWaiting(payload, followed);
         break;
       }
       case EventName.ApprovalCreated:
@@ -3600,12 +3610,13 @@ export class ChatStoreService {
     this.followedSignal.update(t => new Map([...t].filter(([id]) => followed.get(id) !== chatId || messages.some(u => u.id === id))));
   }
 
-  private setWaiting(payload: WaitingMessagesPayload, followed: ReadonlyMap<string, string> = untracked(this.followedSignal)): void {
+  private setWaiting(payload: WaitingMessagesPayload, followed: ReadonlyMap<string, string>): void {
     const ticket = (this.waitingReads.get(payload.chatId) ?? 0) + 1;
     this.waitingReads.set(payload.chatId, ticket);
     this.waitingSignal.update(t => new Map(t).set(payload.chatId, payload.messages));
     this.noticesSignal.update(t => new Map(t).set(payload.chatId, payload.notices));
     this.steerableSignal.update(t => new Map(t).set(payload.chatId, payload.steerableReplyIds));
+    this.sentWaitingSignal.update(t => new Map(t).set(payload.chatId, payload.sent));
     this.slowQueuesSignal.update(t => new Set([...[...t].filter(u => u !== payload.chatId), ...payload.isSending ? [payload.chatId] : []]));
     if (payload.hasLater)
       void this.readWaitingAsync(payload.chatId, payload.messages, ticket, followed).catch((error: unknown) => ChatStoreService.rethrowUnlessRead(error));
@@ -3621,7 +3632,8 @@ export class ChatStoreService {
       await this.readWaitingAsync(chatId, messages, ticket, followed);
     else if (this.waitingReads.get(chatId) === ticket) {
       this.waitingSignal.update(t => new Map(t).set(chatId, messages));
-      this.unfollowGone(chatId, messages, followed);
+      if (!read.hasLater)
+        this.unfollowGone(chatId, messages, followed);
     }
   }
 

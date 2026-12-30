@@ -21509,6 +21509,23 @@ export declare class WaitingNotice {
   public toJson(): JsonObject;
 }
 
+/** A waiting message that Core has sent, with the replies it started. */
+export declare class SentWaitingMessage {
+  /** The id it had as a `WaitingMessage`. */
+  public readonly id: string;
+  /** The ids of the replies it started. */
+  public readonly replyIds: readonly string[];
+  /**
+   * Initializes the entry.
+   * @throws ArgumentException when `id` is blank.
+   */
+  public constructor(id: string, replyIds: readonly string[]);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromReader(reader: JsonReader): SentWaitingMessage;
+  /** Returns the wire representation, with `id` and `replyIds`. */
+  public toJson(): JsonObject;
+}
+
 /** The payload of `WaitingMessagesChanged` and the result of `WaitingMessageList`: a chat's waiting messages in the order they go. */
 export declare class WaitingMessagesPayload {
   /** The `Chat` id. */
@@ -21529,24 +21546,27 @@ export declare class WaitingMessagesPayload {
    * leaves the list once the running reply can't take its message, and `WaitingMessagesChanged` says so.
    */
   public readonly steerableReplyIds: readonly string[];
+  /** The messages that waited in the chat and whose replies are in its running group, in the order they went. */
+  public readonly sent: readonly SentWaitingMessage[];
   /**
    * Initializes the payload.
    * @param hasLater Whether more waiting messages follow; `false` by default.
    * @param notices The notices that wait for Resume; none by default.
    * @param isSending Whether a message that left the queue has waited long to be saved; `false` by default.
    * @param steerableReplyIds The ids of the waiting replies whose message the running reply can take; none by default.
+   * @param sent The sent messages whose replies are in the chat's running group; none by default.
    * @throws ArgumentException when `chatId` is blank or a message is another chat's.
    */
   public constructor(chatId: string, messages: readonly WaitingMessage[], hasLater?: boolean, notices?: readonly WaitingNotice[],
-    isSending?: boolean, steerableReplyIds?: readonly string[]);
-  /** Reads a wire value and reports malformed fields at their JSON path; a value without `hasLater`, `notices`, `isSending` or `steerableReplyIds` has none. */
+    isSending?: boolean, steerableReplyIds?: readonly string[], sent?: readonly SentWaitingMessage[]);
+  /** Reads a wire value and reports malformed fields at their JSON path; a value without `hasLater`, `notices`, `isSending`, `steerableReplyIds` or `sent` has none. */
   public static fromJson(value: unknown, path?: string): WaitingMessagesPayload;
   /**
-   * The payload with the messages after the one with `id`, or all of them when `id` is `null` or no message has it, with the same notices and steerable replies and no later ones.
+   * The payload with the messages after the one with `id`, or all of them when `id` is `null` or no message has it, with the same notices, steerable replies and sent messages and no later ones.
    * @param id The last id a reader holds, or `null`.
    */
   public after(id: string | null): WaitingMessagesPayload;
-  /** Returns the wire representation, with `chatId`, `messages`, `hasLater` and `isSending` when true, and `notices` and `steerableReplyIds` when any. */
+  /** Returns the wire representation, with `chatId`, `messages`, `hasLater` and `isSending` when true, and `notices`, `steerableReplyIds` and `sent` when any. */
   public toJson(): JsonObject;
 }
 

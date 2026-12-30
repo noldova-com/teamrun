@@ -132,6 +132,7 @@ import {
   ReplyUsage,
   RequestedSettings,
   Resources as ProtocolResources,
+  SentWaitingMessage,
   SignInLinkPayload,
   Teammate,
   TeammateCreateParams, TeammateFallback,
@@ -7311,6 +7312,48 @@ describe("ChatStoreService", () => {
       await store.deleteConversation("c1");
 
       expect([kept, store.mayWait(followed)]).toEqual([true, false]);
+    });
+
+    it("may still wait after a list from before it was followed is applied again at the end of an earlier read", async () => {
+      const earlier = new DeferredResponse();
+      context.answer(MethodName.WaitingMessageList, () => earlier.promise);
+      const selecting = store.selectConversation("c1");
+      await Wait.until(() => expect(context.count(MethodName.WaitingMessageList)).toBeGreaterThan(0));
+      context.emit(EventName.WaitingMessagesChanged, listed(false, other));
+      context.fail(MethodName.WaitingMessageList, "Busy");
+      store.followWaiting(followed);
+      earlier.resolve(listed(false, other));
+      await selecting;
+      const kept = store.mayWait(followed);
+      context.emit(EventName.WaitingMessagesChanged, listed(false, other));
+
+      expect([kept, store.mayWait(followed)]).toEqual([true, false]);
+    });
+
+    it("may still wait after a list whose next page brings nothing new, until a whole one came", async () => {
+      const pages = [new DeferredResponse(), new DeferredResponse()];
+      let read = 0;
+      context.answer(MethodName.WaitingMessageList, () => Required.of(pages[read++]).promise);
+      store.followWaiting(followed);
+      pages[0]?.resolve(listed(true, other));
+      await Wait.until(() => expect(read).toBe(2));
+      const first = store.waitingOf("c1");
+      pages[1]?.resolve(listed(true, other));
+      await Wait.until(() => expect(store.waitingOf("c1")).not.toBe(first));
+      const kept = store.mayWait(followed);
+      context.emit(EventName.WaitingMessagesChanged, listed(false, other));
+
+      expect([kept, store.mayWait(followed)]).toEqual([true, false]);
+    });
+
+    it("names the replies it started from the list that says it went until the next one without them", () => {
+      const sent = new WaitingMessagesPayload("c1", [], false, [], false, [], [new SentWaitingMessage("w1", ["r1", "r2"])]).toJson();
+      const before = store.startedBy(followed);
+      context.emit(EventName.WaitingMessagesChanged, sent);
+      const started = [store.startedBy(followed), store.startedBy(other)];
+      context.emit(EventName.WaitingMessagesChanged, listed(false));
+
+      expect([before, started, store.startedBy(followed)]).toEqual([[], [["r1", "r2"], []], []]);
     });
   });
 

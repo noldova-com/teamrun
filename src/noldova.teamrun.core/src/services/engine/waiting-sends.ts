@@ -11,7 +11,8 @@ import type { SqlTransaction } from "@noldova/context.data.sql";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { ServiceException } from "@noldova/teamrun.services";
 import { AttachmentInput, type ChatIdParams, type Chat, DetailKind, ErrorCode, Event, EventName, LeftMessage, Message, type MessageAttachment, MessageAuthor,
-  MessageDelivery, MessageDetail, MessageSendParams, MessageStatus, type PersonFlag, Resources as ProtocolResources, TeammateMention, WaitingMessage,
+  MessageDelivery, MessageDetail, MessageSendParams, MessageStatus, type PersonFlag, Resources as ProtocolResources, SentWaitingMessage, TeammateMention,
+  WaitingMessage,
   type WaitingMessageAddParams, type WaitingMessageEditParams, type WaitingMessageIdParams, WaitingMessagesPayload, WaitingNotice,
   WaitingMessagesTaken, WaitingNoticeKind, type SteerHold } from "@noldova/teamrun.protocol";
 
@@ -71,6 +72,7 @@ export class WaitingSends {
   private readonly steering: Map<string, Promise<void>> = new Map();
   private readonly adding: Set<string> = new Set();
   private readonly going: Map<string, WaitingMessage> = new Map();
+  private readonly sent: Map<string, readonly SentWaitingMessage[]> = new Map();
   private readonly unsettled: Map<string, HandedSteer> = new Map();
   private uncertainCopies: readonly HandedSteer[] = [];
   private readonly untaken: Map<string, ReplyWork[]> = new Map();
@@ -405,11 +407,13 @@ export class WaitingSends {
   }
 
   private queuedSendOf(waiting: WaitingMessage, returnAsync: (transaction: SqlTransaction) => Promise<void>): QueuedSend {
-    return new QueuedSend(waiting.id, returnAsync, () => this.endGoing(waiting));
+    return new QueuedSend(waiting.id, returnAsync, t => this.endGoing(waiting, t));
   }
 
-  private endGoing(waiting: WaitingMessage): void {
+  private endGoing(waiting: WaitingMessage, replyIds: readonly string[]): void {
     this.going.delete(waiting.id);
+    if (replyIds.length > 0)
+      this.sent.set(waiting.chatId, [...this.sentIn(waiting.chatId), new SentWaitingMessage(waiting.id, replyIds)]);
     this.track(waiting.chatId, this.showEndAsync(waiting.chatId));
   }
 
@@ -633,7 +637,15 @@ export class WaitingSends {
 
   private async shownOfAsync(chatId: string): Promise<WaitingMessagesPayload> {
     return new WaitingMessagesPayload(chatId, (await this.listShownAsync(chatId)).map(t => t.withHold(this.holdOf(t))), false, await this.listNoticesAsync(chatId),
-      this.slow.has(chatId), this.steerableIn(chatId));
+      this.slow.has(chatId), this.steerableIn(chatId), this.sentIn(chatId));
+  }
+
+  private sentIn(chatId: string): readonly SentWaitingMessage[] {
+    const group = this.findGroup(chatId) ?? [];
+    const sent = (this.sent.get(chatId) ?? []).filter(t => group.some(u => t.replyIds.includes(u.message.id)));
+    if (sent.length === 0)
+      this.sent.delete(chatId);
+    return sent;
   }
 
   private async listNoticesAsync(chatId: string): Promise<readonly WaitingNotice[]> {
