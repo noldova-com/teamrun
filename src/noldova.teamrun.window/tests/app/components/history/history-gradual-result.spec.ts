@@ -165,7 +165,7 @@ describe("HistoryComponent with a very long sub-agent result just opened", { tim
     expect(places.filter(t => !(Math.abs(t - Required.of(places.at(-1))) < 1))).toEqual([]);
   });
 
-  it.each([new FilledResultCase("above", 12, 2), new FilledResultCase("below", 12, before + 6)])("keeps the message the person jumped to in its place while a result fills in, with the message $place the result", async ({ after, asked }) => {
+  it.each([new FilledResultCase("above", 10, 2), new FilledResultCase("below", 10, before + 6)])("keeps the message the person jumped to in its place while a result fills in, with the message $place the result", async ({ after, asked }) => {
     await openAsync(after);
     await pressAsync();
     feed.view.store().focusMessage(new MessageFocus("c1", `m${asked}`, asked));
