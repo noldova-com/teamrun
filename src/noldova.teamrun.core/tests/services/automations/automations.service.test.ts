@@ -1590,6 +1590,7 @@ export class AutomationsServiceTests {
     await AutomationsServiceTests.lookAsync(host);
     await AutomationsServiceTests.lookAsync(host, AutomationsServiceTests.issue(4));
     await host.engine.waitForIdle();
+    await host.automations.checkAsync();
 
     Assert.isFalse(lost?.isOn ?? true);
     Assert.areEqual(Resources.automationPlaceLost, lost?.note);
