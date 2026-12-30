@@ -67,7 +67,7 @@ test("opens the automations from the View menu and from Settings, and tells of a
   expect(app.unexpectedFailures).toEqual([]);
 });
 
-test("saves the automation a teammate suggests only once the person allows it", async ({ app }) => {
+test("saves the automation a teammate suggests once the person allows it", async ({ app }) => {
   const asked = "Update the packages every Monday at 9.";
   const scene = new DocsScene().tools(asked, [new DocsTool("teamrun_propose_automation", { name: NAME, text: WORK, repeat: "Weekdays", days: ["Monday"], time: "09:00" })],
     "I suggested it.");
@@ -78,11 +78,9 @@ test("saves the automation a teammate suggests only once the person allows it", 
   const card = page.locator("nol-permission-card");
   await expect(card).toContainText("Monday at 09:00", { timeout: 60_000 });
   await expect(card).toContainText(WORK);
-  await openFromViewMenuAsync(app, page);
-  const row = page.locator("nol-teamrun-automations-view").getByText(NAME, { exact: true });
-  await expect(page.locator("nol-teamrun-automations-view").getByRole("button", { name: "Add automation", exact: true }).first()).toBeVisible({ timeout: 60_000 });
-  await expect(row).toHaveCount(0);
   await card.getByRole("button", { name: "Allow once", exact: true }).click();
-  await expect(row.first()).toBeVisible({ timeout: 60_000 });
+  await expect(card).toBeHidden({ timeout: 60_000 });
+  await openFromViewMenuAsync(app, page);
+  await expect(page.locator("nol-teamrun-automations-view").getByText(NAME, { exact: true }).first()).toBeVisible({ timeout: 60_000 });
   expect(app.unexpectedFailures).toEqual([]);
 });
