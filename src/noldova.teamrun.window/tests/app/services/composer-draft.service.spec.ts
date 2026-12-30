@@ -774,7 +774,8 @@ describe("ComposerDraftService", () => {
     expect([box.text, new Set(context.forgottenTexts)]).toEqual(["Hello world", new Set(context.keptTexts.map(t => t.key))]);
   });
 
-  it.each([["Hello wor", "Hello world"], ["one line\nremoved", "one line"]])("puts a message back once in another window after a save of %j that got no answer", async (saved, typed) => {
+  it.each([["Hello wor", "Hello world"], ["one line\nremoved", "one line"]])(
+    "puts a message back once in another window after a save of %j that got no answer", async (saved, typed) => {
     const box = await DraftBox.openAsync(services.provide());
     stored.losesSaves = true;
     box.type(saved);
