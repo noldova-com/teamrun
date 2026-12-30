@@ -24,6 +24,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.AutomationRunState);
     Assert.isDefined(api.AutomationTime);
     Assert.isDefined(api.AutomationWatch);
+    Assert.isDefined(api.SenderAutomation);
     Assert.isDefined(api.ChatReminder);
     Assert.isDefined(api.ChatRemindersPayload);
     Assert.isDefined(api.ReminderCancelParams);

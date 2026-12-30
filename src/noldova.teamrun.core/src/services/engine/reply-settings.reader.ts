@@ -33,6 +33,7 @@ import type { IKnownModels } from "../../interfaces/i-known-models.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
+import { AnswerLimit } from "../../models/answer-limit.js";
 import { NextSettings } from "../../models/next-settings.js";
 import { Resources } from "../../resources.js";
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
@@ -122,7 +123,7 @@ export class ReplySettingsReader {
   }
 
   private async preparedAsync(member: ChatMember, teammate: Teammate, provider: Provider): Promise<NextSettings> {
-    const requested = (await this.teammateSettingsOfAsync(teammate, provider.kind, member.chatId, false))
+    const requested = (await this.teammateSettingsOfAsync(teammate, provider.kind, member.chatId, AnswerLimit.none))
       .withPlanFirst(await this.plansFirstAsync(member.chatId, provider.kind, teammate.id));
     const { model, effort } = teammate.settingsWith(member.settings);
     return new NextSettings(provider.id, requested, teammate.sustain, requested.model === model && requested.effort === effort);

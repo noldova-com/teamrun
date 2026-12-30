@@ -88,7 +88,7 @@ export class ChildRuns {
   private readonly findProviderAsync: IEngineCallbacks["findProviderAsync"];
   private readonly canReply: IEngineCallbacks["canReply"];
   private readonly teammateSettingsOfAsync: IEngineCallbacks["teammateSettingsOfAsync"];
-  private readonly answersOutsideAsync: IEngineCallbacks["answersOutsideAsync"];
+  private readonly answerLimitAsync: IEngineCallbacks["answerLimitAsync"];
   private readonly plansFirstAsync: IEngineCallbacks["plansFirstAsync"];
   private readonly restrictionEpochOf: IEngineCallbacks["restrictionEpochOf"];
 
@@ -120,7 +120,7 @@ export class ChildRuns {
     this.findProviderAsync = callbacks.findProviderAsync;
     this.canReply = callbacks.canReply;
     this.teammateSettingsOfAsync = callbacks.teammateSettingsOfAsync;
-    this.answersOutsideAsync = callbacks.answersOutsideAsync;
+    this.answerLimitAsync = callbacks.answerLimitAsync;
     this.plansFirstAsync = callbacks.plansFirstAsync;
     this.restrictionEpochOf = callbacks.restrictionEpochOf;
   }
@@ -550,7 +550,7 @@ export class ChildRuns {
     if (Object.isNull(provider) || !this.canReply(provider) || provider.authStatus === AuthStatus.Expired || provider.authStatus === AuthStatus.Error
       || provider.authStatus === AuthStatus.Unknown)
       throw new ServiceException(ErrorCode.Unavailable, Resources.formatSubAgentTeammateUnavailable(teammate.name), [teammate.id]);
-    const own = await this.teammateSettingsOfAsync(teammate, provider.kind, message.chatId, await this.answersOutsideAsync(message));
+    const own = await this.teammateSettingsOfAsync(teammate, provider.kind, message.chatId, await this.answerLimitAsync(message));
     const adapter = this.registry.get(provider.kind);
     ChildRuns.requireDelegationOff(adapter);
     const ownId = Object.isNull(own.mode) ? adapter.defaultMode : own.mode;

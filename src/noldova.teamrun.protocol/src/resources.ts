@@ -72,6 +72,10 @@ export class Resources {
   public static readonly nextAtField: string = "nextAt";
   public static readonly modeNameField: string = "modeName";
   public static readonly automationIdField: string = "automationId";
+  public static readonly automationField: string = "automation";
+  public static readonly modeIdField: string = "modeId";
+  public static readonly modeLevelField: string = "modeLevel";
+  public static readonly automationWord: string = "automation";
   public static readonly replyIdField: string = "replyId";
   public static readonly automationTimeSeparator: string = ":";
   public static readonly automationDateSeparator: string = "-";
@@ -89,6 +93,8 @@ export class Resources {
   public static readonly automationRepositoryInvalid: string = "The repository must be an owner and a name, such as owner/name.";
   public static readonly automationNameInvalid: string = "The name must be 1 to 60 characters without @ or line breaks.";
   public static readonly automationTextTooLong: string = "The text is longer than 20,000 characters.";
+  public static readonly outsideSenderAutomation: string = "An outside sender is no automation.";
+  public static readonly automationLevelInvalid: string = "The mode level must be a whole number from 0.";
   public static readonly automationOnePlace: string = "It writes into an existing chat or has its own chat in a project, never both.";
   public static readonly automationOneTrigger: string = "It starts either at a time or on an event, never both or neither.";
   public static readonly millisecondsInHour: number = 3_600_000;

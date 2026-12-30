@@ -22,7 +22,7 @@ import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, Com
   StorageList } from "@noldova/checkpoints.protocol";
 import type { ServiceException, ServiceResponseInfo } from "@noldova/teamrun.services";
 import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ImageHeader, IMcpToolHost, McpToolCallParams, McpToolListParams, MessageStatus, ModelListSource,
-  ProviderSignInCommand, UsageResetAnswer, UsageResetParams, UsageResets } from "@noldova/teamrun.protocol";
+  MessageSender, ProviderSignInCommand, SenderAutomation, UsageResetAnswer, UsageResetParams, UsageResets } from "@noldova/teamrun.protocol";
 import type {
   AccountOrder,
   ApiKey,
@@ -5154,6 +5154,16 @@ export declare class Resources {
    * reader treats it as data from an unknown sender.
    */
   public static readonly commandLineSenderPrefix: string;
+  /** The permission level of a mode that only reads. */
+  public static readonly handOffReadOnlyLevel: number;
+  /** The permission level of a mode that asks before an edit. */
+  public static readonly handOffAsksLevel: number;
+  /** The permission level of a mode that edits without asking. */
+  public static readonly handOffEditsUnaskedLevel: number;
+  /** The permission level of an unrestricted mode, and of one the provider doesn't list. */
+  public static readonly handOffUnrestrictedLevel: number;
+  /** Why a run doesn't start while a command runs in its chat in a mode the run can't have. */
+  public static readonly automationEndsTasks: string;
   /**
    * The title of the card a message from the command line without a sender token shows before it starts a teammate in a mode that allows more
    * than read-only.
@@ -9284,6 +9294,30 @@ export declare class Resources {
    */
   public static formatOutsideNoTeammate(chatId: string): string;
   public static formatOutsideCapEndsTasks(chatId: string): string;
+
+  /**
+   * Why a run doesn't start when its provider has no mode within the one the automation was saved with.
+   * @param provider The provider's name.
+   */
+  public static formatAutomationModeUnkept(provider: string): string;
+
+  /**
+   * Why an automation isn't saved for a teammate whose provider is gone.
+   * @param teammate The teammate's name.
+   */
+  public static formatAutomationProviderMissing(teammate: string): string;
+
+  /**
+   * Why an automation isn't saved with a mode above its teammate's own.
+   * @param teammate The teammate's name.
+   */
+  public static formatAutomationModeTooHigh(teammate: string): string;
+
+  /**
+   * The words before an automation's message in the prompt of the teammate that answers it.
+   * @param name The automation's name.
+   */
+  public static formatAutomationSenderPrefix(name: string): string;
 
   /**
    * The title of a teammate's Organization chat.
@@ -20870,6 +20904,78 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public moveCommandsAsync(by: string | null, allowAsync: () => Promise<void>): Promise<CommandMoveResult>;
 }
 
+/** What a message's sender sets as the limit of the answers it starts: a message from outside, or a run an automation started. */
+export declare class AnswerLimit {
+  /** No limit: a person's own message. */
+  public static readonly none: AnswerLimit;
+  /** The limit of a message from outside. */
+  public static readonly outside: AnswerLimit;
+  /** Whether the message came from outside. */
+  public readonly isOutside: boolean;
+  /** The automation that started the run, with the mode the run may not pass; or null. */
+  public readonly automation: SenderAutomation | null;
+  public constructor(isOutside: boolean, automation: SenderAutomation | null);
+  /** The limit a stored sender sets; none for a person's own message. */
+  public static of(sender: MessageSender | null): AnswerLimit;
+  /** The limit a message sets by itself: the one kept in it, else its sender's; the one of a message from outside for a wake that keeps none. */
+  public static ofMessage(message: Message): AnswerLimit;
+  /** Whether the message keeps a limit of its own, for when the replies it follows from are gone. */
+  public static isKeptBy(message: Message): boolean;
+  /** The limit that keeps to all of these; none for none. */
+  public static lowestOf(limits: readonly AnswerLimit[]): AnswerLimit;
+  /** What a message keeps of the limit in its payload, also that there is none. */
+  public get kept(): JsonObject;
+  /** Whether both limits allow the same. */
+  public equals(other: AnswerLimit): boolean;
+}
+
+/** The permission mode an automation is saved with, on the kind of the teammate's provider. */
+export declare class AutomationMode {
+  public readonly kind: string;
+  /** The mode's id, or null for a default that the provider doesn't name. */
+  public readonly id: string | null;
+  /** How much the mode allows, from 0, read only; null where TeamRun can't tell. */
+  public readonly level: number | null;
+  /** The name a person reads, or null for a mode the provider doesn't list. */
+  public readonly name: string | null;
+  public constructor(kind: string, id: string | null, level: number | null, name: string | null);
+}
+
+/** Which modes a run may use: the saved one, and those TeamRun knows to allow no more. */
+export declare class AutomationModes {
+  /** How much a mode allows, or null for one the provider doesn't list or doesn't mark. */
+  public static levelOf(adapter: IProviderAdapter, id: string | null): number | null;
+  /** Whether the first mode is known to allow less than the other, or no more than reading. */
+  public static isLower(adapter: IProviderAdapter, id: string | null, other: string | null): boolean;
+  /** The mode a run uses while the teammate is in this one, as the only item; empty where none is known to keep to the saved one. */
+  public static within(adapter: IProviderAdapter, mode: string | null, saved: SenderAutomation): readonly (string | null)[];
+  /** The same mode, refused with a Conflict where there is none. */
+  public static requireWithin(adapter: IProviderAdapter, mode: string | null, saved: SenderAutomation): string | null;
+}
+
+/** The message a run starts with. */
+export declare class AutomationSend {
+  public readonly chatId: string;
+  public readonly teammateId: string;
+  public readonly text: string;
+  /** The automation's name, which the message shows as its sender. */
+  public readonly name: string;
+  public readonly automation: SenderAutomation;
+  public constructor(chatId: string, teammateId: string, text: string, name: string, automation: SenderAutomation);
+}
+
+/** What the automations need of the engine. */
+export interface IAutomationEngine {
+  /** Sends a run's message; refused once `stopped` aborts. */
+  sendAutomationAsync(send: AutomationSend, stopped: AbortSignal): Promise<MessageSendResult>;
+  /** The open replies one automation started, those of the teammates its run called included; with null, those of every automation. */
+  listAutomationRepliesAsync(automationId: string | null): Promise<readonly Message[]>;
+  /** The mode to save: the chosen one, or the teammate's own; refused when it allows more than the teammate has there. */
+  automationModeAsync(teammateId: string, chatId: string | null, mode: string | null): Promise<AutomationMode>;
+  /** Whether the running reply of this token belongs to a run an automation started. */
+  startedByItselfAsync(senderToken: string): Promise<boolean>;
+}
+
 /**
  * `IChatEngine` over the record, the registry, and the event sink: one open reply per
  * conversation, the provider's session resumed for the same kind and provider, and every change
@@ -20883,8 +20989,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
  * A teammate whose provider is turned off, signed out or of a kind that isn't registered doesn't start: the reply gets a note with the reason, and the same
  * wake tells the reply's teammate.
  */
-export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMessages, IPermissionAsker, ISenderCommands, ISenderSends,
-  ISenderTokens {
+export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkSource, IOutsideMessages, IPermissionAsker, ISenderCommands,
+  ISenderSends, ISenderTokens {
   /**
    * Initializes the engine.
    * @param context The context of the data directory, for the transaction that records a send.
@@ -21595,6 +21701,18 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * Cancels every running turn, stops every sub-agent, and resolves once they have ended.
    */
   public shutdown(): Promise<void>;
+
+  /** @inheritdoc */
+  public sendAutomationAsync(send: AutomationSend, stopped: AbortSignal): Promise<MessageSendResult>;
+
+  /** @inheritdoc */
+  public listAutomationRepliesAsync(automationId: string | null): Promise<readonly Message[]>;
+
+  /** @inheritdoc */
+  public automationModeAsync(teammateId: string, chatId: string | null, mode: string | null): Promise<AutomationMode>;
+
+  /** @inheritdoc */
+  public startedByItselfAsync(senderToken: string): Promise<boolean>;
 }
 
 /**

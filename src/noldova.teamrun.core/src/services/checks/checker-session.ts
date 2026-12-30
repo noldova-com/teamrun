@@ -18,6 +18,7 @@ import { WorkCheckException } from "../../exceptions/work-check.exception.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
 import type { IPlanUsageService } from "../../interfaces/i-plan-usage.service.js";
 import type { IProviderAdapter } from "../../interfaces/i-provider-adapter.js";
+import { AnswerLimit } from "../../models/answer-limit.js";
 import type { CheckerReading } from "../../models/checker-reading.js";
 import type { RunningCheck } from "../../models/running-check.js";
 import { TurnRequest } from "../../models/turn-request.js";
@@ -75,7 +76,7 @@ export class CheckerSession {
     if (provider.id !== this.providerId)
       this.session = null;
     this.providerId = provider.id;
-    const own = await this.callbacks.teammateSettingsOfAsync(teammate, provider.kind, chatId, false);
+    const own = await this.callbacks.teammateSettingsOfAsync(teammate, provider.kind, chatId, AnswerLimit.none);
     const account = this.planUsage?.accountOf(provider.id);
     const turn = new CheckerTurn((windows, readAt) => {
       if (this.planUsage?.accountOf(provider.id) === account)
