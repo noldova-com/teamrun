@@ -330,6 +330,8 @@ export class Resources {
     [/^Cargo\.toml$/u, "cargo build", "cargo test"], [/^go\.mod$/u, "go build ./...", "go test ./..."]
   ];
   public static readonly unreadFileMark: string = "unread";
+  public static readonly noFileMark: string = "other";
+  public static readonly marksWithoutContent: readonly (string | null)[] = [Resources.unreadFileMark, Resources.noFileMark];
   public static readonly filesMarkedAtOnce: number = 16;
   public static readonly markedFileReadLength: number = 1_048_576;
   public static readonly maximumCheckedFileLength: number = 40_000;

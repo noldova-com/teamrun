@@ -5397,6 +5397,10 @@ export declare class Resources {
   public static readonly privateFoldersLooks: number;
   /** The mark of a file whose content couldn't be read, which counts as changed. */
   public static readonly unreadFileMark: string;
+  /** The mark of a path that leads to something other than a regular file, such as a folder, which counts as changed. */
+  public static readonly noFileMark: string;
+  /** The marks that tell nothing of what a path holds, so each counts as changed. */
+  public static readonly marksWithoutContent: readonly (string | null)[];
   /** The most files read at once for their marks. */
   public static readonly filesMarkedAtOnce: number;
   /** The most bytes of a file read at once for its mark. */
@@ -27620,22 +27624,23 @@ export declare class FileMarks {
    * @param folder The folder the paths are in.
    * @param paths The paths.
    * @param signal Stops the reading; none by default.
-   * @returns The marks: `null` for a file that isn't there, and `Resources.unreadFileMark` for one that can't be read, isn't a regular file, is a database
-   * this process holds open, is replaced while it is opened, or lies on a drive or network share the folder isn't on.
+   * @returns The marks: `null` for a file that isn't there, `Resources.noFileMark` for a path that leads to something other than a regular file, and
+   * `Resources.unreadFileMark` for a file that can't be read, is a database this process holds open, is replaced while it is opened, or lies on a drive or
+   * network share the folder isn't on.
    */
   public static readAsync(folder: string, paths: readonly string[], signal?: AbortSignal): Promise<ReadonlyMap<string, string | null>>;
   /**
    * Finds the files that hold something else now.
    * @param folder The folder the paths are in.
    * @param marks The marks read before.
-   * @returns Their paths, with each that couldn't be read then or can't be read now.
+   * @returns Their paths, with each that couldn't be read or was no regular file then, or is so now.
    */
   public static changedSinceAsync(folder: string, marks: ReadonlyMap<string, string | null>): Promise<readonly string[]>;
   /**
    * Compares marks with those read before.
    * @param marks The marks read before.
    * @param now The marks read now.
-   * @returns The paths of the files that hold something else, with each that couldn't be read then or can't be read now.
+   * @returns The paths of the files that hold something else, with each that couldn't be read or was no regular file then, or is so now.
    */
   public static changedOf(marks: ReadonlyMap<string, string | null>, now: ReadonlyMap<string, string | null>): readonly string[];
 }

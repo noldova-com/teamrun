@@ -7,7 +7,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdirSync, renameSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, symlinkSync, truncateSync, unlinkSync, writeFileSync } from "node:fs";
 import { type FileHandle, open } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -47,7 +47,7 @@ export class FileMarksTests {
 
     const marks = await FileMarks.readAsync(folder.path, ["folder", "app.sqlite", "with\0nothing"]);
 
-    Assert.areEqual(Array(3).fill(Resources.unreadFileMark).join(), [...marks.values()].join());
+    Assert.areEqual([Resources.noFileMark, Resources.unreadFileMark, Resources.unreadFileMark].join(), [...marks.values()].join());
     Assert.areEqual(3, (await FileMarks.changedSinceAsync(folder.path, marks)).length);
   }
 
@@ -121,20 +121,25 @@ export class FileMarksTests {
   @TestMethod
   public async readsNoFileThatTookTheOnesPlaceWhileItWasOpened(): Promise<void> {
     using folder = new TemporaryDataDirectory();
-    const [file, other] = [join(folder.path, "cart.ts"), join(folder.path, "other.ts")];
-    writeFileSync(file, "one");
-    writeFileSync(other, "two");
+    const [link, one, two] = [join(folder.path, "shop"), join(folder.path, "one"), join(folder.path, "two")];
+    for (const place of [one, two]) {
+      mkdirSync(place);
+      writeFileSync(join(place, "cart.ts"), place);
+    }
+    symlinkSync(one, link, "junction");
     let isReplaced = false;
     using _ = new HeldDatabases(() => {
-      if (!isReplaced)
-        renameSync(other, file);
+      if (!isReplaced) {
+        unlinkSync(link);
+        symlinkSync(two, link, "junction");
+      }
       isReplaced = true;
       return [];
     });
 
-    const marks = [await FileMarks.readAsync(folder.path, ["cart.ts"]), await FileMarks.readAsync(folder.path, ["cart.ts"])];
+    const marks = [await FileMarks.readAsync(folder.path, ["shop/cart.ts"]), await FileMarks.readAsync(folder.path, ["shop/cart.ts"])];
 
-    Assert.areEqual(`${Resources.unreadFileMark} ${FileMarksTests.markOf("two")}`, marks.map(t => t.get("cart.ts")).join(" "));
+    Assert.areEqual(`${Resources.unreadFileMark} ${FileMarksTests.markOf(two)}`, marks.map(t => t.get("shop/cart.ts")).join(" "));
   }
 
   @TestMethod

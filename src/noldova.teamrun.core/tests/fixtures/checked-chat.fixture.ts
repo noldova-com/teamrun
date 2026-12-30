@@ -5,7 +5,7 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 
@@ -86,10 +86,14 @@ export class CheckedChat {
     return `\`\`\`json\n${JSON.stringify({ what: "The cart keeps its items.", why: "You asked for it.", faults: [...faults], unsure: [...unsure] })}\n\`\`\``;
   }
 
-  public edit(files: Readonly<Record<string, string>>): void {
-    const changes = Object.keys(files).map(t => ({ path: t, kind: "update", diff: "@@ -1 +1 @@\n-a\n+b\n" }));
+  public edit(files: Readonly<Record<string, string>>, links: Readonly<Record<string, string>> = {}): void {
+    const changes = [...Object.keys(files), ...Object.keys(links)].map(t => ({ path: t, kind: "update", diff: "@@ -1 +1 @@\n-a\n+b\n" }));
     this.host.adapter.steps = [
-      () => this.write(files), new TurnDetail(DetailKind.FileChange, "changes", { changes, status: "completed" }, null)
+      () => {
+        this.write(files);
+        for (const [name, target] of Object.entries(links))
+          symlinkSync(join(this.folder, target), join(this.folder, name), "junction");
+      }, new TurnDetail(DetailKind.FileChange, "changes", { changes, status: "completed" }, null)
     ];
   }
 
@@ -101,8 +105,9 @@ export class CheckedChat {
     }
   }
 
-  public async replyAsync(files: Readonly<Record<string, string>> = { "src/cart.ts": "one\ntwo\n" }): Promise<Message> {
-    this.edit(files);
+  public async replyAsync(files: Readonly<Record<string, string>> = { "src/cart.ts": "one\ntwo\n" },
+    links: Readonly<Record<string, string>> = {}): Promise<Message> {
+    this.edit(files, links);
     const sent = await this.host.engine.sendAsync(new MessageSendParams(this.chat.id, "Keep the items.", null, null, [], [], this.author.id));
     await this.host.engine.waitForIdle();
     return this.repliedAsync(sent.replies[0]?.id);

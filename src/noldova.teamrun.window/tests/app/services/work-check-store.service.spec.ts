@@ -287,14 +287,18 @@ describe("WorkCheckStoreService", () => {
 
   it("listens no more once its window part has closed", () => {
     const [every, clear] = [vi.spyOn(globalThis, "setInterval"), vi.spyOn(globalThis, "clearInterval")];
-    store.watch("c1");
-    store.follow(new WorkCheck("c1", "m1", "ben", "Ben", "Codex", "Ada", WorkCheckState.Done, SampleData.timestamp));
-    WorkCheckStoreService.release(context);
-    WorkCheckStoreService.release(context);
-    window.dispatchEvent(new Event("focus"));
+    try {
+      store.watch("c1");
+      store.follow(new WorkCheck("c1", "m1", "ben", "Ben", "Codex", "Ada", WorkCheckState.Done, SampleData.timestamp));
+      WorkCheckStoreService.release(context);
+      WorkCheckStoreService.release(context);
+      window.dispatchEvent(new Event("focus"));
 
-    expect(context.count(MethodName.WorkCheckList)).toBe(1);
-    expect(clear).toHaveBeenCalledExactlyOnceWith(every.mock.results[0]?.value);
-    vi.restoreAllMocks();
+      expect(context.count(MethodName.WorkCheckList)).toBe(1);
+      expect(clear).toHaveBeenCalledExactlyOnceWith(every.mock.results[0]?.value);
+    }
+    finally {
+      vi.restoreAllMocks();
+    }
   });
 });

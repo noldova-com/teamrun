@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { cpSync, existsSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { SqlQuery } from "@noldova/context.data.sql";
@@ -413,6 +413,31 @@ export class WorkChecksTests {
 
     Assert.areEqual("The files can't be read now.|The files can't be read now.", refused.map(t => t.message).join("|"));
     Assert.areEqual("Done", (await work.checkOfAsync(reply)).state);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  @TestData("a link to a folder", "shared")
+  @TestData("a file that became a folder", "src/cart.ts")
+  @TestData("a file that couldn't be read at the check either", "src/cart.ts")
+  public async acceptsAPathThatHoldsNothingToReadOnceItWasNamed(what: string, named: string): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    work.answer([]);
+    const file = join(work.folder, "src/cart.ts");
+    const reply = await work.replyAsync({ "src/cart.ts": "one\ntwo\n" }, what === "a link to a folder" ? { shared: "src" } : {});
+    using _ = new HeldDatabases(() => what === "a file that couldn't be read at the check either" ? [file] : []);
+    await work.checkAsync(reply);
+    if (what === "a file that became a folder") {
+      rmSync(file);
+      mkdirSync(file);
+    }
+
+    const unseen = await work.acceptAsync(reply);
+    const { state } = await work.checkOfAsync(reply);
+    const accepted = await work.acceptAsync(reply, unseen?.filesKey);
+
+    Assert.areEqual(`${named} Done null Accepted`, `${unseen?.files.join()} ${state} ${accepted} ${(await work.checkOfAsync(reply)).state}`);
     await host.engine.shutdown();
   }
 

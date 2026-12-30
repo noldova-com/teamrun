@@ -31,7 +31,7 @@ export class FileMarks {
   }
 
   public static changedOf(marks: ReadonlyMap<string, string | null>, now: ReadonlyMap<string, string | null>): readonly string[] {
-    return [...marks].filter(([path, mark]) => mark === Resources.unreadFileMark || now.get(path) !== mark).map(([path]) => path);
+    return [...marks].filter(([path, mark]) => Resources.marksWithoutContent.includes(mark) || now.get(path) !== mark).map(([path]) => path);
   }
 
   private static async markLeftAsync(folder: string, tools: ToolPaths, left: Iterable<string>, marks: Map<string, string | null>,
@@ -47,7 +47,9 @@ export class FileMarks {
   private static async markOfAsync(path: string, signal: AbortSignal | undefined): Promise<string | null> {
     try {
       const seen = await stat(path, { bigint: true });
-      if (!seen.isFile() || await HeldDatabases.includesAsync(path))
+      if (!seen.isFile())
+        return Resources.noFileMark;
+      if (await HeldDatabases.includesAsync(path))
         return Resources.unreadFileMark;
       const file = await open(path, Resources.nonBlockingReadFlags);
       try {

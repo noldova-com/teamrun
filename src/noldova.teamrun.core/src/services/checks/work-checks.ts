@@ -341,7 +341,7 @@ export class WorkChecks {
     if (!(await stat(folder).catch(() => null))?.isDirectory())
       throw new ServiceException(ErrorCode.Unavailable, Resources.workCheckFilesUnread, [check.messageId]);
     const now = await FileMarks.readAsync(folder, [...marks.keys()]);
-    if ([...now.values()].includes(Resources.unreadFileMark))
+    if ([...now].some(([path, mark]) => mark === Resources.unreadFileMark && marks.get(path) !== mark))
       throw new ServiceException(ErrorCode.Unavailable, Resources.workCheckFilesUnread, [check.messageId]);
     const key = createHash(Resources.keyDigestAlgorithm).update(JSON.stringify([...now])).digest("hex");
     return new WorkCheckChanges(check.messageId, check.at, FileMarks.changedOf(marks, now), key);
@@ -437,7 +437,8 @@ export class WorkChecks {
   }
 
   private static isSame(before: ReadonlyMap<string, string | null>, now: ReadonlyMap<string, string | null>): boolean {
-    return now.size === before.size && [...now].every(([path, mark]) => mark !== Resources.unreadFileMark && before.has(path) && before.get(path) === mark);
+    return now.size === before.size
+      && [...now].every(([path, mark]) => !Resources.marksWithoutContent.includes(mark) && before.has(path) && before.get(path) === mark);
   }
 
   private static textOf(messages: readonly (Message | null)[]): string {
