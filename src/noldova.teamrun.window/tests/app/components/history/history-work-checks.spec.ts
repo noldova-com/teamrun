@@ -108,7 +108,7 @@ describe("HistoryComponent with the checks of replies' work", () => {
     const field = Required.of(fields()[0]);
     field.value = "Keep the total.";
     field.dispatchEvent(new Event("input"));
-    field.blur();
+    Required.of(feed.view.viewport()).focus();
 
     if (isChatLeft)
       await feed.reopenAsync();
