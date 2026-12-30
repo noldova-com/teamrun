@@ -17,7 +17,7 @@ export class RunningClaudeTask {
   public readonly stop: () => Promise<void>;
   public readonly listener: ITurnListener;
   public follower: TaskOutputFollower | null = null;
-  private readonly entries: Set<string> = new Set();
+  private readonly seen: Set<string> = new Set();
   private asked: boolean = false;
 
   public constructor(command: string, description: string | null, toolUseId: string | undefined, stop: () => Promise<void>, listener: ITurnListener) {
@@ -32,12 +32,12 @@ export class RunningClaudeTask {
     return this.asked;
   }
 
-  public noteEntry(entryId: string): void {
-    this.entries.add(entryId);
+  public get entries(): ReadonlySet<string> {
+    return this.seen;
   }
 
-  public startedBefore(entryId: string): boolean {
-    return this.entries.has(entryId);
+  public noteEntry(entryId: string): void {
+    this.seen.add(entryId);
   }
 
   public async stopAskedAsync(): Promise<void> {

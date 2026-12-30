@@ -13,6 +13,7 @@ import { type ILog, type ITimer, type ITurnListener, MovableCommand, NodeTimer, 
 import { BackgroundTaskStatus } from "@noldova/teamrun.protocol";
 
 import type { IClaudeQuery } from "../../interfaces/i-claude-query.js";
+import { ClaudeCutTask } from "../../models/claude-cut-task.js";
 import { ForegroundClaudeTask } from "../../models/foreground-claude-task.js";
 import { RunningClaudeTask } from "../../models/running-claude-task.js";
 import { Resources } from "../../resources.js";
@@ -27,7 +28,7 @@ export class ClaudeTasks {
   private readonly foreground: Map<string, ForegroundClaudeTask> = new Map();
   private readonly running: Map<string, RunningClaudeTask> = new Map();
   private readonly movedCalls: Set<string> = new Set();
-  private readonly cut: Map<string, RunningClaudeTask> = new Map();
+  private cut: readonly ClaudeCutTask[] = [];
   private activity: (() => void) | null = null;
   private endReason: string | null = null;
 
@@ -40,12 +41,10 @@ export class ClaudeTasks {
     return this.running.size > 0;
   }
 
-  public get endedByTeamRun(): readonly string[] {
-    return [...this.cut.keys()];
-  }
-
-  public endedStartedBefore(entryId: string): readonly string[] {
-    return [...this.cut].filter(([, task]) => task.startedBefore(entryId)).map(([line]) => line);
+  public takeCut(): readonly ClaudeCutTask[] {
+    const cut = this.cut;
+    this.cut = [];
+    return cut;
   }
 
   public noteEntry(entryId: string): void {
@@ -161,7 +160,7 @@ export class ClaudeTasks {
   private cutReasonOf(taskId: string, task: RunningClaudeTask): string | null {
     const reason = task.isStopAsked ? null : this.endReason;
     if (!Object.isNull(reason))
-      this.cut.set(Resources.formatClaudeCutTask(task.description ?? task.command, taskId), task);
+      this.cut = [...this.cut, new ClaudeCutTask(Resources.formatClaudeCutTask(task.description ?? task.command, taskId), task.entries)];
     return reason;
   }
 

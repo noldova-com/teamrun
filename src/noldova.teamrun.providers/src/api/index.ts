@@ -114,6 +114,7 @@ export { BoundedOutput } from "../models/bounded-output.js";
 export { TailOutput } from "../models/tail-output.js";
 export { ApiKeyGrant } from "../models/api-key-grant.js";
 export { ClaudeKeyHandoff } from "../models/claude-key-handoff.js";
+export { ClaudeCutTask } from "../models/claude-cut-task.js";
 export { ClaudeRun } from "../models/claude-run.js";
 export { CmdletCall } from "../models/cmdlet-call.js";
 export { CmdletParameters } from "../models/cmdlet-parameters.js";

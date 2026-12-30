@@ -3310,6 +3310,7 @@ export class Resources {
   public static readonly claudePlanInputField: string = "plan";
   public static readonly claudePlanOwnFields: readonly string[] = [Resources.claudePlanInputField, "planFilePath"];
   public static readonly maximumClaudePlans: number = 50;
+  public static readonly maximumToldClaudeCuts: number = 50;
   public static readonly claudePlanTools: readonly string[] = ["TodoWrite", "TaskCreate", "TaskUpdate", "TaskGet", "TaskList"];
   public static readonly claudeTodosField: string = "todos";
   public static readonly claudeSubjectField: string = "subject";

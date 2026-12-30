@@ -453,10 +453,8 @@ export class ClaudeAdapter implements IProviderAdapter {
       mkdirSync(profileDir, { recursive: true });
 
     const resume = request.resumeNativeSessionId;
-    if (!Object.isNull(resume)) {
+    if (!Object.isNull(resume))
       await this.opening.get(resume);
-      await this.cutTasks.waitForEndsAsync(resume);
-    }
     if (request.compacts && Object.isNull(resume))
       return await ClaudeAdapter.answerNothingToCompactAsync(listener, new ObservedSettings(Resources.claudeKindId, null, null, null));
     const prompt = request.compacts ? CoreResources.compactCommand : request.prompt;
@@ -779,6 +777,9 @@ export class ClaudeAdapter implements IProviderAdapter {
       const refusal = this.commandRefusalOf(request, asked, alone, listed);
       if (!Object.isNull(alone) || !Object.isNull(refusal))
         listener.onCommandAlone?.();
+      const session = request.resumeNativeSessionId;
+      for (let ends = this.cutTasks.endsOf(session); ends.length > 0; ends = this.cutTasks.endsOf(session))
+        await Promise.allSettled(ends);
       if (signal.aborted)
         await turn.endUnsentAsync(null);
       else if (!Object.isNull(refusal))
@@ -789,10 +790,9 @@ export class ClaudeAdapter implements IProviderAdapter {
         return turn;
       }
       const withChat = Object.isNull(alone) && !Object.isNull(resume) && this.sessionsWithoutChat.delete(resume);
-      const session = request.resumeNativeSessionId;
       const tells = !request.compacts && Object.isNull(alone);
-      const untold = tells && !Object.isNull(session) ? this.cutTasks.noticesOf(session, request.resumeAt) : [];
-      const sent = alone ?? [...untold, withChat ? request.freshPrompt ?? text : text].join(CoreResources.transcriptSeparator);
+      const untold = Object.isNull(session) ? [] : this.cutTasks.untoldOf(session, request.resumeAt);
+      const sent = alone ?? [...tells ? untold.map(t => t.notice) : [], withChat ? request.freshPrompt ?? text : text].join(CoreResources.transcriptSeparator);
       const message = ClaudePrompt.create(request, sent, randomUUID());
       const onAbort = (): void => chat.interrupt(turn);
       signal.addEventListener(Resources.abortEvent, onAbort, { once: true });
@@ -814,8 +814,8 @@ export class ClaudeAdapter implements IProviderAdapter {
           this.sessionsWithoutChat.add(turn.sessionId);
         if (withChat && (!turn.isSent || !turn.hasStarted && turn.outcome === TurnOutcome.Failed))
           this.sessionsWithoutChat.add(resume);
-        if (!Object.isNull(session) && Object.isNull(request.resumeAt))
-          this.cutTasks.noteReply(session, tells && turn.isSent && turn.hasStarted, turn.toResult().nativeTurnId);
+        if (!Object.isNull(turn.sessionId))
+          this.cutTasks.noteReply(turn.sessionId, untold, tells && turn.isSent && turn.hasStarted, turn.toResult().nativeTurnId);
         stopWait.stop();
         if (!Object.isNull(chat.sessionId)) {
           this.keepPlan(chat.sessionId, chat.plan);
@@ -881,6 +881,8 @@ export class ClaudeAdapter implements IProviderAdapter {
     const launch = ClaudeLaunch.of(command.executable, request, effort, profileDir, tools, stepLimit, trusted);
     const continued = Object.isNull(request.resumeAt) ? resume : null;
     await Promise.all([...this.chats].filter(t => !Object.isNull(resume) && t.sessionId === resume).map(t => t.closing));
+    for (let ends = this.cutTasks.endsOf(resume); ends.length > 0; ends = this.cutTasks.endsOf(resume))
+      await Promise.allSettled(ends);
     const open = Object.isNull(continued) ? undefined : [...this.chats].find(t => t.sessionId === continued && !t.isClosed && !t.isBusy && !t.isReserved);
     if (signal.aborted)
       return null;
