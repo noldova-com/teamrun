@@ -1950,6 +1950,8 @@ export class ChatStoreService {
   }
 
   public conversationClosed(conversationId: string): void {
+    if (conversationId === this.messageShowConversationId)
+      this.messageShowTicket++;
     this.settleOpening(conversationId);
     if (this.requestedWindow?.conversationId === conversationId)
       this.holdRequested(null);
@@ -1959,6 +1961,7 @@ export class ChatStoreService {
 
   public deselectConversation(): void {
     this.selectionGeneration += 1;
+    this.messageShowTicket++;
     this.requestedConversationId = null;
     this.selectedConversationIdSignal.set(null);
     this.announceShown();

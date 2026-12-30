@@ -442,6 +442,9 @@ describe("TodayViewComponent", () => {
       "Run command: npm test"],
     ["a long Codex one, taken from the request", `Run command: Run command: npm${Resources.ellipsis}`, { command: "Run command: npm test", cwd: "/w" },
       Resources.approvalCodexCommandKind, false, "Run command: npm test"],
+    ["a Codex one in two lines that ends in an ellipsis", `Run command: Run command: npm\ntest${Resources.ellipsis}`,
+      { command: `Run command: npm\ntest${Resources.ellipsis}`, cwd: "/w" }, Resources.approvalCodexCommandKind, true,
+      `Run command: npm${Resources.answerLineBreakText}test${Resources.ellipsis}`],
     ["a short Codex one that ends in an ellipsis", `Run command: echo wait${Resources.ellipsis}`, { command: `echo wait${Resources.ellipsis}`, cwd: "/w" },
       Resources.approvalCodexCommandKind, true, `echo wait${Resources.ellipsis}`]
   ])("shows the command's own words, and no others: %s", async (_, summary, payload, nativeKind, isWhole, shown) => {
