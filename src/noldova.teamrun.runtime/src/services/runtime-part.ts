@@ -143,6 +143,7 @@ import { ProviderCreateMethod } from "./provider-create-method.js";
 import { ProviderUpdateMethod } from "./provider-update-method.js";
 import { ProviderUpdateNotices } from "./provider-update-notices.js";
 import { ProviderUpdatesSetting } from "./provider-updates-setting.js";
+import { AutomationNotices } from "./automation-notices.js";
 import { ReplyFailureNotices } from "./reply-failure-notices.js";
 import { LastingWorkReport } from "./lasting-work-report.js";
 import { WaitingAnswers } from "./waiting-answers.js";
@@ -245,6 +246,7 @@ export class RuntimePart implements IRuntimePart {
   private updates: ProviderUpdates | null = null;
   private planUsage: PlanUsageService | null = null;
   private automations: AutomationsService | null = null;
+  private automationNotices: AutomationNotices | null = null;
   private works: WorksService | null = null;
   private awaited: WorkingMethod[] = [];
   private sweepStop: AbortController | null = null;
@@ -324,6 +326,8 @@ export class RuntimePart implements IRuntimePart {
     this.waiting = null;
     this.failures?.[Symbol.dispose]();
     this.failures = null;
+    this.automationNotices?.[Symbol.dispose]();
+    this.automationNotices = null;
     this.updates?.[Symbol.dispose]();
     this.updates = null;
     try {
@@ -541,10 +545,12 @@ export class RuntimePart implements IRuntimePart {
     this.awake = awake;
     const failures = new ReplyFailureNotices(context, windows, times);
     this.failures = failures;
+    const automationNotices = new AutomationNotices(context, windows, (await automations.listAsync()).automations);
+    this.automationNotices = automationNotices;
     const closer = new ChatTerminalsCloser(() => context.getService(Resources.terminalOwnersServiceName, RuntimeTerminalOwners), context.log);
     const lasting = new LastingWorkReport(context, engine);
     this.lasting = lasting;
-    this.subscriptions.push(events.subscribe(work), events.subscribe(awake), events.subscribe(lasting), events.subscribe(failures), events.subscribe(closer),
+    this.subscriptions.push(events.subscribe(work), events.subscribe(awake), events.subscribe(lasting), events.subscribe(failures), events.subscribe(automationNotices), events.subscribe(closer),
       events.subscribe(new ChatPagesRemover(pages, context.log)));
     const waiting = new WaitingAnswers(context, approvals, messages, chats, work);
     this.waiting = waiting;

@@ -2006,6 +2006,9 @@ export class Resources {
   public static readonly teammatesDocumentName: string = "teamrun.teammates";
   public static readonly teammatesDocumentInstance: string = "teammates";
   public static readonly teammatesViewIcon: IconName = "group";
+  public static readonly automationsDocumentName: string = "teamrun.automations";
+  public static readonly automationsDocumentInstance: string = "automations";
+  public static readonly automationsViewIcon: IconName = "event_repeat";
   public static readonly organizationDocumentName: string = "teamrun.organization";
   public static readonly organizationDocumentInstance: string = "my-organization";
   public static readonly organizationOldDocumentInstance: string = "organization";
@@ -2315,6 +2318,8 @@ export class Resources {
   public static readonly showArchivedChatsTitle: string = "Show archived chats";
   public static readonly showTeammatesCommand: string = "teamrun.showTeammates";
   public static readonly showTeammatesTitle: string = "Manage teammates";
+  public static readonly showAutomationsCommand: string = "teamrun.showAutomations";
+  public static readonly showAutomationsTitle: string = `Manage ${ProtocolResources.automationsWord}`;
   public static readonly showOrganizationChatCommand: string = "teamrun.showOrganizationChat";
   public static readonly showOrganizationChatTitle: string = "Show organization chat";
   public static readonly hideOrganizationChatCommand: string = "teamrun.hideOrganizationChat";

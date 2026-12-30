@@ -54,6 +54,9 @@
           "command": "teamrun.showTeammates"
         },
         {
+          "command": "teamrun.showAutomations"
+        },
+        {
           "command": "teamrun.showProviders"
         },
         {
