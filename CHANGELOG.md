@@ -7,6 +7,60 @@ That pull request also adds the release's notes for people who use the app to th
 
 ## Unreleased
 
+## 0.0.49
+
+### Added
+
+- **Today:** one page shows what needs you, who is working and what is finished, across every chat (#3312).
+  Answer a request, sign an account in again or finish a teammate's flag from its row, and select a row to open its chat at that place.
+  Work you started stays one row while teammates hand it on, and goes to Finished once the last of them is done, until you have seen the answer or choose **Clear**.
+  It opens from the Explorer's first row, which counts what needs you, from the search, and with ⇧⌘D on macOS or Ctrl+Shift+D on Windows and Linux.
+- **Load what a partial clone left out:** where a diff in the Git view needs files that aren't on this computer, Load it gets just those from the remote (#3291).
+  Nothing is loaded without the click.
+
+### Changed
+
+- **Titles and summaries by Codex** need Codex 0.179 or newer (#3275).
+  TeamRun skips an older Codex for them, and can still ask the chat's own model for a title.
+  If no model gives one, the chat's first words stay its title; a handover without a summary goes on from the chat's messages.
+- **Your organization is a tree in the Explorer:** each unit stands under its parent by its own name, with its teammates first and its units after them, and folding it hides everything inside (#3284).
+  A folded unit shows when somebody inside waits for you, has something for you, or works.
+  Drag a teammate or a unit into another unit, to a place among its rows, or out to the top, or choose **Move to unit** in its menu.
+  The tooltip of a teammate or an organization shows its whole name, with its folder under it.
+- **A repository's history tab has a name of its own,** "Git: " and its folder's name, such as "Git: shop", with Git's icon (#3320).
+- **Window opacity and Blur change every open window at once on a Mac:** a window no longer has to be closed and opened again (#3322).
+- **Settings shows less that does nothing:** Menus shows only on Windows and Linux, and the spelling languages only while **Check spelling** is on (#3322).
+
+### Fixed
+
+- **Old messages are read in the background after a start:** TeamRun looks through batches of them for pushes and issues (#3083).
+  A slow batch used to hold up other work, including opening a chat.
+- **A background command's result and a reminder** go on with the teammate's next Sustain provider when its last one is turned off meanwhile.
+  When no provider can reply, the chat shows the command's result and why no reply started, instead of dropping it (#3210).
+- **Both files are listed when their names differ only in letter case:** in a folder that keeps `Cart.ts` and `cart.ts` apart, as most on Linux do, a reply that changed both named only the first (#3258).
+- **A waiting message that is just being sent shows no error:** once it is being sent, its row no longer offers Edit, Send now or Remove, in every window (#3270).
+  When it goes while you edit it, the edit closes, the message stands in the chat as it was sent, and your changed text goes into the message box, below a draft already there.
+- **A line that counts finished tasks no longer ends in a teammate's name:** when a message from a teammate that stood in the line began to wait, its name stayed behind, as in "1 task finishedLead" (#3279).
+- **Replies in folders with a built Electron app can be undone again:** such a folder got no checkpoint, so nothing its replies changed could be undone (#3291).
+- **A folder with over 1 GiB of new files no longer costs a long search at each reply:** it still gets no checkpoint, but this is now clear after about a second, also with hundreds of thousands of files (#3291).
+- **Git's status stays quick in a large repository after a checkout or a copy:** before, each look at it could take seconds until you ran Git there yourself (#3291).
+- **Menus in the window's top row open in line with their button:** they stood a little lower (#3300).
+- **The buttons under a message you sent no longer touch its bubble:** a small gap keeps them apart, also under a message sent into a running reply and one that waits (#3302).
+  Two messages you send in a row stand a little further apart, so the first one's buttons fit between them.
+- **A new message no longer shows the wrong account for a moment:** with an account order, the status bar and the line beside the message box jumped to the teammate's own account and back whenever a reply started (#3303).
+  They now keep the account in use until a reply really starts on another one.
+- **Every icon button says what it does:** 24 of them, such as the refresh button in Providers and a chat row's **More**, showed no tooltip (#3310).
+  Now each shows its label when you point at it or reach it with the keyboard.
+- **The line that says a teammate moved to another account looks like the lines of work around it:** it has their size and gray, and its arrow is centered on the text (#3311).
+- **The message box shows the mode the reply runs in:** in some chats it showed the wrong mode (#3317).
+- **A chat you open shows its messages at once:** the page you leave stays in view until they are there, for at most a second, instead of an empty chat (#3322).
+- **A quick drag of an edge beside a web page moves it:** it did nothing when the pointer was over the page at once (#3322).
+- **Keys typed right after a shortcut in a web page arrive in their order** (#3322).
+- **A short program's output in a terminal is no longer lost on a Mac** (#3322).
+- **TeamRun goes on when the terminal or script that started it has ended:** it ran out of memory after a while (#3322).
+- **No shells stay behind on Linux and macOS** when the system ends the process that holds TeamRun's terminals (#3322).
+- **The Explorer highlights the tab in front again:** after an organization, choosing the tab of an open chat left the organization highlighted (#3331).
+
 ## 0.0.48
 
 ### Added

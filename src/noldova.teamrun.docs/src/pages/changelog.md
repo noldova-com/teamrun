@@ -5,6 +5,52 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.0.49
+
+*December 30, 2026*
+
+One page shows what needs you, who is working and what is finished, and your organization is a tree in the Explorer.
+
+- **Today.**
+  The new page **Today** lists what needs you, who is working and what is finished, across all your chats.
+  Answer a request, sign an account in again or finish a teammate's flag right in its row, or select a row to open its chat at that place.
+  Work you started stays one row while teammates hand it on to each other, and moves to **Finished** once the last of them is done.
+  It leaves the list when you have seen the answer, or when you choose **Clear**.
+  Open **Today** from the first row of the Explorer, which counts what needs you, from the search, or with Ctrl+Shift+D (Cmd+Shift+D on macOS).
+  See [Today](today.md).
+- **Your organization is a tree in the Explorer.**
+  Each unit stands under its parent, with its teammates first and its units after them, and folding it hides everything inside.
+  A folded unit shows a dot when somebody inside waits for you, has something for you, or works.
+  Drag a teammate or a unit to another place, or choose **Move to unit** in its menu.
+- **Undo works in more folders.**
+  Replies in a folder with a built Electron app can be undone again.
+  In a folder with more than 1 GiB of new files, which gets no checkpoint, a reply no longer waits for a long search.
+- **Git.**
+  Where a diff needs files that a partial clone left out, **Load it** gets just those from the remote.
+  The status of a large repository stays quick after a checkout or a copy.
+  A repository's history tab carries the name of its folder, such as "Git: shop".
+- **Going on with another account.**
+  A new message no longer shows the wrong account for a moment, and the line about the change looks like the lines of work around it.
+  What a background command found, and a reminder, reach the teammate's next provider when its last one was turned off meanwhile.
+- **Messages.**
+  The buttons under a message you sent no longer touch it.
+  The message box shows the mode the reply really runs in.
+  A waiting message that is just being sent shows no error, and a change you were making to it stays in the message box.
+- **Windows and tabs.**
+  On a Mac, **Window opacity** and **Blur** change every open window at once.
+  A chat you open shows its messages at once, not an empty page first.
+  The edge beside a web page moves with a quick drag too.
+- **Terminals.**
+  On a Mac, the output of a very short program is no longer lost.
+  TeamRun goes on when the terminal you started it from has ended.
+- **Codex.**
+  Titles and summaries written by Codex need Codex 0.179 or newer.
+- **Smaller fixes.**
+  Every icon button says what it does when you point at it or reach it with the keyboard.
+  The Explorer highlights the chat in front again after you looked at an organization.
+  Old messages are read in the background after a start, so they no longer hold up opening a chat.
+  A reply lists both files when their names differ only in capital letters.
+
 ## 0.0.48
 
 *December 29, 2026*
