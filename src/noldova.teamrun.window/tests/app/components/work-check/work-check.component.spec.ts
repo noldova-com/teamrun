@@ -330,6 +330,7 @@ describe("WorkCheckComponent", () => {
     await createAsync([]);
     Required.of(element().parentElement).append(box);
     box.append(space, element());
+    context.answer(MethodName.WorkCheckList, () => new WorkChecksPayload("c1", [done], true).toJson());
     context.emit(EventName.WorkChecksChanged, new WorkChecksPayload("c1", [done], true).toJson());
     await Wait.until(() => expect(button("Accept")).toBeDefined());
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
