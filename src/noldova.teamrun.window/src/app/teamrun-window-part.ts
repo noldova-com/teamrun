@@ -49,6 +49,7 @@ import { DailyBackupNote } from "./services/daily-backup-note";
 import { EngineResync } from "./services/engine-resync";
 import { ImageViewerService } from "./services/image-viewer.service";
 import { InlineTerminals } from "./services/inline-terminals";
+import { NeedsYouService } from "./services/needs-you.service";
 import { NotPutBackStoreService } from "./services/not-put-back-store.service";
 import { PageEditors } from "./services/page-editors";
 import { PageDocuments } from "./services/pages/page-documents";
@@ -137,6 +138,10 @@ export class TeamRunWindowPart implements IWindowPart {
       Resources.computerUseGrantsViewIcon, Resources.computerUseGrantsDocumentName, Resources.computerUseGrantsDocumentInstance, Resources.computerUseGrantsTitle));
     context.registerCommand(TeamRunWindowPart.opening(context, Resources.showOutsideSessionsCommand, Resources.showOutsideSessionsTitle,
       Resources.outsideViewIcon, Resources.outsideDocumentName, Resources.outsideDocumentInstance, Resources.outsideTitle));
+    context.registerCommand(new CommandContribution(Resources.showTodayCommand, Resources.showTodayTitle, Resources.todayIcon, Resources.showTodayKey, () => {
+      ConversationActions.openToday(context);
+      return Promise.resolve(null);
+    }));
     context.registerCommand(TeamRunWindowPart.organizationChat(context, store, Resources.showOrganizationChatCommand, Resources.showOrganizationChatTitle,
       true));
     context.registerCommand(TeamRunWindowPart.organizationChat(context, store, Resources.hideOrganizationChatCommand, Resources.hideOrganizationChatTitle,
@@ -164,6 +169,8 @@ export class TeamRunWindowPart implements IWindowPart {
       () => import("./components/outside-connection-view/outside-connection-view.component").then(t => t.OutsideConnectionViewComponent), ContentPadding.None));
     context.registerDocument(new DocumentContribution(Resources.archivedChatsDocumentName,
       () => import("./components/archived-chats-view/archived-chats-view.component").then(t => t.ArchivedChatsViewComponent), ContentPadding.None));
+    context.registerDocument(new DocumentContribution(Resources.todayDocumentName,
+      () => import("./components/today-view/today-view.component").then(t => t.TodayViewComponent), ContentPadding.None));
     PageDocuments.register(context);
     context.registerPlaceholder(new PlaceholderContribution(Resources.noChatPlaceholderName,
       () => import("./components/conversation-placeholder/conversation-placeholder.component").then(t => t.ConversationPlaceholderComponent), ContentPadding.None));
@@ -222,6 +229,7 @@ export class TeamRunWindowPart implements IWindowPart {
       ChatDetails.release(this.activeContext);
       ImageViewerService.release(this.activeContext);
       PlanUsageStatus.release(this.activeContext);
+      NeedsYouService.release(this.activeContext);
       PersonFlagStoreService.release(this.activeContext);
       NotPutBackStoreService.release(this.activeContext);
       ChatPageAction.release(this.activeContext);

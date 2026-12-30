@@ -75,6 +75,34 @@ describe("TodayViewComponent", () => {
     expect(NeedsYouService.of(today.context).count()).toBe(4);
   });
 
+  it("marks Today in the Explorer while its page is the active document, and gives the mark up once another tab hides it or it closes", async () => {
+    await today.openAsync();
+    const store = ChatStoreService.of(today.context);
+    const marks = [store.isTodayMarked()];
+
+    await today.concealAsync();
+    marks.push(store.isTodayMarked());
+    await today.revealAsync();
+    marks.push(store.isTodayMarked());
+    today.close();
+
+    expect([...marks, store.isTodayMarked()]).toEqual([true, false, true, false]);
+  });
+
+  it("takes the mark back from a chat that was being opened when the person returns to Today before that chat is there", async () => {
+    await today.openAsync();
+    const store = ChatStoreService.of(today.context);
+    const marked = (): readonly (string | boolean | null)[] => [store.isTodayMarked(), store.markedConversationId()];
+
+    store.conversationOpening("c2");
+    const marks = [marked()];
+    await today.concealAsync();
+    marks.push(marked());
+    await today.revealAsync();
+
+    expect([...marks, marked()]).toEqual([[false, "c2"], [false, "c2"], [true, null]]);
+  });
+
   it("shows no heading without rows, and says that nothing needs the person", async () => {
     await today.openAsync();
 
@@ -480,16 +508,46 @@ describe("TodayViewComponent", () => {
     await today.settleAsync();
     expect(today.texts()).toEqual(["Tester | Draw the map | Trail notes | 5 min"]);
 
-    today.shown.set(false);
-    await today.settleAsync();
+    await today.concealAsync();
     const reads = today.context.count(MethodName.WorkList);
     today.context.emit(EventName.WorksChanged, null);
     await today.settleAsync();
     expect([today.context.count(MethodName.WorkList) - reads, today.clock.intervals.includes(Resources.minuteMilliseconds)]).toEqual([0, false]);
-    today.shown.set(true);
-    await today.settleAsync();
+    await today.revealAsync();
 
     expect(today.context.count(MethodName.WorkList) - reads).toBe(1);
+  });
+
+  it("gives up only the mark while it stays visible beside the active tab, and takes it back once it is the active one", async () => {
+    today.works = new WorkList([TodayPart.work("m1", "Draw the map", 4, "c1", "tester")], []);
+    await today.openAsync();
+    const store = ChatStoreService.of(today.context);
+
+    today.active.set(false);
+    await today.settleAsync();
+    expect(store.isTodayMarked()).toBe(false);
+    today.works = new WorkList([TodayPart.work("m1", "Draw the map", 4, "c1", "tester"), TodayPart.work("m2", "Fold the map", 7, "c2", "builder")], []);
+    today.context.emit(EventName.WorksChanged, null);
+    await Wait.until(() => expect(today.texts()).toEqual(["Tester | Draw the map | Trail notes | 4 min", "Builder | Fold the map | Hut map | 7 min"]));
+    today.clock.advance(Resources.minuteMilliseconds);
+    await today.settleAsync();
+    expect(today.texts()).toEqual(["Tester | Draw the map | Trail notes | 5 min", "Builder | Fold the map | Hut map | 8 min"]);
+    today.active.set(true);
+    await today.settleAsync();
+
+    expect(store.isTodayMarked()).toBe(true);
+  });
+
+  it("stops reading the work and its clock when it closes in view", async () => {
+    today.works = new WorkList([TodayPart.work("m1", "Draw the map", 4, "c1", "tester")], []);
+    await today.openAsync();
+    const before = today.clock.intervals.includes(Resources.minuteMilliseconds);
+
+    today.close();
+    const reads = today.context.count(MethodName.WorkList);
+    today.context.emit(EventName.WorksChanged, null);
+
+    expect([before, today.clock.intervals.includes(Resources.minuteMilliseconds), today.context.count(MethodName.WorkList) - reads]).toEqual([true, false, 0]);
   });
 
   it("leaves out work that came to wait for the person while the page was closed", async () => {
@@ -498,13 +556,11 @@ describe("TodayViewComponent", () => {
     today.works = new WorkList([TodayPart.work("m1", "Two replies", 5, "c1", "builder", ["r-a1", "w1"])], []);
     await today.openAsync();
     expect(today.headings()).toEqual(["Working now 1"]);
-    today.shown.set(false);
-    await today.settleAsync();
+    await today.concealAsync();
     await today.arriveAsync(today.ask("a1", "c1", "builder", "npm test", 2));
     today.endReply("w1");
     today.works = new WorkList([TodayPart.work("m1", "Two replies", 5, "c1", "builder", ["r-a1"])], []);
-    today.shown.set(true);
-    await today.settleAsync();
+    await today.revealAsync();
 
     expect(today.headings()).toEqual(["Needs you 1"]);
   });

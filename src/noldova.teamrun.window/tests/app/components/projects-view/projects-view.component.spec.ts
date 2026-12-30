@@ -921,7 +921,7 @@ describe("ProjectsViewComponent", () => {
     await Wait.until(() => expect(document.activeElement).toBe(next));
     await remove(scratch.title);
     deleting.resolve(null);
-    await Wait.until(() => expect(document.activeElement).toBe(part(element(), ".nol-teamrun-action")));
+    await Wait.until(() => expect(document.activeElement).toBe(action(Resources.newConversationLabel)));
     await remove(other.title);
     const outside = document.body.appendChild(document.createElement("button"));
     outside.focus();
@@ -966,7 +966,7 @@ describe("ProjectsViewComponent", () => {
     await Wait.until(() => expect(nested()).toContain(second.title));
 
     expect([before, archive(), label, isLast]).toEqual([null, null, "Archived chats, 1", true]);
-    expect(row.querySelector(".nol-teamrun-archive-count")?.textContent).toBe("1");
+    expect(row.querySelector(".nol-teamrun-action-count")?.textContent).toBe("1");
     expect(ChatArchiveParams.fromJson(requestOf(MethodName.ChatArchive))).toEqual(new ChatArchiveParams("c2", false));
     expect(context.closedDocuments).toEqual([{ name: Resources.conversationDocumentName, instance: "c2" }]);
     expect(context.openedDocuments.map(t => [t.name, t.title, t.options?.imageGlyph])).toEqual([["teamrun.archivedChats", "Archived chats", "inventory_2"]]);
@@ -1535,39 +1535,86 @@ describe("ProjectsViewComponent", () => {
     }
   });
 
-  it("lists New chat and Open folder above the projects, with no Search row, as the earlier app's Explorer had none", async () => {
+  it("lists Today, New chat and Open folder above the projects, with no Search row, as the earlier app's Explorer had none", async () => {
     await create();
 
-    expect(texts(".nol-teamrun-action .nol-teamrun-label")).toEqual([Resources.newConversationLabel, Resources.openProjectLabel]);
+    expect(texts(".nol-teamrun-action .nol-teamrun-label")).toEqual([Resources.todayTitle, Resources.newConversationLabel, Resources.openProjectLabel]);
   });
 
-  it("shows New chat, Open folder, then Organizations, with no Teammates section between them", async () => {
+  it("shows Today, New chat, Open folder, then Organizations, with no Teammates section between them", async () => {
     await create();
-    const [newChat, openFolder, next] = [...part(element(), ".nol-teamrun-projects").children];
+    const [today, newChat, openFolder, next] = [...part(element(), ".nol-teamrun-projects").children];
 
-    expect([newChat, openFolder].map(t => t?.querySelector(".nol-teamrun-label")?.textContent?.trim()))
-      .toEqual([Resources.newConversationLabel, Resources.openProjectLabel]);
+    expect([today, newChat, openFolder].map(t => t?.querySelector(".nol-teamrun-label")?.textContent?.trim()))
+      .toEqual([Resources.todayTitle, Resources.newConversationLabel, Resources.openProjectLabel]);
     expect(next?.tagName.toLowerCase()).toBe("nol-section-header");
     expect(next?.querySelector(".nol-section-header-label")?.textContent?.trim()).toBe(Resources.organizationsTitle);
     expect(element().textContent).not.toContain(Resources.teammatesTitle);
   });
 
+  it("counts what needs the person in its first row, with no number at none, and opens Today from it out of the organization in view", async () => {
+    await create();
+    const row = action(Resources.todayTitle);
+    const told = (): readonly (string | boolean | null | undefined)[] =>
+      [row.getAttribute("aria-label"), row.querySelector(".nol-teamrun-action-count")?.textContent, row.classList.contains("nol-teamrun-action-news")];
+    const none = told();
+
+    SampleFlags.emitIn(context, SampleData.conversation.id, SampleFlags.of("f1", "Which branch?"), SampleFlags.of("f2", "Which name?"));
+    await settle();
+    const two = told();
+    store.showOrganization("team", true);
+    row.click();
+
+    expect([none, two]).toEqual([["Today", undefined, false], ["Today, 2", "2", true]]);
+    expect(store.organizationInView()).toBeNull();
+    expect(context.openedDocuments).toEqual([{ name: "teamrun.today", instance: "today", title: "Today", options: { imageGlyph: "inbox" } }]);
+  });
+
+  it("marks the row of Today and no chat while its page is in front, and the chat again once the person goes back to its tab", async () => {
+    await create();
+    await store.conversationInView(second.id);
+    const marked = (): readonly (string | null | undefined)[] => [...texts(".nol-teamrun-selected :is(.nol-teamrun-label, .nol-teamrun-conversation-title)"),
+      action(Resources.todayTitle).getAttribute("aria-current"), conversationRow(second.title).getAttribute("aria-selected")];
+    const marks: (readonly (string | null | undefined)[])[] = [];
+
+    for (const active of [false, true, false]) {
+      store.showToday(active);
+      await settle();
+      marks.push(marked());
+    }
+
+    expect(marks).toEqual([[second.title, null, "true"], [Resources.todayTitle, "page", "false"], [second.title, null, "true"]]);
+  });
+
+  it("marks no project while Today is in front", async () => {
+    await create();
+    await store.selectProject(SampleData.otherProject.id);
+    await settle();
+    const row = projectRow(SampleData.otherProject.name);
+    const before = row.getAttribute("aria-selected");
+
+    store.showToday(true);
+    await settle();
+
+    expect([before, row.getAttribute("aria-selected"), texts(".nol-teamrun-selected .nol-teamrun-label")]).toEqual(["true", "false", [Resources.todayTitle]]);
+  });
+
   it("lists Open browser right after Open folder, with the Browser's globe, while the Browser module is on, and drops it while the module is off", async () => {
     await create(withBrowser);
-    const [, openFolder, openBrowser, next] = [...part(element(), ".nol-teamrun-projects").children];
+    const [, , openFolder, openBrowser, next] = [...part(element(), ".nol-teamrun-projects").children];
 
-    expect(texts(".nol-teamrun-action .nol-teamrun-label")).toEqual([Resources.newConversationLabel, Resources.openProjectLabel, Resources.openBrowserLabel]);
+    expect(texts(".nol-teamrun-action .nol-teamrun-label")).toEqual([Resources.todayTitle, Resources.newConversationLabel, Resources.openProjectLabel, Resources.openBrowserLabel]);
     expect([openFolder, openBrowser].map(t => t?.querySelector(".nol-teamrun-glyph")?.textContent?.trim())).toEqual([Resources.openProjectIcon, "language"]);
     expect([openBrowser?.className, openBrowser?.getAttribute("type")]).toEqual([openFolder?.className, "button"]);
     expect(next?.tagName.toLowerCase()).toBe("nol-section-header");
 
     context.changeDependency("browser", false);
     await settle();
-    expect(texts(".nol-teamrun-action .nol-teamrun-label")).toEqual([Resources.newConversationLabel, Resources.openProjectLabel]);
+    expect(texts(".nol-teamrun-action .nol-teamrun-label")).toEqual([Resources.todayTitle, Resources.newConversationLabel, Resources.openProjectLabel]);
 
     context.changeDependency("browser", true);
     await settle();
-    expect(texts(".nol-teamrun-action .nol-teamrun-label")).toEqual([Resources.newConversationLabel, Resources.openProjectLabel, Resources.openBrowserLabel]);
+    expect(texts(".nol-teamrun-action .nol-teamrun-label")).toEqual([Resources.todayTitle, Resources.newConversationLabel, Resources.openProjectLabel, Resources.openBrowserLabel]);
   });
 
   it("opens a new empty Browser tab in the person's own browsing from Open browser, by mouse and by Enter and Space, one tab for each", async () => {
@@ -1588,17 +1635,17 @@ describe("ProjectsViewComponent", () => {
   it("shows no Open browser row when the Browser module is off as the window part starts, and lists it once the module comes on", async () => {
     await create(t => BrowserAvailability.register(t));
 
-    expect(texts(".nol-teamrun-action .nol-teamrun-label")).toEqual([Resources.newConversationLabel, Resources.openProjectLabel]);
+    expect(texts(".nol-teamrun-action .nol-teamrun-label")).toEqual([Resources.todayTitle, Resources.newConversationLabel, Resources.openProjectLabel]);
 
     context.changeDependency("browser", true);
     await settle();
-    expect(texts(".nol-teamrun-action .nol-teamrun-label")).toEqual([Resources.newConversationLabel, Resources.openProjectLabel, Resources.openBrowserLabel]);
+    expect(texts(".nol-teamrun-action .nol-teamrun-label")).toEqual([Resources.todayTitle, Resources.newConversationLabel, Resources.openProjectLabel, Resources.openBrowserLabel]);
   });
 
   it("shows no Open browser row while the window doesn't know the Browser module is on", async () => {
     await create();
 
-    expect(texts(".nol-teamrun-action .nol-teamrun-label")).toEqual([Resources.newConversationLabel, Resources.openProjectLabel]);
+    expect(texts(".nol-teamrun-action .nol-teamrun-label")).toEqual([Resources.todayTitle, Resources.newConversationLabel, Resources.openProjectLabel]);
     expect(element().textContent).not.toContain(Resources.openBrowserLabel);
   });
 
@@ -2865,7 +2912,7 @@ describe("ProjectsViewComponent", () => {
       const panel = box(element());
       const inline = AppearanceFixture.measureLook("content-padding-inline");
       const block = AppearanceFixture.measureLook("view-padding-block");
-      const first = box(action(Resources.newConversationLabel));
+      const first = box(action(Resources.todayTitle));
       const end = (): number => Math.max(...[...list.children].map(t => box(t).bottom));
 
       expect([getComputedStyle(list).overflowY, list.scrollHeight > list.clientHeight, list.clientLeft, list.clientTop]).toEqual(["auto", true, 0, 0]);
@@ -3381,6 +3428,29 @@ describe("ProjectsViewComponent", () => {
         expect(colors()[0]).toBe(AppearanceFixture.readColor(FixtureTheme.theme, mode, "text-muted"));
       AppearanceFixture.expectPixels(box(row).height, height);
       AppearanceFixture.expectPixels(box(row).height, treeRow());
+      probe.remove();
+    });
+
+    it("marks the row of Today in the selected fill, or under forced colours in Highlight with HighlightText, at the same height", async () => {
+      await create();
+      SampleFlags.emitIn(context, SampleData.conversation.id, SampleFlags.of("f1", "Which branch?"));
+      await settle();
+      const row = action(Resources.todayTitle);
+      const parts = [".nol-teamrun-glyph", ".nol-teamrun-label", ".nol-teamrun-action-count"].map(t => part(row, t));
+      const colors = (): readonly string[] => parts.map(t => getComputedStyle(t).color);
+      const height = box(row).height;
+      const unmarked = colors();
+      const probe = document.body.appendChild(document.createElement("div"));
+      probe.style.cssText = forcedColors === "active" ? "forced-color-adjust: none; background-color: Highlight; color: HighlightText"
+        : "background-color: var(--nol-selected)";
+
+      store.showToday(true);
+      await settle();
+
+      expect(matchMedia("(forced-colors: active)").matches).toBe(forcedColors === "active");
+      expect(getComputedStyle(row).backgroundColor).toBe(getComputedStyle(probe).backgroundColor);
+      expect(colors()).toEqual(forcedColors === "active" ? parts.map(() => getComputedStyle(probe).color) : unmarked);
+      AppearanceFixture.expectPixels(box(row).height, height);
       probe.remove();
     });
 

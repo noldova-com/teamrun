@@ -53,6 +53,7 @@ import { ChatRemoval } from "../../services/chat-removal";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { CommandTargetsService } from "../../services/command-targets.service";
 import { ConversationActions } from "../../services/conversation-actions";
+import { NeedsYouService } from "../../services/needs-you.service";
 import { OrganizationActions } from "../../services/organization-actions";
 import { OrganizationCatalog } from "../../services/organization-catalog";
 import { OrganizationRowDrag } from "../../services/organization-row-drag";
@@ -74,7 +75,7 @@ import { TreeItemDirective } from "./tree-item.directive";
   imports: [CdkDrag, CdkDragHandle, CdkDropList, CdkScrollable, ChatPullRequestIconsComponent, ContextMenuOpenedDirective, ContextMenuTriggerDirective,
     IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, NgTemplateOutlet, OrganizationTypeIconComponent,
     SectionHeaderActionDirective, SectionHeaderComponent, TeammateStatusComponent, TooltipDirective, TreeItemDirective],
-  providers: [ChatStoreService.provider, ProjectsLayoutService.provider],
+  providers: [ChatStoreService.provider, NeedsYouService.provider, ProjectsLayoutService.provider],
   templateUrl: "./projects-view.component.html",
   styleUrl: "./projects-view.component.css"
 })
@@ -84,6 +85,7 @@ export class ProjectsViewComponent {
   protected readonly forYouStatus: TeammateStatus = TeammateStatus.ForYou;
   protected readonly beside: OverlaySide = OverlaySide.end;
   protected readonly store: ChatStoreService = inject(ChatStoreService);
+  protected readonly needs: NeedsYouService = inject(NeedsYouService);
   protected readonly layout: ProjectsLayoutService = inject(ProjectsLayoutService);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly flags: PersonFlagStoreService = PersonFlagStoreService.of(this.context);
@@ -360,7 +362,8 @@ export class ProjectsViewComponent {
   }
 
   protected isMarked(projectId: string): boolean {
-    return Object.isNull(this.store.markedConversationId()) && Object.isNull(this.store.organizationInView()) && projectId === this.store.selectedProjectId();
+    return Object.isNull(this.store.markedConversationId()) && Object.isNull(this.store.organizationInView()) && !this.store.isTodayMarked() &&
+      projectId === this.store.selectedProjectId();
   }
 
   protected keepOpen(conversation: Chat): void {
@@ -560,7 +563,12 @@ export class ProjectsViewComponent {
   }
 
   private focusAfter(tree: TreeFocus, neighbour: string | undefined): void {
-    tree.focusIfLostLater(neighbour, () => this.host.nativeElement.querySelector<HTMLElement>(".nol-teamrun-action"));
+    tree.focusIfLostLater(neighbour, () => this.host.nativeElement.querySelector<HTMLElement>(".nol-teamrun-action:not(.nol-teamrun-today)"));
+  }
+
+  protected openToday(): void {
+    this.store.leaveOrganization();
+    ConversationActions.openToday(this.context);
   }
 
   protected openArchive(): void {

@@ -341,6 +341,7 @@ export class ChatStoreService {
   private readonly setAsideConversationIdSignal: WritableSignal<string | null> = signal(null);
   private readonly openingConversationIdSignal: WritableSignal<string | null> = signal(null);
   private readonly organizationInViewSignal: WritableSignal<string | null> = signal(null);
+  private readonly isTodayInViewSignal: WritableSignal<boolean> = signal(false);
   private readonly teammateColors: Signal<ReadonlyMap<string, number>> = computed(() => TeammateColor.byCreation(this.teammatesSignal()),
     { equal: (t, u) => t.size === u.size && [...t.keys()].every(id => u.get(id) === t.get(id)) });
   private readonly conversationsByProjectSignal: WritableSignal<ReadonlyMap<string | null, readonly Chat[]>> = signal(new Map());
@@ -522,8 +523,11 @@ export class ChatStoreService {
   });
   public readonly markedConversationId: Signal<string | null> = computed(() => {
     const shown = this.shownConversationId();
-    return this.openingConversationIdSignal() ?? (!Object.isNull(this.organizationInViewSignal()) || shown === this.setAsideConversationIdSignal() ? null : shown);
+    const isPageInView = this.isTodayInViewSignal() || !Object.isNull(this.organizationInViewSignal());
+    return this.openingConversationIdSignal() ?? (isPageInView || shown === this.setAsideConversationIdSignal() ? null : shown);
   });
+  public readonly isTodayMarked: Signal<boolean> = computed(() =>
+    this.isTodayInViewSignal() && Object.isNull(this.openingConversationIdSignal()) && Object.isNull(this.organizationInViewSignal()));
   public readonly organizationInView: Signal<string | null> = this.organizationInViewSignal.asReadonly();
   public readonly screenConversationId: Signal<string | null> = computed(() => {
     const shown = this.shownConversationId();
@@ -906,10 +910,18 @@ export class ChatStoreService {
   }
 
   public showOrganization(organizationId: string, active: boolean): void {
-    if (active)
+    if (active) {
+      this.markOpening(null);
       this.organizationInViewSignal.set(organizationId);
+    }
     else if (this.organizationInViewSignal() === organizationId)
       this.organizationInViewSignal.set(null);
+  }
+
+  public showToday(active: boolean): void {
+    if (active)
+      this.markOpening(null);
+    this.isTodayInViewSignal.set(active);
   }
 
   public leaveOrganization(): void {

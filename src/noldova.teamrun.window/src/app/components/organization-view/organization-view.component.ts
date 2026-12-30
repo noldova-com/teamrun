@@ -7,7 +7,9 @@
  */
 
 import { NgTemplateOutlet } from "@angular/common";
-import { Component, computed, DestroyRef, effect, inject, input, type InputSignal, signal, type Signal, untracked, type WritableSignal } from "@angular/core";
+import {
+  Component, computed, DestroyRef, effect, EnvironmentInjector, inject, input, type InputSignal, signal, type Signal, untracked, type WritableSignal
+} from "@angular/core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
 
 import { OrganizationParent, OrganizationTarget, type Teammate } from "@noldova/teamrun.protocol";
@@ -108,12 +110,15 @@ export class OrganizationViewComponent {
     const context: IWindowPartContext = inject(WindowPartTokens.context);
     const active: Signal<boolean> = inject(WindowPartTokens.activeDocument);
     const chats: ChatStoreService = inject(ChatStoreService);
-    effect(() => {
+    const follow = effect(() => {
       const instance = this.instance();
       const isActive = active();
       untracked(() => chats.showOrganization(instance, isActive));
+    }, { injector: inject(EnvironmentInjector) });
+    inject(DestroyRef).onDestroy(() => {
+      follow.destroy();
+      chats.showOrganization(this.instance(), false);
     });
-    inject(DestroyRef).onDestroy(() => chats.showOrganization(this.instance(), false));
     effect(() => {
       const organization = this.organization.organization();
       if (organization.id === this.instance() && organization.updatedAt !== Resources.organizationUnloadedTime)
