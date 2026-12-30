@@ -19,7 +19,7 @@ import {
   EventName, Harness,
   Message, MessageAttachment, MessageAuthor, MessageDelivery, MessageIdParams, MessagePageParams, MessageSendOutcome, MessageSendParams, MessageSendResult,
   MessageStatus, MethodName, Organization, OrganizationChat, OrganizationParent, OrganizationTarget, OrganizationTargetKind,
-  Provider, SentWaitingMessage, Teammate, TeammateLastReply, TeammatePlacement, WaitingMessage,
+  Provider, Resources as ProtocolResources, SentWaitingMessage, Teammate, TeammateLastReply, TeammatePlacement, WaitingMessage,
   WaitingMessageAddParams, WaitingMessageIdParams, WaitingMessagesPayload
 } from "@noldova/teamrun.protocol";
 import { ThemeMode } from "@noldova/ui.components.angular";
@@ -1751,6 +1751,28 @@ describe("OrganizationChatComponent", () => {
         await Wait.until(() => expect(stoppedIds()).toEqual(["org-alice-r10"]));
 
         expect(removed()).toEqual(["w1"]);
+      });
+
+      it("ends only the reply it started when Stop came while it was being sent", async () => {
+        await type("Status?");
+        await sendNow();
+        await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replying"]));
+        context.emit(EventName.MessageUpdated, reply("org-bob", MessageStatus.Completed).toJson());
+        context.answer(MethodName.WaitingMessageRemove, () => Promise.reject(removed().length < 3
+          ? new RefusedError("It is being sent.", ErrorCode.Conflict, "w1", ProtocolResources.messageSentRefusal)
+          : new RefusedError("The message waits no more.", ErrorCode.NotFound, "w1")));
+
+        await stop();
+        await Wait.until(() => expect(removed().length).toBe(1));
+        showWaiting([...waiting]);
+        await Wait.until(() => expect(removed().length).toBe(2));
+        const before = stoppedIds();
+        context.answer(MethodName.WaitingMessageList, () => went());
+        context.emit(EventName.MessageCreated, reply("org-alice", MessageStatus.Running, "org-alice-r10").toJson());
+        context.emit(EventName.WaitingMessagesChanged, went());
+        await Wait.until(() => expect(stoppedIds()).toEqual(["org-alice-r10"]));
+
+        expect([before, removed()]).toEqual([[], ["w1", "w1", "w1"]]);
       });
 
       it("offers no Stop for it once Core says that it waits no more", async () => {

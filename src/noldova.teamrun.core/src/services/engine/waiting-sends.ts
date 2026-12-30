@@ -547,8 +547,10 @@ export class WaitingSends {
       });
     }
     catch (error) {
-      for (const item of taken)
+      for (const item of taken) {
         this.going.delete(item.id);
+        this.track(item.chatId, this.showEndAsync(item.chatId));
+      }
       throw error;
     }
   }

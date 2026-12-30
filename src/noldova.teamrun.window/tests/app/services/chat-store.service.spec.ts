@@ -7355,6 +7355,85 @@ describe("ChatStoreService", () => {
 
       expect([before, started, store.startedBy(followed)]).toEqual([[], [["r1", "r2"], []], []]);
     });
+
+    const went = (...replyIds: readonly string[]): JsonValue =>
+      new WaitingMessagesPayload("c1", [], false, [], false, [], [new SentWaitingMessage("w1", replyIds)]).toJson();
+    const going = (): RefusedError => new RefusedError("It is being sent.", ErrorCode.Conflict, "w1", ProtocolResources.messageSentRefusal);
+    const removals = (): number => context.count(MethodName.WaitingMessageRemove);
+
+    it("names the replies it started when it went between two pages of a long list", async () => {
+      const page = new DeferredResponse();
+      context.answer(MethodName.WaitingMessageList, () => page.promise);
+      store.followWaiting(followed);
+      context.emit(EventName.WaitingMessagesChanged, listed(true, other));
+      const before = store.startedBy(followed);
+      page.resolve(went("r1"));
+      await Wait.until(() => expect(store.mayWait(followed)).toBe(false));
+
+      expect([before, store.startedBy(followed)]).toEqual([[], ["r1"]]);
+    });
+
+    it("keeps the replies a newer list names when an older list's next page comes late", async () => {
+      const page = new DeferredResponse();
+      let isApplied = false;
+      context.answer(MethodName.WaitingMessageList, () => page.promise.then(t => {
+        isApplied = true;
+        return t;
+      }));
+      context.emit(EventName.WaitingMessagesChanged, listed(true, other));
+      context.emit(EventName.WaitingMessagesChanged, went("r2"));
+      page.resolve(went("r1"));
+      await Wait.until(() => expect(isApplied).toBe(true));
+      await store.withdrawWaiting(other);
+
+      expect(store.startedBy(followed)).toEqual(["r2"]);
+    });
+
+    it.each([
+      { name: "goes out", last: () => Promise.reject(new RefusedError("The message waits no more.", ErrorCode.NotFound, "w1")), started: ["r1"] },
+      { name: "waits again", last: () => Promise.resolve(null), started: [] }
+    ])("is withdrawn while it is being sent once a new list came, also when it then $name", async ({ last, started }) => {
+      context.answer(MethodName.WaitingMessageRemove, () => removals() < 3 ? Promise.reject(going()) : last());
+      const withdrawing = store.withdrawWaiting(followed);
+      await Wait.until(() => expect(removals()).toBe(1));
+      context.emit(EventName.WaitingMessagesChanged, listed(false, followed));
+      await Wait.until(() => expect(removals()).toBe(2));
+      context.answer(MethodName.WaitingMessageList, () => started.length > 0 ? went(...started) : listed(false));
+      context.emit(EventName.WaitingMessagesChanged, listed(false, other));
+
+      expect([await withdrawing, removals(), store.startedBy(followed), context.noticeText()]).toEqual([true, 3, started, null]);
+    });
+
+    it("is withdrawn at once when the new list came before the refusal", async () => {
+      context.answer(MethodName.WaitingMessageRemove, () => {
+        if (removals() > 1)
+          return null;
+        context.emit(EventName.WaitingMessagesChanged, listed(false, followed));
+        return Promise.reject(going());
+      });
+
+      expect([await store.withdrawWaiting(followed), removals()]).toEqual([true, 2]);
+    });
+
+    it("is withdrawn after a reconnect when no list came before it, though no tab shows its chat", async () => {
+      context.answer(MethodName.WaitingMessageRemove, () => removals() < 2 ? Promise.reject(going()) : null);
+      context.answer(MethodName.WaitingMessageList, () => listed(false, followed));
+      const withdrawing = store.withdrawWaiting(followed);
+      await Wait.until(() => expect(removals()).toBe(1));
+      context.emit(EventName.StateResyncRequested, null);
+
+      expect([await withdrawing, removals()]).toEqual([true, 2]);
+    });
+
+    it("reports any other failure of a second try", async () => {
+      context.answer(MethodName.WaitingMessageRemove, () => Promise.reject(removals() < 2 ? going()
+        : new RuntimeRequestException(FailureCode.Internal, "The disk is full.")));
+      const withdrawing = store.withdrawWaiting(followed);
+      await Wait.until(() => expect(removals()).toBe(1));
+      context.emit(EventName.WaitingMessagesChanged, listed(false, followed));
+
+      expect([await withdrawing, context.noticeText()]).toEqual([false, "The disk is full."]);
+    });
   });
 
   it("takes a withdrawal refused because the message waits no more as done, and records any other failure", async () => {
