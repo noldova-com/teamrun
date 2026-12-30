@@ -965,7 +965,7 @@ span.sender-place {
 }
 
 
-:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-bubble:not(.nol-message-continuation) {
+:host(.nol-teamrun-column) ::ng-deep nol-message.nol-message-bubble {
   padding-top: calc(var(--nol-teamrun-turn-gap) - var(--nol-space-3) - var(--nol-space-half));
 }
 

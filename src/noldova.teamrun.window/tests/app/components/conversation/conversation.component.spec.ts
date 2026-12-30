@@ -581,6 +581,19 @@ describe("ConversationComponent", () => {
         await scrollToEnd();
       };
 
+      it("stands a waiting message a turn's space below a sent one that ends the history, and keeps that one's buttons whole", async () => {
+        await show(new WaitingGapCase("a sent message", 0, false, false, [], String.empty), [sent("m3", 4, "And the map.")]);
+        await showPersonWaiting();
+        const bubble = Required.of([...element().querySelectorAll("nol-teamrun-history-message nol-message.nol-message-bubble")].at(-1));
+        const box = Required.of(bubble.querySelector(".nol-message-content")).getBoundingClientRect();
+        const waiting = lastOf(".nol-teamrun-waiting-bubble .nol-message-content").getBoundingClientRect();
+        const footer = Required.of(bubble.querySelector(".nol-message-footer")).getBoundingClientRect();
+
+        expect(bubble.textContent).toContain("And the map.");
+        AppearanceFixture.expectPixels(waiting.top - box.bottom, AppearanceFixture.measureLook("space-6"));
+        expect(viewport().getBoundingClientRect().bottom - footer.bottom).toBeGreaterThanOrEqual(-0.5);
+      });
+
       it.each(WaitingGapCase.all)("stands $count waiting below $name as far as its steps stand apart, at the start of the reply's text, and the message box as close below", async waiting => {
         await show(waiting);
         const first = Required.of(waitingNames().at(0));
