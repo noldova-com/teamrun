@@ -550,7 +550,7 @@ export class AccountOrdersTests {
 
     Assert.areEqual("Pending", waiting?.status);
     Assert.areEqual("Cancelled", stored?.status);
-    Assert.isTrue(stored?.provenance?.awaitsAccount);
+    Assert.isTrue(stored?.provenance?.awaitsAccount === true);
     Assert.areEqual("Work", AccountOrdersTests.accountsOf(host));
   }
 
