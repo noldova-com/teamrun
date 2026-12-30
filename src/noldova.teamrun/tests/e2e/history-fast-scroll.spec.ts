@@ -173,9 +173,11 @@ for (const load of LOADS)
         view.scrollTop = top;
         writer = "list";
       };
-      const step = async (size: number): Promise<number> => {
-        await painted();
-        await frame();
+      const step = async (size: number, settled: boolean = false): Promise<number> => {
+        if (!settled) {
+          await painted();
+          await frame();
+        }
         const from = view.scrollTop;
         view.dispatchEvent(new WheelEvent("wheel", { deltaY: -size }));
         write("test's step", from - size);
@@ -238,7 +240,7 @@ for (const load of LOADS)
       const size = view.clientHeight - overlap;
       while (slow.steps < mostSteps && slow.unfilled < 0 && seen.first > lowest) {
         const before = seen;
-        await step(size);
+        await step(size, slow.steps > 0);
         seen = await rest();
         slow.steps++;
         if (seen.empty > seam)
