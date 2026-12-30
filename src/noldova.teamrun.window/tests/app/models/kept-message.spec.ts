@@ -31,8 +31,15 @@ describe("KeptMessage", () => {
     expect(put(message("one line", 3, "w1"), stateOf("one line\nremoved", 4, "w1"))).toBe("one line");
   });
 
-  it("takes the place of the draft that its window's last save stored before drafts named their save", () => {
-    expect(put(message("one line", 3, "w1"), stateOf("one line\nremoved", 4, null, new DraftWrite("w1", 4, [])))).toBe("one line");
+  it("takes the place of a draft that names no save only when its window's last save stored that draft", () => {
+    const kept = message("a red car", 3, "w1");
+    const below = "a small red car\n\na red car";
+
+    expect([
+      put(kept, stateOf("a small red car", 4, null, new DraftWrite("w1", 4, []))),
+      put(kept, stateOf("a small red car", 5, null, new DraftWrite("w1", 4, []))),
+      put(kept, stateOf("a small red car", 4, "w2", new DraftWrite("w1", 4, [])))
+    ]).toEqual(["a red car", below, below]);
   });
 
   it("takes the place of its draft before the other kept texts join it, in whichever order they were kept", () => {
