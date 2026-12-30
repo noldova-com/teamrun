@@ -268,6 +268,7 @@ export class MessageTable {
   private async deleteWorksAsync(chatId: string, sequence: number, transaction: SqlTransaction): Promise<void> {
     await transaction.executeAsync(new SqlQuery(Resources.deleteWorksFromSequence, [chatId, sequence]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteWorkMessagesFromSequence, [chatId, sequence]));
+    this.context.works.noteChanged(true);
   }
 
   private forgetSaved(reach: MessageReach): void {

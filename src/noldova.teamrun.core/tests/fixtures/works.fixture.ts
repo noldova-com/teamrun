@@ -62,6 +62,11 @@ export class Works implements AsyncDisposable {
   }
 
   public async settleAsync(): Promise<void> {
+    await this.tickAsync();
+    await this.tickAsync();
+  }
+
+  public async tickAsync(): Promise<void> {
     this.timer.advance(1000);
     await this.restAsync();
   }
