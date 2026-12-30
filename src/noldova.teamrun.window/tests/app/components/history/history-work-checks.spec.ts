@@ -93,8 +93,8 @@ describe("HistoryComponent with the checks of replies' work", () => {
 
   it.each([true, false])("keeps an open field with its words, and takes no focus, when the row comes back after the chat was left: %s", async isChatLeft => {
     joined.reply("I fixed it.", 1, edit);
-    feed.own("Go.", 2).reply("A long answer. ".repeat(600), 3);
-    feed.view.element().style.height = "400px";
+    feed.own("Go.", 2).reply("A long answer. ".repeat(600), 3).own("On.", 4).reply("A long answer. ".repeat(600), 5);
+    feed.view.element().style.height = "200px";
     feed.context.answer(MethodName.WorkCheckList, () => new WorkChecksPayload("c1", [checkOf("m1")], true).toJson());
     const fields = (): readonly HTMLTextAreaElement[] => feed.all("nol-checked-card textarea").filter(t => t instanceof HTMLTextAreaElement);
     const showAsync = async (): Promise<void> => {

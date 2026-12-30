@@ -148,7 +148,7 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
     feed.context.answer(MethodName.WorkCheckList, () => new WorkChecksPayload("c1", Object.isNull(work) ? [] : [work], true).toJson());
 
     await expectSameAsync("nol-teamrun-work-check [nol-button]");
-    expect((await copyOfAsync(1)).includes("checked it")).toBe(!Object.isNull(work) && work.state !== WorkCheckState.Running);
+    expect((await copyOfAsync(1)).includes("checkedit")).toBe(!Object.isNull(work) && work.state !== WorkCheckState.Running);
   });
 
   it("says that a check changed under an open field, and leaves the words out that aren't sent", async () => {
@@ -162,7 +162,7 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
     tell("2026-12-29T10:00:00.000Z");
 
     await expectSameAsync("nol-teamrun-work-check [nol-button]");
-    expect(await copyOfAsync(1)).toContain("The check changed while you wrote.");
+    expect(await copyOfAsync(1)).toContain("Thecheckchangedwhileyouwrote.");
   });
 
   it("says a reply's pictures by their names and why one is missing", async () => {

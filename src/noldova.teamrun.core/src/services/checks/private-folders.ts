@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 import "@noldova/context.core";
+import { resolve } from "node:path";
+
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ErrorCode, PrivateFolder, PrivateFoldersPayload } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -185,7 +187,7 @@ export class PrivateFolders {
       const place = await PrivateFolderReader.realAsync(entry);
       places.set(place, [...places.get(place) ?? [], entry]);
     }
-    return [...places].flatMap(([place, led]) => led.slice(0, 1).map(t => new PrivateFolder(led.find(u => u !== place) ?? t, place, led)));
+    return [...places].flatMap(([place, led]) => led.slice(0, 1).map(t => new PrivateFolder(led.find(u => resolve(u) !== place) ?? t, place, led)));
   }
 
   private async isAnyAsync(folders: readonly string[], test: (folder: string) => Promise<boolean>): Promise<boolean> {
