@@ -8,10 +8,10 @@
 
 import { existsSync, mkdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type CommandTargets, CommandWrites, Resources, type ReplyEvidence, ToolPaths } from "@noldova/teamrun.core";
 
 import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.fixture.js";
@@ -280,6 +280,18 @@ export class CommandWritesTests {
     const lower = isOneName ? [] : [join(outside, "cart.ts")];
     Assert.areEqual([join(outside, "Cart.ts"), ...lower].join("|"), all.join("|"));
     Assert.areEqual(lower.join("|"), others.join("|"));
+  }
+
+  @TestMethod
+  @TestData(true, "cart.ts")
+  @TestData(false, "Cart.ts")
+  public keysANameByWhatItsFolderSaysOfLetterCase(isIgnored: boolean, name: string): void {
+    using directory = new TemporaryDataDirectory();
+    const { root, outside } = CommandWritesTests.folders(directory);
+    const paths = new ToolPaths([root]);
+    paths.isLetterCaseIgnored = () => isIgnored;
+
+    Assert.areEqual(name, basename(CommandWrites.pathKey(join(outside, "Cart.ts"), paths)));
   }
 
   @TestMethod
