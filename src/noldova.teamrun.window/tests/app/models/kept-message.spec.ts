@@ -51,6 +51,16 @@ describe("KeptMessage", () => {
     expect([joined([own, ...others]), joined([...others, own])]).toEqual(Array.from({ length: 2 }, () => "one line\n\nfirst\n\nsecond"));
   });
 
+  it.each([["Hello wor", "Hello world"], ["one line\nremoved", "one line"]])(
+    "is kept whole and once beside another text that was changed from the same draft %j, in either order", (stored, typed) => {
+    const state = stateOf(stored, 1, "w1");
+    const own = message(typed, 0, "w1");
+    const other = message("other", 1, null, [], "k2");
+    const joined = (kept: readonly KeptMessage[]): string => KeptMessage.allOn(kept, ComposerDraft.from(Required.of(state.draft)), state).text;
+
+    expect([joined([own, other]), joined([other, own])]).toEqual([`${typed}\n\nother`, `other\n\n${typed}`]);
+  });
+
   it("goes below a draft that something else has changed since", () => {
     const kept = message("a red car", 3, "w1");
 
