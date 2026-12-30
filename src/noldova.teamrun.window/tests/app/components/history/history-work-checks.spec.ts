@@ -8,9 +8,12 @@
 
 import { EventName, MessageStatus, MethodName, WorkCheck, WorkChecksPayload, WorkCheckState } from "@noldova/teamrun.protocol";
 
+import { Resources } from "../../../../src/resources";
+import { ClockService } from "../../../../src/app/services/clock.service";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { JoinedFiles } from "../../../fixtures/joined-files.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
+import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -62,6 +65,61 @@ describe("HistoryComponent with the checks of replies' work", () => {
 
     expect(asked).toEqual([{ messageId: "m2" }]);
     expect(shown()).toEqual(["m4 card"]);
+  });
+
+  it.each([
+    { what: "button", checks: [], isThere: "m1 Have it checked" }, { what: "card", checks: [checkOf("m1")], isThere: "m1 card" }
+  ])("first shows a chat with its $what, so no row moves when the list of checks comes late", async ({ checks, isThere }) => {
+    const late = new DeferredResponse();
+    const wait = vi.spyOn(ClockService.prototype, "after").mockReturnValue(() => undefined);
+    feed.context.answer(MethodName.WorkCheckList, () => late.promise);
+    joined.reply("I fixed it.", 1, edit);
+    feed.own("Is it live?", 2);
+    const tops = (): readonly number[] => feed.all("[data-message-id]").map(t => Math.round(t.getBoundingClientRect().top));
+    const opening = feed.openAsync();
+    await Wait.until(() => expect(wait).toHaveBeenCalledWith(Resources.checksReadPatienceMilliseconds, expect.anything()));
+    await feed.view.fixture().whenStable();
+    expect(tops()).toEqual([]);
+
+    late.resolve(new WorkChecksPayload("c1", checks, true).toJson());
+    await opening;
+    const first = tops();
+    expect([first.length > 1, shown()]).toEqual([true, [isThere]]);
+    await tellAsync(checks, true);
+
+    expect(tops()).toEqual(first);
+    wait.mockRestore();
+  });
+
+  it.each([true, false])("keeps an open field with its words, and takes no focus, when the row comes back after the chat was left: %s", async isChatLeft => {
+    joined.reply("I fixed it.", 1, edit);
+    feed.own("Go.", 2).reply("A long answer. ".repeat(600), 3);
+    feed.view.element().style.height = "400px";
+    feed.context.answer(MethodName.WorkCheckList, () => new WorkChecksPayload("c1", [checkOf("m1")], true).toJson());
+    const fields = (): readonly HTMLTextAreaElement[] => feed.all("nol-checked-card textarea").filter(t => t instanceof HTMLTextAreaElement);
+    const showAsync = async (): Promise<void> => {
+      await feed.scrollByAsync(-Required.of(feed.view.viewport()).scrollHeight);
+      await Wait.until(() => expect(shown()).toEqual(["m1 card"]));
+    };
+    await feed.openAsync();
+    await showAsync();
+    Required.of(feed.all("nol-checked-card button").find(t => t.textContent.trim() === "Send back")).click();
+    await feed.view.settleAsync();
+    const field = Required.of(fields()[0]);
+    field.value = "Keep the total.";
+    field.dispatchEvent(new Event("input"));
+    field.blur();
+
+    if (isChatLeft)
+      await feed.reopenAsync();
+    else {
+      await feed.scrollByAsync(Required.of(feed.view.viewport()).scrollHeight);
+      await Wait.until(() => expect(shown()).toEqual([]));
+    }
+    await showAsync();
+
+    expect(fields().map(t => t.value)).toEqual(["Keep the total."]);
+    expect(document.activeElement).not.toBe(fields()[0]);
   });
 
   it("opens the whole list of files when the card is asked for the change", async () => {

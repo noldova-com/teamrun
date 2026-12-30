@@ -6,12 +6,16 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { afterNextRender, Component, computed, effect, ElementRef, inject, Injector, input, type InputSignal, output, type OutputEmitterRef, type Signal,
-  signal, viewChild, type WritableSignal } from "@angular/core";
+import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, type InputSignal, output, type OutputEmitterRef, type Signal,
+  viewChild } from "@angular/core";
 
 import "@noldova/context.core";
 import { CheckedRunState, type WorkCheck, WorkCheckState } from "@noldova/teamrun.protocol";
 import { AvatarComponent, AvatarSize, ButtonComponent, ButtonVariant, CardComponent, TextFieldComponent } from "@noldova/ui.components.angular";
+
+import type { ICopiedLine } from "../../interfaces/i-copied-line";
+import { CheckDraft } from "../../models/check-draft";
+import { CopiedPart } from "../../models/copied-part";
 
 @Component({
   selector: "nol-checked-card",
@@ -19,7 +23,7 @@ import { AvatarComponent, AvatarSize, ButtonComponent, ButtonVariant, CardCompon
   templateUrl: "./checked-card.component.html",
   styleUrl: "./checked-card.component.css"
 })
-export class CheckedCardComponent {
+export class CheckedCardComponent implements ICopiedLine {
   private readonly words: Signal<ElementRef<HTMLTextAreaElement> | undefined> = viewChild("words", { read: ElementRef });
   private readonly back: Signal<ElementRef<HTMLElement> | undefined> = viewChild("back", { read: ElementRef });
   private readonly injector: Injector = inject(Injector);
@@ -29,6 +33,7 @@ export class CheckedCardComponent {
   public readonly initials: InputSignal<string | null> = input<string | null>(null);
   public readonly color: InputSignal<number | null> = input<number | null>(null);
   public readonly problem: InputSignal<string | null> = input<string | null>(null);
+  public readonly draft: InputSignal<CheckDraft> = input(new CheckDraft(String.empty));
   public readonly accepted: OutputEmitterRef<void> = output<void>();
   public readonly stopped: OutputEmitterRef<void> = output<void>();
   public readonly shown: OutputEmitterRef<void> = output<void>();
@@ -40,12 +45,10 @@ export class CheckedCardComponent {
   protected readonly icons: Readonly<Record<CheckedRunState, string>> = {
     [CheckedRunState.Running]: "more_horiz", [CheckedRunState.Passed]: "check", [CheckedRunState.Failed]: "close", [CheckedRunState.None]: "remove"
   };
-  protected readonly asked: WritableSignal<WorkCheck | null> = signal(null);
   protected readonly isOutdated: Signal<boolean> = computed(() => {
-    const [asked, work] = [this.asked(), this.work()];
+    const [asked, work] = [this.draft().asked(), this.work()];
     return !Object.isNull(asked) && (asked.messageId !== work.messageId || asked.at !== work.at);
   });
-  protected readonly draft: WritableSignal<string> = signal(String.empty);
   protected readonly isDone: Signal<boolean> = computed(() => this.work().state === WorkCheckState.Done);
   protected readonly counts: Signal<string> = computed(() => {
     const check = this.work();
@@ -78,29 +81,44 @@ export class CheckedCardComponent {
     const names = this.work().changedSince;
     return names.length > 3 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.join(", ");
   });
+  protected readonly outdated: string = "The check changed while you wrote. Read it before you send your words back.";
+  public readonly copiedParts: Signal<readonly (CopiedPart | string)[]> = computed(() => {
+    const work = this.work();
+    return [
+      work.what, work.why, this.counts(), `${work.checker} ${work.provider} ${this.said()}`, this.time(),
+      ...work.points.flatMap(t => [[t.text, t.path].filter(u => !Object.isNull(u)).join(" "),
+        ...Object.isNull(t.reply) ? [] : [`${work.writer} answered: ${t.reply}`]]),
+      ...work.runs.flatMap(t => [t.text, CopiedPart.block(t.output)]),
+      ...work.unsure.map(t => `Not sure: ${t}`),
+      ...work.limits,
+      ...work.changedSince.length > 0 ? [`Changed after the check: ${this.changed()}`] : [],
+      ...this.isOutdated() ? [this.outdated] : []
+    ];
+  });
 
-  public constructor() {
-    effect(() => this.words()?.nativeElement.focus());
+  protected open(): void {
+    this.draft().asked.set(this.work());
+    afterNextRender(() => this.words()?.nativeElement.focus(), { injector: this.injector });
   }
 
   protected write(field: EventTarget | null): void {
     if (field instanceof HTMLTextAreaElement)
-      this.draft.set(field.value);
+      this.draft().text.set(field.value);
   }
 
   protected sendBack(): void {
-    if (!String.isNullOrWhitespace(this.draft()))
-      this.sentBack.emit(this.draft());
+    const text = this.draft().text();
+    if (!String.isNullOrWhitespace(text))
+      this.sentBack.emit(text);
   }
 
   protected take(): void {
-    this.asked.set(this.work());
+    this.draft().asked.set(this.work());
     this.words()?.nativeElement.focus();
   }
 
   protected leave(): void {
-    this.asked.set(null);
-    this.draft.set(String.empty);
+    this.draft().drop();
     afterNextRender(() => this.back()?.nativeElement.focus(), { injector: this.injector });
   }
 }

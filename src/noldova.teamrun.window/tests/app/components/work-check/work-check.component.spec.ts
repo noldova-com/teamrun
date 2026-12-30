@@ -289,7 +289,7 @@ describe("WorkCheckComponent", () => {
     await press("Send back");
     await press("Send back");
     sending.resolve(null);
-    await sending.promise;
+    await Wait.until(() => expect(element().querySelector("textarea")).toBeNull());
 
     expect([context.count(MethodName.WorkCheckStop), context.count(MethodName.WorkCheckAccept)]).toEqual([1, 1]);
     expect(context.allParametersOf(MethodName.WorkCheckSendBack)).toEqual([new WorkCheckSendBackParams("m1", done.at, "Keep the total.").toJson()]);

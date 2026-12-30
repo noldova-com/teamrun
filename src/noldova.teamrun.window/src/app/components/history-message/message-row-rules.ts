@@ -148,7 +148,7 @@ export abstract class MessageRowRules {
   protected readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly organizations: OrganizationCatalog = OrganizationCatalog.of(this.context);
   protected readonly groupActivity: GroupActivityService | null = inject(GroupActivityService, { optional: true });
-  private readonly checks: WorkCheckStoreService = WorkCheckStoreService.of(this.context);
+  protected readonly checks: WorkCheckStoreService = WorkCheckStoreService.of(this.context);
   protected readonly clock: ClockService = inject(ClockService);
   protected readonly clipped: ClippedContentService = inject(ClippedContentService);
   protected readonly tasks: BackgroundTaskStoreService = inject(BackgroundTaskStoreService);

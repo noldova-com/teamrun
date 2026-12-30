@@ -15,6 +15,8 @@ import { type CheckCandidate, type PrivateFolder, type Teammate, TeammateName, t
 import { AvatarSize, ButtonComponent, ButtonVariant, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuNoteComponent,
   MenuTriggerDirective } from "@noldova/ui.components.angular";
 
+import { Resources } from "../../../resources";
+import type { CheckDraft } from "../../models/check-draft";
 import { ChatStoreService } from "../../services/chat-store.service";
 import { ConversationActions } from "../../services/conversation-actions";
 import { OrganizationStoreService } from "../../services/organization-store.service";
@@ -74,6 +76,14 @@ export class WorkCheckComponent {
 
   protected timeOf({ at }: WorkCheck): string {
     return this.times.time(at);
+  }
+
+  protected acceptedBy({ checker }: WorkCheck): string {
+    return Resources.formatWorkAccepted(checker);
+  }
+
+  protected draftFor(work: WorkCheck): CheckDraft {
+    return this.checks.draftFor(work);
   }
 
   protected initialsOf({ checker }: WorkCheck): string {

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type FactoryProvider, inject, type Signal, signal, type WritableSignal } from "@angular/core";
+import { type FactoryProvider, inject, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
@@ -17,6 +17,8 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
+import { CheckDraft } from "../models/check-draft";
+import { ClockService } from "./clock.service";
 import { EngineResync } from "./engine-resync";
 
 export class WorkCheckStoreService {
@@ -26,16 +28,20 @@ export class WorkCheckStoreService {
   private static readonly stores: WeakMap<IWindowPartContext, WorkCheckStoreService> = new WeakMap();
 
   private readonly context: IWindowPartContext;
+  private readonly clock: ClockService;
   private readonly chatsSignal: WritableSignal<ReadonlyMap<string, WorkChecksPayload>> = signal(new Map());
   private readonly loads: Map<string, number> = new Map();
+  private readonly reads: Map<string, Promise<void>> = new Map();
+  private readonly drafts: Map<string, CheckDraft> = new Map();
   private readonly leaving: AbortController = new AbortController();
   private readonly subscriptions: readonly (() => void)[];
   private generation: number = 0;
 
   public readonly chats: Signal<ReadonlyMap<string, WorkChecksPayload>> = this.chatsSignal.asReadonly();
 
-  public constructor(context: IWindowPartContext) {
+  public constructor(context: IWindowPartContext, clock: ClockService = new ClockService()) {
     this.context = context;
+    this.clock = clock;
     this.subscriptions = [
       context.onEvent(Resources.formatQualifiedName(EventName.WorkChecksChanged), t => this.put(WorkChecksPayload.fromJson(t))),
       context.onEvent(Resources.formatQualifiedName(EventName.ChatDeleted), t => this.forget(ChatIdParams.fromJson(t).chatId)),
@@ -59,9 +65,33 @@ export class WorkCheckStoreService {
     WorkCheckStoreService.stores.delete(context);
   }
 
+  public static leave(context: IWindowPartContext, chatId: string): void {
+    WorkCheckStoreService.stores.get(context)?.drop(chatId);
+  }
+
   public watch(chatId: string): void {
     if (!this.loads.has(chatId))
-      void this.loadAsync(chatId);
+      this.load(chatId);
+  }
+
+  public openAsync(chatId: string): Promise<void> {
+    this.watch(chatId);
+    const read = this.reads.get(chatId);
+    if (Object.isUndefined(read) || untracked(this.chatsSignal).has(chatId))
+      return Promise.resolve();
+    return new Promise(resolve => {
+      const stopWait = this.clock.after(Resources.checksReadPatienceMilliseconds, resolve);
+      void read.finally(stopWait).then(resolve);
+    });
+  }
+
+  public draftFor({ chatId, messageId }: WorkCheck): CheckDraft {
+    const kept = this.drafts.get(messageId);
+    if (!Object.isUndefined(kept))
+      return kept;
+    const draft = new CheckDraft(chatId);
+    this.drafts.set(messageId, draft);
+    return draft;
   }
 
   public isOffered(chatId: string): boolean {
@@ -90,6 +120,7 @@ export class WorkCheckStoreService {
 
   public async sendBackAsync({ messageId, at }: WorkCheck, text: string): Promise<void> {
     await this.requestAsync(MethodName.WorkCheckSendBack, new WorkCheckSendBackParams(messageId, at, text).toJson());
+    this.drafts.get(messageId)?.drop();
   }
 
   public async keepFolderAsync(folder: PrivateFolder): Promise<void> {
@@ -98,6 +129,15 @@ export class WorkCheckStoreService {
 
   public async freeFolderAsync(folder: PrivateFolder): Promise<void> {
     await this.requestAsync(MethodName.PrivateFolderFree, folder.toJson());
+  }
+
+  private load(chatId: string): void {
+    const read = this.loadAsync(chatId);
+    this.reads.set(chatId, read);
+    void read.then(() => {
+      if (this.reads.get(chatId) === read)
+        this.reads.delete(chatId);
+    });
   }
 
   private async loadAsync(chatId: string): Promise<void> {
@@ -121,13 +161,21 @@ export class WorkCheckStoreService {
   }
 
   private forget(chatId: string): void {
+    this.drop(chatId);
+    for (const [messageId, draft] of [...this.drafts])
+      if (draft.chatId === chatId)
+        this.drafts.delete(messageId);
+  }
+
+  private drop(chatId: string): void {
     this.loads.delete(chatId);
+    this.reads.delete(chatId);
     this.chatsSignal.update(t => new Map([...t].filter(([id]) => id !== chatId)));
   }
 
   private reload(): void {
     for (const chatId of [...this.loads.keys()])
-      void this.loadAsync(chatId);
+      this.load(chatId);
   }
 
   private dispose(): void {

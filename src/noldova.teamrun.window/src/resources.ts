@@ -186,6 +186,7 @@ export class Resources {
   public static readonly historyReadsAtOnce: number = 1;
   public static readonly historyReadPatienceMilliseconds: number = 200;
   public static readonly openingReadPatienceMilliseconds: number = 800;
+  public static readonly checksReadPatienceMilliseconds: number = 400;
   public static readonly slowSendMilliseconds: number = 1_000;
   public static readonly loadedContentLength: number = 64 * 1024 * 1024;
   public static readonly stepTextLimit: number = 16 * 1024 * 1024;
@@ -5547,6 +5548,10 @@ export class Resources {
     if (minutes < 60)
       return `${minutes}m ${seconds % 60}s`;
     return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+  }
+
+  public static formatWorkAccepted(checker: string): string {
+    return `${checker} checked it, and you accepted it.`;
   }
 
   public static formatShowMoreFiles(count: number): string {

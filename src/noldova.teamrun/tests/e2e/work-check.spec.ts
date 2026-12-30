@@ -9,53 +9,25 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { expect, type Locator, type Page } from "playwright/test";
+import { expect } from "playwright/test";
 
+import { CheckedCart } from "./fixtures/checked-cart.ts";
 import { DocsScene } from "./fixtures/docs-scene.ts";
-import { DocsTeam } from "./fixtures/docs-team.ts";
 import { DocsTool } from "./fixtures/docs-tool.ts";
 import { LocalModelServer } from "./fixtures/local-model-server.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
-const CHAT: string = "Cart";
 const CHECKER: string = "Checker";
 const ADD: string = "Add a teammate who checks.";
 const ADDED: string = "The teammate is added.";
 const ASK: string = "Keep the cart's total right.";
 const DONE: string = "The total follows the items now.";
-const FAULT: string = "An empty cart shows no total.";
-const CONFIRMING: string = "For a fault that is still there";
 const BEFORE: string = "export const total = () => 1;\n";
 const AFTER: string = "export const total = items => items.length;\n";
 
-const answerOf = (request: string): string => `\`\`\`json\n${JSON.stringify({
-  what: "The cart's total follows its items.",
-  why: "The old total stayed the same.",
-  faults: request.includes(CONFIRMING) ? [] : [{ file: "cart.js", line: 1, fault: FAULT }],
-  unsure: []
-})}\n\`\`\``;
-
-const addServerAsync = async (page: Page, address: string): Promise<void> => {
-  const providers = page.locator("nol-teamrun-providers-view");
-  await DocsTeam.runCommandAsync(page, "Manage providers");
-  await providers.getByRole("button", { name: "Add provider", exact: true }).click({ timeout: 60_000 });
-  await providers.getByRole("group", { name: "Provider type" }).locator("[data-kind='local']").click();
-  await providers.getByRole("textbox", { name: "Server address", exact: true }).fill(address);
-  const save = providers.locator(".nol-teamrun-add-save");
-  await expect(save).toBeEnabled({ timeout: 60_000 });
-  await save.click();
-  await expect(save).toBeHidden({ timeout: 60_000 });
-};
-
-const openCartAsync = async (app: TeamRunApp, page: Page, folder: string): Promise<Locator> => {
-  const projectId = /"id":"([0-9a-f-]{36})"/u.exec(app.run(["teamrun", "open-folder", folder, "--json"]))?.[1];
-  app.run(["teamrun", "new-chat", String(projectId), "--title", CHAT, "--json"]);
-  return DocsTeam.openAsync(page, CHAT);
-};
-
 test("a person has a reply's work checked by a teammate on a local model, its author settles the fault, both commands pass, and the person accepts it",
   async ({ app }) => {
-    const server = await LocalModelServer.startAsync(answerOf);
+    const server = await LocalModelServer.startAsync(t => CheckedCart.answerOf(t));
     try {
       const folder = path.join(app.work, "cart");
       const file = path.join(folder, "cart.js");
@@ -68,13 +40,13 @@ test("a person has a reply's work checked by a teammate on a local model, its au
           changes: [{ path: file, kind: { type: "update", move_path: null }, diff: `@@ -1 +1 @@\n-${BEFORE}+${AFTER}` }] }])
         .reply("2. Left: why you left it", "1. Fixed: an empty cart shows 0.");
       const page = await app.openChatAsync(scene.variablesIn(app.work));
-      await addServerAsync(page, server.address);
+      await CheckedCart.addServerAsync(page, server.address);
       const listed = app.run(["teamrun", "list-providers", "--json"]);
       const providerId = /"id":"([^"]+)","kind":"local"/u.exec(listed)?.[1];
       expect(providerId, listed).toBeDefined();
       scene.tools(ADD, [new DocsTool("teamrun_create_teammate",
         { name: CHECKER, role: "Checks work.", provider_id: String(providerId), model: LocalModelServer.MODEL })], ADDED).variablesIn(app.work);
-      const panel = await openCartAsync(app, page, folder);
+      const panel = await CheckedCart.openAsync(app, page, folder);
       await app.sendAsync(ADD);
       await page.locator("nol-permission-card").getByRole("button", { name: "Allow once", exact: true }).click({ timeout: 60_000 });
       await expect(panel.getByText(ADDED, { exact: true })).toBeVisible({ timeout: 60_000 });

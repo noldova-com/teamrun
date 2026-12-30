@@ -11,10 +11,13 @@ import {
   WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams, WorkCheckState
 } from "@noldova/teamrun.protocol";
 
+import { Resources } from "../../../src/resources";
 import { EngineResync } from "../../../src/app/services/engine-resync";
 import { WorkCheckStoreService } from "../../../src/app/services/work-check-store.service";
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
+import { FakeClock } from "../../fixtures/fake-clock.fixture";
 import type { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
+import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
 
@@ -86,6 +89,65 @@ describe("WorkCheckStoreService", () => {
     tell();
 
     await Wait.until(() => expect(stateOf()).toBe(WorkCheckState.Done));
+  });
+
+  it.each([
+    { how: "it is there", settle: (late: DeferredResponse): void => late.resolve(payload(WorkCheckState.Done).toJson()), state: WorkCheckState.Done },
+    { how: "it can't be read", settle: (late: DeferredResponse): void => late.reject(new Error("The runtime is restarting.")), state: null },
+    { how: "the wait has lasted long enough", settle: (_late: DeferredResponse, clock: FakeClock): void => clock.advance(1), state: null }
+  ])("has an opening chat wait for its list until $how", async ({ settle, state }) => {
+    WorkCheckStoreService.release(context);
+    const [late, clock] = [new DeferredResponse(), new FakeClock(0)];
+    context.answer(MethodName.WorkCheckList, () => late.promise);
+    store = new WorkCheckStoreService(context, clock);
+    let isOpen = false;
+    const opening = store.openAsync("c1").then(() => {
+      isOpen = true;
+    });
+    clock.advance(Resources.checksReadPatienceMilliseconds - 1);
+    await Promise.resolve();
+    expect(isOpen).toBe(false);
+
+    settle(late, clock);
+    await opening;
+
+    expect([stateOf(), clock.remaining]).toEqual([state, []]);
+  });
+
+  it("holds no chat for a list it has, and reads anew once the chat was left", async () => {
+    await store.openAsync("c1");
+    const late = new DeferredResponse();
+    context.answer(MethodName.WorkCheckList, () => late.promise);
+    EngineResync.request(context);
+    await store.openAsync("c1");
+    expect([stateOf(), context.count(MethodName.WorkCheckList)]).toEqual([WorkCheckState.Running, 2]);
+
+    WorkCheckStoreService.leave(context, "c1");
+    expect(stateOf()).toBeNull();
+    window.dispatchEvent(new Event("focus"));
+    expect(context.count(MethodName.WorkCheckList)).toBe(2);
+    context.answer(MethodName.WorkCheckList, () => payload(WorkCheckState.Done).toJson());
+    await store.openAsync("c1");
+
+    expect(stateOf()).toBe(WorkCheckState.Done);
+  });
+
+  it("keeps the words of a chat that was left, and drops them once they are sent or the chat is deleted", async () => {
+    const [first, other] = ["c1", "c2"].map(t => new WorkCheck(t, `${t}-m`, "ben", "Ben", "Codex", "Ada", WorkCheckState.Done, SampleData.timestamp));
+    const [draft, kept] = [store.draftFor(Required.of(first)), store.draftFor(Required.of(other))];
+    draft.asked.set(Required.of(first));
+    draft.text.set("Keep the total.");
+    WorkCheckStoreService.leave(context, "c1");
+    context.fail(MethodName.WorkCheckSendBack, "The chat is busy.");
+    await expect(store.sendBackAsync(Required.of(first), "Keep the total.")).rejects.toThrow("The chat is busy.");
+    expect([store.draftFor(Required.of(first)) === draft, draft.text()]).toEqual([true, "Keep the total."]);
+
+    context.answer(MethodName.WorkCheckSendBack, () => null);
+    await store.sendBackAsync(Required.of(first), "Keep the total.");
+    expect([draft.asked(), draft.text()]).toEqual([null, ""]);
+
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
+    expect([store.draftFor(Required.of(first)) === draft, store.draftFor(Required.of(other)) === kept]).toEqual([false, true]);
   });
 
   it("answers for a folder with exactly what was shown", async () => {

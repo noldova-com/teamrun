@@ -124,7 +124,7 @@ It also says what the checker didn't see, and which files changed since the chec
 - **Send back** sends the open points and your own words to the teammate who wrote the work.
   When a newer check takes this one's place while you write, your words stay, and you read the new one before you send them.
 - **Check again** starts a new check, for a check that didn't finish or when files changed since.
-- **Stop** ends a check that runs.
+- **Stop the check** ends a check that runs.
 
 A check is another pair of eyes, not a proof: it can miss a fault or name one that isn't there.
 Work in a [private folder](settings.md#private-folders) is never offered for a check.

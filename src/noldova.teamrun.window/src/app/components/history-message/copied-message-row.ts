@@ -8,7 +8,7 @@
 
 import { type Injector, runInInjectionContext, type Type } from "@angular/core";
 import "@noldova/context.core";
-import { ApprovalKind, DetailKind, type Message } from "@noldova/teamrun.protocol";
+import { ApprovalKind, DetailKind, type Message, WorkCheckState } from "@noldova/teamrun.protocol";
 import { MessageAuthorKind, type MessageBlock, MessageSlot, MessageText } from "@noldova/ui.components.angular";
 
 import type { ICopiedLine } from "../../interfaces/i-copied-line";
@@ -23,6 +23,7 @@ import { Resources } from "../../../resources";
 import type { CopiedLinesService } from "../../services/copied-lines.service";
 import { FormatterService } from "../../services/formatter.service";
 import { ActivityBlockComponent } from "../activity-block/activity-block.component";
+import { CheckedCardComponent } from "../checked-card/checked-card.component";
 import { EditedFilesComponent } from "../edited-files/edited-files.component";
 import { PageCardComponent } from "../pages/page-card/page-card.component";
 import { PlanCardComponent } from "../plan-card/plan-card.component";
@@ -87,8 +88,8 @@ export class CopiedMessageRow extends PlacedMessageRow {
       [Resources.pagesSlot, () => this.pageCards().flatMap(t => this.line(PageCardComponent, [["chatId", this.message().chatId], ["pageId", t.pageId], ["page", t.page], ["byline", this.author().name]]))],
       [Resources.readingRestSlot, () => [CopiedPart.missing]],
       [Resources.clippedFilesSlot, () => [CopiedPart.missing]],
-      [Resources.filesSlot, () => this.line(EditedFilesComponent, [["edits", this.edits()], ["fullEdits", this.openEdits()], ["rootPath", this.rootPath()],
-        ["expansion", this.filesExpansion()], ["foldable", true]])],
+      [Resources.filesSlot, () => [...this.line(EditedFilesComponent, [["edits", this.edits()], ["fullEdits", this.openEdits()], ["rootPath", this.rootPath()],
+        ["expansion", this.filesExpansion()], ["foldable", true]]), ...this.checked()]],
       [Resources.writtenImagesSlot, () => this.writtenImages().filter(t => !this.isNamedAbove(t)).map(t => CopiedPart.block(t.name))],
       ...this.keyedSlots()
     ]);
@@ -123,6 +124,15 @@ export class CopiedMessageRow extends PlacedMessageRow {
 
   private line(type: Type<ICopiedLine>, inputs: readonly (readonly [string, unknown])[]): readonly CopiedPart[] {
     return this.lines.of(type, new Map(inputs));
+  }
+
+  private checked(): readonly CopiedPart[] {
+    const reply = this.checkedReply();
+    const work = Object.isNull(reply) ? null : this.checks.checkOf(reply.chatId, reply.id);
+    if (Object.isNull(work))
+      return [];
+    return work.state === WorkCheckState.Accepted ? [CopiedPart.words(Resources.formatWorkAccepted(work.checker))]
+      : this.line(CheckedCardComponent, [["work", work], ["time", this.written.time(work.at)], ["draft", this.checks.draftFor(work)]]);
   }
 
   private sustained(): readonly CopiedPart[] {

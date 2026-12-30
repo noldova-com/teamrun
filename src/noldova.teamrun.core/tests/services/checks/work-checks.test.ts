@@ -685,9 +685,9 @@ export class WorkChecksTests {
     third.checksWith(CheckerReach.Folder);
     host.registry.register(third);
     const { id } = await host.createProviderAsync(to === "another provider" ? "third" : "other", "Third");
-    const [providerId, model] = to === "another model" ? [undefined, "small"] : [id, undefined];
-    const moveAsync = (): Promise<unknown> => host.teammates.updateAsync(
-      new TeammateUpdateParams(work.checker.id, undefined, undefined, providerId, undefined, model, undefined));
+    const move = to === "another model" ? TeammateUpdateParams.of(work.checker.id, { model: "small" }, work.checker.providerId)
+      : TeammateUpdateParams.of(work.checker.id, { providerId: id });
+    const moveAsync = (): Promise<unknown> => host.teammates.updateAsync(move);
     const findAsync = host.messages.findAsync.bind(host.messages);
     if (when === "during the round")
       host.adapter.steps = [moveAsync];
@@ -1014,22 +1014,6 @@ export class WorkChecksTests {
     const check = await work.checkAsync(reply);
 
     Assert.areEqual(`${what}: Failed ${step}`, `${what}: ${check.state} ${check.step}`);
-    await host.engine.shutdown();
-  }
-
-  @TestMethod
-  public async asksAFreshSessionOnceTheCheckerMovedToAnotherAccount(): Promise<void> {
-    await using host = await CoreHost.createInDataRootAsync();
-    const work = await CheckedChat.createAsync(host);
-    work.answer([CheckedChat.fault], []);
-    const reply = await work.replyAsync();
-    const moved = await host.createProviderAsync("other", "Moved");
-    host.adapter.steps = [() => host.teammates.updateAsync(
-      new TeammateUpdateParams(work.checker.id, undefined, undefined, moved.id, undefined, undefined, undefined))];
-
-    const check = await work.checkAsync(reply);
-
-    Assert.areEqual("Done null null", `${check.state} ${work.other.requests.map(t => String(t.resumeNativeSessionId)).join(" ")}`);
     await host.engine.shutdown();
   }
 
