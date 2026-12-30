@@ -74,10 +74,11 @@ export class WorkStore {
   }
 
   public async endAsync(workId: string, now: string, isSeen: (chatId: string) => boolean, transaction: SqlTransaction): Promise<boolean> {
-    if ((await this.queryAsync(Resources.selectWorkAtRest, [workId], transaction)).length === 0)
+    const table = this.context.messageTable;
+    if ((await table.queryAsync(new MessageQuery(Resources.selectWorkAtRest, [workId], MessageReach.none), transaction)).length === 0)
       return false;
-    await this.executeAsync(Resources.saveWorkReplyEnds, [workId], transaction);
-    const [last] = await this.queryAsync(Resources.selectLastWorkReply, [workId], transaction);
+    await table.executeAsync(new MessageQuery(Resources.saveWorkReplyEnds, [workId], MessageReach.none), transaction);
+    const [last] = await table.queryAsync(new MessageQuery(Resources.selectLastWorkReply, [workId], MessageReach.none), transaction);
     if (Object.isUndefined(last)) {
       await this.executeAsync(Resources.deleteWork, [workId], transaction);
       return true;
@@ -108,7 +109,7 @@ export class WorkStore {
       return;
     const into = await this.findAsync(readerId, transaction);
     if (Object.isNull(into)) {
-      await this.executeAsync(Resources.joinReplyToWork, [from, readerId], transaction);
+      await this.context.messageTable.executeAsync(new MessageQuery(Resources.joinReplyToWork, [from, readerId], MessageReach.none), transaction);
       return;
     }
     if (from !== messageId || from === into)
