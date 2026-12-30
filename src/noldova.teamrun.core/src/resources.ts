@@ -212,6 +212,8 @@ export class Resources {
   public static readonly automationStartsPeriod: number = 3_600_000;
   public static readonly automationStartsReached: string = "Waits: it already started six times in the last hour.";
   public static readonly automationEventsMissed: string = "TeamRun couldn't continue from its last place on GitHub, so it may have missed events";
+  public static readonly automationModeRaised: string = "Turned off: its permission mode may allow more now than when it was saved. "
+    + `Save the ${ProtocolResources.automationWord} again to agree, then turn it on.`;
   public static readonly automationPlaceLost: string = "Turned off: TeamRun lost its place on GitHub, or another repository has this address now. "
     + "Check the repository, then turn the automation on again.";
   public static readonly automationWatchFailed: string = "GitHub couldn't be read. TeamRun tries again in a minute.";

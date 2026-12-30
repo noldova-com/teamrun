@@ -101,6 +101,11 @@ export class AutomationsService implements IAutomationsService {
       if (Object.isNull(old) && automations.length >= Resources.maximumAutomations)
         throw new ServiceException(ErrorCode.Conflict, Resources.automationsFull, []);
       const mode = await this.engine.automationModeAsync(rule.teammateId, rule.chatId, rule.mode);
+      if (!Object.isNull(old) && old.note !== Resources.automationModeRaised && old.mode.isRaisedTo(mode)) {
+        await this.store.putAsync(AutomationsService.unagreed(old));
+        await this.tellAsync();
+        throw new ServiceException(ErrorCode.Conflict, Resources.automationModeRaised, [old.id]);
+      }
       const kept = new AutomationRule(rule.name, rule.teammateId, rule.projectId, rule.chatId, rule.text, mode.id, rule.time, rule.watch);
       const zone = await this.zone.readAsync();
       const dueAt = this.requireNext(rule, zone);
@@ -397,7 +402,13 @@ export class AutomationsService implements IAutomationsService {
     }
   }
 
+  private static unagreed(automation: StoredAutomation): StoredAutomation {
+    return automation.unwatched().with({ failures: 0, isOn: false, dueAt: null, note: Resources.automationModeRaised });
+  }
+
   private static failed(automation: StoredAutomation, reason: string | null): StoredAutomation {
+    if (reason === Resources.automationModeRaised)
+      return AutomationsService.unagreed(automation);
     const failures = automation.failures + 1;
     return failures < Resources.automationFailuresAllowed ? automation.with({ failures })
       : automation.unwatched().with({ failures, isOn: false, dueAt: null, note: Resources.formatAutomationTurnedOff(failures, reason) });

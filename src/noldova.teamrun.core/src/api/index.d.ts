@@ -5229,6 +5229,8 @@ export declare class Resources {
   public static readonly automationStartsReached: string;
   /** The line of a run for what happened on GitHub and couldn't be read any more. */
   public static readonly automationEventsMissed: string;
+  /** The note of an automation turned off since its mode may allow more than when the person saved it, and why a start or the first save after that is refused. */
+  public static readonly automationModeRaised: string;
   /** The note of an automation turned off since what happened on GitHub can't be followed from its place any more. */
   public static readonly automationPlaceLost: string;
   /** The note of an automation while GitHub can't be read, when the failure has no words of its own. */
@@ -21175,9 +21177,11 @@ export declare class AutomationMode {
   /** The name a person reads, or null for a mode the provider doesn't list. */
   public readonly name: string | null;
   public constructor(kind: string, id: string | null, level: number | null, name: string | null);
+  /** Whether the other is this same mode and may allow more now. */
+  public isRaisedTo(now: AutomationMode): boolean;
 }
 
-/** Which modes a run may use: the saved one, and those TeamRun knows to allow no more. */
+/** Which modes a run may use: the saved one while it allows no more than when it was saved, and those TeamRun knows to allow no more. */
 export declare class AutomationModes {
   /** How much a mode allows, or null for one the provider doesn't list or doesn't mark. */
   public static levelOf(adapter: IProviderAdapter, id: string | null): number | null;
@@ -21187,6 +21191,10 @@ export declare class AutomationModes {
   public static within(adapter: IProviderAdapter, mode: string | null, saved: SenderAutomation): readonly (string | null)[];
   /** The same mode, refused with a Conflict where there is none. */
   public static requireWithin(adapter: IProviderAdapter, mode: string | null, saved: SenderAutomation): string | null;
+  /** Why no mode is left: the saved one may allow more now, or none keeps to it. */
+  public static refusalOf(adapter: IProviderAdapter, mode: string | null, saved: SenderAutomation): string;
+  /** Whether a level may allow more than the saved one; an unknown level, null, may allow more than any known one but full access. */
+  public static allowsMore(level: number | null, saved: number | null): boolean;
 }
 
 /** The message a run starts with. */
