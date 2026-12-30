@@ -6343,10 +6343,6 @@ export declare class Resources {
   public static readonly joinReplyToWork: string;
   /** Reads which piece of work a message belongs to. */
   public static readonly selectWorkOfMessage: string;
-  /** Reads which pieces of work the messages of a JSON array of ids belong to. */
-  public static readonly selectWorksOfMessages: string;
-  /** Reads the ids of the work that goes on, the oldest first. */
-  public static readonly selectOpenWorks: string;
   /** Lets an ended piece of work go on again. */
   public static readonly reopenWork: string;
   /** Makes a piece of work the person's, named by their message, when the work that message started is theirs. */
@@ -6361,8 +6357,11 @@ export declare class Resources {
   public static readonly deleteWorkMessagesFromSequence: string;
   /** Deletes a piece of work with its messages' rows; the messages stay. */
   public static readonly deleteWork: string;
-  /** Finds a piece of work that goes on but has no open reply and waits for no other reply, sub-agent or unreached teammate. */
-  public static readonly selectWorkAtRest: string;
+  /**
+   * Reads the ids of the work that goes on but has no open reply, waits for no other reply, sub-agent or unreached teammate, and holds none of the
+   * messages of a JSON array of ids.
+   */
+  public static readonly selectWorksAtRest: string;
   /** Keeps when each ended reply of a piece of work ended. */
   public static readonly saveWorkReplyEnds: string;
   /** Reads the reply of a piece of work that ended last. */
@@ -21173,18 +21172,19 @@ export declare class WorkStore {
   public readIntoAsync(message: Message, unread: Message, readerId: string, transaction: SqlTransaction): Promise<void>;
   /** Lists the work that goes on, and the finished work not hidden that ended at `since` or later, each the newest first. */
   public listAsync(since: string): Promise<WorkList>;
-  /** Lists the ids of the work that goes on. */
-  public listOpenAsync(): Promise<readonly string[]>;
-  /** Lists the ids of the work the messages belong to. */
-  public listOfMessagesAsync(messageIds: readonly string[]): Promise<readonly string[]>;
+  /** Calls the listener when something that keeps work going may have changed, with whether messages were removed; the call it returns stops that. */
+  public onChanged(listener: (isRemoved: boolean) => void): () => void;
+  /** Tells the listeners, within the transaction that changes a wake or removes messages. */
+  public noteChanged(isRemoved: boolean): void;
+  /**
+   * Lists the ids of the work that goes on though nothing of it works or is waited for, but for work that holds one of the messages, whose hand-off
+   * may still come.
+   */
+  public listAtRestAsync(recentIds: readonly string[], transaction?: SqlTransaction): Promise<readonly string[]>;
   /** Lists the ids of the listed finished work whose last reply is in the chat. */
   public listShownInAsync(chatId: string): Promise<readonly string[]>;
-  /**
-   * Ends a piece of work when none of its replies is open and it waits for no answer or sub-agent; one whose last reply was stopped, or is seen
-   * now, is hidden at once, and one with no message left is deleted.
-   * @returns Whether it ended.
-   */
-  public endAsync(workId: string, now: string, isSeen: (chatId: string) => boolean, transaction: SqlTransaction): Promise<boolean>;
+  /** Ends a piece of work with the reply that ended last; one without a reply, whose last reply was stopped, or that is seen now, is hidden at once. */
+  public endAsync(workId: string, now: string, isSeen: (chatId: string) => boolean, transaction: SqlTransaction): Promise<void>;
   /** Hides finished work. Gives whether that changed something. */
   public hideAsync(workIds: readonly string[], now: string, transaction: SqlTransaction): Promise<boolean>;
   /** Hides the finished work with these last replies. Gives whether that changed something. */
