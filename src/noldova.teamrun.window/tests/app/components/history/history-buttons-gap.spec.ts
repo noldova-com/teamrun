@@ -29,10 +29,11 @@ describe("the gap between a sent message's box and its buttons", () => {
     ["sent into a running reply", feed => feed.own("Run the tests.", 0)
       .replyWith([SampleData.detail(0, DetailKind.Text, "I start now."), WorkingGroup.testing], 0, MessageStatus.Running).steer(words, 1, "m1")]
   ]);
-  const following: ReadonlyMap<string, readonly [string, (feed: OtherChatsFeed) => OtherChatsFeed]> = new Map([
-    ["a reply", [".nol-message-gutter > .nol-message-avatar", feed => feed.own(words, 0).reply("Done.", 1)]],
-    ["another sent message", ["nol-message.nol-message-bubble .nol-message-content", feed => feed.own(words, 0).own("Then the rest.", 0).own("And the docs.", 1)]],
-    ["another sent message, later", ["nol-message.nol-message-bubble .nol-message-content", feed => feed.own(words, 0).own("Then the rest.", 45)]]
+  const sent = "nol-message.nol-message-bubble .nol-message-content";
+  const following: ReadonlyMap<string, readonly [string, string, (feed: OtherChatsFeed) => OtherChatsFeed]> = new Map([
+    ["a reply", ["0px", ".nol-message-gutter > .nol-message-avatar", feed => feed.own(words, 0).reply("Done.", 1)]],
+    ["another sent message", ["var(--nol-space-2)", sent, feed => feed.own(words, 0).own("Then the rest.", 0).own("And the docs.", 1)]],
+    ["another sent message, later", ["var(--nol-space-2)", sent, feed => feed.own(words, 0).own("Then the rest.", 45)]]
   ]);
   let feed: OtherChatsFeed;
 
@@ -68,8 +69,8 @@ describe("the gap between a sent message's box and its buttons", () => {
   });
 
   it.each([...following.keys()].flatMap(next => [13, 18].map(size => ({ next, size }))))(
-    "leaves a turn's space from the box to $next, and the buttons off its words, with text of $size", async ({ next, size }) => {
-      const [selector, fill] = Required.of(following.get(next));
+    "leaves a turn's space from the box to $next, more to a box so the buttons stay off it, with text of $size", async ({ next, size }) => {
+      const [more, selector, fill] = Required.of(following.get(next));
       feed = fill(new OtherChatsFeed("900px"));
       SizedChat.paint(TextSizeCase.default.withMessage(size));
       await feed.openAsync();
@@ -78,12 +79,14 @@ describe("the gap between a sent message's box and its buttons", () => {
       const bubble = Required.of(feed.all("nol-message.nol-message-bubble").find(t => t.textContent.includes(words)));
       const box = Required.of(bubble.querySelector(".nol-message-content")).getBoundingClientRect();
       const follows = feed.all(selector).filter(t => !bubble.contains(t));
-      const turn = BubbleGap.lengthIn(bubble, "var(--nol-space-6)");
+      const top = Required.of(follows[0]).getBoundingClientRect().top;
       const text = Required.of(feed.all(".nol-markdown-view").find(t => !bubble.contains(t))).getBoundingClientRect();
       const bottoms = [...bubble.querySelectorAll(".nol-message-footer > *")].map(t => t.getBoundingClientRect().bottom);
 
-      AppearanceFixture.expectPixels(Required.of(follows[0]).getBoundingClientRect().top - box.bottom, turn);
+      AppearanceFixture.expectPixels(top - box.bottom, BubbleGap.lengthIn(bubble, `calc(var(--nol-space-6) + ${more})`));
       expect(bottoms.length).toBeGreaterThan(0);
+      if (selector === sent)
+        expect(Math.max(...bottoms)).toBeLessThan(top);
       expect(Math.max(...bottoms)).toBeLessThan(text.top);
     });
 });

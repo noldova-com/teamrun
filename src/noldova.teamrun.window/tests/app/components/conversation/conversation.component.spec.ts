@@ -581,7 +581,7 @@ describe("ConversationComponent", () => {
         await scrollToEnd();
       };
 
-      it("stands a waiting message a turn's space below a sent one that ends the history, and keeps that one's buttons whole", async () => {
+      it("stands a waiting message two rem below a sent one that ends the history, clear of that one's whole buttons", async () => {
         await show(new WaitingGapCase("a sent message", 0, false, false, [], String.empty), [sent("m3", 4, "And the map.")]);
         await showPersonWaiting();
         const bubble = Required.of([...element().querySelectorAll("nol-teamrun-history-message nol-message.nol-message-bubble")].at(-1));
@@ -590,7 +590,8 @@ describe("ConversationComponent", () => {
         const footer = Required.of(bubble.querySelector(".nol-message-footer")).getBoundingClientRect();
 
         expect(bubble.textContent).toContain("And the map.");
-        AppearanceFixture.expectPixels(waiting.top - box.bottom, AppearanceFixture.measureLook("space-6"));
+        expect(Math.abs(waiting.top - box.bottom - AppearanceFixture.toPixels(2))).toBeLessThan(0.5);
+        expect(footer.bottom).toBeLessThan(waiting.top);
         expect(viewport().getBoundingClientRect().bottom - footer.bottom).toBeGreaterThanOrEqual(-0.5);
       });
 

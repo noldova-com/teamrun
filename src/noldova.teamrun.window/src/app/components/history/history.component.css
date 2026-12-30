@@ -149,6 +149,10 @@ nol-teamrun-history-message.after-line {
   padding-block-start: var(--nol-space-1);
 }
 
+nol-teamrun-history-message.before-box.from-person {
+  padding-block-end: var(--nol-space-2);
+}
+
 nol-teamrun-history-message.after-work.from-person {
   padding-block-start: calc(var(--nol-space-2) - var(--nol-space-half));
 }
@@ -179,5 +183,5 @@ nol-teamrun-history-message.last-row:last-child {
 }
 
 nol-teamrun-history-message.last-row.from-person:last-child {
-  padding-block-end: calc((1 - var(--nol-teamrun-before-bubble, 0)) * (var(--nol-space-1) + var(--nol-space-2) + var(--nol-space-half)));
+  padding-block-end: calc(var(--nol-space-2) + (1 - var(--nol-teamrun-before-bubble, 0)) * (var(--nol-space-1) + var(--nol-space-half)));
 }
