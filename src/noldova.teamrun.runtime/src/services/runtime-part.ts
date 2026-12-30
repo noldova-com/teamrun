@@ -84,7 +84,8 @@ import {
   TeammateIssuesService,
   TeammatesService,
   OrganizationService,
-  WindowsService
+  WindowsService,
+  WorksService
 } from "@noldova/teamrun.core";
 import { CliPart } from "@noldova/teamrun.cli";
 import { DataSource, DbContextOptionsBuilder } from "@noldova/context.data";
@@ -244,6 +245,7 @@ export class RuntimePart implements IRuntimePart {
   private updates: ProviderUpdates | null = null;
   private planUsage: PlanUsageService | null = null;
   private automations: AutomationsService | null = null;
+  private works: WorksService | null = null;
   private awaited: WorkingMethod[] = [];
   private sweepStop: AbortController | null = null;
   private recorder: PushRecorder | null = null;
@@ -327,6 +329,8 @@ export class RuntimePart implements IRuntimePart {
     try {
       await this.automations?.stopClockAsync();
       this.automations = null;
+      await this.works?.stopAsync();
+      this.works = null;
       await this.mover?.[Symbol.asyncDispose]();
       this.mover = null;
       await this.pages?.closeAsync();
@@ -504,11 +508,14 @@ export class RuntimePart implements IRuntimePart {
         ComputerUseGrantTimings.createDefault(), new NodeTimer());
     const automations = new AutomationsService(database, engine, chats, messages, projects, teammates, new ComputerZone(context.log), events, new NodeTimer(), context.log);
     this.automations = automations;
+    const works = new WorksService(database, windows, events, new NodeTimer(), context.log);
+    this.works = works;
+    this.subscriptions.push(events.subscribe(works));
     const dispatcher = new RequestDispatcher(kinds, providers, projects, chats, messages, approvals, engine, teammates, events, drafts, folder,
       tasks, planUsage, new ReadingPositionsService(database), windows, sharedServers, grants, acpAgents, organization, context.log, apiKeys,
       new InstructionsService(database, events), new PersonFlagsService(database, events), new BranchPushesService(database, events),
       scratch, scratchRules, new UnusedFilesService(database, new RuntimeScratchTrash(context.trash), checkpoints, performance.timeOrigin, context.log),
-      notPutBack, new TeammateIssuesService(database, events), automations);
+      notPutBack, new TeammateIssuesService(database, events), automations, works);
     const methods = new Map<string, IMethodHandler>();
     const clients = new WindowClients(new DispatchedMethod(MethodName.WindowFocused, dispatcher, held), windows);
     for (const method of Object.values(MethodName).filter(t => !RuntimePart.UNDISPATCHED.has(t))) {
@@ -572,6 +579,7 @@ export class RuntimePart implements IRuntimePart {
     void waiting.refresh();
     held.start();
     automations.start();
+    works.start();
   }
 
   private async registerToolsAsync(context: IRuntimePartContext, methods: ReadonlyMap<string, IMethodHandler>, windows: WindowsService): Promise<void> {

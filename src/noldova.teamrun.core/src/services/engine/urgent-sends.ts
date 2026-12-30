@@ -310,6 +310,7 @@ export class UrgentSends {
       if (!Object.isNull(unread))
         await this.messages.updateAsync(unread, transaction);
       await this.wakes.takeOverAsync(item.message.id, reader.message.id, transaction, item.trigger.id);
+      await this.context.works.readIntoAsync(item.trigger, item.message, reader.message.id, transaction);
       return new UrgentTake(read, unread);
     });
   }

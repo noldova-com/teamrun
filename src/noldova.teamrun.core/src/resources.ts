@@ -17,6 +17,8 @@ import {
 } from "@noldova/teamrun.protocol";
 
 import { ChangeEntity } from "./enums/change-entity.js";
+import { ChatWakeKind } from "./enums/chat-wake-kind.js";
+import { ChatWakeState } from "./enums/chat-wake-state.js";
 import { PermissionAnswer } from "./enums/permission-answer.js";
 import { PrivateStandingState } from "./enums/private-standing-state.js";
 import { SessionOpening } from "./enums/session-opening.js";
@@ -1217,6 +1219,67 @@ export class Resources {
     `CREATE INDEX IX_approvals_id_unsent ON approvals (id) WHERE ${Resources.isUnsentAnswer}`,
     "CREATE INDEX IX_chatWakes_chatId ON chatWakes (chatId)"
   ];
+  public static readonly worksMigrationId: string = "20261230020000_Works";
+  public static readonly createWorks: readonly string[] = [
+    "CREATE TABLE works (id TEXT NOT NULL PRIMARY KEY, messageId TEXT NOT NULL, isFromPerson INTEGER NOT NULL, startedAt TEXT NOT NULL, endedAt TEXT, "
+      + "lastReplyId TEXT, hiddenAt TEXT)",
+    "CREATE INDEX IX_works_startedAt_open ON works (startedAt) WHERE endedAt IS NULL",
+    "CREATE INDEX IX_works_endedAt ON works (endedAt) WHERE endedAt IS NOT NULL",
+    "CREATE TABLE workMessages (messageId TEXT NOT NULL PRIMARY KEY, workId TEXT NOT NULL REFERENCES works (id) ON DELETE CASCADE, "
+      + "isReply INTEGER NOT NULL, teammateId TEXT, endedAt TEXT)",
+    "CREATE INDEX IX_workMessages_workId ON workMessages (workId)"
+  ];
+  public static readonly workSettleDelay: number = 1000;
+  public static readonly worksListed: number = 100;
+  public static readonly workListedTime: number = 14 * 24 * 60 * 60 * 1000;
+  public static readonly worksKept: number = 1000;
+  public static readonly workKeptTime: number = 30 * 24 * 60 * 60 * 1000;
+  public static readonly workTextLength: number = 400;
+  public static readonly workIdColumn: string = "workId";
+  public static readonly statusColumn: string = "status";
+  public static readonly insertWork: string = "INSERT OR IGNORE INTO works (id, messageId, isFromPerson, startedAt) VALUES (?, ?, ?, ?)";
+  public static readonly insertWorkMessage: string =
+    "INSERT OR IGNORE INTO workMessages (messageId, workId, isReply, teammateId) VALUES (?, ?, ?, ?)";
+  public static readonly joinReplyToWork: string = "INSERT OR IGNORE INTO workMessages (messageId, workId, isReply, teammateId) "
+    + `SELECT id, ?, 1, json_extract(${Resources.formatStoredJson(null)}, '$.teammateId') FROM messages WHERE id = ?`;
+  public static readonly selectWorkOfMessage: string = "SELECT workId FROM workMessages WHERE messageId = ?";
+  public static readonly reopenWork: string = "UPDATE works SET endedAt = NULL, lastReplyId = NULL, hiddenAt = NULL WHERE id = ? AND endedAt IS NOT NULL";
+  public static readonly giveWorkToPerson: string = "UPDATE works SET isFromPerson = 1, messageId = ? WHERE id = ? AND isFromPerson = 0 "
+    + "AND EXISTS (SELECT 1 FROM works WHERE id = ? AND isFromPerson = 1)";
+  public static readonly moveWorkMessages: string = "UPDATE workMessages SET workId = ? WHERE workId = ?";
+  public static readonly markReadWithoutAnswer: string = "UPDATE workMessages SET isReply = 0 WHERE messageId = ?";
+  public static readonly deleteWorksFromSequence: string =
+    "DELETE FROM works WHERE messageId IN (SELECT id FROM messages WHERE chatId = ? AND sequence >= ?)";
+  public static readonly deleteWorkMessagesFromSequence: string =
+    "DELETE FROM workMessages WHERE messageId IN (SELECT id FROM messages WHERE chatId = ? AND sequence >= ?)";
+  public static readonly deleteWork: string = "DELETE FROM works WHERE id = ?";
+  public static readonly selectWorksAtRest: string = "SELECT w.id FROM works w WHERE w.endedAt IS NULL "
+    + "AND NOT EXISTS (SELECT 1 FROM workMessages t WHERE t.workId = w.id AND t.messageId IN (SELECT value FROM json_each(?))) "
+    + `AND NOT EXISTS (SELECT 1 FROM workMessages t JOIN messages m ON m.id = t.messageId WHERE t.workId = w.id AND ${Resources.isOpenReply}) `
+    + "AND w.id NOT IN (SELECT t.workId FROM chatWakes c JOIN workMessages t ON t.messageId = json_extract(c.json, '$.sourceMessageId') "
+    + `WHERE c.state IN ('${ChatWakeState.Waiting}', '${ChatWakeState.Ready}') `
+    + `AND json_extract(c.json, '$.kind') IN ('${ChatWakeKind.Reply}', '${ChatWakeKind.SubAgent}', '${ChatWakeKind.Unreached}'))`;
+  public static readonly saveWorkReplyEnds: string = "UPDATE workMessages SET endedAt = "
+    + `(SELECT coalesce(json_extract(${Resources.formatStoredJson("m")}, '$.endedAt'), m.updatedAt) FROM messages m WHERE m.id = workMessages.messageId) `
+    + "WHERE workId = ? AND isReply = 1 AND endedAt IS NULL";
+  public static readonly selectLastWorkReply: string = "SELECT m.id, m.chatId, m.status, t.endedAt FROM workMessages t JOIN messages m ON m.id = t.messageId "
+    + "WHERE t.workId = ? AND t.isReply = 1 ORDER BY t.endedAt DESC, t.rowid DESC LIMIT 1";
+  public static readonly endWork: string = "UPDATE works SET endedAt = ?, lastReplyId = ?, hiddenAt = ? WHERE id = ?";
+  public static readonly selectShownWorks: string = "SELECT w.id FROM works w JOIN messages m ON m.id = w.lastReplyId "
+    + "WHERE w.endedAt IS NOT NULL AND w.hiddenAt IS NULL AND m.chatId = ?";
+  public static readonly hideWorks: string = "UPDATE works SET hiddenAt = ? WHERE hiddenAt IS NULL AND endedAt IS NOT NULL "
+    + "AND id IN (SELECT value FROM json_each(?))";
+  public static readonly clearWorks: string = "UPDATE works SET hiddenAt = ? WHERE hiddenAt IS NULL AND endedAt IS NOT NULL "
+    + "AND lastReplyId IN (SELECT value FROM json_each(?))";
+  public static readonly hideWorksBeyond: string = "UPDATE works SET hiddenAt = ? WHERE hiddenAt IS NULL AND endedAt IS NOT NULL AND (endedAt < ? "
+    + "OR id IN (SELECT id FROM works WHERE hiddenAt IS NULL AND endedAt IS NOT NULL AND isFromPerson = 1 ORDER BY endedAt DESC LIMIT -1 OFFSET ?) "
+    + "OR id IN (SELECT id FROM works WHERE hiddenAt IS NULL AND endedAt IS NOT NULL AND isFromPerson = 0 ORDER BY endedAt DESC LIMIT -1 OFFSET ?))";
+  public static readonly deleteOldWorks: string = "DELETE FROM works WHERE endedAt IS NOT NULL AND (endedAt < ? "
+    + "OR id IN (SELECT id FROM works WHERE endedAt IS NOT NULL ORDER BY endedAt DESC LIMIT -1 OFFSET ?))";
+  public static readonly selectWorkingWorks: string = Resources.formatSelectWorks("(SELECT messageId FROM workMessages WHERE workId = w.id AND isReply = 1 "
+    + "ORDER BY rowid DESC LIMIT 1)", "w.endedAt IS NULL ORDER BY w.startedAt DESC, w.rowid DESC");
+  public static readonly selectFinishedWorks: string = Resources.formatSelectWorks("w.lastReplyId",
+    "w.endedAt >= ? AND w.hiddenAt IS NULL ORDER BY w.endedAt DESC, w.rowid DESC");
   public static readonly openReplyStepsMigrationId: string = "20261214110000_OpenReplySteps";
   public static readonly openReplyStepsTable: string = "openReplySteps";
   public static readonly headerPosition: number = -1;
@@ -4073,6 +4136,21 @@ export class Resources {
   public static formatMessageText(row: string): string {
     return `(SELECT group_concat(json_extract(d.value, '$.text'), ' ') FROM ${Resources.formatStoredSteps(row)} d `
       + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.Text}')`;
+  }
+
+  public static formatSelectWorks(replyId: string, condition: string): string {
+    const teammateIds = "(SELECT json_group_array(teammateId) FROM (SELECT teammateId FROM workMessages WHERE workId = w.id AND isReply = 1 "
+      + "AND teammateId IS NOT NULL GROUP BY teammateId ORDER BY min(rowid)))";
+    const openReplyIds = "(SELECT json_group_array(o.messageId) FROM workMessages o JOIN messages ON messages.id = o.messageId "
+      + `WHERE o.workId = w.id AND ${Resources.isOpenReply})`;
+    return `SELECT json_object('id', w.id, 'text', substr(coalesce(${Resources.formatMessageText("n")}, ''), 1, ${Resources.workTextLength}), `
+      + "'isFromPerson', json(iif(w.isFromPerson = 1, 'true', 'false')), 'startedAt', w.startedAt, 'endedAt', w.endedAt, 'chatId', r.chatId, "
+      + `'replyId', r.id, 'status', r.status, 'teammateId', t.teammateId, 'teammateIds', json(${teammateIds}), 'openReplyIds', json(${openReplyIds})) AS json `
+      + `FROM works w JOIN messages n ON n.id = w.messageId JOIN messages r ON r.id = ${replyId} JOIN workMessages t ON t.messageId = r.id WHERE ${condition}`;
+  }
+
+  public static formatWorksNotSaved(kind: string): string {
+    return `Finished work couldn't be saved: ${kind}`;
   }
 
   public static formatMatchPhrase(query: string): string {

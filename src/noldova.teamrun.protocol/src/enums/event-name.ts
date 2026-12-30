@@ -62,5 +62,6 @@ export enum EventName {
   DailyBackupChanged = "DailyBackupChanged",
   ModelListWaitsChanged = "ModelListWaitsChanged",
   OutsideConnectionChanged = "OutsideConnectionChanged",
-  AutomationsChanged = "AutomationsChanged"
+  AutomationsChanged = "AutomationsChanged",
+  WorksChanged = "WorksChanged"
 }

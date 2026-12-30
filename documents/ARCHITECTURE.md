@@ -2595,6 +2595,23 @@ Product names and trademarks, such as the providers' names above, belong to thei
   It saves the mode it shows, also when that is the teammate's own, so the runtime refuses it if the teammate no longer has it, and while the chats aren't read, or can't be, it keeps the saved mode of a chosen chat's automation, says why it can't be changed, and doesn't save.
   In high-contrast colors the form gives its pressed weekdays a look of its own, until ui-components#1075 gives the kit's plain button one.
   Nothing in the window opens the form yet.
+- **Every reply belongs to a piece of work, the message it goes back to.**
+  `WorkStore` keeps the pieces in `works` and their messages and replies in `workMessages`, written in the transaction that inserts a message, so one lookup by an id finds a new reply's work.
+  A message that goes back to nothing starts a piece of work: the person's own, or that of an automation, the command line or an outside session.
+  Everything else joins the work of the reply it goes back to: a hand-off, a message a teammate sends to another chat, the replies there, and the reply an answer from there wakes.
+  A message a running reply takes in joins that reply's work, which becomes the person's when the message is theirs.
+  The tables hold no text of a message; `WorkList` reads the start of it from the message.
+  Deleting a chat or rewinding it deletes the work its removed messages name, and takes the others out of the work they belong to, in the same transaction.
+  What was written before the tables came belongs to no work and is never listed.
+  `WorksService` ends every piece of work with no open reply that waits for no answer, sub-agent or unreached teammate.
+  It looks one second after any reply ended, a wake changed (`ChatWakes`) or messages were removed (`MessageTable`), and leaves out work a reply of which ended within that second, since a hand-off is saved after the reply that makes it.
+  When the ends of two pieces' sub-agents start one reply together, that reply belongs to the first of them, and the second ends with its own last reply.
+  A background command or a reminder doesn't hold it open; a reply they start lets it go on, and it finishes anew.
+  A quit ends what still waits for its second, and the next start ends in the background what ended after that.
+  Finished work leaves the list when the window with the focus shows the chat of its last reply (`IWindowsService.isSeen`), when the person clears it (`WorkClear`, by last reply, so newer work stays), or when the person stopped its last reply.
+  The list holds the last 14 days and at most 100 pieces of the person's and 100 of others; ended work stays in the tables for 30 days and at most 1,000 pieces, so a late reply still finds its own.
+  `WorksChanged` carries nothing: a page that shows the list reads it again, and no other part of the app reads it.
+  Nothing in the window shows the list yet.
 - A provider may start a turn on its own, as Claude Code and Grok do when a background task ends: the turn shows as a new reply from the same teammate, in reply to the reply whose session woke, with that reply's requested settings and provider but the mode the chat holds when the wake starts (`WakeTurn.mode`): the teammate's `ChatMember.mode` in that chat.
   Claude Code switches the query to that mode, Codex runs the wake with that mode's sandbox policy, or the plan mode's read-only one when the member plans first, each taking the provider's default mode, Accept edits or Default, when the chat holds none rather than the mode its session held, and Grok, the one ACP agent whose wakes TeamRun follows, which starts the wake turn itself, gets `session/set_mode` for that mode, Default when the chat holds none, as the wake's first update arrives, sent without waiting for its answer, since the client handles an answer only after the update before it; the woken reply ends only once that answer, or the request's timeout, has come, and Grok counts as busy until then, so it isn't closed while the switch is pending.
   A Codex thread that held no mode either gets no policy with the wake, so it keeps the access of Codex's own settings.

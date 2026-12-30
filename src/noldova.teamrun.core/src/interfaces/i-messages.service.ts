@@ -58,7 +58,7 @@ export interface IMessagesService {
   findWaitingPlaceAsync(chatId: string, startedIds: readonly string[], startingId: string | null, transaction: SqlTransaction,
     asideIds?: readonly string[]): Promise<WaitingPlace>;
   makeRoomAsync(place: WaitingPlace, count: number, transaction: SqlTransaction): Promise<MovedMessages>;
-  insertAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
+  insertAsync(message: Message, transaction?: SqlTransaction, originId?: string | null): Promise<void>;
   updateAsync(message: Message, transaction?: SqlTransaction): Promise<void>;
   updateStreamedAsync(message: Message): Promise<void>;
   isSavedAsync(message: Message): Promise<boolean>;

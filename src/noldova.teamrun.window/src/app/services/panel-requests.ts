@@ -53,14 +53,17 @@ export class PanelRequests {
     this.store = store;
     this.windowId = store.windowId;
     const focus = (): void => this.report(store.shownConversationId(), true);
+    const blur = (): void => this.report(store.shownConversationId(), false);
     const typed = (): void => {
       if (document.hasFocus())
         CommandTargetsService.of(context).keyPressed();
     };
     globalThis.addEventListener("focus", focus);
+    globalThis.addEventListener("blur", blur);
     document.addEventListener("keydown", typed, true);
     this.subscriptions = [
       () => globalThis.removeEventListener("focus", focus),
+      () => globalThis.removeEventListener("blur", blur),
       () => document.removeEventListener("keydown", typed, true),
       store.onShownConversationChanged(t => this.report(t, document.hasFocus())),
       context.onEvent(Resources.formatQualifiedName(EventName.PanelRequested), t => this.act(PanelRequestedPayload.fromJson(t)))

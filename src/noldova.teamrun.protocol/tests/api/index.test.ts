@@ -27,6 +27,9 @@ export class ProtocolApiTests {
     Assert.isDefined(api.AutomationsPayload);
     Assert.isDefined(api.AutomationSaveParams);
     Assert.isDefined(api.AutomationIdParams);
+    Assert.isDefined(api.Work);
+    Assert.isDefined(api.WorkClearParams);
+    Assert.isDefined(api.WorkList);
     Assert.isDefined(api.AutomationSwitchParams);
     Assert.isDefined(api.AutomationHoldParams);
     Assert.isDefined(api.SenderAutomation);
