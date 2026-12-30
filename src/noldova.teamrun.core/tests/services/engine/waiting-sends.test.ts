@@ -12,11 +12,17 @@ import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { AttachmentNames, AttachmentStore, OwedRemovalKind, QuestionAsk, RequestDispatcher, Resources, SteerOutcome, TurnDetail, type TurnSteer } from "@noldova/teamrun.core";
+import {
+  ApprovalAsk, AttachmentNames, AttachmentStore, OwedRemovalKind, QuestionAsk, RequestDispatcher, Resources, SteerOutcome, TurnDetail, type TurnSteer
+} from "@noldova/teamrun.core";
 import {
   type Approval,
   ApprovalDecideParams,
+  ApprovalKind,
+  ApprovalOption,
+  ApprovalOutcome,
   ApprovalQuestion,
+  ApprovalScope,
   AttachmentInput,
   ChatIdParams,
   type Chat,
@@ -24,6 +30,7 @@ import {
   ErrorCode,
   EventName,
   Harness,
+  type Message,
   type MessageAttachment,
   MessageAuthor,
   MessageDelivery,
@@ -2721,14 +2728,14 @@ export class WaitingSendsTests {
     await using host = await CoreHost.createAsync();
     const builder = await WaitingSendsTests.placedTeammateAsync(host, "Builder");
     const chat = await WaitingSendsTests.organizationChatAsync(host, builder);
-    const told = new Set<string>();
+    const told = new Map<string, string>();
     host.events.subscribe({ onEvent: event => {
       ChangeSignal.notify();
       if (event.name === EventName.WaitingMessagesChanged)
         for (const sent of WaitingMessagesPayload.fromJson(event.payload).sent)
-          told.add(sent.id);
+          told.set(sent.id, sent.replyIds.join(","));
     } });
-    const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
     host.adapter.holdTurn = () => gates[host.adapter.requests.length - 1]?.promise ?? Promise.resolve();
     const send = (text: string): MessageSendParams => new MessageSendParams(chat.id, text, null, null, [], [], builder.id);
     await host.engine.sendAsync(send("First"));
@@ -2742,17 +2749,47 @@ export class WaitingSendsTests {
     await host.until("the second message's reply", () => Promise.resolve(told.has(String(added[0]?.id))));
     const during = (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).sent;
     gates[1]?.resolve();
-    await host.adapter.requested(3);
     await host.until("the third message's reply", () => Promise.resolve(told.has(String(added[1]?.id))));
-    const together = (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).sent;
-    gates[2]?.resolve();
     await host.engine.waitForIdle();
     const messages = await host.messages.listAsync(new MessageListParams(chat.id, null));
     const replyTo = (text: string): string => messages.find(t => t.inReplyTo === messages.find(u => u.details[0]?.text === text)?.id)?.id ?? "none";
 
     Assert.areEqual(0, before);
     Assert.areEqual(`${added[0]?.id} ${replyTo("Second")}`, during.filter(t => t.id === added[0]?.id).map(t => `${t.id} ${t.replyIds.join(",")}`).join("|"));
-    Assert.areEqual([`${added[0]?.id} ${replyTo("Second")}`, `${added[1]?.id} ${replyTo("Third")}`].join("|"),
+    Assert.areEqual([replyTo("Second"), replyTo("Third")].join("|"), added.map(t => told.get(t.id)).join("|"));
+    Assert.areEqual(0, (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).sent.length);
+  }
+
+  @TestMethod
+  public async saysTogetherWhichRepliesSeveralWaitingMessagesStartedInTheSameRunningReplies(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const provider = await host.createProviderAsync();
+    const create = (name: string): Promise<Teammate> => host.teammates.createAsync(
+      new TeammateCreateParams(name, null, provider.id, Harness.Provider, null, null));
+    const [alice, bob, carol] = [await create("Alice"), await create("Bob"), await create("Carol")];
+    const chat = await host.createChatAsync();
+    WaitingSendsTests.notifyOnEvents(host);
+    const queueAsync = (text: string, teammate: Teammate): Promise<WaitingMessage> => host.engine.addWaitingAsync(
+      new WaitingMessageAddParams(new MessageSendParams(chat.id, text, null, null, [], [teammate.id]), MessageDelivery.Queue));
+    const replyToAsync = async (text: string): Promise<Message | null> => {
+      const messages = await host.messages.listAsync(new MessageListParams(chat.id, null));
+      return messages.find(t => t.inReplyTo === messages.find(u => u.details[0]?.text === text)?.id) ?? null;
+    };
+    host.adapter.approvalAsk = new ApprovalAsk("run", ApprovalKind.Command, "command", "Run tests", null,
+      [new ApprovalOption("accept", "Allow", ApprovalOutcome.Approved, ApprovalScope.Once)]);
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice go", null, null, [], [alice.id]));
+    await host.until("Alice's ask", async () => (await host.approvals.listAsync(new ChatIdParams(chat.id))).length === 1);
+    host.adapter.approvalAsk = null;
+
+    const added = [await queueAsync("@Bob check", bob), await queueAsync("@Carol check", carol)];
+    await host.until("both replies while Alice's ask waits", async () =>
+      (await Promise.all([replyToAsync("@Bob check"), replyToAsync("@Carol check")])).every(t => t?.status === MessageStatus.Completed));
+    const together = (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).sent;
+    const [ask] = await host.approvals.listAsync(new ChatIdParams(chat.id));
+    await host.engine.decideAsync(new ApprovalDecideParams(ask?.id ?? "", "accept"));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual([`${added[0]?.id} ${(await replyToAsync("@Bob check"))?.id}`, `${added[1]?.id} ${(await replyToAsync("@Carol check"))?.id}`].join("|"),
       together.map(t => `${t.id} ${t.replyIds.join(",")}`).join("|"));
     Assert.areEqual(0, (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).sent.length);
   }
