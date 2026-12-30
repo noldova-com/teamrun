@@ -645,9 +645,11 @@ export class ChatsService implements IChatsService {
   }
 
   public async listTeammateSettingsAsync(params: TeammateIdParams): Promise<readonly TeammateChatSettings[]> {
-    return (await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectChatSettingsByTeammate, [params.teammateId]))).map(t => {
+    return (await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectChatSettingsByTeammate,
+      [Resources.outsideChatsPreference, params.teammateId]))).map(t => {
       const member = ChatMember.fromJson(ChatsService.parse(t));
-      return new TeammateChatSettings(member.chatId, t.readString(ProtocolResources.titleField), member.mode, member.settings);
+      return new TeammateChatSettings(member.chatId, t.readString(ProtocolResources.titleField), member.mode, member.settings,
+        t.readInteger(ProtocolResources.followsDefaultModeField) > 0);
     });
   }
 
