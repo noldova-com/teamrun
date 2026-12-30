@@ -10,6 +10,7 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { setTimeout } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
@@ -91,6 +92,7 @@ export class CodexDouble {
   public static readonly CODE_PREFIX: string = "code: ";
   public static readonly REPLY_PREFIX: string = "reply: ";
   public static readonly STANDARD_ANSWER: string = "The double runs only a prompt that starts with run: or is tools.";
+  private static readonly HOLD_POLL: number = 100;
   public static readonly HOLD_PREFIX: string = "hold: ";
   public static readonly FLAG_PREFIX: string = "flag: ";
   public static readonly FLAG_SEPARATOR: string = " | ";
@@ -634,8 +636,20 @@ export class CodexDouble {
     return turns.find(t => prompt.trim().endsWith(t.readString("asked").trim())) ?? null;
   }
 
+  private isHeld(asked: string): boolean {
+    const turn = this.scriptedTurnOf(asked);
+    return turn?.hasField("holds") === true && turn.readBoolean("holds");
+  }
+
   private async playAsync(turn: { threadId: string; turnId: string }, scripted: JsonReader): Promise<void> {
-    CodexDouble.log(`scene: ${scripted.readString("asked")}`);
+    const asked = scripted.readString("asked");
+    CodexDouble.log(`scene: ${asked}`);
+    if (scripted.hasField("asks")) {
+      await this.askApprovalAsync(new DoubleTurn(turn.threadId, turn.turnId), scripted.readString("asks"));
+      return;
+    }
+    while (this.isHeld(asked))
+      await setTimeout(CodexDouble.HOLD_POLL);
     for (const item of scripted.hasField("items") ? scripted.readObjectArray("items") : []) {
       const shown = item.toJson();
       if (scripted.hasField("outputParts"))

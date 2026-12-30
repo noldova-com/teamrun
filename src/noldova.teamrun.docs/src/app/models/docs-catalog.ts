@@ -21,6 +21,7 @@ export class DocsCatalog {
     DocsCatalog.page(Resources.gettingStartedTitle, "getting-started", DocsGroup.Start),
     DocsCatalog.page(Resources.installTitle, "install", DocsGroup.Start),
     DocsCatalog.page(Resources.windowTitle, "window", DocsGroup.Start),
+    DocsCatalog.page(Resources.todayTitle, "today", DocsGroup.Chats),
     DocsCatalog.page(Resources.chatsTitle, "chats", DocsGroup.Chats),
     DocsCatalog.page(Resources.messagesTitle, "messages", DocsGroup.Chats),
     DocsCatalog.page(Resources.teammatesTitle, "teammates", DocsGroup.Chats),

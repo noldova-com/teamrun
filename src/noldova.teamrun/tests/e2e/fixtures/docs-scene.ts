@@ -56,6 +56,21 @@ export class DocsScene {
     return this;
   }
 
+  public ask(asked: string, command: string): this {
+    this.turns.push({ asked, asks: command });
+    return this;
+  }
+
+  public hold(asked: string, answer: string): this {
+    this.turns.push({ asked, answer, holds: true });
+    return this;
+  }
+
+  public release(asked: string): this {
+    this.turns.splice(0, this.turns.length, ...this.turns.map(t => "asked" in t && t.asked === asked ? { ...t, holds: false } : t));
+    return this;
+  }
+
   public command(asked: string, command: string, answer: string): this {
     this.turns.push({ asked, answer, command });
     return this;

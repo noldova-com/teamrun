@@ -46,6 +46,7 @@ export class Resources {
   public static readonly acpAgentsTitle: string = "ACP agents";
   public static readonly chatsTitle: string = "Chats";
   public static readonly windowTitle: string = "Find your way around";
+  public static readonly todayTitle: string = "Today";
   public static readonly messagesTitle: string = "Write to your teammates";
   public static readonly permissionsTitle: string = "Permissions and plans";
   public static readonly approvingTitle: string = "Following and approving the work";
