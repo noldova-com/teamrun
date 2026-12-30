@@ -7,7 +7,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdirSync, rmSync, symlinkSync, truncateSync, unlinkSync, writeFileSync } from "node:fs";
+import { type BigIntStats, mkdirSync, rmSync, symlinkSync, truncateSync, unlinkSync, writeFileSync } from "node:fs";
 import { type FileHandle, open } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -16,6 +16,7 @@ import { FileMarks, HeldDatabases, Resources } from "@noldova/teamrun.core";
 
 import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.fixture.js";
 
+const whereLinksAreFollowedLate = process.platform === "win32" ? Skip("Windows follows a path's links before it looks at the file.") : (): void => undefined;
 const onWindows = process.platform === "win32" ? (): void => undefined : Skip("Only Windows reaches a share by a path.");
 
 @TestClass
@@ -99,9 +100,7 @@ export class FileMarksTests {
     using folder = new TemporaryDataDirectory();
     const file = join(folder.path, "cart.ts");
     writeFileSync(file, "same");
-    const handle = await open(file);
-    const prototype = Reflect.getPrototypeOf(handle) ?? handle;
-    await handle.close();
+    const prototype = await FileMarksTests.handlePrototypeAsync(file);
     const read: (this: FileHandle, ...values: unknown[]) => unknown = Reflect.get(prototype, "read");
     Reflect.set(prototype, "read", function (this: FileHandle, buffer: Buffer, offset: number, length: number, position: number | null): unknown {
       return read.call(this, buffer, offset, Math.min(length, 2), position);
@@ -119,6 +118,26 @@ export class FileMarksTests {
   }
 
   @TestMethod
+  public async readsNoFileThatIsAnotherOnceItIsOpen(): Promise<void> {
+    using folder = new TemporaryDataDirectory();
+    writeFileSync(join(folder.path, "cart.ts"), "one");
+    const prototype = await FileMarksTests.handlePrototypeAsync(join(folder.path, "cart.ts"));
+    const statAsync: (this: FileHandle, ...values: unknown[]) => Promise<BigIntStats> = Reflect.get(prototype, "stat");
+    Reflect.set(prototype, "stat", async function (this: FileHandle, ...values: unknown[]): Promise<BigIntStats> {
+      const found = await statAsync.apply(this, values);
+      found.ino += 1n;
+      return found;
+    });
+    try {
+      Assert.areEqual(Resources.unreadFileMark, (await FileMarks.readAsync(folder.path, ["cart.ts"])).get("cart.ts"));
+    }
+    finally {
+      Reflect.set(prototype, "stat", statAsync);
+    }
+  }
+
+  @TestMethod
+  @whereLinksAreFollowedLate
   public async readsNoFileThatTookTheOnesPlaceWhileItWasOpened(): Promise<void> {
     using folder = new TemporaryDataDirectory();
     const [link, one, two] = [join(folder.path, "shop"), join(folder.path, "one"), join(folder.path, "two")];
@@ -176,6 +195,12 @@ export class FileMarksTests {
     const error = await Assert.throwsAsync(() => FileMarks.readAsync(folder.path, ["large.bin"], stop.signal), RangeError);
 
     Assert.areEqual("stopped", error.message);
+  }
+
+  private static async handlePrototypeAsync(file: string): Promise<object> {
+    const handle = await open(file);
+    await handle.close();
+    return Reflect.getPrototypeOf(handle) ?? handle;
   }
 
   private static markOf(text: string): string {
