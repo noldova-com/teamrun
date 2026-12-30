@@ -16,10 +16,11 @@ import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ApprovalAsk, type ITurnListener, Resources, type SessionCompaction, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
 import {
-  AbilityCell, AbilitySource, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ChatCreateParams, ChatIdParams, ChatMemberParams,
-  ChatMemberSettings, ChatMemberSettingsParams, ChatRewindParams, ChatSessionResetParams, ContextUsage, EventName, Harness, Message, MessageAuthor, MessageDetail,
-  MessageIdParams, MessageIdsParams, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, ProviderAbilities, ProviderAbility,
-  ProviderKind, Resources as ProtocolResources, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams
+  AbilityCell, AbilitySource, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ChatCreateParams, ChatIdParams,
+  ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ChatRewindParams, ChatSessionResetParams, ContextUsage, EventName, Harness, Message,
+  MessageAuthor, MessageDetail, MessageIdParams, MessageIdsParams, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus,
+  ObservedSettings, ProviderAbilities, ProviderAbility, ProviderKind, Resources as ProtocolResources, ReplyUsage, RequestedSettings, type Teammate,
+  TeammateCreateParams
 } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
