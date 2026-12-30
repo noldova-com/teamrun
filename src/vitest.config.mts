@@ -14,6 +14,7 @@ import { playwright } from "@vitest/browser-playwright";
 import { parseSync } from "vite";
 import { defineConfig } from "vitest/config";
 
+import { AngularActivity } from "../scripts/angular/angular-activity.ts";
 import { BrowserSessionDiagnostics } from "../scripts/angular/browser-session-diagnostics.ts";
 import { ClassMetadataCoverage } from "../scripts/angular/class-metadata-coverage.ts";
 import { FreeTestPorts } from "../scripts/angular/free-test-ports.ts";
@@ -28,6 +29,7 @@ import { UncappedFrames } from "../scripts/angular/uncapped-frames.ts";
 
 const compilerOptions: { paths: Record<string, string[]> } = JSON.parse(readFileSync(new URL("./tsconfig.spec.json", import.meta.url), "utf8")).compilerOptions;
 const runningTests = new RunningTests(new NodeDelays());
+const activity = new AngularActivity(new URL("../_build/angular-activity.jsonl", import.meta.url));
 
 const testHost: string = "127.0.0.1";
 
@@ -38,6 +40,7 @@ export default defineConfig({
     new KeptConnections(),
     process.platform === "win32" || process.env["TEAMRUN_WINDOW_DOCS_SHOTS"] === "1" ? null : new UncappedFrames(playwright),
     new BrowserSessionDiagnostics(),
+    activity,
     new TestHangGuard(),
     new PreBundleCheck((file, code) => parseSync(file, code, { sourceType: "module" }).errors,
       fileURLToPath(new URL("../_build/angular-pre-bundle.json", import.meta.url))),
@@ -54,8 +57,16 @@ export default defineConfig({
     browser: {
       commands: {
         __vitest_screenshot: new ShortScreenshotNames().screenshot,
-        noldovaTestStarted: runningTests.started,
-        noldovaTestEnded: runningTests.ended,
+        noldovaTestStarted: (context, name, id, file) => {
+          activity.machine.observe(context.page.context().browser());
+          activity.start(id, file);
+          runningTests.started(context, name);
+        },
+        noldovaPageSample: (_context, id, sample) => activity.sample(id, sample),
+        noldovaTestEnded: (context, name, id, sample) => {
+          activity.sample(id, sample, true);
+          runningTests.ended(context, name);
+        },
         teamrunDocsShots: () => process.env["TEAMRUN_WINDOW_DOCS_SHOTS"] === "1"
           ? fileURLToPath(new URL("./noldova.teamrun.docs/public/screenshots", import.meta.url)) : null,
         teamrunPointerAway: ({ page }) => page.mouse.move(-1, -1),
