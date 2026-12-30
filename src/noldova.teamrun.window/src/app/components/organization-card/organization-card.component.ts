@@ -11,7 +11,7 @@ import { Component, computed, effect, inject, type InputSignal, input, output, t
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { type Chat, type Department, OrganizationParent, type PlanUsage, type Project, type Teammate } from "@noldova/teamrun.protocol";
 import { DialogService, IconButtonComponent, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective,
-  MeterComponent, PopoverTriggerDirective, SelectComponent, SelectOption } from "@noldova/ui.components.angular";
+  MeterComponent, PopoverTriggerDirective, SelectComponent, SelectOption, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
 import { OrganizationCardField } from "../../enums/organization-card-field";
@@ -39,7 +39,7 @@ import { TeammateWorkComponent } from "../teammate-work/teammate-work.component"
 @Component({
   selector: "nol-teamrun-organization-card",
   imports: [IconButtonComponent, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, MeterComponent,
-    SelectComponent, TeammateAvatarComponent, TeammateStatusComponent, TeammateWorkComponent],
+    SelectComponent, TeammateAvatarComponent, TeammateStatusComponent, TeammateWorkComponent, TooltipDirective],
   providers: [ChatStoreService.provider, OrganizationLayoutService.provider, OrganizationStoreService.provider, ProjectsLayoutService.provider,
     TeammateStatusStoreService.provider],
   host: { "class": "nol-teamrun-organization-card", "(focusin)": "closeDetails($event)" },

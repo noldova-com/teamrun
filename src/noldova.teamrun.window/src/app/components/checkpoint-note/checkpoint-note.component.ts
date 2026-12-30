@@ -10,7 +10,7 @@ import { Component, DestroyRef, type OutputEmitterRef, type Signal, type Writabl
 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { IconButtonComponent } from "@noldova/ui.components.angular";
+import { IconButtonComponent, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
 import type { ICopiedLine } from "../../interfaces/i-copied-line";
@@ -19,7 +19,7 @@ import { ChatStoreService } from "../../services/chat-store.service";
 
 @Component({
   selector: "nol-teamrun-checkpoint-note",
-  imports: [IconButtonComponent],
+  imports: [IconButtonComponent, TooltipDirective],
   host: { "role": "note", "[attr.aria-labelledby]": "titleId" },
   templateUrl: "./checkpoint-note.component.html",
   styleUrl: "./checkpoint-note.component.css"

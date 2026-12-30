@@ -1,0 +1,59 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+.nol-teamrun-automation-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--nol-space-3);
+}
+
+.nol-teamrun-automation-kind {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nol-space-1) var(--nol-space-4);
+}
+
+.nol-teamrun-automation-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--nol-space-1);
+}
+
+.nol-teamrun-automation-day {
+  min-width: 0;
+  padding-inline: 0;
+}
+
+.nol-teamrun-automation-day[aria-pressed="true"]:not(:disabled) {
+  @media (forced-colors: active) {
+    color: HighlightText;
+    forced-color-adjust: none;
+    background-color: Highlight;
+  }
+}
+
+.nol-teamrun-automation-footer-note {
+  align-self: center;
+  margin-block: 0;
+  margin-inline-end: auto;
+}
+
+.nol-teamrun-automation-text {
+  resize: vertical;
+}
+
+.nol-teamrun-automation-sentence {
+  margin: 0;
+  color: var(--nol-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.nol-teamrun-automation-sentence > strong {
+  color: var(--nol-text-strong);
+  font-weight: var(--nol-weight-emphasis);
+}

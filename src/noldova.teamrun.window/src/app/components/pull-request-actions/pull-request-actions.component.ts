@@ -9,7 +9,7 @@
 import { Component, computed, input, type InputSignal, output, type OutputEmitterRef, type Signal, signal, type WritableSignal } from "@angular/core";
 
 import { type MergeMethod, PullRequestAction } from "@noldova/git.hosting.protocol";
-import { IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, OverlayAlignment } from "@noldova/ui.components.angular";
+import { IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, OverlayAlignment, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
 import { PullRequestOffer } from "../../models/pull-request-offer";
@@ -17,7 +17,7 @@ import type { PullRequestActing } from "../../services/pull-request-acting";
 
 @Component({
   selector: "nol-teamrun-pull-request-actions",
-  imports: [IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective],
+  imports: [IconButtonComponent, MenuComponent, MenuItemComponent, MenuTriggerDirective, TooltipDirective],
   templateUrl: "./pull-request-actions.component.html",
   styleUrl: "./pull-request-actions.component.css",
   host: { "[class.is-open]": "isOpen()" }
