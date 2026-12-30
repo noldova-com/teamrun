@@ -330,6 +330,24 @@ export class PrivateFoldersTests {
   }
 
   @TestMethod
+  public async asksByTheNameThePersonAddedNotByThePlaceItLeadsTo(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const places = new PrivateFolderHost(host.directory);
+    const { file, shop } = places;
+    const folders = places.foldersOf(host);
+    const link = `${shop}-link`;
+    mkdirSync(shop);
+    symlinkSync(shop, link, "junction");
+    PrivateFoldersTests.write(file, [link]);
+    await folders.readAsync();
+    PrivateFoldersTests.write(file, []);
+
+    const gone = (await folders.readAsync()).goneFolders;
+
+    Assert.areEqual(`${link} ${realpathSync(shop)}`, gone.map(t => `${t.folder} ${t.place}`).join());
+  }
+
+  @TestMethod
   @TestData("keep")
   @TestData("free")
   public async refusesAnAnswerOnceTheLinkLeadsElsewhere(answer: string): Promise<void> {

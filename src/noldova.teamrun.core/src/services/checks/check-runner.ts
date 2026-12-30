@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 import "@noldova/context.core";
+import { realpath } from "node:fs/promises";
+
 import { CheckedRun, CheckedRunState } from "@noldova/teamrun.protocol";
 
 import type { ICommandStarter } from "../../interfaces/i-command-starter.js";
@@ -63,9 +65,10 @@ export class CheckRunner {
     this.output = String.empty;
     try {
       const prepared = await starter.prepareAsync(command);
+      const place = await realpath(folder);
       if (signal.aborted)
         return new CommandExit(null, null);
-      const running = prepared.start(folder, text => {
+      const running = prepared.start(place, text => {
         this.output = `${this.output}${text}`.slice(-Resources.maximumCheckedOutput);
       }, signal);
       const stopped = Promise.withResolvers<void>();

@@ -185,7 +185,7 @@ export class PrivateFolders {
       const place = await PrivateFolderReader.realAsync(entry);
       places.set(place, [...places.get(place) ?? [], entry]);
     }
-    return [...places].flatMap(([place, led]) => led.slice(0, 1).map(t => new PrivateFolder(t, place, led)));
+    return [...places].flatMap(([place, led]) => led.slice(0, 1).map(t => new PrivateFolder(led.find(u => u !== place) ?? t, place, led)));
   }
 
   private async isAnyAsync(folders: readonly string[], test: (folder: string) => Promise<boolean>): Promise<boolean> {

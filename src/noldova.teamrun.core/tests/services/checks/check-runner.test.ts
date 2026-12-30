@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
@@ -43,6 +43,20 @@ export class CheckRunnerTests {
     Assert.areEqual("The build runs now.|The tests run now.", this.shown.join("|"));
     Assert.areEqual("Passed The build and the tests passed.", `${ended.state} ${ended.text}${ended.output}`);
     Assert.areEqual(0, this.timer.pending);
+  }
+
+  @TestMethod
+  public async startsACommandInTheFolderALinkLeadsTo(): Promise<void> {
+    using work = CheckRunnerTests.folder({ build: "tsc" });
+    const link = `${work.path}-link`;
+    symlinkSync(work.path, link, "junction");
+    const run = new CheckRunner(this.starter, this.timer).runAsync(link, [], await CheckCommandReader.readAsync(link), this.stopping.signal,
+      () => Promise.resolve());
+
+    const build = await this.commandAsync(1);
+    build.end(0);
+
+    Assert.areEqual(`${realpathSync(work.path)} Passed`, `${build.directory} ${(await run).state}`);
   }
 
   @TestMethod
