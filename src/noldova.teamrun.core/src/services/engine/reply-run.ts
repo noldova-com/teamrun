@@ -1369,8 +1369,6 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   public async takeAccountAsync(): Promise<void> {
-    if (!this.provenance.awaitsAccount)
-      return;
     this.takeAccount();
     await this.updateProvenanceAsync(false);
   }
