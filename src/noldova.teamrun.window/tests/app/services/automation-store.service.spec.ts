@@ -13,8 +13,8 @@ import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import { GitRemote, GitStatus, RemoteTransport } from "@noldova/git.protocol";
-import { Automation, AutomationHoldParams, AutomationIdParams, AutomationRepeat, AutomationRule, AutomationRun, AutomationRunState, AutomationSaveParams,
-  AutomationsPayload, AutomationSwitchParams, AutomationTime, EventName, MethodName } from "@noldova/teamrun.protocol";
+import { Automation, AutomationAgreeParams, AutomationHoldParams, AutomationIdParams, AutomationOffer, AutomationRepeat, AutomationRule, AutomationRun,
+  AutomationRunState, AutomationSaveParams, AutomationsPayload, AutomationSwitchParams, AutomationTime, EventName, MethodName } from "@noldova/teamrun.protocol";
 
 import { AutomationStoreService } from "../../../src/app/services/automation-store.service";
 import { EngineResync } from "../../../src/app/services/engine-resync";
@@ -66,7 +66,8 @@ describe("AutomationStoreService", () => {
     await Wait.until(() => expect(store.shown()?.isHeld).toBe(false));
     const late = new DeferredResponse();
     context.answer(MethodName.AutomationSave, () => late.promise);
-    for (const method of [MethodName.AutomationRemove, MethodName.AutomationSwitch, MethodName.AutomationRunNow, MethodName.AutomationStop, MethodName.AutomationHold])
+    for (const method of [MethodName.AutomationRemove, MethodName.AutomationSwitch, MethodName.AutomationRunNow, MethodName.AutomationStop, MethodName.AutomationHold,
+      MethodName.AutomationAgree])
       context.answer(method, () => payload(false).toJson());
 
     const saving = store.saveAsync("a1", rule);
@@ -74,12 +75,12 @@ describe("AutomationStoreService", () => {
     late.resolve(payload(true).toJson());
     expect([await saving, isBusy, store.isBusy(), store.shown()?.isHeld]).toEqual([null, true, false, true]);
     expect(await Promise.all([store.removeAsync(automation), store.switchAsync(automation, false), store.runNowAsync(automation), store.stopAsync(automation),
-      store.holdAsync(true)])).toEqual([null, null, null, null, null]);
+      store.holdAsync(true), store.agreeAsync(automation, new AutomationOffer("k1", "Allow it"))])).toEqual([null, null, null, null, null, null]);
 
     const id = new AutomationIdParams("a1").toJson();
     expect([MethodName.AutomationSave, MethodName.AutomationRemove, MethodName.AutomationSwitch, MethodName.AutomationRunNow, MethodName.AutomationStop,
-      MethodName.AutomationHold].map(t => context.parametersOf(t))).toEqual([new AutomationSaveParams("a1", rule).toJson(), id,
-      new AutomationSwitchParams("a1", false).toJson(), id, id, new AutomationHoldParams(true).toJson()]);
+      MethodName.AutomationHold, MethodName.AutomationAgree].map(t => context.parametersOf(t))).toEqual([new AutomationSaveParams("a1", rule).toJson(), id,
+      new AutomationSwitchParams("a1", false).toJson(), id, id, new AutomationHoldParams(true).toJson(), new AutomationAgreeParams("a1", "k1").toJson()]);
   });
 
   it("gives a refused change's words back, keeps what it shows, and throws what is no refusal", async () => {

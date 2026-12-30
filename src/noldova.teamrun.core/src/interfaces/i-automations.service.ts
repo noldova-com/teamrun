@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { AutomationHoldParams, AutomationIdParams, AutomationSaveParams, AutomationsPayload, AutomationSwitchParams } from "@noldova/teamrun.protocol";
+import type { AutomationAgreeParams, AutomationHoldParams, AutomationIdParams, AutomationSaveParams, AutomationsPayload,
+  AutomationSwitchParams } from "@noldova/teamrun.protocol";
 
 export interface IAutomationsService {
   listAsync(): Promise<AutomationsPayload>;
@@ -15,5 +16,6 @@ export interface IAutomationsService {
   switchAsync(params: AutomationSwitchParams): Promise<AutomationsPayload>;
   runNowAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
   stopAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
+  agreeAsync(params: AutomationAgreeParams): Promise<AutomationsPayload>;
   holdAsync(params: AutomationHoldParams): Promise<AutomationsPayload>;
 }

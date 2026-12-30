@@ -12,9 +12,11 @@ import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
   Automation,
+  AutomationAgreeParams,
   AutomationEventKind,
   AutomationHoldParams,
   AutomationIdParams,
+  AutomationOffer,
   AutomationRepeat,
   AutomationRule,
   AutomationRun,
@@ -97,7 +99,8 @@ describe("AutomationsViewComponent", () => {
     vi.setSystemTime(now);
     clock = new FakeClock(now);
     context = SampleData.createContext().answer(MethodName.AutomationList, () => shown.toJson());
-    for (const method of [MethodName.AutomationRemove, MethodName.AutomationSwitch, MethodName.AutomationRunNow, MethodName.AutomationStop, MethodName.AutomationHold])
+    for (const method of [MethodName.AutomationRemove, MethodName.AutomationSwitch, MethodName.AutomationRunNow, MethodName.AutomationStop, MethodName.AutomationHold,
+      MethodName.AutomationAgree])
       context.answer(method, () => shown.toJson());
     new TeammateFixture(context).teammates.push(new Teammate("carol", "Carolina of the night shift", null, SampleData.provider.id, Harness.Provider, null, null, "t", "t"));
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: ClockService, useValue: clock }] });
@@ -305,6 +308,21 @@ describe("AutomationsViewComponent", () => {
     (await menuItem(0, ".nol-teamrun-delete")).click();
     (await Wait.until(() => Required.of(document.querySelector<HTMLElement>("nol-teamrun-confirm-dialog .nol-teamrun-confirm")))).click();
     await Wait.until(() => expect(context.allParametersOf(MethodName.AutomationRemove)).toEqual([new AutomationIdParams("timed").toJson()]));
+  });
+
+  it("offers in the row's menu what its mode allows now, only where the automation has such an offer, and sends that offer's key", async () => {
+    const [timed, watched, off] = shown.automations.map((t, index) => index < 2 ? t
+      : new Automation(t.id, t.rule, false, null, "Ask", "It allows more now.", new AutomationOffer("k1", "Allow changing files without asking")));
+    await show(new AutomationsPayload([timed, watched, off].map(t => Required.of(t)), shown.runs, false));
+
+    await menuItem(0, ".nol-teamrun-delete");
+    expect(document.querySelector(".nol-teamrun-agree")).toBeNull();
+    all(".nol-teamrun-row-menu")[0]?.click();
+    await Wait.until(() => expect(document.querySelector(".nol-teamrun-delete")).toBeNull());
+    const agree = await menuItem(1, ".nol-teamrun-agree");
+    expect(agree.innerText.trim()).toBe("Allow changing files without asking");
+    agree.click();
+    await Wait.until(() => expect(context.parametersOf(MethodName.AutomationAgree)).toEqual(new AutomationAgreeParams("off", "k1").toJson()));
   });
 
   it("opens the chat of a row from its menu, and the form for a new one and for the row's own", async () => {

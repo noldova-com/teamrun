@@ -12,8 +12,8 @@ import "@noldova/context.core";
 import { JsonException, type JsonObject } from "@noldova/context.json";
 import { type IWindowPartContext, RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import { GitFolderParams, GitNames, GitStatus } from "@noldova/git.protocol";
-import { type Automation, AutomationHoldParams, AutomationIdParams, type AutomationRule, type AutomationRun, AutomationSaveParams, AutomationsPayload,
-  AutomationSwitchParams, EventName, MethodName } from "@noldova/teamrun.protocol";
+import { type Automation, AutomationAgreeParams, AutomationHoldParams, AutomationIdParams, type AutomationOffer, type AutomationRule, type AutomationRun,
+  AutomationSaveParams, AutomationsPayload, AutomationSwitchParams, EventName, MethodName } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { EngineResync } from "./engine-resync";
@@ -49,6 +49,10 @@ export class AutomationStoreService {
 
   public switchAsync(automation: Automation, isOn: boolean): Promise<string | null> {
     return this.changeAsync(MethodName.AutomationSwitch, new AutomationSwitchParams(automation.id, isOn).toJson());
+  }
+
+  public agreeAsync(automation: Automation, offer: AutomationOffer): Promise<string | null> {
+    return this.changeAsync(MethodName.AutomationAgree, new AutomationAgreeParams(automation.id, offer.key).toJson());
   }
 
   public runNowAsync(automation: Automation): Promise<string | null> {

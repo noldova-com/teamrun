@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { JsonReader, type JsonObject } from "@noldova/context.json";
-import { Automation, AutomationRule, SenderAutomation } from "@noldova/teamrun.protocol";
+import { Automation, AutomationOffer, AutomationRule, SenderAutomation } from "@noldova/teamrun.protocol";
 
 import type { IAutomationChange } from "../interfaces/i-automation-change.js";
 import { Resources } from "../resources.js";
@@ -85,9 +85,14 @@ export class StoredAutomation {
     return new SenderAutomation(this.id, this.mode.kind, this.mode.id, this.mode.level);
   }
 
-  public toAutomation(): Automation {
+  public offerOf(now: AutomationMode): AutomationOffer | null {
+    return Object.isNull(now.level) || !this.mode.isRaisedTo(now) ? null
+      : new AutomationOffer(JSON.stringify([this.generation, now.kind, now.id, now.level]), Resources.formatAutomationLevelOffer(now.level));
+  }
+
+  public toAutomation(offer: AutomationOffer | null): Automation {
     return new Automation(this.id, this.rule, this.isOn, !this.isOn || Object.isNull(this.dueAt) ? null : new Date(this.dueAt).toISOString(),
-      this.mode.name, this.note ?? this.unread);
+      this.mode.name, this.note ?? this.unread, offer);
   }
 
   public toJson(): JsonObject {
