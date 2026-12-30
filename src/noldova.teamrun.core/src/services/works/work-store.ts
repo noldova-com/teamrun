@@ -74,17 +74,22 @@ export class WorkStore {
     return (await this.context.messageTable.queryAsync(query, transaction)).map(t => t.readString(Resources.idColumn));
   }
 
+  public async listOpenAsync(messageIds: readonly string[]): Promise<readonly string[]> {
+    return (await this.context.messageTable.queryAsync(new MessageQuery(Resources.selectMessagesOfOpenWorks, [JSON.stringify(messageIds)], MessageReach.none)))
+      .map(t => t.readString(Resources.idColumn));
+  }
+
   public async listShownInAsync(chatId: string): Promise<readonly string[]> {
     return (await this.context.messageTable.queryAsync(new MessageQuery(Resources.selectShownWorks, [chatId], MessageReach.none)))
       .map(t => t.readString(Resources.idColumn));
   }
 
-  public async endAsync(workId: string, now: string, isSeen: (chatId: string) => boolean, transaction: SqlTransaction): Promise<void> {
+  public async endAsync(workId: string, now: string, isSeen: (chatId: string, replyId: string) => boolean, transaction: SqlTransaction): Promise<void> {
     const table = this.context.messageTable;
     await table.executeAsync(new MessageQuery(Resources.saveWorkReplyEnds, [workId], MessageReach.none), transaction);
     const [last] = await table.queryAsync(new MessageQuery(Resources.selectLastWorkReply, [workId], MessageReach.none), transaction);
     const isHidden = Object.isUndefined(last) || last.readString(Resources.statusColumn) === MessageStatus.Cancelled
-      || isSeen(last.readString(Resources.chatIdColumn));
+      || isSeen(last.readString(Resources.chatIdColumn), last.readString(Resources.idColumn));
     await this.executeAsync(Resources.endWork,
       [last?.readString(Resources.endedAtColumn) ?? now, last?.readString(Resources.idColumn) ?? null, isHidden ? now : null, workId], transaction);
   }

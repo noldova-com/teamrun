@@ -21,8 +21,10 @@ LICENSE file in the root directory of this source tree.
             [now]="now()" (toggled)="toggle(request.row.id)" />
         }
         @for (account of accounts.rows(); track account.row.id) {
-          <nol-teamrun-today-row [teammate]="store.teammate(account.row.last.teammateId)" [others]="othersOf(account.row.last.teammateId, account.row.teammateIds)"
-            [chat]="chatOf(account.row.last.chatId)" [chatTooltip]="tooltipOf(account.row.last.chatId)" [at]="account.row.last.endedAt" [now]="now()" [isGone]="account.isGone" (opened)="showReply(account.row.last.chatId, account.row.last.messageId)">
+          <nol-teamrun-today-row [teammate]="store.teammate(account.row.last.teammateId)"
+            [others]="store.namesBeside(account.row.last.teammateId, account.row.teammateIds)" [chat]="chatOf(account.row.last.chatId)"
+            [chatTooltip]="tooltipOf(account.row.last.chatId)"
+            [at]="account.row.last.endedAt" [now]="now()" [isGone]="account.isGone" (opened)="showReply(account.row.last.chatId, account.row.last.messageId)">
             <div class="asks">
               <button type="button" class="nol-teamrun-today-open" data-truncates [nolTooltip]="resources.formatSignedOutOf(account.row.label)" [nolTooltipTruncated]="true"
                 (nolTeamrunKeepsTab)="keepReply(account.row.last.chatId, account.row.last.messageId)">{{ resources.formatSignedOutOf(account.row.label) }}</button>
@@ -53,7 +55,8 @@ LICENSE file in the root directory of this source tree.
       <div class="heading"><h2 [id]="workingHeadingId">{{ resources.todayWorkingTitle }}</h2><span class="count">{{ work.working().length }}</span></div>
       <div class="rows" role="list">
         @for (piece of working.rows(); track piece.row.id) {
-          <nol-teamrun-today-row [teammate]="store.teammate(piece.row.teammateId)" [others]="othersOf(piece.row.teammateId, piece.row.teammateIds)" [chat]="chatsOf(piece.row)" [chatTooltip]="chatsTooltipOf(piece.row)"
+          <nol-teamrun-today-row [teammate]="store.teammate(piece.row.teammateId)"
+            [others]="store.namesBeside(piece.row.teammateId, piece.row.teammateIds)" [chat]="chatsOf(piece.row)" [chatTooltip]="chatsTooltipOf(piece.row)"
             [at]="piece.row.startedAt" [now]="now()" [isGone]="piece.isGone" (opened)="showReply(piece.row.chatId, piece.row.replyId)">
             <button type="button" class="nol-teamrun-today-open" data-truncates [nolTooltip]="piece.row.text" [nolTooltipTruncated]="true"
               (nolTeamrunKeepsTab)="keepReply(piece.row.chatId, piece.row.replyId)">{{ piece.row.text }}</button>
@@ -61,5 +64,8 @@ LICENSE file in the root directory of this source tree.
         }
       </div>
     </section>
+  }
+  @if (finished.rows().length > 0) {
+    <nol-teamrun-today-finished [rows]="finished.rows()" [count]="work.finished().length" [now]="now()" (cleared)="clearAsync()" />
   }
 </div>

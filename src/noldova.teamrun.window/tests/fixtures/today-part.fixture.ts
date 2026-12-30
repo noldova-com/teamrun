@@ -17,7 +17,7 @@ import {
   Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, type ApprovalQuestion, ApprovalScope, ApprovalStatus, AuthStatus,
   Chat, ChatListParams, EventName,
   Harness, Message, MessageAuthor, type MessageDetail, MessageIdParams, MessageStatus, MethodName, type Organization, PersonFlag, Provider, ReplySummary,
-  Teammate, TeammateLastReply, Work, WorkList
+  Teammate, TeammateLastReply, Work, WorkClearParams, WorkList
 } from "@noldova/teamrun.protocol";
 
 import { TodayViewComponent } from "../../src/app/components/today-view/today-view.component";
@@ -83,7 +83,12 @@ export class TodayPart {
         return decided.toJson();
       })
       .answer(MethodName.PersonFlagDone, () => null)
-      .answer(MethodName.WorkList, () => this.works.toJson());
+      .answer(MethodName.WorkList, () => this.works.toJson())
+      .answer(MethodName.WorkClear, t => {
+        const { replyIds } = WorkClearParams.fromJson(t);
+        this.works = new WorkList(this.works.working, this.works.finished.filter(u => !replyIds.includes(u.replyId)));
+        return null;
+      });
   }
 
   public static ago(minutes: number): string {
@@ -95,6 +100,12 @@ export class TodayPart {
     isFromPerson: boolean = true): Work {
     return new Work(id, text, isFromPerson, TodayPart.ago(minutes), null, chatId, openReplyIds.at(-1) ?? `last-${id}`, MessageStatus.Running, teammateId,
       [...others, ...Object.isNull(teammateId) ? [] : [teammateId]], openReplyIds);
+  }
+
+  public static finished(id: string, text: string, minutes: number, chatId: string, teammateId: string | null, isFromPerson: boolean = true,
+    others: readonly string[] = [], status: MessageStatus = MessageStatus.Completed): Work {
+    return new Work(id, text, isFromPerson, TodayPart.ago(minutes + 5), TodayPart.ago(minutes), chatId, `last-${id}`, status, teammateId,
+      [...others, ...Object.isNull(teammateId) ? [] : [teammateId]], []);
   }
 
   public reply(id: string, chatId: string, teammateId: string, minutes: number, details: readonly MessageDetail[] = [],
@@ -183,7 +194,7 @@ export class TodayPart {
   }
 
   public headings(): readonly string[] {
-    return PartReads.texts(this.element(), ".heading").map(t => t.replaceAll(/(?<=[a-z])(?=\d)/gu, " "));
+    return [...this.element().querySelectorAll(".heading")].map(t => `${PartReads.text(t, "h2")} ${PartReads.text(t, ".count")}`);
   }
 
   public buttons(row: HTMLElement): readonly string[] {
