@@ -85,7 +85,7 @@ export class WorkStore {
     }
     const isHidden = last.readString(Resources.statusColumn) === MessageStatus.Cancelled || isSeen(last.readString(Resources.chatIdColumn));
     await this.executeAsync(Resources.endWork,
-      [last.readNullableString(Resources.endedAtColumn) ?? now, last.readString(Resources.idColumn), isHidden ? now : null, workId], transaction);
+      [last.readString(Resources.endedAtColumn), last.readString(Resources.idColumn), isHidden ? now : null, workId], transaction);
     return true;
   }
 

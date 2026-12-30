@@ -1249,6 +1249,10 @@ export class Resources {
     + "AND EXISTS (SELECT 1 FROM works WHERE id = ? AND isFromPerson = 1)";
   public static readonly moveWorkMessages: string = "UPDATE workMessages SET workId = ? WHERE workId = ?";
   public static readonly markReadWithoutAnswer: string = "UPDATE workMessages SET isReply = 0 WHERE messageId = ?";
+  public static readonly deleteWorksFromSequence: string =
+    "DELETE FROM works WHERE messageId IN (SELECT id FROM messages WHERE chatId = ? AND sequence >= ?)";
+  public static readonly deleteWorkMessagesFromSequence: string =
+    "DELETE FROM workMessages WHERE messageId IN (SELECT id FROM messages WHERE chatId = ? AND sequence >= ?)";
   public static readonly deleteWork: string = "DELETE FROM works WHERE id = ?";
   public static readonly selectWorkAtRest: string = "SELECT 1 FROM works w WHERE w.id = ? AND w.endedAt IS NULL "
     + `AND NOT EXISTS (SELECT 1 FROM workMessages t JOIN messages m ON m.id = t.messageId WHERE t.workId = w.id AND ${Resources.isOpenReply}) `
@@ -1256,7 +1260,7 @@ export class Resources {
     + `WHERE t.workId = w.id AND c.state IN ('${ChatWakeState.Waiting}', '${ChatWakeState.Ready}') `
     + `AND json_extract(c.json, '$.kind') IN ('${ChatWakeKind.Reply}', '${ChatWakeKind.SubAgent}', '${ChatWakeKind.Unreached}'))`;
   public static readonly saveWorkReplyEnds: string = "UPDATE workMessages SET endedAt = "
-    + `(SELECT json_extract(${Resources.formatStoredJson("m")}, '$.endedAt') FROM messages m WHERE m.id = workMessages.messageId) `
+    + `(SELECT coalesce(json_extract(${Resources.formatStoredJson("m")}, '$.endedAt'), m.updatedAt) FROM messages m WHERE m.id = workMessages.messageId) `
     + "WHERE workId = ? AND isReply = 1 AND endedAt IS NULL";
   public static readonly selectLastWorkReply: string = "SELECT m.id, m.chatId, m.status, t.endedAt FROM workMessages t JOIN messages m ON m.id = t.messageId "
     + "WHERE t.workId = ? AND t.isReply = 1 ORDER BY t.endedAt DESC, t.rowid DESC LIMIT 1";

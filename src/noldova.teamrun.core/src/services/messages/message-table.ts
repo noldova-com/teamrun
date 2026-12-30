@@ -253,6 +253,7 @@ export class MessageTable {
 
   public async deleteByChatAsync(chatId: string, transaction: SqlTransaction): Promise<void> {
     await transaction.executeAsync(new SqlQuery(Resources.deleteOpenReplyStepsByChat, [chatId]));
+    await this.deleteWorksAsync(chatId, 0, transaction);
     await transaction.executeAsync(new SqlQuery(Resources.deleteMessagesByChat, [chatId]));
     this.forgetSaved(MessageReach.ofChat(chatId));
     this.written.get(transaction)?.push(MessageReach.ofChat(chatId));
@@ -260,7 +261,13 @@ export class MessageTable {
 
   public async deleteFromSequenceAsync(chatId: string, sequence: number, transaction: SqlTransaction): Promise<void> {
     await transaction.executeAsync(new SqlQuery(Resources.deleteOpenReplyStepsFromSequence, [chatId, sequence]));
+    await this.deleteWorksAsync(chatId, sequence, transaction);
     await transaction.executeAsync(new SqlQuery(Resources.deleteMessagesFromSequence, [chatId, sequence]));
+  }
+
+  private async deleteWorksAsync(chatId: string, sequence: number, transaction: SqlTransaction): Promise<void> {
+    await transaction.executeAsync(new SqlQuery(Resources.deleteWorksFromSequence, [chatId, sequence]));
+    await transaction.executeAsync(new SqlQuery(Resources.deleteWorkMessagesFromSequence, [chatId, sequence]));
   }
 
   private forgetSaved(reach: MessageReach): void {

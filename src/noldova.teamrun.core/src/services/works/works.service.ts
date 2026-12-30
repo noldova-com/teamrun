@@ -43,10 +43,7 @@ export class WorksService implements IWorksService, IEventListener {
   }
 
   public start(): void {
-    this.save(async () => {
-      await this.endAsync(await this.context.works.listOpenAsync());
-      await this.context.database.connection.runInTransactionAsync(t => this.context.works.pruneAsync(this.timer.now(), t));
-    });
+    this.save(async () => this.endAsync(await this.context.works.listOpenAsync()));
   }
 
   public async stopAsync(): Promise<void> {
@@ -77,22 +74,13 @@ export class WorksService implements IWorksService, IEventListener {
   }
 
   private async settleAsync(): Promise<void> {
-    while (this.ended.size > 0 && await this.waitAsync()) {
+    while (this.ended.size > 0) {
+      await this.timer.delayAsync(Resources.workSettleDelay, this.closing.signal).catch(() => undefined);
       const ended = [...this.ended];
       this.ended.clear();
       this.save(async () => this.endAsync(await this.context.works.listOfMessagesAsync(ended)));
     }
     this.settling = null;
-  }
-
-  private async waitAsync(): Promise<boolean> {
-    try {
-      await this.timer.delayAsync(Resources.workSettleDelay, this.closing.signal);
-      return true;
-    }
-    catch {
-      return false;
-    }
   }
 
   private async endAsync(workIds: readonly string[]): Promise<void> {
