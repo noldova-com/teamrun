@@ -24,6 +24,8 @@ export class TeammateLastReplyTests {
     Assert.areEqual("$.input.text", Assert.throws(() => TeammateLastReply.fromJson({ ...json, text: " " }, "$.input"), JsonException).path);
     Assert.areEqual("a1", TeammateLastReply.fromJson(json).providerId);
     Assert.isNull(TeammateLastReply.fromJson({ ...json, providerId: null }).providerId);
+    Assert.areEqual("$.providerId", Assert.throws(() => TeammateLastReply.fromJson({ ...json, providerId: " " }), JsonException).path);
+    Assert.throws(() => new TeammateLastReply("t1", "c1", "m1", "Done.", "e", " "), ArgumentException);
     for (const field of [0, 1, 2, 3, 4])
       Assert.throws(() => new TeammateLastReply(...TeammateLastReplyTests.fields(field)), ArgumentException);
   }

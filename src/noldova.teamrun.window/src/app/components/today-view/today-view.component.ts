@@ -201,10 +201,14 @@ export class TodayViewComponent {
     this.stopHolding = null;
     if (!this.isHeld())
       return;
-    const focused = this.openers().find(t => t.ownerDocument.activeElement === t && this.isInView(t));
+    const focused = this.focused();
+    const wasInView = !Object.isNull(focused) && this.isInView(focused);
     this.isHeld.set(false);
-    if (!Object.isUndefined(focused))
-      afterNextRender(() => focused.scrollIntoView({ block: "nearest" }), { injector: this.injector });
+    if (wasInView)
+      afterNextRender(() => {
+        if (this.focused() === focused)
+          focused.scrollIntoView({ block: "nearest" });
+      }, { injector: this.injector });
   }
 
   private keepFocus(): void {
@@ -228,7 +232,12 @@ export class TodayViewComponent {
       .toSorted((a, b) => Math.abs(a.getBoundingClientRect().top - top) - Math.abs(b.getBoundingClientRect().top - top))[0];
   }
 
-  private isInView(element: HTMLElement): boolean {
+  private focused(): Element | null {
+    const { activeElement } = this.host.ownerDocument;
+    return this.host.contains(activeElement) ? activeElement : null;
+  }
+
+  private isInView(element: Element): boolean {
     const [shown, view] = [element.getBoundingClientRect(), this.host.getBoundingClientRect()];
     return shown.top >= view.top && shown.bottom <= view.bottom;
   }

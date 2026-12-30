@@ -441,6 +441,8 @@ export class ChatStoreService {
   private openTicket: number = 0;
   private shownOpenTicket: number = 0;
   private messageOpenTicket: number = 0;
+  private messageShowTicket: number = 0;
+  private messageShowConversationId: string | null = null;
   private messageOpenConversationId: string | null = null;
   private requestedConversationId: string | null = null;
   private requestedWindow: ConversationWindow | null = null;
@@ -1026,6 +1028,8 @@ export class ChatStoreService {
   }
 
   public focusMessage(focus: MessageFocus | null): void {
+    if (!Object.isNull(focus))
+      this.messageShowTicket++;
     this.focusSignal.set(focus);
   }
 
@@ -1144,7 +1148,17 @@ export class ChatStoreService {
       this.focusMessage(new MessageFocus(hit.chatId, hit.messageId, hit.sequence, false, null, text));
   }
 
+  public async showWhenReadAsync(conversationId: string, reading: Promise<MessageFocus | null>): Promise<void> {
+    const selecting = this.selectForMessage(conversationId);
+    const ticket = this.messageShowTicket;
+    const [focus] = await Promise.all([reading, selecting]);
+    if (!Object.isNull(focus) && ticket === this.messageShowTicket && conversationId === this.selectedConversationId())
+      this.focusMessage(focus);
+  }
+
   public async selectForMessage(conversationId: string): Promise<void> {
+    this.messageShowTicket++;
+    this.messageShowConversationId = conversationId;
     const ticket = ++this.messageOpenTicket;
     this.messageOpenConversationId = conversationId;
     try {
@@ -1889,6 +1903,8 @@ export class ChatStoreService {
 
   public async selectConversation(conversationId: string): Promise<void> {
     this.shownOpenTicket = this.openTicket;
+    if (conversationId !== this.messageShowConversationId)
+      this.messageShowTicket++;
     const conversation = this.findConversation(conversationId);
     if (Object.isNull(conversation) || (conversationId === this.selectedConversationId() && conversationId === this.requestedConversationId
       && this.holdsItself(conversationId))) {

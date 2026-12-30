@@ -81,7 +81,7 @@ export class ConversationActions {
     }
     const sequence = store.sequenceOfAsync(messageId);
     ConversationActions.open(context, store, conversation, preview);
-    await ConversationActions.focusAsync(store, chatId, sequence.then(t => Object.isNull(t) ? null : new MessageFocus(chatId, messageId, t)));
+    await store.showWhenReadAsync(chatId, sequence.then(t => Object.isNull(t) ? null : new MessageFocus(chatId, messageId, t)));
   }
 
   public static async showNewestFlagAsync(context: IWindowPartContext, store: ChatStoreService, flags: readonly PersonFlag[],
@@ -131,13 +131,7 @@ export class ConversationActions {
   private static async openAtAsync(context: IWindowPartContext, store: ChatStoreService, conversation: Chat, focus: MessageFocus,
     preview: boolean): Promise<void> {
     ConversationActions.open(context, store, conversation, preview);
-    await ConversationActions.focusAsync(store, conversation.id, Promise.resolve(focus));
-  }
-
-  private static async focusAsync(store: ChatStoreService, chatId: string, reading: Promise<MessageFocus | null>): Promise<void> {
-    const [focus] = await Promise.all([reading, store.selectForMessage(chatId)]);
-    if (!Object.isNull(focus) && chatId === store.selectedConversationId())
-      store.focusMessage(focus);
+    await store.showWhenReadAsync(conversation.id, Promise.resolve(focus));
   }
 
   private static async startNext(context: IWindowPartContext, store: ChatStoreService, projectId: string | null,

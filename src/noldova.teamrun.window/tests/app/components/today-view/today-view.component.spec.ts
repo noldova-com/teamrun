@@ -350,22 +350,44 @@ describe("TodayViewComponent", () => {
     expect([document.activeElement === focused, inView(focused)]).toEqual([true, true]);
   });
 
-  it("brings the focused row back into view when the rows that waited come above it", async () => {
-    for (let index = 0; index < 40; index++)
-      today.flag(`f${String(index)}`, "c3", "writer", `Look at page ${String(index)}.`, 90 - index);
-    await today.openAsync();
-    const bottom = (row: Element): number => row.getBoundingClientRect().bottom - today.element().getBoundingClientRect().bottom;
-    const last = Required.of(today.rows().filter(t => bottom(t) <= 0).at(-1));
-    point("pointermove");
-    Required.of(last.querySelector<HTMLElement>(Resources.todayOpenSelector)).focus();
-    for (const id of ["a1", "a2", "a3"])
-      await today.arriveAsync(today.ask(id, "c1", "builder", `npm run ${id}`, 0));
-    const held = bottom(last);
-    point("pointerleave");
-    await today.settleAsync();
+  describe.each<[string, () => HTMLElement | null]>([
+    ["a row's words", (): HTMLElement | null => today.row("Writer").querySelector(Resources.todayOpenSelector)],
+    ["Answer", (): HTMLElement => today.button(today.row("Writer"), "Answer")],
+    ["Done", (): HTMLElement => today.button(today.row("Writer"), "Done")],
+    ["a button of an open card", (): HTMLElement | null => today.row("Builder").querySelector(".nol-teamrun-today-card button")]
+  ])("with the focus on %s at the bottom of the view", (_, find) => {
+    let control: HTMLElement;
+    const below = (): number => control.getBoundingClientRect().bottom - today.element().getBoundingClientRect().bottom;
 
-    const focused = Required.of(document.activeElement);
-    expect([held <= 0, today.rows().length, last.contains(focused), bottom(focused) <= 0.5]).toEqual([true, 43, true, true]);
+    beforeEach(async () => {
+      today.ask("a0", "c1", "builder", long, 5);
+      today.flag("f1", "c3", "writer", "Look at this.", 65);
+      await today.openAsync();
+      await today.pressAsync(today.button(today.row("Builder"), "Review"));
+      control = Required.of(find());
+      control.focus();
+      today.element().scrollTop = 0;
+      today.element().style.height = `${String(Math.ceil(below() + today.element().clientHeight) + 1)}px`;
+      point("pointermove");
+      for (const id of ["a1", "a2", "a3"])
+        await today.arriveAsync(today.ask(id, "c2", "designer", `npm run ${id}`, 0));
+      expect([below() <= 0, today.rows().length]).toEqual([true, 2]);
+    });
+
+    it("brings it back into view when the rows that waited come above it", async () => {
+      point("pointerleave");
+      await today.settleAsync();
+
+      expect([today.rows().length, document.activeElement === control, below() <= 0.5]).toEqual([5, true, true]);
+    });
+
+    it("scrolls nothing once the focus went elsewhere", async () => {
+      point("pointerleave");
+      control.blur();
+      await today.settleAsync();
+
+      expect([today.rows().length, today.element().scrollTop]).toEqual([5, 0]);
+    });
   });
 
   it("gives the page the focus without a scroll when no other row is in view", async () => {
@@ -413,6 +435,20 @@ describe("TodayViewComponent", () => {
 
     expect([today.texts()[0]?.split(" | ")[1], today.buttons(today.row("Builder"))])
       .toEqual([`Runnpm install leaflet${Resources.answerLineFolderGlyph}${Resources.formatAnsweredFolder("/w/notes")}`, ["Allow once", "Deny"]]);
+  });
+
+  it.each([
+    ["another program's", "Run command: npm test", { toolCall: { rawInput: { command: "Run command: npm test" } } }, "execute", true,
+      "Run command: npm test"],
+    ["a long Codex one, taken from the request", `Run command: Run command: npm${Resources.ellipsis}`, { command: "Run command: npm test", cwd: "/w" },
+      Resources.approvalCodexCommandKind, false, "Run command: npm test"],
+    ["a short Codex one that ends in an ellipsis", `Run command: echo wait${Resources.ellipsis}`, { command: `echo wait${Resources.ellipsis}`, cwd: "/w" },
+      Resources.approvalCodexCommandKind, true, `echo wait${Resources.ellipsis}`]
+  ])("shows the command's own words, and no others: %s", async (_, summary, payload, nativeKind, isWhole, shown) => {
+    today.ask("a1", "c1", "builder", summary, 2, ApprovalKind.Command, payload, [], nativeKind, isWhole);
+    await today.openAsync();
+
+    expect(today.row("Builder").querySelector(".words")?.textContent).toBe(shown);
   });
 
   it("names the organization of a teammate's work in each, with the whole place as the tooltip, and keeps a title the person chose", async () => {
