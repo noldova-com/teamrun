@@ -177,16 +177,32 @@ describe("ConversationActions", () => {
     expect(store.focus()?.messageId).toBe("m-f1");
   });
 
-  it("points at no reply whose place is read once the person has left the chat and come back", async () => {
+  it.each<[string, () => void | Promise<void>]>([
+    ["opened another", () => store.selectConversation("c3")],
+    ["closed its tab", () => store.conversationClosed("c1")],
+    ["left every chat", () => store.deselectConversation()]
+  ])("points at no reply whose place is read once the person has %s and come back", async (_, leaveAsync) => {
     const reading = new DeferredResponse();
     context.answer(MethodName.MessageSummary, () => reading.promise);
     const showing = ConversationActions.showReplyAsync(context, store, "c1", "r9");
-    await store.selectConversation("c3");
+    await Wait.until(() => expect(store.selectedConversationId()).toBe("c1"));
+    await leaveAsync();
     await store.selectConversation("c1");
     reading.resolve(ReplySummary.fromMessage(SampleData.reply).toJson());
     await showing;
 
     expect([store.selectedConversationId(), store.focus()]).toEqual(["c1", null]);
+  });
+
+  it("still points at a reply whose place is read once another chat's tab is closed", async () => {
+    const reading = new DeferredResponse();
+    context.answer(MethodName.MessageSummary, () => reading.promise);
+    const showing = ConversationActions.showReplyAsync(context, store, "c1", "r9");
+    store.conversationClosed("c3");
+    reading.resolve(ReplySummary.fromMessage(SampleData.reply).toJson());
+    await showing;
+
+    expect([store.selectedConversationId(), store.focus()?.messageId]).toEqual(["c1", "r9"]);
   });
 
   it("keeps the tab of a chat opened with a double-click", async () => {
