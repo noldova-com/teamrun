@@ -74,6 +74,7 @@ describe("the approving page's docs shots of a check", () => {
 
   it("shows a finished check with an open point and its author's answer, in light and dark", async () => {
     await createAsync([work], 704);
+    await Wait.until(() => expect(element().querySelector(".since")?.textContent?.trim()).toBeTruthy());
 
     await DocsShot.takeAsync("approving-check-card", element());
 
