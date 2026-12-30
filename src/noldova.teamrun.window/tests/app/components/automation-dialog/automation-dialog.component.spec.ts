@@ -16,6 +16,7 @@ import {
   AuthStatus,
   Automation,
   AutomationEventKind,
+  AutomationModeLevel,
   AutomationRepeat,
   AutomationRule,
   AutomationSaveParams,
@@ -74,7 +75,8 @@ describe("AutomationDialogComponent", () => {
   const daily = new AutomationTime(AutomationRepeat.Daily, "07:30", null, [], null);
   const ruleOf = (time: AutomationTime | null, watch: AutomationWatch | null = null, mode: string | null = null, chatId: string | null = null): AutomationRule =>
     new AutomationRule("Morning check", "ada", null, chatId, "Look at what is new.", mode, time, watch);
-  const savedOf = (rule: AutomationRule): Automation => new Automation("x1", rule, true, null, null, null);
+  const savedOf = (rule: AutomationRule): Automation =>
+    new Automation("x1", rule, true, null, null, null, null, new AutomationModeLevel("claude", rule.mode, 1));
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<AutomationDialogComponent>;
   let closes: number;
@@ -342,7 +344,8 @@ describe("AutomationDialogComponent", () => {
     await save();
 
     expect(sent()?.toJson()).toEqual(new AutomationSaveParams(null, new AutomationRule("Morning check", "ada", "p1", null, "Look at what is new.", "ask",
-      new AutomationTime(AutomationRepeat.Weekdays, "10:15", null, [0, 2, 3, 4, 5], null), null)).toJson());
+      new AutomationTime(AutomationRepeat.Weekdays, "10:15", null, [0, 2, 3, 4, 5], null), null), null,
+      new AutomationModeLevel(SampleData.provider.kind, "ask", 1)).toJson());
     expect(closes).toBe(1);
   });
 
@@ -456,7 +459,8 @@ describe("AutomationDialogComponent", () => {
       .toEqual([Resources.editAutomationLabel, "Morning check", "Look at what is new.", "Daily", "07:30", "ask"]);
     await save();
 
-    expect(sent()?.toJson()).toEqual(new AutomationSaveParams("x1", ruleOf(daily, null, "ask")).toJson());
+    expect(sent()?.toJson()).toEqual(new AutomationSaveParams("x1", ruleOf(daily, null, "ask"), new AutomationModeLevel("claude", "ask", 1),
+      new AutomationModeLevel(SampleData.provider.kind, "ask", 1)).toJson());
   });
 
   it("opens a saved one with its own weekdays", async () => {
@@ -496,6 +500,35 @@ describe("AutomationDialogComponent", () => {
       .toEqual(["ada/notes", "IssueOpened", "c3", [Resources.automationOwnChatLabel, "Chat c1", "Chat c2", "Chat c3", "Chat c5"]]);
     await save();
     expect(sent()?.rule).toEqual(ruleOf(null, watch, "edit", "c3"));
+  });
+
+  it("sends the mode it shows with a new one: the teammate's own, a chosen one, and none where the provider is gone", async () => {
+    await create();
+    await fill();
+    await save();
+    const shown = [sent()?.shownMode];
+    await choose("mode", "read");
+    await save();
+    shown.push(sent()?.shownMode);
+    await choose("teammate", "cy");
+    await save();
+    shown.push(sent()?.shownMode);
+
+    const { kind } = SampleData.provider;
+    expect(shown).toEqual([new AutomationModeLevel(kind, "edit", 2), new AutomationModeLevel(kind, "read", 0), null]);
+  });
+
+  it("names the mode it can't read, the teammate's own or that of the chosen chat, as one of which TeamRun can't tell what it allows", async () => {
+    await create(null, t => t.fail(MethodName.ProviderModelCatalog, "It can't be read."));
+    await fill();
+    await save();
+    const shown = [sent()?.shownMode];
+    await choose("chat", "c1");
+    await save();
+    shown.push(sent()?.shownMode);
+
+    const { kind } = SampleData.provider;
+    expect(shown).toEqual([new AutomationModeLevel(kind, "edit", null), new AutomationModeLevel(kind, "all", null)]);
   });
 
   it("says why a save was refused and stays open, also while one runs", async () => {

@@ -12,8 +12,8 @@ import "@noldova/context.core";
 import { JsonException, type JsonObject } from "@noldova/context.json";
 import { type IWindowPartContext, RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import { GitFolderParams, GitNames, GitStatus } from "@noldova/git.protocol";
-import { type Automation, AutomationHoldParams, AutomationIdParams, type AutomationRule, type AutomationRun, AutomationSaveParams, AutomationsPayload,
-  AutomationSwitchParams, EventName, MethodName } from "@noldova/teamrun.protocol";
+import { type Automation, AutomationAgreeParams, AutomationHoldParams, AutomationIdParams, type AutomationModeLevel, type AutomationOffer, type AutomationRule,
+  type AutomationRun, AutomationSaveParams, AutomationsPayload, AutomationSwitchParams, EventName, MethodName } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import { EngineResync } from "./engine-resync";
@@ -39,8 +39,8 @@ export class AutomationStoreService {
     void this.readAsync();
   }
 
-  public saveAsync(automationId: string | null, rule: AutomationRule): Promise<string | null> {
-    return this.changeAsync(MethodName.AutomationSave, new AutomationSaveParams(automationId, rule).toJson());
+  public saveAsync(automation: Automation | null, rule: AutomationRule, shown: AutomationModeLevel | null): Promise<string | null> {
+    return this.changeAsync(MethodName.AutomationSave, new AutomationSaveParams(automation?.id ?? null, rule, automation?.mode ?? null, shown).toJson());
   }
 
   public removeAsync(automation: Automation): Promise<string | null> {
@@ -49,6 +49,10 @@ export class AutomationStoreService {
 
   public switchAsync(automation: Automation, isOn: boolean): Promise<string | null> {
     return this.changeAsync(MethodName.AutomationSwitch, new AutomationSwitchParams(automation.id, isOn).toJson());
+  }
+
+  public agreeAsync(automation: Automation, offer: AutomationOffer): Promise<string | null> {
+    return this.changeAsync(MethodName.AutomationAgree, new AutomationAgreeParams(automation.id, offer.key).toJson());
   }
 
   public runNowAsync(automation: Automation): Promise<string | null> {
