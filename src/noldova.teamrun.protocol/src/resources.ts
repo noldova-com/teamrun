@@ -165,6 +165,7 @@ export class Resources {
   public static readonly commandsKeyField: string = "commandsKey";
   public static readonly isTrustedField: string = "isTrusted";
   public static readonly goneFoldersField: string = "goneFolders";
+  public static readonly isReadableField: string = "isReadable";
   public static readonly runsCommandsField: string = "runsCommands";
   public static readonly checksField: string = "checks";
   public static readonly isOfferedField: string = "isOffered";
@@ -575,6 +576,7 @@ export class Resources {
   public static readonly markField: string = "mark";
   public static readonly folderField: string = "folder";
   public static readonly foldersField: string = "folders";
+  public static readonly entriesField: string = "entries";
   public static readonly documentsField: string = "documents";
   public static readonly changedAtField: string = "changedAt";
   public static readonly linesField: string = "lines";

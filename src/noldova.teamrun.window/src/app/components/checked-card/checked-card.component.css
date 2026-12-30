@@ -1,0 +1,113 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nol-space-2);
+  color: var(--nol-text);
+  font-size: var(--nol-text-panel);
+  line-height: var(--nol-line-panel);
+}
+
+.title {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nol-space-1);
+}
+
+.title:not(:has(*)) {
+  display: none;
+}
+
+p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.what,
+.name {
+  color: var(--nol-text-strong);
+  font-weight: var(--nol-weight-emphasis);
+}
+
+.soft {
+  color: var(--nol-text-muted);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nol-space-2);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: var(--nol-avatar-byline) minmax(0, 1fr) auto;
+  gap: var(--nol-space-2);
+  align-items: start;
+}
+
+.icon {
+  justify-self: center;
+  margin-block: calc((var(--nol-line-panel) - var(--nol-icon)) / 2);
+  font-size: var(--nol-icon);
+}
+
+.Passed {
+  color: var(--nol-added);
+}
+
+.Failed {
+  color: var(--nol-error);
+}
+
+.open {
+  color: var(--nol-warning);
+}
+
+.Running,
+.None {
+  color: var(--nol-text-muted);
+}
+
+.output {
+  max-height: 12lh;
+  margin: 0;
+  overflow: auto;
+  font-family: var(--nol-font-mono);
+  font-size: var(--nol-text-code);
+  line-height: var(--nol-line-code);
+  white-space: pre-wrap;
+}
+
+.output:focus-visible {
+  outline: calc(var(--nol-border-width) * 2) solid var(--nol-accent);
+  outline-offset: calc(var(--nol-border-width) * -2);
+
+  @media (forced-colors: active) {
+    outline-color: Highlight;
+  }
+}
+
+.words {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nol-space-2);
+  min-width: 0;
+}

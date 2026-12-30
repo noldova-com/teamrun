@@ -7,7 +7,6 @@
  */
 import { randomUUID } from "node:crypto";
 import { open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
 
 import "@noldova/context.core";
 import { ErrorCode } from "@noldova/teamrun.protocol";
@@ -32,10 +31,14 @@ export class PrivateFolderWriter {
     this.lock = `${reader.file}${Resources.privateFoldersLockSuffix}`;
   }
 
-  public addAsync(folders: readonly string[]): Promise<void> {
+  public addAsync(chooseAsync: (list: PrivateFolderList) => Promise<readonly string[]>): Promise<void> {
     return this.changeAsync(async list => {
-      const added = (await Promise.all(folders.map(async t => [resolve(t), await PrivateFolderReader.realAsync(resolve(t))]))).flat();
-      return PrivateFolderWriter.textOf(list, [...list.folders, ...added], await this.stillFreedAsync(list, folders));
+      const added = await chooseAsync(list);
+      if (added.length === 0)
+        return null;
+      if (!added.every(PrivateFolderReader.isFolderPath))
+        throw new ServiceException(ErrorCode.InvalidParams, Resources.privateFolderIsDrive, []);
+      return PrivateFolderWriter.textOf(list, [...list.folders, ...added], await this.stillFreedAsync(list, added));
     });
   }
 
@@ -44,10 +47,9 @@ export class PrivateFolderWriter {
       const folders = await chooseAsync(list);
       if (folders.length === 0)
         return null;
-      const kept = await this.withoutAsync(list.folders, folders);
-      const freed = new Set([...folders.map(t => resolve(t)), ...list.folders.filter(t => !kept.includes(t))]);
       const at = new Date().toISOString();
-      return PrivateFolderWriter.textOf(list, kept, [...await this.stillFreedAsync(list, folders), ...[...freed].map(t => new FreedFolder(t, at))]);
+      return PrivateFolderWriter.textOf(list, list.folders.filter(t => !folders.includes(t)),
+        [...list.freed.filter(t => !folders.includes(t.folder)), ...[...new Set(folders)].map(t => new FreedFolder(t, at))]);
     });
   }
 
@@ -61,7 +63,7 @@ export class PrivateFolderWriter {
     await this.takeLockAsync(token);
     try {
       const list = await this.reader.readAsync();
-      if (list.state === PrivateListState.Unreadable)
+      if (list.state === PrivateListState.Unreadable || !await PrivateFolderReader.followsAsync(list.folders))
         throw new ServiceException(ErrorCode.Unavailable, Resources.privateFoldersUnreadable, []);
       const text = await change(list);
       if (Object.isNull(text))

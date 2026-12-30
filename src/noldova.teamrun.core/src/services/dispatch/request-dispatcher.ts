@@ -96,6 +96,7 @@ import {
   ChatListPartParams,
   OwnReminderCancelParams,
   OwnReminderListParams,
+  PrivateFolder,
   PrivateFoldersParams,
   ReminderCancelParams,
   WorkCheckSendBackParams,
@@ -222,7 +223,8 @@ export class RequestDispatcher {
     MethodName.ProviderSetEnabled, MethodName.AccountOrderSet, MethodName.AccountOrderUse, MethodName.ProviderDelete,
     MethodName.SharedMcpServerCreate, MethodName.SharedMcpServerUpdate,
     MethodName.SharedMcpServerDelete, MethodName.SharedMcpProviderSet, MethodName.SharedMcpTeammateSet, MethodName.SharedMcpSecretSet,
-    MethodName.SharedMcpSignOut, MethodName.OrganizationDelete, MethodName.ApiKeyRemove, MethodName.ProviderApiKeySet
+    MethodName.SharedMcpSignOut, MethodName.OrganizationDelete, MethodName.ApiKeyRemove, MethodName.ProviderApiKeySet,
+    MethodName.PrivateFolderAdd, MethodName.PrivateFolderKeep, MethodName.PrivateFolderRemove, MethodName.PrivateFolderFree
   ]);
   private static readonly modeChanges: ReadonlySet<string> = new Set([
     MethodName.TeammateUpdate, MethodName.TeammateDelete, MethodName.ChatRemoveMember,
@@ -922,11 +924,19 @@ export class RequestDispatcher {
       case MethodName.WorkCheckSendBack:
         await this.engine.sendWorkBackAsync(WorkCheckSendBackParams.fromJson(payload));
         return null;
+      case MethodName.PrivateFolderList:
+        return (await this.engine.listPrivateFoldersAsync()).toJson();
+      case MethodName.PrivateFolderRemove:
+        await this.engine.removePrivateFolderAsync(PrivateFolder.fromJson(payload));
+        return null;
+      case MethodName.PrivateFolderAdd:
+        await this.engine.addPrivateFoldersAsync(PrivateFoldersParams.fromJson(payload));
+        return null;
       case MethodName.PrivateFolderKeep:
-        await this.engine.keepPrivateFoldersAsync(PrivateFoldersParams.fromJson(payload));
+        await this.engine.keepPrivateFolderAsync(PrivateFolder.fromJson(payload));
         return null;
       case MethodName.PrivateFolderFree:
-        await this.engine.freePrivateFoldersAsync(PrivateFoldersParams.fromJson(payload));
+        await this.engine.freePrivateFolderAsync(PrivateFolder.fromJson(payload));
         return null;
       case MethodName.OwnReminderList:
         return (await this.engine.listOwnRemindersAsync(OwnReminderListParams.fromJson(payload))).toJson();
