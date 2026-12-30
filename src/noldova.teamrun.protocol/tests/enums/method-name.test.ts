@@ -118,6 +118,9 @@ export class MethodNameTests {
     Assert.areEqual("MessageSearch", MethodName.MessageSearch);
     Assert.areEqual("MessageList", MethodName.MessageList);
     Assert.areEqual("MessageShapeList", MethodName.MessageShapeList);
+    Assert.areEqual("AskProviderList", MethodName.AskProviderList);
+    Assert.areEqual("AskTeammateList", MethodName.AskTeammateList);
+    Assert.areEqual("ModelAsk", MethodName.ModelAsk);
     Assert.areEqual("TeammateAsk", MethodName.TeammateAsk);
     Assert.areEqual("MessageSend", MethodName.MessageSend);
     Assert.areEqual("MessageContentRead", MethodName.MessageContentRead);

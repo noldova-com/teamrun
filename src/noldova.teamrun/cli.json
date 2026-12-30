@@ -211,14 +211,31 @@
       ]
     },
     {
+      "name": "teamrun.listAskProviders",
+      "summary": "Lists providers and models for text questions.",
+      "description": "Reads known models and efforts without starting a provider or checking sign-in.",
+      "arguments": [],
+      "options": []
+    },
+    {
+      "name": "teamrun.listAskTeammates",
+      "summary": "Lists teammates for text questions.",
+      "description": "Shows each teammate's id, name, avatar and provider without account information.",
+      "arguments": [],
+      "options": []
+    },
+    {
       "name": "teamrun.ask",
-      "summary": "Asks a teammate for a text answer outside a chat.",
-      "description": "Reads the question from standard input. The teammate answers without tools or access to files or chats. If the provider cannot do that, the command fails.",
+      "summary": "Asks a teammate or model for a text answer outside a chat.",
+      "description": "Reads the question from standard input. The answer comes without tools or access to files or chats. If the provider cannot do that, the command fails.",
       "arguments": [
         { "name": "text", "description": "A single - to read the question from standard input." }
       ],
       "options": [
-        { "name": "teammate", "description": "The teammate's name or id.", "type": "Text", "required": true },
+        { "name": "teammate", "description": "The teammate's name or id instead of a provider and model.", "type": "Text" },
+        { "name": "provider", "description": "The provider id from list-ask-providers.", "type": "Text" },
+        { "name": "model", "description": "A model id for that provider. Omit it to use the provider’s default.", "type": "Text" },
+        { "name": "effort", "description": "An optional effort id for that model.", "type": "Text" },
         { "name": "schema", "description": "A JSON schema for the answer, given as text.", "type": "Text" }
       ],
       "examples": [

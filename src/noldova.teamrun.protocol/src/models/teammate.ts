@@ -121,6 +121,11 @@ export class Teammate {
     return Object.isNull(this.ownEntry) || this.fallbacks.length === 0 ? this.fallbacks : [this.ownEntry, ...this.fallbacks];
   }
 
+  public static colorsByCreation(teammates: readonly Teammate[]): ReadonlyMap<string, number> {
+    const ordered = teammates.toSorted((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+    return new Map(ordered.map((t, index) => [t.id, index % (Resources.teammateColorCount - Resources.defaultTeammateColor) + Resources.defaultTeammateColor + 1]));
+  }
+
   public static fromJson(value: unknown, path?: string): Teammate {
     const reader = JsonReader.fromValue(value, path);
     return new Teammate(

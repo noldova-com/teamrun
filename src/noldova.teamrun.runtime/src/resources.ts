@@ -15,11 +15,17 @@ import type { ProcessOrigin } from "@noldova/teamrun.providers";
 import { SaveStep } from "./enums/save-step.js";
 
 export class Resources {
+  public static readonly askMissingTeammate: JsonObject = { error: "TeammateNotFound", text: "The teammate is no longer available." };
+  public static readonly askMissingProvider: JsonObject = { error: "ProviderNotFound", text: "The provider is no longer available." };
+  public static readonly askMissingModel: JsonObject = { error: "ModelNotFound", text: "The provider no longer offers this model." };
+  public static readonly askMissingEffort: JsonObject = { error: "EffortNotFound", text: "The model does not offer this effort." };
+  public static readonly askClaude: string = "Claude";
+  public static readonly askAnthropic: string = "Anthropic";
   public static readonly askFolder: string = "questions";
   public static readonly askSchemaField: string = "schema";
   public static readonly askUnsupported: JsonObject = { error: "IsolationUnavailable", text: "This provider cannot answer a question without tools." };
-  public static readonly askSignIn: JsonObject = { error: "NotSignedIn", text: "Sign in to the teammate's provider first." };
-  public static readonly askLimit: JsonObject = { error: "UsageExhausted", text: "The teammate's provider has no usage left." };
+  public static readonly askSignIn: JsonObject = { error: "NotSignedIn", text: "Sign in to the provider first." };
+  public static readonly askLimit: JsonObject = { error: "UsageExhausted", text: "The provider has no usage left." };
   public static readonly askCancelled: JsonObject = { error: "Cancelled", text: "The question was cancelled." };
   public static readonly askFailed: JsonObject = { error: "AskFailed", text: "The provider did not answer the question." };
 

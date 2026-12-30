@@ -1409,6 +1409,9 @@ export declare enum MethodName {
    * MessageShapeListParams; returns MessageShapes.
    */
   MessageShapeList = "MessageShapeList",
+  AskProviderList = "AskProviderList",
+  AskTeammateList = "AskTeammateList",
+  ModelAsk = "ModelAsk",
   TeammateAsk = "TeammateAsk",
   /**
    * Stores the user's message and queues its replies. While a reply is pending or running, the message waits as one added with
@@ -2400,6 +2403,8 @@ export declare class Resources {
   public static readonly outsideLabelPattern: RegExp;
   public static readonly teammateNameSpaces: RegExp;
   public static readonly teammateNameSpace: string;
+  public static readonly teammateColorCount: number;
+  public static readonly defaultTeammateColor: number;
   public static readonly teammateInitialsWords: number;
   /** Participant validation literal. */
   public static readonly teammateNameNormalization: "NFC";
@@ -19340,6 +19345,8 @@ export declare class Teammate {
   public withWorksOn(entry: TeammateFallback | null, isChosen?: boolean): Teammate;
   /** Reads a wire value and reports malformed fields at their JSON path; a value without `sustain`, `fallbacks`, `resetsSoonestFirst`, `temporary` or `worksOn` takes its default. */
   public static fromJson(value: unknown, path?: string): Teammate;
+  /** Assigns avatar colors in creation order across all teammates, reserving the first color for the default teammate. */
+  public static colorsByCreation(teammates: readonly Teammate[]): ReadonlyMap<string, number>;
   /**
    * The wire fields of Sustain's settings, each only when it differs from its default: `sustain` when true, `fallbacks` when not empty and
    * `resetsSoonestFirst` when false.

@@ -124,6 +124,8 @@ export class Resources {
   public static readonly teammateNamePattern: RegExp = /^(?=.{1,100}$)[\p{L}\p{Nd}_-][\p{L}\p{M}\p{Nd}_-]*(?: [\p{L}\p{Nd}_-][\p{L}\p{M}\p{Nd}_-]*)*$/u;
   public static readonly teammateNameSpaces: RegExp = /\s+/gu;
   public static readonly teammateNameSpace: string = " ";
+  public static readonly teammateColorCount: number = 8;
+  public static readonly defaultTeammateColor: number = 1;
   public static readonly teammateInitialsWords: number = 2;
   public static readonly teammateNameNormalization: "NFC" = "NFC";
   public static readonly defaultSenderNamePattern: RegExp = /^[^\p{Cc}\p{Zl}\p{Zp}]{1,100}$/u;

@@ -174,6 +174,8 @@ import { StoppedBackupNotice } from "./stopped-backup-notice.js";
 import { SubAgentTool } from "./sub-agent-tool.js";
 import { SubAgentTools } from "./sub-agent-tools.js";
 import { TeammateCommandFolder } from "./teammate-command-folder.js";
+import { AskAccounts } from "./ask-accounts.js";
+import { AskListMethod } from "./ask-list-method.js";
 import { TeammateAskMethod } from "./teammate-ask-method.js";
 import { WindowClients } from "./window-clients.js";
 import { TeamRunChanges } from "./teamrun-changes.js";
@@ -201,7 +203,8 @@ export class RuntimePart implements IRuntimePart {
   ]);
   private static readonly AWAITED: ReadonlySet<string> = new Set([MethodName.ChatRewind, MethodName.ChatMove, MethodName.ChatScratchClean, MethodName.ScratchRulesRun,
     MethodName.UnusedFilesClean, MethodName.UnusedCheckpointsDelete, MethodName.UnusedCheckpointsFinish]);
-  private static readonly UNDISPATCHED: ReadonlySet<string> = new Set([MethodName.TeammateAsk, MethodName.OutsideConnectionRead, MethodName.OutsideTokenReset,
+  private static readonly UNDISPATCHED: ReadonlySet<string> = new Set([MethodName.TeammateAsk, MethodName.ModelAsk, MethodName.AskProviderList, MethodName.AskTeammateList,
+    MethodName.OutsideConnectionRead, MethodName.OutsideTokenReset,
     MethodName.DailyBackupRead, MethodName.DailyBackupLetGo, MethodName.RestorableBackupRead]);
   private static readonly MAIN_PROCESS_ONLY: ReadonlySet<string> = new Set([MethodName.ApprovalDecide, MethodName.WindowFocused, MethodName.WindowClosed,
     MethodName.WindowReload, MethodName.PanelAnswered, MethodName.ChatSetMemberMode, MethodName.ChatSetPlanFirst, MethodName.MessageApprovePlan,
@@ -558,8 +561,12 @@ export class RuntimePart implements IRuntimePart {
       () => this.endpoints(context.log), context.log, context.appWindows, events);
     this.outside = outside;
     await outside.startAsync();
-    context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.TeammateAsk),
-      new TeammateAskMethod(teammates, providers, registry, planUsage, join(database.dataDirectory, Resources.askFolder)));
+    const askAccounts = new AskAccounts(engine);
+    for (const method of [MethodName.TeammateAsk, MethodName.ModelAsk])
+      context.registerMethod(Resources.formatQualifiedName(context.moduleId, method),
+        new TeammateAskMethod(teammates, providers, registry, planUsage, join(database.dataDirectory, Resources.askFolder), askAccounts, method));
+    for (const method of [MethodName.AskProviderList, MethodName.AskTeammateList])
+      context.registerMethod(Resources.formatQualifiedName(context.moduleId, method), new AskListMethod(teammates, providers, registry, kinds, askAccounts, method));
     context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.OutsideConnectionRead), new OutsideConnectionMethod(() => outside.readAsync()));
     context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.OutsideTokenReset), new OutsideConnectionMethod(() => outside.resetAsync()));
     context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.DailyBackupRead), new DailyBackupMethod(context.dailyBackup));

@@ -16,9 +16,9 @@ import {
   type IPlanUsageService, type IProvidersService, type ProviderKindRegistry, SharedMcpValues, type TeammatesService, SummaryTurn, TurnOutcome, TurnRequest
 } from "@noldova/teamrun.core";
 import { AuthStatus, MethodName, ReplyAction, RequestedSettings, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
-import { ClaudeAdapter, LocalAdapter, PiAdapter } from "@noldova/teamrun.providers";
 
 import { Resources } from "../resources.js";
+import { AskAccounts } from "./ask-accounts.js";
 import { DispatchedMethod } from "./dispatched-method.js";
 
 export class TeammateAskMethod implements IMethodHandler {
@@ -27,13 +27,18 @@ export class TeammateAskMethod implements IMethodHandler {
   private readonly registry: ProviderKindRegistry;
   private readonly plans: IPlanUsageService;
   private readonly folder: string;
+  private readonly accounts: AskAccounts;
+  private readonly method: MethodName;
 
-  public constructor(teammates: TeammatesService, providers: IProvidersService, registry: ProviderKindRegistry, plans: IPlanUsageService, folder: string) {
+  public constructor(teammates: TeammatesService, providers: IProvidersService, registry: ProviderKindRegistry, plans: IPlanUsageService, folder: string,
+    accounts: AskAccounts, method: MethodName) {
     this.teammates = teammates;
     this.providers = providers;
     this.registry = registry;
     this.plans = plans;
     this.folder = folder;
+    this.accounts = accounts;
+    this.method = method;
   }
 
   public async handleAsync(context: RequestContext): Promise<JsonValue> {
@@ -43,28 +48,47 @@ export class TeammateAskMethod implements IMethodHandler {
     const reader = JsonReader.fromValue(payload);
     const text = reader.readNonBlankString(ProtocolResources.textField);
     const schema = reader.hasField(Resources.askSchemaField) ? reader.readObject(Resources.askSchemaField).toJson() : null;
-    const teammate = await this.teammates.findAsync(reader.readNonBlankString(Resources.teammateIdField));
-    if (Object.isNull(teammate))
-      return Resources.askUnsupported;
-    const provider = await this.providers.findAsync(teammate.providerId);
-    if (Object.isNull(provider) || !provider.enabled || !this.registry.has(provider.kind))
-      return Resources.askUnsupported;
-    const adapter = this.registry.get(provider.kind);
-    if (!(adapter instanceof ClaudeAdapter || adapter instanceof LocalAdapter || adapter instanceof PiAdapter) || Object.isUndefined(adapter.askIsolated))
+    const direct = this.method === MethodName.ModelAsk;
+    const teammate = direct ? null : await this.teammates.findAsync(reader.readNonBlankString(Resources.teammateIdField));
+    if (!direct && Object.isNull(teammate))
+      return Resources.askMissingTeammate;
+    const id = teammate?.providerId ?? reader.readNonBlankString(Resources.providerIdField);
+    const selected = AskAccounts.selectedId(await this.accounts.listAsync(), id, teammate);
+    const provider = await this.providers.findAsync(selected);
+    if (Object.isNull(provider))
+      return Resources.askMissingProvider;
+    const adapter = AskAccounts.adapterOf(this.registry, provider);
+    if (Object.isNull(adapter))
       return Resources.askUnsupported;
     if (provider.authStatus === AuthStatus.LoggedOut || provider.authStatus === AuthStatus.Expired)
       return Resources.askSignIn;
-    const pool = adapter.descriptor.limitPoolOf(teammate.model);
-    if (this.plans.list().some(t => t.providerId === provider.id && (Object.isNull(t.pool) || t.pool === pool)
-      && t.usedUp && (Object.isNull(t.usedUpUntil) || Date.parse(t.usedUpUntil) > Date.now())))
-      return Resources.askLimit;
+    const model = Object.isNull(teammate) ? reader.readOptionalString(Resources.modelField) ?? null : teammate.model;
+    const effort = Object.isNull(teammate) ? reader.readOptionalString(Resources.effortField) ?? null : teammate.effort;
+    if (direct && Object.isNull(model) && !Object.isNull(effort))
+      return Resources.askMissingModel;
+    const pool = adapter.descriptor.limitPoolOf(model);
+    const limit = this.plans.list().find(t => t.providerId === provider.id && (Object.isNull(t.pool) || t.pool === pool)
+      && t.usedUp && (Object.isNull(t.usedUpUntil) || Date.parse(t.usedUpUntil) > Date.now()));
+    if (!Object.isUndefined(limit))
+      return TeammateAskMethod.limitOf(limit.usedUpUntil);
 
-    const requested = new RequestedSettings(provider.kind, teammate.model, teammate.effort, teammate.speed);
+    const requested = new RequestedSettings(provider.kind, model, effort, teammate?.speed ?? null);
     const request = new TurnRequest(provider, this.folder, Resources.formatQuestion(text, schema), requested, null, [], null, null, {}, false, null, [], null,
       undefined, SharedMcpValues.none, null, true, null, false, null, [], null, false, undefined, undefined, schema, true);
     const listener = new SummaryTurn(null, (windows, at) => this.plans.record(provider.kind, provider.id, windows, at));
     try {
       signal.throwIfAborted();
+      if (direct && !Object.isNull(model)) {
+        const catalog = await this.registry.usingAsync(adapter, () => adapter.listModels(provider, true), signal);
+        signal.throwIfAborted();
+        if (catalog.signedIn === false)
+          return Resources.askSignIn;
+        const choice = catalog.models.find(t => t.id === model && Object.isNull(t.unavailableReason));
+        if (Object.isUndefined(choice))
+          return Resources.askMissingModel;
+        if (!Object.isNull(effort) && !choice.effortLevels?.includes(effort))
+          return Resources.askMissingEffort;
+      }
       await mkdir(this.folder, { recursive: true });
       const result = await this.registry.usingAsync(adapter, () => {
         signal.throwIfAborted();
@@ -77,11 +101,11 @@ export class TeammateAskMethod implements IMethodHandler {
       if (result.action === ReplyAction.SignIn)
         return Resources.askSignIn;
       if (!Object.isNull(result.limit))
-        return Resources.askLimit;
+        return TeammateAskMethod.limitOf(result.limit.resetsAt);
       const text = listener.text;
       if (result.outcome !== TurnOutcome.Completed || text.length === 0)
         return Resources.askFailed;
-      return DispatchedMethod.replyOf(MethodName.TeammateAsk, payload, {
+      return DispatchedMethod.replyOf(this.method, payload, {
         [ProtocolResources.textField]: text, [ProtocolResources.askUsageField]: listener.usage?.toJson() ?? null
       });
     }
@@ -89,8 +113,12 @@ export class TeammateAskMethod implements IMethodHandler {
       return signal.aborted ? Resources.askCancelled : Resources.askFailed;
     }
     finally {
-      if (!Object.isNull(listener.usage))
+      if (!Object.isNull(teammate) && !Object.isNull(listener.usage))
         await this.teammates.recordAskUsageAsync(teammate.id, listener.usage);
     }
+  }
+
+  private static limitOf(resetsAt: string | null): JsonValue {
+    return Object.isNull(resetsAt) ? Resources.askLimit : { ...Resources.askLimit, [ProtocolResources.resetsAtField]: new Date(resetsAt).toISOString() };
   }
 }
