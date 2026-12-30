@@ -313,13 +313,14 @@ describe("ChatStoreService", () => {
     await store.initialize();
     expect([...context.events].sort()).toEqual([
       "teamrun.apiKeysChanged",
-      "teamrun.approvalCreated", "teamrun.approvalUpdated", "teamrun.attachedFolderChanged", "teamrun.backgroundTaskOutput", "teamrun.backgroundTaskUpdated", "teamrun.backgroundTasksCleared",
+      "teamrun.approvalCreated", "teamrun.approvalUpdated", "teamrun.attachedFolderChanged", "teamrun.automationsChanged", "teamrun.backgroundTaskOutput", "teamrun.backgroundTaskUpdated", "teamrun.backgroundTasksCleared",
       "teamrun.branchPushed", "teamrun.chatDeleted", "teamrun.chatRewound", "teamrun.dailyBackupChanged", "teamrun.detailAppended", "teamrun.detailUpdated",
       "teamrun.instructionsChanged", "teamrun.messageCreated", "teamrun.messageSendAbandoned", "teamrun.messageSending", "teamrun.messageUpdated", "teamrun.messagesMoved", "teamrun.modelListWaitsChanged", "teamrun.notPutBackChanged",
       "teamrun.organizationChanged", "teamrun.organizationLayoutUpdated", "teamrun.organizationRemoved", "teamrun.outsideConnectionChanged", "teamrun.panelRequested", "teamrun.personFlagsChanged", "teamrun.planUsageCleared", "teamrun.planUsageUpdated", "teamrun.plansCleared", "teamrun.projectFolderChanged", "teamrun.projectsLayoutUpdated", "teamrun.providerKindInstallationChanged", "teamrun.providerKindsChanged",
       "teamrun.providerSignInsChanged", "teamrun.providerUpdated", "teamrun.pullRequestCreated", "teamrun.pullRequestReleased", "teamrun.remindersChanged", "teamrun.replyCheckpointEnded", "teamrun.replyCheckpointStarted", "teamrun.replyCompactionEnded",
       "teamrun.replyCompactionStarted", "teamrun.replyRetryEnded", "teamrun.replyRetrying", "teamrun.replyThinking", "teamrun.signInLink",
-      "teamrun.stateInvalidated", "teamrun.stateResyncRequested", "teamrun.teammateIssuesChanged", "teamrun.teammatePullRequestsChanged", "teamrun.usedTeammatesChanged", "teamrun.waitingMessagesChanged", "teamrun.windowReloadRequested"
+      "teamrun.stateInvalidated", "teamrun.stateResyncRequested", "teamrun.teammateIssuesChanged", "teamrun.teammatePullRequestsChanged", "teamrun.usedTeammatesChanged", "teamrun.waitingMessagesChanged", "teamrun.windowReloadRequested",
+      "teamrun.workChecksChanged"
     ]);
     expect(context.events.filter(t => !declaration.contributes.events.includes(t))).toEqual([]);
     expect(context.watchedSettings).toEqual(["teamrun.sendKey", "teamrun.whileReplying"]);

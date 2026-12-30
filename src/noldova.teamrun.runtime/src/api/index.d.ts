@@ -115,6 +115,7 @@ import type { DataRecord, DataSource } from "@noldova/context.data";
 import type { SqlConnection, SqlDialect, SqlProvider, SqlQuery, SqlSession, SqlTransaction } from "@noldova/context.data.sql";
 import type {
   AttachmentInput,
+  Automation,
   Chat,
   ChatWork,
   CreatedPullRequest,
@@ -1863,6 +1864,14 @@ export declare class Resources {
    * @returns The line.
    */
   public static formatHeldRuntime(held: number, processor: number, times: ReadonlyMap<string, number>, requests: readonly string[]): string;
+  /** The command that opens the page of the automations. */
+  public static readonly showAutomationsCommand: string;
+  /** The kind of the notice that an automation turned itself off, without the module's id. */
+  public static readonly automationOffNotice: string;
+  /** The kind of the notice that a run of an automation waits for the person's permission, without the module's id. */
+  public static readonly automationWaitsNotice: string;
+  /** The text of the notice that a run waits for the person's permission. */
+  public static readonly automationWaitsText: string;
   /** The notice kind of a provider's new version, without the module's id. */
   public static readonly providerUpdateAvailableNotice: string;
   /** The notice kind of an update that ended well, without the module's id. */
@@ -1997,6 +2006,18 @@ export declare class Resources {
    */
   public static formatChatPagesNotRemoved(chatId: string, kind: string): string;
 
+  /**
+   * The title of the notice that a run waits for the person's permission.
+   * @param name The automation's name when the run started.
+   * @returns The title.
+   */
+  public static formatAutomationWaits(name: string): string;
+  /**
+   * The title of the notice that an automation turned itself off.
+   * @param name The automation's name.
+   * @returns The title.
+   */
+  public static formatAutomationOff(name: string): string;
   /**
    * The title of a failed reply's notice.
    * @param name The teammate's name, or null for a reply from before every reply had a teammate.
@@ -5210,6 +5231,33 @@ export declare class WrittenTimes {
    * @returns It in `desktop.dateTimeFormat`.
    */
   public dateTimeOf(at: string): string;
+}
+
+/**
+ * Posts `teamrun.automationOff` for an automation that turned itself off, with the reason, which opens the automations, and
+ * `teamrun.automationWaits` for a run that waits for the person's permission, which opens the run's chat. The first goes once the automation is
+ * turned on or changed, or is gone; the second once a window shows that chat or the run waits no longer, and
+ * a later request of the run posts it again.
+ */
+export declare class AutomationNotices implements IEventListener, Disposable {
+  /**
+   * Initializes the notices and starts following the shown chats.
+   * @param context The part's context, which posts the notices and logs one it refuses.
+   * @param windows Core's windows, which tell whether a window shows a chat and when one does.
+   * @param automations The automations as they are now, so that one already off isn't told again.
+   */
+  public constructor(context: INotificationContext, windows: IShownChats, automations: readonly Automation[]);
+
+  /**
+   * Posts and dismisses the notices as `AutomationsChanged` reports the automations and their runs, and `MessageUpdated` a run's reply.
+   * @param event Core's event.
+   */
+  public onEvent(event: Event): void;
+
+  /**
+   * Stops following the shown chats and dismisses the notices still up.
+   */
+  public [Symbol.dispose](): void;
 }
 
 /**

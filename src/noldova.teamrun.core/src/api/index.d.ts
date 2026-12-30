@@ -22,9 +22,14 @@ import type { CaptureRequest, CaptureResult, CheckpointList, CompareRequest, Com
   StorageList } from "@noldova/checkpoints.protocol";
 import type { ServiceException, ServiceResponseInfo } from "@noldova/teamrun.services";
 import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, ImageHeader, IMcpToolHost, McpToolCallParams, McpToolListParams, MessageStatus, ModelListSource,
-  ProviderSignInCommand, UsageResetAnswer, UsageResetParams, UsageResets } from "@noldova/teamrun.protocol";
+  MessageSender, ProviderSignInCommand, SenderAutomation, UsageResetAnswer, UsageResetParams, UsageResets } from "@noldova/teamrun.protocol";
 import type {
   AccountOrder,
+  AutomationHoldParams,
+  AutomationIdParams,
+  AutomationSaveParams,
+  AutomationsPayload,
+  AutomationSwitchParams,
   ApiKey,
   ApiKeyCreateParams,
   Instruction,
@@ -279,7 +284,9 @@ import type {
   OrganizationUpdateParams,
   WrittenTime,
   LinkTarget,
-  UnreadCommits
+  UnreadCommits,
+  CheckedRun, PrivateFolder, PrivateFoldersParams, PrivateFoldersPayload,
+  WorkCheck, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams
 } from "@noldova/teamrun.protocol";
 
 /**
@@ -1061,6 +1068,12 @@ export interface IProviderAdapter {
    * @returns The turn's result, or `null` when the provider runs no isolated turn for the request's provider, without starting it.
    */
   askIsolated?(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null>;
+
+  /**
+   * Says what a check may give the provider's installed version; absent for a provider that can't check. Asked for the choice and before each question.
+   * With {@link CheckerReach.Folder} it reads in `explorerMode`; with {@link CheckerReach.Material} it answers through `askIsolated`.
+   */
+  checkerReachAsync?(): Promise<CheckerReach>;
 
   /**
    * Tells the provider that the member of these sessions plans first again, so any query it keeps open for them, such as one whose background
@@ -2115,7 +2128,7 @@ export interface IChatsService extends IGitHubAccountAnswers {
   listMembersAsync(params: ChatIdParams, transaction?: SqlTransaction): Promise<readonly ChatMember[]>;
 
   /**
-   * Lists the chats in which a teammate has its own permission mode, or model, effort and speed, the chat last updated first; none for an unknown teammate.
+   * Lists the chats a teammate is in, each with the permission mode, or model, effort and speed, it has only there, the chat last updated first; none for an unknown teammate.
    */
   listTeammateSettingsAsync(params: TeammateIdParams): Promise<readonly TeammateChatSettings[]>;
 
@@ -4072,6 +4085,65 @@ export interface IChatEngine {
    * @returns The reminders that still wait in the chat.
    */
   cancelReminderAsync(params: ReminderCancelParams): Promise<ChatRemindersPayload>;
+  /**
+   * Lists the checks of a chat's replies, each with the files that changed since; one that TeamRun was closed during reads as failed.
+   * @param params The chat.
+   */
+  listWorkChecksAsync(params: ChatIdParams): Promise<WorkChecksPayload>;
+  /**
+   * Reads who can check a reply's work and what would build and test it, or why no check can start.
+   * @param params The reply.
+   */
+  readWorkCheckAsync(params: MessageIdParams): Promise<WorkCheckOptions>;
+  /**
+   * Starts a check of a reply's work and goes on with it after the answer.
+   * @param params The reply, the checker and the commands the person agreed to.
+   * @throws {ServiceException} When no check can start.
+   */
+  startWorkCheckAsync(params: WorkCheckStartParams): Promise<WorkCheck>;
+  /**
+   * Stops a check with everything it started; one that doesn't run changes nothing.
+   * @param params The reply.
+   */
+  stopWorkCheckAsync(params: MessageIdParams): Promise<void>;
+  /**
+   * Notes that the person accepts checked work.
+   * @param params The reply.
+   * @throws {ServiceException} While the check runs, or when there is none.
+   */
+  acceptWorkCheckAsync(params: MessageIdParams): Promise<void>;
+  /**
+   * Sends checked work back to its author, once, and ends the check.
+   * @param params The reply and the person's words.
+   * @throws {ServiceException} While the check runs or the work is on its way, or when there is none.
+   */
+  sendWorkBackAsync(params: WorkCheckSendBackParams): Promise<void>;
+  /** Reads the list of private folders, with the folders to ask the person about. */
+  listPrivateFoldersAsync(): Promise<PrivateFoldersPayload>;
+  /**
+   * Takes one folder off the list of private folders.
+   * @param folder The folder, as the list was read.
+   * @throws {ServiceException} When its entries or their place changed since, or the list can't be changed.
+   */
+  removePrivateFolderAsync(folder: PrivateFolder): Promise<void>;
+  /**
+   * Puts folders on the list of private folders.
+   * @param params The folders.
+   * @throws {ServiceException} When the list can't be changed.
+   */
+  addPrivateFoldersAsync(params: PrivateFoldersParams): Promise<void>;
+  /**
+   * Puts a folder back on the list that left it, as the person answered.
+   * @param folder The folder, as the list was read.
+   * @throws {ServiceException} When its question changed since, or the list can't be changed.
+   */
+  keepPrivateFolderAsync(folder: PrivateFolder): Promise<void>;
+  /**
+   * Notes that a folder is no longer private, as the person answered.
+   * @param folder The folder, as the list was read.
+   * @throws {ServiceException} When the list holds it again, its question changed since, or the list can't be changed.
+   */
+  freePrivateFolderAsync(folder: PrivateFolder): Promise<void>;
 
   /**
    * Lists the reminders the running turn's teammate has waiting in the turn's chat, also those it set in an earlier session.
@@ -5102,6 +5174,66 @@ export declare class Resources {
    * reader treats it as data from an unknown sender.
    */
   public static readonly commandLineSenderPrefix: string;
+  /** The permission level of a mode that only reads. */
+  public static readonly handOffReadOnlyLevel: number;
+  /** The permission level of a mode that asks before an edit. */
+  public static readonly handOffAsksLevel: number;
+  /** The permission level of a mode that edits without asking. */
+  public static readonly handOffEditsUnaskedLevel: number;
+  /** The permission level of an unrestricted mode, and of one the provider doesn't list. */
+  public static readonly handOffUnrestrictedLevel: number;
+  /** How many runs are kept besides those still open. */
+  public static readonly automationRunsKept: number;
+  /** How long the clock waits for the next check at most, in milliseconds. */
+  public static readonly automationCheckInterval: number;
+  /** How long the time zone it read counts, in milliseconds, while no automation is due. */
+  public static readonly zoneReadInterval: number;
+  /** How long it waits while a run works, in milliseconds. */
+  public static readonly automationFollowInterval: number;
+  /** Why a run started after its time. */
+  public static readonly automationLate: string;
+  /** Why a run started: the person asked for it. */
+  public static readonly automationStartedByPerson: string;
+  /** Why a run was skipped: the last one still waited for the person. */
+  public static readonly automationSkippedWaiting: string;
+  /** Why a run was skipped: the last one still worked. */
+  public static readonly automationSkippedWorking: string;
+  /** How many failures in a row turn an automation off. */
+  public static readonly automationFailuresAllowed: number;
+  /** Why a run counts as stopped: its reply is gone. */
+  public static readonly automationReplyGone: string;
+  /** Why a run failed when its reply doesn't say it, or when the start broke off. */
+  public static readonly automationReplyFailed: string;
+  /** Why a run failed: nobody replied, as the teammate's provider is signed out or turned off. */
+  public static readonly automationNoReply: string;
+  /** The refusal of one more automation than TeamRun keeps. */
+  public static readonly automationsFull: string;
+  /** The refusal of a rule that runs once, whose time has passed. */
+  public static readonly automationTimePassed: string;
+  /** The refusal of a start by hand while the last run works. */
+  public static readonly automationStillWorks: string;
+  /** The refusal of a start by hand while two others work. */
+  public static readonly automationsBusy: string;
+  /** The refusal of a start by hand while a teammate works in the chat. */
+  public static readonly automationChatBusy: string;
+  /** The refusal of a rule whose teammate is gone. */
+  public static readonly automationTeammateGone: string;
+  /** The refusal of a rule whose project is gone. */
+  public static readonly automationProjectGone: string;
+  /** The refusal of a rule whose chat is gone. */
+  public static readonly automationChatGone: string;
+  /** The refusal of a rule whose chat the teammate isn't in. */
+  public static readonly automationNotInChat: string;
+  /** The refusal of a change to an automation that is gone. */
+  public static readonly automationGone: string;
+  /** The line of a run for times that passed while nothing could start. */
+  public static formatAutomationMissed(count: number): string;
+  /** The note of an automation that waits for an account's usage. */
+  public static formatAutomationUsedUp(until: string | null): string;
+  /** The note of an automation that turned itself off. */
+  public static formatAutomationTurnedOff(failures: number, reason: string | null): string;
+  /** Why a run doesn't start while a command runs in its chat in a mode the run can't have. */
+  public static readonly automationEndsTasks: string;
   /**
    * The title of the card a message from the command line without a sender token shows before it starts a teammate in a mode that allows more
    * than read-only.
@@ -5254,6 +5386,8 @@ export declare class Resources {
   public static readonly privateFoldersFile: string;
   /** The version of that file's form TeamRun reads: 1. */
   public static readonly privateFoldersVersion: number;
+  /** How many times TeamRun looks at a folder while the list keeps changing before it takes the list as unreadable. */
+  public static readonly privateFoldersLooks: number;
   /** The mark of a file whose content couldn't be read, which counts as changed. */
   public static readonly unreadFileMark: string;
   /** The longest text of one changed file a checker is shown: 40,000 characters. */
@@ -5264,6 +5398,10 @@ export declare class Resources {
   public static readonly maximumNamedLeftFiles: number;
   /** The paths of files that usually hold secrets, whose text a checker isn't shown. */
   public static readonly secretFilePattern: RegExp;
+  /** How many milliseconds the build and the tests of a check have together. */
+  public static readonly workCheckRunLimit: number;
+  /** How many milliseconds a check waits before it looks at the author's reply again. */
+  public static readonly workCheckWait: number;
   /** Why a check can't start when the checkpoint from before the reply is gone. */
   public static readonly workCheckFilesGone: string;
   /** Why a check can't start when Git doesn't say which files it ignores. */
@@ -5278,8 +5416,16 @@ export declare class Resources {
   public static readonly workCheckAgain: string;
   /** What stands before the files a checker is only told the names of. */
   public static readonly workCheckLeft: string;
+  /** What the build is called in a check's result. */
+  public static readonly workCheckBuild: string;
+  /** What the tests are called in a check's result. */
+  public static readonly workCheckTests: string;
+  /** The most characters of a command's output that a check keeps. */
+  public static readonly maximumCheckedOutput: number;
   /** What a checker is told when more files may have changed. */
   public static readonly workCheckIncomplete: string;
+  /** What the window asks when more than one folder left the list of private folders without a click. */
+  public static readonly privateFoldersGone: string;
   /** What stands under a text that was cut. */
   public static readonly workCheckShortened: string;
   /** What a message that sends work back says about the blocks under the person's words. */
@@ -9220,6 +9366,30 @@ export declare class Resources {
   public static formatOutsideCapEndsTasks(chatId: string): string;
 
   /**
+   * Why a run doesn't start when its provider has no mode within the one the automation was saved with.
+   * @param provider The provider's name.
+   */
+  public static formatAutomationModeUnkept(provider: string): string;
+
+  /**
+   * Why an automation isn't saved for a teammate whose provider is gone.
+   * @param teammate The teammate's name.
+   */
+  public static formatAutomationProviderMissing(teammate: string): string;
+
+  /**
+   * Why an automation isn't saved with a mode above its teammate's own.
+   * @param teammate The teammate's name.
+   */
+  public static formatAutomationModeTooHigh(teammate: string): string;
+
+  /**
+   * The words before an automation's message in the prompt of the teammate that answers it.
+   * @param name The automation's name.
+   */
+  public static formatAutomationSenderPrefix(name: string): string;
+
+  /**
    * The title of a teammate's Organization chat.
    * @param name The teammate's name.
    */
@@ -12701,6 +12871,16 @@ export declare class TurnRequest {
   public readonly instructionEdits: ReadonlyMap<string, string>;
   /** Whether a length limit must fail even an isolated turn. */
   public readonly requiresCompleteAnswer: boolean;
+  /**
+   * Whether the provider's own rules for reading files keep the turn from files that usually hold secrets; `false` by default. An adapter
+   * whose provider has no such rules ignores it.
+   */
+  public readonly leavesSecretFiles: boolean;
+  /**
+   * Asks once more whether the prompt may go out, or `null` when nothing has to be asked. The adapter calls it on every start, after everything it
+   * waits for and with no other wait before it sends; a rejection ends the turn with nothing sent.
+   */
+  public readonly confirmSending: (() => Promise<void>) | null;
   /** The requested JSON form for an isolated answer, or null for plain text. */
   public readonly answerSchema: JsonObject | null;
 
@@ -12733,6 +12913,8 @@ export declare class TurnRequest {
    * @param selectServers Selects the shared MCP servers for the turn once its plan is approved, until its signal ends that; none by default.
    * @param answerSchema The JSON schema to use for a structured answer from an isolated provider.
    * @param requiresCompleteAnswer Reject a truncated answer to a question from another program.
+   * @param leavesSecretFiles Whether the provider's rules keep the turn from files that usually hold secrets; `false` by default.
+   * @param confirmSending Asks right before the prompt goes out whether it may; `null` by default.
    * @throws ArgumentException when a text is blank.
    */
   public constructor(
@@ -12762,7 +12944,34 @@ export declare class TurnRequest {
     instructionEdits?: ReadonlyMap<string, string>,
     selectServers?: (signal: AbortSignal) => Promise<SharedMcpSelection>,
     answerSchema?: JsonObject | null,
-    requiresCompleteAnswer?: boolean);
+    requiresCompleteAnswer?: boolean,
+    leavesSecretFiles?: boolean,
+    confirmSending?: (() => Promise<void>) | null);
+
+  /**
+   * Makes the request of a turn that only reads: without TeamRun's tools, shared servers, sub-agents, extra folders or memory, and away from
+   * files that usually hold secrets where the provider has rules for that.
+   * @param provider The provider, or `null`.
+   * @param workingDirectory The folder it reads; must not be blank.
+   * @param prompt The question; must not be blank.
+   * @param requested The settings, with a mode that only reads.
+   * @param resumeNativeSessionId The session to resume, or `null`.
+   * @param freshPrompt The question for a fresh session.
+   * @param confirmSending Asks right before the question goes out whether it may; `null` by default.
+   */
+  public static reading(provider: Provider | null, workingDirectory: string, prompt: string, requested: RequestedSettings, resumeNativeSessionId: string | null,
+    freshPrompt: string, confirmSending?: (() => Promise<void>) | null): TurnRequest;
+
+  /**
+   * Makes the request of a turn that only answers from its question, with no tools, no shared servers and nothing to resume.
+   * @param provider The provider, or `null`.
+   * @param workingDirectory An empty folder of TeamRun's own; must not be blank.
+   * @param prompt The question; must not be blank.
+   * @param requested The settings.
+   * @param confirmSending Asks right before the question goes out whether it may; `null` by default.
+   */
+  public static answering(provider: Provider | null, workingDirectory: string, prompt: string, requested: RequestedSettings,
+    confirmSending?: (() => Promise<void>) | null): TurnRequest;
 
   /**
    * Routes the sender token that the provider's process still holds from an earlier turn to this turn's reply until the reply ends, so a
@@ -16013,7 +16222,7 @@ export declare class ChatsService implements IChatsService {
   public listMembersAsync(params: ChatIdParams, transaction?: SqlTransaction): Promise<readonly ChatMember[]>;
 
   /**
-   * Lists the chats in which a teammate has its own permission mode, or model, effort and speed, the chat last updated first; none for an unknown teammate.
+   * Lists the chats a teammate is in, each with the permission mode, or model, effort and speed, it has only there, the chat last updated first; none for an unknown teammate.
    */
   public listTeammateSettingsAsync(params: TeammateIdParams): Promise<readonly TeammateChatSettings[]>;
 
@@ -20433,6 +20642,12 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public onCommandAlone(): void;
 
   /**
+   * Shows the reply as started on its account (`Provenance.awaitsAccount`), for work TeamRun asks of the account itself, without `executeAsync`.
+   * @returns When the reply is stored and told.
+   */
+  public takeAccountAsync(): Promise<void>;
+
+  /**
    * Notes a helper of this reply, so its asks are checked against its own planning when it is a handed teammate.
    * @param helper The helper.
    */
@@ -20765,6 +20980,159 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public moveCommandsAsync(by: string | null, allowAsync: () => Promise<void>): Promise<CommandMoveResult>;
 }
 
+/** What a message's sender sets as the limit of the answers it starts: a message from outside, or a run an automation started. */
+export declare class AnswerLimit {
+  /** No limit: a person's own message. */
+  public static readonly none: AnswerLimit;
+  /** The limit of a message from outside. */
+  public static readonly outside: AnswerLimit;
+  /** Whether the message came from outside. */
+  public readonly isOutside: boolean;
+  /** The automation that started the run, with the mode the run may not pass; or null. */
+  public readonly automation: SenderAutomation | null;
+  public constructor(isOutside: boolean, automation: SenderAutomation | null);
+  /** The limit a stored sender sets; none for a person's own message. */
+  public static of(sender: MessageSender | null): AnswerLimit;
+  /** The limit a message sets by itself: the one kept in it, else its sender's; the one of a message from outside for a wake that keeps none. */
+  public static ofMessage(message: Message): AnswerLimit;
+  /** Whether the message keeps a limit of its own, for when the replies it follows from are gone. */
+  public static isKeptBy(message: Message): boolean;
+  /** The limit that keeps to all of these; none for none. */
+  public static lowestOf(limits: readonly AnswerLimit[]): AnswerLimit;
+  /** What a message keeps of the limit in its payload, also that there is none. */
+  public get kept(): JsonObject;
+  /** Whether both limits allow the same. */
+  public equals(other: AnswerLimit): boolean;
+}
+
+/** The permission mode an automation is saved with, on the kind of the teammate's provider. */
+export declare class AutomationMode {
+  public readonly kind: string;
+  /** The mode's id, or null for a default that the provider doesn't name. */
+  public readonly id: string | null;
+  /** How much the mode allows, from 0, read only; null where TeamRun can't tell. */
+  public readonly level: number | null;
+  /** The name a person reads, or null for a mode the provider doesn't list. */
+  public readonly name: string | null;
+  public constructor(kind: string, id: string | null, level: number | null, name: string | null);
+}
+
+/** Which modes a run may use: the saved one, and those TeamRun knows to allow no more. */
+export declare class AutomationModes {
+  /** How much a mode allows, or null for one the provider doesn't list or doesn't mark. */
+  public static levelOf(adapter: IProviderAdapter, id: string | null): number | null;
+  /** Whether the first mode is known to allow less than the other, or no more than reading. */
+  public static isLower(adapter: IProviderAdapter, id: string | null, other: string | null): boolean;
+  /** The mode a run uses while the teammate is in this one, as the only item; empty where none is known to keep to the saved one. */
+  public static within(adapter: IProviderAdapter, mode: string | null, saved: SenderAutomation): readonly (string | null)[];
+  /** The same mode, refused with a Conflict where there is none. */
+  public static requireWithin(adapter: IProviderAdapter, mode: string | null, saved: SenderAutomation): string | null;
+}
+
+/** The message a run starts with. */
+export declare class AutomationSend {
+  public readonly chatId: string;
+  public readonly teammateId: string;
+  public readonly text: string;
+  /** The automation's name, which the message shows as its sender. */
+  public readonly name: string;
+  public readonly automation: SenderAutomation;
+  /** Whether the teammate's session and reminders in the chat end with this message, so that the run knows nothing of an earlier one. */
+  public readonly startsAnew: boolean;
+  public constructor(chatId: string, teammateId: string, text: string, name: string, automation: SenderAutomation, startsAnew: boolean);
+}
+
+/** Says that a teammate's account and every one it hands over to is used up, and until when, where that is known. */
+export declare class AutomationUsage {
+  public readonly until: string | null;
+  public constructor(until: string | null);
+}
+
+/** Creates the `automations` and `automationRuns` tables, each row its JSON, with an index on a run's automation. */
+export declare class AutomationsMigration extends SqlMigration {
+  public constructor();
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** The time zone the computer has now. */
+export interface IComputerZone {
+  /** Its IANA name, such as `Europe/Berlin`. */
+  readAsync(): Promise<string>;
+}
+
+/**
+ * Reads the computer's time zone from a new process each time, since a running one may keep the zone it started with; a `TZ` in the environment
+ * stays the one that counts. It changes nothing in this process, so the programs it starts keep the environment they had.
+ */
+export declare class ComputerZone implements IComputerZone {
+  /**
+   * @param log Says when the zone couldn't be read; `null` for none.
+   * @param program The program that runs as Node; this process's own by default.
+   * @param environment The environment the program starts with; this process's own by default.
+   */
+  public constructor(log?: ILog | null, program?: string, environment?: NodeJS.ProcessEnv);
+  /** The zone it reads, or the last one it read, first this process's own, when it can't read it. */
+  public readAsync(): Promise<string>;
+}
+
+/** What the automations need of the engine. */
+export interface IAutomationEngine {
+  /** Whether the app's own Stop agents is on. */
+  readonly areAgentsStopped: boolean;
+  createChatAsync(params: ChatCreateParams): Promise<Chat>;
+  cancelAsync(params: MessageIdParams): Promise<Message>;
+  /** Whether a teammate works in the chat, or something holds it. */
+  isChatBusyAsync(chatId: string): Promise<boolean>;
+  /**
+   * Sends a run's message; refused once `stopped` aborts. `keepAsync` saves what belongs to the run in the message's own transaction, so a refused
+   * or broken-off send leaves nothing behind, the ended session included.
+   */
+  sendAutomationAsync(send: AutomationSend, stopped: AbortSignal,
+    keepAsync: (reply: Message, transaction: SqlTransaction) => Promise<void>): Promise<MessageSendResult>;
+  /** The open replies one automation started, those of the teammates its run called included; with null, those of every automation. */
+  listAutomationRepliesAsync(automationId: string | null): Promise<readonly Message[]>;
+  /** The mode to save: the chosen one, or the teammate's own; refused when it allows more than the teammate has there. */
+  automationModeAsync(teammateId: string, chatId: string | null, mode: string | null): Promise<AutomationMode>;
+  /** Null while the teammate, or one it hands over to, can answer within the automation's mode. */
+  automationUsageAsync(teammateId: string, chatId: string | null, automation: SenderAutomation): Promise<AutomationUsage | null>;
+  /** Whether the running reply of this token belongs to a run an automation started. */
+  startedByItselfAsync(senderToken: string): Promise<boolean>;
+}
+
+/** The automations as the person sees and changes them; each call answers with all of them. */
+export interface IAutomationsService {
+  listAsync(): Promise<AutomationsPayload>;
+  saveAsync(params: AutomationSaveParams): Promise<AutomationsPayload>;
+  removeAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
+  switchAsync(params: AutomationSwitchParams): Promise<AutomationsPayload>;
+  runNowAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
+  stopAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
+  holdAsync(params: AutomationHoldParams): Promise<AutomationsPayload>;
+}
+
+/**
+ * Keeps the automations and starts their runs while TeamRun is open. A run that finds its last one still open is skipped, at most two run at once,
+ * a missed time runs once, and three failures in a row turn an automation off.
+ * A time of day counts in the zone the computer has now, also when that changed since. Publishes `AutomationsChanged` after each change.
+ */
+export declare class AutomationsService implements IAutomationsService {
+  public constructor(context: DatabaseContext, engine: IAutomationEngine, chats: IChatsService, messages: IMessagesService, projects: IProjectsService,
+    teammates: ITeammatesService, zone: IComputerZone, events: IEventSink, timer: ITimer, log: ILog | null);
+  /** Starts the clock. */
+  public start(): void;
+  /** Stops the clock; nothing starts from then on. */
+  public stopClockAsync(): Promise<void>;
+  /** Looks once at what is due. */
+  public checkAsync(): Promise<void>;
+  public listAsync(): Promise<AutomationsPayload>;
+  public saveAsync(params: AutomationSaveParams): Promise<AutomationsPayload>;
+  public removeAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
+  public switchAsync(params: AutomationSwitchParams): Promise<AutomationsPayload>;
+  public runNowAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
+  public stopAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
+  public holdAsync(params: AutomationHoldParams): Promise<AutomationsPayload>;
+}
+
 /**
  * `IChatEngine` over the record, the registry, and the event sink: one open reply per
  * conversation, the provider's session resumed for the same kind and provider, and every change
@@ -20778,8 +21146,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
  * A teammate whose provider is turned off, signed out or of a kind that isn't registered doesn't start: the reply gets a note with the reason, and the same
  * wake tells the reply's teammate.
  */
-export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOutsideMessages, IPermissionAsker, ISenderCommands, ISenderSends,
-  ISenderTokens {
+export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkSource, IOutsideMessages, IPermissionAsker, ISenderCommands,
+  ISenderSends, ISenderTokens {
   /**
    * Initializes the engine.
    * @param context The context of the data directory, for the transaction that records a send.
@@ -21108,6 +21476,65 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
   public listRemindersAsync(params: ChatIdParams): Promise<ChatRemindersPayload>;
   /** @inheritdoc */
   public cancelReminderAsync(params: ReminderCancelParams): Promise<ChatRemindersPayload>;
+  /**
+   * Lists the checks of a chat's replies, each with the files that changed since; one that TeamRun was closed during reads as failed.
+   * @param params The chat.
+   */
+  public listWorkChecksAsync(params: ChatIdParams): Promise<WorkChecksPayload>;
+  /**
+   * Reads who can check a reply's work and what would build and test it, or why no check can start.
+   * @param params The reply.
+   */
+  public readWorkCheckAsync(params: MessageIdParams): Promise<WorkCheckOptions>;
+  /**
+   * Starts a check of a reply's work and goes on with it after the answer.
+   * @param params The reply, the checker and the commands the person agreed to.
+   * @throws {ServiceException} When no check can start.
+   */
+  public startWorkCheckAsync(params: WorkCheckStartParams): Promise<WorkCheck>;
+  /**
+   * Stops a check with everything it started; one that doesn't run changes nothing.
+   * @param params The reply.
+   */
+  public stopWorkCheckAsync(params: MessageIdParams): Promise<void>;
+  /**
+   * Notes that the person accepts checked work.
+   * @param params The reply.
+   * @throws {ServiceException} While the check runs, or when there is none.
+   */
+  public acceptWorkCheckAsync(params: MessageIdParams): Promise<void>;
+  /**
+   * Sends checked work back to its author, once, and ends the check.
+   * @param params The reply and the person's words.
+   * @throws {ServiceException} While the check runs or the work is on its way, or when there is none.
+   */
+  public sendWorkBackAsync(params: WorkCheckSendBackParams): Promise<void>;
+  /** Reads the list of private folders, with the folders to ask the person about. */
+  public listPrivateFoldersAsync(): Promise<PrivateFoldersPayload>;
+  /**
+   * Takes one folder off the list of private folders.
+   * @param folder The folder, as the list was read.
+   * @throws {ServiceException} When its entries or their place changed since, or the list can't be changed.
+   */
+  public removePrivateFolderAsync(folder: PrivateFolder): Promise<void>;
+  /**
+   * Puts folders on the list of private folders.
+   * @param params The folders.
+   * @throws {ServiceException} When the list can't be changed.
+   */
+  public addPrivateFoldersAsync(params: PrivateFoldersParams): Promise<void>;
+  /**
+   * Puts a folder back on the list that left it, as the person answered.
+   * @param folder The folder, as the list was read.
+   * @throws {ServiceException} When its question changed since, or the list can't be changed.
+   */
+  public keepPrivateFolderAsync(folder: PrivateFolder): Promise<void>;
+  /**
+   * Notes that a folder is no longer private, as the person answered.
+   * @param folder The folder, as the list was read.
+   * @throws {ServiceException} When the list holds it again, its question changed since, or the list can't be changed.
+   */
+  public freePrivateFolderAsync(folder: PrivateFolder): Promise<void>;
   /** @inheritdoc */
   public listOwnRemindersAsync(params: OwnReminderListParams): Promise<ChatRemindersPayload>;
   /** @inheritdoc */
@@ -21445,6 +21872,28 @@ export declare class ChatEngine implements IChatEngine, ILastingWorkSource, IOut
    * Cancels every running turn, stops every sub-agent, and resolves once they have ended.
    */
   public shutdown(): Promise<void>;
+
+  /** @inheritdoc */
+  public get areAgentsStopped(): boolean;
+
+  /** @inheritdoc */
+  public isChatBusyAsync(chatId: string): Promise<boolean>;
+
+  /** @inheritdoc */
+  public sendAutomationAsync(send: AutomationSend, stopped: AbortSignal,
+    keepAsync: (reply: Message, transaction: SqlTransaction) => Promise<void>): Promise<MessageSendResult>;
+
+  /** @inheritdoc */
+  public listAutomationRepliesAsync(automationId: string | null): Promise<readonly Message[]>;
+
+  /** @inheritdoc */
+  public automationModeAsync(teammateId: string, chatId: string | null, mode: string | null): Promise<AutomationMode>;
+
+  /** @inheritdoc */
+  public automationUsageAsync(teammateId: string, chatId: string | null, automation: SenderAutomation): Promise<AutomationUsage | null>;
+
+  /** @inheritdoc */
+  public startedByItselfAsync(senderToken: string): Promise<boolean>;
 }
 
 /**
@@ -21515,7 +21964,8 @@ export declare class RequestDispatcher {
     scratchRules?: IScratchRulesService | null,
     unusedFiles?: IUnusedFilesService | null,
     notPutBack?: INotPutBackService | null,
-    issues?: ITeammateIssuesService | null);
+    issues?: ITeammateIssuesService | null,
+    automations?: IAutomationsService | null);
 
   /**
    * Answers one request; never throws.
@@ -26961,6 +27411,8 @@ export declare class CheckCommands {
   public constructor(build: string | null, test: string | null, key: string);
   /** The commands there are, in the order they run. */
   public get all(): readonly string[];
+  /** What each command does, `"build"` or `"tests"`, with the command, in the order they run. */
+  public get steps(): readonly (readonly [string, string])[];
 }
 
 /** One fault a checker named. */
@@ -27012,12 +27464,18 @@ export declare class PrivateFolderList {
   public readonly state: PrivateListState;
   /** The folders on it; none unless it was read. */
   public readonly folders: readonly string[];
+  /** The folders a click took off the list. */
+  public readonly freed: readonly FreedFolder[];
+  /** Everything in the file, also what TeamRun doesn't know. */
+  public readonly fields: JsonObject;
   /**
    * Initializes the list.
    * @param state Whether it was read.
    * @param folders The folders; none by default.
+   * @param freed The folders a click took off; none by default.
+   * @param fields Everything in the file; nothing by default.
    */
-  public constructor(state: PrivateListState, folders?: readonly string[]);
+  public constructor(state: PrivateListState, folders?: readonly string[], freed?: readonly FreedFolder[], fields?: JsonObject);
 }
 
 /** What a reply changed, as a checker is shown it. */
@@ -27170,6 +27628,28 @@ export declare class PrivateFolderReader {
    * @returns Whether it is private; always when the list couldn't be read or a path can't be followed.
    */
   public isPrivateAsync(folder: string, list: PrivateFolderList): Promise<boolean>;
+  /**
+   * Tells whether a folder is another one or lies above it, by the paths and by the real paths.
+   * @param outer The folder that may hold the other.
+   * @param inner The other folder.
+   */
+  public holdsAsync(outer: string, inner: string): Promise<boolean>;
+  /**
+   * Tells whether two paths lead to the same folder.
+   * @param one A folder.
+   * @param other Another folder.
+   */
+  public isSameAsync(one: string, other: string): Promise<boolean>;
+  /**
+   * Reads a path's real path; for one that isn't on the disk, by its nearest part that is.
+   * @param path An absolute path.
+   */
+  public static realAsync(path: string): Promise<string>;
+  /**
+   * Names folders with their real paths, as the list holds them.
+   * @param folders The folders.
+   */
+  public static withPlacesAsync(folders: readonly string[]): Promise<readonly string[]>;
 }
 
 /** Reads what a reply changed, for a check. */
@@ -27190,4 +27670,185 @@ export declare class WorkChangeReader {
    * @throws {WorkCheckException} When the checkpoint can't be compared any more, or Git doesn't say which files it ignores.
    */
   public readAsync(folder: WorkFolder, checkpoint: string, replies: readonly Message[], signal: AbortSignal): Promise<WorkChange>;
+}
+
+/** Creates the tables for the checks of replies, the commands the person agreed to, and the private folders TeamRun saw last. */
+export declare class WorkChecksMigration extends SqlMigration {
+  /** Uses the fixed migration id. */
+  public constructor();
+  /** Creates the tables. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** What of a change a provider's checker gets. */
+export declare enum CheckerReach {
+  /** Nothing: it can't check. */
+  None = "None",
+  /** Only the change in its question, with no folder and no tools. */
+  Material = "Material",
+  /** The change, and the folder to read. */
+  Folder = "Folder"
+}
+
+/** How a folder stands to the list of private folders. */
+export declare enum PrivateStandingState {
+  /** It isn't private. */
+  Open = "Open",
+  /** It is private. */
+  Private = "Private",
+  /** It was private, and left the list without a click; it counts as private until the person answers. */
+  Asked = "Asked",
+  /** The list can't be read, so it counts as private. */
+  Unreadable = "Unreadable"
+}
+
+/** A folder a click took off the list of private folders. */
+export declare class FreedFolder {
+  /** The folder. */
+  public readonly folder: string;
+  /** When, as an ISO 8601 UTC time. */
+  public readonly at: string;
+  /**
+   * Initializes the entry.
+   * @param folder The folder.
+   * @param at When.
+   */
+  public constructor(folder: string, at: string);
+}
+
+/** How a folder stands to the list of private folders, with the folders the person is asked about. */
+export declare class PrivateStanding {
+  /** How it stands. */
+  public readonly state: PrivateStandingState;
+  /** The folders that left the list without a click; none unless the person is asked. */
+  public readonly gone: readonly PrivateFolder[];
+  /**
+   * Initializes the standing.
+   * @param state How it stands.
+   * @param gone The folders the person is asked about; none by default.
+   */
+  public constructor(state: PrivateStandingState, gone?: readonly PrivateFolder[]);
+}
+
+/** Builds and tests checked work, both within one limit of time. */
+export declare class CheckRunner {
+  /**
+   * Initializes the runner.
+   * @param starter What starts a command, or `null` when TeamRun can't.
+   * @param timer Tells the time.
+   */
+  public constructor(starter: ICommandStarter | null, timer: ITimer);
+  /**
+   * Runs the commands one after the other and stops at the first that fails, at the limit, or when the signal ends it, each time with every
+   * program they started. A run counts as passed only when none of the files changed since it began.
+   * @param folder The folder to run in.
+   * @param files The files of the work.
+   * @param commands The commands the person agreed to, or `null` to run nothing.
+   * @param signal Ends the run.
+   * @param showAsync Told what runs now.
+   * @returns How it ended.
+   */
+  public runAsync(folder: string, files: readonly string[], commands: CheckCommands | null, signal: AbortSignal,
+    showAsync: (run: CheckedRun) => Promise<void>): Promise<CheckedRun>;
+}
+
+/** Listens to a checker's turn: keeps its last text, and refuses whatever it asks for. */
+export declare class CheckerTurn implements ITurnListener {
+  /**
+   * Initializes the listener.
+   * @param recordPlan Told how much of the provider's plan is used.
+   */
+  public constructor(recordPlan: (windows: readonly PlanWindow[], readAt: string) => void);
+  /** The checker's last text, or empty. */
+  public get answer(): string;
+  public onStartedAsync(): Promise<void>;
+  public onDetailAsync(detail: TurnDetail): Promise<void>;
+  public onThinking(): void;
+  public onCompacting(): void;
+  public onApprovalRequested(ask: ApprovalAsk): Promise<string>;
+  public onQuestionsAsked(): Promise<readonly QuestionAnswer[] | null>;
+  public onQuestionsPostedAsync(): Promise<void>;
+  public onObservedAsync(): Promise<void>;
+  public onUsageAsync(): Promise<void>;
+  public onPlanUsageAsync(windows: readonly PlanWindow[], readAt: string): Promise<void>;
+  public onPlanLeftAsync(): Promise<void>;
+  public onTaskStartedAsync(): Promise<void>;
+  public onTaskOutput(): void;
+  public onTaskEndedAsync(): Promise<void>;
+  public onWakeAsync(): Promise<WakeTurn | null>;
+  public onSharedServerFailedAsync(): Promise<void>;
+}
+
+/** Changes the list of private folders, one app at a time, and keeps what TeamRun doesn't know in it. */
+export declare class PrivateFolderWriter {
+  /**
+   * Initializes the writer.
+   * @param reader Reads the list.
+   * @param timer Tells how long to wait for another app.
+   */
+  public constructor(reader: PrivateFolderReader, timer: ITimer);
+  /**
+   * Puts folders on the list.
+   * @param chooseAsync Tells which paths to add, from the list as it is while no other app can change it; with none, nothing is written.
+   * @throws {ServiceException} When one is a whole drive, or the list can't be read or saved, or another app holds it for 2 seconds.
+   */
+  public addAsync(chooseAsync: (list: PrivateFolderList) => Promise<readonly string[]>): Promise<void>;
+  /**
+   * Takes entries off the list and notes that a click did it. Other entries stay, also those that lead to the same folder.
+   * @param chooseAsync Tells which entries go, spelled as they are, from the list as it is while no other app can change it; with none, nothing is written.
+   * @throws {ServiceException} When the list can't be read or saved, or another app holds it for 2 seconds.
+   */
+  public removeAsync(chooseAsync: (list: PrivateFolderList) => Promise<readonly string[]>): Promise<void>;
+  /**
+   * Makes the list again when it is gone.
+   * @param folders The folders TeamRun saw on it last.
+   * @throws {ServiceException} When the list can't be read or saved, or another app holds it for 2 seconds.
+   */
+  public restoreAsync(folders: readonly string[]): Promise<void>;
+}
+
+/** Tells which folders are private, and remembers the list, so that a folder that leaves it without a click stays private until the person answers. */
+export declare class PrivateFolders {
+  /**
+   * Initializes the folders.
+   * @param context The database, whose folder tells where the list is.
+   * @param timer Tells how long to wait for another app.
+   */
+  public constructor(context: DatabaseContext, timer: ITimer);
+  /**
+   * Tells how a folder stands to the list. A list that is gone is put back first, and one that changes at every look counts as unreadable.
+   * @param folder The folder.
+   * @param signal Ends the looks, or `null` for none; defaults to `null`.
+   */
+  public standingOfAsync(folder: string, signal?: AbortSignal | null): Promise<PrivateStanding>;
+  /**
+   * Reads the whole list for the person, each real place once, with the folders to ask about. One that changes at every look, or
+   * holds a path that can't be followed, counts as unreadable.
+   */
+  public readAsync(): Promise<PrivateFoldersPayload>;
+  /**
+   * Takes one folder off the list, as the person clicked, so nothing asks about it: exactly the entries that were shown, and no other.
+   * @param folder The folder, as the list was read.
+   * @throws {ServiceException} When its entries or the place they lead to changed since, or the list can't be changed.
+   */
+  public removeAsync(folder: PrivateFolder): Promise<void>;
+  /**
+   * Puts folders on the list, each with its real path.
+   * @param folders The folders.
+   * @throws {ServiceException} When one is a whole drive, or the list can't be changed.
+   */
+  public addAsync(folders: readonly string[]): Promise<void>;
+  /**
+   * Puts a folder back on the list that left it, as the person answered. One that is back already stays as it is.
+   * @param folder The folder, as the list was read.
+   * @throws {ServiceException} When the entries to ask about, or the place they lead to, changed since, or the list isn't there or can't be changed.
+   */
+  public keepAsync(folder: PrivateFolder): Promise<void>;
+  /**
+   * Notes that a folder that left the list is no longer private, as the person answered. One answered already stays as it is.
+   * @param folder The folder, as the list was read.
+   * @throws {ServiceException} When the list holds it again, the entries to ask about, or the place they lead to, changed since, or the list isn't
+   * there or can't be changed.
+   */
+  public freeAsync(folder: PrivateFolder): Promise<void>;
 }

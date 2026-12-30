@@ -14,6 +14,7 @@ import { ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 import { JsonReader, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { SemanticVersion } from "@noldova/context.text";
 import {
+  CheckerReach,
   Resources as CoreResources,
   type ForkRequest,
   type ILog,
@@ -427,6 +428,14 @@ export class CodexAdapter implements IProviderAdapter {
     return !result.isSent && CodexAdapter.isBefore(result.observed.harnessVersion, Resources.codexIsolatedVersion) ? null : result;
   }
 
+  public async checkerReachAsync(): Promise<CheckerReach> {
+    const command = this.commands.current;
+    if (Object.isNull(command) || !Resources.codexCheckingPlatforms.includes(this.platform))
+      return CheckerReach.None;
+    const version = await this.versionReader.read(command, this.baseEnvironment, this.stopping.signal);
+    return CodexAdapter.isAtLeast(version, Resources.codexCheckingVersion) ? CheckerReach.Material : CheckerReach.None;
+  }
+
   public async runTurn(asked: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult> {
     const command = CodexCommand.of(asked);
     const refused = Object.isNull(command) ? CommandRefusal.of(this.descriptor.displayName, asked, t => Resources.codexCommandNames.includes(t)
@@ -792,7 +801,8 @@ export class CodexAdapter implements IProviderAdapter {
       return CodexAdapter.failUnsent(request, !Object.isNull(request.provider) && CodexAdapter.isKeyed(request.provider) ? Resources.codexKeyRouteOverridden
         : Resources.formatCodexProviderOverridden(started.modelProvider), client.version);
     }
-    if (request.isolated && !started.isIsolated) {
+    const keepsRules = !request.leavesSecretFiles || CodexAdapter.isAtLeast(client.version, Resources.codexCheckingVersion);
+    if (request.isolated && !(started.isIsolated && keepsRules)) {
       grant.revoke();
       await this.release(client, started.threadId, false);
       return CodexAdapter.failUnsent(request, Resources.codexNotIsolated, client.version);
@@ -822,7 +832,7 @@ export class CodexAdapter implements IProviderAdapter {
 
     const serverAddress = request.provider?.serverAddress ?? null;
     const turn = new CodexTurn(started.threadId, listener, observed, this.itemReader, new DeltaStream(listener, this.timings.streamInterval), keyLabel,
-      serverAddress, started.modelProvider, requested.speed);
+      serverAddress, started.modelProvider, requested.speed, request.isolated && request.leavesSecretFiles);
     const sender = resumes ? resumed?.sender ?? null : null;
     if (!Object.isNull(sender) && !request.adoptSender(sender))
       await client.runInOrderAsync(() => this.refuseSenderAsync(listener, turn.threadId));
@@ -844,7 +854,7 @@ export class CodexAdapter implements IProviderAdapter {
       SenderEnvironment.read(request.environment), tools, held, this.collaborationOf(requested, started, model, effort),
       !resumes && Object.isNull(requested.contextWindow) && !Object.isNull(started.model) ? CodexAdapter.windowKey(request.provider, started.model) : null,
       requested.mode, requested.planFirst, requested.model, requested.effort, CodexAdapter.tierOf(requested.speed), request.workingDirectory, params, changes, review, CodexAdapter.rootsOf(request),
-      request.instructionEdits, !Object.isNull(request.requested.speed), request.instructions, resultKey);
+      request.instructionEdits, !Object.isNull(request.requested.speed), request.instructions, resultKey, request.confirmSending);
   }
 
   private async leaveUnsentAsync(client: AppServerClient, threadId: string, held: ICodexHold | null, observed: ObservedSettings,
@@ -1089,7 +1099,7 @@ export class CodexAdapter implements IProviderAdapter {
     resumed: ICodexHold | null, collaboration: JsonObject | null, ownWindow: string | null, permissionMode: string | null, planFirst: boolean, model: string | null,
     effort: string | null, serviceTier: string | null | undefined, cwd: string | null, params: string | null, changes: CodexSettingsChange | null, review: JsonObject | null, roots: readonly string[],
     edits: ReadonlyMap<string, string>, isSpeedChosen: boolean, instructions: string | null = null,
-    resultKey: string | null = null): Promise<TurnResult> {
+    resultKey: string | null = null, confirm: (() => Promise<void>) | null = null): Promise<TurnResult> {
     if (signal.aborted)
       return this.leaveUnsentAsync(client, turn.threadId, resumed, turn.observed, grant);
     const mode = planFirst ? Resources.codexPlanMode : permissionMode;
@@ -1160,6 +1170,10 @@ export class CodexAdapter implements IProviderAdapter {
         }
         else
           turn.interrupt();
+      }
+      else if (!Object.isNull(confirm) && !await CodexAdapter.isConfirmedAsync(confirm, turn, failures, signal)) {
+        isSent = false;
+        turn.interrupt();
       }
       else {
         const untold = Object.isNull(instructions) || this.toldInstructions.get(turn.threadId) === instructions ? null : instructions;
@@ -1337,6 +1351,11 @@ export class CodexAdapter implements IProviderAdapter {
 
   private static collaborationParamsOf(collaboration: JsonObject | null): JsonObject {
     return Object.isNull(collaboration) ? {} : { [Resources.codexCollaborationModeField]: collaboration };
+  }
+
+  private static async isConfirmedAsync(confirm: () => Promise<void>, turn: CodexTurn, failures: unknown[], signal: AbortSignal): Promise<boolean> {
+    failures.push(...await CodexAdapter.failuresOfAsync(confirm));
+    return failures.length === 0 && !signal.aborted && !turn.isComplete;
   }
 
   private static async failuresOfAsync(step: () => Promise<void>): Promise<readonly unknown[]> {
@@ -2387,8 +2406,16 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   private static isBefore(version: string | null, first: string): boolean {
-    const read = Object.isNull(version) ? null : SemanticVersion.tryParseShortened(version);
+    const read = CodexAdapter.versionOf(version);
     return !Object.isNull(read) && read.compareTo(SemanticVersion.parse(first)) < 0;
+  }
+
+  private static isAtLeast(version: string | null, first: string): boolean {
+    return !Object.isNull(CodexAdapter.versionOf(version)) && !CodexAdapter.isBefore(version, first);
+  }
+
+  private static versionOf(version: string | null): SemanticVersion | null {
+    return Object.isNull(version) ? null : SemanticVersion.tryParseShortened(version);
   }
 
   private static withWindows(model: ProviderModel, reported: number | null): ProviderModel {

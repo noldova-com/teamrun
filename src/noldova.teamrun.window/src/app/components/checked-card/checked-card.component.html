@@ -1,0 +1,87 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<nol-card class="card">
+  <div class="title">
+    @if (work().what !== "") {
+      <div class="what">{{ work().what }}</div>
+    }
+    @if (work().why !== "") {
+      <p>{{ work().why }}</p>
+    }
+    @if (counts() !== "") {
+      <p class="soft">{{ counts() }}</p>
+    }
+  </div>
+  <div class="rows" aria-live="polite">
+    <div class="row">
+      <nol-avatar [name]="work().checker" [initials]="initials()" [color]="color()" [size]="byline" [decorative]="true" />
+      <p><span class="name">{{ work().checker }}</span>&ngsp;<span class="soft">{{ work().provider }}</span> {{ said() }}</p>
+      <span class="soft">{{ time() }}</span>
+    </div>
+    @for (point of work().points; track $index) {
+      <div class="row">
+        <span class="material-symbols-rounded icon open" aria-hidden="true">error</span>
+        <p>{{ point.text }}@if (point.path !== null) {&ngsp;<span class="soft">{{ point.path }}</span>}</p>
+      </div>
+      @if (point.reply !== null) {
+        <div class="row"><span></span><p><span class="name">{{ work().writer }}</span> answered: {{ point.reply }}</p></div>
+      }
+    }
+    @for (run of work().runs; track $index) {
+      <div class="row">
+        <span class="material-symbols-rounded icon" [class]="run.state" aria-hidden="true">{{ icons[run.state] }}</span>
+        <p>{{ run.text }}</p>
+      </div>
+      @if (run.output !== "") {
+        <pre class="output" role="group" tabindex="0" aria-label="What the command said">{{ run.output }}</pre>
+      }
+    }
+    @for (question of work().unsure; track $index) {
+      <div class="row">
+        <span class="material-symbols-rounded icon open" aria-hidden="true">help</span>
+        <p><span class="name">Not sure:</span> {{ question }}</p>
+      </div>
+    }
+    @for (limit of work().limits; track $index) {
+      <div class="row"><span class="material-symbols-rounded icon soft" aria-hidden="true">visibility_off</span><p>{{ limit }}</p></div>
+    }
+    @if (work().changedSince.length > 0) {
+      <div class="row">
+        <span class="material-symbols-rounded icon open" aria-hidden="true">history</span>
+        <p><span class="name">Changed after the check:</span> {{ changed() }}</p>
+      </div>
+    }
+  </div>
+  @if (isSending()) {
+    <textarea #words nol-text-field class="words" rows="2" [placeholder]="'What should ' + work().writer + ' change?'"
+      [attr.aria-label]="'What should ' + work().writer + ' change?'" [value]="draft()" (input)="write($event.target)" (keydown.escape)="leave()"></textarea>
+  }
+  @if (problem(); as text) {
+    <p class="soft" role="alert">{{ text }}</p>
+  }
+  <div class="acts" role="group" aria-label="The checked work">
+    @if (isSending()) {
+      <button type="button" nol-button [variant]="primary" [attr.aria-disabled]="draft().trim() === '' ? 'true' : null" (click)="sendBack()">Send back</button>
+      <button type="button" nol-button [variant]="secondary" (click)="leave()">Cancel</button>
+    } @else {
+      @if (work().isRunning) {
+        <button type="button" nol-button [variant]="secondary" (click)="stopped.emit()">Stop the check</button>
+      } @else {
+        @if (isDone()) {
+          <button type="button" nol-button [variant]="isClean() ? primary : secondary" (click)="accepted.emit()">
+            {{ isClean() ? "Accept" : "Accept as it is" }}
+          </button>
+        }
+        <button #back type="button" nol-button [variant]="secondary" (click)="isSending.set(true)">Send back</button>
+        <ng-content select="[nolCheckedAgain]" />
+      }
+      <button type="button" nol-button [variant]="secondary" (click)="shown.emit()">Show the change</button>
+    }
+  </div>
+</nol-card>

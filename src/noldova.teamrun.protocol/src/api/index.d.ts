@@ -1523,6 +1523,49 @@ export declare enum MethodName {
    * Publishes `RemindersChanged`. Parameters: `ReminderCancelParams`. Result: `ChatRemindersPayload`, with those that still wait.
    */
   ReminderCancel = "ReminderCancel",
+  /** Lists the checks of a chat's replies. Parameters: `ChatIdParams`. Result: `WorkChecksPayload`. */
+  WorkCheckList = "WorkCheckList",
+  /**
+   * Reads who can check a reply's work and what would build and test it, or why no check can start. Parameters: `MessageIdParams`.
+   * Result: `WorkCheckOptions`.
+   */
+  WorkCheckRead = "WorkCheckRead",
+  /**
+   * Starts a check of a reply's work and publishes `WorkChecksChanged` at every step. Parameters: `WorkCheckStartParams`. Result: `WorkCheck`;
+   * `Conflict` while one runs, for a change that is checked already, for changed commands, and where `WorkCheckRead` tells a refusal, and
+   * `Unavailable` for a teammate that can't check.
+   */
+  WorkCheckStart = "WorkCheckStart",
+  /** Stops a running check with everything it started, and answers once it has ended. Parameters: `MessageIdParams`. Result: `null`. */
+  WorkCheckStop = "WorkCheckStop",
+  /** Notes that the person accepts checked work; commits nothing. Parameters: `MessageIdParams`. Result: `null`; `Conflict` while it runs. */
+  WorkCheckAccept = "WorkCheckAccept",
+  /**
+   * Sends checked work back to its author, with the person's words and what the check left open, and ends the check. Parameters:
+   * `WorkCheckSendBackParams`. Result: `null`; `Conflict` while it runs or is on its way back already.
+   */
+  WorkCheckSendBack = "WorkCheckSendBack",
+  /** Reads the list of private folders. Parameters: `null`. Result: `PrivateFoldersPayload`. */
+  PrivateFolderList = "PrivateFolderList",
+  /**
+   * Puts new folders on the list of private folders. Parameters: `PrivateFoldersParams`. Result: `null`; a whole drive is `InvalidParams`.
+   */
+  PrivateFolderAdd = "PrivateFolderAdd",
+  /**
+   * Puts a folder back on the list that left it without a click. Parameters: `PrivateFolder`, as `PrivateFolderList` or `WorkCheckRead` gave it.
+   * Result: `null`; `Conflict` when the entries to ask about, or the place they lead to, changed meanwhile.
+   */
+  PrivateFolderKeep = "PrivateFolderKeep",
+  /**
+   * Takes one folder off the list of private folders. Parameters: `PrivateFolder`, as `PrivateFolderList` gave it. Result: `null`; `Conflict` when its
+   * entries, or the place they lead to, changed meanwhile.
+   */
+  PrivateFolderRemove = "PrivateFolderRemove",
+  /**
+   * Notes that a folder that left the list is no longer private. Parameters: `PrivateFolder`, as `PrivateFolderList` or `WorkCheckRead` gave it.
+   * Result: `null`; `Conflict` when the list holds it again, or the entries to ask about, or the place they lead to, changed meanwhile.
+   */
+  PrivateFolderFree = "PrivateFolderFree",
   /**
    * Lists the reminders the running turn's teammate has waiting in the turn's chat, also those it set in an earlier session, the one that is due
    * first on top. Parameters: `OwnReminderListParams`. Result: `ChatRemindersPayload`; an ended turn is `Unauthorized`.
@@ -1758,8 +1801,8 @@ export declare enum MethodName {
    */
   TeammateWorkRead = "TeammateWorkRead",
   /**
-   * Lists the chats in which a teammate has a permission mode, or a model, effort and speed, chosen for that chat, which its replies there use
-   * instead of its own. Parameters: `TeammateIdParams`. Result: an array of `TeammateChatSettings`, the chat last updated first.
+   * Lists the chats a teammate is in, each with the permission mode, or the model, effort and speed, chosen for that chat, which its replies there
+   * use instead of its own. Parameters: `TeammateIdParams`. Result: an array of `TeammateChatSettings`, the chat last updated first.
    */
   TeammateChatSettingsList = "TeammateChatSettingsList",
   /**
@@ -1790,7 +1833,42 @@ export declare enum MethodName {
    * Lists the model lists that have waited for a saved secret for two seconds or longer, such as while the system's keyring asks for the
    * person's password. Parameters: none. Result: an array of `ModelListSource`.
    */
-  ModelListWaitList = "ModelListWaitList"
+  ModelListWaitList = "ModelListWaitList",
+  /**
+   * Lists the automations with their last runs.
+   * Parameters: none. Result: `AutomationsPayload`.
+   */
+  AutomationList = "AutomationList",
+  /**
+   * Adds or changes an automation and publishes `AutomationsChanged`; only for the person, and refused above the teammate's own permission mode.
+   * Parameters: `AutomationSaveParams`. Result: `AutomationsPayload`.
+   */
+  AutomationSave = "AutomationSave",
+  /**
+   * Removes an automation, stops its run, keeps its chat, and publishes `AutomationsChanged`.
+   * Parameters: `AutomationIdParams`. Result: `AutomationsPayload`.
+   */
+  AutomationRemove = "AutomationRemove",
+  /**
+   * Turns an automation on or off and publishes `AutomationsChanged`; a run that works goes on.
+   * Parameters: `AutomationSwitchParams`. Result: `AutomationsPayload`.
+   */
+  AutomationSwitch = "AutomationSwitch",
+  /**
+   * Starts an automation once now, whatever its rule says, and publishes `AutomationsChanged`.
+   * Parameters: `AutomationIdParams`. Result: `AutomationsPayload`.
+   */
+  AutomationRunNow = "AutomationRunNow",
+  /**
+   * Stops an automation's run and publishes `AutomationsChanged`.
+   * Parameters: `AutomationIdParams`. Result: `AutomationsPayload`.
+   */
+  AutomationStop = "AutomationStop",
+  /**
+   * Stops every run and holds all automations, or lets them start again, and publishes `AutomationsChanged`.
+   * Parameters: `AutomationHoldParams`. Result: `AutomationsPayload`.
+   */
+  AutomationHold = "AutomationHold"
 }
 
 /**
@@ -1970,6 +2048,8 @@ export declare enum EventName {
    * A chat's waiting reminders may have changed. Payload: `ChatRemindersPayload`, with all that wait now.
    */
   RemindersChanged = "RemindersChanged",
+  /** A check of a chat's replies started, went on or ended. Payload: `WorkChecksPayload`, with all of the chat. */
+  WorkChecksChanged = "WorkChecksChanged",
   /**
    * A chat's finished plans were hidden from its Plan panel. Payload: `PlansClearedPayload`.
    */
@@ -2033,7 +2113,9 @@ export declare enum EventName {
    */
   ModelListWaitsChanged = "ModelListWaitsChanged",
   /** The outside sessions' settings were applied or their token was reset, so `OutsideConnectionRead` can answer something else. Payload: none. */
-  OutsideConnectionChanged = "OutsideConnectionChanged"
+  OutsideConnectionChanged = "OutsideConnectionChanged",
+  /** An automation, a run or whether all are held changed. Payload: `AutomationsPayload`. */
+  AutomationsChanged = "AutomationsChanged"
 }
 
 /**
@@ -2162,6 +2244,8 @@ export declare class Resources {
   public static readonly roleAppliedField: string;
   /** Name of a reply's provenance field that says its command went without the chat: `commandAlone`. */
   public static readonly commandAloneField: string;
+  /** Name of a reply's provenance field that says no account is chosen for it yet: `awaitsAccount`. */
+  public static readonly awaitsAccountField: string;
   /**
    * The field of a failed reply's error detail payload that names the action that fixes the failure, a `ReplyAction`.
    */
@@ -2200,6 +2284,14 @@ export declare class Resources {
   public static readonly modeNameField: string;
   /** Wire field name of `AutomationRun.automationId`. */
   public static readonly automationIdField: string;
+  /** Wire field name of `MessageSender.automation`. */
+  public static readonly automationField: string;
+  /** Wire field name of `SenderAutomation.modeId`. */
+  public static readonly modeIdField: string;
+  /** Wire field name of `SenderAutomation.modeLevel`. */
+  public static readonly modeLevelField: string;
+  /** The word a person reads for one automation, in small letters; every text takes it from here. */
+  public static readonly automationWord: string;
   /** Wire field name of `AutomationRun.replyId`. */
   public static readonly replyIdField: string;
   /** Between the hour and the minute of `AutomationTime.time`. */
@@ -2234,6 +2326,20 @@ export declare class Resources {
   public static readonly automationNameInvalid: string;
   /** Why a text of an automation is refused. */
   public static readonly automationTextTooLong: string;
+  /** Wire field name of `AutomationsPayload.automations`. */
+  public static readonly automationsField: string;
+  /** Wire field name of `AutomationsPayload.runs`. */
+  public static readonly runsField: string;
+  /** Wire field name of `AutomationsPayload.isHeld`. */
+  public static readonly isHeldField: string;
+  /** The word a person reads for several automations. */
+  public static readonly automationsWord: string;
+  /** Why a value of an automation is refused. */
+  public static readonly automationTwice: string;
+  /** Why a value of an automation is refused. */
+  public static readonly outsideSenderAutomation: string;
+  /** Why a value of an automation is refused. */
+  public static readonly automationLevelInvalid: string;
   /** Why a rule with both a time and an event, or with neither, is refused. */
   public static readonly automationOneTrigger: string;
   /** The milliseconds of an hour. */
@@ -2430,6 +2536,8 @@ export declare class Resources {
   public static readonly modeField: string;
   /** Name of a chat member's own model, effort and speed field: `settings`. */
   public static readonly settingsField: string;
+  /** Name of the field saying a chat follows the provider's default mode, not the teammate's own: `followsDefaultMode`. */
+  public static readonly followsDefaultModeField: string;
   /** Name of the field naming the account a chat member's session runs on: `sessionProviderId`. */
   public static readonly sessionProviderIdField: string;
   /** The wire field of a member's kept sessions. */
@@ -6148,10 +6256,12 @@ export declare class AutomationTime {
   /**
    * The first start after a time, or `null` when none is left.
    * @param time A time in milliseconds. `Hours` has no time of day of its own and counts from this time, so pass its last start, or now for its first one.
+   * @param zone The IANA name of the time zone the time of day and the days are in. A time of day the clocks skip starts as much later, and one that
+   * comes twice starts the first time.
    * @returns The start in milliseconds. For `Hours` it is the time plus the hours and can have passed, such as after a sleep: ask again with the
    * result until it is still ahead. For the other repeats, pass now to get the first start still ahead.
    */
-  public nextAfter(time: number): number | null;
+  public nextAfter(time: number, zone: string): number | null;
   /** Returns the wire representation. */
   public toJson(): JsonObject;
 }
@@ -6305,6 +6415,117 @@ export declare class AutomationRun {
   public static fromReader(reader: JsonReader): AutomationRun;
   /** Keeps everything else while replacing the state, the end and, when given, the reason. */
   public withState(state: AutomationRunState, endedAt: string | null, reason?: string | null): AutomationRun;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The result of every `Automation` method and the payload of `AutomationsChanged`.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class AutomationsPayload {
+  /** The automations, by name. */
+  public readonly automations: readonly Automation[];
+  /** The last runs, the newest first. */
+  public readonly runs: readonly AutomationRun[];
+  /** Whether the person stopped all of them. */
+  public readonly isHeld: boolean;
+  /**
+   * Initializes a validated instance.
+   * @param automations The automations, by name.
+   * @param runs The last runs, the newest first.
+   * @param isHeld Whether the person stopped all of them.
+   * @throws ArgumentException when a value does not fit its field.
+   */
+  public constructor(automations: readonly Automation[], runs: readonly AutomationRun[], isHeld: boolean);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): AutomationsPayload;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `AutomationSave`.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class AutomationSaveParams {
+  /** The automation to change, or `null` for a new one. */
+  public readonly automationId: string | null;
+  /** What it does and when. */
+  public readonly rule: AutomationRule;
+  /**
+   * Initializes a validated instance.
+   * @param automationId The automation to change, or `null` for a new one.
+   * @param rule What it does and when.
+   * @throws ArgumentException when a value does not fit its field.
+   */
+  public constructor(automationId: string | null, rule: AutomationRule);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): AutomationSaveParams;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `AutomationRemove`, `AutomationRunNow` and `AutomationStop`.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class AutomationIdParams {
+  /** The `Automation` id. */
+  public readonly automationId: string;
+  /**
+   * Initializes a validated instance.
+   * @param automationId The `Automation` id.
+   * @throws ArgumentException when a value does not fit its field.
+   */
+  public constructor(automationId: string);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): AutomationIdParams;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `AutomationSwitch`.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class AutomationSwitchParams {
+  /** The `Automation` id. */
+  public readonly automationId: string;
+  /** Whether it starts from now on. */
+  public readonly isOn: boolean;
+  /**
+   * Initializes a validated instance.
+   * @param automationId The `Automation` id.
+   * @param isOn Whether it starts from now on.
+   * @throws ArgumentException when a value does not fit its field.
+   */
+  public constructor(automationId: string, isOn: boolean);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): AutomationSwitchParams;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `AutomationHold`.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class AutomationHoldParams {
+  /** Whether to stop all, or to let them start again. */
+  public readonly isHeld: boolean;
+  /**
+   * Initializes a validated instance.
+   * @param isHeld Whether to stop all, or to let them start again.
+   */
+  public constructor(isHeld: boolean);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromJson(value: unknown, path?: string): AutomationHoldParams;
   /** Returns the wire representation. */
   public toJson(): JsonObject;
 }
@@ -8768,6 +8989,17 @@ export declare class Provenance {
    * @returns The copy.
    */
   public withCommandAlone(): Provenance;
+  /**
+   * `true` until the reply starts on an account: `providerId` is then the account it was prepared for, which it may never use. Omitted from
+   * JSON when `false`, as in replies an earlier TeamRun wrote.
+   */
+  public readonly awaitsAccount: boolean;
+  /**
+   * Returns a copy that says whether the reply's account is still to be chosen.
+   * @param awaitsAccount Whether no account is chosen yet.
+   * @returns The copy.
+   */
+  public withAccountAwaited(awaitsAccount: boolean): Provenance;
 
   /**
    * Initializes the provenance.
@@ -8791,7 +9023,8 @@ export declare class Provenance {
     nativeTurnId?: string | null,
     roleApplied?: RoleApplication | null,
     usage?: ReplyUsage | null,
-    commandAlone?: boolean);
+    commandAlone?: boolean,
+    awaitsAccount?: boolean);
 
   /**
    * Reads the provenance from untrusted JSON.
@@ -20597,6 +20830,41 @@ export declare class ChatMember {
   public withSettings(settings: ChatMemberSettings | null): ChatMember;
 }
 
+/**
+ * The automation behind a message, with the highest permission its replies get.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class SenderAutomation {
+  /** The `Automation` id. */
+  public readonly automationId: string;
+  /** The kind of the provider whose mode was saved. */
+  public readonly kind: string;
+  /** The saved mode's id on that kind; `null` for a default that the provider doesn't name, or where only the level counts. */
+  public readonly modeId: string | null;
+  /** The saved mode's permission level, from 0, read only; `null` where TeamRun can't tell how much the mode allows. */
+  public readonly modeLevel: number | null;
+  /**
+   * Initializes a validated instance.
+   * @param automationId The `Automation` id.
+   * @param kind The kind of the provider whose mode was saved.
+   * @param modeId The saved mode's id on that kind, or `null`.
+   * @param modeLevel The saved mode's permission level, from 0, read only, or `null` when it's unknown.
+   * @throws ArgumentException when a value does not fit its field.
+   */
+  public constructor(automationId: string, kind: string, modeId: string | null, modeLevel: number | null);
+  /** Whether any mode up to the level counts, since no one mode was saved. */
+  public get isLevelOnly(): boolean;
+  /** Whether both allow the same mode. */
+  public hasModeOf(other: SenderAutomation): boolean;
+  /** The same automation, held to a level instead of a mode. */
+  public withLevelOnly(modeLevel: number): SenderAutomation;
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromReader(reader: JsonReader): SenderAutomation;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
 /** The teammate and chat that sent a message into another chat, with the teammate's name at sending. */
 export declare class MessageSender {
   /** The sending chat's `Chat` id. */
@@ -20619,6 +20887,11 @@ export declare class MessageSender {
    */
   public readonly commandLine: boolean;
   /**
+   * The automation that started the message, directly or through the teammate that sent it, or `null`; its replies never get more permission
+   * than it says.
+   */
+  public readonly automation: SenderAutomation | null;
+  /**
    * Creates a validated immutable value.
    * @throws ArgumentException when the name doesn't fit its sender: a teammate's as `TeammateName` allows, a default teammate's as
    * `Resources.defaultSenderNamePattern` allows and not only spaces, an outside sender's as `allowsOutsideLabel` allows; when an outside
@@ -20629,7 +20902,8 @@ export declare class MessageSender {
     teammateId: string | null,
     name: string,
     outside?: boolean,
-    commandLine?: boolean);
+    commandLine?: boolean,
+    automation?: SenderAutomation | null);
   /** The command-line sender of a message that landed in a chat: an outside sender named `Resources.commandLineSenderLabel`. */
   public static fromCommandLine(chatId: string): MessageSender;
   /** Reads a wire value and reports malformed fields at their JSON path. */
@@ -21983,23 +22257,28 @@ export declare class TeammateChatSettings {
    */
   public readonly title: string;
   /**
-   * The permission mode chosen in the chat, or null when the teammate's own applies there.
+   * The permission mode chosen in the chat, or null when none is: the teammate's own applies there then, or, with `followsDefaultMode`, the
+   * provider's default one.
    */
   public readonly mode: string | null;
   /**
    * The model, effort and speed chosen in the chat, or null when the teammate's own apply there.
    */
   public readonly settings: ChatMemberSettings | null;
+  /**
+   * Whether the chat follows the provider's default mode instead of the teammate's own while it has no chosen mode.
+   */
+  public readonly followsDefaultMode: boolean;
 
   /**
    * Initializes what the teammate uses in the chat.
    * @throws ArgumentException when the id, the title or a given mode is blank.
    */
-  public constructor(chatId: string, title: string, mode: string | null, settings: ChatMemberSettings | null);
+  public constructor(chatId: string, title: string, mode: string | null, settings: ChatMemberSettings | null, followsDefaultMode?: boolean);
 
   /**
    * Reads what the teammate uses in the chat from untrusted JSON.
-   * @param value The untrusted value, with `chatId`, `title`, `mode` and `settings`.
+   * @param value The untrusted value, with `chatId`, `title`, `mode`, `settings` and `followsDefaultMode`.
    * @param path Path to report for the value; the root path `$` by default.
    * @throws JsonException when a field is missing or has another type.
    */
@@ -24063,6 +24342,8 @@ export declare class WorkCheckOptions {
   public readonly commandsKey: string;
   /** Whether the person agreed to these commands in this folder before. */
   public readonly isTrusted: boolean;
+  /** The folders that left the list of private folders without a click, which the person is asked about first; none otherwise. */
+  public readonly goneFolders: readonly PrivateFolder[];
 
   /**
    * Initializes the value.
@@ -24072,10 +24353,11 @@ export declare class WorkCheckOptions {
    * @param commands The build and test commands, or none.
    * @param commandsKey What the commands stand for now; it changes when one of them does.
    * @param isTrusted Whether the person agreed to these commands in this folder before.
+   * @param goneFolders The folders the person is asked about first; none by default.
    * @throws {ArgumentException} When `messageId` is blank.
    */
   public constructor(messageId: string, refusal: string | null, candidates: readonly CheckCandidate[], commands: readonly string[], commandsKey: string,
-    isTrusted: boolean);
+    isTrusted: boolean, goneFolders?: readonly PrivateFolder[]);
 
   /**
    * Reads the value from JSON.
@@ -24202,6 +24484,108 @@ export declare class WorkCheckSendBackParams {
    * @throws {JsonException} When it has another form.
    */
   public static fromReader(reader: JsonReader): WorkCheckSendBackParams;
+
+  /** Returns the JSON object. */
+  public toJson(): JsonObject;
+}
+
+/** Folders the person puts on the list of private folders. */
+export declare class PrivateFoldersParams {
+  /** The folders, as the person chose them. */
+  public readonly folders: readonly string[];
+
+  /**
+   * Initializes the value.
+   * @param folders The folders.
+   */
+  public constructor(folders: readonly string[]);
+
+  /**
+   * Reads the value from JSON.
+   * @param value The JSON value.
+   * @param path The JSON path errors name.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromJson(value: unknown, path?: string): PrivateFoldersParams;
+
+  /**
+   * Reads the value from a reader.
+   * @param reader The reader.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromReader(reader: JsonReader): PrivateFoldersParams;
+
+  /** Returns the JSON object. */
+  public toJson(): JsonObject;
+}
+
+/** One private folder, as the person sees it: a path, where it really is, and every entry of the list that led there when it was read. */
+export declare class PrivateFolder {
+  /** The path that is shown, the first of the entries. */
+  public readonly folder: string;
+  /** Where the folder really was when the list was read. */
+  public readonly place: string;
+  /** The entries, spelled as in the list. */
+  public readonly entries: readonly string[];
+
+  /**
+   * Initializes the value.
+   * @param folder The path that is shown.
+   * @param place Where the folder really is.
+   * @param entries The entries that lead there.
+   */
+  public constructor(folder: string, place: string, entries: readonly string[]);
+
+  /**
+   * Reads the value from JSON.
+   * @param value The JSON value.
+   * @param path The JSON path errors name.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromJson(value: unknown, path?: string): PrivateFolder;
+
+  /**
+   * Reads the value from a reader.
+   * @param reader The reader.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromReader(reader: JsonReader): PrivateFolder;
+
+  /** Returns the JSON object. */
+  public toJson(): JsonObject;
+}
+
+/** The list of private folders, as the person sees it. */
+export declare class PrivateFoldersPayload {
+  /** `false` when the list can't be read; every folder counts as private then, and nothing changes the list. */
+  public readonly isReadable: boolean;
+  /** The folders on the list, each real place once. */
+  public readonly folders: readonly PrivateFolder[];
+  /** The folders that left the list without a click, so the person is asked about them. */
+  public readonly goneFolders: readonly PrivateFolder[];
+
+  /**
+   * Initializes the value.
+   * @param isReadable `false` when the list can't be read.
+   * @param folders The folders on the list; defaults to none.
+   * @param goneFolders The folders the person is asked about; defaults to none.
+   */
+  public constructor(isReadable: boolean, folders?: readonly PrivateFolder[], goneFolders?: readonly PrivateFolder[]);
+
+  /**
+   * Reads the value from JSON.
+   * @param value The JSON value.
+   * @param path The JSON path errors name.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromJson(value: unknown, path?: string): PrivateFoldersPayload;
+
+  /**
+   * Reads the value from a reader.
+   * @param reader The reader.
+   * @throws {JsonException} When it has another form.
+   */
+  public static fromReader(reader: JsonReader): PrivateFoldersPayload;
 
   /** Returns the JSON object. */
   public toJson(): JsonObject;

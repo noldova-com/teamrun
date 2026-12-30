@@ -370,28 +370,8 @@
   flex: none;
 }
 
-.sustain-note {
-  --nol-teamrun-sustain-note-line: calc(var(--nol-text-message) * var(--nol-line-message));
-
-  gap: calc(var(--nol-space-1) * 1.5);
-  color: var(--nol-text-muted);
-  font-size: var(--nol-text-message);
-  line-height: var(--nol-teamrun-sustain-note-line);
-}
-
-:host ::ng-deep .nol-message-part-line:has(> .sustain-note, > .sustain-note-fold) {
-  --nol-message-line-trim: calc((1cap - var(--nol-text-message) * var(--nol-line-message)) / 2);
-
-  font-size: var(--nol-text-message);
-}
-
 :host ::ng-deep .nol-message-part-line:has(> .sustain-note-fold > .sustain-handover) {
   margin-block-end: 0;
-}
-
-.sustain-note-glyph {
-  height: var(--nol-icon);
-  line-height: 1;
 }
 
 .sustain-handover-toggle {
@@ -413,12 +393,14 @@
   flex-direction: column;
   gap: var(--nol-space-1);
   margin: var(--nol-space-1) 0 0;
-  margin-inline-start: calc(var(--nol-icon) + var(--nol-space-1));
+  margin-inline-start: calc(var(--nol-icon) + var(--nol-space-2));
   padding: calc((var(--nol-space-2) + var(--nol-space-3)) / 2) var(--nol-space-3);
   border: var(--nol-border-width) solid var(--nol-border);
   border-radius: var(--nol-radius-medium);
   background-color: var(--nol-raised);
   color: var(--nol-text);
+  font-size: var(--nol-text-message);
+  line-height: calc(var(--nol-text-message) * var(--nol-line-message));
   overflow-wrap: anywhere;
   user-select: text;
 }

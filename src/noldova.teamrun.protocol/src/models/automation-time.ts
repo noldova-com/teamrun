@@ -12,6 +12,7 @@ import { JsonReader, type JsonObject } from "@noldova/context.json";
 
 import { AutomationRepeat } from "../enums/automation-repeat.js";
 import { Resources } from "../resources.js";
+import { ZoneClock } from "./zone-clock.js";
 
 export class AutomationTime {
   public readonly repeat: AutomationRepeat;
@@ -44,19 +45,20 @@ export class AutomationTime {
       reader.readNullableString(Resources.dateField), reader.readNumberArray(Resources.daysField), reader.readNullableInteger(Resources.hoursField));
   }
 
-  public nextAfter(time: number): number | null {
+  public nextAfter(time: number, zone: string): number | null {
     if (!Object.isNull(this.hours))
       return time + this.hours * Resources.millisecondsInHour;
+    const clock = new ZoneClock(zone);
     const [hour = 0, minute = 0] = String(this.time).split(Resources.automationTimeSeparator).map(Number);
     if (!Object.isNull(this.date)) {
       const [year = 0, month = 1, day = 1] = this.date.split(Resources.automationDateSeparator).map(Number);
-      const at = new Date(year, month - 1, day, hour, minute).getTime();
+      const at = clock.timeOf(year, month - 1, day, hour, minute);
       return at > time ? at : null;
     }
-    const from = new Date(time);
+    const from = clock.wallOf(time);
     const starts = Array.from({ length: Resources.daysInWeek + 2 }, (_, index) => index - 1)
-      .filter(t => this.repeat === AutomationRepeat.Daily || this.days.includes((from.getDay() + t + Resources.daysInWeek) % Resources.daysInWeek))
-      .map(t => new Date(from.getFullYear(), from.getMonth(), from.getDate() + t, hour, minute).getTime());
+      .filter(t => this.repeat === AutomationRepeat.Daily || this.days.includes((from.getUTCDay() + t + Resources.daysInWeek) % Resources.daysInWeek))
+      .map(t => clock.timeOf(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate() + t, hour, minute));
     return Math.min(...starts.filter(t => t > time));
   }
 

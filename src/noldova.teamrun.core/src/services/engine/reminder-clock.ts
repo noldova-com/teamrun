@@ -139,7 +139,7 @@ export class ReminderClock {
     if (!Object.isNull(openedAt) && reminder.isAwaitedFrom(reminder.sessionId, openedAt, now))
       return false;
     const isOff = await this.isProviderOffAsync(source);
-    const refusal = reminder.isHeld ? Resources.reminderReplyStopped : isOff && !await this.canGoOnAsync(source) ? Resources.reminderProviderOff : null;
+    const refusal = reminder.isHeld ? Resources.reminderReplyStopped : isOff && !await this.canGoOnAsync(reminder, source) ? Resources.reminderProviderOff : null;
     const isKept = !reminder.isMissed && !reminder.isLeft && !reminder.isExpired && reminder.reminder.isRestored
       && await this.sessionOfAsync(reminder) === reminder.sessionId;
     const canOpen = isKept && !isOff && Object.isNull(openedAt) && this.tried.get(reminder.id) !== reminder.dueAt;
@@ -194,9 +194,10 @@ export class ReminderClock {
     return provider?.enabled === false;
   }
 
-  private async canGoOnAsync(source: Message): Promise<boolean> {
+  private async canGoOnAsync(reminder: SessionReminder, source: Message): Promise<boolean> {
     const teammate = await this.services.teammates.findAsync(source.teammateId);
-    return !Object.isNull(teammate) && (await this.accounts.nextInAsync(teammate, source.chatId, false)).canReply;
+    const limit = await this.callbacks.answerLimitAsync(source, undefined, [reminder.setByMessageId]);
+    return !Object.isNull(teammate) && (await this.accounts.nextInAsync(teammate, source.chatId, limit)).canReply;
   }
 
   private async deliverAsync(reminder: SessionReminder, sourceId: string, refusal: string | null, now: number): Promise<boolean> {

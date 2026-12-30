@@ -10,6 +10,7 @@ import type { SqlTransaction } from "@noldova/context.data.sql";
 import { type ChatMember, type ChatMemberSettings, ChatMemberParams, type Teammate, TeammateFallback } from "@noldova/teamrun.protocol";
 
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
+import type { AnswerLimit } from "../../models/answer-limit.js";
 import { NextAccount } from "../../models/next-account.js";
 import { SustainChoice } from "../../models/sustain-choice.js";
 import type { AccountOrders } from "../sustain/account-orders.js";
@@ -22,6 +23,7 @@ export class ReplyAccounts {
   private readonly orders: AccountOrders;
   private readonly canReply: IEngineCallbacks["canReply"];
   private readonly unkeptFallbacksAsync: IEngineCallbacks["unkeptFallbacksAsync"];
+  private readonly limitRefusalAsync: IEngineCallbacks["limitRefusalAsync"];
 
   public constructor(services: EngineServices, sustain: SustainRouter, orders: AccountOrders, callbacks: IEngineCallbacks) {
     this.services = services;
@@ -29,10 +31,13 @@ export class ReplyAccounts {
     this.orders = orders;
     this.canReply = callbacks.canReply;
     this.unkeptFallbacksAsync = callbacks.unkeptFallbacksAsync;
+    this.limitRefusalAsync = callbacks.limitRefusalAsync;
   }
 
-  public async nextInAsync(called: Teammate, chatId: string, outside: boolean, transaction?: SqlTransaction): Promise<NextAccount> {
-    return this.accountOfAsync(await this.choiceInAsync(called, chatId, outside, null, [], transaction), transaction);
+  public async nextInAsync(called: Teammate, chatId: string, limit: AnswerLimit, transaction?: SqlTransaction): Promise<NextAccount> {
+    if (!Object.isNull(await this.limitRefusalAsync(called, chatId, limit, transaction)))
+      return new NextAccount(null, false);
+    return this.accountOfAsync(await this.choiceInAsync(called, chatId, limit, null, [], transaction), transaction);
   }
 
   public async accountOfAsync({ own, entry }: SustainChoice, transaction?: SqlTransaction): Promise<NextAccount> {
@@ -42,18 +47,18 @@ export class ReplyAccounts {
     return new NextAccount(provider, !Object.isNull(home) && registry.has(home.kind) && this.canReply(provider));
   }
 
-  public async choiceInAsync(called: Teammate, chatId: string, outside: boolean, prepared: ChatMemberSettings | null, tried: Iterable<string>,
+  public async choiceInAsync(called: Teammate, chatId: string, limit: AnswerLimit, prepared: ChatMemberSettings | null, tried: Iterable<string>,
     transaction?: SqlTransaction): Promise<SustainChoice> {
     const member = await this.services.chats.findMemberAsync(new ChatMemberParams(chatId, called.id), transaction);
     const teammate = await this.orders.followingAsync(called.inChat(member?.settings ?? null), transaction);
     const { model, effort } = prepared ?? teammate.settingsWith(member?.settings ?? null);
     const own = new TeammateFallback(teammate.providerId, model, effort);
-    return this.chooseInAsync(teammate, own, member, chatId, outside, tried, transaction);
+    return this.chooseInAsync(teammate, own, member, chatId, limit, tried, transaction);
   }
 
-  public async chooseInAsync(teammate: Teammate, own: TeammateFallback, member: ChatMember | null, chatId: string, outside: boolean, tried: Iterable<string>,
+  public async chooseInAsync(teammate: Teammate, own: TeammateFallback, member: ChatMember | null, chatId: string, limit: AnswerLimit, tried: Iterable<string>,
     transaction?: SqlTransaction): Promise<SustainChoice> {
-    const passed = new Set([...tried, ...await this.unkeptFallbacksAsync(teammate, chatId, outside, transaction)]);
+    const passed = new Set([...tried, ...await this.unkeptFallbacksAsync(teammate, chatId, limit, transaction)]);
     const current = await this.sustain.currentOfAsync(teammate, member, transaction);
     const pinned = this.sustain.pinnedOf(teammate, member);
     return new SustainChoice(teammate, own, await this.sustain.chooseAsync(teammate, own, passed, current, transaction, pinned));

@@ -15,6 +15,7 @@ import {
   TeammatesService,
   OrganizationService,
   ApprovalsService,
+  AutomationsService,
   BackgroundTasksService,
   AttachmentStore,
   ChatEngine,
@@ -77,6 +78,7 @@ import {
 
 import { BoundingWork } from "./bounding-work.fixture.js";
 import { ChangeSignal } from "./change-signal.fixture.js";
+import { FakeComputerZone } from "./fake-computer-zone.fixture.js";
 import { FakeCommandStarter } from "./fake-command-starter.fixture.js";
 import { FakeCheckpoints } from "./fake-checkpoints.fixture.js";
 import { FakeProviderAdapter } from "./fake-provider-adapter.fixture.js";
@@ -125,6 +127,8 @@ export class CoreHost implements AsyncDisposable {
   public readonly planUsage: PlanUsageService;
   public readonly engine: ChatEngine;
   public readonly dispatcher: RequestDispatcher;
+  public readonly zone: FakeComputerZone = new FakeComputerZone();
+  public readonly automations: AutomationsService;
   public readonly readingPositions: ReadingPositionsService;
   public readonly personFlags: PersonFlagsService;
   public readonly notPutBack: NotPutBackService;
@@ -199,17 +203,19 @@ export class CoreHost implements AsyncDisposable {
     this.scratch = new ChatScratchService(this.context, this.chats, this.messages, this.engine, this.trash, this.log, this.timer);
     this.scratchRules = new ScratchRulesService(this.context, this.scratch, this.log, this.timer);
     this.unusedFiles = new UnusedFilesService(this.context, this.trash, this.checkpoints, Number.POSITIVE_INFINITY, this.log);
+    this.automations = new AutomationsService(this.context, this.engine, this.chats, this.messages, this.projects, this.teammates, this.zone, this.events,
+      this.timer, this.log);
     this.dispatcher = new RequestDispatcher(this.kinds, this.providers, this.projects, this.chats,
       this.messages, this.approvals, this.engine, this.teammates, this.events, this.drafts, null, this.tasks, this.planUsage,
       this.readingPositions, this.windows, this.sharedServers, this.computerUseGrants, null, this.organization, null, null, null, this.personFlags,
       new BranchPushesService(this.context, this.events), this.scratch, this.scratchRules, this.unusedFiles, this.notPutBack,
-      new TeammateIssuesService(this.context, this.events));
+      new TeammateIssuesService(this.context, this.events), this.automations);
   }
 
   public static async createAsync(supportsFork: boolean = false, supportsSignIn: boolean = false, signInTimeout?: number, readHopLimit?: () => number,
     readCommand?: () => Promise<TeammateCommand | null>, tools: ITurnToolSessions | null = null, runsCommands: boolean = true, readTitleModel?: () => string,
-    readIdleCompaction?: () => boolean, readTurnLimit?: () => number, readMemoryFollowsTeammate?: () => boolean, location?: string): Promise<CoreHost> {
-    const directory = new TemporaryDataDirectory();
+    readIdleCompaction?: () => boolean, readTurnLimit?: () => number, readMemoryFollowsTeammate?: () => boolean, location?: string,
+    directory: TemporaryDataDirectory = new TemporaryDataDirectory()): Promise<CoreHost> {
     try {
       const log = new RecordingLog();
       const context = await TestDatabase.openAsync(directory.path, log, location);
@@ -225,6 +231,11 @@ export class CoreHost implements AsyncDisposable {
       directory[Symbol.dispose]();
       throw error;
     }
+  }
+
+  public static createInDataRootAsync(runsCommands: boolean = true): Promise<CoreHost> {
+    return CoreHost.createAsync(undefined, undefined, undefined, undefined, undefined, undefined, runsCommands, undefined, undefined, undefined, undefined,
+      undefined, new TemporaryDataDirectory("teamrun", "modules", "teamrun"));
   }
 
   public static createInMemoryAsync(): Promise<CoreHost> {

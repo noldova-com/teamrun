@@ -47,6 +47,7 @@ export enum EventName {
   UsedTeammatesChanged = "UsedTeammatesChanged",
   BackgroundTasksCleared = "BackgroundTasksCleared",
   RemindersChanged = "RemindersChanged",
+  WorkChecksChanged = "WorkChecksChanged",
   PlansCleared = "PlansCleared",
   PanelRequested = "PanelRequested",
   WindowReloadRequested = "WindowReloadRequested",
@@ -60,5 +61,6 @@ export enum EventName {
   MessageSendAbandoned = "MessageSendAbandoned",
   DailyBackupChanged = "DailyBackupChanged",
   ModelListWaitsChanged = "ModelListWaitsChanged",
-  OutsideConnectionChanged = "OutsideConnectionChanged"
+  OutsideConnectionChanged = "OutsideConnectionChanged",
+  AutomationsChanged = "AutomationsChanged"
 }

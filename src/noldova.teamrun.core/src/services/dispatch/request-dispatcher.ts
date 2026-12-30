@@ -12,6 +12,10 @@ import { JsonException, JsonReader, type JsonValue } from "@noldova/context.json
 import { ServiceException, ServiceResponseInfo } from "@noldova/teamrun.services";
 import {
   AccountOrder,
+  AutomationHoldParams,
+  AutomationIdParams,
+  AutomationSaveParams,
+  AutomationSwitchParams,
   AttachmentInput,
   AttachmentReadParams,
   WrittenImageReadParams,
@@ -92,7 +96,11 @@ import {
   ChatListPartParams,
   OwnReminderCancelParams,
   OwnReminderListParams,
+  PrivateFolder,
+  PrivateFoldersParams,
   ReminderCancelParams,
+  WorkCheckSendBackParams,
+  WorkCheckStartParams,
   RunningSettingsParams,
   ChatMoveParams,
   ChatRenameParams,
@@ -178,6 +186,7 @@ import type { IChatEngine } from "../../interfaces/i-chat-engine.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IDraftsService } from "../../interfaces/i-drafts.service.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
+import type { IAutomationsService } from "../../interfaces/i-automations.service.js";
 import type { IPlanUsageService } from "../../interfaces/i-plan-usage.service.js";
 import type { IProjectsService } from "../../interfaces/i-projects.service.js";
 import type { IProvidersService } from "../../interfaces/i-providers.service.js";
@@ -214,7 +223,8 @@ export class RequestDispatcher {
     MethodName.ProviderSetEnabled, MethodName.AccountOrderSet, MethodName.AccountOrderUse, MethodName.ProviderDelete,
     MethodName.SharedMcpServerCreate, MethodName.SharedMcpServerUpdate,
     MethodName.SharedMcpServerDelete, MethodName.SharedMcpProviderSet, MethodName.SharedMcpTeammateSet, MethodName.SharedMcpSecretSet,
-    MethodName.SharedMcpSignOut, MethodName.OrganizationDelete, MethodName.ApiKeyRemove, MethodName.ProviderApiKeySet
+    MethodName.SharedMcpSignOut, MethodName.OrganizationDelete, MethodName.ApiKeyRemove, MethodName.ProviderApiKeySet,
+    MethodName.PrivateFolderAdd, MethodName.PrivateFolderKeep, MethodName.PrivateFolderRemove, MethodName.PrivateFolderFree
   ]);
   private static readonly modeChanges: ReadonlySet<string> = new Set([
     MethodName.TeammateUpdate, MethodName.TeammateDelete, MethodName.ChatRemoveMember,
@@ -249,6 +259,7 @@ export class RequestDispatcher {
   private readonly unusedFiles: IUnusedFilesService | null;
   private readonly notPutBack: INotPutBackService | null;
   private readonly issues: ITeammateIssuesService | null;
+  private readonly automations: IAutomationsService | null;
 
   public constructor(
     kinds: IProviderKindsService,
@@ -279,7 +290,8 @@ export class RequestDispatcher {
     scratchRules: IScratchRulesService | null = null,
     unusedFiles: IUnusedFilesService | null = null,
     notPutBack: INotPutBackService | null = null,
-    issues: ITeammateIssuesService | null = null) {
+    issues: ITeammateIssuesService | null = null, automations: IAutomationsService | null = null) {
+    this.automations = automations;
     this.log = log;
     this.apiKeys = apiKeys;
     this.instructions = instructions;
@@ -766,6 +778,20 @@ export class RequestDispatcher {
       case MethodName.PullRequestTextSave:
         await RequestDispatcher.require(this.issues, method).saveTextAsync(PullRequestTextParams.fromJson(payload));
         return null;
+      case MethodName.AutomationList:
+        return (await RequestDispatcher.require(this.automations, method).listAsync()).toJson();
+      case MethodName.AutomationSave:
+        return (await RequestDispatcher.require(this.automations, method).saveAsync(AutomationSaveParams.fromJson(payload))).toJson();
+      case MethodName.AutomationRemove:
+        return (await RequestDispatcher.require(this.automations, method).removeAsync(AutomationIdParams.fromJson(payload))).toJson();
+      case MethodName.AutomationSwitch:
+        return (await RequestDispatcher.require(this.automations, method).switchAsync(AutomationSwitchParams.fromJson(payload))).toJson();
+      case MethodName.AutomationRunNow:
+        return (await RequestDispatcher.require(this.automations, method).runNowAsync(AutomationIdParams.fromJson(payload))).toJson();
+      case MethodName.AutomationStop:
+        return (await RequestDispatcher.require(this.automations, method).stopAsync(AutomationIdParams.fromJson(payload))).toJson();
+      case MethodName.AutomationHold:
+        return (await RequestDispatcher.require(this.automations, method).holdAsync(AutomationHoldParams.fromJson(payload))).toJson();
       case MethodName.TeammateIssueList:
         return (await RequestDispatcher.require(this.issues, method).listAsync()).toJson();
       case MethodName.TeammateIssueGive:
@@ -883,6 +909,35 @@ export class RequestDispatcher {
         return (await this.engine.listRemindersAsync(ChatIdParams.fromJson(payload))).toJson();
       case MethodName.ReminderCancel:
         return (await this.engine.cancelReminderAsync(ReminderCancelParams.fromJson(payload))).toJson();
+      case MethodName.WorkCheckList:
+        return (await this.engine.listWorkChecksAsync(ChatIdParams.fromJson(payload))).toJson();
+      case MethodName.WorkCheckRead:
+        return (await this.engine.readWorkCheckAsync(MessageIdParams.fromJson(payload))).toJson();
+      case MethodName.WorkCheckStart:
+        return (await this.engine.startWorkCheckAsync(WorkCheckStartParams.fromJson(payload))).toJson();
+      case MethodName.WorkCheckStop:
+        await this.engine.stopWorkCheckAsync(MessageIdParams.fromJson(payload));
+        return null;
+      case MethodName.WorkCheckAccept:
+        await this.engine.acceptWorkCheckAsync(MessageIdParams.fromJson(payload));
+        return null;
+      case MethodName.WorkCheckSendBack:
+        await this.engine.sendWorkBackAsync(WorkCheckSendBackParams.fromJson(payload));
+        return null;
+      case MethodName.PrivateFolderList:
+        return (await this.engine.listPrivateFoldersAsync()).toJson();
+      case MethodName.PrivateFolderRemove:
+        await this.engine.removePrivateFolderAsync(PrivateFolder.fromJson(payload));
+        return null;
+      case MethodName.PrivateFolderAdd:
+        await this.engine.addPrivateFoldersAsync(PrivateFoldersParams.fromJson(payload));
+        return null;
+      case MethodName.PrivateFolderKeep:
+        await this.engine.keepPrivateFolderAsync(PrivateFolder.fromJson(payload));
+        return null;
+      case MethodName.PrivateFolderFree:
+        await this.engine.freePrivateFolderAsync(PrivateFolder.fromJson(payload));
+        return null;
       case MethodName.OwnReminderList:
         return (await this.engine.listOwnRemindersAsync(OwnReminderListParams.fromJson(payload))).toJson();
       case MethodName.OwnReminderCancel:

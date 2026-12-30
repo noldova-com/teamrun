@@ -54,6 +54,7 @@ export class Resources {
   public static readonly invalidChatResponder: string = "A chat's responder is either a teammate or the default teammate's settings, with a provider only for the default teammate.";
   public static readonly roleAppliedField: string = "roleApplied";
   public static readonly commandAloneField: string = "commandAlone";
+  public static readonly awaitsAccountField: string = "awaitsAccount";
   public static readonly actionField: string = "action";
   public static readonly teammateIdField: string = "teammateId";
   public static readonly seenTeammateIdField: string = "seenTeammateId";
@@ -72,6 +73,10 @@ export class Resources {
   public static readonly nextAtField: string = "nextAt";
   public static readonly modeNameField: string = "modeName";
   public static readonly automationIdField: string = "automationId";
+  public static readonly automationField: string = "automation";
+  public static readonly modeIdField: string = "modeId";
+  public static readonly modeLevelField: string = "modeLevel";
+  public static readonly automationWord: string = "automation";
   public static readonly replyIdField: string = "replyId";
   public static readonly automationTimeSeparator: string = ":";
   public static readonly automationDateSeparator: string = "-";
@@ -89,9 +94,18 @@ export class Resources {
   public static readonly automationRepositoryInvalid: string = "The repository must be an owner and a name, such as owner/name.";
   public static readonly automationNameInvalid: string = "The name must be 1 to 60 characters without @ or line breaks.";
   public static readonly automationTextTooLong: string = "The text is longer than 20,000 characters.";
+  public static readonly automationsField: string = "automations";
+  public static readonly isHeldField: string = "isHeld";
+  public static readonly automationsWord: string = "automations";
+  public static readonly automationTwice: string = "An automation is listed twice.";
+  public static readonly outsideSenderAutomation: string = "An outside sender is no automation.";
+  public static readonly automationLevelInvalid: string = "The mode level must be a whole number from 0.";
   public static readonly automationOnePlace: string = "It writes into an existing chat or has its own chat in a project, never both.";
   public static readonly automationOneTrigger: string = "It starts either at a time or on an event, never both or neither.";
   public static readonly millisecondsInHour: number = 3_600_000;
+  public static readonly zoneClockLocale: string = "en-US";
+  public static readonly millisecondsInDay: number = 86_400_000;
+  public static readonly millisecondsInSecond: number = 1_000;
   public static readonly daysInWeek: number = 7;
   public static readonly outsideField: string = "outside";
   public static readonly commandLineField: string = "commandLine";
@@ -151,6 +165,8 @@ export class Resources {
   public static readonly commandsField: string = "commands";
   public static readonly commandsKeyField: string = "commandsKey";
   public static readonly isTrustedField: string = "isTrusted";
+  public static readonly goneFoldersField: string = "goneFolders";
+  public static readonly isReadableField: string = "isReadable";
   public static readonly runsCommandsField: string = "runsCommands";
   public static readonly checksField: string = "checks";
   public static readonly isOfferedField: string = "isOffered";
@@ -234,6 +250,7 @@ export class Resources {
   public static readonly defaultTakesListedEffortsField: string = "defaultTakesListedEfforts";
   public static readonly modeField: string = "mode";
   public static readonly settingsField: string = "settings";
+  public static readonly followsDefaultModeField: string = "followsDefaultMode";
   public static readonly planFirstField: string = "planFirst";
   public static readonly planModeField: string = "planMode";
   public static readonly approvedPlanTeammatesField: string = "approvedPlanTeammates";
@@ -561,6 +578,7 @@ export class Resources {
   public static readonly markField: string = "mark";
   public static readonly folderField: string = "folder";
   public static readonly foldersField: string = "folders";
+  public static readonly entriesField: string = "entries";
   public static readonly documentsField: string = "documents";
   public static readonly changedAtField: string = "changedAt";
   public static readonly linesField: string = "lines";

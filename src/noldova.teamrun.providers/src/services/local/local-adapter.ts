@@ -11,7 +11,8 @@ import { once } from "node:events";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import "@noldova/context.core";
-import { Resources as CoreResources, type ForkRequest, type IProviderAdapter, type ITimer, type ITurnListener, NodeTimer, type SessionCompaction, type SharedMcpRefusal,
+import { CheckerReach,
+  Resources as CoreResources, type ForkRequest, type IProviderAdapter, type ITimer, type ITurnListener, NodeTimer, type SessionCompaction, type SharedMcpRefusal,
   SignInCheck, TurnDetail, TurnOutcome, type TurnRequest, TurnResult,
   TurnStart } from "@noldova/teamrun.core";
 import { AuthStatus, DetailKind, ForkedSession, InstructionKey, ObservedSettings, type Provider, ProviderContextWindows, ProviderKind, ProviderMode, ProviderModel, ProviderModelList,
@@ -205,6 +206,10 @@ export class LocalAdapter implements IProviderAdapter {
 
   public askIsolated(request: TurnRequest, listener: ITurnListener, signal: AbortSignal): Promise<TurnResult | null> {
     return this.runTurn(request, listener, signal);
+  }
+
+  public checkerReachAsync(): Promise<CheckerReach> {
+    return Promise.resolve(CheckerReach.Material);
   }
 
   public plansFirst(nativeSessionIds: readonly string[]): Promise<readonly string[]> {

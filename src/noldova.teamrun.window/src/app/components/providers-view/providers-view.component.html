@@ -35,7 +35,7 @@ LICENSE file in the root directory of this source tree.
           <div class="nol-teamrun-providers-part nol-teamrun-your-providers">
             <nol-section-header class="nol-teamrun-part-header" [label]="resources.yourProvidersTitle" [level]="4" [actionsShown]="true">
               <button type="button" nol-icon-button nolSectionHeaderAction class="nol-teamrun-check-all" [icon]="resources.refreshGlyph"
-                [busy]="checking()" [label]="resources.checkAllLabel" [disabled]="checking() || store.isBusy() || checkable().length === 0"
+                [busy]="checking()" [label]="resources.checkAllLabel" [nolTooltip]="resources.checkAllLabel" [disabled]="checking() || store.isBusy() || checkable().length === 0"
                 (click)="checkAll()"></button>
             </nol-section-header>
             <nol-configuration-table class="nol-teamrun-part-body">
@@ -78,7 +78,7 @@ LICENSE file in the root directory of this source tree.
                 <span nolSectionHeaderAction class="nol-teamrun-muted nol-teamrun-part-time nol-teamrun-searched">{{ searched() }}</span>
               }
               <button type="button" nol-icon-button nolSectionHeaderAction class="nol-teamrun-search-again" [icon]="resources.refreshGlyph"
-                [label]="resources.searchAgainLabel" [disabled]="searching() || !store.kindsLoaded()" (click)="search()"></button>
+                [label]="resources.searchAgainLabel" [nolTooltip]="resources.searchAgainLabel" [disabled]="searching() || !store.kindsLoaded()" (click)="search()"></button>
             </nol-section-header>
             <nol-configuration-table class="nol-teamrun-part-body nol-teamrun-found-body" [id]="resources.foundProvidersBodyId" [hidden]="!foundOpen()">
               <nol-teamrun-provider-list [label]="resources.foundProvidersTitle" [groups]="foundGroups()" [empty]="foundEmpty()"
@@ -188,10 +188,10 @@ LICENSE file in the root directory of this source tree.
       <span class="nol-teamrun-order-arrows">
         <button type="button" nol-icon-button class="nol-teamrun-account-up" [icon]="resources.accountUpGlyph"
           [disabled]="store.isBusy() || !canMove(provider, -1)"
-          [label]="resources.formatRowAction(resources.moveUpLabel, provider.label)" (click)="moveAccount(view.order, provider, -1)"></button>
+          [label]="resources.formatRowAction(resources.moveUpLabel, provider.label)" [nolTooltip]="resources.formatRowAction(resources.moveUpLabel, provider.label)" (click)="moveAccount(view.order, provider, -1)"></button>
         <button type="button" nol-icon-button class="nol-teamrun-account-down" [icon]="resources.accountDownGlyph"
           [disabled]="store.isBusy() || !canMove(provider, 1)"
-          [label]="resources.formatRowAction(resources.moveDownLabel, provider.label)" (click)="moveAccount(view.order, provider, 1)"></button>
+          [label]="resources.formatRowAction(resources.moveDownLabel, provider.label)" [nolTooltip]="resources.formatRowAction(resources.moveDownLabel, provider.label)" (click)="moveAccount(view.order, provider, 1)"></button>
       </span>
     }
   }
