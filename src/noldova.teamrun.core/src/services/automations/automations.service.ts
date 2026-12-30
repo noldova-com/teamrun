@@ -402,7 +402,7 @@ export class AutomationsService implements IAutomationsService {
 
   private async checkOneAsync(automation: StoredAutomation): Promise<boolean> {
     const now = this.timer.now();
-    const { rule, dueAt } = automation;
+    const { dueAt } = automation;
     if (Object.isNull(dueAt) ? automation.events.length === 0 : dueAt > now)
       return false;
     const runs = await this.store.listRunsAsync();
