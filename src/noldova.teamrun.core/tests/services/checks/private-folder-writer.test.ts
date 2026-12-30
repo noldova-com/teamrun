@@ -75,6 +75,17 @@ export class PrivateFolderWriterTests {
   }
 
   @TestMethod
+  public async writesNothingWhenNoFreedFolderIsForgotten(): Promise<void> {
+    using data = new TemporaryDataDirectory("teamrun", "modules", "teamrun");
+    const { reader, writer } = new PrivateFolderHost(data);
+    const [shop] = PrivateFolderWriterTests.folders(data);
+
+    await writer.forgetFreedAsync([shop]);
+
+    Assert.isFalse(existsSync(reader.file));
+  }
+
+  @TestMethod
   public async makesTheListAgainOnlyWhenItIsGone(): Promise<void> {
     using data = new TemporaryDataDirectory("teamrun", "modules", "teamrun");
     const { reader, writer } = new PrivateFolderHost(data);
