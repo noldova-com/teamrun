@@ -156,7 +156,7 @@ export class TeamRunWindowPart implements IWindowPart {
       context.registerSearchSource(source);
     const conversations = new ConversationLoader(store, new ClockService());
     context.registerDocument(new DocumentContribution(Resources.conversationDocumentName, () => conversations.loadAsync(),
-      ContentPadding.None, new WorkDotDocument()));
+      ContentPadding.None, new WorkDotDocument(instance => conversations.whenReady(instance))));
     context.registerDocument(new DocumentContribution(Resources.imageDocumentName, () => import("./components/image-document/image-document.component").then(t => t.ImageDocumentComponent), ContentPadding.None));
     context.registerDocument(new DocumentContribution(Resources.organizationDocumentName,
       () => import("./components/organization-view/organization-view.component").then(t => t.OrganizationViewComponent), ContentPadding.None));

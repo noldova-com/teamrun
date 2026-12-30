@@ -23,14 +23,16 @@ export class ConversationLoader {
   }
 
   public async loadAsync(): Promise<Type<ConversationComponent>> {
-    const [module] = await Promise.all([import("../components/conversation/conversation.component"), this.waitForOpeningAsync()]);
-    return module.ConversationComponent;
+    return (await import("../components/conversation/conversation.component")).ConversationComponent;
   }
 
-  private waitForOpeningAsync(): Promise<void> {
+  public whenReady(instance: string | undefined): void | Promise<void> {
+    const read = this.store.openingReadAsync(instance);
+    if (Object.isUndefined(read))
+      return;
     return new Promise(resolve => {
       const stopWait = this.clock.after(Resources.openingReadPatienceMilliseconds, resolve);
-      void this.store.openingReadAsync().finally(stopWait).then(resolve);
+      void read.finally(stopWait).then(resolve);
     });
   }
 }
