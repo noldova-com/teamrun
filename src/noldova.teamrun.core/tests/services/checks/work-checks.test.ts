@@ -935,7 +935,8 @@ export class WorkChecksTests {
 
   @TestMethod
   @TestData("the author's reply fails", "Ada didn't finish the round.")
-  @TestData("the author's provider is off", "Ada can't answer now.")
+  @TestData("the author's provider is off", "@Ada can't reply while its provider \"Ada\" is disabled. Enable the provider, or give @Ada another one.")
+  @TestData("the author's provider is gone", "Ada can't answer now.")
   @TestData("the checker's turn fails", "Bob has no room left.")
   @TestData("the checker's turn is cut off", "Bob didn't finish the answer.")
   @TestData("the checker's program breaks", "Something went wrong in TeamRun, so the check ended.")
@@ -949,6 +950,11 @@ export class WorkChecksTests {
     if (what === "the author's provider is off")
       work.other.holdTurn = async () => {
         await host.providers.setEnabledAsync(new ProviderEnabledParams(work.author.providerId, false));
+      };
+    if (what === "the author's provider is gone")
+      work.other.holdTurn = () => {
+        host.providers.findAsync = () => Promise.resolve(null);
+        return Promise.resolve();
       };
     host.adapter.steps = [async () => {
       if (what === "the author's reply fails")
