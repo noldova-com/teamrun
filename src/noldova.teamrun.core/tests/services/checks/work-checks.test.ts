@@ -592,7 +592,7 @@ export class WorkChecksTests {
     const queryAsync = connection.queryAsync.bind(connection);
     connection.queryAsync = async statement => {
       const rows = await queryAsync(statement);
-      if (statement.text === Resources.selectWorkChecks)
+      if (statement.text.startsWith("SELECT json FROM workChecks WHERE chatId"))
         await saveAsync("Done");
       return rows;
     };

@@ -68,7 +68,7 @@ describe("WorkCheckComponent", () => {
       if (entries.at(-1)?.isIntersecting !== isInView)
         return;
       sight.disconnect();
-      resolve();
+      requestAnimationFrame(() => resolve());
     });
     sight.observe(element());
   });

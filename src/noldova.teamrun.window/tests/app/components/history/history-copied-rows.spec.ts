@@ -10,7 +10,7 @@ import {
   Approval, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalQuestion, ApprovalRefusal, ApprovalScope, ApprovalStatus, AttachmentContent, AuthStatus,
   ChatReturn, ContentClip, ContentRange, DetailKind, EventName, FileChangeSummary, MessageAttachment,
   MessageContentReadParams, MessageDetail, MessageSender, MessageStatus,
-  MethodName, PlanStep, PlanStepStatus, ReplyAction, ReplyPlan, Resources as ProtocolResources, WorkChecksPayload
+  MethodName, PlanStep, PlanStepStatus, ReplyAction, ReplyPlan, Resources as ProtocolResources, WorkCheckChanges, WorkChecksPayload
 } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../../../src/resources";
@@ -164,13 +164,13 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
 
   it("says that a check changed under an open field, and leaves the words out that aren't sent", async () => {
     feed = new OtherChatsFeed().own("Go.", 0).replyWith([changed(2), said(1)], 1).own("Then?", 2);
-    const tell = (at: string): void => feed.context.emit(EventName.WorkChecksChanged,
-      new WorkChecksPayload("c1", [CheckedWork.done.with({ at })], true).toJson());
+    const at = "2026-12-29T10:00:00.000Z";
     feed.context.answer(MethodName.WorkCheckList, () => new WorkChecksPayload("c1", [CheckedWork.done], true).toJson());
     await feed.openAsync();
     Required.of(feed.all("nol-checked-card button").find(t => t.textContent.trim() === "Send back")).click();
     await feed.view.settleAsync();
-    tell("2026-12-29T10:00:00.000Z");
+    feed.context.answer(MethodName.WorkCheckChanges, () => new WorkCheckChanges("m1", at, [], "k1").toJson());
+    feed.context.emit(EventName.WorkChecksChanged, new WorkChecksPayload("c1", [CheckedWork.done.with({ at })], true).toJson());
 
     await expectSameAsync("nol-teamrun-work-check [nol-button]");
     expect(await copyOfAsync(1)).toContain("Thecheckchangedwhileyouwrote.");
