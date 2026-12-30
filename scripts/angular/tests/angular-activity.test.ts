@@ -15,6 +15,8 @@ import { pathToFileURL } from "node:url";
 
 import { AngularActivity } from "../angular-activity.ts";
 import { MachineSample } from "../machine-sample.ts";
+import { ManualDelays } from "./fixtures/manual-delays.fixture.ts";
+import { WatchedRunFixture } from "./fixtures/watched-run.fixture.ts";
 
 describe("the Angular activity record", () => {
   it("counts only the test browser's processes and forgets a failed count", async () => {
@@ -50,7 +52,7 @@ describe("the Angular activity record", () => {
       recorder.onTestRunStart();
       recorder.start("id", "chat.spec.ts");
       recorder.sample("id", { frames: 3, frameMs: 64, gapMs: 12345, commands: ["__vitest_screenshot 521ms"] }, true);
-      recorder.onTestCaseResult({ id: "id", result: () => ({ state }) });
+      recorder.onTestCaseResult(WatchedRunFixture.test("chat.spec.ts", "id", state));
       recorder.onTestRunEnd([], [], state);
       const data = readFileSync(file, "utf8").trim().split("\n");
       assert.match(data.join("\n"), /"pageGapMs":12345/u);
@@ -60,6 +62,45 @@ describe("the Angular activity record", () => {
         assert.match(lines.join("\n"), /chat.spec.ts.*"frames":3.*__vitest_screenshot 521ms/u);
       } else {
         assert.equal(lines.length, 1);
+      }
+    });
+  }
+
+  for (const interrupted of [false, true]) {
+    it(interrupted ? "prints only the last five samples on process exit" : "prints only the two seconds either side of the failed test and the test itself", async t => {
+      const folder = mkdtempSync(path.join(tmpdir(), "angular-activity-"));
+      t.after(() => rmSync(folder, { recursive: true }));
+      const file = pathToFileURL(path.join(folder, "part.jsonl"));
+      const lines: string[] = [];
+      const delays = new ManualDelays();
+      let now = 0;
+      const recorder = new AngularActivity(file, line => lines.push(line), () => now, delays);
+      const before = process.listeners("exit");
+      recorder.onTestRunStart();
+      try {
+        for (let second = 1; second <= 8; second++) {
+          now += 1000;
+          await delays.advanceAsync(1000);
+          if (second === 3)
+            recorder.start("id", "chat.spec.ts");
+          if (second === 5 && !interrupted)
+            recorder.onTestCaseResult(WatchedRunFixture.test("chat.spec.ts", "id", "failed"));
+        }
+        const data = readFileSync(file, "utf8").trim().split("\n");
+        if (interrupted) {
+          const exit = process.listeners("exit").find(listener => !before.includes(listener));
+          assert.ok(exit);
+          exit(1);
+          assert.equal(data.length, 9);
+          assert.deepEqual(lines, data.slice(-5));
+        } else {
+          assert.equal(data.length, 10);
+          recorder.onTestRunEnd([], [], "failed");
+          assert.deepEqual(lines.slice(1), data.slice(1, -1));
+        }
+      } finally {
+        if (interrupted || lines.length === 0)
+          recorder.onTestRunEnd([], [], "passed");
       }
     });
   }

@@ -7,31 +7,27 @@
  */
 
 import type { IBrowserCommands } from "./leftover-actions.fixture";
+import { PageSample } from "./page-sample.fixture";
 import { PageTime } from "./page-time.fixture";
-
-export interface IPageSample {
-  readonly gapMs: number;
-  readonly frames: number;
-  readonly frameMs: number;
-  readonly commands: readonly string[];
-}
+import { PendingCommand } from "./pending-command.fixture";
 
 export class PageActivity {
   private static readonly INTERVAL: number = 250;
   private static readonly REPORT: number = 1_000;
 
-  private readonly pending: Map<object, { name: string; start: number }> = new Map();
+  private readonly pending: Map<object, PendingCommand> = new Map();
   private readonly page: PageTime;
   private readonly stop: () => void;
   private last: number;
   private sent: number;
   private gap: number = 0;
   private frames: number = 0;
-  private frame: number | null = null;
+  private readonly waiting: Map<number, number> = new Map();
   private longest: number = 0;
   private sending: boolean = false;
 
-  public constructor(commands: IBrowserCommands, report: (sample: IPageSample) => Promise<void>, page: PageTime = PageTime.shared) {
+  public constructor(commands: IBrowserCommands, report: (sample: PageSample) => Promise<void>, page: PageTime = PageTime.shared,
+    target: AnimationFrameProvider = window) {
     this.page = page;
     this.last = page.now();
     this.sent = this.last;
@@ -39,16 +35,32 @@ export class PageActivity {
     commands.triggerCommand = (name, args, error) => {
       const action = send.call(commands, name, args, error);
       if (name !== "noldovaPageSample") {
-        this.pending.set(action, { name, start: this.page.now() });
+        this.pending.set(action, new PendingCommand(name, this.page.now()));
         const done = (): void => { this.pending.delete(action); };
         void action.then(done, done);
       }
       return action;
     };
+    const request = target.requestAnimationFrame;
+    const cancelFrame = target.cancelAnimationFrame;
+    target.requestAnimationFrame = callback => {
+      const start = page.now();
+      const id = request.call(target, time => {
+        if (this.waiting.delete(id)) {
+          this.frames++;
+          this.longest = Math.max(this.longest, page.now() - start);
+        }
+        callback.call(target, time);
+      });
+      this.waiting.set(id, start);
+      return id;
+    };
+    target.cancelAnimationFrame = id => {
+      this.waiting.delete(id);
+      cancelFrame.call(target, id);
+    };
     const cancel = this.page.repeat(() => {
       const now = this.tick();
-      if (this.frame === null)
-        this.askFrame();
       if (!this.sending && now - this.sent >= PageActivity.REPORT) {
         this.sending = true;
         this.sent = now;
@@ -57,11 +69,13 @@ export class PageActivity {
     }, PageActivity.INTERVAL);
     this.stop = () => {
       cancel();
+      target.requestAnimationFrame = request;
+      target.cancelAnimationFrame = cancelFrame;
       commands.triggerCommand = send;
     };
   }
 
-  public end(): IPageSample {
+  public end(): PageSample {
     this.stop();
     return this.read();
   }
@@ -73,24 +87,12 @@ export class PageActivity {
     return now;
   }
 
-  private askFrame(): void {
-    const start = this.page.now();
-    this.frame = start;
-    this.page.onFrame(() => {
-      this.frames++;
-      this.longest = Math.max(this.longest, this.page.now() - start);
-      this.frame = null;
-    });
-  }
-
-  private read(): IPageSample {
+  private read(): PageSample {
     const now = this.tick();
-    const sample = {
-      gapMs: Math.round(this.gap),
-      frames: this.frames,
-      frameMs: Math.round(Math.max(this.longest, now - (this.frame ?? now))),
-      commands: Array.from(this.pending.values(), t => `${t.name} ${Math.round(now - t.start)}ms`)
-    };
+    for (const start of this.waiting.values())
+      this.longest = Math.max(this.longest, now - start);
+    const sample = new PageSample(Math.round(this.gap), this.frames, Math.round(this.longest),
+      Array.from(this.pending.values(), t => `${t.name} ${Math.round(now - t.start)}ms`));
     this.gap = 0;
     this.longest = 0;
     this.frames = 0;

@@ -9,10 +9,17 @@
 import "@noldova/context.core";
 import { appendFileSync, writeFileSync } from "node:fs";
 
+import { ActivityLine } from "./activity-line.ts";
+import { FailureWindow } from "./failure-window.ts";
+import type { IDelays } from "./interfaces/i-delays.ts";
 import type { IActivePage } from "./interfaces/i-active-page.ts";
 import type { IPageSample } from "./interfaces/i-page-sample.ts";
+import type { IReportedTest } from "./interfaces/i-reported-test.ts";
 import type { IVitestReporterContext } from "./interfaces/i-vitest-reporter-context.ts";
 import { MachineSample } from "./machine-sample.ts";
+import { NodeDelays } from "./node-delays.ts";
+import { PagePeak } from "./page-peak.ts";
+import { PageReading } from "./page-reading.ts";
 
 export class AngularActivity {
   private static readonly INTERVAL: number = 1_000;
@@ -21,19 +28,24 @@ export class AngularActivity {
   private readonly file: URL;
   public readonly machine: MachineSample = new MachineSample();
   private readonly pages: Map<string, IActivePage> = new Map();
-  private readonly samples: { time: number; line: string }[] = [];
+  private readonly samples: ActivityLine[] = [];
   private readonly log: (line: string) => void;
-  private peak: { id: string; file: string; sample: IPageSample } | null = null;
-  private readonly failures: { from: number; to: number }[] = [];
+  private peak: PagePeak | null = null;
+  private readonly failures: FailureWindow[] = [];
   private last: number = 0;
   private largest: number = 0;
   private lowest: number = Number.POSITIVE_INFINITY;
-  private timer?: NodeJS.Timeout;
+  private readonly now: () => number;
+  private readonly delays: IDelays;
+  private timer?: AbortController;
   private writable: boolean = true;
 
   public readonly name: string = "noldova-angular-activity";
 
-  public constructor(file: URL, log: (line: string) => void = console.log) {
+  public constructor(file: URL, log: (line: string) => void = console.log,
+    now: () => number = Date.now, delays: IDelays = new NodeDelays()) {
+    this.now = now;
+    this.delays = delays;
     this.log = log;
     this.file = file;
   }
@@ -49,15 +61,27 @@ export class AngularActivity {
     this.largest = 0;
     this.lowest = Number.POSITIVE_INFINITY;
     this.writable = true;
-    this.last = Date.now();
+    this.last = this.now();
     this.record(true);
-    this.timer = setInterval(() => this.record(false), AngularActivity.INTERVAL);
-    this.timer.unref();
+    this.timer = new AbortController();
+    void this.watchAsync(this.timer.signal);
     process.once("exit", this.interrupted);
   };
 
+  private async watchAsync(signal: AbortSignal): Promise<void> {
+    while (!signal.aborted) {
+      try {
+        await this.delays.delayAsync(AngularActivity.INTERVAL, signal);
+      } catch {
+        return;
+      }
+      if (!signal.aborted)
+        this.record(false);
+    }
+  }
+
   public start(id: string, file: string): void {
-    const start = Date.now();
+    const start = this.now();
     this.pages.set(id, { file, start, seen: start });
   }
 
@@ -66,18 +90,18 @@ export class AngularActivity {
     if (!Object.isUndefined(page)) {
       page.ended = ended;
       page.sample = sample;
-      page.seen = Date.now();
+      page.seen = this.now();
       if (sample.gapMs > (this.peak?.sample.gapMs ?? 0))
-        this.peak = { id, file: page.file, sample };
+        this.peak = new PagePeak(id, page.file, sample);
     }
   }
 
-  public readonly onTestCaseResult = (test: { readonly id: string; result(): { state: string } }): void => {
+  public readonly onTestCaseResult = (test: IReportedTest): void => {
     const page = this.pages.get(test.id);
     if (test.result().state === "failed") {
-      const end = Date.now();
-      this.failures.push({ from: (page?.start ?? end) - AngularActivity.CONTEXT, to: end + AngularActivity.CONTEXT });
-      if (page)
+      const end = this.now();
+      this.failures.push(new FailureWindow((page?.start ?? end) - AngularActivity.CONTEXT, end + AngularActivity.CONTEXT));
+      if (!Object.isUndefined(page))
         page.ended = false;
       this.record(false);
     }
@@ -86,11 +110,11 @@ export class AngularActivity {
 
   public readonly onTestRunEnd = (_modules: unknown, _errors: unknown, reason: string): void => {
     process.off("exit", this.interrupted);
-    clearInterval(this.timer);
+    this.timer?.abort();
     this.record(false);
     this.machine.close();
     if (reason !== "passed" && this.failures.length === 0)
-      this.failures.push({ from: this.last - AngularActivity.CONTEXT, to: this.last });
+      this.failures.push(new FailureWindow(this.last - AngularActivity.CONTEXT, this.last));
     this.log(`Angular activity: largest heartbeat gap ${this.largest} ms, lowest free memory ${this.lowest} MiB.`);
     for (const { time, line } of this.samples) {
       if (this.failures.some(t => time >= t.from && time <= t.to))
@@ -104,19 +128,17 @@ export class AngularActivity {
   };
 
   private record(first: boolean): void {
-    const now = Date.now();
+    const now = this.now();
     const nodeGapMs = Math.max(0, now - this.last - AngularActivity.INTERVAL);
     this.last = now;
     const machine = this.machine.read();
     this.lowest = Math.min(this.lowest, machine.freeMiB);
     const pageGapMs = this.peak?.sample.gapMs ?? 0;
     this.largest = Math.max(this.largest, nodeGapMs, pageGapMs);
-    const pages = Array.from(this.pages).filter(([, page]) => !page.ended).map(([id, page]) => ({
-      id, file: page.file, runningMs: now - page.start, sinceReportMs: now - page.seen, ...page.sample
-    }));
+    const pages = Array.from(this.pages).filter(([, page]) => !page.ended).map(([id, page]) => new PageReading(id, page, now));
     const line = JSON.stringify({ time: new Date(now).toISOString(), nodeGapMs, pageGapMs, peak: this.peak, ...machine, pages });
     this.peak = null;
-    this.samples.push({ time: now, line });
+    this.samples.push(new ActivityLine(now, line));
     if (this.writable) {
       try {
         if (first)

@@ -8,13 +8,14 @@
 
 import { commands } from "vitest/browser";
 
-import { type IPageSample, PageActivity } from "./fixtures/page-activity.fixture";
+import { PageActivity } from "./fixtures/page-activity.fixture";
+import type { PageSample } from "./fixtures/page-sample.fixture";
 
 declare module "vitest/browser" {
   interface BrowserCommands {
     noldovaTestStarted: (name: string, id: string, file: string) => Promise<void>;
-    noldovaTestEnded: (name: string, id: string, sample: IPageSample) => Promise<void>;
-    noldovaPageSample: (id: string, sample: IPageSample) => Promise<void>;
+    noldovaTestEnded: (name: string, id: string, sample: PageSample) => Promise<void>;
+    noldovaPageSample: (id: string, sample: PageSample) => Promise<void>;
   }
 }
 
