@@ -10,7 +10,7 @@ import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources } from "@noldova/teamrun.core";
 import {
-  ChatIdParams, EventName, Harness, MessageAuthor, MessageSendParams, MessageSender, MessageStatus, MethodName, Request,
+  ChatIdParams, EventName, Harness, MessageAuthor, MessageSendParams, MessageSender, MessageStatus, MethodName, Request, Resources as ProtocolResources,
   SenderAutomation, type Teammate, TeammateCreateParams, WindowFocusedParams, WorkClearParams, WorkList
 } from "@noldova/teamrun.protocol";
 
@@ -92,7 +92,7 @@ export class WorksServiceTests {
     await works.settleAsync();
     const across = await works.workingAsync();
     await works.endAsync("r2");
-    await works.askAsync(asking.id, "woken", sender, { [Resources.wakeSourceMessageField]: "r1" });
+    await works.askAsync(asking.id, "woken", sender, { [ProtocolResources.wakeSourceMessageField]: "r1" });
     await works.replyAsync(asking.id, "r3", "woken", "bob");
     await works.settleAsync();
     const woken = await works.workingAsync();

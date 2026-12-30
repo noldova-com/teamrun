@@ -13,7 +13,8 @@ import type { JsonValue } from "@noldova/context.json";
 import { RequestDispatcher, WorksService } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import {
-  DetailKind, Event, EventName, Message, MessageAuthor, MessageDetail, type MessageSender, MessageStatus, type Work, WorkClearParams
+  DetailKind, Event, EventName, Message, MessageAuthor, MessageDetail, type MessageSender, MessageStatus, ObservedSettings, Provenance,
+  RequestedSettings, type Work, WorkClearParams
 } from "@noldova/teamrun.protocol";
 
 import type { CoreHost } from "./core-host.fixture.js";
@@ -46,7 +47,8 @@ export class Works implements AsyncDisposable {
     payload: JsonValue | null = null): Promise<void> {
     const at = this.next();
     const details = Object.isNull(payload) ? [] : [new MessageDetail(0, DetailKind.Note, "Note", payload, at)];
-    await this.addAsync(new Message(id, chatId, this.sequenceIn(chatId), MessageAuthor.Provider, inReplyTo, MessageStatus.Pending, details, null, at, at,
+    const provenance = new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false);
+    await this.addAsync(new Message(id, chatId, this.sequenceIn(chatId), MessageAuthor.Provider, inReplyTo, MessageStatus.Running, details, provenance, at, at,
       null, [], teammateId, teammateId), null);
   }
 

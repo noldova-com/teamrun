@@ -1235,7 +1235,7 @@ export class Resources {
   public static readonly workTextLength: number = 400;
   public static readonly workIdColumn: string = "workId";
   public static readonly statusColumn: string = "status";
-  public static readonly insertWork: string = "INSERT INTO works (id, messageId, isFromPerson, startedAt) VALUES (?, ?, ?, ?)";
+  public static readonly insertWork: string = "INSERT OR IGNORE INTO works (id, messageId, isFromPerson, startedAt) VALUES (?, ?, ?, ?)";
   public static readonly insertWorkMessage: string =
     "INSERT OR IGNORE INTO workMessages (messageId, workId, isReply, teammateId) VALUES (?, ?, ?, ?)";
   public static readonly joinReplyToWork: string = "INSERT OR IGNORE INTO workMessages (messageId, workId, isReply, teammateId) "
