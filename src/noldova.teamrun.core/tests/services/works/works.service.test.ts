@@ -242,6 +242,27 @@ export class WorksServiceTests {
   }
 
   @TestMethod
+  public async takesOutAnAnswerThePersonSawEndThoughTheyLeftItsChatRightAfter(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await using works = new Works(host);
+    const [read, next] = [await host.createChatAsync(), await host.createChatAsync()];
+    for (const [chatId, name] of [[read.id, "read"], [next.id, "missed"]] as const) {
+      await works.askAsync(chatId, name);
+      await works.replyAsync(chatId, `r-${name}`, name);
+    }
+    await works.settleAsync();
+    host.windows.focus(new WindowFocusedParams("w", read.id, true));
+
+    await works.endAsync("r-missed");
+    await works.tickAsync();
+    await works.endAsync("r-read");
+    host.windows.focus(new WindowFocusedParams("w", null, true));
+    await works.settleAsync();
+
+    Assert.areEqual("|missed>r-missed()", `${await works.workingAsync()}|${await works.finishedAsync()}`);
+  }
+
+  @TestMethod
   public async dropsTheWorkOfADeletedChatAndOfMessagesTakenBack(): Promise<void> {
     await using host = await CoreHost.createAsync();
     await using works = new Works(host);

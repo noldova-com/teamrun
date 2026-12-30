@@ -31,7 +31,7 @@ export class WorksService implements IWorksService, IEventListener {
   private readonly closing: AbortController = new AbortController();
   private readonly stopShown: () => void;
   private readonly stopChanged: () => void;
-  private readonly ended: Set<string> = new Set();
+  private readonly ended: Map<string, boolean> = new Map();
   private isCheckOwed: boolean = false;
   private isRemovalOwed: boolean = false;
   private settling: Promise<void> | null = null;
@@ -47,7 +47,7 @@ export class WorksService implements IWorksService, IEventListener {
   }
 
   public start(): void {
-    this.save(() => this.checkAsync([], false));
+    this.save(() => this.checkAsync([], new Set(), false));
   }
 
   public async stopAsync(): Promise<void> {
@@ -71,7 +71,7 @@ export class WorksService implements IWorksService, IEventListener {
       return;
     const message = JsonReader.fromValue(event.payload);
     if (Resources.endedMessageStatuses.includes(message.readOneOf(ProtocolResources.statusField, Object.values(MessageStatus)))) {
-      this.ended.add(message.readNonBlankString(ProtocolResources.idField));
+      this.ended.set(message.readNonBlankString(ProtocolResources.idField), this.windows.isSeen(message.readNonBlankString(ProtocolResources.chatIdField)));
       this.check(false);
     }
     if (event.name === EventName.MessageCreated)
@@ -89,21 +89,23 @@ export class WorksService implements IWorksService, IEventListener {
       const isRemoved = this.isRemovalOwed;
       this.isCheckOwed = false;
       this.isRemovalOwed = false;
+      const ended = [...this.ended];
       this.ended.clear();
       if (!this.closing.signal.aborted)
         await this.timer.delayAsync(Resources.workSettleDelay, this.closing.signal).catch(() => undefined);
-      const recent = this.closing.signal.aborted ? [] : [...this.ended];
-      this.save(() => this.checkAsync(recent, isRemoved));
+      const recent = this.closing.signal.aborted ? [] : [...this.ended.keys()];
+      const seen = new Set([...ended, ...this.ended].filter(([, isSeen]) => isSeen).map(([id]) => id));
+      this.save(() => this.checkAsync(recent, seen, isRemoved));
     }
     this.settling = null;
   }
 
-  private async checkAsync(recentIds: readonly string[], isRemoved: boolean): Promise<void> {
+  private async checkAsync(recentIds: readonly string[], seenIds: ReadonlySet<string>, isRemoved: boolean): Promise<void> {
     const { works } = this.context;
     if ((await works.listAtRestAsync(recentIds)).length > 0)
       await this.changeAsync(async transaction => {
         for (const workId of await works.listAtRestAsync(recentIds, transaction))
-          await works.endAsync(workId, this.now(), t => this.windows.isSeen(t), transaction);
+          await works.endAsync(workId, this.now(), (chatId, replyId) => seenIds.has(replyId) || this.windows.isSeen(chatId), transaction);
         await works.pruneAsync(this.timer.now(), transaction);
         return true;
       });
