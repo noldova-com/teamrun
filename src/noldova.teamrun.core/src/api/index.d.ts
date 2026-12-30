@@ -29,6 +29,7 @@ import type {
   AutomationEventKind,
   AutomationHoldParams,
   AutomationIdParams,
+  AutomationRule,
   AutomationSaveParams,
   AutomationsPayload,
   AutomationSwitchParams,
