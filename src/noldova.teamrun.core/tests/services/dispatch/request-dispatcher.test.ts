@@ -2633,7 +2633,7 @@ export class RequestDispatcherTests {
   }
 
   @TestMethod
-  public async listsTheChatsATeammateHasItsOwnModeOrModelInTheLastUpdatedFirst(): Promise<void> {
+  public async listsATeammatesChatsWithItsOwnModeAndModelInEachTheLastUpdatedFirst(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();
     const [ada, bo] = [await host.teammates.createAsync(new TeammateCreateParams("Ada", null, provider.id, Harness.Provider, null, null)),
@@ -2649,11 +2649,14 @@ export class RequestDispatcherTests {
     while (Date.now() <= settled)
       await Promise.resolve();
     await host.chats.renameAsync(new ChatRenameParams(first.id, "Fix login"));
+    await host.context.database.connection.executeAsync(new SqlQuery(Resources.upsertPreference,
+      [Resources.outsideChatsPreference, JSON.stringify({ [ada.id]: plain.id }), new Date().toISOString()]));
 
     const listed = await RequestDispatcherTests.succeed(host, MethodName.TeammateChatSettingsList, new TeammateIdParams(ada.id).toJson());
     const unknown = await RequestDispatcherTests.succeed(host, MethodName.TeammateChatSettingsList, new TeammateIdParams("nobody").toJson());
 
     Assert.areEqual(JSON.stringify([new TeammateChatSettings(first.id, "Fix login", "plan", null).toJson(),
+      new TeammateChatSettings(plain.id, plain.title, null, null, true).toJson(),
       new TeammateChatSettings(second.id, second.title, null, new ChatMemberSettings("fake-large", "high")).toJson()]), JSON.stringify(listed));
     Assert.areEqual("[]", JSON.stringify(unknown));
   }

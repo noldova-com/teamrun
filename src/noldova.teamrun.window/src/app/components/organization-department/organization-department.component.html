@@ -40,7 +40,7 @@ LICENSE file in the root directory of this source tree.
     [nolTeamrunOrganizationDrop]="node().key" [nolTeamrunOrganizationDropEditing]="editing()">
     <div class="department-row">
       <button type="button" nol-icon-button class="department-toggle" [icon]="isOpen() ? resources.expandedIcon : resources.collapsedIcon"
-        [label]="resources.formatOrganizationCollapseLabel(node().name, isOpen())" [attr.aria-expanded]="isOpen()" (click)="toggle()"></button>
+        [label]="resources.formatOrganizationCollapseLabel(node().name, isOpen())" [nolTooltip]="resources.formatOrganizationCollapseLabel(node().name, isOpen())" [attr.aria-expanded]="isOpen()" (click)="toggle()"></button>
       <nol-teamrun-organization-type-icon [type]="node().type" [color]="node().color" />
       @if (editing()) {
         <span class="department-name" [nolTooltip]="node().name" [nolTooltipTruncated]="true">{{ node().name }}</span>
@@ -51,7 +51,7 @@ LICENSE file in the root directory of this source tree.
       <span class="department-count">{{ node().headcount }}</span>
       @if (editing()) {
         <button type="button" nol-icon-button class="edit-unit" [icon]="resources.organizationEditUnitIcon" [label]="resources.formatOrganizationEditNamed(node().name)"
-          [pressed]="isSelected()" (click)="select()"></button>
+          [nolTooltip]="resources.formatOrganizationEditNamed(node().name)" [pressed]="isSelected()" (click)="select()"></button>
       }
     </div>
     @if (summary(); as text) {

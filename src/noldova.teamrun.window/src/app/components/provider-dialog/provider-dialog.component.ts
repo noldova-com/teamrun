@@ -40,7 +40,7 @@ import {
   RadioGroupComponent,
   SelectComponent,
   SelectOption,
-  TextFieldComponent
+  TextFieldComponent, TooltipDirective
 } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
@@ -55,7 +55,7 @@ import { ServerAddressCheck } from "../../services/server-address-check";
 @Component({
   selector: "nol-teamrun-provider-dialog",
   imports: [ButtonComponent, DialogComponent, DialogDescriptionDirective, FieldMessageComponent, IconButtonComponent, InlineCodeComponent, NgTemplateOutlet, RadioComponent, RadioGroupComponent, SelectComponent,
-    TextFieldComponent],
+    TextFieldComponent, TooltipDirective],
   templateUrl: "./provider-dialog.component.html",
   styleUrl: "../settings-dialog.css"
 })

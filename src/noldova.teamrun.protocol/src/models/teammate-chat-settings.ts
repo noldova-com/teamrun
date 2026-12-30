@@ -18,8 +18,9 @@ export class TeammateChatSettings {
   public readonly title: string;
   public readonly mode: string | null;
   public readonly settings: ChatMemberSettings | null;
+  public readonly followsDefaultMode: boolean;
 
-  public constructor(chatId: string, title: string, mode: string | null, settings: ChatMemberSettings | null) {
+  public constructor(chatId: string, title: string, mode: string | null, settings: ChatMemberSettings | null, followsDefaultMode: boolean = false) {
     ArgumentException.throwIfNullOrWhitespace(chatId, Resources.chatIdField);
     ArgumentException.throwIfNullOrWhitespace(title, Resources.titleField);
     if (!Object.isNull(mode))
@@ -29,13 +30,15 @@ export class TeammateChatSettings {
     this.title = title;
     this.mode = mode;
     this.settings = settings;
+    this.followsDefaultMode = followsDefaultMode;
   }
 
   public static fromJson(value: unknown, path?: string): TeammateChatSettings {
     const reader = JsonReader.fromValue(value, path);
     const settings = reader.readNullableObject(Resources.settingsField);
     return new TeammateChatSettings(reader.readNonBlankString(Resources.chatIdField), reader.readNonBlankString(Resources.titleField),
-      reader.readNullableString(Resources.modeField), Object.isNull(settings) ? null : ChatMemberSettings.fromReader(settings));
+      reader.readNullableString(Resources.modeField), Object.isNull(settings) ? null : ChatMemberSettings.fromReader(settings),
+      reader.readBoolean(Resources.followsDefaultModeField));
   }
 
   public toJson(): JsonObject {
@@ -43,7 +46,8 @@ export class TeammateChatSettings {
       [Resources.chatIdField]: this.chatId,
       [Resources.titleField]: this.title,
       [Resources.modeField]: this.mode,
-      [Resources.settingsField]: this.settings?.toJson() ?? null
+      [Resources.settingsField]: this.settings?.toJson() ?? null,
+      [Resources.followsDefaultModeField]: this.followsDefaultMode
     };
   }
 }

@@ -1037,6 +1037,19 @@ describe("ProjectsViewComponent", () => {
     expect([nested().includes(second.title), context.closedDocuments, context.momentaryNotifications]).toEqual([true, [], []]);
   });
 
+  it("says More over a chat row's menu button, in place of the row's own tooltip", async () => {
+    await create();
+    const row = conversationRow(SampleData.conversation.title);
+    const tooltips = (): (string | undefined)[] => [...document.querySelectorAll(".cdk-overlay-container nol-tooltip")].map(t => t.textContent?.trim());
+
+    await userEvent.hover(part(row, ".nol-teamrun-label"));
+    await Wait.until(() => expect(tooltips()).toHaveLength(1));
+    expect(tooltips()).not.toEqual([Resources.rowMenuLabel]);
+    await userEvent.hover(part(row, ".nol-teamrun-row-actions"));
+    await Wait.until(() => expect(tooltips()).toEqual([Resources.rowMenuLabel]));
+    await userEvent.unhover(part(row, ".nol-teamrun-row-actions"));
+  });
+
   it("attaches the folder the person chooses to a chat without a project, then offers to replace it after a confirm or detach it, and offers neither in a project", async () => {
     const attachedTo = (folder: string): Chat => scratch.withAttachedFolder(folder, SampleData.timestamp).withFolder(folder);
     conversations = [SampleData.conversation, scratch];

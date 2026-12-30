@@ -8,7 +8,9 @@
 
 import { Component, computed, inject, type InputSignal, input, type OutputEmitterRef, output, type Signal } from "@angular/core";
 import type { NodeType } from "@noldova/teamrun.protocol";
-import { ButtonComponent, ButtonVariant, DialogComponent, DialogService, FieldMessageComponent, IconButtonComponent } from "@noldova/ui.components.angular";
+import {
+  ButtonComponent, ButtonVariant, DialogComponent, DialogService, FieldMessageComponent, IconButtonComponent, TooltipDirective
+} from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
 import type { OrganizationStoreService } from "../../services/organization-store.service";
@@ -17,7 +19,7 @@ import { OrganizationTypeIconComponent } from "../organization-type-icon/organiz
 
 @Component({
   selector: "nol-teamrun-organization-types-dialog",
-  imports: [ButtonComponent, DialogComponent, FieldMessageComponent, IconButtonComponent, OrganizationTypeIconComponent],
+  imports: [ButtonComponent, DialogComponent, FieldMessageComponent, IconButtonComponent, OrganizationTypeIconComponent, TooltipDirective],
   templateUrl: "./organization-types-dialog.component.html",
   styleUrls: ["../settings-dialog.css", "./organization-types-dialog.component.css"]
 })
