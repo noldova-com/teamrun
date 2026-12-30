@@ -27,6 +27,10 @@ export class AutomationModes {
     this.own = catalog.modeOf(mode);
   }
 
+  public get ownId(): string | null {
+    return this.own?.id ?? null;
+  }
+
   public get lower(): readonly ProviderMode[] {
     const most = AutomationModes.levelOf(this.own);
     return this.catalog.modes.filter(t => t.id !== this.catalog.planMode && t !== this.own && AutomationModes.isLower(AutomationModes.levelOf(t), most));

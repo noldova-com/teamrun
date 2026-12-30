@@ -354,13 +354,16 @@ export class Resources {
   public static readonly automationTextMissing: string = "Say what the teammate should do.";
   public static readonly automationNameMissing: string = "Give it a name.";
   public static readonly automationTeammateMissing: string = "Add a teammate first.";
+  public static readonly automationTeammateUnchosen: string = "Choose a teammate.";
+  public static readonly automationChatsUnread: string = "The teammate's chats couldn't be read. Close this and open it again to try once more.";
   public static readonly automationDateMissing: string = "Choose a date.";
   public static readonly automationDatePassed: string = "Choose a date and time still ahead.";
   public static readonly automationTimeMissing: string = "Choose a time.";
   public static readonly automationDaysMissing: string = "Choose at least one day.";
   public static readonly automationHoursWrong: string = "Enter a whole number from 1 to 168.";
   public static readonly automationRepositoryMissing: string = "Enter the repository, such as owner/name.";
-  public static readonly automationProblemSelector: string = "[aria-invalid='true'], [role='group'][aria-describedby] button";
+  public static readonly automationProblemSelector: string =
+    "[aria-invalid='true'], [role='group'][aria-describedby] button, nol-select:has(~ .nol-teamrun-automation-problem) button:not(:disabled)";
   public static readonly automationDefaultTime: string = "09:00";
   public static readonly automationDefaultHours: number = 4;
   public static readonly automationWorkDays: readonly number[] = [1, 2, 3, 4, 5];

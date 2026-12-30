@@ -14,5 +14,6 @@ export enum AutomationField {
   Time = "Time",
   Days = "Days",
   Hours = "Hours",
-  Repository = "Repository"
+  Repository = "Repository",
+  Chat = "Chat"
 }

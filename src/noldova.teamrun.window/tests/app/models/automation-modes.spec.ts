@@ -33,8 +33,8 @@ describe("AutomationModes", () => {
   it("names a mode, the teammate's own for none, and one the provider no longer has by its id", () => {
     const modes = modesOf("edit");
 
-    expect([modes.nameOf(null), modes.nameOf("ask"), modes.nameOf("gone"), modes.isOwn("edit"), modes.isOwn("ask")])
-      .toEqual(["Edit files", "Ask first", "gone", true, false]);
+    expect([modes.nameOf(null), modes.nameOf("ask"), modes.nameOf("gone"), modes.isOwn("edit"), modes.isOwn("ask"), modes.ownId, modesOf("gone").ownId])
+      .toEqual(["Edit files", "Ask first", "gone", true, false, "edit", null]);
   });
 
   it("warns of a mode in which the teammate asks nothing, of an unknown one and of a provider without modes", () => {

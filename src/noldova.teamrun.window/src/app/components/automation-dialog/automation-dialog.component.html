@@ -136,7 +136,11 @@ LICENSE file in the root directory of this source tree.
       <span class="nol-teamrun-field-label">{{ resources.automationChatLabel }}</span>
       <nol-select class="nol-teamrun-automation-chat" [label]="resources.automationChatLabel" [options]="chatOptions()" [value]="chatId()" [disabled]="saving()"
         [describedBy]="chatHintId" (valueChange)="chatId.set($event)" />
-      <span class="nol-teamrun-muted" [id]="chatHintId">{{ chatId() === '' ? resources.automationOwnChatHint : resources.automationOtherChatHint }}</span>
+      @if (isChatsUnread()) {
+        <nol-field-message class="nol-teamrun-automation-problem" [id]="chatHintId">{{ resources.automationChatsUnread }}</nol-field-message>
+      } @else {
+        <span class="nol-teamrun-muted" [id]="chatHintId">{{ chatId() === '' ? resources.automationOwnChatHint : resources.automationOtherChatHint }}</span>
+      }
     </div>
     <div class="nol-teamrun-field">
       <span class="nol-teamrun-field-label">{{ resources.permissionModeLabel }}</span>

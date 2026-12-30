@@ -2586,6 +2586,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   `ComputerZone` reads the computer's time zone in a new process, since a running one keeps the zone it started with: when a rule is saved or turned on, every five minutes, and before a due run, so the next time follows a changed zone.
   In the window, `AutomationStoreService` holds the automations and runs the runtime last told and sends each change, and `AutomationDialogComponent` adds or changes one.
   The form reads the chats and the mode of the chosen teammate from `TeammateChatSettingsList`, and `AutomationModes` offers the modes that allow less than the teammate's in the chosen chat, and warns of one in which the teammate asks nothing or that TeamRun doesn't know.
+  It saves the mode it shows, also when that is the teammate's own, so the runtime refuses it if the teammate no longer has it, and it saves nothing for a chosen chat until that chat's mode is read.
   In high-contrast colors the form gives its pressed weekdays a look of its own, until ui-components#1075 gives the kit's plain button one.
   Nothing in the window opens the form yet.
 - A provider may start a turn on its own, as Claude Code and Grok do when a background task ends: the turn shows as a new reply from the same teammate, in reply to the reply whose session woke, with that reply's requested settings and provider but the mode the chat holds when the wake starts (`WakeTurn.mode`): the teammate's `ChatMember.mode` in that chat.

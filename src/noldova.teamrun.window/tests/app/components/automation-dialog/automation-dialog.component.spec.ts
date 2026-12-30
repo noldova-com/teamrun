@@ -45,11 +45,13 @@ import { AutomationDialogComponent } from "../../../../src/app/components/automa
 import { AutomationStart } from "../../../../src/app/enums/automation-start";
 import { AutomationStoreService } from "../../../../src/app/services/automation-store.service";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
+import { ClockService } from "../../../../src/app/services/clock.service";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
 import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { DialogActionsFixture } from "../../../fixtures/dialog-actions.fixture";
 import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture";
+import { FakeClock } from "../../../fixtures/fake-clock.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -224,6 +226,78 @@ describe("AutomationDialogComponent", () => {
     expect(textOf("automation-sentence")).toContain("a teammate does this:");
   });
 
+  it("asks for another teammate in place of one that is gone, and puts the focus on the choice", async () => {
+    await create(savedOf(ruleOf(daily, null, "ask")), (_, data) => {
+      data.teammates = data.teammates.filter(t => t.id !== "ada");
+    });
+    await save();
+
+    expect([problems(), sent()]).toEqual([[Resources.automationTeammateUnchosen], null]);
+    expect(find("automation-teammate").contains(document.activeElement)).toBe(true);
+    await choose("teammate", "cy");
+    expect(problems()).toEqual([]);
+    await save();
+    expect([sent()?.rule.teammateId, sent()?.rule.mode]).toEqual(["cy", null]);
+  });
+
+  it("says that the chosen time has passed when it passes while the form is open", async () => {
+    const clock = new FakeClock(now);
+    TestBed.overrideProvider(ClockService, { useValue: clock });
+    await create();
+    await choose("repeat", AutomationRepeat.Once);
+    await type("date", "2026-12-28");
+    await type("time", "18:30");
+    expect(problems()).toEqual([]);
+
+    clock.advance(600_000);
+    await settle();
+    expect(problems()).toEqual([Resources.automationDatePassed]);
+    const running = clock.running;
+    fixture.destroy();
+    expect(clock.running).toBe(running - 1);
+  });
+
+  it("reads the time again at Save", async () => {
+    await create();
+    await fill();
+    await choose("repeat", AutomationRepeat.Once);
+    await type("date", "2026-12-28");
+    await type("time", "18:30");
+    vi.setSystemTime(now + 600_000);
+    await save();
+
+    expect([problems(), sent()]).toEqual([[Resources.automationDatePassed], null]);
+  });
+
+  it("saves the teammate's own mode by its name, and that of the chosen chat only once it is read", async () => {
+    const late = new DeferredResponse();
+    await create(savedOf(ruleOf(daily, null, null, "c1")), t => t.answer(MethodName.TeammateChatSettingsList, () => late.promise));
+    const isHeld = find<HTMLButtonElement>("save").disabled;
+    find<HTMLFormElement>("form").requestSubmit();
+    await settle();
+    expect([isHeld, sent()]).toEqual([true, null]);
+
+    late.resolve([new TeammateChatSettings("c1", "Chat c1", "all", null).toJson()]);
+    await Wait.until(() => expect(find<HTMLButtonElement>("save").disabled).toBe(false));
+    expect(textOf("automation-warning")).toBe(Resources.automationUnrestrictedWarning);
+    await save();
+    expect(sent()?.rule.mode).toBe("all");
+    await choose("chat", "");
+    await save();
+    expect(sent()?.rule.mode).toBe("edit");
+  });
+
+  it("says that the chats can't be read, and saves none of them but its own", async () => {
+    await create(savedOf(ruleOf(daily, null, null, "c1")), t => t.fail(MethodName.TeammateChatSettingsList, "unread"));
+    expect([problems(), select("chat").describedBy()]).toEqual([[Resources.automationChatsUnread], find("automation-problem").id]);
+    await save();
+    expect([sent(), find("automation-chat").contains(document.activeElement)]).toEqual([null, true]);
+
+    await choose("chat", "");
+    await save();
+    expect([sent()?.rule.chatId, sent()?.rule.mode]).toEqual([null, "edit"]);
+  });
+
   it("saves a trimmed new one with its project and time, and closes", async () => {
     await create();
     await fill();
@@ -370,7 +444,7 @@ describe("AutomationDialogComponent", () => {
     expect([find<HTMLInputElement>("automation-repository").value, select("event").value(), select("chat").value(), titles("chat")])
       .toEqual(["ada/notes", "IssueOpened", "c3", [Resources.automationOwnChatLabel, "Chat c1", "Chat c2", "Chat c3", "Chat c5"]]);
     await save();
-    expect(sent()?.rule).toEqual(ruleOf(null, watch, null, "c3"));
+    expect(sent()?.rule).toEqual(ruleOf(null, watch, "edit", "c3"));
   });
 
   it("says why a save was refused and stays open, also while one runs", async () => {

@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { afterNextRender, Component, computed, effect, ElementRef, inject, Injector, input, type InputSignal, linkedSignal, output, type OutputEmitterRef,
-  type Signal, signal, untracked, type WritableSignal } from "@angular/core";
+import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, type InputSignal, linkedSignal, output,
+  type OutputEmitterRef, type Signal, signal, untracked, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
 import { type Automation, AutomationEventKind, AutomationRepeat, AutomationRule, AutomationTime, AutomationWatch, type Provider,
@@ -47,7 +47,8 @@ export class AutomationDialogComponent {
   private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly injector: Injector = inject(Injector);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-  private readonly now: number = inject(ClockService).now();
+  private readonly clock: ClockService = inject(ClockService);
+  private readonly now: WritableSignal<number> = signal(this.clock.now());
   private readonly zone: string = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
   public readonly store: InputSignal<ChatStoreService> = input.required<ChatStoreService>();
@@ -85,10 +86,12 @@ export class AutomationDialogComponent {
   protected readonly error: WritableSignal<string | null> = signal(null);
   private readonly isAsked: WritableSignal<boolean> = signal(false);
   private readonly catalog: WritableSignal<ModelCatalog | null> = signal(null);
-  private readonly chats: WritableSignal<readonly TeammateChatSettings[]> = signal([]);
+  private readonly chats: WritableSignal<readonly TeammateChatSettings[] | null> = signal([]);
+  private readonly isReadingChats: WritableSignal<boolean> = signal(false);
 
   private readonly teammate: Signal<Teammate | null> = computed(() => this.store().teammate(this.teammateId()));
-  private readonly chat: Signal<TeammateChatSettings | null> = computed(() => this.chats().find(t => t.chatId === this.chatId()) ?? null);
+  private readonly presentId: Signal<string | null> = computed(() => this.teammate()?.id ?? null);
+  private readonly chat: Signal<TeammateChatSettings | null> = computed(() => this.chats()?.find(t => t.chatId === this.chatId()) ?? null);
   private readonly answering: Signal<Teammate | null> = computed(() => this.teammate()?.inChat(this.chat()?.settings ?? null) ?? null);
   private readonly provider: Signal<Provider | null> = computed(() => this.store().providers().find(t => t.id === this.answering()?.providerId) ?? null,
     { equal: (t, u) => t?.id === u?.id && t?.kind === u?.kind });
@@ -98,7 +101,9 @@ export class AutomationDialogComponent {
       : new AutomationModes(catalog, provider.label, this.chat()?.mode ?? this.answering()?.mode ?? null);
   });
   protected readonly mode: Signal<string> = computed(() => this.modes()?.isOwn(this.chosenMode()) === true ? String.empty : this.chosenMode());
-  protected readonly isReading: Signal<boolean> = computed(() => !Object.isNull(this.provider()) && Object.isNull(this.catalog()));
+  protected readonly isReading: Signal<boolean> = computed(() => !Object.isNull(this.provider()) && Object.isNull(this.catalog())
+    || this.chatId() !== String.empty && this.isReadingChats());
+  protected readonly isChatsUnread: Signal<boolean> = computed(() => Object.isNull(this.chats()));
   protected readonly modeWarning: Signal<string | null> = computed(() => this.modes()?.warningOf(this.mode() === String.empty ? null : this.mode()) ?? null);
   protected readonly modeNote: Signal<string | null> = computed(() => this.modes()?.noteOf(this.mode() === String.empty ? null : this.mode()) ?? null);
   protected readonly teammateOptions: Signal<readonly SelectOption[]> = computed(() => this.store().teammates()
@@ -108,7 +113,7 @@ export class AutomationDialogComponent {
   protected readonly shownProjectId: Signal<string> = computed(() => this.chatId() === String.empty ? this.projectId()
     : this.store().conversation(this.chatId())?.projectId ?? String.empty);
   protected readonly chatOptions: Signal<readonly SelectOption[]> = computed(() => [new SelectOption(String.empty, Resources.automationOwnChatLabel),
-    ...this.chats().filter(t => t.chatId === this.rule()?.chatId || this.isOffered(t.chatId)).map(t => new SelectOption(t.chatId, t.title))]);
+    ...(this.chats() ?? []).filter(t => t.chatId === this.rule()?.chatId || this.isOffered(t.chatId)).map(t => new SelectOption(t.chatId, t.title))]);
   protected readonly modeOptions: Signal<readonly SelectOption[]> = computed(() => {
     const modes = this.modes();
     const lower = modes?.lower ?? [];
@@ -136,9 +141,9 @@ export class AutomationDialogComponent {
     return Object.isNull(this.timeProblem()) ? new AutomationTime(repeat, isHourly ? null : this.time(), repeat === AutomationRepeat.Once ? this.date() : null,
       repeat === AutomationRepeat.Weekdays ? this.days() : [], isHourly ? Number(this.hours()) : null) : null;
   });
-  private readonly nextAt: Signal<number | null> = computed(() => this.chosenTime()?.nextAfter(this.now, this.zone) ?? null);
+  private readonly nextAt: Signal<number | null> = computed(() => this.chosenTime()?.nextAfter(this.now(), this.zone) ?? null);
   private readonly problems: Signal<readonly AutomationProblem[]> = computed(() => [this.textProblem(), this.nameProblem(),
-    Object.isNull(this.teammate()) ? new AutomationProblem(AutomationField.Teammate, Resources.automationTeammateMissing, true) : null, this.startProblem()]
+    this.teammateProblem(), this.startProblem(), this.chatProblem()]
     .filter(t => !Object.isNull(t)));
   private readonly shownProblems: Signal<ReadonlyMap<AutomationField, string>> = computed(() => new Map(this.problems()
     .filter(t => this.isAsked() || !t.isMissing).map(t => [t.field, t.message])));
@@ -155,10 +160,11 @@ export class AutomationDialogComponent {
   });
   protected readonly next: Signal<string | null> = computed(() => {
     const nextAt = this.nextAt();
-    return Object.isNull(nextAt) ? null : Resources.formatAutomationNext(this.times.dayAndTime(nextAt, this.now));
+    return Object.isNull(nextAt) ? null : Resources.formatAutomationNext(this.times.dayAndTime(nextAt, this.now()));
   });
 
   public constructor() {
+    inject(DestroyRef).onDestroy(this.clock.every(Resources.clockIntervalMilliseconds, () => this.now.set(this.clock.now())));
     effect(() => {
       const provider = this.provider();
       this.catalog.set(null);
@@ -166,9 +172,10 @@ export class AutomationDialogComponent {
         void untracked(() => this.loadAsync(provider));
     });
     effect(() => {
-      const teammateId = this.teammateId();
+      const teammateId = this.presentId();
       this.chats.set([]);
-      if (teammateId !== String.empty)
+      this.isReadingChats.set(!Object.isNull(teammateId));
+      if (!Object.isNull(teammateId))
         void untracked(() => this.readChatsAsync(teammateId));
     });
     effect(() => {
@@ -234,6 +241,7 @@ export class AutomationDialogComponent {
     if (this.saving() || this.isReading())
       return;
     this.isAsked.set(true);
+    this.now.set(this.clock.now());
     if (this.problems().length > 0) {
       afterNextRender(() => this.host.querySelector<HTMLElement>(Resources.automationProblemSelector)?.focus(), { injector: this.injector });
       return;
@@ -269,6 +277,17 @@ export class AutomationDialogComponent {
     return ProtocolResources.automationNamePattern.test(name) ? null : new AutomationProblem(AutomationField.Name, ProtocolResources.automationNameInvalid, false);
   }
 
+  private teammateProblem(): AutomationProblem | null {
+    if (!Object.isNull(this.teammate()))
+      return null;
+    return new AutomationProblem(AutomationField.Teammate,
+      this.teammateOptions().length === 0 ? Resources.automationTeammateMissing : Resources.automationTeammateUnchosen, true);
+  }
+
+  private chatProblem(): AutomationProblem | null {
+    return this.isChatsUnread() && this.chatId() !== String.empty ? new AutomationProblem(AutomationField.Chat, Resources.automationChatsUnread, false) : null;
+  }
+
   private hoursProblem(): AutomationProblem | null {
     const hours = Number(this.hours());
     return Number.isInteger(hours) && hours >= ProtocolResources.minimumAutomationHours && hours <= ProtocolResources.maximumAutomationHours ? null
@@ -298,7 +317,7 @@ export class AutomationDialogComponent {
     const isTimed = this.kind() === AutomationStart.Time;
     const chatId = AutomationDialogComponent.orNull(this.chatId());
     return new AutomationRule(this.name().trim(), this.teammateId(), Object.isNull(chatId) ? AutomationDialogComponent.orNull(this.projectId()) : null, chatId,
-      this.text().trim(), AutomationDialogComponent.orNull(this.mode()), isTimed ? this.chosenTime() : null,
+      this.text().trim(), AutomationDialogComponent.orNull(this.mode()) ?? this.modes()?.ownId ?? null, isTimed ? this.chosenTime() : null,
       isTimed ? null : new AutomationWatch(this.event(), this.repository().trim(), this.isOnlyMine()));
   }
 
@@ -313,8 +332,10 @@ export class AutomationDialogComponent {
 
   private async readChatsAsync(teammateId: string): Promise<void> {
     const chats = await this.store().listTeammateChatSettings(teammateId);
-    if (this.teammateId() === teammateId)
-      this.chats.set(chats);
+    if (this.presentId() !== teammateId)
+      return;
+    this.chats.set(chats);
+    this.isReadingChats.set(false);
   }
 
   private async loadAsync(provider: Provider): Promise<void> {
