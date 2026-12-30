@@ -2592,7 +2592,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     const providerId = item.provider?.id ?? provenance.providerId;
     const started = requested === provenance.requested && providerId === provenance.providerId ? provenance
       : new Provenance(providerId, requested, provenance.observed, provenance.nativeSessionId, provenance.resumedNativeSession, provenance.nativeTurnId,
-        provenance.roleApplied, provenance.usage);
+        provenance.roleApplied, provenance.usage, provenance.commandAlone, provenance.awaitsAccount);
     const run = new ReplyRun(message, started, item.run, this.messages, this.approvals, this.events, this.context.dataDirectory,
       this.chats, this.log, this.tasks, this.planUsage, (source, wake, stoppedTaskIds, planAccount) =>
         this.wakeTurns.startWakeAsync(source, wake, stoppedTaskIds, planAccount),

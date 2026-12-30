@@ -2244,6 +2244,8 @@ export declare class Resources {
   public static readonly roleAppliedField: string;
   /** Name of a reply's provenance field that says its command went without the chat: `commandAlone`. */
   public static readonly commandAloneField: string;
+  /** Name of a reply's provenance field that says no account is chosen for it yet: `awaitsAccount`. */
+  public static readonly awaitsAccountField: string;
   /**
    * The field of a failed reply's error detail payload that names the action that fixes the failure, a `ReplyAction`.
    */
@@ -8985,6 +8987,17 @@ export declare class Provenance {
    * @returns The copy.
    */
   public withCommandAlone(): Provenance;
+  /**
+   * `true` until the reply starts on an account: `providerId` is then the account it was prepared for, which it may never use. Omitted from
+   * JSON when `false`, as in replies an earlier TeamRun wrote.
+   */
+  public readonly awaitsAccount: boolean;
+  /**
+   * Returns a copy that says whether the reply's account is still to be chosen.
+   * @param awaitsAccount Whether no account is chosen yet.
+   * @returns The copy.
+   */
+  public withAccountAwaited(awaitsAccount: boolean): Provenance;
 
   /**
    * Initializes the provenance.
@@ -9008,7 +9021,8 @@ export declare class Provenance {
     nativeTurnId?: string | null,
     roleApplied?: RoleApplication | null,
     usage?: ReplyUsage | null,
-    commandAlone?: boolean);
+    commandAlone?: boolean,
+    awaitsAccount?: boolean);
 
   /**
    * Reads the provenance from untrusted JSON.

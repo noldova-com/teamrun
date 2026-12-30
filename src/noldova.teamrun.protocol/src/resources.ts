@@ -54,6 +54,7 @@ export class Resources {
   public static readonly invalidChatResponder: string = "A chat's responder is either a teammate or the default teammate's settings, with a provider only for the default teammate.";
   public static readonly roleAppliedField: string = "roleApplied";
   public static readonly commandAloneField: string = "commandAlone";
+  public static readonly awaitsAccountField: string = "awaitsAccount";
   public static readonly actionField: string = "action";
   public static readonly teammateIdField: string = "teammateId";
   public static readonly seenTeammateIdField: string = "seenTeammateId";
