@@ -294,6 +294,23 @@ describe("TodayViewComponent", () => {
       AppearanceFixture.expectPixels(Required.of(row.querySelector(".work")).getBoundingClientRect().width, Required.of(before[index]));
   });
 
+  it.each(["900px", "400px"])("opens a request's card below its row without moving the row's words, at %s wide", async width => {
+    AppearanceFixture.apply();
+    fill();
+    await today.openAsync(width);
+    const row = today.row("Designer");
+    const topOf = (part: string): number => Required.of(row.querySelector(part)).getBoundingClientRect().top;
+    const parts = ["nol-avatar", ".name", ".nol-teamrun-today-open", ".chat", ".time"];
+    const before = parts.map(t => topOf(t));
+
+    await today.pressAsync(today.button(row, "Answer"));
+    await today.settleAsync();
+
+    expect(topOf("nol-teamrun-request-card")).toBeGreaterThan(Math.max(...before));
+    for (const [index, part] of parts.entries())
+      AppearanceFixture.expectPixels(topOf(part), Required.of(before[index]));
+  });
+
   it("works by keyboard, in high contrast and for a screen reader, and names each button's request", async () => {
     fill();
     await today.openAsync();
