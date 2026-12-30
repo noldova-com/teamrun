@@ -518,6 +518,26 @@ describe("TodayViewComponent", () => {
     expect(today.context.count(MethodName.WorkList) - reads).toBe(1);
   });
 
+  it("gives up only the mark while it stays visible beside the active tab, and takes it back once it is the active one", async () => {
+    today.works = new WorkList([TodayPart.work("m1", "Draw the map", 4, "c1", "tester")], []);
+    await today.openAsync();
+    const store = ChatStoreService.of(today.context);
+
+    today.active.set(false);
+    await today.settleAsync();
+    expect(store.isTodayMarked()).toBe(false);
+    today.works = new WorkList([TodayPart.work("m1", "Draw the map", 4, "c1", "tester"), TodayPart.work("m2", "Fold the map", 7, "c2", "builder")], []);
+    today.context.emit(EventName.WorksChanged, null);
+    await Wait.until(() => expect(today.texts()).toEqual(["Tester | Draw the map | Trail notes | 4 min", "Builder | Fold the map | Hut map | 7 min"]));
+    today.clock.advance(Resources.minuteMilliseconds);
+    await today.settleAsync();
+    expect(today.texts()).toEqual(["Tester | Draw the map | Trail notes | 5 min", "Builder | Fold the map | Hut map | 8 min"]);
+    today.active.set(true);
+    await today.settleAsync();
+
+    expect(store.isTodayMarked()).toBe(true);
+  });
+
   it("stops reading the work and its clock when it closes in view", async () => {
     today.works = new WorkList([TodayPart.work("m1", "Draw the map", 4, "c1", "tester")], []);
     await today.openAsync();
