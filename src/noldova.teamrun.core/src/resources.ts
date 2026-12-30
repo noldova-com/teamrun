@@ -412,7 +412,7 @@ export class Resources {
   public static readonly workCheckNobodyElse: string = "Checking needs another teammate who can answer now.";
   public static readonly workCheckNobody: string = "TeamRun can't keep the providers of your other teammates from reading private files, so none of them can "
     + "check this work.";
-  public static readonly workCheckCommandsOutdated: string = "The command for the build or the tests changed. Please look at it again.";
+  public static readonly workCheckCommandsOutdated: string = "The commands for the build and the tests or their folder changed. Please look at them again.";
   public static readonly workCheckNotNew: string = "This change is checked already.";
   public static readonly workCheckRuns: string = "The check still runs.";
   public static readonly workCheckNewer: string = "A newer check took this one's place. Please look at it first.";
@@ -6224,8 +6224,8 @@ export class Resources {
   }
 
   public static formatWorkCheckCommandsChanged(passed: readonly string[]): string {
-    return passed.length === 0 ? "Nothing was built or tested, as the work changed the commands for it."
-      : `${Resources.formatWorkCheckPassedBefore(passed)}The tests didn't run, as the command for them changed.`;
+    return passed.length === 0 ? "Nothing was built or tested, as the commands for it or their folder changed."
+      : `${Resources.formatWorkCheckPassedBefore(passed)}The tests didn't run, as the command for them or its folder changed.`;
   }
 
   public static formatWorkCheckNotSaved(reason: string): string {

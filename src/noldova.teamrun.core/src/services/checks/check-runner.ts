@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 import "@noldova/context.core";
-import { realpath } from "node:fs/promises";
-
 import { CheckedRun, CheckedRunState } from "@noldova/teamrun.protocol";
 
 import type { ICommandStarter } from "../../interfaces/i-command-starter.js";
@@ -45,13 +43,13 @@ export class CheckRunner {
     showAsync: (run: CheckedRun) => Promise<void>): Promise<CheckedRun> {
     const passed: string[] = [];
     for (const [name, command] of commands.steps) {
-      if ((await CheckCommandReader.readAsync(folder)).key !== commands.key)
-        return CheckRunner.unsaid(Resources.formatWorkCheckCommandsChanged(passed));
       await showAsync(new CheckedRun(Resources.formatWorkCheckRunning(name), CheckedRunState.Running, String.empty));
-      const exit = await this.commandAsync(starter, folder, command, AbortSignal.any([limit, signal]));
+      const exit = await this.commandAsync(starter, folder, commands, command, AbortSignal.any([limit, signal]));
       signal.throwIfAborted();
       if (limit.aborted)
         return this.failed(Resources.formatWorkCheckLimit(name, passed));
+      if (Object.isNull(exit))
+        return CheckRunner.unsaid(Resources.formatWorkCheckCommandsChanged(passed));
       if (!Object.isNull(exit.error))
         return new CheckedRun(Resources.formatWorkCheckNotStarted(name, passed), CheckedRunState.Failed, exit.error);
       if (exit.code !== 0)
@@ -61,13 +59,16 @@ export class CheckRunner {
     return new CheckedRun(Resources.formatWorkCheckPassed(passed), CheckedRunState.Passed, String.empty);
   }
 
-  private async commandAsync(starter: ICommandStarter, folder: string, command: string, signal: AbortSignal): Promise<CommandExit> {
+  private async commandAsync(starter: ICommandStarter, folder: string, { key, place }: CheckCommands, command: string, signal: AbortSignal)
+    : Promise<CommandExit | null> {
     this.output = String.empty;
     try {
       const prepared = await starter.prepareAsync(command);
-      const place = await realpath(folder);
+      const now = await CheckCommandReader.readAsync(folder);
       if (signal.aborted)
         return new CommandExit(null, null);
+      if (now.key !== key)
+        return null;
       const running = prepared.start(place, text => {
         this.output = `${this.output}${text}`.slice(-Resources.maximumCheckedOutput);
       }, signal);

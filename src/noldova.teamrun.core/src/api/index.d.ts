@@ -27407,15 +27407,18 @@ export declare class CheckCommands {
   public readonly build: string | null;
   /** The command that tests it, or `null`. */
   public readonly test: string | null;
-  /** What the person agrees to: it changes with the folder, a command or a script of the folder's package. Empty without a command. */
+  /** What the person agrees to: it changes with the folder's real place, a command or a script of the folder's package. Empty without a command. */
   public readonly key: string;
+  /** The folder's real place, with every link followed, where the commands run. Empty without a command. */
+  public readonly place: string;
   /**
    * Initializes the commands.
    * @param build The build command, or `null`.
    * @param test The test command, or `null`.
    * @param key What the person agrees to.
+   * @param place The folder's real place.
    */
-  public constructor(build: string | null, test: string | null, key: string);
+  public constructor(build: string | null, test: string | null, key: string, place: string);
   /** The commands there are, in the order they run. */
   public get all(): readonly string[];
   /** What each command does, `"build"` or `"tests"`, with the command, in the order they run. */

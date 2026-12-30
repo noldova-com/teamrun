@@ -16,15 +16,17 @@ export class FakeCommandStarter implements ICommandStarter {
   public readonly signals: AbortSignal[] = [];
   public refusal: string | null = null;
   public unprepared: unknown = null;
+  public preparing: () => Promise<void> = () => Promise.resolve();
 
   public refusalOf(_command: string): string | null {
     return this.refusal;
   }
 
-  public prepareAsync(command: string): Promise<IPreparedCommand> {
+  public async prepareAsync(command: string): Promise<IPreparedCommand> {
+    await this.preparing();
     if (!Object.isNull(this.unprepared))
-      return Promise.reject(this.unprepared);
-    return Promise.resolve(new FakePreparedCommand(this, command));
+      throw this.unprepared;
+    return new FakePreparedCommand(this, command);
   }
 
   public start(command: string, directory: string, output: (text: string) => void, signal: AbortSignal): FakeCommand {

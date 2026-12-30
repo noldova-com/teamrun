@@ -13,11 +13,13 @@ export class CheckCommands {
   public readonly build: string | null;
   public readonly test: string | null;
   public readonly key: string;
+  public readonly place: string;
 
-  public constructor(build: string | null, test: string | null, key: string) {
+  public constructor(build: string | null, test: string | null, key: string, place: string) {
     this.build = build;
     this.test = test;
     this.key = key;
+    this.place = place;
   }
 
   public get all(): readonly string[] {

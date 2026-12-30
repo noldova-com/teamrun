@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { SqlQuery } from "@noldova/context.data.sql";
@@ -317,10 +317,37 @@ export class WorkChecksTests {
     const changed = await work.readAsync(reply);
 
     Assert.areEqual("npm run build,npm test false", `${first.commands.join()} ${first.isTrusted}`);
-    Assert.areEqual("The command for the build or the tests changed. Please look at it again.", outdated.message);
+    Assert.areEqual("The commands for the build and the tests or their folder changed. Please look at them again.", outdated.message);
     Assert.areEqual("false true false", [untrusted, trusted, changed].map(t => t.isTrusted).join(" "));
     Assert.areEqual("Running The tests run now.", `${during.state} ${during.runs.map(t => t.text).join()}`);
     Assert.areEqual("Passed The build and the tests passed.", check.runs.map(t => `${t.state} ${t.text}`).join());
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  public async asksAgainForTheSameCommandsOnceTheFolderLeadsElsewhere(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    work.write({ "package.json": JSON.stringify({ scripts: { build: "tsc" } }) });
+    work.answer([], [], []);
+    const reply = await work.replyAsync();
+    await work.startAsync(reply, true);
+    await work.untilAsync("The build", () => host.commands.started.length === 1);
+    host.commands.started[0]?.end(0);
+    await work.endedAsync(reply);
+    const agreed = await work.readAsync(reply);
+    const start = await work.startOfAsync(reply, true);
+    cpSync(work.folder, `${work.folder}-other`, { recursive: true });
+    renameSync(work.folder, `${work.folder}-first`);
+    symlinkSync(`${work.folder}-other`, work.folder, "junction");
+
+    const moved = await work.readAsync(reply);
+    const refused = await Assert.throwsAsync(() => host.engine.startWorkCheckAsync(start), ServiceException);
+
+    Assert.areEqual("true false", `${agreed.isTrusted} ${moved.isTrusted}`);
+    Assert.areEqual(`${agreed.commands.join()} true`, `${moved.commands.join()} ${moved.commandsKey !== agreed.commandsKey}`);
+    Assert.areEqual("The commands for the build and the tests or their folder changed. Please look at them again.", refused.message);
+    Assert.areEqual(1, host.commands.started.length);
     await host.engine.shutdown();
   }
 
