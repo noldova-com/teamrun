@@ -12,10 +12,10 @@ import { setImmediate } from "node:timers/promises";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { Assert } from "@noldova/context.testing";
-import { CheckerReach, Resources, TurnDetail } from "@noldova/teamrun.core";
+import { AutomationSend, CheckerReach, Resources, TurnDetail } from "@noldova/teamrun.core";
 import {
   type Chat, ChatIdParams, ChatMemberParams, CheckCandidate, DetailKind, EventName, Harness, type Message, MessageAuthor, MessageIdParams,
-  MessageListParams, MessageSendParams, type Teammate, TeammateCreateParams, type WorkCheck, WorkCheckAcceptParams, type WorkCheckOptions,
+  MessageListParams, MessageSendParams, SenderAutomation, type Teammate, TeammateCreateParams, type WorkCheck, WorkCheckAcceptParams, type WorkCheckOptions,
   WorkCheckSendBackParams, type WorkChecksPayload, WorkCheckStartParams
 } from "@noldova/teamrun.protocol";
 
@@ -110,6 +110,18 @@ export class CheckedChat {
   public async replyOutsideAsync(): Promise<Message> {
     this.edit({ "src/cart.ts": "one\ntwo\n" });
     await this.host.engine.sendOutsideAsync(this.author.id, "Keep the items.", "Codex", this.chat.id);
+    return this.lastReplyAsync();
+  }
+
+  public async replyAutomationAsync(mode: string): Promise<Message> {
+    this.edit({ "src/cart.ts": "one\ntwo\n" });
+    const { kind, id, level } = await this.host.engine.automationModeAsync(this.author.id, this.chat.id, mode);
+    await this.host.engine.sendAutomationAsync(new AutomationSend(this.chat.id, this.author.id, "Keep the items.", "Morning check",
+      new SenderAutomation("automation-1", kind, id, level)), new AbortController().signal);
+    return this.lastReplyAsync();
+  }
+
+  private async lastReplyAsync(): Promise<Message> {
     await this.host.engine.waitForIdle();
     return this.repliedAsync((await this.host.messages.listAsync(new MessageListParams(this.chat.id, null))).at(-1)?.id);
   }

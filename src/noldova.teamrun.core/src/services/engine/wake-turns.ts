@@ -100,6 +100,8 @@ export class WakeTurns {
   private readonly endedTaskAsync: IEngineCallbacks["endedTaskAsync"];
   private readonly runningTasksAsync: IEngineCallbacks["runningTasksAsync"];
   private readonly taskOwnersOf: IEngineCallbacks["taskOwnersOf"];
+  private readonly answerLimitAsync: IEngineCallbacks["answerLimitAsync"];
+  private readonly limitRefusalAsync: IEngineCallbacks["limitRefusalAsync"];
   private readonly sharedOfAsync: IEngineCallbacks["sharedOfAsync"];
   private readonly requireChatAsync: IEngineCallbacks["requireChatAsync"];
   private readonly extraFoldersOfAsync: IEngineCallbacks["extraFoldersOfAsync"];
@@ -153,6 +155,8 @@ export class WakeTurns {
     this.endedTaskAsync = callbacks.endedTaskAsync;
     this.runningTasksAsync = callbacks.runningTasksAsync;
     this.taskOwnersOf = callbacks.taskOwnersOf;
+    this.answerLimitAsync = callbacks.answerLimitAsync;
+    this.limitRefusalAsync = callbacks.limitRefusalAsync;
     this.sharedOfAsync = callbacks.sharedOfAsync;
     this.requireChatAsync = callbacks.requireChatAsync;
     this.extraFoldersOfAsync = callbacks.extraFoldersOfAsync;
@@ -205,14 +209,17 @@ export class WakeTurns {
     const starterIds = Object.isNull(reminder) ? this.ownerIdsOf(source, wake.endedTaskIds) : [reminder.setByMessageId];
     const possibleIds = wake.compaction ? [] : await this.reminders.possibleOwnerIdsAsync(source, this.timer.now());
     const ownerIds = [...starterIds.length === 0 ? [source.id] : starterIds, ...possibleIds];
+    const limit = await this.answerLimitAsync(source, undefined, ownerIds);
     const provider = await this.findProviderAsync(provenance.providerId);
     const isOff = provider?.enabled === false;
-    if (isOff && !Object.isNull(reminder) && !(await this.accounts.nextInAsync(teammate, source.chatId, false)).canReply) {
+    if (isOff && !Object.isNull(reminder) && !(await this.accounts.nextInAsync(teammate, source.chatId, limit)).canReply) {
       for (const each of due)
         await this.reminders.updateAsync(each.missed());
       return null;
     }
-    if ((!Object.isNull(reminder) || !WakeTurns.isUnexplained(wake)) && (isOff || await this.hasOutlivedLaunchAsync(source, provenance, wake, ownerIds))) {
+    if ((!Object.isNull(reminder) || !WakeTurns.isUnexplained(wake)) && (isOff
+      || !Object.isNull(await this.limitRefusalAsync(teammate, source.chatId, limit))
+      || await this.hasOutlivedLaunchAsync(source, provenance, wake, ownerIds))) {
       if (Object.isNull(reminder))
         await this.keepForLaterAsync(source, wake, stoppedTaskIds, null);
       for (const each of due)

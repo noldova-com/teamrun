@@ -110,14 +110,17 @@ export class WorkChecksTests {
   @TestMethod
   @TestData("the person", "bypass bypass")
   @TestData("a session outside TeamRun", "edit edit")
+  @TestData("an automation", "edit edit")
   public async keepsTheAuthorsRoundWithinTheLimitsOfTheCheckedReply(who: string, expected: string): Promise<void> {
     await using host = await CoreHost.createInDataRootAsync();
     const work = await CheckedChat.createAsync(host);
     host.adapter.modeIds = ["edit", "bypass"];
+    host.adapter.editsUnaskedModes = ["edit"];
     host.adapter.unrestrictedModes = ["bypass"];
     await host.chats.setMemberModeAsync(new ChatMemberModeParams(work.chat.id, work.author.id, "bypass"));
     work.answer([CheckedChat.fault], []);
-    const reply = who === "the person" ? await work.replyAsync() : await work.replyOutsideAsync();
+    const reply = who === "the person" ? await work.replyAsync() : who === "an automation" ? await work.replyAutomationAsync("edit")
+      : await work.replyOutsideAsync();
     work.edit({ "src/cart.ts": "one\ntwo\nthree\n" });
     host.adapter.detailTexts = ["1. Fixed: it keeps the last one"];
 
@@ -125,6 +128,28 @@ export class WorkChecksTests {
 
     Assert.areEqual("Done Bob Ada 1 3 0 1", WorkChecksTests.lineOf(check));
     Assert.areEqual(expected, host.adapter.requests.map(t => t.requested.mode).join(" "));
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  public async endsWhenTheAuthorHasNoModeLeftWithinTheAutomationsLimit(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    const work = await CheckedChat.createAsync(host);
+    host.adapter.modeIds = ["edit", "bypass"];
+    host.adapter.editsUnaskedModes = ["edit"];
+    host.adapter.unrestrictedModes = ["bypass"];
+    await host.chats.setMemberModeAsync(new ChatMemberModeParams(work.chat.id, work.author.id, "bypass"));
+    work.answer([CheckedChat.fault], []);
+    const reply = await work.replyAutomationAsync("edit");
+    work.other.holdTurn = () => {
+      host.adapter.modeIds = ["bypass"];
+      return Promise.resolve();
+    };
+
+    const check = await work.checkAsync(reply);
+
+    Assert.areEqual("Failed Ada can't answer now.", `${check.state} ${check.step}`);
+    Assert.areEqual(1, host.adapter.requests.length);
     await host.engine.shutdown();
   }
 

@@ -2248,6 +2248,14 @@ export declare class Resources {
   public static readonly modeNameField: string;
   /** Wire field name of `AutomationRun.automationId`. */
   public static readonly automationIdField: string;
+  /** Wire field name of `MessageSender.automation`. */
+  public static readonly automationField: string;
+  /** Wire field name of `SenderAutomation.modeId`. */
+  public static readonly modeIdField: string;
+  /** Wire field name of `SenderAutomation.modeLevel`. */
+  public static readonly modeLevelField: string;
+  /** The word a person reads for one automation, in small letters; every text takes it from here. */
+  public static readonly automationWord: string;
   /** Wire field name of `AutomationRun.replyId`. */
   public static readonly replyIdField: string;
   /** Between the hour and the minute of `AutomationTime.time`. */
@@ -2282,6 +2290,10 @@ export declare class Resources {
   public static readonly automationNameInvalid: string;
   /** Why a text of an automation is refused. */
   public static readonly automationTextTooLong: string;
+  /** Why a value of an automation is refused. */
+  public static readonly outsideSenderAutomation: string;
+  /** Why a value of an automation is refused. */
+  public static readonly automationLevelInvalid: string;
   /** Why a rule with both a time and an event, or with neither, is refused. */
   public static readonly automationOneTrigger: string;
   /** The milliseconds of an hour. */
@@ -20645,6 +20657,41 @@ export declare class ChatMember {
   public withSettings(settings: ChatMemberSettings | null): ChatMember;
 }
 
+/**
+ * The automation behind a message, with the highest permission its replies get.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class SenderAutomation {
+  /** The `Automation` id. */
+  public readonly automationId: string;
+  /** The kind of the provider whose mode was saved. */
+  public readonly kind: string;
+  /** The saved mode's id on that kind; `null` for a default that the provider doesn't name, or where only the level counts. */
+  public readonly modeId: string | null;
+  /** The saved mode's permission level, from 0, read only; `null` where TeamRun can't tell how much the mode allows. */
+  public readonly modeLevel: number | null;
+  /**
+   * Initializes a validated instance.
+   * @param automationId The `Automation` id.
+   * @param kind The kind of the provider whose mode was saved.
+   * @param modeId The saved mode's id on that kind, or `null`.
+   * @param modeLevel The saved mode's permission level, from 0, read only, or `null` when it's unknown.
+   * @throws ArgumentException when a value does not fit its field.
+   */
+  public constructor(automationId: string, kind: string, modeId: string | null, modeLevel: number | null);
+  /** Whether any mode up to the level counts, since no one mode was saved. */
+  public get isLevelOnly(): boolean;
+  /** Whether both allow the same mode. */
+  public hasModeOf(other: SenderAutomation): boolean;
+  /** The same automation, held to a level instead of a mode. */
+  public withLevelOnly(modeLevel: number): SenderAutomation;
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromReader(reader: JsonReader): SenderAutomation;
+  /** Returns the wire representation. */
+  public toJson(): JsonObject;
+}
+
 /** The teammate and chat that sent a message into another chat, with the teammate's name at sending. */
 export declare class MessageSender {
   /** The sending chat's `Chat` id. */
@@ -20667,6 +20714,11 @@ export declare class MessageSender {
    */
   public readonly commandLine: boolean;
   /**
+   * The automation that started the message, directly or through the teammate that sent it, or `null`; its replies never get more permission
+   * than it says.
+   */
+  public readonly automation: SenderAutomation | null;
+  /**
    * Creates a validated immutable value.
    * @throws ArgumentException when the name doesn't fit its sender: a teammate's as `TeammateName` allows, a default teammate's as
    * `Resources.defaultSenderNamePattern` allows and not only spaces, an outside sender's as `allowsOutsideLabel` allows; when an outside
@@ -20677,7 +20729,8 @@ export declare class MessageSender {
     teammateId: string | null,
     name: string,
     outside?: boolean,
-    commandLine?: boolean);
+    commandLine?: boolean,
+    automation?: SenderAutomation | null);
   /** The command-line sender of a message that landed in a chat: an outside sender named `Resources.commandLineSenderLabel`. */
   public static fromCommandLine(chatId: string): MessageSender;
   /** Reads a wire value and reports malformed fields at their JSON path. */
