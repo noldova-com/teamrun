@@ -2594,11 +2594,12 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A message that goes back to nothing starts a piece of work: the person's own, or that of an automation, the command line or an outside session.
   Everything else joins the work of the reply it goes back to: a hand-off, a message a teammate sends to another chat, the replies there, and the reply an answer from there wakes.
   A message a running reply takes in joins that reply's work, which becomes the person's when the message is theirs.
-  The tables hold no text of a message; `WorkList` reads the start of it from the message, so work whose message or last reply is deleted is no longer listed.
+  The tables hold no text of a message; `WorkList` reads the start of it from the message.
+  Deleting a chat or rewinding it deletes the work its removed messages name, and takes the others out of the work they belong to, in the same transaction.
   What was written before the tables came belongs to no work and is never listed.
   `WorksService` ends a piece of work one second after a reply of it ended, once none of its replies is open and it waits for no answer, sub-agent or unreached teammate; the second lets the hand-off, which is saved after the reply, come first.
   A background command or a reminder doesn't hold it open; a reply they start lets it go on, and it finishes anew.
-  Work that ended while TeamRun was closed ends in the background at the next start.
+  A quit ends what still waits for its second, and the next start ends in the background what ended after that.
   Finished work leaves the list when the window with the focus shows the chat of its last reply (`IWindowsService.isSeen`), when the person clears it (`WorkClear`, by last reply, so newer work stays), or when the person stopped its last reply.
   The list holds the last 14 days and at most 100 pieces of the person's and 100 of others; ended work stays in the tables for 30 days and at most 1,000 pieces, so a late reply still finds its own.
   `WorksChanged` carries nothing: a page that shows the list reads it again, and no other part of the app reads it.
