@@ -543,4 +543,11 @@ describe("Resources", () => {
       .toEqual(["Mia waits for your answer. The question stays open in the chat.", "Mia and Builder wait for your answer. The question stays open in the chat."]);
     expect(Resources.formatArchiveWork(new ChatWork([], [], 2, null), null)).toContain("2 background tasks are running.");
   });
+
+  it("tells how long something goes on in its largest unit", () => {
+    const minute = Resources.minuteMilliseconds;
+
+    expect([-minute, 0, minute, 59 * minute, 60 * minute, 119 * minute, 23 * 60 * minute, 24 * 60 * minute, 50 * 60 * minute].map(t => Resources.formatAge(t)))
+      .toEqual(["now", "now", "1 min", "59 min", "1 h", "1 h", "23 h", "1 d", "2 d"]);
+  });
 });

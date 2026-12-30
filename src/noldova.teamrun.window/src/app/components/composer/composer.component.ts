@@ -792,6 +792,14 @@ export class ComposerComponent {
       if (!Object.isNull(offer) && !this.restoring() && !this.preparing() && offer.conversationId === this.conversationId())
         untracked(() => this.receive(offer));
     });
+    effect(() => {
+      const flag = this.flags.asked();
+      if (!Object.isNull(flag) && !this.restoring() && !this.preparing() && flag.chatId === this.conversationId())
+        untracked(() => {
+          this.flags.ask(null);
+          this.answerFlag(flag);
+        });
+    });
     const doubted = computed(() => this.chosenStatus() === AuthStatus.LoggedOut ? this.chosenProvider()
       : this.catalog().signedIn === false ? this.catalogProvider() : null);
     effect(() => {

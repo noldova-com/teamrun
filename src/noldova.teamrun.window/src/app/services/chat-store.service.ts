@@ -441,6 +441,8 @@ export class ChatStoreService {
   private openTicket: number = 0;
   private shownOpenTicket: number = 0;
   private messageOpenTicket: number = 0;
+  private messageShowTicket: number = 0;
+  private messageShowConversationId: string | null = null;
   private messageOpenConversationId: string | null = null;
   private requestedConversationId: string | null = null;
   private requestedWindow: ConversationWindow | null = null;
@@ -948,6 +950,20 @@ export class ChatStoreService {
     return HiddenKeys.namesIn(working, this.terminalNamesSignal().get(conversationId)).get(terminalId)?.title ?? null;
   }
 
+  public async sequenceOfAsync(messageId: string): Promise<number | null> {
+    const working = this.workingSignal().get(messageId);
+    if (!Object.isUndefined(working))
+      return working.sequence;
+    try {
+      const summary = await this.request(MethodName.MessageSummary, new MessageIdParams(messageId).toJson());
+      return Object.isNull(summary) ? null : ReplySummary.fromJson(summary).preview.sequence;
+    }
+    catch (error) {
+      ChatStoreService.rethrowUnlessRead(error);
+      return null;
+    }
+  }
+
   public async readTerminalNames(conversationId: string, messageId: string): Promise<void> {
     if (this.namedReplies.has(messageId))
       return;
@@ -1012,6 +1028,8 @@ export class ChatStoreService {
   }
 
   public focusMessage(focus: MessageFocus | null): void {
+    if (!Object.isNull(focus))
+      this.messageShowTicket++;
     this.focusSignal.set(focus);
   }
 
@@ -1130,7 +1148,17 @@ export class ChatStoreService {
       this.focusMessage(new MessageFocus(hit.chatId, hit.messageId, hit.sequence, false, null, text));
   }
 
+  public async showWhenReadAsync(conversationId: string, reading: Promise<MessageFocus | null>): Promise<void> {
+    const selecting = this.selectForMessage(conversationId);
+    const ticket = this.messageShowTicket;
+    const [focus] = await Promise.all([reading, selecting]);
+    if (!Object.isNull(focus) && ticket === this.messageShowTicket && conversationId === this.selectedConversationId())
+      this.focusMessage(focus);
+  }
+
   public async selectForMessage(conversationId: string): Promise<void> {
+    this.messageShowTicket++;
+    this.messageShowConversationId = conversationId;
     const ticket = ++this.messageOpenTicket;
     this.messageOpenConversationId = conversationId;
     try {
@@ -1871,6 +1899,8 @@ export class ChatStoreService {
 
   public async selectConversation(conversationId: string): Promise<void> {
     this.shownOpenTicket = this.openTicket;
+    if (conversationId !== this.messageShowConversationId)
+      this.messageShowTicket++;
     const conversation = this.findConversation(conversationId);
     if (Object.isNull(conversation) || (conversationId === this.selectedConversationId() && conversationId === this.requestedConversationId
       && this.holdsItself(conversationId))) {
@@ -1916,6 +1946,8 @@ export class ChatStoreService {
   }
 
   public conversationClosed(conversationId: string): void {
+    if (conversationId === this.messageShowConversationId)
+      this.messageShowTicket++;
     this.settleOpening(conversationId);
     if (this.requestedWindow?.conversationId === conversationId)
       this.holdRequested(null);
@@ -1925,6 +1957,7 @@ export class ChatStoreService {
 
   public deselectConversation(): void {
     this.selectionGeneration += 1;
+    this.messageShowTicket++;
     this.requestedConversationId = null;
     this.selectedConversationIdSignal.set(null);
     this.announceShown();

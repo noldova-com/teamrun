@@ -62,6 +62,28 @@ describe("PersonFlagStoreService", () => {
     expect(PersonFlagStoreService.of(context)).not.toBe(store);
   });
 
+  it("forgets the answer that still waits for its message box once its flag has ended, and keeps it while the flag is open", async () => {
+    const store = await listen(branch, price);
+    store.ask(branch);
+    SampleFlags.emitIn(context, "c2", other);
+    SampleFlags.emitIn(context, "c1", branch);
+    expect(store.asked()).toBe(branch);
+    SampleFlags.emitIn(context, "c1", price);
+
+    expect(store.asked()).toBeNull();
+  });
+
+  it("forgets the answer that still waits when the flag's own chat tells that it has none, before the flags could be listed", async () => {
+    context.fail(MethodName.PersonFlagList, "Busy.");
+    const store = PersonFlagStoreService.of(context);
+    store.ask(branch);
+    SampleFlags.emitIn(context, "c2");
+    expect(store.asked()).toBe(branch);
+    SampleFlags.emitIn(context, "c1");
+
+    expect(store.asked()).toBeNull();
+  });
+
   it("takes as answered the flags whose quotes are still in the text, telling equal lines apart, until a message takes them", async () => {
     const same = SampleFlags.of("f4", branch.line, "bob");
     const quote = `> ${branch.line}`;

@@ -438,7 +438,7 @@ describe("TeammateStatusStoreService", () => {
     context.emit(EventName.MessageUpdated, finished("r6", "c1", "bob", "On it.").toJson());
 
     expect([lastSaid("alice"), lastSaid("bob")]).toEqual(["Shipped.", "On it."]);
-    expect(store.lastReplyOf("alice")()).toEqual(new TeammateLastReply("alice", "c2", "r5", "Shipped.", later));
+    expect(store.lastReplyOf("alice")()).toEqual(new TeammateLastReply("alice", "c2", "r5", "Shipped.", later, "a1"));
     expect(store.lastReplyOf("alice")).toBe(store.lastReplyOf("alice"));
     expect(reads()).toBe(1);
   });
