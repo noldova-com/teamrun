@@ -53,8 +53,8 @@ export class TodayRequestComponent extends AnswerableRow {
 
   protected readonly chatTooltip: Signal<string | null> = computed(() => ConversationActions.tooltipOf(this.context, this.store, this.request().note.chatId));
   protected readonly words: Signal<string> = computed(() => {
-    const { approval, words } = this.row();
-    const isFromSummary = approval.isSummaryWhole || !approval.summary.endsWith(Resources.ellipsis);
+    const { approval, line, words } = this.row();
+    const isFromSummary = !Object.isNull(line) || !approval.summary.endsWith(Resources.ellipsis);
     const isPrefixed = approval.nativeKind === Resources.approvalCodexCommandKind && isFromSummary && words.startsWith(Resources.runCommandPrefix);
     return isPrefixed ? words.slice(Resources.runCommandPrefix.length) : words;
   });
