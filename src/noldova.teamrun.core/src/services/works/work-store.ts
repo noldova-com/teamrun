@@ -21,6 +21,7 @@ import { ReplyOrigins } from "../engine/reply-origins.js";
 
 export class WorkStore {
   private readonly context: DatabaseContext;
+  private readonly listeners: Set<(isRemoved: boolean) => void> = new Set();
 
   public constructor(context: DatabaseContext) {
     this.context = context;
@@ -58,14 +59,19 @@ export class WorkStore {
     });
   }
 
-  public async listOpenAsync(): Promise<readonly string[]> {
-    return (await this.context.messageTable.queryAsync(new MessageQuery(Resources.selectOpenWorks, [], MessageReach.none)))
-      .map(t => t.readString(Resources.idColumn));
+  public onChanged(listener: (isRemoved: boolean) => void): () => void {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
   }
 
-  public async listOfMessagesAsync(messageIds: readonly string[]): Promise<readonly string[]> {
-    return (await this.context.messageTable.queryAsync(new MessageQuery(Resources.selectWorksOfMessages, [JSON.stringify(messageIds)], MessageReach.none)))
-      .map(t => t.readString(Resources.workIdColumn));
+  public noteChanged(isRemoved: boolean): void {
+    for (const listener of [...this.listeners])
+      listener(isRemoved);
+  }
+
+  public async listAtRestAsync(recentIds: readonly string[], transaction?: SqlTransaction): Promise<readonly string[]> {
+    const query = new MessageQuery(Resources.selectWorksAtRest, [JSON.stringify(recentIds)], MessageReach.none);
+    return (await this.context.messageTable.queryAsync(query, transaction)).map(t => t.readString(Resources.idColumn));
   }
 
   public async listShownInAsync(chatId: string): Promise<readonly string[]> {
@@ -73,20 +79,14 @@ export class WorkStore {
       .map(t => t.readString(Resources.idColumn));
   }
 
-  public async endAsync(workId: string, now: string, isSeen: (chatId: string) => boolean, transaction: SqlTransaction): Promise<boolean> {
+  public async endAsync(workId: string, now: string, isSeen: (chatId: string) => boolean, transaction: SqlTransaction): Promise<void> {
     const table = this.context.messageTable;
-    if ((await table.queryAsync(new MessageQuery(Resources.selectWorkAtRest, [workId], MessageReach.none), transaction)).length === 0)
-      return false;
     await table.executeAsync(new MessageQuery(Resources.saveWorkReplyEnds, [workId], MessageReach.none), transaction);
     const [last] = await table.queryAsync(new MessageQuery(Resources.selectLastWorkReply, [workId], MessageReach.none), transaction);
-    if (Object.isUndefined(last)) {
-      await this.executeAsync(Resources.deleteWork, [workId], transaction);
-      return true;
-    }
-    const isHidden = last.readString(Resources.statusColumn) === MessageStatus.Cancelled || isSeen(last.readString(Resources.chatIdColumn));
+    const isHidden = Object.isUndefined(last) || last.readString(Resources.statusColumn) === MessageStatus.Cancelled
+      || isSeen(last.readString(Resources.chatIdColumn));
     await this.executeAsync(Resources.endWork,
-      [last.readString(Resources.endedAtColumn), last.readString(Resources.idColumn), isHidden ? now : null, workId], transaction);
-    return true;
+      [last?.readString(Resources.endedAtColumn) ?? now, last?.readString(Resources.idColumn) ?? null, isHidden ? now : null, workId], transaction);
   }
 
   public async hideAsync(workIds: readonly string[], now: string, transaction: SqlTransaction): Promise<boolean> {

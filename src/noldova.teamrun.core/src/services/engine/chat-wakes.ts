@@ -60,6 +60,7 @@ export class ChatWakes {
       ? await this.placeLastAsync(changed, transaction) : changed;
     await transaction.executeAsync(new SqlQuery(Resources.updateChatWake,
       [wake.state, JSON.stringify(wake.toJson()), new Date().toISOString(), wake.id]));
+    this.context.works.noteChanged(false);
     this.changed();
   }
 
