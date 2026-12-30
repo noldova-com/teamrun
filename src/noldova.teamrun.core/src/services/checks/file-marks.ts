@@ -8,7 +8,7 @@
 
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import "@noldova/context.core";
@@ -21,11 +21,9 @@ import { HeldDatabases } from "../held-databases.js";
 export class FileMarks {
   public static async readAsync(folder: string, paths: readonly string[], signal?: AbortSignal): Promise<ReadonlyMap<string, string | null>> {
     const tools = new ToolPaths([folder]);
-    const marks = new Map<string, string | null>();
-    for (const path of paths) {
-      signal?.throwIfAborted();
-      marks.set(path, await FileMarks.markOfAsync(tools.reach(resolve(folder, path)), signal));
-    }
+    const marks = new Map(paths.map((t): [string, string | null] => [t, null]));
+    const left = paths.values();
+    await Promise.all(Array.from({ length: Resources.filesMarkedAtOnce }, () => FileMarks.markLeftAsync(folder, tools, left, marks, signal)));
     return marks;
   }
 
@@ -34,11 +32,21 @@ export class FileMarks {
     return [...marks].filter(([path, mark]) => mark === Resources.unreadFileMark || now.get(path) !== mark).map(([path]) => path);
   }
 
+  private static async markLeftAsync(folder: string, tools: ToolPaths, left: Iterable<string>, marks: Map<string, string | null>,
+    signal: AbortSignal | undefined): Promise<void> {
+    for (const path of left) {
+      signal?.throwIfAborted();
+      marks.set(path, await FileMarks.markOfAsync(tools.reach(resolve(folder, path)), signal));
+    }
+  }
+
   private static async markOfAsync(path: string | null, signal: AbortSignal | undefined): Promise<string | null> {
     try {
       if (Object.isNull(path) || !(await stat(path)).isFile() || await HeldDatabases.includesAsync(path))
         return Resources.unreadFileMark;
       const hash = createHash(Resources.keyDigestAlgorithm);
+      if ((await stat(path)).size <= Resources.maximumFileReadWhole)
+        return hash.update(await readFile(path, { signal })).digest("base64");
       for await (const chunk of createReadStream(path, { signal }))
         hash.update(chunk);
       return hash.digest("base64");

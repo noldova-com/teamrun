@@ -5390,6 +5390,10 @@ export declare class Resources {
   public static readonly privateFoldersLooks: number;
   /** The mark of a file whose content couldn't be read, which counts as changed. */
   public static readonly unreadFileMark: string;
+  /** The most files read at once for their marks. */
+  public static readonly filesMarkedAtOnce: number;
+  /** The most bytes of a file that is read whole for its mark; a larger one is read in parts. */
+  public static readonly maximumFileReadWhole: number;
   /** The longest text of one changed file a checker is shown: 40,000 characters. */
   public static readonly maximumCheckedFileLength: number;
   /** The longest text of all changed files a checker is shown: 100,000 characters. */

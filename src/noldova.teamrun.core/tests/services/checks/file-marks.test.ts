@@ -6,10 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { createHash } from "node:crypto";
 import { mkdirSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { Assert, Skip, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, Skip, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { FileMarks, HeldDatabases, Resources } from "@noldova/teamrun.core";
 
 import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.fixture.js";
@@ -61,6 +62,37 @@ export class FileMarksTests {
   }
 
   @TestMethod
+  public async readsSeveralFilesAtOnceAndKeepsTheirOrder(): Promise<void> {
+    using folder = new TemporaryDataDirectory();
+    const names = Array.from({ length: Resources.filesMarkedAtOnce * 2 }, (_, index) => `part-${index}.ts`);
+    for (const name of names)
+      writeFileSync(join(folder.path, name), name);
+    const { signal } = new AbortController();
+    let begun = 0;
+    signal.throwIfAborted = (): void => {
+      begun++;
+    };
+
+    const reading = FileMarks.readAsync(folder.path, names, signal);
+    const atOnce = begun;
+    const marks = await reading;
+
+    Assert.areEqual(Resources.filesMarkedAtOnce, atOnce);
+    Assert.areEqual(names.map(t => `${t} ${FileMarksTests.markOf(t)}`).join(), [...marks].map(([path, mark]) => `${path} ${mark}`).join());
+  }
+
+  @TestMethod
+  @TestData(0)
+  @TestData(1)
+  public async marksAFileOfAnySizeByAllItHolds(more: number): Promise<void> {
+    using folder = new TemporaryDataDirectory();
+    const text = "a".repeat(Resources.maximumFileReadWhole + more);
+    writeFileSync(join(folder.path, "large.txt"), text);
+
+    Assert.areEqual(FileMarksTests.markOf(text), (await FileMarks.readAsync(folder.path, ["large.txt"])).get("large.txt"));
+  }
+
+  @TestMethod
   @onWindows
   public async asksNoShareTheFolderIsntOn(): Promise<void> {
     using folder = new TemporaryDataDirectory();
@@ -94,5 +126,9 @@ export class FileMarksTests {
     const error = await Assert.throwsAsync(() => FileMarks.readAsync(folder.path, ["large.bin"], stop.signal), RangeError);
 
     Assert.areEqual("stopped", error.message);
+  }
+
+  private static markOf(text: string): string {
+    return createHash(Resources.keyDigestAlgorithm).update(text).digest("base64");
   }
 }
