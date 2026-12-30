@@ -411,7 +411,7 @@ describe("WorkCheckComponent", () => {
     expect(button("Check again")).toBeDefined();
 
     const scrolled = await scrollableAsync();
-    await fixture.whenStable();
+    TestBed.tick();
     const asked = context.count(MethodName.WorkCheckChanges);
     answerChanges([]);
     context.emit(EventName.MessageUpdated, SampleData.replyWithSpeed(null, null, null).toJson());
