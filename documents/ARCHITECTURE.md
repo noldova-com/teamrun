@@ -71,6 +71,8 @@ The folders a person marks as private are in `private-folders.json`, in the fold
 A folder on the list, one inside it and one that holds it are private, and every folder is while the file can't be read, as Core's `PrivateFolderReader` tells.
 `PrivateFolders` keeps the folders it saw on the list in `seenPrivateFolders`: one that leaves the list without a click counts as private until the person answers, and a list that is gone is written again.
 `PrivateFolderWriter` changes the file only while it holds `private-folders.json.lock`, puts a whole new file in its place, keeps the fields it doesn't know, and notes a folder the person took off under `freed`, so another app doesn't ask about it.
+When the list holds such a folder again, or an entry leads to it, `PrivateFolders` drops the note, so the folder is asked about when it leaves the list later.
+It remembers where each entry leads also while another entry can't be followed.
 
 Core also has a testing entry, `@noldova/teamrun.core/testing`, which `src/api/testing.ts` and its declarations `src/api/testing.d.ts` give.
 It holds the test doubles in Core's `src/testing/`, `ManualTimer` and `ManualDelay`, which Core's and Providers' specs share; the main entry never exports them, and a spec checks that.
@@ -1474,6 +1476,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   With `Material`, a local model, or Codex from CLI 0.180 on and on the systems in `Resources.codexCheckingPlatforms`, it gets the change in its question alone, through `askIsolated` in the empty folder `check-sessions` under the data directory, and the whole change again with each question.
   Codex gets it only in a thread that confirmed its isolated mode, and any item, plan or request but text, thinking and a compaction ends its turn as failed.
   A teammate of another provider isn't offered, and the choice says so in one sentence when nobody is left.
+  A check keeps the provider account and the model it was started with, and ends before a question when the teammate answers with others by then.
+  The questions name the files whose text is left out, but only the number of those outside the chat's folder.
   Before each question TeamRun reads both again, what the provider can keep to and the private folders, and ends the check when either no longer allows it.
   The adapter calls `TurnRequest.confirmSending`, which reads the private folders, on every start, with no other wait before it sends.
   A list that changes while it is read is read again, at most `Resources.privateFoldersLooks` times; then it counts as unreadable and the check ends.

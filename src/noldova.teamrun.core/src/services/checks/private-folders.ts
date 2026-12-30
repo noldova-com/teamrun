@@ -55,8 +55,8 @@ export class PrivateFolders {
     const list = await this.listAsync(seen);
     if (list.state === PrivateListState.Unreadable)
       return new PrivateFoldersPayload(false);
-    await this.rememberListAsync(list, seen);
     try {
+      await this.rememberListAsync(list, seen);
       const gone = await this.goneAsync(list, seen);
       return new PrivateFoldersPayload(true, await this.groupedAsync(list.folders), await this.groupedAsync(gone));
     }
@@ -70,10 +70,10 @@ export class PrivateFolders {
     const list = await this.listAsync(seen);
     if (list.state === PrivateListState.Unreadable)
       return new PrivateStanding(PrivateStandingState.Unreadable);
-    await this.rememberListAsync(list, seen);
-    if (await this.reader.isPrivateAsync(folder, list))
-      return new PrivateStanding(PrivateStandingState.Private);
     try {
+      await this.rememberListAsync(list, seen);
+      if (await this.reader.isPrivateAsync(folder, list))
+        return new PrivateStanding(PrivateStandingState.Private);
       const gone = await this.touchingAsync(folder, await this.groupedAsync(await this.goneAsync(list, seen)));
       return new PrivateStanding(gone.length === 0 ? PrivateStandingState.Open : PrivateStandingState.Asked, gone);
     }
@@ -209,16 +209,14 @@ export class PrivateFolders {
     if (list.state !== PrivateListState.Read)
       return;
     const known = [Resources.seenPrivateList, ...list.folders, ...await this.realOfAsync(list.folders)];
+    if (list.freed.some(t => known.includes(t.folder)))
+      await this.writer.forgetFreedAsync(known);
     await this.rememberAsync(known.filter(t => !seen.includes(t)));
   }
 
   private async realOfAsync(folders: readonly string[]): Promise<readonly string[]> {
-    try {
-      return await Promise.all(folders.map(PrivateFolderReader.realAsync));
-    }
-    catch {
-      return [];
-    }
+    const places = await Promise.all(folders.map(t => PrivateFolderReader.realAsync(t).catch(() => null)));
+    return places.filter(t => t !== null);
   }
 
   private rememberAsync(folders: readonly string[]): Promise<void> {

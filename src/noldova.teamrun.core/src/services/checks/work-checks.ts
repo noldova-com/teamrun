@@ -174,7 +174,7 @@ export class WorkChecks {
     await this.requireNewAsync(reply.id);
     const check = new WorkCheck(reply.chatId, reply.id, checker.teammateId, checker.name, checker.provider, this.callbacks.nameOf(reply),
       WorkCheckState.Running, new Date().toISOString(), Resources.workCheckReads);
-    const running = this.begin(check);
+    const running = this.begin(check, checker);
     try {
       if (isRun)
         await this.store.trustAsync(folder.path, commands.key);
@@ -207,11 +207,11 @@ export class WorkChecks {
       throw new ServiceException(ErrorCode.Conflict, Resources.workCheckRewinds, [messageId]);
   }
 
-  private begin(check: WorkCheck): RunningCheck {
+  private begin(check: WorkCheck, checker: CheckCandidate): RunningCheck {
     this.requireNoRewind(check.chatId, check.messageId);
     if (this.isHeld)
       throw new ServiceException(ErrorCode.Conflict, Resources.workCheckHeld, [check.messageId]);
-    const running = new RunningCheck(check);
+    const running = new RunningCheck(check, checker);
     this.running.set(check.messageId, running);
     return running;
   }

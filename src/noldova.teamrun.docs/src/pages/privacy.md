@@ -56,7 +56,7 @@ This page lists what it keeps, every address it connects to, and what it doesn't
   **Clear browsing data…** in a tab's **More** menu deletes these answers when you choose **Your answers to sites** there; [Site details](browser.md#when-a-site-asks-for-your-camera-microphone-or-what-you-copied) changes a single one.
 - **The tabs you closed last:** the browser remembers the last 25 tabs of your own that you closed, with their addresses, titles and icons, in memory only, so the list is gone once TeamRun ends.
   When the browser [starts with one tab only](browser.md#choose-what-opens-at-the-start), your own tabs from last time are in that list too, so it can then hold more than 25.
-- **Checks of a teammate's work:** what the checker named, the author's answers and up to 4,000 characters of each command's output, with the names of the files that changed and a one-way fingerprint of each.
+- **Checks of a teammate's work:** what the checker named, the author's answers and, when a command fails or takes too long, up to the last 4,000 characters of its output, with the names of the files that changed and a one-way fingerprint of each.
   They go with the chat.
   TeamRun also keeps which build and test commands you ticked in which folder, and which folders you said are [private](settings.md#private-folders).
 - **Files of a deleted chat:** its attachments, pages, scratch folder and own work folder go with it, and a file that can't be removed then is removed at a later start.
@@ -191,10 +191,12 @@ TeamRun doesn't choose where a provider's tool connects, and what a provider's t
 When you choose a teammate under [Have it checked](approving.md#have-it-checked), these go to that teammate's provider:
 
 - what you had asked for and what the author said about the work;
-- the changed lines of the files, and the names of files whose text is left out, such as large ones;
+- the changed lines of the files with a few unchanged lines around them;
+- the names of up to 200 changed files in the chat's folder whose text is left out, such as large ones, and only the number of those outside it;
 - the author's answers to what the checker named.
 
 A checker on Claude Code can also read other files in the chat's folder, but not files that usually hold secrets, such as `.env` files and keys.
 A secret written into another file can still be read.
 A checker on Codex or a local model gets only the text above, a local model at the address you gave.
-Nothing goes out before you choose the teammate, and nothing from a private folder.
+Nothing goes out before you choose the teammate, and TeamRun starts no check in a private folder.
+What you and the author wrote goes out as it is, so it can name a file outside the chat's folder or tell what it holds.

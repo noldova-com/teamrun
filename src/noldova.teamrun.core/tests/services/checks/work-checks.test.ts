@@ -661,12 +661,21 @@ export class WorkChecksTests {
   }
 
   @TestMethod
-  @TestData("before the first reading", 0)
-  @TestData("during the round", 1)
-  public async endsWhenTheCheckerMovedToAnotherProvider(when: string, readings: number): Promise<void> {
+  @TestData("before the first reading", "another provider", 0)
+  @TestData("before the first reading", "another account", 0)
+  @TestData("before the first reading", "another model", 0)
+  @TestData("before it is asked again", "another provider", 1)
+  @TestData("before it is asked again", "another account", 1)
+  @TestData("before it is asked again", "another model", 1)
+  @TestData("during the round", "another provider", 1)
+  @TestData("during the round", "another account", 1)
+  @TestData("during the round", "another model", 1)
+  public async endsWhenTheCheckerMovedToAnotherProviderAccountOrModel(when: string, to: string, readings: number): Promise<void> {
     await using host = await CoreHost.createInDataRootAsync();
     const work = await CheckedChat.createAsync(host);
     work.answer([CheckedChat.fault], []);
+    if (when === "before it is asked again")
+      work.other.turnTexts = [["I looked."], [CheckedChat.answerOf([])]];
     const reply = await work.replyAsync();
     const third = new FakeProviderAdapter("third");
     third.descriptor = ProviderKind.fromJson({ ...third.descriptor.toJson(), displayName: "Third provider" });
@@ -675,12 +684,15 @@ export class WorkChecksTests {
     third.explorerMode = "read";
     third.checksWith(CheckerReach.Folder);
     host.registry.register(third);
-    const { id } = await host.createProviderAsync("third", "Third");
+    const { id } = await host.createProviderAsync(to === "another provider" ? "third" : "other", "Third");
+    const [providerId, model] = to === "another model" ? [undefined, "small"] : [id, undefined];
     const moveAsync = (): Promise<unknown> => host.teammates.updateAsync(
-      new TeammateUpdateParams(work.checker.id, undefined, undefined, id, undefined, undefined, undefined));
+      new TeammateUpdateParams(work.checker.id, undefined, undefined, providerId, undefined, model, undefined));
     const findAsync = host.messages.findAsync.bind(host.messages);
     if (when === "during the round")
       host.adapter.steps = [moveAsync];
+    if (when === "before it is asked again")
+      work.other.steps = [moveAsync];
     if (when === "before the first reading")
       host.messages.findAsync = async (...params: Parameters<typeof findAsync>) => {
         if (params[0] === reply.inReplyTo)
@@ -690,7 +702,7 @@ export class WorkChecksTests {
 
     const check = await work.checkAsync(reply);
 
-    Assert.areEqual(`${when}: Failed Bob uses another provider now. Start the check again if that one may read the change.`,
+    Assert.areEqual(`${when}: Failed Bob answers with another provider or model now. Start the check again if that one may read the change.`,
       `${when}: ${check.state} ${check.step}`);
     Assert.areEqual(`${readings} 0`, `${work.other.requests.length} ${third.requests.length}`);
     await host.engine.shutdown();

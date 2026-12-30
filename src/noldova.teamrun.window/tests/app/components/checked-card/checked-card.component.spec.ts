@@ -22,6 +22,7 @@ import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("CheckedCardComponent", () => {
   const base = new WorkCheck("c1", "m1", "ben", "Ben", "Codex", "Ada", WorkCheckState.Done, SampleData.timestamp);
+  const newer = "2026-09-10T09:00:00.000Z";
   const open = new CheckedPoint("The total is lost at zero.", null, "src/cart.ts", 12);
   const answered = new CheckedPoint("The name is cut.", "It is meant to be.", null, null);
   const full = base.with({
@@ -143,6 +144,26 @@ describe("CheckedCardComponent", () => {
     expect(said).toEqual(["Keep the name."]);
   });
 
+  it.each([
+    { what: "ended again", later: base.with({ at: newer }) },
+    { what: "is another reply's", later: new WorkCheck("c1", "m2", "ben", "Ben", "Codex", "Ada", WorkCheckState.Done, SampleData.timestamp) }
+  ])("keeps the words when the check $what, and sends them only once the person read it", async ({ later }) => {
+    await press("Send back");
+    await type("Keep the total.");
+
+    await showAsync(later.with({ state: WorkCheckState.Running }));
+    expect([words()?.value, buttons()]).toEqual(["Keep the total.", ["Cancel"]]);
+    await showAsync(later);
+    expect([words()?.value, buttons()]).toEqual(["Keep the total.", ["I've read it", "Cancel"]]);
+    expect(element().querySelector("[role='alert']")?.textContent).toBe("The check changed while you wrote. Read it before you send your words back.");
+
+    await press("I've read it");
+    expect([document.activeElement, element().querySelector("[role='alert']"), buttons()]).toEqual([words(), null, ["Send back", "Cancel"]]);
+    expect(said).toEqual([]);
+    await press("Send back");
+    expect(said).toEqual(["Keep the total."]);
+  });
+
   it("takes the words from its field alone, not from an input event of something in it", async () => {
     await press("Send back");
     await type("Keep the total.");
@@ -193,10 +214,14 @@ describe("CheckedCardComponent", () => {
 
     afterEach(() => AppearanceFixture.reset());
 
-    it.each([15, 20, 48])("cuts and covers nothing at %i rem, names every control and starts all texts at one edge", async width => {
+    it.each([
+      { width: 15, isLater: false }, { width: 15, isLater: true }, { width: 20, isLater: false }, { width: 48, isLater: false }, { width: 48, isLater: true }
+    ])("cuts and covers nothing at $width rem, names every control and starts all texts at one edge, later: $isLater", async ({ width, isLater }) => {
       element().style.width = `${width}rem`;
       await showAsync(full);
       await press("Send back");
+      if (isLater)
+        await showAsync(full.with({ at: newer }));
       const card = element().getBoundingClientRect();
 
       expect(element().scrollWidth).toBeLessThanOrEqual(element().clientWidth);

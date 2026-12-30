@@ -58,16 +58,24 @@ LICENSE file in the root directory of this source tree.
       </div>
     }
   </div>
-  @if (isSending()) {
+  @if (asked() !== null) {
     <textarea #words nol-text-field class="words" rows="2" [placeholder]="'What should ' + work().writer + ' change?'"
       [attr.aria-label]="'What should ' + work().writer + ' change?'" [value]="draft()" (input)="write($event.target)" (keydown.escape)="leave()"></textarea>
+    @if (isOutdated()) {
+      <p class="soft" role="alert">The check changed while you wrote. Read it before you send your words back.</p>
+    }
   }
   @if (problem(); as text) {
     <p class="soft" role="alert">{{ text }}</p>
   }
   <div class="acts" role="group" aria-label="The checked work">
-    @if (isSending()) {
-      <button type="button" nol-button [variant]="primary" [attr.aria-disabled]="draft().trim() === '' ? 'true' : null" (click)="sendBack()">Send back</button>
+    @if (asked() !== null) {
+      @if (!isOutdated()) {
+        <button type="button" nol-button [variant]="primary" [attr.aria-disabled]="draft().trim() === '' ? 'true' : null"
+          (click)="sendBack()">Send back</button>
+      } @else if (!work().isRunning) {
+        <button type="button" nol-button [variant]="primary" (click)="take()">I've read it</button>
+      }
       <button type="button" nol-button [variant]="secondary" (click)="leave()">Cancel</button>
     } @else {
       @if (work().isRunning) {
@@ -78,7 +86,7 @@ LICENSE file in the root directory of this source tree.
             {{ isClean() ? "Accept" : "Accept as it is" }}
           </button>
         }
-        <button #back type="button" nol-button [variant]="secondary" (click)="isSending.set(true)">Send back</button>
+        <button #back type="button" nol-button [variant]="secondary" (click)="asked.set(work())">Send back</button>
         <ng-content select="[nolCheckedAgain]" />
       }
       <button type="button" nol-button [variant]="secondary" (click)="shown.emit()">Show the change</button>

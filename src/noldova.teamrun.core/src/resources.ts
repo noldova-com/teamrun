@@ -388,8 +388,8 @@ export class Resources {
   public static readonly workCheckFaults: string = "Your faults";
   public static readonly workCheckAnswer: string = "The author's answer";
   public static readonly workCheckChanges: string = "The changes";
-  public static readonly workCheckLeft: string = "The files named below belong to the work too, and their text isn't shown: they are large, hold no text, lie "
-    + "elsewhere, were written by a command, or may hold secrets. Never open one that may hold secrets.";
+  public static readonly workCheckLeft: string = "The files named below belong to the work too, and their text isn't shown: they are large, hold no text, "
+    + "were written by a command, or may hold secrets. Never open one that may hold secrets.";
   public static readonly workCheckLeftNames: string = "Files without their text";
   public static readonly workCheckIncomplete: string = "TeamRun couldn't find every file this work changed, so there may be more.";
   public static readonly workCheckShortened: string = "The rest is left out, since it is very long.";
@@ -6184,7 +6184,7 @@ export class Resources {
   }
 
   public static formatWorkCheckMoved(name: string): string {
-    return `${name} uses another provider now. Start the check again if that one may read the change.`;
+    return `${name} answers with another provider or model now. Start the check again if that one may read the change.`;
   }
 
   public static formatWorkCheckBroken(name: string): string {
@@ -6242,6 +6242,10 @@ export class Resources {
 
   public static formatWorkCheckMoreLeft(count: number): string {
     return `There are ${count} more files like these.`;
+  }
+
+  public static formatWorkCheckOutside(count: number): string {
+    return `Not named here: ${count === 1 ? "1 file" : `${count} files`} outside this folder that the work changed too.`;
   }
 
   public static formatVariableToken(name: string): string {

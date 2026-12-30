@@ -5436,6 +5436,8 @@ export declare class Resources {
   public static readonly workCheckFailedRun: string;
   /** Says how many more files a checker isn't told the names of. */
   public static formatWorkCheckMoreLeft(count: number): string;
+  /** Says how many files outside the chat's folder the work changed, without their names. */
+  public static formatWorkCheckOutside(count: number): string;
   public static readonly millisecondsPerSecond: number;
   /**
    * How many characters of a sub-agent's last message its result keeps: 20,000.
@@ -27810,6 +27812,12 @@ export declare class PrivateFolderWriter {
    * @throws {ServiceException} When the list can't be read or saved, or another app holds it for 2 seconds.
    */
   public restoreAsync(folders: readonly string[]): Promise<void>;
+  /**
+   * Drops the notes that a click took folders off, since the list holds them again.
+   * @param folders The folders, spelled as the notes name them; with none of them noted, nothing is written.
+   * @throws {ServiceException} When the list can't be read or saved, or another app holds it for 2 seconds.
+   */
+  public forgetFreedAsync(folders: readonly string[]): Promise<void>;
 }
 
 /** Tells which folders are private, and remembers the list, so that a folder that leaves it without a click stays private until the person answers. */

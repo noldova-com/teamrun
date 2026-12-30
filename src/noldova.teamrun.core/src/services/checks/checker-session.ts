@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 import "@noldova/context.core";
-import { type Provider, RequestedSettings } from "@noldova/teamrun.protocol";
+import { CheckCandidate, type Provider, RequestedSettings } from "@noldova/teamrun.protocol";
 
 import { CheckerReach } from "../../enums/checker-reach.js";
 import { TurnOutcome } from "../../enums/turn-outcome.js";
@@ -37,7 +37,6 @@ export class CheckerSession {
   private readonly folder: string;
   private readonly requireOpenAsync: () => Promise<void>;
   private session: string | null = null;
-  private providerId: string | null = null;
 
   public constructor(services: EngineServices, callbacks: IEngineCallbacks, planUsage: IPlanUsageService | null, running: RunningCheck, folder: string,
     requireOpenAsync: () => Promise<void>) {
@@ -62,7 +61,7 @@ export class CheckerSession {
   }
 
   private async turnAsync(question: string, freshPrompt: string): Promise<CheckerReading | null> {
-    const { check: { chatId, checker, checkerId, provider: chosen }, signal } = this.running;
+    const { check: { chatId, checker, checkerId }, checker: chosen, signal } = this.running;
     const teammate = await this.services.teammates.findAsync(checkerId);
     if (Object.isNull(teammate))
       throw new WorkCheckException(Resources.formatWorkCheckGone(checker));
@@ -71,12 +70,9 @@ export class CheckerSession {
     if (Object.isNull(provider) || !this.callbacks.canReply(provider))
       throw new WorkCheckException(Resources.formatWorkCheckGone(checker));
     const adapter = this.services.registry.get(provider.kind);
-    if (adapter.descriptor.displayName !== chosen)
-      throw new WorkCheckException(Resources.formatWorkCheckMoved(checker));
-    if (provider.id !== this.providerId)
-      this.session = null;
-    this.providerId = provider.id;
     const own = await this.callbacks.teammateSettingsOfAsync(teammate, provider.kind, chatId, AnswerLimit.none);
+    if (!chosen.answersAs(new CheckCandidate(checkerId, checker, adapter.descriptor.displayName, chosen.isSameProvider, provider.id, own.model)))
+      throw new WorkCheckException(Resources.formatWorkCheckMoved(checker));
     const account = this.planUsage?.accountOf(provider.id);
     const turn = new CheckerTurn((windows, readAt) => {
       if (this.planUsage?.accountOf(provider.id) === account)

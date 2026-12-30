@@ -122,6 +122,7 @@ It also says what the checker didn't see, and which files changed since the chec
 
 - **Accept** closes the check, and one line stays under the reply; with points still open, the button says **Accept as it is**.
 - **Send back** sends the open points and your own words to the teammate who wrote the work.
+  When a newer check takes this one's place while you write, your words stay, and you read the new one before you send them.
 - **Check again** starts a new check, for a check that didn't finish or when files changed since.
 - **Stop** ends a check that runs.
 

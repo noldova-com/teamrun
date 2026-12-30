@@ -40,7 +40,11 @@ export class CheckedCardComponent {
   protected readonly icons: Readonly<Record<CheckedRunState, string>> = {
     [CheckedRunState.Running]: "more_horiz", [CheckedRunState.Passed]: "check", [CheckedRunState.Failed]: "close", [CheckedRunState.None]: "remove"
   };
-  protected readonly isSending: WritableSignal<boolean> = signal(false);
+  protected readonly asked: WritableSignal<WorkCheck | null> = signal(null);
+  protected readonly isOutdated: Signal<boolean> = computed(() => {
+    const [asked, work] = [this.asked(), this.work()];
+    return !Object.isNull(asked) && (asked.messageId !== work.messageId || asked.at !== work.at);
+  });
   protected readonly draft: WritableSignal<string> = signal(String.empty);
   protected readonly isDone: Signal<boolean> = computed(() => this.work().state === WorkCheckState.Done);
   protected readonly counts: Signal<string> = computed(() => {
@@ -89,8 +93,13 @@ export class CheckedCardComponent {
       this.sentBack.emit(this.draft());
   }
 
+  protected take(): void {
+    this.asked.set(this.work());
+    this.words()?.nativeElement.focus();
+  }
+
   protected leave(): void {
-    this.isSending.set(false);
+    this.asked.set(null);
     this.draft.set(String.empty);
     afterNextRender(() => this.back()?.nativeElement.focus(), { injector: this.injector });
   }

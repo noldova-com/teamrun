@@ -83,6 +83,7 @@ It trusts a release source only as far as the checks below go.
 
 - **Only the person's click:** a check starts only from the list under a finished reply, with the teammate the person chose there.
   The start names the provider and the model the list was drawn with, and TeamRun refuses it with `Conflict` when the teammate answers with others by then.
+  A check that runs ends before its next question when that changes.
   Accept and Send back name the check they show, and TeamRun refuses them when a newer one took its place.
 - **The checker only reads:** it starts apart from the chat, with none of TeamRun's tools and no MCP servers, and every permission it asks for is denied.
   A teammate is offered only when `IProviderAdapter.checkerReachAsync` says that its provider's installed version can be kept to that on this system.
@@ -97,6 +98,7 @@ It trusts a release source only as far as the checks below go.
   A command runs the folder's own scripts, so agreeing to `npm test` also runs what those scripts hold at that time.
 - **Private folders:** TeamRun offers no check in a folder on the list `~/.noldova/private-folders.json`, and reads the list again before each question goes out.
   A list it can't read makes every folder private, and a folder that left the list without the person's click stays private until they answer.
+  The questions don't name files outside the chat's folder, only their number, but the author's own words can name them.
   The list is no lock: a program that runs as the person can change the file and TeamRun's own data.
 
 ## Risky changes
