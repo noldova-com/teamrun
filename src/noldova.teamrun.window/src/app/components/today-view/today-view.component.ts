@@ -63,7 +63,8 @@ export class TodayViewComponent {
   protected readonly flags: HeldRows<PersonFlag> = new HeldRows(this.needs.flags, this.isHeld);
   protected readonly working: HeldRows<WorkingRow> = new HeldRows(this.work.working, this.isHeld);
   protected readonly hasNeeds: Signal<boolean> = computed(() => this.requests.rows().length + this.accounts.rows().length + this.flags.rows().length > 0);
-  protected readonly isEmpty: Signal<boolean> = computed(() => this.work.isRead() && !this.hasNeeds() && this.working.rows().length === 0);
+  protected readonly isEmpty: Signal<boolean> = computed(() => this.work.isRead() && !this.hasNeeds() && this.working.rows().length === 0
+    && this.work.finished().length === 0);
   protected readonly openId: WritableSignal<string | null> = linkedSignal<readonly RequestOutOfSight[], string | null>({
     source: this.needs.requests,
     computation: (requests, before) => requests.find(t => t.id === before?.value)?.id ?? null
