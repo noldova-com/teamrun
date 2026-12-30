@@ -7483,6 +7483,86 @@ describe("ChatStoreService", () => {
       expect([await withdrawing, removals(), context.noticeText()]).toEqual([true, 1, null]);
     });
 
+    const gone = (): RefusedError => new RefusedError("The message waits no more.", ErrorCode.NotFound, "w1");
+    const chatGone = (): RefusedError => new RefusedError("The chat is gone.", ErrorCode.NotFound, "c1");
+    const announceDeletion = (): void => context.emit(EventName.ChatDeleted, new ChatIdParams("c1").toJson());
+
+    it("waits no more once its chat is deleted though a list named it, and its withdrawal asks for nothing", async () => {
+      context.emit(EventName.WaitingMessagesChanged, listed(false, followed));
+      const lists = context.count(MethodName.WaitingMessageList);
+      const before = store.mayWait(followed);
+      announceDeletion();
+
+      expect([before, store.mayWait(followed), await store.withdrawWaiting(followed), removals(), context.count(MethodName.WaitingMessageList) - lists])
+        .toEqual([true, false, true, 0, 0]);
+    });
+
+    it("waits no more when the next page of a list names it after its chat was deleted", async () => {
+      const page = new DeferredResponse();
+      context.answer(MethodName.WaitingMessageList, () => page.promise);
+      context.emit(EventName.WaitingMessagesChanged, listed(true, other));
+      announceDeletion();
+      page.resolve(listed(false, followed));
+      await Wait.until(() => expect(store.waitingOf("c1").map(t => t.id)).toContain("w1"));
+
+      expect(store.mayWait(followed)).toBe(false);
+    });
+
+    it.each([
+      { name: "says that the copy is gone", refuse: gone },
+      { name: "says that the copy is being sent", refuse: going },
+      { name: "fails", refuse: () => new RuntimeRequestException(FailureCode.Internal, "The disk is full.") }
+    ])("ends its withdrawal without a notice when its chat is deleted before the answer, which $name", async ({ refuse }) => {
+      const removal = new DeferredResponse();
+      context.answer(MethodName.WaitingMessageRemove, () => removal.promise);
+      context.emit(EventName.WaitingMessagesChanged, listed(false, followed));
+      const lists = context.count(MethodName.WaitingMessageList);
+      const withdrawing = store.withdrawWaiting(followed);
+      await Wait.until(() => expect(removals()).toBe(1));
+      announceDeletion();
+      removal.reject(refuse());
+
+      expect([await withdrawing, removals(), context.count(MethodName.WaitingMessageList) - lists, store.mayWait(followed), context.noticeText()])
+        .toEqual([true, 1, 0, false, null]);
+    });
+
+    it.each([
+      { name: "names it", settle: (t: DeferredResponse) => t.resolve(listed(false, followed)) },
+      { name: "says that the chat is gone", settle: (t: DeferredResponse) => t.reject(chatGone()) },
+      { name: "fails", settle: (t: DeferredResponse) => t.reject(new RuntimeRequestException(FailureCode.Internal, "Busy")) }
+    ])("ends its withdrawal without a notice when its chat is deleted before the list's answer, which $name", async ({ settle }) => {
+      const list = new DeferredResponse();
+      context.emit(EventName.WaitingMessagesChanged, listed(false, followed));
+      context.answer(MethodName.WaitingMessageRemove, () => Promise.reject(gone())).answer(MethodName.WaitingMessageList, () => list.promise);
+      const lists = context.count(MethodName.WaitingMessageList);
+      const withdrawing = store.withdrawWaiting(followed);
+      await Wait.until(() => expect(context.count(MethodName.WaitingMessageList)).toBe(lists + 1));
+      announceDeletion();
+      settle(list);
+
+      expect([await withdrawing, removals(), store.mayWait(followed), context.noticeText()]).toEqual([true, 1, false, null]);
+    });
+
+    it("ends its withdrawal when the list says first that its chat is gone, and reports any other failure of that list", async () => {
+      context.emit(EventName.WaitingMessagesChanged, listed(false, followed));
+      context.answer(MethodName.WaitingMessageRemove, () => Promise.reject(gone())).fail(MethodName.WaitingMessageList, "Busy");
+      const failed = [await store.withdrawWaiting(followed), store.mayWait(followed), store.isDeleted("c1")];
+      context.answer(MethodName.WaitingMessageList, () => Promise.reject(chatGone()));
+
+      expect([failed, await store.withdrawWaiting(followed), store.mayWait(followed), store.isDeleted("c1")])
+        .toEqual([[false, true, false], true, false, true]);
+    });
+
+    it("ends its withdrawal when a reconnect finds its chat gone", async () => {
+      context.answer(MethodName.WaitingMessageRemove, () => Promise.reject(going()));
+      const withdrawing = store.withdrawWaiting(followed);
+      await Wait.until(() => expect(removals()).toBe(1));
+      context.answer(MethodName.WaitingMessageList, () => Promise.reject(chatGone()));
+      const isRead = await store.resync();
+
+      expect([isRead, await withdrawing, removals(), context.shownNotices(Resources.loadFailedNotice).length]).toEqual([true, true, 1, 0]);
+    });
+
     it("reports any other failure of a second try", async () => {
       context.answer(MethodName.WaitingMessageRemove, () => Promise.reject(removals() < 2 ? going()
         : new RuntimeRequestException(FailureCode.Internal, "The disk is full.")));

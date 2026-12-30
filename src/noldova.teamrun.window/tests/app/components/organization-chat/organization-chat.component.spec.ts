@@ -1806,6 +1806,32 @@ describe("OrganizationChatComponent", () => {
         expect(removed()).toEqual(["w1", "w1"]);
       });
 
+      it.each([
+        { name: "before Stop", isStopped: false },
+        { name: "while Stop withdraws it", isStopped: true }
+      ])("offers no Stop for a listed one whose chat is deleted $name, and says nothing failed", async ({ isStopped }) => {
+        const removal = new DeferredResponse();
+        await type("Status?");
+        await sendNow();
+        await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replying"]));
+        context.emit(EventName.MessageUpdated, reply("org-bob", MessageStatus.Completed).toJson());
+        await Wait.until(() => expect(texts(".nol-teamrun-organization-recipient-status")).toEqual(["Replying", "Replied"]));
+        context.answer(MethodName.WaitingMessageRemove, () => removal.promise)
+          .answer(MethodName.WaitingMessageList, () => Promise.reject(new RefusedError("The chat is gone.", ErrorCode.NotFound, "org-alice")));
+        const before = [waiting.map(t => t.id), stopButton()?.disabled];
+        if (isStopped) {
+          await stop();
+          await Wait.until(() => expect(removed()).toEqual(["w1"]));
+        }
+
+        context.emit(EventName.ChatDeleted, new ChatIdParams("org-alice").toJson());
+        if (isStopped)
+          removal.reject(new RefusedError("The message waits no more.", ErrorCode.NotFound, "w1"));
+        await Wait.until(() => expect(stopButton()).toBeNull());
+
+        expect([before, removed(), context.noticeText()]).toEqual([[["w1"], false], isStopped ? ["w1"] : [], null]);
+      });
+
       it("offers no Stop for it once Core says that it waits no more", async () => {
         const list = new DeferredResponse();
         isShown = false;
