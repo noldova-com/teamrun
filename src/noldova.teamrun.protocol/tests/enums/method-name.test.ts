@@ -92,6 +92,13 @@ export class MethodNameTests {
     Assert.areEqual("TeammateIssueList", MethodName.TeammateIssueList);
     Assert.areEqual("IssuesSettle", MethodName.IssuesSettle);
     Assert.areEqual("TeammateIssueGive", MethodName.TeammateIssueGive);
+    Assert.areEqual("AutomationList", MethodName.AutomationList);
+    Assert.areEqual("AutomationSave", MethodName.AutomationSave);
+    Assert.areEqual("AutomationRemove", MethodName.AutomationRemove);
+    Assert.areEqual("AutomationSwitch", MethodName.AutomationSwitch);
+    Assert.areEqual("AutomationRunNow", MethodName.AutomationRunNow);
+    Assert.areEqual("AutomationStop", MethodName.AutomationStop);
+    Assert.areEqual("AutomationHold", MethodName.AutomationHold);
     Assert.areEqual("PersonFlagList", MethodName.PersonFlagList);
     Assert.areEqual("PersonAnswer", MethodName.PersonAnswer);
     Assert.areEqual("WaitingMessagesTake", MethodName.WaitingMessagesTake);

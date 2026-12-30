@@ -1,0 +1,44 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { ArgumentException } from "@noldova/context.exceptions";
+import { JsonReader, type JsonObject } from "@noldova/context.json";
+
+import { Resources } from "../../resources.js";
+import { Automation } from "../automation.js";
+import { AutomationRun } from "../automation-run.js";
+
+export class AutomationsPayload {
+  public readonly automations: readonly Automation[];
+  public readonly runs: readonly AutomationRun[];
+  public readonly isHeld: boolean;
+
+  public constructor(automations: readonly Automation[], runs: readonly AutomationRun[], isHeld: boolean) {
+    if (new Set(automations.map(t => t.id)).size !== automations.length)
+      throw new ArgumentException(Resources.automationTwice, Resources.automationsField);
+
+    this.automations = [...automations];
+    this.runs = [...runs];
+    this.isHeld = isHeld;
+  }
+
+  public static fromJson(value: unknown, path?: string): AutomationsPayload {
+    const reader = JsonReader.fromValue(value, path);
+    return new AutomationsPayload(reader.readObjectArray(Resources.automationsField).map(t => Automation.fromReader(t)),
+      reader.readObjectArray(Resources.runsField).map(t => AutomationRun.fromReader(t)), reader.readBoolean(Resources.isHeldField));
+  }
+
+  public toJson(): JsonObject {
+    return {
+      [Resources.automationsField]: this.automations.map(t => t.toJson()),
+      [Resources.runsField]: this.runs.map(t => t.toJson()),
+      [Resources.isHeldField]: this.isHeld
+    };
+  }
+}

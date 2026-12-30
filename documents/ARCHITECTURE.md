@@ -599,9 +599,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Another host of TeamRun's packages does the same to drop its own links: it asks `ChatRead` for one chat, archived or not, and follows `ChatDeleted`.
 - An archived chat keeps its row, with `Chat.archive` in its JSON and the time in the column `archivedAt`, so every query that names a chat still finds it; only `ChatListPart` and `ChatListEmpty` leave it out, through an index of the rows that aren't archived, and `ChatListArchived` gives the archived ones in parts, the one archived last first.
   What needs the person brings a chat back, and what only ends in it doesn't.
-  `ArchivedChats` takes a chat back in the transaction that writes what brings it back: a message of the person, of another chat or of the command line, a question or permission request, a flag for the person (`PersonFlagAdd`), or a reminder that fires, also one the engine delivers as a message.
+  `ArchivedChats` takes a chat back in the transaction that writes what brings it back: a message of the person, of another chat, of the command line or of an automation, a question or permission request, a flag for the person (`PersonFlagAdd`), or a reminder that fires, also one the engine delivers as a message.
   The engine's own messages of what ended, a background command, a sub-agent or an answer from another chat that this chat waited for, leave it archived, and the reply they start shows as news.
-  `Chat.returnedBy` keeps the message from another chat or the command line that last brought it back, until the chat is archived again, and the reply to that message says so above its text.
+  `Chat.returnedBy` keeps the message from another chat, the command line or an automation that last brought it back, until the chat is archived again, and the reply to that message says so above its text.
   A reply that ends after the person last looked sets `ChatArchive.hasNews`, and `ChatArchiveSeen` takes it away.
   `ChatArchive` answers `Conflict` while a reply, a question, a background task or a reminder is open in the chat, unless its parameters say `anyway`, and looks for open replies and questions again in the transaction that archives.
   The window asks `ChatWorkRead` first to name them, and asks the person again when Core answers `Conflict`.
@@ -2570,6 +2570,21 @@ Product names and trademarks, such as the providers' names above, belong to thei
   While all agents are stopped, a reminder waits, and starts once they are resumed.
   A session that can't be opened, because the chat's folder is missing, a launch check refuses it, it fails or it ends at once, is written to the log with the reason, and its reminder then starts as a missed one, whose reply shows any error.
   The due time goes to the window as data, and the window writes it in the person's time format, with the date when it isn't the message's own day.
+- **An automation starts a teammate at a set time.**
+  `AutomationsService` keeps the automations and their runs in the `automations` and `automationRuns` tables through `AutomationStore`, at most 50 automations and the newest 50 runs.
+  Its clock checks at each due time, and at least every 30 seconds.
+  A run starts through `ChatEngine.sendAutomationAsync`, in the chat the rule names or in a chat of the automation's own, whose session starts anew with each run.
+  Its message, the run, the next time and, in the automation's own chat, the end of the earlier session and its reminders are saved in one transaction, so a refused, stopped or broken-off start leaves the chat, its session and its reminders as they were.
+  A refused or stopped start is saved as a run of its own, which uses its time up; the time stays due only when neither a start nor its outcome was saved.
+  Holding them all while that transaction still runs undoes it.
+  A run follows its reply to the account or teammate that takes it over, and ends with the last of them; its ending and the failures in a row are saved together.
+  Of the times that passed while TeamRun was closed or the computer slept, the last one runs once, and the earlier ones are listed as missed, also when the person starts it by hand or its own run still works.
+  A rule for one time is used up by that time, also when the computer's zone changes and the time comes again there.
+  At most two runs work at once; a time that comes while the automation's own run still works, or waits for the person, is listed as skipped, and one whose chat is busy or whose account, and every teammate it could hand over to in that chat, has no usage left waits.
+  After three failures in a row, the automation is turned off with the reason.
+  Holding them all cancels the running replies and keeps new ones from starting until the hold ends, also after a restart; stopping all agents keeps new ones from starting too.
+  `ComputerZone` reads the computer's time zone in a new process, since a running one keeps the zone it started with: when a rule is saved or turned on, every five minutes, and before a due run, so the next time follows a changed zone.
+  Nothing in the window offers automations yet.
 - A provider may start a turn on its own, as Claude Code and Grok do when a background task ends: the turn shows as a new reply from the same teammate, in reply to the reply whose session woke, with that reply's requested settings and provider but the mode the chat holds when the wake starts (`WakeTurn.mode`): the teammate's `ChatMember.mode` in that chat.
   Claude Code switches the query to that mode, Codex runs the wake with that mode's sandbox policy, or the plan mode's read-only one when the member plans first, each taking the provider's default mode, Accept edits or Default, when the chat holds none rather than the mode its session held, and Grok, the one ACP agent whose wakes TeamRun follows, which starts the wake turn itself, gets `session/set_mode` for that mode, Default when the chat holds none, as the wake's first update arrives, sent without waiting for its answer, since the client handles an answer only after the update before it; the woken reply ends only once that answer, or the request's timeout, has come, and Grok counts as busy until then, so it isn't closed while the switch is pending.
   A Codex thread that held no mode either gets no policy with the wake, so it keeps the access of Codex's own settings.

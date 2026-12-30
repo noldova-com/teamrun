@@ -25,6 +25,11 @@ import type { AcpAgentIdParams, AcpAgentListing, AcpLocalCommandAddParams, Image
   MessageSender, ProviderSignInCommand, SenderAutomation, UsageResetAnswer, UsageResetParams, UsageResets } from "@noldova/teamrun.protocol";
 import type {
   AccountOrder,
+  AutomationHoldParams,
+  AutomationIdParams,
+  AutomationSaveParams,
+  AutomationsPayload,
+  AutomationSwitchParams,
   ApiKey,
   ApiKeyCreateParams,
   Instruction,
@@ -5177,6 +5182,56 @@ export declare class Resources {
   public static readonly handOffEditsUnaskedLevel: number;
   /** The permission level of an unrestricted mode, and of one the provider doesn't list. */
   public static readonly handOffUnrestrictedLevel: number;
+  /** How many runs are kept besides those still open. */
+  public static readonly automationRunsKept: number;
+  /** How long the clock waits for the next check at most, in milliseconds. */
+  public static readonly automationCheckInterval: number;
+  /** How long the time zone it read counts, in milliseconds, while no automation is due. */
+  public static readonly zoneReadInterval: number;
+  /** How long it waits while a run works, in milliseconds. */
+  public static readonly automationFollowInterval: number;
+  /** Why a run started after its time. */
+  public static readonly automationLate: string;
+  /** Why a run started: the person asked for it. */
+  public static readonly automationStartedByPerson: string;
+  /** Why a run was skipped: the last one still waited for the person. */
+  public static readonly automationSkippedWaiting: string;
+  /** Why a run was skipped: the last one still worked. */
+  public static readonly automationSkippedWorking: string;
+  /** How many failures in a row turn an automation off. */
+  public static readonly automationFailuresAllowed: number;
+  /** Why a run counts as stopped: its reply is gone. */
+  public static readonly automationReplyGone: string;
+  /** Why a run failed when its reply doesn't say it, or when the start broke off. */
+  public static readonly automationReplyFailed: string;
+  /** Why a run failed: nobody replied, as the teammate's provider is signed out or turned off. */
+  public static readonly automationNoReply: string;
+  /** The refusal of one more automation than TeamRun keeps. */
+  public static readonly automationsFull: string;
+  /** The refusal of a rule that runs once, whose time has passed. */
+  public static readonly automationTimePassed: string;
+  /** The refusal of a start by hand while the last run works. */
+  public static readonly automationStillWorks: string;
+  /** The refusal of a start by hand while two others work. */
+  public static readonly automationsBusy: string;
+  /** The refusal of a start by hand while a teammate works in the chat. */
+  public static readonly automationChatBusy: string;
+  /** The refusal of a rule whose teammate is gone. */
+  public static readonly automationTeammateGone: string;
+  /** The refusal of a rule whose project is gone. */
+  public static readonly automationProjectGone: string;
+  /** The refusal of a rule whose chat is gone. */
+  public static readonly automationChatGone: string;
+  /** The refusal of a rule whose chat the teammate isn't in. */
+  public static readonly automationNotInChat: string;
+  /** The refusal of a change to an automation that is gone. */
+  public static readonly automationGone: string;
+  /** The line of a run for times that passed while nothing could start. */
+  public static formatAutomationMissed(count: number): string;
+  /** The note of an automation that waits for an account's usage. */
+  public static formatAutomationUsedUp(until: string | null): string;
+  /** The note of an automation that turned itself off. */
+  public static formatAutomationTurnedOff(failures: number, reason: string | null): string;
   /** Why a run doesn't start while a command runs in its chat in a mode the run can't have. */
   public static readonly automationEndsTasks: string;
   /**
@@ -20976,19 +21031,100 @@ export declare class AutomationSend {
   /** The automation's name, which the message shows as its sender. */
   public readonly name: string;
   public readonly automation: SenderAutomation;
-  public constructor(chatId: string, teammateId: string, text: string, name: string, automation: SenderAutomation);
+  /** Whether the teammate's session and reminders in the chat end with this message, so that the run knows nothing of an earlier one. */
+  public readonly startsAnew: boolean;
+  public constructor(chatId: string, teammateId: string, text: string, name: string, automation: SenderAutomation, startsAnew: boolean);
+}
+
+/** Says that a teammate's account and every one it hands over to is used up, and until when, where that is known. */
+export declare class AutomationUsage {
+  public readonly until: string | null;
+  public constructor(until: string | null);
+}
+
+/** Creates the `automations` and `automationRuns` tables, each row its JSON, with an index on a run's automation. */
+export declare class AutomationsMigration extends SqlMigration {
+  public constructor();
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** The time zone the computer has now. */
+export interface IComputerZone {
+  /** Its IANA name, such as `Europe/Berlin`. */
+  readAsync(): Promise<string>;
+}
+
+/**
+ * Reads the computer's time zone from a new process each time, since a running one may keep the zone it started with; a `TZ` in the environment
+ * stays the one that counts. It changes nothing in this process, so the programs it starts keep the environment they had.
+ */
+export declare class ComputerZone implements IComputerZone {
+  /**
+   * @param log Says when the zone couldn't be read; `null` for none.
+   * @param program The program that runs as Node; this process's own by default.
+   * @param environment The environment the program starts with; this process's own by default.
+   */
+  public constructor(log?: ILog | null, program?: string, environment?: NodeJS.ProcessEnv);
+  /** The zone it reads, or the last one it read, first this process's own, when it can't read it. */
+  public readAsync(): Promise<string>;
 }
 
 /** What the automations need of the engine. */
 export interface IAutomationEngine {
-  /** Sends a run's message; refused once `stopped` aborts. */
-  sendAutomationAsync(send: AutomationSend, stopped: AbortSignal): Promise<MessageSendResult>;
+  /** Whether the app's own Stop agents is on. */
+  readonly areAgentsStopped: boolean;
+  createChatAsync(params: ChatCreateParams): Promise<Chat>;
+  cancelAsync(params: MessageIdParams): Promise<Message>;
+  /** Whether a teammate works in the chat, or something holds it. */
+  isChatBusyAsync(chatId: string): Promise<boolean>;
+  /**
+   * Sends a run's message; refused once `stopped` aborts. `keepAsync` saves what belongs to the run in the message's own transaction, so a refused
+   * or broken-off send leaves nothing behind, the ended session included.
+   */
+  sendAutomationAsync(send: AutomationSend, stopped: AbortSignal,
+    keepAsync: (reply: Message, transaction: SqlTransaction) => Promise<void>): Promise<MessageSendResult>;
   /** The open replies one automation started, those of the teammates its run called included; with null, those of every automation. */
   listAutomationRepliesAsync(automationId: string | null): Promise<readonly Message[]>;
   /** The mode to save: the chosen one, or the teammate's own; refused when it allows more than the teammate has there. */
   automationModeAsync(teammateId: string, chatId: string | null, mode: string | null): Promise<AutomationMode>;
+  /** Null while the teammate, or one it hands over to, can answer within the automation's mode. */
+  automationUsageAsync(teammateId: string, chatId: string | null, automation: SenderAutomation): Promise<AutomationUsage | null>;
   /** Whether the running reply of this token belongs to a run an automation started. */
   startedByItselfAsync(senderToken: string): Promise<boolean>;
+}
+
+/** The automations as the person sees and changes them; each call answers with all of them. */
+export interface IAutomationsService {
+  listAsync(): Promise<AutomationsPayload>;
+  saveAsync(params: AutomationSaveParams): Promise<AutomationsPayload>;
+  removeAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
+  switchAsync(params: AutomationSwitchParams): Promise<AutomationsPayload>;
+  runNowAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
+  stopAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
+  holdAsync(params: AutomationHoldParams): Promise<AutomationsPayload>;
+}
+
+/**
+ * Keeps the automations and starts their runs while TeamRun is open. A run that finds its last one still open is skipped, at most two run at once,
+ * a missed time runs once, and three failures in a row turn an automation off.
+ * A time of day counts in the zone the computer has now, also when that changed since. Publishes `AutomationsChanged` after each change.
+ */
+export declare class AutomationsService implements IAutomationsService {
+  public constructor(context: DatabaseContext, engine: IAutomationEngine, chats: IChatsService, messages: IMessagesService, projects: IProjectsService,
+    teammates: ITeammatesService, zone: IComputerZone, events: IEventSink, timer: ITimer, log: ILog | null);
+  /** Starts the clock. */
+  public start(): void;
+  /** Stops the clock; nothing starts from then on. */
+  public stopClockAsync(): Promise<void>;
+  /** Looks once at what is due. */
+  public checkAsync(): Promise<void>;
+  public listAsync(): Promise<AutomationsPayload>;
+  public saveAsync(params: AutomationSaveParams): Promise<AutomationsPayload>;
+  public removeAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
+  public switchAsync(params: AutomationSwitchParams): Promise<AutomationsPayload>;
+  public runNowAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
+  public stopAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
+  public holdAsync(params: AutomationHoldParams): Promise<AutomationsPayload>;
 }
 
 /**
@@ -21732,13 +21868,23 @@ export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILast
   public shutdown(): Promise<void>;
 
   /** @inheritdoc */
-  public sendAutomationAsync(send: AutomationSend, stopped: AbortSignal): Promise<MessageSendResult>;
+  public get areAgentsStopped(): boolean;
+
+  /** @inheritdoc */
+  public isChatBusyAsync(chatId: string): Promise<boolean>;
+
+  /** @inheritdoc */
+  public sendAutomationAsync(send: AutomationSend, stopped: AbortSignal,
+    keepAsync: (reply: Message, transaction: SqlTransaction) => Promise<void>): Promise<MessageSendResult>;
 
   /** @inheritdoc */
   public listAutomationRepliesAsync(automationId: string | null): Promise<readonly Message[]>;
 
   /** @inheritdoc */
   public automationModeAsync(teammateId: string, chatId: string | null, mode: string | null): Promise<AutomationMode>;
+
+  /** @inheritdoc */
+  public automationUsageAsync(teammateId: string, chatId: string | null, automation: SenderAutomation): Promise<AutomationUsage | null>;
 
   /** @inheritdoc */
   public startedByItselfAsync(senderToken: string): Promise<boolean>;
@@ -21812,7 +21958,8 @@ export declare class RequestDispatcher {
     scratchRules?: IScratchRulesService | null,
     unusedFiles?: IUnusedFilesService | null,
     notPutBack?: INotPutBackService | null,
-    issues?: ITeammateIssuesService | null);
+    issues?: ITeammateIssuesService | null,
+    automations?: IAutomationsService | null);
 
   /**
    * Answers one request; never throws.

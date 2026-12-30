@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { ChatMemberParams, Event, EventName, type Teammate } from "@noldova/teamrun.protocol";
+import { ChatMemberParams, Event, EventName, type Teammate, TeammateFallback } from "@noldova/teamrun.protocol";
 
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEngineCallbacks } from "../../interfaces/i-engine-callbacks.js";
@@ -15,6 +15,7 @@ import type { IEventSink } from "../../interfaces/i-event-sink.js";
 import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import type { AnswerLimit } from "../../models/answer-limit.js";
+import { AutomationUsage } from "../../models/automation-usage.js";
 import type { ReplyWork } from "../../models/reply-work.js";
 import { UsageHandOff } from "../../models/usage-hand-off.js";
 import { Resources } from "../../resources.js";
@@ -72,8 +73,7 @@ export class UsageHandOffs {
     const reply = item.message;
     const teammate = await this.teammates.findAsync(reply.teammateId);
     const answerLimit = await this.answerLimitAsync(reply);
-    if (Object.isNull(teammate) || teammate.usageHandOffs.length === 0 || !Object.isNull((await this.chats.findAsync(reply.chatId))?.organizationChat ?? null)
-      || !await this.isOutAsync(teammate, reply.chatId, answerLimit))
+    if (Object.isNull(teammate) || !await this.handsOffInAsync(teammate, reply.chatId) || !await this.isOutAsync(teammate, reply.chatId, answerLimit))
       return false;
     const order = teammate.usageHandOffs;
     const candidates: Teammate[] = [];
@@ -126,6 +126,31 @@ export class UsageHandOffs {
       this.events.publish(new Event(EventName.StateInvalidated, null));
     item.end();
     return true;
+  }
+
+  public async usageOfAsync(teammateId: string, chatId: string | null, limit: AnswerLimit): Promise<AutomationUsage | null> {
+    const called = await this.teammates.findAsync(teammateId);
+    if (Object.isNull(called) || await this.hasUsageAsync(called, chatId, limit))
+      return null;
+    const spares = await this.handsOffInAsync(called, chatId) ? await this.teammates.listAsync() : [];
+    for (const candidate of spares)
+      if (called.usageHandOffs.includes(candidate.id) && await this.hasUsageAsync(candidate, chatId, limit)
+        && (Object.isNull(chatId) || (await this.accounts.nextInAsync(candidate, chatId, limit)).canReply))
+        return null;
+    const teammate = Object.isNull(chatId) ? called : await this.chats.teammateInAsync(called, chatId);
+    return new AutomationUsage(await this.sustain.resetOfAsync(new TeammateFallback(teammate.providerId, teammate.model)));
+  }
+
+  private async handsOffInAsync(teammate: Teammate, chatId: string | null): Promise<boolean> {
+    return teammate.usageHandOffs.length > 0
+      && (Object.isNull(chatId) || Object.isNullOrUndefined((await this.chats.findAsync(chatId))?.organizationChat));
+  }
+
+  private async hasUsageAsync(teammate: Teammate, chatId: string | null, limit: AnswerLimit): Promise<boolean> {
+    if (!Object.isNull(chatId))
+      return !await this.isOutAsync(teammate, chatId, limit);
+    const following = await this.orders.followingAsync(teammate);
+    return !await this.sustain.isOutAsync(following, new Set(), this.sustain.pinnedOf(following, null));
   }
 
   private async isOutAsync(called: Teammate, chatId: string, limit: AnswerLimit): Promise<boolean> {

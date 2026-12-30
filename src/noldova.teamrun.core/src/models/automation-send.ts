@@ -14,12 +14,14 @@ export class AutomationSend {
   public readonly text: string;
   public readonly name: string;
   public readonly automation: SenderAutomation;
+  public readonly startsAnew: boolean;
 
-  public constructor(chatId: string, teammateId: string, text: string, name: string, automation: SenderAutomation) {
+  public constructor(chatId: string, teammateId: string, text: string, name: string, automation: SenderAutomation, startsAnew: boolean) {
     this.chatId = chatId;
     this.teammateId = teammateId;
     this.text = text;
     this.name = name;
     this.automation = automation;
+    this.startsAnew = startsAnew;
   }
 }
