@@ -18,7 +18,7 @@ import { WorkingGroup } from "../../../fixtures/working-group.fixture";
 import { Resources } from "../../../../src/resources";
 
 describe("HistoryComponent's lines with an icon in a reply", () => {
-  const words = "All Claude Code teammates now use Work, because Home reached its usage limit and no other account had room.";
+  const words = "All Claude Code teammates now use Work, because Home reached its usage limit.";
   const sizes: ReadonlyMap<string, TextSizeCase> = new Map([["the default text", TextSizeCase.default], ["large messages", TextSizeCase.default.withMessage(18)],
     ["a large interface", TextSizeCase.default.withInterface(18)]]);
   let feed: OtherChatsFeed;
