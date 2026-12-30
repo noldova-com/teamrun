@@ -16,7 +16,7 @@ LICENSE file in the root directory of this source tree.
       <textarea nol-text-field class="nol-teamrun-automation-text"
         [attr.aria-invalid]="isWrong(fields.Text)" [attr.aria-describedby]="idOf(fields.Text)"
         name="text" rows="4" [attr.aria-label]="resources.automationTextLabel" [value]="text()"
-        [disabled]="saving()" (input)="text.set(valueOf($event))"></textarea>
+        [disabled]="saving()" (input)="enter(text, $event)"></textarea>
       @if (messageOf(fields.Text); as message) {
         <nol-field-message class="nol-teamrun-automation-problem" [attr.id]="messageIdOf(fields.Text)">{{ message }}</nol-field-message>
       }
@@ -26,7 +26,7 @@ LICENSE file in the root directory of this source tree.
       <input nol-text-field class="nol-teamrun-automation-name"
         [attr.aria-invalid]="isWrong(fields.Name)" [attr.aria-describedby]="idOf(fields.Name)"
         name="name" [attr.aria-label]="resources.automationNameLabel" [value]="name()" [disabled]="saving()"
-        (input)="name.set(valueOf($event))">
+        (input)="enter(name, $event)">
       @if (messageOf(fields.Name); as message) {
         <nol-field-message class="nol-teamrun-automation-problem" [attr.id]="messageIdOf(fields.Name)">{{ message }}</nol-field-message>
       }
@@ -66,7 +66,7 @@ LICENSE file in the root directory of this source tree.
             <input nol-text-field type="number" min="1" max="168" class="nol-teamrun-automation-hours"
               [attr.aria-invalid]="isWrong(fields.Hours)" [attr.aria-describedby]="idOf(fields.Hours)"
               name="hours" [attr.aria-label]="resources.automationHoursLabel"
-              [value]="hours()" [disabled]="saving()" (input)="hours.set(valueOf($event))">
+              [value]="hours()" [disabled]="saving()" (input)="enter(hours, $event)">
             @if (messageOf(fields.Hours); as message) {
               <nol-field-message class="nol-teamrun-automation-problem" [attr.id]="messageIdOf(fields.Hours)">{{ message }}</nol-field-message>
             }
@@ -77,7 +77,7 @@ LICENSE file in the root directory of this source tree.
             <input nol-text-field type="time" class="nol-teamrun-automation-time"
               [attr.aria-invalid]="isWrong(fields.Time)" [attr.aria-describedby]="idOf(fields.Time)"
               name="time" [attr.aria-label]="resources.automationTimeLabel" [value]="time()"
-              [disabled]="saving()" (input)="time.set(valueOf($event))">
+              [disabled]="saving()" (input)="enter(time, $event)">
             @if (messageOf(fields.Time); as message) {
               <nol-field-message class="nol-teamrun-automation-problem" [attr.id]="messageIdOf(fields.Time)">{{ message }}</nol-field-message>
             }
@@ -90,7 +90,7 @@ LICENSE file in the root directory of this source tree.
           <input nol-text-field type="date" class="nol-teamrun-automation-date"
             [attr.aria-invalid]="isWrong(fields.Date)" [attr.aria-describedby]="idOf(fields.Date)"
             name="date" [attr.aria-label]="resources.automationDateLabel" [value]="date()"
-            [disabled]="saving()" (input)="date.set(valueOf($event))">
+            [disabled]="saving()" (input)="enter(date, $event)">
           @if (messageOf(fields.Date); as message) {
             <nol-field-message class="nol-teamrun-automation-problem" [attr.id]="messageIdOf(fields.Date)">{{ message }}</nol-field-message>
           }
@@ -122,7 +122,7 @@ LICENSE file in the root directory of this source tree.
           <input nol-text-field class="nol-teamrun-automation-repository"
             [attr.aria-invalid]="isWrong(fields.Repository)" [attr.aria-describedby]="idOf(fields.Repository)"
             name="repository" [attr.aria-label]="resources.automationRepositoryLabel"
-            [placeholder]="resources.automationRepositoryPlaceholder" [value]="repository()" [disabled]="saving()" (input)="typedRepository.set(valueOf($event))">
+            [placeholder]="resources.automationRepositoryPlaceholder" [value]="repository()" [disabled]="saving()" (input)="enter(typedRepository, $event)">
           @if (messageOf(fields.Repository); as message) {
             <nol-field-message class="nol-teamrun-automation-problem" [attr.id]="messageIdOf(fields.Repository)">{{ message }}</nol-field-message>
           }

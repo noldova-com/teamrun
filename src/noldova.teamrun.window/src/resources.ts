@@ -4990,7 +4990,7 @@ export class Resources {
   public static formatAutomationEvery(time: AutomationTime, formatTime: (at: number) => string, formatDate: (at: number) => string): string {
     if (!Object.isNull(time.hours))
       return time.hours === 1 ? "hour" : `${String(time.hours)} hours`;
-    const at = Date.parse(`${time.date ?? "2000-01-01"}T${time.time ?? "00:00"}`);
+    const at = Date.parse(`${time.date ?? "2000-01-01"}T${String(time.time)}`);
     if (!Object.isNull(time.date))
       return formatDate(at);
     const names = Resources.automationWeek.filter(t => time.days.includes(t)).map(t => Resources.automationDayFullNames[t]);

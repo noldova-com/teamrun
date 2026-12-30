@@ -20,7 +20,9 @@ import { AutomationStoreService } from "../../../src/app/services/automation-sto
 import { EngineResync } from "../../../src/app/services/engine-resync";
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import type { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
+import { PullRequestSamples } from "../../fixtures/pull-request-samples.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
+import { UnhandledRejections } from "../../fixtures/unhandled-rejections.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
 
 describe("AutomationStoreService", () => {
@@ -97,6 +99,18 @@ describe("AutomationStoreService", () => {
     await Promise.resolve();
 
     expect(store.shown()).toBeNull();
+  });
+
+  it("lets a fault of its own through", async () => {
+    const rejections = UnhandledRejections.catch();
+    try {
+      create(t => t.answer(MethodName.AutomationList, PullRequestSamples.fault));
+
+      await Wait.until(() => expect(rejections.reasons.map(t => t instanceof TypeError)).toEqual([true]));
+    }
+    finally {
+      rejections.stop();
+    }
   });
 
   it("finds the GitHub repository of a folder, and none of another host's or of a folder Git can't read", async () => {

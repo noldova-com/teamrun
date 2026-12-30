@@ -78,8 +78,9 @@ export class AutomationDialogComponent {
   protected readonly hours: WritableSignal<string> = linkedSignal(() => String(this.rule()?.time?.hours ?? Resources.automationDefaultHours));
   protected readonly event: WritableSignal<AutomationEventKind> = linkedSignal(() => this.rule()?.watch?.event ?? AutomationEventKind.CheckFailed);
   protected readonly typedRepository: WritableSignal<string | null> = signal(null);
-  private readonly projectRepository: WritableSignal<string> = signal(String.empty);
-  protected readonly repository: Signal<string> = computed(() => this.typedRepository() ?? this.rule()?.watch?.repository ?? this.projectRepository());
+  private readonly projectRepository: WritableSignal<string | null> = signal(null);
+  protected readonly repository: Signal<string> = computed(() => this.typedRepository() ?? this.rule()?.watch?.repository
+    ?? this.projectRepository() ?? String.empty);
   protected readonly isOnlyMine: WritableSignal<boolean> = linkedSignal(() => this.rule()?.watch?.isOnlyMine ?? true);
   protected readonly chatId: WritableSignal<string> = linkedSignal(() => this.rule()?.chatId ?? String.empty);
   private readonly chosenMode: WritableSignal<string> = linkedSignal(() => this.rule()?.mode ?? String.empty);
@@ -189,7 +190,7 @@ export class AutomationDialogComponent {
     });
     effect(() => {
       const projectId = this.shownProjectId();
-      this.projectRepository.set(String.empty);
+      this.projectRepository.set(null);
       void untracked(() => this.readRepositoryAsync(projectId));
     });
   }
@@ -210,8 +211,9 @@ export class AutomationDialogComponent {
     return Resources.formatAutomationMessageId(field);
   }
 
-  protected valueOf(event: Event): string {
-    return event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement ? event.target.value : String.empty;
+  protected enter(field: WritableSignal<string> | WritableSignal<string | null>, event: Event): void {
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)
+      field.set(event.target.value);
   }
 
   protected changeTeammate(id: string): void {
@@ -229,11 +231,15 @@ export class AutomationDialogComponent {
   }
 
   protected changeRepeat(value: string): void {
-    this.repeat.set(Object.values(AutomationRepeat).find(t => t === value) ?? AutomationRepeat.Weekdays);
+    const repeat = Object.values(AutomationRepeat).find(t => t === value);
+    if (!Object.isUndefined(repeat))
+      this.repeat.set(repeat);
   }
 
   protected changeEvent(value: string): void {
-    this.event.set(Object.values(AutomationEventKind).find(t => t === value) ?? AutomationEventKind.CheckFailed);
+    const event = Object.values(AutomationEventKind).find(t => t === value);
+    if (!Object.isUndefined(event))
+      this.event.set(event);
   }
 
   protected toggleDay(day: number): void {
@@ -336,7 +342,7 @@ export class AutomationDialogComponent {
       return;
     const repository = await this.automations().repositoryOfAsync(project.rootPath);
     if (this.shownProjectId() === projectId)
-      this.projectRepository.set(repository ?? String.empty);
+      this.projectRepository.set(repository);
   }
 
   private async readChatsAsync(teammateId: string): Promise<void> {
