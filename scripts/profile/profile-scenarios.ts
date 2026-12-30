@@ -27,6 +27,7 @@ export class ProfileScenarios {
   private static readonly DRAG_GRIP: number = 4;
   private static readonly IDLE: number = 5000;
   private static readonly LONG_IDLE: number = 8000;
+  private static readonly NEW_CHAT: string = "New chat";
   private static readonly NEW_CHATS: number = 3;
   private static readonly TAB_ROUNDS: number = 3;
   private static readonly SETTLE: number = 1500;
@@ -42,6 +43,7 @@ export class ProfileScenarios {
   private static readonly SETTLE_FRAMES: number = 600;
   private static readonly SETTLE_LIMIT: number = 15_000;
   private static readonly TAB_GROUP: string = "nol-tab-group";
+  private static readonly COMPOSER: string = "textarea.nol-teamrun-composer-text";
   private static readonly IMAGE_FRAME: string = ".nol-teamrun-image-frame:visible";
   private static readonly VIEWER_IMAGE: string = "nol-teamrun-image-viewer img, .nol-teamrun-image-viewer img";
   private static readonly VIEWPORT: string = "nol-teamrun-history .nol-virtual-list-viewport:visible";
@@ -146,7 +148,7 @@ export class ProfileScenarios {
   }
 
   private async typeAsync(): Promise<void> {
-    await this.frame.locator("textarea.nol-teamrun-composer-text:visible").first().click();
+    await this.frame.locator(`${ProfileScenarios.COMPOSER}:visible`).first().click();
     for (let i = 0; i < ProfileScenarios.TYPED; i++) {
       await this.page.keyboard.type(String.fromCharCode(97 + i % 26));
       await delay(ProfileScenarios.TYPE_PAUSE);
@@ -201,7 +203,9 @@ export class ProfileScenarios {
 
   private async newChatsAsync(): Promise<void> {
     for (let i = 0; i < ProfileScenarios.NEW_CHATS; i++) {
-      await this.frame.locator("button.nol-teamrun-action").first().click();
+      await this.frame.locator("nol-teamrun-projects-view").getByRole("button", { name: ProfileScenarios.NEW_CHAT, exact: true }).click();
+      await this.frame.getByRole("tab", { name: ProfileScenarios.NEW_CHAT, selected: true }).first().waitFor({ timeout: ProfileScenarios.OPEN_LIMIT });
+      await this.frame.locator(`${ProfileScenarios.COMPOSER}:focus`).waitFor({ timeout: ProfileScenarios.OPEN_LIMIT });
       await delay(ProfileScenarios.SETTLE);
     }
     this.log(`tabs after new chats: ${await this.tabs.count()}`);
