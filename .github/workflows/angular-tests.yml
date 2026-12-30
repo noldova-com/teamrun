@@ -168,13 +168,36 @@ jobs:
         run: npm run install:root
 
       - name: Take every part's blob report
+        id: download
+        continue-on-error: true
         timeout-minutes: 5
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: angular-blob-${{ inputs.target }}-*
           path: ${{ runner.temp }}/angular-parts
 
+      - name: Download the reports once more into a fresh folder
+        if: steps.download.outcome == 'failure'
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: angular-blob-${{ inputs.target }}-*
+          path: ${{ runner.temp }}/angular-parts-retry
+
       - name: Merge the parts' reports and check the coverage
         working-directory: ${{ env.CHECKOUT || github.workspace }}
         timeout-minutes: 5
-        run: npm run test:angular -- --merge "$RUNNER_TEMP/angular-parts"
+        env:
+          REPORTS: ${{ steps.download.outcome == 'failure' && 'angular-parts-retry' || 'angular-parts' }}
+          TARGET: ${{ inputs.target }}
+          PARTS: ${{ join(fromJSON(inputs.parts), ' ') }}
+        run: |
+          folder="$RUNNER_TEMP/$REPORTS"
+          for part in $PARTS; do
+            report="$folder/angular-blob-$TARGET-$part/angular-blob.json"
+            if [[ ! -s "$report" ]]; then
+              echo "Missing or empty Angular report: $report" >&2
+              exit 1
+            fi
+          done
+          npm run test:angular -- --merge "$folder"

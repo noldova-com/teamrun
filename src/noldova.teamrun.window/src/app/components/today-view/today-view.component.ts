@@ -7,8 +7,8 @@
  */
 
 import {
-  afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, linkedSignal, type Signal, signal, untracked, viewChild,
-  type WritableSignal
+  afterNextRender, Component, computed, DestroyRef, effect, ElementRef, EnvironmentInjector, inject, Injector, linkedSignal, type Signal, signal,
+  untracked, viewChild, type WritableSignal
 } from "@angular/core";
 
 import "@noldova/context.core";
@@ -83,12 +83,20 @@ export class TodayViewComponent {
 
   public constructor() {
     const isShown = inject(WindowPartTokens.shown);
-    effect(onCleanup => {
-      if (!isShown())
-        return;
-      untracked(() => this.now.set(this.clock.now()));
-      onCleanup(this.clock.every(Resources.minuteMilliseconds, () => this.now.set(this.clock.now())));
-    });
+    const isActive = inject(WindowPartTokens.activeDocument);
+    const environment = inject(EnvironmentInjector);
+    const follows = [
+      effect(() => {
+        const active = isActive();
+        untracked(() => this.store.showToday(active));
+      }, { injector: environment }),
+      effect(onCleanup => {
+        if (!isShown())
+          return;
+        untracked(() => this.now.set(this.clock.now()));
+        onCleanup(this.clock.every(Resources.minuteMilliseconds, () => this.now.set(this.clock.now())));
+      }, { injector: environment })
+    ];
     effect(() => {
       for (const rows of this.lists)
         rows.rows();
@@ -100,7 +108,11 @@ export class TodayViewComponent {
     });
     this.host.addEventListener("pointermove", () => this.hold(), { passive: true });
     this.host.addEventListener("pointerleave", () => this.release());
-    inject(DestroyRef).onDestroy(() => this.stopHolding?.());
+    inject(DestroyRef).onDestroy(() => {
+      this.stopHolding?.();
+      follows.forEach(t => t.destroy());
+      this.store.showToday(false);
+    });
   }
 
   protected toggle(id: string): void {
