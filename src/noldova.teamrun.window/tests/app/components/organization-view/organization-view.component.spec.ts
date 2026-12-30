@@ -5,7 +5,7 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
-import { signal, type WritableSignal } from "@angular/core";
+import { ChangeDetectorRef, signal, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 
@@ -321,7 +321,7 @@ describe("OrganizationViewComponent", () => {
     await Wait.until(() => expect(store.organizationInView()).toBe("my-organization"));
 
     active.set(false);
-    fixture.changeDetectorRef.detach();
+    fixture.componentRef.injector.get(ChangeDetectorRef).detach();
 
     await Wait.until(() => expect(store.organizationInView()).toBeNull());
   });

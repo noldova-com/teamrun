@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { signal, type WritableSignal } from "@angular/core";
+import { ChangeDetectorRef, signal, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
 
@@ -142,12 +142,12 @@ export class TodayPart {
   public async concealAsync(): Promise<void> {
     this.shown.set(false);
     this.active.set(false);
-    this.fixture?.changeDetectorRef.detach();
+    this.fixture?.componentRef.injector.get(ChangeDetectorRef).detach();
     await this.settleAsync();
   }
 
   public async revealAsync(): Promise<void> {
-    this.fixture?.changeDetectorRef.reattach();
+    this.fixture?.componentRef.injector.get(ChangeDetectorRef).reattach();
     this.shown.set(true);
     this.active.set(true);
     await this.settleAsync();
