@@ -24404,7 +24404,7 @@ export declare class WorkCheckChanges {
   public readonly at: string;
   /** The files known to hold something else now; none when nothing changed or the check has no result. */
   public readonly files: readonly string[];
-  /** What the checked files hold now, as one key; it changes when one of them does, but not with what an `uncompared` path holds. */
+  /** A key for the checked files' current marks; a change to content that can't be read now may leave it as it is. */
   public readonly filesKey: string;
   /**
    * The paths whose content couldn't be read at the check or can't be now, so a change there may go undetected; one that is another kind now, such as a file
@@ -24417,7 +24417,7 @@ export declare class WorkCheckChanges {
    * @param messageId The checked reply's id.
    * @param at The time of the check the files were compared with.
    * @param files The files known to hold something else now.
-   * @param filesKey What the checked files hold now, as one key.
+   * @param filesKey A key for the checked files' current marks.
    * @param uncompared The paths whose content couldn't be read at the check or can't be now; none by default.
    * @throws {ArgumentException} When `messageId` is blank.
    */
