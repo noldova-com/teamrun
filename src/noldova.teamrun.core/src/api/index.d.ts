@@ -28,6 +28,7 @@ import type {
   AccountOrder,
   AutomationHoldParams,
   AutomationIdParams,
+  AutomationRule,
   AutomationSaveParams,
   AutomationsPayload,
   AutomationSwitchParams,
