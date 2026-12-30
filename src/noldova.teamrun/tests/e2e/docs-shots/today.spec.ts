@@ -61,7 +61,7 @@ test("the Today page's shot: a request and a flag that need the person, one that
   await expect(listed("Working now")).toHaveCount(1);
   await DocsShot.takeAsync(page, "today", today);
 
-  await listed("Needs you").getByRole("button", { name: "Allow once", exact: true }).click();
+  await listed("Needs you").getByRole("button", { name: "Allow", exact: true }).click();
   await expect(listed("Needs you")).toHaveCount(1, { timeout: 60_000 });
   await finished(Asked.SEARCH).click();
   const opened = page.getByRole("tabpanel", { name: /^Offline search(,|$)/u });

@@ -3,7 +3,7 @@
 **Today** shows what needs you, who is working and what is finished, across all your chats.
 You can answer a request there without looking for its chat.
 
-![The page Today: a request to run a command with Allow once and Deny, and a teammate's line with Answer and Done, under Needs you, one piece of work under Working now and two under Finished](/screenshots/today.png)
+![The page Today: a request to run a command with Allow and Deny, and a teammate's line with Answer and Done, under Needs you, one piece of work under Working now and two under Finished](/screenshots/today.png)
 
 ## Open Today
 
