@@ -2603,7 +2603,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The tables hold no text of a message; `WorkList` reads the start of it from the message.
   Deleting a chat or rewinding it deletes the work its removed messages name, and takes the others out of the work they belong to, in the same transaction.
   What was written before the tables came belongs to no work and is never listed.
-  `WorksService` ends a piece of work one second after a reply of it ended, once none of its replies is open and it waits for no answer, sub-agent or unreached teammate; the second lets the hand-off, which is saved after the reply, come first.
+  `WorksService` ends every piece of work with no open reply that waits for no answer, sub-agent or unreached teammate.
+  It looks one second after any reply ended, a wake changed (`ChatWakes`) or messages were removed (`MessageTable`), and leaves out work a reply of which ended within that second, since a hand-off is saved after the reply that makes it.
+  When the ends of two pieces' sub-agents start one reply together, that reply belongs to the first of them, and the second ends with its own last reply.
   A background command or a reminder doesn't hold it open; a reply they start lets it go on, and it finishes anew.
   A quit ends what still waits for its second, and the next start ends in the background what ended after that.
   Finished work leaves the list when the window with the focus shows the chat of its last reply (`IWindowsService.isSeen`), when the person clears it (`WorkClear`, by last reply, so newer work stays), or when the person stopped its last reply.

@@ -30,7 +30,10 @@ export class WorksService implements IWorksService, IEventListener {
   private readonly saves: OrderedWork = new OrderedWork();
   private readonly closing: AbortController = new AbortController();
   private readonly stopShown: () => void;
+  private readonly stopChanged: () => void;
   private readonly ended: Set<string> = new Set();
+  private isCheckOwed: boolean = false;
+  private isRemovalOwed: boolean = false;
   private settling: Promise<void> | null = null;
 
   public constructor(context: DatabaseContext, windows: IWindowsService, events: IEventSink, timer: ITimer, log: ILog | null) {
@@ -40,14 +43,16 @@ export class WorksService implements IWorksService, IEventListener {
     this.timer = timer;
     this.log = log;
     this.stopShown = windows.onShown(t => this.save(() => this.seeAsync(t)));
+    this.stopChanged = context.works.onChanged(t => this.check(t));
   }
 
   public start(): void {
-    this.save(async () => this.endAsync(await this.context.works.listOpenAsync()));
+    this.save(() => this.checkAsync([], false));
   }
 
   public async stopAsync(): Promise<void> {
     this.stopShown();
+    this.stopChanged();
     this.closing.abort();
     await this.settling;
     await this.saves.runAsync(() => Promise.resolve(), false);
@@ -67,30 +72,43 @@ export class WorksService implements IWorksService, IEventListener {
     const message = JsonReader.fromValue(event.payload);
     if (Resources.endedMessageStatuses.includes(message.readOneOf(ProtocolResources.statusField, Object.values(MessageStatus)))) {
       this.ended.add(message.readNonBlankString(ProtocolResources.idField));
-      this.settling ??= this.settleAsync();
+      this.check(false);
     }
     if (event.name === EventName.MessageCreated)
       this.tell();
   }
 
+  private check(isRemoved: boolean): void {
+    this.isCheckOwed = true;
+    this.isRemovalOwed ||= isRemoved;
+    this.settling ??= this.settleAsync();
+  }
+
   private async settleAsync(): Promise<void> {
-    while (this.ended.size > 0) {
-      await this.timer.delayAsync(Resources.workSettleDelay, this.closing.signal).catch(() => undefined);
-      const ended = [...this.ended];
+    while (this.isCheckOwed) {
+      const isRemoved = this.isRemovalOwed;
+      this.isCheckOwed = false;
+      this.isRemovalOwed = false;
       this.ended.clear();
-      this.save(async () => this.endAsync(await this.context.works.listOfMessagesAsync(ended)));
+      if (!this.closing.signal.aborted)
+        await this.timer.delayAsync(Resources.workSettleDelay, this.closing.signal).catch(() => undefined);
+      const recent = this.closing.signal.aborted ? [] : [...this.ended];
+      this.save(() => this.checkAsync(recent, isRemoved));
     }
     this.settling = null;
   }
 
-  private async endAsync(workIds: readonly string[]): Promise<void> {
-    for (const workId of workIds)
+  private async checkAsync(recentIds: readonly string[], isRemoved: boolean): Promise<void> {
+    const { works } = this.context;
+    if ((await works.listAtRestAsync(recentIds)).length > 0)
       await this.changeAsync(async transaction => {
-        const isEnded = await this.context.works.endAsync(workId, this.now(), t => this.windows.isSeen(t), transaction);
-        if (isEnded)
-          await this.context.works.pruneAsync(this.timer.now(), transaction);
-        return isEnded;
+        for (const workId of await works.listAtRestAsync(recentIds, transaction))
+          await works.endAsync(workId, this.now(), t => this.windows.isSeen(t), transaction);
+        await works.pruneAsync(this.timer.now(), transaction);
+        return true;
       });
+    else if (isRemoved)
+      this.tell();
   }
 
   private async seeAsync(chatId: string): Promise<void> {
