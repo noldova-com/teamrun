@@ -810,7 +810,7 @@ export class ClaudeAdapter implements IProviderAdapter {
           this.sessionsWithoutChat.add(turn.sessionId);
         if (withChat && (!turn.isSent || !turn.hasStarted && turn.outcome === TurnOutcome.Failed))
           this.sessionsWithoutChat.add(resume);
-        if (!Object.isNull(session) && turn.isSent && (turn.hasStarted || turn.outcome !== TurnOutcome.Failed))
+        if (!Object.isNull(session) && turn.hasStarted)
           this.untoldEnds.delete(session);
         stopWait.stop();
         if (!Object.isNull(chat.sessionId)) {

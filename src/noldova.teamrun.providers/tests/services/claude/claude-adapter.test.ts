@@ -1344,7 +1344,7 @@ export class ClaudeAdapterTests {
   }
 
   @TestMethod
-  public async keepsWhyATaskWasEndedThroughACompactionAndAFailedStartUntilAMessageReachesClaude(): Promise<void> {
+  public async keepsWhyATaskWasEndedThroughACompactionAndAFailedStartUntilClaudeBeginsToAnswer(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
     const provider = host.createProvider("acc-1", "work");
