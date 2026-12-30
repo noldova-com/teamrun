@@ -17,8 +17,8 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { ApprovalAsk, type ITurnListener, Resources, type SessionCompaction, TurnOutcome, TurnResult, TurnWake } from "@noldova/teamrun.core";
 import {
   AbilityCell, AbilitySource, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ChatCreateParams, ChatIdParams, ChatMemberParams,
-  ChatMemberSettings, ChatMemberSettingsParams, ChatRewindParams, ChatSessionResetParams, ContextUsage, EventName, Harness, Message, MessageAuthor, MessageDetail, MessageIdParams,
-  MessageIdsParams, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, ProviderAbilities, ProviderAbility,
+  ChatMemberSettings, ChatMemberSettingsParams, ChatRewindParams, ChatSessionResetParams, ContextUsage, EventName, Harness, Message, MessageAuthor, MessageDetail,
+  MessageIdParams, MessageIdsParams, MessageListParams, MessageSendParams, type MessageSendResult, MessageStatus, ObservedSettings, ProviderAbilities, ProviderAbility,
   ProviderKind, Resources as ProtocolResources, ReplyUsage, RequestedSettings, type Teammate, TeammateCreateParams
 } from "@noldova/teamrun.protocol";
 
