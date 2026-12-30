@@ -379,7 +379,7 @@ export class AutomationsServiceTests {
     Assert.areEqual((isDue ? [1, 2] : [1]).map(() => `Failed: ${Resources.automationModeRaised}`).join("; "), refused);
     Assert.areEqual(0, before);
     Assert.areEqual("false null", `${String(agreed?.isOn)} ${String(agreed?.note)}`);
-    Assert.areEqual("ask", host.adapter.requests.map(t => String(t.mode)).join());
+    Assert.areEqual("ask", host.adapter.requests.map(t => t.requested.mode).join());
   }
 
   @TestMethod
@@ -393,7 +393,7 @@ export class AutomationsServiceTests {
     await AutomationsServiceTests.nextRunAsync(host);
     const { automations: [after] } = await AutomationsServiceTests.saveAsync(host, teammate, { id: saved?.id ?? "" });
 
-    Assert.areEqual("edit", host.adapter.requests.map(t => String(t.mode)).join());
+    Assert.areEqual("edit", host.adapter.requests.map(t => t.requested.mode).join());
     Assert.areEqual("true null", `${String(after?.isOn)} ${String(after?.note)}`);
   }
 
