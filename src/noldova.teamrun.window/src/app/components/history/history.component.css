@@ -177,3 +177,7 @@ nol-teamrun-work-line.ends-in-waiting.last-row:last-child {
 nol-teamrun-history-message.last-row:last-child {
   padding-block-end: calc((1 - var(--nol-teamrun-before-bubble, 0)) * var(--nol-space-3));
 }
+
+nol-teamrun-history-message.last-row.from-person:last-child {
+  padding-block-end: calc((1 - var(--nol-teamrun-before-bubble, 0)) * (var(--nol-space-1) + var(--nol-space-2) + var(--nol-space-half)));
+}

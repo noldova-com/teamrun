@@ -103,12 +103,17 @@
   min-width: 0;
 }
 
+.nol-teamrun-waiting-row + .nol-teamrun-waiting-row > .nol-teamrun-waiting-bubble {
+  padding-top: calc(var(--nol-message-sender-gap) - var(--nol-space-1));
+}
+
 .nol-teamrun-waiting-foot {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: var(--nol-space-1);
   min-height: var(--nol-pointer-target);
+  padding-block-start: calc(var(--nol-space-1) - (var(--nol-icon-button-target) - var(--nol-icon-button)) / 2);
   color: var(--nol-teamrun-quiet, var(--nol-text-muted));
   font-size: var(--nol-text-label);
   line-height: var(--nol-line-label);
@@ -116,6 +121,10 @@
 
 .nol-teamrun-waiting-row:last-child .nol-teamrun-waiting-foot {
   min-height: max(var(--nol-icon-button-target), var(--nol-button-height));
+}
+
+.nol-teamrun-waiting-row:last-child .nol-teamrun-waiting-foot:not(:has(.failed)) {
+  padding-block-start: calc(var(--nol-space-1) - (max(var(--nol-icon-button-target), var(--nol-button-height)) - var(--nol-icon-button)) / 2);
 }
 
 .nol-teamrun-waiting-row:last-child .nol-teamrun-waiting-state.failed {
