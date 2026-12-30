@@ -64,6 +64,7 @@ describe("HistoryComponent's copy of a row that isn't drawn", () => {
     await feed.openAsync();
     await Wait.until(() => expect(feed.all(".nol-virtual-list-slot").length).toBeGreaterThan(0), MarkdownWait.coldImport);
     await feed.view.settleAsync();
+    await Wait.until(() => expect(feed.all("nol-checked-card .since").map(t => t.textContent.trim())).not.toContain(""));
     const copies = new CopiedRows(feed.view.fixture().debugElement);
     expect(await copies.undrawnAsync(), "closed").toEqual(copies.drawn(leftOut));
     for (const toggle of toggles) {
