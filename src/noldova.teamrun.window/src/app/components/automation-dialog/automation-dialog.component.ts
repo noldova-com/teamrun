@@ -43,6 +43,7 @@ export class AutomationDialogComponent {
   protected readonly warning: FieldMessageKind = FieldMessageKind.Warning;
   protected readonly chatHintId: string = "nol-teamrun-automation-chat-hint";
   protected readonly modeHintId: string = "nol-teamrun-automation-mode-hint";
+  protected readonly modeHeldId: string = "nol-teamrun-automation-mode-held";
   protected readonly footerNoteId: string = "nol-teamrun-automation-footer-note";
   private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly injector: Injector = inject(Injector);
@@ -95,15 +96,20 @@ export class AutomationDialogComponent {
   private readonly answering: Signal<Teammate | null> = computed(() => this.teammate()?.inChat(this.chat()?.settings ?? null) ?? null);
   private readonly provider: Signal<Provider | null> = computed(() => this.store().providers().find(t => t.id === this.answering()?.providerId) ?? null,
     { equal: (t, u) => t?.id === u?.id && t?.kind === u?.kind });
+  protected readonly isChatsUnread: Signal<boolean> = computed(() => Object.isNull(this.chats()));
   private readonly modes: Signal<AutomationModes | null> = computed(() => {
-    const [catalog, provider] = [this.catalog(), this.provider()];
-    return Object.isNull(catalog) || Object.isNull(provider) ? null
-      : new AutomationModes(catalog, provider.label, this.chat()?.mode ?? this.answering()?.mode ?? null);
+    const [catalog, provider, chat] = [this.catalog(), this.provider(), this.chat()];
+    if (Object.isNull(catalog) || Object.isNull(provider))
+      return null;
+    const chosen = catalog.keptMode(chat?.mode ?? null, this.store().kinds().find(t => t.id === provider.kind));
+    const followed = chat?.followsDefaultMode === true ? null : this.answering()?.mode ?? null;
+    return new AutomationModes(catalog, provider.label, chosen ?? followed);
   });
-  protected readonly mode: Signal<string> = computed(() => this.modes()?.isOwn(this.chosenMode()) === true ? String.empty : this.chosenMode());
+  protected readonly isModeHeld: Signal<boolean> = computed(() => this.chatId() !== String.empty && (this.isReadingChats() || this.isChatsUnread()));
+  protected readonly mode: Signal<string> = computed(() => !this.isModeHeld() && this.modes()?.isOwn(this.chosenMode()) === true
+    ? String.empty : this.chosenMode());
   protected readonly isReading: Signal<boolean> = computed(() => !Object.isNull(this.provider()) && Object.isNull(this.catalog())
     || this.chatId() !== String.empty && this.isReadingChats());
-  protected readonly isChatsUnread: Signal<boolean> = computed(() => Object.isNull(this.chats()));
   protected readonly modeWarning: Signal<string | null> = computed(() => this.modes()?.warningOf(this.mode() === String.empty ? null : this.mode()) ?? null);
   protected readonly modeNote: Signal<string | null> = computed(() => this.modes()?.noteOf(this.mode() === String.empty ? null : this.mode()) ?? null);
   protected readonly teammateOptions: Signal<readonly SelectOption[]> = computed(() => this.store().teammates()
@@ -116,11 +122,14 @@ export class AutomationDialogComponent {
     ...(this.chats() ?? []).filter(t => t.chatId === this.rule()?.chatId || this.isOffered(t.chatId)).map(t => new SelectOption(t.chatId, t.title))]);
   protected readonly modeOptions: Signal<readonly SelectOption[]> = computed(() => {
     const modes = this.modes();
-    const lower = modes?.lower ?? [];
     const mode = this.mode();
+    const isHeld = this.isModeHeld();
+    const lower = isHeld ? [] : modes?.lower ?? [];
     const kept = mode === String.empty || lower.some(t => t.id === mode) ? [] : [new SelectOption(mode, modes?.nameOf(mode) ?? mode)];
-    return [new SelectOption(String.empty, Resources.formatAutomationOwnMode(this.teammate()?.name ?? Resources.automationSomeTeammate, modes?.nameOf(null) ?? null)),
-      ...kept, ...lower.map(t => new SelectOption(t.id, t.name))];
+    if (isHeld && kept.length > 0)
+      return kept;
+    const own = Resources.formatAutomationOwnMode(this.teammate()?.name ?? Resources.automationSomeTeammate, isHeld ? null : modes?.nameOf(null) ?? null);
+    return [new SelectOption(String.empty, own), ...kept, ...lower.map(t => new SelectOption(t.id, t.name))];
   });
   protected readonly repeatOptions: readonly SelectOption[] = Object.values(AutomationRepeat).map(t => new SelectOption(t, Resources.automationRepeatLabels[t]));
   protected readonly eventOptions: readonly SelectOption[] = Object.values(AutomationEventKind).map(t => new SelectOption(t, Resources.automationEventLabels[t]));

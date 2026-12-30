@@ -271,14 +271,21 @@ describe("AutomationDialogComponent", () => {
 
   it("saves the teammate's own mode by its name, and that of the chosen chat only once it is read", async () => {
     const late = new DeferredResponse();
-    await create(savedOf(ruleOf(daily, null, null, "c1")), t => t.answer(MethodName.TeammateChatSettingsList, () => late.promise));
+    await create(savedOf(ruleOf(daily, null, "edit", "c1")), t => t.answer(MethodName.TeammateChatSettingsList, () => late.promise));
     const isHeld = find<HTMLButtonElement>("save").disabled;
+    expect([select("mode").value(), titles("mode"), select("mode").disabled(), document.getElementById(select("mode").describedBy() ?? "")?.innerText])
+      .toEqual(["edit", ["Edit files"], true, Resources.automationModeHeld]);
     find<HTMLFormElement>("form").requestSubmit();
     await settle();
     expect([isHeld, sent()]).toEqual([true, null]);
 
     late.resolve([new TeammateChatSettings("c1", "Chat c1", "all", null).toJson()]);
     await Wait.until(() => expect(find<HTMLButtonElement>("save").disabled).toBe(false));
+    expect([select("mode").value(), titles("mode"), select("mode").disabled(), textOf("automation-mode-held"), textOf("automation-warning")])
+      .toEqual(["edit", ["Full access, as Ada has now", "Read only", "Ask first", "Edit files"], false, null, null]);
+    await save();
+    expect(sent()?.rule.mode).toBe("edit");
+    await choose("mode", "");
     expect(textOf("automation-warning")).toBe(Resources.automationUnrestrictedWarning);
     await save();
     expect(sent()?.rule.mode).toBe("all");
@@ -288,14 +295,39 @@ describe("AutomationDialogComponent", () => {
   });
 
   it("says that the chats can't be read, and saves none of them but its own", async () => {
-    await create(savedOf(ruleOf(daily, null, null, "c1")), t => t.fail(MethodName.TeammateChatSettingsList, "unread"));
+    await create(savedOf(ruleOf(daily, null, "all", "c1")), t => t.fail(MethodName.TeammateChatSettingsList, "unread"));
+    expect([titles("mode"), select("mode").disabled(), textOf("automation-mode-held"), textOf("automation-warning")])
+      .toEqual([["Full access"], true, Resources.automationModeHeld, Resources.automationUnrestrictedWarning]);
     expect([problems(), select("chat").describedBy()]).toEqual([[Resources.automationChatsUnread], find("automation-problem").id]);
     await save();
     expect([sent(), find("automation-chat").contains(document.activeElement)]).toEqual([null, true]);
 
     await choose("chat", "");
+    expect([select("mode").value(), select("mode").disabled(), textOf("automation-mode-held")]).toEqual(["all", false, null]);
+    await choose("mode", "");
     await save();
     expect([sent()?.rule.chatId, sent()?.rule.mode]).toEqual([null, "edit"]);
+  });
+
+  it("holds the choice of a mode, also with none saved, while the chosen chat isn't read", async () => {
+    await create(savedOf(ruleOf(daily, null, null, "c1")), t => t.fail(MethodName.TeammateChatSettingsList, "unread"));
+    await save();
+
+    expect([titles("mode"), select("mode").disabled(), sent()]).toEqual([["As Ada has now"], true, null]);
+  });
+
+  it("shows and saves the mode a reply gets in a chat that follows the provider's default one, and in one whose mode is no longer offered", async () => {
+    await create(null, t => t.answer(MethodName.TeammateChatSettingsList, () => [new TeammateChatSettings("c1", "Chat c1", null, null, true).toJson(),
+      new TeammateChatSettings("c2", "Chat c2", "gone", null).toJson(), new TeammateChatSettings("c5", "Chat c5", "edit", null, true).toJson()]));
+    await fill();
+    const seen: (string | null | undefined)[] = [];
+    for (const chat of ["c1", "c2", "c5"]) {
+      await choose("chat", chat);
+      await save();
+      seen.push(titles("mode")[0], sent()?.rule.mode);
+    }
+
+    expect(seen).toEqual(["Ask first, as Ada has now", "ask", "Edit files, as Ada has now", "edit", "Edit files, as Ada has now", "edit"]);
   });
 
   it("saves a trimmed new one with its project and time, and closes", async () => {

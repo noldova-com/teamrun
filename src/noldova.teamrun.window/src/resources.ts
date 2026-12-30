@@ -345,6 +345,7 @@ export class Resources {
   public static readonly automationOwnChatHint: string = "Each run starts afresh there and doesn't remember the earlier ones.";
   public static readonly automationOtherChatHint: string = "Each run goes on with that chat.";
   public static readonly automationModeHint: string = "Never more than the teammate has. What needs your permission waits for you.";
+  public static readonly automationModeHeld: string = "The mode can't be changed until the teammate's chats are read.";
   public static readonly automationUnrestrictedWarning: string =
     "In this mode the teammate changes files and runs commands without asking, also while you are away.";
   public static readonly automationUnknownModeWarning: string =

@@ -2534,6 +2534,8 @@ export declare class Resources {
   public static readonly modeField: string;
   /** Name of a chat member's own model, effort and speed field: `settings`. */
   public static readonly settingsField: string;
+  /** Name of the field saying a chat follows the provider's default mode, not the teammate's own: `followsDefaultMode`. */
+  public static readonly followsDefaultModeField: string;
   /** Name of the field naming the account a chat member's session runs on: `sessionProviderId`. */
   public static readonly sessionProviderIdField: string;
   /** The wire field of a member's kept sessions. */
@@ -22241,23 +22243,28 @@ export declare class TeammateChatSettings {
    */
   public readonly title: string;
   /**
-   * The permission mode chosen in the chat, or null when the teammate's own applies there.
+   * The permission mode chosen in the chat, or null when none is: the teammate's own applies there then, or, with `followsDefaultMode`, the
+   * provider's default one.
    */
   public readonly mode: string | null;
   /**
    * The model, effort and speed chosen in the chat, or null when the teammate's own apply there.
    */
   public readonly settings: ChatMemberSettings | null;
+  /**
+   * Whether the chat follows the provider's default mode instead of the teammate's own while it has no chosen mode.
+   */
+  public readonly followsDefaultMode: boolean;
 
   /**
    * Initializes what the teammate uses in the chat.
    * @throws ArgumentException when the id, the title or a given mode is blank.
    */
-  public constructor(chatId: string, title: string, mode: string | null, settings: ChatMemberSettings | null);
+  public constructor(chatId: string, title: string, mode: string | null, settings: ChatMemberSettings | null, followsDefaultMode?: boolean);
 
   /**
    * Reads what the teammate uses in the chat from untrusted JSON.
-   * @param value The untrusted value, with `chatId`, `title`, `mode` and `settings`.
+   * @param value The untrusted value, with `chatId`, `title`, `mode`, `settings` and `followsDefaultMode`.
    * @param path Path to report for the value; the root path `$` by default.
    * @throws JsonException when a field is missing or has another type.
    */

@@ -249,6 +249,7 @@ export class Resources {
   public static readonly defaultTakesListedEffortsField: string = "defaultTakesListedEfforts";
   public static readonly modeField: string = "mode";
   public static readonly settingsField: string = "settings";
+  public static readonly followsDefaultModeField: string = "followsDefaultMode";
   public static readonly planFirstField: string = "planFirst";
   public static readonly planModeField: string = "planMode";
   public static readonly approvedPlanTeammatesField: string = "approvedPlanTeammates";
