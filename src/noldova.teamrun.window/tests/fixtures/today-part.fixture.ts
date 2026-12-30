@@ -91,7 +91,8 @@ export class TodayPart {
   public reply(id: string, chatId: string, teammateId: string, minutes: number, details: readonly MessageDetail[] = [],
     status: MessageStatus = MessageStatus.Running): Message {
     const at = TodayPart.ago(minutes);
-    const reply = new Message(id, chatId, 4, MessageAuthor.Provider, null, status, details, SampleData.provenance, at, at, null, [], teammateId, teammateId);
+    const reply = new Message(id, chatId, 4, MessageAuthor.Provider, null, status, details, SampleData.provenance, at,
+      status === MessageStatus.Pending ? null : at, null, [], teammateId, teammateId);
     this.replies.set(id, reply);
     return reply;
   }
