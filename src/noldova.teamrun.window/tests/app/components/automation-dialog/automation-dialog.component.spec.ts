@@ -315,7 +315,7 @@ describe("AutomationDialogComponent", () => {
 
     expect([note.innerText.trim(), Object.isNull(note.closest(".nol-dialog-body")), find("save").getAttribute("aria-describedby")])
       .toEqual([Resources.automationRunsUnasked, true, note.id]);
-    expect([Math.abs(box.left - warning.left) < 1, box.right <= cancel.left, box.top >= cancel.top && box.bottom <= cancel.bottom]).toEqual([true, true, true]);
+    expect([Math.abs(box.left - warning.left) < 1, box.right <= cancel.left, Math.abs(box.top + box.bottom - cancel.top - cancel.bottom) < 2]).toEqual([true, true, true]);
     await choose("mode", "edit");
     expect(textOf("automation-footer-note")).toBeNull();
   });
