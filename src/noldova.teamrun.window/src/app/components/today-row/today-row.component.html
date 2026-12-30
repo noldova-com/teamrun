@@ -1,0 +1,14 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<nol-teamrun-teammate-avatar class="avatar" [teammate]="teammate()" [size]="small" [decorative]="true" />
+<span class="name" data-truncates [id]="nameId()" [nolTooltip]="names()" [nolTooltipTruncated]="true">{{ name() }}@if (others().length > 0) {<span class="others">{{ resources.formatTodayOthers(others()) }}</span>}</span>
+<div class="work"><ng-content /></div>
+<span class="chat" data-truncates [nolTooltip]="chat()" [nolTooltipTruncated]="true">{{ chat() }}</span>
+<span class="time">{{ time() }}</span>
+<ng-content select=".nol-teamrun-today-card" />

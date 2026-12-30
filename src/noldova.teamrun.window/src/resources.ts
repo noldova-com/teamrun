@@ -2278,6 +2278,22 @@ export class Resources {
   public static readonly relativeTime: Intl.RelativeTimeFormat = new Intl.RelativeTimeFormat("en-US", { numeric: "always" });
   public static readonly relativeTimeUnits: readonly RelativeTimeUnit[] = [new RelativeTimeUnit("minute", 1), new RelativeTimeUnit("hour", 60),
     new RelativeTimeUnit("day", 1_440), new RelativeTimeUnit("month", 43_200), new RelativeTimeUnit("year", 525_600)];
+  public static readonly todayTitle: string = "Today";
+  public static readonly todayNeedsTitle: string = "Needs you";
+  public static readonly todayNeedsHeadingId: string = "nol-teamrun-today-needs";
+  public static readonly todayWorkingTitle: string = "Working now";
+  public static readonly todayWorkingHeadingId: string = "nol-teamrun-today-working";
+  public static readonly todayEmpty: string = "Nothing needs you, and no teammate is working.";
+  public static readonly todayNotRead: string = "TeamRun couldn't read who is working.";
+  public static readonly todayRunLabel: string = "Run";
+  public static readonly todayFilesLabel: string = "Files without a message";
+  public static readonly todayNowLabel: string = "now";
+  public static readonly unlistedReplyMilliseconds: number = 5_000;
+  public static readonly todayHoldMilliseconds: number = 3_000;
+  public static readonly todayRowSelector: string = "nol-teamrun-today-row";
+  public static readonly todayOpenSelector: string = ".nol-teamrun-today-open";
+  public static readonly todayOpenerSelector: string = `${Resources.todayRowSelector}:not([inert]) ${Resources.todayOpenSelector}`;
+  public static readonly todayPressedSelector: string = "button, .nol-teamrun-today-card";
   public static readonly focusComposerCommand: string = "teamrun.focusComposer";
   public static readonly focusComposerTitle: string = "Go to the message box";
   public static readonly focusComposerIcon: IconName = "edit_note";
@@ -5729,6 +5745,48 @@ export class Resources {
 
   public static formatMessageSearchDetail(teammate: string, chat: string, since: string): string {
     return `${teammate} in ${chat}${Resources.titleSeparator}${since}`;
+  }
+
+  public static formatAge(milliseconds: number): string {
+    const minutes = Math.floor(milliseconds / Resources.minuteMilliseconds);
+    if (minutes < 1)
+      return Resources.todayNowLabel;
+    if (minutes < Resources.hourMinutes)
+      return `${minutes} min`;
+    const hours = Math.floor(minutes / Resources.hourMinutes);
+    return hours < Resources.dayHours ? `${hours} h` : `${Math.floor(hours / Resources.dayHours)} d`;
+  }
+
+  public static formatTodayOthers(names: readonly string[]): string {
+    return names.map(t => `, ${t}`).join(String.empty);
+  }
+
+  public static formatTodayFlagId(id: string): string {
+    return `nol-teamrun-today-flag-${id}`;
+  }
+
+  public static formatSignedOutAccount(label: string): string {
+    return `Signed out of the account ${label}`;
+  }
+
+  public static formatSignInTo(label: string): string {
+    return `${Resources.signInLabel} to ${label}`;
+  }
+
+  public static formatPiecesOfWork(count: number): string {
+    return Resources.formatCount(count, "piece of work", "pieces of work");
+  }
+
+  public static formatChatCount(count: number): string {
+    return Resources.formatCount(count, "chat", "chats");
+  }
+
+  public static formatSeveralWorksId(teammateId: string | null): string {
+    return `several-${teammateId ?? String.empty}`;
+  }
+
+  public static formatWorkText(text: string): string {
+    return String.isNullOrWhitespace(text) ? Resources.todayFilesLabel : text;
   }
 
   public static formatSince(milliseconds: number): string {
