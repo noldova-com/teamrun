@@ -13,5 +13,5 @@ export interface IQueuedSend {
 
   returnAsync(transaction: SqlTransaction): Promise<void>;
   endReturn(): void;
-  endSend(): void;
+  endSend(replyIds: readonly string[]): void;
 }

@@ -131,7 +131,7 @@ describe("the messages page's docs shots of what teammates flag for the person",
   });
 
   it("shows the blue dot of a teammate that's done and of one still at work, beside the green one, in light and dark", async () => {
-    const element = (await showAsync(ProjectsViewComponent, "260px", "360px")).nativeElement as HTMLElement;
+    const element = (await showAsync(ProjectsViewComponent, "260px", "386px")).nativeElement as HTMLElement;
     await Wait.until(() => expect(element.querySelectorAll(".nol-teamrun-teammate-row .dot.for-you")).toHaveLength(2));
     await Wait.until(() => expect(Required.of(element.querySelector(".nol-teamrun-conversation-row")).textContent).not.toBe(""));
     const fading = document.getAnimations().map(t => t.effect).filter(t => t instanceof KeyframeEffect).map(t => t.target)

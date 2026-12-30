@@ -461,10 +461,16 @@ export class RuntimePart implements IRuntimePart {
     this.sessionStops = context.tools.onSessionStopped((session, reason) => void engine.stopSessionAsync(session, reason)
       .catch((error: unknown) => context.log.write(Resources.formatSessionStopFailed(CoreResources.formatFailureKind(error)))));
     this.agentStops = [
-      context.tools.onStopped(() => void engine.stopAgentsAsync()
-        .catch((error: unknown) => context.log.write(Resources.formatStopFailed(CoreResources.formatFailureKind(error))))),
-      context.tools.onResumed(() => void engine.resumeAgentsAsync()
-        .catch((error: unknown) => context.log.write(Resources.formatResumeFailed(CoreResources.formatFailureKind(error)))))
+      context.tools.onStopped(() => {
+        void engine.stopAgentsAsync()
+          .catch((error: unknown) => context.log.write(Resources.formatStopFailed(CoreResources.formatFailureKind(error))));
+        this.automations?.wake();
+      }),
+      context.tools.onResumed(() => {
+        void engine.resumeAgentsAsync()
+          .catch((error: unknown) => context.log.write(Resources.formatResumeFailed(CoreResources.formatFailureKind(error))));
+        this.automations?.wake();
+      })
     ];
     this.updateStop = context.updates.onChanged(() => RuntimePart.followUpdate(context, engine));
     if (context.updates.isPreparing)

@@ -65,11 +65,12 @@ export class ReplyExpansion {
     return this.fileList() || this.allFiles() || this.files().size + this.wrappedFiles().size > 0;
   }
 
-  public get hasChanges(): boolean {
+  public get isOpened(): boolean {
     const opened = this.activity().size + this.activityClosed().size + this.activityChildren().size + this.handovers().size;
-    return opened > 0 ||
-      this.hasFileChanges ||
-      this.plan() ||
-      !Object.isNull(this.planChoice());
+    return opened > 0 || this.hasFileChanges || this.plan() === true || this.planChoice() === true;
+  }
+
+  public get hasChanges(): boolean {
+    return this.isOpened || !Object.isNull(this.plan()) || !Object.isNull(this.planChoice());
   }
 }

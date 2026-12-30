@@ -42,8 +42,8 @@ export class WatchedRunFixture {
     return { relativeModuleId };
   }
 
-  public static test(name: string, fullName: string): IReportedTest {
-    return { module: WatchedRunFixture.file(name), fullName };
+  public static test(name: string, fullName: string, state: string = "passed"): IReportedTest {
+    return { module: WatchedRunFixture.file(name), fullName, id: fullName, result: () => ({ state }) };
   }
 
   public static hook(name: string, entity: IReportedHook["entity"]): IReportedHook {

@@ -775,6 +775,7 @@ export abstract class MessageRowRules {
     new RowClass(Resources.inlineRowClass, !Object.isNull(this.replyRow())),
     new RowClass(Resources.columnRowClass, Object.isNull(this.replyRow())),
     new RowClass(Resources.fromPersonRowClass, this.isPerson()),
+    new RowClass(Resources.ownWordsRowClass, this.isOwnWords()),
     new RowClass(Resources.emptyReplyShownRowClass, this.isEmptyReply()),
     new RowClass(Resources.blankRowClass, this.isBlank()),
     new RowClass(Resources.followsTextRowClass, this.followsText()),

@@ -135,6 +135,7 @@ describe("ComposerComponent's lists that scroll by themselves", () => {
       const list = ComposerScroll.listOf(await ComposerScroll.showAsync(context, width, inPanel));
       const foot = ComposerScroll.footOf(list);
       foot.style.whiteSpace = "pre-line";
+      await ComposerScroll.expectTrackAtBoxEdgesAsync(list);
       const heights: number[] = [];
       for (const failure of ["Failed", "Failed\nagain", "Failed\nagain\ntoday"]) {
         ComposerScroll.list(context, ComposerScroll.failed("w1", null), ComposerScroll.failed("w2", failure));

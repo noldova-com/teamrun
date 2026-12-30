@@ -48,6 +48,9 @@ describe("AutomationStoreService", () => {
     await Wait.until(() => expect(store.shown()?.isHeld).toBe(false));
     expect([store.lastRunOf(automation)?.id, store.lastRunOf(new Automation("a2", rule, true, null, null, null))]).toEqual(["r2", null]);
 
+    context.emit(EventName.AutomationsChanged, new AutomationsPayload([automation], [run("skipped", "a1"),
+      new AutomationRun("open", "a1", "Morning check", AutomationRunState.WaitsForPerson, SampleData.timestamp, SampleData.timestamp, null, null, "c1", null)], false).toJson());
+    expect(store.lastRunOf(automation)?.id).toBe("open");
     context.emit(EventName.AutomationsChanged, payload(true).toJson());
     expect(store.shown()?.isHeld).toBe(true);
     EngineResync.request(context);
@@ -90,15 +93,16 @@ describe("AutomationStoreService", () => {
     expect(store.isBusy()).toBe(false);
   });
 
-  it("shows nothing while the automations can't be read", async () => {
+  it("shows nothing and says why while the automations can't be read", async () => {
     create(t => t.fail(MethodName.AutomationList, "unread"));
     await Wait.until(() => expect(context.allParametersOf(MethodName.AutomationList)).toHaveLength(1));
+    await Wait.until(() => expect(store.failure()).toBe("unread"));
     context.answer(MethodName.AutomationList, () => ({}));
     EngineResync.request(context);
     await Wait.until(() => expect(context.allParametersOf(MethodName.AutomationList)).toHaveLength(2));
-    await Promise.resolve();
+    await Wait.until(() => expect(store.failure()).not.toBe("unread"));
 
-    expect(store.shown()).toBeNull();
+    expect([store.shown(), Object.isNull(store.failure())]).toEqual([null, false]);
   });
 
   it("lets a fault of its own through", async () => {

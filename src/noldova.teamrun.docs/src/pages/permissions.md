@@ -79,6 +79,8 @@ So its hooks run on your computer, and a command that its allow rules cover runs
 - **To trust a project,** start `claude` in its folder and accept the question there.
   For a provider in a folder of its own, start it with `CLAUDE_CONFIG_DIR` set to that folder.
   TeamRun never trusts one for you; until you do, the teammate uses only your own Claude Code settings.
+  The project's setup counts from the teammate's next reply.
+  While its background tasks or sub-agents still run, it counts from the first reply after they have ended, or earlier when TeamRun has to start Claude Code again for another reason, such as another model.
   When the project has instructions, skills or settings of its own, a line in the chat says that they aren't loaded; open it to copy the command that starts `claude` there.
 - **What it covers:** a trusted folder counts for everything below it, except a Git repository inside it, which needs its own trust.
   A Git worktree has the trust of its main checkout.

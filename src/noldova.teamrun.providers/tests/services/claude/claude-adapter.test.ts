@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { UUID } from "node:crypto";
 import { once } from "node:events";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -1276,6 +1277,211 @@ export class ClaudeAdapterTests {
     Assert.areEqual("1,0,0", kept);
     Assert.areEqual("user,project,local|user", host.factory.optionsList.map(t => t.settingSources?.join(",")).join("|"));
     Assert.areEqual(Resources.formatClaudeChatEndedForChange([Resources.claudeEffortCause]), details.join("|"));
+  }
+
+  @TestMethod
+  @TestData(null, "1,0|2,1")
+  @TestData("low", "2,1|2,1")
+  public async letsABackgroundTaskEndBeforeATrustJustAcceptedStartsClaudeCodeAgainUnlessSomethingElseChanged(effort: string | null, expected: string)
+    : Promise<void> {
+    using host = new ClaudeTestHost();
+    const provider = host.createProvider();
+    const config = join(provider.profileDir, ".claude.json");
+    mkdirSync(provider.profileDir, { recursive: true });
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    const runAsync = async (text: string, isTrusted: boolean, resume: string | null, asked: string | null): Promise<void> => {
+      writeFileSync(config, ClaudeAdapterTests.trustConfig(host, isTrusted));
+      await adapter.runTurn(new TurnRequest(provider, host.directory.path, text, new RequestedSettings("claude", null, asked), resume), listener,
+        new AbortController().signal);
+    };
+    const query = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-trust", "none", null, []),
+      SdkMessages.taskStarted("s-trust", "server", undefined, true, "npm start"), new StampedStep(SdkMessages.success("s-trust", "Started")),
+      new WaitForInputStep(), SdkMessages.taskNotification("s-trust", "server", "completed", host.directory.resolve("missing.output")),
+      new StampedStep(SdkMessages.success("s-trust", "Second")), new WaitForCloseStep()]);
+    host.factory.next = query;
+    host.factory.queued.push(new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-trust", "none", null, []),
+      new StampedStep(SdkMessages.success("s-trust", "Next")), new WaitForInputStep(),
+      new StampedStep(SdkMessages.success("s-trust", "Last")), new WaitForCloseStep()]));
+    const seen: string[] = [];
+
+    await runAsync("Start", false, null, null);
+    for (const text of ["Go on", "Finish"]) {
+      await runAsync(text, true, "s-trust", effort);
+      seen.push(`${host.factory.queries.length},${query.closeCount}`);
+    }
+    await adapter.shutdown();
+
+    Assert.areEqual(expected, seen.join("|"));
+    Assert.areEqual("user|user,project,local", host.factory.optionsList.map(t => t.settingSources?.join(",")).join("|"));
+    const reason = Resources.formatClaudeStartedAgain([Resources.claudeEffortCause, Resources.claudeTrustCause]);
+    Assert.areEqual(Object.isNull(effort) ? `${BackgroundTaskStatus.Completed}:` : `${BackgroundTaskStatus.Ended}:${reason}`,
+      listener.taskEnds.map(t => `${t.status}:${t.reason ?? String.empty}`).join("|"));
+    const told = Object.isNull(effort) ? String.empty : `${ClaudeAdapterTests.cutNotice(reason)}\n\n`;
+    Assert.areEqual(`Start|${told}Go on|Finish`, host.factory.promptTexts.join("|"));
+  }
+
+  @TestMethod
+  public async countsATrustTakenBackFromTheNextReplyThoughABackgroundTaskRunsAndTellsTheTeammateWhyItEnded(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const provider = host.createProvider();
+    const config = join(provider.profileDir, ".claude.json");
+    mkdirSync(provider.profileDir, { recursive: true });
+    const adapter = host.createAdapter();
+    const started = new RecordingTurnListener();
+    host.factory.next = ClaudeAdapterTests.servingQuery("s-taken");
+    host.factory.queued.push(new FakeClaudeQuery([SdkMessages.init("s-taken", "none", null, []), SdkMessages.success("s-taken", "Next")]));
+
+    writeFileSync(config, ClaudeAdapterTests.trustConfig(host, true));
+    await adapter.runTurn(host.createRequest("Start", provider), started, new AbortController().signal);
+    writeFileSync(config, ClaudeAdapterTests.trustConfig(host, false));
+    await adapter.runTurn(host.createRequest("Next", provider, "s-taken"), new RecordingTurnListener(), new AbortController().signal);
+    await adapter.shutdown();
+
+    const reason = Resources.formatClaudeStartedAgain([Resources.claudeTrustCause]);
+    Assert.areEqual("user,project,local|user", host.factory.optionsList.map(t => t.settingSources?.join(",")).join("|"));
+    Assert.areEqual(reason, started.taskEnds.map(t => t.reason).join("|"));
+    Assert.areEqual(`Start|${ClaudeAdapterTests.cutNotice(reason)}\n\nNext`, host.factory.promptTexts.join("|"));
+  }
+
+  @TestMethod
+  public async keepsWhyATaskWasEndedThroughACompactionAndAFailedStartUntilClaudeBeginsToAnswer(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider("acc-1", "work");
+    const answering = (text: string): FakeClaudeQuery => new FakeClaudeQuery([SdkMessages.init("s-kept", "none", null, []),
+      SdkMessages.success("s-kept", text)]);
+    host.factory.next = ClaudeAdapterTests.servingQuery("s-kept");
+    const failing = new FakeClaudeQuery([new WaitForInputStep(), new FailureStep(new Error("Claude Code didn't start."))]);
+    host.factory.queued.push(answering("Compacted"), failing, answering("Next"), answering("Last"));
+    const started = new RecordingTurnListener();
+    const runAsync = async (request: TurnRequest): Promise<void> => {
+      await adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal);
+    };
+
+    await adapter.runTurn(host.createRequest("Start", provider), started, new AbortController().signal);
+    await adapter.signOut(provider);
+    await Wait.until(() => started.taskEnds.length === 1, "The running task did not end.");
+    await runAsync(new TurnRequest(provider, host.directory.path, "Compact", new RequestedSettings("claude", null, null), "s-kept", [], null, null, {}, true));
+    for (const text of ["Next", "Last"])
+      await runAsync(host.createRequest(text, provider, "s-kept"));
+    await adapter.shutdown();
+
+    const notice = ClaudeAdapterTests.cutNotice(Resources.claudeEndedForSignOut);
+    Assert.areEqual(["Start", "/compact", `${notice}\n\nNext`, `${notice}\n\nNext`, "Last"].join("|"), host.factory.promptTexts.join("|"));
+  }
+
+  @TestMethod
+  public async keepsWhyATaskWasEndedForTheNextMessageWhenTheOneThatWouldTellItWasStoppedUnsent(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider("acc-1", "work");
+    host.factory.next = ClaudeAdapterTests.servingQuery("s-unsent");
+    host.factory.queued.push(new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-unsent", "none", null, []),
+      new StampedStep(SdkMessages.success("s-unsent", "Compacted")), new WaitForInputStep(), new StampedStep(SdkMessages.success("s-unsent", "Again")),
+      new WaitForCloseStep()]));
+    const signal = new AbortController().signal;
+    const stop = new AbortController();
+    const started = new RecordingTurnListener();
+    const second = new RecordingTurnListener();
+    const onStarted = second.onStartedAsync.bind(second);
+    second.onStartedAsync = start => {
+      stop.abort();
+      return onStarted(start);
+    };
+
+    try {
+      await adapter.runTurn(host.createRequest("Start", provider), started, signal);
+      await adapter.signOut(provider);
+      await Wait.until(() => started.taskEnds.length === 1, "The running task did not end.");
+      await adapter.runTurn(new TurnRequest(provider, host.directory.path, "Compact", new RequestedSettings("claude", null, null), "s-unsent", [], null, null,
+        {}, true), new RecordingTurnListener(), signal);
+      const stopped = await adapter.runTurn(host.createRequest("Stopped", provider, "s-unsent"), second, stop.signal);
+      await adapter.runTurn(host.createRequest("Again", provider, "s-unsent"), new RecordingTurnListener(), signal);
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, false, 2]), JSON.stringify([stopped.outcome, stopped.isSent, host.factory.queries.length]));
+      Assert.areEqual(`Start|/compact|${ClaudeAdapterTests.cutNotice(Resources.claudeEndedForSignOut)}\n\nAgain`, host.factory.promptTexts.join("|"));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async waitsForAnEndingClaudeCodeBeforeItsSessionGoesOnSoThatTheMessageTellsWhyItsTaskEnded(isPreparing: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider("acc-1", "work");
+    const serving = ClaudeAdapterTests.servingQuery("s-ending");
+    serving.interruptHang = true;
+    const closedAtStart: number[] = [];
+    host.factory.repeat = () => {
+      if (host.factory.queries.length === 0)
+        return serving;
+      closedAtStart.push(serving.closeCount);
+      return new FakeClaudeQuery([SdkMessages.init("s-ending", "none", null, []), SdkMessages.success("s-ending", "Next")]);
+    };
+    const started = new RecordingTurnListener();
+
+    const reading = Promise.withResolvers<void>();
+    const nextAsync = async (): Promise<void> => {
+      await adapter.runTurn(host.createRequest("Next", provider, "s-ending"), new RecordingTurnListener(), new AbortController().signal);
+    };
+
+    await adapter.runTurn(host.createRequest("Start", provider), started, new AbortController().signal);
+    const reads = host.starter.reads;
+    if (isPreparing)
+      host.starter.reading = reading.promise;
+    const preparing = isPreparing ? nextAsync() : null;
+    if (isPreparing)
+      await Wait.until(() => host.starter.reads > reads, "The next reply did not read the folder's trust.");
+    host.starter.reading = Promise.resolve();
+    await adapter.signOut(provider);
+    await Wait.until(() => started.taskEnds.length === 1, "The running task did not end.");
+    reading.resolve();
+    await (preparing ?? nextAsync());
+    await adapter.shutdown();
+
+    Assert.areEqual(JSON.stringify([1]), JSON.stringify(closedAtStart));
+    Assert.areEqual(`Start|${ClaudeAdapterTests.cutNotice(Resources.claudeEndedForSignOut)}\n\nNext`, host.factory.promptTexts.join("|"));
+  }
+
+  @TestMethod
+  public async tellsAForkOnlyOfTheEndedTasksThatItsKeptRepliesStarted(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider("acc-1", "work");
+    const before: UUID = "11111111-1111-1111-1111-111111111111";
+    const starting: UUID = "22222222-2222-2222-2222-222222222222";
+    const compacted: UUID = "33333333-3333-3333-3333-333333333333";
+    const told: UUID = "44444444-4444-4444-4444-444444444444";
+    const answer = (uuid: UUID): StampedStep => new StampedStep(SdkMessages.assistant(uuid, [SdkMessages.text("Answer")], "claude-opus-5"));
+    const query = (sessionId: string, uuid: UUID): FakeClaudeQuery =>
+      new FakeClaudeQuery([SdkMessages.init(sessionId, "none", null, []), answer(uuid), SdkMessages.success(sessionId, "Answer")]);
+    const forks = (name: string, count: number): readonly FakeClaudeQuery[] => Array.from({ length: count }, (_, index) => query(`s-${name}-${index}`, told));
+    host.factory.next = new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init("s-1", "none", null, []), answer(before),
+      new StampedStep(SdkMessages.success("s-1", "First")), new WaitForInputStep(), SdkMessages.taskStarted("s-1", "server", undefined, true, "npm start"),
+      answer(starting), new StampedStep(SdkMessages.success("s-1", "Started")), new WaitForCloseStep()]);
+    host.factory.queued.push(query("s-1", compacted), ...forks("early", 3), query("s-1", told), query("s-1", told), ...forks("late", 4));
+    const started = new RecordingTurnListener();
+    const runAsync = async (text: string, resume: string | null, resumeAt: string | null = null, compacts: boolean = false): Promise<string> => {
+      await adapter.runTurn(new TurnRequest(provider, host.directory.path, text, new RequestedSettings("claude", null, null), resume, [], null, null, {},
+        compacts, null, [], resumeAt), started, new AbortController().signal);
+      return host.factory.promptTexts.at(-1) ?? String.empty;
+    };
+
+    await runAsync("Start", null);
+    await runAsync("Serve", "s-1");
+    await adapter.signOut(provider);
+    await Wait.until(() => started.taskEnds.length === 1, "The running task did not end.");
+    await runAsync("Compact", "s-1", null, true);
+    const prompts: string[] = [];
+    for (const resumeAt of [before, starting, compacted, null, null, before, starting, compacted, told])
+      prompts.push(await runAsync("Next", "s-1", resumeAt));
+    await adapter.shutdown();
+
+    const withNotice = `${ClaudeAdapterTests.cutNotice(Resources.claudeEndedForSignOut)}\n\nNext`;
+    Assert.areEqual(["Next", withNotice, withNotice, withNotice, "Next", "Next", withNotice, withNotice, "Next"].join("|"), prompts.join("|"));
   }
 
   @TestMethod
@@ -3681,6 +3887,7 @@ export class ClaudeAdapterTests {
     Assert.areEqual(JSON.stringify([["server", BackgroundTaskStatus.Ended, null, Resources.formatClaudeStartedAgain([cause])]]),
       JSON.stringify(started.taskEnds.map(t => [t.taskId, t.status, t.exitCode, t.reason])));
     Assert.areEqual(Resources.formatClaudeChatEndedForChange([cause]), next.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join("|"));
+    Assert.areEqual(`${ClaudeAdapterTests.cutNotice(Resources.formatClaudeStartedAgain([cause]))}\n\nNext`, host.factory.promptTexts[1]);
   }
 
   @TestMethod
@@ -3726,6 +3933,7 @@ export class ClaudeAdapterTests {
     Assert.areEqual(JSON.stringify([["server", BackgroundTaskStatus.Ended, null, Resources.claudeEndedForSignOut]]),
       JSON.stringify(started.taskEnds.map(t => [t.taskId, t.status, t.exitCode, t.reason])));
     Assert.areEqual(0, next.details.filter(t => t.kind === DetailKind.Note).length);
+    Assert.areEqual(`${ClaudeAdapterTests.cutNotice(Resources.claudeEndedForSignOut)}\n\nNext`, host.factory.promptTexts[1]);
   }
 
   @TestMethod
@@ -8069,6 +8277,106 @@ export class ClaudeAdapterTests {
     return join(folder, process.platform === "win32" ? "claude.exe" : "claude");
   }
 
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async tellsAForkThatStartsWithACompactionOrACommandOfItsEndedTasksWithItsFirstOrdinaryMessage(compacts: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider();
+    const signal = new AbortController().signal;
+    const kept: UUID = "11111111-1111-1111-1111-111111111111";
+    const started = new RecordingTurnListener();
+    const answering = (sessionId: string): FakeClaudeQuery => {
+      const query = new FakeClaudeQuery([SdkMessages.init(sessionId, "none", null, []), SdkMessages.success(sessionId, "Answer")]);
+      query.commands = [{ name: "review", description: "Review", argumentHint: "" }];
+      return query;
+    };
+    host.factory.next = ClaudeAdapterTests.servingQuery("s-from", kept);
+    host.factory.queued.push(...["s-fork", "s-fork", "s-fork", "s-from", "s-from"].map(t => answering(t)));
+
+    await adapter.runTurn(host.createRequest("Start", provider), started, signal);
+    await adapter.signOut(provider);
+    await Wait.until(() => started.taskEnds.length === 1, "The running task did not end.");
+    await adapter.runTurn(new TurnRequest(provider, host.directory.path, "First", new RequestedSettings("claude", null, null), "s-from", [], null, null, {},
+      compacts, null, [], kept, () => false, SharedMcpValues.none, null, false, compacts ? null : "/review"), new RecordingTurnListener(), signal);
+    for (const session of ["s-fork", "s-fork", "s-from", "s-from"])
+      await adapter.runTurn(host.createRequest(session, provider, session), new RecordingTurnListener(), signal);
+    await adapter.shutdown();
+
+    const notice = ClaudeAdapterTests.cutNotice(Resources.claudeEndedForSignOut);
+    Assert.areEqual(["Start", compacts ? "/compact" : "/review", `${notice}\n\ns-fork`, "s-fork", `${notice}\n\ns-from`, "s-from"].join("|"),
+      host.factory.promptTexts.join("|"));
+  }
+
+  @TestMethod
+  public async tellsAForkOfATaskWhoseClaudeCodeBeganToEndOnceTheForkHadBegunToStart(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider();
+    const signal = new AbortController().signal;
+    const kept: UUID = "11111111-1111-1111-1111-111111111111";
+    const started = new RecordingTurnListener();
+    const serving = ClaudeAdapterTests.servingQuery("s-from", kept);
+    serving.interruptHang = true;
+    host.factory.next = serving;
+    host.factory.queued.push(new FakeClaudeQuery([SdkMessages.init("s-fork", "none", null, []), SdkMessages.success("s-fork", "Next")]));
+    const trust = Promise.withResolvers<void>();
+    const starting = Promise.withResolvers<void>();
+
+    await adapter.runTurn(host.createRequest("Start", provider), started, signal);
+    const reads = host.starter.reads;
+    host.starter.reading = trust.promise;
+    const forking = adapter.runTurn(new TurnRequest(provider, host.directory.path, "Next", new RequestedSettings("claude", null, null), "s-from", [], null, null,
+      {}, false, null, [], kept), new RecordingTurnListener(), signal);
+    await Wait.until(() => host.starter.reads === reads + 1, "The fork did not read the folder's trust.");
+    host.starter.reading = starting.promise;
+    trust.resolve();
+    await Wait.until(() => host.starter.reads === reads + 2, "The fork did not begin to start.");
+    host.starter.reading = Promise.resolve();
+    await adapter.signOut(provider);
+    await Wait.until(() => started.taskEnds.length === 1, "The running task did not end.");
+    starting.resolve();
+    await forking;
+    await adapter.shutdown();
+
+    Assert.areEqual(`Start|${ClaudeAdapterTests.cutNotice(Resources.claudeEndedForSignOut)}\n\nNext`, host.factory.promptTexts.join("|"));
+  }
+
+  @TestMethod
+  public async keepsEveryNoticeThatWasNotToldYetAndOnlyTheNewestToldOnesForARewind(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider();
+    const signal = new AbortController().signal;
+    const kept: UUID = "11111111-1111-1111-1111-111111111111";
+    const started = new RecordingTurnListener();
+    const sessions = Array.from({ length: Resources.maximumToldClaudeCuts + 2 }, (_, index) => `s-${index}`);
+    const last = sessions.at(-1) ?? String.empty;
+    const queries = [...sessions.map(t => ClaudeAdapterTests.servingQuery(t, kept)),
+      ...[...sessions, "s-0", last].map(t => new FakeClaudeQuery([SdkMessages.init(t, "none", null, []), SdkMessages.success(t, "Next")]))];
+    host.factory.repeat = () => queries.shift() ?? new FakeClaudeQuery([]);
+    const nextAsync = async (session: string, resumeAt: string | null): Promise<string> => {
+      await adapter.runTurn(new TurnRequest(provider, host.directory.path, session, new RequestedSettings("claude", null, null), session, [], null, null, {},
+        false, null, [], resumeAt), new RecordingTurnListener(), signal);
+      return host.factory.promptTexts.at(-1) ?? String.empty;
+    };
+
+    for (const _ of sessions)
+      await adapter.runTurn(host.createRequest("Start", provider), started, signal);
+    await adapter.signOut(provider);
+    await Wait.until(() => started.taskEnds.length === sessions.length, "The running tasks did not end.");
+    const told: string[] = [];
+    for (const session of sessions)
+      told.push(await nextAsync(session, null));
+    const rewound = [await nextAsync("s-0", kept), await nextAsync(last, kept)];
+    await adapter.shutdown();
+
+    const withNotice = (session: string): string => `${ClaudeAdapterTests.cutNotice(Resources.claudeEndedForSignOut)}\n\n${session}`;
+    Assert.areEqual(sessions.map(t => withNotice(t)).join("|"), told.join("|"));
+    Assert.areEqual(["s-0", withNotice(last)].join("|"), rewound.join("|"));
+  }
+
   private static commandRequest(host: ClaudeTestHost, prompt: string, resume: string | null, command: string | null, freshPrompt: string | null = null,
     attachments: readonly MessageAttachment[] = []): TurnRequest {
     return new TurnRequest(host.createProvider(), host.directory.path, prompt, new RequestedSettings("claude", null, null), resume, attachments, null, freshPrompt, {}, false,
@@ -8142,9 +8450,20 @@ export class ClaudeAdapterTests {
       new SharedMcpValues(new Map([["search", new Map<string, string>(Object.isNull(value) ? [] : [["SEARCH_KEY", value]])]])));
   }
 
-  private static servingQuery(sessionId: string): FakeClaudeQuery {
+  private static cutNotice(reason: string): string {
+    return `From TeamRun: since your last turn here, TeamRun ended this background task of yours, so it no longer runs and won't wake this chat:\n`
+      + `- "npm start" (server)\nThe person didn't stop it. The reason: ${reason}`;
+  }
+
+  private static trustConfig(host: ClaudeTestHost, isTrusted: boolean): string {
+    return JSON.stringify({ projects: { [realpathSync(host.directory.path).replaceAll("\\", "/")]: { hasTrustDialogAccepted: isTrusted } } });
+  }
+
+  private static servingQuery(sessionId: string, answerId: UUID | null = null): FakeClaudeQuery {
+    const answer = Object.isNull(answerId) ? [] : [new StampedStep(SdkMessages.assistant(answerId, [SdkMessages.text("Started")], "claude-opus-5"))];
     return new FakeClaudeQuery([new WaitForInputStep(), SdkMessages.init(sessionId, "none", null, []),
-      SdkMessages.taskStarted(sessionId, "server", undefined, true, "npm start"), new StampedStep(SdkMessages.success(sessionId, "Started")), new WaitForCloseStep()]);
+      SdkMessages.taskStarted(sessionId, "server", undefined, true, "npm start"), ...answer, new StampedStep(SdkMessages.success(sessionId, "Started")),
+      new WaitForCloseStep()]);
   }
 
   private static sharedServers(): SharedMcpServerDefinition[] {

@@ -84,7 +84,7 @@ describe("HistoryComponent keeping the line of a live step where it was pressed"
     });
 
   it("keeps the line when its step closes under it, with messages below", async () => {
-    await openAsync(alone, false, before);
+    await openAsync(alone, false, 10);
     await feed.view.settleAsync();
     await feed.scrollByAsync(middleOf(toggle) - 200);
     await placesAsync(toggle);

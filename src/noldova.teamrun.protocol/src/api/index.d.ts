@@ -2354,6 +2354,10 @@ export declare class Resources {
   public static readonly runsField: string;
   /** Wire field name of `AutomationsPayload.isHeld`. */
   public static readonly isHeldField: string;
+  /** Wire field name of `AutomationsPayload.areAgentsStopped`. */
+  public static readonly areAgentsStoppedField: string;
+  /** The note of an automation on GitHub while nobody is signed in there; the page shows it once for all of them. */
+  public static readonly automationGitHubSignedOut: string;
   /** The word a person reads for several automations. */
   public static readonly automationsWord: string;
   /** Why a value of an automation is refused. */
@@ -6453,14 +6457,17 @@ export declare class AutomationsPayload {
   public readonly runs: readonly AutomationRun[];
   /** Whether the person stopped all of them. */
   public readonly isHeld: boolean;
+  /** Whether the app's own Stop agents is on, which keeps them from starting too. */
+  public readonly areAgentsStopped: boolean;
   /**
    * Initializes a validated instance.
    * @param automations The automations, by name.
    * @param runs The last runs, the newest first.
    * @param isHeld Whether the person stopped all of them.
+   * @param areAgentsStopped Whether the app's own Stop agents is on; `false` by default.
    * @throws ArgumentException when a value does not fit its field.
    */
-  public constructor(automations: readonly Automation[], runs: readonly AutomationRun[], isHeld: boolean);
+  public constructor(automations: readonly Automation[], runs: readonly AutomationRun[], isHeld: boolean, areAgentsStopped?: boolean);
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): AutomationsPayload;
   /** Returns the wire representation. */
@@ -20799,6 +20806,11 @@ export declare class ChatMember {
    */
   public readonly worksOn: TeammateFallback | null;
   /**
+   * Whether the chat follows the provider's default mode where none is chosen in it, not the teammate's own; only `ChatListMembers` answers it, and the
+   * values made from this one leave it out.
+   */
+  public readonly followsDefaultMode: boolean;
+  /**
    * Creates a validated immutable value; the mode, the settings, the session's account and the fork are `null` by default. Of several kept sessions on one
    * provider the last is taken, and one on the current session's provider, or with its id, is left out.
    * @throws ArgumentException when an id or the join time is blank, the native session, mode or session's account is blank rather than null, a
@@ -20816,18 +20828,21 @@ export declare class ChatMember {
     forkedSession?: ForkedSession | null,
     keptSessions?: readonly KeptSession[],
     unfitProviderIds?: readonly string[],
-    worksOn?: TeammateFallback | null);
+    worksOn?: TeammateFallback | null,
+    followsDefaultMode?: boolean);
   /**
    * Reads a wire value, a stored one without `mode`, `settings`, `sessionProviderId`, `forkedSession` or `worksOn` as `null` and one without `keptSessions` or
-   * `unfitProviderIds` as none, and reports malformed fields at their JSON path.
+   * `unfitProviderIds` as none, one without `followsDefaultMode` as `false`, and reports malformed fields at their JSON path.
    */
   public static fromJson(value: unknown, path?: string): ChatMember;
-  /** Returns the wire representation, with `keptSessions`, `unfitProviderIds` and `worksOn` only when there are any. */
+  /** Returns the wire representation, with `keptSessions`, `unfitProviderIds` and `worksOn` only when there are any, and `followsDefaultMode` only when true. */
   public toJson(): JsonObject;
   /** Returns the member moved to an entry by hand in its chat, or following its teammate again with `null`. */
   public withWorksOn(entry: TeammateFallback | null): ChatMember;
   /** Returns the member with the providers its mode keeps it from going on with. */
   public withUnfitProviders(ids: Iterable<string>): ChatMember;
+  /** Returns the member, with its unfit providers, in a chat that follows the provider's default mode. */
+  public followingDefaultMode(): ChatMember;
   /**
    * Keeps the membership identity, join time, mode and settings while replacing native session state and the account it belongs to, `null` by default, and
    * leaves a fork behind. With an account, the current session of another account is put into the kept ones, and the one kept for this account leaves them,
@@ -21506,6 +21521,23 @@ export declare class WaitingNotice {
   public toJson(): JsonObject;
 }
 
+/** A waiting message that Core has sent, with the replies it started. */
+export declare class SentWaitingMessage {
+  /** The id it had as a `WaitingMessage`. */
+  public readonly id: string;
+  /** The ids of the replies it started. */
+  public readonly replyIds: readonly string[];
+  /**
+   * Initializes the entry.
+   * @throws ArgumentException when `id` is blank.
+   */
+  public constructor(id: string, replyIds: readonly string[]);
+  /** Reads a wire value and reports malformed fields at their JSON path. */
+  public static fromReader(reader: JsonReader): SentWaitingMessage;
+  /** Returns the wire representation, with `id` and `replyIds`. */
+  public toJson(): JsonObject;
+}
+
 /** The payload of `WaitingMessagesChanged` and the result of `WaitingMessageList`: a chat's waiting messages in the order they go. */
 export declare class WaitingMessagesPayload {
   /** The `Chat` id. */
@@ -21526,24 +21558,27 @@ export declare class WaitingMessagesPayload {
    * leaves the list once the running reply can't take its message, and `WaitingMessagesChanged` says so.
    */
   public readonly steerableReplyIds: readonly string[];
+  /** The messages that waited in the chat and whose replies are in its running group, in the order they went. */
+  public readonly sent: readonly SentWaitingMessage[];
   /**
    * Initializes the payload.
    * @param hasLater Whether more waiting messages follow; `false` by default.
    * @param notices The notices that wait for Resume; none by default.
    * @param isSending Whether a message that left the queue has waited long to be saved; `false` by default.
    * @param steerableReplyIds The ids of the waiting replies whose message the running reply can take; none by default.
+   * @param sent The sent messages whose replies are in the chat's running group; none by default.
    * @throws ArgumentException when `chatId` is blank or a message is another chat's.
    */
   public constructor(chatId: string, messages: readonly WaitingMessage[], hasLater?: boolean, notices?: readonly WaitingNotice[],
-    isSending?: boolean, steerableReplyIds?: readonly string[]);
-  /** Reads a wire value and reports malformed fields at their JSON path; a value without `hasLater`, `notices`, `isSending` or `steerableReplyIds` has none. */
+    isSending?: boolean, steerableReplyIds?: readonly string[], sent?: readonly SentWaitingMessage[]);
+  /** Reads a wire value and reports malformed fields at their JSON path; a value without `hasLater`, `notices`, `isSending`, `steerableReplyIds` or `sent` has none. */
   public static fromJson(value: unknown, path?: string): WaitingMessagesPayload;
   /**
-   * The payload with the messages after the one with `id`, or all of them when `id` is `null` or no message has it, with the same notices and steerable replies and no later ones.
+   * The payload with the messages after the one with `id`, or all of them when `id` is `null` or no message has it, with the same notices, steerable replies and sent messages and no later ones.
    * @param id The last id a reader holds, or `null`.
    */
   public after(id: string | null): WaitingMessagesPayload;
-  /** Returns the wire representation, with `chatId`, `messages`, `hasLater` and `isSending` when true, and `notices` and `steerableReplyIds` when any. */
+  /** Returns the wire representation, with `chatId`, `messages`, `hasLater` and `isSending` when true, and `notices`, `steerableReplyIds` and `sent` when any. */
   public toJson(): JsonObject;
 }
 

@@ -23,9 +23,11 @@ import { GitHubReferenceLinks } from "./github-reference-links";
 export class AutomationStoreService {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly payload: WritableSignal<AutomationsPayload | null> = signal(null);
+  private readonly failureSignal: WritableSignal<string | null> = signal(null);
   private readonly busySignal: WritableSignal<boolean> = signal(false);
 
   public readonly shown: Signal<AutomationsPayload | null> = this.payload.asReadonly();
+  public readonly failure: Signal<string | null> = this.failureSignal.asReadonly();
   public readonly isBusy: Signal<boolean> = this.busySignal.asReadonly();
 
   public constructor() {
@@ -62,7 +64,8 @@ export class AutomationStoreService {
   }
 
   public lastRunOf(automation: Automation): AutomationRun | null {
-    return this.shown()?.runs.find(t => t.automationId === automation.id) ?? null;
+    const runs = this.shown()?.runs.filter(t => t.automationId === automation.id);
+    return runs?.find(t => t.isOpen) ?? runs?.[0] ?? null;
   }
 
   public async repositoryOfAsync(folder: string): Promise<string | null> {
@@ -100,6 +103,7 @@ export class AutomationStoreService {
     catch (error) {
       if (!(error instanceof RuntimeRequestException) && !(error instanceof JsonException))
         throw error;
+      this.failureSignal.set(error.message);
     }
   }
 }

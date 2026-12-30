@@ -315,8 +315,10 @@ export class ClaudeTurn {
     }
     await this.stream.flushAsync();
     if ((message.type === Resources.assistantMessageType || message.type === Resources.userMessageType) && Object.isNull(message.parent_tool_use_id)
-      && !Object.isUndefined(message.uuid))
+      && !Object.isUndefined(message.uuid)) {
       this.lastEntryId = message.uuid;
+      this.tasks.noteEntry(message.uuid);
+    }
     if (message.type === Resources.assistantMessageType)
       await this.handleAssistantAsync(message);
     else if (message.type === Resources.userMessageType)
