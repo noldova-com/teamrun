@@ -2591,11 +2591,14 @@ Product names and trademarks, such as the providers' names above, belong to thei
   After three failures in a row, the automation is turned off with the reason.
   For a rule that waits for GitHub, `AutomationsService.watchAsync` looks through `IAutomationWatcher` once a minute, beside the clock, so a slow answer never holds up a due time.
   `GitHubAutomationWatcher` reads the GitHub module's service `git-github.repositoryEvents`, found as an optional dependency's service, and passes on only what a person who can write to the repository caused, never a comment of the signed-in account's own, and for a rule about one's own items only those.
-  Each automation keeps the place its last look reached, which only the GitHub module reads, and the events that wait for a run; the first look, and the first one after the automation was turned on or its rule waits for something else, only finds that place, so nothing earlier starts a run.
+  Each automation keeps the place its last look reached, which only the GitHub module reads, and the events that wait for a run; the first look only finds that place, so nothing earlier starts a run.
+  Turning it on or off, or saving anything but another name or time, starts over the same way: it drops the place and the waiting events, and an answer still on its way counts for nothing, since each look carries the automation's `generation`.
+  The automation that wasn't looked at for the longest is looked at next.
   Events that come while a run works or can't start wait and go to the next run together, and from 20 waiting ones on TeamRun looks for no more until a run took them.
-  GitHub starts one automation at most six times an hour, which the automation counts itself, and the automation says when it waits for that.
+  GitHub starts one automation at most six times an hour, which the automation counts itself, and the automation says when it waits for that; its set times don't count and aren't held up by it.
   The run's message is the saved task and, below it, each event's kind, repository, number and address, with the order to read what others wrote there as information; it holds no title, text or name.
-  Why GitHub can't be read, such as nobody being signed in, shows as the automation's note until a look succeeds, and what happened too long ago to be read is listed as missed.
+  Why GitHub can't be read, such as nobody being signed in, shows as the automation's note until a look succeeds.
+  When the GitHub module can't go on from the place, since too much happened, it was too long ago or another repository has the address now, the automation drops its waiting events, lists what happened as missed and turns itself off, until the person has checked the repository and turns it on again.
   Holding them all cancels the running replies and keeps new ones from starting until the hold ends, also after a restart; stopping all agents keeps new ones from starting too, and `AutomationsPayload.areAgentsStopped` says so at once, since the runtime part wakes the clock then.
   `ComputerZone` reads the computer's time zone in a new process, since a running one keeps the zone it started with: when a rule is saved or turned on, every five minutes, and before a due run, so the next time follows a changed zone.
   In the window, `AutomationStoreService` holds the automations and runs the runtime last told and sends each change, and `AutomationDialogComponent` adds or changes one.
