@@ -826,7 +826,7 @@ export abstract class MessageRowRules {
       this.showsFooter(), this.copyable(), Object.isNull(this.authorDescription()),
       name?.split(Resources.workSeparator).length, minimum.length, this.nameOpens(), this.isActivityOpen(),
       Object.isNull(this.footerStats()), Object.isNull(stats), files?.hasTotals,
-      !Object.isNull(checked) && this.checks.isOffered(checked.chatId), this.status(), this.statusLabel(), Object.isNull(text), Object.isNull(error),
+      !Object.isUndefined(checked) && this.checks.isOffered(checked.chatId), this.status(), this.statusLabel(), Object.isNull(text), Object.isNull(error),
       Object.isNull(outcome)].join(Resources.shapeSeparator);
     const options = new MarkdownLightTextOptions(this.mentions(), true, MessageRowRules.linkSchemes, !this.isPerson(), !this.isPerson(), this.bodyReferences(),
       this.runsShell(), this.bodyRunOutputs(), Resources.lightCodeHeight);
