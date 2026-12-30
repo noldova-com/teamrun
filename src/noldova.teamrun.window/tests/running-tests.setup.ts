@@ -8,16 +8,20 @@
 
 import { commands } from "vitest/browser";
 
+import { type IPageSample, PageActivity } from "./fixtures/page-activity.fixture";
+
 declare module "vitest/browser" {
   interface BrowserCommands {
-    noldovaTestStarted: (name: string) => Promise<void>;
-    noldovaTestEnded: (name: string) => Promise<void>;
+    noldovaTestStarted: (name: string, id: string, file: string) => Promise<void>;
+    noldovaTestEnded: (name: string, id: string, sample: IPageSample) => Promise<void>;
+    noldovaPageSample: (id: string, sample: IPageSample) => Promise<void>;
   }
 }
 
 beforeEach(async ({ task }) => {
-  await commands.noldovaTestStarted(task.fullName);
+  await commands.noldovaTestStarted(task.fullName, task.id, task.file.name);
+  const activity = new PageActivity(window.__vitest_browser_runner__.commands, sample => commands.noldovaPageSample(task.id, sample));
   return async () => {
-    await commands.noldovaTestEnded(task.fullName);
+    await commands.noldovaTestEnded(task.fullName, task.id, activity.end());
   };
 });
