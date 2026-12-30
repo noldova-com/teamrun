@@ -268,8 +268,10 @@ describe("WorkCheckComponent", () => {
   it("keeps the focus on Cancel while a newer check runs", async () => {
     await createAsync([done]);
     await press("Send back");
-    context.emit(EventName.WorkChecksChanged, new WorkChecksPayload("c1", [done.with({ state: WorkCheckState.Running })], true).toJson());
-    await Wait.until(() => expect(button("Send back")).toBeDefined());
+    const newer = done.with({ state: WorkCheckState.Running, at: "2026-12-29T10:00:00.000Z" });
+    context.emit(EventName.WorkChecksChanged, new WorkChecksPayload("c1", [newer], true).toJson());
+    await Wait.until(() => expect(button("Send back")).toBeUndefined());
+    await fixture.whenStable();
 
     button("Cancel")?.focus();
     await press("Cancel");
