@@ -8,6 +8,8 @@
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
+import { userEvent } from "vitest/browser";
+
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import {
@@ -88,6 +90,12 @@ describe("AutomationsViewComponent", () => {
     all(".nol-teamrun-row-menu")[index]?.click();
     return await Wait.until(() => Required.of(document.querySelector<HTMLElement>(name)));
   };
+  const closeMenu = async (index: number): Promise<void> => {
+    all(".nol-teamrun-row-menu")[index]?.click();
+    await Wait.until(() => expect(document.querySelector("nol-menu")).toBeNull());
+  };
+  const menuNames = (): string[] => [...document.querySelectorAll<HTMLElement>("nol-menu > *")]
+    .map(t => t.querySelector<HTMLElement>(".nol-menu-item-label")?.innerText.trim() ?? "|");
   const lastLine = (selector: string): string[] => all(selector).map(t => t.innerText.replaceAll("\u202f", " ").trim());
   const show = async (payload: AutomationsPayload): Promise<void> => {
     context.emit(EventName.AutomationsChanged, payload.toJson());
@@ -108,6 +116,7 @@ describe("AutomationsViewComponent", () => {
 
   afterEach(() => {
     ChatStoreService.release(context);
+    AppearanceFixture.reset();
     vi.useRealTimers();
   });
 
@@ -206,12 +215,36 @@ describe("AutomationsViewComponent", () => {
     await widenAsync(1000);
     const actions = all(".actions")[0];
     const before = [actions?.getBoundingClientRect().width, getComputedStyle(actions ?? element()).opacity];
-    all(".nol-teamrun-edit")[0]?.focus();
+    all(".nol-teamrun-row-menu")[0]?.focus();
+    await userEvent.tab();
+    await userEvent.tab({ shift: true });
     await settleAsync();
 
     expect(before).toEqual([actions?.getBoundingClientRect().width, "0"]);
     expect(getComputedStyle(actions ?? element()).opacity).toBe("1");
   });
+
+  it.each([{ what: "the switch was pressed", isMenu: false }, { what: "the menu was opened and closed", isMenu: true }])(
+    "lights only the row under the pointer once $what in another row",
+    async ({ isMenu }) => {
+      AppearanceFixture.apply();
+      await widenAsync(1000);
+      const lit = (): boolean[] => all(".nol-teamrun-item").map(t => getComputedStyle(t).backgroundColor !== "rgba(0, 0, 0, 0)");
+      const buttons = (): string[] => all(".actions").map(t => getComputedStyle(t).opacity);
+      const pressed = Required.of(all(isMenu ? ".nol-teamrun-row-menu" : ".nol-teamrun-automation-switch")[0]);
+      await userEvent.click(pressed);
+      if (isMenu) {
+        await Wait.until(() => expect(document.querySelector("nol-menu")).not.toBeNull());
+        await userEvent.click(pressed);
+        await Wait.until(() => expect(document.querySelector("nol-menu")).toBeNull());
+      }
+      const before = [lit(), pressed.contains(document.activeElement)];
+      await userEvent.hover(Required.of(all(".nol-teamrun-item .name")[2]));
+      await settleAsync();
+
+      expect(before).toEqual([[true, false, false], true]);
+      expect([lit(), buttons()]).toEqual([[false, false, true], ["0", "0", "1"]]);
+    });
 
   it("names each run's day, says in words what needs the person, and opens a run's chat from its whole line", async () => {
     const lines = all(".run").map(t => all("span", t).map(u => u.innerText.replaceAll("\u202f", " ")).filter(u => u.length > 0).slice(1));
@@ -288,10 +321,46 @@ describe("AutomationsViewComponent", () => {
         "Tue, Thu, Sun at nine"]);
   });
 
+  it("shows only the menu's button and the switch in a row, and has Run now or Stop, Edit, the chats and Delete automation in the menu", async () => {
+    const names: string[][] = [];
+    for (const index of [0, 1]) {
+      await menuItem(index, ".nol-teamrun-delete");
+      names.push(menuNames());
+      await closeMenu(index);
+    }
+
+    expect(all(".nol-teamrun-item").map(t => all("button, input", t).length)).toEqual([2, 2, 2]);
+    expect(names).toEqual([
+      [Resources.stopAutomationLabel, Resources.editLabel, "|", Resources.formatOpenAutomationChat(SampleData.conversation.title), "|",
+        Resources.deleteAutomationLabel],
+      [Resources.runAutomationLabel, Resources.editLabel, "|", Resources.deleteAutomationLabel]]);
+  });
+
+  it.each([{ how: "a right click", event: (): Event => new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: 40, clientY: 40 }) },
+    { how: "the keyboard's menu key", event: (): Event => new KeyboardEvent("keydown", { key: "ContextMenu", bubbles: true, cancelable: true }) }])(
+    "opens the same menu with $how anywhere on the row, and gives the focus to the menu's button after it",
+    async ({ event }) => {
+      await menuItem(0, ".nol-teamrun-delete");
+      const names = menuNames();
+      await closeMenu(0);
+      const asked = event();
+      all(".nol-teamrun-item .name")[0]?.dispatchEvent(asked);
+      await Wait.until(() => expect(menuNames()).toEqual(names));
+      const isOpen = (): boolean => all(".actions")[0]?.classList.contains("is-open") ?? false;
+      await Wait.until(() => expect(isOpen()).toBe(true));
+      Required.of(document.querySelector<HTMLElement>("nol-menu .nol-teamrun-stop")).click();
+      await Wait.until(() => expect(document.querySelector("nol-menu")).toBeNull());
+      await Wait.until(() => expect(isOpen()).toBe(false));
+
+      expect(asked.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(all(".nol-teamrun-row-menu")[0]);
+      expect(context.parametersOf(MethodName.AutomationStop)).toEqual(new AutomationIdParams("timed").toJson());
+    });
+
   it("runs, stops, turns off and deletes the row's automation, asking before it deletes", async () => {
-    all(".nol-teamrun-stop")[0]?.click();
+    (await menuItem(0, ".nol-teamrun-stop")).click();
     await settleAsync();
-    all(".nol-teamrun-run")[1]?.click();
+    (await menuItem(2, ".nol-teamrun-run")).click();
     await settleAsync();
     all(".nol-teamrun-automation-switch button, .nol-teamrun-automation-switch input")[1]?.click();
     await settleAsync();
@@ -312,8 +381,8 @@ describe("AutomationsViewComponent", () => {
     await Wait.until(() => expect(context.ranCommands).toEqual([new RanCommand(Resources.openChatCommand, { [Resources.chatIdArgument]: "c1" })]));
 
     const names: string[] = [];
-    for (const selector of [".nol-teamrun-add", ".nol-teamrun-edit"]) {
-      all(selector)[0]?.click();
+    for (const isNew of [true, false]) {
+      (isNew ? Required.of(all(".nol-teamrun-add")[0]) : await menuItem(0, ".nol-teamrun-edit")).click();
       const field = await Wait.until(() => Required.of(document.querySelector<HTMLInputElement>(".nol-teamrun-automation-name")));
       await settleAsync();
       names.push(field.value);
@@ -342,7 +411,7 @@ describe("AutomationsViewComponent", () => {
       const last = lastLine(".last")[0];
       await widenAsync(400);
       const details = lastLine(".nol-teamrun-item .details")[0];
-      all(".nol-teamrun-stop")[0]?.click();
+      (await menuItem(0, ".nol-teamrun-stop")).click();
       await Wait.until(() => expect(context.parametersOf(MethodName.AutomationStop)).toEqual(new AutomationIdParams("timed").toJson()));
 
       expect([last, details?.startsWith(narrow)]).toEqual([wide, true]);
@@ -353,7 +422,10 @@ describe("AutomationsViewComponent", () => {
     const nextTimes = (): string[] => all(".next").map(t => t.innerText).filter(t => t.startsWith("Next"));
     const before = nextTimes().length;
     await show(new AutomationsPayload(shown.automations, shown.runs, false, true));
-    all(".nol-teamrun-run").forEach(t => t.click());
+    const run = await menuItem(1, ".nol-teamrun-run");
+    run.click();
+    expect(run.getAttribute("aria-disabled")).toBe("true");
+    await closeMenu(1);
     const stopped = [lastLine(".nol-teamrun-held"), nextTimes(), all(".nol-teamrun-stop-all").length];
     await show(new AutomationsPayload(shown.automations, shown.runs, true, true));
 
@@ -387,23 +459,24 @@ describe("AutomationsViewComponent", () => {
         .filter(t => !Object.isNullOrUndefined(t)).join(": ");
     };
 
-    it("on the button that runs and stops a row's automation, and on the one that stops and resumes all", async () => {
+    it("on the menu's item that runs and stops a row's automation, and on the one that stops and resumes all", async () => {
       const working = runOf("watched", AutomationRunState.Working, at, null);
       const seen: string[] = [];
-      Required.of(all(".nol-teamrun-run")[1]).focus();
-      seen.push(focused());
-      for (const run of [working, runOf("watched", AutomationRunState.Done, at, null)]) {
-        await show(new AutomationsPayload(shown.automations, [run], false));
-        seen.push(focused());
+      const item = await menuItem(2, ".nol-teamrun-run");
+      item.focus();
+      for (const run of [null, working, runOf("watched", AutomationRunState.Done, at, null)]) {
+        if (!Object.isNull(run))
+          await show(new AutomationsPayload(shown.automations, [run], false));
+        seen.push(document.activeElement === item ? menuNames()[0] ?? "" : "");
       }
+      await closeMenu(2);
       all(".nol-teamrun-stop-all")[0]?.focus();
       for (const isHeld of [true, false]) {
         await show(new AutomationsPayload(shown.automations, [working], isHeld));
         seen.push(focused());
       }
 
-      const named = (label: string): string => `watched: ${Resources.formatRowAction(label, String(shown.automations[1]?.rule.name))}`;
-      expect(seen).toEqual([named(Resources.runAutomationLabel), named(Resources.stopAutomationLabel), named(Resources.runAutomationLabel),
+      expect(seen).toEqual([Resources.runAutomationLabel, Resources.stopAutomationLabel, Resources.runAutomationLabel,
         Resources.resumeAutomationsLabel, Resources.stopAutomationsLabel]);
     });
 
@@ -429,8 +502,7 @@ describe("AutomationsViewComponent", () => {
       const moved = new AutomationsPayload(shown.automations.map(t => t.id !== "timed" ? t
         : new Automation(t.id, ruleOf("Morning summary", null, issues), true, null, null, null)), [], false);
       for (const payload of [shown, moved]) {
-        Required.of(all(".nol-teamrun-edit")[0]).focus();
-        all(".nol-teamrun-edit")[0]?.click();
+        (await menuItem(0, ".nol-teamrun-edit")).click();
         await Wait.until(() => Required.of(document.querySelector("nol-teamrun-automation-dialog")));
         await show(payload);
         document.querySelector<HTMLElement>("nol-teamrun-automation-dialog .nol-teamrun-cancel")?.click();
@@ -447,8 +519,9 @@ describe("AutomationsViewComponent", () => {
     all(".nol-teamrun-stop-all")[0]?.click();
     await Wait.until(() => expect(context.parametersOf(MethodName.AutomationHold)).toEqual(new AutomationHoldParams(true).toJson()));
     await show(new AutomationsPayload(shown.automations, shown.runs, true));
-    expect([lastLine(".nol-teamrun-held"), all(".nol-teamrun-stop-all").length, all(".nol-teamrun-run").every(t => t.getAttribute("aria-disabled") === "true"),
-      all(".next").map(t => t.innerText).filter(t => t.startsWith("Next"))]).toEqual([[Resources.automationsHeldNote], 0, true, []]);
+    expect([lastLine(".nol-teamrun-held"), all(".nol-teamrun-stop-all").length, (await menuItem(1, ".nol-teamrun-run")).getAttribute("aria-disabled"),
+      all(".next").map(t => t.innerText).filter(t => t.startsWith("Next"))]).toEqual([[Resources.automationsHeldNote], 0, "true", []]);
+    await closeMenu(1);
 
     context.fail(MethodName.AutomationHold, "Not now.");
     all(".nol-teamrun-resume")[0]?.click();

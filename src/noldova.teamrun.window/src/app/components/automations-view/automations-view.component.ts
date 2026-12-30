@@ -151,7 +151,7 @@ export class AutomationsViewComponent {
         return;
       const rows = this.rows();
       const next = rows[Math.min(index, rows.length - 1)] ?? this.host;
-      next.querySelector<HTMLElement>(".nol-teamrun-edit, .nol-teamrun-add")?.focus();
+      next.querySelector<HTMLElement>(".nol-teamrun-row-menu, .nol-teamrun-add")?.focus();
     }, { injector: this.injector });
   }
 
@@ -159,7 +159,7 @@ export class AutomationsViewComponent {
     afterNextRender(() => {
       const { activeElement, body } = this.host.ownerDocument;
       if (activeElement === body)
-        this.rows().find(t => t.getAttribute(Resources.automationAttribute) === id)?.querySelector<HTMLElement>(".nol-teamrun-edit")?.focus();
+        this.rows().find(t => t.getAttribute(Resources.automationAttribute) === id)?.querySelector<HTMLElement>(".nol-teamrun-row-menu")?.focus();
     }, { injector: this.injector });
   }
 

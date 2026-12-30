@@ -6,25 +6,32 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, inject, input, type InputSignal, output, type OutputEmitterRef, type Signal, signal, type WritableSignal } from "@angular/core";
+import { Component, computed, ElementRef, inject, input, type InputSignal, output, type OutputEmitterRef, type Signal, signal, viewChild,
+  type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
 import { type Automation, type AutomationRun, type Chat, Resources as ProtocolResources, type Teammate } from "@noldova/teamrun.protocol";
-import { AvatarSize, IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, OverlayAlignment, SwitchComponent,
-  TooltipDirective } from "@noldova/ui.components.angular";
+import { AvatarSize, ContextMenuTriggerDirective, IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, OverlayAlignment,
+  SwitchComponent, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
 import type { ChatStoreService } from "../../services/chat-store.service";
 import { TimeFormatService } from "../../services/time-format.service";
+import { ContextMenuStateDirective } from "../pages/pages-view/context-menu-state.directive";
 import { TeammateAvatarComponent } from "../teammate-avatar/teammate-avatar.component";
 
 @Component({
   selector: "[nol-teamrun-automation-row]",
-  imports: [IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, SwitchComponent, TeammateAvatarComponent,
-    TooltipDirective],
+  imports: [ContextMenuStateDirective, ContextMenuTriggerDirective, IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective,
+    SwitchComponent, TeammateAvatarComponent, TooltipDirective],
   templateUrl: "./automation-row.component.html",
   styleUrls: ["../settings-view.css", "./automation-row.component.css"],
-  host: { "[class.is-off]": "!automation().isOn", "[attr.data-automation]": "automation().id" }
+  host: {
+    "[class.is-off]": "!automation().isOn",
+    "[attr.data-automation]": "automation().id",
+    "(contextmenu)": "contextMenu().openAtPointer($event, more().nativeElement)",
+    "(keydown)": "contextMenu().openFromKeyboard($event, more().nativeElement)"
+  }
 })
 export class AutomationRowComponent {
   public readonly store: InputSignal<ChatStoreService> = input.required<ChatStoreService>();
@@ -47,6 +54,8 @@ export class AutomationRowComponent {
   protected readonly small: AvatarSize = AvatarSize.Small;
   protected readonly end: OverlayAlignment = OverlayAlignment.End;
   protected readonly isMenuOpen: WritableSignal<boolean> = signal(false);
+  protected readonly contextMenu: Signal<ContextMenuTriggerDirective> = viewChild.required(ContextMenuTriggerDirective);
+  protected readonly more: Signal<ElementRef<HTMLElement>> = viewChild.required<string, ElementRef<HTMLElement>>("more", { read: ElementRef });
   private readonly times: TimeFormatService = inject(TimeFormatService);
 
   protected readonly isOpen: Signal<boolean> = computed(() => this.last()?.isOpen === true);

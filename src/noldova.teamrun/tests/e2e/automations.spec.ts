@@ -45,7 +45,8 @@ test("opens the automations from the View menu and from Settings, and tells of a
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toBeHidden({ timeout: 60_000 });
 
-  await view.getByRole("button", { name: /^Run now/u }).click();
+  await view.locator(".nol-teamrun-row-menu").click();
+  await page.getByRole("menuitem", { name: "Run now", exact: true }).click();
   const run = view.locator(".nol-teamrun-automation-run");
   await expect(run).toHaveAttribute("data-state", "WaitsForPerson", { timeout: 60_000 });
   await page.locator("nol-notifications .nol-notifications-item").click();
