@@ -814,7 +814,8 @@ export abstract class MessageRowRules {
     const files = cards.includes(Resources.filesSlot) && !this.filesExpansion().fileList() ? new EditedFilesSummary(this.edits(), this.formatter) : null;
     const checked = Object.isNull(files) ? undefined : this.checkedReply();
     const work = Object.isUndefined(checked) ? null : this.checks.checkOf(checked.chatId, checked.id);
-    const check = Object.isNull(work) ? null : this.checks.lookOf(work);
+    const check = Object.isNull(work) ? null
+      : this.checks.lookOf(work, this.store.teammate(work.checkerId)?.name ?? null, this.store.teammateColor(work.checkerId));
     const [error, outcome] = [this.plainError(), this.outcome()];
     const known = [...Object.isNull(error) ? [] : [this.errorSlotOf(error)], ...Object.isNull(files) ? [] : [Resources.filesSlot],
       ...Object.isNull(outcome) ? [] : [Resources.outcomeSlot]];
@@ -830,8 +831,7 @@ export abstract class MessageRowRules {
       name?.split(Resources.workSeparator).length, minimum.length, this.nameOpens(), this.isActivityOpen(),
       Object.isNull(this.footerStats()), Object.isNull(stats), files?.hasTotals,
       !Object.isUndefined(checked) && this.checks.isOffered(checked.chatId), check,
-      Object.isNull(work) ? null : this.store.teammateColor(work.checkerId), this.status(), this.statusLabel(), Object.isNull(text), Object.isNull(error),
-      Object.isNull(outcome)].join(Resources.shapeSeparator);
+      this.status(), this.statusLabel(), Object.isNull(text), Object.isNull(error), Object.isNull(outcome)].join(Resources.shapeSeparator);
     const options = new MarkdownLightTextOptions(this.mentions(), true, MessageRowRules.linkSchemes, !this.isPerson(), !this.isPerson(), this.bodyReferences(),
       this.runsShell(), this.bodyRunOutputs(), Resources.lightCodeHeight);
     return new LightRowLook(shape, author, this.rowClasses(), message.id, text?.text ?? null, options, this.time(), this.written.time(this.messageTime()),

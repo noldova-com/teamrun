@@ -64,7 +64,8 @@ export class WorkCheckComponent {
   protected readonly isAccepted: Signal<boolean> = computed(() => this.check()?.state === WorkCheckState.Accepted);
   protected readonly look: Signal<string | null> = computed(() => {
     const check = this.check();
-    return Object.isNull(check) || !Object.isNull(this.problem()) ? null : this.checks.lookOf(check);
+    return Object.isNull(check) || !Object.isNull(this.problem()) ? null
+      : this.checks.lookOf(check, this.teammateOf(check.checkerId)?.name ?? null, this.colorOf(check));
   });
   protected readonly canRepeat: Signal<boolean> = computed(() => {
     const check = this.check();

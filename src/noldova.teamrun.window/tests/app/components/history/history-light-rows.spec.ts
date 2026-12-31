@@ -7,8 +7,8 @@
  */
 
 import {
-  CheckedPoint, CheckedRun, CheckedRunState, DetailKind, EventName, FileChangeSummary, MessageDetail, MessageIdParams, MessageStatus, MethodName, ReplyAction,
-  WorkCheck, WorkCheckChanges, WorkChecksPayload, WorkCheckState
+  CheckedPoint, CheckedRun, CheckedRunState, DetailKind, EventName, FileChangeSummary, Harness, MessageDetail, MessageIdParams, MessageStatus, MethodName,
+  ReplyAction, Teammate, WorkCheck, WorkCheckChanges, WorkChecksPayload, WorkCheckState
 } from "@noldova/teamrun.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
@@ -192,6 +192,28 @@ describe("HistoryComponent's light rows", () => {
       expect(between).toBeNull();
       expect(rows.compare(slot())).toBe("light");
       expect(rows.light(slot())?.element.textContent).not.toContain("The total is rounded twice.");
+    });
+
+    it("follow the checker's name and the format of the time", async () => {
+      const teammates = ["Ben", "Zoe"].map(t => ["lead", "ben"].map(u =>
+        new Teammate(u, u === "ben" ? t : "Lead", null, "a1", Harness.Provider, null, null, SampleData.timestamp, SampleData.timestamp)));
+      const rows = await openAsync();
+      const texts: (string | null | undefined)[] = [];
+      const readAsync = async (): Promise<void> => {
+        await feed.view.settleAsync();
+        const slots = [3, 5].map(t => Required.of(rows.slots().at(t)));
+        expect(slots.map(t => rows.compare(t))).toEqual(["light", "light"]);
+        texts.push(...slots.map(t => rows.light(t)?.element.querySelector("nol-teamrun-work-check")?.textContent));
+      };
+      feed.view.store()["setTeammates"](Required.of(teammates.at(0)));
+      await readAsync();
+      feed.view.store()["setTeammates"](Required.of(teammates.at(1)));
+      await readAsync();
+      feed.set(Resources.timeFormatSetting, "HH:mm:ss");
+      await readAsync();
+
+      expect(texts.at(3)).not.toBe(texts.at(1));
+      expect(texts.at(4)).not.toBe(texts.at(2));
     });
   });
 
