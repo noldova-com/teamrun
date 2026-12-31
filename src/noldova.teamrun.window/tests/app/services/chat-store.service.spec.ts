@@ -227,6 +227,8 @@ describe("ChatStoreService", () => {
     const message = listed.find(t => t.id === MessageIdParams.fromJson(parameters).messageId);
     return Object.isUndefined(message) ? null : ReplySummary.fromMessage(message).toJson();
   };
+  const lookupsOf = (messageId: string): number => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.MessageSummary)
+    && MessageIdParams.fromJson(t.parameters).messageId === messageId).length;
   const messages = (): readonly Message[] => store.history()?.held ?? [];
   const ids = (): string[] => messages().map(t => t.id);
   const heldOf = (conversationId: string): readonly Message[] => store.historyOf(conversationId)?.held ?? [];
@@ -3191,10 +3193,10 @@ describe("ChatStoreService", () => {
     const focuses: (string | null)[] = [];
     for (const [index, leaveAsync] of leave.entries()) {
       const place = new DeferredResponse();
-      context.answer(MethodName.MessageSummary, () => place.promise);
+      context.answer(MethodName.MessageSummary, t => MessageIdParams.fromJson(t).messageId === "m1" ? place.promise : summaryOf(numbered, t));
       await store.selectConversation("c1");
       const showing = store.showMessage(new ChatSearchHit("c1", "p1", "Chat", "m1", "t1", SampleData.timestamp, 1));
-      await Wait.until(() => expect(context.count(MethodName.MessageSummary)).toBe(index + 1));
+      await Wait.until(() => expect(lookupsOf("m1")).toBe(index + 1));
       await leaveAsync();
       place.resolve(summaryOf(numbered, new MessageIdParams("m1").toJson()));
       await showing;
@@ -3223,9 +3225,8 @@ describe("ChatStoreService", () => {
       "%s", async (_, showAsync, chatId, from, isReusedFirst, focus) => {
         let listed: readonly Message[] = numbered;
         const old = new DeferredResponse();
-        let lookups = 0;
         context.answer(MethodName.MessagePage, t => pageOf(listed, t).toJson())
-          .answer(MethodName.MessageSummary, t => ++lookups === 1 ? old.promise : summaryOf(listed, t));
+          .answer(MethodName.MessageSummary, t => MessageIdParams.fromJson(t).messageId === "m1" && lookupsOf("m1") === 1 ? old.promise : summaryOf(listed, t));
         await store.initialize();
         await store.selectConversation("c1");
         const reuse = (): void => {
@@ -3236,7 +3237,7 @@ describe("ChatStoreService", () => {
         };
 
         const showing = showAsync();
-        await Wait.until(() => expect(lookups).toBe(1));
+        await Wait.until(() => expect(lookupsOf("m1")).toBe(1));
         if (chatId === "c1")
           listed = listed.filter(t => t.sequence < from);
         context.emit(EventName.ChatRewound, new ChatRewoundPayload(chatId, from).toJson());
@@ -3254,14 +3255,15 @@ describe("ChatStoreService", () => {
 
   it.each([
     ["is gone", (place: DeferredResponse): void => place.resolve(null)],
-    ["can't be looked up", (place: DeferredResponse): void => place.reject(new Error("The runtime stopped."))]
+    ["can't be looked up", (place: DeferredResponse): void => place.reject(new RuntimeRequestException(FailureCode.Internal, "The runtime stopped."))]
   ] as const)("says nothing about an earlier found message that %s once a later one shows", async (_, answer) => {
     const place = new DeferredResponse();
-    context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson()).answer(MethodName.MessageSummary, () => place.promise);
+    context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson())
+      .answer(MethodName.MessageSummary, t => MessageIdParams.fromJson(t).messageId === "m1" ? place.promise : summaryOf(numbered, t));
     await store.initialize();
     await store.selectConversation("c1");
     const earlier = store.showMessage(new ChatSearchHit("c1", "p1", "Chat", "m1", "t1", SampleData.timestamp, 1));
-    await Wait.until(() => expect(context.count(MethodName.MessageSummary)).toBe(1));
+    await Wait.until(() => expect(lookupsOf("m1")).toBe(1));
 
     await store.showMessage(new ChatSearchHit("c1", "p1", "Chat", "m3", "t3", SampleData.timestamp, 3));
     answer(place);
