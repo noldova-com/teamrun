@@ -51,6 +51,7 @@ export interface ITurnListener {
   onSharedServerFailedAsync(failure: SharedMcpFailure): Promise<void>;
   onTitleAsync?(title: string): Promise<void>;
   onSteerable?(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold?: SteerHold | null): void;
+  onModeSwitchable?(switchTo: ((mode: string) => Promise<boolean>) | null): void;
   onSteerQueued?(steer: TurnSteer, read: Promise<void>): void;
   onCommandMovable?(command: MovableCommand): void;
   onCommandSettled?(toolUseId: string): void;

@@ -40,6 +40,7 @@ import { type ChatMember,
   type PlanUsage,
   type PlanWindow,
   type Provenance,
+  type ProviderMode,
   ReplyAction,
   ReplyPlan,
   ReplyRetryingPayload,
@@ -80,6 +81,7 @@ import { MessageFacts } from "../../models/message-facts.js";
 import { ModeCeiling } from "../../models/mode-ceiling.js";
 import { ModeGateItem } from "../../models/mode-gate-item.js";
 import { ModeGateVerdict } from "../../models/mode-gate-verdict.js";
+import { ModeInForce } from "../../models/mode-in-force.js";
 import type { MovableCommand } from "../../models/movable-command.js";
 import type { MoveNote } from "../../models/move-note.js";
 import type { MovedMessages } from "../../models/moved-messages.js";
@@ -204,6 +206,11 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private uncaptured: string | null = null;
   private checkpoint: string | null = null;
   private isCompared: boolean = false;
+  private modeSwitch: ((mode: string) => Promise<boolean>) | null = null;
+  private readonly inForce: ModeInForce = new ModeInForce();
+  private readonly modeAskIds: Set<string> = new Set();
+  private readonly modeApprovals: Map<string, Approval> = new Map();
+  private readonly allowedByMode: Map<string, Approval> = new Map();
   private readonly steerable: ((isHoldChanged: boolean) => Promise<void>) | null;
   private readonly account: string | null;
   private readonly pool: string | null;
@@ -645,7 +652,126 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.lastUpdate = updates.lastUpdate;
   }
 
+  public beginModeChoice(): () => void {
+    return this.inForce.beginChoice();
+  }
+
+  public takeModeInTurnAsync(takeAsync: () => Promise<void>): Promise<void> {
+    return this.inForce.takeInTurnAsync(takeAsync);
+  }
+
+  public modeSettledAsync(): Promise<void> {
+    return this.inForce.settledAsync();
+  }
+
+  public get modeVersion(): number {
+    return this.inForce.version;
+  }
+
+  public get isModeSettled(): boolean {
+    return this.inForce.isSettled;
+  }
+
+  public get workMode(): ProviderMode | null {
+    return this.ceiling.mode;
+  }
+
+  public restrictMode(mode: ProviderMode): void {
+    if (this.ceiling.restrict(mode))
+      this.levelChanged?.();
+  }
+
+  public lowerMode(): void {
+    this.inForce.lower();
+  }
+
+  public onModeSwitchable(switchTo: ((mode: string) => Promise<boolean>) | null): void {
+    this.modeSwitch = switchTo;
+  }
+
+  public async switchModeAsync(mode: ProviderMode): Promise<boolean> {
+    this.inForce.lower();
+    const switchTo = this.modeSwitch;
+    const gated = this.gated;
+    if (Object.isNull(switchTo) || Object.isNull(gated) || !this.isModeOpen || this.itemOf(gated.path, gated).planning)
+      return false;
+    try {
+      if (!await switchTo(mode.id))
+        return false;
+    }
+    catch (error) {
+      this.log?.write(Resources.formatModeUnconfirmed(this.message.id, Resources.formatFailureKind(error)));
+      if (this.isModeOpen)
+        this.stopRefused(Resources.modeUnconfirmed);
+      return false;
+    }
+    if (!this.isModeOpen)
+      return false;
+    this.gated = new ModeGateItem(gated.path, gated.reply, gated.kind, mode.id, gated.planning, gated.leftPlan, gated.planner, gated.ownerIds);
+    this.workingMode = mode.id;
+    this.ceiling.takeMode(mode.id);
+    this.levelChanged?.();
+    this.provenance = this.provenance.withMode(mode.id);
+    this.inForce.raise(mode.unrestricted);
+    await this.updateProvenanceAsync(false);
+    return true;
+  }
+
+  private get isModeOpen(): boolean {
+    return !this.finished && !this.run.isCancelled;
+  }
+
+  public noteModeAsk(ask: PermissionAsk): void {
+    this.modeAskIds.add(ask.id);
+  }
+
+  public async allowModeAsksAsync(): Promise<void> {
+    for (const id of [...this.modeApprovals.keys()])
+      await this.allowByModeAsync(id);
+  }
+
+  private async allowByModeAsync(id: string): Promise<void> {
+    const asked = this.modeApprovals.get(id);
+    const option = asked?.options.find(ReplyRun.isAllowedOnce);
+    if (Object.isUndefined(asked) || Object.isUndefined(option) || !await this.isAllowedByModeAsync() || !this.run.hasDecision(id))
+      return;
+    const allowed = asked.withDecision(option.id, ReplyRun.now());
+    if (!await this.approvals.updatePendingAsync(allowed))
+      return;
+    if (this.run.hasDecision(id)) {
+      this.allowedByMode.set(id, allowed);
+      this.run.decide(new ApprovalDecideParams(id, option.id));
+    }
+    else {
+      const cancelled = this.cancelledApproval(asked, ReplyRun.now());
+      await this.approvals.updateAsync(cancelled);
+      this.events.publish(new Event(EventName.ApprovalUpdated, cancelled.toJson()));
+    }
+  }
+
+  private async isAllowedByModeAsync(): Promise<boolean> {
+    for (;;) {
+      await this.inForce.settledAsync();
+      if (!this.inForce.allowsAsks || !this.isModeOpen || this.isPlanning)
+        return false;
+      const verdict = await this.grantVerdictAsync(ModeGatePath.Grant);
+      if (!Object.isNull(verdict.refusal))
+        return false;
+      if (this.inForce.allowsAsks && this.isModeOpen && !this.isPlanning && this.modeGeneration === verdict.generation)
+        return true;
+    }
+  }
+
+  private get isPlanning(): boolean {
+    return !Object.isNull(this.gated) && this.itemOf(this.gated.path, this.gated).planning;
+  }
+
+  private static isAllowedOnce(option: ApprovalOption): boolean {
+    return option.outcome === ApprovalOutcome.Approved && option.scope === ApprovalScope.Once;
+  }
+
   public async modeRefusalAsync(path: ModeGatePath): Promise<string | null> {
+    await this.inForce.settledAsync();
     const gated = this.gated;
     if (Object.isNull(this.gate) || Object.isNull(gated))
       return null;
@@ -653,6 +779,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   public async grantVerdictAsync(path: ModeGatePath, helper: string | null = null): Promise<ModeGateVerdict> {
+    await this.inForce.settledAsync();
     const gated = this.gated;
     if (Object.isNull(this.gate) || Object.isNull(gated))
       return new ModeGateVerdict(null, false);
@@ -982,11 +1109,22 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
 
   public async onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal, helper: string | null = null): Promise<string> {
     signal?.throwIfAborted();
+    const followsMode = Object.isNull(helper) && ask.followsMode;
+    const unasked = followsMode ? ask.options.find(ReplyRun.isAllowedOnce) : undefined;
+    if (!Object.isUndefined(unasked) && await this.isAllowedByModeAsync() && signal?.aborted !== true)
+      return unasked.id;
     const approval = new Approval(Guid.createVersion7().toString(), this.message.id, ask.kind, ask.nativeKind, ask.summary, ask.payload, ask.options,
       ApprovalStatus.Pending, null, ReplyRun.now(), null, [], null, ask.isSummaryWhole, [], [], ask.hidden);
     if (!Object.isNull(helper))
       this.helperApprovals.set(approval.id, helper);
-    return (await this.awaitDecisionAsync(approval, signal)).optionId;
+    else if (followsMode)
+      this.modeApprovals.set(approval.id, approval);
+    try {
+      return (await this.awaitDecisionAsync(approval, signal)).optionId;
+    }
+    finally {
+      this.modeApprovals.delete(approval.id);
+    }
   }
 
   public async onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal, helper: string | null = null): Promise<readonly QuestionAnswer[] | null> {
@@ -1028,6 +1166,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       ReplyRun.permissionOptionsOf(ask), ApprovalStatus.Pending, null, ReplyRun.now(), null, [], null, false, [], [], ReplyRun.hiddenOf(ask));
     if (readsOnly)
       this.readOnlyAsks.add(approval.id);
+    if (this.modeAskIds.delete(ask.id))
+      this.modeApprovals.set(approval.id, approval);
     try {
       return Resources.permissionAnswers.get((await this.awaitDecisionAsync(approval, signal)).optionId) ?? null;
     }
@@ -1036,6 +1176,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
     finally {
       this.readOnlyAsks.delete(approval.id);
+      this.modeApprovals.delete(approval.id);
     }
   }
 
@@ -2010,7 +2151,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (!this.run.isOpen || this.run.isCancelled)
       return this.run.awaitDecision(approval.id);
     const decision = this.run.awaitDecision(approval.id);
-    void decision.catch(() => undefined);
+    void decision.catch(ReplyRun.ignore);
     try {
       await this.approvals.insertAsync(approval);
     }
@@ -2028,6 +2169,44 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       await this.updateStatusAsync(MessageStatus.AwaitingApproval, null);
     }
     this.events.publish(new Event(EventName.ApprovalCreated, approval.toJson()));
+    await this.allowByModeAsync(approval.id);
+    let waiting = decision;
+    for (;;) {
+      const decided = await this.takeDecisionAsync(approval, waiting, signal);
+      const allowed = this.allowedByMode.get(approval.id);
+      this.allowedByMode.delete(approval.id);
+      if (Object.isUndefined(allowed))
+        return await this.checkDecisionAsync(approval, decided);
+      const isAllowed = await this.isAllowedByModeAsync();
+      if (!this.run.isOpen || this.run.isCancelled)
+        return await this.refuseDecisionAsync(approval, Resources.formatApprovalWithdrawn(approval.id), false, ApprovalRefusal.Stopped);
+      if (isAllowed) {
+        await this.requireWantedAsync(approval, signal);
+        this.events.publish(new Event(EventName.ApprovalUpdated, allowed.toJson()));
+        return decided;
+      }
+      waiting = this.run.awaitDecision(approval.id);
+      void waiting.catch(ReplyRun.ignore);
+      await this.approvals.updateAsync(approval);
+      if (this.isTurnOpen && this.run.isAwaitingDecision)
+        await this.updateStatusAsync(MessageStatus.AwaitingApproval, null);
+      await this.allowByModeAsync(approval.id);
+    }
+  }
+
+  private static ignore(): void {
+  }
+
+  private async requireWantedAsync(approval: Approval, signal: AbortSignal | undefined): Promise<void> {
+    if (signal?.aborted !== true)
+      return;
+    const cancelled = this.cancelledApproval(approval, ReplyRun.now(), signal);
+    await this.approvals.updateAsync(cancelled);
+    this.events.publish(new Event(EventName.ApprovalUpdated, cancelled.toJson()));
+    throw new ServiceException(ErrorCode.Conflict, Resources.formatApprovalWithdrawn(approval.id), [approval.id]);
+  }
+
+  private async takeDecisionAsync(approval: Approval, decision: Promise<ApprovalDecideParams>, signal: AbortSignal | undefined): Promise<ApprovalDecideParams> {
     const withdrawals: Promise<void>[] = [];
     const withdraw = (): void => {
       withdrawals.push(this.withdrawAsync(approval, signal));
@@ -2051,6 +2230,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
     if (this.isTurnOpen && !this.run.isAwaitingDecision)
       await this.updateStatusAsync(MessageStatus.Running, null);
+    return decided;
+  }
+
+  private async checkDecisionAsync(approval: Approval, decided: ApprovalDecideParams): Promise<ApprovalDecideParams> {
     if (!ReplyRun.grants(approval, decided))
       return decided;
     const verdict = await this.decisionVerdictAsync(approval);

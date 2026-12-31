@@ -19,6 +19,8 @@ export class ToolAskStep {
   public answered: Promise<unknown> = Promise.resolve();
   public decisionReason: string | undefined = undefined;
   public matchedAskRule: NonNullable<Parameters<CanUseTool>[2]["matchedAskRule"]> | undefined = undefined;
+  public decisionReasonType: string | undefined = undefined;
+  public requiresUserInteraction: boolean | undefined = undefined;
 
   public constructor(toolName: string, input: Record<string, unknown>, toolUseId: string = "tu-fake", agentId?: string, isBackground: boolean = false) {
     this.toolName = toolName;
