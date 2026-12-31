@@ -2180,12 +2180,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       if (!this.run.isOpen || this.run.isCancelled)
         return await this.refuseDecisionAsync(approval, Resources.formatApprovalWithdrawn(approval.id), false, ApprovalRefusal.Stopped);
       if (isAllowed) {
-        if (signal?.aborted === true) {
-          const cancelled = this.cancelledApproval(approval, ReplyRun.now(), signal);
-          await this.approvals.updateAsync(cancelled);
-          this.events.publish(new Event(EventName.ApprovalUpdated, cancelled.toJson()));
-          throw new ServiceException(ErrorCode.Conflict, Resources.formatApprovalWithdrawn(approval.id), [approval.id]);
-        }
+        await this.requireWantedAsync(approval, signal);
         this.events.publish(new Event(EventName.ApprovalUpdated, allowed.toJson()));
         return decided;
       }
@@ -2199,6 +2194,15 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   private static ignore(): void {
+  }
+
+  private async requireWantedAsync(approval: Approval, signal: AbortSignal | undefined): Promise<void> {
+    if (signal?.aborted !== true)
+      return;
+    const cancelled = this.cancelledApproval(approval, ReplyRun.now(), signal);
+    await this.approvals.updateAsync(cancelled);
+    this.events.publish(new Event(EventName.ApprovalUpdated, cancelled.toJson()));
+    throw new ServiceException(ErrorCode.Conflict, Resources.formatApprovalWithdrawn(approval.id), [approval.id]);
   }
 
   private async takeDecisionAsync(approval: Approval, decision: Promise<ApprovalDecideParams>, signal: AbortSignal | undefined): Promise<ApprovalDecideParams> {
