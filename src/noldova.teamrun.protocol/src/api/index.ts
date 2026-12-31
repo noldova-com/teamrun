@@ -74,6 +74,7 @@ export { AutomationHoldParams } from "../models/methods/automation-hold-params.j
 export { AutomationAgreeParams } from "../models/methods/automation-agree-params.js";
 export { SenderAutomation } from "../models/sender-automation.js";
 export { Work } from "../models/work.js";
+export { WorkingReply } from "../models/working-reply.js";
 export { WorkList } from "../models/methods/work-list.js";
 export { WorkClearParams } from "../models/methods/work-clear-params.js";
 export { PlansClearedPayload } from "../models/events/plans-cleared-payload.js";

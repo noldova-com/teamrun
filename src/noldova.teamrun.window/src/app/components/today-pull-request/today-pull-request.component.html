@@ -1,0 +1,41 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<nol-teamrun-today-row [teammate]="teammate()" [isSourced]="true" [now]="now()" [isGone]="isGone()" [nameId]="nameId()" (opened)="open()">
+  <div class="asks" [class.ready]="need().isReady">
+    <button #title type="button" class="nol-teamrun-today-open" [id]="titleId()" data-truncates [nolTooltip]="pullRequest().title"
+      [nolTooltipTruncated]="true"><span class="state" [class.failed]="need().item.isFailing">{{ state() }}</span>&ngsp;{{ pullRequest().title }}</button>
+    @if (need().isReady && question() === null) {
+      <span class="actions">
+        @if (need().methods.length === 1) {
+          @for (method of need().methods; track method) {
+            <button type="button" nol-button [variant]="secondary" [attr.aria-describedby]="contextIds()"
+              (click)="merge(method)">{{ resources.actingMergeLabel }}</button>
+          }
+        } @else {
+          <button type="button" nol-button [variant]="secondary" [attr.aria-describedby]="contextIds()" [nolMenuTriggerFor]="methods"
+            [nolMenuAlignment]="end">{{ resources.actingMergeLabel }}</button>
+        }
+      </span>
+    }
+  </div>
+  <span class="nol-teamrun-today-source" ngProjectAs=".nol-teamrun-today-source"><span class="icon" aria-hidden="true" [style.mask-image]="look().mask"
+    [style.background-color]="look().color"></span>{{ resources.formatTeammatePullRequestNumber(pullRequest().reference.number) }}</span>
+  @if (question(); as question) {
+    <div class="nol-teamrun-today-card" ngProjectAs=".nol-teamrun-today-card">
+      <nol-teamrun-pull-request-question [acting]="acting()" [question]="question" [number]="pullRequest().reference.number" [title]="pullRequest().title" />
+    </div>
+  }
+</nol-teamrun-today-row>
+<ng-template #methods>
+  <nol-menu [attr.aria-label]="resources.actingMergeLabel">
+    @for (method of need().methods; track method) {
+      <button type="button" nol-menu-item [label]="resources.actingMethodMenuLabels[method]" (triggered)="merge(method)"></button>
+    }
+  </nol-menu>
+</ng-template>

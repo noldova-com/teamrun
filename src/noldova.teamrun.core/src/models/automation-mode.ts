@@ -25,6 +25,10 @@ export class AutomationMode {
     this.name = name;
   }
 
+  public isSame(other: AutomationMode): boolean {
+    return this.isAt(other.shown);
+  }
+
   public get shown(): AutomationModeLevel {
     return new AutomationModeLevel(this.kind, this.id, this.level);
   }

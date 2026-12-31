@@ -469,7 +469,7 @@ describe("DocsShellComponent", () => {
       expect(nav.firstElementChild).toBe(lists[0]);
       expect(lists.map(t => DocsFixture.all(t, "a").map(u => u.textContent.trim()))).toEqual([
         ["TeamRun", "Getting started", "Install", "Find your way around"],
-        ["Today", "Chats", "Write to your teammates", "Teammates", "Permissions and plans", "Following and approving the work", "Projects and folders"],
+        ["Today", "Chats", "Write to your teammates", "Teammates", "Permissions and plans", "Following and approving the work", "Automations", "Projects and folders"],
         ["Organization", "Build your organization", "Message your team"],
         ["Tools teammates use", "Terminals", "Browser and pages", "Git and GitHub", "MCP servers", "Computer use", "Outside agents", "When usage runs out"],
         ["Providers and sign-in", "What each provider can do", "ACP agents"],

@@ -108,6 +108,11 @@ export class Resources {
   public static readonly scrollInputEvents: readonly string[] = ["wheel", "pointerdown", "keydown"];
   public static readonly lightCodeHeight: number = 32;
   public static readonly editsInput: string = "edits";
+  public static readonly chatIdInput: string = "chatId";
+  public static readonly messageIdInput: string = "messageId";
+  public static readonly writerInput: string = "writer";
+  public static readonly workInput: string = "work";
+  public static readonly timeInput: string = "time";
   public static readonly headingWordsSelector: string = ".work-fixed";
   public static readonly workerWordsSelector: string = ".work-worker .work-fixed";
   public static readonly namesLeftOutAttribute: string = "data-names-left-out";
@@ -400,6 +405,10 @@ export class Resources {
   public static readonly automationNextRoom: number = 48;
   public static readonly automationLastRoom: number = 36;
   public static readonly automationTimeGroupLabel: string = "At a set time";
+  public static readonly automationRunsLabel: string = "Runs";
+  public static readonly automationWaitsInside: string = "Something in here waits for you";
+  public static readonly automationFailedInside: string = "Something in here failed or turned itself off";
+  public static readonly automationIdArgument: string = "automationId";
   public static readonly todayLabel: string = "Today";
   public static readonly todayWord: string = "today";
   public static readonly tomorrowWord: string = "tomorrow";
@@ -456,6 +465,9 @@ export class Resources {
   public static readonly removeGlyph: IconName = "close";
   public static readonly permissionsGlyph: IconName = "shield";
   public static readonly unrestrictedModeGlyph: IconName = "warning";
+  public static readonly nextReplyModeGlyph: IconName = "schedule";
+  public static readonly nextReplySuffix: string = ", next reply";
+  public static readonly goOnMessage: string = "Go on with the work.";
   public static readonly planFirstGlyph: IconName = "checklist";
   public static readonly expandGlyph: IconName = "keyboard_arrow_down";
   public static readonly refreshGlyph: IconName = "refresh";
@@ -1335,8 +1347,6 @@ export class Resources {
   public static readonly startNewSessionLabel: string = "Start a new session";
   public static readonly programFocusOrigin: FocusOrigin = "program";
   public static readonly personAuthorId: string = "person";
-  public static readonly teammateColorCount: number = 8;
-  public static readonly defaultTeammateColor: number = 1;
   public static readonly teammateColorHashOffset: number = 2166136261;
   public static readonly teammateColorHashPrime: number = 16777619;
   public static readonly historyEstimate: number = 160;
@@ -1451,6 +1461,7 @@ export class Resources {
     ["teamrun_cancel_reminder", new ToolStepWords("Cancelling a reminder", "Cancelled a reminder", "cancel a reminder")],
     ["teamrun_set_chat_settings", new ToolStepWords("Changing a teammate's settings in a chat", "Changed a teammate's settings in a chat",
       "change a teammate's settings in a chat")],
+    ["teamrun_propose_automation", new ToolStepWords("Suggesting an automation", "Suggested an automation", "suggest an automation")],
     ["teamrun_organization_place", new ToolStepWords("Reading its place in the organization", "Read its place in the organization",
       "read its place in the organization")],
     ["teamrun_read_organization", new ToolStepWords("Reading the organization", "Read the organization", "read the organization")],
@@ -2010,6 +2021,9 @@ export class Resources {
   public static readonly teammatesDocumentName: string = "teamrun.teammates";
   public static readonly teammatesDocumentInstance: string = "teammates";
   public static readonly teammatesViewIcon: IconName = "group";
+  public static readonly automationsDocumentName: string = "teamrun.automations";
+  public static readonly automationsDocumentInstance: string = "automations";
+  public static readonly automationsViewIcon: IconName = "event_repeat";
   public static readonly organizationDocumentName: string = "teamrun.organization";
   public static readonly organizationDocumentInstance: string = "my-organization";
   public static readonly organizationOldDocumentInstance: string = "organization";
@@ -2025,6 +2039,8 @@ export class Resources {
   public static readonly scratchFoldersPageName: string = "teamrun.scratchFolders";
   public static readonly privateFoldersPageName: string = "teamrun.privateFolders";
   public static readonly lightCheckTextSelector: string = "nol-teamrun-work-check p";
+  public static readonly lightCheckSelector: string = "nol-teamrun-work-check";
+  public static readonly checkLookAttribute: string = "data-check-look";
   public static readonly windowsPlatformPrefix: string = "Win";
   public static readonly trashName: string = ProtocolResources.trashNameOf(navigator.platform);
   public static readonly scratchFoldersTitle: string = "Scratch folders";
@@ -2237,6 +2253,8 @@ export class Resources {
   public static readonly finishedTasksTitle: string = "Finished";
   public static readonly finishedToggleSelector: string = ".tasks-finished .tasks-toggle";
   public static readonly closedTaskGroupsStorageKey: string = "teamrun.closedTaskGroups";
+  public static readonly closedTodayGroupsStorageKey: string = "teamrun.closedTodayGroups";
+  public static readonly closedAutomationSectionsStorageKey: string = "teamrun.closedAutomationSections";
   public static readonly finishedTasksShown: number = 10;
   public static readonly listFollowDistance: number = 120;
   public static readonly backgroundTaskPageSize: number = 100;
@@ -2321,6 +2339,8 @@ export class Resources {
   public static readonly showArchivedChatsTitle: string = "Show archived chats";
   public static readonly showTeammatesCommand: string = "teamrun.showTeammates";
   public static readonly showTeammatesTitle: string = "Manage teammates";
+  public static readonly showAutomationsCommand: string = "teamrun.showAutomations";
+  public static readonly showAutomationsTitle: string = `Manage ${ProtocolResources.automationsWord}`;
   public static readonly showOrganizationChatCommand: string = "teamrun.showOrganizationChat";
   public static readonly showOrganizationChatTitle: string = "Show organization chat";
   public static readonly hideOrganizationChatCommand: string = "teamrun.hideOrganizationChat";
@@ -2419,8 +2439,19 @@ export class Resources {
   public static readonly todayWorkingHeadingId: string = "nol-teamrun-today-working";
   public static readonly todayFinishedTitle: string = "Finished";
   public static readonly todayFinishedHeadingId: string = "nol-teamrun-today-finished";
+  public static readonly todayNeedsListId: string = "nol-teamrun-today-needs-list";
+  public static readonly todayWorkingListId: string = "nol-teamrun-today-working-list";
+  public static readonly todayFinishedListId: string = "nol-teamrun-today-finished-list";
+  public static readonly todayHeadingLevel: number = 2;
+  public static readonly todayPartSelector: string = "nol-teamrun-today-row, .tasks-header";
+  public static readonly hoverSelector: string = ":hover";
+  public static readonly todayRoomProperty: string = "--nol-teamrun-today-room";
+  public static readonly mergeReadsAtOnce: number = 3;
+  public static readonly mergeReadAgainDelay: number = 10_000;
+  public static readonly todayCheckFailedLabel: string = "Check failed";
+  public static readonly todayReadyLabel: string = "Ready to merge";
   public static readonly todayFinishedShown: number = 8;
-  public static readonly todayClearLabel: string = "Clear";
+  public static readonly todayClearLabel: string = "Clear finished";
   public static readonly todayNotCleared: string = "TeamRun couldn't save it. Try again.";
   public static readonly todayEmpty: string = "Nothing needs you, and no teammate is working.";
   public static readonly todayNotRead: string = "TeamRun couldn't read who is working.";
@@ -2428,6 +2459,8 @@ export class Resources {
   public static readonly todayFilesLabel: string = "Files without a message";
   public static readonly todayNowLabel: string = "now";
   public static readonly unlistedReplyMilliseconds: number = 5_000;
+  public static readonly fewestWorkWords: number = 4;
+  public static readonly wordSegmenter: Intl.Segmenter = new Intl.Segmenter(undefined, { granularity: "word" });
   public static readonly todayHoldMilliseconds: number = 3_000;
   public static readonly todayRowSelector: string = "nol-teamrun-today-row";
   public static readonly todayOpenSelector: string = ".nol-teamrun-today-open";
@@ -4944,6 +4977,14 @@ export class Resources {
     return `${Resources.chatPermissionsLabel}: ${mode}`;
   }
 
+  public static formatReplyGoesOnIn(mode: string): string {
+    return `This reply goes on in ${mode}.`;
+  }
+
+  public static formatStopAndGoOn(mode: string): string {
+    return `Stop this reply and go on in ${mode}`;
+  }
+
   public static formatChatPermissionsOf(provider: string): string {
     return `${Resources.chatPermissionsLabel}${Resources.titleSeparator}${provider}`;
   }
@@ -5061,6 +5102,10 @@ export class Resources {
 
   public static formatDeleteAutomation(name: string): string {
     return `Delete “${name}”? A run that still works stops. Its chats stay.`;
+  }
+
+  public static formatAutomationSectionId(section: string): string {
+    return `nol-teamrun-automations-${section}`;
   }
 
   public static formatAutomationMenu(name: string): string {
@@ -6016,8 +6061,12 @@ export class Resources {
     return count === 0 ? Resources.todayTitle : `${Resources.todayTitle}, ${count}`;
   }
 
-  public static formatTodayOthers(names: readonly string[]): string {
-    return names.map(t => `, ${t}`).join(String.empty);
+  public static formatTodayFailed(count: number): string {
+    return `· ${count} failed`;
+  }
+
+  public static formatTodayPullRequestId(url: string): string {
+    return `nol-teamrun-today-pull-request-${encodeURIComponent(url)}`;
   }
 
   public static formatTodayFlagId(id: string): string {
@@ -6030,22 +6079,6 @@ export class Resources {
 
   public static formatSignInTo(label: string): string {
     return `${Resources.signInLabel} to ${label}`;
-  }
-
-  public static formatPiecesOfWork(count: number): string {
-    return Resources.formatCount(count, "piece of work", "pieces of work");
-  }
-
-  public static formatChatCount(count: number): string {
-    return Resources.formatCount(count, "chat", "chats");
-  }
-
-  public static formatSeveralWorksId(teammateId: string | null): string {
-    return `several-${teammateId ?? String.empty}`;
-  }
-
-  public static formatWorkText(text: string): string {
-    return String.isNullOrWhitespace(text) ? Resources.todayFilesLabel : text;
   }
 
   public static formatSince(milliseconds: number): string {

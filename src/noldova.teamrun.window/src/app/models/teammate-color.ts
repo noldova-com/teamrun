@@ -8,14 +8,13 @@
 
 import "@noldova/context.core";
 
-import type { Teammate } from "@noldova/teamrun.protocol";
+import { Resources as ProtocolResources, Teammate } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 
 export class TeammateColor {
   public static byCreation(teammates: readonly Teammate[]): ReadonlyMap<string, number> {
-    const ordered = teammates.toSorted((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
-    return new Map(ordered.map((t, index) => [t.id, index % (Resources.teammateColorCount - Resources.defaultTeammateColor) + Resources.defaultTeammateColor + 1]));
+    return Teammate.colorsByCreation(teammates);
   }
 
   public static of(teammateId: string | null, colors: ReadonlyMap<string, number> = new Map()): number | null {
@@ -29,6 +28,6 @@ export class TeammateColor {
     let hash = Resources.teammateColorHashOffset;
     for (let index = 0; index < teammateId.length; index++)
       hash = Math.imul(hash ^ teammateId.charCodeAt(index), Resources.teammateColorHashPrime) >>> 0;
-    return hash % Resources.teammateColorCount + 1;
+    return hash % ProtocolResources.teammateColorCount + 1;
   }
 }

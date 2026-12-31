@@ -8,18 +8,36 @@
 
 import { WorkKind } from "@noldova/desktop.protocol";
 import type { JsonObject } from "@noldova/context.json";
-import { Resources as CoreResources } from "@noldova/teamrun.core";
-import { AutomationEventKind, EventName, Resources as ProtocolResources, UrgentDelivery, type WaitingMessagesTaken } from "@noldova/teamrun.protocol";
+import { type AutomationMode, AutomationPlace, Resources as CoreResources } from "@noldova/teamrun.core";
+import {
+  AutomationEventKind, AutomationRepeat, type AutomationRule, type AutomationTime, type AutomationWatch, EventName, Resources as ProtocolResources,
+  UrgentDelivery, type WaitingMessagesTaken
+} from "@noldova/teamrun.protocol";
 import type { ProcessOrigin } from "@noldova/teamrun.providers";
 
 import { SaveStep } from "./enums/save-step.js";
 
 export class Resources {
+  public static readonly askMissingTeammate: JsonObject = { error: "TeammateNotFound", text: "The teammate is no longer available." };
+  public static readonly askMissingProvider: JsonObject = { error: "ProviderNotFound", text: "The provider is no longer available." };
+  public static readonly askMissingModel: JsonObject = { error: "ModelNotFound", text: "The provider no longer offers this model." };
+  public static readonly askMissingEffort: JsonObject = { error: "EffortNotFound", text: "The model does not offer this effort." };
+  public static readonly askClaude: string = "Claude";
+  public static readonly askAnthropic: string = "Anthropic";
+  public static readonly privateAskValue: RegExp = /@|\\|(?:^|\s)(?:[a-z]:|~|\.{1,2})?\/|:\/\//iu;
+  public static readonly askModelsField: string = "models";
+  public static readonly askEffortsField: string = "efforts";
+  public static readonly askModelsNotSaved: string = "Could not save the model list for command-line questions.";
+  public static readonly saveAskModels: string = "UPDATE providers SET json = json_set(json, '$.askModels', json(?)) "
+    + "WHERE id = ? AND json_extract(json, '$.askModels') IS NOT ? AND json_extract(json, '$.profileDir') IS ? "
+    + "AND json_extract(json, '$.serverAddress') IS ?";
+  public static readonly readAskModels: string = "SELECT id, json_object('models', json_extract(json, '$.askModels')) AS json FROM providers "
+    + "WHERE json_type(json, '$.askModels') = 'array'";
   public static readonly askFolder: string = "questions";
   public static readonly askSchemaField: string = "schema";
   public static readonly askUnsupported: JsonObject = { error: "IsolationUnavailable", text: "This provider cannot answer a question without tools." };
-  public static readonly askSignIn: JsonObject = { error: "NotSignedIn", text: "Sign in to the teammate's provider first." };
-  public static readonly askLimit: JsonObject = { error: "UsageExhausted", text: "The teammate's provider has no usage left." };
+  public static readonly askSignIn: JsonObject = { error: "NotSignedIn", text: "Sign in to the provider first." };
+  public static readonly askLimit: JsonObject = { error: "UsageExhausted", text: "The provider has no usage left." };
   public static readonly askCancelled: JsonObject = { error: "Cancelled", text: "The question was cancelled." };
   public static readonly askFailed: JsonObject = { error: "AskFailed", text: "The provider did not answer the question." };
 
@@ -207,6 +225,7 @@ export class Resources {
     [SaveStep.Flush]: "waiting for the disk to flush it"
   };
   public static readonly showAutomationsCommand: string = "showAutomations";
+  public static readonly automationIdArgument: string = "automationId";
   public static readonly automationOffNotice: string = "automationOff";
   public static readonly automationWaitsNotice: string = "automationWaits";
   public static readonly automationWaitsText: string = "It asks for your permission. Open its chat to answer.";
@@ -219,6 +238,47 @@ export class Resources {
   public static readonly providerKindArgument: string = "kind";
   public static readonly providerVersionArgument: string = "version";
   public static readonly openChatCommand: string = "openChat";
+  public static readonly proposeAutomationTool: string = "teamrun_propose_automation";
+  public static readonly proposeAutomationTitle: string = `Propose an ${ProtocolResources.automationWord}`;
+  public static readonly proposeAutomationDescription: string = `Proposes an ${ProtocolResources.automationWord}: TeamRun then starts you with a saved task at a time or when something happens on GitHub. Use it only when the person asks for that. `
+    + "They see the task, when it starts and the mode, and nothing is saved until they allow it. Give either repeat with its time, or event with a repository.";
+  public static readonly automationNameDescription: string = "A short name the person knows it by, of at most 60 characters, without @.";
+  public static readonly automationTextDescription: string = "The task each run gets, complete in itself: a run in a chat of its own starts with an empty session.";
+  public static readonly automationRepeatDescription: string = "How often: Daily or Weekdays at time, Once at date and time, or Hours for every so many hours.";
+  public static readonly automationTimeDescription: string = "The time on the person's computer, such as 08:00; not with Hours.";
+  public static readonly automationDateDescription: string = "The date, such as 2027-01-15; only with Once.";
+  public static readonly automationDaysDescription: string = "The days; only with Weekdays.";
+  public static readonly automationHoursDescription: string = "The hours between two runs, at least 1; only with Hours.";
+  public static readonly automationEventDescription: string = "What on GitHub starts it. Only people who can write to the repository cause a start, and the person's own comments don't.";
+  public static readonly automationRepositoryDescription: string = "The repository, as owner/name; with event.";
+  public static readonly automationOnlyMineDescription: string = "Whether only issues and pull requests the person opened count; true unless you say false.";
+  public static readonly automationInThisChatDescription: string = "Whether each run continues this chat. Otherwise it gets a chat of its own, with a fresh session each run.";
+  public static readonly repeatArgument: string = "repeat";
+  public static readonly timeArgument: string = "time";
+  public static readonly dateArgument: string = "date";
+  public static readonly daysArgument: string = "days";
+  public static readonly hoursArgument: string = "hours";
+  public static readonly eventArgument: string = "event";
+  public static readonly repositoryArgument: string = "repository";
+  public static readonly onlyMineArgument: string = "only_mine";
+  public static readonly inThisChatArgument: string = "in_this_chat";
+  public static readonly weekdayNames: readonly string[] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  public static readonly automationRunRefused: string = `A run that an ${ProtocolResources.automationWord} started can't add or change ${ProtocolResources.automationsWord}. Only the person or a reply to the person can.`;
+  public static readonly automationNeedsTeammate: string = `Only a teammate with a name can propose an ${ProtocolResources.automationWord}, and the default teammate has none. `
+    + "Tell the person to add a teammate and to ask it for this.";
+  public static readonly automationNoRunningTurn: string = `This call's turn has ended, so it can't propose an ${ProtocolResources.automationWord}.`;
+  public static readonly startsLabel: string = "Starts";
+  public static readonly automationTextLabel: string = "Task";
+  public static readonly automationModeLabel: string = "Mode";
+  public static readonly automationOwnMode: string = "The teammate's own";
+  public static readonly automationOwnChat: string = "A chat of its own";
+  public static readonly gitHubEventTexts: Readonly<Record<AutomationEventKind, string>> = {
+    [AutomationEventKind.CheckFailed]: "a check fails",
+    [AutomationEventKind.CheckPassed]: "all checks pass",
+    [AutomationEventKind.PullRequestOpened]: "a pull request opens",
+    [AutomationEventKind.IssueOpened]: "an issue opens",
+    [AutomationEventKind.Commented]: "an issue or a pull request gets a comment"
+  };
   public static readonly openChatIdArgument: string = "chatId";
   public static readonly rewindWork: string = "A chat is rewinding.";
   public static readonly moveWork: string = "A chat is moving to a project.";
@@ -250,6 +310,17 @@ export class Resources {
     [AutomationEventKind.IssueOpened]: "IssueOpened",
     [AutomationEventKind.Commented]: "Commented"
   };
+  public static readonly gitHubRestarts: ReadonlyMap<string, AutomationPlace> = new Map([
+    ["OtherRepository", AutomationPlace.OtherRepository],
+    ["OtherAccount", AutomationPlace.OtherAccount]
+  ]);
+  public static readonly gitHubCheckStates: ReadonlyMap<string, AutomationPlace> = new Map([
+    ["Checked", AutomationPlace.Same],
+    ["NotVisible", AutomationPlace.Hidden],
+    ["OtherRepository", AutomationPlace.OtherRepository],
+    ["OtherAccount", AutomationPlace.OtherAccount]
+  ]);
+  public static readonly gitHubActorsAtOnce: number = 40;
   public static readonly automationGitHubNotOn: string = "GitHub isn't on in this app, so nothing on GitHub can start this.";
   public static readonly gitHubIssueKind: string = "Issue";
   public static readonly gitHubNotOn: string = "TeamRun's GitHub part isn't on.";
@@ -1265,6 +1336,42 @@ export class Resources {
 
   public static formatReplyFailed(name: string | null): string {
     return Object.isNull(name) ? "A reply failed" : `${name}'s reply failed`;
+  }
+
+  public static formatProposeAutomationRequest(name: string, teammate: string): string {
+    return `Add the ${ProtocolResources.automationWord} "${name}", which starts ${teammate} by itself`;
+  }
+
+  public static formatAutomationMode({ name, level }: AutomationMode): string {
+    const shown = name ?? Resources.automationOwnMode;
+    if (Object.isNull(level))
+      return `${shown}. TeamRun doesn't know what this mode allows, so a run may work without asking you`;
+    return level === CoreResources.handOffUnrestrictedLevel ? `${shown}. A run works without asking you, also while you are away` : shown;
+  }
+
+  public static formatAutomationAdded(name: string): string {
+    return `Added "${name}". The person can change or remove it under ${ProtocolResources.automationsWord}.`;
+  }
+
+  public static formatAutomationStarts({ time, watch }: AutomationRule): string {
+    return [...Object.isNull(time) ? [] : [Resources.formatAutomationTime(time)], ...Object.isNull(watch) ? [] : [Resources.formatAutomationWatch(watch)]].join();
+  }
+
+  private static formatAutomationTime({ repeat, time, date, days, hours }: AutomationTime): string {
+    switch (repeat) {
+      case AutomationRepeat.Hours:
+        return hours === 1 ? "Every hour" : `Every ${String(hours)} hours`;
+      case AutomationRepeat.Once:
+        return `Once on ${String(date)} at ${String(time)}`;
+      case AutomationRepeat.Weekdays:
+        return `${days.map(t => Resources.weekdayNames[t]).join(", ")} at ${String(time)}`;
+      default:
+        return `Every day at ${String(time)}`;
+    }
+  }
+
+  private static formatAutomationWatch({ event, repository, isOnlyMine }: AutomationWatch): string {
+    return `When ${Resources.gitHubEventTexts[event]} in ${repository}, by someone who can write there${isOnlyMine ? ", only on what you opened" : String.empty}`;
   }
 
   public static formatAutomationWaits(name: string): string {

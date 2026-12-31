@@ -12,8 +12,8 @@ import { describe, it } from "node:test";
 import { OpeningOptions } from "../opening-options.ts";
 
 describe("OpeningOptions", () => {
-  it("compares with the last release in ten starts by default", () => {
-    assert.deepEqual(OpeningOptions.parse([]), new OpeningOptions(10, null));
+  it("compares with the last release in four turns by default", () => {
+    assert.deepEqual(OpeningOptions.parse([]), new OpeningOptions(4, null));
   });
 
   it("reads the starts and the release in any order", () => {

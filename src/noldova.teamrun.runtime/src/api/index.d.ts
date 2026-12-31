@@ -53,13 +53,19 @@ import type { Exception } from "@noldova/context.exceptions";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
   AppLook,
+  AutomationCheck,
   AutomationFindings,
+  AutomationMode,
+  AutomationOrigin,
+  AutomationPlace,
   ChatEngine,
   DatabaseContext,
   EventSubscription,
   IAcpAgentCatalog,
   IAppDescriptions,
   IAutomationWatcher,
+  IAutomationEngine,
+  IAutomationsService,
   ICommandStarter,
   IScratchTrash,
   ScratchTrashOutcome,
@@ -120,6 +126,7 @@ import type {
   Automation,
   AutomationEventKind,
   AutomationWatch,
+  AutomationRule,
   Chat,
   ChatWork,
   CreatedPullRequest,
@@ -1151,6 +1158,12 @@ export declare class Resources {
   /** The GitHub module's name of each event an automation waits for. */
   public static readonly gitHubEventKinds: Readonly<Record<AutomationEventKind, string>>;
   /** Why GitHub can't be read for an automation while the GitHub module isn't on. */
+  /** What TeamRun makes of the GitHub module's reasons to start over; any other means a lost place. */
+  public static readonly gitHubRestarts: ReadonlyMap<string, AutomationPlace>;
+  /** What TeamRun makes of the GitHub module's answers about people; any other means nobody is signed in. */
+  public static readonly gitHubCheckStates: ReadonlyMap<string, AutomationPlace>;
+  /** The most people the GitHub module takes in one question. */
+  public static readonly gitHubActorsAtOnce: number;
   public static readonly automationGitHubNotOn: string;
   /** Why GitHub can't be read for an automation when it doesn't show the repository. */
   public static formatAutomationRepositoryHidden(repository: string): string;
@@ -1878,6 +1891,8 @@ export declare class Resources {
   public static formatHeldRuntime(held: number, processor: number, times: ReadonlyMap<string, number>, requests: readonly string[]): string;
   /** The command that opens the page of the automations. */
   public static readonly showAutomationsCommand: string;
+  /** The argument naming the automation `showAutomations` leads to: `automationId`. */
+  public static readonly automationIdArgument: string;
   /** The kind of the notice that an automation turned itself off, without the module's id. */
   public static readonly automationOffNotice: string;
   /** The kind of the notice that a run of an automation waits for the person's permission, without the module's id. */
@@ -1905,6 +1920,80 @@ export declare class Resources {
   public static formatProviderNotUpdatedReason(reason: string): string;
   /** The window command that opens a chat, without the module's id: `openChat`. */
   public static readonly openChatCommand: string;
+  /** The tool that proposes an automation: `teamrun_propose_automation`. */
+  public static readonly proposeAutomationTool: string;
+  /** The title of `teamrun_propose_automation`. */
+  public static readonly proposeAutomationTitle: string;
+  /** The description of `teamrun_propose_automation`. */
+  public static readonly proposeAutomationDescription: string;
+  /** A description of an argument of `teamrun_propose_automation`. */
+  public static readonly automationNameDescription: string;
+  /** A description of an argument of `teamrun_propose_automation`. */
+  public static readonly automationTextDescription: string;
+  /** A description of an argument of `teamrun_propose_automation`. */
+  public static readonly automationRepeatDescription: string;
+  /** A description of an argument of `teamrun_propose_automation`. */
+  public static readonly automationTimeDescription: string;
+  /** A description of an argument of `teamrun_propose_automation`. */
+  public static readonly automationDateDescription: string;
+  /** A description of an argument of `teamrun_propose_automation`. */
+  public static readonly automationDaysDescription: string;
+  /** A description of an argument of `teamrun_propose_automation`. */
+  public static readonly automationHoursDescription: string;
+  /** A description of an argument of `teamrun_propose_automation`. */
+  public static readonly automationEventDescription: string;
+  /** A description of an argument of `teamrun_propose_automation`. */
+  public static readonly automationRepositoryDescription: string;
+  /** A description of an argument of `teamrun_propose_automation`. */
+  public static readonly automationOnlyMineDescription: string;
+  /** A description of an argument of `teamrun_propose_automation`. */
+  public static readonly automationInThisChatDescription: string;
+  /** An argument of `teamrun_propose_automation`. */
+  public static readonly repeatArgument: string;
+  /** An argument of `teamrun_propose_automation`. */
+  public static readonly timeArgument: string;
+  /** An argument of `teamrun_propose_automation`. */
+  public static readonly dateArgument: string;
+  /** An argument of `teamrun_propose_automation`. */
+  public static readonly daysArgument: string;
+  /** An argument of `teamrun_propose_automation`. */
+  public static readonly hoursArgument: string;
+  /** An argument of `teamrun_propose_automation`. */
+  public static readonly eventArgument: string;
+  /** An argument of `teamrun_propose_automation`. */
+  public static readonly repositoryArgument: string;
+  /** An argument of `teamrun_propose_automation`. */
+  public static readonly onlyMineArgument: string;
+  /** An argument of `teamrun_propose_automation`. */
+  public static readonly inThisChatArgument: string;
+  /** The days of the week, from Sunday. */
+  public static readonly weekdayNames: readonly string[];
+  /** Why a run an automation started proposes nothing. */
+  public static readonly automationRunRefused: string;
+  /** Why the default teammate proposes nothing, and what to do. */
+  public static readonly automationNeedsTeammate: string;
+  /** Why a call without a running turn proposes nothing. */
+  public static readonly automationNoRunningTurn: string;
+  /** A permission request detail's label, which the person sees. */
+  public static readonly startsLabel: string;
+  /** A permission request detail's label, which the person sees. */
+  public static readonly automationTextLabel: string;
+  /** A permission request detail's label, which the person sees. */
+  public static readonly automationModeLabel: string;
+  /** The mode's name when its provider names none. */
+  public static readonly automationOwnMode: string;
+  /** Where the runs write when not in an existing chat. */
+  public static readonly automationOwnChat: string;
+  /** What each event an automation can wait for is called on the card. */
+  public static readonly gitHubEventTexts: Readonly<Record<AutomationEventKind, string>>;
+  /** The card's title. */
+  public static formatProposeAutomationRequest(name: string, teammate: string): string;
+  /** The mode on the card, with what it does without asking where that is everything or unknown. */
+  public static formatAutomationMode(mode: AutomationMode): string;
+  /** The tool's answer once the automation is saved. */
+  public static formatAutomationAdded(name: string): string;
+  /** When a rule starts, in words. */
+  public static formatAutomationStarts(rule: AutomationRule): string;
   /** The argument naming the chat `openChat` opens: `chatId`. */
   public static readonly openChatIdArgument: string;
   public static readonly rewindWork: string;
@@ -2785,6 +2874,8 @@ export declare class TeamRunChanges {
   public static readonly resetSession: IToolDescriptor;
   /** `teamrun_move_command_to_background`: moves a direct report's running commands in a chat to the background, without asking. */
   public static readonly moveCommand: IToolDescriptor;
+  /** `teamrun_propose_automation`, which always asks the person first. */
+  public static readonly proposeAutomation: IToolDescriptor;
   /** `teamrun_flag_for_person`: puts one line in front of the person, for something that can wait, without asking. */
   public static readonly flag: IToolDescriptor;
   /** `teamrun_remove_flag`: takes back one of the caller's flags, without asking. */
@@ -3228,6 +3319,34 @@ export declare class OwnSettingsTool implements IToolHandler {
   public handleAsync(call: ToolCall): Promise<ToolResult>;
 }
 
+/**
+ * Handles `teamrun_propose_automation`: shows the person the task, when it starts and the mode, and saves nothing until they allow it, in every mode. A
+ * run that an automation started can't propose one.
+ */
+export declare class AutomationProposeTool implements IToolHandler {
+  /**
+   * Initializes the handler.
+   * @param moduleId The module's id.
+   * @param automations The automations, which it saves the allowed one in.
+   * @param engine The engine, which knows the caller's mode and whether an automation started the calling turn.
+   * @param senders The source of the calling turn's token.
+   * @param chats The chats, to name the chat in the ask.
+   * @param teammates The teammates, to name the teammate in the ask.
+   */
+  public constructor(moduleId: string, automations: Pick<IAutomationsService, "addAsync">,
+    engine: Pick<IAutomationEngine, "automationModeAsync" | "startedByItselfAsync">, senders: ISenderTokens, chats: IChatsService,
+    teammates: ITeammatesService);
+
+  /**
+   * Asks the person and saves the automation once they allow it.
+   * @param call The call.
+   * @returns A line that it was added.
+   * @throws {ToolFailureException} `Refused` for a run an automation started, for an ended turn and for a time or repository that isn't valid; the
+   * person's denial.
+   */
+  public handleAsync(call: ToolCall): Promise<ToolResult>;
+}
+
 /** An issue or pull request as the GitHub module's `git-github.references` answers it, with the fields TeamRun reads. */
 export interface IGitHubItem {
   /** What it is: `Issue` or `PullRequest`. */
@@ -3248,6 +3367,10 @@ export interface IGitHubRepositoryEvent {
   readonly isOwn: boolean;
   /** Whether the signed-in account opened the issue or the pull request. */
   readonly isOnOwnItem: boolean;
+  /** The id of the person who caused it, for checks the pull request's author; `null` where GitHub names none. */
+  readonly actorId: string | null;
+  /** Whether it is about a pull request whose branch lies in another repository, or one GitHub doesn't name. */
+  readonly isFromFork: boolean;
 }
 
 /** The GitHub module's service for what happens in a repository, `git-github.repositoryEvents`, as TeamRun calls it. */
@@ -3265,21 +3388,42 @@ export interface IGitHubRepositoryEvents {
   readAsync(host: string, path: string, kind: string, since: string | null, signal: AbortSignal): Promise<{
     readonly rows: readonly IGitHubRepositoryEvent[];
     readonly until: string | null;
-    readonly isRestarted: boolean;
+    /** Why the read couldn't go on from `since`, such as `OtherRepository`, or `null`. */
+    readonly restart: string | null;
+    /** The repository's id, `null` where `until` is. */
+    readonly repositoryId: string | null;
+    /** The id of the account it was read with, `null` where `until` is. */
+    readonly accountId: string | null;
     readonly isSignedIn: boolean;
+  }>;
+  /**
+   * Asks whether a read's repository and account are still the same ones, and who of these people can write to the repository now.
+   * @param host The repository's host.
+   * @param path The repository's owner and name.
+   * @param repositoryId The read's repository.
+   * @param accountId The read's account.
+   * @param actorIds The people, at most 40, each once.
+   * @param signal Withdraws the call.
+   * @returns The state, `Checked` where the people were asked for, and those of them who can write.
+   * @throws {MethodFailureException} When GitHub can't be asked.
+   */
+  checkActorsAsync(host: string, path: string, repositoryId: string, accountId: string, actorIds: readonly string[], signal: AbortSignal): Promise<{
+    readonly state: string;
+    readonly writerIds: readonly string[];
   }>;
 }
 
 /**
  * Looks at GitHub for the automations through the GitHub module, an optional dependency. Only what a person who can write to the repository caused starts
- * a run, a comment of the signed-in account's own never does, and a rule for one's own items leaves out the rest.
+ * a run, a comment of the signed-in account's own never does, nor do checks of a pull request from a fork, and a rule for one's own items leaves out the rest.
  */
 export declare class GitHubAutomationWatcher implements IAutomationWatcher {
   /** @param find Finds the GitHub module's service, or `null` while the module isn't on. */
   public constructor(find: () => IGitHubRepositoryEvents | null);
-  /** Whether a service found by its name has the method TeamRun calls. */
+  /** Whether a service found by its name has the methods TeamRun calls. */
   public static isRepositoryEvents(service: object): service is IGitHubRepositoryEvents;
   public readAsync(watch: AutomationWatch, cursor: string | null, signal: AbortSignal): Promise<AutomationFindings>;
+  public checkAsync(watch: AutomationWatch, origin: AutomationOrigin, actorIds: readonly string[], signal: AbortSignal): Promise<AutomationCheck>;
 }
 
 /** The GitHub module's service for one issue or pull request, `git-github.references`, as TeamRun calls it. */

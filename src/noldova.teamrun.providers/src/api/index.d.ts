@@ -6923,6 +6923,11 @@ export declare class Resources {
   public static readonly spaceRuns: RegExp;
   /** The field of a Claude Code ask's payload that says why Claude Code asks. */
   public static readonly askReasonField: string;
+  /**
+   * The kinds of reason Claude Code gives for an ask that its permission mode alone causes, so its Bypass permissions wouldn't ask. A rule, a safety
+   * check, a hook and every kind not listed here still wait for the person, and so does an ask that gives a reason without its kind.
+   */
+  public static readonly claudeModeReasonTypes: readonly string[];
   /** The control characters an approval's summary replaces with spaces: C0, DEL, C1 and the bidirectional controls. */
   public static readonly controlCharacters: RegExp;
   /**
@@ -7125,6 +7130,8 @@ export declare class Resources {
   public static readonly claudeSignOutCause: string;
   /** Why TeamRun started Claude Code again: "an update of Claude Code had to replace its files". */
   public static readonly claudeUpdateCause: string;
+  /** Why TeamRun started Claude Code again: "it didn't say whether it took a permission mode". */
+  public static readonly claudeModeUnknownCause: string;
   /** Why TeamRun started Claude Code again: "TeamRun had closed its session". */
   public static readonly claudeClosedCause: string;
   /** Why a background task ended when its provider signed out while its chat was idle, as its row and its reply's note show it. */
@@ -9678,6 +9685,14 @@ export declare class Resources {
   public static formatCodexSignOutTimedOut(milliseconds: number): string;
 
   /**
+   * Formats the log line of a mode Claude Code refused for a running reply, which keeps the one it had.
+   * @param mode The mode's name.
+   * @param error Claude Code's refusal.
+   * @returns The line.
+   */
+  public static formatClaudeModeRefused(mode: string, error: string): string;
+
+  /**
    * Formats the error for Claude Code not switching its permission mode in time.
    * @param mode The mode.
    * @param timeout The wait, in milliseconds.
@@ -10196,6 +10211,8 @@ export declare class ClaudeProjectSetup {
  * server or hook Claude Code starts itself gets it.
  */
 export declare class ClaudeAdapter implements IProviderAdapter {
+  /** Receives a catalog read by a turn to check whether the chosen model supports its speed. */
+  public keepSpeedCatalogAsync: ((provider: Provider, list: ProviderModelList) => Promise<void>) | null;
   /**
    * `true`: its turns take TeamRun's tools.
    */
@@ -10803,6 +10820,7 @@ export declare class ClaudeHiddenListener implements ITurnListener {
   public onWakeAsync(wake: TurnWake): Promise<WakeTurn | null>;
   public onSharedServerFailedAsync(failure: SharedMcpFailure): Promise<void>;
   public onTitleAsync(title: string): Promise<void>;
+  public onModeSwitchable(switchTo: ((mode: string) => Promise<boolean>) | null): void;
   public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold?: SteerHold | null): void;
   public onProgramExit(code: number | null, signal: string | null): void;
   public onRetrying(retry: TurnRetry | null): void;
@@ -12062,10 +12080,25 @@ export declare class ClaudeChat {
    * @param toolUseId The SDK's id of the tool use.
    * @param agentId The SDK's id of the sub-agent asking, or `undefined` for the session's own request.
    * @param reason Why Claude Code asks, which the request's payload carries; `null`, the default, when it gives no reason.
+   * @param followsMode Whether Claude Code asks only because of its permission mode, so the request is allowed unasked once the person chose Bypass
+   * permissions for the running reply; `false` by default.
    * @returns The decision.
    */
   public decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, agentId?: string,
-    reason?: string | null): Promise<PermissionResult>;
+    reason?: string | null, followsMode?: boolean): Promise<PermissionResult>;
+
+  /**
+   * The mode the running turn works in once it leaves its plan: the one the person chose while it ran, else the one it was asked for.
+   * @param asked The mode the turn was asked for.
+   * @returns The mode.
+   */
+  public workModeOf(asked: PermissionMode): PermissionMode;
+  /**
+   * Waits until Claude Code answered each mode a person chose for a running reply, or until the wait for an answer ended.
+   *
+   * @returns A promise that resolves once no such answer is awaited.
+   */
+  public modeSettledAsync(): Promise<void>;
 
   /**
    * Decides, before Claude Code runs any tool and in every permission mode, whether a turn TeamRun runs owns the call: a message's turn, a wake it opened,
@@ -12383,10 +12416,11 @@ export declare class ClaudeTurn {
    * turn's own.
    * @param resultsIn The turn that reports the tool's result, whose detail a denial marks; `null`, the default, for this turn.
    * @param reason Why Claude Code asks, which the request's payload carries in `Resources.askReasonField`; `null`, the default, when it gives none.
+   * @param followsMode Whether Claude Code asks only because of its permission mode, which the request passes on; `false` by default.
    * @returns Allow with the unchanged input, or with the answers, or deny.
    */
   public decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, subAgent?: string | null,
-    resultsIn?: ClaudeTurn | null, reason?: string | null): Promise<PermissionResult>;
+    resultsIn?: ClaudeTurn | null, reason?: string | null, followsMode?: boolean): Promise<PermissionResult>;
 
   /**
    * Builds the turn's result, with the turn's id: the uuid of its last top-level transcript entry, an assistant or user message, or `null`
@@ -16667,9 +16701,9 @@ export declare class PiAdapter implements IProviderAdapter {
 
   /**
    * Pi's `get_available_models` as `provider/id` models, kept for each profile folder until `refresh`; a reasoning model takes the thinking levels
-   * off to high, and Pi's current model is the default.
+   * off to high, and Pi's current model is the default. Isolated questions use a separate list without the person's extensions.
    */
-  public listModels(provider: Provider | null, refresh?: boolean, workingDirectory?: string | null, wait?: ISecretWait | null): Promise<ProviderModelList>;
+  public listModels(provider: Provider | null, refresh?: boolean, workingDirectory?: string | null, wait?: ISecretWait | null, isolated?: boolean): Promise<ProviderModelList>;
 
   /**
    * Runs an isolated turn, a chat's title or a handover summary: a Pi started with `--no-session`, `--no-tools` and `--no-extensions`, keeping only Pi's built-in
@@ -18305,6 +18339,11 @@ export declare class ClaudeLaunch {
    * @returns The launch with that trust.
    */
   public withTrustOf(other: ClaudeLaunch): ClaudeLaunch;
+
+  /**
+   * Whether the chat started in Bypass permissions, the only way Claude Code lets a session enter that mode.
+   */
+  public get isUnrestricted(): boolean;
 
   /**
    * Gives why another launch needs its own process.

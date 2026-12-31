@@ -103,14 +103,26 @@ Pipe a question to `ask` and give the teammate's name or id.
 printf '%s\n' 'Why did the command say "missing argument"?' | teamrun teamrun ask --teammate Reviewer -
 ```
 
-The teammate answers in text, even if you normally let them run commands.
-The question gives them no tools, files, permissions or other chats.
-TeamRun creates no chat and keeps neither the question nor the answer in the teammate's usage record.
-Under **Teammates**, the connection shows the last question's usage when the provider reports it.
+You can also ask a model directly without choosing a teammate.
+
+```sh
+printf '%s\n' 'Why did the command fail?' | teamrun teamrun ask --provider "$provider_id" --model "$model_id" --effort "$effort_id" -
+```
+
+Give just `--provider` and the final `-` to ask the provider’s default model.
+Omit `--effort` to use the model's default or when the model offers no effort choices.
+TeamRun checks the selection again and uses the same account order as in Settings where it applies.
+It counts a direct question against the provider and never substitutes another model or teammate.
+
+Both forms return text, even if you normally let the teammate run commands.
+Neither form gives the model tools, files, permissions or access to other chats.
+TeamRun creates no chat.
+For a teammate, the connection under **Teammates** shows the last question's usage when the provider reports it.
+The teammate's usage record contains neither the question nor the answer.
 
 Claude Code 2.1.290 or later, Local and Pi's built-in providers support this command.
 Claude and remote Pi models send the question and any answer schema to the chosen provider.
-Local models process the question on this computer.
+Local sends the question to the configured model server, which can run on this computer or another one.
 Only send text you are willing to share with that provider.
 Codex, Copilot and other ACP agents cannot guarantee this isolation, so TeamRun refuses the question without trying another provider.
 
@@ -133,15 +145,50 @@ The command reports these errors in JSON when you use `--json`.
 
 | Code | Exit | Meaning |
 | --- | --- | --- |
+| `NoRuntime` | 3 | With `--no-start`, no runtime is running (also applies to both lists below). |
+| `TeammateNotFound` | 1 | The teammate is no longer available. |
+| `ProviderNotFound` | 1 | The provider is no longer available. |
+| `ModelNotFound` | 1 | The provider does not offer this model. |
+| `EffortNotFound` | 1 | The model does not offer this effort. |
 | `IsolationUnavailable` | 1 | The provider is unavailable or cannot answer without tools. |
 | `NotSignedIn` | 1 | The provider needs a sign-in. |
-| `UsageExhausted` | 1 | The provider has no usage left. |
+| `UsageExhausted` | 1 | The provider has no usage left. When known, `details.resetsAt` gives the reset time in UTC (ISO 8601). |
 | `InvalidAnswer` | 1 | The reply did not match the schema. |
 | `AskFailed` | 1 | The provider failed to return an answer. |
 | `CallerUnavailable` | 1 | Windows could not identify the calling program. |
 | `Cancelled` | 1 | The program that asked ended. |
 | `Cancelled` | 6 | You interrupted the command. |
 | `DeadlineExceeded` | 6 | The timeout expired. |
+
+### Find a teammate or model
+
+Use `teamrun teamrun list-ask-teammates --json` or `teamrun teamrun list-ask-providers --json` to find choices for `ask`.
+The ordinary `list-teammates` and `list-providers` commands include account information.
+Each of the two `list-ask-` commands returns a JSON array in Settings order.
+Neither command starts a provider or checks sign-in.
+TeamRun remembers the last complete list of models for each provider, even after a restart.
+A failed or partial read leaves the previous list in place.
+Removing a provider or changing its server address or profile folder clears its list.
+
+- Each teammate has `id`, `name`, `avatar` and `provider`.
+  The avatar contains `initials` (text or null) and `color` (the `nol-avatar` author color from 1 to 8, or null).
+  Programs without the kit can ignore the color and show the initials or the first letter of the name.
+- A provider has `id`, `displayName`, `service` and `company`.
+  Use `displayName` for the person's label and `service` and `company` to say where the question goes.
+  When accounts follow an order, the provider list keeps the requested `id` but shows the name, service, company and models of the account that would answer now.
+  `service` and `company` are each null when unknown.
+- In the provider list, an absent `models` field means TeamRun has yet to read a complete list.
+  You can still ask the provider’s default model.
+  An empty `models` array means TeamRun found no available models.
+  Each model has `id`, `displayName`, `isDefault`, `efforts` and `defaultEffort`.
+  Each effort has `id` and `displayName`.
+  An empty array means the model offers no effort choices.
+  The default effort is an effort id or null when there is no default.
+
+Neither list nor an error includes account names, email addresses or plan usage.
+
+The list can change before the program sends a question.
+If a saved choice is missing, refresh the list and let the person choose again.
 
 ## Send a message
 

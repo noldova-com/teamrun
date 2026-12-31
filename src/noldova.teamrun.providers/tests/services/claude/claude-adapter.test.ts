@@ -30,7 +30,7 @@ import { ApiKeyVendor, AuthStatus, BackgroundTaskStatus, ChatMemberSettings, Cla
   SharedMcpTransport
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
-import { AgentSdkQueryFactory, ClaudeAdapter, ClaudeMemoryFolder, ClaudeProjectSetup, Deadline, InvalidOperationException, ProcessCommand,
+import { AgentSdkQueryFactory, ClaudeAdapter, ClaudeMemoryFolder, ClaudeProjectSetup, CommandRunner, Deadline, InvalidOperationException, ProcessCommand,
   ProviderAbilityTable, ProviderRefusedException, ProviderStoppedException, ProviderTimings, Resources, SharedMcpLaunch, type StartedProcess,
   ToolsUnavailableException } from "@noldova/teamrun.providers";
 
@@ -49,7 +49,8 @@ import { KeyCommandRun } from "../../fixtures/key-command-run.fixture.js";
 import { HeldCommand } from "../../fixtures/held-command.fixture.js";
 import { HeldSecretWait } from "../../fixtures/held-secret-wait.fixture.js";
 import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
-import { IsolatedPath } from "../../fixtures/isolated-path.fixture.js";
+import { ProviderSandbox } from "../../fixtures/provider-sandbox.fixture.js";
+import { UntimedVersionReader } from "../../fixtures/untimed-version-reader.fixture.js";
 import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
 import { NamedApiKeys } from "../../fixtures/named-api-keys.fixture.js";
 import { ProgramRecorder } from "../../fixtures/program-recorder.fixture.js";
@@ -1657,6 +1658,7 @@ export class ClaudeAdapterTests {
   @Timeout(180_000)
   public async runsAProjectsHookInARealClaudeCodeTurnOnlyOnceThePersonTrustedThatProjectAsync(): Promise<void> {
     using host = new ClaudeTestHost();
+    using sandbox = new ProviderSandbox(host.directory);
     await using model = await ScriptedMessagesServer.start();
     const provider = host.createProvider().withServerAddress(model.address);
     const marks = host.directory.resolve("marks.txt");
@@ -1674,9 +1676,8 @@ export class ClaudeAdapterTests {
       writeFileSync(join(folder, ".claude", "settings.json"), JSON.stringify({ hooks: { UserPromptSubmit: [{ hooks: [{ type: "command", command }] }] } }));
     }
     const exits: Promise<unknown>[] = [];
-    const starter = new WatchingProcessStarter((_, started) => exits.push(started.hasExited ? Promise.resolve() : once(started, Resources.exitEvent)));
-    const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeAdapterTests.realClaude(), []), { ...process.env }, "0.0.1-test",
-      new AgentSdkQueryFactory(starter), host.runner, host.versionReader, host.timings);
+    const starter = new WatchingProcessStarter((_, started) => exits.push(started.hasExited ? Promise.resolve() : once(started, Resources.exitEvent)), sandbox);
+    const adapter = ClaudeAdapterTests.realClaude(sandbox, new AgentSdkQueryFactory(starter), host.timings);
     const hooksOf = async (marked: string | null): Promise<string> => {
       writeFileSync(join(provider.profileDir, ".claude.json"), JSON.stringify({ hasCompletedOnboarding: true,
         projects: Object.isNull(marked) ? {} : { [realpathSync(marked).replaceAll("\\", "/")]: { hasTrustDialogAccepted: true } } }));
@@ -7245,6 +7246,11 @@ export class ClaudeAdapterTests {
   public async sendsASpeedOnlyForAListedModelThatListsItListingTheModelsFirstWhenItHasnt(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
+    const account = host.createProvider();
+    const catalogs: string[] = [];
+    adapter.keepSpeedCatalogAsync = async (provider, list) => {
+      catalogs.push([provider.id, ...list.models.map(t => t.id)].join());
+    };
     const listing = new FakeClaudeQuery([]);
     listing.models = [
       { value: "opus", displayName: "Opus", description: "Fast", supportsFastMode: true },
@@ -7254,7 +7260,7 @@ export class ClaudeAdapterTests {
     host.factory.next = listing;
     host.factory.queued.push(turn(), turn(), turn());
     const run = async (model: string): Promise<string> => {
-      await adapter.runTurn(host.createRequest("Hi", null, null, model, null, "fast"), new RecordingTurnListener(), new AbortController().signal);
+      await adapter.runTurn(host.createRequest("Hi", account, null, model, null, "fast"), new RecordingTurnListener(), new AbortController().signal);
       return JSON.stringify(host.factory.lastOptions?.settings);
     };
 
@@ -7262,6 +7268,7 @@ export class ClaudeAdapterTests {
     Assert.areEqual(JSON.stringify({ fastMode: true, spinnerTipsOverride: ClaudeAdapterTests.TIPS }), await run("opus"));
     Assert.areEqual(JSON.stringify({ fastMode: false, spinnerTipsOverride: ClaudeAdapterTests.TIPS }), await run("unlisted"));
     Assert.areEqual(4, host.factory.queries.length);
+    Assert.areEqual("acc-1,opus,sonnet", catalogs.join());
   }
 
   @TestMethod
@@ -8398,9 +8405,12 @@ export class ClaudeAdapterTests {
     return `Claude Code ${String(number)}'s model request`;
   }
 
-  private static realClaude(): string {
+  private static realClaude(sandbox: ProviderSandbox, factory: AgentSdkQueryFactory, timings: ProviderTimings,
+    environment: NodeJS.ProcessEnv = sandbox.environment, limit?: () => number | null): ClaudeAdapter {
     const folder = dirname(createRequire(import.meta.url).resolve(`@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/package.json`));
-    return join(folder, process.platform === "win32" ? "claude.exe" : "claude");
+    const command = new ProcessCommand(join(folder, process.platform === "win32" ? "claude.exe" : "claude"), []);
+    return new ClaudeAdapter(command, environment, "0.0.1-test", factory, new CommandRunner(sandbox), new UntimedVersionReader(sandbox), timings,
+      undefined, undefined, undefined, sandbox.homeDirectory, undefined, undefined, undefined, undefined, undefined, limit);
   }
 
   @TestMethod
@@ -8687,6 +8697,7 @@ export class ClaudeAdapterTests {
   @TestMethod
   public async sendsARealClaudeCodeTurnOnlyToItsModelServerWithNoneOfThePersonsRoutingOrCredentialsAsync(): Promise<void> {
     using host = new ClaudeTestHost();
+    using sandbox = new ProviderSandbox(host.directory);
     await using server = await RecordingModelServer.start();
     await using elsewhere = await RecordingModelServer.start();
     const provider = host.createProvider().withServerAddress(server.address);
@@ -8697,11 +8708,10 @@ export class ClaudeAdapterTests {
     writeFileSync(join(String(provider.profileDir), "settings.json"), JSON.stringify({ env: personal, apiKeyHelper: "echo helper-marker" }));
     mkdirSync(host.directory.resolve(".claude"), { recursive: true });
     writeFileSync(host.directory.resolve(".claude", "settings.local.json"), JSON.stringify({ env: personal }));
-    const environment = { ...process.env, CLAUDE_CODE_USE_VERTEX: "1", ANTHROPIC_VERTEX_PROJECT_ID: "vertex-marker", AWS_BEARER_TOKEN_BEDROCK: "bedrock-marker",
+    const environment = { ...sandbox.environment, CLAUDE_CODE_USE_VERTEX: "1", ANTHROPIC_VERTEX_PROJECT_ID: "vertex-marker", AWS_BEARER_TOKEN_BEDROCK: "bedrock-marker",
       ANTHROPIC_FOUNDRY_API_KEY: "foundry-marker", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", NO_PROXY: "example.invalid", no_proxy: String.empty };
     const processes: StartedProcess[] = [];
-    const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeAdapterTests.realClaude(), []), environment, "0.0.1-test",
-      new AgentSdkQueryFactory(new WatchingProcessStarter((_, started) => processes.push(started))), host.runner, host.versionReader, host.timings);
+    const adapter = ClaudeAdapterTests.realClaude(sandbox, new AgentSdkQueryFactory(new WatchingProcessStarter((_, started) => processes.push(started), sandbox)), host.timings, environment);
     const request = host.createRequest("Hello", provider, null, LocalChatServer.MODEL, null, null, null, 32768);
 
     const result = await Wait.namedAsync("The real Claude Code's turn did not end.", () => adapter.runTurn(request, new RecordingTurnListener(), new AbortController().signal));
@@ -8719,6 +8729,7 @@ export class ClaudeAdapterTests {
   @TestMethod
   public async looksForNoRunningEditorsInARealClaudeCodeTurnSoNothingItLeavesHoldsTheChatsFolderAsync(): Promise<void> {
     using host = new ClaudeTestHost();
+    using sandbox = new ProviderSandbox(host.directory);
     await using model = await ScriptedMessagesServer.start();
     model.answer = () => [{ type: "text", text: "Done." }];
     const tools = host.directory.resolve("tools");
@@ -8731,12 +8742,11 @@ export class ClaudeAdapterTests {
       writeFileSync(join(tools, "ps"), `#!/bin/sh\necho "listed $*" >> "${listings}"\n`);
       chmodSync(join(tools, "ps"), 0o755);
     }
-    const environment = { ...IsolatedPath.environment([tools, String(process.env["PATH"])].join(delimiter)), TERM_PROGRAM: String.empty };
+    const environment = { ...sandbox.environment, PATH: [tools, sandbox.environment["PATH"]].join(delimiter), TERM_PROGRAM: String.empty };
     const provider = host.createProvider().withServerAddress(model.address);
     const exits: Promise<unknown>[] = [];
-    const starter = new WatchingProcessStarter((_, started) => exits.push(started.hasExited ? Promise.resolve() : once(started, Resources.exitEvent)));
-    const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeAdapterTests.realClaude(), []), environment, "0.0.1-test", new AgentSdkQueryFactory(starter),
-      host.runner, host.versionReader, host.timings);
+    const starter = new WatchingProcessStarter((_, started) => exits.push(started.hasExited ? Promise.resolve() : once(started, Resources.exitEvent)), sandbox);
+    const adapter = ClaudeAdapterTests.realClaude(sandbox, new AgentSdkQueryFactory(starter), host.timings, environment);
 
     const result = await Wait.namedAsync("The real Claude Code's turn did not end.", () => adapter.runTurn(host.createRequest("Hello", provider, null, LocalChatServer.MODEL, null, null, null, 32768),
       new RecordingTurnListener(), new AbortController().signal));
@@ -8753,13 +8763,15 @@ export class ClaudeAdapterTests {
   @TestData(true)
   public async keepsAWakeThatARealClaudeCodeSessionStartsOnItsOwnFromAServerItConnectedOnceTheChatTurnsReadOnlyAsync(readOnly: boolean): Promise<void> {
     using host = new ClaudeTestHost();
+    using sandbox = new ProviderSandbox(host.directory);
     await using model = await ScriptedMessagesServer.start();
     await using docs = await CountingMcpServer.start();
     await using command = await HeldCommand.start();
     const follower = new RecordingTurnListener();
-    follower.defaultDecision = "allow";
     const steps = new TestSteps(() => JSON.stringify({ methods: docs.methods, details: follower.details.map(t => t.text) }));
     const tool = `mcp__docs__${CountingMcpServer.TOOL}`;
+    if (!readOnly)
+      follower.allowOnce(tool, { tool, input: { text: "hello" } }, "allow");
     const answer = (tools: readonly string[], conversation: string): readonly Record<string, unknown>[] => tools.length === 0
       ? [{ type: "text", text: "Title" }]
       : conversation.includes(`toolu_${tool}`) ? [{ type: "text", text: "Wrote" }]
@@ -8784,10 +8796,9 @@ export class ClaudeAdapterTests {
       steps.mark(ClaudeAdapterTests.startedAs(number));
       started.once(Resources.exitEvent, () => steps.mark(`Claude Code ${String(number)} exited`));
       exits.push(started.hasExited ? Promise.resolve() : once(started, Resources.exitEvent));
-    });
+    }, sandbox);
     const factory = new AbortRecordingQueryFactory(starter);
-    const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeAdapterTests.realClaude(), []), { ...process.env }, "0.0.1-test", factory, host.runner,
-      host.versionReader, host.timings);
+    const adapter = ClaudeAdapterTests.realClaude(sandbox, factory, host.timings);
     const listener = new RecordingTurnListener();
     listener.wakeTurn = new WakeTurn({}, false, undefined, null,
       () => Promise.resolve(readOnly ? new WakeReach(true, null, []) : new WakeReach(false, provider, [definition])));
@@ -8943,6 +8954,7 @@ export class ClaudeAdapterTests {
   @TestData(3, 3)
   public async runsARealClaudeCodeReplyPast400StepsWhenUnlimitedAndStopsItAtANumberAsync(limit: number | null, steps: number): Promise<void> {
     using host = new ClaudeTestHost();
+    using sandbox = new ProviderSandbox(host.directory);
     await using model = await ScriptedMessagesServer.start();
     const file = host.directory.resolve("note.txt");
     writeFileSync(file, "A note.");
@@ -8960,10 +8972,8 @@ export class ClaudeAdapterTests {
     };
     const provider = host.createProvider().withServerAddress(model.address);
     const exits: Promise<unknown>[] = [];
-    const starter = new WatchingProcessStarter((_, started) => exits.push(started.hasExited ? Promise.resolve() : once(started, Resources.exitEvent)));
-    const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeAdapterTests.realClaude(), []), { ...process.env, CLAUDE_CODE_MAX_TURNS: "5" }, "0.0.1-test",
-      new AgentSdkQueryFactory(starter), host.runner, host.versionReader, host.timings, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
-      undefined, undefined, () => limit);
+    const starter = new WatchingProcessStarter((_, started) => exits.push(started.hasExited ? Promise.resolve() : once(started, Resources.exitEvent)), sandbox);
+    const adapter = ClaudeAdapterTests.realClaude(sandbox, new AgentSdkQueryFactory(starter), host.timings, { ...sandbox.environment, CLAUDE_CODE_MAX_TURNS: "5" }, () => limit);
 
     const result = await adapter.runTurn(host.createRequest("Read the note", provider, null, LocalChatServer.MODEL, null, null, Resources.bypassPermissionMode, 200_000),
       new RecordingTurnListener(), stalled.signal);
@@ -8980,12 +8990,12 @@ export class ClaudeAdapterTests {
   @TestMethod
   public async passesTheChosenLevelToTheModelServerInARealClaudeCodeTurnAsync(): Promise<void> {
     using host = new ClaudeTestHost();
+    using sandbox = new ProviderSandbox(host.directory);
     await using model = await ScriptedMessagesServer.start();
     const provider = host.createProvider().withServerAddress(model.address);
     const exits: Promise<unknown>[] = [];
-    const starter = new WatchingProcessStarter((_, started) => exits.push(started.hasExited ? Promise.resolve() : once(started, Resources.exitEvent)));
-    const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeAdapterTests.realClaude(), []), process.env, "0.0.1-test", new AgentSdkQueryFactory(starter),
-      host.runner, host.versionReader, host.timings);
+    const starter = new WatchingProcessStarter((_, started) => exits.push(started.hasExited ? Promise.resolve() : once(started, Resources.exitEvent)), sandbox);
+    const adapter = ClaudeAdapterTests.realClaude(sandbox, new AgentSdkQueryFactory(starter), host.timings);
 
     const result = await Wait.namedAsync("The real Claude Code's turn did not end.", () => adapter.runTurn(host.createRequest("Hello", provider, null, LocalChatServer.MODEL, "xhigh", null, null, 32768),
       new RecordingTurnListener(), new AbortController().signal));

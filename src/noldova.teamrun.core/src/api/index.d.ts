@@ -32,6 +32,7 @@ import type {
   AutomationIdParams,
   AutomationModeLevel,
   AutomationOffer,
+  AutomationRule,
   AutomationSaveParams,
   AutomationsPayload,
   AutomationSwitchParams,
@@ -1719,6 +1720,13 @@ export interface ITurnListener {
    * @param hold Why the turn can't take a message now although it may later, which the waiting message shows; `null`, the default, for no reason.
    */
   onSteerable?(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold?: SteerHold | null): void;
+  /**
+   * Offers a way to change the running turn's permission mode. Only an adapter whose provider was shown to take a mode during a turn offers it,
+   * once the turn can take one, and withdraws it with `null` before the turn ends; absent on a listener whose turn keeps its mode.
+   * @param switchTo Gives the turn the mode with the id, resolving `true` once every later request follows it, and `false` when the turn
+   *   surely keeps the mode it had; a rejection says that it can't be told, which stops the reply; `null` withdraws it.
+   */
+  onModeSwitchable?(switchTo: ((mode: string) => Promise<boolean>) | null): void;
   /**
    * Reports that a steer's message waits in the provider's own queue, for a provider that takes one before its model gets it; absent on a listener
    * that takes no steer. The adapter reports it before that steer resolves; a steer it never reports reached the model once it resolved `true`.
@@ -4068,7 +4076,9 @@ export interface IChatEngine {
    * order they were added. A send that fails keeps the message with its failure, and the next goes. They are kept in
    * the database: after a restart, `reconcileAsync` sends them.
    * A Steer message goes into a running reply once its turn offers a steer through `ITurnListener.onSteerable`, one at a time per chat:
-   * the reply of a teammate it names, or any running reply when it names none. Taken, it leaves the waiting messages and is kept in the
+   * the reply of the one teammate it is for. It is for the teammates it mentions and those whose flags it answers; only when there are none is it
+   * for the chosen teammate it carries, and with none chosen for any running reply. A message for several goes into no reply: it waits, and then
+   * goes to each of them once. Taken, it leaves the waiting messages and is kept in the
    * chat as a person's message whose `Text` detail names that reply in `Resources.steeredIntoField`, with its files copied as a sent
    * message's; refused, or with a file that can't be copied, it waits as Queue. One the provider never answered for is listed with
    * `Resources.steerUncertain` and goes only when the person sends or edits it. Until a reply offers a steer, it waits like Queue.
@@ -5245,6 +5255,8 @@ export declare class Resources {
   public static readonly automationNoReply: string;
   /** How long TeamRun waits between two looks at GitHub for one automation, in milliseconds. */
   public static readonly automationWatchInterval: number;
+  /** How long an event waits for an answer from GitHub before it is dropped, in milliseconds. */
+  public static readonly automationAskPeriod: number;
   /** With how many events waiting for a run TeamRun looks for no more. */
   public static readonly automationEventsKept: number;
   /** How many runs GitHub starts at most within the period, for one automation. */
@@ -5253,8 +5265,18 @@ export declare class Resources {
   public static readonly automationStartsPeriod: number;
   /** The note of an automation that GitHub has started that often. */
   public static readonly automationStartsReached: string;
-  /** The line of a run for what happened on GitHub and couldn't be read any more. */
-  public static readonly automationEventsMissed: string;
+  /** The line of the history for what happened on GitHub and couldn't be read any more, while the automation goes on. */
+  public static readonly automationEventsPassedOver: string;
+  /** The line of the history once another repository has the address. */
+  public static readonly automationRepositoryReplaced: string;
+  /** The line of the history once another account is used for the repository. */
+  public static readonly automationAccountReplaced: string;
+  /** Why an event starts nothing: its person can't write to the repository any more. */
+  public static readonly automationCannotWrite: string;
+  /** Why an event starts nothing: the account doesn't see the repository any more. */
+  public static readonly automationRepositoryUnseen: string;
+  /** Why an event starts nothing: GitHub gave no answer for an hour. */
+  public static readonly automationNotAnswered: string;
   /** The note of an automation turned off since its mode may allow more than when the person saved it, and why a start is refused after that. */
   public static readonly automationModeRaised: string;
   /** The same where TeamRun can't tell any more what the mode allows. */
@@ -5263,12 +5285,16 @@ export declare class Resources {
   public static readonly automationModeOffered: string;
   /** What it says while there is nothing to offer: TeamRun can't tell the level, the mode is gone, the teammate has less, or it allows no more after all. */
   public static readonly automationModeChanged: string;
+  /** Why a reply stopped whose provider didn't say whether it took the mode the person chose. */
+  public static readonly modeUnconfirmed: string;
   /** Why a save is refused: the automation has another mode than when the form opened, or the chosen one allows more than the form showed. */
   public static readonly automationModeOutdated: string;
   /** Why agreeing to a level is refused: the automation or its mode changed since the person saw the offer. */
   public static readonly automationOfferPassed: string;
-  /** The note of an automation turned off since what happened on GitHub can't be followed from its place any more. */
-  public static readonly automationPlaceLost: string;
+  /** The note of an automation turned off since another repository has the address. */
+  public static readonly automationOtherRepository: string;
+  /** The note of an automation turned off since another account is used for the repository. */
+  public static readonly automationOtherAccount: string;
   /** The note of an automation while GitHub can't be read, when the failure has no words of its own. */
   public static readonly automationWatchFailed: string;
   /** The page of an issue or a pull request. */
@@ -5277,10 +5303,14 @@ export declare class Resources {
   public static formatAutomationEvent(event: AutomationEvent): string;
   /** Why a run started: the first event, and how many more there were. */
   public static formatAutomationEvents(events: readonly AutomationEvent[]): string;
+  /** The line of the history for events that started nothing, with the reason. */
+  public static formatAutomationNotStartedAfter(events: readonly AutomationEvent[], reason: string): string;
   /** A run's message: the saved task, and below it what happened on GitHub, if anything did. */
   public static formatAutomationText(text: string, events: readonly AutomationEvent[]): string;
   /** The refusal of one more automation than TeamRun keeps. */
   public static readonly automationsFull: string;
+  /** Why nothing was saved when the mode the person was shown isn't the teammate's any more. */
+  public static readonly automationModeMoved: string;
   /** The refusal of a rule that runs once, whose time has passed. */
   public static readonly automationTimePassed: string;
   /** The refusal of a start by hand while the last run works. */
@@ -6403,8 +6433,10 @@ export declare class Resources {
   public static readonly worksKept: number;
   /** How long ended work stays in the database, in milliseconds: 30 days. */
   public static readonly workKeptTime: number;
-  /** How many characters of its message a listed piece of work gives. */
+  /** How many characters of its message and of its answer a listed piece of work gives. */
   public static readonly workTextLength: number;
+  /** How many characters of the message it answers a listed reply gives: enough to get past a quote at its start. */
+  public static readonly workAskedLength: number;
   /** The column of a message's piece of work. */
   public static readonly workIdColumn: string;
   /** The column of a message's status. */
@@ -6452,8 +6484,8 @@ export declare class Resources {
   public static readonly hideWorksBeyond: string;
   /** Deletes the ended work before a time or beyond the newest. */
   public static readonly deleteOldWorks: string;
-  /** Reads the work that goes on as `Work` JSON, the newest first. */
-  public static readonly selectWorkingWorks: string;
+  /** Reads what each reply that hasn't ended is about as `WorkingReply` JSON. */
+  public static readonly selectWorkingReplies: string;
   /** Reads the finished work not hidden since a time as `Work` JSON, the newest first. */
   public static readonly selectFinishedWorks: string;
   /** The open reply steps migration's fixed id: `20261214110000_OpenReplySteps`. */
@@ -7306,6 +7338,8 @@ export declare class Resources {
    * be stored, so it stays in the waiting messages until it can; the next waiting message goes on.
    */
   public static formatSteeredMessageNotKept(chatId: string, failureKind: string): string;
+  /** The log line for a running reply whose provider didn't say whether it took the permission mode the person chose, which stops the reply. */
+  public static formatModeUnconfirmed(replyId: string, failureKind: string): string;
   /** The log line for a steer the provider never answered for; the message waits for the person. */
   public static formatSteerUnknown(replyId: string, failureKind: string): string;
   /**
@@ -10891,9 +10925,6 @@ export declare class Resources {
   /** Refuses to take back a flag that isn't open or isn't the teammate's. */
   public static formatPersonFlagNotFound(flagId: string): string;
 
-  /** Gives the statement that reads pieces of work as `Work` JSON: whose last reply is `replyId`, for the works that meet `condition`. */
-  public static formatSelectWorks(replyId: string, condition: string): string;
-
   /** The log line for finished work that couldn't be saved. */
   public static formatWorksNotSaved(kind: string): string;
 
@@ -12489,6 +12520,11 @@ export declare class ApprovalAsk {
    * What the approval shows once the request has ended, for a call that types text; `null` for every other call.
    */
   public readonly hidden: HiddenRequest | null;
+  /**
+   * Whether the provider asks only because of the turn's permission mode, so its unrestricted mode wouldn't ask. Such a request is allowed when
+   * the person chooses an unrestricted mode while it is open; every other one keeps waiting for them.
+   */
+  public readonly followsMode: boolean;
 
   /**
    * Initializes the ask.
@@ -12500,6 +12536,7 @@ export declare class ApprovalAsk {
    * @param options The offered options; at least one.
    * @param isSummaryWhole Whether the summary holds the whole request, character for character; `false`, the default, when that isn't known.
    * @param hidden What the approval shows once the request has ended; `null`, the default, when nothing is hidden.
+   * @param followsMode Whether the provider asks only because of the turn's permission mode; `false`, the default, when that isn't known.
    * @throws ArgumentException when a text is blank or there are no options.
    */
   public constructor(
@@ -12510,7 +12547,8 @@ export declare class ApprovalAsk {
     payload: JsonValue,
     options: readonly ApprovalOption[],
     isSummaryWhole?: boolean,
-    hidden?: HiddenRequest | null);
+    hidden?: HiddenRequest | null,
+    followsMode?: boolean);
 }
 
 /**
@@ -15042,6 +15080,8 @@ export declare class WakeTurn implements ITurnListener {
   /** @inheritdoc */
   public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold?: SteerHold | null): void;
   /** @inheritdoc */
+  public onModeSwitchable(switchTo: ((mode: string) => Promise<boolean>) | null): void;
+  /** @inheritdoc */
   public onCommandSettled(toolUseId: string): void;
   /** @inheritdoc */
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string>;
@@ -17469,6 +17509,11 @@ export declare class WindowsService implements IWindowsService {
  * The registered provider adapters, keyed by provider id.
  */
 export declare class ProviderKindRegistry {
+  /** Receives each catalog for a saved provider. Only complete results are kept. */
+  public keepCatalogAsync: ((provider: Provider, list: ProviderModelList, isolated?: boolean) => Promise<void>) | null;
+  /** Reads a catalog while holding the provider in use and passes it to the catalog keeper. */
+  public catalogAsync(adapter: IProviderAdapter, provider: Provider | null, read: () => Promise<ProviderModelList>, signal?: AbortSignal | null): Promise<ProviderModelList>;
+
   /**
    * Which kinds' programs are in use, and which are being updated.
    */
@@ -18480,6 +18525,9 @@ export declare class SustainRouter {
    */
   public nextAsync(teammate: Teammate, own: TeammateFallback, tried: ReadonlySet<string>, current?: string | null,
     transaction?: SqlTransaction, pinned?: readonly TeammateFallback[]): Promise<TeammateFallback | null>;
+
+  /** Chooses an account for the same model from the order alone, leaving out accounts that cannot take this question. */
+  public nextInOrderAsync(order: AccountOrder, own: TeammateFallback, skip: ReadonlySet<string>): Promise<TeammateFallback | null>;
 
   /**
    * Finds the account a teammate works on: `Teammate.worksOn`'s in all its chats, else, as where the chat has another account, its session's in the chat.
@@ -21224,6 +21272,66 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold?: SteerHold | null): void;
 
   /**
+   * Keeps the turn's way to change its permission mode, or drops it.
+   * @param switchTo The adapter's way, or `null`.
+   */
+  public onModeSwitchable(switchTo: ((mode: string) => Promise<boolean>) | null): void;
+
+  /**
+   * Begins the person's choice of another mode: until it ends, no request is allowed by the reply's mode, and every check of the mode waits.
+   * @returns Ends the choice.
+   */
+  public beginModeChoice(): () => void;
+
+  /**
+   * Gives the running turn the person's choices one after another, in the order they are given.
+   * @param takeAsync Takes one choice.
+   * @returns Resolves once it is taken.
+   */
+  public takeModeInTurnAsync(takeAsync: () => Promise<void>): Promise<void>;
+
+  /**
+   * Waits until no choice of a mode is under way.
+   * @returns Resolves once each has settled.
+   */
+  public modeSettledAsync(): Promise<void>;
+
+  /** Whether no choice of a mode is under way. */
+  public get isModeSettled(): boolean;
+
+  /** How many choices of a mode began while the reply ran, so an answer given before one can be told from one given after it. */
+  public get modeVersion(): number;
+
+  /** The mode the reply works in when it doesn't plan, or `null` when its provider doesn't list it. Only a choice its running turn took raises it. */
+  public get workMode(): ProviderMode | null;
+
+  /**
+   * Lowers the mode the reply works in to a stricter one the person chose, before its provider is told; nothing for one that allows as much or more.
+   * @param mode The mode.
+   */
+  public restrictMode(mode: ProviderMode): void;
+
+  /** Allows no further request by the reply's mode, for a choice the running turn doesn't take. */
+  public lowerMode(): void;
+
+  /**
+   * Gives the running turn a permission mode the person chose, and keeps it as the mode the reply works in. A turn whose provider doesn't
+   * confirm the mode is stopped, since it could work in either.
+   * @param mode The mode.
+   * @returns Whether the turn took it; `false` for one that plans first, ended or can't change its mode, which keeps the mode it had.
+   */
+  public switchModeAsync(mode: ProviderMode): Promise<boolean>;
+
+  /**
+   * Marks a request of TeamRun's own tools that an unrestricted mode wouldn't ask, before it is asked.
+   * @param ask The request.
+   */
+  public noteModeAsk(ask: PermissionAsk): void;
+
+  /** Allows the open requests that an unrestricted mode wouldn't ask, while the person's choice of one is in force. */
+  public allowModeAsksAsync(): Promise<void>;
+
+  /**
    * Gives the provider a message through the turn's steer.
    * @param steer The message's text and attachments.
    * @param isAllowed Asked right before the provider gets the message, once the reply's mode gate let it through; `false` refuses it. Always allowed when left out.
@@ -21315,6 +21423,40 @@ export declare class AnswerLimit {
   public equals(other: AnswerLimit): boolean;
 }
 
+/** What GitHub says of the place an automation reads from. */
+export declare enum AutomationPlace {
+  /** The repository and the account are still the same ones. */
+  Same = "Same",
+  /** They are the same ones, but what happened since the last look can't be read any more. */
+  Lost = "Lost",
+  /** The account doesn't see the repository. */
+  Hidden = "Hidden",
+  /** Another repository has the address. */
+  OtherRepository = "OtherRepository",
+  /** Another account is the one for the repository. */
+  OtherAccount = "OtherAccount"
+}
+
+/** The repository and the account an automation's events were read with, by the ids that stay when their names change. */
+export declare class AutomationOrigin {
+  public readonly repositoryId: string;
+  public readonly accountId: string;
+  public constructor(repositoryId: string, accountId: string);
+  public static fromReader(reader: JsonReader): AutomationOrigin;
+  /** What a later read of the same address is: another repository or another account when an id changed, otherwise what the read said itself. */
+  public placeOf(now: AutomationOrigin, told: AutomationPlace): AutomationPlace;
+  public toJson(): JsonObject;
+}
+
+/** What GitHub answers right before a run starts. */
+export declare class AutomationCheck {
+  /** `AutomationPlace.Same` where the writers were asked for; any other starts nothing. */
+  public readonly place: AutomationPlace;
+  /** Of the people asked about, those who can write to the repository now. */
+  public readonly writerIds: readonly string[];
+  public constructor(place: AutomationPlace, writerIds: readonly string[]);
+}
+
 /** Something that happened on GitHub, as a run's message names it: only what TeamRun knows itself, with no title and no text of others. */
 export declare class AutomationEvent {
   /** What tells it from every other event of its automation, the same each time it is read. */
@@ -21325,8 +21467,19 @@ export declare class AutomationEvent {
   /** The issue's or the pull request's number. */
   public readonly number: number;
   public readonly isPullRequest: boolean;
-  public constructor(key: string, kind: AutomationEventKind, repository: string, number: number, isPullRequest: boolean);
+  /** The id of the person who caused it, for checks the pull request's author; it is asked about before the start and never told to a teammate. */
+  public readonly actorId: string;
+  /** When GitHub was first asked about it without an answer so far, or null before that and once it answered. */
+  public readonly waitsSince: number | null;
+  public constructor(key: string, kind: AutomationEventKind, repository: string, number: number, isPullRequest: boolean, actorId: string,
+    waitsSince?: number | null);
   public static fromReader(reader: JsonReader): AutomationEvent;
+  /** The event once GitHub is asked about it; it keeps the first time. */
+  public waiting(now: number): AutomationEvent;
+  /** The event once GitHub answered, or the question was withdrawn: it waits for no answer. */
+  public answered(): AutomationEvent;
+  /** Whether GitHub gave no answer about it for an hour, so that it is dropped. */
+  public hasWaitedLong(now: number): boolean;
   /** The issue's or the pull request's page. */
   public get url(): string;
   public toJson(): JsonObject;
@@ -21338,9 +21491,11 @@ export declare class AutomationFindings {
   public readonly events: readonly AutomationEvent[];
   /** The place the look reached, for the next one. */
   public readonly cursor: string;
-  /** Whether it started over, so that what happened in between isn't among the events. */
-  public readonly isRestarted: boolean;
-  public constructor(events: readonly AutomationEvent[], cursor: string, isRestarted: boolean);
+  /** Whether it went on from the earlier place; at any other than `AutomationPlace.Same`, what happened in between isn't among the events. */
+  public readonly place: AutomationPlace;
+  /** The repository and the account it read with. */
+  public readonly origin: AutomationOrigin;
+  public constructor(events: readonly AutomationEvent[], cursor: string, place: AutomationPlace, origin: AutomationOrigin);
 }
 
 /** Looks at GitHub for the automations. */
@@ -21350,6 +21505,11 @@ export interface IAutomationWatcher {
    * Throws a ServiceException whose message tells the person why GitHub can't be read.
    */
   readAsync(watch: AutomationWatch, cursor: string | null, signal: AbortSignal): Promise<AutomationFindings>;
+  /**
+   * Whether the repository and the account are still the ones the events were read with, and who of these people can write to it now.
+   * Throws a ServiceException whose message tells the person why GitHub can't be asked.
+   */
+  checkAsync(watch: AutomationWatch, origin: AutomationOrigin, actorIds: readonly string[], signal: AbortSignal): Promise<AutomationCheck>;
 }
 
 /** The permission mode an automation is saved with, on the kind of the teammate's provider. */
@@ -21362,6 +21522,8 @@ export declare class AutomationMode {
   /** The name a person reads, or null for a mode the provider doesn't list. */
   public readonly name: string | null;
   public constructor(kind: string, id: string | null, level: number | null, name: string | null);
+  /** Whether the other allows the same: the same mode of the same kind of provider, at the same level. */
+  public isSame(other: AutomationMode): boolean;
   /** The mode as a person sees it. */
   public get shown(): AutomationModeLevel;
   /** Whether this is just what a person saw. */
@@ -21546,6 +21708,8 @@ export interface IAutomationEngine {
 export interface IAutomationsService {
   listAsync(): Promise<AutomationsPayload>;
   saveAsync(params: AutomationSaveParams): Promise<AutomationsPayload>;
+  /** Adds an automation in the teammate's own mode, and refuses it with a Conflict when that isn't the mode the person was shown any more. */
+  addAsync(rule: AutomationRule, shown: AutomationMode): Promise<AutomationsPayload>;
   removeAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
   switchAsync(params: AutomationSwitchParams): Promise<AutomationsPayload>;
   runNowAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
@@ -21559,7 +21723,8 @@ export interface IAutomationsService {
  * Keeps the automations and starts their runs while TeamRun is open. A run that finds its last one still open is skipped, at most two run at once,
  * a missed time runs once, and three failures in a row turn an automation off.
  * What happens on GitHub while a run works or can't start waits for the next one, which gets all of it; GitHub starts one automation at most six times an hour,
- * and what happens while an automation is off starts nothing. A look at GitHub never holds up the clock.
+ * and what happens while an automation is off starts nothing. Right before such a start it asks GitHub whether the repository, the account and the right to write
+ * of the person who caused it are still as they were; without an answer the event waits, and is dropped after an hour. No question to GitHub holds up the clock.
  * A time of day counts in the zone the computer has now, also when that changed since. Publishes `AutomationsChanged` after each change, and once a check finds
  * that the agents stopped or resumed.
  */
@@ -21576,8 +21741,11 @@ export declare class AutomationsService implements IAutomationsService {
   public checkAsync(): Promise<void>;
   /** Looks at GitHub once for each automation that waits for something there and wasn't looked at in the last minute. */
   public watchAsync(): Promise<void>;
+  /** Asks GitHub once about each automation whose events could start a run now, and starts it with those that may. */
+  public askAsync(): Promise<void>;
   public listAsync(): Promise<AutomationsPayload>;
   public saveAsync(params: AutomationSaveParams): Promise<AutomationsPayload>;
+  public addAsync(rule: AutomationRule, shown: AutomationMode): Promise<AutomationsPayload>;
   public removeAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
   public switchAsync(params: AutomationSwitchParams): Promise<AutomationsPayload>;
   public runNowAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
@@ -22199,6 +22367,15 @@ export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILast
 
   /** Lists the orders of accounts, each with the providers there are now. */
   public listAccountOrdersAsync(): Promise<readonly AccountOrder[]>;
+
+  /** Uses the reply account for a teammate’s question without chat settings or personal fallbacks. */
+  public teammateQuestionAccountAsync(teammate: Teammate): Promise<string>;
+
+  /** Finds the next account that can answer without moving the order or loading a provider. */
+  public questionAccountAsync(order: AccountOrder, providerId: string, model: string | null, lacking: readonly string[]): Promise<string | null>;
+
+  /** Reads the selected account's limit, including a refusal kept across restarts. */
+  public questionLimitAsync(providerId: string, model: string | null): Promise<UsageLimit | null>;
 
   /** Saves a kind's order of accounts and keeps the account in use while it's in the order. */
   public saveAccountOrderAsync(order: AccountOrder): Promise<AccountOrder>;
@@ -23264,8 +23441,15 @@ export declare class ModeCeiling {
    * @param planning Whether the turn plans first, which holds the ceiling at read-only until its session leaves plan mode; `false` by default.
    * @param modes The modes the provider lists, which `leavePlan` reads the level of; none by default, so nothing lifts the ceiling.
    * @param planId The id of the provider's plan mode, which `leavePlan` never lifts to; `null` by default.
+   * @param workMode The mode the turn works in; `null` when the provider doesn't list it, the default.
    */
-  public constructor(work: number, workName: string, planName?: string | null, planning?: boolean, modes?: readonly ProviderMode[], planId?: string | null);
+  public constructor(work: number, workName: string, planName?: string | null, planning?: boolean, modes?: readonly ProviderMode[], planId?: string | null,
+    workMode?: ProviderMode | null);
+
+  /**
+   * The mode the turn works in when it doesn't plan, or `null` when the provider doesn't list it. Only `takeMode` raises it.
+   */
+  public get mode(): ProviderMode | null;
 
   /**
    * The ceiling's level now: read-only while the turn plans, else its work mode's.
@@ -23322,8 +23506,8 @@ export declare class ModeCeiling {
   public planFirst(): void;
 
   /**
-   * Lifts a planning ceiling to the level and name of the mode the turn's session confirmed it left plan mode for, which may differ from the mode
-   * the turn launched in. Watchers aren't told, and sub-agents already stopped stay stopped; ones started after it run under the new level.
+   * Lifts a planning ceiling to the level and name of the mode the turn's session confirmed it left plan mode for, or to the turn's own work mode
+   * when that one is stricter. Watchers aren't told, and sub-agents already stopped stay stopped; ones started after it run under the new level.
    * Nothing when the ceiling isn't planning, Plan first was turned on again since the grant, or the mode is the plan mode or one the provider
    * doesn't list, so the ceiling stays read-only. A turn whose plan mode was chosen directly isn't planning: only its `runningName` changes.
    * @param mode The id of the mode the session now works in.
@@ -23339,6 +23523,21 @@ export declare class ModeCeiling {
    * @param grant The grant `grantLeave` gave when the plan exit was granted.
    */
   public noteMode(mode: string, grant: number): void;
+
+  /**
+   * Moves the ceiling to the mode a running turn took because the person chose it. Nothing while the turn plans, or for the plan mode or a mode
+   * the provider doesn't list. The watchers are told when the ceiling drops.
+   * @param mode The id of the mode.
+   */
+  public takeMode(mode: string): void;
+
+  /**
+   * Lowers the turn's work mode to a stricter one the person chose, before the provider is told. Nothing for a mode that allows as much or more. The
+   * watchers are told unless the turn plans, since its ceiling is read-only then anyway.
+   * @param mode The mode.
+   * @returns Whether the work mode dropped.
+   */
+  public restrict(mode: ProviderMode): boolean;
 
   /**
    * Tells the watcher each time the ceiling drops.

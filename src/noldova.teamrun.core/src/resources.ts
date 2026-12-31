@@ -176,6 +176,11 @@ export class Resources {
   public static readonly isHeldField: string = "isHeld";
   public static readonly unreadField: string = "unread";
   public static readonly cursorField: string = "cursor";
+  public static readonly originField: string = "origin";
+  public static readonly repositoryIdField: string = "repositoryId";
+  public static readonly accountIdField: string = "accountId";
+  public static readonly actorIdField: string = "actorId";
+  public static readonly waitsSinceField: string = "waitsSince";
   public static readonly eventsField: string = "events";
   public static readonly startsField: string = "starts";
   public static readonly generationField: string = "generation";
@@ -207,22 +212,32 @@ export class Resources {
   public static readonly automationFollowInterval: number = 3_000;
   public static readonly automationLateAfter: number = 120_000;
   public static readonly automationWatchInterval: number = 60_000;
+  public static readonly automationAskPeriod: number = 3_600_000;
   public static readonly automationEventsKept: number = 20;
   public static readonly automationStartsAllowed: number = 6;
   public static readonly automationStartsPeriod: number = 3_600_000;
   public static readonly automationStartsReached: string = "Waits: it already started six times in the last hour.";
-  public static readonly automationEventsMissed: string = "TeamRun couldn't continue from its last place on GitHub, so it may have missed events";
-  public static readonly automationModeRaised: string = "Turned off: its permission mode allows more now than when it was saved.";
+  public static readonly automationEventsPassedOver: string = "Older events on GitHub were skipped: TeamRun was closed for long, or very much happened";
+  public static readonly automationRepositoryReplaced: string = "Another repository has this address on GitHub now";
+  public static readonly automationAccountReplaced: string = "TeamRun uses another GitHub account for this repository now";
+  public static readonly automationCannotWrite: string = "who caused it can't write to the repository any more";
+  public static readonly automationRepositoryUnseen: string = "the GitHub account doesn't see the repository any more";
+  public static readonly automationNotAnswered: string = "GitHub couldn't be asked for an hour whether this may start";
+  public static readonly automationModeRaised: string = "Turned off: it may do more now than when you saved it.";
   public static readonly automationModeUnclear: string = "Turned off: TeamRun can't tell any more what its permission mode allows.";
   public static readonly automationModeOffered: string = `${Resources.automationModeRaised} Allow that in its menu or choose another mode, then turn it on.`;
   public static readonly automationModeChanged: string = "Turned off: what its permission mode allows changed since it was saved. "
     + "Edit it and choose a mode, then turn it on.";
+  public static readonly modeUnconfirmed: string = "the agent didn't confirm the new permission mode.";
   public static readonly automationModeOutdated: string = "The permission mode changed since you opened this. Close it and open it again.";
   public static readonly automationOfferPassed: string = "Nothing was allowed: this changed in the meantime. Look at it again.";
-  public static readonly automationPlaceLost: string = "Turned off: TeamRun lost its place on GitHub, or another repository has this address now. "
-    + "Check the repository, then turn the automation on again.";
+  public static readonly automationOtherRepository: string = "Turned off: another repository has this address on GitHub now. "
+    + "Check the repository, then turn this on again.";
+  public static readonly automationOtherAccount: string = "Turned off: TeamRun uses another GitHub account for this repository now. "
+    + "Turn this on again to go on with it.";
   public static readonly automationWatchFailed: string = "GitHub couldn't be read. TeamRun tries again in a minute.";
   public static readonly automationNumberInvalid: string = "The number must be a whole number from 1.";
+  public static readonly automationModeMoved: string = "The permission mode changed while the person was asked, so nothing was saved. Propose it again.";
   public static readonly automationsFull: string = `There are 50 ${ProtocolResources.automationsWord} already. Delete one first.`;
   public static readonly automationTimePassed: string = "That time has passed. Choose a later one.";
   public static readonly automationsAreHeld: string = `All ${ProtocolResources.automationsWord} are stopped. Resume them first.`;
@@ -1269,7 +1284,9 @@ export class Resources {
   public static readonly workListedTime: number = 14 * 24 * 60 * 60 * 1000;
   public static readonly worksKept: number = 1000;
   public static readonly workKeptTime: number = 30 * 24 * 60 * 60 * 1000;
+  public static readonly textBlanks: string = " \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
   public static readonly workTextLength: number = 400;
+  public static readonly workAskedLength: number = 2_000;
   public static readonly workIdColumn: string = "workId";
   public static readonly statusColumn: string = "status";
   public static readonly insertWork: string = "INSERT OR IGNORE INTO works (id, messageId, isFromPerson, startedAt) VALUES (?, ?, ?, ?)";
@@ -1314,10 +1331,27 @@ export class Resources {
     + "OR id IN (SELECT id FROM works WHERE hiddenAt IS NULL AND endedAt IS NOT NULL AND isFromPerson = 0 ORDER BY endedAt DESC LIMIT -1 OFFSET ?))";
   public static readonly deleteOldWorks: string = "DELETE FROM works WHERE endedAt IS NOT NULL AND (endedAt < ? "
     + "OR id IN (SELECT id FROM works WHERE endedAt IS NOT NULL ORDER BY endedAt DESC LIMIT -1 OFFSET ?))";
-  public static readonly selectWorkingWorks: string = Resources.formatSelectWorks("(SELECT messageId FROM workMessages WHERE workId = w.id AND isReply = 1 "
-    + "ORDER BY rowid DESC LIMIT 1)", "w.endedAt IS NULL ORDER BY w.startedAt DESC, w.rowid DESC");
-  public static readonly selectFinishedWorks: string = Resources.formatSelectWorks("w.lastReplyId",
-    "w.endedAt >= ? AND w.hiddenAt IS NULL ORDER BY w.endedAt DESC, w.rowid DESC");
+  public static readonly selectWorkingReplies: string =
+    "SELECT json_object('id', r.id, "
+    + `'asked', substr(coalesce(${Resources.formatAskedText("a")}, ${Resources.formatAskedText("n")}, ''), 1, ${Resources.workAskedLength}), `
+    + `'said', substr(coalesce(${Resources.formatLastText("p", DetailKind.Text)}, ''), 1, ${Resources.workTextLength}), `
+    + `'startedWith', substr(coalesce(${Resources.formatAskedText("n")}, ''), 1, ${Resources.workAskedLength})) AS json `
+    + `FROM (SELECT * FROM messages INDEXED BY IX_messages_chatId_sequence_open WHERE ${Resources.isOpenReply}) r `
+    + `LEFT JOIN messages a ON a.id = json_extract(${Resources.formatStoredJson("r")}, '$.inReplyTo') `
+    + "LEFT JOIN messages n ON n.id = (SELECT w.messageId FROM workMessages t JOIN works w ON w.id = t.workId WHERE t.messageId = r.id) "
+    + "LEFT JOIN messages p ON p.id = (SELECT f.messageId FROM messageFacts f WHERE f.isFinished = 1 "
+    + `AND f.teammateId IS json_extract(${Resources.formatStoredJson("r")}, '$.teammateId') AND f.chatId = r.chatId ORDER BY f.endedAt DESC LIMIT 1) `
+    + "ORDER BY r.chatId, r.sequence";
+  public static readonly selectFinishedWorks: string =
+    `SELECT json_object('id', w.id, 'text', substr(coalesce(${Resources.formatMessageText("n")}, ''), 1, ${Resources.workTextLength}), `
+    + `'answer', substr(coalesce(iif(r.status = '${MessageStatus.Failed}', ${Resources.formatLastText("r", DetailKind.Error)}, NULL), `
+    + `${Resources.formatLastText("r", DetailKind.Text)}, ''), 1, ${Resources.workTextLength}), `
+    + "'isFromPerson', json(iif(w.isFromPerson = 1, 'true', 'false')), 'startedAt', w.startedAt, 'endedAt', w.endedAt, 'chatId', r.chatId, "
+    + "'replyId', r.id, 'status', r.status, 'teammateId', t.teammateId, 'teammateIds', "
+    + "json((SELECT json_group_array(teammateId) FROM (SELECT teammateId FROM workMessages WHERE workId = w.id AND isReply = 1 "
+    + "AND teammateId IS NOT NULL GROUP BY teammateId ORDER BY min(rowid))))) AS json "
+    + "FROM works w JOIN messages n ON n.id = w.messageId JOIN messages r ON r.id = w.lastReplyId JOIN workMessages t ON t.messageId = r.id "
+    + "WHERE w.endedAt >= ? AND w.hiddenAt IS NULL ORDER BY w.endedAt DESC, w.rowid DESC";
   public static readonly openReplyStepsMigrationId: string = "20261214110000_OpenReplySteps";
   public static readonly openReplyStepsTable: string = "openReplySteps";
   public static readonly headerPosition: number = -1;
@@ -2739,7 +2773,6 @@ export class Resources {
   public static readonly selectLastReply: string = `SELECT id, json FROM messages WHERE chatId = ? AND sequence < ? AND status <> '${MessageStatus.Pending}' `
     + `AND json_extract(${Resources.formatStoredJson(null)}, '$.author') = '${MessageAuthor.Provider}' AND json_extract(${Resources.formatStoredJson(null)}, '$.teammateId') IS ? AND json_extract(${Resources.formatStoredJson(null)}, '$.details[0].payload.${ProtocolResources.readByField}') IS NULL ORDER BY sequence DESC LIMIT 1`;
   public static readonly readableColumn: string = "readable";
-  public static readonly textBlanks: string = " \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
   public static readonly readableMember: string = "iif(json_valid(json), iif(json_type(json) = 'object', iif(coalesce(json_type(json, '$.teammateId'), 'null') = 'null', "
     + "coalesce(json_type(json, '$.teammateName'), 'null') = 'null', json_type(json, '$.teammateId') = 'text' AND coalesce(json_type(json, '$.teammateName'), 'null') = 'text' "
     + `AND trim(json_extract(json, '$.teammateId'), '${Resources.textBlanks}') <> '' AND trim(json_extract(json, '$.teammateName'), '${Resources.textBlanks}') <> ''), 0), 0)`;
@@ -2834,7 +2867,10 @@ export class Resources {
   public static readonly insertProvider: string = "INSERT INTO providers (id, kind, json, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)";
   public static readonly selectProviderById: string = "SELECT json FROM providers WHERE id = ?";
   public static readonly selectProviders: string = "SELECT json FROM providers ORDER BY createdAt, rowid";
-  public static readonly updateProvider: string = "UPDATE providers SET json = ?, updatedAt = ? WHERE id = ?";
+  public static readonly updateProvider: string = "WITH incoming(value) AS (VALUES (?)) UPDATE providers SET json = json_patch(incoming.value, CASE "
+    + "WHEN json_extract(json, '$.profileDir') IS json_extract(incoming.value, '$.profileDir') "
+    + "AND json_extract(json, '$.serverAddress') IS json_extract(incoming.value, '$.serverAddress') AND json_type(json, '$.askModels') = 'array' "
+    + "THEN json_object('askModels', json_extract(json, '$.askModels')) ELSE '{}' END), updatedAt = ? FROM incoming WHERE id = ?";
 
   public static readonly adapterParameterName: string = "adapter";
   public static readonly questionsParameterName: string = "questions";
@@ -4243,17 +4279,6 @@ export class Resources {
       + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.Text}')`;
   }
 
-  public static formatSelectWorks(replyId: string, condition: string): string {
-    const teammateIds = "(SELECT json_group_array(teammateId) FROM (SELECT teammateId FROM workMessages WHERE workId = w.id AND isReply = 1 "
-      + "AND teammateId IS NOT NULL GROUP BY teammateId ORDER BY min(rowid)))";
-    const openReplyIds = "(SELECT json_group_array(o.messageId) FROM workMessages o JOIN messages ON messages.id = o.messageId "
-      + `WHERE o.workId = w.id AND ${Resources.isOpenReply})`;
-    return `SELECT json_object('id', w.id, 'text', substr(coalesce(${Resources.formatMessageText("n")}, ''), 1, ${Resources.workTextLength}), `
-      + "'isFromPerson', json(iif(w.isFromPerson = 1, 'true', 'false')), 'startedAt', w.startedAt, 'endedAt', w.endedAt, 'chatId', r.chatId, "
-      + `'replyId', r.id, 'status', r.status, 'teammateId', t.teammateId, 'teammateIds', json(${teammateIds}), 'openReplyIds', json(${openReplyIds})) AS json `
-      + `FROM works w JOIN messages n ON n.id = w.messageId JOIN messages r ON r.id = ${replyId} JOIN workMessages t ON t.messageId = r.id WHERE ${condition}`;
-  }
-
   public static formatWorksNotSaved(kind: string): string {
     return `Finished work couldn't be saved: ${kind}`;
   }
@@ -4544,6 +4569,10 @@ export class Resources {
     const first = events.slice(0, 1).map(t => Resources.formatAutomationEvent(t)).join();
     const others = events.length - 1;
     return `after ${first}${others === 0 ? String.empty : ` and ${String(others)} more`}`;
+  }
+
+  public static formatAutomationNotStartedAfter(events: readonly AutomationEvent[], reason: string): string {
+    return `${Resources.formatAutomationEvents(events)}: ${reason}`;
   }
 
   public static formatAutomationText(text: string, events: readonly AutomationEvent[]): string {
@@ -5201,6 +5230,10 @@ export class Resources {
 
   public static formatSteeredMessageNotKept(chatId: string, failureKind: string): string {
     return `A message steered into a reply in the chat ${chatId} wasn't kept in the chat: ${failureKind}.`;
+  }
+
+  public static formatModeUnconfirmed(replyId: string, failureKind: string): string {
+    return `The reply ending in "${replyId.slice(-Resources.loggedIdLength)}" didn't confirm the chosen permission mode: ${failureKind}.`;
   }
 
   public static formatSteerUnknown(replyId: string, failureKind: string): string {
@@ -6001,6 +6034,17 @@ export class Resources {
     const read = (path: string): string => `json_extract(${Resources.formatStoredJson(row)}, '$.${path}')`;
     return `coalesce(${read("author")} = '${MessageAuthor.User}' AND (${read("sender.chatId")} IS NULL OR ${read("sender.chatId")} = ${row}.chatId AND ${read("sender.outside")} IS NOT 1) `
       + `AND ${read("details[0].payload.source")} IS NOT '${ProtocolResources.chatWakeSource}', 0)`;
+  }
+
+  private static formatLastText(row: string, kind: DetailKind): string {
+    return `(SELECT json_extract(d.value, '$.text') FROM ${Resources.formatStoredSteps(row)} d WHERE json_extract(d.value, '$.kind') = '${kind}' `
+      + `AND json_type(d.value, '$.parentSequence') IS NULL AND trim(json_extract(d.value, '$.text'), '${Resources.textBlanks}') <> '' `
+      + "ORDER BY d.key DESC LIMIT 1)";
+  }
+
+  private static formatAskedText(row: string): string {
+    return `iif(EXISTS (SELECT 1 FROM ${Resources.formatStoredSteps(row)} d `
+      + `WHERE json_extract(d.value, '$.payload.source') = '${ProtocolResources.chatWakeSource}'), NULL, ${Resources.formatLastText(row, DetailKind.Text)})`;
   }
 
   private static formatStoredSteps(row: string): string {

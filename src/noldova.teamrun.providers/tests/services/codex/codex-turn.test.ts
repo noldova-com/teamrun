@@ -339,7 +339,7 @@ export class CodexTurnTests {
   @TestMethod
   public async answersApprovalRequestsWithTheListenerDecision(): Promise<void> {
     const listener = new RecordingTurnListener();
-    listener.decisions.push("acceptForSession", "decline");
+    listener.decisions.push("acceptForSession", "decline", "accept", "accept");
     const turn = CodexTurnTests.createTurn(listener);
     const signal = new AbortController().signal;
 

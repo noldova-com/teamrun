@@ -34,6 +34,9 @@ Your first hour, in four steps:
 - **Follow the work and approve each risky step.**
   A command, a file change or a new site waits for your answer whenever the teammate's permission mode says so; with Plan first, nothing changes until you approve the plan.
   [Following and approving the work](approving.md)
+- **Let work start by itself.**
+  A teammate can start at a time you set, or when something happens on GitHub.
+  [Automations](automations.md)
 - **Work in your own folders.**
   Each chat works in a project's folder, a folder you attach, or a folder of its own, and every reply can be rewound with its files.
   [Projects and folders](projects.md)
@@ -53,6 +56,7 @@ Your first hour, in four steps:
 | Choose a teammate's model, effort or permission mode | [Write to your teammates](messages.md#choose-the-model-effort-and-speed), [Permissions and plans](permissions.md) |
 | Send a message while a reply runs | [Write to your teammates](messages.md#write-while-a-reply-runs) |
 | Approve a plan before anything changes | [Following and approving the work](approving.md#plans-and-plan-first) |
+| Have a teammate start work at a set time | [Automations](automations.md) |
 | Undo a reply and its file changes | [Projects and folders](projects.md#rewind) |
 | Send one message to a whole team | [Message your team](organization-messages.md) |
 | Run a reply's command in a terminal | [Terminals](terminals.md#run-a-replys-commands) |

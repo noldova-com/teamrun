@@ -57,6 +57,7 @@ export class TeammatePullRequestsComponent {
   public readonly teammateId: InputSignal<string> = input.required<string>();
   public readonly name: InputSignal<string> = input.required<string>();
   public readonly chatId: InputSignal<string | null> = input<string | null>(null);
+  public readonly isAligned: InputSignal<boolean> = input<boolean>(false);
   public readonly canAdd: Signal<boolean> = computed(() => this.issueLists.accessState() === TeammateSourceState.Shown);
 
   protected readonly resources: typeof Resources = Resources;

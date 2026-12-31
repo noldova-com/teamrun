@@ -18,6 +18,9 @@ It defends against:
 TeamRun trusts a provider's program as its maker ships it, and a program the person installed, as the person's own terminal would.
 It trusts a release source only as far as the checks below go.
 
+Any program running as the person can use `teamrun teamrun ask` to send questions through their provider accounts and use their plans.
+The provider receives the question even though the answer uses no tools and creates no chat.
+
 ## Programs as their makers ship them
 
 - TeamRun runs every provider's program as its maker ships it: it never re-signs, patches or otherwise changes one, on any platform.

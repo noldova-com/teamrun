@@ -84,6 +84,10 @@ export class ClaudeHiddenWake extends WakeTurn {
     this.#hidden.onSteerable?.(steer, hold);
   }
 
+  public override onModeSwitchable(switchTo: ((mode: string) => Promise<boolean>) | null): void {
+    this.#hidden.onModeSwitchable?.(switchTo);
+  }
+
   public override onCommandMovable(command: MovableCommand): void {
     this.#hidden.onCommandMovable?.(command);
   }

@@ -2173,6 +2173,7 @@ export class Resources {
   public static readonly terminalEscapes: RegExp = /\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)?|[@-_])/g;
   public static readonly spaceRuns: RegExp = /\s+/g;
   public static readonly askReasonField: string = "askReason";
+  public static readonly claudeModeReasonTypes: readonly string[] = ["mode", "other", "workingDir"];
   public static readonly controlCharacters: RegExp = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
   public static readonly pathFolders: RegExp =
     /(?<=[("'])(?:[A-Za-z]:[\\/]|\\\\|~?\/)(?:[^()"'\r\n]*[\\/])?|(?<=^|[\s=])(?:[A-Za-z]:[\\/]|\\\\|~?\/)(?:[^\s()"'\\/]+[\\/])*/g;
@@ -2710,6 +2711,7 @@ export class Resources {
   public static readonly claudeTrustCause: string = "the trust in the chat's folder changed in Claude Code";
   public static readonly claudeSignOutCause: string = "its provider signed out while it ran";
   public static readonly claudeUpdateCause: string = "an update of Claude Code had to replace its files";
+  public static readonly claudeModeUnknownCause: string = "it didn't say whether it took a permission mode";
   public static readonly claudeClosedCause: string = "TeamRun had closed its session";
   public static readonly claudeEndedForSignOut: string = "TeamRun ended Claude Code because its provider signed out.";
   public static readonly claudeMemoryFolderCause: string = "it had started without the teammate's memory folder";
@@ -4385,6 +4387,10 @@ export class Resources {
 
   public static formatCodexSignOutTimedOut(milliseconds: number): string {
     return `Codex didn't finish signing out within ${milliseconds / 1000} s.`;
+  }
+
+  public static formatClaudeModeRefused(mode: string, error: string): string {
+    return `Claude Code refused to switch a running reply to its ${mode} mode: ${error}`;
   }
 
   public static formatClaudeModeSwitchTimedOut(mode: string, timeout: number): string {

@@ -16,6 +16,7 @@ import { EditedFilesSummary } from "../../src/app/models/edited-files-summary";
 import { LightRowLook } from "../../src/app/models/light-row-look";
 import { LightRowShell } from "../../src/app/models/light-row-shell";
 import { FormatterService } from "../../src/app/services/formatter.service";
+import { Resources } from "../../src/resources";
 
 export class ShellRow {
   public static readonly name: string = "worked for 5s";
@@ -45,13 +46,18 @@ export class ShellRow {
     return `<nol-teamrun-edited-files><span class="title">${title}</span></nol-teamrun-edited-files>`;
   }
 
+  public static check(look: string): string {
+    return `<nol-teamrun-work-check ${Resources.checkLookAttribute}="${look}"><p>Ben accepted it.</p></nol-teamrun-work-check>`;
+  }
+
   public static noFiles(): EditedFilesSummary {
     return new EditedFilesSummary([], TestBed.inject(FormatterService));
   }
 
-  public static look(name: string = ShellRow.name, files: EditedFilesSummary | null = null, shape: string = "shape", stats: string | null = null): LightRowLook {
+  public static look(name: string = ShellRow.name, files: EditedFilesSummary | null = null, shape: string = "shape", stats: string | null = null,
+    check: string | null = null): LightRowLook {
     return new LightRowLook(shape, new MessageAuthor("lead", "Lead", MessageAuthorKind.Agent), ["reply"], "m1", "Done.", new MarkdownLightTextOptions(),
-      new Date("2026-01-05T09:30:00.000Z"), "9:30", "Monday 9:30", name, [], "5s", stats, files, null, null);
+      new Date("2026-01-05T09:30:00.000Z"), "9:30", "Monday 9:30", name, [], "5s", stats, files, null, null, check);
   }
 
   public shell(look: LightRowLook = ShellRow.look()): LightRowShell | null {

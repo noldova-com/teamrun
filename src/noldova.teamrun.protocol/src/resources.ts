@@ -79,9 +79,7 @@ export class Resources {
   public static readonly automationWord: string = "automation";
   public static readonly replyIdField: string = "replyId";
   public static readonly replyIdsField: string = "replyIds";
-  public static readonly openReplyIdsField: string = "openReplyIds";
   public static readonly isFromPersonField: string = "isFromPerson";
-  public static readonly workingField: string = "working";
   public static readonly finishedField: string = "finished";
   public static readonly automationTimeSeparator: string = ":";
   public static readonly automationDateSeparator: string = "-";
@@ -126,6 +124,8 @@ export class Resources {
   public static readonly teammateNamePattern: RegExp = /^(?=.{1,100}$)[\p{L}\p{Nd}_-][\p{L}\p{M}\p{Nd}_-]*(?: [\p{L}\p{Nd}_-][\p{L}\p{M}\p{Nd}_-]*)*$/u;
   public static readonly teammateNameSpaces: RegExp = /\s+/gu;
   public static readonly teammateNameSpace: string = " ";
+  public static readonly teammateColorCount: number = 8;
+  public static readonly defaultTeammateColor: number = 1;
   public static readonly teammateInitialsWords: number = 2;
   public static readonly teammateNameNormalization: "NFC" = "NFC";
   public static readonly defaultSenderNamePattern: RegExp = /^[^\p{Cc}\p{Zl}\p{Zp}]{1,100}$/u;
@@ -355,6 +355,8 @@ export class Resources {
   public static readonly stopField: string = "stop";
   public static readonly stoppedByField: string = "stoppedBy";
   public static readonly askedField: string = "asked";
+  public static readonly saidField: string = "said";
+  public static readonly startedWithField: string = "startedWith";
   public static readonly unreadField: string = "unread";
   public static readonly wakeLostEnd: string = "lost";
   public static readonly wakeChatDeletedEnd: string = "chatDeleted";

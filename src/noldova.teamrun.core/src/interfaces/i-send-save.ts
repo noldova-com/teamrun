@@ -14,6 +14,7 @@ export interface ISendSave<T> {
   readonly releaseAsync: ((stored: T, transaction: SqlTransaction) => Promise<void>) | null;
 
   storeAsync(transaction: SqlTransaction): Promise<T>;
+  requireAllowed(): void;
   repliesOf(stored: T): readonly Message[];
   discard(): void;
   takeBackAsync(stored: T, transaction: SqlTransaction): Promise<void>;

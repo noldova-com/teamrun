@@ -88,6 +88,7 @@ import {
   WorksService
 } from "@noldova/teamrun.core";
 import { CliPart } from "@noldova/teamrun.cli";
+import { ClaudeAdapter } from "@noldova/teamrun.providers";
 import { DataSource, DbContextOptionsBuilder } from "@noldova/context.data";
 import { DataFolder, EventName, FilesNotPutBack, MessageSendParams, MethodName, Resources as ProtocolResources, WaitingMessageAddParams,
   WaitingMessageEditParams, WaitingMessageIdParams } from "@noldova/teamrun.protocol";
@@ -144,6 +145,8 @@ import { ProviderCreateMethod } from "./provider-create-method.js";
 import { ProviderUpdateMethod } from "./provider-update-method.js";
 import { ProviderUpdateNotices } from "./provider-update-notices.js";
 import { ProviderUpdatesSetting } from "./provider-updates-setting.js";
+import { AutomationNotices } from "./automation-notices.js";
+import { AutomationProposeTool } from "./automation-propose-tool.js";
 import { ReplyFailureNotices } from "./reply-failure-notices.js";
 import { LastingWorkReport } from "./lasting-work-report.js";
 import { WaitingAnswers } from "./waiting-answers.js";
@@ -175,6 +178,9 @@ import { StoppedBackupNotice } from "./stopped-backup-notice.js";
 import { SubAgentTool } from "./sub-agent-tool.js";
 import { SubAgentTools } from "./sub-agent-tools.js";
 import { TeammateCommandFolder } from "./teammate-command-folder.js";
+import { AskAccounts } from "./ask-accounts.js";
+import { AskCatalogs } from "./ask-catalogs.js";
+import { AskListMethod } from "./ask-list-method.js";
 import { TeammateAskMethod } from "./teammate-ask-method.js";
 import { WindowClients } from "./window-clients.js";
 import { TeamRunChanges } from "./teamrun-changes.js";
@@ -202,7 +208,8 @@ export class RuntimePart implements IRuntimePart {
   ]);
   private static readonly AWAITED: ReadonlySet<string> = new Set([MethodName.ChatRewind, MethodName.ChatMove, MethodName.ChatScratchClean, MethodName.ScratchRulesRun,
     MethodName.UnusedFilesClean, MethodName.UnusedCheckpointsDelete, MethodName.UnusedCheckpointsFinish]);
-  private static readonly UNDISPATCHED: ReadonlySet<string> = new Set([MethodName.TeammateAsk, MethodName.OutsideConnectionRead, MethodName.OutsideTokenReset,
+  private static readonly UNDISPATCHED: ReadonlySet<string> = new Set([MethodName.TeammateAsk, MethodName.ModelAsk, MethodName.AskProviderList, MethodName.AskTeammateList,
+    MethodName.OutsideConnectionRead, MethodName.OutsideTokenReset,
     MethodName.DailyBackupRead, MethodName.DailyBackupLetGo, MethodName.RestorableBackupRead]);
   private static readonly MAIN_PROCESS_ONLY: ReadonlySet<string> = new Set([MethodName.ApprovalDecide, MethodName.WindowFocused, MethodName.WindowClosed,
     MethodName.WindowReload, MethodName.PanelAnswered, MethodName.ChatSetMemberMode, MethodName.ChatSetPlanFirst, MethodName.MessageApprovePlan,
@@ -246,6 +253,7 @@ export class RuntimePart implements IRuntimePart {
   private updates: ProviderUpdates | null = null;
   private planUsage: PlanUsageService | null = null;
   private automations: AutomationsService | null = null;
+  private automationNotices: AutomationNotices | null = null;
   private works: WorksService | null = null;
   private awaited: WorkingMethod[] = [];
   private sweepStop: AbortController | null = null;
@@ -325,6 +333,8 @@ export class RuntimePart implements IRuntimePart {
     this.waiting = null;
     this.failures?.[Symbol.dispose]();
     this.failures = null;
+    this.automationNotices?.[Symbol.dispose]();
+    this.automationNotices = null;
     this.updates?.[Symbol.dispose]();
     this.updates = null;
     try {
@@ -412,6 +422,13 @@ export class RuntimePart implements IRuntimePart {
     const registry = this.registries.create(version, context.moduleFolder, starter, context.log, apiKeyStore,
       ReplyStepLimitSetting.readerOf(context.settings));
     this.registry = registry;
+    const failed = () => context.log.write(Resources.askModelsNotSaved);
+    const askCatalogs = new AskCatalogs(database.database.connection, registry, failed);
+    registry.keepCatalogAsync = (account, list, isolated) => askCatalogs.saveAsync(account, list, isolated)
+      .catch(failed);
+    for (const adapter of registry.all())
+      if (adapter instanceof ClaudeAdapter)
+        adapter.keepSpeedCatalogAsync = registry.keepCatalogAsync;
     const attachments = new AttachmentStore(database.dataDirectory);
     const drafts = new DraftsService(database, attachments, context.log);
     const background = new ModuleDatabaseReader(context.database, new ConnectionReader(database));
@@ -443,7 +460,7 @@ export class RuntimePart implements IRuntimePart {
     this.endpoint = endpoint;
     const url = await RuntimePart.listenAsync(endpoint, context);
     const approvedTools = [...[...TeamRunTools.all.map(t => t.descriptor).filter(t => t.hints?.isReadOnly === true), ...TeamRunChanges.all.map(t => t.descriptor),
-      TeamRunChanges.send, TeamRunChanges.messageReport, TeamRunChanges.resetSession, TeamRunChanges.moveCommand, TeamRunChanges.flag, TeamRunChanges.removeFlag, TeamRunChanges.cancelReminder, TeamRunChanges.setChatSettings,
+      TeamRunChanges.send, TeamRunChanges.messageReport, TeamRunChanges.resetSession, TeamRunChanges.moveCommand, TeamRunChanges.flag, TeamRunChanges.removeFlag, TeamRunChanges.cancelReminder, TeamRunChanges.setChatSettings, TeamRunChanges.proposeAutomation,
       TeamRunTools.answerPerson, TeamRunTools.takeWaitingMessages, TeamRunTools.ownSettings, TeamRunTools.listReminders, TeamRunTools.organizationPlace, TeamRunTools.readOrganization, ...SubAgentTools.all, ...Pages.tools, TeamRunTools.openPanel, TeamRunTools.closePanel].map(t => t.name), ...Resources.terminalTools,
       ...Resources.computerUseTools, ...Resources.browserTools, ...Resources.gitTools];
     const windows = new WindowsService(events, chats);
@@ -537,17 +554,19 @@ export class RuntimePart implements IRuntimePart {
     pages.register(context.moduleId, new FittedTools(context.tools));
     const times = new WrittenTimes(context.settings);
     RuntimePart.registerChanges(context, methods, new ChangeSubjects(projects, chats, teammates, providers, organization, engine, times), chats, engine,
-      teammates, organization);
+      teammates, organization, automations);
     const work = new ReplyWork(context, engine);
     this.work = work;
     const awake = new ReplyAwake(context, context.settings, engine);
     this.awake = awake;
     const failures = new ReplyFailureNotices(context, windows, times);
     this.failures = failures;
+    const automationNotices = new AutomationNotices(context, windows, (await automations.listAsync()).automations);
+    this.automationNotices = automationNotices;
     const closer = new ChatTerminalsCloser(() => context.getService(Resources.terminalOwnersServiceName, RuntimeTerminalOwners), context.log);
     const lasting = new LastingWorkReport(context, engine);
     this.lasting = lasting;
-    this.subscriptions.push(events.subscribe(work), events.subscribe(awake), events.subscribe(lasting), events.subscribe(failures), events.subscribe(closer),
+    this.subscriptions.push(events.subscribe(work), events.subscribe(awake), events.subscribe(lasting), events.subscribe(failures), events.subscribe(automationNotices), events.subscribe(closer),
       events.subscribe(new ChatPagesRemover(pages, context.log)));
     const waiting = new WaitingAnswers(context, approvals, messages, chats, work);
     this.waiting = waiting;
@@ -567,8 +586,12 @@ export class RuntimePart implements IRuntimePart {
       () => this.endpoints(context.log), context.log, context.appWindows, events);
     this.outside = outside;
     await outside.startAsync();
-    context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.TeammateAsk),
-      new TeammateAskMethod(teammates, providers, registry, planUsage, join(database.dataDirectory, Resources.askFolder)));
+    const askAccounts = new AskAccounts(engine, askCatalogs);
+    for (const method of [MethodName.TeammateAsk, MethodName.ModelAsk])
+      context.registerMethod(Resources.formatQualifiedName(context.moduleId, method),
+        new TeammateAskMethod(teammates, providers, registry, planUsage, join(database.dataDirectory, Resources.askFolder), askAccounts, method));
+    for (const method of [MethodName.AskProviderList, MethodName.AskTeammateList])
+      context.registerMethod(Resources.formatQualifiedName(context.moduleId, method), new AskListMethod(teammates, providers, registry, askCatalogs, askAccounts, method));
     context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.OutsideConnectionRead), new OutsideConnectionMethod(() => outside.readAsync()));
     context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.OutsideTokenReset), new OutsideConnectionMethod(() => outside.resetAsync()));
     context.registerMethod(Resources.formatQualifiedName(context.moduleId, MethodName.DailyBackupRead), new DailyBackupMethod(context.dailyBackup));
@@ -602,7 +625,8 @@ export class RuntimePart implements IRuntimePart {
   }
 
   private static registerChanges(context: IRuntimePartContext, methods: ReadonlyMap<string, IMethodHandler>, subjects: ChangeSubjects,
-    chats: ChatsService, engine: ChatEngine, teammates: TeammatesService, organization: OrganizationService): void {
+    chats: ChatsService, engine: ChatEngine, teammates: TeammatesService, organization: OrganizationService,
+    automations: AutomationsService): void {
     const handlerOf = (method: MethodName): IMethodHandler => RuntimePart.handlerAt(methods, Resources.formatQualifiedName(context.moduleId, method));
     const tools = new FittedTools(context.tools);
     for (const change of TeamRunChanges.all) {
@@ -627,6 +651,7 @@ export class RuntimePart implements IRuntimePart {
       engine, Resources.flagIdArgument, ProtocolResources.flagIdField));
     tools.register(TeamRunChanges.setChatSettings, new ChatSettingsTool(context.moduleId, handlerOf(MethodName.ChatSetMemberSettings), engine,
       chats, teammates));
+    tools.register(TeamRunChanges.proposeAutomation, new AutomationProposeTool(context.moduleId, automations, engine, engine, chats, teammates));
     tools.register(TeamRunTools.ownSettings, new OwnSettingsTool(context.moduleId, handlerOf(MethodName.RunningSettingsRead), engine));
     tools.register(TeamRunTools.listReminders, new OwnRemindersTool(context.moduleId, TeamRunTools.listReminders, handlerOf(MethodName.OwnReminderList), engine,
       false));

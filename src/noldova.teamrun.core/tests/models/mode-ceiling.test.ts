@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ModeCeiling, Resources } from "@noldova/teamrun.core";
-import { RequestedSettings } from "@noldova/teamrun.protocol";
+import { type ProviderMode, RequestedSettings } from "@noldova/teamrun.protocol";
 
 import { CountingCeilingWatcher } from "../fixtures/counting-ceiling-watcher.fixture.js";
 import { FakeProviderAdapter } from "../fixtures/fake-provider-adapter.fixture.js";
@@ -68,7 +68,7 @@ export class ModeCeilingTests {
   }
 
   @TestMethod
-  public liftsAPlanningCeilingOnlyOnceItsSessionReportsLeavingPlanForAListedModeOtherThanPlanToThatModesLevel(): void {
+  public liftsAPlanningCeilingOnlyOnceItsSessionReportsLeavingPlanForAListedModeAndNeverAboveItsOwnMode(): void {
     const ceiling = ModeCeiling.of([ModeCeilingTests.adapter()], new RequestedSettings("fake", null, null, null, "edits", true));
     const working = ModeCeiling.of([ModeCeilingTests.adapter()], ModeCeilingTests.requested("fake", "edits"));
     const read = (): readonly (number | string)[] => [ceiling.level, ceiling.name];
@@ -88,8 +88,39 @@ export class ModeCeilingTests {
     steps.push(read());
     working.leavePlan("bypass", working.grantLeave());
 
-    Assert.areEqual(JSON.stringify([[0, "plan"], [0, "plan"], [3, "bypass"], [3, "bypass"], [0, "plan"], [1, "ask"], [2, "edits", false]]),
+    Assert.areEqual(JSON.stringify([[0, "plan"], [0, "plan"], [2, "edits"], [2, "edits"], [0, "plan"], [1, "ask"], [2, "edits", false]]),
       JSON.stringify([...steps, [working.level, working.name, working.isPlanning]]));
+  }
+
+  @TestMethod
+  public lowersItsWorkModeAtOnceAndRaisesItOnlyForAModeTheRunningTurnTook(): void {
+    const adapter = ModeCeilingTests.adapter();
+    const modeOf = (id: string): ProviderMode => {
+      const mode = adapter.modes.find(t => t.id === id);
+      Assert.isDefined(mode);
+      return mode;
+    };
+    const ceiling = ModeCeiling.of([adapter], ModeCeilingTests.requested("fake", "bypass"));
+    const planning = ModeCeiling.of([adapter], new RequestedSettings("fake", null, null, null, "bypass", true));
+    const unlisted = ModeCeiling.of([adapter], ModeCeilingTests.requested("fake", "gone"));
+    const watcher = new CountingCeilingWatcher();
+    ceiling.watch(watcher);
+    planning.watch(watcher);
+    const steps: (string | null | boolean | number)[] = [];
+
+    steps.push(ceiling.restrict(modeOf("edits")), ceiling.mode?.id ?? null, watcher.lowered);
+    steps.push(ceiling.restrict(modeOf("bypass")), ceiling.mode?.id ?? null, watcher.lowered);
+    ceiling.takeMode("bypass");
+    steps.push(ceiling.mode?.id ?? null, ceiling.level);
+    steps.push(planning.restrict(modeOf("ask")), planning.level, watcher.lowered);
+    planning.takeMode("bypass");
+    planning.takeMode("gone");
+    steps.push(planning.mode?.id ?? null);
+    planning.leavePlan("bypass", planning.grantLeave());
+    steps.push(planning.mode?.id ?? null, planning.name);
+    steps.push(unlisted.restrict(modeOf("ask")), unlisted.mode?.id ?? null);
+
+    Assert.areEqual(JSON.stringify([true, "edits", 1, false, "edits", 1, "bypass", 3, true, 0, 1, "ask", "ask", "ask", false, null]), JSON.stringify(steps));
   }
 
   @TestMethod

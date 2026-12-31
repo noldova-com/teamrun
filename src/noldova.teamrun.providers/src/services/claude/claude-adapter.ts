@@ -11,7 +11,7 @@ import { mkdirSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { EffortLevel, McpServerConfig, McpServerStatus, Options, PermissionMode, SDKUserMessage }
+import type { CanUseTool, EffortLevel, McpServerConfig, McpServerStatus, Options, PermissionMode, SDKUserMessage }
   from "@anthropic-ai/claude-agent-sdk";
 
 import "@noldova/context.core";
@@ -88,6 +88,7 @@ export class ClaudeAdapter implements IProviderAdapter {
   private static readonly launch: SharedMcpLaunch = new SharedMcpLaunch();
   private static readonly speeds: readonly ProviderSpeed[] = [new ProviderSpeed(Resources.claudeStandardSpeed, Resources.claudeStandardSpeedName),
     new ProviderSpeed(Resources.claudeFastSpeed, Resources.claudeFastSpeedName)];
+  public keepSpeedCatalogAsync: ((provider: Provider, list: ProviderModelList) => Promise<void>) | null = null;
   public readonly takesTeamRunTools: boolean = true;
   public readonly answersPersonByTool: boolean = true;
   public readonly takesNotes: boolean = true;
@@ -514,7 +515,12 @@ export class ClaudeAdapter implements IProviderAdapter {
     const stop = (): void => stopped.resolve(null);
     signal.addEventListener(Resources.abortEvent, stop, { once: true });
     try {
-      return await Promise.race([this.listModels(provider).then(t => t.models, () => []), stopped.promise]);
+      const models = this.listModels(provider).then(async list => {
+        if (!Object.isNull(provider))
+          await this.keepSpeedCatalogAsync?.(provider, list);
+        return list.models;
+      }, () => []);
+      return await Promise.race([models, stopped.promise]);
     }
     finally {
       signal.removeEventListener(Resources.abortEvent, stop);
@@ -773,7 +779,8 @@ export class ClaudeAdapter implements IProviderAdapter {
       const work = ClaudeModes.of(request.requested.mode);
       const turn = new ClaudeTurn(listener, resume, new DeltaStream(listener, this.timings.streamInterval, this.diagnostics),
         Object.isNull(request.instructions) ? null : RoleApplication.Instructions, chat.tasks, this.timings.requestTimeout, chat.plan, chat.subAgents,
-        request.requested.planFirst ? () => chat.leavePlan(work) : () => chat.leaveReturnedPlan(work), request.requested.contextWindow,
+        request.requested.planFirst ? () => chat.leavePlan(chat.workModeOf(work)) : () => chat.leaveReturnedPlan(chat.workModeOf(work)),
+        request.requested.contextWindow,
         ProviderModel.findIn(this.listed.get(request.provider?.id ?? null) ?? [], request.requested.model)?.displayName ?? request.requested.model
           ?? Resources.claudeDisplayName, chat.terminalSecrets, keyLabel, Object.isNull(served) ? null : served.address, this.diagnostics, chat.stepLimit,
         t => chat.planAgainAsync(t), () => chat.workingMode, chat.usage);
@@ -902,6 +909,7 @@ export class ClaudeAdapter implements IProviderAdapter {
         if (signal.aborted)
           return ClaudeAdapter.endStopped(open);
       }
+      await open?.modeSettledAsync();
       const isPrepared = !Object.isUndefined(open) && Object.isNull(open.retirement) && !this.unplacedMemory.has(open) && open.launch.causesOf(wanted).length === 0
         && !(request.requested.planFirst && !open.isPlanning)
         && await open.prepare(ClaudeAdapter.senderOf(request), listener, signal);
@@ -1299,7 +1307,8 @@ export class ClaudeAdapter implements IProviderAdapter {
         return ClaudeAdapter.writesScratch(request.scratchDirectory, toolName, input)
           ? { behavior: Resources.allowBehavior, updatedInput: input }
           : chat.decide(toolName, input, permission.signal, permission.toolUseID, permission.agentID,
-            ClaudeAdapter.askReasonOf(permission.decisionReason, permission.matchedAskRule?.toolName, permission.matchedAskRule?.ruleContent));
+            ClaudeAdapter.askReasonOf(permission.decisionReason, permission.matchedAskRule?.toolName, permission.matchedAskRule?.ruleContent),
+            ClaudeAdapter.followsMode(permission));
       },
       hooks: { [Resources.preToolUseHookEvent]: [{ timeout: Resources.claudeToolGateHookSeconds,
         hooks: [async (input, _toolUseId, options) => await chat.admitsToolAsync(!Object.isUndefined(input.agent_id), options.signal) ? {}
@@ -1371,6 +1380,13 @@ export class ClaudeAdapter implements IProviderAdapter {
   private static async runsWithoutAskingAsync(tools: TurnTools, toolName: string, signal: AbortSignal): Promise<boolean> {
     const tool = toolName.slice(toolName.lastIndexOf(Resources.claudeMcpNameSeparator) + Resources.claudeMcpNameSeparator.length);
     return tools.approvedTools.includes(tool) || (await ReadOnlyMcpTools.listAsync(tools, signal).catch((): readonly string[] => [])).includes(tool);
+  }
+
+  private static followsMode(permission: Parameters<CanUseTool>[2]): boolean {
+    if (!Object.isUndefined(permission.matchedAskRule) || "requiresUserInteraction" in permission && permission.requiresUserInteraction === true)
+      return false;
+    const type = "decisionReasonType" in permission ? permission.decisionReasonType : undefined;
+    return Object.isUndefined(type) ? Object.isUndefined(permission.decisionReason) : Resources.claudeModeReasonTypes.some(t => t === type);
   }
 
   public static askReasonOf(decisionReason: string | undefined, ruleTool: string | undefined, ruleContent: string | undefined): string | null {

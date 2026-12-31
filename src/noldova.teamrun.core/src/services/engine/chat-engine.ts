@@ -180,6 +180,7 @@ import { MemberSettingsLine } from "../../models/member-settings-line.js";
 import { SessionChangedLine } from "../../models/session-changed-line.js";
 import { LoweredMode } from "../../models/lowered-mode.js";
 import { UpdatedTeammate } from "../../models/updated-teammate.js";
+import { UsageLimit } from "../../models/usage-limit.js";
 import { ModeCeiling } from "../../models/mode-ceiling.js";
 import { MovedTeammate } from "../../models/moved-teammate.js";
 import { OfferedChoice } from "../../models/offered-choice.js";
@@ -372,6 +373,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
   private readonly sendPlanner: SendPlanner;
   private readonly teammateHandOffs: TeammateHandOffs;
   private readonly accounts: ReplyAccounts;
+  private readonly questionRouter: SustainRouter;
   private readonly orders: AccountOrders;
   private readonly teammateReplies: TeammateReplies;
   private readonly urgentSends: UrgentSends;
@@ -468,7 +470,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
       capEndsTasksAsync: (teammate, chatId, limit) => this.capEndsTasksAsync(teammate, chatId, limit),
       sendMessageAsync: (params, prompt, allowed, signal, outside, commandLine, revoked, queued, place, mark, checkedReplyId) =>
         this.sendPlanner.sendMessageAsync(params, prompt, allowed, signal, outside, commandLine, revoked, queued, place, mark, checkedReplyId),
-      toolModeOfAsync: open => this.toolModeOfAsync(open),
+      toolModeOfAsync: (open, transaction) => this.toolModeOfAsync(open, transaction),
       modeIn: requested => this.modeIn(requested),
       nameOf: reply => this.nameOf(reply),
       isSessionLeft: source => this.keptSessions.isLeft(source.chatId, source.provenance?.nativeSessionId),
@@ -537,6 +539,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
       async (t, model, transaction) => this.limitPoolOf(await this.providers.findAsync(t, transaction), model),
       async (t, transaction) => (await this.providers.findAsync(t, transaction))?.kind ?? String.empty);
     this.orders = new AccountOrders(context, providers, t => this.readsLimits(t), (t, model, transaction) => this.offers(t, model, transaction));
+    this.questionRouter = sustain;
     this.accounts = new ReplyAccounts(services, sustain, this.orders, callbacks);
     this.teammateReplies = new TeammateReplies(services, this.accounts, callbacks);
     this.keptReplies = new KeptReplies(services);
@@ -1050,6 +1053,28 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
 
   public listAccountOrdersAsync(): Promise<readonly AccountOrder[]> {
     return this.orders.listAsync();
+  }
+
+  public async teammateQuestionAccountAsync(teammate: Teammate): Promise<string> {
+    const called = new Teammate(teammate.id, teammate.name, teammate.role, teammate.providerId, teammate.harness, teammate.model, teammate.effort,
+      teammate.createdAt, teammate.updatedAt).withWorksOn(teammate.worksOn, teammate.worksOnChosen);
+    const choice = await this.context.database.connection.runInTransactionAsync(transaction =>
+      this.accounts.choiceInAsync(called, null, AnswerLimit.none, null, [], transaction));
+    return choice.entry.providerId;
+  }
+
+  public async questionAccountAsync(order: AccountOrder, providerId: string, model: string | null, lacking: readonly string[]): Promise<string | null> {
+    const skip = new Set(lacking);
+    for (const provider of await this.providers.listAsync())
+      if (provider.authStatus === AuthStatus.Expired || provider.id !== order.inUse && !this.readsLimits(provider))
+        skip.add(provider.id);
+    const selected = await this.questionRouter.nextInOrderAsync(order, new TeammateFallback(providerId, model), skip);
+    return selected?.providerId ?? null;
+  }
+
+  public async questionLimitAsync(providerId: string, model: string | null): Promise<UsageLimit | null> {
+    const entry = new TeammateFallback(providerId, model);
+    return await this.questionRouter.isEntryOutAsync(entry) ? new UsageLimit(await this.questionRouter.resetOfAsync(entry)) : null;
   }
 
   public saveAccountOrderAsync(order: AccountOrder): Promise<AccountOrder> {
@@ -1949,7 +1974,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
 
   private async readsLeftAsync(run: ReplyRun, reply: Message, requested: RequestedSettings): Promise<readonly string[] | null> {
     const open = this.state.sessions.find(t => t.run === run);
-    const mode = await this.toolModeOfAsync(open ?? new ReplyMode(reply, this.modeIn(requested)));
+    const mode = await this.toolModeOfAsync(open ?? new ReplyMode(reply, this.modeIn(requested), run));
     return mode?.readOnly === true ? open?.session.readTools() ?? [] : null;
   }
 
@@ -2117,11 +2142,23 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
       && !String.isNullOrWhitespace(this.registry.get(kind).planMode ?? null);
   }
 
-  private async toolModeOfAsync(open: ReplyMode): Promise<ProviderMode | null> {
-    const requested = await this.startedRequestedAsync(open.reply);
+  private async toolModeOfAsync(open: ReplyMode, transaction?: SqlTransaction): Promise<ProviderMode | null> {
+    if (!Object.isUndefined(transaction))
+      return await this.toolModeNowAsync(open, transaction);
+    for (;;) {
+      await open.run.modeSettledAsync();
+      const mode = await this.toolModeNowAsync(open);
+      if (open.run.isModeSettled)
+        return mode;
+    }
+  }
+
+  private async toolModeNowAsync(open: ReplyMode, transaction?: SqlTransaction): Promise<ProviderMode | null> {
+    const requested = await this.startedRequestedAsync(open.reply, transaction);
     const current = this.modeIn(requested);
-    const approved = ReplyPlan.ofDetails((await this.requireMessageAsync(open.reply.id)).details)?.approved === true;
-    const started = ReadOnlyLaunch.toolModeOf(approved ? current : open.mode, requested.planFirst && !approved);
+    const approved = ReplyPlan.ofDetails((await this.requireMessageAsync(open.reply.id, transaction)).details)?.approved === true;
+    const isPlan = !Object.isNull(open.mode) && open.mode.id === this.registry.get(requested.kind).planMode;
+    const started = ReadOnlyLaunch.toolModeOf(isPlan && !approved ? open.mode : open.run.workMode, requested.planFirst && !approved);
     if (started?.readOnly === true || current?.readOnly === true)
       return started?.readOnly === true ? started : current;
     return started?.unrestricted === true ? current : started;
@@ -2258,7 +2295,51 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
   }
 
   public async setMemberModeAsync(params: ChatMemberModeParams): Promise<ChatMember> {
+    const runs = [...this.state.replyRuns.values()]
+      .filter(t => t.latest.chatId === params.chatId && t.latest.teammateId === params.teammateId && t.isDispatched);
+    const ends = runs.map(t => t.beginModeChoice());
+    let member: ChatMember;
+    try {
+      member = await this.saveMemberModeAsync(params);
+      for (const run of runs)
+        await run.takeModeInTurnAsync(() => this.followModeAsync(run, params.mode));
+    }
+    finally {
+      for (const end of ends)
+        end();
+    }
+    for (const run of runs)
+      await run.allowModeAsksAsync();
+    return member;
+  }
+
+  private async followModeAsync(run: ReplyRun, chosen: string | null): Promise<void> {
+    const requested = await this.startedRequestedAsync(run.latest);
+    const mode = this.modeIn(requested);
+    if (!Object.isNull(mode))
+      run.restrictMode(mode);
+    if (!requested.planFirst && mode?.id === this.modeIn(run.requested)?.id)
+      return;
+    if (requested.planFirst || Object.isNull(mode) || mode.id !== chosen) {
+      run.lowerMode();
+      return;
+    }
+    await run.switchModeAsync(mode);
+  }
+
+  private async requireListedModeAsync(params: ChatMemberModeParams, chat: Chat): Promise<void> {
+    const teammate = await this.teammates.findAsync(params.teammateId);
+    const inherited = chat.asksModeOf(params.teammateId) ? chat.inheritance?.requested?.kind : undefined;
+    const kind = inherited
+      ?? (Object.isNull(teammate) ? null : await this.ownKindOfAsync(await this.chats.teammateInAsync(teammate, params.chatId)));
+    if (!Object.isNull(params.mode) && !Object.isNull(teammate)
+      && (Object.isNull(kind) || !this.registry.has(kind) || !this.registry.get(kind).modes.some(t => t.id === params.mode)))
+      throw new ServiceException(ErrorCode.Conflict, Resources.automationModeOutdated, [params.chatId, params.teammateId]);
+  }
+
+  private async saveMemberModeAsync(params: ChatMemberModeParams): Promise<ChatMember> {
     const chat = await this.requireChatAsync(params.chatId);
+    await this.requireListedModeAsync(params, chat);
     if (!chat.asksModeOf(params.teammateId))
       return await this.chats.setMemberModeAsync(params);
     const given = await this.tellGivenAsync(chat, await this.heirs.chooseModeAsync(params));
@@ -2627,7 +2708,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
 
   private listModelsAsync(provider: Provider): Promise<ProviderModelList> {
     const adapter = this.registry.get(provider.kind);
-    return this.registry.usingAsync(adapter, () => adapter.listModels(provider));
+    return this.registry.catalogAsync(adapter, provider, () => adapter.listModels(provider));
   }
 
   private limitPoolOf(provider: Provider | null, model: string | null): string | null {

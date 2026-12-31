@@ -116,31 +116,38 @@ The harness runs on Windows only for now: on Linux the app doesn't stay up under
 npm run profile:opening
 ```
 
-It reads the last release and its commit from noldova-com/downloads, fetches that commit into `_build/opening/<version>/`, and builds, installs and builds the app of both versions.
+It reads the last release and its commit from noldova-com/downloads, and builds that commit and the checkout's own twice each, the same way: every build starts from an empty folder of its own, `release-1`, `release-2`, `current-1` and `current-2` under `_build/opening/`, fetches its commit there, and builds, installs and builds the app.
+One build of a commit can open chats slower than another build of the same commit, so a version built once, or in another place than the other, can look slower than it is.
+The checkout's changes that aren't committed are left out of the opening times, and the command says so when there are any.
 First the last release seeds a separate database of at least 4.8 GB and adds a chat with long replies, including 40 pairs in which a background reply finishes before the earlier reply.
 The checkout opens that database and times each new migration from the start of its statements through commit.
 The command prints the total open time including any backup and the individual steps, marks each step over 10 seconds for review before release and includes the results in the table file.
-The last release's own packages then write four made-up chats, of 26,500 messages, of 2,700 with very long replies, of 50 and of 600 that nearly all belong to another chat and so fold, among some 50 others, and each version's app opens its own copy of that data.
-The last release opens the original once, untimed, to finish preparing it; only starts on the two copies are timed, since a chat opens faster from data that was written in place than from a copy of it, whatever the version.
+The last release's own packages then write four made-up chats, of 26,500 messages, of 2,700 with very long replies, of 50 and of 600 that nearly all belong to another chat and so fold, among some 50 others, and each build's app opens its own copy of that data.
+The last release opens the original once, untimed, to finish preparing it; only starts on the four copies are timed, since a chat opens faster from data that was written in place than from a copy of it, whatever the version.
 Each copy is made only once no running program names the run's folder in its command line; when one still does after 30 seconds, or the running programs can't be listed, the comparison stops without writing a new table.
 Its cleanup then checks again, and leaves the folder to the next run only if it still can't tell that no program uses it.
-The data stands in a temporary folder, since the app's sockets need a short path, and is removed at the end; allow about 20 GB for the update database, its backup, the original chats and their two copies.
+The data stands in a temporary folder, since the app's sockets need a short path, and is removed at the end: in `/tmp` on macOS and Linux, and in the user's own temporary folder on Windows.
+It needs 22 GB of free space there, for the update database with its backup, and later for the original chats and their four copies, and 14 GB under `_build/opening/` for the four builds, so 36 GB where both are on one disk.
+On Linux, where `/tmp` can be a small one in memory, it takes `/var/tmp` when `/tmp` has too little room.
+When there isn't enough room, or a folder can't be used, the command stops before it builds anything and says how much room is needed and there, or why the folder can't be used.
 When a run is killed before that, its folder of several gigabytes stays, and the next run removes it at its start.
 It removes only a folder that holds an earlier run's own record, whose run has ended and which no running program names in its command line; it says which ones it removed and which it left, and why.
-Each version tidies its copy up first, as after an update, until the background work on old messages, such as shortening them and making their light copies, stands still.
-Then each start opens one chat for the first time, takes it to its first message with the Home key, and opens it again after another chat, the two versions in turns.
-The two swap places from start to start, the last release first in the odd ones and the checkout first in the even ones, so neither always comes second.
+Each build tidies its copy up first, as after an update, until the background work on old messages, such as shortening them and making their light copies, stands still.
+Then each start opens one chat for the first time, takes it to its first message with the Home key, and opens it again after another chat, the four builds in turns.
+Their order changes from turn to turn, so that each build has each place once in four turns, and once comes right after each other build.
 It also leaves the folded chat at an earlier message and opens it there.
-It prints a table with each version's median and slowest time, from the click until the message it waits for is painted, and writes it to `_build/opening/table.md`.
+It prints the number of turns and builds and the folder of each build, and a table with each version's median and slowest time over both its builds, from the click until the message it waits for is painted, and writes them to `_build/opening/table.md`.
+The table also shows how far the medians of the two builds of one version are apart, or `not known` when one of them reached its message in at most half of its starts.
 Each opening has two more rows: when the last change in view came, and how often the view still changed after its first text; the watch ends once nothing has changed for 1.5 seconds.
-A median that is at least 0.1 seconds and a quarter longer than the last release's counts as clearly slower: the table marks it, and the command exits with 1.
+A median that is at least 0.1 seconds and a quarter longer than the last release's, and longer by more than the two builds of either version are apart, counts as clearly slower: the table marks it, and the command exits with 1.
+When that difference isn't known, the table says `run again` instead, and the command names it without holding the release.
 So it does for a last change that much later, and for a higher median number of changes.
 Each start waits up to 60 seconds for an opening and 2 seconds for the jump, and a time counts as not reached when at least half of the starts missed it.
 Not reached counts as clearly slower when the last release reached it.
 When neither version reaches an opening, nothing was measured there, and the command exits with 1 too; a jump that neither reaches is named under the table as not compared.
-`--starts <count>` changes the ten starts of each chat and version, and `--release <version>` names an earlier release to compare with.
-Run it on a Mac with Apple silicon that does nothing else meanwhile; it takes about 36 minutes there, 8 of them for building both versions and tidying up.
-A single opening varies a lot on a slow machine, such as from 0.5 to 1.9 seconds for one version on a Windows test machine, so chance can move a median of ten starts past the limit there.
+`--starts <count>` changes the four turns, in each of which every build opens each chat once, and `--release <version>` names an earlier release to compare with.
+Run it on a Mac that does nothing else meanwhile; it took 49 minutes on one with an Intel processor, 5 of them for the four builds and 15 for writing and settling the data.
+A single opening varies a lot on a slow machine, such as from 0.5 to 1.9 seconds for one version on a Windows test machine, so chance can move a median of eight starts past the limit there.
 Measure a chat marked as clearly slower again with more starts, on the same machine and on another one, before looking for its cause.
 
 ## Providers
@@ -1056,6 +1063,14 @@ The check reads each test file with the TypeScript parser and treats these as fi
 - importing `setTimeout`, `scheduler` or the whole module from `timers/promises`;
 - `scheduler.wait(`, `Atomics.wait(`, `Atomics.waitAsync(` and `waitForTimeout(`;
 - `setTimeout(` with a named callback or a number as its delay, and a `new Promise` whose executor starts with `setTimeout(`.
+
+Run a test or one-off check that starts a real agent only on a test machine, in an account set up for these tests.
+Give the agent a fresh home and a separate working folder outside the checkout.
+Use `ProviderSandbox` in `src/noldova.teamrun.providers/tests/fixtures/provider-sandbox.fixture.ts` for the environment and process starter, including version checks.
+Use only commands that are harmless if executed, and refuse every request except the exact ones the test names.
+`RecordingTurnListener.allowOnce` matches the native request kind and the full payload once, even when two requests have the same summary.
+A test of a simulated provider that needs a different default must set it explicitly.
+Skip checks that need a sign-in and never copy one into a test.
 
 A providers test that waits for a real program it started doesn't judge by a clock, since a busy machine starts programs late.
 It waits with `RealProgram.untilAsync`, from `src/noldova.teamrun.providers/tests/fixtures/real-program.fixture.ts`, until the program did its step, and fails at once if the program can't start or ends first, with its exit code and its errors.

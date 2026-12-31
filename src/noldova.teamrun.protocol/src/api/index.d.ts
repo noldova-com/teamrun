@@ -1409,6 +1409,9 @@ export declare enum MethodName {
    * MessageShapeListParams; returns MessageShapes.
    */
   MessageShapeList = "MessageShapeList",
+  AskProviderList = "AskProviderList",
+  AskTeammateList = "AskTeammateList",
+  ModelAsk = "ModelAsk",
   TeammateAsk = "TeammateAsk",
   /**
    * Stores the user's message and queues its replies. While a reply is pending or running, the message waits as one added with
@@ -2323,12 +2326,8 @@ export declare class Resources {
   public static readonly replyIdField: string;
   /** The replyIds protocol value: the last replies `WorkClearParams` names. */
   public static readonly replyIdsField: string;
-  /** The openReplyIds protocol value: a piece of work's replies that haven't ended. */
-  public static readonly openReplyIdsField: string;
   /** The isFromPerson protocol value: whether a message of the person's own is behind a piece of work. */
   public static readonly isFromPersonField: string;
-  /** The working protocol value: the work that goes on in `WorkList`. */
-  public static readonly workingField: string;
   /** The finished protocol value: the finished work in `WorkList`. */
   public static readonly finishedField: string;
   /** Between the hour and the minute of `AutomationTime.time`. */
@@ -2419,6 +2418,8 @@ export declare class Resources {
   public static readonly outsideLabelPattern: RegExp;
   public static readonly teammateNameSpaces: RegExp;
   public static readonly teammateNameSpace: string;
+  public static readonly teammateColorCount: number;
+  public static readonly defaultTeammateColor: number;
   public static readonly teammateInitialsWords: number;
   /** Participant validation literal. */
   public static readonly teammateNameNormalization: "NFC";
@@ -2957,6 +2958,8 @@ export declare class Resources {
    * Name of the field carrying the start of the message a wake's unfinished reply was for: `asked`.
    */
   public static readonly askedField: string;
+  /** The said protocol value: what a working reply's teammate last said in its chat. */
+  public static readonly saidField: string;
   /**
    * Name of the field that marks a wake's reply that ended before it read its message: `unread`.
    */
@@ -9184,6 +9187,13 @@ export declare class Provenance {
    * @throws ArgumentException when a resumed session has no id.
    */
   public withNativeSession(nativeSessionId: string | null, resumedNativeSession: boolean, nativeTurnId?: string | null): Provenance;
+
+  /**
+   * Returns a copy that asks for another permission mode, for a running reply that took a new one.
+   * @param mode The mode's id, or `null` for the provider's default.
+   * @returns The copy.
+   */
+  public withMode(mode: string | null): Provenance;
 
   /**
    * Returns a copy with the observed settings.
@@ -19452,6 +19462,10 @@ export declare class Teammate {
   public withWorksOn(entry: TeammateFallback | null, isChosen?: boolean): Teammate;
   /** Reads a wire value and reports malformed fields at their JSON path; a value without `sustain`, `fallbacks`, `resetsSoonestFirst`, `temporary` or `worksOn` takes its default. */
   public static fromJson(value: unknown, path?: string): Teammate;
+  /** Returns initials and the assigned avatar color, or a null color when the teammate has no assignment. */
+  public avatar(colors: ReadonlyMap<string, number>): JsonObject;
+  /** Assigns avatar colors in creation order across all teammates, reserving the first color for the default teammate. */
+  public static colorsByCreation(teammates: readonly Teammate[]): ReadonlyMap<string, number>;
   /**
    * The wire fields of Sustain's settings, each only when it differs from its default: `sustain` when true, `fallbacks` when not empty and
    * `resetsSoonestFirst` when false.
@@ -23053,7 +23067,7 @@ export declare class PersonFlagRemoveParams {
 }
 
 /**
- * A piece of work: one message and every reply that goes back to it, across hand-offs and chats.
+ * A finished piece of work: one message and every reply that goes back to it, across hand-offs and chats.
  * @remarks
  * Instances are immutable.
  */
@@ -23062,15 +23076,17 @@ export declare class Work {
   public readonly id: string;
   /** The beginning of the message that names it, empty when that message has only files. */
   public readonly text: string;
+  /** The beginning of what its last reply said last, or of its error when it failed; empty when it said nothing. */
+  public readonly answer: string;
   /** Whether a message of the person's own is behind it; otherwise a teammate, an automation or an outside session started it. */
   public readonly isFromPerson: boolean;
   /** When it started, as an ISO 8601 date and time. */
   public readonly startedAt: string;
-  /** When its last reply ended, or `null` while it goes on. */
-  public readonly endedAt: string | null;
+  /** When its last reply ended, as an ISO 8601 date and time. */
+  public readonly endedAt: string;
   /** The chat of its last reply. */
   public readonly chatId: string;
-  /** Its last reply: the newest one while it goes on, the one that ended last once it's finished. */
+  /** The reply of it that ended last. */
   public readonly replyId: string;
   /** That reply's status. */
   public readonly status: MessageStatus;
@@ -23078,15 +23094,13 @@ export declare class Work {
   public readonly teammateId: string | null;
   /** Every teammate that worked on it, in the order they joined. */
   public readonly teammateIds: readonly string[];
-  /** Its replies that wait, work or ask for a permission now. */
-  public readonly openReplyIds: readonly string[];
 
   /**
    * Initializes the value.
-   * @throws ArgumentException when the id, the start, the chat or the reply is blank.
+   * @throws ArgumentException when the id, the start, the end, the chat or the reply is blank.
    */
-  public constructor(id: string, text: string, isFromPerson: boolean, startedAt: string, endedAt: string | null, chatId: string, replyId: string,
-    status: MessageStatus, teammateId: string | null, teammateIds: readonly string[], openReplyIds: readonly string[]);
+  public constructor(id: string, text: string, answer: string, isFromPerson: boolean, startedAt: string, endedAt: string, chatId: string, replyId: string,
+    status: MessageStatus, teammateId: string | null, teammateIds: readonly string[]);
 
   /**
    * Reads the value from a reader.
@@ -23099,18 +23113,49 @@ export declare class Work {
 }
 
 /**
+ * What a reply that hasn't ended is about: the message it answers and what its teammate said before it.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class WorkingReply {
+  /** The reply's id. */
+  public readonly id: string;
+  /** The beginning of the last text of the message it answers, or of the one that started its work when TeamRun woke the teammate; empty when there is none. */
+  public readonly asked: string;
+  /** The beginning of the last text of its teammate's last finished reply in the same chat, empty when there is none. */
+  public readonly said: string;
+  /** The beginning of the last text of the message that started its work, empty when there is none or TeamRun wrote it. */
+  public readonly startedWith: string;
+
+  /**
+   * Initializes the value.
+   * @throws ArgumentException when the id is blank.
+   */
+  public constructor(id: string, asked: string, said: string, startedWith: string);
+
+  /**
+   * Reads the value from a reader.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromReader(reader: JsonReader): WorkingReply;
+
+  /** Renders the JSON object `fromReader` accepts. */
+  public toJson(): JsonObject;
+}
+
+/**
  * The result of `WorkList`.
  * @remarks
  * Instances are immutable.
  */
 export declare class WorkList {
-  /** The work that goes on, the newest first. */
-  public readonly working: readonly Work[];
+  /** What each reply that waits, works or asks for a permission now is about. */
+  public readonly replies: readonly WorkingReply[];
   /** The finished work not seen or cleared yet, the newest first. */
   public readonly finished: readonly Work[];
 
   /** Initializes the value. */
-  public constructor(working: readonly Work[], finished: readonly Work[]);
+  public constructor(replies: readonly WorkingReply[], finished: readonly Work[]);
 
   /**
    * Reads the value from untrusted JSON.

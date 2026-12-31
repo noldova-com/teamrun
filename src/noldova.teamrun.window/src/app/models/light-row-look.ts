@@ -28,11 +28,12 @@ export class LightRowLook {
   public readonly files: EditedFilesSummary | null;
   public readonly error: string | null;
   public readonly outcome: string | null;
+  public readonly check: string | null;
 
   public constructor(shape: string, author: MessageAuthor, classes: readonly string[], messageId: string, text: string | null,
     options: MarkdownLightTextOptions, at: Date, time: string, fullTime: string, name: string | null,
     minimum: readonly string[], worked: string, stats: string | null,
-    files: EditedFilesSummary | null, error: string | null, outcome: string | null) {
+    files: EditedFilesSummary | null, error: string | null, outcome: string | null, check: string | null) {
     this.shape = shape;
     this.author = author;
     this.classes = classes;
@@ -49,6 +50,7 @@ export class LightRowLook {
     this.files = files;
     this.error = error;
     this.outcome = outcome;
+    this.check = check;
   }
 
   public hasAuthorOf(other: LightRowLook): boolean {
