@@ -67,9 +67,10 @@ export class ConversationPlaceholderComponent {
     if (this.store.providers().length > 0)
       return;
     const firstLaunch = await this.store.readFirstLaunch(() => this.offerFirstLaunch());
-    if (this.destroyRef.destroyed || Object.isNull(firstLaunch) || firstLaunch.isFinished || this.store.providers().length > 0)
+    if (Object.isNull(firstLaunch) || firstLaunch.isFinished || this.store.providers().length > 0)
       return;
     this.store.welcome();
-    this.addProvider();
+    if (!this.destroyRef.destroyed)
+      this.addProvider();
   }
 }

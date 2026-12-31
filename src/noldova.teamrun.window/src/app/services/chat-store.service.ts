@@ -2581,8 +2581,8 @@ export class ChatStoreService {
 
   private async checkSaved(providerId: string, notifies: boolean): Promise<void> {
     const notify = this.providerFailed(ChatAction.CheckProvider, providerId);
+    const checkedAt = this.providersSignal().find(t => t.id === providerId)?.lastCheckedAt ?? null;
     await this.checkProvider(providerId, message => {
-      const checkedAt = this.providersSignal().find(t => t.id === providerId)?.lastCheckedAt ?? null;
       this.failedChecksSignal.update(t => new Map(t).set(providerId, new FailedCheck(message, checkedAt)));
       if (notifies)
         notify(message);

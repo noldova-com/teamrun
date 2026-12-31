@@ -182,7 +182,24 @@ describe("ConversationPlaceholderComponent", () => {
       document.querySelector(".nol-dialog-title")]).toEqual([true, 1, 0, null]);
   });
 
-  it("leaves the person on a tab they opened before the first launch's answer came, and offers the welcome once they are back", async () => {
+  it("gives Providers its welcome when the person opens it before the first launch's answer comes", async () => {
+    const answer = new DeferredResponse();
+    await create("40rem", t => {
+      noProviders(t);
+      t.answer(MethodName.FirstLaunchRead, () => answer.promise);
+    });
+    const store = ChatStoreService.of(context);
+    await Wait.until(() => expect(context.count(MethodName.FirstLaunchRead)).toBe(1));
+    one(HTMLButtonElement, ".nol-teamrun-placeholder-add-provider").click();
+    fixture.destroy();
+    expect(store.welcoming()).toBe(false);
+    answer.resolve(new FirstLaunch(null).toJson());
+
+    await Wait.until(() => expect(store.welcoming()).toBe(true));
+    expect(context.openedDocuments.map(t => t.name)).toEqual(["teamrun.providers"]);
+  });
+
+  it("leaves the person on a tab they opened before the first launch's answer came, and opens Providers once they are back", async () => {
     const answer = new DeferredResponse();
     await create("40rem", t => {
       noProviders(t);
@@ -192,8 +209,8 @@ describe("ConversationPlaceholderComponent", () => {
     await Wait.until(() => expect(context.count(MethodName.FirstLaunchRead)).toBe(1));
     fixture.destroy();
     answer.resolve(new FirstLaunch(null).toJson());
-    await store.readFirstLaunch();
-    expect([context.openedDocuments, store.welcoming()]).toEqual([[], false]);
+    await Wait.until(() => expect(store.welcoming()).toBe(true));
+    expect(context.openedDocuments).toEqual([]);
 
     fixture = TestBed.createComponent(ConversationPlaceholderComponent);
     fixture.autoDetectChanges();

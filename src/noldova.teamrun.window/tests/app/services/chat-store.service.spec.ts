@@ -5550,6 +5550,21 @@ describe("ChatStoreService", () => {
     expect(failures()).toEqual([undefined, undefined, expect.stringContaining("The folder can't be read.")]);
   });
 
+  it("keeps no reason of a check that failed after a later one had succeeded", async () => {
+    const first = new DeferredResponse();
+    await store.initialize();
+    const provider = Required.of(store.providers()[0]);
+    context.answer(MethodName.ProviderUpdate, () => ({ ...provider.toJson(), profileDir: "D:\\other" })).answer(MethodName.ProviderCheck, () => first.promise);
+    expect(await store.updateProvider(provider.id, provider.label, "D:\\other")).toBe(true);
+    await Wait.until(() => expect(context.count(MethodName.ProviderCheck)).toBe(1));
+    context.answer(MethodName.ProviderCheck, () => provider.withCheck(AuthStatus.LoggedIn, null, null, "2027-01-01T00:00:00.000Z", null).toJson());
+    await store.checkProvider(provider.id);
+    first.reject(new RuntimeRequestException("Failed", "The folder can't be read."));
+    await Wait.until(() => expect(store.failedChecks().has(provider.id)).toBe(true));
+
+    expect(store.failedChecks().get(provider.id)?.isLatestOf(Required.of(store.providers().find(t => t.id === provider.id)))).toBe(false);
+  });
+
   describe("the first launch", () => {
     it("reads whether the first launch was finished, records it, and opens a provider's page in the external browser", async () => {
       let finishedAt: string | null = null;
