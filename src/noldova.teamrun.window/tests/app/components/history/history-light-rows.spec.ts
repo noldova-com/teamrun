@@ -104,8 +104,7 @@ describe("HistoryComponent's light rows", () => {
     const checks = [done, checkOf("m5", WorkCheckState.Accepted), checkOf("m7", WorkCheckState.Failed, "The checker left."),
       checkOf("m9", WorkCheckState.Stopped), checkOf("m11", WorkCheckState.Running, "Reads the change"), checkOf("m13", WorkCheckState.Done),
       checkOf("m15", WorkCheckState.Done)];
-    const isSettled = (): boolean => checks.filter(t => t.state === WorkCheckState.Done)
-      .every(t => !Object.isNull(WorkCheckStoreService.of(feed.context).newsOf(t)));
+    const finished = checks.filter(t => t.state === WorkCheckState.Done);
 
     const openAsync = async (): Promise<LightRowCheck> => {
       const words = SampleData.detail(1, DetailKind.Text, "I changed the files.");
@@ -123,7 +122,9 @@ describe("HistoryComponent's light rows", () => {
         });
       feed.view.element().style.height = "8000px";
       await feed.openAsync();
-      await Wait.until(() => expect(isSettled()).toBe(true));
+      const store = WorkCheckStoreService.of(feed.context);
+      finished.forEach(t => store.follow(t)());
+      await Wait.until(() => expect(finished.map(t => store.newsOf(t))).not.toContain(null));
       await feed.view.settleAsync();
       return new LightRowCheck(feed);
     };
