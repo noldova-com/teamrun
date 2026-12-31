@@ -48,6 +48,10 @@ export class AutomationEvent {
     return new AutomationEvent(this.key, this.kind, this.repository, this.number, this.isPullRequest, this.actorId, this.waitsSince ?? now);
   }
 
+  public answered(): AutomationEvent {
+    return new AutomationEvent(this.key, this.kind, this.repository, this.number, this.isPullRequest, this.actorId);
+  }
+
   public hasWaitedLong(now: number): boolean {
     return !Object.isNull(this.waitsSince) && now >= this.waitsSince + Resources.automationAskPeriod;
   }

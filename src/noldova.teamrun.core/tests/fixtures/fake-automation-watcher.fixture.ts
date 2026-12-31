@@ -13,6 +13,7 @@ export class FakeAutomationWatcher implements IAutomationWatcher {
   public events: readonly AutomationEvent[] = [];
   public failure: Error | null = null;
   public place: AutomationPlace = AutomationPlace.Same;
+  public origin: AutomationOrigin = new AutomationOrigin("repository-1", "account-1");
   public isQuiet: boolean = false;
   public holdRead: ((signal: AbortSignal) => Promise<void>) | null = null;
   public checkFailure: Error | null = null;
@@ -24,14 +25,14 @@ export class FakeAutomationWatcher implements IAutomationWatcher {
 
   public async readAsync(watch: AutomationWatch, cursor: string | null, signal: AbortSignal): Promise<AutomationFindings> {
     this.reads.push(`${watch.repository} ${cursor ?? "-"}`);
-    const { events, place, failure } = this;
+    const { events, place, origin, failure } = this;
     const next = this.isQuiet ? cursor ?? "0" : String(this.reads.length);
     this.events = [];
     this.place = AutomationPlace.Same;
     await this.holdRead?.(signal);
     if (failure instanceof Error)
       throw failure;
-    return new AutomationFindings(events, next, place, new AutomationOrigin("repository-1", "account-1"));
+    return new AutomationFindings(events, next, place, origin);
   }
 
   public async checkAsync(watch: AutomationWatch, origin: AutomationOrigin, actorIds: readonly string[], signal: AbortSignal): Promise<AutomationCheck> {
