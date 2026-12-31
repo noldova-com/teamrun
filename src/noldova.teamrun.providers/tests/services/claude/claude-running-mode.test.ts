@@ -378,7 +378,8 @@ export class ClaudeRunningModeTests {
     listener.wakeTurn = new WakeTurn({}, false, undefined, Resources.acceptEditsPermissionMode);
     const woken = listener.wakeTurn.follow(follower, new AbortController().signal);
 
-    await adapter.runTurn(host.createRequest("Start", null, null, null, null, null, Resources.acceptEditsPermissionMode), listener, new AbortController().signal);
+    await adapter.runTurn(host.createRequest("Start", null, null, null, null, null, Resources.acceptEditsPermissionMode), listener,
+      new AbortController().signal);
     await modes.offeredAsync();
     const taken = await modes.chooseAsync(Resources.defaultPermissionMode);
     await adapter.plansFirst(["s-woken"]);
