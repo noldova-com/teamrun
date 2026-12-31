@@ -18,7 +18,7 @@ test("a reply that ends while another page covers its chat is listed as finished
     HeldAnswer.duringAsync(other => HeldAnswer.duringAsync(async front => {
     const scene = new DocsScene().hold("Covered by Today", "The first answer.", today).hold("Covered by Settings", "The second answer.", settings)
       .hold("Covered by an organization", "The third answer.", organization).hold("Covered by another chat", "The fourth answer.", other)
-      .hold("Kept in front", "The fifth answer.", front);
+      .hold("Answer while this chat is in front", "The fifth answer.", front);
     const page = await app.openChatAsync(scene.variablesIn(app.work));
     const team = await DocsTeam.seedAsync(app, page, scene);
     const projectId = /"id":\s*"([0-9a-f-]{36})"/u.exec(app.run(["teamrun", "list-projects", "--json"]))?.[1] ?? "";
@@ -70,8 +70,8 @@ test("a reply that ends while another page covers its chat is listed as finished
       await showTodayAsync();
       await expect(finished, `${asked}: the reply was seen`).toHaveCount(0);
     }
-    const working = list.getByRole("region", { name: /^Working now/u }).getByRole("listitem").filter({ hasText: "Kept in front" });
-    await askAsync("Kept in front", front);
+    const working = list.getByRole("region", { name: /^Working now/u }).getByRole("listitem").filter({ hasText: "Answer while this chat is in front" });
+    await askAsync("Answer while this chat is in front", front);
     await showTodayAsync();
     await expect(working).toHaveCount(1, { timeout: 60_000 });
     const panel = await DocsTeam.openAsync(page, DocsTeam.CHAT);
