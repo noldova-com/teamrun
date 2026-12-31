@@ -15,10 +15,10 @@ import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
 test("a reply that ends while another page covers its chat is listed as finished until the chat is in view again", async ({ app }) => {
   await HeldAnswer.duringAsync(today => HeldAnswer.duringAsync(settings => HeldAnswer.duringAsync(organization =>
-    HeldAnswer.duringAsync(other => HeldAnswer.duringAsync(async front => {
+    HeldAnswer.duringAsync(other => HeldAnswer.duringAsync(front => HeldAnswer.duringAsync(async later => {
     const scene = new DocsScene().hold("Covered by Today", "The first answer.", today).hold("Covered by Settings", "The second answer.", settings)
       .hold("Covered by an organization", "The third answer.", organization).hold("Covered by another chat", "The fourth answer.", other)
-      .hold("Answer while this chat is in front", "The fifth answer.", front);
+      .hold("Answer while this chat is in front", "The fifth answer.", front).hold("Answer in the other chat", "The sixth answer.", later);
     const page = await app.openChatAsync(scene.variablesIn(app.work));
     const team = await DocsTeam.seedAsync(app, page, scene);
     const projectId = /"id":\s*"([0-9a-f-]{36})"/u.exec(app.run(["teamrun", "list-projects", "--json"]))?.[1] ?? "";
@@ -29,8 +29,8 @@ test("a reply that ends while another page covers its chat is listed as finished
       await page.getByRole("button", { name: /^Today(, \d+)?$/u }).first().click();
       await expect(list).toBeVisible();
     };
-    const askAsync = async (asked: string, held: HeldAnswer): Promise<Locator> => {
-      const panel = await DocsTeam.openAsync(page, DocsTeam.CHAT);
+    const askAsync = async (title: string, asked: string, held: HeldAnswer): Promise<Locator> => {
+      const panel = await DocsTeam.openAsync(page, title);
       await app.sendAsync(asked);
       await expect(panel.getByText(asked, { exact: true })).toBeVisible({ timeout: 60_000 });
       await expect.poll(() => held.isHeld, { timeout: 60_000 }).toBe(true);
@@ -52,7 +52,7 @@ test("a reply that ends while another page covers its chat is listed as finished
         TeamRunApp.tabOf(page, "Other chat")]
     ];
     for (const [asked, answer, held, coverAsync, cover] of covers) {
-      const panel = await askAsync(asked, held);
+      const panel = await askAsync(DocsTeam.CHAT, asked, held);
       await coverAsync();
       await expect(cover).toBeVisible();
       await expect(panel).toBeHidden();
@@ -70,16 +70,14 @@ test("a reply that ends while another page covers its chat is listed as finished
       await showTodayAsync();
       await expect(finished, `${asked}: the reply was seen`).toHaveCount(0);
     }
-    const working = list.getByRole("region", { name: /^Working now/u }).getByRole("listitem").filter({ hasText: "Answer while this chat is in front" });
-    await askAsync("Answer while this chat is in front", front);
-    await showTodayAsync();
-    await expect(working).toHaveCount(1, { timeout: 60_000 });
-    const panel = await DocsTeam.openAsync(page, DocsTeam.CHAT);
+    await askAsync("Other chat", "Answer in the other chat", later);
+    const panel = await askAsync(DocsTeam.CHAT, "Answer while this chat is in front", front);
     await endAsync(front, "The fifth answer.");
     await expect(panel.getByText("The fifth answer.", { exact: true })).toBeVisible();
     await showTodayAsync();
-    await expect(working).toHaveCount(0, { timeout: 60_000 });
-    await expect(finished, "the reply that ended in view isn't listed").toHaveCount(0);
+    later.release();
+    await expect(finished.getByRole("listitem").filter({ hasText: "The sixth answer." })).toHaveCount(1, { timeout: 60_000 });
+    await expect(finished.getByRole("listitem"), "the reply that ended in view isn't listed").toHaveCount(1);
     expect(app.unexpectedFailures).toEqual([]);
-  })))));
+  }))))));
 });
