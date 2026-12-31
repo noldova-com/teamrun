@@ -142,7 +142,7 @@ describe("WorkStoreService", () => {
       [TodayPart.finished("m2", "Gone too", 5, "c99", "builder"), TodayPart.finished("m3", "Kept", 5, "c1", "builder")]);
     await createAsync();
 
-    expect([rows(), work.finished().map(t => t.id)]).toEqual([[], ["m3"]]);
+    expect([rows(), work.finished().map(t => t.id)]).toEqual([[], ["last-m3"]]);
   });
 
   it.each([
@@ -260,7 +260,7 @@ describe("WorkStoreService", () => {
     const during = today.context.count(MethodName.WorkList);
     first.resolve(new WorkList([], []).toJson());
     await created;
-    await Wait.until(() => expect(work.finished().map(t => t.id)).toEqual(["m1"]));
+    await Wait.until(() => expect(work.finished().map(t => t.id)).toEqual(["last-m1"]));
 
     expect([before, during, today.context.count(MethodName.WorkList)]).toEqual([[false, []], 1, 2]);
   });
