@@ -81,6 +81,7 @@ test("the Today page's shot: a request and a flag that need the person, one that
     await expect(listed(/^Working now/u)).toHaveCount(1);
     await DocsShot.takeAsync(page, "today", today);
 
+    await listed(/^Needs you/u).getByRole("button", { name: "Review", exact: true }).click();
     await listed(/^Needs you/u).getByRole("button", { name: "Allow", exact: true }).click();
     await expect(listed(/^Needs you/u)).toHaveCount(1, { timeout: 60_000 });
     await finished(Asked.SEARCH_DONE).click();

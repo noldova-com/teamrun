@@ -27,7 +27,6 @@ export class TodayPullRequests {
   private readonly lists: TeammateOpenPullRequests = TeammateOpenPullRequests.of(this.context);
   private readonly followed: WritableSignal<ReadonlyMap<string, Signal<OpenPullRequestList>>> = signal(new Map());
   private readonly teammateIds: Signal<readonly string[]> = computed(() => this.store.teammates().map(t => t.id).toSorted(), { equal: SameList.of });
-
   private readonly reads: MergeReads = new MergeReads(this.context);
   private readonly items: Signal<ReadonlyMap<string, ChatPullRequest>> = computed(() =>
     new Map([...this.followed().values()].flatMap(t => [...t().items, ...t().asked]).map(t => [t.item.url, t])));
