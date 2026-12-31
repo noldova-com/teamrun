@@ -29,6 +29,7 @@ import {
   type ReplyPlan,
   Resources as ProtocolResources,
   TeammateMention,
+  type WorkCheck,
   WrittenImageReader
 } from "@noldova/teamrun.protocol";
 import {
@@ -352,6 +353,15 @@ export abstract class MessageRowRules {
     if (replies.some(t => Object.isNull(t.endedAt) || Object.isNull(t.teammateId)))
       return undefined;
     return replies.find(t => !Object.isNull(this.checks.checkOf(t.chatId, t.id))) ?? replies.at(0);
+  });
+  protected readonly checkedWork: Signal<WorkCheck | null> = computed(() => {
+    const checked = this.checkedReply();
+    return Object.isUndefined(checked) ? null : this.checks.checkOf(checked.chatId, checked.id);
+  });
+  protected readonly checkLook: Signal<string | null> = computed(() => {
+    const work = this.checkedWork();
+    return Object.isNull(work) ? null
+      : this.checks.lookOf(work, this.store.teammate(work.checkerId)?.name ?? null, this.store.teammateColor(work.checkerId));
   });
   protected readonly filesExpansion: Signal<ReplyExpansion> = computed(() => {
     const own = this.state().expansion;
@@ -813,9 +823,7 @@ export abstract class MessageRowRules {
     const cards = blocks.slice(Object.isNull(text) ? 0 : 1).map(t => t instanceof MessageSlot ? t.id : null);
     const files = cards.includes(Resources.filesSlot) && !this.filesExpansion().fileList() ? new EditedFilesSummary(this.edits(), this.formatter) : null;
     const checked = Object.isNull(files) ? undefined : this.checkedReply();
-    const work = Object.isUndefined(checked) ? null : this.checks.checkOf(checked.chatId, checked.id);
-    const check = Object.isNull(work) ? null
-      : this.checks.lookOf(work, this.store.teammate(work.checkerId)?.name ?? null, this.store.teammateColor(work.checkerId));
+    const [work, check] = Object.isNull(files) ? [null, null] : [this.checkedWork(), this.checkLook()];
     const [error, outcome] = [this.plainError(), this.outcome()];
     const known = [...Object.isNull(error) ? [] : [this.errorSlotOf(error)], ...Object.isNull(files) ? [] : [Resources.filesSlot],
       ...Object.isNull(outcome) ? [] : [Resources.outcomeSlot]];

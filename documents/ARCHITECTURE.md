@@ -1045,6 +1045,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   It drops all copies when the chat's width, theme or text size changes and when the chat closes.
   It keeps at most 64 copies, `lightCopyLimit`, and drops the one drawn from longest ago first.
   A reply with a check has a copy of its own, since each card's words differ: its shape says all that the card shows, `WorkCheckStoreService.lookOf`, and the row is copied only while its card says the same on `data-check-look`.
+  When a check changes while a copy of its reply is on the page, `DrawnCheck` tells and the list draws the full row at once, so no press meets a card as it was before.
   A light row has the full row's exact height, so nothing moves when it is replaced.
   Only the colors in a code block come with the full row.
   A stopped reply keeps its label, a failed one its error, and a reply without a text the line that says what it did last, so a light row says the same as the full one.

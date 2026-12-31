@@ -74,6 +74,7 @@ import { DragBarsComponent } from "../drag-bars/drag-bars.component";
 import { CheckedCardComponent } from "../checked-card/checked-card.component";
 import { EditedFilesComponent } from "../edited-files/edited-files.component";
 import { CopiedMessageRow } from "../history-message/copied-message-row";
+import { DrawnCheck } from "../history-message/drawn-check";
 import { HistoryMessageComponent } from "../history-message/history-message.component";
 import { HistoryWarmUpComponent } from "../history-warm-up/history-warm-up.component";
 import { LightMessageRow } from "../history-message/light-message-row";
@@ -115,6 +116,7 @@ export class HistoryComponent implements IRowReveal {
   private readonly copiedLines: CopiedLinesService = inject(CopiedLinesService);
   private readonly pacer: PaintPacerService = inject(PaintPacerService);
   private readonly isTabPainted: WritableSignal<boolean> = signal(true);
+  private readonly drawnChecks: WritableSignal<ReadonlyMap<string, DrawnCheck>> = signal(new Map());
   private samples: readonly ComponentRef<unknown>[] = [];
   private stopFlash: (() => void) | null = null;
   private stopSave: (() => void) | null = null;
@@ -247,6 +249,11 @@ export class HistoryComponent implements IRowReveal {
     });
     RequestReads.follow(this.store, () => this.waitingNotes());
     effect(() => {
+      const outdated = new Map([...this.drawnChecks()].filter(([, t]) => t.isOutdated));
+      if (outdated.size > 0)
+        untracked(() => this.drawChecksAgain(outdated));
+    });
+    effect(() => {
       if (this.list()?.isSettled() === true)
         this.isOpening.set(false);
     });
@@ -368,12 +375,23 @@ export class HistoryComponent implements IRowReveal {
       return null;
     const row = runInInjectionContext(this.injector, () => new LightMessageRow(this.shownOf(item), this.place));
     const look = row.look();
-    const element = Object.isNull(look) ? null : this.lightRows.draw(look, labelId, this.placeOf(item, rows, previousEnd));
+    if (Object.isNull(look))
+      return null;
+    const element = this.lightRows.draw(look, labelId, this.placeOf(item, rows, previousEnd));
     if (Object.isNull(element))
       return null;
     if (this.samples.length === 0)
       this.samples = this.createSamples();
+    if (!Object.isNull(look.files))
+      this.drawnChecks.update(t =>
+        new Map([...t].filter(([id]) => id !== item.id).slice(1 - Resources.lightCopyLimit)).set(item.id, new DrawnCheck(row, element)));
     return new VirtualRowLight(element, row.end);
+  }
+
+  private drawChecksAgain(outdated: ReadonlyMap<string, DrawnCheck>): void {
+    const source = this.source();
+    this.drawnChecks.update(t => new Map([...t].filter(([id]) => !outdated.has(id))));
+    source?.held.filter(t => outdated.get(t.id)?.isShown === true).forEach(t => source.reportUpdated(t.sequence, 1));
   }
 
   private isMessageRow(item: Message, rows: SourceRows): boolean {

@@ -15,6 +15,7 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { DrawnRow } from "../../../fixtures/drawn-row.fixture";
 import { FastScroll } from "../../../fixtures/fast-scroll.fixture";
+import { HistoryView } from "../../../fixtures/history-view.fixture";
 import { LightRowCheck } from "../../../fixtures/light-row-check.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -106,10 +107,11 @@ describe("HistoryComponent's light rows", () => {
       checkOf("m15", WorkCheckState.Done)];
     const finished = checks.filter(t => t.state === WorkCheckState.Done);
 
-    const openAsync = async (): Promise<LightRowCheck> => {
+    const openAsync = async (mode: ThemeMode = ThemeMode.Light): Promise<LightRowCheck> => {
       const words = SampleData.detail(1, DetailKind.Text, "I changed the files.");
       const step = new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash" }, SampleData.timestamp);
       feed = new OtherChatsFeed("420px").set(Resources.showLastTextOnlySetting, true);
+      AppearanceFixture.apply(DefaultTheme.theme, mode);
       for (let pair = 0; pair < 8; pair++)
         feed.own(`Question ${pair}.`, 2 * pair).shortened([step, words], 2 * pair + 1, [new FileChangeSummary("src/a.ts", "update", 12, 3, true)]);
       feed.own("Last.", 16).reply("Yes.", 17);
@@ -131,8 +133,7 @@ describe("HistoryComponent's light rows", () => {
 
     for (const mode of [ThemeMode.Light, ThemeMode.Dark])
       it(`look as the full rows do in each state of a check in ${mode} mode, but for one that runs or is being answered`, async () => {
-        AppearanceFixture.apply(DefaultTheme.theme, mode);
-        const rows = await openAsync();
+        const rows = await openAsync(mode);
         const answered = Required.of(checks.find(t => t.messageId === "m13"));
         WorkCheckStoreService.of(feed.context).draftFor(answered).asked.set(answered);
         await feed.view.settleAsync();
@@ -140,6 +141,7 @@ describe("HistoryComponent's light rows", () => {
         const looks = rows.slots().map(t => `${t.getAttribute("data-nol-row")} ${rows.compare(t)}`);
         const said = [1, 3, 5, 7, 9, 15].map(t => rows.light(Required.of(rows.slots().at(t)))?.element.querySelector("nol-teamrun-work-check")?.textContent);
 
+        expect(getComputedStyle(document.documentElement).colorScheme).toBe(mode.toLowerCase());
         expect(looks).toEqual(rows.slots().map((t, i) => `${t.getAttribute("data-nol-row")} ${[11, 13, 17].includes(i) ? "full" : "light"}`));
         const words = ["Have it checked", "2 files changed since", "you accepted it", "The checker left.", "didn't finish the check", "can't be read now"];
         expect(said.map((t, i) => t?.includes(words.slice(i, i + 1).join("")))).toEqual(words.map(() => true));
@@ -193,6 +195,46 @@ describe("HistoryComponent's light rows", () => {
       expect(rows.compare(slot())).toBe("light");
       expect(rows.light(slot())?.element.textContent).not.toContain("The total is rounded twice.");
     });
+
+    for (const isGrouped of [false, true])
+      for (const [change, state, words] of [["is accepted", WorkCheckState.Accepted, "you accepted it"],
+        ["runs again", WorkCheckState.Running, "Stop the check"], ["is gone", null, "Have it checked"]] as const)
+        it(`give way at once to the full row when a check ${change} while its copy passes${isGrouped ? ", also in a row that shows an earlier reply's check" : ""}`,
+          async () => {
+            const step = new MessageDetail(0, DetailKind.Command, "> npm test", { tool: "Bash" }, SampleData.timestamp);
+            feed = new OtherChatsFeed("900px").set(Resources.showLastTextOnlySetting, true);
+            for (let pair = 0; pair < 35; pair++)
+              if (pair === 32) {
+                feed.own("Change it.", pair)
+                  .shortened([step, SampleData.detail(1, DetailKind.Text, "Changed.")], pair, [new FileChangeSummary("src/a.ts", "update", 12, 3, true)]);
+                if (isGrouped)
+                  feed.reply("All done.", pair);
+              }
+              else
+                feed.own(`Question ${pair}, please.`, pair).reply(`Answer ${pair}.\n\n- One\n- Two **bold**`, pair);
+            const failed = checkOf("m65", WorkCheckState.Failed, "The checker left.");
+            feed.context.answer(MethodName.WorkCheckList, () => new WorkChecksPayload("c1", [failed], true).toJson());
+            await feed.openAsync();
+            feed.showAll();
+            await feed.view.settleAsync();
+            const shown = (): readonly unknown[] => feed.all(`[data-message-id="${isGrouped ? "m66" : "m65"}"] nol-teamrun-work-check`)
+              .map(t => [["The checker left.", words].filter(u => t.textContent.includes(u)), t.querySelector("button")?.tabIndex]);
+            const scroll = new FastScroll(Required.of(feed.view.viewport()));
+            await scroll.flickAsync(8, -480);
+            const away = shown();
+            await scroll.flickAsync(8, 480);
+            const passing = shown();
+
+            feed.context.emit(EventName.WorkChecksChanged,
+              new WorkChecksPayload("c1", state === null ? [] : [failed.with({ state })], true).toJson());
+            await HistoryView.renderedFrameAsync();
+            const changed = shown();
+            await scroll.restAsync();
+
+            expect(away).toEqual([]);
+            expect(passing).toEqual([[["The checker left."], -1]]);
+            expect(changed).toEqual([[[words], state === WorkCheckState.Accepted ? undefined : 0]]);
+          });
 
     it("follow the checker's name and the format of the time", async () => {
       const teammates = ["Ben", "Zoe"].map(t => ["lead", "ben"].map(u =>
