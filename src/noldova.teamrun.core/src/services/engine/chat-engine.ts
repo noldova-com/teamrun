@@ -2283,7 +2283,8 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
   }
 
   public async setMemberModeAsync(params: ChatMemberModeParams): Promise<ChatMember> {
-    const runs = [...this.state.replyRuns.values()].filter(t => t.latest.chatId === params.chatId && t.latest.teammateId === params.teammateId && t.isDispatched);
+    const runs = [...this.state.replyRuns.values()]
+      .filter(t => t.latest.chatId === params.chatId && t.latest.teammateId === params.teammateId && t.isDispatched);
     const chosen = Promise.withResolvers<void>();
     for (const run of runs)
       run.holdForMode(chosen.promise);

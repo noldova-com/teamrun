@@ -269,7 +269,8 @@ export class ClaudeTurn {
   }
 
   public async decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, subAgent: string | null = null,
-    resultsIn: ClaudeTurn | null = null, reason: string | null = null, followsMode: boolean = false, allowsAll: () => boolean = () => false): Promise<PermissionResult> {
+    resultsIn: ClaudeTurn | null = null, reason: string | null = null, followsMode: boolean = false,
+    allowsAll: () => boolean = () => false): Promise<PermissionResult> {
     const payload = JsonDepth.read(input, Resources.toolInputPath);
     this.approvalCounter += 1;
     const requestId = [this.currentSessionId ?? Resources.pendingSessionId, String(this.approvalCounter)].join(Resources.requestIdSeparator);
