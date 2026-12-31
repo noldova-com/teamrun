@@ -42,6 +42,7 @@ describe("ProvidersViewComponent with one order for a provider's accounts", () =
   let providers: Provider[];
   let models: Map<string, readonly string[]>;
   let teammates: Teammate[];
+  let clock: FakeClock;
 
   const provider = (id: string, label: string, enabled: boolean = true, serverAddress: string | null = null): Provider =>
     new Provider(id, "claude", label, `/profiles/${id}`, AuthStatus.LoggedIn, new ProviderIdentity(`${id}@example.com`, "max"), "1.0", SampleData.timestamp, null,
@@ -89,8 +90,9 @@ describe("ProvidersViewComponent with one order for a provider's accounts", () =
       })
       .answer(MethodName.PlanUsageRead, t => plan(String(PlanUsageParams.fromJson(t).providerId)).toJson())
       .answer(MethodName.ProviderCheck, t => Required.of(providers.find(u => u.id === ProviderIdParams.fromJson(t).providerId)).toJson());
+    clock = new FakeClock(now);
     TestBed.configureTestingModule({
-      providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: ClockService, useValue: new FakeClock(now) }]
+      providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: ClockService, useValue: clock }]
     });
     fixture = TestBed.createComponent(ProvidersViewComponent);
     fixture.autoDetectChanges();
@@ -162,6 +164,18 @@ describe("ProvidersViewComponent with one order for a provider's accounts", () =
     TestBed.resetTestingModule();
     await create();
     expect([labels(), chips()]).toEqual([["Studio", "Main", "Home"], [undefined, "Next", "In use"]]);
+  });
+
+  it("names another account as the next one once the reset of the one it named has passed while the tab is open", async () => {
+    order = Required.of(order).with({ resetsSoonestFirst: true });
+    await create();
+    const before = [chips(), line()];
+
+    clock.advance(2.5 * hour);
+    await settle();
+
+    expect([before[0], chips()]).toEqual([["In use", "Next", undefined], ["In use", undefined, "Next"]]);
+    expect([before[1]?.includes("Home"), line()?.includes("Main")]).toEqual([true, true]);
   });
 
   it("moves an account up and down by its arrows and keeps the focus on them, with none past the ends", async () => {

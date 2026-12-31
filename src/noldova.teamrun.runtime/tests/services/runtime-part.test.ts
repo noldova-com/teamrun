@@ -69,6 +69,7 @@ import {
   KnownDrives,
   type LimitedAccount,
   MessagesService,
+  PlanReading,
   PlanUsageService,
   ProfileSearch,
   ProviderKindRegistry,
@@ -327,6 +328,77 @@ export class RuntimePartTests {
       finally {
         await part.deactivateAsync();
       }
+    }
+  }
+
+  @TestMethod
+  public async readsUsageAgainOnlyBeforeAQuestionMovesAndNeverForTheLists(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const registry = new ProviderKindRegistry();
+    const adapter = RuntimePartTests.realAdapterOf("claude", directory);
+    registry.register(adapter);
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    const windowIn = (hours: number): PlanWindow => new PlanWindow(PlanWindowName.Weekly, 17, new Date(Date.now() + hours * 3_600_000).toISOString());
+    const reported = new Map<string, PlanWindow>();
+    const asked: string[] = [];
+    const read: string[] = [];
+    adapter.listModels = async () => new ProviderModelList([new ProviderModel("fast", "Fast", "", ["low"], true, null, true)], true);
+    adapter.askIsolated = async (request, listener) => {
+      const id = request.provider?.id ?? "";
+      asked.push(id);
+      const window = reported.get(id);
+      if (window !== undefined)
+        await listener.onPlanUsageAsync([window], new Date().toISOString());
+      await listener.onDetailAsync(new TurnDetail(DetailKind.Text, "Answer", null, null));
+      return new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("claude", "fast", null, null), null);
+    };
+    await part.activateAsync(context);
+    try {
+      const first = await RuntimePartTests.providerIdAsync(context, "claude", directory.path);
+      const others: string[] = [];
+      for (const name of ["Reset", "Days"])
+        others.push(IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.providerCreate",
+          new ProviderCreateParams("claude", name, join(directory.path, "profiles", name)).toJson(), ShellClients.mainProcess)).id);
+      const [reset, days] = [others[0] ?? "", others[1] ?? ""];
+      const teammate = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.teammateCreate",
+        new TeammateCreateParams("Alice", "Private", first, Harness.Provider, "fast", null, null, null).toJson(), ShellClients.mainProcess));
+      await RuntimePartTests.callAsync(context, "teamrun.accountOrderSet",
+        new AccountOrder("claude", true, [first, days, reset], [], true).toJson(), ShellClients.mainProcess);
+      reported.set(reset, windowIn(-1)).set(days, windowIn(72));
+      const ask = async (): Promise<void> => {
+        await RuntimePartTests.callAsync(context, "teamrun.modelAsk", { providerId: first, model: "fast", text: "Hello" }, ShellClients.commandLine);
+      };
+      for (const id of [reset, days, first]) {
+        await RuntimePartTests.callAsync(context, "teamrun.accountOrderUse", { providerId: id }, ShellClients.mainProcess);
+        await ask();
+      }
+      reported.clear();
+      adapter.readPlanUsage = async provider => {
+        read.push(provider?.id ?? "");
+        return new PlanReading([windowIn(24)]);
+      };
+      const list = async (): Promise<void> => {
+        for (const method of ["teamrun.askTeammateList", "teamrun.askProviderList"])
+          await RuntimePartTests.callAsync(context, method, null, ShellClients.commandLine);
+      };
+
+      await list();
+      await ask();
+      await RuntimePartTests.callAsync(context, "teamrun.teammateAsk", { teammateId: teammate.id, text: "Hello" }, ShellClients.commandLine);
+      database.run("INSERT INTO accountLimits(providerId, pool, seenAt) VALUES (?, '', ?)", first, new Date().toISOString());
+      await list();
+      const early = read.length;
+      await ask();
+
+      Assert.areEqual(0, early);
+      Assert.areEqual(reset, read.join());
+      Assert.areEqual([reset, days, first, first, first, reset].join(), asked.join());
+    }
+    finally {
+      await part.deactivateAsync();
     }
   }
 

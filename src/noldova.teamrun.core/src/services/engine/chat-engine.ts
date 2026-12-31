@@ -1056,13 +1056,19 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
   }
 
   public async teammateQuestionAccountAsync(teammate: Teammate): Promise<string> {
-    const called = new Teammate(teammate.id, teammate.name, teammate.role, teammate.providerId, teammate.harness, teammate.model, teammate.effort,
-      teammate.createdAt, teammate.updatedAt).withWorksOn(teammate.worksOn, teammate.worksOnChosen);
-    const { providerId, takeOvers } = await this.orders.followingAsync(called);
-    await this.planUsage?.renewAsync([providerId, ...takeOvers.map(t => t.providerId)]);
     const choice = await this.context.database.connection.runInTransactionAsync(transaction =>
-      this.accounts.choiceInAsync(called, null, AnswerLimit.none, null, [], transaction));
+      this.accounts.choiceInAsync(ChatEngine.askedOf(teammate), null, AnswerLimit.none, null, [], transaction));
     return choice.entry.providerId;
+  }
+
+  public async renewForTeammateQuestionAsync(teammate: Teammate, selected: string): Promise<boolean> {
+    const { providerId, sustain, takeOvers, worksOn } = await this.orders.followingAsync(ChatEngine.askedOf(teammate));
+    return sustain && selected !== (worksOn?.providerId ?? providerId)
+      && await this.planUsage?.renewAsync([providerId, ...takeOvers.map(t => t.providerId)]) === true;
+  }
+
+  public async renewForQuestionAsync(order: AccountOrder, providerId: string, selected: string): Promise<boolean> {
+    return selected !== (order.inUse ?? providerId) && await this.planUsage?.renewAsync(order.accounts) === true;
   }
 
   public async questionAccountAsync(order: AccountOrder, providerId: string, model: string | null, lacking: readonly string[]): Promise<string | null> {
@@ -1070,7 +1076,6 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     for (const provider of await this.providers.listAsync())
       if (provider.authStatus === AuthStatus.Expired || provider.id !== order.inUse && !this.readsLimits(provider))
         skip.add(provider.id);
-    await this.planUsage?.renewAsync([providerId, ...order.accounts]);
     const selected = await this.questionRouter.nextInOrderAsync(order, new TeammateFallback(providerId, model), skip);
     return selected?.providerId ?? null;
   }
@@ -1090,6 +1095,11 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
 
   public moveTeammatesAsync(params: TeammateMoveToParams): Promise<readonly TeammateMoveResult[]> {
     return this.accountMoves.moveAsync(params);
+  }
+
+  private static askedOf(teammate: Teammate): Teammate {
+    return new Teammate(teammate.id, teammate.name, teammate.role, teammate.providerId, teammate.harness, teammate.model, teammate.effort,
+      teammate.createdAt, teammate.updatedAt).withWorksOn(teammate.worksOn, teammate.worksOnChosen);
   }
 
   private async loweredModeAsync(before: Teammate, after: Teammate, isModeChosen: boolean, transaction: SqlTransaction): Promise<LoweredMode | null> {

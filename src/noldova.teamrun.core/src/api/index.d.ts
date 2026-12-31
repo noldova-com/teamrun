@@ -22239,11 +22239,30 @@ export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILast
   /** Lists the orders of accounts, each with the providers there are now. */
   public listAccountOrdersAsync(): Promise<readonly AccountOrder[]>;
 
-  /** Uses the reply account for a teammate’s question without chat settings or personal fallbacks. */
+  /** Uses the reply account for a teammate’s question without chat settings or personal fallbacks. It reads no usage. */
   public teammateQuestionAccountAsync(teammate: Teammate): Promise<string>;
+
+  /**
+   * Before a teammate's question moves to another account, reads the usage of the accounts whose reset has passed again. It reads nothing for a
+   * question that stays on the account in use.
+   * @param teammate The teammate asked.
+   * @param selected The account `teammateQuestionAccountAsync` chose.
+   * @returns Whether it waited for a read, so the account is chosen again.
+   */
+  public renewForTeammateQuestionAsync(teammate: Teammate, selected: string): Promise<boolean>;
 
   /** Finds the next account that can answer without moving the order or loading a provider. */
   public questionAccountAsync(order: AccountOrder, providerId: string, model: string | null, lacking: readonly string[]): Promise<string | null>;
+
+  /**
+   * Before a question to a model moves to another account of the order, reads the usage of the accounts whose reset has passed again. It reads
+   * nothing for a question that stays on the account in use.
+   * @param order The order the account belongs to.
+   * @param providerId The account the question named.
+   * @param selected The account chosen for it.
+   * @returns Whether it waited for a read, so the account is chosen again.
+   */
+  public renewForQuestionAsync(order: AccountOrder, providerId: string, selected: string): Promise<boolean>;
 
   /** Reads the selected account's limit, including a refusal kept across restarts. */
   public questionLimitAsync(providerId: string, model: string | null): Promise<UsageLimit | null>;

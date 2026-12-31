@@ -738,12 +738,47 @@ export class ReplySustainTests {
     const asked: string[] = [];
     for (const nextReset of [50, 100]) {
       arrange(nextReset);
-      asked.push(await host.engine.teammateQuestionAccountAsync(bob));
+      const selected = await host.engine.teammateQuestionAccountAsync(bob);
+      const isRead = await host.engine.renewForTeammateQuestionAsync(bob, selected);
+      asked.push(`${selected === days.id} ${isRead} ${await host.engine.teammateQuestionAccountAsync(bob) === reset.id}`);
       arrange(nextReset);
-      asked.push(await host.engine.questionAccountAsync(order, work.id, null, []) ?? "none");
+      const direct = await host.engine.questionAccountAsync(order, work.id, null, []) ?? "none";
+      const isReadAgain = await host.engine.renewForQuestionAsync(order, work.id, direct);
+      asked.push(`${direct === days.id} ${isReadAgain} ${await host.engine.questionAccountAsync(order, work.id, null, []) === reset.id}`);
     }
 
-    Assert.areEqual([reset.id, reset.id, days.id, days.id].join(), asked.join());
+    Assert.areEqual("true true true,true true true,true true false,true true false", asked.join());
+  }
+
+  @TestMethod
+  public async readsNoUsageForAQuestionThatStaysOnItsAccountWhileAnotherAccountsResetHasPassed(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.models = ["model-b"];
+    const { work, spare: reset, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    host.adapter.descriptor = ProviderKind.fromJson({ ...host.adapter.descriptor.toJson(), reportsLimits: true });
+    const at = (hours: number): string => new Date(hours * ReplySustainTests.hour).toISOString();
+    host.planUsage.record("fake", reset.id, [new PlanWindow(PlanWindowName.FiveHour, 10, at(1))], at(0));
+    host.timer.jump(2 * ReplySustainTests.hour);
+    const read: (string | undefined)[] = [];
+    host.adapter.readPlanUsage = provider => {
+      read.push(provider?.id);
+      return Promise.resolve(null);
+    };
+
+    const waits: boolean[] = [];
+    await host.engine.saveAccountOrderAsync(new AccountOrder("fake", true, [work.id, reset.id], [], true));
+    for (const inUse of [work.id, reset.id]) {
+      const order = await host.engine.useAccountAsync(new ProviderIdParams(inUse));
+      const selected = await host.engine.teammateQuestionAccountAsync(bob);
+      waits.push(selected !== inUse, await host.engine.renewForTeammateQuestionAsync(bob, selected),
+        await host.engine.renewForQuestionAsync(order, work.id, inUse));
+    }
+    await host.engine.saveAccountOrderAsync(new AccountOrder("fake", false, [work.id, reset.id], [], true, work.id));
+    waits.push(await host.engine.renewForTeammateQuestionAsync(bob, reset.id));
+    waits.push(await host.engine.renewForQuestionAsync(new AccountOrder("fake", true, [work.id, reset.id], [], true, null), work.id, work.id));
+
+    Assert.isFalse(waits.includes(true), waits.join());
+    Assert.areEqual(0, read.length);
   }
 
   @TestMethod

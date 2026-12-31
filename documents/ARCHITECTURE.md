@@ -5190,7 +5190,7 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
   With it on, once the entry in use is out, the one of the others whose account's soonest plan window resets earliest takes over, the teammate's own entry included, so usage that would reset unused is spent before the others'; with it off, the next one in the list does, and after the last one the first again.
   Only a reset still to come counts (`PlanUsage.soonestResetAfter`), in Core and in the window alike; an account that names none, or whose usage can't be read, comes after those that do.
   Before a reply or a question moves to another entry, `PlanUsageService.renewAsync` reads the usage of those of its accounts again whose reset has passed, once for all that choose at the same time, and waits 5 seconds at most; one it couldn't read is asked again a minute later at the earliest.
-  A reply that stays on the account in use waits for no read.
+  A reply or a question that stays on the account in use waits for no read, and neither do the lists of teammates and providers that other programs ask for.
   Where the teammates follow a provider's account order, a reply that moves makes the new account the one in use as soon as it chose it, before it builds its handover, and chooses again if another reply moved the order first; so replies that waited or came in during a move start on the same account.
 
 ### What moves a teammate

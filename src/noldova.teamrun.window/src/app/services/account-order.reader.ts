@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { Signal } from "@angular/core";
+
 import "@noldova/context.core";
 import { AccountOrder, type Provider, SustainOrder, TeammateFallback } from "@noldova/teamrun.protocol";
 
@@ -13,7 +15,6 @@ import { Resources } from "../../resources";
 import { AccountOrderView } from "../models/account-order-view";
 import { AccountUse } from "../models/account-use";
 import type { ChatStoreService } from "./chat-store.service";
-import type { ClockService } from "./clock.service";
 import type { FormatterService } from "./formatter.service";
 import type { UsageFormatterService } from "./usage-formatter.service";
 
@@ -21,13 +22,13 @@ export class AccountOrderReader {
   private readonly store: ChatStoreService;
   private readonly usage: UsageFormatterService;
   private readonly formatter: FormatterService;
-  private readonly clock: ClockService;
+  private readonly now: Signal<number>;
 
-  public constructor(store: ChatStoreService, usage: UsageFormatterService, formatter: FormatterService, clock: ClockService) {
+  public constructor(store: ChatStoreService, usage: UsageFormatterService, formatter: FormatterService, now: Signal<number>) {
     this.store = store;
     this.usage = usage;
     this.formatter = formatter;
-    this.clock = clock;
+    this.now = now;
   }
 
   public read(kind: string, name: string): AccountOrderView | null {
@@ -43,7 +44,7 @@ export class AccountOrderReader {
       const stop = this.stopOf(t);
       return Object.isNull(stop) ? [] : [[t.provider.id, stop] as const];
     }));
-    const now = this.clock.now();
+    const now = this.now();
     const [first, ...others] = uses
       .map(t => t.sustainEntry(!stops.has(t.provider.id) && (t.provider.id === order.inUse || this.store.readsLimits(t.provider)), now));
     const sorted = isShort || Object.isUndefined(first) ? null : new SustainOrder(first, others, null, order.resetsSoonestFirst);
