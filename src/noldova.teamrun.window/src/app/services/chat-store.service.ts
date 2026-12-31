@@ -1057,17 +1057,22 @@ export class ChatStoreService {
     return this.windowOf(conversationId)?.history() ?? null;
   }
 
-  public async showLatest(conversationId: string): Promise<boolean> {
+  public leaveMessageShow(conversationId: string): void {
+    if (conversationId === this.messageShowConversationId)
+      this.messageShowTicket++;
+  }
+
+  public async showLatest(conversationId: string, isWanted: () => boolean): Promise<boolean> {
     const window = this.windowOf(conversationId);
     if (Object.isNull(window) || !window.isLoaded())
       return false;
     while (!Object.isNull(window.loading))
       await Promise.allSettled([window.loading]);
-    if (!this.isHeld(window) || window.history()?.holdsNewest() !== false)
+    if (!isWanted() || !this.isHeld(window) || window.history()?.holdsNewest() !== false)
       return false;
     let isShown = false;
     await this.attempt(async () => {
-      isShown = await this.readLatest(window);
+      isShown = await this.readLatest(window, isWanted);
     }, this.actionFailed(ChatAction.ShowLatest, conversationId, conversationId));
     return isShown;
   }
@@ -1163,9 +1168,8 @@ export class ChatStoreService {
       await this.selectConversation(hit.chatId);
       return;
     }
-    await this.selectForMessage(hit.chatId);
-    if (hit.chatId === this.selectedConversationId() && this.isHistoryLoaded(hit.chatId))
-      this.focusMessage(new MessageFocus(hit.chatId, hit.messageId, hit.sequence, false, null, text));
+    const { chatId, messageId } = hit;
+    await this.openAtMessageAsync(chatId, () => this.showFoundAsync(chatId, messageId, text));
   }
 
   public async showWhenReadAsync(conversationId: string, reading: Promise<MessageFocus | null>): Promise<void> {
@@ -1176,18 +1180,8 @@ export class ChatStoreService {
       this.focusMessage(focus);
   }
 
-  public async selectForMessage(conversationId: string): Promise<void> {
-    this.messageShowTicket++;
-    this.messageShowConversationId = conversationId;
-    const ticket = ++this.messageOpenTicket;
-    this.messageOpenConversationId = conversationId;
-    try {
-      await this.selectConversation(conversationId);
-    }
-    finally {
-      if (ticket === this.messageOpenTicket)
-        this.messageOpenConversationId = null;
-    }
+  public selectForMessage(conversationId: string): Promise<void> {
+    return this.openAtMessageAsync(conversationId, () => Promise.resolve());
   }
 
   public opensAtMessage(conversationId: string): boolean {
@@ -4430,12 +4424,51 @@ export class ChatStoreService {
     }
   }
 
-  private async readLatest(window: ConversationWindow): Promise<boolean> {
+  private async openAtMessageAsync(conversationId: string, show: () => Promise<void>): Promise<void> {
+    const shown = ++this.messageShowTicket;
+    this.messageShowConversationId = conversationId;
+    const ticket = ++this.messageOpenTicket;
+    this.messageOpenConversationId = conversationId;
+    try {
+      await this.selectConversation(conversationId);
+      if (shown === this.messageShowTicket)
+        await show();
+    }
+    finally {
+      if (ticket === this.messageOpenTicket)
+        this.messageOpenConversationId = null;
+    }
+  }
+
+  private async showFoundAsync(chatId: string, messageId: string, text: string | null): Promise<void> {
+    const ticket = this.messageShowTicket;
+    if (chatId !== this.selectedConversationId() || !this.isHistoryLoaded(chatId))
+      return;
+    const sequence = this.historyOf(chatId)?.find(messageId)?.sequence ?? await this.findPlaceAsync(chatId, messageId);
+    if (!Object.isNull(sequence) && ticket === this.messageShowTicket && chatId === this.selectedConversationId())
+      this.focusMessage(new MessageFocus(chatId, messageId, sequence, false, null, text));
+  }
+
+  private async findPlaceAsync(chatId: string, messageId: string): Promise<number | null> {
+    try {
+      const summary = await this.request(MethodName.MessageSummary, new MessageIdParams(messageId).toJson());
+      if (!Object.isNull(summary))
+        return ReplySummary.fromJson(summary).preview.sequence;
+      this.reportNotice(ChatAction.ShowMessage, chatId, Resources.foundMessageGone, chatId);
+    }
+    catch (error) {
+      ChatStoreService.rethrowUnlessRead(error);
+      this.reportFailure(ChatAction.ShowMessage, chatId, ChatStoreService.messageOf(error), chatId);
+    }
+    return null;
+  }
+
+  private async readLatest(window: ConversationWindow, isWanted: () => boolean): Promise<boolean> {
     const generation = ++window.generation;
     const events = this.beginSnapshot();
     try {
       const page = await this.fetchView(window.conversationId, null, null);
-      if (!this.isCurrent(window, generation))
+      if (!isWanted() || !this.isCurrent(window, generation))
         return false;
       this.rememberPage(window, page);
       window.pendingPosition.set(null);
@@ -4744,6 +4777,9 @@ export class ChatStoreService {
     this.forgetContexts(payload.chatId);
     this.forgetTerminals(payload.chatId);
     this.steersSignal.update(t => t.filter(u => u.chatId !== payload.chatId || u.sequence < payload.fromSequence));
+    const focus = this.focus();
+    if (focus?.conversationId === payload.chatId && focus.sequence >= payload.fromSequence)
+      this.focusMessage(null);
     this.linkedFolders.delete(payload.chatId);
     this.linkedFiles.delete(payload.chatId);
     const index = this.messageIndexes.get(payload.chatId);

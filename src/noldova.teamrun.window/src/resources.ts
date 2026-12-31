@@ -2558,6 +2558,7 @@ export class Resources {
   public static readonly toolsNotLoaded: string = "Couldn't check the providers' tools";
   public static readonly windowClosedTitle: string = "Couldn't try again";
   public static readonly windowClosedText: string = "The window this failed in was closed or reloaded.";
+  public static readonly foundMessageGone: string = "It's no longer in the chat.";
   public static readonly chatActionTitles: Readonly<Record<ChatAction, string>> = {
     [ChatAction.OpenProject]: "Couldn't open the folder",
     [ChatAction.ShowProject]: "Couldn't show the project",
@@ -2619,6 +2620,7 @@ export class Resources {
     [ChatAction.CloseTerminals]: "Couldn't close the deleted chat's terminals",
     [ChatAction.RunCode]: "Couldn't run the code block",
     [ChatAction.ShowLatest]: "Couldn't show the chat's latest messages",
+    [ChatAction.ShowMessage]: "Couldn't show the message",
     [ChatAction.EditWaiting]: "Couldn't change the waiting message",
     [ChatAction.RemoveWaiting]: "Couldn't remove the waiting message",
     [ChatAction.SendWaitingNow]: "Couldn't send the waiting message now",

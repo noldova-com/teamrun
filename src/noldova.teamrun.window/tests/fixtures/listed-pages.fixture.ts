@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { type Message, MessageAuthor, MessagePage, MessagePageParams } from "@noldova/teamrun.protocol";
+import { type Message, MessageAuthor, MessageIdParams, MessagePage, MessagePageParams, ReplySummary } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../src/resources";
 
@@ -20,6 +20,12 @@ export class ListedPages {
   public constructor(messages: () => readonly Message[], asked: ReadonlySet<string> = new Set()) {
     this.messages = messages;
     this.asked = asked;
+  }
+
+  public summaryOf(parameters: JsonValue): JsonValue {
+    const { messageId } = MessageIdParams.fromJson(parameters);
+    const message = this.messages().find(t => t.id === messageId);
+    return Object.isUndefined(message) ? null : ReplySummary.fromMessage(message).toJson();
   }
 
   public pageOf(parameters: JsonValue): JsonValue {
