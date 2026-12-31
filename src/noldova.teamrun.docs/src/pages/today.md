@@ -57,7 +57,7 @@ What comes later has a row of its own:
 - **Checked,** with how many points are open, or **Check failed,** once a teammate has checked finished work.
   The row opens the checked reply, with the check under it.
 
-A merge shows within a few minutes while TeamRun shows the pull request somewhere, else within half an hour; TeamRun asks GitHub no more often for it.
+A merge shows within a few minutes while TeamRun shows the pull request somewhere, else within half an hour.
 
 A row goes away once you have seen its chat.
 **Clear finished**, the button at the end of the heading, empties the list; it deletes no message and no chat.
