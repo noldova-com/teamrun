@@ -147,7 +147,7 @@ export class PermissionAsks {
         await this.decideAsync(params, 0);
       }
       catch (error) {
-        if (!(error instanceof ServiceException) || error.code !== ErrorCode.Conflict)
+        if (!(error instanceof ServiceException) || error.info.name !== ErrorCode.Conflict)
           throw error;
       }
   }
