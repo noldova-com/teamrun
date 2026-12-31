@@ -825,6 +825,8 @@ export class PiAdapterTests {
       ["openai/gpt-9", "openai/gpt-9", "openai", null, false, false],
       ["openai/gpt-10", "openai/gpt-10", "openai", ["off", "low", "medium", "high", "xhigh"], false, false]]),
     JSON.stringify(first.models.map(t => [t.id, t.displayName, t.description, t.effortLevels, t.isDefault, t.supportsImages])));
+    Assert.isTrue(first === kept);
+    Assert.isFalse(first === refreshed);
     Assert.areEqual(JSON.stringify(first.models), JSON.stringify(kept.models));
     Assert.areEqual(JSON.stringify([3, "ask", false]), JSON.stringify([host.commands("get_available_models").length, first.defaultMode, first.empty]));
     Assert.areEqual(3, first.modes.length);

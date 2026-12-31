@@ -17,10 +17,14 @@ import { Resources } from "../resources.js";
 import { AskAccounts } from "./ask-accounts.js";
 
 export class AskCatalogs {
+  private readonly readFor: WeakSet<ProviderModelList> = new WeakSet();
+  private readonly pending: Map<string, ProviderModelList> = new Map();
   private readonly connection: SqlConnection;
   private readonly registry: ProviderKindRegistry;
+  private readonly failed: () => void;
 
-  public constructor(connection: SqlConnection, registry: ProviderKindRegistry) {
+  public constructor(connection: SqlConnection, registry: ProviderKindRegistry, failed: () => void) {
+    this.failed = failed;
     this.connection = connection;
     this.registry = registry;
   }
@@ -30,16 +34,32 @@ export class AskCatalogs {
     if (list.partial || list.awaitsTurn || list.signedIn === false || Object.isNull(adapter))
       return;
     if (!isolated && adapter instanceof PiAdapter) {
-      const questions = await this.registry.usingAsync(adapter, () => adapter.listModels(provider, false, null, null, true));
-      await this.saveAsync(provider, questions, true);
+      if (!this.readFor.has(list)) {
+        this.readFor.add(list);
+        this.pending.set(provider.id, list);
+        void this.readQuestionsAsync(adapter, provider, list).catch(this.failed);
+      }
       return;
     }
+    this.pending.delete(provider.id);
     const models = list.models.filter(t => Object.isNull(t.unavailableReason) && !AskAccounts.isPrivate(provider, t.id))
       .map(t => AskCatalogs.modelOf(provider, t));
     const json = JSON.stringify(models);
     await this.connection.runInTransactionAsync(async transaction => {
       await transaction.executeAsync(new SqlQuery(Resources.saveAskModels, [json, provider.id, json, provider.profileDir, provider.serverAddress]));
     });
+  }
+
+  private async readQuestionsAsync(adapter: PiAdapter, provider: Provider, ordinary: ProviderModelList): Promise<void> {
+    try {
+      const list = await this.registry.usingAsync(adapter, () => adapter.listModels(provider, true, null, null, true));
+      if (this.pending.get(provider.id) === ordinary)
+        await this.saveAsync(provider, list, true);
+    }
+    finally {
+      if (this.pending.get(provider.id) === ordinary)
+        this.pending.delete(provider.id);
+    }
   }
 
   public async readAsync(): Promise<ReadonlyMap<string, JsonObject[]>> {

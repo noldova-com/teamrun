@@ -22118,6 +22118,9 @@ export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILast
   /** Lists the orders of accounts, each with the providers there are now. */
   public listAccountOrdersAsync(): Promise<readonly AccountOrder[]>;
 
+  /** Uses the reply account for a teammate’s question without chat settings or personal fallbacks. */
+  public teammateQuestionAccountAsync(teammate: Teammate): Promise<string>;
+
   /** Finds the next account that can answer without moving the order or loading a provider. */
   public questionAccountAsync(order: AccountOrder, providerId: string, model: string | null, lacking: readonly string[]): Promise<string | null>;
 

@@ -93,8 +93,8 @@ export class PiAdapter implements IProviderAdapter {
   private readonly sessionsWithoutChat: PiChatlessSessions;
   private readonly kept: Map<PiRpcClient, { readonly key: string; readonly sessionFile: string; readonly sender: string | null; readonly idle: Deadline }> =
     new Map();
-  private readonly questionModels: Map<string, readonly ProviderModel[]> = new Map();
-  private readonly models: Map<string, readonly ProviderModel[]> = new Map();
+  private readonly questionModels: Map<string, ProviderModelList> = new Map();
+  private readonly models: Map<string, ProviderModelList> = new Map();
   private readonly defaults: Map<string, PiDefaults> = new Map();
   private readonly tokens: Map<PiRpcClient, { readonly token: string; readonly revoke: () => void }> = new Map();
   private readonly listing: Set<PiRpcClient> = new Set();
@@ -168,7 +168,7 @@ export class PiAdapter implements IProviderAdapter {
     const cache = isolated ? this.questionModels : this.models;
     const kept = refresh ? undefined : cache.get(key);
     if (!Object.isUndefined(kept))
-      return this.modelList(kept);
+      return kept;
     const client = await this.openAsync(provider, null, null,
       isolated ? PiAdapter.questionArguments : [Resources.piNoSessionArgument, ...Resources.piSetupOffArguments], null, wait);
     try {
@@ -179,11 +179,12 @@ export class PiAdapter implements IProviderAdapter {
         this.questionModels.delete(key);
       }
       const models = listed.readObjectArray(Resources.piModelsField).map(t => PiAdapter.toModel(t, defaults.model));
+      const list = this.modelList(models);
       if (models.length > 0)
-        cache.set(key, models);
+        cache.set(key, list);
       else
         cache.delete(key);
-      return this.modelList(models);
+      return list;
     }
     finally {
       await this.close(client);

@@ -34,11 +34,11 @@ export class AskAccounts {
 
   public async selectedIdAsync(orders: readonly AccountOrder[], id: string, teammate: Teammate | null, model: string | null,
     known?: ReadonlyMap<string, JsonObject[]>): Promise<string> {
-    const order = orders.find(t => Object.isNull(teammate) ? t.enabled && t.accounts.length > 1 && t.accounts.includes(id) : t.isFollowedBy(teammate));
+    if (!Object.isNull(teammate))
+      return this.engine.teammateQuestionAccountAsync(teammate);
+    const order = orders.find(t => t.enabled && t.accounts.length > 1 && t.accounts.includes(id));
     if (Object.isUndefined(order))
       return id;
-    if (teammate?.worksOnChosen)
-      return order.accounts.find(t => t === teammate.worksOn?.providerId) ?? id;
     const saved = known ?? await this.catalogs.readAsync();
     const lacking = Object.isNull(model) ? [] : order.accounts.filter(t => saved.get(t)?.some(u => u["id"] === model) === false);
     return await this.engine.questionAccountAsync(order, id, model, lacking) ?? order.inUse ?? id;

@@ -895,6 +895,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Only the command-line client can call `teamrun.teammateAsk`, `teamrun.modelAsk`, `teamrun.askTeammateList` and `teamrun.askProviderList`.
   The lists read saved choices without starting a provider or checking sign-in.
   `AskCatalogs` keeps only model ids, names, efforts and defaults in `askModels` in each provider's record after a complete read.
+  Pi returns its ordinary list immediately and reads the models available without extensions in the background once per refresh.
+  A newer complete question catalog takes precedence over an older read still in progress.
   A failed or partial read leaves the last list intact.
   Changing the server address or profile folder drops the list and prevents a read from the old location from replacing it.
   Removing the provider removes its list.

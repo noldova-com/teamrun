@@ -1055,6 +1055,14 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     return this.orders.listAsync();
   }
 
+  public async teammateQuestionAccountAsync(teammate: Teammate): Promise<string> {
+    const called = new Teammate(teammate.id, teammate.name, teammate.role, teammate.providerId, teammate.harness, teammate.model, teammate.effort,
+      teammate.createdAt, teammate.updatedAt).withWorksOn(teammate.worksOn, teammate.worksOnChosen);
+    const choice = await this.context.database.connection.runInTransactionAsync(transaction =>
+      this.accounts.choiceInAsync(called, null, AnswerLimit.none, null, [], transaction));
+    return choice.entry.providerId;
+  }
+
   public async questionAccountAsync(order: AccountOrder, providerId: string, model: string | null, lacking: readonly string[]): Promise<string | null> {
     const skip = new Set(lacking);
     for (const provider of await this.providers.listAsync())
