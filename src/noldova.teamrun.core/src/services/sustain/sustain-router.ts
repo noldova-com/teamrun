@@ -156,12 +156,8 @@ export class SustainRouter {
   private async entryOfAsync(entry: TeammateFallback, tried: ReadonlySet<string>, isUsable: boolean, transaction?: SqlTransaction): Promise<SustainEntry> {
     const account = await this.accountOfAsync(entry, transaction);
     const isLeft = isUsable && !account.isIn(tried) && !await this.isEntryOutAsync(entry, transaction);
-    return new SustainEntry(entry, account.key, await this.kindOfAsync(entry.providerId, transaction), isLeft, this.soonestReset(account));
-  }
-
-  private soonestReset(account: LimitedAccount): number {
-    const resets = (this.usageOf(account)?.windows ?? []).flatMap(t => Object.isNull(t.resetsAt) ? [] : [Date.parse(t.resetsAt)]);
-    return resets.length === 0 ? Number.POSITIVE_INFINITY : Math.min(...resets);
+    return new SustainEntry(entry, account.key, await this.kindOfAsync(entry.providerId, transaction), isLeft,
+      this.usageOf(account)?.soonestResetAfter(this.timer.now()) ?? Number.POSITIVE_INFINITY);
   }
 
   private usageOf(account: LimitedAccount): PlanUsage | null {

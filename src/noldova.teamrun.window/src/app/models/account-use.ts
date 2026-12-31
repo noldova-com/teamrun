@@ -28,16 +28,13 @@ export class AccountUse {
     return this.usage?.usedUp !== true;
   }
 
-  public get soonestReset(): number {
-    return Math.min(...(this.usage?.windows ?? []).flatMap(t => Object.isNull(t.resetsAt) ? [] : [Date.parse(t.resetsAt)]));
-  }
-
   public get account(): string {
     return [this.provider.id, this.pool ?? String.empty].join(Resources.limitPoolSeparator);
   }
 
-  public sustainEntry(canReply: boolean): SustainEntry {
-    return new SustainEntry(this.entry, this.account, this.provider.kind, canReply && this.hasRoom, this.soonestReset);
+  public sustainEntry(canReply: boolean, now: number): SustainEntry {
+    return new SustainEntry(this.entry, this.account, this.provider.kind, canReply && this.hasRoom,
+      this.usage?.soonestResetAfter(now) ?? Number.POSITIVE_INFINITY);
   }
 
   public isSameAs(other: AccountUse): boolean {

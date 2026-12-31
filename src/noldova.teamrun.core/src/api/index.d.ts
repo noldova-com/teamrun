@@ -1856,6 +1856,22 @@ export interface IPlanUsageService {
    * @returns The plan uses, in the order their providers first reported.
    */
   list(): readonly PlanUsage[];
+
+  /**
+   * Gives the service the way to read a provider's plan use, which it uses once a reset has passed. Until then it reads nothing.
+   * @param read Reads and records the plan use of a kind's provider, by its `Provider` id or `null` for the default sign-in, and answers it,
+   * or `null` when it couldn't.
+   */
+  readWith(read: (kind: string, providerId: string | null) => Promise<PlanUsage | null>): void;
+
+  /**
+   * Reads the plan use of those of the providers again whose reset has passed, before an account is chosen by it, and waits for that at most
+   * `Resources.passedResetReadWait`. A provider is asked once at a time and, while its reset still counts as passed, once in
+   * `Resources.passedResetReadInterval`.
+   * @param providerIds The `Provider` ids of the accounts to choose from.
+   * @returns Whether it waited for a read, so an earlier choice is out of date.
+   */
+  renewAsync(providerIds: readonly string[]): Promise<boolean>;
 }
 
 /**
@@ -7846,6 +7862,19 @@ export declare class Resources {
    * minute of the reset after the system sleeps or its clock is set.
    */
   public static readonly usedUpCheckInterval: number;
+  /**
+   * The longest a choice of an account waits for the usage of the accounts whose reset has passed: 5,000 milliseconds.
+   */
+  public static readonly passedResetReadWait: number;
+  /**
+   * How long after such a read the next choice asks again, when the reset still counts as passed: 60,000 milliseconds.
+   */
+  public static readonly passedResetReadInterval: number;
+  /**
+   * The waits, in milliseconds, before a used-up account's usage is read again once its reset has passed; the later ones only while the
+   * read fails or still shows a passed reset.
+   */
+  public static readonly passedResetReadWaits: readonly number[];
   /**
    * The failure of a panel request that no window answered.
    */
@@ -18516,6 +18545,7 @@ export declare class PlanUsageService implements IPlanUsageService, Disposable {
    * Initializes the service.
    * At a used-up provider's `usedUpUntil` it publishes `PlanUsageUpdated` again, no longer used up, with no new report: with the same windows, or
    * for a limit pool without its used-up ones.
+   * Soon after, it reads that provider's plan use again with the way `readWith` gave it, a few times while the read fails.
    * While a pool is stopped, its used-up windows name no other reset than the stop's.
    * @param events Where `PlanUsageUpdated` is published.
    * @param timer The clock that tells whether a reset has passed and waits for the next one; a `NodeTimer` by default.
@@ -18552,6 +18582,16 @@ export declare class PlanUsageService implements IPlanUsageService, Disposable {
   /**
    * @inheritdoc
    */
+  public readWith(read: (kind: string, providerId: string | null) => Promise<PlanUsage | null>): void;
+
+  /**
+   * @inheritdoc
+   */
+  public renewAsync(providerIds: readonly string[]): Promise<boolean>;
+
+  /**
+   * @inheritdoc
+   */
   public stop(kind: string, providerId: string | null, pool: string | null, resetsAt: string | null): void;
 
   /**
@@ -18569,7 +18609,7 @@ export declare class PlanUsageService implements IPlanUsageService, Disposable {
   public whenKeptAsync(): Promise<void>;
 
   /**
-   * Stops waiting for the resets; the plan uses kept stay as they are.
+   * Stops waiting for the resets and for the reads after them; the plan uses kept stay as they are.
    */
   public [Symbol.dispose](): void;
 }

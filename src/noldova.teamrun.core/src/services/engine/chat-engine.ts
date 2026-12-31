@@ -1058,6 +1058,8 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
   public async teammateQuestionAccountAsync(teammate: Teammate): Promise<string> {
     const called = new Teammate(teammate.id, teammate.name, teammate.role, teammate.providerId, teammate.harness, teammate.model, teammate.effort,
       teammate.createdAt, teammate.updatedAt).withWorksOn(teammate.worksOn, teammate.worksOnChosen);
+    const { providerId, takeOvers } = await this.orders.followingAsync(called);
+    await this.planUsage?.renewAsync([providerId, ...takeOvers.map(t => t.providerId)]);
     const choice = await this.context.database.connection.runInTransactionAsync(transaction =>
       this.accounts.choiceInAsync(called, null, AnswerLimit.none, null, [], transaction));
     return choice.entry.providerId;
@@ -1068,6 +1070,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     for (const provider of await this.providers.listAsync())
       if (provider.authStatus === AuthStatus.Expired || provider.id !== order.inUse && !this.readsLimits(provider))
         skip.add(provider.id);
+    await this.planUsage?.renewAsync([providerId, ...order.accounts]);
     const selected = await this.questionRouter.nextInOrderAsync(order, new TeammateFallback(providerId, model), skip);
     return selected?.providerId ?? null;
   }

@@ -1356,6 +1356,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Core then keeps a report per pool, and a teammate, a chat or a Sustain entry goes by the pool of its model, or the first pool with no model chosen; the Providers tab shows every pool's limits, each label starting with the pool's name, such as Gemini 5h.
   Core's `PlanUsageService` keeps that one state on each report it holds, as `usedUp` and `usedUpUntil`, the latest reset of the used-up windows, or `null` when one of them names none; Sustain reads it there too, through `list()`.
   It lets the state go at that reset with no new report, checking the clock after each wait of at most a minute, so a sleep or a clock change can't hold it past the reset, or at a newer report with usage left, and publishes the report again either way, so no restart is needed.
+  Five seconds after that reset it reads the account's usage again (`UsageRenewals`), and up to three times more, after 1, 5 and 15 minutes, while the read fails or still shows a passed reset, so Usage doesn't go on showing the figures from before it.
   Codex's free resets come with its plan read, from `account/rateLimits/read`'s `rateLimitResetCredits`, as `PlanUsage.resets`: how many are left (`UsageResets.available`) and those Codex describes, each with its id, its end, and Codex's own title and description; the shape names no provider, so another kind's reader can fill it.
   A reply's own usage report carries no resets, so the Providers tab reads the plan again when it opens or shows again, at most once a minute, and every five minutes while it shows, for each signed-in provider whose kind can give free resets (`ProviderKind.offersUsageResets`, on for Codex).
   Its refresh button reads every signed-in provider's plan again, one at a time, since a read can start a provider's program.
@@ -5187,6 +5188,9 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
 - The list is kept with Sustain off, so turning it on needs nothing else; while it is off, the views show only the switch and its label, and the explanation, the list with Add and the option below appear, with the same entries, once it is on.
 - The list has one option, on by default, for a new teammate and for every teammate stored before it: the entry whose usage resets soonest takes over.
   With it on, once the entry in use is out, the one of the others whose account's soonest plan window resets earliest takes over, the teammate's own entry included, so usage that would reset unused is spent before the others'; with it off, the next one in the list does, and after the last one the first again.
+  Only a reset still to come counts (`PlanUsage.soonestResetAfter`), in Core and in the window alike; an account that names none, or whose usage can't be read, comes after those that do.
+  Before a reply or a question moves to another entry, `PlanUsageService.renewAsync` reads the usage of those of its accounts again whose reset has passed, once for all that choose at the same time, and waits 5 seconds at most; one it couldn't read is asked again a minute later at the earliest.
+  A reply that stays on the account in use waits for no read.
 
 ### What moves a teammate
 

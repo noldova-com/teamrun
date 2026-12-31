@@ -123,8 +123,22 @@ export class ReplySustain {
     const teammate = await this.teammates.findAsync(reply.teammateId);
     if (Object.isNull(teammate) || !(await this.followingAsync(teammate, reply.chatId)).sustain && Object.isNull(await this.renewedOfAsync(item, teammate)))
       return null;
-    return this.choiceOfAsync(teammate, await this.preparedOfAsync(item, teammate), reply.chatId, await this.answerLimitAsync(reply),
-      await this.attempts.triedAsync(item.chain, teammate.id));
+    const prepared = await this.preparedOfAsync(item, teammate);
+    const limit = await this.answerLimitAsync(reply);
+    const tried = await this.attempts.triedAsync(item.chain, teammate.id);
+    const choice = await this.choiceOfAsync(teammate, prepared, reply.chatId, limit, tried);
+    return await this.staysOnAsync(choice, reply.chatId) || !await this.renewUsageAsync(choice.teammate) ? choice
+      : this.choiceOfAsync(teammate, prepared, reply.chatId, limit, tried);
+  }
+
+  private async staysOnAsync({ teammate, entry }: SustainChoice, chatId: string): Promise<boolean> {
+    const current = await this.sustain.currentOfAsync(teammate, await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammate.id)));
+    return entry.providerId === current || (await this.sustain.accountOfAsync(entry)).key === current;
+  }
+
+  private async renewUsageAsync(teammate: Teammate): Promise<boolean> {
+    return teammate.takeOvers.length > 0
+      && await this.planUsage?.renewAsync([teammate.providerId, ...teammate.takeOvers.map(t => t.providerId)]) === true;
   }
 
   private async preparedOfAsync(item: ReplyWork, teammate: Teammate): Promise<RequestedSettings> {
@@ -486,6 +500,7 @@ export class ReplySustain {
       ? await this.compactionOfAsync(await this.chats.findMemberAsync(new ChatMemberParams(reply.chatId, teammate.id)), run.secretWait) : null;
     const { key: current } = await this.sustain.accountOfAsync(teammate.worksOn ?? ran);
     const pinned = this.sustain.pinnedOf(teammate, await this.chats.findMemberAsync(new ChatMemberParams(reply.chatId, teammate.id)));
+    await this.renewUsageAsync(teammate);
     for (;;) {
       const entry = await this.sustain.nextAsync(teammate, own, tried, current, undefined, pinned);
       if (Object.isNull(entry)) {
