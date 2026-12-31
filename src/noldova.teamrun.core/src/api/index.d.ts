@@ -23956,6 +23956,31 @@ export interface IRunningCommand {
 }
 
 /**
+ * Waits on another timer, and leaves out the time the runtime's thread was held meanwhile, so that a time limit counts only time in which an answer could be taken.
+ */
+export declare class HeldTimer implements ITimer {
+  /**
+   * Initializes the timer.
+   * @param held Tells how long the runtime was held.
+   * @param timer Waits; Node's timers by default.
+   */
+  public constructor(held: IHeldTime, timer?: ITimer);
+
+  /**
+   * Tells the other timer's time.
+   * @returns The milliseconds since the Unix epoch.
+   */
+  public now(): number;
+
+  /**
+   * Waits the given time, and as much longer as the runtime was held meanwhile; what arrived until then goes first.
+   * @param milliseconds How long to wait.
+   * @param signal Ends the wait early, rejecting it.
+   */
+  public delayAsync(milliseconds: number, signal: AbortSignal): Promise<void>;
+}
+
+/**
  * Waits on Node's timers.
  */
 export declare class NodeTimer implements ITimer {

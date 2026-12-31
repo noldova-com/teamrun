@@ -23,7 +23,7 @@ import { PictureTurn } from "../../models/picture-turn.js";
 import type { ReachedFolder } from "../../models/reached-folder.js";
 import { ReadProgress } from "../../models/read-progress.js";
 import { Resources } from "../../resources.js";
-import { StepPace } from "../step-pace.js";
+import { HeldTimer } from "../held-timer.js";
 import { LinkedFileHead } from "./linked-file-head.js";
 import { PictureFile } from "./picture-file.js";
 import { ShareWalk } from "./share-walk.js";
@@ -36,7 +36,6 @@ export class FolderProbe {
   private readonly walk: ShareWalk;
   private readonly timings: FolderCheckTimings;
   private readonly timer: ITimer;
-  private readonly held: IHeldTime;
   private readonly stuck: Map<string, Promise<FolderState>> = new Map();
   private readonly stuckWalks: Map<string, Promise<ReachedFolder>> = new Map();
   private readonly pictures: Map<string, PictureTurn> = new Map();
@@ -57,8 +56,7 @@ export class FolderProbe {
     this.readPictureFileAsync = readPictureFileAsync;
     this.walk = walk;
     this.timings = timings;
-    this.timer = timer;
-    this.held = held;
+    this.timer = new HeldTimer(held, timer);
   }
 
   public async checkAsync(path: string): Promise<FolderState> {
@@ -266,23 +264,12 @@ export class FolderProbe {
   private async withinAsync<T>(work: Promise<T>, milliseconds: number, late: T, stopping: AbortSignal | null = null): Promise<T> {
     const waited = new AbortController();
     const signal = Object.isNull(stopping) ? waited.signal : AbortSignal.any([waited.signal, stopping]);
-    const elapsed = this.passAsync(milliseconds, signal).then(() => late, () => late);
+    const elapsed = this.timer.delayAsync(milliseconds, signal).then(() => late, () => late);
     try {
       return await Promise.race([work, elapsed]);
     }
     finally {
       waited.abort();
     }
-  }
-
-  private async passAsync(milliseconds: number, signal: AbortSignal): Promise<void> {
-    let counted = this.held.heldTime;
-    await this.timer.delayAsync(milliseconds, signal);
-    for (let held = this.held.heldTime; held > counted; held = this.held.heldTime) {
-      const missed = held - counted;
-      counted = held;
-      await this.timer.delayAsync(missed, signal);
-    }
-    await StepPace.yieldAsync();
   }
 }

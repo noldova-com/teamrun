@@ -519,6 +519,7 @@ export { PushLogReader } from "../services/pushes/push-log.reader.js";
 export { PushRecorder } from "../services/pushes/push-recorder.js";
 export { PushStepReader } from "../services/pushes/push-step.reader.js";
 export { ComputerUseGrantsService } from "../services/computer-use-grants/computer-use-grants.service.js";
+export { HeldTimer } from "../services/held-timer.js";
 export { NodeTimer } from "../services/node-timer.js";
 export { PrivateListState } from "../enums/private-list-state.js";
 export { WorkCheckException } from "../exceptions/work-check.exception.js";
