@@ -57,7 +57,7 @@ export class MentionResolver {
     let result = String.empty;
     let last = 0;
     const stops = new RegExp(Resources.mentionTokenStopPattern.source, Resources.mentionTokenStopPattern.flags);
-    for (const token of MentionResolver.scan(text, () => null, false, false, stops).filter(t => t instanceof MentionToken)) {
+    for (const token of MentionResolver.scan(text, null, false, false, stops).filter(t => t instanceof MentionToken)) {
       result += `${text.slice(last, token.start)}${Resources.mentionMarker}${nameOf(token)}`;
       last = token.end;
     }
@@ -96,7 +96,7 @@ export class MentionResolver {
     return result;
   }
 
-  private static scan(text: string, matchName: (start: number, match: RegExpExecArray, emphasis: number) => MentionSpan | null,
+  private static scan(text: string, matchName: ((start: number, match: RegExpExecArray, emphasis: number) => MentionSpan | null) | null,
     skipsQuotes: boolean, skipsQuotedLines: boolean, stops: RegExp | null = null): readonly (MentionSpan | MentionToken)[] {
     const result: (MentionSpan | MentionToken)[] = [];
     const quotedLine = new RegExp(Resources.mentionQuotedLinePattern.source, Resources.mentionQuotedLinePattern.flags);
@@ -162,7 +162,7 @@ export class MentionResolver {
           continue;
         }
       }
-      if (character === Resources.mentionMarker) {
+      if (character === Resources.mentionMarker && !Object.isNull(matchName)) {
         candidate.lastIndex = index;
         const match = candidate.exec(text);
         if (!Object.isNull(match)) {
