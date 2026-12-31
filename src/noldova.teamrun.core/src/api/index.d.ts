@@ -7278,7 +7278,7 @@ export declare class Resources {
    * be stored, so it stays in the waiting messages until it can; the next waiting message goes on.
    */
   public static formatSteeredMessageNotKept(chatId: string, failureKind: string): string;
-  /** The log line for a running reply whose provider failed to take the permission mode the person chose; the mode counts from the next reply. */
+  /** The log line for a running reply whose provider didn't say whether it took the permission mode the person chose, which stops the reply. */
   public static formatModeUnconfirmed(replyId: string, failureKind: string): string;
   /** The log line for a steer the provider never answered for; the message waits for the person. */
   public static formatSteerUnknown(replyId: string, failureKind: string): string;
