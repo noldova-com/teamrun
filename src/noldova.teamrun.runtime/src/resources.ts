@@ -224,6 +224,7 @@ export class Resources {
     [SaveStep.Write]: "writing",
     [SaveStep.Flush]: "waiting for the disk to flush it"
   };
+  public static readonly diskSteps: ReadonlySet<SaveStep> = new Set([SaveStep.LogRestart, SaveStep.Flush]);
   public static readonly showAutomationsCommand: string = "showAutomations";
   public static readonly automationIdArgument: string = "automationId";
   public static readonly automationOffNotice: string = "automationOff";
@@ -1404,9 +1405,9 @@ export class Resources {
       : `${count} older backups couldn't be compared with the last one, so they are kept. The last backup is from ${time}.`;
   }
 
-  public static formatLongSave(name: string, step: SaveStep, stepTime: number, time: number, holder: string | null, failure: string | null,
-    others: number): string {
-    return `A save takes long: ${name}, ${Resources.saveSteps[step]} for ${Math.round(stepTime)} ms, ${Math.round(time)} ms in all; `
+  public static formatLongSave(name: string, step: SaveStep, stepTime: number, time: number, held: number, holder: string | null,
+    failure: string | null, others: number): string {
+    return `A save takes long: ${name}, ${Resources.saveSteps[step]} for ${Math.round(stepTime)} ms, ${Resources.formatSaveTime(time, held)}; `
       + `the turn is with ${holder ?? "no other"}; last error: ${failure ?? "none"}; other saves waiting: ${others}.`;
   }
 
@@ -1428,8 +1429,12 @@ export class Resources {
     return `${name}, ${Resources.saveSteps[step]} for ${Math.round(stepTime)} ms`;
   }
 
-  public static formatLongSaveDone(name: string, time: number, longest: SaveStep, longestTime: number): string {
-    return `The long save is done: ${name}, ${Math.round(time)} ms in all; `
+  private static formatSaveTime(time: number, held: number): string {
+    return `${Math.round(time)} ms in all${held < 1 ? String.empty : `, ${Math.round(held)} ms of them while the runtime was held`}`;
+  }
+
+  public static formatLongSaveDone(name: string, time: number, held: number, longest: SaveStep, longestTime: number): string {
+    return `The long save is done: ${name}, ${Resources.formatSaveTime(time, held)}; `
       + `its longest step was ${Resources.saveSteps[longest]}, ${Math.round(longestTime)} ms.`;
   }
 

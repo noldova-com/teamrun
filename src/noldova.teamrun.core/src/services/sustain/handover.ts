@@ -84,10 +84,14 @@ export class Handover {
       ...leftOut.length === 0 ? [] : [Resources.formatHandoverCarriedLeftOut(leftOut)]];
   }
 
+  public static isLong(result: string): boolean {
+    return Handover.bytesOf(result) > Resources.handoverResultBytes;
+  }
+
   public static cut(result: string, sequence: number, edits: ReadonlyMap<string, string> = Resources.noInstructionEdits): string {
-    const size = Handover.bytesOf(result);
-    if (size <= Resources.handoverResultBytes)
+    if (!Handover.isLong(result))
       return result;
+    const size = Handover.bytesOf(result);
     const ends = Handover.endsOf(result, Resources.handoverResultBytes / 2);
     const left = size - Handover.bytesOf(ends.start) - Handover.bytesOf(ends.end);
     return [ends.start, Resources.formatHandoverCut(left, sequence, edits), ends.end].join(Resources.lineSeparator);
@@ -155,9 +159,10 @@ export class Handover {
   }
 
   private static endsOf(text: string, half: number): HandoverEnds {
-    const characters = [...text];
-    const start = characters.slice(0, Handover.countOf(characters, half)).join(String.empty);
-    const end = characters.slice(characters.length - Handover.countOf(characters.toReversed(), half)).join(String.empty);
+    const first = [...text.slice(0, half)];
+    const last = [...text.slice(Math.max(0, text.length - half))];
+    const start = first.slice(0, Handover.countOf(first, half)).join(String.empty);
+    const end = last.slice(last.length - Handover.countOf(last.toReversed(), half)).join(String.empty);
     return new HandoverEnds(start, end);
   }
 

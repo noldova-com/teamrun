@@ -2219,8 +2219,6 @@ export declare class Resources {
   public static readonly mentionFenceLeadPattern: RegExp;
   /** The start of a line that can open a code block: what may stand before the marker, then the marker. */
   public static readonly mentionFenceOpenPattern: RegExp;
-  /** The first character of a code block's marker. */
-  public static readonly mentionFenceMarkerPattern: RegExp;
   public static readonly mentionTab: string;
   /** A tab reaches to the next multiple of this many columns. */
   public static readonly mentionTabWidth: number;
@@ -2229,6 +2227,8 @@ export declare class Resources {
   /** The emphasis mark that a teammate's name can hold too. */
   public static readonly mentionEmphasis: string;
   public static readonly mentionCandidatePattern: RegExp;
+  /** The characters that can begin a mention token, or code or an escape that hides one. */
+  public static readonly mentionTokenStopPattern: RegExp;
   public static readonly mentionNextWordPattern: RegExp;
   public static readonly mentionQuotes: ReadonlyMap<string, readonly string[]>;
   public static readonly mentionQuoteWordPattern: RegExp;

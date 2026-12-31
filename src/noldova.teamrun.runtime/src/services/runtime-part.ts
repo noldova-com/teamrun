@@ -412,7 +412,7 @@ export class RuntimePart implements IRuntimePart {
     this.diskWaits = diskWaits;
     const held = new HeldRuntime(context.log);
     this.held = held;
-    const provider = new ModuleDatabaseProvider(context.database, diskWaits, new SaveLog(context.log, this.databaseTimer), held);
+    const provider = new ModuleDatabaseProvider(context.database, diskWaits, new SaveLog(context.log, this.databaseTimer, performance, held), held);
     const options = new DbContextOptionsBuilder().use(provider, new DataSource(Resources.dataSourceName, context.moduleFolder));
     const databaseFiles = new AppDatabaseFiles(context.moduleFolder);
     this.heldDatabases = new HeldDatabases(() => databaseFiles.list());
@@ -433,7 +433,8 @@ export class RuntimePart implements IRuntimePart {
     const drafts = new DraftsService(database, attachments, context.log);
     const background = new ModuleDatabaseReader(context.database, new ConnectionReader(database));
     const chats = new ChatsService(database, drafts, context.log, background);
-    const projects = new ProjectsService(database, chats, drafts, events, new FolderProbe(stat, FolderCheckTimings.createDefault(), new NodeTimer()), context.log);
+    const projects = new ProjectsService(database, chats, drafts, events, new FolderProbe(stat, FolderCheckTimings.createDefault(), new NodeTimer(), undefined, undefined,
+      undefined, undefined, held), context.log);
     const messages = new MessagesService(database);
     const approvals = new ApprovalsService(database);
     const tasks = new BackgroundTasksService(events, undefined, undefined, context.log, database);

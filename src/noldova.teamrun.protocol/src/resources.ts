@@ -15,9 +15,8 @@ export class Resources {
   public static readonly mentionTilde: string = "~";
   public static readonly mentionFenceLength: number = 3;
   public static readonly mentionFenceIndent: number = 3;
-  public static readonly mentionFenceLeadPattern: RegExp = /^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*$/u;
+  public static readonly mentionFenceLeadPattern: RegExp = /[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*/uy;
   public static readonly mentionFenceOpenPattern: RegExp = /[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*(?:`{3,}|~{3,})/uy;
-  public static readonly mentionFenceMarkerPattern: RegExp = /[`~]/u;
   public static readonly mentionTab: string = "\t";
   public static readonly mentionTabWidth: number = 4;
   public static readonly mentionFenceClosePattern: RegExp = /^[ \t]*(?:`{3,}|~{3,})[ \t]*\r?$/u;
@@ -25,8 +24,8 @@ export class Resources {
   public static readonly mentionCandidatePattern: RegExp = /(?<![\p{L}\p{M}\p{Nd}@.\/:\-]_*)@([\p{L}\p{M}\p{Nd}_-]+)(?![\p{L}\p{M}\p{Nd}_\-\/]|\.[\p{L}\p{M}\p{Nd}_-])/uy;
   public static readonly mentionNextWordPattern: RegExp = / +([\p{L}\p{M}\p{Nd}_-]+)(?![\p{L}\p{M}\p{Nd}_\-\/]|\.[\p{L}\p{M}\p{Nd}_-])/uy;
   public static readonly mentionQuotedLinePattern: RegExp = / {0,3}>[^\n]*/uy;
-  public static readonly mentionTokenStart: string = "[";
   public static readonly mentionTokenOpen: string = "[@";
+  public static readonly mentionTokenStopPattern: RegExp = /[\\`~[]/g;
   public static readonly mentionTokenMiddle: string = "](mention:";
   public static readonly mentionTokenClose: string = ")";
   public static readonly mentionTokenPattern: RegExp = /\[@([^\]\n]{1,4096})\]\(mention:([^()\s]{1,4096})\)/uy;

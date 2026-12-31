@@ -18,6 +18,7 @@ import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { HeldFolderStat } from "../../fixtures/held-folder-stat.fixture.js";
 import { HeldLinkedFileReads } from "../../fixtures/held-linked-file-reads.fixture.js";
 import { HeldPictureReads } from "../../fixtures/held-picture-reads.fixture.js";
+import { SettableHeldTime } from "../../fixtures/settable-held-time.fixture.js";
 import { TemporaryDataDirectory } from "../../fixtures/temporary-data-directory.fixture.js";
 
 @TestClass
@@ -73,6 +74,35 @@ export class FolderProbeTests {
     Assert.areEqual(FolderState.Present, await probe.checkAsync(directory.path));
     Assert.areEqual(FolderState.Present, await probe.checkAsync(directory.path));
     Assert.areEqual(2, stat.paths.length);
+  }
+
+  @TestMethod
+  public async countsNoTimeInWhichTheRuntimeWasHeldTowardsTheDeadline(): Promise<void> {
+    using directory = new TemporaryDataDirectory();
+    const stat = new HeldFolderStat();
+    const timer = new ManualTimer();
+    const held = new SettableHeldTime();
+    held.heldTime = 5_000;
+    const probe = new FolderProbe(stat.statAsync, new FolderCheckTimings(1_000, 500), timer, undefined, undefined, undefined, undefined, held);
+    const silent = join(directory.path, "silent");
+    stat.hold(directory.path);
+    stat.hold(silent);
+
+    const checks = [probe.checkAsync(directory.path), probe.checkAsync(silent)];
+    held.heldTime += 900;
+    timer.advance(1_000);
+    await FolderProbeTests.settle();
+    stat.release(directory.path, true);
+    const answered = await checks[0];
+    timer.advance(899);
+    await FolderProbeTests.settle();
+    const waiting = timer.pending;
+    timer.advance(1);
+
+    Assert.areEqual(FolderState.Present, answered);
+    Assert.areEqual(1, waiting);
+    Assert.areEqual(FolderState.Unreachable, await checks[1]);
+    Assert.areEqual(0, timer.pending);
   }
 
   @TestMethod
