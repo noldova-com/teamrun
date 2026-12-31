@@ -1665,7 +1665,7 @@ export declare enum MethodName {
    */
   NotPutBackDone = "NotPutBackDone",
   /**
-   * A TeamRun window got or lost the focus, or the chat its middle area shows changed; the engine keeps the chat it shows and puts it first
+   * A TeamRun window got or lost the focus, or the chat its middle area shows or the chats in view changed; the engine keeps the chat it shows and puts it first
    * in its focus order only when `focused` is true, so a window behind keeps its place and one the engine doesn't know yet joins
    * last. Answers only the app's main process. Parameters: `WindowFocusedParams`. Result: null.
    */
@@ -4021,6 +4021,10 @@ export declare class Resources {
    * Name of the field naming the chat a window shows: `shownChatId`.
    */
   public static readonly shownChatIdField: string;
+  /**
+   * Name of the field naming the chats a window has in view: `viewedChatIds`.
+   */
+  public static readonly viewedChatIdsField: string;
   /**
    * Name of the field naming a window: `windowId`.
    */
@@ -15111,19 +15115,25 @@ export declare class WindowFocusedParams {
    * background.
    */
   public readonly focused: boolean;
+  /**
+   * The `Chat` ids of the chats the person can see in the window now, such as two side by side; a chat another page covers is left out, though it may
+   * still be `shownChatId`, and a minimized or hidden window has none in view.
+   */
+  public readonly viewedChatIds: readonly string[];
 
   /**
    * Initializes the parameters.
    * @param windowId The window's id.
    * @param shownChatId The shown chat's `Chat` id, or null.
    * @param focused Whether the person focused the window.
-   * @throws ArgumentException when `windowId` is blank, or `shownChatId` is given and blank.
+   * @param viewedChatIds The ids of the chats in view.
+   * @throws ArgumentException when `windowId` or an id in `viewedChatIds` is blank, or `shownChatId` is given and blank.
    */
-  public constructor(windowId: string, shownChatId: string | null, focused: boolean);
+  public constructor(windowId: string, shownChatId: string | null, focused: boolean, viewedChatIds: readonly string[]);
 
   /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `windowId`, `shownChatId`, `focused`.
+   * @param value The untrusted value, expected to carry `windowId`, `shownChatId`, `focused`, `viewedChatIds`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -15133,7 +15143,7 @@ export declare class WindowFocusedParams {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `windowId`, `shownChatId`, `focused`.
+   * @returns The object with `windowId`, `shownChatId`, `focused`, `viewedChatIds`.
    */
   public toJson(): JsonObject;
 }

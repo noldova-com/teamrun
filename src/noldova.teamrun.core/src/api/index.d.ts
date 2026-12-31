@@ -3353,16 +3353,16 @@ export interface IWindowsService {
   reload(params: WindowIdParams): void;
 
   /**
-   * Tells whether any open window shows the chat in its middle area.
+   * Tells whether any open window has the chat in view, so a chat another page covers isn't shown.
    * @param chatId The chat.
-   * @returns True when a window last reported it as its shown chat.
+   * @returns True when a window last reported it among the chats in view.
    */
   isShown(chatId: string): boolean;
 
   /**
-   * Tells whether the window that has the focus shows the chat in its middle area, so the person sees it now.
+   * Tells whether the window that has the focus has the chat in view, so the person sees it now.
    * @param chatId The chat.
-   * @returns True when that window last reported it as its shown chat.
+   * @returns True when that window last reported it among the chats in view.
    */
   isSeen(chatId: string): boolean;
 

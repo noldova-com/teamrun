@@ -100,6 +100,32 @@ describe("PanelRequests", () => {
     ChatStoreService.release(other);
   });
 
+  it("reports the chats in view, each once, and none while another page covers them or the window is hidden, though it still names its shown chat", async () => {
+    const viewed = (): readonly string[] => WindowFocusedParams.fromJson(sent(MethodName.WindowFocused).at(-1)).viewedChatIds;
+    await store.conversationInView("c1");
+    const leaves = ["c1", "c2", "c1"].map(t => store.viewConversation(t));
+    const states = [viewed()];
+
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    states.push(viewed());
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+    states.push(viewed());
+    for (const leave of leaves) {
+      leave();
+      states.push(viewed());
+    }
+
+    expect(states).toEqual([["c1", "c2"], [], ["c1", "c2"], ["c2", "c1"], ["c1"], []]);
+    expect(reports().at(-1)).toBe("c1");
+    const count = reports().length;
+    PanelRequests.release(context);
+    document.dispatchEvent(new Event("visibilitychange"));
+    store.viewConversation("c1")();
+    expect(reports()).toHaveLength(count);
+  });
+
   it("names the Browser in module.json at the version the window's specs install, so Noldova Desktop runs its browser.openPage", () => {
     expect(declaration.optionalDependencies.browser).toBe(browserPackage.version);
   });

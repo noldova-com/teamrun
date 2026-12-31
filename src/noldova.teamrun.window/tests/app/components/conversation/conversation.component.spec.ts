@@ -746,6 +746,20 @@ describe("ConversationComponent", () => {
     expect(store().selectedConversationId()).toBe("c1");
   });
 
+  it("has its conversation in view only while its page is shown", async () => {
+    const states: (readonly string[])[] = [store().viewedConversations()];
+
+    for (const isShown of [true, false, true]) {
+      shown.set(isShown);
+      await settle();
+      states.push(store().viewedConversations());
+    }
+    fixture.destroy();
+    states.push(store().viewedConversations());
+
+    expect(states).toEqual([[], ["c1"], [], ["c1"], []]);
+  });
+
   it("waits for the conversations to load before it shows its conversation in a tab already in view", async () => {
     fixture.destroy();
     ChatStoreService.release(context);

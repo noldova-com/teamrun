@@ -361,6 +361,8 @@ export class ChatStoreService {
   private readonly deletionWatchers: Set<(conversationId: string) => void> = new Set();
   private readonly replyEndWatchers: Set<(message: Message) => void> = new Set();
   private readonly shownWatchers: Set<(conversationId: string | null) => void> = new Set();
+  private readonly viewWatchers: Set<() => void> = new Set();
+  private readonly viewed: string[] = [];
   private readonly kindWatchers: Set<() => void> = new Set();
   private announcedShownId: string | null = null;
   private readonly deletedSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -1128,6 +1130,24 @@ export class ChatStoreService {
   public onShownConversationChanged(watcher: (conversationId: string | null) => void): () => void {
     this.shownWatchers.add(watcher);
     return () => void this.shownWatchers.delete(watcher);
+  }
+
+  public onViewedChanged(watcher: () => void): () => void {
+    this.viewWatchers.add(watcher);
+    return () => void this.viewWatchers.delete(watcher);
+  }
+
+  public viewedConversations(): readonly string[] {
+    return [...new Set(this.viewed)];
+  }
+
+  public viewConversation(conversationId: string): () => void {
+    this.viewed.push(conversationId);
+    this.announceViewed();
+    return () => {
+      this.viewed.splice(this.viewed.indexOf(conversationId), 1);
+      this.announceViewed();
+    };
   }
 
   public showConversation(conversationId: string): () => void {
@@ -3261,6 +3281,10 @@ export class ChatStoreService {
     const { grant, shownWidth, shownHeight } = AttachmentShare.fromJson(answer);
     return new FileShare(this.context.fileAddressOf(grant), () => this.context.discardFileGrants([grant]),
       Object.isNull(shownWidth) || Object.isNull(shownHeight) ? null : new ImageDimensions(shownWidth, shownHeight));
+  }
+
+  private announceViewed(): void {
+    untracked(() => [...this.viewWatchers].forEach(t => t()));
   }
 
   private announceShown(): void {

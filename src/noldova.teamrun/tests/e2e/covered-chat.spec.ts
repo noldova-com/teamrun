@@ -1,0 +1,60 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { expect, type Locator } from "playwright/test";
+
+import { DocsScene } from "./fixtures/docs-scene.ts";
+import { DocsTeam } from "./fixtures/docs-team.ts";
+import { HeldAnswer } from "./fixtures/held-answer.ts";
+import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
+
+test("a reply that ends while another page covers its chat is listed as finished until the chat is in view again", async ({ app }) => {
+  await HeldAnswer.duringAsync(today => HeldAnswer.duringAsync(settings => HeldAnswer.duringAsync(organization => HeldAnswer.duringAsync(async other => {
+    const scene = new DocsScene().hold("Covered by Today", "The first answer.", today).hold("Covered by Settings", "The second answer.", settings)
+      .hold("Covered by an organization", "The third answer.", organization).hold("Covered by another chat", "The fourth answer.", other);
+    const page = await app.openChatAsync(scene.variablesIn(app.work));
+    await DocsTeam.seedAsync(app, page, scene);
+    const projectId = /"id":\s*"([0-9a-f-]{36})"/u.exec(app.run(["teamrun", "list-projects", "--json"]))?.[1] ?? "";
+    app.run(["teamrun", "new-chat", projectId, "--title", "Other chat", "--json"]);
+    const list = page.getByRole("region", { name: "Today", exact: true });
+    const finished = list.getByRole("region", { name: /^Finished/u });
+    const showTodayAsync = async (): Promise<void> => {
+      await page.getByRole("button", { name: /^Today(, \d+)?$/u }).first().click();
+      await expect(list).toBeVisible();
+    };
+    const covers: readonly (readonly [string, HeldAnswer, () => Promise<void>, Locator])[] = [
+      ["Covered by Today", today, showTodayAsync, list],
+      ["Covered by Settings", settings, () => page.getByRole("button", { name: "Settings", exact: true }).click(), TeamRunApp.tabOf(page, "Settings")],
+      ["Covered by an organization", organization, () => page.getByRole("treeitem", { name: DocsTeam.ORGANIZATION }).first().click(),
+        TeamRunApp.tabOf(page, DocsTeam.ORGANIZATION)],
+      ["Covered by another chat", other, async () => void await DocsTeam.openAsync(page, "Other chat"), TeamRunApp.tabOf(page, "Other chat")]
+    ];
+    for (const [asked, held, coverAsync, cover] of covers) {
+      const panel = await DocsTeam.openAsync(page, DocsTeam.CHAT);
+      await app.sendAsync(asked);
+      await expect(panel.getByText(asked, { exact: true })).toBeVisible({ timeout: 60_000 });
+      await expect.poll(() => held.isHeld, { timeout: 60_000 }).toBe(true);
+      await coverAsync();
+      await expect(cover).toBeVisible();
+      await expect(panel).toBeHidden();
+
+      held.release();
+      await showTodayAsync();
+
+      const unfold = finished.getByRole("button", { name: /^Finished/u, expanded: false });
+      await expect(finished, `${asked}: the reply is listed`).toBeVisible({ timeout: 60_000 });
+      if (await unfold.isVisible())
+        await unfold.click();
+      await expect(finished.getByRole("listitem")).toHaveCount(1);
+      await DocsTeam.openAsync(page, DocsTeam.CHAT);
+      await showTodayAsync();
+      await expect(finished.getByRole("listitem"), `${asked}: the reply was seen`).toHaveCount(0);
+    }
+    expect(app.unexpectedFailures).toEqual([]);
+  }))));
+});

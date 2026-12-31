@@ -603,6 +603,7 @@ export class Resources {
   public static readonly toChatIdField: string = "toChatId";
   public static readonly sendIdField: string = "sendId";
   public static readonly shownChatIdField: string = "shownChatId";
+  public static readonly viewedChatIdsField: string = "viewedChatIds";
   public static readonly windowIdField: string = "windowId";
   public static readonly windowKeyField: string = "windowKey";
   public static readonly requestIdField: string = "requestId";

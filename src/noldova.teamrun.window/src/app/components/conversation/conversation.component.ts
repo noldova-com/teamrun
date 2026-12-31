@@ -99,6 +99,10 @@ export class ConversationComponent {
       if (this.isShown())
         onCleanup(this.store.keepMembers(this.instance()));
     });
+    effect(onCleanup => {
+      if (this.isShown())
+        onCleanup(this.store.viewConversation(this.instance()));
+    }, { injector: this.environment });
     effect(() => {
       const instance = this.instance();
       if (this.isShown() && this.store.loaded())
