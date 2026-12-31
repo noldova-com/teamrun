@@ -84,8 +84,7 @@ export class TeamRunApp {
   private static readonly CLOSE_TIMEOUT: number = 30_000;
   private static readonly EXIT_TIMEOUT: number = 60_000;
   private static readonly OUTPUT_TIMEOUT: number = 200;
-  // The page Noldova Desktop keeps ready on macOS to cover a page's way into and out of full screen.
-  private static readonly FULL_SCREEN_COVER: string = "data:text/html,<body style='background:%23000'>";
+  private static readonly DESKTOP_FULL_SCREEN_COVER_ADDRESS: string = "data:text/html,<body style='background:%23000'>";
   private static readonly SNAPSHOT_TIMEOUT: number = 10_000;
   private static readonly STORED_TIMEOUT: number = 30_000;
   private static readonly TRACE_FILE: string = "trace.zip";
@@ -798,7 +797,7 @@ export class TeamRunApp {
     const application = this.application;
     const frames = countsFrames && !Object.isNull(application) ? new DrawnFrames(application) : null;
     for (const [index, window] of (application?.windows() ?? []).entries()) {
-      if (window.isClosed() || window.url() === TeamRunApp.FULL_SCREEN_COVER)
+      if (window.isClosed() || window.url() === TeamRunApp.DESKTOP_FULL_SCREEN_COVER_ADDRESS)
         continue;
       if (!Object.isNull(application))
         await TeamRunApp.endRefusedNavigationAsync(application, window.url());
