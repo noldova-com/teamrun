@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 import type { SqlTransaction } from "@noldova/context.data.sql";
+import type { JsonValue } from "@noldova/context.json";
 import { ServiceException } from "@noldova/teamrun.services";
 import { Approval, ApprovalDecideParams, ApprovalKind, ApprovalOutcome, type ApprovalQuestion, type ApprovalRefusal, ApprovalStatus, ErrorCode, Event, EventName, type Message,
   MessageSendParams,
