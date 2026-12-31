@@ -721,8 +721,8 @@ export class ReplySustainTests {
     await using host = await CoreHost.createAsync();
     const { work, spare: reset, bob } = await ReplySustainTests.arrangeAsync(host, true);
     const days = await host.createProviderAsync("fake", "In days");
-    const teammate = await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { resetsSoonestFirst: true,
-      fallbacks: [days, reset].map(t => new TeammateFallback(t.id)) }));
+    host.adapter.descriptor = ProviderKind.fromJson({ ...host.adapter.descriptor.toJson(), reportsLimits: true });
+    const order = await host.engine.saveAccountOrderAsync(new AccountOrder("fake", true, [work.id, days.id, reset.id], [], true, work.id));
     const at = (hours: number): string => new Date(hours * ReplySustainTests.hour).toISOString();
     const windowAt = (hours: number): PlanWindow => new PlanWindow(PlanWindowName.Weekly, 10, at(hours));
     host.planUsage.stop("fake", work.id, null, at(200));
@@ -735,10 +735,9 @@ export class ReplySustainTests {
     host.adapter.readPlanUsage = () => Promise.resolve(new PlanReading([windowAt(50)]));
 
     arrange();
-    const ofTeammate = await host.engine.teammateQuestionAccountAsync(teammate);
-    host.adapter.descriptor = ProviderKind.fromJson({ ...host.adapter.descriptor.toJson(), reportsLimits: true });
+    const ofTeammate = await host.engine.teammateQuestionAccountAsync(bob);
     arrange();
-    const ofOrder = await host.engine.questionAccountAsync(new AccountOrder("fake", true, [work.id, days.id, reset.id], [], true, work.id), work.id, null, []);
+    const ofOrder = await host.engine.questionAccountAsync(order, work.id, null, []);
 
     Assert.areEqual([reset.id, reset.id].join(), [ofTeammate, ofOrder].join());
   }

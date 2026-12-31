@@ -30,6 +30,8 @@ export class UsageRenewals implements Disposable {
   }
 
   public async renewAsync(providerIds: readonly string[]): Promise<boolean> {
+    if (Object.isNull(this.read))
+      return false;
     const passed = this.usages().filter(t => !Object.isNull(t.providerId) && providerIds.includes(t.providerId) && this.isPassed(t));
     const asked = new Map(passed.map(t => [UsageRenewals.keyOf(t.kind, t.providerId), t]));
     const reads = [...asked].filter(([key]) => this.isWorthWaiting(key)).map(([, t]) => this.readAsync(t.kind, t.providerId));
