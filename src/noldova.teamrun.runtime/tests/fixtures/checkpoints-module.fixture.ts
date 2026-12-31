@@ -143,6 +143,10 @@ export class CheckpointsPartContext implements IRuntimePartContext {
     return CheckpointsPartContext.unused("trash");
   }
 
+  public get microphone(): never {
+    return CheckpointsPartContext.unused("microphone");
+  }
+
   public beginWork(description: string): WorkItem {
     return this.work.begin(description);
   }
@@ -243,6 +247,10 @@ export class CheckpointsPartContext implements IRuntimePartContext {
 
   public listLastingPseudoTerminalsAsync(): Promise<LastingPseudoTerminalRecord[]> {
     return CheckpointsPartContext.unused("listLastingPseudoTerminalsAsync");
+  }
+
+  public readLastingPseudoTerminalHostAsync(): Promise<never> {
+    return CheckpointsPartContext.unused("readLastingPseudoTerminalHostAsync");
   }
 
   public attachPseudoTerminalAsync(_key: string): Promise<AttachedPseudoTerminal> {

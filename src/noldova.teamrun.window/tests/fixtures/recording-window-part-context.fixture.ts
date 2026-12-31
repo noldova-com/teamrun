@@ -349,6 +349,10 @@ export class RecordingWindowPartContext implements IWindowPartContext {
     throw new Error("The fixture's window is never translucent.");
   }
 
+  public get microphone(): never {
+    throw new Error("The fixture has no microphone.");
+  }
+
   public get webViews(): IWindowWebViews {
     throw new Error("The fixture opens no web views.");
   }
