@@ -450,6 +450,7 @@ export class ChatStoreService {
   private messageOpenTicket: number = 0;
   private messageShowTicket: number = 0;
   private messageShowConversationId: string | null = null;
+  private messageShowCut: number = Number.POSITIVE_INFINITY;
   private messageOpenConversationId: string | null = null;
   private requestedConversationId: string | null = null;
   private requestedWindow: ConversationWindow | null = null;
@@ -1060,6 +1061,8 @@ export class ChatStoreService {
   public leaveMessageShow(conversationId: string): void {
     if (conversationId === this.messageShowConversationId)
       this.messageShowTicket++;
+    if (conversationId === this.focus()?.conversationId)
+      this.focusMessage(null);
   }
 
   public async showLatest(conversationId: string, isWanted: () => boolean): Promise<boolean> {
@@ -1071,9 +1074,13 @@ export class ChatStoreService {
     if (!isWanted() || !this.isHeld(window) || window.history()?.holdsNewest() !== false)
       return false;
     let isShown = false;
+    const report = this.actionFailed(ChatAction.ShowLatest, conversationId, conversationId);
     await this.attempt(async () => {
       isShown = await this.readLatest(window, isWanted);
-    }, this.actionFailed(ChatAction.ShowLatest, conversationId, conversationId));
+    }, message => {
+      if (isWanted())
+        report(message);
+    });
     return isShown;
   }
 
@@ -1168,16 +1175,20 @@ export class ChatStoreService {
       await this.selectConversation(hit.chatId);
       return;
     }
-    const { chatId, messageId } = hit;
-    await this.openAtMessageAsync(chatId, () => this.showFoundAsync(chatId, messageId, text));
+    const focus = new MessageFocus(hit.chatId, hit.messageId, hit.sequence, false, null, text);
+    await this.openAtMessageAsync(hit.chatId, () => this.showFoundAsync(focus));
   }
 
   public async showWhenReadAsync(conversationId: string, reading: Promise<MessageFocus | null>): Promise<void> {
     const selecting = this.selectForMessage(conversationId);
     const ticket = this.messageShowTicket;
     const [focus] = await Promise.all([reading, selecting]);
-    if (!Object.isNull(focus) && ticket === this.messageShowTicket && conversationId === this.selectedConversationId())
+    if (Object.isNull(focus) || ticket !== this.messageShowTicket || conversationId !== this.selectedConversationId())
+      return;
+    if (focus.sequence < this.messageShowCut)
       this.focusMessage(focus);
+    else
+      await this.focusFoundAsync(ticket, focus);
   }
 
   public selectForMessage(conversationId: string): Promise<void> {
@@ -4274,6 +4285,8 @@ export class ChatStoreService {
   }
 
   private loadMessages(conversationId: string): Promise<void> {
+    if (conversationId !== this.messageShowConversationId)
+      this.messageShowTicket++;
     const loading = this.readMessages(conversationId);
     this.selecting = loading.then(() => true, () => false);
 
@@ -4427,6 +4440,7 @@ export class ChatStoreService {
   private async openAtMessageAsync(conversationId: string, show: () => Promise<void>): Promise<void> {
     const shown = ++this.messageShowTicket;
     this.messageShowConversationId = conversationId;
+    this.messageShowCut = Number.POSITIVE_INFINITY;
     const ticket = ++this.messageOpenTicket;
     this.messageOpenConversationId = conversationId;
     try {
@@ -4440,25 +4454,35 @@ export class ChatStoreService {
     }
   }
 
-  private async showFoundAsync(chatId: string, messageId: string, text: string | null): Promise<void> {
-    const ticket = this.messageShowTicket;
-    if (chatId !== this.selectedConversationId() || !this.isHistoryLoaded(chatId))
-      return;
-    const sequence = this.historyOf(chatId)?.find(messageId)?.sequence ?? await this.findPlaceAsync(chatId, messageId);
-    if (!Object.isNull(sequence) && ticket === this.messageShowTicket)
-      this.focusMessage(new MessageFocus(chatId, messageId, sequence, false, null, text));
+  private async showFoundAsync(focus: MessageFocus): Promise<void> {
+    if (focus.conversationId === this.selectedConversationId() && this.isHistoryLoaded(focus.conversationId))
+      await this.focusFoundAsync(this.messageShowTicket, focus);
   }
 
-  private async findPlaceAsync(chatId: string, messageId: string): Promise<number | null> {
+  private async focusFoundAsync(ticket: number, focus: MessageFocus): Promise<void> {
+    let sequence: number | null;
+    do {
+      this.messageShowCut = Number.POSITIVE_INFINITY;
+      sequence = this.historyOf(focus.conversationId)?.find(focus.messageId)?.sequence ?? await this.findPlaceAsync(ticket, focus);
+      if (Object.isNull(sequence) || ticket !== this.messageShowTicket)
+        return;
+    }
+    while (sequence >= this.messageShowCut);
+    this.focusMessage(focus.withSequence(sequence));
+  }
+
+  private async findPlaceAsync(ticket: number, { conversationId, messageId }: MessageFocus): Promise<number | null> {
     try {
       const summary = await this.request(MethodName.MessageSummary, new MessageIdParams(messageId).toJson());
       if (!Object.isNull(summary))
         return ReplySummary.fromJson(summary).preview.sequence;
-      this.reportNotice(ChatAction.ShowMessage, chatId, Resources.foundMessageGone, chatId);
+      if (ticket === this.messageShowTicket)
+        this.reportNotice(ChatAction.ShowMessage, conversationId, Resources.foundMessageGone, conversationId);
     }
     catch (error) {
       ChatStoreService.rethrowUnlessRead(error);
-      this.reportFailure(ChatAction.ShowMessage, chatId, ChatStoreService.messageOf(error), chatId);
+      if (ticket === this.messageShowTicket)
+        this.reportFailure(ChatAction.ShowMessage, conversationId, ChatStoreService.messageOf(error), conversationId);
     }
     return null;
   }
@@ -4780,6 +4804,8 @@ export class ChatStoreService {
     const focus = this.focus();
     if (focus?.conversationId === payload.chatId && focus.sequence >= payload.fromSequence)
       this.focusMessage(null);
+    if (payload.chatId === this.messageShowConversationId)
+      this.messageShowCut = Math.min(this.messageShowCut, payload.fromSequence);
     this.linkedFolders.delete(payload.chatId);
     this.linkedFiles.delete(payload.chatId);
     const index = this.messageIndexes.get(payload.chatId);

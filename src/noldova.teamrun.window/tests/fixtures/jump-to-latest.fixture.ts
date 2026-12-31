@@ -37,4 +37,16 @@ export class JumpToLatest {
     await this.view.settleAsync();
     expect(this.view.store().history()?.holdsNewest()).toBe(false);
   }
+
+  public async openAboveEndAsync(): Promise<void> {
+    await this.view.openAsync("c1");
+    await Wait.until(() => expect(this.view.rowOf(4_999)).toBeDefined());
+    await this.view.settleAsync();
+    const view = Required.of(this.view.viewport());
+    view.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+    view.scrollTop -= 3_000;
+    view.dispatchEvent(new Event("scroll"));
+    await this.view.settleAsync();
+    expect(this.view.store().history()?.holdsNewest()).toBe(true);
+  }
 }
