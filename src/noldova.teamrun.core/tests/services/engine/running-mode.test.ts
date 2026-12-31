@@ -543,6 +543,11 @@ export class RunningModeTests {
     host.adapter.modeIds = [...host.adapter.modeIds, "free"];
     host.adapter.unrestrictedModes = ["all", "free"];
     const withdrawing = new AbortController();
+    const listen = withdrawing.signal.addEventListener.bind(withdrawing.signal);
+    const listening = mock.method(withdrawing.signal, "addEventListener", (...args: Parameters<AbortSignal["addEventListener"]>) => {
+      listen(...args);
+      ChangeSignal.notify();
+    });
     let choosing: Promise<void> | null = null;
     let second: Promise<unknown> | null = null;
     const turn = new SwitchableTurn(host, []);
@@ -558,6 +563,7 @@ export class RunningModeTests {
     const asking = isTool ? host.engine.askPermissionAsync("session-1", "notes", RunningModeTests.notes, withdrawing.signal)
       : turn.askAsync(RunningModeTests.ask("mode", true), withdrawing.signal).catch((error: unknown) => error);
     await host.until("the request", async () => (await RunningModeTests.openAsync(host, chat)).length === 1, host.runs());
+    await host.until("the wait for an answer", () => listening.mock.callCount() > 0, host.runs());
     const update = host.approvals.updatePendingAsync.bind(host.approvals);
     const saving = mock.method(host.approvals, "updatePendingAsync", async (approval: Approval) => {
       const isSaved = await update(approval);
