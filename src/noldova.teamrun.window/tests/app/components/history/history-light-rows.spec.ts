@@ -225,7 +225,7 @@ describe("HistoryComponent's light rows", () => {
           const passing = shown();
 
           feed.context.emit(EventName.WorkChecksChanged,
-            new WorkChecksPayload("c1", state === null ? [] : [failed.with({ state })], true).toJson());
+            new WorkChecksPayload("c1", state === null ? [] : [failed.with({ state, step: "Reads the change" })], true).toJson());
           await HistoryView.renderedFrameAsync();
           const changed = shown();
           await scroll.restAsync();
