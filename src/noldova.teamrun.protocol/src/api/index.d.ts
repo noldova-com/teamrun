@@ -1378,8 +1378,8 @@ export declare enum MethodName {
    */
   PullRequestTextSave = "PullRequestTextSave",
   /**
-   * Notes which pull requests of a repository are open, from the whole list, and answers with those of chats that were open before and aren't in it, for
-   * the window to read how each ended. Parameters: `PullRequestsOpenParams`. Result: `CreatedPullRequestList`.
+   * Notes which pull requests of a repository were seen open. From the whole list, it answers with those of chats that were open before and aren't in it,
+   * for the window to read how each ended; from a part of it, with none. Parameters: `PullRequestsOpenParams`. Result: `CreatedPullRequestList`.
    */
   PullRequestsOpen = "PullRequestsOpen",
   /**
@@ -23759,7 +23759,7 @@ export declare class TeammateIssueList {
 }
 
 /**
- * Parameters of `PullRequestsOpen`: every open pull request of a repository.
+ * Parameters of `PullRequestsOpen`: open pull requests of a repository.
  * @remarks
  * Instances are immutable.
  */
@@ -23768,14 +23768,16 @@ export declare class PullRequestsOpenParams {
   public readonly host: string;
   /** The repository's path on its host. */
   public readonly path: string;
-  /** The numbers of its open pull requests, all of them. */
+  /** The numbers of its pull requests that were seen open. */
   public readonly numbers: readonly number[];
+  /** Whether these are all its open pull requests, so that one that isn't among them is no longer open. */
+  public readonly isWhole: boolean;
 
   /**
    * Initializes the value.
    * @throws ArgumentException when the host or the path is blank.
    */
-  public constructor(host: string, path: string, numbers: readonly number[]);
+  public constructor(host: string, path: string, numbers: readonly number[], isWhole: boolean);
 
   /**
    * Reads the value from untrusted JSON.

@@ -58,7 +58,9 @@ Two more things show here:
   It stands in the row of the checked reply while that is still listed, else in a row of its own.
   The row opens the checked reply, with the check under it.
 
-A merge shows within a few minutes while TeamRun shows the pull request somewhere, else within half an hour.
+A merge shows within a few minutes while TeamRun shows the pull request somewhere, else mostly within half an hour.
+It takes longer while the window is hidden, while GitHub asks TeamRun to wait, or when a read fails.
+In a repository with more than 1,000 open pull requests, a merge shows only while TeamRun shows that pull request somewhere.
 
 A row goes away once you have seen its chat.
 **Clear finished**, the button at the end of the heading, empties the list; it deletes no message and no chat.

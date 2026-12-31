@@ -48,7 +48,7 @@ export class PullRequestWatch {
     this.timer = timer;
     this.context = context;
     this.reads = new PullRequestReads(context);
-    this.ends = new PullRequestEnds(context);
+    this.ends = new PullRequestEnds(context, timer);
     this.live = new LivePullRequests(context, t => this.onChanged(t), () => this.paceSoon());
     this.releases = [
       GitHubAccount.of(context).onSignIn(t => this.onSignIn(t)),
@@ -217,14 +217,14 @@ export class PullRequestWatch {
     return entry.holders === 0 && entry.dueAt <= this.timer.now();
   }
 
-  private async noteEndsAsync(path: string, previous: PullRequestRead | null, read: PullRequestRead): Promise<void> {
+  private async noteEndsAsync(branch: PullRequestBranch, read: PullRequestRead): Promise<void> {
     try {
-      await this.ends.noteReadAsync(previous, read);
+      await this.ends.noteReadAsync(branch, read);
     }
     catch (error) {
       if (!PullRequestWatch.isExpected(error))
         throw error;
-      this.context.log(Resources.formatPullRequestEndsUnread(path, error.message));
+      this.context.log(Resources.formatPullRequestEndsUnread(branch.path, error.message));
     }
   }
 
@@ -264,7 +264,7 @@ export class PullRequestWatch {
     if (reading !== entry.reading)
       return;
     entry.read.set(read);
-    void this.noteEndsAsync(entry.branch.path, previous, read);
+    void this.noteEndsAsync(entry.branch, read);
     this.schedule(entry, read);
     this.showLive();
     if (PullRequestWatch.pendingOf(entry, read).length > 0)

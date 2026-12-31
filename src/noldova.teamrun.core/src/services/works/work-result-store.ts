@@ -52,22 +52,17 @@ export class WorkResultStore {
   }
 
   public async addMergeAsync(end: PullRequestEndParams, mergedAt: string, transaction: SqlTransaction): Promise<string | null> {
-    if (await transaction.executeAsync(new SqlQuery(Resources.insertMergeResult, [WorkOutcome.Merged, end.title, mergedAt, end.url])) === 0)
-      return null;
-    const [record] = await transaction.queryAsync(new SqlQuery(Resources.selectResultChat, [end.url]));
-    return record?.readString(Resources.chatIdColumn) ?? null;
+    const [added] = await transaction.queryAsync(new SqlQuery(Resources.insertMergeResult, [WorkOutcome.Merged, end.title, mergedAt, end.url]));
+    return added?.readString(Resources.chatIdColumn) ?? null;
   }
 
-  public async isShownInAsync(chatId: string): Promise<boolean> {
-    return (await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectShownResults, [chatId]))).length > 0;
+  public async listShownInAsync(chatId: string): Promise<readonly string[]> {
+    return (await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectShownResults, [chatId])))
+      .map(t => t.readString(Resources.idColumn));
   }
 
-  public async hideInAsync(chatId: string, now: string, transaction: SqlTransaction): Promise<boolean> {
-    return await transaction.executeAsync(new SqlQuery(Resources.hideResultsInChat, [now, chatId])) > 0;
-  }
-
-  public async clearAsync(ids: readonly string[], now: string, transaction: SqlTransaction): Promise<boolean> {
-    return await transaction.executeAsync(new SqlQuery(Resources.clearResults, [now, JSON.stringify(ids)])) > 0;
+  public async hideAsync(ids: readonly string[], now: string, transaction: SqlTransaction): Promise<boolean> {
+    return await transaction.executeAsync(new SqlQuery(Resources.hideResults, [now, JSON.stringify(ids)])) > 0;
   }
 
   public async pruneAsync(now: number, transaction: SqlTransaction): Promise<void> {

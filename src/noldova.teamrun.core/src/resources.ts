@@ -1306,13 +1306,11 @@ export class Resources {
     + `VALUES (?, ?, ?, ?, ?, ?, substr(?, 1, ${Resources.workTextLength}), ?)`;
   public static readonly insertMergeResult: string = "INSERT OR IGNORE INTO workResults (id, chatId, teammateId, outcome, points, text, endedAt) "
     + "SELECT c.url, c.chatId, (SELECT t.teammateId FROM teammatePullRequests t WHERE t.url = c.url ORDER BY t.isMatched, t.createdAt LIMIT 1), "
-    + `?, 0, substr(?, 1, ${Resources.workTextLength}), ? FROM createdPullRequests c WHERE c.url = ? ORDER BY c.isMatched, c.createdAt LIMIT 1`;
-  public static readonly selectResultChat: string = "SELECT chatId FROM workResults WHERE id = ?";
+    + `?, 0, substr(?, 1, ${Resources.workTextLength}), ? FROM createdPullRequests c WHERE c.url = ? ORDER BY c.isMatched, c.createdAt LIMIT 1 RETURNING chatId`;
   public static readonly selectWorkResults: string = "SELECT json_object('id', id, 'outcome', outcome, 'points', points, 'text', text, 'chatId', chatId, "
     + "'messageId', messageId, 'teammateId', teammateId, 'endedAt', endedAt) AS json FROM workResults WHERE endedAt >= ? AND hiddenAt IS NULL "
     + "ORDER BY endedAt DESC, rowid DESC";
-  public static readonly hideResultsInChat: string = "UPDATE workResults SET hiddenAt = ? WHERE hiddenAt IS NULL AND chatId = ?";
-  public static readonly clearResults: string = "UPDATE workResults SET hiddenAt = ? WHERE hiddenAt IS NULL AND id IN (SELECT value FROM json_each(?))";
+  public static readonly hideResults: string = "UPDATE workResults SET hiddenAt = ? WHERE hiddenAt IS NULL AND id IN (SELECT value FROM json_each(?))";
   public static readonly deleteOldResults: string = "DELETE FROM workResults WHERE endedAt < ? "
     + "OR id IN (SELECT id FROM workResults WHERE hiddenAt IS NULL ORDER BY endedAt DESC, rowid DESC LIMIT -1 OFFSET ?)";
   public static readonly deleteCheckResult: string = "DELETE FROM workResults WHERE messageId = ?";

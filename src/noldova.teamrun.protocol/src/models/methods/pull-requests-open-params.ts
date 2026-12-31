@@ -16,27 +16,30 @@ export class PullRequestsOpenParams {
   public readonly host: string;
   public readonly path: string;
   public readonly numbers: readonly number[];
+  public readonly isWhole: boolean;
 
-  public constructor(host: string, path: string, numbers: readonly number[]) {
+  public constructor(host: string, path: string, numbers: readonly number[], isWhole: boolean) {
     ArgumentException.throwIfNullOrWhitespace(host, Resources.hostField);
     ArgumentException.throwIfNullOrWhitespace(path, Resources.pathField);
 
     this.host = host;
     this.path = path;
     this.numbers = [...numbers];
+    this.isWhole = isWhole;
   }
 
   public static fromJson(value: unknown, path?: string): PullRequestsOpenParams {
     const reader = JsonReader.fromValue(value, path);
     return new PullRequestsOpenParams(reader.readNonBlankString(Resources.hostField), reader.readNonBlankString(Resources.pathField),
-      reader.readNumberArray(Resources.numbersField));
+      reader.readNumberArray(Resources.numbersField), reader.readBoolean(Resources.isWholeField));
   }
 
   public toJson(): JsonObject {
     return {
       [Resources.hostField]: this.host,
       [Resources.pathField]: this.path,
-      [Resources.numbersField]: [...this.numbers]
+      [Resources.numbersField]: [...this.numbers],
+      [Resources.isWholeField]: this.isWhole
     };
   }
 }

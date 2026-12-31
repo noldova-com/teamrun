@@ -6497,16 +6497,12 @@ export declare class Resources {
   public static readonly insertCheckResult: string;
   /** Adds a merged pull request once, for the chat that opened it. */
   public static readonly insertMergeResult: string;
-  /** Reads the chat of a result. */
-  public static readonly selectResultChat: string;
   /** Reads the results not hidden since a time as `WorkResult` JSON, the newest first. */
   public static readonly selectWorkResults: string;
   /** Reads the results of a chat that aren't hidden. */
   public static readonly selectShownResults: string;
-  /** Hides a chat's results. */
-  public static readonly hideResultsInChat: string;
   /** Hides the results a JSON array names. */
-  public static readonly clearResults: string;
+  public static readonly hideResults: string;
   /** Deletes the results before a time, and the listed ones beyond the newest. */
   public static readonly deleteOldResults: string;
   /** Deletes the result of a reply's check. */
@@ -21565,12 +21561,10 @@ export declare class WorkResultStore {
   public removeCheckAsync(messageId: string, transaction: SqlTransaction): Promise<boolean>;
   /** Adds a merged pull request that a chat has, once. Gives its chat, or `null` when nothing was added. */
   public addMergeAsync(end: PullRequestEndParams, mergedAt: string, transaction: SqlTransaction): Promise<string | null>;
-  /** Whether the chat has results that aren't hidden. */
-  public isShownInAsync(chatId: string): Promise<boolean>;
-  /** Hides a chat's results. Gives whether that changed something. */
-  public hideInAsync(chatId: string, now: string, transaction: SqlTransaction): Promise<boolean>;
+  /** Lists the ids of the chat's results that aren't hidden. */
+  public listShownInAsync(chatId: string): Promise<readonly string[]>;
   /** Hides the results with these ids. Gives whether that changed something. */
-  public clearAsync(ids: readonly string[], now: string, transaction: SqlTransaction): Promise<boolean>;
+  public hideAsync(ids: readonly string[], now: string, transaction: SqlTransaction): Promise<boolean>;
   /** Deletes results older than 14 days and the listed ones beyond the newest 100. */
   public pruneAsync(now: number, transaction: SqlTransaction): Promise<void>;
 }
@@ -25680,7 +25674,7 @@ export declare class BranchPushStore {
    * @returns Those new to a chat, those that need all their commits to decide about a pusher, and whether a teammate got a new one.
    */
   public matchAsync(found: PullRequestsMatchParams, createdAt: string, transaction: SqlTransaction): Promise<PullRequestClaims>;
-  /** Notes which of the chats' pull requests are open, and gives those that were open before and aren't among the numbers, each once. */
+  /** Notes which of the chats' pull requests were seen open. From a whole list, gives those that were open before and aren't among the numbers, each once. */
   public noteOpenAsync(params: PullRequestsOpenParams, transaction: SqlTransaction): Promise<readonly CreatedPullRequest[]>;
   /** Notes that a pull request isn't open any more. Gives the chat a merge was added for, or `null` when nothing was added. */
   public endAsync(end: PullRequestEndParams, transaction: SqlTransaction): Promise<string | null>;
@@ -26026,7 +26020,7 @@ export interface IBranchPushesService {
   listOfTeammateAsync(teammateId: string): Promise<TeammatePullRequestList>;
   /** Keeps open pull requests for the teammates and chats that pushed their branches. */
   matchAsync(params: PullRequestsMatchParams): Promise<PullRequestsMatch>;
-  /** Notes which of the chats' pull requests are open, and gives those that were open before and aren't in the repository's whole list. */
+  /** Notes which of the chats' pull requests were seen open, and gives those that were open before and aren't in the repository's list when it is whole. */
   noteOpenAsync(params: PullRequestsOpenParams): Promise<CreatedPullRequestList>;
   /** Notes how a pull request ended; a merged one goes into the finished work of its chat, once. */
   endAsync(params: PullRequestEndParams): Promise<void>;

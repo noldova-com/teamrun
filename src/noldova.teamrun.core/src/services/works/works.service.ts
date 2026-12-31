@@ -47,7 +47,7 @@ export class WorksService implements IWorksService, IEventListener {
     this.log = log;
     this.stopShown = windows.onShown(t => this.see(t));
     this.stopChanged = context.works.onChanged(t => this.check(t));
-    this.stopResults = context.workResults.onChanged(t => this.save(() => this.showResultAsync(t)));
+    this.stopResults = context.workResults.onChanged(t => this.showResult(t));
   }
 
   public start(): void {
@@ -70,7 +70,7 @@ export class WorksService implements IWorksService, IEventListener {
   public async clearAsync(params: WorkClearParams): Promise<void> {
     await this.saves.runAsync(() => this.changeAsync(async t => {
       const isWorkCleared = await this.context.works.clearAsync(params.replyIds, this.now(), t);
-      return await this.context.workResults.clearAsync(params.resultIds, this.now(), t) || isWorkCleared;
+      return await this.context.workResults.hideAsync(params.resultIds, this.now(), t) || isWorkCleared;
     }), false);
   }
 
@@ -144,23 +144,34 @@ export class WorksService implements IWorksService, IEventListener {
     for (const [id, endedIn] of this.ended)
       if (endedIn === chatId)
         this.seen.add(id);
-    this.save(() => this.seeAsync(chatId));
+    const results = this.shownResultsIn(chatId);
+    this.save(async () => this.seeAsync(chatId, await results));
   }
 
-  private async seeAsync(chatId: string): Promise<void> {
+  private async seeAsync(chatId: string, results: readonly string[]): Promise<void> {
     const seen = await this.context.works.listShownInAsync(chatId);
-    if (seen.length === 0 && !await this.context.workResults.isShownInAsync(chatId))
+    if (seen.length === 0 && results.length === 0)
       return;
     await this.changeAsync(async t => {
       const isWorkHidden = await this.context.works.hideAsync(seen, this.now(), t);
-      return await this.context.workResults.hideInAsync(chatId, this.now(), t) || isWorkHidden;
+      return await this.context.workResults.hideAsync(results, this.now(), t) || isWorkHidden;
     });
   }
 
-  private async showResultAsync(chatId: string): Promise<void> {
+  private showResult(chatId: string): void {
+    const seen = this.windows.isSeen(chatId) ? this.shownResultsIn(chatId) : Promise.resolve([]);
+    this.save(async () => this.showResultsAsync(await seen));
+  }
+
+  private shownResultsIn(chatId: string): Promise<readonly string[]> {
+    const results = this.context.workResults.listShownInAsync(chatId);
+    results.catch(() => undefined);
+    return results;
+  }
+
+  private async showResultsAsync(seen: readonly string[]): Promise<void> {
     await this.context.database.connection.runInTransactionAsync(async transaction => {
-      if (this.windows.isSeen(chatId))
-        await this.context.workResults.hideInAsync(chatId, this.now(), transaction);
+      await this.context.workResults.hideAsync(seen, this.now(), transaction);
       await this.context.workResults.pruneAsync(this.timer.now(), transaction);
     });
     this.tell();

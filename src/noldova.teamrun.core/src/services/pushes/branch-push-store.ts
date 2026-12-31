@@ -82,9 +82,12 @@ export class BranchPushStore {
     return new PullRequestClaims(created, undecided, isGiven, await this.context.issues.listUnreadTextsAsync(found, Date.now(), transaction));
   }
 
-  public async noteOpenAsync({ host, path, numbers }: PullRequestsOpenParams, transaction: SqlTransaction): Promise<readonly CreatedPullRequest[]> {
+  public async noteOpenAsync({ host, path, numbers, isWhole }: PullRequestsOpenParams,
+    transaction: SqlTransaction): Promise<readonly CreatedPullRequest[]> {
     const open = JSON.stringify(numbers);
     await transaction.executeAsync(new SqlQuery(Resources.openCreatedPullRequests, [host, path, open]));
+    if (!isWhole)
+      return [];
     return (await transaction.queryAsync(new SqlQuery(Resources.selectLeftPullRequests, [host, path, open])))
       .map(t => CreatedPullRequest.fromReader(JsonReader.parse(t.readString(Resources.jsonColumn))));
   }

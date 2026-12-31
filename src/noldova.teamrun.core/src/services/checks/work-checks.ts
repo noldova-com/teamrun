@@ -228,7 +228,8 @@ export class WorkChecks {
 
   private async followAsync(running: RunningCheck, reply: Message, folder: WorkFolder, commands: CheckCommands | null): Promise<void> {
     const kept = await this.runAsync(running, reply, folder, commands).catch((error: unknown) => new KeptCheck(running.check.with({
-      state: this.isEnded(running) ? WorkCheckState.Stopped : WorkCheckState.Failed, runs: [], step: this.endingOf(running, error)
+      state: this.isEnded(running) ? WorkCheckState.Stopped : WorkCheckState.Failed, at: new Date().toISOString(), runs: [],
+      step: this.endingOf(running, error)
     }), folder.path));
     try {
       await this.store.saveAsync(kept);

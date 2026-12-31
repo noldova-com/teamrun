@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { setImmediate } from "node:timers/promises";
+
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import {
@@ -80,6 +82,20 @@ export class WorkResultStoreTests {
   }
 
   @TestMethod
+  public async remembersWhatAPartOfAListShowsOpenAndTakesOnlyFromAWholeOneThatAPullRequestIsGone(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { id } = await host.createChatAsync();
+    await WorkResultStoreTests.openAsync(host, id, 7);
+    await WorkResultStoreTests.openAsync(host, id, 8);
+    await host.context.database.connection.executeAsync(new SqlQuery("UPDATE createdPullRequests SET isOpen = 0"));
+
+    const told = [await WorkResultStoreTests.sightedAsync(host, 7), await WorkResultStoreTests.sightedAsync(host, 99)];
+
+    Assert.areEqual("0,0", told.join());
+    Assert.areEqual("7", await WorkResultStoreTests.leftAsync(host, 99));
+  }
+
+  @TestMethod
   public async givesAPullRequestOfTwoChatsOneRowInTheChatThatOpenedItFirstWithItsTeammate(): Promise<void> {
     await using host = await CoreHost.createAsync();
     await using works = new Works(host);
@@ -126,6 +142,32 @@ export class WorkResultStoreTests {
     Assert.areEqual("Change 3", left);
     Assert.areEqual("", await listAsync());
     Assert.areEqual(1, host.listener.count(EventName.WorksChanged) - told);
+  }
+
+  @TestMethod
+  public async takesOutWhatWasThereAtAVisitAndCameDuringItButNotWhatCameAfterEvenWhenTheVisitIsNotedLater(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await using works = new Works(host);
+    const [visited, other] = [await host.createChatAsync(), await host.createChatAsync()];
+    for (const number of [1, 2, 3])
+      await WorkResultStoreTests.openAsync(host, visited.id, number);
+    await WorkResultStoreTests.endAsync(host, 1);
+    await works.restAsync();
+    const listShownInAsync = host.context.works.listShownInAsync.bind(host.context.works);
+    const gate = Promise.withResolvers<void>();
+    host.context.works.listShownInAsync = async chatId => {
+      await gate.promise;
+      return listShownInAsync(chatId);
+    };
+
+    host.windows.focus(new WindowFocusedParams("w", visited.id, true));
+    await WorkResultStoreTests.endAsync(host, 2);
+    host.windows.focus(new WindowFocusedParams("w", other.id, true));
+    await WorkResultStoreTests.endAsync(host, 3);
+    gate.resolve();
+    await works.restAsync();
+
+    Assert.areEqual("Change 3", (await works.service.listAsync()).results.map(t => t.text).join());
   }
 
   @TestMethod
@@ -195,6 +237,30 @@ export class WorkResultStoreTests {
     await host.engine.shutdown();
   }
 
+  @TestMethod
+  public async listsAFailedCheckByTheTimeItFailed(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    await using works = new Works(host);
+    const work = await CheckedChat.createAsync(host);
+    await WorkResultStoreTests.openAsync(host, work.chat.id, 7);
+    const reply = await work.replyAsync();
+    let mergedAt = "";
+    work.other.holdTurn = async () => {
+      mergedAt = await WorkResultStoreTests.laterAsync((await work.checkOfAsync(reply)).at);
+      await WorkResultStoreTests.endAsync(host, 7, mergedAt);
+      await WorkResultStoreTests.laterAsync(mergedAt);
+      throw new TypeError("Fixture broke");
+    };
+
+    const check = await work.checkAsync(reply);
+    const { results } = await works.service.listAsync();
+
+    Assert.areEqual("CheckFailed,Merged", results.map(t => t.outcome).join());
+    Assert.areEqual(check.at, results[0]?.endedAt);
+    Assert.isTrue(check.at > mergedAt);
+    await host.engine.shutdown();
+  }
+
   private static urlOf(number: number): string {
     return `https://github.com/noldova-com/app/pull/${number}`;
   }
@@ -210,9 +276,21 @@ export class WorkResultStoreTests {
   }
 
   private static async leftOfAsync(host: CoreHost, path: string, ...numbers: readonly number[]): Promise<string> {
-    const params = new PullRequestsOpenParams("github.com", path, numbers);
+    const params = new PullRequestsOpenParams("github.com", path, numbers, true);
     const response = await host.dispatcher.dispatch(new Request("1", MethodName.PullRequestsOpen, params.toJson()));
     return CreatedPullRequestList.fromJson(response.payload).pullRequests.map(t => t.number).join();
+  }
+
+  private static async sightedAsync(host: CoreHost, ...numbers: readonly number[]): Promise<number> {
+    const params = new PullRequestsOpenParams("github.com", "noldova-com/app", numbers, false);
+    const response = await host.dispatcher.dispatch(new Request("1", MethodName.PullRequestsOpen, params.toJson()));
+    return CreatedPullRequestList.fromJson(response.payload).pullRequests.length;
+  }
+
+  private static async laterAsync(at: string): Promise<string> {
+    while (new Date().toISOString() <= at)
+      await setImmediate();
+    return new Date().toISOString();
   }
 
   private static async endAsync(host: CoreHost, number: number, mergedAt: string | null = WorkResultStoreTests.mergedAt): Promise<void> {

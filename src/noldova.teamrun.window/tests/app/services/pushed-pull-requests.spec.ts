@@ -12,8 +12,8 @@ import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
 import { BranchPullRequest, BranchQuery, DeviceCode, HostAccount, HostingNames, HostPullRequest, HostPullRequestCommitIds, HostPullRequestHead,
   HostPullRequestHeads, HostReference, HostRepositoryOrigin, HostSignIn, PullRequestHeadsQuery, ReferenceState, RepositoryQuery } from "@noldova/git.hosting.protocol";
-import { CreatedPullRequestList, EventName, MessageStatus, MethodName, PullRequestEndParams, PullRequestsMatch, PullRequestsMatchParams, PullRequestsOpenParams,
-  PullRequestTextParams, PushedRepository, PushedRepositoryList } from "@noldova/teamrun.protocol";
+import { CreatedPullRequest, CreatedPullRequestList, EventName, MessageStatus, MethodName, PullRequestEndParams, PullRequestsMatch, PullRequestsMatchParams,
+  PullRequestsOpenParams, PullRequestTextParams, PushedRepository, PushedRepositoryList } from "@noldova/teamrun.protocol";
 
 import { EngineResync } from "../../../src/app/services/engine-resync";
 import { PushedPullRequests } from "../../../src/app/services/pushed-pull-requests";
@@ -68,6 +68,10 @@ describe("PushedPullRequests", () => {
     context.answerModule(heads, t => (PullRequestHeadsQuery.fromJson(t).path === app.path ? answer : new HostPullRequestHeads([], false)).toJson());
     answer = new HostPullRequestHeads([headOf(1, "one"), headOf(2, "dev/app-today:one"), headOf(3, "dev/app:one"), headOf(4, "eve/app:one")], false);
   };
+  const leftOf = (...numbers: readonly number[]): JsonValue =>
+    new CreatedPullRequestList(numbers.map(t => PullRequestSamples.created("c1", "app", t, `b${t}`))).toJson();
+  const limitedFor = (milliseconds: number): RuntimeRequestException =>
+    new RuntimeRequestException(FailureCode.Unavailable, "slow down", { [HostingNames.rateLimitedUntilDetail]: timer.now() + milliseconds });
   const signIn = (value: HostSignIn): void => context.emitModule("git-github.signInChanged", value.toJson());
 
   beforeEach(() => {
@@ -128,32 +132,167 @@ describe("PushedPullRequests", () => {
 
     await Wait.until(() => expect(context.allParametersOf(MethodName.PullRequestEnd).map(t => PullRequestEndParams.fromJson(t).toJson()))
       .toEqual([{ url: "https://github.com/noldova-com/app/pull/7", title: Object.isNull(state) ? "" : "Change 7", mergedAt }]));
-    expect(context.allParametersOf(MethodName.PullRequestsOpen)).toEqual([new PullRequestsOpenParams("github.com", app.path, [1, 2]).toJson()]);
+    expect(context.allParametersOf(MethodName.PullRequestsOpen)).toEqual([new PullRequestsOpenParams("github.com", app.path, [1, 2], true).toJson()]);
     expect(context.requestCount(PullRequestBatches.method)).toBe(1);
   });
 
   it("goes on with the repository when the ends can't be read, and waits as GitHub says", async () => {
     unread = [1];
-    context.answer(MethodName.PullRequestsOpen, () => new CreatedPullRequestList([PullRequestSamples.created("c1", "app", 7, "seven")]).toJson())
-      .answerModule(PullRequestBatches.method, () => {
-        throw new RuntimeRequestException(FailureCode.Unavailable, "slow down", { [HostingNames.rateLimitedUntilDetail]: timer.now() + 60_000 });
-      });
+    context.answer(MethodName.PullRequestsOpen, () => leftOf(7)).answerModule(PullRequestBatches.method, () => {
+      throw limitedFor(600_000);
+    });
 
     await pushed.startAsync();
 
     await Wait.until(() => expect(context.lines).toContain("Couldn't read which pull requests of noldova-com/app were merged: slow down"));
-    await Wait.until(() => expect(timer.waits).toHaveLength(1));
+    await Wait.until(() => expect(timer.waits).toEqual([600_000]));
     expect([[...pushed.readsOf(app).open ?? []], pushed.readsOf(app).failure, context.requestCount(text)]).toEqual([[1, 2], null, 0]);
   });
 
-  it("says nothing of the ones that left while it can't list all the open ones", async () => {
+  it.each([
+    [MethodName.PullRequestsOpen, null], [null, "git-github.readReference"], [MethodName.PullRequestEnd, null]
+  ])("goes on until it knows how a pull request ended when a step fails in a repository without open ones, and then stops: %s %s", async (step, read) => {
+    answer = new HostPullRequestHeads([], false);
+    let isEnded = false;
+    let failures = 2;
+    const failing = (handler: (parameters: JsonValue) => JsonValue) => (parameters: JsonValue): JsonValue => {
+      if (failures-- > 0)
+        throw PullRequestSamples.failure("offline");
+      return handler(parameters);
+    };
+    const open = (): JsonValue => isEnded ? leftOf() : leftOf(7);
+    const merged = (): JsonValue => PullRequestSamples.item("app", 7, ReferenceState.Merged).toJson();
+    const end = (): JsonValue => {
+      isEnded = true;
+      return null;
+    };
+    PullRequestBatches.serve(context).answer(MethodName.PullRequestsOpen, step === MethodName.PullRequestsOpen ? failing(open) : open)
+      .answerModule("git-github.readReference", Object.isNull(read) ? merged : failing(merged))
+      .answer(MethodName.PullRequestEnd, step === MethodName.PullRequestEnd ? failing(end) : end);
+
+    await pushed.startAsync();
+    await Wait.until(() => expect(timer.waits).toEqual([120_000]));
+    timer.time += 120_000;
+    timer.fire();
+    await Wait.until(() => expect(timer.waits).toEqual([120_000, 240_000]));
+    expect(isEnded).toBe(false);
+    timer.time += 240_000;
+    timer.fire();
+    await Wait.until(() => expect(pushed.readsOf(app).isReading).toBe(false));
+
+    expect([isEnded, timer.pending, timer.waits.length, context.requestCount(heads)]).toEqual([true, 0, 2, 3]);
+    expect(context.count(MethodName.PullRequestEnd)).toBe(step === MethodName.PullRequestEnd ? 3 : 1);
+  });
+
+  it("asks no more how a pull request ended once GitHub shows it the repository no longer", async () => {
+    answer = new HostPullRequestHeads([], false);
+    context.fail(MethodName.PullRequestsOpen, "offline");
+    await pushed.startAsync();
+    await Wait.until(() => expect(timer.waits).toEqual([120_000]));
+
+    answer = HostPullRequestHeads.unseen();
+    timer.fire();
+    await Wait.until(() => expect(pushed.readsOf(app).failure).toContain("noldova-com/app"));
+
+    expect([timer.pending, pushed.readsOf(app).open]).toEqual([0, null]);
+  });
+
+  it("starts no read of an end once GitHub told it to wait while the engine answered, and reads it when that is over", async () => {
+    repositories = [app, site];
+    const asked = new DeferredResponse();
+    PullRequestBatches.serve(context).answerModule("git-github.readReference", () => PullRequestSamples.item("app", 7, ReferenceState.Merged).toJson())
+      .answer(MethodName.PullRequestsOpen, () => asked.promise)
+      .answerModule(heads, t => {
+        if (PullRequestHeadsQuery.fromJson(t).path === site.path)
+          throw limitedFor(600_000);
+        return new HostPullRequestHeads([], false).toJson();
+      });
+    await pushed.startAsync();
+    await Wait.until(() => expect([timer.waits, context.count(MethodName.PullRequestsOpen)]).toEqual([[600_000], 1]));
+    asked.resolve(leftOf(7));
+    await Wait.until(() => expect(timer.waits).toEqual([600_000, 600_000]));
+    expect(context.requestCount(PullRequestBatches.method)).toBe(0);
+
+    timer.time += 600_000;
+    context.answer(MethodName.PullRequestsOpen, () => leftOf(7)).answerModule(heads, () => new HostPullRequestHeads([], false).toJson());
+    timer.fire();
+
+    await Wait.until(() => expect(context.count(MethodName.PullRequestEnd)).toBeGreaterThan(0));
+  });
+
+  it("waits as long as the longest of GitHub's answers says when several ends can't be read, and keeps those it could", async () => {
+    const answers = new Map<number, () => JsonValue>([
+      [7, () => {
+        throw PullRequestSamples.failure("offline");
+      }],
+      [8, () => {
+        throw limitedFor(300_000);
+      }],
+      [9, () => {
+        throw limitedFor(900_000);
+      }]
+    ]);
+    PullRequestBatches.serve(context).answer(MethodName.PullRequestsOpen, () => leftOf(7, 8, 9, 10)).answerModule("git-github.readReference", t => {
+      const { number } = HostReference.fromJson(t);
+      return answers.get(number)?.() ?? PullRequestSamples.item("app", number, ReferenceState.Merged).toJson();
+    });
+
+    await pushed.startAsync();
+
+    await Wait.until(() => expect(timer.waits).toEqual([900_000]));
+    expect(context.allParametersOf(MethodName.PullRequestEnd).map(t => PullRequestEndParams.fromJson(t).url)).toEqual([
+      "https://github.com/noldova-com/app/pull/10"]);
+  });
+
+  it("reads the ends fifty in a request on github.com, and on another host one by one until it tells to wait", async () => {
+    const numbers = Array.from({ length: 51 }, (_, index) => index + 7);
+    const merged = (parameters: JsonValue): JsonValue =>
+      PullRequestSamples.item("app", HostReference.fromJson(parameters).number, ReferenceState.Merged).toJson();
+    PullRequestBatches.serve(context).answer(MethodName.PullRequestsOpen, () => leftOf(...numbers)).answerModule("git-github.readReference", merged);
+    await pushed.startAsync();
+    await Wait.until(() => expect(context.count(MethodName.PullRequestEnd)).toBe(51));
+    expect(PullRequestBatches.sizes(context)).toEqual([[0, 50], [0, 1]]);
+    await Wait.until(() => expect(timer.waits).toHaveLength(1));
+    pushed.stop();
+
+    const asks = context.requestCount("git-github.readReference");
+    context.answer(MethodName.PullRequestsOpen, () => new CreatedPullRequestList(numbers.map(t =>
+      new CreatedPullRequest("c1", "github.example.com", app.path, t, `b${t}`, `https://github.example.com/${app.path}/pull/${t}`, "2026-12-11T08:00:00.000Z")))
+      .toJson()).answerModule("git-github.readReference", t => {
+        if (HostReference.fromJson(t).number === 9)
+          throw limitedFor(600_000);
+        return merged(t);
+      });
+    pushed = new PushedPullRequests(context, timer);
+    await pushed.startAsync();
+    await Wait.until(() => expect(timer.waits.at(-1)).toBe(600_000));
+
+    expect([context.requestCount("git-github.readReference") - asks, context.count(MethodName.PullRequestEnd), context.requestCount(PullRequestBatches.method)])
+      .toEqual([3, 53, 2]);
+  });
+
+  it("tells the engine which ones it saw open while it can't list them all, and that these aren't all", async () => {
     endless();
 
     await pushed.startAsync();
 
-    await Wait.until(() => expect(pushed.readsOf(app).isLarge).toBe(true));
     await Wait.until(() => expect(timer.waits).toHaveLength(1));
-    expect(context.count(MethodName.PullRequestsOpen)).toBe(0);
+    expect(context.allParametersOf(MethodName.PullRequestsOpen).map(t => PullRequestsOpenParams.fromJson(t)).map(t => [t.numbers.length, t.isWhole]))
+      .toEqual([[pushed.readsOf(app).open?.size, false]]);
+  });
+
+  it("reads nothing more for an account that signed out while the engine answered", async () => {
+    unread = [1];
+    const asked = new DeferredResponse();
+    context.answer(MethodName.PullRequestsOpen, () => asked.promise).answerModule(text, () => textOf(1));
+    await pushed.startAsync();
+    await Wait.until(() => expect(context.count(MethodName.PullRequestsOpen)).toBe(1));
+    answer = HostPullRequestHeads.signedOut();
+    signIn(HostSignIn.signedOut());
+    asked.resolve(leftOf());
+
+    await Wait.until(() => expect(pushed.readsOf(app).failure).toContain("noldova-com/app"));
+    expect([context.requestCount(text), context.requestCount(origin)]).toEqual([0, 0]);
   });
 
   it("asks each pushed repository's host once at the start and sends what it lists to the engine", async () => {
