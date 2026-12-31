@@ -108,6 +108,9 @@ export class ClaudeChat {
   private mayBeIn: readonly PermissionMode[] = [];
   private placedIn: PermissionMode | null = null;
   private leaving: Promise<void> | null = null;
+  private switchable: ITurnListener | null = null;
+  private chosenMode: PermissionMode | null = null;
+  private allowsAll: boolean = false;
   private readonly requestTimeout: number;
   private token: string | null;
   private servers: Record<string, McpServerConfig> = {};
@@ -308,6 +311,40 @@ export class ClaudeChat {
     }
   }
 
+  public workModeOf(asked: PermissionMode): PermissionMode {
+    return this.chosenMode ?? asked;
+  }
+
+  private offerModes(listener: ITurnListener): void {
+    if (this.switchable === listener)
+      return;
+    this.withdrawModes(this.switchable);
+    this.switchable = listener;
+    listener.onModeSwitchable?.(mode => this.switchModeAsync(listener, ClaudeModes.of(mode)));
+  }
+
+  private withdrawModes(listener: ITurnListener | null): void {
+    if (Object.isNull(listener) || this.switchable !== listener)
+      return;
+    this.switchable = null;
+    this.chosenMode = null;
+    this.allowsAll = false;
+    listener.onModeSwitchable?.(null);
+  }
+
+  private async switchModeAsync(listener: ITurnListener, mode: PermissionMode): Promise<boolean> {
+    if (this.switchable !== listener)
+      return false;
+    this.allowsAll = false;
+    const allowsAll = mode === Resources.bypassPermissionMode && !this.launch.isUnrestricted;
+    await this.setPermissionMode(allowsAll ? Resources.acceptEditsPermissionMode : mode);
+    if (this.switchable !== listener)
+      return false;
+    this.chosenMode = mode;
+    this.allowsAll = allowsAll;
+    return true;
+  }
+
   public async leavePlan(mode: PermissionMode): Promise<string> {
     await this.setPermissionMode(mode);
     return mode;
@@ -467,12 +504,12 @@ export class ClaudeChat {
   }
 
   public decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, agentId?: string,
-    reason: string | null = null): Promise<PermissionResult> {
-    return this.steering.whileAskingAsync(() => this.askAsync(toolName, input, signal, toolUseId, agentId, reason));
+    reason: string | null = null, followsMode: boolean = false): Promise<PermissionResult> {
+    return this.steering.whileAskingAsync(() => this.askAsync(toolName, input, signal, toolUseId, agentId, reason, followsMode));
   }
 
   private async askAsync(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, agentId: string | undefined,
-    reason: string | null): Promise<PermissionResult> {
+    reason: string | null, followsMode: boolean): Promise<PermissionResult> {
     const subAgent = this.subAgents.ofTask(agentId);
     const owner = subAgent?.owner;
     const asked = new Set<ClaudeTurn>();
@@ -485,7 +522,8 @@ export class ClaudeChat {
       }
       asked.add(turn);
       try {
-        return await turn.decide(toolName, input, signal, toolUseId, subAgent?.agent.description ?? null, owner ?? null, reason);
+        return await turn.decide(toolName, input, signal, toolUseId, subAgent?.agent.description ?? null, owner ?? null, reason, followsMode,
+          () => this.allowsAll);
       }
       catch (error) {
         if (Object.isUndefined(subAgent) || signal.aborted || !FailureDescriber.isClosedRun(error))
@@ -716,8 +754,10 @@ export class ClaudeChat {
       await turn.handle(rateLimit, query);
     if (!Object.isNull(turn) && message.type === Resources.resultMessageType && await this.continueAsync(turn, message))
       return;
-    if (!Object.isNull(turn) && message.type !== Resources.resultMessageType)
+    if (!Object.isNull(turn) && message.type !== Resources.resultMessageType) {
       this.steering.follow(turn.turnListener, query);
+      this.offerModes(turn.turnListener);
+    }
     if (!Object.isNull(turn) && message.type === Resources.streamEventType && message.event.type === Resources.messageStartEventType)
       this.dropEnded();
     const refusal = message.type === Resources.resultMessageType && !Object.isNull(this.pending) && this.pending.turn === turn
@@ -1392,6 +1432,7 @@ export class ClaudeChat {
     this.waker = null;
     this.returnFromWake();
     this.steering.release(waker.wake);
+    this.withdrawModes(waker.wake);
     this.admitted = false;
     this.renewing = null;
     this.rateLimit = null;
@@ -1449,6 +1490,7 @@ export class ClaudeChat {
       return;
     this.pending = null;
     this.steering.release(pending.turn.turnListener);
+    this.withdrawModes(pending.turn.turnListener);
     if (this.replying === pending.turn)
       this.replying = null;
     if (!Object.isNull(pending.ended))
@@ -1655,6 +1697,7 @@ export class ClaudeChat {
     this.waker = null;
     this.returnFromWake();
     this.steering.release(waker.wake);
+    this.withdrawModes(waker.wake);
     this.admitted = false;
     this.renewing = null;
     this.unstarted.stop();

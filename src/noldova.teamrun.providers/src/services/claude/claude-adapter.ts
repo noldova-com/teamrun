@@ -779,7 +779,7 @@ export class ClaudeAdapter implements IProviderAdapter {
       const work = ClaudeModes.of(request.requested.mode);
       const turn = new ClaudeTurn(listener, resume, new DeltaStream(listener, this.timings.streamInterval, this.diagnostics),
         Object.isNull(request.instructions) ? null : RoleApplication.Instructions, chat.tasks, this.timings.requestTimeout, chat.plan, chat.subAgents,
-        request.requested.planFirst ? () => chat.leavePlan(work) : () => chat.leaveReturnedPlan(work), request.requested.contextWindow,
+        request.requested.planFirst ? () => chat.leavePlan(chat.workModeOf(work)) : () => chat.leaveReturnedPlan(chat.workModeOf(work)), request.requested.contextWindow,
         ProviderModel.findIn(this.listed.get(request.provider?.id ?? null) ?? [], request.requested.model)?.displayName ?? request.requested.model
           ?? Resources.claudeDisplayName, chat.terminalSecrets, keyLabel, Object.isNull(served) ? null : served.address, this.diagnostics, chat.stepLimit,
         t => chat.planAgainAsync(t), () => chat.workingMode, chat.usage);
@@ -1305,7 +1305,9 @@ export class ClaudeAdapter implements IProviderAdapter {
         return ClaudeAdapter.writesScratch(request.scratchDirectory, toolName, input)
           ? { behavior: Resources.allowBehavior, updatedInput: input }
           : chat.decide(toolName, input, permission.signal, permission.toolUseID, permission.agentID,
-            ClaudeAdapter.askReasonOf(permission.decisionReason, permission.matchedAskRule?.toolName, permission.matchedAskRule?.ruleContent));
+            ClaudeAdapter.askReasonOf(permission.decisionReason, permission.matchedAskRule?.toolName, permission.matchedAskRule?.ruleContent),
+            Object.isUndefined(permission.matchedAskRule) && permission.requiresUserInteraction !== true
+              && (Object.isUndefined(permission.decisionReasonType) || Resources.claudeModeReasonTypes.includes(permission.decisionReasonType)));
       },
       hooks: { [Resources.preToolUseHookEvent]: [{ timeout: Resources.claudeToolGateHookSeconds,
         hooks: [async (input, _toolUseId, options) => await chat.admitsToolAsync(!Object.isUndefined(input.agent_id), options.signal) ? {}

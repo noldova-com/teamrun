@@ -2173,6 +2173,7 @@ export class Resources {
   public static readonly terminalEscapes: RegExp = /\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)?|[@-_])/g;
   public static readonly spaceRuns: RegExp = /\s+/g;
   public static readonly askReasonField: string = "askReason";
+  public static readonly claudeModeReasonTypes: readonly string[] = ["mode", "other", "workingDir"];
   public static readonly controlCharacters: RegExp = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
   public static readonly pathFolders: RegExp =
     /(?<=[("'])(?:[A-Za-z]:[\\/]|\\\\|~?\/)(?:[^()"'\r\n]*[\\/])?|(?<=^|[\s=])(?:[A-Za-z]:[\\/]|\\\\|~?\/)(?:[^\s()"'\\/]+[\\/])*/g;

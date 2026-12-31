@@ -6923,6 +6923,11 @@ export declare class Resources {
   public static readonly spaceRuns: RegExp;
   /** The field of a Claude Code ask's payload that says why Claude Code asks. */
   public static readonly askReasonField: string;
+  /**
+   * The kinds of reason Claude Code gives for an ask that its permission mode alone causes, so its Bypass permissions wouldn't ask. A rule, a safety
+   * check, a hook and every kind not listed here still wait for the person.
+   */
+  public static readonly claudeModeReasonTypes: readonly string[];
   /** The control characters an approval's summary replaces with spaces: C0, DEL, C1 and the bidirectional controls. */
   public static readonly controlCharacters: RegExp;
   /**
@@ -10805,6 +10810,7 @@ export declare class ClaudeHiddenListener implements ITurnListener {
   public onWakeAsync(wake: TurnWake): Promise<WakeTurn | null>;
   public onSharedServerFailedAsync(failure: SharedMcpFailure): Promise<void>;
   public onTitleAsync(title: string): Promise<void>;
+  public onModeSwitchable(switchTo: ((mode: string) => Promise<boolean>) | null): void;
   public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold?: SteerHold | null): void;
   public onProgramExit(code: number | null, signal: string | null): void;
   public onRetrying(retry: TurnRetry | null): void;
@@ -12064,10 +12070,19 @@ export declare class ClaudeChat {
    * @param toolUseId The SDK's id of the tool use.
    * @param agentId The SDK's id of the sub-agent asking, or `undefined` for the session's own request.
    * @param reason Why Claude Code asks, which the request's payload carries; `null`, the default, when it gives no reason.
+   * @param followsMode Whether Claude Code asks only because of its permission mode, so the request is allowed unasked once the person chose Bypass
+   * permissions for the running reply; `false` by default.
    * @returns The decision.
    */
   public decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, agentId?: string,
-    reason?: string | null): Promise<PermissionResult>;
+    reason?: string | null, followsMode?: boolean): Promise<PermissionResult>;
+
+  /**
+   * The mode the running turn works in once it leaves its plan: the one the person chose while it ran, else the one it was asked for.
+   * @param asked The mode the turn was asked for.
+   * @returns The mode.
+   */
+  public workModeOf(asked: PermissionMode): PermissionMode;
 
   /**
    * Decides, before Claude Code runs any tool and in every permission mode, whether a turn TeamRun runs owns the call: a message's turn, a wake it opened,
@@ -12385,10 +12400,12 @@ export declare class ClaudeTurn {
    * turn's own.
    * @param resultsIn The turn that reports the tool's result, whose detail a denial marks; `null`, the default, for this turn.
    * @param reason Why Claude Code asks, which the request's payload carries in `Resources.askReasonField`; `null`, the default, when it gives none.
+   * @param followsMode Whether Claude Code asks only because of its permission mode, which the request passes on; `false` by default.
+   * @param allowsAll Whether the turn allows such a request without asking, which a turn moved to Bypass permissions does; never by default.
    * @returns Allow with the unchanged input, or with the answers, or deny.
    */
   public decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, subAgent?: string | null,
-    resultsIn?: ClaudeTurn | null, reason?: string | null): Promise<PermissionResult>;
+    resultsIn?: ClaudeTurn | null, reason?: string | null, followsMode?: boolean, allowsAll?: () => boolean): Promise<PermissionResult>;
 
   /**
    * Builds the turn's result, with the turn's id: the uuid of its last top-level transcript entry, an assistant or user message, or `null`
@@ -18307,6 +18324,11 @@ export declare class ClaudeLaunch {
    * @returns The launch with that trust.
    */
   public withTrustOf(other: ClaudeLaunch): ClaudeLaunch;
+
+  /**
+   * Whether the chat started in Bypass permissions, the only way Claude Code lets a session enter that mode.
+   */
+  public get isUnrestricted(): boolean;
 
   /**
    * Gives why another launch needs its own process.
