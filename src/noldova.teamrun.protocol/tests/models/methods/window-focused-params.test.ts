@@ -37,6 +37,6 @@ export class WindowFocusedParamsTests {
 
     Assert.areEqual("$.shownChatId", exception.path);
     Assert.areEqual("$.focused", focused.path);
-    Assert.areEqual("$.viewedChatIds[0]", viewed.path);
+    Assert.areEqual("$.viewedChatIds.0", viewed.path);
   }
 }
