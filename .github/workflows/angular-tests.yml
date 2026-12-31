@@ -47,7 +47,7 @@ jobs:
     steps:
       - name: Move the checkout, npm's temporary files and its cache off the system disk on Windows arm64
         if: inputs.target == 'Windows arm64'
-        uses: noldova-com/.github/.github/actions/dev-drive@c018dfeb65a86c5a3ce815d053629ecf4105a52f # v2.73.1
+        uses: noldova-com/.github/.github/actions/dev-drive@8eca79d8cb153481ffb371beb90999098ae694d1 # v2.74.0
         with:
           path: ${{ env.CHECKOUT }}
 
@@ -93,7 +93,7 @@ jobs:
       - name: Keep the part's blob report for the merge
         if: strategy.job-total > 1
         timeout-minutes: 15
-        uses: noldova-com/.github/.github/actions/keep-artifact@c018dfeb65a86c5a3ce815d053629ecf4105a52f # v2.73.1
+        uses: noldova-com/.github/.github/actions/keep-artifact@8eca79d8cb153481ffb371beb90999098ae694d1 # v2.74.0
         with:
           name: angular-blob-${{ inputs.target }}-${{ matrix.part }}
           path: ${{ env.CHECKOUT || github.workspace }}/_build/angular-blob.json
@@ -140,7 +140,7 @@ jobs:
     steps:
       - name: Move the checkout, npm's temporary files and its cache off the system disk on Windows arm64
         if: inputs.target == 'Windows arm64'
-        uses: noldova-com/.github/.github/actions/dev-drive@c018dfeb65a86c5a3ce815d053629ecf4105a52f # v2.73.1
+        uses: noldova-com/.github/.github/actions/dev-drive@8eca79d8cb153481ffb371beb90999098ae694d1 # v2.74.0
         with:
           path: ${{ env.CHECKOUT }}
 
