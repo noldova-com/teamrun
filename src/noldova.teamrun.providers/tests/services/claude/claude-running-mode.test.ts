@@ -308,7 +308,7 @@ export class ClaudeRunningModeTests {
     const follower = new RecordingTurnListener();
     const modes = new SwitchedClaude(listener);
     listener.wakeTurn = new WakeTurn({}, false, undefined, Resources.defaultPermissionMode);
-    const woken = ending.follow(listener.wakeTurn.follow(follower, new AbortController().signal));
+    const woken = ending.followWake(listener.wakeTurn, follower);
 
     const running = ending.follow(adapter.runTurn(host.createRequest("Check", null, null, null, null, null, Resources.defaultPermissionMode), listener,
       new AbortController().signal));
@@ -468,7 +468,7 @@ export class ClaudeRunningModeTests {
     follower.defaultDecision = Resources.claudeAllowDecision;
     const modes = new SwitchedClaude(follower);
     listener.wakeTurn = new WakeTurn({}, false, undefined, Resources.acceptEditsPermissionMode);
-    const woken = ending.follow(listener.wakeTurn.follow(follower, new AbortController().signal));
+    const woken = ending.followWake(listener.wakeTurn, follower);
 
     await adapter.runTurn(host.createRequest("Start", null, null, null, null, null, Resources.acceptEditsPermissionMode), listener,
       new AbortController().signal);
