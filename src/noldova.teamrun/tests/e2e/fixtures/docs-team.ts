@@ -13,6 +13,7 @@ import { expect, type Locator, type Page } from "playwright/test";
 
 import type { DocsScene } from "./docs-scene.ts";
 import { DocsTool } from "./docs-tool.ts";
+import { PermissionAnswers } from "./permission-answers.ts";
 import type { TeamRunApp } from "./teamrun-app.fixture.ts";
 
 export class DocsTeam {
@@ -75,13 +76,7 @@ export class DocsTeam {
 
   private static async allowUntilAsync(app: TeamRunApp, page: Page, text: string, answer: string): Promise<void> {
     await app.sendAsync(text);
-    const allow = page.locator("nol-permission-card").getByRole("button", { name: "Allow once", exact: true });
-    const done = page.getByText(answer, { exact: true });
-    await expect.poll(async () => {
-      if (await allow.first().isVisible())
-        await allow.first().click();
-      return done.isVisible();
-    }, { timeout: 120_000 }).toBe(true);
+    await PermissionAnswers.allowUntilAsync(page, () => page.getByText(answer, { exact: true }).isVisible(), 120_000);
   }
 
   private static teammatesOf(providerId: string, chatId: string, setupId: string): readonly DocsTool[] {
