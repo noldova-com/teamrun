@@ -107,14 +107,14 @@ export class WorkResultStoreTests {
     await WorkResultStoreTests.openAsync(host, seen.id, 1);
     await WorkResultStoreTests.openAsync(host, later.id, 2);
     await WorkResultStoreTests.openAsync(host, cleared.id, 3);
-    host.windows.focus(new WindowFocusedParams("w", seen.id, false));
+    host.windows.focus(new WindowFocusedParams("w", seen.id, true));
     const listAsync = async (): Promise<string> => (await works.service.listAsync()).results.map(t => t.text).toSorted().join();
 
     for (const number of [1, 2, 3])
       await WorkResultStoreTests.endAsync(host, number);
     await works.restAsync();
     const merged = await listAsync();
-    host.windows.focus(new WindowFocusedParams("w", later.id, false));
+    host.windows.focus(new WindowFocusedParams("w", later.id, true));
     await works.restAsync();
     const left = await listAsync();
     const told = host.listener.count(EventName.WorksChanged);

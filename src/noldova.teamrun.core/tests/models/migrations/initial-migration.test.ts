@@ -59,7 +59,7 @@ export class InitialMigrationTests {
       "owedComparisons", "owedPushes",
       "owedReclaims", "owedRemovals", "personFlags", "preferences", "projects", "providerUpdates",
       "providers", "pullRequestPushes", "pullRequestTexts", "pushTexts", "readingPositions", "removedApiKeyDigests", "runOutputs", "seenPrivateFolders", "sessionReminders", "settledIssues", "sharedMcpServers", "spaceMoves", "sqlite_sequence", "sustainAttempts", "teammatePlacements", "teammatePullRequests",
-      "teammates", "trustedCommands", "waitingMessages", "workChecks", "workMessages", "works"
+      "teammates", "trustedCommands", "waitingMessages", "workChecks", "workMessages", "workResults", "works"
     ].join(","), tables.join(","));
     Assert.areEqual(38, indexes.filter(t => t.startsWith("IX_")).length);
     Assert.areEqual("UX_messages_chatId_sequence,UX_projects_rootPath,UX_sharedMcpServers_name,UX_teammates_name", indexes.filter(t => t.startsWith("UX_")).join(","));

@@ -137,7 +137,7 @@ export class ChatNamesMigrationTests {
       "IX_messageFacts_chatId_sequence_subAgents", "IX_messageFacts_chatId_sequence_written", "IX_messageFacts_chatId_teammateId_usage",
       "IX_messages_chatId_sequence_open", "IX_messages_chatId_status", "IX_messages_chatId_updatedAt",
       "IX_runOutputs_chatId", "IX_sessionReminders_chatId",
-      "IX_sustainAttempts_chatId", "IX_waitingMessages_chatId", "IX_workChecks_chatId"].join(","),
+      "IX_sustainAttempts_chatId", "IX_waitingMessages_chatId", "IX_workChecks_chatId", "IX_workResults_chatId"].join(","),
       await ChatNamesMigrationTests.namesAsync(connection,
         "SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'IX_%' AND (name LIKE '%hat%' OR name LIKE '%onversation%') ORDER BY name"));
     Assert.areEqual("CREATE UNIQUE INDEX \"UX_messages_chatId_sequence\" ON \"messages\" (\"chatId\", \"sequence\")",

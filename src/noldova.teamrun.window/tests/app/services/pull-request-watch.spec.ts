@@ -549,7 +549,7 @@ describe("PullRequestWatch", () => {
     watch.readAgain(third);
     watch.readAgain(feature);
     await Wait.until(() => expect(read()?.pullRequest?.item.state).toBe(ReferenceState.Merged));
-    expect(context.requests.map(t => BranchQuery.fromJson(t.parameters).branch)).toEqual(["feature", "fix", "feature"]);
+    expect(context.requests.filter(t => t.method === method).map(t => BranchQuery.fromJson(t.parameters).branch)).toEqual(["feature", "fix", "feature"]);
   });
 
   it("drops a read that ends after no chat follows its branch any more", async () => {
