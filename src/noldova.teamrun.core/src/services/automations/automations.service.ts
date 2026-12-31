@@ -485,13 +485,11 @@ export class AutomationsService implements IAutomationsService {
 
   private async dropUnansweredAsync(id: string): Promise<void> {
     const now = this.timer.now();
-    const automation = (await this.store.listAsync()).find(t => t.id === id);
-    const dropped = automation?.events.filter(t => t.hasWaitedLong(now)) ?? [];
-    if (Object.isUndefined(automation) || dropped.length === 0)
-      return;
-    await this.store.putBothAsync(automation.with({ events: automation.events.filter(t => !dropped.includes(t)), note: null }),
-      [this.refused(automation, dropped, Resources.automationNotAnswered)]);
-    await this.tellAsync();
+    for (const automation of (await this.store.listAsync()).filter(t => t.id === id && t.events.some(u => u.hasWaitedLong(now)))) {
+      await this.store.putBothAsync(automation.with({ events: automation.events.filter(t => !t.hasWaitedLong(now)), note: null }),
+        [this.refused(automation, automation.events.filter(t => t.hasWaitedLong(now)), Resources.automationNotAnswered)]);
+      await this.tellAsync();
+    }
   }
 
   private async keepWaitingAsync(automation: StoredAutomation, note: string): Promise<void> {
