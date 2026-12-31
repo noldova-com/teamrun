@@ -38,14 +38,16 @@ export class TeamRunApiTests {
   }
 
   @TestMethod
-  public showsNoCommandSettingNotificationToolOrPageForAutomationsYet(): void {
+  public showsTheAutomationsByOneCommandInTheMenuAndInSettingsWithTheirPageNoticesAndTool(): void {
     const shown = Object.entries(TeamRunApiTests.read("module.json")["contributes"] as Readonly<Record<string, unknown>>)
-      .filter(([kind]) => !["methods", "events"].includes(kind));
+      .filter(([kind]) => !["methods", "events"].includes(kind))
+      .map(([kind, names]) => [kind, JSON.stringify(names).match(/teamrun[._]\w*automation\w*/giu)?.join() ?? String.empty].join(" "))
+      .filter(t => !t.endsWith(" "));
 
-    Assert.isTrue(shown.some(([, names]) => JSON.stringify(names).includes("teamrun.showTeammates")));
-    Assert.areEqual("", shown.filter(([, names]) => /automation/iu.test(JSON.stringify(names))).map(([kind]) => kind).join());
+    Assert.areEqual(["commands teamrun.showAutomations", "documents teamrun.automations", "notifications teamrun.automationWaits,teamrun.automationOff",
+      "settings teamrun.manageAutomations", "tools teamrun_propose_automation"].join("\n"), shown.toSorted().join("\n"));
     for (const file of ["menus.json", "settings.json"])
-      Assert.isFalse(/automation/iu.test(JSON.stringify(TeamRunApiTests.read(file))), file);
+      Assert.areEqual(1, JSON.stringify(TeamRunApiTests.read(file)).match(/"command":"teamrun\.showAutomations"/gu)?.length, file);
   }
 
   @TestMethod
@@ -148,7 +150,7 @@ export class TeamRunApiTests {
       ["teamrun.start", "teamrun.chats", ["teamrun.newConversation", "teamrun.openProject"]],
       ["teamrun.move", "teamrun.chats", ["teamrun.searchConversations", "teamrun.previousConversation", "teamrun.nextConversation"]],
       ["teamrun.reply", "teamrun.chats", ["teamrun.focusComposer", "teamrun.stopReply"]],
-      ["teamrun.manage", "desktop.view", ["teamrun.showTeammates", "teamrun.showProviders", "teamrun.showMcpServers", "teamrun.showComputerUseGrants"]],
+      ["teamrun.manage", "desktop.view", ["teamrun.showTeammates", "teamrun.showAutomations", "teamrun.showProviders", "teamrun.showMcpServers", "teamrun.showComputerUseGrants"]],
       ["teamrun.terminals", "terminal.shellMenu", ["teamrun.newChatTerminal"]],
       ["teamrun.help", "desktop.help", ["teamrun.openDocumentation"]],
       ["teamrun.quoting", "desktop.selection", ["teamrun.quote", "teamrun.quoteInNewChat"]],

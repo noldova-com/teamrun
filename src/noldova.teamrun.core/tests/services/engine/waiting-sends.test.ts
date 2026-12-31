@@ -26,6 +26,7 @@ import {
   AttachmentInput,
   ChatIdParams,
   type Chat,
+  ChatMemberParams,
   DetailKind,
   ErrorCode,
   EventName,
@@ -557,6 +558,88 @@ export class WaitingSendsTests {
     Assert.areEqual(2, host.adapter.requests.length);
     Assert.isTrue(host.adapter.requests[1]?.prompt.includes("@Bob too") === true, String(host.adapter.requests[1]?.prompt));
     Assert.areEqual(bob.id, (await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.author === MessageAuthor.Provider).at(-1)?.teammateId);
+  }
+
+  @TestMethod
+  @TestData("@Bob look", "Alice", null, false, "Alice,Bob")
+  @TestData("@Alice look", "Bob", null, true, "Alice")
+  @TestData("@Alice @Bob look", "Alice", null, false, "Alice,Alice,Bob")
+  @TestData("@Bob @Alice look", "Bob", null, false, "Alice,Alice,Bob")
+  @TestData("Look", "Bob", null, false, "Alice,Bob")
+  @TestData("Look", "Bob", "Alice", true, "Alice")
+  @TestData("Look", "Alice", "Bob", false, "Alice,Bob")
+  @TestData("@Alice look", "Alice", "Bob", false, "Alice,Alice,Bob")
+  public async steersPastTheChosenTeammateWhenAMessageNamesOthers(text: string, chosen: string, flagged: string | null, steers: boolean,
+    answered: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const provider = await host.createProviderAsync();
+    const members: Teammate[] = [];
+    for (const name of ["Alice", "Bob"])
+      members.push(await host.teammates.createAsync(new TeammateCreateParams(name, null, provider.id, Harness.Provider, null, null)));
+    for (const member of members)
+      await host.chats.addMemberAsync(new ChatMemberParams(chat.id, member.id));
+    const memberOf = (name: string): Teammate => Listed.at(members.filter(t => t.name === name), 0);
+    const steered: string[] = [];
+    const release = WaitingSendsTests.offerSteer(host, t => {
+      steered.push(t.text);
+      return Promise.resolve(true);
+    });
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice start", null, null, [], [memberOf("Alice").id]));
+    await host.adapter.requested(1);
+    const running = Listed.at((await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.author === MessageAuthor.Provider), 0);
+    const flags = Object.isNull(flagged) ? []
+      : [(await host.personFlags.addAsync(running.withTeammate(memberOf(flagged).id, flagged), "Which branch?")).id];
+
+    const mentioned = members.filter(t => text.includes(`@${t.name}`)).toSorted((t, u) => text.indexOf(t.name) - text.indexOf(u.name)).map(t => t.id);
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.id, text, null, null, [], mentioned, memberOf(chosen).id,
+      null, false, flags), MessageDelivery.Steer));
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.id, "@Alice next", null, null, [], [memberOf("Alice").id]),
+      MessageDelivery.Steer));
+    await host.until("the steer after it", () => steered.includes("@Alice next"));
+    release();
+    await host.engine.waitForIdle();
+    const messages = await host.messages.listAsync(new MessageListParams(chat.id, null));
+
+    Assert.areEqual(steers ? 2 : 1, steered.length);
+    Assert.areEqual(answered, messages.filter(t => t.author === MessageAuthor.Provider)
+      .map(t => members.find(u => u.id === t.teammateId)?.name ?? "someone else").toSorted().join());
+    Assert.areEqual(1, messages.filter(t => t.details[0]?.text === text).length);
+    Assert.areEqual(0, (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.length);
+    Assert.areEqual(0, (await host.personFlags.listAsync()).length);
+  }
+
+  @TestMethod
+  @TestData("Look", "Bob", "Alice", "Tool")
+  @TestData("Look", "Alice", "Bob", "null")
+  @TestData("@Alice look", "Alice", "Bob", "null")
+  @TestData("@Alice look", "Bob", null, "Tool")
+  @TestData("@Bob look", "Alice", null, "null")
+  public async saysWhyASteerWaitsOnlyByTheReplyOfTheTeammateItIsFor(text: string, chosen: string, flagged: string | null, hold: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const provider = await host.createProviderAsync();
+    const members: Teammate[] = [];
+    for (const name of ["Alice", "Bob"])
+      members.push(await host.teammates.createAsync(new TeammateCreateParams(name, null, provider.id, Harness.Provider, null, null)));
+    for (const member of members)
+      await host.chats.addMemberAsync(new ChatMemberParams(chat.id, member.id));
+    const memberOf = (name: string): Teammate => Listed.at(members.filter(t => t.name === name), 0);
+    const release = WaitingSendsTests.holdFirst(host);
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice start", null, null, [], [memberOf("Alice").id]));
+    await host.adapter.requested(1);
+    host.adapter.lastListener?.onSteerable?.(null, SteerHold.Tool);
+    const running = Listed.at((await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.author === MessageAuthor.Provider), 0);
+    const flags = Object.isNull(flagged) ? []
+      : [(await host.personFlags.addAsync(running.withTeammate(memberOf(flagged).id, flagged), "Which branch?")).id];
+
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.id, text, null, null, [],
+      members.filter(t => text.includes(`@${t.name}`)).map(t => t.id), memberOf(chosen).id, null, false, flags), MessageDelivery.Steer));
+    const holds = (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.map(t => String(t.hold));
+    release();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(hold, holds.join());
   }
 
   @TestMethod

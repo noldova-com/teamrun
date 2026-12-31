@@ -27,7 +27,7 @@
   content: "";
 }
 
-.row:has(.act:not(:empty)):is(:hover, :focus-within, :has(.act.is-open))::before {
+.row:has(.act:not(:empty)):is(:hover, :has(:focus-visible), :has(.act.is-open))::before {
   background-color: var(--nol-hover);
 }
 
@@ -38,7 +38,7 @@
   display: flex;
 }
 
-.row:not(:hover, :focus-within) > .act:not(.is-open) {
+.row:not(:hover, :has(:focus-visible)) > .act:not(.is-open) {
   opacity: 0;
 }
 

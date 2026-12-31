@@ -64,7 +64,7 @@ export class AutomationNotices implements IEventListener, Disposable {
       }
     for (const { id, rule, note } of automations.filter(t => this.working.has(t.id))) {
       const handle = this.show(this.postOf(Resources.automationOffNotice, id, Resources.formatAutomationOff(rule.name), note, NotificationSeverity.Error,
-        new CommandRun(this.nameOf(Resources.showAutomationsCommand), {})));
+        new CommandRun(this.nameOf(Resources.showAutomationsCommand), { [Resources.automationIdArgument]: id })));
       if (!Object.isNull(handle))
         this.off.set(id, handle);
     }

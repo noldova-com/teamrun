@@ -42,9 +42,13 @@ export class AutomationStore {
     return !Object.isUndefined(record) && JsonReader.parse(record.readString(Resources.jsonColumn)).readBoolean(Resources.isHeldField);
   }
 
-  public async holdAsync(isHeld: boolean): Promise<void> {
-    await this.context.database.connection.executeAsync(new SqlQuery(Resources.upsertPreference,
-      [Resources.automationsHeldPreference, JSON.stringify({ [Resources.isHeldField]: isHeld }), new Date().toISOString()]));
+  public async holdAsync(isHeld: boolean, withdrawn: StoredAutomation | null): Promise<void> {
+    await this.context.database.connection.runInTransactionAsync(async transaction => {
+      await transaction.executeAsync(new SqlQuery(Resources.upsertPreference,
+        [Resources.automationsHeldPreference, JSON.stringify({ [Resources.isHeldField]: isHeld }), new Date().toISOString()]));
+      if (!Object.isNull(withdrawn))
+        await this.putAsync(withdrawn, transaction);
+    });
   }
 
   public async putAsync(automation: StoredAutomation, transaction?: SqlTransaction): Promise<void> {
