@@ -2352,6 +2352,33 @@ export class AutomationsServiceTests {
   }
 
   @TestMethod
+  @TestData("removed")
+  @TestData("turned off")
+  public async leavesAnAutomationThatChangedDuringItsQuestionAsItIsWhenThePersonHoldsThem(change: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const id = await AutomationsServiceTests.foundAsync(host, AutomationsServiceTests.issue(1));
+    const shownOf = ({ automations }: AutomationsPayload): string => automations.map(t => `${t.rule.name} ${t.isOn} ${t.note}`).join();
+    let changed = "not asked";
+    let held = "not held";
+    host.automationWatcher.holdCheck = async () => {
+      host.automationWatcher.holdCheck = null;
+      changed = shownOf(await (change === "removed" ? host.automations.removeAsync(new AutomationIdParams(id))
+        : host.automations.switchAsync(new AutomationSwitchParams(id, false))));
+      const payload = await host.automations.holdAsync(new AutomationHoldParams(true));
+      held = payload.isHeld ? shownOf(payload) : "not held";
+    };
+
+    await host.automations.askAsync();
+    const after = await host.automations.listAsync();
+
+    Assert.areEqual(change === "removed" ? "" : "Morning check false null", changed);
+    Assert.areEqual(changed, held);
+    Assert.areEqual(changed, shownOf(after));
+    Assert.areEqual(0, after.runs.length);
+    Assert.areEqual(0, host.adapter.requests.length);
+  }
+
+  @TestMethod
   public async tellsAnOpenWindowOfAHoldThatCannotBeSavedWhileNothingRuns(): Promise<void> {
     await using host = await CoreHost.createAsync();
     await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
