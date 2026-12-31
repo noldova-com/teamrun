@@ -719,6 +719,7 @@ export class ReplySustainTests {
   @TestMethod
   public async asksAQuestionOnTheAccountThatResetsFirstOnceTheUsageOfTheOneThatJustResetIsReadAgain(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.models = ["model-b"];
     const { work, spare: reset, bob } = await ReplySustainTests.arrangeAsync(host, true);
     const days = await host.createProviderAsync("fake", "In days");
     host.adapter.descriptor = ProviderKind.fromJson({ ...host.adapter.descriptor.toJson(), reportsLimits: true });
