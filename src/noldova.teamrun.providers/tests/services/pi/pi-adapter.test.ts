@@ -794,6 +794,21 @@ export class PiAdapterTests {
   }
 
   @TestMethod
+  public async listsOnlyPisBuiltInModelsForAQuestionEvenAfterLoadingThePersonsExtensions(): Promise<void> {
+    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_MODELS: "extended" });
+    const adapter = host.createAdapter();
+    const provider = host.createProvider();
+    const extension = "from-an-extension/model-1";
+    const ordinary = await adapter.listModels(provider);
+    Assert.isTrue(ordinary.models.some(t => t.id === extension));
+    const isolated = await adapter.listModels(provider, false, null, null, true);
+    Assert.isFalse(isolated.models.some(t => t.id === extension));
+    Assert.isTrue(isolated.models.some(t => t.id === "anthropic/sonnet-9"));
+    Assert.isTrue((await adapter.listModels(provider)).models.some(t => t.id === extension));
+    Assert.areEqual(2, host.commands("get_available_models").length);
+  }
+
+  @TestMethod
   @TestData("models")
   @TestData("none")
   public async listsPisModelsWithTheirThinkingLevelsAndImagesAndKeepsThemUntilARefresh(defaultModel: string): Promise<void> {
@@ -810,6 +825,8 @@ export class PiAdapterTests {
       ["openai/gpt-9", "openai/gpt-9", "openai", null, false, false],
       ["openai/gpt-10", "openai/gpt-10", "openai", ["off", "low", "medium", "high", "xhigh"], false, false]]),
     JSON.stringify(first.models.map(t => [t.id, t.displayName, t.description, t.effortLevels, t.isDefault, t.supportsImages])));
+    Assert.isTrue(first === kept);
+    Assert.isFalse(first === refreshed);
     Assert.areEqual(JSON.stringify(first.models), JSON.stringify(kept.models));
     Assert.areEqual(JSON.stringify([3, "ask", false]), JSON.stringify([host.commands("get_available_models").length, first.defaultMode, first.empty]));
     Assert.areEqual(3, first.modes.length);

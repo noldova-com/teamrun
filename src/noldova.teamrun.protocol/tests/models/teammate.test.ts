@@ -14,6 +14,22 @@ import { ChatMemberSettings, Teammate, TeammateFallback, TeammateUpdateParams, H
 @TestClass
 export class TeammateTests {
   @TestMethod
+  public avatarColorsFollowCreationOrderAndWrapWithoutUsingTheDefaultColor(): void {
+    const teammates = ["h", "b", "f", "c", "a", "e", "d", "g"].map(id =>
+      new Teammate(id, id, null, "provider", Harness.Provider, null, null, id === "h" ? "1" : "2", "3"));
+
+    const colors = Teammate.colorsByCreation(teammates);
+
+    const [first] = teammates;
+    Assert.isDefined(first);
+    Assert.areEqual(null, first.avatar(new Map())["color"]);
+    Assert.areEqual(2, first.avatar(colors)["color"]);
+    Assert.areEqual("h,a,b,c,d,e,f,g", [...colors.keys()].join());
+    Assert.areEqual("2,3,4,5,6,7,8,2", [...colors.values()].join());
+    Assert.areEqual("h,b,f,c,a,e,d,g", teammates.map(t => t.id).join());
+  }
+
+  @TestMethod
   public givesItsOwnSettingsForAChatWithNoneAndFillsWhatAChatLeavesOut(): void {
     const alice = new Teammate("id-1", "Alice", null, "providerId-1", Harness.Provider, "opus", "high", "t", "t", "fast");
 

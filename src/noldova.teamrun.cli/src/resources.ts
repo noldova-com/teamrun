@@ -65,6 +65,11 @@ export class Resources {
   public static readonly callerCheckMilliseconds: number = 500;
   public static readonly cancelledCode: string = "Cancelled";
   public static readonly questionCancelled: string = "The program that asked the question ended.";
+  public static readonly askProvidersCommand: string = "teamrun.listAskProviders";
+  public static readonly askTeammatesCommand: string = "teamrun.listAskTeammates";
+  public static readonly askChoice: string = "Give either --teammate or --provider. Only --provider takes --model, and --effort needs --model.";
+  public static readonly askTeammateMissing: string = "The teammate is no longer available.";
+  public static readonly askTeammateMissingCode: string = "TeammateNotFound";
   public static readonly askCommand: string = "teamrun.ask";
   public static readonly askInput: string = "Give - and pipe the question to standard input.";
   public static readonly sendCommand: string = "teamrun.send";

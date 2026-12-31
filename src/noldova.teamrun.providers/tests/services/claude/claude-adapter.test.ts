@@ -7245,6 +7245,11 @@ export class ClaudeAdapterTests {
   public async sendsASpeedOnlyForAListedModelThatListsItListingTheModelsFirstWhenItHasnt(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
+    const account = host.createProvider();
+    const catalogs: string[] = [];
+    adapter.keepSpeedCatalogAsync = async (provider, list) => {
+      catalogs.push([provider.id, ...list.models.map(t => t.id)].join());
+    };
     const listing = new FakeClaudeQuery([]);
     listing.models = [
       { value: "opus", displayName: "Opus", description: "Fast", supportsFastMode: true },
@@ -7254,7 +7259,7 @@ export class ClaudeAdapterTests {
     host.factory.next = listing;
     host.factory.queued.push(turn(), turn(), turn());
     const run = async (model: string): Promise<string> => {
-      await adapter.runTurn(host.createRequest("Hi", null, null, model, null, "fast"), new RecordingTurnListener(), new AbortController().signal);
+      await adapter.runTurn(host.createRequest("Hi", account, null, model, null, "fast"), new RecordingTurnListener(), new AbortController().signal);
       return JSON.stringify(host.factory.lastOptions?.settings);
     };
 
@@ -7262,6 +7267,7 @@ export class ClaudeAdapterTests {
     Assert.areEqual(JSON.stringify({ fastMode: true, spinnerTipsOverride: ClaudeAdapterTests.TIPS }), await run("opus"));
     Assert.areEqual(JSON.stringify({ fastMode: false, spinnerTipsOverride: ClaudeAdapterTests.TIPS }), await run("unlisted"));
     Assert.areEqual(4, host.factory.queries.length);
+    Assert.areEqual("acc-1,opus,sonnet", catalogs.join());
   }
 
   @TestMethod

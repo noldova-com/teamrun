@@ -23,6 +23,59 @@ import { SampleData } from "../fixtures/sample-data.fixture.js";
 @TestClass
 export class AskCommandTests {
   @TestMethod
+  @TestData({})
+  @TestData({ provider: "p1", effort: "high" })
+  @TestData({ teammate: "Alice", model: "m1" })
+  @TestData({ model: "m1" })
+  @TestData({ teammate: "Alice", provider: "p1", model: "m1" })
+  @TestData({ teammate: "Alice", effort: "high" })
+  public async refusesMixedOrIncompleteChoicesBeforeCallingTheRuntime(choice: Readonly<Record<string, string>>): Promise<void> {
+    const context = await RecordingCliContext.activateAsync({}, "Question");
+
+    await Assert.throwsAsync(() => context.runAsync("teamrun.ask", { ...choice, text: "-" }), UsageException);
+    Assert.areEqual(0, context.requests.length);
+  }
+
+  @TestMethod
+  public async asksForTheProvidersDefaultWithoutChoosingAModel(): Promise<void> {
+    const context = (await RecordingCliContext.activateAsync({}, "Question"))
+      .answer("teamrun.modelAsk", () => ({ text: "Answer" }));
+
+    const answer = await context.runAsync("teamrun.ask", { provider: "p1", text: "-" });
+    Assert.areEqual("Answer", answer.text);
+    Assert.areEqual(JSON.stringify([{ providerId: "p1", text: "Question" }]), JSON.stringify(context.payloadsOf("teamrun.modelAsk")));
+  }
+
+  @TestMethod
+  @TestData("high")
+  @TestData(null)
+  public async asksTheChosenModelWithoutLookingUpATeammate(effort: string | null): Promise<void> {
+    const context = (await RecordingCliContext.activateAsync({}, "Explain this command"))
+      .answer("teamrun.modelAsk", () => ({ text: JSON.stringify("Only text.") }));
+    const form = { type: "string" };
+    const options: Readonly<Record<string, string>> = Object.isNull(effort) ? {} : { effort };
+
+    const answer = await context.runAsync("teamrun.ask", { provider: "p1", model: "m1", ...options, text: "-", schema: JSON.stringify(form) });
+
+    Assert.areEqual(JSON.stringify("Only text."), answer.text);
+    Assert.areEqual(1, context.requests.length);
+    Assert.areEqual(JSON.stringify([{ providerId: "p1", model: "m1", ...options, text: "Explain this command", schema: form }]),
+      JSON.stringify(context.payloadsOf("teamrun.modelAsk")));
+  }
+
+  @TestMethod
+  @TestData("teamrun.listAskTeammates", "teamrun.askTeammateList")
+  @TestData("teamrun.listAskProviders", "teamrun.askProviderList")
+  public async readsOnlyTheShortListForQuestions(command: string, method: string): Promise<void> {
+    const context = (await RecordingCliContext.activateAsync({})).answer(method, () => []);
+
+    const result = await context.runAsync(command);
+
+    Assert.areEqual("[]", JSON.stringify(result.value));
+    Assert.areEqual(method, context.requests.map(t => t[0]).join());
+  }
+
+  @TestMethod
   @TestData("wrong")
   @TestData("[]")
   @TestData("{\"type\":\"date\"}")
@@ -42,6 +95,18 @@ export class AskCommandTests {
   }
 
   @TestMethod
+  public async reportsOnlyTheKnownResetTimeWhenUsageRunsOut(): Promise<void> {
+    const resetsAt = "2030-01-02T12:00:00.000Z";
+    const context = (await RecordingCliContext.activateAsync({}, "Question"))
+      .answer("teamrun.modelAsk", () => ({ error: "UsageExhausted", text: "Unavailable", resetsAt, account: "Private" }));
+
+    const failure = await Assert.throwsAsync(() => context.runAsync("teamrun.ask", { provider: "work", model: "fast", text: "-" }), CliCommandException);
+    Assert.areEqual("UsageExhausted", failure.code);
+    Assert.areEqual(JSON.stringify({ resetsAt }), JSON.stringify(failure.details));
+    Assert.areEqual(1, context.requests.length);
+  }
+
+  @TestMethod
   @TestData("InvalidAnswer")
   @TestData("IsolationUnavailable")
   @TestData("NotSignedIn")
@@ -55,6 +120,7 @@ export class AskCommandTests {
 
     const failure = await Assert.throwsAsync(() => context.runAsync("teamrun.ask", { teammate: "Alice", text: "-" }), CliCommandException);
     Assert.areEqual(error, failure.code);
+    Assert.isNull(failure.details);
     Assert.areEqual(2, context.requests.length);
   }
 
@@ -282,7 +348,9 @@ esac
   public async neverSendsWhenTheTeammateIsUnknown(): Promise<void> {
     const context = (await RecordingCliContext.activateAsync({}, "Question")).answer("teamrun.teammateList", () => []);
 
-    await Assert.throwsAsync(() => context.runAsync("teamrun.ask", { teammate: "Nobody", text: "-" }), CliCommandException);
+    const error = await Assert.throwsAsync(() => context.runAsync("teamrun.ask", { teammate: "Nobody", text: "-" }), CliCommandException);
+    Assert.areEqual("TeammateNotFound", error.code);
+    Assert.isFalse(error.message.includes("Nobody"));
 
     Assert.areEqual(1, context.requests.length);
   }

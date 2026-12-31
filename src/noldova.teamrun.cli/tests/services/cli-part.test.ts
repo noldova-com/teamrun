@@ -19,7 +19,7 @@ export class CliPartTests {
 
     Assert.areEqual([
       "listProjects", "openFolder", "forgetProject", "listChats", "newChat", "renameChat", "archiveChat", "unarchiveChat",
-      "deleteChat", "moveChat", "search", "listMessages", "readCut", "readContent", "ask", "send",
+      "deleteChat", "moveChat", "search", "listMessages", "readCut", "readContent", "listAskProviders", "listAskTeammates", "ask", "send",
       "chat", "cancel", "rewind", "listApprovals", "listProviders", "checkProvider", "addProvider", "removeProvider", "listModels", "liveCheck", "listTeammates",
       "moveTeammates", "flagForPerson", "removeFlag", "ownSettings"
     ].map(t => `teamrun.${t}`).join(","), [...context.commands.keys()].join(","));
