@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { userEvent } from "vitest/browser";
+import { onTestFinished } from "vitest";
+import { page, userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
 import { RuntimeRequestException } from "@noldova/desktop.window";
@@ -108,6 +109,21 @@ describe("Pull requests on Today", () => {
     expect(question.contains(document.activeElement)).toBe(true);
     await today.pressAsync(today.button(today.row("Builder"), Resources.cancelLabel));
     expect(document.activeElement).toBe(today.row("Builder").querySelector(".nol-teamrun-today-open"));
+  });
+
+  it("keeps the whole list behind a teammate's counts inside a narrow window", async () => {
+    const { innerWidth: width, innerHeight: height } = window;
+    onTestFinished(() => page.viewport(width, height));
+    await page.viewport(480, 830);
+    put(1, ["builder"], CheckState.Failed);
+    today.works = new WorkList([today.work("w1", "Draw the map", 4, "c1", "builder")], []);
+    await showAsync("480px");
+    await Wait.until(() => expect(today.row("Builder").querySelector("[data-count=failing]")).not.toBeNull());
+    Required.of(today.row("Builder").querySelector<HTMLElement>(".counts")).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await Wait.until(() => {
+      const card = Required.of(document.querySelector(".card")).getBoundingClientRect();
+      expect([card.width > 300, card.left > 0, card.right < window.innerWidth]).toEqual([true, true, true]);
+    });
   });
 
   it("lets the person choose among several ways to merge", async () => {
