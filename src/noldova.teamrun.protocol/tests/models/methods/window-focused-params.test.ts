@@ -16,7 +16,8 @@ import { WindowFocusedParams } from "@noldova/teamrun.protocol";
 export class WindowFocusedParamsTests {
   @TestMethod
   public roundTripsThroughJson(): void {
-    for (const json of [{ windowId: "window-1", shownChatId: "conv-1", focused: true, viewedChatIds: ["conv-1", "conv-2"] }, { windowId: "window-1", shownChatId: null, focused: false, viewedChatIds: [] }])
+    for (const json of [{ windowId: "window-1", shownChatId: "conv-1", focused: true, viewedChatIds: ["conv-1", "conv-2"] },
+      { windowId: "window-1", shownChatId: null, focused: false, viewedChatIds: [] }])
       Assert.areEqual(JSON.stringify(json), JSON.stringify(WindowFocusedParams.fromJson(json).toJson()));
   }
 
@@ -31,7 +32,8 @@ export class WindowFocusedParamsTests {
   public rejectsInvalidValuesWithTheirPath(): void {
     const exception = Assert.throws(() => WindowFocusedParams.fromJson({ windowId: "window-1", shownChatId: 4 }), JsonException);
     const focused = Assert.throws(() => WindowFocusedParams.fromJson({ windowId: "window-1", shownChatId: null, focused: "yes" }), JsonException);
-    const viewed = Assert.throws(() => WindowFocusedParams.fromJson({ windowId: "window-1", shownChatId: null, focused: true, viewedChatIds: [4] }), JsonException);
+    const viewed = Assert.throws(() => WindowFocusedParams.fromJson({ windowId: "window-1", shownChatId: null, focused: true, viewedChatIds: [4] }),
+      JsonException);
 
     Assert.areEqual("$.shownChatId", exception.path);
     Assert.areEqual("$.focused", focused.path);

@@ -100,7 +100,7 @@ describe("PanelRequests", () => {
     ChatStoreService.release(other);
   });
 
-  it("reports the chats in view, each once, and none while another page covers them or the window is hidden, though it still names its shown chat", async () => {
+  it("reports the chats in view, each once, and none while they are covered or the window is hidden, though it still names its shown chat", async () => {
     const viewed = (): readonly string[] => WindowFocusedParams.fromJson(sent(MethodName.WindowFocused).at(-1)).viewedChatIds;
     await store.conversationInView("c1");
     const leaves = ["c1", "c2", "c1"].map(t => store.viewConversation(t));

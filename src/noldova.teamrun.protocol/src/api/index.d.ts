@@ -1665,8 +1665,8 @@ export declare enum MethodName {
    */
   NotPutBackDone = "NotPutBackDone",
   /**
-   * A TeamRun window got or lost the focus, or the chat its middle area shows or the chats in view changed; the engine keeps the chat it shows and puts it first
-   * in its focus order only when `focused` is true, so a window behind keeps its place and one the engine doesn't know yet joins
+   * A TeamRun window got or lost the focus, or the chat its middle area shows or the chats in view changed; the engine keeps them and puts
+   * the window first in its focus order only when `focused` is true, so a window behind keeps its place and one the engine doesn't know yet joins
    * last. Answers only the app's main process. Parameters: `WindowFocusedParams`. Result: null.
    */
   WindowFocused = "WindowFocused",
