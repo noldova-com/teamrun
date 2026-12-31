@@ -2178,20 +2178,27 @@ export class ChatStoreService {
     return send;
   }
 
-  private removeSent(waiting: WaitingMessage): Promise<boolean> {
-    return this.perform(async () => {
-      await this.request(MethodName.WaitingMessageRemove, new WaitingMessageIdParams(waiting.id).toJson());
+  private async removeSent(waiting: WaitingMessage): Promise<boolean> {
+    let isRemoved = false;
+    await this.perform(async () => {
+      isRemoved = await this.takeOff(waiting);
     }, this.actionFailed(ChatAction.StopReplies, waiting.chatId, waiting.chatId), waiting.chatId);
+    if (!isRemoved)
+      await this.stopStarted(this.startedBy(waiting), waiting.chatId);
+    return isRemoved;
   }
 
   private async stopSent({ result, waiting }: MessageSendOutcome, conversationId: string): Promise<boolean> {
-    const replies = result?.replies ?? [];
     if (!Object.isNull(waiting))
       return await this.removeSent(waiting);
-    await this.perform(async () => {
-      await Promise.all(replies.map(t => this.stopReply(t.id)));
-    }, this.actionFailed(ChatAction.StopReplies, conversationId, conversationId), conversationId, this.stopsSignal);
+    await this.stopStarted((result?.replies ?? []).map(t => t.id), conversationId);
     return false;
+  }
+
+  private async stopStarted(replyIds: readonly string[], conversationId: string): Promise<void> {
+    await this.perform(async () => {
+      await Promise.all(replyIds.map(t => this.stopReply(t)));
+    }, this.actionFailed(ChatAction.StopReplies, conversationId, conversationId), conversationId, this.stopsSignal);
   }
 
   public waitingOf(conversationId: string | null): readonly WaitingMessage[] {
@@ -2260,27 +2267,32 @@ export class ChatStoreService {
   }
 
   public withdrawWaiting(waiting: WaitingMessage): Promise<boolean> {
-    return this.perform(() => this.takeOff(waiting), this.actionFailed(ChatAction.RemoveWaiting, waiting.id, waiting.chatId), waiting.chatId);
+    return this.perform(async () => {
+      await this.takeOff(waiting);
+    }, this.actionFailed(ChatAction.RemoveWaiting, waiting.id, waiting.chatId), waiting.chatId);
   }
 
-  private async takeOff(waiting: WaitingMessage): Promise<void> {
+  private async takeOff(waiting: WaitingMessage): Promise<boolean> {
     const { id, chatId } = waiting;
     if (this.isDeleted(chatId))
-      return;
+      return false;
     const seen = this.waitingAnswers.get(chatId);
     try {
       await this.request(MethodName.WaitingMessageRemove, new WaitingMessageIdParams(id).toJson());
+      return true;
     }
     catch (error) {
       if (this.isDeleted(chatId))
-        return;
+        return false;
       if (!ChatStoreService.isAlreadySent(error, id))
         throw error;
-      if (ChatStoreService.isRefusalOver(error, ErrorCode.NotFound, id))
-        return this.loadWaitingUnlessDeleted(chatId);
+      if (ChatStoreService.isRefusalOver(error, ErrorCode.NotFound, id)) {
+        await this.loadWaitingUnlessDeleted(chatId);
+        return false;
+      }
       if (this.waitingAnswers.get(chatId) === seen)
         await this.nextWaiting(chatId);
-      await this.takeOff(waiting);
+      return await this.takeOff(waiting);
     }
   }
 
