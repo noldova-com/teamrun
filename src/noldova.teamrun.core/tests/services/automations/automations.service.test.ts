@@ -2139,6 +2139,30 @@ export class AutomationsServiceTests {
   }
 
   @TestMethod
+  @TestData("7")
+  @TestData("8")
+  public async startsNoHourForAnEventFoundWhileAQuestionFailed(actorId: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.foundAsync(host, AutomationsServiceTests.issue(1));
+    AutomationsServiceTests.answers(host, "broken");
+    host.automationWatcher.holdCheck = async () => {
+      host.automationWatcher.holdCheck = null;
+      AutomationsServiceTests.answers(host, "yes");
+      host.automationWatcher.events = [AutomationsServiceTests.issue(2, actorId)];
+      host.timer.advance(Resources.automationWatchInterval);
+      await host.automations.watchAsync();
+    };
+
+    await host.automations.askAsync();
+    await AutomationsServiceTests.askAgainAsync(host, Resources.automationAskPeriod);
+    await host.automations.checkAsync();
+
+    Assert.areEqual(`Done: after issue 2 opened; Skipped: after issue 1 opened: ${Resources.automationNotAnswered}`,
+      await AutomationsServiceTests.runsAsync(host));
+    Assert.areEqual(1, host.adapter.requests.length);
+  }
+
+  @TestMethod
   @TestData("no", true, null, `Skipped: after issue 1 opened: ${Resources.automationCannotWrite}`)
   @TestData("hidden", true, null, `Skipped: after issue 1 opened: ${Resources.automationRepositoryUnseen}`)
   @TestData("other repository", false, Resources.automationOtherRepository, `Missed: ${Resources.automationRepositoryReplaced}`)
