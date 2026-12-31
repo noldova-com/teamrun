@@ -20,6 +20,7 @@ import { ComposerDraftService } from "../../../../src/app/services/composer-draf
 import { ImageViewerService } from "../../../../src/app/services/image-viewer.service";
 import { PlanUsageStatus } from "../../../../src/app/services/plan-usage-status";
 import { Resources } from "../../../../src/resources";
+import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -132,8 +133,8 @@ describe("ComposerComponent's permissions while a reply runs in another mode", (
   it("says nothing of a next reply while the running reply takes the chosen mode, before the chat has it", async () => {
     await show("auto");
     await tell(reply("r1", "auto"));
-    const answered = Promise.withResolvers<void>();
-    context.answer(MethodName.ChatSetMemberMode, () => answered.promise.then(() => new ChatMember("c1", "alice", "t", "read-only", false).toJson()));
+    const answered = new DeferredResponse();
+    context.answer(MethodName.ChatSetMemberMode, () => answered.promise);
 
     Required.of((await menuRows()).find(t => labelOf(t) === "Read only")).click();
     await Wait.until(() => expect(context.allParametersOf(MethodName.ChatSetMemberMode).map(t => ChatMemberModeParams.fromJson(t).mode))
@@ -141,7 +142,7 @@ describe("ComposerComponent's permissions while a reply runs in another mode", (
     await tell(reply("r1", "read-only"));
     const during = next();
     people.members = [new ChatMember("c1", "alice", "t", "read-only", false)];
-    answered.resolve();
+    answered.resolve(new ChatMember("c1", "alice", "t", "read-only", false).toJson());
     await Wait.until(() => expect(part(".nol-teamrun-composer-access .nol-teamrun-composer-label").textContent?.trim()).toBe("Read only"));
 
     expect([during, next()]).toEqual([null, null]);

@@ -11,7 +11,9 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { ApprovalAsk, AutomationMode, AutomationSend, ChatEngine, PermissionAnswer, PermissionAsk, Resources } from "@noldova/teamrun.core";
 import { type Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, type Chat, ChatIdParams,
   ChatMemberModeParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams, Harness, type Message, MessageListParams,
-  MessageSendParams, MessageStatus, MethodName, Request, SenderAutomation, type Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
+  MessageSendParams, MessageStatus, MethodName, Request, SenderAutomation, type Teammate, TeammateCreateParams,
+  TeammateUpdateParams } from "@noldova/teamrun.protocol";
+import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fixture.js";
@@ -132,7 +134,7 @@ export class RunningModeTests {
     await host.chats.addMemberAsync(new ChatMemberParams(other.id, bob.id));
 
     if (way === "default")
-      await RunningModeTests.succeedAsync(host, MethodName.TeammateUpdate, { teammateId: bob.id, mode: "all" });
+      await RunningModeTests.succeedAsync(host, MethodName.TeammateUpdate, TeammateUpdateParams.of(bob.id, { mode: "all" }, bob.providerId).toJson());
     if (way === "settings")
       await RunningModeTests.succeedAsync(host, MethodName.ChatSetMemberSettings,
         new ChatMemberSettingsParams(chat.id, bob.id, new ChatMemberSettings("fake-large", null, null)).toJson());
@@ -153,16 +155,15 @@ export class RunningModeTests {
   }
 
   @TestMethod
-  public async allowsNothingWhenAnAutomationSavedInALooserModeSendsToTheChat(): Promise<void> {
+  public async allowsNothingWhenAnAutomationSavedInALooserModeComesDueInTheChat(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, bob } = await RunningModeTests.arrangeAsync(host);
     const turn = new SwitchableTurn(host, [RunningModeTests.ask("mode", true)]);
     await RunningModeTests.startAsync(host, chat, bob, turn, 1);
-    host.adapter.holdTurn = () => Promise.resolve();
     const mode = new AutomationMode("fake", "all", Resources.handOffUnrestrictedLevel, null);
 
-    await host.engine.sendAutomationAsync(new AutomationSend(chat.id, bob.id, "Look at what is new", "Morning check",
-      new SenderAutomation("a1", mode.kind, mode.id, mode.level), false), new AbortController().signal, () => Promise.resolve());
+    const send = new AutomationSend(chat.id, bob.id, "Look at what is new", "Morning check", new SenderAutomation("a1", mode.kind, mode.id, mode.level), false);
+    await Assert.throwsAsync(() => host.engine.sendAutomationAsync(send, new AbortController().signal, () => Promise.resolve()), ServiceException);
     const [waiting] = await RunningModeTests.openAsync(host, chat);
     Assert.isDefined(waiting);
     await host.engine.decideAsync(new ApprovalDecideParams(waiting.id, "no"));
@@ -170,7 +171,7 @@ export class RunningModeTests {
 
     Assert.areEqual("", turn.taken.join("|"));
     Assert.areEqual("mode: no", turn.answers.join("|"));
-    Assert.areEqual("edit,edit", host.adapter.requests.map(t => t.requested.mode).join());
+    Assert.areEqual("edit", host.adapter.requests.map(t => t.requested.mode).join());
   }
 
   @TestMethod
@@ -181,16 +182,18 @@ export class RunningModeTests {
     turn.answer = () => Promise.resolve(false);
     await RunningModeTests.startAsync(host, chat, bob, turn, 1);
     await RunningModeTests.chooseAsync(host, chat, bob, "all");
+    const [waiting] = await RunningModeTests.openAsync(host, chat);
+    Assert.isDefined(waiting);
 
     await host.engine.shutdown();
     const restarted = new ChatEngine(host.context, host.projects, host.chats, host.messages, host.approvals, host.providers, host.teammates, host.registry,
       host.events, null, undefined, host.log);
     await restarted.reconcileAsync();
     await restarted.waitForIdle();
-    const approvals = await host.approvals.listAsync(new ChatIdParams(chat.id));
+    const after = await host.approvals.findAsync(waiting.id);
 
     Assert.isFalse(turn.answers.includes("mode: yes"));
-    Assert.areEqual(ApprovalStatus.Cancelled, approvals.map(t => t.status).join("|"));
+    Assert.areEqual(ApprovalStatus.Cancelled, after?.status);
   }
 
   @TestMethod
