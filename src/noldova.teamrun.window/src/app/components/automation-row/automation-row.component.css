@@ -20,7 +20,7 @@
   border-radius: var(--nol-row-radius);
 }
 
-:host(:is(:hover, :focus-within, :has(> .actions.is-open))) {
+:host(:is(:hover, :has(:focus-visible), :has(> .actions.is-open))) {
   background-color: var(--nol-hover);
 
   @media (forced-colors: active) {
@@ -79,12 +79,11 @@
 
 .actions {
   display: flex;
-  gap: var(--nol-space-half);
   padding-inline-start: var(--nol-space-4);
 }
 
 @media (hover: hover) {
-  :host(:not(:hover, :focus-within)) .actions:not(.is-open) {
+  :host(:not(:hover, :has(:focus-visible))) .actions:not(.is-open) {
     opacity: 0;
   }
 }

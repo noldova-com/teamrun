@@ -23,6 +23,7 @@ import menus from "@noldova/teamrun/menus.json";
 import declaration from "@noldova/teamrun/module.json";
 import settings from "@noldova/teamrun/settings.json";
 
+import { AutomationsViewComponent } from "../../src/app/components/automations-view/automations-view.component";
 import { ProvidersViewComponent } from "../../src/app/components/providers-view/providers-view.component";
 import { ActivityViewComponent } from "../../src/app/components/activity-view/activity-view.component";
 import { ArchivedChatsViewComponent } from "../../src/app/components/archived-chats-view/archived-chats-view.component";
@@ -155,10 +156,11 @@ describe("TeamRun's window part", () => {
   it("registers the commands that Settings' buttons and the View menu run, each opening its document as one tab in the middle, and the same tab again while it's open", async () => {
     const context = new FakeWindowPartContext();
     await createPart().activateAsync(context);
-    const shows = context.commands.slice(0, 7);
+    const shows = context.commands.slice(0, 8);
 
     expect(shows.map(t => [t.name, t.title, t.icon, t.defaultKey?.text])).toEqual([
       ["teamrun.showTeammates", "Manage teammates", "group", undefined],
+      ["teamrun.showAutomations", "Manage automations", "event_repeat", undefined],
       ["teamrun.showProviders", "Manage providers", "key", undefined],
       ["teamrun.showArchivedChats", "Show archived chats", "inventory_2", undefined],
       ["teamrun.showMcpServers", "Manage MCP servers", "hub", undefined],
@@ -166,10 +168,11 @@ describe("TeamRun's window part", () => {
       ["teamrun.showOutsideSessions", "Connect outside agents", "hub", undefined],
       ["teamrun.showToday", "Show Today", "inbox", "Mod+Shift+D"]
     ]);
-    expect(await Promise.all(shows.map(t => t.runAsync(null)))).toEqual([null, null, null, null, null, null, null]);
+    expect(await Promise.all(shows.map(t => t.runAsync(null)))).toEqual([null, null, null, null, null, null, null, null]);
     await shows[0]?.runAsync(null);
     expect(context.openedDocuments).toEqual([
       { name: "teamrun.teammates", instance: "teammates", title: "Teammates", options: undefined },
+      { name: "teamrun.automations", instance: "automations", title: "Automations", options: undefined },
       { name: "teamrun.providers", instance: "providers", title: "Providers", options: undefined },
       { name: "teamrun.archivedChats", instance: "archivedChats", title: "Archived chats", options: { imageGlyph: "inventory_2" } },
       { name: "teamrun.mcpServers", instance: "mcpServers", title: "MCP servers", options: undefined },
@@ -179,6 +182,23 @@ describe("TeamRun's window part", () => {
       { name: "teamrun.teammates", instance: "teammates", title: "Teammates", options: undefined }
     ]);
     expect([context.dialogs, context.keptDocuments]).toEqual([[], []]);
+  });
+
+  it("opens the automations from their command, led to the one it names, or to none", async () => {
+    const context = new FakeWindowPartContext();
+    await createPart().activateAsync(context);
+    const store = ChatStoreService.of(context);
+    const show = context.commands.find(t => t.name === Resources.showAutomationsCommand);
+
+    const led: (string | null)[] = [];
+    for (const argument of [{ [Resources.automationIdArgument]: "a1" }, null, { [Resources.automationIdArgument]: 7 }]) {
+      await show?.runAsync(argument);
+      led.push(store.wantedAutomationId());
+    }
+
+    expect(led).toEqual(["a1", null, null]);
+    expect(context.openedDocuments.map(t => [t.name, t.instance, t.title])).toEqual([1, 2, 3].map(() =>
+      [Resources.automationsDocumentName, Resources.automationsDocumentInstance, Resources.automationsTitle]));
   });
 
   it("opens Providers from Manage providers under the first teammate step's name while that step shows, and as Providers once it closes", async () => {
@@ -230,10 +250,10 @@ describe("TeamRun's window part", () => {
         [false, false, false, false]]);
   });
 
-  it("leaves Organization, Teammates, Providers, MCP servers, Computer use, Outside sessions, Archived chats and Today out of the docks a layout reset fills, and out of a saved layout's views, declaring them as documents only", async () => {
+  it("leaves Organization, Teammates, Automations, Providers, MCP servers, Computer use, Outside sessions, Archived chats and Today out of the docks a layout reset fills, and out of a saved layout's views, declaring them as documents only", async () => {
     const context = new RecordingWindowPartContext();
     await createPart().activateAsync(context);
-    const names = ["teamrun.organization", "teamrun.teammates", "teamrun.providers", "teamrun.mcpServers", "teamrun.computerUseGrants", "teamrun.outsideConnection",
+    const names = ["teamrun.organization", "teamrun.teammates", "teamrun.automations", "teamrun.providers", "teamrun.mcpServers", "teamrun.computerUseGrants", "teamrun.outsideConnection",
       "teamrun.archivedChats", "teamrun.today"];
 
     expect([declaration.contributes.views.filter(t => names.includes(t)), context.views.filter(t => names.includes(t.name))]).toEqual([[], []]);
@@ -247,7 +267,7 @@ describe("TeamRun's window part", () => {
     await createPart().activateAsync(context);
 
     expect(context.commands.map(t => t.name)).toEqual(declaration.contributes.commands);
-    expect(context.commands.slice(7).map(t => [t.name, t.title, t.icon, t.defaultKey?.text])).toEqual([
+    expect(context.commands.slice(8).map(t => [t.name, t.title, t.icon, t.defaultKey?.text])).toEqual([
       ["teamrun.showOrganizationChat", "Show organization chat", "forum", undefined],
       ["teamrun.hideOrganizationChat", "Hide organization chat", "forum", undefined],
       ["teamrun.newConversation", "New chat", "edit_square", "Mod+N"],
@@ -278,7 +298,7 @@ describe("TeamRun's window part", () => {
       ["teamrun.reload", "Load TeamRun's data again", "refresh", undefined],
       ["teamrun.newChatTerminal", "New chat terminal", "terminal", "Mod+Alt+Backquote"]
     ]);
-    expect([...context.commands.slice(6, 7), ...context.commands.slice(21, 25), ...context.commands.slice(35)].map(t => [t.defaultKey?.label("darwin"), t.defaultKey?.label("win32"),
+    expect([...context.commands.slice(7, 8), ...context.commands.slice(22, 26), ...context.commands.slice(36)].map(t => [t.defaultKey?.label("darwin"), t.defaultKey?.label("win32"),
       t.defaultKey?.label("linux")])).toEqual([["⇧⌘D", "Ctrl+Shift+D", "Ctrl+Shift+D"], ["⌥↑", "Alt+Up", "Alt+Up"], ["⌥↓", "Alt+Down", "Alt+Down"],
       ["⇧⌘↑", "Ctrl+Shift+Up", "Ctrl+Shift+Up"],
       ["⇧⌘↓", "Ctrl+Shift+Down", "Ctrl+Shift+Down"], ["⌥⌘`", "Ctrl+Alt+`", "Ctrl+Alt+`"]]);
@@ -589,11 +609,11 @@ describe("TeamRun's window part", () => {
     await createPart().activateAsync(context);
 
     expect(context.documents.map(t => [t.name, t.padding])).toEqual([["teamrun.conversation", ContentPadding.None], ["teamrun.image", ContentPadding.None],
-      ["teamrun.organization", ContentPadding.None], ["teamrun.teammates", ContentPadding.None], ["teamrun.providers", ContentPadding.None], ["teamrun.mcpServers", ContentPadding.None],
+      ["teamrun.organization", ContentPadding.None], ["teamrun.teammates", ContentPadding.None], ["teamrun.automations", ContentPadding.None], ["teamrun.providers", ContentPadding.None], ["teamrun.mcpServers", ContentPadding.None],
       ["teamrun.computerUseGrants", ContentPadding.None], ["teamrun.outsideConnection", ContentPadding.None], ["teamrun.archivedChats", ContentPadding.None], ["teamrun.today", ContentPadding.None], ["teamrun.page", ContentPadding.None],
       ["teamrun.canvas", ContentPadding.None]]);
     expect(await Promise.all(context.documents.map(t => t.loadComponent())))
-      .toEqual([ConversationComponent, ImageDocumentComponent, OrganizationViewComponent, TeammatesViewComponent,
+      .toEqual([ConversationComponent, ImageDocumentComponent, OrganizationViewComponent, TeammatesViewComponent, AutomationsViewComponent,
       ProvidersViewComponent, McpServersViewComponent, ComputerUseGrantsViewComponent, OutsideConnectionViewComponent, ArchivedChatsViewComponent,
       TodayViewComponent, PageDocumentComponent, CanvasDocumentComponent]);
   });

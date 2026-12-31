@@ -36,8 +36,8 @@ describe("DocsCatalog", () => {
     const links = DocsCatalog.pages.map(t => t.link);
 
     expect(new Set(links).size).toBe(links.length);
-    expect(links).toEqual(["/", "/getting-started", "/install", "/window", "/today", "/chats", "/messages", "/teammates", "/permissions", "/approving", "/projects",
-      "/organization", "/organization-build", "/organization-messages", "/tools", "/terminals", "/browser", "/git", "/mcp-servers", "/computer-use", "/outside-sessions",
+    expect(links).toEqual(["/", "/getting-started", "/install", "/window", "/today", "/chats", "/messages", "/teammates", "/permissions", "/approving", "/automations",
+      "/projects", "/organization", "/organization-build", "/organization-messages", "/tools", "/terminals", "/browser", "/git", "/mcp-servers", "/computer-use", "/outside-sessions",
       "/sustain", "/providers", "/provider-features", "/acp-agents", "/settings", "/shortcuts", "/command-line", "/privacy", "/troubleshooting", "/faq", "/changelog", "/website-privacy"]);
   });
 
