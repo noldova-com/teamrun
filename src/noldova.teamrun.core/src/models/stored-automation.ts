@@ -95,6 +95,10 @@ export class StoredAutomation {
     return new SenderAutomation(this.id, this.mode.kind, this.mode.id, this.mode.level);
   }
 
+  public get watchKey(): string {
+    return JSON.stringify([this.generation, this.origin]);
+  }
+
   public get isUnagreed(): boolean {
     return AutomationModes.isRaisedNote(this.note);
   }

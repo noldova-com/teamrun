@@ -2649,9 +2649,14 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The run's message is the saved task and, below it, each event's kind, repository, number and address, with the order to read what others wrote there as information; it holds no title, text or name.
   Why GitHub can't be read, such as nobody being signed in, shows as the automation's note until a look succeeds.
   When the GitHub module can't go on from the place, since too much happened or it was too long ago, the automation stays on, goes on from now and lists that older events were skipped.
+  Each look's ids of the repository and the account are compared with the saved ones, also then, since a lost place alone doesn't say whose events come next.
   Right before events start a run, `AutomationsService.askAsync` asks GitHub, beside the clock too, whether the repository and the account are still the ones the events were read with, by their ids, and whether each person who caused one can still write there.
-  After the answer it looks at everything else again, such as a change of the automation, a hold or a busy chat, and starts the run in the same turn of its queue, with only the events whose person may write; the others are listed as skipped with the reason.
-  While GitHub gives no answer, the events wait, with the reason as the automation's note, and TeamRun asks again once a minute; after an hour, also one TeamRun was closed for, they are dropped and listed as skipped, so no event ever starts a run unasked.
+  An answer counts only for the events it was asked about (`AutomationQuestion`), while the automation watches the same work, repository and account as then; an event found meanwhile waits for a question of its own.
+  A no is kept whatever else goes on: events whose person may not write are listed as skipped with the reason, also while the chat is busy.
+  For the others it looks at everything else again, such as a hold or a busy chat, and starts the run in the same turn of its queue, or keeps them for a new question once there is room.
+  Holding the automations or closing TeamRun withdraws a question, so its answer counts for nothing, also when it comes after the hold ended.
+  An event's wait begins when GitHub is first asked about it and is saved before the question goes out; while GitHub gives no answer, the reason shows as the automation's note, and TeamRun asks again once a minute.
+  After an hour, also one TeamRun was closed for or one a question is still out for, the event is dropped and listed as skipped, so no event ever starts a run unasked.
   When another repository has the address now, or TeamRun uses another account for it, the automation drops its waiting events, lists why and turns itself off until the person turns it on again.
   Holding them all cancels the running replies and keeps new ones from starting until the hold ends, also after a restart; stopping all agents keeps new ones from starting too, and `AutomationsPayload.areAgentsStopped` says so at once, since the runtime part wakes the clock then.
   `ComputerZone` reads the computer's time zone in a new process, since a running one keeps the zone it started with: when a rule is saved or turned on, every five minutes, and before a due run, so the next time follows a changed zone.

@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import type { JsonObject, JsonReader } from "@noldova/context.json";
 
+import { AutomationPlace } from "../enums/automation-place.js";
 import { Resources } from "../resources.js";
 
 export class AutomationOrigin {
@@ -26,6 +27,12 @@ export class AutomationOrigin {
 
   public static fromReader(reader: JsonReader): AutomationOrigin {
     return new AutomationOrigin(reader.readNonBlankString(Resources.repositoryIdField), reader.readNonBlankString(Resources.accountIdField));
+  }
+
+  public placeOf(now: AutomationOrigin, told: AutomationPlace): AutomationPlace {
+    if (now.repositoryId !== this.repositoryId)
+      return AutomationPlace.OtherRepository;
+    return now.accountId === this.accountId ? told : AutomationPlace.OtherAccount;
   }
 
   public toJson(): JsonObject {

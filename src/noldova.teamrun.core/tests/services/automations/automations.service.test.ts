@@ -12,8 +12,8 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import type { JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  ApprovalAsk, AutomationEvent, AutomationMode, AutomationPlace, AutomationsService, type IAutomationEngine, ReminderReport, Resources, TurnOutcome, TurnReminder,
-  UsageLimit
+  ApprovalAsk, AutomationEvent, AutomationMode, AutomationOrigin, AutomationPlace, AutomationsService, type IAutomationEngine, ReminderReport, Resources,
+  TurnOutcome, TurnReminder, UsageLimit
 } from "@noldova/teamrun.core";
 import {
   AccountOrder, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, type Automation, AutomationAgreeParams,
@@ -2076,22 +2076,29 @@ export class AutomationsServiceTests {
       await answered.promise;
     };
 
-    const asking = host.automations.askAsync();
-    await begun.promise;
-    if (change === "held")
-      await host.automations.holdAsync(new AutomationHoldParams(true));
-    else if (change === "busy") {
-      host.adapter.holdTurn = () => ended.promise;
-      await host.automations.runNowAsync(new AutomationIdParams(id));
-    }
-    else if (!Object.isUndefined(teammate))
-      await AutomationsServiceTests.changeAsync(host, host.automations, teammate, id, change);
-    answered.resolve();
-    await asking;
     const reasonsAsync = async (): Promise<number> => (await AutomationsServiceTests.runsAsync(host)).split("after issue 1 opened").length - 1;
-    const atOnce = await reasonsAsync();
-    ended.resolve();
-    await host.engine.waitForIdle();
+    let atOnce = -1;
+    const asking = host.automations.askAsync();
+    try {
+      await begun.promise;
+      if (change === "held")
+        await host.automations.holdAsync(new AutomationHoldParams(true));
+      else if (change === "busy") {
+        host.adapter.holdTurn = () => ended.promise;
+        await host.automations.runNowAsync(new AutomationIdParams(id));
+      }
+      else if (!Object.isUndefined(teammate))
+        await AutomationsServiceTests.changeAsync(host, host.automations, teammate, id, change);
+      answered.resolve();
+      await asking;
+      atOnce = await reasonsAsync();
+    }
+    finally {
+      answered.resolve();
+      ended.resolve();
+      await asking;
+      await host.engine.waitForIdle();
+    }
     await AutomationsServiceTests.checkAsync(host.automations);
     await host.engine.waitForIdle();
 
@@ -2100,12 +2107,20 @@ export class AutomationsServiceTests {
   }
 
   @TestMethod
-  public async asksAboutSomebodyFoundMeanwhileBeforeTheirEventStartsARun(): Promise<void> {
+  @TestData("8", "yes", "Done: after issue 1 opened", "Done: after issue 2 opened; Done: after issue 1 opened", "7,8")
+  @TestData("7", "yes", "Done: after issue 1 opened", "Done: after issue 2 opened; Done: after issue 1 opened", "7,7")
+  @TestData("7", "no", `Skipped: after issue 1 opened: ${Resources.automationCannotWrite}`,
+    `Done: after issue 2 opened; Skipped: after issue 1 opened: ${Resources.automationCannotWrite}`, "7,7")
+  @TestData("8", "broken", "", "Done: after issue 1 opened and 1 more", "7,7+8")
+  @TestData("7", "broken", "", "Done: after issue 1 opened and 1 more", "7,7")
+  public async asksAnewAboutAnEventFoundMeanwhile(actorId: string, answer: string, first: string, second: string, asked: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     await AutomationsServiceTests.foundAsync(host, AutomationsServiceTests.issue(1));
+    AutomationsServiceTests.answers(host, answer);
     host.automationWatcher.holdCheck = async () => {
       host.automationWatcher.holdCheck = null;
-      host.automationWatcher.events = [AutomationsServiceTests.issue(2, "8")];
+      AutomationsServiceTests.answers(host, "yes");
+      host.automationWatcher.events = [AutomationsServiceTests.issue(2, actorId)];
       host.timer.advance(Resources.automationWatchInterval);
       await host.automations.watchAsync();
     };
@@ -2113,14 +2128,189 @@ export class AutomationsServiceTests {
     await host.automations.askAsync();
     await host.engine.waitForIdle();
     await host.automations.checkAsync();
-    const first = await AutomationsServiceTests.runsAsync(host);
+    const runs = await AutomationsServiceTests.runsAsync(host);
     await host.automations.askAsync();
     await host.engine.waitForIdle();
     await host.automations.checkAsync();
 
-    Assert.areEqual("Done: after issue 1 opened", first);
-    Assert.areEqual("Done: after issue 2 opened; Done: after issue 1 opened", await AutomationsServiceTests.runsAsync(host));
-    Assert.areEqual("sample/trial repository-1 account-1 7,sample/trial repository-1 account-1 8", host.automationWatcher.checks.join());
+    Assert.areEqual(first, runs);
+    Assert.areEqual(second, await AutomationsServiceTests.runsAsync(host));
+    Assert.areEqual(asked, host.automationWatcher.checks.map(t => t.split(" ").at(-1)).join());
+  }
+
+  @TestMethod
+  @TestData("7")
+  @TestData("8")
+  public async startsNoHourForAnEventFoundWhileAQuestionFailed(actorId: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.foundAsync(host, AutomationsServiceTests.issue(1));
+    AutomationsServiceTests.answers(host, "broken");
+    host.automationWatcher.holdCheck = async () => {
+      host.automationWatcher.holdCheck = null;
+      AutomationsServiceTests.answers(host, "yes");
+      host.automationWatcher.events = [AutomationsServiceTests.issue(2, actorId)];
+      host.timer.advance(Resources.automationWatchInterval);
+      await host.automations.watchAsync();
+    };
+
+    await host.automations.askAsync();
+    await AutomationsServiceTests.askAgainAsync(host, Resources.automationAskPeriod);
+    await host.automations.checkAsync();
+
+    Assert.areEqual(`Done: after issue 2 opened; Skipped: after issue 1 opened: ${Resources.automationNotAnswered}`,
+      await AutomationsServiceTests.runsAsync(host));
+    Assert.areEqual(1, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  @TestData("no", true, null, `Skipped: after issue 1 opened: ${Resources.automationCannotWrite}`)
+  @TestData("hidden", true, null, `Skipped: after issue 1 opened: ${Resources.automationRepositoryUnseen}`)
+  @TestData("other repository", false, Resources.automationOtherRepository, `Missed: ${Resources.automationRepositoryReplaced}`)
+  @TestData("other account", false, Resources.automationOtherAccount, `Missed: ${Resources.automationAccountReplaced}`)
+  @TestData("broken", true, null, `Skipped: after issue 1 opened: ${Resources.automationNotAnswered}`)
+  public async keepsEveryAnswerThatComesWhileItsChatIsBusyAlsoAfterARestart(answer: string, isOn: boolean, note: string | null, line: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const id = await AutomationsServiceTests.foundAsync(host, AutomationsServiceTests.issue(1));
+    const ended = Promise.withResolvers<void>();
+    AutomationsServiceTests.answers(host, answer);
+    host.adapter.holdTurn = () => ended.promise;
+    host.automationWatcher.holdCheck = async () => {
+      host.automationWatcher.holdCheck = null;
+      AutomationsServiceTests.answers(host, "yes");
+      await host.automations.runNowAsync(new AutomationIdParams(id));
+    };
+
+    try {
+      await host.automations.askAsync();
+    }
+    finally {
+      ended.resolve();
+      await host.engine.waitForIdle();
+    }
+    await host.automations.checkAsync();
+    const restarted = AutomationsServiceTests.serviceOf(host);
+    host.timer.advance(Resources.automationAskPeriod);
+    await AutomationsServiceTests.checkAsync(restarted);
+    await host.engine.waitForIdle();
+
+    const { automations: [automation] } = await restarted.listAsync();
+    Assert.areEqual(1, host.adapter.requests.length, "Only the person's own run.");
+    Assert.areEqual(`${line}; Done: ${Resources.automationStartedByPerson}`, await AutomationsServiceTests.runsAsync(host));
+    Assert.areEqual(isOn, automation?.isOn);
+    Assert.areEqual(note, automation?.note ?? null);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async dropsWhatWaitedAnHourWhileAQuestionIsOutAndStartsTheYoungerOne(isClockFirst: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.foundAsync(host, AutomationsServiceTests.issue(1));
+    AutomationsServiceTests.answers(host, "broken");
+    await AutomationsServiceTests.checkAsync(host.automations);
+    AutomationsServiceTests.answers(host, "yes");
+    host.automationWatcher.events = [AutomationsServiceTests.issue(2)];
+    host.timer.advance(Resources.automationAskPeriod - 1);
+    await host.automations.watchAsync();
+    const line = `Skipped: after issue 1 opened: ${Resources.automationNotAnswered}`;
+    let whileOut = String.empty;
+    host.automationWatcher.holdCheck = async () => {
+      host.timer.advance(1);
+      if (isClockFirst)
+        await host.automations.checkAsync();
+      whileOut = await AutomationsServiceTests.runsAsync(host);
+    };
+
+    await host.automations.askAsync();
+    await host.engine.waitForIdle();
+    await host.automations.checkAsync();
+
+    Assert.areEqual(isClockFirst ? line : String.empty, whileOut);
+    Assert.areEqual(`Done: after issue 2 opened; ${line}`, await AutomationsServiceTests.runsAsync(host));
+    Assert.areEqual(1, host.adapter.requests.length);
+    Assert.areEqual("7,7", host.automationWatcher.checks.map(t => t.split(" ").at(-1)).join());
+  }
+
+  @TestMethod
+  @TestData("yes")
+  @TestData("broken")
+  public async countsTheHourFromTheFirstQuestionAndNotFromItsAnswer(answer: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.foundAsync(host, AutomationsServiceTests.issue(1));
+    AutomationsServiceTests.answers(host, answer);
+    host.automationWatcher.holdCheck = () => {
+      AutomationsServiceTests.answers(host, "yes");
+      host.timer.advance(Resources.automationAskPeriod);
+      return Promise.resolve();
+    };
+
+    await host.automations.askAsync();
+    await host.automations.askAsync();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(0, host.adapter.requests.length);
+    Assert.areEqual(`Skipped: after issue 1 opened: ${Resources.automationNotAnswered}`, await AutomationsServiceTests.runsAsync(host));
+    Assert.areEqual(1, host.automationWatcher.checks.length);
+  }
+
+  @TestMethod
+  @TestData("yes")
+  @TestData("no")
+  @TestData("broken")
+  public async asksAnewWhenThePersonHeldAndResumedItBeforeTheAnswerCame(answer: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.foundAsync(host, AutomationsServiceTests.issue(1));
+    AutomationsServiceTests.answers(host, answer);
+    host.automationWatcher.holdCheck = async () => {
+      AutomationsServiceTests.answers(host, "yes");
+      host.automationWatcher.holdCheck = null;
+      await host.automations.holdAsync(new AutomationHoldParams(true));
+      host.timer.advance(Resources.automationAskPeriod);
+      await host.automations.holdAsync(new AutomationHoldParams(false));
+    };
+
+    await host.automations.askAsync();
+    await host.engine.waitForIdle();
+    const before = host.adapter.requests.length;
+    const runs = await AutomationsServiceTests.runsAsync(host);
+    await host.automations.askAsync();
+    await host.engine.waitForIdle();
+    await host.automations.checkAsync();
+
+    Assert.areEqual(0, before);
+    Assert.areEqual(String.empty, runs);
+    Assert.areEqual(2, host.automationWatcher.checks.length);
+    Assert.areEqual("Done: after issue 1 opened", await AutomationsServiceTests.runsAsync(host));
+    Assert.isFalse(host.log.lines.some(t => t.startsWith("The automations couldn't be checked: ")));
+  }
+
+  @TestMethod
+  @TestData(AutomationPlace.Lost, "repository-2", "account-1", Resources.automationOtherRepository, Resources.automationRepositoryReplaced)
+  @TestData(AutomationPlace.Lost, "repository-1", "account-2", Resources.automationOtherAccount, Resources.automationAccountReplaced)
+  @TestData(AutomationPlace.Same, "repository-2", "account-1", Resources.automationOtherRepository, Resources.automationRepositoryReplaced)
+  @TestData(AutomationPlace.Same, "repository-1", "account-2", Resources.automationOtherAccount, Resources.automationAccountReplaced)
+  public async turnsItselfOffWhenALookMeanwhileFindsAnotherIdAndTakesNoLateAnswer(place: AutomationPlace, repositoryId: string, accountId: string, note: string,
+    reason: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.foundAsync(host, AutomationsServiceTests.issue(1));
+    host.automationWatcher.holdCheck = async () => {
+      host.automationWatcher.origin = new AutomationOrigin(repositoryId, accountId);
+      host.automationWatcher.place = place;
+      host.automationWatcher.events = [AutomationsServiceTests.issue(2)];
+      host.timer.advance(Resources.automationWatchInterval);
+      await host.automations.watchAsync();
+    };
+
+    await host.automations.askAsync();
+    await host.engine.waitForIdle();
+    await AutomationsServiceTests.checkAsync(host.automations);
+
+    const { automations: [automation] } = await host.automations.listAsync();
+    Assert.areEqual(0, host.adapter.requests.length);
+    Assert.isFalse(automation?.isOn ?? true);
+    Assert.areEqual(note, automation?.note);
+    Assert.areEqual(`Missed: ${reason}`, await AutomationsServiceTests.runsAsync(host));
+    Assert.areEqual(1, host.automationWatcher.checks.length);
   }
 
   @TestMethod
@@ -2136,11 +2326,15 @@ export class AutomationsServiceTests {
     };
 
     host.automations.start();
-    await begun.promise;
-    await host.automations.runNowAsync(new AutomationIdParams(id));
-    await host.adapter.requested(1);
-    await host.automations.stopClockAsync();
-    await host.engine.waitForIdle();
+    try {
+      await begun.promise;
+      await host.automations.runNowAsync(new AutomationIdParams(id));
+      await host.adapter.requested(1);
+    }
+    finally {
+      await host.automations.stopClockAsync();
+      await host.engine.waitForIdle();
+    }
 
     Assert.areEqual(1, host.automationWatcher.checks.length);
     Assert.areEqual(1, host.adapter.requests.length);
@@ -2153,12 +2347,16 @@ export class AutomationsServiceTests {
     await AutomationsServiceTests.foundAsync(host, AutomationsServiceTests.issue(1));
     host.automationWatcher.strangers = ["7"];
     host.automationWatcher.isQuiet = true;
-    await AutomationsServiceTests.executeAsync(host,
+    host.automationWatcher.holdCheck = () => AutomationsServiceTests.executeAsync(host,
       "CREATE TRIGGER refused BEFORE UPDATE ON automations BEGIN SELECT RAISE(ABORT, 'the disk is full'); END");
 
     host.automations.start();
-    await host.until("The line about the answer", () => host.log.lines.some(t => t.startsWith("The automations couldn't be checked: ")));
-    await host.automations.stopClockAsync();
+    try {
+      await host.until("The line about the answer", () => host.log.lines.some(t => t.startsWith("The automations couldn't be checked: ")));
+    }
+    finally {
+      await host.automations.stopClockAsync();
+    }
 
     Assert.areEqual(0, host.adapter.requests.length);
     Assert.areEqual(1, host.log.lines.filter(t => t.startsWith("The automations couldn't be checked: ")).length);
@@ -2378,6 +2576,13 @@ export class AutomationsServiceTests {
     const { begun } = host.timer;
     host.timer.advance(milliseconds);
     await AutomationsServiceTests.waitsAgainAsync(host, begun);
+  }
+
+  private static answers({ automationWatcher }: CoreHost, answer: string): void {
+    automationWatcher.checkFailure = answer === "broken" ? new Error("Broken") : null;
+    automationWatcher.checkPlace = answer === "hidden" ? AutomationPlace.Hidden : answer === "other repository" ? AutomationPlace.OtherRepository
+      : answer === "other account" ? AutomationPlace.OtherAccount : AutomationPlace.Same;
+    automationWatcher.strangers = answer === "no" ? ["7"] : [];
   }
 
   private static issue(number: number, actorId: string = "7"): AutomationEvent {

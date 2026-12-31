@@ -21272,6 +21272,8 @@ export declare class AutomationOrigin {
   public readonly accountId: string;
   public constructor(repositoryId: string, accountId: string);
   public static fromReader(reader: JsonReader): AutomationOrigin;
+  /** What a later read of the same address is: another repository or another account when an id changed, otherwise what the read said itself. */
+  public placeOf(now: AutomationOrigin, told: AutomationPlace): AutomationPlace;
   public toJson(): JsonObject;
 }
 
@@ -21296,14 +21298,16 @@ export declare class AutomationEvent {
   public readonly isPullRequest: boolean;
   /** The id of the person who caused it, for checks the pull request's author; it is asked about before the start and never told to a teammate. */
   public readonly actorId: string;
-  /** When GitHub first couldn't be asked about it, or null while it could. */
+  /** When GitHub was first asked about it without an answer so far, or null before that and once it answered. */
   public readonly waitsSince: number | null;
   public constructor(key: string, kind: AutomationEventKind, repository: string, number: number, isPullRequest: boolean, actorId: string,
     waitsSince?: number | null);
   public static fromReader(reader: JsonReader): AutomationEvent;
-  /** The event once GitHub couldn't be asked about it; it keeps the first time. */
+  /** The event once GitHub is asked about it; it keeps the first time. */
   public waiting(now: number): AutomationEvent;
-  /** Whether GitHub couldn't be asked about it for an hour, so that it is dropped. */
+  /** The event once GitHub answered, or the question was withdrawn: it waits for no answer. */
+  public answered(): AutomationEvent;
+  /** Whether GitHub gave no answer about it for an hour, so that it is dropped. */
   public hasWaitedLong(now: number): boolean;
   /** The issue's or the pull request's page. */
   public get url(): string;
