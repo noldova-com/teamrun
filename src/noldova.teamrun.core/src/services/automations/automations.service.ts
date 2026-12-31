@@ -15,6 +15,7 @@ import {
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
+import { AutomationPlace } from "../../enums/automation-place.js";
 import type { IAutomationEngine } from "../../interfaces/i-automation-engine.js";
 import type { IAutomationWatcher } from "../../interfaces/i-automation-watcher.js";
 import type { IAutomationsService } from "../../interfaces/i-automations.service.js";
@@ -26,10 +27,12 @@ import type { IMessagesService } from "../../interfaces/i-messages.service.js";
 import type { IProjectsService } from "../../interfaces/i-projects.service.js";
 import type { ITeammatesService } from "../../interfaces/i-teammates.service.js";
 import type { ITimer } from "../../interfaces/i-timer.js";
+import type { AutomationCheck } from "../../models/automation-check.js";
 import type { AutomationEvent } from "../../models/automation-event.js";
 import type { AutomationFindings } from "../../models/automation-findings.js";
 import type { AutomationMode } from "../../models/automation-mode.js";
 import { AutomationModes } from "../../models/automation-modes.js";
+import type { AutomationOrigin } from "../../models/automation-origin.js";
 import { AutomationSend } from "../../models/automation-send.js";
 import { Guid } from "../../models/guid.js";
 import { JsonObjects } from "../../models/json-objects.js";
@@ -53,11 +56,13 @@ export class AutomationsService implements IAutomationsService {
   private readonly log: ILog | null;
   private readonly work: OrderedWork = new OrderedWork();
   private readonly readAt: Map<string, number> = new Map();
+  private readonly askedAt: Map<string, number> = new Map();
   private readonly closing: AbortController = new AbortController();
   private holding: AbortController = new AbortController();
   private waking: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private running: Promise<void> | null = null;
   private reading: Promise<void> | null = null;
+  private asking: Promise<void> | null = null;
   private zoneReadAt: number = Number.NEGATIVE_INFINITY;
   private wereAgentsStopped: boolean = false;
 
@@ -88,6 +93,7 @@ export class AutomationsService implements IAutomationsService {
     this.closing.abort();
     await this.running;
     await this.reading;
+    await this.asking;
   }
 
   public async listAsync(): Promise<AutomationsPayload> {
@@ -228,6 +234,11 @@ export class AutomationsService implements IAutomationsService {
       await this.readOneAsync(next.automation, next.watch);
   }
 
+  public async askAsync(): Promise<void> {
+    for (const { id } of await this.store.listAsync())
+      await this.askOneAsync(id);
+  }
+
   private async changeAsync(workAsync: () => Promise<void>, isUrgent: boolean = false): Promise<AutomationsPayload> {
     return await this.work.runAsync(async () => {
       await workAsync();
@@ -251,6 +262,7 @@ export class AutomationsService implements IAutomationsService {
       let wait: number = Resources.automationCheckInterval;
       try {
         await this.checkAsync();
+        this.asking ??= this.askAllAsync();
         wait = await this.waitOfAsync();
       }
       catch (error) {
@@ -275,6 +287,18 @@ export class AutomationsService implements IAutomationsService {
     }
   }
 
+  private async askAllAsync(): Promise<void> {
+    try {
+      await this.askAsync();
+    }
+    catch (error) {
+      this.log?.write(Resources.formatAutomationsNotChecked(Resources.formatFailureKind(error)));
+    }
+    finally {
+      this.asking = null;
+    }
+  }
+
   private async waitOfAsync(): Promise<number> {
     if ((await this.store.listRunsAsync()).some(t => t.isOpen))
       return Resources.automationFollowInterval;
@@ -285,6 +309,10 @@ export class AutomationsService implements IAutomationsService {
 
   private get isStopping(): boolean {
     return this.closing.signal.aborted || this.holding.signal.aborted;
+  }
+
+  private get stopped(): AbortSignal {
+    return AbortSignal.any([this.closing.signal, this.holding.signal]);
   }
 
   private async isHeldAsync(): Promise<boolean> {
@@ -322,7 +350,7 @@ export class AutomationsService implements IAutomationsService {
   private async readOneAsync(automation: StoredAutomation, watch: AutomationWatch): Promise<void> {
     const { id, cursor, generation } = automation;
     this.readAt.set(id, this.timer.now());
-    const stopped = AbortSignal.any([this.closing.signal, this.holding.signal]);
+    const { stopped } = this;
     let found: AutomationFindings | null = null;
     let unread: string | null = null;
     try {
@@ -331,7 +359,7 @@ export class AutomationsService implements IAutomationsService {
     catch (error) {
       if (stopped.aborted)
         return;
-      unread = error instanceof ServiceException ? error.message : Resources.automationWatchFailed;
+      unread = AutomationsService.unreadOf(error);
       if (unread !== automation.unread)
         this.log?.write(Resources.formatAutomationsNotChecked(Resources.formatFailureKind(error)));
     }
@@ -343,22 +371,157 @@ export class AutomationsService implements IAutomationsService {
   }
 
   private async keepReadAsync(automation: StoredAutomation, found: AutomationFindings | null, unread: string | null): Promise<void> {
-    if (found?.isRestarted === true) {
-      await this.store.putBothAsync(automation.unwatched().with({ isOn: false, note: Resources.automationPlaceLost }),
-        [AutomationsService.unstarted(automation, AutomationRunState.Missed, this.timer.now(), Resources.automationEventsMissed)]);
-      await this.tellAsync();
+    const offNote = Object.isNull(found) ? null : AutomationsService.offNoteOf(found.place);
+    if (!Object.isNull(found) && !Object.isNull(offNote)) {
+      await this.turnOffAsync(automation, offNote, found.place);
       return;
     }
-    const isTold = unread !== automation.unread;
+    const isPassedOver = found?.place === AutomationPlace.Lost;
+    const isTold = unread !== automation.unread || isPassedOver;
     const cursor = found?.cursor ?? automation.cursor;
     if (!isTold && cursor === automation.cursor)
       return;
-    const events = [...new Map([...automation.events, ...found?.events ?? []].map(t => [t.key, t])).values()];
-    await this.store.putAsync(automation.with({ cursor, events, unread }));
+    const events = new Map(automation.events.map(t => [t.key, t]));
+    for (const event of found?.events ?? [])
+      if (!events.has(event.key))
+        events.set(event.key, event);
+    await this.store.putBothAsync(automation.with({ cursor, origin: found?.origin ?? automation.origin, events: [...events.values()], unread }), isPassedOver
+      ? [AutomationsService.unstarted(automation, AutomationRunState.Missed, this.timer.now(), Resources.automationEventsPassedOver)] : []);
     if (isTold)
       await this.tellAsync();
-    if (events.length > 0)
+    if (events.size > 0)
       this.wake();
+  }
+
+  private async turnOffAsync(automation: StoredAutomation, note: string, place: AutomationPlace): Promise<void> {
+    await this.store.putBothAsync(automation.unwatched().with({ isOn: false, note }), [AutomationsService.unstarted(automation, AutomationRunState.Missed,
+      this.timer.now(), place === AutomationPlace.OtherAccount ? Resources.automationAccountReplaced : Resources.automationRepositoryReplaced)]);
+    await this.tellAsync();
+  }
+
+  private static offNoteOf(place: AutomationPlace): string | null {
+    switch (place) {
+      case AutomationPlace.OtherRepository:
+        return Resources.automationOtherRepository;
+      case AutomationPlace.OtherAccount:
+        return Resources.automationOtherAccount;
+      default:
+        return null;
+    }
+  }
+
+  private static unreadOf(error: unknown): string {
+    return error instanceof ServiceException ? error.message : Resources.automationWatchFailed;
+  }
+
+  private async askOneAsync(id: string): Promise<void> {
+    const askedAt = this.timer.now();
+    const ready = await this.work.runAsync(async () => {
+      await this.dropUnansweredAsync(id);
+      return askedAt < (this.askedAt.get(id) ?? Number.NEGATIVE_INFINITY) + Resources.automationWatchInterval ? null : await this.readyAsync(id);
+    }, false);
+    if (Object.isNull(ready))
+      return;
+    const { automation: { events, generation, note }, watch, origin } = ready;
+    const actorIds = new Set(events.map(t => t.actorId));
+    const { stopped } = this;
+    let check: AutomationCheck | null = null;
+    let unread: string = String.empty;
+    this.askedAt.delete(id);
+    try {
+      check = await this.watcher.checkAsync(watch, origin, [...actorIds], stopped);
+    }
+    catch (error) {
+      if (stopped.aborted)
+        return;
+      this.askedAt.set(id, askedAt);
+      unread = AutomationsService.unreadOf(error);
+      if (unread !== note)
+        this.log?.write(Resources.formatAutomationsNotChecked(Resources.formatFailureKind(error)));
+    }
+    await this.work.runAsync(async () => {
+      const current = await this.readyAsync(id);
+      if (Object.isNull(current) || current.automation.generation !== generation)
+        return;
+      if (Object.isNull(check))
+        await this.keepWaitingAsync(current.automation, unread);
+      else
+        await this.startAnsweredAsync(current.automation, actorIds, check);
+    }, false);
+  }
+
+  private async readyAsync(id: string): Promise<{
+    readonly automation: StoredAutomation;
+    readonly watch: AutomationWatch;
+    readonly origin: AutomationOrigin;
+  } | null> {
+    const automation = (await this.store.listAsync()).find(t => t.id === id);
+    if (Object.isUndefined(automation) || await this.isHeldAsync())
+      return null;
+    const { rule: { watch }, origin, events } = automation;
+    if (events.length === 0 || Object.isNull(watch) || Object.isNull(origin))
+      return null;
+    const open = (await this.store.listRunsAsync()).filter(t => t.isOpen);
+    if (open.length >= Resources.automationsAtOnce || open.some(t => t.automationId === id) || await this.isTargetBusyAsync(automation))
+      return null;
+    return await this.waitsAsync(automation) ? null : { automation, watch, origin };
+  }
+
+  private async waitsAsync(automation: StoredAutomation): Promise<boolean> {
+    const note = await this.waitReasonOfAsync(automation, this.recentStartsOf(automation));
+    if (Object.isNull(note))
+      return false;
+    if (automation.note !== note) {
+      await this.store.putAsync(automation.with({ note }));
+      await this.tellAsync();
+    }
+    return true;
+  }
+
+  private recentStartsOf({ starts }: StoredAutomation): readonly number[] {
+    const since = this.timer.now() - Resources.automationStartsPeriod;
+    return starts.filter(t => t > since);
+  }
+
+  private async dropUnansweredAsync(id: string): Promise<void> {
+    const now = this.timer.now();
+    for (const automation of (await this.store.listAsync()).filter(t => t.id === id && t.events.some(u => u.hasWaitedLong(now)))) {
+      await this.store.putBothAsync(automation.with({ events: automation.events.filter(t => !t.hasWaitedLong(now)), note: null }),
+        [this.refused(automation, automation.events.filter(t => t.hasWaitedLong(now)), Resources.automationNotAnswered)]);
+      await this.tellAsync();
+    }
+  }
+
+  private async keepWaitingAsync(automation: StoredAutomation, note: string): Promise<void> {
+    const now = this.timer.now();
+    if (automation.note === note && automation.events.every(t => !Object.isNull(t.waitsSince)))
+      return;
+    await this.store.putAsync(automation.with({ note, events: automation.events.map(t => t.waiting(now)) }));
+    await this.tellAsync();
+  }
+
+  private async startAnsweredAsync(automation: StoredAutomation, askedIds: ReadonlySet<string>, { place, writerIds }: AutomationCheck): Promise<void> {
+    const offNote = AutomationsService.offNoteOf(place);
+    if (!Object.isNull(offNote)) {
+      await this.turnOffAsync(automation, offNote, place);
+      return;
+    }
+    const answered = automation.events.filter(t => askedIds.has(t.actorId));
+    const allowed = answered.filter(t => writerIds.includes(t.actorId));
+    const refused = answered.filter(t => !writerIds.includes(t.actorId));
+    const reason = place === AutomationPlace.Hidden ? Resources.automationRepositoryUnseen : Resources.automationCannotWrite;
+    const skipped = refused.length === 0 ? [] : [this.refused(automation, refused, reason)];
+    const rest = automation.with({ note: null, events: automation.events.filter(t => !answered.includes(t)), starts: this.recentStartsOf(automation) });
+    if (allowed.length === 0)
+      await this.store.putBothAsync(rest, skipped);
+    else
+      await this.launchAsync(rest, skipped, this.timer.now(), Resources.formatAutomationEvents(allowed), allowed);
+    await this.tellAsync();
+    this.wake();
+  }
+
+  private refused(automation: StoredAutomation, events: readonly AutomationEvent[], reason: string): AutomationRun {
+    return AutomationsService.unstarted(automation, AutomationRunState.Skipped, this.timer.now(), Resources.formatAutomationNotStartedAfter(events, reason));
   }
 
   private static workOf({ rule: { teammateId, projectId, chatId, text, watch }, mode: { kind, id, level } }: StoredAutomation): string {
@@ -459,13 +622,11 @@ export class AutomationsService implements IAutomationsService {
   private async checkOneAsync(automation: StoredAutomation): Promise<boolean> {
     const now = this.timer.now();
     const { dueAt } = automation;
-    if (Object.isNull(dueAt) ? automation.events.length === 0 : dueAt > now)
+    if (Object.isNull(dueAt) || dueAt > now)
       return false;
     const runs = await this.store.listRunsAsync();
     const open = runs.find(t => t.automationId === automation.id && t.isOpen);
     if (!Object.isUndefined(open)) {
-      if (Object.isNull(dueAt))
-        return false;
       const reason = open.state === AutomationRunState.WaitsForPerson ? Resources.automationSkippedWaiting : Resources.automationSkippedWorking;
       const skipped = AutomationsService.unstarted(automation, AutomationRunState.Skipped, AutomationsService.lastDueOf(automation, dueAt, now), reason);
       await this.store.putBothAsync(AutomationsService.movedOn(automation, dueAt, now), [...AutomationsService.missedOf(automation, dueAt, now), skipped]);
@@ -473,20 +634,9 @@ export class AutomationsService implements IAutomationsService {
     }
     if (runs.filter(t => t.isOpen).length >= Resources.automationsAtOnce || await this.isTargetBusyAsync(automation))
       return false;
-    const starts = automation.starts.filter(t => t > now - Resources.automationStartsPeriod);
-    const note = await this.waitReasonOfAsync(automation, starts);
-    if (!Object.isNull(note)) {
-      if (automation.note === note)
-        return false;
-      await this.store.putAsync(automation.with({ note }));
-      return true;
-    }
-    const started = automation.with({ note: null });
-    if (Object.isNull(dueAt))
-      await this.launchAsync(started.with({ events: [], starts }), [], now, Resources.formatAutomationEvents(automation.events),
-        automation.events);
-    else
-      await this.launchDueAsync(started, dueAt, now);
+    if (await this.waitsAsync(automation))
+      return false;
+    await this.launchDueAsync(automation.with({ note: null }), dueAt, now);
     return true;
   }
 

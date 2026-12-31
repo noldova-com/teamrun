@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import { type ChatMember, type ChatMemberSettings, ChatMemberParams, type Teammate, TeammateFallback } from "@noldova/teamrun.protocol";
 
@@ -47,18 +48,19 @@ export class ReplyAccounts {
     return new NextAccount(provider, !Object.isNull(home) && registry.has(home.kind) && this.canReply(provider));
   }
 
-  public async choiceInAsync(called: Teammate, chatId: string, limit: AnswerLimit, prepared: ChatMemberSettings | null, tried: Iterable<string>,
+  public async choiceInAsync(called: Teammate, chatId: string | null, limit: AnswerLimit, prepared: ChatMemberSettings | null, tried: Iterable<string>,
     transaction?: SqlTransaction): Promise<SustainChoice> {
-    const member = await this.services.chats.findMemberAsync(new ChatMemberParams(chatId, called.id), transaction);
+    const member = Object.isNull(chatId) ? null : await this.services.chats.findMemberAsync(new ChatMemberParams(chatId, called.id), transaction);
     const teammate = await this.orders.followingAsync(called.inChat(member?.settings ?? null), transaction);
     const { model, effort } = prepared ?? teammate.settingsWith(member?.settings ?? null);
     const own = new TeammateFallback(teammate.providerId, model, effort);
     return this.chooseInAsync(teammate, own, member, chatId, limit, tried, transaction);
   }
 
-  public async chooseInAsync(teammate: Teammate, own: TeammateFallback, member: ChatMember | null, chatId: string, limit: AnswerLimit, tried: Iterable<string>,
+  public async chooseInAsync(teammate: Teammate, own: TeammateFallback, member: ChatMember | null, chatId: string | null, limit: AnswerLimit, tried: Iterable<string>,
     transaction?: SqlTransaction): Promise<SustainChoice> {
-    const passed = new Set([...tried, ...await this.unkeptFallbacksAsync(teammate, chatId, limit, transaction)]);
+    const unkept = Object.isNull(chatId) ? [] : await this.unkeptFallbacksAsync(teammate, chatId, limit, transaction);
+    const passed = new Set([...tried, ...unkept]);
     const current = await this.sustain.currentOfAsync(teammate, member, transaction);
     const pinned = this.sustain.pinnedOf(teammate, member);
     return new SustainChoice(teammate, own, await this.sustain.chooseAsync(teammate, own, passed, current, transaction, pinned));

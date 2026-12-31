@@ -15,6 +15,7 @@ import { ProvidersCommand } from "./providers-command.js";
 import { AddProviderCommand } from "./add-provider-command.js";
 import { ApprovalsCommand } from "./approvals-command.js";
 import { CommandCaller } from "./command-caller.js";
+import { AskListCommand } from "./ask-list-command.js";
 import { AskCommand } from "./ask-command.js";
 import { CancelCommand } from "./cancel-command.js";
 import { ChatCommand } from "./chat-command.js";
@@ -82,6 +83,8 @@ export class CliPart implements ICliPart {
       new MessagesCommand(client, this.powerShell),
       new ReadCutCommand(client, this.powerShell),
       new ReadContentCommand(client),
+      new AskListCommand(client, Resources.askProvidersCommand),
+      new AskListCommand(client, Resources.askTeammatesCommand),
       new AskCommand(client, this.input, this.host, new CommandCaller(this.platform, this.environment)),
       sender,
       new ChatCommand(client, sender, this.powerShell),

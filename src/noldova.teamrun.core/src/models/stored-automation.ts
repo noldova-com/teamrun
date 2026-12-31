@@ -15,6 +15,7 @@ import { Resources } from "../resources.js";
 import { AutomationEvent } from "./automation-event.js";
 import { AutomationMode } from "./automation-mode.js";
 import { AutomationModes } from "./automation-modes.js";
+import { AutomationOrigin } from "./automation-origin.js";
 
 export class StoredAutomation {
   public readonly id: string;
@@ -28,13 +29,14 @@ export class StoredAutomation {
   public readonly note: string | null;
   public readonly unread: string | null;
   public readonly cursor: string | null;
+  public readonly origin: AutomationOrigin | null;
   public readonly events: readonly AutomationEvent[];
   public readonly starts: readonly number[];
   public readonly generation: number;
 
   public constructor(id: string, rule: AutomationRule, mode: AutomationMode, isOn: boolean, dueAt: number | null,
     zone: string, ownChatId: string | null, failures: number, note: string | null, unread: string | null, cursor: string | null,
-    events: readonly AutomationEvent[], starts: readonly number[], generation: number) {
+    origin: AutomationOrigin | null, events: readonly AutomationEvent[], starts: readonly number[], generation: number) {
     this.id = id;
     this.rule = rule;
     this.mode = mode;
@@ -46,13 +48,14 @@ export class StoredAutomation {
     this.note = note;
     this.unread = unread;
     this.cursor = cursor;
+    this.origin = origin;
     this.events = [...events];
     this.starts = [...starts];
     this.generation = generation;
   }
 
   public static create(id: string, rule: AutomationRule, mode: AutomationMode, dueAt: number | null, zone: string): StoredAutomation {
-    return new StoredAutomation(id, rule, mode, true, dueAt, zone, null, 0, null, null, null, [], [], 0);
+    return new StoredAutomation(id, rule, mode, true, dueAt, zone, null, 0, null, null, null, null, [], [], 0);
   }
 
   public static fromJson(value: unknown): StoredAutomation {
@@ -64,9 +67,15 @@ export class StoredAutomation {
       reader.readInteger(Resources.failuresField), reader.readNullableString(Resources.noteField),
       reader.hasField(Resources.unreadField) ? reader.readNullableString(Resources.unreadField) : null,
       reader.hasField(Resources.cursorField) ? reader.readNullableString(Resources.cursorField) : null,
+      StoredAutomation.originFrom(reader),
       reader.hasField(Resources.eventsField) ? reader.readObjectArray(Resources.eventsField).map(t => AutomationEvent.fromReader(t)) : [],
       reader.hasField(Resources.startsField) ? reader.readNumberArray(Resources.startsField) : [],
       reader.hasField(Resources.generationField) ? reader.readInteger(Resources.generationField) : 0);
+  }
+
+  private static originFrom(reader: JsonReader): AutomationOrigin | null {
+    const origin = reader.hasField(Resources.originField) ? reader.readNullableObject(Resources.originField) : null;
+    return Object.isNull(origin) ? null : AutomationOrigin.fromReader(origin);
   }
 
   public with(change: IAutomationChange): StoredAutomation {
@@ -74,12 +83,12 @@ export class StoredAutomation {
       Object.isUndefined(change.dueAt) ? this.dueAt : change.dueAt, change.zone ?? this.zone,
       Object.isUndefined(change.ownChatId) ? this.ownChatId : change.ownChatId, change.failures ?? this.failures,
       Object.isUndefined(change.note) ? this.note : change.note, Object.isUndefined(change.unread) ? this.unread : change.unread,
-      Object.isUndefined(change.cursor) ? this.cursor : change.cursor, change.events ?? this.events, change.starts ?? this.starts,
-      change.generation ?? this.generation);
+      Object.isUndefined(change.cursor) ? this.cursor : change.cursor, Object.isUndefined(change.origin) ? this.origin : change.origin,
+      change.events ?? this.events, change.starts ?? this.starts, change.generation ?? this.generation);
   }
 
   public unwatched(): StoredAutomation {
-    return this.with({ unread: null, cursor: null, events: [], generation: this.generation + 1 });
+    return this.with({ unread: null, cursor: null, origin: null, events: [], generation: this.generation + 1 });
   }
 
   public get sender(): SenderAutomation {
@@ -117,6 +126,7 @@ export class StoredAutomation {
       [Resources.noteField]: this.note,
       [Resources.unreadField]: this.unread,
       [Resources.cursorField]: this.cursor,
+      [Resources.originField]: this.origin?.toJson() ?? null,
       [Resources.eventsField]: this.events.map(t => t.toJson()),
       [Resources.startsField]: this.starts,
       [Resources.generationField]: this.generation

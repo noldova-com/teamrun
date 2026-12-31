@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 import { MethodFailureException } from "@noldova/desktop.runtime";
-import { AutomationEvent, AutomationFindings, type IAutomationWatcher } from "@noldova/teamrun.core";
+import { AutomationCheck, AutomationEvent, AutomationFindings, AutomationOrigin, AutomationPlace, type IAutomationWatcher } from "@noldova/teamrun.core";
 import { AutomationEventKind, type AutomationWatch, ErrorCode, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -24,20 +24,47 @@ export class GitHubAutomationWatcher implements IAutomationWatcher {
   }
 
   public static isRepositoryEvents(service: object): service is IGitHubRepositoryEvents {
-    return "readAsync" in service && typeof service.readAsync === "function";
+    return "readAsync" in service && typeof service.readAsync === "function"
+      && "checkActorsAsync" in service && typeof service.checkActorsAsync === "function";
   }
 
   public async readAsync(watch: AutomationWatch, cursor: string | null, signal: AbortSignal): Promise<AutomationFindings> {
+    return await this.askAsync(async service => {
+      const { rows, until, restart, repositoryId, accountId, isSignedIn } = await service.readAsync(Resources.gitHubHost, watch.repository,
+        Resources.gitHubEventKinds[watch.event], cursor, signal);
+      if (Object.isNull(until) || Object.isNull(repositoryId) || Object.isNull(accountId))
+        throw GitHubAutomationWatcher.unread(isSignedIn ? Resources.formatAutomationRepositoryHidden(watch.repository)
+          : ProtocolResources.automationGitHubSignedOut);
+      const events = rows.flatMap(t => Object.isNull(t.actorId) || !GitHubAutomationWatcher.mayStart(watch, t) ? []
+        : [new AutomationEvent(`${watch.event}-${t.id}`, watch.event, watch.repository, t.number, t.isPullRequest, t.actorId)]);
+      const place = Object.isNull(restart) ? AutomationPlace.Same : Resources.gitHubRestarts.get(restart) ?? AutomationPlace.Lost;
+      return new AutomationFindings(events, until, place, new AutomationOrigin(repositoryId, accountId));
+    });
+  }
+
+  public async checkAsync(watch: AutomationWatch, origin: AutomationOrigin, actorIds: readonly string[], signal: AbortSignal): Promise<AutomationCheck> {
+    return await this.askAsync(async service => {
+      const writers: string[] = [];
+      for (let first = 0; first < actorIds.length; first += Resources.gitHubActorsAtOnce) {
+        const { state, writerIds } = await service.checkActorsAsync(Resources.gitHubHost, watch.repository, origin.repositoryId, origin.accountId,
+          actorIds.slice(first, first + Resources.gitHubActorsAtOnce), signal);
+        const place = Resources.gitHubCheckStates.get(state);
+        if (Object.isUndefined(place))
+          throw GitHubAutomationWatcher.unread(ProtocolResources.automationGitHubSignedOut);
+        if (place !== AutomationPlace.Same)
+          return new AutomationCheck(place, []);
+        writers.push(...writerIds);
+      }
+      return new AutomationCheck(AutomationPlace.Same, writers);
+    });
+  }
+
+  private async askAsync<T>(ask: (service: IGitHubRepositoryEvents) => Promise<T>): Promise<T> {
     const service = this.find();
     if (Object.isNull(service))
       throw GitHubAutomationWatcher.unread(Resources.automationGitHubNotOn);
     try {
-      const { rows, until, isRestarted, isSignedIn } = await service.readAsync(Resources.gitHubHost, watch.repository, Resources.gitHubEventKinds[watch.event],
-        cursor, signal);
-      if (Object.isNull(until))
-        throw GitHubAutomationWatcher.unread(isSignedIn ? Resources.formatAutomationRepositoryHidden(watch.repository) : ProtocolResources.automationGitHubSignedOut);
-      return new AutomationFindings(rows.filter(t => GitHubAutomationWatcher.mayStart(watch, t))
-        .map(t => new AutomationEvent(`${watch.event}-${t.id}`, watch.event, watch.repository, t.number, t.isPullRequest)), until, isRestarted);
+      return await ask(service);
     }
     catch (error) {
       throw error instanceof MethodFailureException ? GitHubAutomationWatcher.unread(error.failure.message) : error;
@@ -45,7 +72,9 @@ export class GitHubAutomationWatcher implements IAutomationWatcher {
   }
 
   private static mayStart(watch: AutomationWatch, event: IGitHubRepositoryEvent): boolean {
-    return event.canWrite && !(watch.event === AutomationEventKind.Commented && event.isOwn) && (!watch.isOnlyMine || event.isOnOwnItem);
+    const isCheck = watch.event === AutomationEventKind.CheckFailed || watch.event === AutomationEventKind.CheckPassed;
+    return event.canWrite && !(isCheck && event.isFromFork) && !(watch.event === AutomationEventKind.Commented && event.isOwn)
+      && (!watch.isOnlyMine || event.isOnOwnItem);
   }
 
   private static unread(message: string): ServiceException {

@@ -88,6 +88,7 @@ export class ClaudeAdapter implements IProviderAdapter {
   private static readonly launch: SharedMcpLaunch = new SharedMcpLaunch();
   private static readonly speeds: readonly ProviderSpeed[] = [new ProviderSpeed(Resources.claudeStandardSpeed, Resources.claudeStandardSpeedName),
     new ProviderSpeed(Resources.claudeFastSpeed, Resources.claudeFastSpeedName)];
+  public keepSpeedCatalogAsync: ((provider: Provider, list: ProviderModelList) => Promise<void>) | null = null;
   public readonly takesTeamRunTools: boolean = true;
   public readonly answersPersonByTool: boolean = true;
   public readonly takesNotes: boolean = true;
@@ -514,7 +515,12 @@ export class ClaudeAdapter implements IProviderAdapter {
     const stop = (): void => stopped.resolve(null);
     signal.addEventListener(Resources.abortEvent, stop, { once: true });
     try {
-      return await Promise.race([this.listModels(provider).then(t => t.models, () => []), stopped.promise]);
+      const models = this.listModels(provider).then(async list => {
+        if (!Object.isNull(provider))
+          await this.keepSpeedCatalogAsync?.(provider, list);
+        return list.models;
+      }, () => []);
+      return await Promise.race([models, stopped.promise]);
     }
     finally {
       signal.removeEventListener(Resources.abortEvent, stop);

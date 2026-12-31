@@ -891,11 +891,22 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The methods a window or a program can call are registered only after that, since the engine would take a reply they start for one the last run left.
 - Each TeamRun method is a Noldova Desktop method named `teamrun.<method>`, with the method's first letter lowered, such as `teamrun.projectOpen`.
 - A program pipes a question into `teamrun teamrun ask`.
-  Only the command-line client can call `teamrun.teammateAsk`.
+  Only the command-line client can call `teamrun.teammateAsk`, `teamrun.modelAsk`, `teamrun.askTeammateList` and `teamrun.askProviderList`.
+  The lists read saved choices without starting a provider or checking sign-in.
+  `AskCatalogs` keeps only model ids, names, efforts and defaults in `askModels` in each provider's record after a complete read.
+  Pi returns its ordinary list immediately and reads the models available without extensions in the background once per refresh.
+  A newer complete question catalog takes precedence over an older read still in progress.
+  A failed or partial read leaves the last list intact.
+  Changing the server address or profile folder drops the list and prevents a read from the old location from replacing it.
+  Removing the provider removes its list.
+  Without an enabled account order, a question uses the teammate's own account or the provider the caller named.
+  Within an enabled order, `SustainRouter` chooses an account for the requested model as it does for a reply, without moving the order or trying another model.
+  The provider list keeps the requested id and describes the account that would answer.
   `AskCommand` checks the optional schema before sending anything, and checks the answer against it once, without a retry.
-  `TeammateAskMethod` checks the teammate's provider, sign-in and plan limits, then calls `askIsolated` in the data directory's `questions` folder.
+  `TeammateAskMethod` checks the selected provider, sign-in and plan limits, then calls `askIsolated` in the data directory's `questions` folder.
+  Only a complete catalog can rule out the model or effort of a direct question.
   Only Claude, Local and Pi's built-in providers can answer.
-  They get the teammate's model, effort and speed, with no chat history, tools, shared servers or approvals.
+  They get the teammate's model, effort and speed or the caller's model and effort, with no chat history, tools, shared servers or approvals.
   If isolation is unavailable the request ends with `IsolationUnavailable`.
   It never starts an ordinary turn.
   The command watches its parent until the answer arrives.
@@ -1043,11 +1054,13 @@ Product names and trademarks, such as the providers' names above, belong to thei
   So the rows in view as a scroll starts are copied before they leave, a later row can be drawn light when no full one is on the page any more, and opening a chat copies nothing.
   It drops all copies when the chat's width, theme or text size changes and when the chat closes.
   It keeps at most 64 copies, `lightCopyLimit`, and drops the one drawn from longest ago first.
+  A reply with a check has a copy of its own, since each card's words differ: its shape says all that the card shows, `WorkCheckStoreService.lookOf`, and the row is copied only while its card says the same on `data-check-look`.
+  When a check changes while a copy of its reply is on the page, `DrawnCheck` tells and the list draws the full row at once, so no press meets a card as it was before.
   A light row has the full row's exact height, so nothing moves when it is replaced.
   Only the colors in a code block come with the full row.
   A stopped reply keeps its label, a failed one its error, and a reply without a text the line that says what it did last, so a light row says the same as the full one.
-  A row it can't draw exactly stays full: a running, urgent or waiting message, an error that offers something to do, that says a plan is used up or that stopped a hand-off, a message from a program, a reply with visible steps, a reply with a check, a formula, an open files card or a message sent into it, the chat's last row, and any line other than a message.
-  A row's styles are on the page only while a component of its kind is alive, so the history keeps one hidden warm-up and one hidden files card from its first light row on.
+  A row it can't draw exactly stays full: a running, urgent or waiting message, an error that offers something to do, that says a plan is used up or that stopped a hand-off, a message from a program, a reply with visible steps, a reply whose check runs or is being answered, a formula, an open files card or a message sent into it, the chat's last row, and any line other than a message.
+  A row's styles are on the page only while a component of its kind is alive, so the history keeps one hidden warm-up, one hidden files card and one hidden check card from its first light row on.
   A message's styles ask what stands in it from what the message says about itself, not with `:has()`, since the browser checks every such rule again on each change in a long reply: the kit writes each part's kind and its neighbours' on the part (`data-nol-part`, `data-nol-previous`, `data-nol-next`) and the last one's on the content (`data-nol-ends`), and `HistoryMessageComponent` puts classes such as `holds-copy` and `shows-live-step` on the message.
   A rule that still uses `:has()` looks into a small place, such as the footer or a picture's paragraph, or only where one of these marks says that there is something to find; a sent message's bubble has no marks, so its rules look at its few parts.
 - A copy of a selection that runs over rows the list doesn't draw is made of the drawn text at its two ends and of the words of the rows between them, which the history and the Activity, Changes and Plan panels give the kit's list (`nolVirtualRowCopied`).
@@ -2627,7 +2640,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   At most two runs work at once; a time that comes while the automation's own run still works, or waits for the person, is listed as skipped, and one whose chat is busy or whose account, and every teammate it could hand over to in that chat, has no usage left waits.
   After three failures in a row, the automation is turned off with the reason.
   For a rule that waits for GitHub, `AutomationsService.watchAsync` looks through `IAutomationWatcher` once a minute, beside the clock, so a slow answer never holds up a due time.
-  `GitHubAutomationWatcher` reads the GitHub module's service `git-github.repositoryEvents`, found as an optional dependency's service, and passes on only what a person who can write to the repository caused, never a comment of the signed-in account's own, and for a rule about one's own items only those.
+  `GitHubAutomationWatcher` reads the GitHub module's service `git-github.repositoryEvents`, found as an optional dependency's service, and passes on only what a person who can write to the repository caused, never a comment of the signed-in account's own, never checks of a pull request from a fork, and for a rule about one's own items only those.
   Each automation keeps the place its last look reached, which only the GitHub module reads, and the events that wait for a run; the first look only finds that place, so nothing earlier starts a run.
   Turning it on or off, or saving anything but another name or time, starts over the same way: it drops the place and the waiting events, and an answer still on its way counts for nothing, since each look carries the automation's `generation`.
   The automation that wasn't looked at for the longest is looked at next.
@@ -2635,7 +2648,11 @@ Product names and trademarks, such as the providers' names above, belong to thei
   GitHub starts one automation at most six times an hour, which the automation counts itself, and the automation says when it waits for that; its set times don't count and aren't held up by it.
   The run's message is the saved task and, below it, each event's kind, repository, number and address, with the order to read what others wrote there as information; it holds no title, text or name.
   Why GitHub can't be read, such as nobody being signed in, shows as the automation's note until a look succeeds.
-  When the GitHub module can't go on from the place, since too much happened, it was too long ago or another repository has the address now, the automation drops its waiting events, lists what happened as missed and turns itself off, until the person has checked the repository and turns it on again.
+  When the GitHub module can't go on from the place, since too much happened or it was too long ago, the automation stays on, goes on from now and lists that older events were skipped.
+  Right before events start a run, `AutomationsService.askAsync` asks GitHub, beside the clock too, whether the repository and the account are still the ones the events were read with, by their ids, and whether each person who caused one can still write there.
+  After the answer it looks at everything else again, such as a change of the automation, a hold or a busy chat, and starts the run in the same turn of its queue, with only the events whose person may write; the others are listed as skipped with the reason.
+  While GitHub gives no answer, the events wait, with the reason as the automation's note, and TeamRun asks again once a minute; after an hour, also one TeamRun was closed for, they are dropped and listed as skipped, so no event ever starts a run unasked.
+  When another repository has the address now, or TeamRun uses another account for it, the automation drops its waiting events, lists why and turns itself off until the person turns it on again.
   Holding them all cancels the running replies and keeps new ones from starting until the hold ends, also after a restart; stopping all agents keeps new ones from starting too, and `AutomationsPayload.areAgentsStopped` says so at once, since the runtime part wakes the clock then.
   `ComputerZone` reads the computer's time zone in a new process, since a running one keeps the zone it started with: when a rule is saved or turned on, every five minutes, and before a due run, so the next time follows a changed zone.
   In the window, `AutomationStoreService` holds the automations and runs the runtime last told and sends each change, and `AutomationDialogComponent` adds or changes one.

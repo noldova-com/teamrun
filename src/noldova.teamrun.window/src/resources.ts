@@ -108,6 +108,11 @@ export class Resources {
   public static readonly scrollInputEvents: readonly string[] = ["wheel", "pointerdown", "keydown"];
   public static readonly lightCodeHeight: number = 32;
   public static readonly editsInput: string = "edits";
+  public static readonly chatIdInput: string = "chatId";
+  public static readonly messageIdInput: string = "messageId";
+  public static readonly writerInput: string = "writer";
+  public static readonly workInput: string = "work";
+  public static readonly timeInput: string = "time";
   public static readonly headingWordsSelector: string = ".work-fixed";
   public static readonly workerWordsSelector: string = ".work-worker .work-fixed";
   public static readonly namesLeftOutAttribute: string = "data-names-left-out";
@@ -1339,8 +1344,6 @@ export class Resources {
   public static readonly startNewSessionLabel: string = "Start a new session";
   public static readonly programFocusOrigin: FocusOrigin = "program";
   public static readonly personAuthorId: string = "person";
-  public static readonly teammateColorCount: number = 8;
-  public static readonly defaultTeammateColor: number = 1;
   public static readonly teammateColorHashOffset: number = 2166136261;
   public static readonly teammateColorHashPrime: number = 16777619;
   public static readonly historyEstimate: number = 160;
@@ -2033,6 +2036,8 @@ export class Resources {
   public static readonly scratchFoldersPageName: string = "teamrun.scratchFolders";
   public static readonly privateFoldersPageName: string = "teamrun.privateFolders";
   public static readonly lightCheckTextSelector: string = "nol-teamrun-work-check p";
+  public static readonly lightCheckSelector: string = "nol-teamrun-work-check";
+  public static readonly checkLookAttribute: string = "data-check-look";
   public static readonly windowsPlatformPrefix: string = "Win";
   public static readonly trashName: string = ProtocolResources.trashNameOf(navigator.platform);
   public static readonly scratchFoldersTitle: string = "Scratch folders";
