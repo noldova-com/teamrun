@@ -434,6 +434,24 @@ describe("PullRequestWatch", () => {
     }
   });
 
+  it("passes on a failure that isn't a read's when it tells the engine of a merge", async () => {
+    const failures = UnhandledRejections.catch();
+    try {
+      state = ReferenceState.Open;
+      const read = watch.follow(feature);
+      await Wait.until(() => expect(read()?.pullRequest?.item.state).toBe(ReferenceState.Open));
+      state = ReferenceState.Merged;
+      context.answer(MethodName.PullRequestEnd, () => PullRequestSamples.fault());
+      timer.fire();
+
+      await Wait.until(() => expect(failures.reasons.map(t => t instanceof TypeError)).toEqual([true]));
+      expect(read()?.pullRequest?.item.state).toBe(ReferenceState.Merged);
+    }
+    finally {
+      failures.stop();
+    }
+  });
+
   it("passes on a failure that isn't a read's when it reads a pull request by its number", async () => {
     const failures = UnhandledRejections.catch();
     try {

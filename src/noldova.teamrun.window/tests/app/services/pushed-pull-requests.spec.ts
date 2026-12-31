@@ -1050,6 +1050,20 @@ describe("PushedPullRequests", () => {
     await expect(pushed.startAsync()).rejects.toThrow(TypeError);
   });
 
+  it("lets a fault of its own through when it reads which pull requests ended", async () => {
+    const rejections = UnhandledRejections.catch();
+    try {
+      context.answer(MethodName.PullRequestsOpen, () => PullRequestSamples.fault());
+
+      await pushed.startAsync();
+
+      await Wait.until(() => expect(rejections.reasons.map(t => t instanceof TypeError)).toEqual([true]));
+    }
+    finally {
+      rejections.stop();
+    }
+  });
+
   it("stops waiting and reading once it is let go", async () => {
     failure = PullRequestSamples.failure("offline");
     await pushed.startAsync();
