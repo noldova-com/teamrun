@@ -15,7 +15,8 @@ What each provider can do once it runs is on [What each provider can do](provide
    Each card says whether it's installed, and whether TeamRun installs it or you do.
 3. Keep the **Name** TeamRun fills in, such as Personal or Work, or type your own.
    It shows as, for example, "Personal · Codex".
-4. Choose **Add and sign in**, or **Add** for a provider that signs in through a terminal, such as Claude Code.
+4. Choose **Add and sign in**.
+   The button says **Add** for a provider that signs in through a terminal, such as Claude Code, and when you gave a server address or an existing folder.
    If TeamRun needs to install the tool, you can follow the progress or choose **Cancel**.
    See [Sign in](#sign-in) for what happens next.
 

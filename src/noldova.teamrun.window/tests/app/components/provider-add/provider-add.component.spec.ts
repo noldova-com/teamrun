@@ -255,6 +255,18 @@ describe("ProviderAddComponent", () => {
     await Wait.until(() => expect(part.save.textContent?.trim()).toBe(Resources.addOnlyLabel));
   });
 
+  it("labels Add as Add for a server address, which it only checks, and as Add and sign in again once the address is gone", async () => {
+    const servedCodex = new ProviderKind("codex", "Codex", true, true, null, null, false, null, false, null, true, null, null, false, false, undefined, null,
+      false, true, true, true, [], true);
+    part = await ProviderAddPart.createAsync(null, t => t.answer(MethodName.ProviderKindList, () => [servedCodex.toJson()]));
+    await Wait.until(() => expect(part.save.textContent?.trim()).toBe(Resources.addAndSignInLabel));
+
+    part.typeAddress("http://127.0.0.1:11434/v1");
+    await Wait.until(() => expect(part.save.textContent?.trim()).toBe(Resources.addOnlyLabel));
+    part.typeAddress("  ");
+    await Wait.until(() => expect(part.save.textContent?.trim()).toBe(Resources.addAndSignInLabel));
+  });
+
   it("shows a type that holds one account, already taken, as an off card with its reason and a muted name, and chooses the next free type", async () => {
     part = await ProviderAddPart.createAsync(null, t => t.answer(MethodName.ProviderKindList, () => [singleCodex.toJson(), SampleData.claude.toJson()]));
     const taken = part.card("Codex");
