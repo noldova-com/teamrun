@@ -247,18 +247,29 @@ export class SendPlanner {
       const attachments = this.attachments.save(params.attachments);
       let answered: readonly PersonFlag[] = [];
       let usedOrder: readonly string[] = [];
+      let modeVersion: number | undefined;
+      const requireSender = (): void => {
+        if (!Object.isNull(origin)
+          && (origin.run.isCancelled || Object.isNull(params.senderToken) || this.state.turns.get(params.senderToken) !== origin))
+          throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
+        if (!Object.isUndefined(sending) && sending.modeGeneration !== generation)
+          throw new ServiceException(ErrorCode.Unauthorized, Resources.sendNotAllowed, [chat.id]);
+      };
+      const requireAllowed = (): void => {
+        requireSender();
+        if (!Object.isUndefined(sending) && (!sending.isModeSettled || sending.modeVersion !== modeVersion))
+          throw new ServiceException(ErrorCode.Conflict, Resources.sendChangedBeforeAllowed, [chat.id]);
+      };
       const storeAsync = async (transaction: SqlTransaction): Promise<StoredSend> => {
         await this.requireUnmovedAsync(chat, transaction);
         const busy = !Object.isNull(await this.savingSends.findOpenReplyAsync(chat.id, transaction)) || !Object.isNull(this.findGroup(chat.id));
         const joining = Object.isNull(sender) && Object.isNull(place) ? null : this.findGroup(chat.id);
         if (busy && Object.isNull(joining))
           throw new ReplyInProgressException(chat);
-        if (!Object.isNull(origin) && (Object.isNull(params.senderToken) || this.state.turns.get(params.senderToken) !== origin))
-          throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
-        if (!Object.isUndefined(sending) && sending.modeGeneration !== generation)
-          throw new ServiceException(ErrorCode.Unauthorized, Resources.sendNotAllowed, [chat.id]);
+        requireSender();
         if (!Object.isNull(group) && joining !== group)
           throw new ServiceException(ErrorCode.Conflict, Resources.replyEndedWhileSent, [chat.id]);
+        modeVersion = sending?.modeVersion;
         used = Object.isNull(origin) ? plan : await this.planSendAsync(params, false, origin, null, transaction);
         if (!Object.isNull(origin) && (await this.askOfAsync(used, params, transaction)).binding !== shown)
           throw new ServiceException(ErrorCode.Conflict, Resources.sendChangedBeforeAllowed, [chat.id]);
@@ -320,6 +331,7 @@ export class SendPlanner {
       };
       const { message, pending, wake, opening, joined, joining, flags, moved } = await this.savingSends.saveAsync(send, new SentMessageSave(chat.id,
         storeAsync,
+        requireAllowed,
         (stored, transaction) => this.takeBackAsync(stored, answered, send.mark, transaction),
         () => this.attachments.discard(attachments),
         () => this.removals.finishAsync(AttachmentNames.sent(attachments.map(t => t.path)),

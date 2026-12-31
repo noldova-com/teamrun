@@ -179,6 +179,7 @@ export class SavingSends {
       const stored = await save.storeAsync(transaction);
       await send.mark?.storeAsync(transaction);
       await send.tie?.afterAsync(save.repliesOf(stored), transaction);
+      save.requireAllowed();
       send.requireWanted();
       undo.keep(stored);
       send.replies = save.repliesOf(stored);

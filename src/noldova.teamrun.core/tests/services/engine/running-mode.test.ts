@@ -14,8 +14,8 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { ApprovalAsk, AutomationMode, AutomationSend, ChatEngine, PermissionAnswer, PermissionAsk, Resources, TurnDetail } from "@noldova/teamrun.core";
 import { type Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, type Chat, ChatIdParams,
   ChatMemberModeParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams, DetailKind, Harness, type Message,
-  MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, MethodName, ProviderKind, ReplyPlan, Request, SenderAutomation, SenderEnvironment, type Teammate,
-  TeammateCreateParams, TeammateUpdateParams } from "@noldova/teamrun.protocol";
+  MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, MethodName, ProviderKind, ReplyPlan, Request, SenderAutomation, SenderEnvironment,
+  type Teammate, TeammateCreateParams, TeammateUpdateParams } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
@@ -527,6 +527,47 @@ export class RunningModeTests {
     await turn.endAsync();
 
     Assert.areEqual("ask", turn.taken.join("|"));
+    Assert.areEqual(0, (await host.messages.listAsync(new MessageListParams(other.id, null))).length);
+  }
+
+  @TestMethod
+  @TestData("chosen")
+  @TestData("replaced")
+  @TestData("stopped")
+  public async storesNoSendOnceItsReplyMayNoLongerSendItWhileItIsBeingStored(change: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await RunningModeTests.arrangeAsync(host);
+    const other = await host.createChatAsync();
+    host.allowsSends = false;
+    await RunningModeTests.chooseAsync(host, chat, bob, "all");
+    const turn = new SwitchableTurn(host, []);
+    await RunningModeTests.startAsync(host, chat, bob, turn, 0);
+    const reply = await RunningModeTests.replyAsync(host, chat);
+    const insert = host.messages.insertAsync.bind(host.messages);
+    let changing: Promise<unknown> | null = null;
+    const inserting = mock.method(host.messages, "insertAsync", (message: Message, transaction?: SqlTransaction, originId?: string | null) => {
+      if (message.chatId === other.id)
+        changing ??= change === "stopped" ? host.engine.cancelAsync(new MessageIdParams(reply.id))
+          : host.engine.setMemberModeAsync(new ChatMemberModeParams(chat.id, bob.id, change === "chosen" ? "ask" : "edit"));
+      return insert(message, transaction, originId);
+    });
+
+    try {
+      const sending = Assert.throwsAsync(() => host.engine.sendAsync(RunningModeTests.sendFrom(host, other)), ServiceException);
+      if (change !== "stopped") {
+        await host.until("the request", async () => (await RunningModeTests.openAsync(host, chat)).length === 1, host.runs());
+        await RunningModeTests.answerAllAsync(host, chat, "deny");
+      }
+      const refused = await sending;
+      await changing;
+
+      Assert.areEqual(change === "stopped" ? Resources.senderTurnEnded : Resources.sendNotAllowed, refused.info.message);
+    }
+    finally {
+      inserting.mock.restore();
+    }
+    await turn.endAsync();
+
     Assert.areEqual(0, (await host.messages.listAsync(new MessageListParams(other.id, null))).length);
   }
 

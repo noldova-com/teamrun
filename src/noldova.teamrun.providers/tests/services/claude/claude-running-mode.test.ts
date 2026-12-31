@@ -17,6 +17,7 @@ import { TimeoutException, TurnOutcome, WakeTurn } from "@noldova/teamrun.core";
 import { DetailKind } from "@noldova/teamrun.protocol";
 import { AgentSdkQueryFactory, ClaudeAdapter, ClaudeChat, CommandRunner, ProcessCommand, ProviderTimings, Resources } from "@noldova/teamrun.providers";
 
+import { AdapterEnding } from "../../fixtures/adapter-ending.fixture.js";
 import { ClaudeTestHost } from "../../fixtures/claude-test-host.fixture.js";
 import { FakeClaudeQuery, type FakeQueryStep } from "../../fixtures/fake-claude-query.fixture.js";
 import { GateStep } from "../../fixtures/gate-step.fixture.js";
@@ -37,6 +38,7 @@ import { WatchingProcessStarter } from "../../fixtures/watching-process-starter.
 
 @TestClass
 export class ClaudeRunningModeTests {
+  private static readonly askLimit: number = 5000;
   private static readonly outputTokens: number = 32_768;
 
   @TestMethod
@@ -49,10 +51,11 @@ export class ClaudeRunningModeTests {
     const gate = new GateStep();
     const query = ClaudeRunningModeTests.query(host, [gate]);
     const adapter = host.createAdapter();
+    await using ending = new AdapterEnding(adapter, () => gate.open());
     const listener = new RecordingTurnListener();
     const modes = new SwitchedClaude(listener);
 
-    const running = adapter.runTurn(host.createRequest("Start", null, null, null, null, null, started), listener, new AbortController().signal);
+    const running = ending.follow(adapter.runTurn(host.createRequest("Start", null, null, null, null, null, started), listener, new AbortController().signal));
     await modes.offeredAsync();
     const taken = await modes.chooseAsync(chosen);
     gate.open();
@@ -73,11 +76,12 @@ export class ClaudeRunningModeTests {
     const gate = new GateStep();
     const query = ClaudeRunningModeTests.query(host, [gate, ClaudeRunningModeTests.askOf("mode")]);
     const adapter = host.createAdapter();
+    await using ending = new AdapterEnding(adapter, () => gate.open());
     const listener = new RecordingTurnListener();
     listener.defaultDecision = Resources.claudeDenyDecision;
     const modes = new SwitchedClaude(listener);
 
-    const running = adapter.runTurn(host.createRequest("Start", null, null, null, null, null, started), listener, new AbortController().signal);
+    const running = ending.follow(adapter.runTurn(host.createRequest("Start", null, null, null, null, null, started), listener, new AbortController().signal));
     await modes.offeredAsync();
     const taken = await modes.chooseAsync(chosen);
     gate.open();
@@ -96,11 +100,12 @@ export class ClaudeRunningModeTests {
     const gate = new GateStep();
     const query = ClaudeRunningModeTests.query(host, [gate]);
     const adapter = host.createAdapter();
+    await using ending = new AdapterEnding(adapter, () => gate.open());
     const listener = new RecordingTurnListener();
     const modes = new SwitchedClaude(listener);
 
-    const running = adapter.runTurn(host.createRequest("Start", null, null, null, null, null, Resources.bypassPermissionMode), listener,
-      new AbortController().signal);
+    const running = ending.follow(adapter.runTurn(host.createRequest("Start", null, null, null, null, null, Resources.bypassPermissionMode), listener,
+      new AbortController().signal));
     await modes.offeredAsync();
     await modes.chooseAsync(Resources.defaultPermissionMode);
     await modes.chooseAsync(Resources.bypassPermissionMode);
@@ -133,11 +138,12 @@ export class ClaudeRunningModeTests {
       step.requiresUserInteraction = true;
     ClaudeRunningModeTests.query(host, [gate, step]);
     const adapter = host.createAdapter();
+    await using ending = new AdapterEnding(adapter, () => gate.open());
     const listener = new RecordingTurnListener();
     listener.defaultDecision = Resources.claudeDenyDecision;
     const modes = new SwitchedClaude(listener);
 
-    const running = adapter.runTurn(host.createRequest("Start"), listener, new AbortController().signal);
+    const running = ending.follow(adapter.runTurn(host.createRequest("Start"), listener, new AbortController().signal));
     await modes.offeredAsync();
     await modes.chooseAsync(Resources.bypassPermissionMode);
     gate.open();
@@ -187,10 +193,11 @@ export class ClaudeRunningModeTests {
     const query = ClaudeRunningModeTests.query(host, [gate]);
     query.permissionModeFailures.set(Resources.defaultPermissionMode, new Error("Fixture refuses"));
     const adapter = host.createAdapter();
+    await using ending = new AdapterEnding(adapter, () => gate.open());
     const listener = new RecordingTurnListener();
     const modes = new SwitchedClaude(listener);
 
-    const running = adapter.runTurn(host.createRequest("Start"), listener, new AbortController().signal);
+    const running = ending.follow(adapter.runTurn(host.createRequest("Start"), listener, new AbortController().signal));
     await modes.offeredAsync();
     const taken = await modes.chooseAsync(Resources.defaultPermissionMode);
     gate.open();
@@ -207,11 +214,15 @@ export class ClaudeRunningModeTests {
     const query = ClaudeRunningModeTests.query(host, [gate]);
     query.permissionModeGate = new GateStep();
     const adapter = host.createAdapter(undefined, undefined, new ProviderTimings(5000, 5000, 5000, 50, 1000, 300, 500, 500, 200, 1, 20, 50, 40));
+    await using ending = new AdapterEnding(adapter, () => {
+      gate.open();
+      query.permissionModeGate?.open();
+    });
     const listener = new RecordingTurnListener();
     const modes = new SwitchedClaude(listener);
 
-    const running = adapter.runTurn(host.createRequest("Start", null, null, null, null, null, Resources.defaultPermissionMode), listener,
-      new AbortController().signal);
+    const running = ending.follow(adapter.runTurn(host.createRequest("Start", null, null, null, null, null, Resources.defaultPermissionMode), listener,
+      new AbortController().signal));
     await modes.offeredAsync();
     await Assert.throwsAsync(() => modes.chooseAsync(Resources.acceptEditsPermissionMode), TimeoutException);
     gate.open();
@@ -235,20 +246,26 @@ export class ClaudeRunningModeTests {
     query.permissionModeGate = new GateStep();
     host.factory.next = query;
     const adapter = host.createAdapter();
+    const settling = mock.method(ClaudeChat.prototype, "modeSettledAsync");
+    await using ending = new AdapterEnding(adapter, () => {
+      gate.open();
+      query.permissionModeGate?.open();
+      settling.mock.restore();
+    });
     const listener = new RecordingTurnListener();
     const modes = new SwitchedClaude(listener);
 
-    const running = adapter.runTurn(host.createRequest("Start", null, null, null, null, null, Resources.defaultPermissionMode), listener,
-      new AbortController().signal);
+    const running = ending.follow(adapter.runTurn(host.createRequest("Start", null, null, null, null, null, Resources.defaultPermissionMode), listener,
+      new AbortController().signal));
     await modes.offeredAsync();
     const choosing = modes.chooseAsync(Resources.acceptEditsPermissionMode);
-    await query.permissionModeAsked.promise;
+    await ClaudeRunningModeTests.modeAskedAsync(query);
     gate.open();
     await running;
-    const settling = mock.method(ClaudeChat.prototype, "modeSettledAsync");
-    const next = adapter.runTurn(host.createRequest("Again", null, SteeredClaude.session, null, null, null, Resources.defaultPermissionMode),
-      new RecordingTurnListener(), new AbortController().signal);
-    await Wait.until(() => settling.mock.callCount() > 0, () => "The next reply never waits for the late answer.").finally(() => settling.mock.restore());
+    const earlier = settling.mock.callCount();
+    const next = ending.follow(adapter.runTurn(host.createRequest("Again", null, SteeredClaude.session, null, null, null, Resources.defaultPermissionMode),
+      new RecordingTurnListener(), new AbortController().signal));
+    await Wait.until(() => settling.mock.callCount() > earlier, () => "The next reply never waits for the late answer.");
     query.permissionModeGate.open();
     const taken = await choosing;
     const result = await next;
@@ -280,22 +297,28 @@ export class ClaudeRunningModeTests {
       new WaitForCloseStep()
     ]);
     query.permissionModeGate = new GateStep();
+    const settling = mock.method(ClaudeChat.prototype, "modeSettledAsync");
+    await using ending = new AdapterEnding(adapter, () => {
+      gate.open();
+      query.permissionModeGate?.open();
+      settling.mock.restore();
+    });
     host.factory.next = query;
     const listener = new RecordingTurnListener();
     const follower = new RecordingTurnListener();
     const modes = new SwitchedClaude(listener);
     listener.wakeTurn = new WakeTurn({}, false, undefined, Resources.defaultPermissionMode);
-    const woken = listener.wakeTurn.follow(follower, new AbortController().signal);
+    const woken = ending.follow(listener.wakeTurn.follow(follower, new AbortController().signal));
 
-    const running = adapter.runTurn(host.createRequest("Check", null, null, null, null, null, Resources.defaultPermissionMode), listener,
-      new AbortController().signal);
+    const running = ending.follow(adapter.runTurn(host.createRequest("Check", null, null, null, null, null, Resources.defaultPermissionMode), listener,
+      new AbortController().signal));
     await modes.offeredAsync();
-    const settling = mock.method(ClaudeChat.prototype, "modeSettledAsync");
+    const earlier = settling.mock.callCount();
     const choosing = modes.chooseAsync(Resources.acceptEditsPermissionMode).catch((error: unknown) => error);
-    await query.permissionModeAsked.promise;
+    await ClaudeRunningModeTests.modeAskedAsync(query);
     gate.open();
     await running;
-    await Wait.until(() => settling.mock.callCount() > 0, () => "The woken reply never waits for the late answer.").finally(() => settling.mock.restore());
+    await Wait.until(() => settling.mock.callCount() > earlier, () => "The woken reply never waits for the late answer.");
     const early = query.inputs.length;
     if (answers)
       query.permissionModeGate.open();
@@ -319,13 +342,17 @@ export class ClaudeRunningModeTests {
     const query = ClaudeRunningModeTests.query(host, [gate]);
     query.permissionModeGate = new GateStep();
     const adapter = host.createAdapter();
+    await using ending = new AdapterEnding(adapter, () => {
+      gate.open();
+      query.permissionModeGate?.open();
+    });
     const listener = new RecordingTurnListener();
     const modes = new SwitchedClaude(listener);
 
-    const running = adapter.runTurn(host.createRequest("Start"), listener, new AbortController().signal);
+    const running = ending.follow(adapter.runTurn(host.createRequest("Start"), listener, new AbortController().signal));
     await modes.offeredAsync();
     const planning = adapter.plansFirst([SteeredClaude.session]);
-    await query.permissionModeAsked.promise;
+    await ClaudeRunningModeTests.modeAskedAsync(query);
     const taken = modes.chooseAsync(Resources.acceptEditsPermissionMode);
     query.permissionModeGate.open();
     await planning;
@@ -363,12 +390,13 @@ export class ClaudeRunningModeTests {
     const query = ClaudeRunningModeTests.query(host, [planning, ClaudeRunningModeTests.askOf("mode"), ...ClaudeRunningModeTests.leavesPlan(), working,
       ClaudeRunningModeTests.askOf("mode")]);
     const adapter = host.createAdapter();
+    await using ending = new AdapterEnding(adapter, () => gates.forEach(t => t.open()));
     const listener = new RecordingTurnListener();
     listener.defaultDecision = Resources.claudeAllowDecision;
     const modes = new SwitchedClaude(listener);
 
-    const running = adapter.runTurn(host.createRequest("Start", null, null, null, null, null, Resources.defaultPermissionMode), listener,
-      new AbortController().signal);
+    const running = ending.follow(adapter.runTurn(host.createRequest("Start", null, null, null, null, null, Resources.defaultPermissionMode), listener,
+      new AbortController().signal));
     await modes.offeredAsync();
     await modes.chooseAsync(Resources.bypassPermissionMode);
     await adapter.plansFirst([SteeredClaude.session]);
@@ -391,13 +419,17 @@ export class ClaudeRunningModeTests {
     const query = ClaudeRunningModeTests.query(host, [gate]);
     query.permissionModeGate = new GateStep();
     const adapter = host.createAdapter();
+    await using ending = new AdapterEnding(adapter, () => {
+      gate.open();
+      query.permissionModeGate?.open();
+    });
     const listener = new RecordingTurnListener();
     const modes = new SwitchedClaude(listener);
 
-    const running = adapter.runTurn(host.createRequest("Start"), listener, new AbortController().signal);
+    const running = ending.follow(adapter.runTurn(host.createRequest("Start"), listener, new AbortController().signal));
     await modes.offeredAsync();
     const choosing = modes.chooseAsync(Resources.acceptEditsPermissionMode);
-    await query.permissionModeAsked.promise;
+    await ClaudeRunningModeTests.modeAskedAsync(query);
     gate.open();
     await running;
     query.permissionModeGate.open();
@@ -412,7 +444,11 @@ export class ClaudeRunningModeTests {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
     const gate = new GateStep();
-    const ending = new GateStep();
+    const last = new GateStep();
+    await using ending = new AdapterEnding(adapter, () => {
+      gate.open();
+      last.open();
+    });
     const query = new FakeClaudeQuery([
       new WaitForInputStep(),
       SdkMessages.init("s-woken", "none", null, []),
@@ -422,7 +458,7 @@ export class ClaudeRunningModeTests {
       SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.text("The server stopped")], "claude-opus-5"),
       gate,
       ...ClaudeRunningModeTests.leavesPlan(),
-      ending,
+      last,
       SdkMessages.success("s-woken", "Stopped"),
       new WaitForCloseStep()
     ]);
@@ -432,7 +468,7 @@ export class ClaudeRunningModeTests {
     follower.defaultDecision = Resources.claudeAllowDecision;
     const modes = new SwitchedClaude(follower);
     listener.wakeTurn = new WakeTurn({}, false, undefined, Resources.acceptEditsPermissionMode);
-    const woken = listener.wakeTurn.follow(follower, new AbortController().signal);
+    const woken = ending.follow(listener.wakeTurn.follow(follower, new AbortController().signal));
 
     await adapter.runTurn(host.createRequest("Start", null, null, null, null, null, Resources.acceptEditsPermissionMode), listener,
       new AbortController().signal);
@@ -441,7 +477,7 @@ export class ClaudeRunningModeTests {
     await adapter.plansFirst(["s-woken"]);
     gate.open();
     await Wait.until(() => follower.leftPlans.length === 1, () => `The plan was never left: ${query.permissionModes.join()}`);
-    ending.open();
+    last.open();
     const reply = await woken;
     await adapter.shutdown();
 
@@ -476,14 +512,16 @@ export class ClaudeRunningModeTests {
     listener.heldDecisions.push(held.promise);
     const modes = new SwitchedClaude(listener);
     const exits: Promise<unknown>[] = [];
-    const starter = new WatchingProcessStarter((_, process) => exits.push(process.hasExited ? Promise.resolve()
-      : once(process, Resources.exitEvent)), sandbox);
+    const starter = new WatchingProcessStarter((_, process) => exits.push(ending.follow(process.hasExited ? Promise.resolve()
+      : once(process, Resources.exitEvent))), sandbox);
     const adapter = new ClaudeAdapter(ClaudeRunningModeTests.realClaude(), sandbox.environment, "0.0.1-test", new AgentSdkQueryFactory(starter),
       new CommandRunner(sandbox), new UntimedVersionReader(sandbox), host.timings, undefined, undefined, undefined, sandbox.homeDirectory);
+    await using ending = new AdapterEnding(adapter, () => held.resolve(Resources.claudeDenyDecision));
     const request = host.createRequest("Hello", host.createProvider().withServerAddress(model.address), null, LocalChatServer.MODEL, null, null, started,
       ClaudeRunningModeTests.outputTokens);
 
-    const running = Wait.namedAsync("The real Claude Code's turn did not end.", () => adapter.runTurn(request, listener, new AbortController().signal));
+    const running = ending.follow(Wait.namedAsync("The real Claude Code's turn did not end.",
+      () => adapter.runTurn(request, listener, new AbortController().signal)));
     await Wait.untilOrSettled(() => listener.asks.length === 1, running);
     const isFirst = listener.asks[0]?.summary === "Bash: node -p 11";
     const taken = await modes.chooseAsync(chosen);
@@ -496,6 +534,10 @@ export class ClaudeRunningModeTests {
     Assert.isTrue(isFirst, listener.asks[0]?.summary);
     Assert.isTrue(taken);
     Assert.areEqual(follows, listener.asks.map(t => String(t.followsMode)).join(), listener.asks.map(t => t.summary).join("|"));
+  }
+
+  private static modeAskedAsync(query: FakeClaudeQuery): Promise<void> {
+    return Wait.within(query.permissionModeAsked.promise, ClaudeRunningModeTests.askLimit, () => "Claude Code was never asked for the mode.");
   }
 
   private static query(host: ClaudeTestHost, steps: readonly FakeQueryStep[]): FakeClaudeQuery {
