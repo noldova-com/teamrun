@@ -771,6 +771,24 @@ describe("TodayViewComponent", () => {
     expect([report.mock.calls.map(t => t[2]), today.rows().length]).toEqual([[Resources.todayNotCleared], 2]);
   });
 
+  it("puts the end of a check in the checked reply's row, at the same place, once the pointer is off the list, and counts it once", async () => {
+    const works = finish(3);
+    today.works = new WorkList([], works);
+    await today.openAsync();
+    const row = Required.of(today.rows()[1]);
+    const [top, text] = [row.getBoundingClientRect().top, today.texts()[1]];
+    point("pointermove");
+    today.works = new WorkList([], works, [new WorkResult("last-f2 x", WorkOutcome.Checked, 1, "It works.", "c1", "last-f2", "tester", TodayPart.ago(0))]);
+    today.context.emit(EventName.WorksChanged, null);
+    await today.settleAsync();
+    const held = [today.texts()[1], row.getBoundingClientRect().top, today.rows().indexOf(row), today.headings()];
+    point("pointerleave");
+    await Wait.until(() => expect(today.texts()[1]).toBe("Builder | Checked, 1 point open Piece 2 | Trail notes | 2 min"));
+
+    expect(held).toEqual([text, top, 1, ["Finished 3"]]);
+    expect([row.getBoundingClientRect().top, today.rows().indexOf(row), today.rows().length, today.headings()]).toEqual([top, 1, 3, ["Finished 3"]]);
+  });
+
   it("holds a finished row that goes in its place under the pointer", async () => {
     today.works = new WorkList([], finish(3));
     await today.openAsync();

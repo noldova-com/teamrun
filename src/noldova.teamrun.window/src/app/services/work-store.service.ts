@@ -56,9 +56,14 @@ export class WorkStoreService {
   public readonly working: Signal<readonly WorkingRow[]> = computed(() => this.running()
     .filter(t => this.words().has(t.id) || this.isPastGrace(Date.parse(t.createdAt))).map(t => new WorkingRow(t, this.textOf(t)))
     .toSorted((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt)), { equal: WorkingRow.sameAll });
-  public readonly finished: Signal<readonly FinishedRow[]> = computed(() =>
-    [...this.listSignal().finished.map(t => FinishedRow.ofWork(t)), ...this.listSignal().results.map(t => FinishedRow.ofResult(t))]
-      .filter(t => !Object.isNull(this.store.conversation(t.chatId))).toSorted((a, b) => Date.parse(b.endedAt) - Date.parse(a.endedAt)));
+  public readonly finished: Signal<readonly FinishedRow[]> = computed(() => {
+    const { finished, results } = this.listSignal();
+    const replyIds = new Set<string | null>(finished.map(t => t.replyId));
+    const checks = new Map(results.map(t => [t.messageId, t]));
+    const others = results.filter(t => !replyIds.has(t.messageId));
+    return [...finished.map(t => FinishedRow.ofWork(t, checks.get(t.replyId))), ...others.map(t => FinishedRow.ofResult(t))]
+      .filter(t => !Object.isNull(this.store.conversation(t.chatId))).toSorted((a, b) => Date.parse(b.endedAt) - Date.parse(a.endedAt));
+  });
 
   public constructor() {
     const isShown = inject(WindowPartTokens.shown);
@@ -109,9 +114,9 @@ export class WorkStoreService {
   }
 
   public async clearAsync(rows: readonly FinishedRow[]): Promise<void> {
-    const replyIds = rows.flatMap(t => t.isResult || Object.isNull(t.messageId) ? [] : [t.messageId]);
-    await this.context.requestAsync(Resources.formatQualifiedName(MethodName.WorkClear),
-      new WorkClearParams(replyIds, rows.filter(t => t.isResult).map(t => t.id)).toJson());
+    const replyIds = rows.map(t => t.replyId).filter(t => !Object.isNull(t));
+    const resultIds = rows.map(t => t.resultId).filter(t => !Object.isNull(t));
+    await this.context.requestAsync(Resources.formatQualifiedName(MethodName.WorkClear), new WorkClearParams(replyIds, resultIds).toJson());
     await this.read();
   }
 

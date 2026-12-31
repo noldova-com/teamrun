@@ -50,11 +50,12 @@ Work moves here once its last reply has ended.
 Its row shows who finished it and the first line of the last answer, and opens that reply.
 Where a teammate finished work in more than one chat, the row names the chat too.
 
-What comes later has a row of its own:
+Two more things show here:
 
 - **Merged,** with the title of a pull request from one of your chats.
   The row opens the chat.
 - **Checked,** with how many points are open, or **Check failed,** once a teammate has checked finished work.
+  It stands in the row of the checked reply while that is still listed, else in a row of its own.
   The row opens the checked reply, with the check under it.
 
 A merge shows within a few minutes while TeamRun shows the pull request somewhere, else within half an hour.

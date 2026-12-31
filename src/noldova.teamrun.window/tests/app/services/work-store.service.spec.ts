@@ -168,10 +168,31 @@ describe("WorkStoreService", () => {
     await createAsync();
 
     expect(work.finished().map(t => [t.id, t.status, t.text, t.chatId, t.messageId, t.isFailed])).toEqual([
-      ["r1 x", "Checked", "The map is drawn.", "c1", "r1", false], ["m1", null, "Done", "c1", "last-m1", false],
-      [page, "Merged", "Draw the map", "c1", null, false], ["m2", null, "Older", "c2", "last-m2", false],
-      ["r2 x", "Check failed", Resources.todayFilesLabel, "c2", "r2", true]
+      ["r1", "Checked", "The map is drawn.", "c1", "r1", false], ["last-m1", null, "Done", "c1", "last-m1", false],
+      [page, "Merged", "Draw the map", "c1", null, false], ["last-m2", null, "Older", "c2", "last-m2", false],
+      ["r2", "Check failed", Resources.todayFilesLabel, "c2", "r2", true]
     ]);
+  });
+
+  it.each([
+    [WorkOutcome.Checked, 2, "Checked, 2 points open", false], [WorkOutcome.CheckFailed, 0, "Check failed", true]
+  ])("gives a finished reply and its check one row, with the reply's place, words and teammate, which clears both: %s", async (
+    outcome, points, status, isFailed
+  ) => {
+    const works = [TodayPart.finished("m1", "Newest", 3, "c1", "builder"), TodayPart.finished("m2", "The page is online", 5, "c2", "writer")];
+    today.works = new WorkList([], works);
+    await createAsync();
+    const rowsOf = (): readonly (readonly (string | boolean | null)[])[] =>
+      work.finished().map(t => [t.id, t.status, t.text, t.teammateId, t.endedAt, t.isFailed]);
+    const before = rowsOf();
+    today.works = new WorkList([], works, [new WorkResult("last-m2 x", outcome, points, "The page is there.", "c2", "last-m2", "tester", TodayPart.ago(1))]);
+    today.context.emit(EventName.WorksChanged, null);
+    await Wait.until(() => expect(rowsOf()).toEqual([before[0], ["last-m2", status, "The page is online", "writer", TodayPart.ago(5), isFailed]]));
+    await work.clearAsync(work.finished());
+
+    expect(before[1]).toEqual(["last-m2", null, "The page is online", "writer", TodayPart.ago(5), false]);
+    expect(today.context.allParametersOf(MethodName.WorkClear).map(t => WorkClearParams.fromJson(t)).map(t => [t.replyIds, t.resultIds]))
+      .toEqual([[["last-m1", "last-m2"], ["last-m2 x"]]]);
   });
 
   it.each([[0, "Checked"], [1, "Checked, 1 point open"], [3, "Checked, 3 points open"]])("says of a check that left %d points open: %s", (points, expected) => {

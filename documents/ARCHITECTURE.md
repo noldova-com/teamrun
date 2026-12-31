@@ -2705,6 +2705,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The list holds the last 14 days and at most 100 pieces of the person's and 100 of others; ended work stays in the tables for 30 days and at most 1,000 pieces, so a late reply still finds its own.
   What comes after the last reply is a `WorkResult` in the table `workResults`, which `WorkResultStore` writes: a merged pull request of a chat, and the end of a check of finished work.
   A check's row is written with the check itself, a later check of the same reply takes its place, and it goes once the work is accepted, sent back or rewound; a stopped check has none.
+  While the checked reply is in the list itself, the window shows the two as one row, `FinishedRow.ofWork`: the reply's row keeps its id, place, time and words, and says how the check ended.
   Results leave the list as finished work does, when the chat is seen or by `WorkClear`, and only the newest 100 of the last 14 days are kept.
   `WorksChanged` carries nothing: a page that shows the list reads it again, and no other part of the app reads it.
 - The page "Today", `TodayViewComponent`, lists what needs the person, what works now and what is finished, across every chat; the first row of the Explorer, with the count of what needs the person, the command "Show Today" and its shortcut open it.
