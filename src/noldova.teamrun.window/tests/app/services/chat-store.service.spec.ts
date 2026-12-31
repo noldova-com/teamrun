@@ -3168,6 +3168,28 @@ describe("ChatStoreService", () => {
       .toEqual([[Resources.formatNoticeKey(ChatAction.ShowMessage, "c1"), Resources.chatActionTitles[ChatAction.ShowMessage], "The runtime stopped."]]);
   });
 
+  it("shows no found message whose place comes once the person has gone to another chat or closed its chat", async () => {
+    const second = new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp);
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()])
+      .answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
+    await store.initialize();
+    const leave = [(): Promise<void> => store.selectConversation("c2"), async (): Promise<void> => store.conversationClosed("c1")];
+    const focuses: (string | null)[] = [];
+    for (const [index, leaveAsync] of leave.entries()) {
+      const place = new DeferredResponse();
+      context.answer(MethodName.MessageSummary, () => place.promise);
+      await store.selectConversation("c1");
+      const showing = store.showMessage(new ChatSearchHit("c1", "p1", "Chat", "moved", "t1", SampleData.timestamp, 2));
+      await Wait.until(() => expect(context.count(MethodName.MessageSummary)).toBe(index + 1));
+      await leaveAsync();
+      place.resolve(ReplySummary.fromMessage(SampleData.reply.withSequence(0)).toJson());
+      await showing;
+      focuses.push(store.focus()?.messageId ?? null);
+    }
+
+    expect(focuses).toEqual([null, null]);
+  });
+
   it("keeps each steered message for the reply it went into, from a page or an event, until a rewind from it or the chat's deletion", async () => {
     const steered = (id: string, sequence: number): Message => new Message(id, "c1", sequence, MessageAuthor.User, null, MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Text, `Steer ${id}`, { steeredInto: "r1" }, SampleData.timestamp)], null, SampleData.timestamp, null, SampleData.timestamp);
