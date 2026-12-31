@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type BranchPullRequest, CheckState, type HostCheck, type HostItem, ReferenceState, type ReviewDecision } from "@noldova/git.hosting.protocol";
+import { type BranchPullRequest, CheckState, type HostCheck, type HostItem, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 
 import { Resources } from "../../resources";
 import { ReviewDecisionMissingException } from "../exceptions/review-decision-missing.exception";
@@ -42,7 +42,8 @@ export class ChatPullRequest {
   }
 
   public get canBeReady(): boolean {
-    return this.item.state === ReferenceState.Open && !Object.isNull(this.reviewDecision) && !this.isFailing && !this.isChecking;
+    const isReviewed = !Object.isNull(this.reviewDecision) && this.reviewDecision !== ReviewDecision.ChangesRequested;
+    return this.item.state === ReferenceState.Open && isReviewed && !this.isFailing && !this.isChecking;
   }
 
   public get reviewLabel(): string | null {

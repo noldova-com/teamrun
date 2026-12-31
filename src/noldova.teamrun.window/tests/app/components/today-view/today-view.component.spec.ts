@@ -295,14 +295,14 @@ describe("TodayViewComponent", () => {
     expect(today.rows()).toHaveLength(1);
   });
 
-  it("offers nothing on a gone row, and keeps the room of its buttons below its words", async () => {
+  it("offers nothing on a gone row, and keeps the room of its buttons beside its words", async () => {
     today.flag("f1", "c3", "writer", "The release notes need your look before Friday, and the hut map needs its new names.", 65);
     await today.openAsync("320px");
     const done = today.button(today.row("Writer"), "Done");
     const words = Required.of(today.row("Writer").querySelector(".nol-teamrun-today-open"));
     const height = today.row("Writer").offsetHeight;
     expect(done.checkVisibility({ visibilityProperty: true })).toBe(true);
-    expect(done.getBoundingClientRect().top).toBeGreaterThanOrEqual(words.getBoundingClientRect().bottom);
+    expect(done.getBoundingClientRect().left).toBeGreaterThanOrEqual(words.getBoundingClientRect().right);
     point("pointermove");
     SampleFlags.emitIn(today.context, "c3");
     await today.needsAsync(0);

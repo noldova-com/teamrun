@@ -115,7 +115,7 @@ describe("Pull requests on Today", () => {
     for (let number = 1; number <= 12; number++)
       put(number, number === 1 ? ["builder", "writer"] : ["builder"], CheckState.Running);
     today.context.answer(MethodName.TeammateIssueList, () => new TeammateIssueList([...Array.from({ length: 12 }, (_, i) =>
-      PullRequestSamples.namedIssue("builder", "app", 40 + i)), PullRequestSamples.namedIssue("writer", "app", 40)]).toJson());
+      PullRequestSamples.namedIssue("builder", "app", 40 + i)), PullRequestSamples.namedIssue("writer", "app", 99)]).toJson());
     today.works = new WorkList([today.work("w1", "Draw the map", 4, "c1", "builder"), today.work("w2", "Write the notes", 5, "c1", "writer")], []);
     await showAsync("480px");
     const counts = (name: string): readonly string[] => [...today.row(name).querySelectorAll("[data-count]")].map(t => t.textContent.trim());
@@ -137,7 +137,7 @@ describe("Pull requests on Today", () => {
     today.works = new WorkList([today.work("w1", "Draw the map", 4, "c1", "builder")], []);
     await showAsync("480px");
     await Wait.until(() => expect(today.row("Builder").querySelector("[data-count=failing]")).not.toBeNull());
-    Required.of(today.row("Builder").querySelector<HTMLElement>(".counts")).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    Required.of(today.row("Builder").querySelector<HTMLElement>("button.counts")).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     await Wait.until(() => {
       const card = Required.of(document.querySelector(".card")).getBoundingClientRect();
       expect([card.width > 300, card.left > 0, card.right < window.innerWidth]).toEqual([true, true, true]);
@@ -156,6 +156,16 @@ describe("Pull requests on Today", () => {
     await today.settleAsync();
 
     expect(PullRequestActings.of(today.context).asked().map(t => t.item.reference.number)).toEqual([1]);
+  });
+
+  it("offers no Merge while a review asks for changes, and doesn't ask GitHub about it", async () => {
+    put(1, ["builder"], CheckState.Succeeded, ReferenceState.Open, ReviewDecision.ChangesRequested);
+    put(2, ["builder"], CheckState.Succeeded);
+    offer([MergeMethod.Squash]);
+    await showAsync();
+    await Wait.until(() => expect(pullRequests()).toEqual(["Builder | Ready to merge Change 2 | #2"]));
+
+    expect(mergeReads()).toBe(1);
   });
 
   it.each<[string, CheckState, () => void]>([
