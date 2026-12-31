@@ -11,7 +11,7 @@ import type {
   ApprovalAsk, ISecretWait, ITurnListener, MovableCommand, QuestionAsk, ReminderReport, SharedMcpFailure, TaskEnd, TaskStart, TurnDetail, TurnRetry, TurnStart, TurnSteer,
   TurnWake, WakeTurn
 } from "@noldova/teamrun.core";
-import type { ObservedSettings, PlanWindow, QuestionAnswer, ReplyUsage, SteerHold } from "@noldova/teamrun.protocol";
+import { ApprovalOutcome, type ObservedSettings, type PlanWindow, type QuestionAnswer, type ReplyUsage, type SteerHold } from "@noldova/teamrun.protocol";
 
 import { ProcessExit } from "../../src/models/process-exit.js";
 import { ListenerWait } from "./listener-wait.fixture.js";
@@ -60,7 +60,7 @@ export class RecordingTurnListener implements ITurnListener {
   public heldWake: Promise<WakeTurn | null> | null = null;
   public readonly wakeFailures: Error[] = [];
   public thinking: number = 0;
-  public defaultDecision: string = "accept";
+  public defaultDecision: string | null = null;
   public leavesPlan: boolean = true;
   public planLeavings: number = 0;
   public planLefts: number = 0;
@@ -75,6 +75,7 @@ export class RecordingTurnListener implements ITurnListener {
   public refusedDetail: string | null = null;
   public refusedResult: string | null = null;
   public readonly finishedDetails: TurnDetail[] = [];
+  private readonly permitted = new Map<string, string>();
   private readonly textWaits: TextWait[] = [];
   private readonly waits: ListenerWait[] = [];
 
@@ -178,6 +179,10 @@ export class RecordingTurnListener implements ITurnListener {
     this.planLefts++;
   }
 
+  public allowOnce(nativeKind: string, payload: ApprovalAsk["payload"], decision: string): void {
+    this.permitted.set(JSON.stringify([nativeKind, payload]), decision);
+  }
+
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {
     this.asks.push(ask);
     this.signals.push(signal);
@@ -187,7 +192,11 @@ export class RecordingTurnListener implements ITurnListener {
     if (!Object.isNull(held))
       return held;
 
-    return Promise.resolve(this.decisions.shift() ?? this.defaultDecision);
+    const key = JSON.stringify([ask.nativeKind, ask.payload]);
+    const permitted = this.permitted.get(key);
+    this.permitted.delete(key);
+    return Promise.resolve(permitted ?? this.decisions.shift() ?? this.defaultDecision
+      ?? ask.options.find(t => t.outcome === ApprovalOutcome.Denied)?.id ?? "decline");
   }
 
   public onQuestionsPostedAsync(ask: QuestionAsk): Promise<void> {

@@ -14,6 +14,7 @@ import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { request } from "node:http";
 
+import { ProviderSandbox } from "./provider-sandbox.fixture.js";
 import { RealCodex } from "./real-codex.fixture.js";
 import { TemporaryDirectory } from "./temporary-directory.fixture.js";
 
@@ -51,6 +52,7 @@ export class RealCodexTests {
   @TestMethod
   public async namesAStepThatTheEndOfAFailedRunCutsOffAndTheStepsBeforeIt(): Promise<void> {
     using directory = new TemporaryDirectory();
+    using sandbox = new ProviderSandbox(directory);
     const url = new URL("./real-codex.fixture.js", import.meta.url).href;
     const script = `import { RealCodex } from ${JSON.stringify(url)};
       const codex = await RealCodex.start();
@@ -58,7 +60,7 @@ export class RealCodexTests {
       void codex.stepAsync("the wake", new Promise(() => undefined), () => " heard nothing");
       process.exit(1);`;
     const run = spawn(process.execPath, ["--input-type=module", "-e", script], { windowsHide: true, stdio: ["ignore", "ignore", "pipe"],
-      env: { ...process.env, TMPDIR: directory.path, TEMP: directory.path, TMP: directory.path } });
+      cwd: directory.path, env: sandbox.environment });
     let errors = String.empty;
     run.stderr.setEncoding("utf8").on("data", (text: string) => errors += text);
 
@@ -73,7 +75,8 @@ export class RealCodexTests {
   public async endsAStepAtOnceWhenCodexFailsBeforeIt(): Promise<void> {
     await using codex = await RealCodex.start();
     const { host } = codex;
-    host.programs.wrap(host.starter).start(new ProcessCommand(process.execPath, ["-e", "console.error('no room'); process.exitCode = 3"]), process.env, null);
+    using sandbox = new ProviderSandbox(host.directory);
+    host.programs.wrap(sandbox).start(new ProcessCommand(process.execPath, ["-e", "console.error('no room'); process.exitCode = 3"]), sandbox.environment, null);
 
     const failed = await Assert.throwsAsync(() => codex.stepAsync("the wake", new Promise<void>(() => undefined)), Error);
 

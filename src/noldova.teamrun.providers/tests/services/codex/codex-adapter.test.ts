@@ -8286,6 +8286,9 @@ export class CodexAdapterTests {
     listener.wakeTurn = new WakeTurn({}, false, undefined, null,
       () => Promise.resolve(readOnly ? new WakeReach(true, null, []) : new WakeReach(false, provider, [definition])));
     const follower = new RecordingTurnListener();
+    if (!readOnly)
+      follower.allowOnce(Resources.codexElicitationKind, { server: "docs", message: 'Allow the docs MCP server to run tool "write"?',
+        tool: null, arguments: { text: "hello" } }, "accept");
     const woken = listener.wakeTurn.follow(follower, new AbortController().signal);
     const settings = new RequestedSettings("codex", "fake-model", null, null, null, false, null);
     let hasPassed = false;
