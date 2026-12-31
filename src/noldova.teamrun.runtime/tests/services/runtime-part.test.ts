@@ -2195,7 +2195,7 @@ export class RuntimePartTests {
     Assert.areEqual(JSON.stringify(["teamrun_add_chat_folder", "teamrun_add_teammate_to_chat", "teamrun_archive_chat", "teamrun_attach_chat_folder", "teamrun_cancel_reminder", "teamrun_cancel_replies", "teamrun_canvas_add_artboard", "teamrun_canvas_arrange", "teamrun_canvas_create", "teamrun_canvas_read", "teamrun_canvas_revise_artboard", "teamrun_check_provider", "teamrun_close_panel",
       "teamrun_create_chat", "teamrun_create_organization", "teamrun_create_teammate", "teamrun_create_unit", "teamrun_create_unit_type", "teamrun_delete_chat", "teamrun_delete_organization", "teamrun_delete_teammate", "teamrun_delete_unit", "teamrun_delete_unit_type", "teamrun_edit_page", "teamrun_flag_for_person", "teamrun_forget_project", "teamrun_give_issue", "teamrun_list_approvals",
       "teamrun_list_chats", "teamrun_list_messages", "teamrun_list_pages", "teamrun_list_projects", "teamrun_list_providers", "teamrun_list_reminders", "teamrun_list_teammates", "teamrun_message_report", "teamrun_move_chat", "teamrun_move_command_to_background", "teamrun_move_organization", "teamrun_move_teammates", "teamrun_move_unit",
-      "teamrun_open_panel", "teamrun_open_project", "teamrun_organization_place", "teamrun_own_settings", "teamrun_place_teammate", "teamrun_read_content", "teamrun_read_cut", "teamrun_read_organization", "teamrun_read_page", "teamrun_remove_chat_folder", "teamrun_remove_flag", "teamrun_remove_teammate_from_chat", "teamrun_remove_teammate_from_organization", "teamrun_rename_chat", "teamrun_rename_organization", "teamrun_rename_unit_type", "teamrun_reset_session", "teamrun_run_in_background",
+      "teamrun_open_panel", "teamrun_open_project", "teamrun_organization_place", "teamrun_own_settings", "teamrun_place_teammate", "teamrun_propose_automation", "teamrun_read_content", "teamrun_read_cut", "teamrun_read_organization", "teamrun_read_page", "teamrun_remove_chat_folder", "teamrun_remove_flag", "teamrun_remove_teammate_from_chat", "teamrun_remove_teammate_from_organization", "teamrun_rename_chat", "teamrun_rename_organization", "teamrun_rename_unit_type", "teamrun_reset_session", "teamrun_run_in_background",
       "teamrun_send_message", "teamrun_set_chat_settings", "teamrun_show_page", "teamrun_start_sub_agent", "teamrun_stop_sub_agent", "teamrun_unarchive_chat", "teamrun_update_teammate", "teamrun_update_unit", "teamrun_wait_sub_agents"]),
       JSON.stringify(RuntimePartTests.itemsOf(listed).map(t => t.readString("name")).sort()));
     const described = RuntimePartTests.itemsOf(listed).find(t => t.readString("name") === "teamrun_list_messages");
@@ -2227,7 +2227,7 @@ export class RuntimePartTests {
       "git_stage", "git_status", "git_switch_branch", "git_unstage", "teamrun_add_chat_folder", "teamrun_add_teammate_to_chat", "teamrun_answer_person", "teamrun_archive_chat", "teamrun_attach_chat_folder", "teamrun_cancel_reminder", "teamrun_cancel_replies", "teamrun_canvas_add_artboard", "teamrun_canvas_arrange", "teamrun_canvas_create", "teamrun_canvas_read", "teamrun_canvas_revise_artboard", "teamrun_close_panel", "teamrun_create_chat", "teamrun_create_organization",
       "teamrun_create_teammate", "teamrun_create_unit", "teamrun_create_unit_type", "teamrun_delete_chat", "teamrun_delete_organization", "teamrun_delete_teammate", "teamrun_delete_unit", "teamrun_delete_unit_type", "teamrun_edit_page", "teamrun_flag_for_person", "teamrun_forget_project", "teamrun_give_issue", "teamrun_list_approvals", "teamrun_list_chats", "teamrun_list_messages", "teamrun_list_pages",
       "teamrun_list_projects", "teamrun_list_providers", "teamrun_list_reminders", "teamrun_list_teammates", "teamrun_message_report", "teamrun_move_chat", "teamrun_move_command_to_background", "teamrun_move_organization", "teamrun_move_teammates", "teamrun_move_unit", "teamrun_open_panel", "teamrun_open_project",
-      "teamrun_organization_place", "teamrun_own_settings", "teamrun_place_teammate", "teamrun_read_content",
+      "teamrun_organization_place", "teamrun_own_settings", "teamrun_place_teammate", "teamrun_propose_automation", "teamrun_read_content",
       "teamrun_read_cut", "teamrun_read_organization", "teamrun_read_page",
       "teamrun_remove_chat_folder", "teamrun_remove_flag", "teamrun_remove_teammate_from_chat", "teamrun_remove_teammate_from_organization", "teamrun_rename_chat", "teamrun_rename_organization", "teamrun_rename_unit_type", "teamrun_reset_session", "teamrun_send_message", "teamrun_set_chat_settings", "teamrun_show_page", "teamrun_start_sub_agent", "teamrun_stop_sub_agent", "teamrun_take_waiting_messages",
       "teamrun_unarchive_chat", "teamrun_update_teammate", "teamrun_update_unit", "teamrun_wait_sub_agents", "terminal_close", "terminal_interrupt",
@@ -3208,11 +3208,15 @@ export class RuntimePartTests {
     await using checkpoints = await CheckpointsModule.startAsync();
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     const asked: string[] = [];
-    const opened = { id: "7", number: 7, isPullRequest: false, canWrite: true, isOwn: false, isOnOwnItem: false };
+    const opened = { id: "7", number: 7, isPullRequest: false, canWrite: true, isOwn: false, isOnOwnItem: false, actorId: "3", isFromFork: false };
     context.publishService("git-github.repositoryEvents", {
       readAsync: (host: string, path: string, kind: string): Promise<object> => {
         asked.push(`${host} ${path} ${kind}`);
-        return Promise.resolve({ rows: [opened], until: "after 7", isRestarted: false, isSignedIn: true });
+        return Promise.resolve({ rows: [opened], until: "after 7", restart: null, repositoryId: "1", accountId: "2", isSignedIn: true });
+      },
+      checkActorsAsync: (host: string, path: string, repositoryId: string, accountId: string, actorIds: readonly string[]): Promise<object> => {
+        asked.push(`${host} ${path} ${repositoryId} ${accountId} ${actorIds.join("+")}`);
+        return Promise.resolve({ state: "Checked", writerIds: actorIds });
       }
     });
     const adapter = new ChangingAdapter(context);
@@ -3221,7 +3225,7 @@ export class RuntimePartTests {
     const told = await RuntimePartTests.automationsAsync(context, t => t.runs.length > 0);
     await part.deactivateAsync();
 
-    Assert.areEqual("github.com sample/trial IssueOpened", asked.join());
+    Assert.areEqual("github.com sample/trial IssueOpened,github.com sample/trial 1 2 3", asked.join());
     Assert.areEqual("true null", told.automations.map(t => `${String(t.isOn)} ${String(t.note)}`).join());
     Assert.isTrue(told.runs[0]?.reason?.includes("issue 7") ?? false, String(told.runs[0]?.reason));
   }
@@ -3617,6 +3621,66 @@ export class RuntimePartTests {
     const folders = new Map(chats.map(t => [t.id, t.folder]));
     Assert.areEqual(realpathSync.native(other.path), folders.get(report.id));
     Assert.isFalse(folders.get(own.id) === realpathSync.native(other.path), String(folders.get(own.id)));
+  }
+
+  @TestMethod
+  @TestData("ask", "allowOnce", null, 1, "ask")
+  @TestData("edit", "allowOnce", null, 1, "edit")
+  @TestData("all", "allowOnce", null, 1, "all")
+  @TestData("read", "allowOnce", null, 0, "")
+  @TestData("ask", "deny", null, 1, "")
+  @TestData("all", "deny", null, 1, "")
+  @TestData("ask", "allowOnce", "all", 1, "")
+  public async savesASuggestedAutomationOnlyOnceThePersonAllowsItInEveryMode(mode: string, optionId: string, changedTo: string | null, cards: number,
+    saved: string): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    await using _center = await OpenPermissionCenter.openAsync(context.tools.center);
+    const registry = new ProviderKindRegistry();
+    const adapter = new ChangingAdapter(context);
+    adapter.modes = [new ProviderMode("ask", "Ask", null, false, false, false, true), new ProviderMode("edit", "Edit", null, false, false, true, false),
+      new ProviderMode("all", "Everything", null, true, false, false, false), new ProviderMode("read", "Read", null, false, true, false, false)];
+    adapter.defaultMode = "ask";
+    registry.register(adapter);
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    await part.activateAsync(context);
+    const modesAsync = async (): Promise<string> => AutomationsPayload.fromJson(await RuntimePartTests.callAsync(context, "teamrun.automationList", null))
+      .automations.map(t => t.rule.mode).join();
+    const chat = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.chatCreate", { projectId: null, title: "Work" }));
+    const providerId = await RuntimePartTests.providerIdAsync(context, ChangingAdapter.id, directory.path);
+    const message = await RuntimePartTests.toTeammateAsync(context, chat.id, "Suggest it", providerId, mode);
+    const [teammate] = RuntimePartTests.itemsOf(await RuntimePartTests.callAsync(context, "teamrun.teammateList", null));
+    Assert.isDefined(teammate);
+    const whileWaiting: string[] = [];
+    const decideAsync = async (approval: JsonReader): Promise<void> => {
+      const isCard = approval.readString("nativeKind") === "teamrun.proposeAutomation";
+      if (isCard) {
+        whileWaiting.push(await modesAsync());
+        if (!Object.isNull(changedTo))
+          await RuntimePartTests.callAsync(context, "teamrun.teammateUpdate",
+            TeammateUpdateParams.of(teammate.readString("id"), { mode: changedTo }, providerId).toJson(), ShellClients.mainProcess);
+      }
+      await RuntimePartTests.callAsync(context, "teamrun.approvalDecide", { approvalId: approval.readString("id"), optionId: isCard ? optionId : "allowOnce" },
+        ShellClients.mainProcess);
+    };
+    context.onPublished = (name, payload) => {
+      if (name === "teamrun.approvalCreated")
+        void decideAsync(JsonReader.fromValue(payload));
+    };
+    adapter.calls = [["teamrun_propose_automation", { name: "Check", text: "Look at what is new", repeat: "Hours", hours: 1 }]];
+
+    const ended = context.whenRepliesEnd();
+    await RuntimePartTests.callAsync(context, "teamrun.messageSend", message.toJson(), ShellClients.mainProcess);
+    await ended;
+    const kept = await modesAsync();
+    await part.deactivateAsync();
+
+    Assert.areEqual(Array.from({ length: cards }, () => "").join(), whileWaiting.join());
+    Assert.areEqual(cards, whileWaiting.length);
+    Assert.areEqual(saved, kept, JSON.stringify(adapter.results));
+    Assert.areEqual(saved.length > 0, adapter.results[0] instanceof ToolResult, JSON.stringify(adapter.results));
   }
 
   @TestMethod

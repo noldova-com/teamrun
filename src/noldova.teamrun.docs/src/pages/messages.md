@@ -377,6 +377,8 @@ Other messages that wait for their turn, such as those from other chats, stay in
 When a reply starts by itself just as you choose **Send**, your message waits as **Queue** does.
 
 Codex, Claude Code, Grok and Pi take a steered message into the running reply.
+In a chat with several teammates, it goes only into a reply of the teammate it is for: the one you mention, or the chosen one when you mention nobody.
+A message that mentions several teammates waits, and then goes to each of them.
 The teammate is told to answer it first, in a short message of its own before its next step and not only in its thinking, and then to go on with the work.
 The teammate's name appears again below your message.
 Each arrow opens the steps for just that part of the reply.

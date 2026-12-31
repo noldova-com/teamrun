@@ -6,25 +6,32 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, computed, inject, input, type InputSignal, output, type OutputEmitterRef, type Signal, signal, type WritableSignal } from "@angular/core";
+import { Component, computed, ElementRef, inject, input, type InputSignal, output, type OutputEmitterRef, type Signal, signal, viewChild,
+  type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
 import { type Automation, type AutomationOffer, type AutomationRun, type Chat, Resources as ProtocolResources, type Teammate } from "@noldova/teamrun.protocol";
-import { AvatarSize, IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, OverlayAlignment, SwitchComponent,
-  TooltipDirective } from "@noldova/ui.components.angular";
+import { AvatarSize, ContextMenuTriggerDirective, IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, OverlayAlignment,
+  SwitchComponent, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
 import type { ChatStoreService } from "../../services/chat-store.service";
 import { TimeFormatService } from "../../services/time-format.service";
+import { ContextMenuOpenedDirective } from "../context-menu-opened.directive";
 import { TeammateAvatarComponent } from "../teammate-avatar/teammate-avatar.component";
 
 @Component({
   selector: "[nol-teamrun-automation-row]",
-  imports: [IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, SwitchComponent, TeammateAvatarComponent,
-    TooltipDirective],
+  imports: [ContextMenuOpenedDirective, ContextMenuTriggerDirective, IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective,
+    SwitchComponent, TeammateAvatarComponent, TooltipDirective],
   templateUrl: "./automation-row.component.html",
   styleUrls: ["../settings-view.css", "./automation-row.component.css"],
-  host: { "[class.is-off]": "!automation().isOn", "[attr.data-automation]": "automation().id" }
+  host: {
+    "[class.is-off]": "!automation().isOn",
+    "[attr.data-automation]": "automation().id",
+    "(contextmenu)": "contextMenu().openAtPointer($event, more().nativeElement)",
+    "(keydown)": "contextMenu().openFromKeyboard($event, more().nativeElement)"
+  }
 })
 export class AutomationRowComponent {
   public readonly store: InputSignal<ChatStoreService> = input.required<ChatStoreService>();
@@ -48,10 +55,12 @@ export class AutomationRowComponent {
   protected readonly small: AvatarSize = AvatarSize.Small;
   protected readonly end: OverlayAlignment = OverlayAlignment.End;
   protected readonly isMenuOpen: WritableSignal<boolean> = signal(false);
+  protected readonly contextMenu: Signal<ContextMenuTriggerDirective> = viewChild.required(ContextMenuTriggerDirective);
+  protected readonly more: Signal<ElementRef<HTMLElement>> = viewChild.required<string, ElementRef<HTMLElement>>("more", { read: ElementRef });
   private readonly times: TimeFormatService = inject(TimeFormatService);
 
   protected readonly isOpen: Signal<boolean> = computed(() => this.last()?.isOpen === true);
-  protected readonly isWaiting: Signal<boolean> = computed(() => !this.isOpen() && (this.isBusy() || this.isHeld()));
+  protected readonly isRunDisabled: Signal<boolean> = computed(() => !this.isOpen() && (this.isBusy() || this.isHeld() || !Object.isNull(this.automation().offer)));
   protected readonly runLabel: Signal<string> = computed(() => this.isOpen() ? Resources.stopAutomationLabel : Resources.runAutomationLabel);
   protected readonly teammate: Signal<Teammate | null> = computed(() => this.store().teammates().find(t => t.id === this.automation().rule.teammateId) ?? null);
   protected readonly told: Signal<AutomationRun | null> = computed(() => {
@@ -87,7 +96,7 @@ export class AutomationRowComponent {
   protected runOrStop(): void {
     if (this.isOpen())
       this.stopped.emit();
-    else if (!this.isWaiting())
+    else
       this.ran.emit();
   }
 

@@ -8,7 +8,7 @@
 
 import { WorkKind } from "@noldova/desktop.protocol";
 import type { JsonObject } from "@noldova/context.json";
-import { type AutomationMode, Resources as CoreResources } from "@noldova/teamrun.core";
+import { type AutomationMode, AutomationPlace, Resources as CoreResources } from "@noldova/teamrun.core";
 import {
   AutomationEventKind, AutomationRepeat, type AutomationRule, type AutomationTime, type AutomationWatch, EventName, Resources as ProtocolResources,
   UrgentDelivery, type WaitingMessagesTaken
@@ -225,6 +225,7 @@ export class Resources {
     [SaveStep.Flush]: "waiting for the disk to flush it"
   };
   public static readonly showAutomationsCommand: string = "showAutomations";
+  public static readonly automationIdArgument: string = "automationId";
   public static readonly automationOffNotice: string = "automationOff";
   public static readonly automationWaitsNotice: string = "automationWaits";
   public static readonly automationWaitsText: string = "It asks for your permission. Open its chat to answer.";
@@ -263,6 +264,8 @@ export class Resources {
   public static readonly inThisChatArgument: string = "in_this_chat";
   public static readonly weekdayNames: readonly string[] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   public static readonly automationRunRefused: string = `A run that an ${ProtocolResources.automationWord} started can't add or change ${ProtocolResources.automationsWord}. Only the person or a reply to the person can.`;
+  public static readonly automationNeedsTeammate: string = `Only a teammate with a name can propose an ${ProtocolResources.automationWord}, and the default teammate has none. `
+    + "Tell the person to add a teammate and to ask it for this.";
   public static readonly automationNoRunningTurn: string = `This call's turn has ended, so it can't propose an ${ProtocolResources.automationWord}.`;
   public static readonly startsLabel: string = "Starts";
   public static readonly automationTextLabel: string = "Task";
@@ -307,6 +310,17 @@ export class Resources {
     [AutomationEventKind.IssueOpened]: "IssueOpened",
     [AutomationEventKind.Commented]: "Commented"
   };
+  public static readonly gitHubRestarts: ReadonlyMap<string, AutomationPlace> = new Map([
+    ["OtherRepository", AutomationPlace.OtherRepository],
+    ["OtherAccount", AutomationPlace.OtherAccount]
+  ]);
+  public static readonly gitHubCheckStates: ReadonlyMap<string, AutomationPlace> = new Map([
+    ["Checked", AutomationPlace.Same],
+    ["NotVisible", AutomationPlace.Hidden],
+    ["OtherRepository", AutomationPlace.OtherRepository],
+    ["OtherAccount", AutomationPlace.OtherAccount]
+  ]);
+  public static readonly gitHubActorsAtOnce: number = 40;
   public static readonly automationGitHubNotOn: string = "GitHub isn't on in this app, so nothing on GitHub can start this.";
   public static readonly gitHubIssueKind: string = "Issue";
   public static readonly gitHubNotOn: string = "TeamRun's GitHub part isn't on.";

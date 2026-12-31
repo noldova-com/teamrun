@@ -53,8 +53,11 @@ import type { Exception } from "@noldova/context.exceptions";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import type {
   AppLook,
+  AutomationCheck,
   AutomationFindings,
   AutomationMode,
+  AutomationOrigin,
+  AutomationPlace,
   ChatEngine,
   DatabaseContext,
   EventSubscription,
@@ -1155,6 +1158,12 @@ export declare class Resources {
   /** The GitHub module's name of each event an automation waits for. */
   public static readonly gitHubEventKinds: Readonly<Record<AutomationEventKind, string>>;
   /** Why GitHub can't be read for an automation while the GitHub module isn't on. */
+  /** What TeamRun makes of the GitHub module's reasons to start over; any other means a lost place. */
+  public static readonly gitHubRestarts: ReadonlyMap<string, AutomationPlace>;
+  /** What TeamRun makes of the GitHub module's answers about people; any other means nobody is signed in. */
+  public static readonly gitHubCheckStates: ReadonlyMap<string, AutomationPlace>;
+  /** The most people the GitHub module takes in one question. */
+  public static readonly gitHubActorsAtOnce: number;
   public static readonly automationGitHubNotOn: string;
   /** Why GitHub can't be read for an automation when it doesn't show the repository. */
   public static formatAutomationRepositoryHidden(repository: string): string;
@@ -1882,6 +1891,8 @@ export declare class Resources {
   public static formatHeldRuntime(held: number, processor: number, times: ReadonlyMap<string, number>, requests: readonly string[]): string;
   /** The command that opens the page of the automations. */
   public static readonly showAutomationsCommand: string;
+  /** The argument naming the automation `showAutomations` leads to: `automationId`. */
+  public static readonly automationIdArgument: string;
   /** The kind of the notice that an automation turned itself off, without the module's id. */
   public static readonly automationOffNotice: string;
   /** The kind of the notice that a run of an automation waits for the person's permission, without the module's id. */
@@ -1959,6 +1970,8 @@ export declare class Resources {
   public static readonly weekdayNames: readonly string[];
   /** Why a run an automation started proposes nothing. */
   public static readonly automationRunRefused: string;
+  /** Why the default teammate proposes nothing, and what to do. */
+  public static readonly automationNeedsTeammate: string;
   /** Why a call without a running turn proposes nothing. */
   public static readonly automationNoRunningTurn: string;
   /** A permission request detail's label, which the person sees. */
@@ -3354,6 +3367,10 @@ export interface IGitHubRepositoryEvent {
   readonly isOwn: boolean;
   /** Whether the signed-in account opened the issue or the pull request. */
   readonly isOnOwnItem: boolean;
+  /** The id of the person who caused it, for checks the pull request's author; `null` where GitHub names none. */
+  readonly actorId: string | null;
+  /** Whether it is about a pull request whose branch lies in another repository, or one GitHub doesn't name. */
+  readonly isFromFork: boolean;
 }
 
 /** The GitHub module's service for what happens in a repository, `git-github.repositoryEvents`, as TeamRun calls it. */
@@ -3371,21 +3388,42 @@ export interface IGitHubRepositoryEvents {
   readAsync(host: string, path: string, kind: string, since: string | null, signal: AbortSignal): Promise<{
     readonly rows: readonly IGitHubRepositoryEvent[];
     readonly until: string | null;
-    readonly isRestarted: boolean;
+    /** Why the read couldn't go on from `since`, such as `OtherRepository`, or `null`. */
+    readonly restart: string | null;
+    /** The repository's id, `null` where `until` is. */
+    readonly repositoryId: string | null;
+    /** The id of the account it was read with, `null` where `until` is. */
+    readonly accountId: string | null;
     readonly isSignedIn: boolean;
+  }>;
+  /**
+   * Asks whether a read's repository and account are still the same ones, and who of these people can write to the repository now.
+   * @param host The repository's host.
+   * @param path The repository's owner and name.
+   * @param repositoryId The read's repository.
+   * @param accountId The read's account.
+   * @param actorIds The people, at most 40, each once.
+   * @param signal Withdraws the call.
+   * @returns The state, `Checked` where the people were asked for, and those of them who can write.
+   * @throws {MethodFailureException} When GitHub can't be asked.
+   */
+  checkActorsAsync(host: string, path: string, repositoryId: string, accountId: string, actorIds: readonly string[], signal: AbortSignal): Promise<{
+    readonly state: string;
+    readonly writerIds: readonly string[];
   }>;
 }
 
 /**
  * Looks at GitHub for the automations through the GitHub module, an optional dependency. Only what a person who can write to the repository caused starts
- * a run, a comment of the signed-in account's own never does, and a rule for one's own items leaves out the rest.
+ * a run, a comment of the signed-in account's own never does, nor do checks of a pull request from a fork, and a rule for one's own items leaves out the rest.
  */
 export declare class GitHubAutomationWatcher implements IAutomationWatcher {
   /** @param find Finds the GitHub module's service, or `null` while the module isn't on. */
   public constructor(find: () => IGitHubRepositoryEvents | null);
-  /** Whether a service found by its name has the method TeamRun calls. */
+  /** Whether a service found by its name has the methods TeamRun calls. */
   public static isRepositoryEvents(service: object): service is IGitHubRepositoryEvents;
   public readAsync(watch: AutomationWatch, cursor: string | null, signal: AbortSignal): Promise<AutomationFindings>;
+  public checkAsync(watch: AutomationWatch, origin: AutomationOrigin, actorIds: readonly string[], signal: AbortSignal): Promise<AutomationCheck>;
 }
 
 /** The GitHub module's service for one issue or pull request, `git-github.references`, as TeamRun calls it. */

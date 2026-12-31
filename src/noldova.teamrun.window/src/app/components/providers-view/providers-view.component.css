@@ -74,14 +74,16 @@
 
 .nol-teamrun-update-checks {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--nol-space-3);
+  gap: var(--nol-space-2) var(--nol-space-3);
   margin-block-start: var(--nol-space-3);
 }
 
 .nol-teamrun-update-checks-note {
-  flex: 0 1 auto;
+  flex: 1 1 16rem;
   min-width: 0;
+  max-width: max-content;
   margin: 0;
 }
 
@@ -140,12 +142,23 @@
   display: flex;
   flex: none;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
   gap: var(--nol-space-2);
   overflow: hidden;
   scrollbar-gutter: stable;
   padding: var(--nol-space-3) var(--nol-content-padding-inline);
   border-block-start: var(--nol-border-width) solid var(--nol-card-border);
+}
+
+.nol-teamrun-continue-note {
+  flex: 1 1 16rem;
+  min-width: 0;
+  margin: 0;
+  max-height: 5lh;
+  overflow-y: auto;
+  color: var(--nol-error);
+  overflow-wrap: anywhere;
 }
 
 .nol-teamrun-one-account,

@@ -10,6 +10,7 @@ import type { AutomationRule } from "@noldova/teamrun.protocol";
 
 import type { AutomationEvent } from "../models/automation-event.js";
 import type { AutomationMode } from "../models/automation-mode.js";
+import type { AutomationOrigin } from "../models/automation-origin.js";
 
 export interface IAutomationChange {
   readonly rule?: AutomationRule;
@@ -22,6 +23,7 @@ export interface IAutomationChange {
   readonly note?: string | null;
   readonly unread?: string | null;
   readonly cursor?: string | null;
+  readonly origin?: AutomationOrigin | null;
   readonly events?: readonly AutomationEvent[];
   readonly starts?: readonly number[];
   readonly generation?: number;

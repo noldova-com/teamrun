@@ -1050,6 +1050,36 @@ describe("ProjectsViewComponent", () => {
     await userEvent.unhover(part(row, ".nol-teamrun-row-actions"));
   });
 
+  it.for(["organization", "teammate", "project", "conversation"])(
+    "shows the menu button of only the row under the pointer once the menu of another %s row is closed with the mouse, and of the row the keyboard is on", async kind => {
+      await createOrganization();
+      const rows = [...element().querySelectorAll<HTMLElement>(".nol-teamrun-row")].filter(t => !Object.isNull(t.querySelector(".nol-teamrun-row-actions")));
+      const shownOf = (): HTMLElement[] => rows.filter(t => getComputedStyle(part(t, ".nol-teamrun-row-actions")).opacity !== "0");
+      const pressed = Listed.at(rows.filter(t => t.classList.contains(`nol-teamrun-${kind}-row`)), 0);
+      const pointed = Listed.at(rows.filter(t => t !== pressed).toReversed(), 0);
+      const more = part(pressed, ".nol-teamrun-row-actions");
+      const spot = document.body.appendChild(document.createElement("div"));
+      spot.style.cssText = "position: fixed; right: 0; bottom: 0; width: 10px; height: 10px; z-index: 9999";
+      onTestFinished(() => spot.remove());
+
+      await userEvent.click(more);
+      await Wait.until(() => expect(document.querySelector("nol-menu")).not.toBeNull());
+      await userEvent.hover(spot);
+      await Promise.all(more.getAnimations().map(t => t.finished));
+      const open = shownOf();
+      await userEvent.click(more);
+      await Wait.until(() => expect(document.querySelector("nol-menu")).toBeNull());
+      await userEvent.hover(part(pointed, ".nol-teamrun-label"));
+      await Wait.until(() => expect(shownOf()).toEqual([pointed]));
+      await userEvent.hover(spot);
+      pressed.focus();
+      await userEvent.keyboard("{ArrowDown}{ArrowUp}");
+
+      expect(open).toEqual([pressed]);
+      expect(document.activeElement).toBe(pressed);
+      await Wait.until(() => expect(shownOf()).toEqual([pressed]));
+    });
+
   it("attaches the folder the person chooses to a chat without a project, then offers to replace it after a confirm or detach it, and offers neither in a project", async () => {
     const attachedTo = (folder: string): Chat => scratch.withAttachedFolder(folder, SampleData.timestamp).withFolder(folder);
     conversations = [SampleData.conversation, scratch];

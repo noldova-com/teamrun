@@ -12,7 +12,13 @@ export interface IGitHubRepositoryEvents {
   readAsync(host: string, path: string, kind: string, since: string | null, signal: AbortSignal): Promise<{
     readonly rows: readonly IGitHubRepositoryEvent[];
     readonly until: string | null;
-    readonly isRestarted: boolean;
+    readonly restart: string | null;
+    readonly repositoryId: string | null;
+    readonly accountId: string | null;
     readonly isSignedIn: boolean;
+  }>;
+  checkActorsAsync(host: string, path: string, repositoryId: string, accountId: string, actorIds: readonly string[], signal: AbortSignal): Promise<{
+    readonly state: string;
+    readonly writerIds: readonly string[];
   }>;
 }

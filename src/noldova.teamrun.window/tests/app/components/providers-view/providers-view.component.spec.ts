@@ -1945,6 +1945,19 @@ describe("ProvidersViewComponent", () => {
     await Wait.until(() => expect(statusOf("Office")).toBe(Resources.providerStatusLabels[AuthStatus.LoggedIn]));
   });
 
+  it("says on the row why the check after an edit failed, once the dialog has closed", async () => {
+    await create(t => t.fail(MethodName.ProviderCheck, "The folder can't be read."));
+    context.chosenFolder = "D:\\profiles\\office";
+
+    await choose(".nol-teamrun-edit", row("Home"));
+    button(".nol-teamrun-choose-folder", document).click();
+    await settle();
+    button(".nol-teamrun-save", document).click();
+
+    await Wait.until(() => expect(texts(".nol-teamrun-account-failed", row("Home"))).toEqual([expect.stringContaining("The folder can't be read.")]));
+    expect([document.querySelector(".nol-dialog-title"), element().querySelector(".nol-teamrun-error")]).toEqual([null, null]);
+  });
+
   it("asks Remove in the provider's row, naming the teammates that use it, keeps it on Keep with the focus back on its menu, and removes it on Remove with the " +
     "focus on the next row's menu", async () => {
     await create(t => t.answer(MethodName.PlanUsageRead, () => plan(42).toJson()).answer(MethodName.TeammateList, () =>
@@ -5060,6 +5073,63 @@ describe("ProvidersViewComponent", () => {
       await welcomed();
 
       expect([button(".nol-teamrun-continue").disabled, button(".nol-teamrun-skip").disabled]).toEqual([true, false]);
+    });
+
+    it.each([ThemeMode.Light, ThemeMode.Dark])("says why a new provider's check failed on its row and beside Continue, in the %s mode", async mode => {
+      AppearanceFixture.apply(FixtureTheme.theme, mode);
+      providers = [];
+      await welcomed(t => t.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([spare]).toJson())
+        .fail(MethodName.ProviderCheck, "No connection to the server"));
+      expect(element().querySelector(".nol-teamrun-continue-note")).toBeNull();
+
+      button(".nol-teamrun-add-found").click();
+      await Wait.until(() => expect(element().querySelector(".nol-teamrun-continue-note")).not.toBeNull());
+      await settle();
+      const added = Required.of(store.providers()[0]);
+      const note = part(".nol-teamrun-continue-note");
+      const [skip, next] = [button(".nol-teamrun-skip"), button(".nol-teamrun-continue")];
+      const row = part(".nol-teamrun-item-failed .nol-teamrun-account-failed");
+
+      expect([row.textContent?.trim(), note.textContent?.trim(), note.getAttribute("role"), next.disabled, element().querySelector(".nol-teamrun-error")])
+        .toEqual([expect.stringContaining("No connection to the server"), Resources.formatLiveStatus(added.label, Required.of(row.textContent?.trim())),
+          "alert", true, null]);
+      expect(getComputedStyle(note).color).toBe(getComputedStyle(row).color);
+      for (const width of ["48rem", "22rem", "20rem"]) {
+        element().style.width = width;
+        await settle();
+        const body = part(".nol-teamrun-providers-body");
+        expect(body.scrollWidth, width).toBeLessThanOrEqual(body.clientWidth);
+        AppearanceFixture.expectPixels(part(".nol-teamrun-provider-list").getBoundingClientRect().right, part(".nol-teamrun-welcome").getBoundingClientRect().right);
+        const [text, first, last] = [note, skip, next].map(t => t.getBoundingClientRect());
+        const [noteBox, skipBox, nextBox] = [Required.of(text), Required.of(first), Required.of(last)];
+        AppearanceFixture.expectPixels(noteBox.left, part(".nol-teamrun-welcome").getBoundingClientRect().left);
+        expect([noteBox.right <= skipBox.left || noteBox.bottom <= skipBox.top, note.scrollWidth <= note.clientWidth]).toEqual([true, true]);
+        AppearanceFixture.expectPixels(nextBox.right, part(".nol-teamrun-welcome").getBoundingClientRect().right);
+      }
+
+      context.answer(MethodName.ProviderCheck, () => added.withCheck(AuthStatus.LoggedIn, null, "1.0", SampleData.timestamp, null).toJson());
+      await store.checkProvider(added.id);
+      await settle();
+      expect([element().querySelector(".nol-teamrun-continue-note"), element().querySelector(".nol-teamrun-item-failed"), next.disabled])
+        .toEqual([null, null, false]);
+    });
+
+    it("wraps a long reason beside Continue in a narrow window and keeps the buttons in view", async () => {
+      providers = [];
+      await welcomed(t => t.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([spare]).toJson())
+        .fail(MethodName.ProviderCheck, `No connection to https://${"server".repeat(40)}.example. ${"The server didn't answer in time. ".repeat(30)}`));
+      element().style.width = "20rem";
+      element().style.height = "30rem";
+      button(".nol-teamrun-add-found").click();
+      await Wait.until(() => expect(element().querySelector(".nol-teamrun-continue-note")).not.toBeNull());
+      await settle();
+
+      const [note, body] = [part(".nol-teamrun-continue-note"), part(".nol-teamrun-providers-body")];
+      const [view, reason, next] = [element(), note, button(".nol-teamrun-continue")].map(t => t.getBoundingClientRect());
+      const [viewBox, noteBox, nextBox] = [Required.of(view), Required.of(reason), Required.of(next)];
+      expect([note.scrollWidth <= note.clientWidth, body.scrollWidth <= body.clientWidth, noteBox.bottom <= nextBox.top,
+        nextBox.bottom <= viewBox.bottom, nextBox.right <= viewBox.right, body.clientHeight > noteBox.height]).toEqual(Array.from({ length: 6 }, () => true));
+      expect(note.scrollHeight).toBeGreaterThan(note.clientHeight);
     });
 
     it("records the first launch from Skip for now and leaves the form open without the welcome", async () => {
