@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdtempSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import type { Writable } from "node:stream";
 import "@noldova/context.core";
@@ -50,23 +50,31 @@ export class AntigravityLatestCheck {
       AntigravityLatestCheck.FEED_TIMEOUT);
     const release = await channel.readAsync();
     this.output.write(`Google's update feed names the Antigravity CLI ${release.version} for ${key} at ${release.url}.\n`);
-    const locator = new ExecutableLocator(process.platform, process.arch, (process.env["PATH"] ?? "").split(delimiter), homedir());
+    const home = join(folder, "home");
+    const work = join(folder, "work");
+    mkdirSync(home);
+    mkdirSync(work);
+    const environment: NodeJS.ProcessEnv = { HOME: home, USERPROFILE: home, APPDATA: join(home, "roaming"), LOCALAPPDATA: join(home, "local") };
+    for (const name of ["PATH", "SystemRoot", "WINDIR", "ComSpec", "PATHEXT", "LANG"])
+      if (process.env[name] !== undefined)
+        environment[name] = process.env[name];
+    const locator = new ExecutableLocator(process.platform, process.arch, (process.env["PATH"] ?? "").split(delimiter), home);
     const starter = new NodeProcessStarter(new ProcessTerminator(process.platform));
     const installer = new AntigravityInstaller(() => channel.readAsync(), join(folder, "install"), locator.locateTar(), process.platform,
       new CommandRunner(starter), AntigravityLatestCheck.UNPACK_TIMEOUT);
     const program = await installer.install(() => undefined, new AbortController().signal);
     this.output.write(`TeamRun installed it, unchanged, at ${program}.\n`);
-    const agent = new AntigravityAgent(() => new AntigravityServer(new ProcessCommand(program, []), ExecutableSource.Managed), process.platform, process.env,
+    const agent = new AntigravityAgent(() => new AntigravityServer(new ProcessCommand(program, []), ExecutableSource.Managed), process.platform, environment,
       join(folder, "profile"), join(folder, "temp"));
     const launch = agent.launch(null);
     if (launch.command.executable !== program || launch.command.arguments[0] !== Resources.antigravityAcpArgument) {
       this.output.write(`TeamRun would start ${launch.command.executable} ${launch.command.arguments.join(" ")}, not ${program} acp.\n`);
       return 1;
     }
-    const client = new AcpClient(launch.command, launch.environment, launch.directory, starter, ProviderTimings.createDefault());
+    const client = new AcpClient(launch.command, launch.environment, work, starter, ProviderTimings.createDefault());
     client.start();
     try {
-      return await this.talkAsync(client, agent, release, folder);
+      return await this.talkAsync(client, agent, release, work);
     }
     finally {
       await client.stop();

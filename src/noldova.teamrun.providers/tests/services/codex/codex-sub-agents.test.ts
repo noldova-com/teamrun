@@ -815,6 +815,7 @@ export class CodexSubAgentsTests {
   @TestMethod
   public async asksARequestFromAChildNoCallNamedYetOnceACallNamesItAndRefusesItIfNoneDoes(): Promise<void> {
     const listener = new RecordingTurnListener();
+    listener.decisions.push("accept", "accept", "accept");
     const agents = CodexSubAgentsTests.create(listener);
     const signal = new AbortController().signal;
     await CodexSubAgentsTests.replayAsync(agents, [CodexSubAgentsTests.turn("turn/started", "child", "child-turn"), CodexSubAgentsTests.thread("early", "parent", "worker"),
