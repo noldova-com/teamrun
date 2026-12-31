@@ -64,6 +64,7 @@ export class LargeDatabaseSeeder {
       const day = new Date().toISOString().slice(0, LargeDatabaseResources.dayLength);
       const copier = new ChatCopier(database, day);
       const templates = await this.writeTemplatesAsync(context, folder, day, copier);
+      await context.messageShortening.whenEndedAsync();
       this.copyUntil(bytes, templates, copier, started);
       database.run(CoreResources.oweCompaction);
       this.output.write(LargeDatabaseResources.formatSeeded(file, copier.size, templates.length + copier.copies, Date.now() - started));

@@ -225,7 +225,7 @@ export class MessageChangeCutTests {
     await host.saveAllWithCopiesAsync(ids);
     await host.oweAsync();
     const resting = timer.delayed;
-    host.context.reclaimOwedSpace();
+    host.context.reclaimSpace();
     await resting;
     if (way === "closed")
       await host.context[Symbol.asyncDispose]();

@@ -9,13 +9,13 @@
 import "@noldova/context.core";
 import { type Message, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
+import type { ILightRow } from "../interfaces/i-light-row.js";
 import { Resources } from "../resources.js";
-import type { LightRow } from "./light-row.js";
 
 export class LightView {
   public readonly messages: Message[] = [];
   public readonly folded: Set<string> = new Set();
-  private readonly light: Set<LightRow> = new Set();
+  private readonly light: Set<ILightRow> = new Set();
   private readonly fewest: number;
   private readonly isFilledBefore: boolean;
   private filled: number;
@@ -39,12 +39,12 @@ export class LightView {
     return this.hasEnough;
   }
 
-  public isLight(row: LightRow): boolean {
+  public isLight(row: ILightRow): boolean {
     return this.light.has(row);
   }
 
-  public choose(rows: Iterable<LightRow>): readonly LightRow[] {
-    const chosen: LightRow[] = [];
+  public choose(rows: Iterable<ILightRow>): readonly ILightRow[] {
+    const chosen: ILightRow[] = [];
     for (const row of rows) {
       chosen.push(row);
       this.add(row);
@@ -54,7 +54,7 @@ export class LightView {
     return chosen;
   }
 
-  private add(row: LightRow): void {
+  private add(row: ILightRow): void {
     this.count++;
     this.length += row.isFolded ? 0 : row.length;
     if (row.mayBeLight && (row.isFolded || this.length > Resources.wholeStepsLength))

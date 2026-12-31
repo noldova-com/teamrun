@@ -40,6 +40,7 @@ import { OwedRemovalStore } from "./removals/owed-removal-store.js";
 import { IssueStore } from "./issues/issue-store.js";
 import { MessageChangeCut } from "./message-change-cut.js";
 import { MessageCompaction } from "./message-compaction.js";
+import { LightCopies } from "./messages/light-copies.js";
 import { MessageShortening } from "./messages/message-shortening.js";
 import { MissingValuesRepair } from "./messages/missing-values-repair.js";
 import { StoredValues } from "./messages/stored-values.js";
@@ -95,7 +96,8 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
     this.log = log;
     this.owedFile = join(dataDirectory, Resources.reclaimOwedFileName);
     this.pace = new StepPace(timer, clock);
-    this.messageShortening = new MessageShortening(this.database.connection, stored, new DiskRoom(dataDirectory), log, this.pace);
+    const copies = new LightCopies(this.database.connection, this.messageTable);
+    this.messageShortening = new MessageShortening(this.database.connection, stored, copies, new DiskRoom(dataDirectory), log, this.pace);
   }
 
   public static async openAsync(dataDirectory: string, log: ILog | null = null, timer: ITimer = new NodeTimer(),
@@ -141,7 +143,7 @@ export class DatabaseContext extends DbContext<SqlConnection, SqlMigration> {
 
   public reclaimOwedSpace(): void {
     this.reclaimSpace();
-    this.messageShortening.start();
+    this.messageShortening.fillCopies();
   }
 
   public bringBackValuesAsync(missing: string, source: IStoredContentSource, signal: AbortSignal): Promise<number> {

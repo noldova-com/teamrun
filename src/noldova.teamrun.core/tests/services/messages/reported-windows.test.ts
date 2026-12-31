@@ -23,6 +23,7 @@ export class ReportedWindowsTests {
     await using host = await CoreHost.createAsync();
     const provider = await host.createProviderAsync();
     await ReportedWindowsTests.saveAsync(host, 3 * Resources.windowStepMessages, "often", 100);
+    await host.context.messageShortening.whenEndedAsync();
     const windows = new ReportedWindows(host.context.messageTable);
     using trap = new StatementTrap(host.context.database.connection);
 
@@ -39,6 +40,7 @@ export class ReportedWindowsTests {
   public async readsEveryMessageOnceForAModelThatNeverReportedAWindowAndLetsOtherWorkRunBetweenTheSteps(): Promise<void> {
     await using host = await CoreHost.createAsync();
     await ReportedWindowsTests.saveAsync(host, 3 * Resources.windowStepMessages, "often", 100);
+    await host.context.messageShortening.whenEndedAsync();
     const windows = new ReportedWindows(host.context.messageTable);
     using trap = new StatementTrap(host.context.database.connection);
     const seen: number[] = [];
@@ -126,6 +128,7 @@ export class ReportedWindowsTests {
   public async readsAgainAfterAReadThatFailed(): Promise<void> {
     await using host = await CoreHost.createAsync();
     await ReportedWindowsTests.saveAsync(host, 1, "often", 100);
+    await host.context.messageShortening.whenEndedAsync();
     const windows = new ReportedWindows(host.context.messageTable);
     {
       using _ = new StatementTrap(host.context.database.connection, () => new SqlQuery("SELECT nothing FROM nowhere"));

@@ -4901,6 +4901,14 @@ export declare class Resources {
    * least one.
    */
   public static readonly selectMessagesAfterSequenceLimited: string;
+  /** Reads a chat's newest messages for a light page, each from its light copy where it has one. */
+  public static readonly selectNewestLight: string;
+  /** Reads a chat's messages before a sequence number for a light page, each from its light copy where it has one. */
+  public static readonly selectLightBeforeSequence: string;
+  /** Reads a chat's messages after a sequence number for a light page, each from its light copy where it has one. */
+  public static readonly selectLightAfterSequence: string;
+  /** Reads messages whole by their ids, given as a JSON list. */
+  public static readonly selectWholeMessagesByIds: string;
   /**
    * Finds whether a conversation has a message before a sequence number.
    */
@@ -6434,7 +6442,7 @@ export declare class Resources {
   public static readonly selectLastWorkReply: string;
   /** Ends a piece of work with its end, its last reply and when it was seen. */
   public static readonly endWork: string;
-  /** Reads the listed finished work whose last reply is in a chat. */
+  /** Reads the listed finished work whose last reply is in a chat, which its light copy names without the message being read. */
   public static readonly selectShownWorks: string;
   /** Hides the finished work of a JSON array of ids. */
   public static readonly hideWorks: string;
@@ -7117,6 +7125,38 @@ export declare class Resources {
    * messages it took in.
    */
   public static readonly moveHeldReplies: readonly string[];
+  /** The fixed id of the migration that adds the light copies of messages. */
+  public static readonly messageLightsMigrationId: string;
+  /** Creates the table `messageLights` and the triggers that remove a copy whenever its message changes. */
+  public static readonly createMessageLights: readonly string[];
+  /** The number of what a light copy holds; a copy with another number counts as missing. */
+  public static readonly lightCopyFormat: number;
+  /** How many of a chat's newest messages keep a light copy. */
+  public static readonly lightCopiesPerChat: number;
+  /** The longest light copy, in characters, that holds its message's long values itself; a longer one only refers to them. */
+  public static readonly wholeCopyLength: number;
+  /** Puts in the unfinished copy of one message, with the token its builder must bring, unless the message is open or has steps not joined yet. */
+  public static readonly claimMessageLight: string;
+  /** Fills in an unfinished copy whose message and token still match. */
+  public static readonly publishMessageLight: string;
+  /** Deletes a chat's copies below its newest messages. */
+  public static readonly pruneMessageLights: string;
+  /** The column of `messageLights` with the height a reply's text takes in a page, in pixels. */
+  public static readonly heightColumn: string;
+  /** The column of `messageLights` that tells whether a folded line holds the reply unless another reply asked it. */
+  public static readonly isFoldedColumn: string;
+  /** The column of `messageLights` that tells whether the reply ends a folded line when it isn't folded itself. */
+  public static readonly closesLineColumn: string;
+  /** The column of `messageLights` that tells whether the copy holds every step of its message. */
+  public static readonly isWholeColumn: string;
+  /** How many messages without a copy are looked up at once. */
+  public static readonly lackingCopiesLimit: number;
+  /** Lists the chats that are not archived, the most recently used first. */
+  public static readonly selectListedChatIds: string;
+  /**
+   * Finds the messages among a chat's newest that have no copy and have ended, the newest first, from the indexes alone but for the ids it returns.
+   */
+  public static readonly selectLackingCopies: string;
   /** Adds the column `writtenFolders` to `messageFacts`, null for every message already saved. */
   public static readonly addWrittenFolders: string;
   /** The column of `messageFacts` with the folders a message's steps wrote in, as `WrittenFolders.formatOf` gives them, or null while they aren't known. */
@@ -10867,6 +10907,13 @@ export declare class Resources {
   public static formatMessagePageQuery(condition: string, direction: string): string;
 
   /**
+   * Composes the statement that reads a light page, as `formatMessagePageQuery` does, with each message's light copy in place of its JSON where it has one.
+   * @param condition The condition on the message `m`.
+   * @param direction The order, `ASC` or `DESC`.
+   */
+  public static formatLightPageQuery(condition: string, direction: string): string;
+
+  /**
    * Composes the id of a message whose own id can't be read.
    * @param chatId The chat.
    * @param sequence The message's sequence in it.
@@ -14088,17 +14135,28 @@ export declare class MessageShortening implements AsyncDisposable {
   /**
    * @param connection The connection the messages are on.
    * @param stored What stores the values.
+   * @param copies What keeps a light copy of each message this takes.
    * @param room The disk the swaps write to; with too little room the work stops and the messages stay whole.
    * @param log Where a failure is told; by default nowhere.
    * @param pace What rests after each swap; by default real time.
    * @param createPreparer Creates what prepares the messages, for each run; by default a `MessagePreparer` with a
    *   `WorkerMessagePreparer` for the long ones.
    */
-  public constructor(connection: SqlConnection, stored: StoredValues, room: DiskRoom, log?: ILog | null, pace?: StepPace,
+  public constructor(connection: SqlConnection, stored: StoredValues, copies: LightCopies, room: DiskRoom, log?: ILog | null, pace?: StepPace,
     createPreparer?: () => IMessagePreparer);
 
   /** Takes every marked message; a call while it runs makes it look once more. It does nothing after disposal. */
   public start(): void;
+
+  /**
+   * Keeps light copies of a chat's newest messages, after the marked ones; a message that can't have a copy is passed over until it changes.
+   * @param chatId The chat.
+   * @param messageId The message that changed, or null.
+   */
+  public keepCopies(chatId: string, messageId?: string | null): void;
+
+  /** Keeps light copies of every listed chat's newest messages, the most recently used chat first, after those `keepCopies` asked for. */
+  public fillCopies(): void;
 
   /** Waits for the run to end; it never rejects. */
   public whenEndedAsync(): Promise<void>;
@@ -14108,6 +14166,35 @@ export declare class MessageShortening implements AsyncDisposable {
    * the preparer's limit, `Resources.workerEndLimit` by default. A swap that has begun is waited for to its end.
    */
   public [Symbol.asyncDispose](): Promise<void>;
+}
+
+/**
+ * Keeps a light copy of an ended reply in `messageLights`: what a folded line shows of it, without its other steps, so a page of a long chat doesn't
+ * read them. A database trigger removes the copy whenever its message changes; a reply without one is read whole.
+ */
+export declare class LightCopies {
+  /**
+   * @param connection The connection of the database.
+   * @param table The table the messages are read from.
+   */
+  public constructor(connection: SqlConnection, table: MessageTable);
+
+  /** Lists the chats that are not archived, the most recently used first. */
+  public listChatsAsync(): Promise<readonly string[]>;
+
+  /**
+   * Lists settled messages among a chat's newest that have no copy, the newest first.
+   * @param chatId The chat.
+   * @param skipped The messages to leave out.
+   */
+  public listLackingAsync(chatId: string, skipped: readonly string[]): Promise<readonly string[]>;
+
+  /**
+   * Builds the copy of one message outside a write transaction, and keeps it only if the message didn't change in between.
+   * @param messageId The message.
+   * @returns False when the message can't have a copy.
+   */
+  public keepAsync(messageId: string): Promise<boolean>;
 }
 
 /** A text a SQL statement looks for anywhere in a message's JSON. */
@@ -15486,7 +15573,10 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    */
   public readonly messageTable: MessageTable;
 
-  /** Stores the long values of new messages apart after their save, which `reclaimOwedSpace` starts for those an earlier run left whole. */
+  /**
+   * Stores the long values of new messages apart after their save, which `reclaimOwedSpace` starts for those an earlier run left whole,
+   * and keeps the light copies.
+   */
   public readonly messageShortening: MessageShortening;
 
   private constructor(options: DbContextOptions<SqlConnection, SqlMigration>, dataDirectory: string, log: ILog | null, timer: ITimer, stored: StoredValues);
@@ -15587,7 +15677,7 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
    * Runs the reclaim work owed, as `reclaimSpace` does: work an earlier reclaim didn't finish, what a delete owed, or `Resources.vacuumWork`
    * alone that a migration which deleted rows, such as `CoalescedChangesMigration`, recorded in its transaction, which gives the free pages
    * back without merging the `messageText` index no delete touched. The runtime calls it once a start's first window has read its catalog,
-   * so an owed reclaim doesn't hold the first window's loads.
+   * so an owed reclaim doesn't hold the first window's loads. It also starts `MessageShortening.fillCopies`.
    */
   public reclaimOwedSpace(): void;
 
@@ -24283,6 +24373,15 @@ export declare class MessageFactsMigration extends SqlMigration {
   public constructor();
 
   /** Creates and fills the table, and replaces the indexes and the triggers. */
+  public override apply(builder: MigrationBuilder): void;
+}
+
+/** Creates the empty table `messageLights`, one row per ended reply that a page may show without its steps, and the triggers that keep it true. */
+export declare class MessageLightsMigration extends SqlMigration {
+  /** Uses the fixed message lights migration id. */
+  public constructor();
+
+  /** Creates the table and the triggers. */
   public override apply(builder: MigrationBuilder): void;
 }
 

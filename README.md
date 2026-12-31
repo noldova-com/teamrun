@@ -127,7 +127,8 @@ Its cleanup then checks again, and leaves the folder to the next run only if it 
 The data stands in a temporary folder, since the app's sockets need a short path, and is removed at the end; allow about 20 GB for the update database, its backup, the original chats and their two copies.
 When a run is killed before that, its folder of several gigabytes stays, and the next run removes it at its start.
 It removes only a folder that holds an earlier run's own record, whose run has ended and which no running program names in its command line; it says which ones it removed and which it left, and why.
-Each version tidies its copy up first, as after an update, and then each start opens one chat for the first time, takes it to its first message with the Home key, and opens it again after another chat, the two versions in turns.
+Each version tidies its copy up first, as after an update, until the background work on old messages, such as shortening them and making their light copies, stands still.
+Then each start opens one chat for the first time, takes it to its first message with the Home key, and opens it again after another chat, the two versions in turns.
 The two swap places from start to start, the last release first in the odd ones and the checkout first in the even ones, so neither always comes second.
 It also leaves the folded chat at an earlier message and opens it there.
 It prints a table with each version's median and slowest time, from the click until the message it waits for is painted, and writes it to `_build/opening/table.md`.

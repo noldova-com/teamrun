@@ -177,6 +177,7 @@ export { ReplyIdentityMigration } from "../models/migrations/reply-identity-migr
 export { WaitingMessagesMigration } from "../models/migrations/waiting-messages-migration.js";
 export { RunOutputsMigration } from "../models/migrations/run-outputs-migration.js";
 export { MessageFactsMigration } from "../models/migrations/message-facts-migration.js";
+export { MessageLightsMigration } from "../models/migrations/message-lights-migration.js";
 export { MessageTextMigration } from "../models/migrations/message-text-migration.js";
 export { AccountOrdersMigration } from "../models/migrations/account-orders-migration.js";
 export { AccountLimitsMigration } from "../models/migrations/account-limits-migration.js";
@@ -416,6 +417,7 @@ export { MissingValuesRepair } from "../services/messages/missing-values-repair.
 export { MessageTable } from "../services/messages/message-table.js";
 export { ReportedWindows } from "../services/messages/reported-windows.js";
 export { StoredMessageReader } from "../services/messages/stored-message.reader.js";
+export { LightCopies } from "../services/messages/light-copies.js";
 export { MessageShortening } from "../services/messages/message-shortening.js";
 export { StoredValues } from "../services/messages/stored-values.js";
 export { UnreadableSteps } from "../services/messages/unreadable-steps.js";

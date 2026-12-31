@@ -21,6 +21,7 @@ export class UniqueIndexNamesMigrationTests {
   private static readonly SELECT_UNIQUE: string =
     "SELECT name, sql FROM sqlite_master WHERE type = 'index' AND sql LIKE 'CREATE UNIQUE INDEX%' ORDER BY name";
   private static readonly UX_SQL: string = [
+    "UX_messageLights_messageId:CREATE UNIQUE INDEX UX_messageLights_messageId ON messageLights (messageId)",
     "UX_messages_chatId_sequence:CREATE UNIQUE INDEX \"UX_messages_chatId_sequence\" ON \"messages\" (\"chatId\", \"sequence\")",
     "UX_projects_rootPath:CREATE UNIQUE INDEX \"UX_projects_rootPath\" ON \"projects\" (\"rootPath\")",
     "UX_sharedMcpServers_name:CREATE UNIQUE INDEX \"UX_sharedMcpServers_name\" ON \"sharedMcpServers\" (\"name\")",
