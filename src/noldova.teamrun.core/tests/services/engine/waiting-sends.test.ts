@@ -26,6 +26,7 @@ import {
   AttachmentInput,
   ChatIdParams,
   type Chat,
+  ChatMemberParams,
   DetailKind,
   ErrorCode,
   EventName,
@@ -576,6 +577,8 @@ export class WaitingSendsTests {
     const members: Teammate[] = [];
     for (const name of ["Alice", "Bob"])
       members.push(await host.teammates.createAsync(new TeammateCreateParams(name, null, provider.id, Harness.Provider, null, null)));
+    for (const member of members)
+      await host.chats.addMemberAsync(new ChatMemberParams(chat.id, member.id));
     const memberOf = (name: string): Teammate => Listed.at(members.filter(t => t.name === name), 0);
     const steered: string[] = [];
     const release = WaitingSendsTests.offerSteer(host, t => {
@@ -588,15 +591,17 @@ export class WaitingSendsTests {
     const flags = Object.isNull(flagged) ? []
       : [(await host.personFlags.addAsync(running.withTeammate(memberOf(flagged).id, flagged), "Which branch?")).id];
 
-    await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.id, text, null, null, [],
-      members.filter(t => text.includes(`@${t.name}`)).map(t => t.id), memberOf(chosen).id, null, false, flags), MessageDelivery.Steer));
-    if (steers)
-      await host.until("the steer", () => steered.length === 1);
+    const mentioned = members.filter(t => text.includes(`@${t.name}`)).toSorted((t, u) => text.indexOf(t.name) - text.indexOf(u.name)).map(t => t.id);
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.id, text, null, null, [], mentioned, memberOf(chosen).id,
+      null, false, flags), MessageDelivery.Steer));
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.id, "@Alice next", null, null, [], [memberOf("Alice").id]),
+      MessageDelivery.Steer));
+    await host.until("the steer after it", () => steered.includes("@Alice next"));
     release();
     await host.engine.waitForIdle();
     const messages = await host.messages.listAsync(new MessageListParams(chat.id, null));
 
-    Assert.areEqual(steers ? 1 : 0, steered.length);
+    Assert.areEqual(steers ? 2 : 1, steered.length);
     Assert.areEqual(answered, messages.filter(t => t.author === MessageAuthor.Provider)
       .map(t => members.find(u => u.id === t.teammateId)?.name ?? "someone else").toSorted().join());
     Assert.areEqual(1, messages.filter(t => t.details[0]?.text === text).length);
