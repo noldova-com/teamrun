@@ -386,6 +386,7 @@ export class SavingSendsTests {
     const added = await BoundedWait.endAsync(adding);
     const waiting = (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages;
     gate.resolve();
+    await host.adapter.requested(2);
     await host.engine.waitForIdle();
 
     Assert.areEqual(Resources.messageTakenBack, refusal.message);

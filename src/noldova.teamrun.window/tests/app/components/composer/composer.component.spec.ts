@@ -2760,7 +2760,7 @@ describe("ComposerComponent", () => {
 
         await Wait.until(() => expect(answering()).toEqual(["", "f8"]));
         expect(sent()[1]?.toJson()).toEqual({ chatId: "c1", text: "> Release today?\n\n@Bob can do it.", requested: null, providerId: null,
-          mentionedTeammateIds: ["bob"], responderTeammateId: "alice", answeredFlagIds: ["f8"] });
+          mentionedTeammateIds: ["bob"], responderTeammateId: "alice", answeredFlagIds: ["f8"], sendId: expect.any(String) });
       });
 
       it("adds no name for a flag of the default teammate without a suggested answer while a named one answers the chat", async () => {
