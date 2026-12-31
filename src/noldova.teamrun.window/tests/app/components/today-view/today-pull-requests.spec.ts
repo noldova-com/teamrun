@@ -111,6 +111,24 @@ describe("Pull requests on Today", () => {
     expect(document.activeElement).toBe(today.row("Builder").querySelector(".nol-teamrun-today-open"));
   });
 
+  it("keeps the same room behind counts of one and of two digits", async () => {
+    for (let number = 1; number <= 12; number++)
+      put(number, number === 1 ? ["builder", "writer"] : ["builder"], CheckState.Running);
+    today.context.answer(MethodName.TeammateIssueList, () => new TeammateIssueList([...Array.from({ length: 12 }, (_, i) =>
+      PullRequestSamples.namedIssue("builder", "app", 40 + i)), PullRequestSamples.namedIssue("writer", "app", 40)]).toJson());
+    today.works = new WorkList([today.work("w1", "Draw the map", 4, "c1", "builder"), today.work("w2", "Write the notes", 5, "c1", "writer")], []);
+    await showAsync("480px");
+    const counts = (name: string): readonly string[] => [...today.row(name).querySelectorAll("[data-count]")].map(t => t.textContent.trim());
+    await Wait.until(() => expect([counts("Builder"), counts("Writer")]).toEqual([["12", "12", "12"], ["1", "1", "1"]]));
+    const signs = (name: string): readonly DOMRect[] => [...today.row(name).querySelectorAll("[data-count] > :first-child")].map(t => t.getBoundingClientRect());
+    const numbers = [...today.row("Builder").querySelectorAll("[data-count] > .count")].map(t => t.getBoundingClientRect());
+
+    for (const [index, sign] of signs("Writer").entries())
+      AppearanceFixture.expectPixels(sign.left, Required.of(signs("Builder")[index]).left);
+    for (const [index, sign] of signs("Builder").slice(1).entries())
+      expect(sign.left - Required.of(numbers[index]).right).toBeGreaterThan(5);
+  });
+
   it("keeps the whole list behind a teammate's counts inside a narrow window", async () => {
     const { innerWidth: width, innerHeight: height } = window;
     onTestFinished(() => page.viewport(width, height));
