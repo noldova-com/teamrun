@@ -129,16 +129,17 @@ Its cleanup then checks again, and leaves the folder to the next run only if it 
 The data stands in a temporary folder, since the app's sockets need a short path, and is removed at the end: in `/tmp` on macOS and Linux, and in the user's own temporary folder on Windows.
 It needs 22 GB of free space there, for the update database with its backup, and later for the original chats and their four copies, and 14 GB under `_build/opening/` for the four builds, so 36 GB where both are on one disk.
 On Linux, where `/tmp` can be a small one in memory, it takes `/var/tmp` when `/tmp` has too little room.
-When there isn't enough room, the command stops before it builds anything and says how much each folder needs and has.
+When there isn't enough room, or a folder can't be used, the command stops before it builds anything and says how much room is needed and there, or why the folder can't be used.
 When a run is killed before that, its folder of several gigabytes stays, and the next run removes it at its start.
 It removes only a folder that holds an earlier run's own record, whose run has ended and which no running program names in its command line; it says which ones it removed and which it left, and why.
 Each build tidies its copy up first, as after an update, and then each start opens one chat for the first time, takes it to its first message with the Home key, and opens it again after another chat, the four builds in turns.
 Their order changes from turn to turn, so that each build has each place once in four turns, and once comes right after each other build.
 It also leaves the folded chat at an earlier message and opens it there.
 It prints the number of turns and builds and the folder of each build, and a table with each version's median and slowest time over both its builds, from the click until the message it waits for is painted, and writes them to `_build/opening/table.md`.
-The table also shows how far the medians of the two builds of one version are apart.
+The table also shows how far the medians of the two builds of one version are apart, or `not known` when one of them reached its message in at most half of its starts.
 Each opening has two more rows: when the last change in view came, and how often the view still changed after its first text; the watch ends once nothing has changed for 1.5 seconds.
 A median that is at least 0.1 seconds and a quarter longer than the last release's, and longer by more than the two builds of either version are apart, counts as clearly slower: the table marks it, and the command exits with 1.
+When that difference isn't known, the table says `run again` instead, and the command names it without holding the release.
 So it does for a last change that much later, and for a higher median number of changes.
 Each start waits up to 60 seconds for an opening and 2 seconds for the jump, and a time counts as not reached when at least half of the starts missed it.
 Not reached counts as clearly slower when the last release reached it.

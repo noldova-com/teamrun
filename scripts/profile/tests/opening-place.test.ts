@@ -24,27 +24,48 @@ describe("OpeningPlace", () => {
   });
 
   it("takes the first folder with room for the databases", async () => {
-    const checkout = OpeningPlaceFixture.disk(2, 14);
-    assert.equal(await OpeningPlaceFixture.chooseAsync(new Map([["/checkout", checkout], ["/tmp", OpeningPlaceFixture.disk(1, 22)],
+    const builds = OpeningPlaceFixture.disk(2, 14);
+    assert.equal(await OpeningPlaceFixture.openAsync(new Map([["/builds", builds], ["/tmp", OpeningPlaceFixture.disk(1, 22)],
       ["/var/tmp", OpeningPlaceFixture.disk(3, 90)]])), "/tmp");
-    assert.equal(await OpeningPlaceFixture.chooseAsync(new Map([["/checkout", checkout], ["/tmp", OpeningPlaceFixture.disk(1, 21.9)],
+    assert.equal(await OpeningPlaceFixture.openAsync(new Map([["/builds", builds], ["/tmp", OpeningPlaceFixture.disk(1, 21.9)],
       ["/var/tmp", OpeningPlaceFixture.disk(3, 22)]])), "/var/tmp");
   });
 
-  it("counts the four builds too in a folder on the checkout's disk", async () => {
+  it("counts the four builds too in a folder on the builds' disk", async () => {
     const small = OpeningPlaceFixture.disk(1, 4.6);
     const enough = OpeningPlaceFixture.disk(2, 36);
-    assert.equal(await OpeningPlaceFixture.chooseAsync(new Map([["/checkout", enough], ["/tmp", small], ["/var/tmp", enough]])), "/var/tmp");
+    assert.equal(await OpeningPlaceFixture.openAsync(new Map([["/builds", enough], ["/tmp", small], ["/var/tmp", enough]])), "/var/tmp");
     const short = OpeningPlaceFixture.disk(2, 35.96);
-    await assert.rejects(OpeningPlaceFixture.chooseAsync(new Map([["/checkout", short], ["/tmp", small], ["/var/tmp", short]])),
-      new ProfileException("There isn't enough free space: /tmp has 4.6 GB of the 22 GB the made-up databases need, " +
+    await assert.rejects(OpeningPlaceFixture.openAsync(new Map([["/builds", short], ["/tmp", small], ["/var/tmp", short]])),
+      new ProfileException("There isn't enough room to compare the versions: /tmp has 4.6 GB of the 22 GB the made-up databases need, " +
         "and /var/tmp has 35.9 GB of the 36 GB the made-up databases and the four builds on the same disk need."));
   });
 
-  it("refuses a checkout without room for the four builds", async () => {
-    await assert.rejects(OpeningPlaceFixture.chooseAsync(new Map([["/checkout", OpeningPlaceFixture.disk(2, 13)], ["/tmp", OpeningPlaceFixture.disk(1, 90)]])),
-      new ProfileException("There isn't enough free space: /checkout has 13.0 GB of the 14 GB the four builds need."));
+  it("says all the room it needs when the builds have too little, on one disk and on two", async () => {
+    const shared = OpeningPlaceFixture.disk(2, 13);
+    await assert.rejects(OpeningPlaceFixture.openAsync(new Map([["/builds", shared], ["/tmp", shared]])),
+      new ProfileException("There isn't enough room to compare the versions: "
+        + "/tmp has 13.0 GB of the 36 GB the made-up databases and the four builds on the same disk need."));
+    await assert.rejects(OpeningPlaceFixture.openAsync(new Map([["/builds", shared], ["/tmp", OpeningPlaceFixture.disk(1, 4.6)]])),
+      new ProfileException("There isn't enough room to compare the versions: /builds has 13.0 GB of the 14 GB the four builds need, "
+        + "and /tmp has 4.6 GB of the 22 GB the made-up databases need."));
+    await assert.rejects(OpeningPlaceFixture.openAsync(new Map([["/builds", shared], ["/tmp", OpeningPlaceFixture.disk(1, 90)]])),
+      new ProfileException("There isn't enough room to compare the versions: /builds has 13.0 GB of the 14 GB the four builds need."));
   });
+
+  for (const step of ["clean", "disk", "create"])
+    it(`takes the other folder when one can't be used, and says why when none can: ${step}`, async () => {
+      const enough = OpeningPlaceFixture.disk(1, 90);
+      const small = OpeningPlaceFixture.disk(1, 4.6);
+      const all = new Map([["/builds", OpeningPlaceFixture.disk(2, 14)], ["/tmp", enough], ["/var/tmp", enough]]);
+      assert.equal(await OpeningPlaceFixture.openAsync(all, new Map([["/tmp", step]])), "/var/tmp");
+      assert.equal(await OpeningPlaceFixture.openAsync(all, new Map([["/var/tmp", step]])), "/tmp");
+      const refused = `can't take the 22 GB of the made-up databases: no ${step}`;
+      await assert.rejects(OpeningPlaceFixture.openAsync(all, new Map([["/tmp", step], ["/var/tmp", step]])),
+        new ProfileException(`There isn't enough room to compare the versions: /tmp ${refused}, and /var/tmp ${refused}.`));
+      await assert.rejects(OpeningPlaceFixture.openAsync(new Map([...all, ["/tmp", small]]), new Map([["/var/tmp", step]])),
+        new ProfileException(`There isn't enough room to compare the versions: /tmp has 4.6 GB of the 22 GB the made-up databases need, and /var/tmp ${refused}.`));
+    });
 
   it("reads a folder's disk and its free room", async () => {
     const disk = await OpeningDisk.readAsync(tmpdir());

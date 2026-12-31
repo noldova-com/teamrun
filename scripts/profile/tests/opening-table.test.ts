@@ -50,7 +50,7 @@ describe("OpeningTable", () => {
     assert.equal(table.isHoldingRelease, false);
     assert.equal(table.verdict, "Nothing that was compared is clearly slower or changes more often.\n"
       + "Not compared, since neither version reached the first message in time: 2700 messages, jump to the first message.");
-    assert.match(String(table), /\| 2700 messages \| jump to the first message \| not reached \| not reached \| 0\.00 s, 0\.00 s \| not compared \|/u);
+    assert.match(String(table), /\| 2700 messages \| jump to the first message \| not reached \| not reached \| not known, not known \| not compared \|/u);
   });
 
   it("holds the release for a jump only the last release finished", () => {
@@ -84,6 +84,21 @@ describe("OpeningTable", () => {
     assert.match(String(table), /\| 2700 messages \| opening again \| 0\.20 s \(1\.00 s\) \| 0\.70 s \(0\.70 s\) \| 0\.80 s, 0\.49 s \|  \|/u);
     assert.equal(table.isHoldingRelease, false);
   });
+
+  for (const isReleased of [true, false])
+    it(`asks for another run when ${isReleased ? "a build of the release" : "a build of this version"} reached too little to compare the two builds`, () => {
+      const table = OpeningTableFixture.with(OpeningChat.SMALL, OpeningTable.JUMP, 200, 200);
+      for (const time of isReleased ? [200, null, null] : [600, 600, 600, null, null, null, null])
+        table.add(isReleased, 2, OpeningChat.HEAVY, OpeningTable.JUMP, new OpeningSight(time));
+      if (isReleased)
+        for (let start = 0; start < 5; start++)
+          for (const build of [1, 2])
+            table.add(false, build, OpeningChat.HEAVY, OpeningTable.JUMP, new OpeningSight(600));
+      assert.equal(table.isHoldingRelease, false);
+      assert.match(String(table), /\| 2700 messages \| jump to the first message \| .* \| (?:not known, 0\.\d\d s|0\.00 s, not known) \| run again \|/u);
+      assert.equal(table.verdict, "Nothing that was compared is clearly slower or changes more often.\n"
+        + "Slower, but one of a version's two builds reached it too seldom to compare them, so run this again: 2700 messages, jump to the first message.");
+    });
 
   it("refuses an action it has no row for", () => {
     assert.throws(() => new OpeningTable("0.0.37").add(true, 1, OpeningChat.SMALL, "closing", new OpeningSight(1, 1, 0)), new ProfileException("The table has no row for \"the release, small, closing\"."));

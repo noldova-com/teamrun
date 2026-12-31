@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Writable } from "node:stream";
 import { pathToFileURL } from "node:url";
@@ -67,12 +67,11 @@ export class OpeningComparison {
     if ((await git.readOutputAsync(["status", "--porcelain"])).trim().length > 0)
       this.log("this checkout holds changes that aren't committed, and the opening times leave them out");
     const folder = path.join(this.root, ...OpeningComparison.FOLDER);
-    const roots = OpeningPlace.locateRoots(process.platform);
-    for (const root of roots)
-      await new OpeningLeftovers(root, () => RunningProcess.readAll(), t => this.log(t)).removeAsync();
-    const temporary = await new OpeningPlace(t => OpeningDisk.readAsync(t)).chooseAsync(roots, this.root);
+    await mkdir(folder, { recursive: true });
+    const place = new OpeningPlace(t => OpeningDisk.readAsync(t), t => new OpeningLeftovers(t, () => RunningProcess.readAll(), u => this.log(u)).removeAsync());
+    const work = await place.openAsync(OpeningPlace.locateRoots(process.platform), folder, t => this.createFolderAsync(t));
+    const temporary = path.dirname(work.path);
     this.log(`the made-up databases go to ${temporary}`);
-    const work = await OpeningFolder.createAsync(temporary, () => RunningProcess.readAll(), OpeningComparison.END_LIMIT, t => this.log(t));
     const table = new OpeningTable(released.version);
     let update: string;
     try {
@@ -113,7 +112,7 @@ export class OpeningComparison {
   }
 
   private async measureUpdateAsync(temporary: string, releasedRoot: string): Promise<string> {
-    const work = await OpeningFolder.createAsync(temporary, () => RunningProcess.readAll(), OpeningComparison.END_LIMIT, t => this.log(t));
+    const work = await this.createFolderAsync(temporary);
     try {
       const upgrade = this.createVersion(true, 1, releasedRoot, work.path);
       await upgrade.seedAsync(this.root, true);
@@ -166,6 +165,10 @@ export class OpeningComparison {
       `- TeamRun ${released.version}, commit ${released.commit}, built in ${foldersOf(true)}`,
       `- This version, commit ${commit}, built in ${foldersOf(false)}`
     ].join("\n");
+  }
+
+  private createFolderAsync(root: string): Promise<OpeningFolder> {
+    return OpeningFolder.createAsync(root, () => RunningProcess.readAll(), OpeningComparison.END_LIMIT, t => this.log(t));
   }
 
   private createVersion(isReleased: boolean, build: number, root: string, folder: string): OpeningVersion {

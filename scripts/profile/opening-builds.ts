@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { OpeningTimes } from "./opening-times.ts";
 
 export class OpeningBuilds {
@@ -23,13 +25,25 @@ export class OpeningBuilds {
     return this.all.isReached;
   }
 
-  public get difference(): number {
-    const medians = [...this.builds.values()].filter(t => t.isReached).map(t => t.median);
-    return medians.length < 2 ? 0 : Math.max(...medians) - Math.min(...medians);
+  public get difference(): number | null {
+    const builds = [...this.builds.values()];
+    if (!builds.every(t => t.isReached))
+      return null;
+    const medians = builds.map(t => t.median);
+    return Math.max(...medians) - Math.min(...medians);
   }
 
   public isClearlySlowerThan(earlier: OpeningBuilds): boolean {
-    return this.all.isClearlySlowerThan(earlier.all) && this.all.median - earlier.all.median > Math.max(this.difference, earlier.difference);
+    if (!this.all.isClearlySlowerThan(earlier.all))
+      return false;
+    if (!this.isReached)
+      return true;
+    const [own, others] = [this.difference, earlier.difference];
+    return !Object.isNull(own) && !Object.isNull(others) && this.all.median - earlier.all.median > Math.max(own, others);
+  }
+
+  public isUndecidedAgainst(earlier: OpeningBuilds): boolean {
+    return this.isReached && this.all.isClearlySlowerThan(earlier.all) && [this, earlier].some(t => Object.isNull(t.difference));
   }
 
   public toString(): string {

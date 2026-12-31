@@ -17,9 +17,11 @@ export class OpeningPlace {
   private static readonly BUILDS: number = 14;
 
   private readonly readDiskAsync: (folder: string) => Promise<OpeningDisk>;
+  private readonly cleanAsync: (root: string) => Promise<void>;
 
-  public constructor(readDiskAsync: (folder: string) => Promise<OpeningDisk>) {
+  public constructor(readDiskAsync: (folder: string) => Promise<OpeningDisk>, cleanAsync: (root: string) => Promise<void>) {
     this.readDiskAsync = readDiskAsync;
+    this.cleanAsync = cleanAsync;
   }
 
   public static locateRoots(platform: string): readonly string[] {
@@ -27,19 +29,36 @@ export class OpeningPlace {
     return platform === OpeningPlace.LINUX_PLATFORM ? [root, OpeningPlace.LINUX_DISK_ROOT] : [root];
   }
 
-  public async chooseAsync(roots: readonly string[], checkout: string): Promise<string> {
-    const built = await this.readDiskAsync(checkout);
-    if (!built.hasRoom(OpeningPlace.BUILDS))
-      throw new ProfileException(`There isn't enough free space: ${checkout} has ${built.describe(OpeningPlace.BUILDS)} the four builds need.`);
+  public async openAsync<T>(roots: readonly string[], builds: string, createAsync: (root: string) => Promise<T>): Promise<T> {
+    const refusals = new Map<string, string>();
+    for (const root of roots)
+      await this.cleanAsync(root).catch((error: unknown) => refusals.set(root, OpeningPlace.refusalOf(root, error)));
+    const built = await this.readDiskAsync(builds);
+    const hasBuildRoom = built.hasRoom(OpeningPlace.BUILDS);
     const found: string[] = [];
-    for (const root of roots) {
-      const disk = await this.readDiskAsync(root);
-      const isShared = disk.device === built.device;
-      const needed = OpeningPlace.DATABASES + (isShared ? OpeningPlace.BUILDS : 0);
-      if (disk.hasRoom(needed))
-        return root;
-      found.push(`${root} has ${disk.describe(needed)} the made-up databases${isShared ? " and the four builds on the same disk" : ""} need`);
+    let sharesAll = true;
+    for (const root of roots.filter(t => !refusals.has(t))) {
+      try {
+        const disk = await this.readDiskAsync(root);
+        const isShared = disk.device === built.device;
+        const needed = OpeningPlace.DATABASES + (isShared ? OpeningPlace.BUILDS : 0);
+        sharesAll &&= isShared;
+        if (!disk.hasRoom(needed))
+          found.push(`${root} has ${disk.describe(needed)} the made-up databases${isShared ? " and the four builds on the same disk" : ""} need`);
+        else if (hasBuildRoom)
+          return await createAsync(root);
+      }
+      catch (error) {
+        refusals.set(root, OpeningPlace.refusalOf(root, error));
+      }
     }
-    throw new ProfileException(`There isn't enough free space: ${found.join(", and ")}.`);
+    found.push(...refusals.values());
+    if (!hasBuildRoom && !(sharesAll && refusals.size === 0))
+      found.unshift(`${builds} has ${built.describe(OpeningPlace.BUILDS)} the four builds need`);
+    throw new ProfileException(`There isn't enough room to compare the versions: ${found.join(", and ")}.`);
+  }
+
+  private static refusalOf(root: string, error: unknown): string {
+    return `${root} can't take the ${OpeningPlace.DATABASES} GB of the made-up databases: ${error instanceof Error ? error.message : String(error)}`;
   }
 }
