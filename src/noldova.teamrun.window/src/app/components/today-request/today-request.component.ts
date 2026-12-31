@@ -37,6 +37,7 @@ export class TodayRequestComponent extends AnswerableRow {
 
   public readonly request: InputSignal<RequestOutOfSight> = input.required<RequestOutOfSight>();
   public readonly isOpen: InputSignal<boolean> = input.required<boolean>();
+  public readonly isPlaced: InputSignal<boolean> = input<boolean>(false);
   public readonly place: InputSignal<string> = input.required<string>();
   public readonly rows: InputSignal<HTMLElement> = input.required<HTMLElement>();
   public readonly now: InputSignal<number> = input.required<number>();

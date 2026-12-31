@@ -8,13 +8,17 @@ You can answer a request there without looking for its chat.
 ## Open Today
 
 - Choose **Today**, the first row of the Explorer.
-  The number beside it says how many things need you.
+  The number beside it counts the requests, the signed-out accounts and the teammates' lines that wait for you.
 - Press Ctrl+Shift+D, or Cmd+Shift+D on macOS.
 - Search for **Show Today**.
 
 Select a row to open its chat at that place.
 Double-click it, or press Ctrl+Enter or Cmd+Enter on macOS, to keep the chat's tab open.
-A list with nothing in it doesn't show.
+
+Select the heading of a group to fold it or open it again.
+**Finished** starts folded; TeamRun remembers what you folded and opened, also after a restart.
+Its heading says when something in it failed, such as `Finished 8 · 1 failed`.
+A group with nothing in it doesn't show.
 
 ## Needs you
 
@@ -23,20 +27,30 @@ A list with nothing in it doesn't show.
 - **A question:** **Answer** opens its card under the row.
 - **An account that is signed out:** **Sign in** starts the sign-in.
 - **A line a teammate [put in front of you](messages.md#flags-for-you):** **Answer** opens the chat with the line quoted in the message box, and **Done** takes the line away.
+- **A pull request that is ready to merge:** **Merge** asks once more, then merges it.
+  It shows once GitHub says that nothing stands in the way.
+- **A pull request with a failed check:** it shows while none of the teammates it belongs to is at work.
+
+Select a pull request's row to open it on GitHub.
+Both need the Git module and [your sign-in to GitHub](git.md#sign-in-to-github).
 
 ## Working now
 
-Each piece of work has one row, with the teammates who work on it.
-It says which step of its plan the teammate is at, or your message when there is no plan.
-When teammates hand your work on to each other, it stays one row until the last of them has finished.
+Each teammate at work has one row for each reply it is writing.
+The row says what the reply is about: the open issue the teammate last worked on, else the step of its plan it is at, else what it was asked.
+The time says how long the reply has been running.
 
-What teammates started themselves folds into one row for each teammate, such as `6 pieces of work`.
+The counts beside it are the teammate's open issues, its open pull requests, and the failed or running checks.
+Rest the pointer on them, or reach them with Tab, to see the list, as in the [organization](organization.md).
+A teammate at work in more than one chat has the counts in its first row, and the chat's name in the others.
 
 ## Finished
 
-Work moves here once its last reply has ended, and its row opens that reply.
+Work moves here once its last reply has ended.
+Its row shows who finished it and the first line of the last answer, and opens that reply.
+Where a teammate finished work in more than one chat, the row names the chat too.
 A row goes away once you have seen the reply in its chat.
-**Clear** empties the list; it deletes no message and no chat.
+**Clear finished**, the button at the end of the heading, empties the list; it deletes no message and no chat.
 
 The list shows the newest 8, and **Show more** with a number shows the rest.
 It goes back 14 days, and holds up to 100 pieces of your work and 100 that teammates started themselves.

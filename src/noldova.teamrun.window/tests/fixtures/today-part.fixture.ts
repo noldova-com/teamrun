@@ -17,16 +17,18 @@ import {
   Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, type ApprovalQuestion, ApprovalScope, ApprovalStatus, AuthStatus,
   Chat, ChatListParams, EventName,
   Harness, Message, MessageAuthor, type MessageDetail, MessageIdParams, MessageStatus, MethodName, type Organization, PersonFlag, Provider, ReplySummary,
-  Teammate, TeammateLastReply, Work, WorkClearParams, WorkList
+  PullRequestsMatch, Teammate, TeammateIssueList, TeammateLastReply, TeammatePullRequestList, Work, WorkClearParams, WorkingReply, WorkList
 } from "@noldova/teamrun.protocol";
 
 import { TodayViewComponent } from "../../src/app/components/today-view/today-view.component";
+import { ChatPullRequests } from "../../src/app/services/chat-pull-requests";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
 import { ClockService } from "../../src/app/services/clock.service";
 import { NeedsYouService } from "../../src/app/services/needs-you.service";
 import { OrganizationCatalog } from "../../src/app/services/organization-catalog";
 import { OrganizationTabs } from "../../src/app/services/organization-tabs";
 import { PersonFlagStoreService } from "../../src/app/services/person-flag-store.service";
+import { PushedPullRequests } from "../../src/app/services/pushed-pull-requests";
 import { TeammateStatusStoreService } from "../../src/app/services/teammate-status-store.service";
 import { Resources } from "../../src/resources";
 import { FakeClock } from "./fake-clock.fixture";
@@ -83,29 +85,38 @@ export class TodayPart {
         return decided.toJson();
       })
       .answer(MethodName.PersonFlagDone, () => null)
+      .answer(MethodName.PullRequestsMatch, () => new PullRequestsMatch([], []).toJson())
+      .answer(MethodName.TeammatePullRequestList, () => new TeammatePullRequestList([], [], []).toJson())
+      .answer(MethodName.TeammateIssueList, () => new TeammateIssueList([]).toJson())
       .answer(MethodName.WorkList, () => this.works.toJson())
       .answer(MethodName.WorkClear, t => {
         const { replyIds } = WorkClearParams.fromJson(t);
-        this.works = new WorkList(this.works.working, this.works.finished.filter(u => !replyIds.includes(u.replyId)));
+        this.works = new WorkList(this.works.replies, this.works.finished.filter(u => !replyIds.includes(u.replyId)));
         return null;
       });
+  }
+
+  public static foldAsAtFirst(): void {
+    localStorage.removeItem(Resources.closedTodayGroupsStorageKey);
+  }
+
+  public static unfoldAll(): void {
+    localStorage.setItem(Resources.closedTodayGroupsStorageKey, "[]");
   }
 
   public static ago(minutes: number): string {
     return new Date(TodayPart.now - minutes * Resources.minuteMilliseconds).toISOString();
   }
 
-  public static work(id: string, text: string, minutes: number, chatId: string, teammateId: string | null,
-    openReplyIds: readonly string[] = [], others: readonly string[] = [],
-    isFromPerson: boolean = true): Work {
-    return new Work(id, text, isFromPerson, TodayPart.ago(minutes), null, chatId, openReplyIds.at(-1) ?? `last-${id}`, MessageStatus.Running, teammateId,
-      [...others, ...Object.isNull(teammateId) ? [] : [teammateId]], openReplyIds);
-  }
-
   public static finished(id: string, text: string, minutes: number, chatId: string, teammateId: string | null, isFromPerson: boolean = true,
     others: readonly string[] = [], status: MessageStatus = MessageStatus.Completed): Work {
-    return new Work(id, text, isFromPerson, TodayPart.ago(minutes + 5), TodayPart.ago(minutes), chatId, `last-${id}`, status, teammateId,
-      [...others, ...Object.isNull(teammateId) ? [] : [teammateId]], []);
+    return new Work(id, `Asked ${id}`, text, isFromPerson, TodayPart.ago(minutes + 5), TodayPart.ago(minutes), chatId, `last-${id}`, status, teammateId,
+      [...others, ...Object.isNull(teammateId) ? [] : [teammateId]]);
+  }
+
+  public work(id: string, text: string, minutes: number, chatId: string, teammateId: string): WorkingReply {
+    this.reply(id, chatId, teammateId, minutes);
+    return new WorkingReply(id, "", text, "");
   }
 
   public reply(id: string, chatId: string, teammateId: string, minutes: number, details: readonly MessageDetail[] = [],
@@ -169,6 +180,9 @@ export class TodayPart {
 
   public release(): void {
     this.fixture?.destroy();
+    TodayPart.foldAsAtFirst();
+    ChatPullRequests.release(this.context);
+    PushedPullRequests.release(this.context);
     OrganizationTabs.release(this.context);
     OrganizationCatalog.release(this.context);
     NeedsYouService.release(this.context);
@@ -194,7 +208,8 @@ export class TodayPart {
   }
 
   public headings(): readonly string[] {
-    return [...this.element().querySelectorAll(".heading")].map(t => `${PartReads.text(t, "h2")} ${PartReads.text(t, ".count")}`);
+    return [...this.element().querySelectorAll(".tasks-toggle")]
+      .map(t => [".tasks-title", ".tasks-count", ".tasks-failure"].flatMap(u => PartReads.texts(t, u)).join(" "));
   }
 
   public buttons(row: HTMLElement): readonly string[] {
@@ -238,6 +253,11 @@ export class TodayPart {
 
   public async changeWorksAsync(works: WorkList): Promise<void> {
     const reads = this.context.count(MethodName.WorkList);
+    const working = works.replies.map(t => t.id);
+    for (const { id } of this.works.replies.filter(t => !working.includes(t.id)))
+      this.endReply(id);
+    for (const id of working)
+      this.context.emit(EventName.MessageUpdated, Required.of(this.replies.get(id)).toJson());
     this.works = works;
     this.context.emit(EventName.WorksChanged, null);
     await Wait.until(() => expect(this.context.count(MethodName.WorkList)).toBeGreaterThan(reads));

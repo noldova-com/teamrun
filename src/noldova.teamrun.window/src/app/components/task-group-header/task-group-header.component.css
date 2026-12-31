@@ -90,8 +90,13 @@
   white-space: nowrap;
 }
 
-.tasks-count {
+.tasks-count,
+.tasks-failure {
   flex: none;
   font-weight: normal;
   font-variant-numeric: tabular-nums;
+}
+
+.tasks-failure {
+  color: var(--nol-status-failed);
 }

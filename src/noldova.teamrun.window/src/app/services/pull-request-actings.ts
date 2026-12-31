@@ -52,7 +52,8 @@ export class PullRequestActings {
     const known = this.actings.get(key);
     if (!Object.isUndefined(known))
       return known;
-    const acting = new PullRequestActing(this.context, reference, this.timer, () => PullRequestWatch.of(this.context).readAll());
+    const acting = new PullRequestActing(this.context, reference, this.timer, () => PullRequestWatch.of(this.context).readAll(),
+      t => PullRequestWatch.of(this.context).heed(t));
     this.actings.set(key, acting);
     return acting;
   }

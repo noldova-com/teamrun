@@ -13,11 +13,13 @@ import "@noldova/context.core";
 export abstract class StoredFolds<T extends string> {
   private readonly key: string;
   private readonly groups: readonly T[];
+  private readonly closedAtFirst: readonly T[];
   private readonly closed: WritableSignal<readonly T[]>;
 
-  protected constructor(key: string, groups: readonly T[]) {
+  protected constructor(key: string, groups: readonly T[], closedAtFirst: readonly T[] = []) {
     this.key = key;
     this.groups = groups;
+    this.closedAtFirst = closedAtFirst;
     this.closed = signal(this.read());
     const listener = (event: StorageEvent): void => {
       if (event.key === key)
@@ -44,11 +46,11 @@ export abstract class StoredFolds<T extends string> {
   private read(): readonly T[] {
     let value: unknown;
     try {
-      value = JSON.parse(globalThis.localStorage.getItem(this.key) ?? "[]");
+      value = JSON.parse(globalThis.localStorage.getItem(this.key) ?? "null");
     }
     catch {
-      return [];
+      return this.closedAtFirst;
     }
-    return Array.isArray(value) ? this.groups.filter(t => value.includes(t)) : [];
+    return Array.isArray(value) ? this.groups.filter(t => value.includes(t)) : this.closedAtFirst;
   }
 }
