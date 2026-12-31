@@ -19,6 +19,7 @@ import { JoinedFocusCase } from "../../../fixtures/joined-focus-case.fixture";
 import { LineSteps } from "../../../fixtures/line-steps.fixture";
 import { OtherChatsFeed } from "../../../fixtures/other-chats-feed.fixture";
 import { FakeClock } from "../../../fixtures/fake-clock.fixture";
+import { PointerPath } from "../../../fixtures/pointer-path.fixture";
 import { ReplyMoment } from "../../../fixtures/reply-moment.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
@@ -218,6 +219,25 @@ describe("HistoryComponent with one row that speaks for each part of a group of 
 
     expect(rested).toBe("0");
     expect([feed.shownTexts(".work-open .sent-toggle"), feed.shownTexts(".work-time")]).toEqual([["1 message from Bob \u00b7 worked for 2s"], ["\u00b7 12:02\u201312:08 PM"]]);
+  });
+
+  it.each([".work-copy", ".work-open"])("hides the line's buttons once the pointer leaves after a click on %s, and shows them when the keyboard is there", async pressed => {
+    await chatLine().put(3, "m0", [stepAt(3), said("First.")], MessageStatus.Completed, 3).openAsync();
+    const opacity = (): string => getComputedStyle(Required.of(feed.all(".work-tools")[0])).opacity;
+    const button = Required.of(feed.all(pressed)[0]);
+    const pointer = new PointerPath();
+    const toAsync = (box: DOMRect): Promise<void> => pointer.toAsync(box.left + box.width / 2, box.top + box.height / 2);
+    await toAsync(button.getBoundingClientRect());
+    await pointer.pressAsync();
+    await Wait.until(() => expect(opacity()).toBe("1"));
+    await toAsync(Required.of(feed.all("[data-message-id=m0]")[0]).getBoundingClientRect());
+    await Wait.until(() => expect(opacity()).toBe("0"));
+    const focused = document.activeElement;
+    await userEvent.tab();
+    await userEvent.tab({ shift: true });
+    await Wait.until(() => expect(opacity()).toBe("1"));
+
+    expect([focused, document.activeElement]).toEqual([button, button]);
   });
 
   it("sends a reply's answer to another chat from under a line of other messages, in its place", async () => {

@@ -179,7 +179,7 @@
   white-space: nowrap;
 }
 
-:is(:host(:hover), :host(:focus-within)) .work-tools,
+:is(:host(:hover), :host(:has(:focus-visible))) .work-tools,
 .work-tools:is(.shown, :has([aria-expanded="true"])) {
   opacity: 1;
 }
