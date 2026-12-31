@@ -35,7 +35,9 @@ import { TeammateAvatarComponent } from "../teammate-avatar/teammate-avatar.comp
   providers: [WorkCheckStoreService.provider],
   templateUrl: "./work-check.component.html",
   styleUrl: "./work-check.component.css",
-  host: { "class": "nol-teamrun-work-check", "[class.empty]": "check() === null && !isOffered() && !isKept()" }
+  host: {
+    "class": "nol-teamrun-work-check", "[class.empty]": "check() === null && !isOffered() && !isKept()", "[attr.data-check-look]": "look()"
+  }
 })
 export class WorkCheckComponent {
   private readonly checks: WorkCheckStoreService = inject(WorkCheckStoreService);
@@ -60,6 +62,11 @@ export class WorkCheckComponent {
   protected readonly isOffered: Signal<boolean> = computed(() => this.checks.isOffered(this.chatId()));
   protected readonly check: Signal<WorkCheck | null> = computed(() => this.checks.checkOf(this.chatId(), this.messageId()));
   protected readonly isAccepted: Signal<boolean> = computed(() => this.check()?.state === WorkCheckState.Accepted);
+  protected readonly look: Signal<string | null> = computed(() => {
+    const check = this.check();
+    return Object.isNull(check) || !Object.isNull(this.problem()) ? null
+      : this.checks.lookOf(check, this.teammateOf(check.checkerId)?.name ?? null, this.colorOf(check));
+  });
   protected readonly canRepeat: Signal<boolean> = computed(() => {
     const check = this.check();
     return check?.state !== WorkCheckState.Done || this.checks.newsOf(check)?.isNaming === true;

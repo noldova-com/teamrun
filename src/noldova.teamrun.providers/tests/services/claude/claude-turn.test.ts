@@ -1128,7 +1128,7 @@ export class ClaudeTurnTests {
   @TestMethod
   public async marksOnlyTheResultOfAToolUseThePersonDenied(): Promise<void> {
     const listener = new RecordingTurnListener();
-    listener.decisions.push("allow", "deny");
+    listener.decisions.push("allow", "deny", "cancel");
     const turn = new ClaudeTurn(listener, "s-1", new DeltaStream(listener, 1));
     await turn.decide("Bash", { command: "ls" }, new AbortController().signal, "tu-1");
     await turn.decide("Write", { file_path: "a.ts" }, new AbortController().signal, "tu-2");

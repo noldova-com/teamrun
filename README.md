@@ -1062,6 +1062,14 @@ The check reads each test file with the TypeScript parser and treats these as fi
 - `scheduler.wait(`, `Atomics.wait(`, `Atomics.waitAsync(` and `waitForTimeout(`;
 - `setTimeout(` with a named callback or a number as its delay, and a `new Promise` whose executor starts with `setTimeout(`.
 
+Run a test or one-off check that starts a real agent only on a test machine, in an account set up for these tests.
+Give the agent a fresh home and a separate working folder outside the checkout.
+Use `ProviderSandbox` in `src/noldova.teamrun.providers/tests/fixtures/provider-sandbox.fixture.ts` for the environment and process starter, including version checks.
+Use only commands that are harmless if executed, and refuse every request except the exact ones the test names.
+`RecordingTurnListener.allowOnce` matches the native request kind and the full payload once, even when two requests have the same summary.
+A test of a simulated provider that needs a different default must set it explicitly.
+Skip checks that need a sign-in and never copy one into a test.
+
 A providers test that waits for a real program it started doesn't judge by a clock, since a busy machine starts programs late.
 It waits with `RealProgram.untilAsync`, from `src/noldova.teamrun.providers/tests/fixtures/real-program.fixture.ts`, until the program did its step, and fails at once if the program can't start or ends first, with its exit code and its errors.
 `RealProgram.resultAsync` does the same for a result the test awaits, unless the test stopped the program itself.

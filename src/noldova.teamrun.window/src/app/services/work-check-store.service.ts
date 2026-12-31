@@ -21,6 +21,7 @@ import { CheckDraft } from "../models/check-draft";
 import { CheckNews } from "../models/check-news";
 import { ClockService } from "./clock.service";
 import { EngineResync } from "./engine-resync";
+import { TimeFormatService } from "./time-format.service";
 
 export class WorkCheckStoreService {
   public static readonly provider: FactoryProvider =
@@ -112,6 +113,14 @@ export class WorkCheckStoreService {
   public newsOf({ messageId, at }: WorkCheck): CheckNews | null {
     const news = this.newsSignal().get(messageId);
     return news?.at === at ? news : null;
+  }
+
+  public lookOf(work: WorkCheck, checker: string | null, color: number | null): string | null {
+    if (work.isRunning || !Object.isNull(this.draftFor(work).asked()))
+      return null;
+    const news = this.newsOf(work);
+    return [work.messageId, work.at, work.state, this.isOffered(work.chatId), news?.said, news?.names, checker, color,
+      TimeFormatService.formats()].join(Resources.shapeSeparator);
   }
 
   public follow(work: WorkCheck): () => void {
