@@ -568,7 +568,8 @@ export class WaitingSendsTests {
   @TestData("Look", "Bob", "Alice", true, "Alice")
   @TestData("Look", "Alice", "Bob", false, "Alice,Bob")
   @TestData("@Alice look", "Alice", "Bob", false, "Alice,Alice,Bob")
-  public async steersPastTheChosenTeammateWhenAMessageNamesOthers(text: string, chosen: string, flagged: string | null, steers: boolean, answered: string): Promise<void> {
+  public async steersPastTheChosenTeammateWhenAMessageNamesOthers(text: string, chosen: string, flagged: string | null, steers: boolean,
+    answered: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     const provider = await host.createProviderAsync();
