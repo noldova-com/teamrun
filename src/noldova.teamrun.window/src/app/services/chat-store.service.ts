@@ -2162,7 +2162,9 @@ export class ChatStoreService {
     }, (message, error) => this.notSent(send, message, error), conversationId);
     this.openSends.delete(send);
     const outcome = sent[0] ?? null;
-    const isRemoved = !Object.isNull(outcome) && send.isTakenBack && await this.stopSent(outcome, conversationId);
+    let isRemoved = false;
+    if (!Object.isNull(outcome) && send.isTakenBack)
+      isRemoved = await this.stopSent(outcome, conversationId);
     if (succeeded)
       this.dismissUnsent(t => t === conversationId);
     if (succeeded && mentionedTeammateIds.length > 0)
@@ -2183,12 +2185,12 @@ export class ChatStoreService {
   }
 
   private async stopSent({ result, waiting }: MessageSendOutcome, conversationId: string): Promise<boolean> {
+    const replies = result?.replies ?? [];
     if (!Object.isNull(waiting))
       return await this.removeSent(waiting);
-    if (!Object.isNull(result))
-      await this.perform(async () => {
-        await Promise.all(result.replies.map(t => this.stopReply(t.id)));
-      }, this.actionFailed(ChatAction.StopReplies, conversationId, conversationId), conversationId, this.stopsSignal);
+    await this.perform(async () => {
+      await Promise.all(replies.map(t => this.stopReply(t.id)));
+    }, this.actionFailed(ChatAction.StopReplies, conversationId, conversationId), conversationId, this.stopsSignal);
     return false;
   }
 
