@@ -59,7 +59,9 @@ export class AccountOrdersTests {
     AccountOrdersTests.reset(host, spare, 2);
     AccountOrdersTests.reset(host, third, 5);
     await AccountOrdersTests.orderAsync(host, [work, spare, third], [], true);
-    const [alice, bob] = [await AccountOrdersTests.teammateAsync(host, "Alice", work), await AccountOrdersTests.teammateAsync(host, "Bob", work)];
+    const alice = await AccountOrdersTests.teammateAsync(host, "Alice", work);
+    const bob = await AccountOrdersTests.teammateAsync(host, "Bob", work);
+    const carol = await AccountOrdersTests.teammateAsync(host, "Carol", work);
     const [chat, other] = [await host.createChatAsync(), await host.createChatAsync()];
     host.adapter.limits.set(work.id, new UsageLimit(null));
     const started = Promise.withResolvers<void>();
@@ -72,13 +74,13 @@ export class AccountOrdersTests {
     host.adapter.carrySession = async (): Promise<SessionCarry> => {
       inUse.push(await AccountOrdersTests.inUseAsync(host));
       AccountOrdersTests.reset(host, third, 1);
-      await AccountOrdersTests.sendAsync(host, chat, alice);
-      await AccountOrdersTests.sendAsync(host, other, bob);
+      await AccountOrdersTests.sendAsync(host, other, carol);
       await started.promise;
       return SessionCarry.Carried;
     };
 
-    await AccountOrdersTests.askAsync(host, chat, alice);
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice @Bob go on", null, null, [], [alice.id, bob.id]));
+    await host.engine.waitForIdle();
 
     Assert.areEqual("Spare", inUse.join());
     Assert.areEqual("Work,Spare,Spare,Spare", AccountOrdersTests.accountsOf(host));
