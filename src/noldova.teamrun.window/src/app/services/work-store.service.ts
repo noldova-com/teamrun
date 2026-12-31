@@ -17,6 +17,7 @@ import {
 
 import { Resources } from "../../resources";
 import { FinishedRow } from "../models/finished-row";
+import { SameList } from "../models/same-list";
 import { WorkWords } from "../models/work-words";
 import { WorkingRow } from "../models/working-row";
 import { ChatStoreService } from "./chat-store.service";
@@ -40,7 +41,7 @@ export class WorkStoreService {
     this.store.workingReplies().filter(t => !this.asking().has(t.id) && !Object.isNull(this.store.conversation(t.chatId))));
   private readonly words: Signal<ReadonlyMap<string, WorkingReply>> = computed(() => new Map((this.listSignal()?.replies ?? []).map(t => [t.id, t])));
   private readonly teammateIds: Signal<readonly string[]> = computed(() =>
-    [...new Set(this.running().map(t => t.teammateId).filter(t => !Object.isNull(t)))].toSorted(), { equal: WorkStoreService.areSame });
+    [...new Set(this.running().map(t => t.teammateId).filter(t => !Object.isNull(t)))].toSorted(), { equal: SameList.of });
   private readonly graceEnd: Signal<number | null> = computed(() => {
     const starts = this.running().filter(t => this.isRead() && !this.words().has(t.id)).map(t => Date.parse(t.createdAt)).filter(t => !this.isPastGrace(t));
     return starts.length === 0 ? null : Math.min(...starts) + Resources.unlistedReplyMilliseconds + 1;
@@ -55,7 +56,7 @@ export class WorkStoreService {
     .filter(t => this.words().has(t.id) || this.isPastGrace(Date.parse(t.createdAt))).map(t => new WorkingRow(t, this.textOf(t)))
     .toSorted((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt)), { equal: WorkingRow.sameAll });
   public readonly finished: Signal<readonly FinishedRow[]> = computed(() =>
-    FinishedRow.ofAll((this.listSignal()?.finished ?? []).filter(t => !Object.isNull(this.store.conversation(t.chatId)))));
+    (this.listSignal()?.finished ?? []).filter(t => !Object.isNull(this.store.conversation(t.chatId))).map(t => new FinishedRow(t)));
 
   public constructor() {
     const isShown = inject(WindowPartTokens.shown);
@@ -157,9 +158,5 @@ export class WorkStoreService {
         return null;
       throw error;
     }
-  }
-
-  private static areSame(first: readonly string[], second: readonly string[]): boolean {
-    return first.length === second.length && first.every((t, index) => t === second[index]);
   }
 }

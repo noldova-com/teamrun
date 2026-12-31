@@ -30,6 +30,32 @@
   background-color: var(--nol-hover);
 }
 
+.counts.is-aligned {
+  display: inline-grid;
+  grid-template-columns: repeat(3, 2.125rem) auto;
+  gap: 0;
+}
+
+.is-aligned > .group {
+  grid-row: 1;
+}
+
+.is-aligned > [data-count="issues"] {
+  grid-column: 1;
+}
+
+.is-aligned > [data-count="open"] {
+  grid-column: 2;
+}
+
+.is-aligned > :is([data-count="failing"], [data-count="running"]) {
+  grid-column: 3;
+}
+
+.is-aligned > .unread {
+  grid-area: 1 / 4;
+}
+
 .group {
   display: inline-flex;
   gap: var(--nol-space-1);

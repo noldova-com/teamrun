@@ -2242,6 +2242,7 @@ export class Resources {
   public static readonly finishedTasksTitle: string = "Finished";
   public static readonly finishedToggleSelector: string = ".tasks-finished .tasks-toggle";
   public static readonly closedTaskGroupsStorageKey: string = "teamrun.closedTaskGroups";
+  public static readonly closedTodayGroupsStorageKey: string = "teamrun.closedTodayGroups";
   public static readonly finishedTasksShown: number = 10;
   public static readonly listFollowDistance: number = 120;
   public static readonly backgroundTaskPageSize: number = 100;
@@ -2424,8 +2425,17 @@ export class Resources {
   public static readonly todayWorkingHeadingId: string = "nol-teamrun-today-working";
   public static readonly todayFinishedTitle: string = "Finished";
   public static readonly todayFinishedHeadingId: string = "nol-teamrun-today-finished";
+  public static readonly todayNeedsListId: string = "nol-teamrun-today-needs-list";
+  public static readonly todayWorkingListId: string = "nol-teamrun-today-working-list";
+  public static readonly todayFinishedListId: string = "nol-teamrun-today-finished-list";
+  public static readonly todayHeadingLevel: number = 2;
+  public static readonly todayPartSelector: string = "nol-teamrun-today-row, .tasks-header";
+  public static readonly hoverSelector: string = ":hover";
+  public static readonly todayRoomProperty: string = "--nol-teamrun-today-room";
+  public static readonly todayCheckFailedLabel: string = "Check failed";
+  public static readonly todayReadyLabel: string = "Ready to merge";
   public static readonly todayFinishedShown: number = 8;
-  public static readonly todayClearLabel: string = "Clear";
+  public static readonly todayClearLabel: string = "Clear finished";
   public static readonly todayNotCleared: string = "TeamRun couldn't save it. Try again.";
   public static readonly todayEmpty: string = "Nothing needs you, and no teammate is working.";
   public static readonly todayNotRead: string = "TeamRun couldn't read who is working.";
@@ -6023,8 +6033,12 @@ export class Resources {
     return count === 0 ? Resources.todayTitle : `${Resources.todayTitle}, ${count}`;
   }
 
-  public static formatTodayOthers(names: readonly string[]): string {
-    return names.map(t => `, ${t}`).join(String.empty);
+  public static formatTodayFailed(count: number): string {
+    return `· ${count} failed`;
+  }
+
+  public static formatTodayPullRequestId(url: string): string {
+    return `nol-teamrun-today-pull-request-${encodeURIComponent(url)}`;
   }
 
   public static formatTodayFlagId(id: string): string {
@@ -6037,18 +6051,6 @@ export class Resources {
 
   public static formatSignInTo(label: string): string {
     return `${Resources.signInLabel} to ${label}`;
-  }
-
-  public static formatPiecesOfWork(count: number): string {
-    return Resources.formatCount(count, "piece of work", "pieces of work");
-  }
-
-  public static formatChatCount(count: number): string {
-    return Resources.formatCount(count, "chat", "chats");
-  }
-
-  public static formatSeveralWorksId(teammateId: string | null): string {
-    return `several-${teammateId ?? String.empty}`;
   }
 
   public static formatSince(milliseconds: number): string {

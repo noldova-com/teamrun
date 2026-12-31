@@ -7,9 +7,12 @@ LICENSE file in the root directory of this source tree.
 -->
 
 <div class="tasks-header">
-  <span class="tasks-heading" role="heading" [attr.aria-level]="resources.backgroundTasksHeadingLevel">
+  <span class="tasks-heading" role="heading" [attr.aria-level]="level()">
     <button #toggle type="button" class="tasks-toggle" [id]="headingId()" [attr.aria-expanded]="isOpen()" [attr.aria-controls]="listId()" (click)="toggled.emit(toggle)">
       <span class="tasks-title">{{ name() }}</span><span class="tasks-count">{{ count() }}</span>
+      @if (failure(); as failure) {
+        <span class="tasks-failure">{{ failure }}</span>
+      }
       <span class="tasks-twistie material-symbols-rounded" aria-hidden="true">{{ isOpen() ? resources.expandedIcon : resources.collapsedIcon }}</span>
     </button>
   </span>

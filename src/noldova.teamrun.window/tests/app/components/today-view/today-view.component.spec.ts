@@ -7,6 +7,7 @@
  */
 
 import { onTestFinished } from "vitest";
+import { userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
 import {
@@ -52,6 +53,7 @@ describe("TodayViewComponent", () => {
   const point = (type: string): boolean => today.element().dispatchEvent(new PointerEvent(type, { bubbles: true }));
 
   beforeEach(() => {
+    TodayPart.unfoldAll();
     today = new TodayPart();
   });
 
@@ -295,7 +297,7 @@ describe("TodayViewComponent", () => {
 
   it("offers nothing on a gone row, and keeps the room of its buttons below its words", async () => {
     today.flag("f1", "c3", "writer", "The release notes need your look before Friday, and the hut map needs its new names.", 65);
-    await today.openAsync("400px");
+    await today.openAsync("320px");
     const done = today.button(today.row("Writer"), "Done");
     const words = Required.of(today.row("Writer").querySelector(".nol-teamrun-today-open"));
     const height = today.row("Writer").offsetHeight;
@@ -333,21 +335,6 @@ describe("TodayViewComponent", () => {
     await today.settleAsync();
 
     expect(today.texts()).toEqual(["Builder | Run npm test | Trail notes | now"]);
-  });
-
-  it("opens the chat a row named when the pointer came, though the teammate's newest piece has changed", async () => {
-    const pieces = [["m1", "c2", 1], ["m2", "c1", 4], ["m3", "c3", 9]] as const;
-    const works = pieces.map(([id, chat, minutes]) => TodayPart.finished(id, id, minutes, chat, "builder", false));
-    today.works = new WorkList([], works);
-    await today.openAsync();
-    point("pointermove");
-    await today.changeWorksAsync(new WorkList([], works.slice(1)));
-    await today.pressAsync(Required.of(today.row("Builder").querySelector<HTMLElement>(".nol-teamrun-today-open")));
-    expect([today.texts()[0]?.split(" | ")[1], opened()]).toEqual(["3 pieces of work", ["c2"]]);
-    point("pointerleave");
-    await today.settleAsync();
-
-    expect(today.texts()[0]?.split(" | ")[1]).toBe("2 pieces of work");
   });
 
   it("scrolls no row under the pointer when the last flag in view ends, and keeps the focus in view, also once the pointer leaves", async () => {
@@ -458,7 +445,7 @@ describe("TodayViewComponent", () => {
 
   it("shows a Codex command without the words before it, and allows it when all of it fits", async () => {
     today.ask("a1", "c1", "builder", "Run command: npm install leaflet", 2, ApprovalKind.Command, { command: "npm install leaflet", cwd: "/w/notes" });
-    await today.openAsync("480px");
+    await today.openAsync("700px");
 
     expect([today.texts()[0]?.split(" | ")[1], today.buttons(today.row("Builder"))])
       .toEqual([`Run npm install leaflet ${Resources.answerLineFolderGlyph}${Resources.formatAnsweredFolder("/w/notes")}`, ["Allow once", "Deny"]]);
@@ -587,7 +574,7 @@ describe("TodayViewComponent", () => {
     today.ask("a3", "c1", "tester", long, 700);
     await today.openAsync(width);
     const page = Required.of(today.element().querySelector<HTMLElement>(".page"));
-    const heading = Required.of(today.element().querySelector("h2")).getBoundingClientRect().left;
+    const heading = Required.of(today.element().querySelector(".tasks-title")).getBoundingClientRect().left;
     const ends = today.rows().map(t => Math.round(Required.of(t.querySelector(".time")).getBoundingClientRect().right));
     const starts = today.rows().map(t => Required.of(t.querySelector("nol-avatar")).getBoundingClientRect().left);
 
@@ -609,7 +596,7 @@ describe("TodayViewComponent", () => {
     await today.openAsync(width);
     const row = today.row("Designer");
     const topOf = (part: string): number => Required.of(row.querySelector(part)).getBoundingClientRect().top;
-    const parts = ["nol-avatar", ".name", ".nol-teamrun-today-open", ".chat", ".time"];
+    const parts = ["nol-avatar", ".name", ".nol-teamrun-today-open", ".time"];
     const before = parts.map(t => topOf(t));
 
     await today.pressAsync(today.button(row, "Answer"));
@@ -647,18 +634,32 @@ describe("TodayViewComponent", () => {
   const clear = (): HTMLButtonElement => PartReads.buttonOf(today.element().querySelector(".nol-teamrun-today-clear"));
   const more = (): HTMLButtonElement | null => today.element().querySelector<HTMLButtonElement>(".nol-teamrun-today-more");
 
-  it("lists finished work, the newest first, with who worked on it and how it ended, and folds what teammates started among themselves", async () => {
-    today.works = new WorkList([], [TodayPart.finished("m1", "Add a distance field", 3, "c1", "tester", true, ["builder"]),
+  it("lists finished work, the newest first, with who finished it, what came out as plain text and how it ended", async () => {
+    const answer = "> Add a field\n\nThe **distance** field is there.\nIt is in kilometers.";
+    today.works = new WorkList([], [TodayPart.finished("m1", answer, 3, "c1", "tester", true, ["builder"]),
       TodayPart.finished("m2", "Read the tracks", 4, "c2", "builder", false),
       TodayPart.finished("m3", "Draw the map", 5, "c2", "builder", true, [], MessageStatus.Failed),
-      TodayPart.finished("m4", "Turn the photos", 6, "c3", "builder", false), TodayPart.finished("m5", "Check the page", 7, "c4", "writer", false)]);
+      TodayPart.finished("m4", "", 6, "c3", "writer")]);
     await today.openAsync();
 
-    expect([today.headings(), today.texts()]).toEqual([["Finished 4"], [
-      "Tester, Builder | Add a distance field | Trail notes | 3 min",
-      "Builder | 2 pieces of work | 2 chats | 4 min",
+    expect([today.headings(), today.texts()]).toEqual([["Finished 4 · 1 failed"], [
+      "Tester | The distance field is there. | Trail notes | 3 min",
+      "Builder | Read the tracks | Hut map | 4 min",
       "Builder | Failed Draw the map | Hut map | 5 min",
-      "Writer | Check the page | German texts | 7 min"]]);
+      "Writer | Asked m4 | Release notes | 6 min"]]);
+  });
+
+  it.each(["900px", "480px"])("shows the place only where a teammate finished work in several chats, and every row on one line, at %s wide", async width => {
+    AppearanceFixture.apply();
+    today.works = new WorkList([], [TodayPart.finished("m1", "The page is online", 3, "c1", "writer"),
+      TodayPart.finished("m2", "All tests pass", 4, "c2", "tester"), TodayPart.finished("m3", long, 5, "c3", "writer"),
+      TodayPart.finished("m4", "The next page", 6, "c3", "writer")]);
+    await today.openAsync(width);
+    const heights = today.rows().map(t => t.getBoundingClientRect().height);
+
+    expect(today.rows().map(t => Required.of(t.querySelector(".chat")).getBoundingClientRect().width > 1)).toEqual([true, false, true, true]);
+    for (const height of heights)
+      AppearanceFixture.expectPixels(height, Required.of(heights[1]));
   });
 
   it("opens the last answer of finished work, and keeps its tab with Ctrl+Enter", async () => {
@@ -729,21 +730,6 @@ describe("TodayViewComponent", () => {
     expect(document.activeElement).toBe(elsewhere);
   });
 
-  it("keeps a teammate's finished row open to a click under the pointer as pieces join and leave it", async () => {
-    const pieces = ["c1", "c2"].map((chat, index) => TodayPart.finished(`n${index + 1}`, `n${index + 1}`, 5, chat, "builder", false));
-    today.works = new WorkList([], pieces.slice(0, 1));
-    await today.openAsync();
-    for (const [shown, next, text] of [[1, 2, "n1"], [2, 1, "2 pieces of work"]] as const) {
-      point("pointermove");
-      await today.changeWorksAsync(new WorkList([], pieces.slice(0, next)));
-      expect([shown, today.rows().map(t => t.inert), today.texts()[0]?.split(" | ")[1]]).toEqual([shown, [false], text]);
-      point("pointerleave");
-      await today.settleAsync();
-    }
-
-    expect(today.texts().map(t => t.split(" | ")[1])).toEqual(["n1"]);
-  });
-
   it("says when the finished work couldn't be cleared, and keeps it", async () => {
     today.works = new WorkList([], finish(2));
     await today.openAsync();
@@ -772,11 +758,12 @@ describe("TodayViewComponent", () => {
     AppearanceFixture.apply();
     today.works = new WorkList([], finish(12));
     await today.openAsync(width);
-    const edgesOf = (button: Element): DOMRect => Required.of(button.querySelector(".nol-button-label")).getBoundingClientRect();
+    const edgesOf = (button: Element, part: string): DOMRect => Required.of(button.querySelector(part)).getBoundingClientRect();
     const row = Required.of(today.rows()[0]);
 
-    AppearanceFixture.expectPixels(edgesOf(clear()).right, Required.of(row.querySelector(".time")).getBoundingClientRect().right);
-    AppearanceFixture.expectPixels(edgesOf(Required.of(more())).left, Required.of(row.querySelector(".name")).getBoundingClientRect().left);
+    AppearanceFixture.expectPixels(edgesOf(clear(), ".material-symbols-rounded").right, Required.of(row.querySelector(".time")).getBoundingClientRect().right);
+    AppearanceFixture.expectPixels(edgesOf(Required.of(more()), ".nol-button-label").left,
+      Required.of(row.querySelector(".name")).getBoundingClientRect().left);
   });
 
   it("works by keyboard, in high contrast and for a screen reader with finished work", async () => {
@@ -790,11 +777,62 @@ describe("TodayViewComponent", () => {
     expect(await AccessibilityFixture.expectVisibleForcedAsync(today.element())).toBeGreaterThan(0);
   });
 
-  it("gives each running reply a row of its own, with its chat", async () => {
+  it("gives each running reply a row of its own, and names the place of a teammate's further ones", async () => {
     today.works = new WorkList([today.work("w1", "One", 4, "c1", "builder"), today.work("w2", "Two", 6, "c2", "builder")], []);
     await today.openAsync();
 
     expect(today.texts()).toEqual(["Builder | One | Trail notes | 4 min", "Builder | Two | Hut map | 6 min"]);
+    expect(today.rows().map(t => t.classList.contains("placed"))).toEqual([false, true]);
+  });
+
+  const heading = (name: string): HTMLButtonElement =>
+    Required.of([...today.element().querySelectorAll<HTMLButtonElement>(".tasks-toggle")].find(t => t.textContent.trim().startsWith(name)));
+  const openOf = (): readonly (string | null)[] =>
+    [...today.element().querySelectorAll(".tasks-toggle")].map(t => t.getAttribute("aria-expanded"));
+
+  it("starts with Finished folded and says there that work failed, and keeps what the person folds and opens for the next window", async () => {
+    TodayPart.foldAsAtFirst();
+    fill();
+    today.works = new WorkList(today.works.replies, [...finish(2),
+      TodayPart.finished("m3", "The limit is reached", 5, "c2", "writer", true, [], MessageStatus.Failed)]);
+    await today.openAsync();
+    expect([today.headings(), openOf(), today.rows().length])
+      .toEqual([["Needs you 4", "Working now 1", "Finished 3 · 1 failed"], ["true", "true", "false"], 5]);
+
+    await today.pressAsync(heading("Finished"));
+    await today.pressAsync(heading("Needs you"));
+    expect([openOf(), today.rows().length, today.headings()[0]]).toEqual([["false", "true", "true"], 4, "Needs you 4"]);
+    expect(localStorage.getItem(Resources.closedTodayGroupsStorageKey)).toBe("[\"Needs\"]");
+    await today.pressAsync(heading("Working now"));
+
+    expect([openOf(), today.rows().length]).toEqual([["false", "false", "true"], 3]);
+  });
+
+  it("clears finished work from its folded heading", async () => {
+    TodayPart.foldAsAtFirst();
+    today.works = new WorkList([], finish(3));
+    await today.openAsync();
+    expect([clear().getAttribute("aria-label"), today.rows().length]).toEqual(["Clear finished", 0]);
+    await today.pressAsync(clear());
+
+    await Wait.until(() => expect([today.headings(), today.element().textContent.trim()]).toEqual([[], Resources.todayEmpty]));
+  });
+
+  it.each(["900px", "480px"])("keeps a heading in its place and at its height when its group folds, also at a scrolled page's end, at %s wide", async width => {
+    AppearanceFixture.apply();
+    today.works = new WorkList([today.work("w1", "One", 4, "c1", "builder")], finish(30));
+    await today.openAsync(width);
+    await today.pressAsync(Required.of(more()));
+    today.element().style.height = "300px";
+    today.element().scrollTop = 40;
+    const button = heading("Finished");
+    const place = (): readonly number[] => [button.getBoundingClientRect().top, button.getBoundingClientRect().height];
+    const before = place();
+    await userEvent.hover(button);
+    await today.pressAsync(button);
+
+    for (const [index, value] of place().entries())
+      AppearanceFixture.expectPixels(value, Required.of(before[index]));
   });
 
   it("keeps the tab of a flag's chat opened with a double-click", async () => {

@@ -1320,10 +1320,6 @@ export class ChatStoreService {
     return this.teammates().find(t => t.id === id) ?? null;
   }
 
-  public namesBeside(id: string | null, ids: readonly string[]): readonly string[] {
-    return ids.filter(t => t !== id).map(t => this.teammate(t)?.name).filter(t => !Object.isUndefined(t));
-  }
-
   public teammateIn(conversationId: string | null, id: string | null): Teammate | null {
     const own = this.teammate(id);
     const chosen = this.membersOf(conversationId).find(t => t.teammateId === id)?.settings ?? null;

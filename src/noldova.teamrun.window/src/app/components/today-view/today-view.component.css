@@ -22,7 +22,12 @@
   box-sizing: border-box;
   max-width: calc(var(--nol-teamrun-column-width) + 2 * var(--nol-content-padding-inline));
   margin-inline: auto;
-  padding: var(--nol-document-padding-block) var(--nol-content-padding-inline);
+  padding: var(--nol-document-padding-block) var(--nol-content-padding-inline)
+    calc(var(--nol-document-padding-block) + var(--nol-teamrun-today-room, 0px));
+}
+
+.counts {
+  margin-inline-start: calc(-1 * var(--nol-space-1));
 }
 
 .page:focus-visible {
