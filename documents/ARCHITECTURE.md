@@ -2678,7 +2678,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A message that goes back to nothing starts a piece of work: the person's own, or that of an automation, the command line or an outside session.
   Everything else joins the work of the reply it goes back to: a hand-off, a message a teammate sends to another chat, the replies there, and the reply an answer from there wakes.
   A message a running reply takes in joins that reply's work, which becomes the person's when the message is theirs.
-  The tables hold no text of a message; `WorkList` reads the start of it from the message.
+  The tables hold no text of a message; `WorkList` reads the start of the message and of its last answer, or of the error it failed with, from the messages.
+  Beside the finished work it names every reply that hasn't ended, as a `WorkingReply`: the last text of the message it answers, and what its teammate last said in the chat.
   Deleting a chat or rewinding it deletes the work its removed messages name, and takes the others out of the work they belong to, in the same transaction.
   What was written before the tables came belongs to no work and is never listed.
   `WorksService` ends every piece of work with no open reply that waits for no answer, sub-agent or unreached teammate.
@@ -2695,8 +2696,10 @@ Product names and trademarks, such as the providers' names above, belong to thei
   `NeedsYouService` gathers what waits for an answer: the pending requests, then the signed-out accounts a teammate last replied with, then the teammates' flags, newest first in each.
   `WorkStoreService` reads `WorkList` and follows `WorksChanged` only while the page is shown, so the page costs nothing while it's closed or behind another tab.
   That, the page's minute clock and its mark in the Explorer are effects of the window's environment, since a hidden tab's own change detection is off.
-  A working row shows the running step of its reply's plan, or else the start of the message; work whose every open reply waits for the person is left out, since it already stands under Needs you, and a teammate's several pieces that the person didn't ask for share one row.
-  A finished row shows the start of the message that started the work and opens its last reply; `FinishedRow` folds what a teammate finished that the person didn't ask for into one row, which keeps its id for any number of pieces.
+  Working now has one row for each running reply, with how long it has run; a reply that waits for the person is left out, since it already stands under Needs you.
+  The row names the open issue its teammate last worked on (`TeammateOpenIssues.currentOf`), else the running step of the reply's plan, else what the reply was asked; a question of fewer than four words, such as "yes", gives way to what the teammate said before it.
+  `WorkWords` takes the first line outside a quote, without its Markdown.
+  A finished row shows the first line of its last answer, or of the message that started the work when nothing was said, and opens its last reply; `FinishedRow` folds what a teammate finished that the person didn't ask for into one row, which keeps its id for any number of pieces.
   `TodayFinishedComponent` shows the newest 8 of these rows until the person asks for the rest, and Clear takes only the work the page holds, so work that finished while the pointer kept the rows in place stays.
   `AnswerableRow` holds the one rule for a request answered from its row, there and in the row of a request from another chat: Allow stands in the row only when the whole request can be read in it, and Review opens the card otherwise.
   While the pointer moves in the page and for three seconds after, `HeldRows` keeps every row in its place: a new one waits, and one that is gone stays, without its actions.

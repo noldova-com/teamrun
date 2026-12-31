@@ -6414,8 +6414,10 @@ export declare class Resources {
   public static readonly worksKept: number;
   /** How long ended work stays in the database, in milliseconds: 30 days. */
   public static readonly workKeptTime: number;
-  /** How many characters of its message a listed piece of work gives. */
+  /** How many characters of its message and of its answer a listed piece of work gives. */
   public static readonly workTextLength: number;
+  /** How many characters of the message it answers a listed reply gives: enough to get past a quote at its start. */
+  public static readonly workAskedLength: number;
   /** The column of a message's piece of work. */
   public static readonly workIdColumn: string;
   /** The column of a message's status. */
@@ -6463,8 +6465,8 @@ export declare class Resources {
   public static readonly hideWorksBeyond: string;
   /** Deletes the ended work before a time or beyond the newest. */
   public static readonly deleteOldWorks: string;
-  /** Reads the work that goes on as `Work` JSON, the newest first. */
-  public static readonly selectWorkingWorks: string;
+  /** Reads what each reply that hasn't ended is about as `WorkingReply` JSON. */
+  public static readonly selectWorkingReplies: string;
   /** Reads the finished work not hidden since a time as `Work` JSON, the newest first. */
   public static readonly selectFinishedWorks: string;
   /** The open reply steps migration's fixed id: `20261214110000_OpenReplySteps`. */
@@ -10869,9 +10871,6 @@ export declare class Resources {
 
   /** Refuses to take back a flag that isn't open or isn't the teammate's. */
   public static formatPersonFlagNotFound(flagId: string): string;
-
-  /** Gives the statement that reads pieces of work as `Work` JSON: whose last reply is `replyId`, for the works that meet `condition`. */
-  public static formatSelectWorks(replyId: string, condition: string): string;
 
   /** The log line for finished work that couldn't be saved. */
   public static formatWorksNotSaved(kind: string): string;

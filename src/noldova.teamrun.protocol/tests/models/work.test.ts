@@ -9,45 +9,49 @@
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { MessageStatus, Work, WorkClearParams, WorkList } from "@noldova/teamrun.protocol";
+import { MessageStatus, Work, WorkClearParams, WorkingReply, WorkList } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class WorkTests {
   @TestMethod
   public keepsItsValuesOverTheWire(): void {
-    const working = new Work("m1", "Check the build", true, "2026-12-30T09:00:00.000Z", null, "c1", "r2", MessageStatus.Running, null, ["t1"], ["r2"]);
-    const finished = new Work("m2", "", false, "2026-12-30T08:00:00.000Z", "2026-12-30T08:05:00.000Z", "c2", "r4", MessageStatus.Failed, "t2", ["t1", "t2"], []);
-    const list = new WorkList([working], [finished]);
+    const reply = new WorkingReply("r2", "Check the build", "It's red.");
+    const finished = new Work("m2", "", "No access", false, "2026-12-30T08:00:00.000Z", "2026-12-30T08:05:00.000Z", "c2", "r4", MessageStatus.Failed, "t2",
+      ["t1", "t2"]);
+    const list = new WorkList([reply], [finished]);
     const params = new WorkClearParams(["r4", "r5"]);
 
     Assert.areEqual(JSON.stringify(list.toJson()), JSON.stringify(WorkList.fromJson(list.toJson()).toJson()));
     Assert.areEqual(JSON.stringify({
-      working: [{
-        id: "m1", text: "Check the build", isFromPerson: true, startedAt: "2026-12-30T09:00:00.000Z", endedAt: null, chatId: "c1", replyId: "r2",
-        status: "Running", teammateId: null, teammateIds: ["t1"], openReplyIds: ["r2"]
-      }],
+      replies: [{ id: "r2", asked: "Check the build", said: "It's red." }],
       finished: [{
-        id: "m2", text: "", isFromPerson: false, startedAt: "2026-12-30T08:00:00.000Z", endedAt: "2026-12-30T08:05:00.000Z", chatId: "c2", replyId: "r4",
-        status: "Failed", teammateId: "t2", teammateIds: ["t1", "t2"], openReplyIds: []
+        id: "m2", text: "", answer: "No access", isFromPerson: false, startedAt: "2026-12-30T08:00:00.000Z", endedAt: "2026-12-30T08:05:00.000Z",
+        chatId: "c2", replyId: "r4", status: "Failed", teammateId: "t2", teammateIds: ["t1", "t2"]
       }]
     }), JSON.stringify(list.toJson()));
     Assert.areEqual(JSON.stringify({ replyIds: ["r4", "r5"] }), JSON.stringify(WorkClearParams.fromJson(params.toJson()).toJson()));
   }
 
   @TestMethod
-  @TestData(" ", "s", "c", "r")
-  @TestData("w", " ", "c", "r")
-  @TestData("w", "s", " ", "r")
-  @TestData("w", "s", "c", " ")
-  public refusesABlankIdStartChatOrReply(id: string, startedAt: string, chatId: string, replyId: string): void {
-    Assert.throws(() => new Work(id, "", true, startedAt, null, chatId, replyId, MessageStatus.Running, null, [], []), ArgumentException);
+  @TestData(" ", "s", "e", "c", "r")
+  @TestData("w", " ", "e", "c", "r")
+  @TestData("w", "s", " ", "c", "r")
+  @TestData("w", "s", "e", " ", "r")
+  @TestData("w", "s", "e", "c", " ")
+  public refusesABlankIdStartEndChatOrReply(id: string, startedAt: string, endedAt: string, chatId: string, replyId: string): void {
+    Assert.throws(() => new Work(id, "", "", true, startedAt, endedAt, chatId, replyId, MessageStatus.Completed, null, []), ArgumentException);
+  }
+
+  @TestMethod
+  public refusesAReplyWithoutItsId(): void {
+    Assert.throws(() => new WorkingReply(" ", "Check the build", ""), ArgumentException);
   }
 
   @TestMethod
   public refusesAnUnknownStatusAndParametersWithoutTheirReplies(): void {
-    const work = new Work("m1", "", true, "s", null, "c1", "r1", MessageStatus.Running, null, [], []).toJson();
+    const work = new Work("m1", "", "", true, "s", "e", "c1", "r1", MessageStatus.Completed, null, []).toJson();
 
-    Assert.throws(() => WorkList.fromJson({ working: [{ ...work, status: "Busy" }], finished: [] }), JsonException);
+    Assert.throws(() => WorkList.fromJson({ replies: [], finished: [{ ...work, status: "Busy" }] }), JsonException);
     Assert.throws(() => WorkClearParams.fromJson({}), JsonException);
   }
 }

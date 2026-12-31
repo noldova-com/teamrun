@@ -2433,6 +2433,8 @@ export class Resources {
   public static readonly todayFilesLabel: string = "Files without a message";
   public static readonly todayNowLabel: string = "now";
   public static readonly unlistedReplyMilliseconds: number = 5_000;
+  public static readonly fewestWorkWords: number = 4;
+  public static readonly wordSegmenter: Intl.Segmenter = new Intl.Segmenter(undefined, { granularity: "word" });
   public static readonly todayHoldMilliseconds: number = 3_000;
   public static readonly todayRowSelector: string = "nol-teamrun-today-row";
   public static readonly todayOpenSelector: string = ".nol-teamrun-today-open";
@@ -6047,10 +6049,6 @@ export class Resources {
 
   public static formatSeveralWorksId(teammateId: string | null): string {
     return `several-${teammateId ?? String.empty}`;
-  }
-
-  public static formatWorkText(text: string): string {
-    return String.isNullOrWhitespace(text) ? Resources.todayFilesLabel : text;
   }
 
   public static formatSince(milliseconds: number): string {

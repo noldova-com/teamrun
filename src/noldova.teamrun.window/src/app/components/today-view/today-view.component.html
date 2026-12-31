@@ -55,11 +55,11 @@ LICENSE file in the root directory of this source tree.
       <div class="heading"><h2 [id]="workingHeadingId">{{ resources.todayWorkingTitle }}</h2><span class="count">{{ work.working().length }}</span></div>
       <div class="rows" role="list">
         @for (piece of working.rows(); track piece.row.id) {
-          <nol-teamrun-today-row [teammate]="store.teammate(piece.row.teammateId)"
-            [others]="store.namesBeside(piece.row.teammateId, piece.row.teammateIds)" [chat]="chatsOf(piece.row)" [chatTooltip]="chatsTooltipOf(piece.row)"
-            [at]="piece.row.startedAt" [now]="now()" [isGone]="piece.isGone" (opened)="showReply(piece.row.chatId, piece.row.replyId)">
+          <nol-teamrun-today-row [teammate]="store.teammate(piece.row.teammateId)" [chat]="chatOf(piece.row.chatId)"
+            [chatTooltip]="tooltipOf(piece.row.chatId)" [at]="piece.row.startedAt" [now]="now()" [isGone]="piece.isGone"
+            (opened)="showReply(piece.row.chatId, piece.row.id)">
             <button type="button" class="nol-teamrun-today-open" data-truncates [nolTooltip]="piece.row.text" [nolTooltipTruncated]="true"
-              (nolTeamrunKeepsTab)="keepReply(piece.row.chatId, piece.row.replyId)">{{ piece.row.text }}</button>
+              (nolTeamrunKeepsTab)="keepReply(piece.row.chatId, piece.row.id)">{{ piece.row.text }}</button>
           </nol-teamrun-today-row>
         }
       </div>

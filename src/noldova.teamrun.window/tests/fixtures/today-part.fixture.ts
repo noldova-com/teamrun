@@ -17,7 +17,7 @@ import {
   Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, type ApprovalQuestion, ApprovalScope, ApprovalStatus, AuthStatus,
   Chat, ChatListParams, EventName,
   Harness, Message, MessageAuthor, type MessageDetail, MessageIdParams, MessageStatus, MethodName, type Organization, PersonFlag, Provider, ReplySummary,
-  Teammate, TeammateLastReply, Work, WorkClearParams, WorkList
+  Teammate, TeammateLastReply, Work, WorkClearParams, WorkingReply, WorkList
 } from "@noldova/teamrun.protocol";
 
 import { TodayViewComponent } from "../../src/app/components/today-view/today-view.component";
@@ -86,7 +86,7 @@ export class TodayPart {
       .answer(MethodName.WorkList, () => this.works.toJson())
       .answer(MethodName.WorkClear, t => {
         const { replyIds } = WorkClearParams.fromJson(t);
-        this.works = new WorkList(this.works.working, this.works.finished.filter(u => !replyIds.includes(u.replyId)));
+        this.works = new WorkList(this.works.replies, this.works.finished.filter(u => !replyIds.includes(u.replyId)));
         return null;
       });
   }
@@ -95,17 +95,15 @@ export class TodayPart {
     return new Date(TodayPart.now - minutes * Resources.minuteMilliseconds).toISOString();
   }
 
-  public static work(id: string, text: string, minutes: number, chatId: string, teammateId: string | null,
-    openReplyIds: readonly string[] = [], others: readonly string[] = [],
-    isFromPerson: boolean = true): Work {
-    return new Work(id, text, isFromPerson, TodayPart.ago(minutes), null, chatId, openReplyIds.at(-1) ?? `last-${id}`, MessageStatus.Running, teammateId,
-      [...others, ...Object.isNull(teammateId) ? [] : [teammateId]], openReplyIds);
-  }
-
   public static finished(id: string, text: string, minutes: number, chatId: string, teammateId: string | null, isFromPerson: boolean = true,
     others: readonly string[] = [], status: MessageStatus = MessageStatus.Completed): Work {
-    return new Work(id, text, isFromPerson, TodayPart.ago(minutes + 5), TodayPart.ago(minutes), chatId, `last-${id}`, status, teammateId,
-      [...others, ...Object.isNull(teammateId) ? [] : [teammateId]], []);
+    return new Work(id, `Asked ${id}`, text, isFromPerson, TodayPart.ago(minutes + 5), TodayPart.ago(minutes), chatId, `last-${id}`, status, teammateId,
+      [...others, ...Object.isNull(teammateId) ? [] : [teammateId]]);
+  }
+
+  public work(id: string, asked: string, minutes: number, chatId: string, teammateId: string): WorkingReply {
+    this.reply(id, chatId, teammateId, minutes);
+    return new WorkingReply(id, asked, "");
   }
 
   public reply(id: string, chatId: string, teammateId: string, minutes: number, details: readonly MessageDetail[] = [],
@@ -238,6 +236,11 @@ export class TodayPart {
 
   public async changeWorksAsync(works: WorkList): Promise<void> {
     const reads = this.context.count(MethodName.WorkList);
+    const working = works.replies.map(t => t.id);
+    for (const { id } of this.works.replies.filter(t => !working.includes(t.id)))
+      this.endReply(id);
+    for (const id of working)
+      this.context.emit(EventName.MessageUpdated, Required.of(this.replies.get(id)).toJson());
     this.works = works;
     this.context.emit(EventName.WorksChanged, null);
     await Wait.until(() => expect(this.context.count(MethodName.WorkList)).toBeGreaterThan(reads));

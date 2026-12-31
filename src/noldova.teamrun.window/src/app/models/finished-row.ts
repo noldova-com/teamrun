@@ -10,6 +10,7 @@ import type { Work } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import type { IIdentified } from "../interfaces/i-identified";
+import { WorkWords } from "./work-words";
 
 export class FinishedRow implements IIdentified {
   public readonly id: string;
@@ -37,7 +38,7 @@ export class FinishedRow implements IIdentified {
   }
 
   public get text(): string {
-    return this.isSeveral ? Resources.formatPiecesOfWork(this.works.length) : Resources.formatWorkText(this.newest.text);
+    return this.isSeveral ? Resources.formatPiecesOfWork(this.works.length) : this.words;
   }
 
   public get status(): string | null {
@@ -53,6 +54,10 @@ export class FinishedRow implements IIdentified {
   }
 
   public get endedAt(): string {
-    return this.newest.endedAt ?? this.newest.startedAt;
+    return this.newest.endedAt;
+  }
+
+  private get words(): string {
+    return [this.newest.answer, this.newest.text].map(t => WorkWords.lineOf(t)).find(t => t.length > 0) ?? Resources.todayFilesLabel;
   }
 }

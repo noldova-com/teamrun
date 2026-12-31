@@ -132,14 +132,6 @@ export class TodayViewComponent {
     return ConversationActions.tooltipOf(this.context, this.store, chatId);
   }
 
-  protected chatsOf(row: WorkingRow): string {
-    return row.chatCount === 1 ? this.chatOf(row.chatId) : Resources.formatChatCount(row.chatCount);
-  }
-
-  protected chatsTooltipOf(row: WorkingRow): string | null {
-    return row.chatCount === 1 ? this.tooltipOf(row.chatId) : null;
-  }
-
   protected flagIdOf(flag: PersonFlag): string {
     return Resources.formatTodayFlagId(flag.id);
   }

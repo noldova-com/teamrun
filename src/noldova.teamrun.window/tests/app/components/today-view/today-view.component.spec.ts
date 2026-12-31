@@ -14,7 +14,7 @@ import {
   OrganizationChat, OrganizationParent, PersonFlagIdParams, PlanStep,
   PlanStepStatus,
   QuestionOption,
-  ReplyPlan, TeammateLastReply, TeammatePlacement, type Work, WorkClearParams, WorkList
+  ReplyPlan, TeammateLastReply, TeammatePlacement, type Work, WorkClearParams, WorkingReply, WorkList
 } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
@@ -45,8 +45,7 @@ describe("TodayViewComponent", () => {
     today.lastReplies = [new TeammateLastReply("translator", "c4", "m9", "Done.", TodayPart.ago(26), "a2")];
     today.reply("m9", "c4", "translator", 26, [], MessageStatus.Completed);
     today.flag("f1", "c3", "writer", "The release notes need your look before Friday.", 65);
-    today.reply("w1", "c1", "tester", 11);
-    today.works = new WorkList([TodayPart.work("m1", "Add a distance field to each trail note", 11, "c1", "tester", ["w1"], ["builder"])], []);
+    today.works = new WorkList([today.work("w1", "Add a distance field to each trail note", 11, "c1", "tester")], []);
   };
   const decided = (): readonly string[] => today.context.allParametersOf(MethodName.ApprovalDecide).map(t => ApprovalDecideParams.fromJson(t).optionId);
   const opened = (): readonly string[] => today.context.openedDocuments.map(t => t.instance);
@@ -70,7 +69,7 @@ describe("TodayViewComponent", () => {
       `Designer | ${unit.text} | Hut map | 14 min`,
       "Translator | Signed out of “Texts” | German texts | 26 min",
       "Writer | The release notes need your look before Friday. | Release notes | 1 h",
-      "Tester, Builder | Add a distance field to each trail note | Trail notes | 11 min"]]);
+      "Tester | Add a distance field to each trail note | Trail notes | 11 min"]]);
     expect(today.rows().map(t => today.buttons(t))).toEqual([["Allow once", "Deny"], ["Answer"], ["Sign in"], ["Answer", "Done"], []]);
     expect(NeedsYouService.of(today.context).count()).toBe(4);
   });
@@ -242,13 +241,13 @@ describe("TodayViewComponent", () => {
   });
 
   it("holds the rows in their places under the pointer, shows a gone one as gone, and takes the changes once the pointer leaves", async () => {
-    today.works = new WorkList([TodayPart.work("m1", "Draw the map", 4, "c1", "tester"), TodayPart.work("m2", "Read the tracks", 6, "c2", "builder")], []);
+    today.works = new WorkList([today.work("m1", "Draw the map", 4, "c1", "tester"), today.work("m2", "Read the tracks", 6, "c2", "builder")], []);
     await today.openAsync();
     const top = today.row("Builder").getBoundingClientRect().top;
 
     point("pointermove");
-    await today.changeWorksAsync(new WorkList([TodayPart.work("m3", "Write the page", 1, "c3", "writer"),
-      TodayPart.work("m2", "Read the tracks", 6, "c2", "builder")], []));
+    await today.changeWorksAsync(new WorkList([today.work("m3", "Write the page", 1, "c3", "writer"),
+      today.work("m2", "Read the tracks", 6, "c2", "builder")], []));
     expect([today.rows().map(t => [t.querySelector(".name")?.textContent, t.inert]), today.row("Builder").getBoundingClientRect().top, today.headings()])
       .toEqual([[["Tester", true], ["Builder", false]], top, ["Working now 2"]]);
     point("pointerleave");
@@ -258,10 +257,10 @@ describe("TodayViewComponent", () => {
   });
 
   it("takes the changes under a pointer that rests", async () => {
-    today.works = new WorkList([TodayPart.work("m1", "Draw the map", 4, "c1", "tester")], []);
+    today.works = new WorkList([today.work("m1", "Draw the map", 4, "c1", "tester")], []);
     await today.openAsync();
     point("pointermove");
-    await today.changeWorksAsync(new WorkList([TodayPart.work("m3", "Write the page", 1, "c3", "writer")], []));
+    await today.changeWorksAsync(new WorkList([today.work("m3", "Write the page", 1, "c3", "writer")], []));
     today.clock.advance(Resources.todayHoldMilliseconds);
     await today.settleAsync();
 
@@ -270,7 +269,7 @@ describe("TodayViewComponent", () => {
 
   it.each([400, 480, 900].flatMap(width => TodayMove.all.map(move => ({ width, move, name: move.name }))))(
     "keeps the rows in their places under the pointer when $name, at $width px", async ({ width, move }) => {
-      today.works = new WorkList([TodayPart.work("m1", "Draw the map", 4, "c1", "tester")], []);
+      today.works = new WorkList([today.work("m1", "Draw the map", 4, "c1", "tester")], []);
       move.start(today);
       await today.openAsync(`${String(width)}px`);
       await move.prepareAsync(today);
@@ -338,11 +337,11 @@ describe("TodayViewComponent", () => {
 
   it("opens the chat a row named when the pointer came, though the teammate's newest piece has changed", async () => {
     const pieces = [["m1", "c2", 1], ["m2", "c1", 4], ["m3", "c3", 9]] as const;
-    const works = pieces.map(([id, chat, minutes]) => TodayPart.work(id, id, minutes, chat, "builder", [], [], false));
-    today.works = new WorkList(works, []);
+    const works = pieces.map(([id, chat, minutes]) => TodayPart.finished(id, id, minutes, chat, "builder", false));
+    today.works = new WorkList([], works);
     await today.openAsync();
     point("pointermove");
-    await today.changeWorksAsync(new WorkList(works.slice(1), []));
+    await today.changeWorksAsync(new WorkList([], works.slice(1)));
     await today.pressAsync(Required.of(today.row("Builder").querySelector<HTMLElement>(".nol-teamrun-today-open")));
     expect([today.texts()[0]?.split(" | ")[1], opened()]).toEqual(["3 pieces of work", ["c2"]]);
     point("pointerleave");
@@ -491,8 +490,8 @@ describe("TodayViewComponent", () => {
     today.organize([organizationOf("app", "Trail app"), organizationOf("site", "Trail site"), organizationOf("shop", "Trail shop")],
       [chatOf("o1", "app"), chatOf("o2", "site"), chatOf("o3", "shop").withChosenTitle("Spring sale", SampleData.timestamp)]);
     today.flag("f1", "o1", "builder", "Look at this.", 65);
-    today.works = new WorkList([TodayPart.work("m1", "Draw the map", 4, "o1", "builder"), TodayPart.work("m2", "Draw the map", 5, "o2", "builder"),
-      TodayPart.work("m3", "Draw the map", 6, "c1", "builder"), TodayPart.work("m4", "Draw the map", 7, "o3", "builder")], []);
+    today.works = new WorkList([today.work("m1", "Draw the map", 4, "o1", "builder"), today.work("m2", "Draw the map", 5, "o2", "builder"),
+      today.work("m3", "Draw the map", 6, "c1", "builder"), today.work("m4", "Draw the map", 7, "o3", "builder")], []);
     await today.openAsync();
     await Wait.until(() => expect(today.texts().map(t => t.split(" | ")[2])).toEqual(["Trail app", "Trail app", "Trail site", "Trail notes", "Spring sale"]));
     const chat = Required.of(today.rows()[2]?.querySelector<HTMLElement>(".chat"));
@@ -501,7 +500,7 @@ describe("TodayViewComponent", () => {
   });
 
   it("reads and follows the work, and lets the time go on, only while the page shows", async () => {
-    today.works = new WorkList([TodayPart.work("m1", "Draw the map", 4, "c1", "tester")], []);
+    today.works = new WorkList([today.work("m1", "Draw the map", 4, "c1", "tester")], []);
     await today.openAsync();
     expect(today.clock.intervals).toContain(Resources.minuteMilliseconds);
     today.clock.advance(Resources.minuteMilliseconds);
@@ -519,15 +518,14 @@ describe("TodayViewComponent", () => {
   });
 
   it("gives up only the mark while it stays visible beside the active tab, and takes it back once it is the active one", async () => {
-    today.works = new WorkList([TodayPart.work("m1", "Draw the map", 4, "c1", "tester")], []);
+    today.works = new WorkList([today.work("m1", "Draw the map", 4, "c1", "tester")], []);
     await today.openAsync();
     const store = ChatStoreService.of(today.context);
 
     today.active.set(false);
     await today.settleAsync();
     expect(store.isTodayMarked()).toBe(false);
-    today.works = new WorkList([TodayPart.work("m1", "Draw the map", 4, "c1", "tester"), TodayPart.work("m2", "Fold the map", 7, "c2", "builder")], []);
-    today.context.emit(EventName.WorksChanged, null);
+    await today.changeWorksAsync(new WorkList([...today.works.replies, today.work("m2", "Fold the map", 7, "c2", "builder")], []));
     await Wait.until(() => expect(today.texts()).toEqual(["Tester | Draw the map | Trail notes | 4 min", "Builder | Fold the map | Hut map | 7 min"]));
     today.clock.advance(Resources.minuteMilliseconds);
     await today.settleAsync();
@@ -539,7 +537,7 @@ describe("TodayViewComponent", () => {
   });
 
   it("stops reading the work and its clock when it closes in view", async () => {
-    today.works = new WorkList([TodayPart.work("m1", "Draw the map", 4, "c1", "tester")], []);
+    today.works = new WorkList([today.work("m1", "Draw the map", 4, "c1", "tester")], []);
     await today.openAsync();
     const before = today.clock.intervals.includes(Resources.minuteMilliseconds);
 
@@ -551,15 +549,12 @@ describe("TodayViewComponent", () => {
   });
 
   it("leaves out work that came to wait for the person while the page was closed", async () => {
-    today.reply("r-a1", "c1", "builder", 2);
-    today.reply("w1", "c1", "tester", 3);
-    today.works = new WorkList([TodayPart.work("m1", "Two replies", 5, "c1", "builder", ["r-a1", "w1"])], []);
+    today.works = new WorkList([today.work("r-a1", "Test the map", 2, "c1", "builder"), today.work("w1", "Draw the map", 3, "c1", "tester")], []);
     await today.openAsync();
-    expect(today.headings()).toEqual(["Working now 1"]);
+    expect(today.headings()).toEqual(["Working now 2"]);
     await today.concealAsync();
     await today.arriveAsync(today.ask("a1", "c1", "builder", "npm test", 2));
     today.endReply("w1");
-    today.works = new WorkList([TodayPart.work("m1", "Two replies", 5, "c1", "builder", ["r-a1"])], []);
     await today.revealAsync();
 
     expect(today.headings()).toEqual(["Needs you 1"]);
@@ -570,7 +565,7 @@ describe("TodayViewComponent", () => {
     await today.openAsync();
     const note = Required.of(today.element().querySelector<HTMLElement>(".note"));
     expect(note.textContent).toContain(Resources.todayNotRead);
-    today.context.answer(MethodName.WorkList, () => new WorkList([TodayPart.work("m1", "Draw the map", 4, "c1", "tester")], []).toJson());
+    today.context.answer(MethodName.WorkList, () => new WorkList([], [TodayPart.finished("m1", "The map is drawn", 4, "c1", "tester")]).toJson());
     await today.pressAsync(Required.of(note.querySelector("button")));
     await Wait.until(() => expect(today.rows()).toHaveLength(1));
 
@@ -580,7 +575,7 @@ describe("TodayViewComponent", () => {
   it("shows the plan's step a teammate is at", async () => {
     today.reply("w1", "c1", "tester", 4, [new MessageDetail(0, DetailKind.Plan, "",
       new ReplyPlan([new PlanStep("Read it", PlanStepStatus.InProgress, "Reading it")], null).toJson(), SampleData.timestamp)]);
-    today.works = new WorkList([TodayPart.work("m1", "Check the map", 4, "c1", "tester", ["w1"])], []);
+    today.works = new WorkList([new WorkingReply("w1", "Check the map", "")], []);
     await today.openAsync();
 
     expect(today.texts()).toEqual(["Tester | Reading it | Trail notes | 4 min"]);
@@ -666,13 +661,6 @@ describe("TodayViewComponent", () => {
       "Writer | Check the page | German texts | 7 min"]]);
   });
 
-  it("shows when finished work began while its end isn't known", async () => {
-    today.works = new WorkList([], [TodayPart.work("m1", "Add a distance field", 11, "c1", "tester")]);
-    await today.openAsync();
-
-    expect(today.texts()).toEqual(["Tester | Add a distance field | Trail notes | 11 min"]);
-  });
-
   it("opens the last answer of finished work, and keeps its tab with Ctrl+Enter", async () => {
     today.works = new WorkList([], finish(1));
     today.reply("last-f1", "c1", "builder", 1);
@@ -741,16 +729,13 @@ describe("TodayViewComponent", () => {
     expect(document.activeElement).toBe(elsewhere);
   });
 
-  it.each<[string, (pieces: readonly Work[]) => WorkList]>([
-    ["finished", t => new WorkList([], t.map(u => TodayPart.finished(u.id, u.text, 5, u.chatId, "builder", false)))],
-    ["working", t => new WorkList(t, [])]
-  ])("keeps a teammate's %s row open to a click under the pointer as pieces join and leave it", async (_, listOf) => {
-    const pieces = ["c1", "c2"].map((chat, index) => TodayPart.work(`n${index + 1}`, `n${index + 1}`, 5, chat, "builder", [], [], false));
-    today.works = listOf(pieces.slice(0, 1));
+  it("keeps a teammate's finished row open to a click under the pointer as pieces join and leave it", async () => {
+    const pieces = ["c1", "c2"].map((chat, index) => TodayPart.finished(`n${index + 1}`, `n${index + 1}`, 5, chat, "builder", false));
+    today.works = new WorkList([], pieces.slice(0, 1));
     await today.openAsync();
     for (const [shown, next, text] of [[1, 2, "n1"], [2, 1, "2 pieces of work"]] as const) {
       point("pointermove");
-      await today.changeWorksAsync(listOf(pieces.slice(0, next)));
+      await today.changeWorksAsync(new WorkList([], pieces.slice(0, next)));
       expect([shown, today.rows().map(t => t.inert), today.texts()[0]?.split(" | ")[1]]).toEqual([shown, [false], text]);
       point("pointerleave");
       await today.settleAsync();
@@ -805,12 +790,11 @@ describe("TodayViewComponent", () => {
     expect(await AccessibilityFixture.expectVisibleForcedAsync(today.element())).toBeGreaterThan(0);
   });
 
-  it("counts the chats of a teammate at work in several", async () => {
-    today.works = new WorkList([TodayPart.work("m1", "One", 4, "c1", "builder", [], [], false),
-      TodayPart.work("m2", "Two", 6, "c2", "builder", [], [], false)], []);
+  it("gives each running reply a row of its own, with its chat", async () => {
+    today.works = new WorkList([today.work("w1", "One", 4, "c1", "builder"), today.work("w2", "Two", 6, "c2", "builder")], []);
     await today.openAsync();
 
-    expect(today.texts()).toEqual([`Builder | 2 pieces of work | ${Resources.formatChatCount(2)} | 4 min`]);
+    expect(today.texts()).toEqual(["Builder | One | Trail notes | 4 min", "Builder | Two | Hut map | 6 min"]);
   });
 
   it("keeps the tab of a flag's chat opened with a double-click", async () => {
