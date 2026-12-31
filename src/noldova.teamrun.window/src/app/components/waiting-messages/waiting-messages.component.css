@@ -196,7 +196,7 @@
 }
 
 .nol-teamrun-waiting-row:hover .nol-teamrun-waiting-menu,
-.nol-teamrun-waiting-row:focus-within .nol-teamrun-waiting-menu,
+.nol-teamrun-waiting-row:has(:focus-visible) .nol-teamrun-waiting-menu,
 .nol-teamrun-waiting-foot:has(.failed) .nol-teamrun-waiting-menu,
 .nol-teamrun-waiting-menu[aria-expanded="true"] {
   opacity: 1;
