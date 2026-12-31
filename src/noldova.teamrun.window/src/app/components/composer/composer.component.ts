@@ -462,7 +462,7 @@ export class ComposerComponent {
       return store.membersOf(this.conversationId()).find(t => t.teammateId === id)?.settings ?? null;
     });
     this.responderSettings = computed(() => this.responder()?.settingsWith(this.memberSettings()) ?? null);
-    const accountReader = new TeammateAccountReader(store);
+    const accountReader = new TeammateAccountReader(store, this.clock);
     this.accounts = computed(() => {
       const responder = this.responder();
       const settings = this.responderSettings();

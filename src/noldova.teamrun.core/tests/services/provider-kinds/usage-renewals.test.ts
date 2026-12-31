@@ -101,7 +101,7 @@ export class UsageRenewalsTests {
 
     timer.advance(hour);
     await UsageRenewalsTests.settled();
-    Assert.isFalse(service.list()[0]?.usedUp);
+    Assert.areEqual(false, service.list()[0]?.usedUp);
     Assert.areEqual(100, service.list()[0]?.windows[0]?.usedPercent);
     for (const wait of Resources.passedResetReadWaits) {
       await UsageRenewalsTests.settled();

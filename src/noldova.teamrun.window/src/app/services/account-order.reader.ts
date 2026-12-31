@@ -13,7 +13,7 @@ import { Resources } from "../../resources";
 import { AccountOrderView } from "../models/account-order-view";
 import { AccountUse } from "../models/account-use";
 import type { ChatStoreService } from "./chat-store.service";
-import { ClockService } from "./clock.service";
+import type { ClockService } from "./clock.service";
 import type { FormatterService } from "./formatter.service";
 import type { UsageFormatterService } from "./usage-formatter.service";
 
@@ -23,7 +23,7 @@ export class AccountOrderReader {
   private readonly formatter: FormatterService;
   private readonly clock: ClockService;
 
-  public constructor(store: ChatStoreService, usage: UsageFormatterService, formatter: FormatterService, clock: ClockService = new ClockService()) {
+  public constructor(store: ChatStoreService, usage: UsageFormatterService, formatter: FormatterService, clock: ClockService) {
     this.store = store;
     this.usage = usage;
     this.formatter = formatter;

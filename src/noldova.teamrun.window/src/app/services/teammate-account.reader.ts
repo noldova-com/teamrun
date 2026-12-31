@@ -12,13 +12,13 @@ import { type ChatMember, ChatMemberSettings, MessageStatus, SustainOrder, type 
 import { AccountUse } from "../models/account-use";
 import { TeammateAccounts } from "../models/teammate-accounts";
 import type { ChatStoreService } from "./chat-store.service";
-import { ClockService } from "./clock.service";
+import type { ClockService } from "./clock.service";
 
 export class TeammateAccountReader {
   private readonly store: ChatStoreService;
   private readonly clock: ClockService;
 
-  public constructor(store: ChatStoreService, clock: ClockService = new ClockService()) {
+  public constructor(store: ChatStoreService, clock: ClockService) {
     this.store = store;
     this.clock = clock;
   }
