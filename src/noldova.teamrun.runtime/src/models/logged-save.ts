@@ -75,10 +75,11 @@ export class LoggedSave {
   }
 
   public measureStep(now: number, held: number = 0): number {
-    return now - this.stepBegun - (Resources.diskSteps.has(this.stepValue) ? held - this.stepHeldBefore : 0);
+    const spent = now - this.stepBegun;
+    return Resources.diskSteps.has(this.stepValue) ? Math.max(0, spent - (held - this.stepHeldBefore)) : spent;
   }
 
-  public measureHeld(held: number): number {
-    return held - this.heldBefore;
+  public measureHeld(now: number, held: number): number {
+    return Math.min(this.measure(now), held - this.heldBefore);
   }
 }

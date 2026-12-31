@@ -4913,11 +4913,12 @@ export declare class LoggedSave {
   public measureStep(now: number, held?: number): number;
 
   /**
-   * Measures how long the runtime was held since the save was asked for.
+   * Measures how long the runtime was held since the save was asked for, never longer than the save itself.
+   * @param now The clock's time, in milliseconds.
    * @param held How long the runtime was held so far.
    * @returns The milliseconds.
    */
-  public measureHeld(held: number): number;
+  public measureHeld(now: number, held: number): number;
 }
 
 /**

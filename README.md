@@ -1039,6 +1039,15 @@ These Window tests take over 1 second:
 | `docs-shot.fixture.spec.ts`: "widens the view also when frames come so slowly…" | 2.2 s | It gives each of the first three looks at a width 40 drawn frames, so the layouts together take longer than the second the earlier wait had. |
 | `wait.fixture.spec.ts`: "waits for a file's read to show its text, also while the page is held for two seconds" | 2.0 s; 2.0 s on macOS arm64 and 2.7 s on Windows x64 | It holds the page for two seconds on purpose, as [Fixed pauses](#fixed-pauses) says. |
 
+### Timing tests
+
+These tests pass or fail by a time; each names itself a timing test in its message.
+Only a product limit or a change in how the time grows with the input is worth one.
+
+| Timing test | Limit | Why that time, and what a busy machine does to it |
+|---|---|---|
+| `mention-resolver.test.ts`: "reads a long text in one pass whatever is in it", six texts, and "finds a name between long runs of marks in one pass" | 2 s | Each reads about a million letters. The six texts take 23 to 554 ms on the test machines, so one about three times slower still passes; a search whose time grows with the square of the length hadn't ended after 10 minutes. |
+
 ### Fixed pauses
 
 Tests wait for an event or a promise that the code under test gives.

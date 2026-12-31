@@ -29,6 +29,7 @@ import type { AutomationEvent } from "./models/automation-event.js";
 import type { CommandExit } from "./models/command-exit.js";
 import { CommandLauncher } from "./models/command-launcher.js";
 import type { LoweredMode } from "./models/lowered-mode.js";
+import { NeverHeld } from "./models/never-held.js";
 import type { PrivateStanding } from "./models/private-standing.js";
 import type { SharedMcpFailure } from "./models/shared-mcp-failure.js";
 import { RenamedJsonField } from "./models/renamed-json-field.js";
@@ -1956,7 +1957,7 @@ export class Resources {
   public static readonly describeWaitParameterName: string = "describeWait";
   public static readonly lifetimeParameterName: string = "lifetime";
   public static readonly folderCheckDeadline: number = 3000;
-  public static readonly neverHeld: IHeldTime = { heldTime: 0 };
+  public static readonly neverHeld: IHeldTime = new NeverHeld();
   public static readonly notPutBackListDeadline: number = 20;
   public static readonly projectListWait: number = 500;
   public static readonly usedUpCheckInterval: number = 60_000;

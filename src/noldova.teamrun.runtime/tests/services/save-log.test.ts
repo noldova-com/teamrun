@@ -84,6 +84,30 @@ export class SaveLogTests {
   }
 
   @TestMethod
+  public async takesNoMoreHeldTimeOffASaveThatBeginsInsideAHoldThanItLasted(): Promise<void> {
+    const held = new SettableHeldTime();
+    const saves = new SaveLog(this.log, this.timer, this.clock, held);
+    const written = Promise.withResolvers<void>();
+    this.clock.time += 150;
+    const saving = saves.followAsync("INSERT INTO drafts (id) VALUES (?)", async save => {
+      saves.enter(SaveStep.Flush, save);
+      await written.promise;
+    });
+
+    held.heldTime = 1_200;
+    await this.passAsync(1_150);
+    written.resolve();
+    await saving;
+
+    Assert.areEqual([
+      "A save takes long: INSERT drafts, waiting for the disk to flush it for 0 ms, 1150 ms in all, 1150 ms of them while the runtime was held; "
+        + "the turn is with no other; last error: none; other saves waiting: 0.",
+      "The long save is done: INSERT drafts, 1150 ms in all, 1150 ms of them while the runtime was held; "
+        + "its longest step was waiting for its turn, 0 ms."
+    ].join("\n"), this.log.lines.join("\n"));
+  }
+
+  @TestMethod
   public async namesASaveThatStillWaitsAfterTheNamedOneIsDone(): Promise<void> {
     const [first, second] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
     const one = this.saves.followAsync("UPDATE chats SET title = ?", () => first.promise);

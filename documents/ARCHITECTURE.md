@@ -31,10 +31,12 @@ A power loss can undo the last of those, and nothing in between; a read can show
 The next save that waits, such as the chat's first message, covers it too, so a power loss can undo the teammate or the chat only before that, and never leaves a message without them.
 A save is either undone or on the disk: a change SQLite refuses is rolled back and its action fails, and a change the disk refuses stays and is flushed again each second until the disk takes it, so an action never fails with its change left in the database.
 `DiskWaits` does that for every connection of the runtime; a change made while the disk is asked is covered by one more flush, and all changes that wait share the work.
-When a save takes longer than 1 second, `SaveLog` writes one line into the log: the step it is in (waiting for its turn, waiting for the database's log to start anew, writing, or waiting for the disk to flush it) and for how long, who has the turn, the kind of the last failure, and how many saves wait besides it.
+When a save takes longer than 1 second, `SaveLog` writes one line into the log: the step it is in (waiting for its turn, waiting for the database's log to start anew, writing, or waiting for the disk to flush it) and for how long, how much of the save's time the runtime's thread was held, who has the turn, the kind of the last failure, and how many saves wait besides it.
+A step that waits for the disk leaves out the time `HeldRuntime` says the thread was held, so the line never blames the disk for the runtime's own work.
 One more line says when it is done, how long it took and which step took longest.
 Both name a save only by the verb and the table of its last change, such as `UPDATE messages`, never by a value.
 Every request waits while something keeps the runtime's thread to itself, so `HeldRuntime` looks each 100 ms whether the thread was held, and writes one line when that may have been for 200 ms or longer: for how long, how much of it on the processor, which statements, replies and events took how much of it, and which requests were being answered.
+It also tells `SaveLog` and `FolderProbe` how long the thread was held so far, also while a hold goes on (`IHeldTime`).
 It can't see where between two looks a hold began, so it gives the time as a range, from how late the look came to the whole time since the look before, such as 210 to 310 ms, and other work so too.
 A statement has its request's name only while the request is being answered, so not in the reply a send started.
 What it doesn't measure, such as the work of another module in the same runtime, counts as other work; the line names only methods, events, and statements by their verb and table.
@@ -2229,7 +2231,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Enabling it brings everything back as it was.
 - A reply in a project's chat whose folder is missing, is no longer a folder, or can't be read, fails before its provider starts, with a note that names the folder and says to restore it or move the chat with its menu's Move to another project…; the next reply runs once the folder is back.
   The check is an asynchronous read raced against a 3 s deadline, once for all the replies of a send, so a disconnected drive or share holds up only those replies: past the deadline, they fail with their own note, that the folder didn't answer in time and to check its drive or share is connected.
-  The deadline and the listing's wait come from `FolderCheckTimings.createDefault()`, and the read and the waits from the `stat` and `NodeTimer` that the runtime passes to `FolderProbe`; a check that fails as a project opens is logged.
+  The deadline counts only time in which the runtime could take the answer: it moves on by the time the runtime's thread was held meanwhile.
+  The deadline and the listing's wait come from `FolderCheckTimings.createDefault()`, and the read, the waits and the held time from the `stat`, `NodeTimer` and `HeldRuntime` that the runtime passes to `FolderProbe`; a check that fails as a project opens is logged.
   While a read of a folder has passed its deadline unanswered, later checks of that folder wait on it rather than start another, so a stalled share holds one thread, not one per check.
   A chat without a project makes its own folder anew, so its reply runs; one with an attached folder checks that folder in the same way, and its notes say to attach another folder or detach it.
   `ProjectList` answers each project as a `ProjectListing`, with whether its folder is missing or unreachable; it checks every folder at once, waits up to 500 ms for the checks, and answers with each folder's last known state.

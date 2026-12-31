@@ -9,7 +9,9 @@
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { MentionResolver, MentionToken, TeammateMention } from "@noldova/teamrun.protocol";
 
+import { MatchedNameCase } from "../fixtures/matched-name-case.fixture.js";
 import { QuotedNameCase } from "../fixtures/quoted-name-case.fixture.js";
+import { RewrittenTextCase } from "../fixtures/rewritten-text-case.fixture.js";
 
 @TestClass
 export class MentionResolverTests {
@@ -91,19 +93,25 @@ export class MentionResolverTests {
   @TestMethod
   public addressesOnlyTheMentionsThatStartTheTextOrALineAndTheOnesJoinedToThem(): void {
     const available = [new TeammateMention("a", "Alice"), new TeammateMention("b", "Bob")];
-    const cases: readonly (readonly [string, string])[] = [
-      ["@Alice please", "a"], ["   @Alice please", "a"], ["Done.\n@Alice please", "a"], ["Done.\r\n @Alice please", "a"],
-      ["- @Alice:", "a"], ["* @Alice", "a"], ["+ @Alice", "a"], ["1. @Alice", "a"], ["2)\t@Alice", "a"], ["**@Alice**, please", "a"], ["- *@Alice*", "a"],
-      ["@Alice, @Bob: please", "a,b"], ["@Alice @Bob please", "a,b"], ["@Alice,@Bob", "a,b"], ["[@Al](mention:a) please", "a"],
-      ["@Alice and @Bob,", "a,b"], ["@Alice, and @Bob", "a,b"], ["**@Alice**, **@Bob**", "a,b"], ["- @Alice AND @Bob", "a,b"],
-      ["@Alice please ask @Bob", "a"], ["@Alice, then @Bob", "a"], ["@Bob\n@Alice, @Bob", "b,a"], ["@Alice \"x\" @Bob", "a"], ["@Alice\n, @Bob", "a"],
-      ["ask @Alice", String.empty], ["Done. @Alice please", String.empty], ["I sent its teammate, @Alice, a message.", String.empty],
-      ["(@Alice)", String.empty], ["-@Alice", String.empty], ["1.@Alice", String.empty], ["- - @Alice", String.empty], ["**Note:** @Alice", String.empty],
-      ["    @Alice", String.empty], ["\t@Alice", String.empty], ["    - @Alice", String.empty], ["> @Alice", String.empty], ["\"@Alice\" hi", String.empty],
-      ["\"@Alice\" @Bob", String.empty], ["`@Alice` @Bob", String.empty], ["```\n@Alice\n```", String.empty], ["\\@Alice", String.empty]
+    const cases = [
+      new QuotedNameCase("@Alice please", "a"), new QuotedNameCase("   @Alice please", "a"), new QuotedNameCase("Done.\n@Alice please", "a"),
+      new QuotedNameCase("Done.\r\n @Alice please", "a"), new QuotedNameCase("- @Alice:", "a"), new QuotedNameCase("* @Alice", "a"),
+      new QuotedNameCase("+ @Alice", "a"), new QuotedNameCase("1. @Alice", "a"), new QuotedNameCase("2)\t@Alice", "a"),
+      new QuotedNameCase("**@Alice**, please", "a"), new QuotedNameCase("- *@Alice*", "a"), new QuotedNameCase("@Alice, @Bob: please", "a,b"),
+      new QuotedNameCase("@Alice @Bob please", "a,b"), new QuotedNameCase("@Alice,@Bob", "a,b"), new QuotedNameCase("[@Al](mention:a) please", "a"),
+      new QuotedNameCase("@Alice and @Bob,", "a,b"), new QuotedNameCase("@Alice, and @Bob", "a,b"), new QuotedNameCase("**@Alice**, **@Bob**", "a,b"),
+      new QuotedNameCase("- @Alice AND @Bob", "a,b"), new QuotedNameCase("@Alice please ask @Bob", "a"), new QuotedNameCase("@Alice, then @Bob", "a"),
+      new QuotedNameCase("@Bob\n@Alice, @Bob", "b,a"), new QuotedNameCase("@Alice \"x\" @Bob", "a"), new QuotedNameCase("@Alice\n, @Bob", "a"),
+      new QuotedNameCase("ask @Alice", String.empty), new QuotedNameCase("Done. @Alice please", String.empty),
+      new QuotedNameCase("I sent its teammate, @Alice, a message.", String.empty), new QuotedNameCase("(@Alice)", String.empty),
+      new QuotedNameCase("-@Alice", String.empty), new QuotedNameCase("1.@Alice", String.empty), new QuotedNameCase("- - @Alice", String.empty),
+      new QuotedNameCase("**Note:** @Alice", String.empty), new QuotedNameCase("    @Alice", String.empty), new QuotedNameCase("\t@Alice", String.empty),
+      new QuotedNameCase("    - @Alice", String.empty), new QuotedNameCase("> @Alice", String.empty), new QuotedNameCase("\"@Alice\" hi", String.empty),
+      new QuotedNameCase("\"@Alice\" @Bob", String.empty), new QuotedNameCase("`@Alice` @Bob", String.empty),
+      new QuotedNameCase("```\n@Alice\n```", String.empty), new QuotedNameCase("\\@Alice", String.empty)
     ];
-    for (const [text, expected] of cases)
-      Assert.areEqual(expected, MentionResolver.resolveAddressed(text, available).map(t => t.teammateId).join(","), text);
+    for (const { text, teammateIds } of cases)
+      Assert.areEqual(teammateIds, MentionResolver.resolveAddressed(text, available).map(t => t.teammateId).join(","), text);
   }
 
   @TestMethod
@@ -188,22 +196,22 @@ export class MentionResolverTests {
     const reviewer = new TeammateMention("r", "Code Reviewer");
     const lead = new TeammateMention("l", "Code Reviewer Lead");
     const available = [code, reviewer, lead];
-    const cases: readonly (readonly [string, string, string])[] = [
-      ["@Code Reviewer please", "r", "@Code Reviewer"],
-      ["ask @code   reviewer", "r", "@code   reviewer"],
-      ["@Code Reviewer, then", "r", "@Code Reviewer"],
-      ["@Code Reviewer.", "r", "@Code Reviewer"],
-      ["@Code Reviewers", "c", "@Code"],
-      ["@Code Review", "c", "@Code"],
-      ["@Code Reviewer Lead", "l", "@Code Reviewer Lead"],
-      ["@Code Reviewer Leads", "r", "@Code Reviewer"],
-      ["@Code", "c", "@Code"],
-      ["@Code\nReviewer", "c", "@Code"]
+    const cases = [
+      new MatchedNameCase("@Code Reviewer please", "r", "@Code Reviewer"),
+      new MatchedNameCase("ask @code   reviewer", "r", "@code   reviewer"),
+      new MatchedNameCase("@Code Reviewer, then", "r", "@Code Reviewer"),
+      new MatchedNameCase("@Code Reviewer.", "r", "@Code Reviewer"),
+      new MatchedNameCase("@Code Reviewers", "c", "@Code"),
+      new MatchedNameCase("@Code Review", "c", "@Code"),
+      new MatchedNameCase("@Code Reviewer Lead", "l", "@Code Reviewer Lead"),
+      new MatchedNameCase("@Code Reviewer Leads", "r", "@Code Reviewer"),
+      new MatchedNameCase("@Code", "c", "@Code"),
+      new MatchedNameCase("@Code\nReviewer", "c", "@Code")
     ];
-    for (const [text, id, mentioned] of cases) {
+    for (const { text, teammateId, mentioned } of cases) {
       const spans = MentionResolver.find(text, available);
       Assert.areEqual(1, spans.length, text);
-      Assert.areEqual(id, spans[0]!.mention.teammateId, text);
+      Assert.areEqual(teammateId, spans[0]!.mention.teammateId, text);
       Assert.areEqual(mentioned, text.slice(spans[0]!.start, spans[0]!.end), text);
     }
     Assert.areEqual("c,r", MentionResolver.resolve("@Code and @Code Reviewer and @Code", available).map(t => t.teammateId).join(","));
@@ -249,14 +257,14 @@ export class MentionResolverTests {
     const available = [new TeammateMention("g", "Angular Bot"), new TeammateMention("a", "Alice")];
     for (const text of ["@angular/core", "use @angular/core here", "@Angular.json", "@alice/notes", "@Alice.md", "@Alice_x.md"])
       Assert.areEqual(0, MentionResolver.resolve(text, available).length, text);
-    const cases: readonly (readonly [string, string])[] = [
-      ["@angular, look", "g"],
-      ["@Alice.", "a"],
-      ["@Alice. Then @angular/core", "a"],
-      ["@Alice: see @Angular Bot.", "a,g"]
+    const cases = [
+      new QuotedNameCase("@angular, look", "g"),
+      new QuotedNameCase("@Alice.", "a"),
+      new QuotedNameCase("@Alice. Then @angular/core", "a"),
+      new QuotedNameCase("@Alice: see @Angular Bot.", "a,g")
     ];
-    for (const [text, ids] of cases)
-      Assert.areEqual(ids, MentionResolver.resolve(text, available).map(t => t.teammateId).join(","), text);
+    for (const { text, teammateIds } of cases)
+      Assert.areEqual(teammateIds, MentionResolver.resolve(text, available).map(t => t.teammateId).join(","), text);
   }
 
   @TestMethod
@@ -273,50 +281,50 @@ export class MentionResolverTests {
     const review = new TeammateMention("r", "Code Review");
     const reviewTeam = new TeammateMention("t", "Code Review Team");
     const available = [angular, angularBot, review, reviewTeam];
-    const cases: readonly (readonly [string, string])[] = [
-      ["@Angular Bot/core", "n"],
-      ["@Angular Bot.json", "n"],
-      ["see @Angular Bot/core here", "n"],
-      ["@Angular Bot", "g"],
-      ["@Angular Bot.", "g"],
-      ["@Angular Bot, look", "g"],
-      ["@Angular Bot: look", "g"],
-      ["@Angular Bot!", "g"],
-      ["(@Angular Bot)", "g"],
-      ["@Angular. Bot", "n"],
-      ["@Angular, Bot", "n"],
-      ["@Code Review Team/notes", "r"],
-      ["@Code Review Team.md", "r"],
-      ["@Code Review Team.", "t"],
-      ["@Code Review Team, then @Code Review.", "t,r"],
-      ["@Code Review/notes", ""],
-      ["@Code Review, Team", "r"],
-      ["@Code Review. Team", "r"],
-      ["@Angular Bot\nlook", "g"],
-      ["@Angular\nBot", "n"],
-      ["@Code Review\r\nTeam", "r"],
-      ["@Code Review Team\n", "t"]
+    const cases = [
+      new QuotedNameCase("@Angular Bot/core", "n"),
+      new QuotedNameCase("@Angular Bot.json", "n"),
+      new QuotedNameCase("see @Angular Bot/core here", "n"),
+      new QuotedNameCase("@Angular Bot", "g"),
+      new QuotedNameCase("@Angular Bot.", "g"),
+      new QuotedNameCase("@Angular Bot, look", "g"),
+      new QuotedNameCase("@Angular Bot: look", "g"),
+      new QuotedNameCase("@Angular Bot!", "g"),
+      new QuotedNameCase("(@Angular Bot)", "g"),
+      new QuotedNameCase("@Angular. Bot", "n"),
+      new QuotedNameCase("@Angular, Bot", "n"),
+      new QuotedNameCase("@Code Review Team/notes", "r"),
+      new QuotedNameCase("@Code Review Team.md", "r"),
+      new QuotedNameCase("@Code Review Team.", "t"),
+      new QuotedNameCase("@Code Review Team, then @Code Review.", "t,r"),
+      new QuotedNameCase("@Code Review/notes", ""),
+      new QuotedNameCase("@Code Review, Team", "r"),
+      new QuotedNameCase("@Code Review. Team", "r"),
+      new QuotedNameCase("@Angular Bot\nlook", "g"),
+      new QuotedNameCase("@Angular\nBot", "n"),
+      new QuotedNameCase("@Code Review\r\nTeam", "r"),
+      new QuotedNameCase("@Code Review Team\n", "t")
     ];
-    for (const [text, ids] of cases)
-      Assert.areEqual(ids, MentionResolver.resolve(text, available).map(t => t.teammateId).join(","), text);
+    for (const { text, teammateIds } of cases)
+      Assert.areEqual(teammateIds, MentionResolver.resolve(text, available).map(t => t.teammateId).join(","), text);
   }
 
   @TestMethod
   public reachesNamesWithMarksWholeInAnyScript(): void {
     const available = [new TeammateMention("h", "राहुल शर्मा"), new TeammateMention("t", "สมศักดิ์ ใจดี"), new TeammateMention("p", "प्रिया"),
       new TeammateMention("f", "\u095E\u0930\u093E\u091C\u093C")];
-    const cases: readonly (readonly [string, string])[] = [
-      ["@राहुल शर्मा, देखो", "h"],
-      ["@राहुल शर्मा\nदेखो", "h"],
-      ["@राहुल", "h"],
-      ["@สมศักดิ์ ใจดี ช่วยดู", "t"],
-      ["@प्रिया!", "p"],
-      ["@प्रिया @राहुल शर्मा", "p,h"],
-      ["@\u092B\u093C\u0930\u093E\u091C\u093C ji", "f"],
-      ["@प्रियाजी", ""]
+    const cases = [
+      new QuotedNameCase("@राहुल शर्मा, देखो", "h"),
+      new QuotedNameCase("@राहुल शर्मा\nदेखो", "h"),
+      new QuotedNameCase("@राहुल", "h"),
+      new QuotedNameCase("@สมศักดิ์ ใจดี ช่วยดู", "t"),
+      new QuotedNameCase("@प्रिया!", "p"),
+      new QuotedNameCase("@प्रिया @राहुल शर्मा", "p,h"),
+      new QuotedNameCase("@\u092B\u093C\u0930\u093E\u091C\u093C ji", "f"),
+      new QuotedNameCase("@प्रियाजी", "")
     ];
-    for (const [text, ids] of cases)
-      Assert.areEqual(ids, MentionResolver.resolve(text, available).map(t => t.teammateId).join(","), text);
+    for (const { text, teammateIds } of cases)
+      Assert.areEqual(teammateIds, MentionResolver.resolve(text, available).map(t => t.teammateId).join(","), text);
   }
 
   @TestMethod
@@ -334,22 +342,35 @@ export class MentionResolverTests {
     MentionResolver.resolveTeammateText(text, [new TeammateMention("a", "Alice")]);
 
     const elapsed = performance.now() - begun;
-    Assert.isTrue(elapsed < 2_000, `${name}: ${Math.round(elapsed)} ms`);
+    Assert.isTrue(elapsed < 2_000, `Timing test, ${name}: ${Math.round(elapsed)} ms`);
+  }
+
+  @TestMethod
+  public findsANameBetweenLongRunsOfMarksInOnePass(): void {
+    const marks = "_".repeat(500_000);
+    const text = `${marks}@Alice${marks}`;
+    const begun = performance.now();
+
+    const [span] = MentionResolver.find(text, [new TeammateMention("a", "Alice")]);
+
+    const elapsed = performance.now() - begun;
+    Assert.areEqual("@Alice", text.slice(span?.start, span?.end));
+    Assert.isTrue(elapsed < 2_000, `Timing test: ${Math.round(elapsed)} ms`);
   }
 
   @TestMethod
   public endsCodeAtTheMarkOfItsLengthOrBeforeACodeBlock(): void {
     const token = MentionToken.format("a", "Alice");
-    const cases: readonly (readonly [string, string])[] = [
-      [`\`\` \` ${token} \`\` ${token}`, `\`\` \` ${token} \`\` @Alice`],
-      [`\` one\ntwo ${token} \` ${token}`, `\` one\ntwo ${token} \` @Alice`],
-      [`\` one\n\`\`\`\n${token}\n\`\`\`\n${token}`, `\` one\n\`\`\`\n${token}\n\`\`\`\n@Alice`],
-      [`\` one\n- 1. ~~~\n${token}\n~~~\n${token}`, `\` one\n- 1. ~~~\n${token}\n~~~\n@Alice`],
-      [`\` one\n\`\`\` two \` ${token}`, `\` one\n\`\`\` two \` @Alice`],
-      [`\\${token} [ ${token}`, `\\${token} [ @Alice`],
-      [`\` one\n`, `\` one\n`]
+    const cases = [
+      new RewrittenTextCase(`\`\` \` ${token} \`\` ${token}`, `\`\` \` ${token} \`\` @Alice`),
+      new RewrittenTextCase(`\` one\ntwo ${token} \` ${token}`, `\` one\ntwo ${token} \` @Alice`),
+      new RewrittenTextCase(`\` one\n\`\`\`\n${token}\n\`\`\`\n${token}`, `\` one\n\`\`\`\n${token}\n\`\`\`\n@Alice`),
+      new RewrittenTextCase(`\` one\n- 1. ~~~\n${token}\n~~~\n${token}`, `\` one\n- 1. ~~~\n${token}\n~~~\n@Alice`),
+      new RewrittenTextCase(`\` one\n\`\`\` two \` ${token}`, `\` one\n\`\`\` two \` @Alice`),
+      new RewrittenTextCase(`\\${token} [ ${token}`, `\\${token} [ @Alice`),
+      new RewrittenTextCase(`\` one\n`, `\` one\n`)
     ];
-    for (const [text, expected] of cases)
+    for (const { text, expected } of cases)
       Assert.areEqual(expected, MentionResolver.rewrite(text, t => t.label), text);
   }
 

@@ -100,7 +100,7 @@ export class SaveLog {
     const held = this.held.heldTime;
     save.enter(save.step, now, held);
     this.toldUntil = now;
-    log.write(Resources.formatLongSaveDone(save.name, save.measure(now), save.measureHeld(held), save.longestStep, save.longestMilliseconds));
+    log.write(Resources.formatLongSaveDone(save.name, save.measure(now), save.measureHeld(now, held), save.longestStep, save.longestMilliseconds));
   }
 
   private describe(save: LoggedSave): string {
@@ -108,6 +108,6 @@ export class SaveLog {
     const held = this.held.heldTime;
     const holder = Object.isNull(this.holder) || this.holder === save ? null
       : Resources.formatTurnHolder(this.holder.name, this.holder.step, this.holder.measureStep(now, held));
-    return Resources.formatLongSave(save.name, save.step, save.measureStep(now, held), save.measure(now), save.measureHeld(held), holder, this.failure, this.open.size - 1);
+    return Resources.formatLongSave(save.name, save.step, save.measureStep(now, held), save.measure(now), save.measureHeld(now, held), holder, this.failure, this.open.size - 1);
   }
 }
