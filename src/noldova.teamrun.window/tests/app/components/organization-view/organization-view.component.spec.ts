@@ -2304,6 +2304,24 @@ describe("OrganizationViewComponent", () => {
       expect(saves.map(t => OrganizationLayout.fromJson(t).isChatShown)).toEqual([false, true]);
     });
 
+    it("has its teammate's chat in view only while the header's Chat toggle shows it, by the recipient chosen last", async () => {
+      const chats = ["alice", "bob"].map(t => new Chat(`org-${t}`, null, t, SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [],
+        false, false, null, new OrganizationChat("my-organization", t)).toJson());
+      await create(context => context.answer(MethodName.ChatList, t => Object.isNull(ChatListParams.fromJson(t).projectId) ? chats : []));
+      const expectViewed = (title: string, viewed: readonly string[]): Promise<void> => Wait.until(() =>
+        expect([texts("aside.messages .nol-teamrun-organization-chat-title"), ChatStoreService.of(context).viewedConversations()]).toEqual([[title], viewed]));
+      one(".name", card("Alice")).click();
+      await expectViewed("Chat with Alice", ["org-alice"]);
+
+      one(".top .chat-shown").click();
+      await expectViewed("Chat with Alice", []);
+      one(".name", card("Bob")).click();
+      await expectViewed("Chat with Bob", []);
+      one(".top .chat-shown").click();
+
+      await expectViewed("Chat with Bob", ["org-bob"]);
+    });
+
     it("gives a narrow view's chart the body's whole height while the chat under it is hidden, keeping the hidden chat as wide as the body and as tall as shown, and puts the chat back under the chart when shown, the chart giving up height only once the chat is down to its own", async () => {
       AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
       await create();

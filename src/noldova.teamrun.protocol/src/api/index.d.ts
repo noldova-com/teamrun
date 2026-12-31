@@ -3854,6 +3854,8 @@ export declare class Resources {
   public static readonly teammatePlacedTwice: string;
   /** Why an organization name that isn't 1 to 100 characters on one line is refused. */
   public static readonly invalidOrganizationName: string;
+  /** Why a blank id among the chats in view is refused. */
+  public static readonly blankViewedChatId: string;
   /** Why a blank default folder is refused. */
   public static readonly blankOrganizationFolder: string;
   /** Why an organization's order in the list that isn't a whole number from 0 is refused. */

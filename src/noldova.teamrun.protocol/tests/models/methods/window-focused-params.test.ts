@@ -35,8 +35,15 @@ export class WindowFocusedParamsTests {
     const viewed = Assert.throws(() => WindowFocusedParams.fromJson({ windowId: "window-1", shownChatId: null, focused: true, viewedChatIds: [4] }),
       JsonException);
 
+    const blankShown = Assert.throws(() => WindowFocusedParams.fromJson({ windowId: "window-1", shownChatId: " ", focused: true, viewedChatIds: [] }),
+      JsonException);
+    const blankViewed = Assert.throws(() => WindowFocusedParams.fromJson({ windowId: "window-1", shownChatId: null, focused: true,
+      viewedChatIds: ["conv-1", " "] }, "$.params"), JsonException);
+
     Assert.areEqual("$.shownChatId", exception.path);
     Assert.areEqual("$.focused", focused.path);
     Assert.areEqual("$.viewedChatIds.0", viewed.path);
+    Assert.areEqual("$.shownChatId", blankShown.path);
+    Assert.areEqual("$.params.viewedChatIds.1", blankViewed.path);
   }
 }

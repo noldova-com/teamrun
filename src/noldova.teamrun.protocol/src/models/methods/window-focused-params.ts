@@ -6,8 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
-import { JsonReader, type JsonObject } from "@noldova/context.json";
+import { JsonException, JsonReader, type JsonObject } from "@noldova/context.json";
 
 import { Resources } from "../../resources.js";
 
@@ -32,8 +33,9 @@ export class WindowFocusedParams {
 
   public static fromJson(value: unknown, path?: string): WindowFocusedParams {
     const reader = JsonReader.fromValue(value, path);
-    return new WindowFocusedParams(reader.readNonBlankString(Resources.windowIdField), reader.readNullableString(Resources.shownChatIdField),
-      reader.readBoolean(Resources.focusedField), reader.readStringArray(Resources.viewedChatIdsField));
+    return new WindowFocusedParams(reader.readNonBlankString(Resources.windowIdField),
+      Object.isNull(reader.readNullableString(Resources.shownChatIdField)) ? null : reader.readNonBlankString(Resources.shownChatIdField),
+      reader.readBoolean(Resources.focusedField), WindowFocusedParams.readViewedChatIds(reader));
   }
 
   public toJson(): JsonObject {
@@ -43,5 +45,13 @@ export class WindowFocusedParams {
       [Resources.focusedField]: this.focused,
       [Resources.viewedChatIdsField]: [...this.viewedChatIds]
     };
+  }
+
+  private static readViewedChatIds(reader: JsonReader): readonly string[] {
+    const chatIds = reader.readStringArray(Resources.viewedChatIdsField);
+    const blank = chatIds.findIndex(t => String.isNullOrWhitespace(t));
+    if (blank !== -1)
+      throw new JsonException(Resources.blankViewedChatId, `${reader.path}.${Resources.viewedChatIdsField}.${String(blank)}`);
+    return chatIds;
   }
 }

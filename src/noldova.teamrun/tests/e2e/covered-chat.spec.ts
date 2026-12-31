@@ -14,11 +14,13 @@ import { HeldAnswer } from "./fixtures/held-answer.ts";
 import { TeamRunApp, test } from "./fixtures/teamrun-app.fixture.ts";
 
 test("a reply that ends while another page covers its chat is listed as finished until the chat is in view again", async ({ app }) => {
-  await HeldAnswer.duringAsync(today => HeldAnswer.duringAsync(settings => HeldAnswer.duringAsync(organization => HeldAnswer.duringAsync(async other => {
+  await HeldAnswer.duringAsync(today => HeldAnswer.duringAsync(settings => HeldAnswer.duringAsync(organization =>
+    HeldAnswer.duringAsync(other => HeldAnswer.duringAsync(async front => {
     const scene = new DocsScene().hold("Covered by Today", "The first answer.", today).hold("Covered by Settings", "The second answer.", settings)
-      .hold("Covered by an organization", "The third answer.", organization).hold("Covered by another chat", "The fourth answer.", other);
+      .hold("Covered by an organization", "The third answer.", organization).hold("Covered by another chat", "The fourth answer.", other)
+      .hold("Kept in front", "The fifth answer.", front);
     const page = await app.openChatAsync(scene.variablesIn(app.work));
-    await DocsTeam.seedAsync(app, page, scene);
+    const team = await DocsTeam.seedAsync(app, page, scene);
     const projectId = /"id":\s*"([0-9a-f-]{36})"/u.exec(app.run(["teamrun", "list-projects", "--json"]))?.[1] ?? "";
     app.run(["teamrun", "new-chat", projectId, "--title", "Other chat", "--json"]);
     const list = page.getByRole("region", { name: "Today", exact: true });
@@ -26,6 +28,18 @@ test("a reply that ends while another page covers its chat is listed as finished
     const showTodayAsync = async (): Promise<void> => {
       await page.getByRole("button", { name: /^Today(, \d+)?$/u }).first().click();
       await expect(list).toBeVisible();
+    };
+    const askAsync = async (asked: string, held: HeldAnswer): Promise<Locator> => {
+      const panel = await DocsTeam.openAsync(page, DocsTeam.CHAT);
+      await app.sendAsync(asked);
+      await expect(panel.getByText(asked, { exact: true })).toBeVisible({ timeout: 60_000 });
+      await expect.poll(() => held.isHeld, { timeout: 60_000 }).toBe(true);
+      return panel;
+    };
+    const endAsync = async (held: HeldAnswer): Promise<void> => {
+      held.release();
+      await expect.poll(() => app.run(["teamrun", "list-messages", team.chatId, "--json"]), TeamRunApp.pollOf(60_000))
+        .not.toMatch(/"status":"(?:Pending|Running)"/u);
     };
     const covers: readonly (readonly [string, HeldAnswer, () => Promise<void>, Locator])[] = [
       ["Covered by Today", today, showTodayAsync, list],
@@ -35,15 +49,13 @@ test("a reply that ends while another page covers its chat is listed as finished
       ["Covered by another chat", other, async () => void await DocsTeam.openAsync(page, "Other chat"), TeamRunApp.tabOf(page, "Other chat")]
     ];
     for (const [asked, held, coverAsync, cover] of covers) {
-      const panel = await DocsTeam.openAsync(page, DocsTeam.CHAT);
-      await app.sendAsync(asked);
-      await expect(panel.getByText(asked, { exact: true })).toBeVisible({ timeout: 60_000 });
-      await expect.poll(() => held.isHeld, { timeout: 60_000 }).toBe(true);
+      const panel = await askAsync(asked, held);
       await coverAsync();
       await expect(cover).toBeVisible();
       await expect(panel).toBeHidden();
 
-      held.release();
+      await endAsync(held);
+      await expect(cover).toBeVisible();
       await showTodayAsync();
 
       const unfold = finished.getByRole("button", { name: /^Finished/u, expanded: false });
@@ -55,6 +67,12 @@ test("a reply that ends while another page covers its chat is listed as finished
       await showTodayAsync();
       await expect(finished.getByRole("listitem"), `${asked}: the reply was seen`).toHaveCount(0);
     }
+    const panel = await askAsync("Kept in front", front);
+    await endAsync(front);
+    await expect(panel.getByText("The fifth answer.", { exact: true })).toBeVisible();
+    await showTodayAsync();
+    await expect(list.getByRole("region", { name: /^Working now/u }).getByRole("listitem")).toHaveCount(0);
+    await expect(finished.getByRole("listitem"), "the reply that ended in view isn't listed").toHaveCount(0);
     expect(app.unexpectedFailures).toEqual([]);
-  }))));
+  })))));
 });
