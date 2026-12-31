@@ -5094,9 +5094,12 @@ describe("ProvidersViewComponent", () => {
         .toEqual([expect.stringContaining("No connection to the server"), Resources.formatLiveStatus(added.label, Required.of(row.textContent?.trim())),
           "alert", true, null]);
       expect(getComputedStyle(note).color).toBe(getComputedStyle(row).color);
-      for (const width of ["48rem", "20rem"]) {
+      for (const width of ["48rem", "22rem", "20rem"]) {
         element().style.width = width;
         await settle();
+        const body = part(".nol-teamrun-providers-body");
+        expect(body.scrollWidth, width).toBeLessThanOrEqual(body.clientWidth);
+        AppearanceFixture.expectPixels(part(".nol-teamrun-provider-list").getBoundingClientRect().right, part(".nol-teamrun-welcome").getBoundingClientRect().right);
         const [text, first, last] = [note, skip, next].map(t => t.getBoundingClientRect());
         const [noteBox, skipBox, nextBox] = [Required.of(text), Required.of(first), Required.of(last)];
         AppearanceFixture.expectPixels(noteBox.left, part(".nol-teamrun-welcome").getBoundingClientRect().left);
@@ -5109,6 +5112,24 @@ describe("ProvidersViewComponent", () => {
       await settle();
       expect([element().querySelector(".nol-teamrun-continue-note"), element().querySelector(".nol-teamrun-item-failed"), next.disabled])
         .toEqual([null, null, false]);
+    });
+
+    it("wraps a long reason beside Continue in a narrow window and keeps the buttons in view", async () => {
+      providers = [];
+      await welcomed(t => t.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([spare]).toJson())
+        .fail(MethodName.ProviderCheck, `No connection to https://${"server".repeat(40)}.example. ${"The server didn't answer in time. ".repeat(30)}`));
+      element().style.width = "20rem";
+      element().style.height = "30rem";
+      button(".nol-teamrun-add-found").click();
+      await Wait.until(() => expect(element().querySelector(".nol-teamrun-continue-note")).not.toBeNull());
+      await settle();
+
+      const [note, body] = [part(".nol-teamrun-continue-note"), part(".nol-teamrun-providers-body")];
+      const [view, reason, next] = [element(), note, button(".nol-teamrun-continue")].map(t => t.getBoundingClientRect());
+      const [viewBox, noteBox, nextBox] = [Required.of(view), Required.of(reason), Required.of(next)];
+      expect([note.scrollWidth <= note.clientWidth, body.scrollWidth <= body.clientWidth, noteBox.bottom <= nextBox.top,
+        nextBox.bottom <= viewBox.bottom, nextBox.right <= viewBox.right, body.clientHeight > noteBox.height]).toEqual(Array.from({ length: 6 }, () => true));
+      expect(note.scrollHeight).toBeGreaterThan(note.clientHeight);
     });
 
     it("records the first launch from Skip for now and leaves the form open without the welcome", async () => {
