@@ -13,8 +13,8 @@ import { ProfileException } from "./profile.exception.ts";
 export class OpeningPlace {
   private static readonly LINUX_PLATFORM: string = "linux";
   private static readonly LINUX_DISK_ROOT: string = "/var/tmp";
-  private static readonly DATABASES: number = 18;
-  private static readonly BUILDS: number = 12;
+  private static readonly DATABASES: number = 22;
+  private static readonly BUILDS: number = 14;
 
   private readonly readDiskAsync: (folder: string) => Promise<OpeningDisk>;
 
