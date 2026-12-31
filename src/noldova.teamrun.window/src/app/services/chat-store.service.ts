@@ -4430,6 +4430,10 @@ export class ChatStoreService {
     const ticket = ++this.messageOpenTicket;
     this.messageOpenConversationId = conversationId;
     try {
+      if (!this.hasConversation(conversationId))
+        await this.confirmConversation(conversationId);
+      if (shown !== this.messageShowTicket)
+        return;
       await this.selectConversation(conversationId);
       if (shown === this.messageShowTicket)
         await show();

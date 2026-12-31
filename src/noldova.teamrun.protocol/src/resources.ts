@@ -834,6 +834,7 @@ export class Resources {
   public static readonly forkedSessionField: string = "forkedSession";
   public static readonly inheritanceField: string = "inheritance";
   public static readonly archiveField: string = "archive";
+  public static readonly isArchivedField: string = "isArchived";
   public static readonly returnedByField: string = "returnedBy";
   public static readonly seenAtField: string = "seenAt";
   public static readonly hasNewsField: string = "hasNews";

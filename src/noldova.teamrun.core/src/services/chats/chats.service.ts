@@ -1010,7 +1010,7 @@ export class ChatsService implements IChatsService {
       signal?.throwIfAborted();
       const hits: ChatFindHit[] = [];
       for (const chat of chats)
-        hits.push(new ChatFindHit(chat.id, chat.projectId, chat.title, await this.teammateNamesOfAsync(chat.id, transaction), chat.updatedAt));
+        hits.push(new ChatFindHit(chat.id, chat.projectId, chat.title, await this.teammateNamesOfAsync(chat.id, transaction), chat.updatedAt, chat.isArchived));
       return new ChatFindResult(hits, Math.max(hits.length, total));
     });
   }
@@ -1032,6 +1032,7 @@ export class ChatsService implements IChatsService {
     const hits: MessageSearchHit[] = [];
     let before = Number.MAX_SAFE_INTEGER;
     let total = 0;
+    let isCut = false;
     signal?.throwIfAborted();
     await this.requireSearchReadyAsync(this.context.database.connection);
     for (;;) {
@@ -1046,8 +1047,7 @@ export class ChatsService implements IChatsService {
         total += step.readInteger(Resources.countColumn);
         remaining -= step.readInteger(Resources.positionColumn);
         if (remaining === 0 && total <= Resources.messageSearchCountCap) {
-          if (await this.countOfAsync(new SqlQuery(Resources.hasEarlierIndexRow, [before]), transaction) > 0)
-            total = Resources.messageSearchCountCap + 1;
+          isCut = await this.countOfAsync(new SqlQuery(Resources.hasEarlierIndexRow, [before]), transaction) > 0;
           return false;
         }
         return total <= Resources.messageSearchCountCap && step.readInteger(Resources.positionColumn) === rows;
@@ -1055,7 +1055,7 @@ export class ChatsService implements IChatsService {
       if (!Object.isUndefined(step))
         hits.push(...await this.readHitsAsync(step, params.limit - hits.length, params.query, pattern, signal));
       if (!more)
-        return new MessageSearchResult(hits, Math.min(total, Resources.messageSearchCountCap), total > Resources.messageSearchCountCap);
+        return new MessageSearchResult(hits, Math.min(total, Resources.messageSearchCountCap), isCut || total > Resources.messageSearchCountCap);
       await StepPace.yieldAsync();
       signal?.throwIfAborted();
     }
@@ -1099,7 +1099,7 @@ export class ChatsService implements IChatsService {
       const provenance = message.provenance;
       return [new MessageSearchHit(chat.id, chat.projectId, chat.title, message.id, message.sequence, message.author, message.sender?.name ?? null, message.teammateName,
         provenance?.providerId ?? null, Object.isNull(provenance) ? null : provenance.observed.kind ?? provenance.requested.kind, Resources.formatSnippet(text, query),
-        message.createdAt)];
+        message.createdAt, chat.isArchived)];
     });
   }
 

@@ -11,8 +11,6 @@ import type { JsonValue } from "@noldova/context.json";
 import { RuntimeRequestException, type SearchSourceContribution, TextRange } from "@noldova/desktop.window";
 import {
   Chat,
-  ChatArchive,
-  ChatArchiveParams,
   ChatFindHit,
   ChatFindResult,
   ChatIdParams,
@@ -165,14 +163,16 @@ describe("TeamRunSearchSources", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.parse("2026-11-07T12:00:00.000Z"));
     await load();
-    context.answer(MethodName.ChatArchive, t => Required.of(store.conversation(ChatArchiveParams.fromJson(t).chatId))
-      .withArchive(new ChatArchive(SampleData.timestamp)).toJson());
-    await store.archiveConversation("c2", false);
+    const archived = Required.of(messages[0]).toJson();
+    context.answer(MethodName.ChatFind, () => new ChatFindResult([ChatFindHit.fromJson({ ...Required.of(chats[0]).toJson(), isArchived: true }),
+      ...chats.slice(1)], 7).toJson())
+      .answer(MethodName.MessageSearch, () => new MessageSearchResult([MessageSearchHit.fromJson({ ...archived, isArchived: true }),
+        ...messages.slice(1)], 14, false).toJson());
 
-    const [chats, messages] = [await sources().chats.searchAsync("term", signal), await sources().messages.searchAsync("terminal", signal)];
+    const [foundChats, foundMessages] = [await sources().chats.searchAsync("term", signal), await sources().messages.searchAsync("terminal", signal)];
 
-    expect(chats.results.map(t => [t.id, t.detail.startsWith("Archived · ")])).toEqual([["c2", true], ["c3", false]]);
-    expect(messages.results.slice(0, 2).map(t => t.detail)).toEqual(["Archived · Builder in Second · 2 days ago", "You in Notes · just now"]);
+    expect(foundChats.results.map(t => [t.id, t.detail.startsWith("Archived · ")])).toEqual([["c2", true], ["c3", false]]);
+    expect(foundMessages.results.slice(0, 2).map(t => t.detail)).toEqual(["Archived · Builder in Second · 2 days ago", "You in Notes · just now"]);
   });
 
   it("shows an Organization chat's whole title among the latest and the found chats, and opens it with the tab of its teammate", async () => {
@@ -325,22 +325,30 @@ describe("TeamRunSearchSources", () => {
     expect([await failed, (await next).total]).toEqual(["failed", 14]);
   });
 
-  it("answers a capped message search with at least the cap, so a longer query never counts more than a shorter one", async () => {
+  it("says of a message count that Core stopped before the end, and of one it finished that it didn't", async () => {
     await load();
-    let calls = 0;
-    context.answer(MethodName.MessageSearch, () => calls++ === 0 ? new MessageSearchResult(messages.slice(0, 3), 3, true).toJson()
-      : new MessageSearchResult(messages, 65, false).toJson());
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const { messages: messagesSource } = sources();
+    const counts: unknown[] = [];
+    for (const [total, capped] of [[1000, true], [5, true], [1000, false]] as const) {
+      context.answer(MethodName.MessageSearch, () => new MessageSearchResult(messages, total, capped).toJson());
+      const answer = await sources().messages.searchAsync("terminal", signal);
+      counts.push([answer.results.length, answer.total, answer.isCapped]);
+    }
 
-    const shorter = messagesSource.searchAsync("op", signal);
-    await vi.advanceTimersByTimeAsync(Resources.searchDelayMilliseconds);
-    const shorterTotal = (await shorter).total;
-    const longer = messagesSource.searchAsync("ope", signal);
-    await vi.advanceTimersByTimeAsync(Resources.searchDelayMilliseconds);
-    const longerTotal = (await longer).total;
+    expect(counts).toEqual([[5, 1000, true], [5, 5, true], [5, 1000, false]]);
+  });
 
-    expect([shorterTotal, longerTotal, longerTotal <= shorterTotal]).toEqual([Resources.messageSearchCap, 65, true]);
+  it("says that not every message was searched when a search that stopped early found none, in a row that opens nothing, and only then", async () => {
+    await load();
+    const answers: unknown[] = [];
+    for (const capped of [true, false]) {
+      context.answer(MethodName.MessageSearch, () => new MessageSearchResult([], 0, capped).toJson());
+      const answer = await sources().messages.searchAsync("qz", signal);
+      await answer.results[0]?.openAsync();
+      answers.push([answer.total, answer.isCapped, answer.results.map(t => [t.title, t.detail])]);
+    }
+
+    expect(answers).toEqual([[1, false, [[Resources.messagesNotAllSearchedTitle, Resources.messagesNotAllSearchedDetail]]], [0, false, []]]);
+    expect(context.openedDocuments).toEqual([]);
   });
 
   it("says how long ago in minutes, hours, days, months and years, and just now under a minute", () => {

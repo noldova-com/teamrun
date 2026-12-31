@@ -4257,6 +4257,39 @@ describe("ChatStoreService", () => {
       expect(store.conversation("a1")?.isArchived).toBe(true);
     });
 
+    it("opens a found message of an archived chat at that message before the archived chats are read, and keeps it once they are", async () => {
+      const held = new DeferredResponse();
+      const inArchive = new Message("m1", "a1", 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, SampleData.timestamp, null,
+        SampleData.timestamp);
+      context.answer(MethodName.ChatListArchived, () => held.promise)
+        .answer(MethodName.ChatRead, () => archivedOf("a1", "t1").toJson())
+        .answer(MethodName.MessagePage, t => SampleData.page(MessagePageParams.fromJson(t).chatId === "a1" ? [inArchive] : [], false, false).toJson());
+      await store.initialize();
+
+      await store.showMessage(new ChatSearchHit("a1", "p1", "Old", "m1", "t1", SampleData.timestamp, 0));
+      const early = [store.selectedConversationId(), store.focus(), archivedIds()];
+      held.resolve(new ChatListPart([archivedOf("a1", "t1"), archivedOf("a2", "t2")], null).toJson());
+      await Wait.until(() => expect(archivedIds()).toEqual(["a2", "a1"]));
+
+      const focus = new MessageFocus("a1", "m1", 0);
+      expect([early, store.selectedConversationId(), store.focus()]).toEqual([["a1", focus, ["a1"]], "a1", focus]);
+    });
+
+    it("leaves the view where the person went while a found message's chat was still read", async () => {
+      const held = new DeferredResponse();
+      context.answer(MethodName.ChatListArchived, () => new DeferredResponse().promise)
+        .answer(MethodName.ChatRead, () => held.promise)
+        .answer(MethodName.MessagePage, () => SampleData.page([], false, false).toJson());
+      await store.initialize();
+
+      const shown = store.showMessage(new ChatSearchHit("a1", "p1", "Old", "m1", "t1", SampleData.timestamp, 0));
+      await store.selectConversation("c1");
+      held.resolve(archivedOf("a1", "t1").toJson());
+      await shown;
+
+      expect([store.selectedConversationId(), store.focus()]).toEqual(["c1", null]);
+    });
+
     it("moves a chat between the lists as it is archived and taken back, and leaves both as they are when that fails", async () => {
       await store.initialize();
       context.answer(MethodName.ChatArchive, () => SampleData.conversation.withArchive(new ChatArchive("t")).toJson())

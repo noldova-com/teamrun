@@ -630,9 +630,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   When Core can't answer about a chat, the chat stays listed, and the resync finishes before it shows why.
 - The window's one search, Noldova Desktop's `desktop.search`, gets two sources from `TeamRunSearchSources`: Chats, `teamrun.chats`, and Messages, `teamrun.messages`.
   Chats answers from Core's `ChatFind`: before the person types, its recent items are the 20 latest updated chats, and while they type, the chats whose title contains the text, the latest first; a row's detail is its project and its teammates in the order they joined, and its total counts every chat that matches.
-  Messages answers from Core's `MessageSearch` and has no recent items: a row is a snippet around the text, its detail who wrote it, its chat and how long ago, and opening it opens the chat at that message.
+  Messages answers from Core's `MessageSearch` and has no recent items: a row is a snippet around the text, its detail who wrote it, its chat and how long ago, and opening it opens the chat at that message, once `ChatStoreService.confirmConversation` has read a chat the window doesn't know yet.
   Each hit carries its message's author, sender name, teammate name, provider and provider kind, and the row names the author as the chat does, through `FormatterService.authorName`: the sender's name, such as TeamRun or a teammate's for a woken-in message, or You for the person's own; the teammate's name or the provider's line for a reply; and TeamRun for TeamRun's own notes.
-  Both leave out the chats the window knows were deleted, their total lowered by as many, and mark an archived chat's rows "Archived"; a row whose chat was deleted since opens the line that says so.
+  Both leave out the chats the window knows were deleted, their total lowered by as many, and mark an archived chat's rows "Archived", as each hit says of its chat (`isArchived`), whether or not the window has read the archived chats; a row whose chat was deleted since opens the line that says so.
   Both ask Core only once the person stops typing for 150 ms: Noldova Desktop asks every source at each keystroke and gives up the earlier ask, and a source given up within those 150 ms asks Core nothing.
   TeamRun has no search button of its own: Search chats, `teamrun.searchConversations`, has no key and runs `desktop.search` with `{ "source": "teamrun.chats" }`, which opens the one search under the Chats filter and is the one Noldova Desktop command a window part may run.
   A click previews a conversation as the `teamrun.conversation` document and a double click keeps it open, with the project's name as its breadcrumb.
@@ -2044,7 +2044,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   An earlier TeamRun doesn't know the migration, so it refuses the database, as after any other.
   The file shrinks because its database opens with `secure_delete` on, which zeroes a deleted row's bytes, and with incremental `auto_vacuum`: in the app, Noldova Desktop opens `teamrun.sqlite` that way and converts an earlier file once, and context's own SQLite connection, which only the core's tests open, does the same.
   `MessageSearch` matches the inner text as one quoted phrase, case-insensitively, the last saved first by the index's rowid, and returns at most the result limit.
-  Once the count passes 1,000 the total is 1,000 and `capped`, which Noldova Desktop will show as 1,000+.
+  Once the count passes 1,000 the total is 1,000 and `capped`, which Noldova Desktop shows as 1000+.
   So typing reads the index rather than every message's JSON.
   In chat titles and messages, the first and last spaces of a query each match a space, a line break (CR or LF) or the corresponding end of the text.
   For example, `" AI "` finds "AI tools" and "Ask AI" and excludes "AI!" and "main".
@@ -2071,8 +2071,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Each character of the GLOB is a bracket of every character up to U+1FFFF that folds with it, `Resources.foldClassOf`: a character folds to the lower case of its upper case, or to its own lower case when its upper case is more than one character, such as ς with σ and Σ, µ with μ, ß with ẞ, ǅ with Ǆ and ǆ, or ᾈ with ᾀ, so it folds as the index does.
   The table is made once on first use and skips characters whose upper and lower case are both unchanged.
   Over-folding, such as ı with i, only finds more, never less than a longer text.
-  Among those rows it finds what a longer text finds and more; when the index has more rows, the result is `capped` with 1,000 as its total, since older ones went unread, so a longer text never counts more.
-  Until Noldova Desktop shows `capped`, the window answers a capped search with at least 1,000, so the person never sees a short text count fewer than a longer one.
+  Among those rows it finds what a longer text finds and more; when the index has more rows, the result is `capped` with what it counted as its total, since older ones went unread, and Noldova Desktop shows a + after it.
+  When such a search found nothing, the window's one row says that the text isn't in the latest messages and that 3 characters search all of them.
   The bound keeps a short text's answer in the tens of milliseconds whatever the history's size, since `ChatsService` answers on the runtime's one event loop: about 6 ms for 2,000 rows of 360 characters and 40 ms for 2,400 characters each on Linux x64, where reading all of 200,000 rows took about 1 second.
   Each batch counts its own matches and reads only the messages still needed for the result page.
   For a nonblank title query, `ChatFind` reads chats in descending rowid batches, counting matching titles and keeping the most recently updated matches across batches.

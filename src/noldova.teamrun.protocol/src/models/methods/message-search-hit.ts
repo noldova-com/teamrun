@@ -25,9 +25,11 @@ export class MessageSearchHit {
   public readonly providerKind: string | null;
   public readonly snippet: string;
   public readonly createdAt: string;
+  public readonly isArchived: boolean;
 
   public constructor(chatId: string, projectId: string | null, chatTitle: string, messageId: string, sequence: number, author: MessageAuthor,
-    senderName: string | null, teammateName: string | null, providerId: string | null, providerKind: string | null, snippet: string, createdAt: string) {
+    senderName: string | null, teammateName: string | null, providerId: string | null, providerKind: string | null, snippet: string, createdAt: string,
+    isArchived: boolean = false) {
     ArgumentException.throwIfNullOrWhitespace(chatId, Resources.chatIdField);
     if (!Object.isNull(projectId))
       ArgumentException.throwIfNullOrWhitespace(projectId, Resources.projectIdField);
@@ -56,6 +58,7 @@ export class MessageSearchHit {
     this.providerKind = providerKind;
     this.snippet = snippet;
     this.createdAt = createdAt;
+    this.isArchived = isArchived;
   }
 
   public static fromJson(value: unknown, path?: string): MessageSearchHit {
@@ -75,7 +78,8 @@ export class MessageSearchHit {
       MessageSearchHit.readNullable(reader, Resources.providerIdField),
       MessageSearchHit.readNullable(reader, Resources.providerKindField),
       reader.readString(Resources.snippetField),
-      reader.readNonBlankString(Resources.createdAtField));
+      reader.readNonBlankString(Resources.createdAtField),
+      reader.hasField(Resources.isArchivedField) && reader.readBoolean(Resources.isArchivedField));
   }
 
   public toJson(): JsonObject {
@@ -91,7 +95,8 @@ export class MessageSearchHit {
       [Resources.providerIdField]: this.providerId,
       [Resources.providerKindField]: this.providerKind,
       [Resources.snippetField]: this.snippet,
-      [Resources.createdAtField]: this.createdAt
+      [Resources.createdAtField]: this.createdAt,
+      [Resources.isArchivedField]: this.isArchived
     };
   }
 

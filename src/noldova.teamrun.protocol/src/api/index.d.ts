@@ -4505,6 +4505,8 @@ export declare class Resources {
    * The field with a chat's place in the archive: `archive`.
    */
   public static readonly archiveField: string;
+  /** Name of whether a found chat, or a found message's chat, is archived: `isArchived`. */
+  public static readonly isArchivedField: string;
   /**
    * The field with the message that took a chat back from the archive: `returnedBy`.
    */
@@ -13317,16 +13319,20 @@ export declare class ChatFindHit {
   public readonly teammateNames: readonly string[];
   /** When the chat was last updated, as an ISO 8601 timestamp. */
   public readonly updatedAt: string;
+  /** Whether the chat is archived. */
+  public readonly isArchived: boolean;
 
   /**
    * Initializes the hit.
+   * @param isArchived Whether the chat is archived, `false` by default.
    * @throws ArgumentException when the chat id, a non-null project id, a teammate's name or the timestamp is blank.
    */
-  public constructor(chatId: string, projectId: string | null, title: string, teammateNames: readonly string[], updatedAt: string);
+  public constructor(chatId: string, projectId: string | null, title: string, teammateNames: readonly string[], updatedAt: string, isArchived?: boolean);
 
   /**
    * Reads the hit from untrusted JSON.
-   * @param value The untrusted value, expected to carry `chatId`, `projectId`, `title`, `teammateNames` and `updatedAt`.
+   * @param value The untrusted value, expected to carry `chatId`, `projectId`, `title`, `teammateNames`, `updatedAt` and
+   * `isArchived`, `false` when absent.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The hit.
    * @throws JsonException when a field is missing or invalid; the exception names the field's path.
@@ -13406,19 +13412,23 @@ export declare class MessageSearchHit {
   public readonly snippet: string;
   /** When the message was written, as an ISO 8601 timestamp. */
   public readonly createdAt: string;
+  /** Whether the message's chat is archived. */
+  public readonly isArchived: boolean;
 
   /**
    * Initializes the hit.
+   * @param isArchived Whether the message's chat is archived, `false` by default.
    * @throws ArgumentException when the chat id, a non-null project id, the message id, a non-null sender name, teammate
    * name, provider id or provider kind, or the timestamp is blank.
    * @throws ArgumentOutOfRangeException when the sequence isn't a non-negative integer.
    */
   public constructor(chatId: string, projectId: string | null, chatTitle: string, messageId: string, sequence: number, author: MessageAuthor,
-    senderName: string | null, teammateName: string | null, providerId: string | null, providerKind: string | null, snippet: string, createdAt: string);
+    senderName: string | null, teammateName: string | null, providerId: string | null, providerKind: string | null, snippet: string, createdAt: string,
+    isArchived?: boolean);
 
   /**
    * Reads the hit from untrusted JSON.
-   * @param value The untrusted value, expected to carry each field.
+   * @param value The untrusted value, expected to carry each field, `isArchived` being `false` when absent.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The hit.
    * @throws JsonException when a field is missing or invalid; the exception names the field's path.
@@ -13441,9 +13451,9 @@ export declare class MessageSearchHit {
 export declare class MessageSearchResult {
   /** The messages found, as many as the limit. */
   public readonly hits: readonly MessageSearchHit[];
-  /** How many messages match in all, which may be more than `hits` holds; the cap when `capped`. */
+  /** How many messages match, which may be more than `hits` holds: all of them, or those counted before Core stopped when `capped`. */
   public readonly total: number;
-  /** Whether more messages match than Core counts, so `total` is a floor. */
+  /** Whether Core stopped before it had looked through every message, so `total` is a floor, which may be 0. */
   public readonly capped: boolean;
 
   /**
