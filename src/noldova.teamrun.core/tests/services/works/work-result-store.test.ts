@@ -108,6 +108,7 @@ export class WorkResultStoreTests {
     await WorkResultStoreTests.openAsync(host, later.id, 2);
     await WorkResultStoreTests.openAsync(host, cleared.id, 3);
     host.windows.focus(new WindowFocusedParams("w", seen.id, true));
+    await works.restAsync();
     const listAsync = async (): Promise<string> => (await works.service.listAsync()).results.map(t => t.text).toSorted().join();
 
     for (const number of [1, 2, 3])
