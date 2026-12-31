@@ -81,12 +81,19 @@ test("the Today page's shot: a request and a flag that need the person, one that
     await expect(listed(/^Working now/u)).toHaveCount(1);
     await DocsShot.takeAsync(page, "today", today);
 
-    await listed(/^Needs you/u).getByRole("button", { name: "Review", exact: true }).click();
-    await listed(/^Needs you/u).getByRole("button", { name: "Allow", exact: true }).click();
-    await expect(listed(/^Needs you/u)).toHaveCount(1, { timeout: 60_000 });
+    const needs = listed(/^Needs you/u);
+    const review = needs.getByRole("button", { name: "Review", exact: true });
+    await expect(async () => {
+      if (await needs.count() > 1) {
+        if (await review.isVisible())
+          await review.click({ timeout: 2_000 });
+        await needs.getByRole("button", { name: "Allow", exact: true }).click({ timeout: 2_000 });
+      }
+      await expect(needs).toHaveCount(1, { timeout: 2_000 });
+    }, "allows the request, which a row ignores right after its buttons change").toPass({ timeout: 60_000 });
     await finished(Asked.SEARCH_DONE).click();
     const opened = page.getByRole("tabpanel", { name: /^Offline search(,|$)/u });
-    await expect(opened.getByText(Asked.SEARCH_DONE, { exact: true })).toBeVisible({ timeout: 60_000 });
+    await expect(opened.getByRole("feed", { name: "Messages" }).getByText(Asked.SEARCH_DONE, { exact: true })).toBeVisible({ timeout: 60_000 });
     await page.getByRole("button", { name: "Today, 1", exact: true }).click();
     await expect(finished(Asked.SEARCH_DONE)).toHaveCount(0, { timeout: 60_000 });
     distance.release();
