@@ -126,7 +126,10 @@ The last release's own packages then write four made-up chats, of 26,500 message
 The last release opens the original once, untimed, to finish preparing it; only starts on the four copies are timed, since a chat opens faster from data that was written in place than from a copy of it, whatever the version.
 Each copy is made only once no running program names the run's folder in its command line; when one still does after 30 seconds, or the running programs can't be listed, the comparison stops without writing a new table.
 Its cleanup then checks again, and leaves the folder to the next run only if it still can't tell that no program uses it.
-The data stands in a temporary folder, since the app's sockets need a short path, and is removed at the end; allow about 20 GB for the update database, its backup, the original chats and their four copies.
+The data stands in a temporary folder, since the app's sockets need a short path, and is removed at the end: in `/tmp` on macOS and Linux, and in the user's own temporary folder on Windows.
+It needs 16 GB of free space there, for the update database with its backup, and later for the original chats and their four copies; the four builds take about 11 GB more under `_build/opening/`.
+On Linux, where `/tmp` can be a small one in memory, it takes `/var/tmp` when `/tmp` has less.
+When there isn't enough room, the command stops before it builds anything and says how much it needs and how much each folder has.
 When a run is killed before that, its folder of several gigabytes stays, and the next run removes it at its start.
 It removes only a folder that holds an earlier run's own record, whose run has ended and which no running program names in its command line; it says which ones it removed and which it left, and why.
 Each build tidies its copy up first, as after an update, and then each start opens one chat for the first time, takes it to its first message with the Home key, and opens it again after another chat, the four builds in turns.
