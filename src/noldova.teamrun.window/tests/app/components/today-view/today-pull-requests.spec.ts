@@ -9,7 +9,8 @@
 import { userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
-import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostSignIn, MergeMethod, type MergeRule, PullRequestActions, PullRequestBlock,
+import { RuntimeRequestException } from "@noldova/desktop.window";
+import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostingNames, HostSignIn, MergeMethod, type MergeRule, PullRequestActions, PullRequestBlock,
   ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { MethodName, PushedRepository, TeammateIdParams, TeammateIssueList, TeammatePullRequestList, WorkList } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
@@ -17,6 +18,7 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { PullRequestActings } from "../../../../src/app/services/pull-request-actings";
 import { Resources } from "../../../../src/resources";
 import { AccessibilityFixture } from "../../../fixtures/accessibility.fixture";
+import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { PullRequestBatches } from "../../../fixtures/pull-request-batches.fixture";
 import { PullRequestSamples } from "../../../fixtures/pull-request-samples.fixture";
@@ -31,17 +33,23 @@ describe("Pull requests on Today", () => {
   let owners: Map<number, readonly string[]>;
   let answers: Map<string, BranchPullRequest>;
 
-  const put = (number: number, teammateIds: readonly string[], check: CheckState, state: ReferenceState = ReferenceState.Open): void => {
+  const put = (number: number, teammateIds: readonly string[], check: CheckState, state: ReferenceState = ReferenceState.Open,
+    decision: ReviewDecision = ReviewDecision.Approved): void => {
     owners.set(number, teammateIds);
-    answers.set(`b${number}`, PullRequestSamples.answer(PullRequestSamples.item("app", number, state), [check], ReviewDecision.Approved));
+    answers.set(`b${number}`, PullRequestSamples.answer(PullRequestSamples.item("app", number, state), [check], decision));
   };
   const offer = (methods: readonly MergeMethod[], block: PullRequestBlock | null = null, rules: readonly MergeRule[] = [],
     commit: string = PullRequestSamples.changes.headCommit): void => {
     today.context.answerModule("git-github.readPullRequestActions", () =>
       new PullRequestActions(commit, "main", null, block, methods, rules, false, true, null).toJson());
   };
-  const readAsync = (number: number): Promise<void> =>
-    PullRequestActings.of(today.context).actingOf(PullRequestSamples.item("app", number, ReferenceState.Open).reference).readAsync();
+  const mergeReads = (): number => today.context.requests.filter(t => t.method === "git-github.readPullRequestActions").length;
+  const readAgainAsync = async (): Promise<void> => {
+    const reads = today.context.requests.length;
+    today.context.emitModule("git-github.signInChanged", signIn.toJson());
+    await Wait.until(() => expect(today.context.requests.slice(reads).filter(t => t.method === PullRequestBatches.method).length).toBeGreaterThan(0));
+    await today.settleAsync();
+  };
   const pullRequests = (): readonly string[] => [...today.element().querySelectorAll("nol-teamrun-today-pull-request")].map(t =>
     [".name", ".nol-teamrun-today-open", ".nol-teamrun-today-source"].map(u => PartReads.text(t, u)).join(" | "));
   const showAsync = async (width?: string): Promise<void> => {
@@ -89,12 +97,10 @@ describe("Pull requests on Today", () => {
     await Wait.until(() => expect(pullRequests()).toHaveLength(2));
   });
 
-  it("offers Merge once TeamRun knows that nothing stands in its way, and asks before it merges", async () => {
+  it("offers Merge once GitHub says that nothing stands in its way, and asks before it merges", async () => {
     put(1, ["builder"], CheckState.Succeeded);
     offer([MergeMethod.Squash]);
     await showAsync();
-    expect(pullRequests()).toEqual([]);
-    await readAsync(1);
     await Wait.until(() => expect(pullRequests()).toEqual(["Builder | Ready to merge Change 1 | #1"]));
     await today.pressAsync(today.button(today.row("Builder"), Resources.actingMergeLabel));
     const question = Required.of(today.row("Builder").querySelector("nol-teamrun-pull-request-question"));
@@ -108,7 +114,6 @@ describe("Pull requests on Today", () => {
     put(1, ["builder"], CheckState.Succeeded);
     offer([MergeMethod.Squash, MergeMethod.Rebase]);
     await showAsync();
-    await readAsync(1);
     await Wait.until(() => expect(pullRequests()).toHaveLength(1));
     await today.pressAsync(today.button(today.row("Builder"), Resources.actingMergeLabel));
     const items = [...document.querySelectorAll<HTMLElement>("[nol-menu-item]")];
@@ -128,10 +133,52 @@ describe("Pull requests on Today", () => {
     put(1, ["builder"], check);
     answer();
     await showAsync();
-    await readAsync(1);
     await today.settleAsync();
+    await Wait.until(() => expect(mergeReads()).toBe(check === CheckState.Succeeded ? 1 : 0));
 
     expect([pullRequests(), today.headings()]).toEqual([[], []]);
+  });
+
+  it("asks GitHub once for each commit and review decision, and again at the next read only while GitHub doesn't know", async () => {
+    put(1, ["builder"], CheckState.Succeeded);
+    offer([], PullRequestBlock.NotKnown);
+    await showAsync();
+    await Wait.until(() => expect(mergeReads()).toBe(1));
+    offer([], PullRequestBlock.Conflict);
+    await readAgainAsync();
+    await Wait.until(() => expect(mergeReads()).toBe(2));
+    await readAgainAsync();
+    await today.concealAsync();
+    await today.revealAsync();
+    expect(mergeReads()).toBe(2);
+    offer([MergeMethod.Squash]);
+    put(1, ["builder"], CheckState.Succeeded, ReferenceState.Open, ReviewDecision.Waiting);
+    await readAgainAsync();
+    await Wait.until(() => expect(pullRequests()).toHaveLength(1));
+
+    expect(mergeReads()).toBe(3);
+  });
+
+  it("asks about three pull requests at a time, and about none while GitHub wants it to wait", async () => {
+    const answered: DeferredResponse[] = [];
+    for (let number = 1; number <= 5; number++)
+      put(number, ["builder"], CheckState.Succeeded);
+    today.context.answerModule("git-github.readPullRequestActions", () => {
+      const answer = new DeferredResponse();
+      answered.push(answer);
+      return answer.promise;
+    });
+    await showAsync();
+    await Wait.until(() => expect(mergeReads()).toBe(3));
+    await today.settleAsync();
+    expect(mergeReads()).toBe(3);
+    answered[0]?.resolve(null);
+    await Wait.until(() => expect(mergeReads()).toBe(4));
+    answered[1]?.reject(new RuntimeRequestException("Unavailable", "The rate limit is used up.",
+      { [HostingNames.rateLimitedUntilDetail]: Date.now() + Resources.minuteMilliseconds }));
+    await today.settleAsync();
+
+    expect(mergeReads()).toBe(4);
   });
 
   it("gives the title the room beside Merge on a narrow page, and keeps each row on one line", async () => {
@@ -139,7 +186,6 @@ describe("Pull requests on Today", () => {
     put(2, ["tester"], CheckState.Failed);
     offer([MergeMethod.Squash]);
     await showAsync("480px");
-    await readAsync(1);
     await Wait.until(() => expect(pullRequests()).toHaveLength(2));
     const row = today.row("Builder");
 
@@ -172,7 +218,6 @@ describe("Pull requests on Today", () => {
     put(2, ["tester"], CheckState.Failed);
     offer([MergeMethod.Squash]);
     await showAsync();
-    await readAsync(1);
     await Wait.until(() => expect(pullRequests()).toHaveLength(2));
 
     expect(AccessibilityFixture.expectNamed(today.element())).toBeGreaterThan(0);

@@ -139,6 +139,15 @@ export class PullRequestWatch {
     this.pace();
   }
 
+  public get isLimited(): boolean {
+    return this.timer.now() < this.limit.until;
+  }
+
+  public heed(error: Error): void {
+    if (this.limit.extend(error))
+      this.holdAll();
+  }
+
   public readAll(): void {
     for (const entry of this.entries.values())
       if (entry.holders > 0)

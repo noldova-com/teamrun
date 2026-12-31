@@ -37,6 +37,14 @@ export class ChatPullRequest {
     return this.checksState === CheckState.Queued || this.checksState === CheckState.Running;
   }
 
+  public get commit(): string | null {
+    return this.item.changes?.headCommit ?? null;
+  }
+
+  public get canBeReady(): boolean {
+    return this.item.state === ReferenceState.Open && !Object.isNull(this.reviewDecision) && !this.isFailing && !this.isChecking;
+  }
+
   public get reviewLabel(): string | null {
     return Object.isNull(this.reviewDecision) ? null : Resources.teammateReviewLabels[this.reviewDecision];
   }

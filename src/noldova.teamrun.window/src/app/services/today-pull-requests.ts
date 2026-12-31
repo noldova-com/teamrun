@@ -16,6 +16,7 @@ import type { OpenPullRequestList } from "../models/open-pull-request-list";
 import { PullRequestNeed } from "../models/pull-request-need";
 import { SameList } from "../models/same-list";
 import { ChatStoreService } from "./chat-store.service";
+import { MergeReads } from "./merge-reads";
 import { PullRequestActings } from "./pull-request-actings";
 import { TeammateOpenPullRequests } from "./teammate-open-pull-requests";
 
@@ -27,17 +28,18 @@ export class TodayPullRequests {
   private readonly followed: WritableSignal<ReadonlyMap<string, Signal<OpenPullRequestList>>> = signal(new Map());
   private readonly teammateIds: Signal<readonly string[]> = computed(() => this.store.teammates().map(t => t.id).toSorted(), { equal: SameList.of });
 
+  private readonly reads: MergeReads = new MergeReads(this.context);
+  private readonly items: Signal<ReadonlyMap<string, ChatPullRequest>> = computed(() =>
+    new Map([...this.followed().values()].flatMap(t => [...t().items, ...t().asked]).map(t => [t.item.url, t])));
+
   public readonly needs: Signal<readonly PullRequestNeed[]> = computed(() => {
     const working = new Set(this.store.workingReplies().map(t => t.teammateId));
-    const items = new Map<string, ChatPullRequest>();
     const owners = new Map<string, string[]>();
     for (const [teammateId, list] of this.followed())
-      for (const item of [...list().items, ...list().asked]) {
-        items.set(item.item.url, item);
+      for (const item of [...list().items, ...list().asked])
         owners.set(item.item.url, [...owners.get(item.item.url) ?? [], teammateId]);
-      }
     const actings = PullRequestActings.of(this.context);
-    return [...items].map(([url, item]) => {
+    return [...this.items()].map(([url, item]) => {
       const ids = owners.get(url) ?? [];
       return PullRequestNeed.of(ids[0] ?? String.empty, item, actings.actingOf(item.item.reference), ids.some(t => working.has(t)));
     }).filter(t => !Object.isNull(t));
@@ -45,6 +47,11 @@ export class TodayPullRequests {
 
   public constructor() {
     const isShown = inject(WindowPartTokens.shown);
+    const environment = inject(EnvironmentInjector);
+    const read = effect(() => {
+      const items = [...this.items().values()];
+      untracked(() => this.reads.follow(items));
+    }, { injector: environment });
     const follow = effect(onCleanup => {
       const teammateIds = isShown() ? this.teammateIds() : [];
       untracked(() => this.followed.set(new Map(teammateIds.map(t => [t, this.lists.follow(t)]))));
@@ -52,7 +59,11 @@ export class TodayPullRequests {
         for (const teammateId of teammateIds)
           this.lists.unfollow(teammateId);
       });
-    }, { injector: inject(EnvironmentInjector) });
-    inject(DestroyRef).onDestroy(() => follow.destroy());
+    }, { injector: environment });
+    inject(DestroyRef).onDestroy(() => {
+      follow.destroy();
+      read.destroy();
+      this.reads.follow([]);
+    });
   }
 }

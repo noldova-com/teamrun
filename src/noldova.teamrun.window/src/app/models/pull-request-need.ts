@@ -41,7 +41,7 @@ export class PullRequestNeed implements IIdentified {
   private static methodsOf(item: ChatPullRequest, acting: PullRequestActing): readonly MergeMethod[] {
     const actions = acting.actions();
     const offer = PullRequestOffer.of(actions);
-    const isKnown = !Object.isNull(actions) && actions.commitId === item.item.changes?.headCommit && actions.unmetRules.length === 0;
-    return isKnown && !Object.isNull(offer) && item.isOpen && !item.isFailing && !item.isChecking ? offer.methods : [];
+    const isKnown = !Object.isNull(actions) && actions.commitId === item.commit && actions.unmetRules.length === 0;
+    return isKnown && !Object.isNull(offer) && item.canBeReady ? offer.methods : [];
   }
 }
