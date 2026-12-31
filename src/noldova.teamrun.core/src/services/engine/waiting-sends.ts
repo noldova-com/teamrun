@@ -861,9 +861,9 @@ export class WaitingSends {
   }
 
   private static steersInto(message: MessageSendParams, reply: Message, answered: readonly PersonFlag[]): boolean {
-    if (answered.some(t => message.answeredFlagIds.includes(t.id) && t.teammateId !== reply.teammateId))
-      return false;
-    const named = Object.isNull(message.responderTeammateId) ? message.mentionedTeammateIds : [...message.mentionedTeammateIds, message.responderTeammateId];
-    return named.length === 0 || (!Object.isNull(reply.teammateId) && named.includes(reply.teammateId));
+    const called = [...message.mentionedTeammateIds, ...answered.filter(t => message.answeredFlagIds.includes(t.id)).map(t => t.teammateId)];
+    if (called.length > 0)
+      return called.every(t => t === reply.teammateId);
+    return Object.isNull(message.responderTeammateId) || message.responderTeammateId === reply.teammateId;
   }
 }
