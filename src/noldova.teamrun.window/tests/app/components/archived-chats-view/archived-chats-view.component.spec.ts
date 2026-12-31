@@ -110,6 +110,23 @@ describe("ArchivedChatsViewComponent", () => {
     expect(cut.getBoundingClientRect().right).toBeLessThanOrEqual(Required.of(row(2).querySelector(".actions")).getBoundingClientRect().left);
   });
 
+  it("shows the buttons of only the row under the pointer once a delete in another row is canceled with the mouse, and of the row the keyboard goes into", async () => {
+    AppearanceFixture.apply();
+    await create();
+    const shown = (): string[] => rows().map(t => getComputedStyle(Required.of(t.querySelector(".actions"))).opacity);
+
+    await userEvent.click(button(0, "delete"));
+    await userEvent.click(await Wait.until(() => Required.of(document.querySelector("nol-teamrun-confirm-dialog .nol-teamrun-cancel"))));
+    await Wait.until(() => expect(document.querySelector("nol-teamrun-confirm-dialog")).toBeNull());
+    const isFocused = row(0).contains(document.activeElement);
+    await userEvent.hover(row(2));
+    await Wait.until(() => expect(shown()).toEqual(["0", "0", "1"]));
+    await userEvent.tab();
+
+    expect([isFocused, row(1).contains(document.activeElement)]).toEqual([true, true]);
+    expect(shown()).toEqual(["0", "1", "1"]);
+  });
+
   it("opens the chat anywhere on its row", async () => {
     await create();
     const box = row(1).getBoundingClientRect();
