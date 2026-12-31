@@ -44,6 +44,8 @@ interface IRuleChoices {
 export class AutomationsServiceTests {
   private static readonly HOUR: number = 3_600_000;
   private static readonly WATCH: AutomationWatch = new AutomationWatch(AutomationEventKind.IssueOpened, "sample/trial", false);
+  private static readonly REFUSED_HOLD: string =
+    "CREATE TRIGGER refused BEFORE INSERT ON preferences WHEN NEW.json LIKE '%true%' BEGIN SELECT RAISE(ABORT, 'the disk is full'); END";
   private static readonly reset: string = new Date(500 * AutomationsServiceTests.HOUR).toISOString();
 
   @TestMethod
@@ -2347,6 +2349,50 @@ export class AutomationsServiceTests {
     Assert.isTrue(isHeld, "Nothing starts here until the person resumes them.");
     Assert.isFalse(isKept, "Neither the hold nor the withdrawn question was saved.");
     Assert.areEqual("Morning check Done,Long Stopped", (await reopened.listAsync()).runs.map(t => `${t.name} ${t.state}`).join());
+  }
+
+  @TestMethod
+  public async tellsAnOpenWindowOfAHoldThatCannotBeSavedWhileNothingRuns(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+    await AutomationsServiceTests.executeAsync(host, AutomationsServiceTests.REFUSED_HOLD);
+    const told = host.listener.count(EventName.AutomationsChanged);
+
+    const refusal = AutomationsServiceTests.messageOf(await host.automations.holdAsync(new AutomationHoldParams(true)).catch((error: unknown) => error));
+    const tellings = host.listener.count(EventName.AutomationsChanged) - told;
+    const shown = AutomationsPayload.fromJson(host.listener.last().payload);
+    const resumed = await host.automations.holdAsync(new AutomationHoldParams(false));
+
+    Assert.isTrue(refusal.includes("the disk is full"));
+    Assert.areEqual(1, tellings);
+    Assert.isTrue(shown.isHeld, "The window offers Resume.");
+    Assert.isFalse(resumed.isHeld);
+    Assert.isFalse(AutomationsPayload.fromJson(host.listener.last().payload).isHeld);
+  }
+
+  @TestMethod
+  public async startsNothingWhenAHoldThatCannotBeSavedMeetsAResumeStillBeingSaved(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+    host.timer.advance(AutomationsServiceTests.HOUR);
+    await host.automations.holdAsync(new AutomationHoldParams(true));
+    await AutomationsServiceTests.executeAsync(host, AutomationsServiceTests.REFUSED_HOLD);
+
+    const resuming = host.automations.holdAsync(new AutomationHoldParams(false));
+    const refusal = AutomationsServiceTests.messageOf(await host.automations.holdAsync(new AutomationHoldParams(true)).catch((error: unknown) => error));
+    await resuming;
+    const isKept = (await AutomationsServiceTests.serviceOf(host).listAsync()).isHeld;
+    await AutomationsServiceTests.checkAsync(host.automations);
+    const held = await host.automations.listAsync();
+    await host.automations.holdAsync(new AutomationHoldParams(false));
+    await AutomationsServiceTests.checkAsync(host.automations);
+    await host.engine.waitForIdle();
+
+    Assert.isTrue(refusal.includes("the disk is full"));
+    Assert.isFalse(isKept, "The resume was saved and the hold wasn't.");
+    Assert.isTrue(held.isHeld);
+    Assert.areEqual(0, held.runs.length);
+    Assert.areEqual(1, (await host.automations.listAsync()).runs.length, "It starts once the person resumes.");
   }
 
   @TestMethod

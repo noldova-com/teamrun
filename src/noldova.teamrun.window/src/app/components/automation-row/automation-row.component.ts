@@ -17,12 +17,12 @@ import { AvatarSize, ContextMenuTriggerDirective, IconButtonComponent, MenuCompo
 import { Resources } from "../../../resources";
 import type { ChatStoreService } from "../../services/chat-store.service";
 import { TimeFormatService } from "../../services/time-format.service";
-import { ContextMenuStateDirective } from "../pages/pages-view/context-menu-state.directive";
+import { ContextMenuOpenedDirective } from "../context-menu-opened.directive";
 import { TeammateAvatarComponent } from "../teammate-avatar/teammate-avatar.component";
 
 @Component({
   selector: "[nol-teamrun-automation-row]",
-  imports: [ContextMenuStateDirective, ContextMenuTriggerDirective, IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective,
+  imports: [ContextMenuOpenedDirective, ContextMenuTriggerDirective, IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective,
     SwitchComponent, TeammateAvatarComponent, TooltipDirective],
   templateUrl: "./automation-row.component.html",
   styleUrls: ["../settings-view.css", "./automation-row.component.css"],

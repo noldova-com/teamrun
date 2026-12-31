@@ -210,12 +210,16 @@ export class AutomationsService implements IAutomationsService {
         this.holding = new AbortController();
         return;
       }
+      this.holding.abort();
       try {
         await this.store.holdAsync(true, Object.isNull(this.outstanding) ? null : await this.withdrawnAsync(this.outstanding));
       }
-      finally {
+      catch (error) {
         await this.cancelRepliesAsync(null);
+        await this.tellAsync();
+        throw error;
       }
+      await this.cancelRepliesAsync(null);
     }, true);
   }
 
