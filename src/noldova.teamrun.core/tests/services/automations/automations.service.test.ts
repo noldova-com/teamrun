@@ -2266,6 +2266,7 @@ export class AutomationsServiceTests {
       host.automationWatcher.holdCheck = null;
       await host.automations.holdAsync(new AutomationHoldParams(true));
       host.timer.advance(Resources.automationAskPeriod);
+      await host.automations.checkAsync();
       await host.automations.holdAsync(new AutomationHoldParams(false));
     };
 
@@ -2282,6 +2283,73 @@ export class AutomationsServiceTests {
     Assert.areEqual(2, host.automationWatcher.checks.length);
     Assert.areEqual("Done: after issue 1 opened", await AutomationsServiceTests.runsAsync(host));
     Assert.isFalse(host.log.lines.some(t => t.startsWith("The automations couldn't be checked: ")));
+  }
+
+  @TestMethod
+  public async asksAnewAfterARestartWhenThePersonHeldItWhileAQuestionWasOut(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.foundAsync(host, AutomationsServiceTests.issue(1));
+    const restarted = AutomationsServiceTests.serviceOf(host);
+    host.automationWatcher.holdCheck = async () => {
+      host.automationWatcher.holdCheck = null;
+      await host.automations.holdAsync(new AutomationHoldParams(true));
+      host.timer.advance(Resources.automationAskPeriod);
+      await AutomationsServiceTests.checkAsync(restarted);
+    };
+
+    await host.automations.askAsync();
+    const whileHeld = await AutomationsServiceTests.runsAsync(host);
+    await restarted.holdAsync(new AutomationHoldParams(false));
+    await AutomationsServiceTests.checkAsync(restarted);
+    await host.engine.waitForIdle();
+    await restarted.checkAsync();
+
+    Assert.areEqual(String.empty, whileHeld);
+    Assert.areEqual("Done: after issue 1 opened", await AutomationsServiceTests.runsAsync(host));
+  }
+
+  @TestMethod
+  public async keepsTheHourOfAnEarlierFailedQuestionWhileThePersonHoldsIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.foundAsync(host, AutomationsServiceTests.issue(1));
+    AutomationsServiceTests.answers(host, "broken");
+    await host.automations.askAsync();
+    AutomationsServiceTests.answers(host, "yes");
+    host.automationWatcher.holdCheck = async () => {
+      host.automationWatcher.holdCheck = null;
+      await host.automations.holdAsync(new AutomationHoldParams(true));
+      host.timer.advance(Resources.automationAskPeriod - Resources.automationWatchInterval);
+      await host.automations.checkAsync();
+    };
+
+    await AutomationsServiceTests.askAgainAsync(host);
+
+    Assert.areEqual(0, host.adapter.requests.length);
+    Assert.areEqual(`Skipped: after issue 1 opened: ${Resources.automationNotAnswered}`, await AutomationsServiceTests.runsAsync(host));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async leavesNoWarningOnceNothingWaitsWhenALateQuestionFails(isClockFirst: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.foundAsync(host, AutomationsServiceTests.issue(1));
+    AutomationsServiceTests.answers(host, "broken");
+    await host.automations.askAsync();
+    const { automations: [waiting] } = await host.automations.listAsync();
+    host.automationWatcher.holdCheck = async () => {
+      host.timer.advance(Resources.automationAskPeriod - Resources.automationWatchInterval);
+      if (isClockFirst)
+        await host.automations.checkAsync();
+    };
+
+    await AutomationsServiceTests.askAgainAsync(host);
+
+    const { automations: [automation] } = await AutomationsServiceTests.serviceOf(host).listAsync();
+    Assert.areEqual(Resources.automationWatchFailed, waiting?.note);
+    Assert.areEqual(2, host.automationWatcher.checks.length);
+    Assert.isNull(automation?.note ?? null);
+    Assert.areEqual(`Skipped: after issue 1 opened: ${Resources.automationNotAnswered}`, await AutomationsServiceTests.runsAsync(host));
   }
 
   @TestMethod
