@@ -1047,7 +1047,7 @@ Only a product limit or a change in how the time grows with the input is worth o
 | Timing test | Limit | Why that time, and what a busy machine does to it |
 |---|---|---|
 | `mention-resolver.test.ts`: "reads a long text in one pass whatever is in it", six texts, and "finds a name between long runs of marks in one pass" | 2 s | Each reads about a million letters. The six texts take 23 to 554 ms on the test machines, so one about three times slower still passes; a search whose time grows with the square of the length hadn't ended after 10 minutes. |
-| `many-moves.test.ts`: "never holds the runtime long while many teammates with long chats move at once" | 200 ms | `HeldRuntime` writes a line in the log from there on. It counts the thread's own processor time, so other programs on a busy machine add none; the longest hold was 98 to 122 ms on a Mac, and 16,412 ms before the chats were read in small steps. |
+| `many-moves.test.ts`: "never holds the runtime long while many teammates with long chats move at once" | 200 ms | `HeldRuntime` writes a line in the log from there on. It counts the thread's own processor time, so other programs on a busy machine add none; the longest hold was 58 to 70 ms on Linux, 315 ms while the replies still started all in one go, and 16,412 ms on a Mac before the chats were read in small steps. |
 | `handover.test.ts`: "chooses the turns of a very long chat in time with their number and names those between them" | 2 s | It chooses among 20,000 turns, which took 66 ms on a test machine, so one thirty times slower still passes. The limit is there for a time that grows with the square of the turns' number. |
 
 ### Fixed pauses
