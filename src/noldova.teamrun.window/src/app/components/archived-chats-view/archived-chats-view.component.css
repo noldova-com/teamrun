@@ -107,7 +107,7 @@
   opacity: 0;
 }
 
-.chat:is(:hover, :focus-within) .actions {
+.chat:is(:hover, :has(:focus-visible)) .actions {
   opacity: 1;
 }
 
