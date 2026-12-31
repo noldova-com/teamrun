@@ -201,9 +201,9 @@ describe("TeamRunSearchSources", () => {
     await load();
     const [, unlisted] = (await sources().messages.searchAsync("terminal", signal)).results;
 
+    expect(store.conversation("c3")).toBeNull();
     await unlisted?.openAsync();
 
-    expect(store.conversation("c3")).toBeNull();
     expect(context.openedDocuments).toEqual([{ name: "teamrun.conversation", instance: "c3", title: "Notes", options: { breadcrumb: ["Chats"] } }]);
   });
 

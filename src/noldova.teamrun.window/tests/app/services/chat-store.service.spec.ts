@@ -7910,6 +7910,7 @@ describe("ChatStoreService", () => {
     expect(store.focus()).toEqual(new MessageFocus("c1", "m1", 1));
     await store.showMessage(new ChatSearchHit("c1", "p1", "Chat", null, "Chat", SampleData.timestamp));
     await store.showMessage(new ChatSearchHit("c1", "p1", "Chat", "m2", "t2", SampleData.timestamp));
+    gone("c9");
     await store.showMessage(new ChatSearchHit("c9", "p1", "Gone", "m5", "t5", SampleData.timestamp, 0));
     expect(store.focus()).toEqual(new MessageFocus("c1", "m1", 1));
     expect(context.count(MethodName.MessagePage)).toBe(pages);
