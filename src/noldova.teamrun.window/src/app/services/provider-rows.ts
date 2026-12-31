@@ -55,7 +55,7 @@ export class ProviderRows {
     const status = Resources.providerStatusLabels[profile.authStatus];
     const known = ProviderIdentity.describeAccount(profile.authStatus, profile.identity);
     const isUnchecked = Object.isNull(known) && profile.authStatus === AuthStatus.Unknown;
-    const account = isWaiting ? String.empty : known ?? (isUnchecked ? ProtocolResources.accountNotReported : status);
+    const account = isWaiting ? String.empty : known ?? (isUnchecked ? ProtocolResources.accountNotReported : String.empty);
     const state = isWaiting ? String.empty : isUnchecked ? Resources.checksWhenAdded : status;
     const detail = [account, profile.identity?.organization ?? "", Resources.formatProfileFolder(profile.profileDir)].filter(t => !String.isNullOrWhitespace(t))
       .join(Resources.titleSeparator);
