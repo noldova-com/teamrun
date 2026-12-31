@@ -6,21 +6,20 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { statfs } from "node:fs/promises";
-
 import { TemporaryFolder } from "../processes/temporary-folder.ts";
+import type { OpeningDisk } from "./opening-disk.ts";
 import { ProfileException } from "./profile.exception.ts";
 
 export class OpeningPlace {
   private static readonly LINUX_PLATFORM: string = "linux";
   private static readonly LINUX_DISK_ROOT: string = "/var/tmp";
-  private static readonly GIGABYTE: number = 1_000_000_000;
-  private static readonly NEEDED: number = 16 * OpeningPlace.GIGABYTE;
+  private static readonly DATABASES: number = 18;
+  private static readonly BUILDS: number = 12;
 
-  private readonly readFreeAsync: (root: string) => Promise<number>;
+  private readonly readDiskAsync: (folder: string) => Promise<OpeningDisk>;
 
-  public constructor(readFreeAsync: (root: string) => Promise<number>) {
-    this.readFreeAsync = readFreeAsync;
+  public constructor(readDiskAsync: (folder: string) => Promise<OpeningDisk>) {
+    this.readDiskAsync = readDiskAsync;
   }
 
   public static locateRoots(platform: string): readonly string[] {
@@ -28,19 +27,19 @@ export class OpeningPlace {
     return platform === OpeningPlace.LINUX_PLATFORM ? [root, OpeningPlace.LINUX_DISK_ROOT] : [root];
   }
 
-  public static async readFreeAsync(root: string): Promise<number> {
-    const room = await statfs(root);
-    return room.bavail * room.bsize;
-  }
-
-  public async chooseAsync(roots: readonly string[]): Promise<string> {
+  public async chooseAsync(roots: readonly string[], checkout: string): Promise<string> {
+    const built = await this.readDiskAsync(checkout);
+    if (!built.hasRoom(OpeningPlace.BUILDS))
+      throw new ProfileException(`There isn't enough free space: ${checkout} has ${built.describe(OpeningPlace.BUILDS)} the four builds need.`);
     const found: string[] = [];
     for (const root of roots) {
-      const free = await this.readFreeAsync(root);
-      if (free >= OpeningPlace.NEEDED)
+      const disk = await this.readDiskAsync(root);
+      const isShared = disk.device === built.device;
+      const needed = OpeningPlace.DATABASES + (isShared ? OpeningPlace.BUILDS : 0);
+      if (disk.hasRoom(needed))
         return root;
-      found.push(`${root} has ${(free / OpeningPlace.GIGABYTE).toFixed(1)} GB`);
+      found.push(`${root} has ${disk.describe(needed)} the made-up databases${isShared ? " and the four builds on the same disk" : ""} need`);
     }
-    throw new ProfileException(`The made-up databases need ${OpeningPlace.NEEDED / OpeningPlace.GIGABYTE} GB of free space, but ${found.join(" and ")}.`);
+    throw new ProfileException(`There isn't enough free space: ${found.join(", and ")}.`);
   }
 }

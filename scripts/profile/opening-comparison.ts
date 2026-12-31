@@ -21,6 +21,7 @@ import { OpeningChat } from "./opening-chat.ts";
 import { OpeningFolder } from "./opening-folder.ts";
 import { OpeningLeftovers } from "./opening-leftovers.ts";
 import { OpeningOptions } from "./opening-options.ts";
+import { OpeningDisk } from "./opening-disk.ts";
 import { OpeningPlace } from "./opening-place.ts";
 import { OpeningStart } from "./opening-start.ts";
 import { OpeningTable } from "./opening-table.ts";
@@ -69,7 +70,7 @@ export class OpeningComparison {
     const roots = OpeningPlace.locateRoots(process.platform);
     for (const root of roots)
       await new OpeningLeftovers(root, () => RunningProcess.readAll(), t => this.log(t)).removeAsync();
-    const temporary = await new OpeningPlace(t => OpeningPlace.readFreeAsync(t)).chooseAsync(roots);
+    const temporary = await new OpeningPlace(t => OpeningDisk.readAsync(t)).chooseAsync(roots, this.root);
     this.log(`the made-up databases go to ${temporary}`);
     const work = await OpeningFolder.createAsync(temporary, () => RunningProcess.readAll(), OpeningComparison.END_LIMIT, t => this.log(t));
     const table = new OpeningTable(released.version);
