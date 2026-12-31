@@ -741,11 +741,12 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (this.run.hasDecision(id)) {
       this.allowedByMode.set(id, allowed);
       this.run.decide(new ApprovalDecideParams(id, option.id));
-      return;
     }
-    const cancelled = this.cancelledApproval(asked, ReplyRun.now());
-    await this.approvals.updateAsync(cancelled);
-    this.events.publish(new Event(EventName.ApprovalUpdated, cancelled.toJson()));
+    else {
+      const cancelled = this.cancelledApproval(asked, ReplyRun.now());
+      await this.approvals.updateAsync(cancelled);
+      this.events.publish(new Event(EventName.ApprovalUpdated, cancelled.toJson()));
+    }
   }
 
   private async isAllowedByModeAsync(): Promise<boolean> {

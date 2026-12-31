@@ -9,11 +9,13 @@
 import { once } from "node:events";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+import { mock } from "node:test";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod, Timeout } from "@noldova/context.testing";
 import { TimeoutException, TurnOutcome, WakeTurn } from "@noldova/teamrun.core";
-import { AgentSdkQueryFactory, ClaudeAdapter, CommandRunner, ProcessCommand, ProviderTimings, Resources } from "@noldova/teamrun.providers";
+import { DetailKind } from "@noldova/teamrun.protocol";
+import { AgentSdkQueryFactory, ClaudeAdapter, ClaudeChat, CommandRunner, ProcessCommand, ProviderTimings, Resources } from "@noldova/teamrun.providers";
 
 import { ClaudeTestHost } from "../../fixtures/claude-test-host.fixture.js";
 import { FakeClaudeQuery, type FakeQueryStep } from "../../fixtures/fake-claude-query.fixture.js";
@@ -243,8 +245,10 @@ export class ClaudeRunningModeTests {
     await query.permissionModeAsked.promise;
     gate.open();
     await running;
+    const settling = mock.method(ClaudeChat.prototype, "modeSettledAsync");
     const next = adapter.runTurn(host.createRequest("Again", null, SteeredClaude.session, null, null, null, Resources.defaultPermissionMode),
       new RecordingTurnListener(), new AbortController().signal);
+    await Wait.until(() => settling.mock.callCount() > 0, () => "The next reply never waits for the late answer.").finally(() => settling.mock.restore());
     query.permissionModeGate.open();
     const taken = await choosing;
     const result = await next;
@@ -254,6 +258,58 @@ export class ClaudeRunningModeTests {
     Assert.areEqual(TurnOutcome.Completed, result.outcome);
     Assert.areEqual(1, host.factory.queries.length);
     Assert.areEqual(`${Resources.acceptEditsPermissionMode},${Resources.defaultPermissionMode}`, query.permissionModes.join());
+  }
+
+  @TestMethod
+  @TestData(true)
+  @TestData(false)
+  public async startsAReplyOfClaudeCodesOwnOnlyOnceTheLastOnesChoiceIsAnsweredAndNeverWithoutTheAnswer(answers: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter(undefined, undefined, new ProviderTimings(5000, 5000, 5000, 2000, 1000, 300, 500, 500, 200, 1, 20, 50, 40));
+    const gate = new GateStep();
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-late", "none", null, []),
+      new StampedStep(SdkMessages.assistant("11111111-1111-1111-1111-111111111111",
+        [SdkMessages.toolUse("tool-1", "Bash", { command: "npm run check", run_in_background: true })], "claude-opus-5")),
+      gate,
+      SdkMessages.taskNotification("s-late", "check", "completed", host.directory.resolve("check.output")),
+      new StampedStep(SdkMessages.success("s-late", "Started")),
+      new WaitForInputStep(),
+      new StampedStep(SdkMessages.success("s-late", "Read")),
+      new WaitForCloseStep()
+    ]);
+    query.permissionModeGate = new GateStep();
+    host.factory.next = query;
+    const listener = new RecordingTurnListener();
+    const follower = new RecordingTurnListener();
+    const modes = new SwitchedClaude(listener);
+    listener.wakeTurn = new WakeTurn({}, false, undefined, Resources.defaultPermissionMode);
+    const woken = listener.wakeTurn.follow(follower, new AbortController().signal);
+
+    const running = adapter.runTurn(host.createRequest("Check", null, null, null, null, null, Resources.defaultPermissionMode), listener,
+      new AbortController().signal);
+    await modes.offeredAsync();
+    const settling = mock.method(ClaudeChat.prototype, "modeSettledAsync");
+    const choosing = modes.chooseAsync(Resources.acceptEditsPermissionMode).catch((error: unknown) => error);
+    await query.permissionModeAsked.promise;
+    gate.open();
+    await running;
+    await Wait.until(() => settling.mock.callCount() > 0, () => "The woken reply never waits for the late answer.").finally(() => settling.mock.restore());
+    const early = query.inputs.length;
+    if (answers)
+      query.permissionModeGate.open();
+    const chosen = await choosing;
+    const wake = await woken;
+    await adapter.shutdown();
+
+    Assert.areEqual(1, early);
+    Assert.isTrue(answers ? chosen === false : chosen instanceof TimeoutException);
+    Assert.areEqual(answers ? TurnOutcome.Completed : TurnOutcome.Interrupted, wake.outcome);
+    Assert.areEqual(answers ? 2 : 1, query.inputs.length);
+    Assert.areEqual(answers ? `${Resources.acceptEditsPermissionMode},${Resources.defaultPermissionMode}` : "", query.permissionModes.join());
+    Assert.areEqual(answers ? "" : Resources.formatClaudeWakeModeRefused(Resources.claudeManualModeName, Resources.claudeModeUnknownCause),
+      follower.details.filter(t => t.kind === DetailKind.Note).map(t => t.text).join());
   }
 
   @TestMethod
