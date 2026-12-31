@@ -3376,6 +3376,12 @@ export interface IGitHubRepositoryEvent {
 /** The GitHub module's service for what happens in a repository, `git-github.repositoryEvents`, as TeamRun calls it. */
 export interface IGitHubRepositoryEvents {
   /**
+   * Waits until every sign-in kept on this computer has been read, or couldn't be, for as long as the system's keyring takes to answer.
+   * @param signal Ends the wait, which then rejects with the signal's reason.
+   * @returns Ends once nothing is left to read, and says nothing of how the reading went: the next call does.
+   */
+  waitForSignInsAsync(signal: AbortSignal): Promise<void>;
+  /**
    * Reads what happened since the place an earlier read reached.
    * @param host The repository's host.
    * @param path The repository's owner and name.

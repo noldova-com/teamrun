@@ -2398,6 +2398,24 @@ export class AutomationsServiceTests {
   }
 
   @TestMethod
+  public async tellsAnOpenWindowOfAHoldAlsoWhenAFinishedRunCannotBeUpdated(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+    host.timer.advance(AutomationsServiceTests.HOUR);
+    await host.automations.checkAsync();
+    await host.engine.waitForIdle();
+    await AutomationsServiceTests.executeAsync(host,
+      "CREATE TRIGGER refused BEFORE UPDATE ON automationRuns BEGIN SELECT RAISE(ABORT, 'the disk is full'); END");
+    const told = host.listener.count(EventName.AutomationsChanged);
+
+    const refusal = AutomationsServiceTests.messageOf(await host.automations.holdAsync(new AutomationHoldParams(true)).catch((error: unknown) => error));
+
+    Assert.isTrue(refusal.includes("the disk is full"), refusal);
+    Assert.areEqual(1, host.listener.count(EventName.AutomationsChanged) - told);
+    Assert.isTrue(AutomationsPayload.fromJson(host.listener.last().payload).isHeld, "The window offers Resume.");
+  }
+
+  @TestMethod
   @TestData("save,replies", "the disk is full", 1, 1)
   @TestData("save,telling", "the disk is full", 0, 1)
   @TestData("save,replies,telling", "the disk is full", 0, 2)

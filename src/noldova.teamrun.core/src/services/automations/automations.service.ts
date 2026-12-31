@@ -266,9 +266,14 @@ export class AutomationsService implements IAutomationsService {
   private async changeAsync(workAsync: () => Promise<void>, isUrgent: boolean = false): Promise<AutomationsPayload> {
     return await this.work.runAsync(async () => {
       await workAsync();
-      await this.settleAsync();
-      const payload = await this.tellAsync();
-      this.wake();
+      let payload: AutomationsPayload;
+      try {
+        await this.settleAsync();
+      }
+      finally {
+        payload = await this.tellAsync();
+        this.wake();
+      }
       return payload;
     }, isUrgent);
   }

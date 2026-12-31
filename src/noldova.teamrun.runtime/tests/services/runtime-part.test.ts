@@ -3202,14 +3202,20 @@ export class RuntimePartTests {
   }
 
   @TestMethod
-  public async startsAnAutomationForWhatTheGitHubModuleFinds(): Promise<void> {
+  public async startsAnAutomationForWhatTheGitHubModuleFindsAsSoonAsTheKeptSignInsWereRead(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     const asked: string[] = [];
     const opened = { id: "7", number: 7, isPullRequest: false, canWrite: true, isOwn: false, isOnOwnItem: false, actorId: "3", isFromFork: false };
+    const keyring = Promise.withResolvers<void>();
+    const waiting = Promise.withResolvers<void>();
     context.publishService("git-github.repositoryEvents", {
+      waitForSignInsAsync: (): Promise<void> => {
+        waiting.resolve();
+        return keyring.promise;
+      },
       readAsync: (host: string, path: string, kind: string): Promise<object> => {
         asked.push(`${host} ${path} ${kind}`);
         return Promise.resolve({ rows: [opened], until: "after 7", restart: null, repositoryId: "1", accountId: "2", isSignedIn: true });
@@ -3222,9 +3228,15 @@ export class RuntimePartTests {
     const adapter = new ChangingAdapter(context);
     const part = await RuntimePartTests.startWatchingAsync(context, adapter, directory.path);
 
+    await BoundedWait.endAsync(waiting.promise);
+    const whileWaiting = AutomationsPayload.fromJson(await RuntimePartTests.callAsync(context, "teamrun.automationList", null));
+    const askedWhileWaiting = asked.length;
+    keyring.resolve();
     const told = await RuntimePartTests.automationsAsync(context, t => t.runs.length > 0);
     await part.deactivateAsync();
 
+    Assert.areEqual("true null", whileWaiting.automations.map(t => `${String(t.isOn)} ${String(t.note)}`).join());
+    Assert.areEqual(0, askedWhileWaiting);
     Assert.areEqual("github.com sample/trial IssueOpened,github.com sample/trial 1 2 3", asked.join());
     Assert.areEqual("true null", told.automations.map(t => `${String(t.isOn)} ${String(t.note)}`).join());
     Assert.isTrue(told.runs[0]?.reason?.includes("issue 7") ?? false, String(told.runs[0]?.reason));
