@@ -1970,6 +1970,8 @@ export declare class Resources {
   public static readonly weekdayNames: readonly string[];
   /** Why a run an automation started proposes nothing. */
   public static readonly automationRunRefused: string;
+  /** Why the default teammate proposes nothing, and what to do. */
+  public static readonly automationNeedsTeammate: string;
   /** Why a call without a running turn proposes nothing. */
   public static readonly automationNoRunningTurn: string;
   /** A permission request detail's label, which the person sees. */

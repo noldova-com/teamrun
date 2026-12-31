@@ -54,13 +54,14 @@ export class AutomationProposeToolTests {
       await ToolFailureText.ofAsync(this.toolOf(), AutomationProposeToolTests.callOf(AutomationProposeToolTests.DAILY, denying)),
       await ToolFailureText.ofAsync(this.toolOf(true), AutomationProposeToolTests.callOf(AutomationProposeToolTests.DAILY, allowing)),
       await ToolFailureText.ofAsync(this.toolOf(false, null), AutomationProposeToolTests.callOf(AutomationProposeToolTests.DAILY, allowing)),
-      await ToolFailureText.ofAsync(this.toolOf(), AutomationProposeToolTests.callOf(AutomationProposeToolTests.DAILY, allowing, "c2/default"))
+      await ToolFailureText.ofAsync(this.toolOf(), AutomationProposeToolTests.callOf(AutomationProposeToolTests.DAILY, allowing, "c2/default")),
+      await ToolFailureText.ofAsync(this.toolOf(), AutomationProposeToolTests.callOf(AutomationProposeToolTests.DAILY, allowing, "c2/gone"))
     ];
 
     Assert.isTrue(failures[1]?.endsWith(Resources.automationRunRefused) ?? false, failures[1]);
-    for (const failure of failures.slice(2))
-      Assert.isTrue(failure.endsWith(Resources.automationNoRunningTurn), failure);
-    Assert.areEqual(4, failures.length);
+    Assert.isTrue(failures[2]?.endsWith(Resources.automationNoRunningTurn) ?? false, failures[2]);
+    Assert.isTrue(failures[3]?.endsWith(Resources.automationNeedsTeammate) ?? false, failures[3]);
+    Assert.isTrue(failures[4]?.endsWith(Resources.automationNoRunningTurn) ?? false, failures[4]);
     Assert.areEqual(0, this.saved.length);
     Assert.areEqual(0, allowing.requests.length);
   }

@@ -264,6 +264,8 @@ export class Resources {
   public static readonly inThisChatArgument: string = "in_this_chat";
   public static readonly weekdayNames: readonly string[] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   public static readonly automationRunRefused: string = `A run that an ${ProtocolResources.automationWord} started can't add or change ${ProtocolResources.automationsWord}. Only the person or a reply to the person can.`;
+  public static readonly automationNeedsTeammate: string = `Only a teammate with a name can propose an ${ProtocolResources.automationWord}, and the default teammate has none. `
+    + "Tell the person to add a teammate and to ask it for this.";
   public static readonly automationNoRunningTurn: string = `This call's turn has ended, so it can't propose an ${ProtocolResources.automationWord}.`;
   public static readonly startsLabel: string = "Starts";
   public static readonly automationTextLabel: string = "Task";

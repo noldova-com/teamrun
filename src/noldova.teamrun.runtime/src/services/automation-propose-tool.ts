@@ -59,8 +59,12 @@ export class AutomationProposeTool implements IToolHandler {
     const { chatId, teammateId } = ToolScope.of(call);
     const token = this.senders.senderTokenOf(call.session);
     const chat = await this.chats.findAsync(chatId);
-    const teammate = Object.isNull(teammateId) ? null : await this.teammates.findAsync(teammateId);
-    if (Object.isNull(token) || Object.isNull(chat) || Object.isNull(teammate))
+    if (Object.isNull(token) || Object.isNull(chat))
+      throw AutomationProposeTool.refused(Resources.automationNoRunningTurn);
+    if (Object.isNull(teammateId))
+      throw AutomationProposeTool.refused(Resources.automationNeedsTeammate);
+    const teammate = await this.teammates.findAsync(teammateId);
+    if (Object.isNull(teammate))
       throw AutomationProposeTool.refused(Resources.automationNoRunningTurn);
     try {
       if (await this.engine.startedByItselfAsync(token))
