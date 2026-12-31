@@ -17,6 +17,7 @@ import { AppServerClient, AppServerClientInfo, CodexAdapter, type CodexAppServer
 
 import { CleanUp } from "./clean-up.fixture.js";
 import { HeldDelayTimer } from "./held-delay-timer.fixture.js";
+import { ProviderSandbox } from "./provider-sandbox.fixture.js";
 import { ProgramRecorder } from "./program-recorder.fixture.js";
 import { IsolatedPath } from "./isolated-path.fixture.js";
 import { RecordingTurnListener } from "./recording-turn-listener.fixture.js";
@@ -42,10 +43,17 @@ export class CodexTestHost implements AsyncDisposable {
   private readonly adapters: CodexAdapter[] = [];
   private readonly clients: AppServerClient[] = [];
 
+  private sandbox: ProviderSandbox | null = null;
+
+  public isolate(): NodeJS.ProcessEnv {
+    this.sandbox ??= new ProviderSandbox(this.directory);
+    return this.sandbox.environment;
+  }
+
   public createAdapter(environment: NodeJS.ProcessEnv = this.environment, command: ProcessCommand | null = this.command,
     timings: ProviderTimings = this.timings, timer: ITimer = this.timer, log: ILog | null = null, platform?: string, sweep?: IOrphanSweep,
     serverProgram: CodexAppServerProgram | null = null, leftGit?: ILeftGit): CodexAdapter {
-    return this.keepAdapter(new CodexAdapter(command, environment, this.clientInfo, this.programs.wrap(this.starter), timings, this.versionReader, timer,
+    return this.keepAdapter(new CodexAdapter(command, environment, this.clientInfo, this.programs.wrap(this.sandbox ?? this.starter), timings, this.versionReader, timer,
       undefined, null, log, platform, sweep, this.idleTimer, serverProgram, null, leftGit));
   }
 
@@ -87,6 +95,6 @@ export class CodexTestHost implements AsyncDisposable {
 
   public async [Symbol.asyncDispose](): Promise<void> {
     await CleanUp.runAsync(() => this.programs.stoppedAsync(CleanUp.stops(this.adapters.map(t => t.shutdown()), this.clients.map(t => t.stop()))),
-      () => this.programs.closedAsync(), () => this.directory[Symbol.dispose]());
+      () => this.programs.closedAsync(), () => this.sandbox?.[Symbol.dispose](), () => this.directory[Symbol.dispose]());
   }
 }

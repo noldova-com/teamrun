@@ -63,7 +63,7 @@ export class RealCodex implements AsyncDisposable {
   public createAdapter(): CodexAdapter {
     const address = `http://127.0.0.1:${String(this.port)}`;
     const environment = {
-      ...this.host.environment,
+      ...this.host.isolate(), PATH: this.host.directory.path,
       ...Object.fromEntries(RealCodex.PROXY_NAMES.map(t => [t, address])),
       ...Object.fromEntries(RealCodex.LOCAL_NAMES.map(t => [t, "127.0.0.1,localhost"]))
     };
