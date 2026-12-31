@@ -133,7 +133,7 @@ When there isn't enough room, the command stops before it builds anything and sa
 When a run is killed before that, its folder of several gigabytes stays, and the next run removes it at its start.
 It removes only a folder that holds an earlier run's own record, whose run has ended and which no running program names in its command line; it says which ones it removed and which it left, and why.
 Each build tidies its copy up first, as after an update, and then each start opens one chat for the first time, takes it to its first message with the Home key, and opens it again after another chat, the four builds in turns.
-Their order changes from turn to turn, so that each build has each place twice in eight turns.
+Their order changes from turn to turn, so that each build has each place once in four turns, and once comes right after each other build.
 It also leaves the folded chat at an earlier message and opens it there.
 It prints the number of turns and builds and the folder of each build, and a table with each version's median and slowest time over both its builds, from the click until the message it waits for is painted, and writes them to `_build/opening/table.md`.
 The table also shows how far the medians of the two builds of one version are apart.
@@ -143,9 +143,9 @@ So it does for a last change that much later, and for a higher median number of 
 Each start waits up to 60 seconds for an opening and 2 seconds for the jump, and a time counts as not reached when at least half of the starts missed it.
 Not reached counts as clearly slower when the last release reached it.
 When neither version reaches an opening, nothing was measured there, and the command exits with 1 too; a jump that neither reaches is named under the table as not compared.
-`--starts <count>` changes the eight turns, in each of which every build opens each chat once, and `--release <version>` names an earlier release to compare with.
+`--starts <count>` changes the four turns, in each of which every build opens each chat once, and `--release <version>` names an earlier release to compare with.
 Run it on a Mac with Apple silicon that does nothing else meanwhile; it takes about 36 minutes there, 8 of them for building both versions and tidying up.
-A single opening varies a lot on a slow machine, such as from 0.5 to 1.9 seconds for one version on a Windows test machine, so chance can move a median of 16 starts past the limit there.
+A single opening varies a lot on a slow machine, such as from 0.5 to 1.9 seconds for one version on a Windows test machine, so chance can move a median of eight starts past the limit there.
 Measure a chat marked as clearly slower again with more starts, on the same machine and on another one, before looking for its cause.
 
 ## Providers
