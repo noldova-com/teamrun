@@ -18,9 +18,11 @@ export class FreeTestPorts {
   private static readonly HIGHEST_FIRST: number = 65_532;
   private static readonly TAKEN_CODES: readonly string[] = ["EADDRINUSE", "EACCES", "ERR_SOCKET_BAD_PORT"];
   private readonly host: string;
+  private readonly create: () => Server;
 
-  public constructor(host: string) {
+  public constructor(host: string, create: () => Server = createServer) {
     this.host = host;
+    this.create = create;
   }
 
   public async pairAsync(): Promise<number> {
@@ -48,7 +50,7 @@ export class FreeTestPorts {
   }
 
   private async listenAsync(port: number): Promise<Server> {
-    const server = createServer();
+    const server = this.create();
     server.listen(port, this.host);
     await once(server, "listening");
     return server;

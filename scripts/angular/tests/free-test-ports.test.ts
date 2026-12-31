@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { Server, createServer } from "node:net";
+import { type AddressInfo, Server, createServer } from "node:net";
 import { describe, it } from "node:test";
 
 import "@noldova/context.core";
@@ -31,6 +31,19 @@ class PortListening {
   }
 }
 
+class ServerOnPort extends Server {
+  private readonly port: number;
+
+  public constructor(port: number) {
+    super();
+    this.port = port;
+  }
+
+  public override address(): AddressInfo {
+    return { address: "127.0.0.1", family: "IPv4", port: this.port };
+  }
+}
+
 describe("FreeTestPorts", () => {
   it("gives a port the system chose whose next port is free too, and frees both", async () => {
     const port = await new FreeTestPorts("localhost").pairAsync();
@@ -39,12 +52,12 @@ describe("FreeTestPorts", () => {
   });
 
   for (const port of [65_533, 65_534])
-    it(`asks again when the system chose ${String(port)}, since a server on 65534 makes Windows refuse a later connection`, async context => {
-      const address = context.mock.method(Server.prototype, "address", () => ({ address: "127.0.0.1", family: "IPv4", port }), { times: 1 });
+    it(`asks again when the system chose ${String(port)}, since a server on 65534 makes Windows refuse a later connection`, async () => {
+      const chosen: Server[] = [new ServerOnPort(port)];
 
-      const given = await new FreeTestPorts("127.0.0.1").pairAsync();
+      const given = await new FreeTestPorts("127.0.0.1", () => chosen.pop() ?? createServer()).pairAsync();
 
-      assert.equal(address.mock.callCount(), 1);
+      assert.equal(chosen.length, 0);
       assert.ok(given < 65_533, String(given));
     });
 
