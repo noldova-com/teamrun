@@ -79,6 +79,24 @@ export class HandoverTests {
   }
 
   @TestMethod
+  public choosesTheTurnsOfAVeryLongChatInTimeWithTheirNumberAndNamesThoseBetweenThem(): void {
+    const turns = Array.from({ length: 20_000 }, (_, t) => new HandoverTurn(t * 3, "a".repeat(20), false, false, t % 100 === 50 ? [t * 3 + 1] : []));
+    const begun = performance.now();
+
+    const history = Handover.choose("chat", turns, 300_000);
+
+    const elapsed = performance.now() - begun;
+    const kept = [...history?.kept ?? []].toSorted((t, u) => t - u);
+    const [first, second] = kept;
+    const before = turns[(second ?? 0) - 1];
+    Assert.areEqual(0, first);
+    Assert.areEqual(kept.length - 1, 20_000 - (second ?? 0));
+    const range = Resources.formatHandoverRange(3, Math.max(before?.sequence ?? 0, ...before?.placed ?? []));
+    Assert.isTrue(history?.text.endsWith(Resources.formatHandoverLeftOut([range], "chat")) === true, range);
+    Assert.isTrue(elapsed < 2_000, `${Math.round(elapsed)} ms`);
+  }
+
+  @TestMethod
   public endsAShortenedResultWithItsLastLineAndTheEndOfALongOne(): void {
     const long = "s".repeat(500) + "e".repeat(Resources.handoverEndingBytes);
 

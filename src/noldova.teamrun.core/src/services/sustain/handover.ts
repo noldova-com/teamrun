@@ -13,8 +13,10 @@ import { Resources } from "../../resources.js";
 import { HandoverEnds } from "./handover-ends.js";
 import { HandoverHistory } from "./handover-history.js";
 import { HandoverOrder } from "./handover-order.js";
+import type { HandoverRange } from "./handover-range.js";
 import type { HandoverSummary } from "./handover-summary.js";
 import type { HandoverTurn } from "./handover-turn.js";
+import type { LeftOutTurns } from "./left-out-turns.js";
 import { OpenTurn } from "./open-turn.js";
 
 export class Handover {
@@ -46,13 +48,21 @@ export class Handover {
       return null;
     const [first, ...rest] = open;
     let used = 0;
-    if (!Object.isUndefined(first) && Handover.fits(chatId, order, kept, first.index, used + first.size, budget, edits))
+    let left = order.leaveAllOut();
+    const withFirst = Object.isUndefined(first) ? null : left.without(first.index);
+    if (!Object.isUndefined(first) && !Object.isNull(withFirst) && Handover.fits(chatId, withFirst, first.size, budget, edits)) {
+      left = withFirst;
+      kept.add(first.index);
       used += first.size;
-    const line = (): number => Handover.sizeOf(used, Handover.leftOutOf(chatId, order, kept, edits)) - used;
-    const taken = whole.length === 0 ? String.empty : Handover.cutTo(whole, budget - used - line() - Handover.separatorBytes, edits);
+    }
+    const line = Handover.sizeOf(used, Handover.lineOf(chatId, left, edits)) - used;
+    const taken = whole.length === 0 ? String.empty : Handover.cutTo(whole, budget - used - line - Handover.separatorBytes, edits);
     used += taken.length === 0 ? 0 : Handover.bytesOf(taken) + Handover.separatorBytes;
     for (const turn of rest.reverse()) {
-      if (Handover.fits(chatId, order, kept, turn.index, used + turn.size, budget, edits)) {
+      const without = left.without(turn.index);
+      if (Handover.fits(chatId, without, used + turn.size, budget, edits)) {
+        left = without;
+        kept.add(turn.index);
         used += turn.size;
         continue;
       }
@@ -60,8 +70,10 @@ export class Handover {
       if (Object.isNull(short))
         break;
       const size = Handover.bytesOf(short + Resources.transcriptSeparator);
-      if (!Handover.fits(chatId, order, kept, turn.index, used + size, budget, edits))
+      if (!Handover.fits(chatId, without, used + size, budget, edits))
         break;
+      left = without;
+      kept.add(turn.index);
       shortened.set(turn.index, short);
       used += size;
     }
@@ -128,13 +140,8 @@ export class Handover {
     return Object.isNull(summary) ? String.empty : Resources.formatHandoverSummary(summary.text, edits);
   }
 
-  private static fits(chatId: string, order: HandoverOrder, kept: Set<number>, index: number, used: number, budget: number,
-    edits: ReadonlyMap<string, string>): boolean {
-    kept.add(index);
-    if (Handover.sizeOf(used, Handover.leftOutOf(chatId, order, kept, edits)) <= budget)
-      return true;
-    kept.delete(index);
-    return false;
+  private static fits(chatId: string, left: LeftOutTurns, used: number, budget: number, edits: ReadonlyMap<string, string>): boolean {
+    return Handover.sizeOf(used, Handover.lineOf(chatId, left, edits)) <= budget;
   }
 
   private static compose(chatId: string, turns: readonly HandoverTurn[], order: HandoverOrder, kept: ReadonlySet<number>, summary: string,
@@ -194,8 +201,16 @@ export class Handover {
   }
 
   private static leftOutOf(chatId: string, order: HandoverOrder, kept: ReadonlySet<number>, edits: ReadonlyMap<string, string>): string {
-    const ranges = order.rangesOf(index => !kept.has(index)).map(t => t.from === t.to ? `${t.from}` : Resources.formatHandoverRange(t.from, t.to));
-    return ranges.length === 0 ? String.empty : Resources.formatHandoverLeftOut(ranges, chatId, edits);
+    return Handover.textOf(chatId, order.rangesOf(index => !kept.has(index)), edits);
+  }
+
+  private static lineOf(chatId: string, left: LeftOutTurns, edits: ReadonlyMap<string, string>): string {
+    return Handover.textOf(chatId, left.ranges, edits);
+  }
+
+  private static textOf(chatId: string, ranges: readonly HandoverRange[], edits: ReadonlyMap<string, string>): string {
+    const names = ranges.map(t => t.from === t.to ? `${t.from}` : Resources.formatHandoverRange(t.from, t.to));
+    return names.length === 0 ? String.empty : Resources.formatHandoverLeftOut(names, chatId, edits);
   }
 
   private static wholeOf(turns: readonly HandoverTurn[], order: HandoverOrder, carried: (index: number) => boolean): string {

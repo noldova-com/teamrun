@@ -7735,6 +7735,8 @@ export declare class Resources {
    * Milliseconds a check of a project's folder waits for its read before it counts the folder unreachable: 3000.
    */
   public static readonly folderCheckDeadline: number;
+  /** How long one step of work that several chats share the runtime for may go on before the others get their turn, in milliseconds: 25. */
+  public static readonly sharedStepMilliseconds: number;
   /** The time of a runtime that is never held. */
   public static readonly neverHeld: IHeldTime;
   /**
