@@ -2697,14 +2697,17 @@ Product names and trademarks, such as the providers' names above, belong to thei
   `WorkStoreService` reads `WorkList` and follows `WorksChanged` only while the page is shown, so the page costs nothing while it's closed or behind another tab.
   That, the page's minute clock and its mark in the Explorer are effects of the window's environment, since a hidden tab's own change detection is off.
   Working now has one row for each running reply, with how long it has run; a reply that waits for the person is left out, since it already stands under Needs you.
-  The row names the open issue its teammate last worked on (`TeammateOpenIssues.currentOf`), else the running step of the reply's plan, else what the reply was asked; a question of fewer than four words, such as "yes", gives way to what the teammate said before it.
+  The row names the open issue its teammate last worked on (`TeammateOpenIssues.currentOf`), else the running step of the reply's plan, else what the reply was asked; a question of fewer than four words, such as "yes", gives way to what the teammate said before it, else to the message that started the work, else to "Working".
+  When TeamRun woke the teammate, the row says what started the work, never the words TeamRun woke it with.
   `WorkWords` takes the first line outside a quote, without its Markdown.
   A finished row shows the first line of its last answer, or of the message that started the work when nothing was said, and opens its last reply.
   A row names its chat only where a teammate has rows in several.
   The heading of each group folds it, `TaskGroupHeaderComponent` as in Background tasks; `TodayGroupFoldsService` keeps what the person folded in the window's local storage, with Finished folded at first, and the page scrolls so that a heading stays in its place as its group folds.
   `TodayPullRequests` adds the pull requests that need the person: one whose check failed while none of its teammates works, and one GitHub lets the person merge.
   It follows the same lists as the Organization's counts (`TeammateOpenPullRequests`), only while the page is shown; the Explorer's number leaves pull requests out, since it would have to follow them all the time.
-  Those lists don't say whether a pull request can be merged, so `MergeReads` reads that once for each head commit and review decision, only for an open one with no check failed or still running and no changes requested, at most three at a time, and none while GitHub has told TeamRun to wait; when GitHub doesn't know yet, there is no row, and the next ordinary read decides.
+  Those lists don't say whether a pull request can be merged, so `MergeReads` asks that each time the list has read the pull request again, only for an open one with no check failed or still running and no changes requested, at most three at a time, and none while GitHub has told TeamRun to wait.
+  An answer is kept no longer, since checks, threads and the branch it merges into change it without a new commit; once a pull request leaves the lists, as after its merge, the others of its repository are asked about at once.
+  While GitHub doesn't know yet, as right after a merge, there is no row; `MergeReads` asks once more ten seconds later, and then the next ordinary read decides.
   `TodayFinishedComponent` shows the newest 8 of these rows until the person asks for the rest, and Clear finished takes only the work the page holds, so work that finished while the pointer kept the rows in place stays.
   `AnswerableRow` holds the one rule for a request answered from its row, there and in the row of a request from another chat: Allow stands in the row only when the whole request can be read in it, and Review opens the card otherwise.
   While the pointer moves in the page and for three seconds after, `HeldRows` keeps every row in its place: a new one waits, and one that is gone stays, without its actions.

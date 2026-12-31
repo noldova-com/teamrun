@@ -114,9 +114,9 @@ export class TodayPart {
       [...others, ...Object.isNull(teammateId) ? [] : [teammateId]]);
   }
 
-  public work(id: string, asked: string, minutes: number, chatId: string, teammateId: string): WorkingReply {
+  public work(id: string, text: string, minutes: number, chatId: string, teammateId: string): WorkingReply {
     this.reply(id, chatId, teammateId, minutes);
-    return new WorkingReply(id, asked, "");
+    return new WorkingReply(id, "", text, "");
   }
 
   public reply(id: string, chatId: string, teammateId: string, minutes: number, details: readonly MessageDetail[] = [],

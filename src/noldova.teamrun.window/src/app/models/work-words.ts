@@ -17,12 +17,14 @@ export class WorkWords {
     return [own, text].flatMap(t => FormatterService.plainTextOf(t).split(Resources.lineSeparator)).map(t => t.trim()).find(t => t.length > 0) ?? String.empty;
   }
 
-  public static ofReply(asked: string, said: string): string {
-    const [question, answer] = [WorkWords.lineOf(asked), WorkWords.lineOf(said)];
-    return answer.length > 0 && WorkWords.countOf(question) < Resources.fewestWorkWords ? answer : question;
+  public static ofReply(asked: string, said: string, startedWith: string): string {
+    const [question, answer, start] = [WorkWords.lineOf(asked), WorkWords.lineOf(said), WorkWords.lineOf(startedWith)];
+    if (WorkWords.isTelling(question))
+      return question;
+    return answer.length === 0 && WorkWords.isTelling(start) ? start : answer;
   }
 
-  private static countOf(line: string): number {
-    return [...Resources.wordSegmenter.segment(line)].filter(t => t.isWordLike === true).length;
+  private static isTelling(line: string): boolean {
+    return [...Resources.wordSegmenter.segment(line)].filter(t => t.isWordLike === true).length >= Resources.fewestWorkWords;
   }
 }

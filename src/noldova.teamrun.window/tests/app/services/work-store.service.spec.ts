@@ -76,14 +76,15 @@ describe("WorkStoreService", () => {
   });
 
   it.each([
-    ["Please draw the whole map", "It's drawn.", "Please draw the whole map"],
-    ["> **Shall I go on?**\n\nyes", "Next: **the names** of the huts.\n\nThen the rest.", "Next: the names of the huts."],
-    ["yes", "", "yes"],
-    ["", "It's drawn.", "It's drawn."],
-    [" ", "", Resources.workingLabel]
-  ])("says what a reply asked %j after %j is about", async (asked, said, expected) => {
+    ["Please draw the whole map", "It's drawn.", "", "Please draw the whole map"],
+    ["> **Shall I go on?**\n\nyes", "Next: **the names** of the huts.\n\nThen the rest.", "", "Next: the names of the huts."],
+    ["continue", "", "Please draw the whole map", "Please draw the whole map"],
+    ["yes", "", "yes", Resources.workingLabel],
+    ["", "It's drawn.", "", "It's drawn."],
+    [" ", "", "", Resources.workingLabel]
+  ])("says what a reply asked %j after %j, in work begun with %j, is about", async (asked, said, startedWith, expected) => {
     today.reply("w1", "c1", "tester", 3);
-    today.works = new WorkList([new WorkingReply("w1", asked, said)], []);
+    today.works = new WorkList([new WorkingReply("w1", asked, said, startedWith)], []);
     await createAsync();
 
     expect(rows()).toEqual([["w1", expected]]);
@@ -104,7 +105,7 @@ describe("WorkStoreService", () => {
     today.reply("w1", "c1", teammateId, 3, [new MessageDetail(0, DetailKind.Plan, "",
       new ReplyPlan([new PlanStep("Read it", PlanStepStatus.InProgress, null)], null).toJson(), SampleData.timestamp)]);
     today.reply("w2", "c1", "builder", 4);
-    today.works = new WorkList([new WorkingReply("w1", "Draw the whole map", ""), new WorkingReply("w2", "Write the first page", "")], []);
+    today.works = new WorkList([new WorkingReply("w1", "Draw the whole map", "", ""), new WorkingReply("w2", "Write the first page", "", "")], []);
     await createAsync();
     await Wait.until(() => expect(rows()).toEqual([["w1", Required.of(items[1]).title], ["w2", "Write the first page"]]));
     today.shown.set(false);

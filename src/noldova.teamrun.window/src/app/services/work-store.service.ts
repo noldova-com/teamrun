@@ -118,7 +118,7 @@ export class WorkStoreService {
   private textOf(reply: Message): string {
     const words = this.words().get(reply.id);
     const text = this.issues.currentOf(reply.teammateId)?.title ?? this.readStep(reply)
-      ?? (Object.isUndefined(words) ? String.empty : WorkWords.ofReply(words.asked, words.said));
+      ?? (Object.isUndefined(words) ? String.empty : WorkWords.ofReply(words.asked, words.said, words.startedWith));
     return text.length > 0 ? text : Resources.workingLabel;
   }
 

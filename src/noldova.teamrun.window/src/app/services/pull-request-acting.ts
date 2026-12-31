@@ -18,7 +18,6 @@ import { HostingNames, HostingProtocolException, HostItem, type HostReference, t
 import { Resources } from "../../resources";
 import type { IPullRequestTimer } from "../interfaces/i-pull-request-timer";
 import type { ChatPullRequest } from "../models/chat-pull-request";
-import { MergeRead } from "../models/merge-read";
 import { PullRequestQuestion } from "../models/pull-request-question";
 
 export class PullRequestActing {
@@ -49,7 +48,7 @@ export class PullRequestActing {
   private shownItem: ChatPullRequest | null = null;
   private shownAway: string | null = null;
   private departures: number = 0;
-  private mergeRead: MergeRead | null = null;
+  private mergeRead: ChatPullRequest | null = null;
   private readonly chats: Set<string> = new Set();
 
   public readonly actions: Signal<PullRequestActions | null> = this.actionsSignal.asReadonly();
@@ -125,15 +124,18 @@ export class PullRequestActing {
   }
 
   public owesMergeRead(item: ChatPullRequest): boolean {
-    return item.canBeReady && Object.isNull(this.questionSignal()) && this.mergeRead?.answers(item) !== true;
+    return item.canBeReady && Object.isNull(this.questionSignal()) && this.mergeRead !== item;
   }
 
-  public async readMergeAsync(item: ChatPullRequest): Promise<void> {
-    const read = new MergeRead(item);
-    this.mergeRead = read;
+  public forgetMergeRead(): void {
+    this.mergeRead = null;
+  }
+
+  public async readMergeAsync(item: ChatPullRequest): Promise<boolean> {
+    this.mergeRead = item;
     await this.loadAsync();
     const actions = this.actionsSignal();
-    read.isUnknown = Object.isNull(actions) || actions.mergeBlock === PullRequestBlock.NotKnown;
+    return !Object.isNull(actions) && actions.mergeBlock !== PullRequestBlock.NotKnown;
   }
 
   public ask(action: PullRequestAction, mergeMethod: MergeMethod | null = null): void {

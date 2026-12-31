@@ -2444,6 +2444,7 @@ export class Resources {
   public static readonly hoverSelector: string = ":hover";
   public static readonly todayRoomProperty: string = "--nol-teamrun-today-room";
   public static readonly mergeReadsAtOnce: number = 3;
+  public static readonly mergeReadAgainDelay: number = 10_000;
   public static readonly todayCheckFailedLabel: string = "Check failed";
   public static readonly todayReadyLabel: string = "Ready to merge";
   public static readonly todayFinishedShown: number = 8;

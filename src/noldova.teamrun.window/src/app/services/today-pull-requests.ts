@@ -18,6 +18,7 @@ import { SameList } from "../models/same-list";
 import { ChatStoreService } from "./chat-store.service";
 import { MergeReads } from "./merge-reads";
 import { PullRequestActings } from "./pull-request-actings";
+import { PullRequestTimer } from "./pull-request-timer";
 import { TeammateOpenPullRequests } from "./teammate-open-pull-requests";
 
 @Injectable()
@@ -27,7 +28,8 @@ export class TodayPullRequests {
   private readonly lists: TeammateOpenPullRequests = TeammateOpenPullRequests.of(this.context);
   private readonly followed: WritableSignal<ReadonlyMap<string, Signal<OpenPullRequestList>>> = signal(new Map());
   private readonly teammateIds: Signal<readonly string[]> = computed(() => this.store.teammates().map(t => t.id).toSorted(), { equal: SameList.of });
-  private readonly reads: MergeReads = new MergeReads(this.context);
+  private readonly reads: MergeReads = new MergeReads(this.context, new PullRequestTimer());
+  private readonly isWhole: Signal<boolean> = computed(() => this.followed().size > 0 && [...this.followed().values()].every(t => !t().isPending));
   private readonly items: Signal<ReadonlyMap<string, ChatPullRequest>> = computed(() =>
     new Map([...this.followed().values()].flatMap(t => [...t().items, ...t().asked]).map(t => [t.item.url, t])));
 
@@ -49,7 +51,8 @@ export class TodayPullRequests {
     const environment = inject(EnvironmentInjector);
     const read = effect(() => {
       const items = [...this.items().values()];
-      untracked(() => this.reads.follow(items));
+      const isWhole = this.isWhole();
+      untracked(() => this.reads.follow(items, isWhole));
     }, { injector: environment });
     const follow = effect(onCleanup => {
       const teammateIds = isShown() ? this.teammateIds() : [];
@@ -62,7 +65,7 @@ export class TodayPullRequests {
     inject(DestroyRef).onDestroy(() => {
       follow.destroy();
       read.destroy();
-      this.reads.follow([]);
+      this.reads.follow([], false);
     });
   }
 }
