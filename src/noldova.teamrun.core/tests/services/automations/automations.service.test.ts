@@ -2371,6 +2371,47 @@ export class AutomationsServiceTests {
   }
 
   @TestMethod
+  @TestData("save,replies", "the disk is full", 1, 1)
+  @TestData("save,telling", "the disk is full", 0, 1)
+  @TestData("save,replies,telling", "the disk is full", 0, 2)
+  @TestData("replies", "no replies", 1, 0)
+  @TestData("replies,telling", "no replies", 0, 1)
+  public async triesEachStepOfAHoldAndReportsItsFirstFailure(failing: string, first: string, told: number, logged: number): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+    const { engine } = host;
+    const steps = failing.split(",");
+    const published: AutomationsPayload[] = [];
+    const automations = new AutomationsService(host.context, {
+      areAgentsStopped: false,
+      createChatAsync: t => engine.createChatAsync(t),
+      cancelAsync: t => engine.cancelAsync(t),
+      isChatBusyAsync: t => engine.isChatBusyAsync(t),
+      sendAutomationAsync: (t, u, v) => engine.sendAutomationAsync(t, u, v),
+      listAutomationRepliesAsync: t => steps.includes("replies") ? Promise.reject(new Error("no replies")) : engine.listAutomationRepliesAsync(t),
+      automationModeAsync: (t, u, v) => engine.automationModeAsync(t, u, v),
+      automationUsageAsync: (t, u, v) => engine.automationUsageAsync(t, u, v),
+      startedByItselfAsync: t => engine.startedByItselfAsync(t)
+    }, host.chats, host.messages, host.projects, host.teammates, host.zone, host.automationWatcher, {
+      publish: t => {
+        if (steps.includes("telling"))
+          throw new Error("no window");
+        published.push(AutomationsPayload.fromJson(t.payload));
+      }
+    }, host.timer, host.log);
+    if (steps.includes("save"))
+      await AutomationsServiceTests.executeAsync(host, AutomationsServiceTests.REFUSED_HOLD);
+    const lines = host.log.lines.length;
+
+    const refusal = AutomationsServiceTests.messageOf(await automations.holdAsync(new AutomationHoldParams(true)).catch((error: unknown) => error));
+
+    Assert.isTrue(refusal.includes(first), refusal);
+    Assert.areEqual(Array.from({ length: told }, () => true).join(), published.map(t => t.isHeld).join());
+    Assert.areEqual(logged, host.log.lines.length - lines);
+    Assert.isTrue((await automations.listAsync()).isHeld);
+  }
+
+  @TestMethod
   public async startsNothingWhenAHoldThatCannotBeSavedMeetsAResumeStillBeingSaved(): Promise<void> {
     await using host = await CoreHost.createAsync();
     await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));

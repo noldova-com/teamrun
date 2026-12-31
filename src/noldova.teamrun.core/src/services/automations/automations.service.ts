@@ -210,16 +210,7 @@ export class AutomationsService implements IAutomationsService {
         this.holding = new AbortController();
         return;
       }
-      this.holding.abort();
-      try {
-        await this.store.holdAsync(true, Object.isNull(this.outstanding) ? null : await this.withdrawnAsync(this.outstanding));
-      }
-      catch (error) {
-        await this.cancelRepliesAsync(null);
-        await this.tellAsync();
-        throw error;
-      }
-      await this.cancelRepliesAsync(null);
+      await this.holdAllAsync();
     }, true);
   }
 
@@ -251,6 +242,25 @@ export class AutomationsService implements IAutomationsService {
   public async askAsync(): Promise<void> {
     for (const { id } of await this.store.listAsync())
       await this.askOneAsync(id);
+  }
+
+  private async holdAllAsync(): Promise<void> {
+    this.holding.abort();
+    const failures: unknown[] = [];
+    const keep = (error: unknown): void => { failures.push(error); };
+    await this.saveHoldAsync().catch(keep);
+    await this.cancelRepliesAsync(null).catch(keep);
+    if (failures.length === 0)
+      return;
+    await this.tellAsync().catch(keep);
+    const [first, ...others] = failures;
+    for (const other of others)
+      this.log?.write(Resources.formatAutomationsNotChecked(Resources.formatFailureKind(other)));
+    throw first;
+  }
+
+  private async saveHoldAsync(): Promise<void> {
+    await this.store.holdAsync(true, Object.isNull(this.outstanding) ? null : await this.withdrawnAsync(this.outstanding));
   }
 
   private async changeAsync(workAsync: () => Promise<void>, isUrgent: boolean = false): Promise<AutomationsPayload> {
