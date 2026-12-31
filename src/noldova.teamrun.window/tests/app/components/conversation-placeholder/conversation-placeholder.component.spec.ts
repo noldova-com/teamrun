@@ -182,6 +182,43 @@ describe("ConversationPlaceholderComponent", () => {
       document.querySelector(".nol-dialog-title")]).toEqual([true, 1, 0, null]);
   });
 
+  it("gives Providers its welcome when the person opens it before the first launch's answer comes", async () => {
+    const answer = new DeferredResponse();
+    await create("40rem", t => {
+      noProviders(t);
+      t.answer(MethodName.FirstLaunchRead, () => answer.promise);
+    });
+    const store = ChatStoreService.of(context);
+    await Wait.until(() => expect(context.count(MethodName.FirstLaunchRead)).toBe(1));
+    one(HTMLButtonElement, ".nol-teamrun-placeholder-add-provider").click();
+    fixture.destroy();
+    expect(store.welcoming()).toBe(false);
+    answer.resolve(new FirstLaunch(null).toJson());
+
+    await Wait.until(() => expect(store.welcoming()).toBe(true));
+    expect(context.openedDocuments.map(t => t.name)).toEqual(["teamrun.providers"]);
+  });
+
+  it("leaves the person on a tab they opened before the first launch's answer came, and opens Providers once they are back", async () => {
+    const answer = new DeferredResponse();
+    await create("40rem", t => {
+      noProviders(t);
+      t.answer(MethodName.FirstLaunchRead, () => answer.promise);
+    });
+    const store = ChatStoreService.of(context);
+    await Wait.until(() => expect(context.count(MethodName.FirstLaunchRead)).toBe(1));
+    fixture.destroy();
+    answer.resolve(new FirstLaunch(null).toJson());
+    await Wait.until(() => expect(store.welcoming()).toBe(true));
+    expect(context.openedDocuments).toEqual([]);
+
+    fixture = TestBed.createComponent(ConversationPlaceholderComponent);
+    fixture.autoDetectChanges();
+
+    await Wait.until(() => expect(context.openedDocuments.map(t => t.name)).toEqual(["teamrun.providers"]));
+    expect(store.welcoming()).toBe(true);
+  });
+
   it("reads the first launch again from Try again after its read failed, then opens the Providers tab with its welcome", async () => {
     await create("40rem", t => {
       noProviders(t);
