@@ -129,6 +129,9 @@ import type {
   ChatSearchResult,
   CreatedPullRequest,
   CreatedPullRequestList,
+  PullRequestEndParams,
+  PullRequestsOpenParams,
+  WorkResult,
   PullRequestsMatch,
   PullRequestsMatchParams,
   PullRequestTextParams,
@@ -5794,6 +5797,12 @@ export declare class Resources {
   public static readonly insertCreatedPullRequest: string;
   /** Reads every chat's created pull requests, the newest first. */
   public static readonly selectCreatedPullRequests: string;
+  /** Notes which created pull requests of a repository are open again or for the first time. */
+  public static readonly openCreatedPullRequests: string;
+  /** Reads the created pull requests of a repository noted as open that a JSON array of numbers lacks, each page once. */
+  public static readonly selectLeftPullRequests: string;
+  /** Notes that a created pull request isn't open any more. */
+  public static readonly endCreatedPullRequest: string;
   /** Forgets a deleted chat's created pull requests. */
   public static readonly deleteCreatedPullRequests: string;
   /** The branch pushes migration's fixed id: `20261215100000_BranchPushes`. */
@@ -6469,6 +6478,32 @@ export declare class Resources {
   public static readonly selectWorkingReplies: string;
   /** Reads the finished work not hidden since a time as `Work` JSON, the newest first. */
   public static readonly selectFinishedWorks: string;
+  /** The work results migration's fixed id: `20261231200000_WorkResults`. */
+  public static readonly workResultsMigrationId: string;
+  /** The statements of the work results migration: the `workResults` table and whether a created pull request is noted as open. */
+  public static readonly createWorkResults: readonly string[];
+  /** Adds the result of an ended check. */
+  public static readonly insertCheckResult: string;
+  /** Adds a merged pull request once, for the chat that opened it. */
+  public static readonly insertMergeResult: string;
+  /** Reads the chat of a result. */
+  public static readonly selectResultChat: string;
+  /** Reads the results not hidden since a time as `WorkResult` JSON, the newest first. */
+  public static readonly selectWorkResults: string;
+  /** Reads the results of a chat that aren't hidden. */
+  public static readonly selectShownResults: string;
+  /** Hides a chat's results. */
+  public static readonly hideResultsInChat: string;
+  /** Hides the results a JSON array names. */
+  public static readonly clearResults: string;
+  /** Deletes the results before a time, and the listed ones beyond the newest. */
+  public static readonly deleteOldResults: string;
+  /** Deletes the result of a reply's check. */
+  public static readonly deleteCheckResult: string;
+  /** Deletes a deleted chat's results. */
+  public static readonly deleteWorkResults: string;
+  /** Formats the id of a check's result, which a later check of the same reply doesn't share. */
+  public static formatCheckResultId(messageId: string, at: string): string;
   /** The open reply steps migration's fixed id: `20261214110000_OpenReplySteps`. */
   public static readonly openReplyStepsMigrationId: string;
   /** The open reply steps table's name: `openReplySteps`. */
@@ -15479,6 +15514,8 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
   public readonly personFlags: PersonFlagStore;
   /** Which message each reply goes back to, and the finished work. */
   public readonly works: WorkStore;
+  /** What came of finished work: merged pull requests and ended checks. */
+  public readonly workResults: WorkResultStore;
   /**
    * The folders with files a restore couldn't put back that the person hasn't said Done to.
    */
@@ -21414,12 +21451,46 @@ export declare class WorksMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
+/** Creates the `workResults` table, one row for each merged pull request and ended check, and notes which pull requests of chats are open. */
+export declare class WorkResultsMigration extends SqlMigration {
+  public constructor();
+  public override apply(builder: MigrationBuilder): void;
+}
+
 /** Keeps which message each reply goes back to, across hand-offs and chats, and the finished work the person hasn't seen or cleared. */
 export interface IWorksService {
   /** Lists the work that goes on and the finished work of the last 14 days not seen or cleared yet, at most 100 of the person's and 100 of others. */
   listAsync(): Promise<WorkList>;
   /** Takes the finished work whose last replies are named out of the list and publishes `WorksChanged` when that changed something. */
   clearAsync(params: WorkClearParams): Promise<void>;
+}
+
+/** Reads and writes the `workResults` table: what came of finished work after its last reply. */
+export declare class WorkResultStore {
+  public constructor(context: DatabaseContext);
+  /** Calls the listener with the chat whose results changed; the call it returns stops that. */
+  public onChanged(listener: (chatId: string) => void): () => void;
+  /** Tells the listeners, once the change is saved. */
+  public noteChanged(chatId: string): void;
+  /** Lists the results not hidden that ended at `since` or later, the newest first. */
+  public listAsync(since: string, transaction: SqlTransaction): Promise<readonly WorkResult[]>;
+  /**
+   * Puts the result of a done or failed check in the place of the reply's earlier one; any other state only takes that away.
+   * Gives whether something changed.
+   */
+  public keepCheckAsync(check: WorkCheck, transaction: SqlTransaction): Promise<boolean>;
+  /** Takes the result of a reply's check away. Gives whether there was one. */
+  public removeCheckAsync(messageId: string, transaction: SqlTransaction): Promise<boolean>;
+  /** Adds a merged pull request that a chat has, once. Gives its chat, or `null` when nothing was added. */
+  public addMergeAsync(end: PullRequestEndParams, mergedAt: string, transaction: SqlTransaction): Promise<string | null>;
+  /** Whether the chat has results that aren't hidden. */
+  public isShownInAsync(chatId: string): Promise<boolean>;
+  /** Hides a chat's results. Gives whether that changed something. */
+  public hideInAsync(chatId: string, now: string, transaction: SqlTransaction): Promise<boolean>;
+  /** Hides the results with these ids. Gives whether that changed something. */
+  public clearAsync(ids: readonly string[], now: string, transaction: SqlTransaction): Promise<boolean>;
+  /** Deletes results older than 14 days and the listed ones beyond the newest 100. */
+  public pruneAsync(now: number, transaction: SqlTransaction): Promise<void>;
 }
 
 /** Reads and writes the `works` and `workMessages` tables. */
@@ -25505,6 +25576,10 @@ export declare class BranchPushStore {
    * @returns Those new to a chat, those that need all their commits to decide about a pusher, and whether a teammate got a new one.
    */
   public matchAsync(found: PullRequestsMatchParams, createdAt: string, transaction: SqlTransaction): Promise<PullRequestClaims>;
+  /** Notes which of the chats' pull requests are open, and gives those that were open before and aren't among the numbers, each once. */
+  public noteOpenAsync(params: PullRequestsOpenParams, transaction: SqlTransaction): Promise<readonly CreatedPullRequest[]>;
+  /** Notes that a pull request isn't open any more. Gives the chat a merge was added for, or `null` when nothing was added. */
+  public endAsync(end: PullRequestEndParams, transaction: SqlTransaction): Promise<string | null>;
   /** Lists the pushed branches of a repository. */
   public listBranchesAsync(host: string, path: string, transaction: SqlTransaction): Promise<readonly string[]>;
   /** Gives a teammate a pull request its tool call opened. */
@@ -25847,6 +25922,10 @@ export interface IBranchPushesService {
   listOfTeammateAsync(teammateId: string): Promise<TeammatePullRequestList>;
   /** Keeps open pull requests for the teammates and chats that pushed their branches. */
   matchAsync(params: PullRequestsMatchParams): Promise<PullRequestsMatch>;
+  /** Notes which of the chats' pull requests are open, and gives those that were open before and aren't in the repository's whole list. */
+  noteOpenAsync(params: PullRequestsOpenParams): Promise<CreatedPullRequestList>;
+  /** Notes how a pull request ended; a merged one goes into the finished work of its chat, once. */
+  endAsync(params: PullRequestEndParams): Promise<void>;
 }
 
 /** Answers from the `branchPushes` table and publishes `PullRequestCreated` for each pull request new to a chat and `TeammatePullRequestsChanged` when a teammate got one. */
@@ -25855,6 +25934,8 @@ export declare class BranchPushesService implements IBranchPushesService {
   public listRepositoriesAsync(): Promise<PushedRepositoryList>;
   public listOfTeammateAsync(teammateId: string): Promise<TeammatePullRequestList>;
   public matchAsync(params: PullRequestsMatchParams): Promise<PullRequestsMatch>;
+  public noteOpenAsync(params: PullRequestsOpenParams): Promise<CreatedPullRequestList>;
+  public endAsync(params: PullRequestEndParams): Promise<void>;
 }
 
 /**

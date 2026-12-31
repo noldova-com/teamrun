@@ -56,7 +56,8 @@ export class WorkStoreService {
     .filter(t => this.words().has(t.id) || this.isPastGrace(Date.parse(t.createdAt))).map(t => new WorkingRow(t, this.textOf(t)))
     .toSorted((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt)), { equal: WorkingRow.sameAll });
   public readonly finished: Signal<readonly FinishedRow[]> = computed(() =>
-    (this.listSignal()?.finished ?? []).filter(t => !Object.isNull(this.store.conversation(t.chatId))).map(t => new FinishedRow(t)));
+    [...(this.listSignal()?.finished ?? []).map(t => FinishedRow.ofWork(t)), ...(this.listSignal()?.results ?? []).map(t => FinishedRow.ofResult(t))]
+      .filter(t => !Object.isNull(this.store.conversation(t.chatId))).toSorted((a, b) => Date.parse(b.endedAt) - Date.parse(a.endedAt)));
 
   public constructor() {
     const isShown = inject(WindowPartTokens.shown);
@@ -106,8 +107,10 @@ export class WorkStoreService {
     return this.reading ?? Promise.resolve();
   }
 
-  public async clearAsync(replyIds: readonly string[]): Promise<void> {
-    await this.context.requestAsync(Resources.formatQualifiedName(MethodName.WorkClear), new WorkClearParams(replyIds).toJson());
+  public async clearAsync(rows: readonly FinishedRow[]): Promise<void> {
+    const replyIds = rows.flatMap(t => t.isResult || Object.isNull(t.messageId) ? [] : [t.messageId]);
+    await this.context.requestAsync(Resources.formatQualifiedName(MethodName.WorkClear),
+      new WorkClearParams(replyIds, rows.filter(t => t.isResult).map(t => t.id)).toJson());
     await this.read();
   }
 

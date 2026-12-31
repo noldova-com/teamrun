@@ -13,7 +13,6 @@ import {
 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import type { Work } from "@noldova/teamrun.protocol";
 import { ButtonComponent, ButtonVariant, IconButtonComponent, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
@@ -55,22 +54,22 @@ export class TodayFinishedComponent {
   protected readonly shown: Signal<readonly HeldRow<FinishedRow>[]> = computed(() =>
     !this.isOpen() ? [] : this.isWhole() ? this.rows() : this.rows().slice(0, Resources.todayFinishedShown));
   protected readonly placed: Signal<ReadonlySet<string | null>> = computed(() =>
-    TeammateChat.inSeveral(this.shown().map(t => new TeammateChat(t.row.work.teammateId, t.row.work.chatId))));
+    TeammateChat.inSeveral(this.shown().map(t => new TeammateChat(t.row.teammateId, t.row.chatId))));
 
-  protected chatOf(work: Work): string {
-    return ConversationActions.titleOf(this.context, this.store, work.chatId);
+  protected chatOf(row: FinishedRow): string {
+    return ConversationActions.titleOf(this.context, this.store, row.chatId);
   }
 
-  protected tooltipOf(work: Work): string | null {
-    return ConversationActions.tooltipOf(this.context, this.store, work.chatId);
+  protected tooltipOf(row: FinishedRow): string | null {
+    return ConversationActions.tooltipOf(this.context, this.store, row.chatId);
   }
 
-  protected showReply(work: Work): void {
-    ConversationActions.showReplyClicked(this.context, this.store, work.chatId, work.replyId);
+  protected showReply(row: FinishedRow): void {
+    ConversationActions.showReplyClicked(this.context, this.store, row.chatId, row.messageId);
   }
 
-  protected keepReply(work: Work): Promise<void> {
-    return ConversationActions.showReplyAsync(this.context, this.store, work.chatId, work.replyId, false);
+  protected keepReply(row: FinishedRow): Promise<void> {
+    return ConversationActions.showReplyAsync(this.context, this.store, row.chatId, row.messageId, false);
   }
 
   protected showAll(): void {

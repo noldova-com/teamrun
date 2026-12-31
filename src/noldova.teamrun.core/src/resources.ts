@@ -607,10 +607,17 @@ export class Resources {
   public static readonly organizationChatTitlesMigrationId: string = "20261211020000_OrganizationChatTitles";
   public static readonly createdPullRequestsMigrationId: string = "20261212090000_CreatedPullRequests";
   public static readonly createdPullRequestsTable: string = "createdPullRequests";
-  public static readonly insertCreatedPullRequest: string = "INSERT INTO createdPullRequests (chatId, url, json, createdAt, isMatched) VALUES (?, ?, ?, ?, ?) "
+  public static readonly insertCreatedPullRequest: string = "INSERT INTO createdPullRequests (chatId, url, json, createdAt, isMatched, isOpen) "
+    + "VALUES (?, ?, ?, ?, ?, 1) "
     + "ON CONFLICT(chatId, url) DO UPDATE SET json = excluded.json, createdAt = excluded.createdAt, isMatched = 0 "
     + "WHERE createdPullRequests.isMatched = 1 AND excluded.isMatched = 0";
   public static readonly selectCreatedPullRequests: string = "SELECT json FROM createdPullRequests ORDER BY createdAt DESC, rowid DESC";
+  public static readonly openCreatedPullRequests: string = "UPDATE createdPullRequests SET isOpen = 1 WHERE isOpen = 0 "
+    + "AND json_extract(json, '$.host') = ? AND json_extract(json, '$.path') = ? AND json_extract(json, '$.number') IN (SELECT value FROM json_each(?))";
+  public static readonly selectLeftPullRequests: string = "SELECT json FROM createdPullRequests WHERE isOpen = 1 "
+    + "AND json_extract(json, '$.host') = ? AND json_extract(json, '$.path') = ? AND json_extract(json, '$.number') NOT IN (SELECT value FROM json_each(?)) "
+    + "GROUP BY url ORDER BY min(createdAt), url";
+  public static readonly endCreatedPullRequest: string = "UPDATE createdPullRequests SET isOpen = 0 WHERE url = ?";
   public static readonly deleteCreatedPullRequests: string = "DELETE FROM createdPullRequests WHERE chatId = ?";
   public static readonly branchPushesMigrationId: string = "20261215100000_BranchPushes";
   public static readonly branchPushesTable: string = "branchPushes";
@@ -1286,6 +1293,30 @@ export class Resources {
   public static readonly textBlanks: string = " \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
   public static readonly workTextLength: number = 400;
   public static readonly workAskedLength: number = 2_000;
+  public static readonly workResultsMigrationId: string = "20261231200000_WorkResults";
+  public static readonly createWorkResults: readonly string[] = [
+    "CREATE TABLE workResults (id TEXT NOT NULL PRIMARY KEY, chatId TEXT NOT NULL REFERENCES chats (id), messageId TEXT, teammateId TEXT, "
+      + "outcome TEXT NOT NULL, points INTEGER NOT NULL, text TEXT NOT NULL, endedAt TEXT NOT NULL, hiddenAt TEXT)",
+    "CREATE INDEX IX_workResults_chatId ON workResults (chatId)",
+    "CREATE INDEX IX_workResults_messageId ON workResults (messageId) WHERE messageId IS NOT NULL",
+    "ALTER TABLE createdPullRequests ADD COLUMN isOpen INTEGER NOT NULL DEFAULT 0"
+  ];
+  public static readonly insertCheckResult: string = "INSERT INTO workResults (id, chatId, messageId, teammateId, outcome, points, text, endedAt) "
+    + `VALUES (?, ?, ?, ?, ?, ?, substr(?, 1, ${Resources.workTextLength}), ?)`;
+  public static readonly insertMergeResult: string = "INSERT OR IGNORE INTO workResults (id, chatId, teammateId, outcome, points, text, endedAt) "
+    + "SELECT c.url, c.chatId, (SELECT t.teammateId FROM teammatePullRequests t WHERE t.url = c.url ORDER BY t.isMatched, t.createdAt LIMIT 1), "
+    + `?, 0, substr(?, 1, ${Resources.workTextLength}), ? FROM createdPullRequests c WHERE c.url = ? ORDER BY c.isMatched, c.createdAt LIMIT 1`;
+  public static readonly selectResultChat: string = "SELECT chatId FROM workResults WHERE id = ?";
+  public static readonly selectWorkResults: string = "SELECT json_object('id', id, 'outcome', outcome, 'points', points, 'text', text, 'chatId', chatId, "
+    + "'messageId', messageId, 'teammateId', teammateId, 'endedAt', endedAt) AS json FROM workResults WHERE endedAt >= ? AND hiddenAt IS NULL "
+    + "ORDER BY endedAt DESC, rowid DESC";
+  public static readonly hideResultsInChat: string = "UPDATE workResults SET hiddenAt = ? WHERE hiddenAt IS NULL AND chatId = ?";
+  public static readonly clearResults: string = "UPDATE workResults SET hiddenAt = ? WHERE hiddenAt IS NULL AND id IN (SELECT value FROM json_each(?))";
+  public static readonly deleteOldResults: string = "DELETE FROM workResults WHERE endedAt < ? "
+    + "OR id IN (SELECT id FROM workResults WHERE hiddenAt IS NULL ORDER BY endedAt DESC, rowid DESC LIMIT -1 OFFSET ?)";
+  public static readonly deleteCheckResult: string = "DELETE FROM workResults WHERE messageId = ?";
+  public static readonly deleteWorkResults: string = "DELETE FROM workResults WHERE chatId = ?";
+  public static readonly selectShownResults: string = "SELECT id FROM workResults WHERE hiddenAt IS NULL AND chatId = ?";
   public static readonly workIdColumn: string = "workId";
   public static readonly statusColumn: string = "status";
   public static readonly insertWork: string = "INSERT OR IGNORE INTO works (id, messageId, isFromPerson, startedAt) VALUES (?, ?, ?, ?)";
@@ -6459,6 +6490,10 @@ export class Resources {
 
   public static formatWorkCheckOutside(count: number): string {
     return `Not named here: ${count === 1 ? "1 file" : `${count} files`} outside this folder that the work changed too.`;
+  }
+
+  public static formatCheckResultId(messageId: string, at: string): string {
+    return `${messageId} ${at}`;
   }
 
   public static formatVariableToken(name: string): string {

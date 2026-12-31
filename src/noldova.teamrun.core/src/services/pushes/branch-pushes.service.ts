@@ -7,7 +7,10 @@
  */
 
 import "@noldova/context.core";
-import { Event, EventName, PullRequestsMatch, type PullRequestsMatchParams, PushedRepositoryList, TeammatePullRequestList } from "@noldova/teamrun.protocol";
+import {
+  CreatedPullRequestList, Event, EventName, type PullRequestEndParams, PullRequestsMatch, type PullRequestsMatchParams, type PullRequestsOpenParams,
+  PushedRepositoryList, TeammatePullRequestList
+} from "@noldova/teamrun.protocol";
 
 import type { IBranchPushesService } from "../../interfaces/i-branch-pushes.service.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
@@ -48,5 +51,15 @@ export class BranchPushesService implements IBranchPushesService {
     if (claims.isGiven)
       this.events.publish(new Event(EventName.TeammatePullRequestsChanged, null));
     return new PullRequestsMatch(unmatched.slice(0, Resources.unmatchedBranchLimit), claims.undecided, claims.unreadTexts);
+  }
+
+  public async noteOpenAsync(params: PullRequestsOpenParams): Promise<CreatedPullRequestList> {
+    return new CreatedPullRequestList(await this.context.database.connection.runInTransactionAsync(t => this.context.branchPushes.noteOpenAsync(params, t)));
+  }
+
+  public async endAsync(params: PullRequestEndParams): Promise<void> {
+    const chatId = await this.context.database.connection.runInTransactionAsync(t => this.context.branchPushes.endAsync(params, t));
+    if (!Object.isNull(chatId))
+      this.context.workResults.noteChanged(chatId);
   }
 }

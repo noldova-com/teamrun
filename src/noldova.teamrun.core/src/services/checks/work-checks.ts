@@ -142,7 +142,7 @@ export class WorkChecks {
       const failed = check.runs.filter(t => t.state === CheckedRunState.Failed).map(t => `${t.text}${Resources.lineSeparator}${t.output}`);
       await this.callbacks.sendMessageAsync(new MessageSendParams(chatId, CheckQuestions.sentBack(text, open, failed), null, null, [], [], teammateId, null,
         false, [], false, true), null, null, undefined);
-      await this.store.deleteAsync(messageId);
+      await this.store.deleteAsync(check);
       this.publish(chatId);
     });
   }

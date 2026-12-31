@@ -44,14 +44,22 @@ export class WorkCheckStore {
       open: kept.open.map(t => ({ number: t.number, file: t.file, line: t.line, text: t.text, reply: t.reply }))
     });
     const { messageId, chatId } = kept.check;
-    await this.context.database.connection.runInTransactionAsync(async transaction => {
+    const isChanged = await this.context.database.connection.runInTransactionAsync(async transaction => {
       await this.callbacks.requireMessageAsync(messageId, transaction);
       await transaction.executeAsync(new SqlQuery(Resources.saveWorkCheck, [messageId, chatId, json]));
+      return await this.context.workResults.keepCheckAsync(kept.check, transaction);
     });
+    if (isChanged)
+      this.context.workResults.noteChanged(chatId);
   }
 
-  public deleteAsync(messageId: string): Promise<void> {
-    return this.executeAsync(Resources.deleteWorkCheck, [messageId]);
+  public async deleteAsync({ messageId, chatId }: WorkCheck): Promise<void> {
+    const isChanged = await this.context.database.connection.runInTransactionAsync(async transaction => {
+      await transaction.executeAsync(new SqlQuery(Resources.deleteWorkCheck, [messageId]));
+      return await this.context.workResults.removeCheckAsync(messageId, transaction);
+    });
+    if (isChanged)
+      this.context.workResults.noteChanged(chatId);
   }
 
   public async trustsAsync(folder: string, commandsKey: string): Promise<boolean> {

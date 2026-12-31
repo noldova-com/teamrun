@@ -9,7 +9,10 @@
 import "@noldova/context.core";
 import type { DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
-import { CreatedPullRequest, PullRequestHead, type PullRequestsMatchParams, PushedRepository, TeammatePullRequest } from "@noldova/teamrun.protocol";
+import {
+  CreatedPullRequest, type PullRequestEndParams, PullRequestHead, type PullRequestsMatchParams, type PullRequestsOpenParams, PushedRepository,
+  TeammatePullRequest
+} from "@noldova/teamrun.protocol";
 import { JsonReader } from "@noldova/context.json";
 
 import type { BranchPush } from "../../models/branch-push.js";
@@ -77,6 +80,18 @@ export class BranchPushStore {
         undecided.push(pullRequest.head.url);
     }
     return new PullRequestClaims(created, undecided, isGiven, await this.context.issues.listUnreadTextsAsync(found, Date.now(), transaction));
+  }
+
+  public async noteOpenAsync({ host, path, numbers }: PullRequestsOpenParams, transaction: SqlTransaction): Promise<readonly CreatedPullRequest[]> {
+    const open = JSON.stringify(numbers);
+    await transaction.executeAsync(new SqlQuery(Resources.openCreatedPullRequests, [host, path, open]));
+    return (await transaction.queryAsync(new SqlQuery(Resources.selectLeftPullRequests, [host, path, open])))
+      .map(t => CreatedPullRequest.fromReader(JsonReader.parse(t.readString(Resources.jsonColumn))));
+  }
+
+  public async endAsync(end: PullRequestEndParams, transaction: SqlTransaction): Promise<string | null> {
+    await transaction.executeAsync(new SqlQuery(Resources.endCreatedPullRequest, [end.url]));
+    return Object.isNull(end.mergedAt) ? null : await this.context.workResults.addMergeAsync(end, end.mergedAt, transaction);
   }
 
   public async listBranchesAsync(host: string, path: string, transaction: SqlTransaction): Promise<readonly string[]> {

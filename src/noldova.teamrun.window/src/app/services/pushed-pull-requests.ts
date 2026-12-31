@@ -24,6 +24,7 @@ import { RateLimit } from "../models/rate-limit";
 import { TextTry } from "../models/text-try";
 import { EngineResync } from "./engine-resync";
 import { GitHubAccount } from "./github-account";
+import { PullRequestEnds } from "./pull-request-ends";
 import { PullRequestTimer } from "./pull-request-timer";
 
 export class PushedPullRequests {
@@ -32,6 +33,7 @@ export class PushedPullRequests {
 
   private readonly context: IWindowPartContext;
   private readonly timer: IPullRequestTimer;
+  private readonly ends: PullRequestEnds;
   private readonly repositories: Map<string, PushedRepositoryReads> = new Map();
   private readonly releases: readonly (() => void)[];
   private readonly listeners: Set<() => void> = new Set();
@@ -46,6 +48,7 @@ export class PushedPullRequests {
   public constructor(context: IWindowPartContext, timer: IPullRequestTimer = new PullRequestTimer()) {
     this.context = context;
     this.timer = timer;
+    this.ends = new PullRequestEnds(context);
     this.releases = [
       context.onEvent(Resources.formatQualifiedName(EventName.BranchPushed), t => this.onPushed(PushedRepository.fromJson(t))),
       context.onEvent(Resources.formatQualifiedName(EventName.StateInvalidated), () => void this.onStateAsync()),
@@ -323,9 +326,24 @@ export class PushedPullRequests {
       entry.found.clear();
     entry.open = new Set([...rows.map(t => t.reference.number), ...entry.found.values()]);
     entry.failure = null;
+    if (entry.isWhole)
+      await this.noteOpenAsync(entry.repository, entry.open);
     await this.readTextsAsync(entry);
     if (!entry.isForgotten)
       await this.findOriginalAsync(entry);
+  }
+
+  private async noteOpenAsync(repository: PushedRepository, open: ReadonlySet<number>): Promise<void> {
+    const limit = this.limit;
+    try {
+      await this.ends.noteOpenAsync(repository, open);
+    }
+    catch (error) {
+      if (!PushedPullRequests.isExpected(error))
+        throw error;
+      limit.extend(error);
+      this.context.log(Resources.formatPullRequestEndsUnread(repository.path, error.message));
+    }
   }
 
   private passTextDeadlines(entry: PushedRepositoryReads): void {

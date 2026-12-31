@@ -31,6 +31,7 @@ export class WorksService implements IWorksService, IEventListener {
   private readonly closing: AbortController = new AbortController();
   private readonly stopShown: () => void;
   private readonly stopChanged: () => void;
+  private readonly stopResults: () => void;
   private readonly recent: Set<string> = new Set();
   private readonly ended: Map<string, string> = new Map();
   private readonly seen: Set<string> = new Set();
@@ -46,6 +47,7 @@ export class WorksService implements IWorksService, IEventListener {
     this.log = log;
     this.stopShown = windows.onShown(t => this.see(t));
     this.stopChanged = context.works.onChanged(t => this.check(t));
+    this.stopResults = context.workResults.onChanged(t => this.save(() => this.showResultAsync(t)));
   }
 
   public start(): void {
@@ -55,6 +57,7 @@ export class WorksService implements IWorksService, IEventListener {
   public async stopAsync(): Promise<void> {
     this.stopShown();
     this.stopChanged();
+    this.stopResults();
     this.closing.abort();
     await this.settling;
     await this.saves.runAsync(() => Promise.resolve(), false);
@@ -65,7 +68,10 @@ export class WorksService implements IWorksService, IEventListener {
   }
 
   public async clearAsync(params: WorkClearParams): Promise<void> {
-    await this.saves.runAsync(() => this.changeAsync(t => this.context.works.clearAsync(params.replyIds, this.now(), t)), false);
+    await this.saves.runAsync(() => this.changeAsync(async t => {
+      const isWorkCleared = await this.context.works.clearAsync(params.replyIds, this.now(), t);
+      return await this.context.workResults.clearAsync(params.resultIds, this.now(), t) || isWorkCleared;
+    }), false);
   }
 
   public onEvent(event: Event): void {
@@ -143,8 +149,21 @@ export class WorksService implements IWorksService, IEventListener {
 
   private async seeAsync(chatId: string): Promise<void> {
     const seen = await this.context.works.listShownInAsync(chatId);
-    if (seen.length > 0)
-      await this.changeAsync(t => this.context.works.hideAsync(seen, this.now(), t));
+    if (seen.length === 0 && !await this.context.workResults.isShownInAsync(chatId))
+      return;
+    await this.changeAsync(async t => {
+      const isWorkHidden = await this.context.works.hideAsync(seen, this.now(), t);
+      return await this.context.workResults.hideInAsync(chatId, this.now(), t) || isWorkHidden;
+    });
+  }
+
+  private async showResultAsync(chatId: string): Promise<void> {
+    await this.context.database.connection.runInTransactionAsync(async transaction => {
+      if (this.windows.isSeen(chatId))
+        await this.context.workResults.hideInAsync(chatId, this.now(), transaction);
+      await this.context.workResults.pruneAsync(this.timer.now(), transaction);
+    });
+    this.tell();
   }
 
   private async changeAsync(change: (transaction: SqlTransaction) => Promise<boolean>): Promise<void> {
