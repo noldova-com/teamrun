@@ -637,7 +637,10 @@ export class WaitingSends {
   }
 
   private async shownOfAsync(chatId: string): Promise<WaitingMessagesPayload> {
-    return new WaitingMessagesPayload(chatId, (await this.listShownAsync(chatId)).map(t => t.withHold(this.holdOf(t))), false, await this.listNoticesAsync(chatId),
+    const shown = await this.listShownAsync(chatId);
+    const answered = await this.context.personFlags.answeredAsync(chatId,
+      shown.filter(t => t.delivery === MessageDelivery.Steer).flatMap(t => t.message.answeredFlagIds));
+    return new WaitingMessagesPayload(chatId, shown.map(t => t.withHold(this.holdOf(t, answered))), false, await this.listNoticesAsync(chatId),
       this.slow.has(chatId), this.steerableIn(chatId), this.sentIn(chatId));
   }
 
@@ -692,12 +695,12 @@ export class WaitingSends {
       await this.sendWaitingAsync(message.chatId, true);
   }
 
-  private holdOf(waiting: WaitingMessage): SteerHold | null {
+  private holdOf(waiting: WaitingMessage, answered: readonly PersonFlag[]): SteerHold | null {
     const group = this.findGroup(waiting.chatId);
     if (waiting.delivery !== MessageDelivery.Steer || waiting.fromOutside || Object.isNull(group))
       return null;
     for (const [item, run] of this.state.replyRuns)
-      if (group.includes(item) && !Object.isNull(run.steerHold) && WaitingSends.steersInto(waiting.message, item.message, []))
+      if (group.includes(item) && !Object.isNull(run.steerHold) && WaitingSends.steersInto(waiting.message, item.message, answered))
         return run.steerHold;
     return null;
   }

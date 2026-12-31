@@ -610,6 +610,39 @@ export class WaitingSendsTests {
   }
 
   @TestMethod
+  @TestData("Look", "Bob", "Alice", "Tool")
+  @TestData("Look", "Alice", "Bob", "null")
+  @TestData("@Alice look", "Alice", "Bob", "null")
+  @TestData("@Alice look", "Bob", null, "Tool")
+  @TestData("@Bob look", "Alice", null, "null")
+  public async saysWhyASteerWaitsOnlyByTheReplyOfTheTeammateItIsFor(text: string, chosen: string, flagged: string | null, hold: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const provider = await host.createProviderAsync();
+    const members: Teammate[] = [];
+    for (const name of ["Alice", "Bob"])
+      members.push(await host.teammates.createAsync(new TeammateCreateParams(name, null, provider.id, Harness.Provider, null, null)));
+    for (const member of members)
+      await host.chats.addMemberAsync(new ChatMemberParams(chat.id, member.id));
+    const memberOf = (name: string): Teammate => Listed.at(members.filter(t => t.name === name), 0);
+    const release = WaitingSendsTests.holdFirst(host);
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice start", null, null, [], [memberOf("Alice").id]));
+    await host.adapter.requested(1);
+    host.adapter.lastListener?.onSteerable?.(null, SteerHold.Tool);
+    const running = Listed.at((await host.messages.listAsync(new MessageListParams(chat.id, null))).filter(t => t.author === MessageAuthor.Provider), 0);
+    const flags = Object.isNull(flagged) ? []
+      : [(await host.personFlags.addAsync(running.withTeammate(memberOf(flagged).id, flagged), "Which branch?")).id];
+
+    await host.engine.addWaitingAsync(new WaitingMessageAddParams(new MessageSendParams(chat.id, text, null, null, [],
+      members.filter(t => text.includes(`@${t.name}`)).map(t => t.id), memberOf(chosen).id, null, false, flags), MessageDelivery.Steer));
+    const holds = (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.map(t => String(t.hold));
+    release();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(hold, holds.join());
+  }
+
+  @TestMethod
   public async steersOneMessageAtATimeAndLeavesFailedOnesNamedOnesAndOtherChatsAlone(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const project = await host.openProjectAsync();
