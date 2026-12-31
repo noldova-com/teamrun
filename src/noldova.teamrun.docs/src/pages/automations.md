@@ -8,10 +8,12 @@ Automations run while TeamRun is open.
 
 Choose **Manage automations** in the View menu, or in Settings › TeamRun under **Teammates and providers**.
 
-The page lists your automations in groups, by what starts them, each with its next start and how its last run ended.
+The page lists your automations in groups, by what starts them, each with how its last run ended and, when there is room, its next start.
 **Runs**, below them, lists the newest runs; choose one to open its chat.
 Fold a group by its heading; it stays as you left it.
 A dot on a folded heading says that something inside waits for you, failed or turned itself off.
+
+![The Automations page, with two automations at a set time, one on GitHub, and their newest runs by day](/screenshots/automations.png)
 
 ## Add an automation
 
@@ -23,6 +25,8 @@ A dot on a folded heading says that something inside waits for you, failed or tu
 
 The sentence at the top of the form says in words when it starts and who does the work.
 You can have up to 50 automations.
+
+![The form of a new automation, with what to do, its name, its teammate, when it starts, its chat and its permission mode](/screenshots/automations-form.png)
 
 You can also ask a teammate for one, such as "do this every Monday at 9": see [Suggesting an automation](tools.md#suggesting-an-automation).
 
