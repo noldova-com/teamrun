@@ -2189,9 +2189,10 @@ export class ChatStoreService {
   }
 
   private async stopSent({ result, waiting }: MessageSendOutcome, conversationId: string): Promise<boolean> {
+    const replyIds = (result?.replies ?? []).map(t => t.id);
     if (!Object.isNull(waiting))
       return await this.removeSent(waiting);
-    await this.stopStarted((result?.replies ?? []).map(t => t.id), conversationId);
+    await this.stopStarted(replyIds, conversationId);
     return false;
   }
 
