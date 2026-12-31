@@ -14,8 +14,8 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { ApprovalAsk, AutomationMode, AutomationSend, ChatEngine, PermissionAnswer, PermissionAsk, Resources, TurnDetail } from "@noldova/teamrun.core";
 import { type Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, type Chat, ChatIdParams,
   ChatMemberModeParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams, DetailKind, Harness, type Message,
-  MessageListParams, MessageSendParams, MessageStatus, MethodName, ProviderKind, ReplyPlan, Request, SenderAutomation, SenderEnvironment, type Teammate, TeammateCreateParams,
-  TeammateUpdateParams } from "@noldova/teamrun.protocol";
+  MessageListParams, MessageSendParams, MessageStatus, MethodName, ProviderKind, ReplyPlan, Request, SenderAutomation, SenderEnvironment, type Teammate,
+  TeammateCreateParams, TeammateUpdateParams } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
