@@ -102,7 +102,8 @@ describe("HistoryComponent's light rows", () => {
     const checkOf = (messageId: string, state: WorkCheckState, step: string = ""): WorkCheck =>
       new WorkCheck("c1", messageId, "ben", "Ben", "Codex", "Lead", state, SampleData.timestamp, step);
     const checks = [done, checkOf("m5", WorkCheckState.Accepted), checkOf("m7", WorkCheckState.Failed, "The checker left."),
-      checkOf("m9", WorkCheckState.Stopped), checkOf("m11", WorkCheckState.Running, "Reads the change"), checkOf("m13", WorkCheckState.Done), checkOf("m15", WorkCheckState.Done)];
+      checkOf("m9", WorkCheckState.Stopped), checkOf("m11", WorkCheckState.Running, "Reads the change"), checkOf("m13", WorkCheckState.Done),
+      checkOf("m15", WorkCheckState.Done)];
     const isSettled = (): boolean => checks.filter(t => t.state === WorkCheckState.Done)
       .every(t => !Object.isNull(WorkCheckStoreService.of(feed.context).newsOf(t)));
 
