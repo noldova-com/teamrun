@@ -65,14 +65,14 @@ test("a reply that ends while another page covers its chat is listed as finished
       await expect(finished.getByRole("listitem")).toHaveCount(1);
       await DocsTeam.openAsync(page, DocsTeam.CHAT);
       await showTodayAsync();
-      await expect(finished.getByRole("listitem"), `${asked}: the reply was seen`).toHaveCount(0);
+      await expect(finished, `${asked}: the reply was seen`).toHaveCount(0);
     }
     const panel = await askAsync("Kept in front", front);
     await endAsync(front);
     await expect(panel.getByText("The fifth answer.", { exact: true })).toBeVisible();
     await showTodayAsync();
     await expect(list.getByRole("region", { name: /^Working now/u }).getByRole("listitem")).toHaveCount(0);
-    await expect(finished.getByRole("listitem"), "the reply that ended in view isn't listed").toHaveCount(0);
+    await expect(finished, "the reply that ended in view isn't listed").toHaveCount(0);
     expect(app.unexpectedFailures).toEqual([]);
   })))));
 });
