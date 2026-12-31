@@ -251,6 +251,29 @@ describe("WaitingMessagesComponent", () => {
     expect(Waiting.action("edit").getAttribute("aria-disabled")).toBe("true");
   });
 
+  it("shows the menu button of only the row under the pointer once another row's menu is closed with the mouse, and of the row the keyboard is in", async () => {
+    PointedRow.applyLook();
+    await list.renderAsync();
+    await list.listAsync("c1", Waiting.waiting("w1", "look again"), Waiting.waiting("w2", "then the docs"));
+    const buttons = list.rows.map(t => Waiting.present(t.querySelector<HTMLButtonElement>(".nol-teamrun-waiting-menu")));
+    const [pressed, other] = [Waiting.present(buttons[0]), Waiting.present(buttons[1])];
+    const shown = (): string[] => buttons.map(t => getComputedStyle(t).opacity);
+
+    await userEvent.click(pressed);
+    await Wait.until(() => expect(document.querySelector("nol-menu")).not.toBeNull());
+    const open = shown();
+    await userEvent.click(pressed);
+    await Wait.until(() => expect(document.querySelector("nol-menu")).toBeNull());
+    await userEvent.hover(other);
+    await Wait.until(() => expect(shown()).toEqual(["0", "1"]));
+    const focused = document.activeElement;
+    await userEvent.tab();
+    await userEvent.tab({ shift: true });
+
+    expect([open, focused]).toEqual([["1", "0"], pressed]);
+    expect([shown(), document.activeElement]).toEqual([["1", "1"], pressed]);
+  });
+
   it("offers nothing for a message that is being sent, also in a menu that was open, says so in Waiting's tooltip, and moves nothing in its row", async () => {
     PointedRow.applyLook();
     await list.renderAsync();

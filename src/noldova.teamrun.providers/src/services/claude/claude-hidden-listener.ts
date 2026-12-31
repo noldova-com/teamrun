@@ -56,7 +56,7 @@ export class ClaudeHiddenListener implements ITurnListener {
       summary, this.#diagnostics.hideValue(ask.payload),
       ask.options.map(t => ApprovalOption.fromJson(this.#diagnostics.hideValue(t.toJson()))), ask.isSummaryWhole && summary === ask.summary,
       Object.isNull(ask.hidden) ? null : new HiddenRequest(this.#diagnostics.hide(ask.hidden.summary),
-        this.#diagnostics.hideValue(ask.hidden.payload))), signal);
+        this.#diagnostics.hideValue(ask.hidden.payload)), ask.followsMode), signal);
   }
 
   public async onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal): Promise<readonly QuestionAnswer[] | null> {
@@ -126,6 +126,10 @@ export class ClaudeHiddenListener implements ITurnListener {
 
   public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold: SteerHold | null = null): void {
     this.#listener.onSteerable?.(Object.isNull(steer) ? null : t => this.steerAsync(steer, t), hold);
+  }
+
+  public onModeSwitchable(switchTo: ((mode: string) => Promise<boolean>) | null): void {
+    this.#listener.onModeSwitchable?.(switchTo);
   }
 
   public onProgramExit(code: number | null, signal: string | null): void {

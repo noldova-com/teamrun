@@ -307,6 +307,7 @@ export class RequestDispatcherTests {
   @TestMethod
   public async routesTeammateAndMembershipOperationsAndInvalidatesOnlyMutations(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["ask", "plan"];
     const provider = await host.createProviderAsync();
     const chat = await host.createChatAsync();
     const created = Teammate.fromJson(await RequestDispatcherTests.succeed(host, MethodName.TeammateCreate,

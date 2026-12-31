@@ -3285,7 +3285,7 @@ describe("ComposerComponent", () => {
       .toEqual([null, Resources.permissionsGlyph, false]);
   });
 
-  it("sets the named teammate's mode for this chat only after asking for an unrestricted one, marks the permission button while it runs in it, and follows its default again", async () => {
+  it("sets the named teammate's mode for this chat only after asking for an unrestricted one, marks the permission button while it runs in it, and takes the mode that is its default as a choice of its own", async () => {
     const data = new TeammateFixture(context);
     withModes();
     await prepare();
@@ -3300,7 +3300,7 @@ describe("ComposerComponent", () => {
       .toEqual([[["c1", "alice", "full-access"]], 0, null, "Full Access", Resources.unrestrictedModeGlyph]);
     await chooseMode("Default");
     await Wait.until(() => expect(risky()).toBeNull());
-    expect([memberModes().at(-1), modeLabel(), risky()]).toEqual([["c1", "alice", null], "Default", null]);
+    expect([memberModes().at(-1), modeLabel(), risky()]).toEqual([["c1", "alice", "auto"], "Default", null]);
   });
 
   it("starts a chat at the named teammate's own default, tags it with the teammate's name, and links to change that default", async () => {
@@ -3373,7 +3373,7 @@ describe("ComposerComponent", () => {
 
       expect([before, tags]).toEqual([["Default", null], [["Default", Resources.defaultModeTag, "true"], ["Read Only", "", "false"], ["Full Access", "", "false"],
         [Resources.formatChangeDefaultMode("Alice"), "", "null"]]]);
-      expect(memberModes()).toEqual([["c1", "alice", "full-access"], ["c1", "alice", null]]);
+      expect(memberModes()).toEqual([["c1", "alice", "full-access"], ["c1", "alice", "auto"]]);
     });
 
     it("names it for each of several recipients, and warns of none", async () => {
@@ -3409,7 +3409,7 @@ describe("ComposerComponent", () => {
     };
     const rowNames = (): string[][] => modeRows().map(t => [String(t[0]), String(t[4])]);
 
-    it.each([1, 2])("shows the mode saved for the chat though its list of %i no longer has it, and clears it once the default is chosen", async count => {
+    it.each([1, 2])("shows the mode saved for the chat though its list of %i no longer has it, and saves the default as chosen", async count => {
       new TeammateFixture(context).members = [new ChatMember("c1", "alice", "t", null, false, "gone")];
       listing(modes.slice(0, count));
       await prepare();
@@ -3425,7 +3425,7 @@ describe("ComposerComponent", () => {
 
       expect([saved, rows]).toEqual([Resources.formatUnlisted("gone"), [[Resources.formatUnlisted("gone"), "true"],
         ...modes.slice(0, count).map(t => [t.name, "false"]), [Resources.formatChangeDefaultMode("Alice"), "null"]]]);
-      expect(memberModes()).toEqual([["c1", "alice", null]]);
+      expect(memberModes()).toEqual([["c1", "alice", "auto"]]);
     });
 
     it.each([false, true])("lets the person follow the teammate's default again when it lists no mode (its list failed: %s)", async isFailed => {
@@ -3448,21 +3448,19 @@ describe("ComposerComponent", () => {
       expect([memberModes(), access().disabled]).toEqual([[["c1", "alice", null]], true]);
     });
 
-    it("clears the mode saved for the chat once its row is chosen, also when the teammate's default has become that mode", async () => {
+    it("saves nothing when the row of the mode saved for the chat is chosen again, also when the teammate's default has become that mode", async () => {
       const data = new TeammateFixture(context);
       data.members = [new ChatMember("c1", "alice", "t", null, false, "auto")];
       data.teammates = data.teammates.map(t => t.id === data.alice.id
         ? new Teammate(t.id, t.name, t.role, t.providerId, t.harness, t.model, t.effort, t.createdAt, t.updatedAt, null, "auto") : t);
       listing(modes.slice(0, 1));
-      const store = await prepare();
+      await prepare();
       await render();
       await ready();
 
       await chooseMode("Default");
-      await Wait.until(() => expect(store.membersOf("c1").map(t => t.mode)).toEqual([null]));
-      await chooseMode("Default");
 
-      expect([modeLabel(), memberModes()]).toEqual(["Default", [["c1", "alice", null]]]);
+      expect([modeLabel(), memberModes()]).toEqual(["Default", []]);
     });
 
     it("offers the teammate's default on a row of its own when the list has only the mode saved for the chat", async () => {
@@ -11352,9 +11350,9 @@ describe("ComposerComponent", () => {
               await AccessibilityFixture.expectFitsZoomedAsync(menu, () => fixture.whenStable());
             });
 
-        it.each([0, 1])("clears the chat's mode in the picker's menu too, once the permissions fold into it, for an agent that learns its modes and lists %i", async count => {
+        it.each([0, 1])("takes the default in the picker's menu too, once the permissions fold into it, for an agent that learns its modes and lists %i", async count => {
           context.answer(MethodName.ProviderKindList, () => [ProviderKind.fromJson({ ...SampleData.codex.toJson(), learnsModes: true }).toJson(), SampleData.claude.toJson()]);
-          people.members = [new ChatMember("c1", "alice", "t", null, false, count === 0 ? "gone" : "auto")];
+          people.members = [new ChatMember("c1", "alice", "t", null, false, "gone")];
           await open(100, null, false, "a1", modes.slice(0, count));
           await resize(13.75);
           expect(levelOf()).toBe(ComposerBar.accessInMenu);
@@ -11363,7 +11361,7 @@ describe("ComposerComponent", () => {
           await click(item(Resources.chatPermissionsLabel));
           await click(item(count === 0 ? Resources.formatOwnDefaultMode("Alice") : "Default"));
 
-          await Wait.until(() => expect(memberModes()).toEqual([["c1", "alice", null]]));
+          await Wait.until(() => expect(memberModes()).toEqual([["c1", "alice", count === 0 ? null : "auto"]]));
         });
 
         it("moves the chat's permissions to the top of the picker's menu once the button folds, opening the same modes, and back to the bar once it fits again", async () => {

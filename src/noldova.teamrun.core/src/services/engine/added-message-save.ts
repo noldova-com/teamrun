@@ -42,6 +42,9 @@ export class AddedMessageSave implements ISendSave<WaitingMessage> {
     return this.added;
   }
 
+  public requireAllowed(): void {
+  }
+
   public repliesOf(): readonly Message[] {
     return [];
   }

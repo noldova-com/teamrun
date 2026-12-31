@@ -207,7 +207,7 @@ export class SendPlanner {
     for (let round = 1; ; round++) {
       let shown: string | null = null;
       if (!Object.isNull(plan.origin)) {
-        shown = Object.isNull(allowed) ? await this.permissions.askSendAsync(plan.origin, await this.askOfAsync(plan, params), params.text, signal) : allowed.binding;
+        shown = Object.isNull(allowed) ? await this.askAsync(plan, plan.origin, params, signal) : allowed.binding;
         plan = await this.planSendAsync(params, true, plan.origin);
       }
       try {
@@ -219,6 +219,11 @@ export class SendPlanner {
       }
       plan = await this.planSendAsync(params, true, plan.origin);
     }
+  }
+
+  private async askAsync(plan: SendPlan, origin: ReplyWork, params: MessageSendParams, signal: AbortSignal | undefined): Promise<string> {
+    const run = await this.permissions.requireRunAsync(origin, plan.chat.id, signal);
+    return await this.permissions.askSendAsync(run, origin, await this.askOfAsync(plan, params), params.text, signal);
   }
 
   private static isChanged(error: unknown): boolean {
@@ -242,18 +247,29 @@ export class SendPlanner {
       const attachments = this.attachments.save(params.attachments);
       let answered: readonly PersonFlag[] = [];
       let usedOrder: readonly string[] = [];
+      let modeVersion: number | undefined;
+      const requireSender = (): void => {
+        if (!Object.isNull(origin)
+          && (origin.run.isCancelled || Object.isNull(params.senderToken) || this.state.turns.get(params.senderToken) !== origin))
+          throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
+        if (!Object.isUndefined(sending) && sending.modeGeneration !== generation)
+          throw new ServiceException(ErrorCode.Unauthorized, Resources.sendNotAllowed, [chat.id]);
+      };
+      const requireAllowed = (): void => {
+        requireSender();
+        if (!Object.isUndefined(sending) && (!sending.isModeSettled || sending.modeVersion !== modeVersion))
+          throw new ServiceException(ErrorCode.Conflict, Resources.sendChangedBeforeAllowed, [chat.id]);
+      };
       const storeAsync = async (transaction: SqlTransaction): Promise<StoredSend> => {
         await this.requireUnmovedAsync(chat, transaction);
         const busy = !Object.isNull(await this.savingSends.findOpenReplyAsync(chat.id, transaction)) || !Object.isNull(this.findGroup(chat.id));
         const joining = Object.isNull(sender) && Object.isNull(place) ? null : this.findGroup(chat.id);
         if (busy && Object.isNull(joining))
           throw new ReplyInProgressException(chat);
-        if (!Object.isNull(origin) && (Object.isNull(params.senderToken) || this.state.turns.get(params.senderToken) !== origin))
-          throw new ServiceException(ErrorCode.Unauthorized, Resources.senderTurnEnded, []);
-        if (!Object.isUndefined(sending) && sending.modeGeneration !== generation)
-          throw new ServiceException(ErrorCode.Unauthorized, Resources.sendNotAllowed, [chat.id]);
+        requireSender();
         if (!Object.isNull(group) && joining !== group)
           throw new ServiceException(ErrorCode.Conflict, Resources.replyEndedWhileSent, [chat.id]);
+        modeVersion = sending?.modeVersion;
         used = Object.isNull(origin) ? plan : await this.planSendAsync(params, false, origin, null, transaction);
         if (!Object.isNull(origin) && (await this.askOfAsync(used, params, transaction)).binding !== shown)
           throw new ServiceException(ErrorCode.Conflict, Resources.sendChangedBeforeAllowed, [chat.id]);
@@ -315,6 +331,7 @@ export class SendPlanner {
       };
       const { message, pending, wake, opening, joined, joining, flags, moved } = await this.savingSends.saveAsync(send, new SentMessageSave(chat.id,
         storeAsync,
+        requireAllowed,
         (stored, transaction) => this.takeBackAsync(stored, answered, send.mark, transaction),
         () => this.attachments.discard(attachments),
         () => this.removals.finishAsync(AttachmentNames.sent(attachments.map(t => t.path)),
@@ -547,6 +564,8 @@ export class SendPlanner {
       }
     }
     bound.push(SendPlanner.digestOf(params.text));
+    if (!Object.isNull(plan.origin))
+      bound.push(await this.permissions.sendModeAsync(plan.origin, transaction));
     if (params.attachments.length > 0)
       bound.push(params.attachments.map(t => SendPlanner.digestOf(JSON.stringify([t.name, t.mediaType, t.data, t.path, t.grant]))));
     const title = plan.chat.title;

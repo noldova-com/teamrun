@@ -68,13 +68,14 @@ import { ContextMenuOpenedDirective } from "../context-menu-opened.directive";
 import { OrganizationTypeIconComponent } from "../organization-type-icon/organization-type-icon.component";
 import { RenameDialogComponent } from "../rename-dialog/rename-dialog.component";
 import { TeammateStatusComponent } from "../teammate-status/teammate-status.component";
+import { RowMenuOpenDirective } from "./row-menu-open.directive";
 import { TreeItemDirective } from "./tree-item.directive";
 
 @Component({
   selector: "nol-teamrun-projects-view",
   imports: [CdkDrag, CdkDragHandle, CdkDropList, CdkScrollable, ChatPullRequestIconsComponent, ContextMenuOpenedDirective, ContextMenuTriggerDirective,
     IconButtonComponent, MenuComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, NgTemplateOutlet, OrganizationTypeIconComponent,
-    SectionHeaderActionDirective, SectionHeaderComponent, TeammateStatusComponent, TooltipDirective, TreeItemDirective],
+    RowMenuOpenDirective, SectionHeaderActionDirective, SectionHeaderComponent, TeammateStatusComponent, TooltipDirective, TreeItemDirective],
   providers: [ChatStoreService.provider, NeedsYouService.provider, ProjectsLayoutService.provider],
   templateUrl: "./projects-view.component.html",
   styleUrl: "./projects-view.component.css"

@@ -40,6 +40,11 @@ describe("ComposerBar", () => {
     expect([bar(2_000).fold(), bar(2_000, gaugeWidths, 140, 400).fold()]).toEqual([ComposerBar.unfolded, ComposerBar.buttonShort]);
   });
 
+  it("has room for a word more beside the permissions' whole name only where nothing else would give way", () => {
+    expect([779, 778.9, 635, 634.9, 525, 524.9, 300, 150].map(t => bar(t).hasRoomBesideAccess(60)))
+      .toEqual([true, false, true, false, true, false, false, false]);
+  });
+
   it("keeps what it measured", () => {
     const measured = bar(400);
 

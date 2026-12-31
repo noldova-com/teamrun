@@ -108,6 +108,10 @@ export class ClaudeChat {
   private mayBeIn: readonly PermissionMode[] = [];
   private placedIn: PermissionMode | null = null;
   private leaving: Promise<void> | null = null;
+  private readonly switches: Set<Promise<void>> = new Set();
+  private switchable: ITurnListener | null = null;
+  private chosenMode: PermissionMode | null = null;
+  private planReturns: number = 0;
   private readonly requestTimeout: number;
   private token: string | null;
   private servers: Record<string, McpServerConfig> = {};
@@ -308,8 +312,63 @@ export class ClaudeChat {
     }
   }
 
+  public async modeSettledAsync(): Promise<void> {
+    while (this.switches.size > 0)
+      await Promise.all(this.switches);
+  }
+
+  public workModeOf(asked: PermissionMode): PermissionMode {
+    return this.chosenMode ?? asked;
+  }
+
+  private offerModes(listener: ITurnListener): void {
+    if (this.switchable === listener)
+      return;
+    this.withdrawModes(this.switchable);
+    this.switchable = listener;
+    listener.onModeSwitchable?.(mode => this.switchModeAsync(listener, ClaudeModes.of(mode)));
+  }
+
+  private withdrawModes(listener: ITurnListener | null): void {
+    if (Object.isNull(listener) || this.switchable !== listener)
+      return;
+    this.switchable = null;
+    this.chosenMode = null;
+    listener.onModeSwitchable?.(null);
+  }
+
+  private async switchModeAsync(listener: ITurnListener, mode: PermissionMode): Promise<boolean> {
+    if (this.switchable !== listener || this.planReturns > 0 || [mode, ...this.mayBeIn].includes(Resources.autoPermissionMode))
+      return false;
+    const settled = Promise.withResolvers<void>();
+    this.switches.add(settled.promise);
+    try {
+      await this.setPermissionMode(this.sentModeOf(mode));
+    }
+    catch (error) {
+      if (error instanceof TimeoutException) {
+        this.retire(Resources.claudeModeUnknownCause);
+        throw error;
+      }
+      this.diagnostics.write(Resources.formatClaudeModeRefused(ClaudeModes.nameOf(mode), this.diagnostics.describe(error)));
+      return false;
+    }
+    finally {
+      this.switches.delete(settled.promise);
+      settled.resolve();
+    }
+    if (this.switchable !== listener)
+      return false;
+    this.chosenMode = mode;
+    return true;
+  }
+
+  private sentModeOf(mode: PermissionMode): PermissionMode {
+    return mode === Resources.bypassPermissionMode && !this.launch.isUnrestricted ? Resources.acceptEditsPermissionMode : mode;
+  }
+
   public async leavePlan(mode: PermissionMode): Promise<string> {
-    await this.setPermissionMode(mode);
+    await this.setPermissionMode(this.sentModeOf(mode));
     return mode;
   }
 
@@ -324,8 +383,14 @@ export class ClaudeChat {
   }
 
   public async returnToPlan(): Promise<void> {
-    await Promise.allSettled([this.leaving]);
-    await this.switchTo(Resources.planPermissionMode);
+    this.planReturns += 1;
+    try {
+      await Promise.allSettled([this.leaving]);
+      await this.switchTo(Resources.planPermissionMode);
+    }
+    finally {
+      this.planReturns -= 1;
+    }
     const listener = this.listener;
     if (this.placedIn === Resources.planPermissionMode && !Object.isNull(listener) && !Object.isUndefined(listener.onPlanReturned))
       listener.onPlanReturned();
@@ -342,6 +407,7 @@ export class ClaudeChat {
   }
 
   public async ensureMode(mode: PermissionMode, listener: ITurnListener, signal: AbortSignal | null = null): Promise<string | null> {
+    await this.modeSettledAsync();
     const narrower = this.mayBeIn.every(t => t === mode || t === Resources.planPermissionMode);
     try {
       if (this.mode !== mode)
@@ -467,12 +533,12 @@ export class ClaudeChat {
   }
 
   public decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, agentId?: string,
-    reason: string | null = null): Promise<PermissionResult> {
-    return this.steering.whileAskingAsync(() => this.askAsync(toolName, input, signal, toolUseId, agentId, reason));
+    reason: string | null = null, followsMode: boolean = false): Promise<PermissionResult> {
+    return this.steering.whileAskingAsync(() => this.askAsync(toolName, input, signal, toolUseId, agentId, reason, followsMode));
   }
 
   private async askAsync(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, agentId: string | undefined,
-    reason: string | null): Promise<PermissionResult> {
+    reason: string | null, followsMode: boolean): Promise<PermissionResult> {
     const subAgent = this.subAgents.ofTask(agentId);
     const owner = subAgent?.owner;
     const asked = new Set<ClaudeTurn>();
@@ -485,7 +551,8 @@ export class ClaudeChat {
       }
       asked.add(turn);
       try {
-        return await turn.decide(toolName, input, signal, toolUseId, subAgent?.agent.description ?? null, owner ?? null, reason);
+        return await turn.decide(toolName, input, signal, toolUseId, subAgent?.agent.description ?? null, owner ?? null, reason,
+          followsMode && !this.isPlanning);
       }
       catch (error) {
         if (Object.isUndefined(subAgent) || signal.aborted || !FailureDescriber.isClosedRun(error))
@@ -716,8 +783,10 @@ export class ClaudeChat {
       await turn.handle(rateLimit, query);
     if (!Object.isNull(turn) && message.type === Resources.resultMessageType && await this.continueAsync(turn, message))
       return;
-    if (!Object.isNull(turn) && message.type !== Resources.resultMessageType)
+    if (!Object.isNull(turn) && message.type !== Resources.resultMessageType) {
       this.steering.follow(turn.turnListener, query);
+      this.offerModes(turn.turnListener);
+    }
     if (!Object.isNull(turn) && message.type === Resources.streamEventType && message.event.type === Resources.messageStartEventType)
       this.dropEnded();
     const refusal = message.type === Resources.resultMessageType && !Object.isNull(this.pending) && this.pending.turn === turn
@@ -1121,7 +1190,13 @@ export class ClaudeChat {
     prepareAsync: () => Promise<void> = () => Promise.resolve()): Promise<boolean> {
     const planning = this.isPlanning;
     const asked = ClaudeModes.of(wake.mode);
-    const turn = this.beginWake(wake, wake.planFirst ? () => this.leavePlan(asked) : () => this.leaveReturnedPlan(asked), hasEnded);
+    const turn = this.beginWake(wake, wake.planFirst ? () => this.leavePlan(this.workModeOf(asked))
+      : () => this.leaveReturnedPlan(this.workModeOf(asked)), hasEnded);
+    await this.modeSettledAsync();
+    if (this.retiredFor === Resources.claudeModeUnknownCause) {
+      await this.abandonTurnAsync(turn, Resources.formatClaudeWakeModeRefused(ClaudeModes.nameOf(asked), Resources.claudeModeUnknownCause));
+      return false;
+    }
     if (!await this.refreshedAsync(turn))
       return false;
     if (!Object.isNull(this.token))
@@ -1392,6 +1467,7 @@ export class ClaudeChat {
     this.waker = null;
     this.returnFromWake();
     this.steering.release(waker.wake);
+    this.withdrawModes(waker.wake);
     this.admitted = false;
     this.renewing = null;
     this.rateLimit = null;
@@ -1449,6 +1525,7 @@ export class ClaudeChat {
       return;
     this.pending = null;
     this.steering.release(pending.turn.turnListener);
+    this.withdrawModes(pending.turn.turnListener);
     if (this.replying === pending.turn)
       this.replying = null;
     if (!Object.isNull(pending.ended))
@@ -1655,6 +1732,7 @@ export class ClaudeChat {
     this.waker = null;
     this.returnFromWake();
     this.steering.release(waker.wake);
+    this.withdrawModes(waker.wake);
     this.admitted = false;
     this.renewing = null;
     this.unstarted.stop();

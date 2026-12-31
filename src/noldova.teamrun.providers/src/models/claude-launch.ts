@@ -53,6 +53,10 @@ export class ClaudeLaunch {
     return new ClaudeLaunch(new Map([...parts].map(([cause, value]) => [cause, JSON.stringify(value)])));
   }
 
+  public get isUnrestricted(): boolean {
+    return this.parts.get(Resources.claudeModeCause) === JSON.stringify(Resources.bypassPermissionMode);
+  }
+
   public withTrustOf(other: ClaudeLaunch): ClaudeLaunch {
     return new ClaudeLaunch(new Map([...this.parts, ...[...other.parts].filter(([cause]) => cause === Resources.claudeTrustCause)]));
   }

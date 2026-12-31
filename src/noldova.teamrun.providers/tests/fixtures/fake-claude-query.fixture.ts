@@ -343,6 +343,8 @@ export class FakeClaudeQuery implements IClaudeQuery {
 
     return canUseTool(step.toolName, step.input, { signal: step.controller.signal, toolUseID: step.toolUseId, requestId: "req-fake",
       ...step.agentId === undefined ? {} : { agentID: step.agentId }, ...step.decisionReason === undefined ? {} : { decisionReason: step.decisionReason },
-      ...step.matchedAskRule === undefined ? {} : { matchedAskRule: step.matchedAskRule } });
+      ...step.matchedAskRule === undefined ? {} : { matchedAskRule: step.matchedAskRule },
+      ...step.decisionReasonType === undefined ? {} : { decisionReasonType: step.decisionReasonType },
+      ...step.requiresUserInteraction === undefined ? {} : { requiresUserInteraction: step.requiresUserInteraction } });
   }
 }
