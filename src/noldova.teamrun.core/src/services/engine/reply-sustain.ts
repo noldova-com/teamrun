@@ -132,12 +132,11 @@ export class ReplySustain {
   }
 
   private async claimedAsync(item: ReplyWork): Promise<SustainChoice | null> {
-    const { chatId, teammateId } = item.message;
     for (;;) {
-      const called = await this.teammates.findAsync(teammateId);
-      const order = Object.isNull(called) ? null : await this.orders.followedByAsync(await this.chats.teammateInAsync(called, chatId));
+      const orders = await this.orders.listAsync();
       const choice = await this.chosenAsync(item);
-      if (Object.isNull(choice) || Object.isNull(order) || await this.claimAsync(choice, order, chatId))
+      const order = Object.isNull(choice) ? null : orders.find(t => t.isFollowedBy(choice.teammate)) ?? null;
+      if (Object.isNull(choice) || Object.isNull(order) || await this.claimAsync(choice, order, item.message.chatId))
         return choice;
     }
   }
