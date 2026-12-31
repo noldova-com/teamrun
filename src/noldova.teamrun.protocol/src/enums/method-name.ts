@@ -185,6 +185,7 @@ export enum MethodName {
   ReminderCancel = "ReminderCancel",
   WorkCheckList = "WorkCheckList",
   WorkCheckRead = "WorkCheckRead",
+  WorkCheckChanges = "WorkCheckChanges",
   WorkCheckStart = "WorkCheckStart",
   WorkCheckStop = "WorkCheckStop",
   WorkCheckAccept = "WorkCheckAccept",

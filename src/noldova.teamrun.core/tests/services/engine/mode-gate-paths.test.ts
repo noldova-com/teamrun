@@ -303,6 +303,51 @@ export class ModeGatePathsTests {
   }
 
   @TestMethod
+  @TestData("before")
+  @TestData("building")
+  @TestData("starting")
+  public async checksPlanFirstAgainWhenContinuingAfterApproval(when: string): Promise<void> {
+    let building: (() => Promise<void>) | null = null;
+    await using host = await CoreHost.createAsync(false, false, undefined, undefined, async () => {
+      const change = building;
+      building = null;
+      await change?.();
+      return null;
+    });
+    const { chat, bob } = await ModeGatePathsTests.arrangePlanAsync(host);
+    const run = host.adapter.runTurn.bind(host.adapter);
+    let checks = 0;
+    host.adapter.runTurn = async (request, listener, signal) => {
+      const again = async (): Promise<void> => {
+        const answer = await host.dispatcher.dispatch(new Request("again", MethodName.ChatSetPlanFirst, new ChatPlanFirstParams(chat.id, true).toJson()));
+        Assert.isFalse(answer.hasErrors);
+      };
+      if (request.requiresSession) {
+        if (when === "starting")
+          await again();
+        const before = host.adapter.plannedSessions.length;
+        const continued = await run(request, listener, signal);
+        checks = host.adapter.plannedSessions.length - before;
+        return continued;
+      }
+      const first = await run(request, listener, signal);
+      host.adapter.approvalAsk = null;
+      if (when === "before")
+        await again();
+      if (when === "building")
+        building = again;
+      listener.onProgramExit?.(0, null);
+      return new TurnResult(TurnOutcome.Failed, first.nativeSessionId, first.observed, "exit 0");
+    };
+    const pending = await ModeGatePathsTests.pendingAsync(host, chat, bob);
+    await host.engine.decideAsync(new ApprovalDecideParams(pending.id, "yes"));
+    await host.engine.waitForIdle();
+    Assert.areEqual(2, host.adapter.requests.length);
+    Assert.areEqual(when !== "starting", host.adapter.requests[1]?.requested.planFirst);
+    Assert.areEqual(when === "starting" ? 1 : 0, checks);
+  }
+
+  @TestMethod
   @TestData("leaving", "false,false")
   @TestData("storing", "true,false")
   public async keepsAMemberPlanningWhenPlanFirstIsTurnedOnAgainAfterItsPlanWasApprovedAndCountsALaterApproval(during: string, first: string): Promise<void> {

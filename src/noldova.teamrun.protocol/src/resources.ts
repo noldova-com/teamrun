@@ -166,11 +166,13 @@ export class Resources {
   public static readonly runsField: string = "runs";
   public static readonly unsureField: string = "unsure";
   public static readonly limitsField: string = "limits";
-  public static readonly changedSinceField: string = "changedSince";
   public static readonly replyField: string = "reply";
   public static readonly candidatesField: string = "candidates";
   public static readonly commandsField: string = "commands";
   public static readonly commandsKeyField: string = "commandsKey";
+  public static readonly filesKeyField: string = "filesKey";
+  public static readonly uncomparedField: string = "uncompared";
+  public static readonly seenKeyField: string = "seenKey";
   public static readonly isTrustedField: string = "isTrusted";
   public static readonly goneFoldersField: string = "goneFolders";
   public static readonly isReadableField: string = "isReadable";
@@ -294,6 +296,7 @@ export class Resources {
   public static readonly writeField: string = "write";
   public static readonly unansweredIdField: string = "unansweredId";
   public static readonly lastWriteField: string = "lastWrite";
+  public static readonly writeIdField: string = "writeId";
   public static readonly draftAttachmentsTooMany: string = "A draft holds at most 10 attachments.";
   public static readonly draftRevisionInvalid: string = "A draft's revision is a positive whole number.";
   public static readonly draftBaseRevisionInvalid: string = "The revision a draft's write is based on is a whole number, 0 when the draft was never written.";

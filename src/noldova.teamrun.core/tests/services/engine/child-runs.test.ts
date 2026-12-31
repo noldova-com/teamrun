@@ -954,6 +954,69 @@ export class ChildRunsTests {
   }
 
   @TestMethod
+  public async keepsTheRunningHelpersRowAndRequestsWhenItsParentContinues(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const question = new ApprovalQuestion("platform", "Platform", "Which platform?", [new QuestionOption("Desktop app", "The window")], false, false, false);
+    const chosen = new QuestionAnswer("platform", ["Desktop app"], null);
+    const close = Promise.withResolvers<void>();
+    const run = host.adapter.runTurn.bind(host.adapter);
+    let replyId = String.empty;
+    let waiting = -1;
+    host.adapter.runTurn = async (request, listener, signal) => {
+      const result = await run(request, listener, signal);
+      if (request.requiresSession || Object.isNull(SenderEnvironment.read(request.environment)))
+        return result;
+      listener.onProgramExit?.(0, null);
+      return new TurnResult(TurnOutcome.Failed, result.nativeSessionId, result.observed, "exit 0");
+    };
+    host.adapter.holdTurn = async request => {
+      const token = SenderEnvironment.read(request.environment);
+      if (Object.isNull(token)) {
+        const listener = host.adapter.lastListener;
+        Assert.isNotNull(listener);
+        await listener.onDetailAsync(new TurnDetail(DetailKind.Note, "Checking", null, "step"));
+        await Promise.all([
+          listener.onApprovalRequested(new ApprovalAsk("tool", ApprovalKind.Command, "exec", "Run npm test", null, [ChildRunsTests.allow])),
+          listener.onQuestionsAsked(new QuestionAsk("ask", "AskUserQuestion", [question]))
+        ]);
+        await listener.onDetailAsync(new TurnDetail(DetailKind.Note, "Checked after the restart", null, "step"));
+      }
+      else if (!request.requiresSession) {
+        await host.engine.startSubAgentAsync(new SubAgentStartParams(token, "helper", "Check the tests", "Run the tests."));
+        await close.promise;
+      }
+      else {
+        const pending = await host.approvals.listPendingAsync(replyId);
+        waiting = pending.length;
+        for (const approval of pending)
+          await host.engine.decideAsync(approval.kind === ApprovalKind.Question ? new ApprovalDecideParams(approval.id, Resources.answerOptionId, [chosen])
+            : new ApprovalDecideParams(approval.id, ChildRunsTests.allow.id));
+        await host.engine.waitSubAgents(new SubAgentWaitParams(token, [], 50));
+      }
+    };
+    const reply = await ChildRunsTests.sendAsync(host, chat);
+    replyId = reply.id;
+    try {
+      await host.until("both requests from the helper", async () => (await host.approvals.listPendingAsync(reply.id)).length === 2, host.runs());
+    }
+    finally {
+      close.resolve();
+    }
+    await host.engine.waitForIdle();
+    Assert.areEqual(2, waiting);
+    const stored = await host.messages.findAsync(reply.id);
+    Assert.isNotNull(stored);
+    const rows = stored.details.filter(t => t.kind === DetailKind.SubAgent);
+    Assert.areEqual(1, rows.length);
+    Assert.areEqual(SubAgentStatus.Completed, (await ChildRunsTests.rowOfAsync(host, reply)).status);
+    const step = stored.details.find(t => t.text === "Checked after the restart");
+    Assert.isDefined(step);
+    Assert.isFalse(stored.details.some(t => t.text === "Checking"));
+    Assert.areEqual(rows[0]?.sequence, step.parentSequence);
+  }
+
+  @TestMethod
   public async asksTheHelpersApprovalsAndQuestionsInTheParentsReplyNamingItsRow(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

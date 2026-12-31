@@ -31,6 +31,7 @@ export class WakeTurnTests {
     const signal = new AbortController().signal;
     const picked = new SharedMcpSelection([], ["One was left out."]);
 
+    await wake.whenReplyEndsAsync();
     const before = await wake.selectServersAsync(null, signal);
     wake.selectServersWith(() => Promise.resolve(picked));
 

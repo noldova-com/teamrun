@@ -249,6 +249,7 @@ import { ModelCatalogCache } from "./model-catalog-cache";
 import { OrganizationCatalog } from "./organization-catalog";
 import { PlanReads } from "./plan-reads";
 import { StepTextBudget } from "./step-text-budget";
+import { WorkCheckStoreService } from "./work-check-store.service";
 
 export class ChatStoreService {
   public static readonly terminals: InjectionToken<ITerminalLauncher> =
@@ -671,6 +672,7 @@ export class ChatStoreService {
   public dispose(): void {
     this.disposed = true;
     this.stepTexts.dispose();
+    WorkCheckStoreService.release(this.context);
     this.selectionGeneration += 1;
     this.snapshots.clear();
     this.messageIndexes.clear();
@@ -4342,6 +4344,7 @@ export class ChatStoreService {
       return;
     window.generation += 1;
     window.loading = null;
+    WorkCheckStoreService.leave(this.context, window.conversationId);
     this.linkedFolders.delete(window.conversationId);
     this.linkedFiles.delete(window.conversationId);
     this.approvalSignals.clear();
@@ -4402,7 +4405,8 @@ export class ChatStoreService {
       const [page, listed] = await Promise.all([
         Object.isUndefined(position) || position.isFollowing ? this.fetchView(conversationId, null, null)
           : this.fetchView(conversationId, position.sequence + 1, position.sequence),
-        this.readApprovals(MethodName.ApprovalList, t => new ApprovalListParams(conversationId, t).toJson(), [])
+        this.readApprovals(MethodName.ApprovalList, t => new ApprovalListParams(conversationId, t).toJson(), []),
+        WorkCheckStoreService.of(this.context).openAsync(conversationId)
       ]);
       if (!this.isCurrent(window, generation))
         return false;

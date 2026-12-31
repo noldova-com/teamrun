@@ -439,6 +439,7 @@ export class Resources {
   public static readonly acpSessionCapabilitiesField: string = "sessionCapabilities";
   public static readonly acpResumeCapabilityField: string = "resume";
   public static readonly acpLoadSessionCapabilityField: string = "loadSession";
+  public static readonly acpSessionUnavailable: string = "The agent could not reopen the session for the interrupted reply.";
   public static readonly acpKeepsNoSessions: string = "the agent can't open a session again once its program has ended.";
   public static readonly acpCloseCapabilityField: string = "close";
   public static readonly acpAdditionalDirectoriesField: string = "additionalDirectories";

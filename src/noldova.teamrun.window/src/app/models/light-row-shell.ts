@@ -39,7 +39,7 @@ export class LightRowShell {
         widths.set(selector, new LightTextWidth(part));
     }
     const lines = new Map([[Resources.lightFilesTitleSelector, look.files?.title ?? null], [Resources.lightErrorSelector, look.error],
-      [Resources.lightOutcomeSelector, look.outcome]]);
+      [Resources.lightOutcomeSelector, look.outcome], [Resources.lightCheckTextSelector, null]]);
     if ([...lines].some(([selector, text]) => (full.querySelector(selector)?.textContent ?? null) !== text))
       return null;
     const stats = full.querySelector(Resources.lightStatsSelector);

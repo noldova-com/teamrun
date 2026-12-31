@@ -51,37 +51,52 @@ LICENSE file in the root directory of this source tree.
     @for (limit of work().limits; track $index) {
       <div class="row"><span class="material-symbols-rounded icon soft" aria-hidden="true">visibility_off</span><p>{{ limit }}</p></div>
     }
-    @if (work().changedSince.length > 0) {
-      <div class="row">
-        <span class="material-symbols-rounded icon open" aria-hidden="true">history</span>
-        <p><span class="name">Changed after the check:</span> {{ changed() }}</p>
-      </div>
-    }
   </div>
-  @if (isSending()) {
+  @if (isDone()) {
+    <div class="row since" [attr.aria-live]="isPressed() ? 'polite' : null">
+      @if (news(); as read) {
+        <span class="material-symbols-rounded icon" [class]="hasChanges() ? 'open' : 'soft'" aria-hidden="true">history</span>
+        <p [nolTooltip]="read.names" [nolTooltipTruncated]="true">
+          <span [class]="hasChanges() ? 'name' : 'soft'">{{ read.said }}</span>@if (hasChanges()) {&ngsp;<span class="soft">{{ read.names }}</span>}
+        </p>
+      }
+    </div>
+  }
+  @if (draft().asked() !== null) {
     <textarea #words nol-text-field class="words" rows="2" [placeholder]="'What should ' + work().writer + ' change?'"
-      [attr.aria-label]="'What should ' + work().writer + ' change?'" [value]="draft()" (input)="write($event.target)" (keydown.escape)="leave()"></textarea>
+      [attr.aria-label]="'What should ' + work().writer + ' change?'" [value]="draft().text()"
+      (input)="write($event.target)" (keydown.escape)="leave()"></textarea>
+    @if (isOutdated()) {
+      <p class="soft" role="alert">{{ outdated }}</p>
+    }
   }
   @if (problem(); as text) {
     <p class="soft" role="alert">{{ text }}</p>
   }
   <div class="acts" role="group" aria-label="The checked work">
-    @if (isSending()) {
-      <button type="button" nol-button [variant]="primary" [attr.aria-disabled]="draft().trim() === '' ? 'true' : null" (click)="sendBack()">Send back</button>
+    @if (draft().asked() !== null) {
+      @if (!isOutdated()) {
+        <button type="button" nol-button [variant]="primary" [attr.aria-disabled]="draft().text().trim() === '' ? 'true' : null"
+          (click)="sendBack()">Send back</button>
+      } @else if (!work().isRunning) {
+        <button type="button" nol-button [variant]="primary" (click)="take()">I've read it</button>
+      }
       <button type="button" nol-button [variant]="secondary" (click)="leave()">Cancel</button>
     } @else {
       @if (work().isRunning) {
         <button type="button" nol-button [variant]="secondary" (click)="stopped.emit()">Stop the check</button>
       } @else {
         @if (isDone()) {
-          <button type="button" nol-button [variant]="isClean() ? primary : secondary" (click)="accepted.emit()">
+          <button type="button" nol-button [variant]="isClean() && !hasChanges() ? primary : secondary" (click)="accept()">
             {{ isClean() ? "Accept" : "Accept as it is" }}
           </button>
         }
-        <button #back type="button" nol-button [variant]="secondary" (click)="isSending.set(true)">Send back</button>
-        <ng-content select="[nolCheckedAgain]" />
+        <button #back type="button" nol-button [variant]="secondary" (click)="open()">Send back</button>
       }
       <button type="button" nol-button [variant]="secondary" (click)="shown.emit()">Show the change</button>
+      @if (!work().isRunning) {
+        <ng-content select="[nolCheckedAgain]" />
+      }
     }
   </div>
 </nol-card>

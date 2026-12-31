@@ -33,6 +33,8 @@ export class AuthorRound {
   public async askAsync(faults: readonly CheckerFault[]): Promise<readonly Message[]> {
     const { signal, check: { writer } } = this.running;
     const ids = (await this.sendAsync(faults)).replies.map(t => t.id);
+    if (ids.length === 0)
+      throw new WorkCheckException(Resources.formatWorkCheckGone(writer));
     try {
       for (;;) {
         const answers = await Promise.all(ids.map(t => this.callbacks.requireMessageAsync(t)));
@@ -56,7 +58,8 @@ export class AuthorRound {
     const sender = new MessageSender(chatId, checkerId, checker);
     for (;;) {
       try {
-        return await this.callbacks.sendMessageAsync(params, CheckQuestions.fixesAsked(checker, faults), null, signal, sender);
+        return await this.callbacks.sendMessageAsync(params, CheckQuestions.fixesAsked(checker, faults), null, signal, sender,
+          false, null, null, null, null, this.reply.id);
       }
       catch (error) {
         if (!(error instanceof ReplyInProgressException))

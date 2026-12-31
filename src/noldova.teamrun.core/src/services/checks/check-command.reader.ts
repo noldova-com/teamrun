@@ -7,7 +7,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
 
 import "@noldova/context.core";
@@ -18,15 +18,18 @@ import { JsonObjects } from "../../models/json-objects.js";
 import { Resources } from "../../resources.js";
 
 export class CheckCommandReader {
-  private static readonly none: CheckCommands = new CheckCommands(null, null, String.empty);
+  private static readonly none: CheckCommands = new CheckCommands(null, null, String.empty, String.empty);
 
   public static async readAsync(folder: string): Promise<CheckCommands> {
-    const names = await readdir(folder).catch((): string[] => []);
-    const scripted = names.includes(Resources.packageManifestFile) ? await CheckCommandReader.ofScriptsAsync(folder, names) : CheckCommandReader.none;
+    const place = await realpath(folder).catch(() => null);
+    if (Object.isNull(place))
+      return CheckCommandReader.none;
+    const names = await readdir(place).catch((): string[] => []);
+    const scripted = names.includes(Resources.packageManifestFile) ? await CheckCommandReader.ofScriptsAsync(place, names) : CheckCommandReader.none;
     if (scripted.all.length > 0)
       return scripted;
     const [, build, test] = Resources.workCheckTools.find(([pattern]) => names.some(t => pattern.test(t))) ?? [null, null, null];
-    return CheckCommandReader.of(folder, build, test, {});
+    return CheckCommandReader.of(place, build, test, {});
   }
 
   private static async ofScriptsAsync(folder: string, names: readonly string[]): Promise<CheckCommands> {
@@ -51,10 +54,10 @@ export class CheckCommandReader {
     }
   }
 
-  private static of(folder: string, build: string | null, test: string | null, scripts: JsonObject): CheckCommands {
+  private static of(place: string, build: string | null, test: string | null, scripts: JsonObject): CheckCommands {
     if (Object.isNull(build) && Object.isNull(test))
       return CheckCommandReader.none;
-    const key = createHash(Resources.keyDigestAlgorithm).update(JSON.stringify([folder, build, test, scripts])).digest("hex");
-    return new CheckCommands(build, test, key);
+    const key = createHash(Resources.keyDigestAlgorithm).update(JSON.stringify([place, build, test, scripts])).digest("hex");
+    return new CheckCommands(build, test, key, place);
   }
 }

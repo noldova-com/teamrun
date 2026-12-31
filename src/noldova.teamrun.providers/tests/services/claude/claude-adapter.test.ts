@@ -60,6 +60,7 @@ import { ScriptedMessagesServer } from "../../fixtures/scripted-messages-server.
 import { OfferedSettingsCase } from "../../fixtures/offered-settings-case.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixture.js";
+import { ProcessExit } from "../../../src/models/process-exit.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { RunningProgramsStarter } from "../../fixtures/running-programs-starter.fixture.js";
 import { SdkMessages } from "../../fixtures/sdk-messages.fixture.js";
@@ -71,6 +72,7 @@ import { StepLimitRun } from "../../fixtures/step-limit-run.fixture.js";
 import { TemporaryDirectory } from "../../fixtures/temporary-directory.fixture.js";
 import { TestSteps } from "../../fixtures/test-steps.fixture.js";
 import { ToolAskStep } from "../../fixtures/tool-ask-step.fixture.js";
+import { TestProgram } from "../../fixtures/test-program.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
 import { WaitForCloseStep } from "../../fixtures/wait-for-close-step.fixture.js";
 import { WaitForInputStep } from "../../fixtures/wait-for-input-step.fixture.js";
@@ -80,6 +82,55 @@ import { WatchingProcessStarter } from "../../fixtures/watching-process-starter.
 @TestClass
 export class ClaudeAdapterTests {
   private static readonly TIPS: Settings["spinnerTipsOverride"] = { excludeDefault: true, tips: ["TeamRun"] };
+
+  @TestMethod
+  public async refusesToContinueAnInterruptedReplyInAFreshSession(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const session = "gone";
+    host.factory.next = new FakeClaudeQuery([SdkMessages.failure(session, "error_during_execution", ["No conversation found with session ID: gone"])]);
+    host.factory.queued.push(new FakeClaudeQuery([SdkMessages.init("fresh", "none", null, []), SdkMessages.success("fresh", "ok")]));
+    const listener = new RecordingTurnListener();
+    const request = ClaudeAdapterTests.resumeRequest(host, session).continueIn(session);
+
+    const result = await adapter.runTurn(request, listener, new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Failed, result.outcome);
+    Assert.areEqual(session, result.nativeSessionId);
+    Assert.isFalse(result.isSent);
+    Assert.areEqual(0, listener.starts.length);
+  }
+
+  @TestMethod
+  @TestData(null)
+  @TestData(143)
+  @TestData(0)
+  @TestData(1)
+  public async reportsTheProgramsExitDuringAReply(code: number | null): Promise<void> {
+    using host = new ClaudeTestHost();
+    const programs = new ProgramRecorder();
+    const environment = { ...process.env, TEAMRUN_FAKE_CLAUDE_TURN: "control", TEAMRUN_FAKE_CLAUDE_STDIN: host.directory.resolve("received"),
+      TEAMRUN_FAKE_CLAUDE_EXIT: String(code ?? "hold") };
+    const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeTestHost.FAKE_CLAUDE_PATH, []), environment, "0.0.1-test",
+      new AgentSdkQueryFactory(programs.wrap(new RunningProgramsStarter())), host.runner, host.versionReader, host.timings);
+    const listener = new RecordingTurnListener();
+
+    const run = adapter.runTurn(host.createRequest("Hello"), listener, new AbortController().signal);
+    if (Object.isNull(code)) {
+      await Wait.untilOrSettled(() => listener.starts.length > 0, run);
+      const server = programs.started[0];
+      Assert.isDefined(server);
+      Assert.isTrue(TestProgram.end(server.processId));
+    }
+    const result = await run;
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Failed, result.outcome);
+    Assert.areEqual("12345678-1234-4123-8123-123456789012", result.nativeSessionId);
+    const expected = Object.isNull(code) ? process.platform === "win32" ? new ProcessExit(1, null) : new ProcessExit(null, "SIGTERM") : new ProcessExit(code, null);
+    Assert.areEqual(JSON.stringify([expected]), JSON.stringify(listener.programExits), programs.closed.map(t => t.stderr).join("\n"));
+  }
 
   @TestMethod
   public async readsTheFolderWithThreeToolsAndTheFileRulesOnlyForACheckersTurn(): Promise<void> {
@@ -616,6 +667,81 @@ export class ClaudeAdapterTests {
       Assert.areEqual(0, listener.details.length);
     }
     finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async reportsTheExitToTheWakeAndSendsTheHeldMessageOnce(cancel: boolean): Promise<void> {
+    using host = new ClaudeTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider().withOwnMcpServers(true);
+    const own = new GateStep();
+    const query = new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-held", "none", null, []),
+      SdkMessages.taskStarted("s-held", "server", undefined, true, "npm start"),
+      SdkMessages.taskStarted("s-held", "watcher", undefined, true, "npm run watch"),
+      new StampedStep(SdkMessages.success("s-held", "First")),
+      SdkMessages.taskNotification("s-held", "server", "completed", host.directory.resolve("missing.output")),
+      SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.text("The server stopped")], "claude-opus-5"),
+      own,
+      new FailureStep(new Error("program closed"))
+    ]);
+    host.factory.next = query;
+    host.factory.queued.push(new FakeClaudeQuery([
+      new WaitForInputStep(),
+      SdkMessages.init("s-held", "none", null, []),
+      new StampedStep(SdkMessages.success("s-held", "Continued")),
+      new WaitForInputStep(),
+      new StampedStep(SdkMessages.success("s-held", "Second answer")),
+      new WaitForCloseStep()
+    ]));
+    const request = (prompt: string, resume: string | null, token: string): TurnRequest => new TurnRequest(provider, host.directory.path, prompt,
+      new RequestedSettings("claude", null, null), resume, [], null, null, { [ProtocolResources.senderTokenVariable]: token });
+    const listener = new RecordingTurnListener();
+    const waiting = Promise.withResolvers<void>();
+    const finished = Promise.withResolvers<void>();
+    listener.wakeTurn = new WakeTurn({}, false, undefined, null, undefined, undefined, undefined, 0, () => {
+      waiting.resolve();
+      return finished.promise;
+    });
+    const follower = new RecordingTurnListener();
+    const woken = listener.wakeTurn.follow(follower, new AbortController().signal);
+    const second = new RecordingTurnListener();
+    const stop = new AbortController();
+
+    try {
+      await adapter.runTurn(request("First", null, "token-one"), listener, new AbortController().signal);
+      await own.reached;
+      const next = adapter.runTurn(request("Second", "s-held", "token-two"), second, stop.signal);
+      await Wait.until(() => second.starts.length === 1, "The held message's turn did not start.");
+      host.factory.onExit?.(0, null);
+      own.open();
+      Assert.areEqual(TurnOutcome.Failed, (await woken).outcome);
+      if (cancel) {
+        await waiting.promise;
+        stop.abort();
+        Assert.areEqual(TurnOutcome.Failed, (await next).outcome);
+        Assert.areEqual("First", host.factory.promptTexts.join());
+        Assert.areEqual(1, host.factory.queries.length);
+        return;
+      }
+      const continued = await adapter.runTurn(request("Wake", "s-held", "wake-token").continueIn("s-held"), follower, stop.signal);
+      finished.resolve();
+      const result = await next;
+      Assert.areEqual(TurnOutcome.Completed, continued.outcome, continued.error ?? "Continuation");
+      Assert.areEqual(JSON.stringify([new ProcessExit(0, null)]), JSON.stringify(follower.programExits));
+      Assert.areEqual(0, second.programExits.length);
+      Assert.areEqual(TurnOutcome.Completed, result.outcome, result.error ?? "Second");
+      Assert.areEqual(2, host.factory.queries.length);
+      Assert.areEqual(`First,${CoreResources.continueAfterExit},Second`, host.factory.promptTexts.join());
+    }
+    finally {
+      finished.resolve();
+      own.open();
+      await adapter.shutdown();
+    }
   }
 
   @TestMethod

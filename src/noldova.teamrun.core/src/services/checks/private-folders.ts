@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 import "@noldova/context.core";
+import { resolve } from "node:path";
+
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ErrorCode, PrivateFolder, PrivateFoldersPayload } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -55,8 +57,8 @@ export class PrivateFolders {
     const list = await this.listAsync(seen);
     if (list.state === PrivateListState.Unreadable)
       return new PrivateFoldersPayload(false);
-    await this.rememberListAsync(list, seen);
     try {
+      await this.rememberListAsync(list, seen);
       const gone = await this.goneAsync(list, seen);
       return new PrivateFoldersPayload(true, await this.groupedAsync(list.folders), await this.groupedAsync(gone));
     }
@@ -70,10 +72,10 @@ export class PrivateFolders {
     const list = await this.listAsync(seen);
     if (list.state === PrivateListState.Unreadable)
       return new PrivateStanding(PrivateStandingState.Unreadable);
-    await this.rememberListAsync(list, seen);
-    if (await this.reader.isPrivateAsync(folder, list))
-      return new PrivateStanding(PrivateStandingState.Private);
     try {
+      await this.rememberListAsync(list, seen);
+      if (await this.reader.isPrivateAsync(folder, list))
+        return new PrivateStanding(PrivateStandingState.Private);
       const gone = await this.touchingAsync(folder, await this.groupedAsync(await this.goneAsync(list, seen)));
       return new PrivateStanding(gone.length === 0 ? PrivateStandingState.Open : PrivateStandingState.Asked, gone);
     }
@@ -115,14 +117,14 @@ export class PrivateFolders {
   }
 
   public async removeAsync(folder: PrivateFolder): Promise<void> {
-    const { entries } = folder;
+    const { entries, place } = folder;
     await this.writer.removeAsync(async list => {
       await this.requireFollowedAsync();
       if (!PrivateFolders.hasExactly(await this.groupedAsync(list.folders), folder))
         throw new ServiceException(ErrorCode.Conflict, Resources.privateFolderNotListed, [...entries]);
-      return entries;
+      return [...entries, place];
     });
-    await this.forgetAsync(entries);
+    await this.forgetAsync([...entries, place]);
   }
 
   private async requireFollowedAsync(): Promise<void> {
@@ -185,7 +187,7 @@ export class PrivateFolders {
       const place = await PrivateFolderReader.realAsync(entry);
       places.set(place, [...places.get(place) ?? [], entry]);
     }
-    return [...places].flatMap(([place, led]) => led.slice(0, 1).map(t => new PrivateFolder(t, place, led)));
+    return [...places].flatMap(([place, led]) => led.slice(0, 1).map(t => new PrivateFolder(led.find(u => resolve(u) !== place) ?? t, place, led)));
   }
 
   private async isAnyAsync(folders: readonly string[], test: (folder: string) => Promise<boolean>): Promise<boolean> {
@@ -206,8 +208,17 @@ export class PrivateFolders {
   }
 
   private async rememberListAsync(list: PrivateFolderList, seen: readonly string[]): Promise<void> {
-    if (list.state === PrivateListState.Read)
-      await this.rememberAsync([Resources.seenPrivateList, ...list.folders].filter(t => !seen.includes(t)));
+    if (list.state !== PrivateListState.Read)
+      return;
+    const known = [Resources.seenPrivateList, ...list.folders, ...await this.realOfAsync(list.folders)];
+    if (list.freed.some(t => known.includes(t.folder)))
+      await this.writer.forgetFreedAsync(known);
+    await this.rememberAsync(known.filter(t => !seen.includes(t)));
+  }
+
+  private async realOfAsync(folders: readonly string[]): Promise<readonly string[]> {
+    const places = await Promise.all(folders.map(t => PrivateFolderReader.realAsync(t).catch(() => null)));
+    return places.filter(t => t !== null);
   }
 
   private rememberAsync(folders: readonly string[]): Promise<void> {

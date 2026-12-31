@@ -22,6 +22,7 @@ import { PendingRequest } from "../../models/pending-request.js";
 import { TailBuffer } from "../../models/tail-buffer.js";
 import type { ProcessCommand } from "../../models/process-command.js";
 import type { ProviderTimings } from "../../models/provider-timings.js";
+import { ProcessExit } from "../../models/process-exit.js";
 import { Resources } from "../../resources.js";
 import type { StartedProcess } from "../process/started-process.js";
 
@@ -90,6 +91,11 @@ export class AcpClient {
       const listener = this.listener;
       void this.endLeftovers(child).then(() => this.enqueue(() => this.reportExit(listener)));
     });
+  }
+
+  public get unexpectedExit(): ProcessExit | null {
+    const child = this.child;
+    return !this.stopping && !Object.isNull(child) && child.hasExited ? new ProcessExit(child.exitCode, child.signalCode) : null;
   }
 
   public get processId(): number | null {

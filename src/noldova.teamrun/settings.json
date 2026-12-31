@@ -445,6 +445,7 @@
     { "name": "teamrun.abilities", "title": "What each provider can do" },
     { "name": "teamrun.apiKeys", "title": "API keys" },
     { "name": "teamrun.instructions", "title": "Instructions" },
-    { "name": "teamrun.scratchFolders", "title": "Scratch folders" }
+    { "name": "teamrun.scratchFolders", "title": "Scratch folders" },
+    { "name": "teamrun.privateFolders", "title": "Private folders" }
   ]
 }

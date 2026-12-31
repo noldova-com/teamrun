@@ -22,16 +22,19 @@ export class Draft {
   public readonly revision: number;
   public readonly updatedAt: string;
   public readonly answeredFlags: readonly AnsweredFlag[];
+  public readonly writeId: string | null;
 
   public constructor(
     chatId: string, text: string, attachments: readonly MessageAttachment[], missing: readonly string[], revision: number, updatedAt: string,
-    answeredFlags: readonly AnsweredFlag[] = []) {
+    answeredFlags: readonly AnsweredFlag[] = [], writeId: string | null = null) {
     ArgumentException.throwIfNullOrWhitespace(chatId, Resources.chatIdField);
     ArgumentException.throwIfNullOrWhitespace(updatedAt, Resources.updatedAtField);
     if (!Number.isSafeInteger(revision) || revision < 1)
       throw new ArgumentException(Resources.draftRevisionInvalid, Resources.revisionField);
     for (const name of missing)
       ArgumentException.throwIfNullOrWhitespace(name, Resources.missingField);
+    if (!Object.isNull(writeId))
+      ArgumentException.throwIfNullOrWhitespace(writeId, Resources.writeIdField);
 
     this.chatId = chatId;
     this.text = text;
@@ -40,6 +43,7 @@ export class Draft {
     this.revision = revision;
     this.updatedAt = updatedAt;
     this.answeredFlags = [...answeredFlags];
+    this.writeId = writeId;
   }
 
   public static fromJson(value: unknown, path?: string): Draft {
@@ -54,7 +58,8 @@ export class Draft {
       reader.readStringArray(Resources.missingField),
       reader.readInteger(Resources.revisionField),
       reader.readNonBlankString(Resources.updatedAtField),
-      reader.hasField(Resources.answeredFlagsField) ? reader.readObjectArray(Resources.answeredFlagsField).map(t => AnsweredFlag.fromReader(t)) : []);
+      reader.hasField(Resources.answeredFlagsField) ? reader.readObjectArray(Resources.answeredFlagsField).map(t => AnsweredFlag.fromReader(t)) : [],
+      reader.hasField(Resources.writeIdField) ? reader.readNonBlankString(Resources.writeIdField) : null);
   }
 
   public toJson(): JsonObject {
@@ -65,7 +70,8 @@ export class Draft {
       [Resources.missingField]: [...this.missing],
       [Resources.revisionField]: this.revision,
       [Resources.updatedAtField]: this.updatedAt,
-      ...(this.answeredFlags.length === 0 ? {} : { [Resources.answeredFlagsField]: this.answeredFlags.map(t => t.toJson()) })
+      ...(this.answeredFlags.length === 0 ? {} : { [Resources.answeredFlagsField]: this.answeredFlags.map(t => t.toJson()) }),
+      ...(Object.isNull(this.writeId) ? {} : { [Resources.writeIdField]: this.writeId })
     };
   }
 }

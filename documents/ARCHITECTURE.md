@@ -71,6 +71,8 @@ The folders a person marks as private are in `private-folders.json`, in the fold
 A folder on the list, one inside it and one that holds it are private, and every folder is while the file can't be read, as Core's `PrivateFolderReader` tells.
 `PrivateFolders` keeps the folders it saw on the list in `seenPrivateFolders`: one that leaves the list without a click counts as private until the person answers, and a list that is gone is written again.
 `PrivateFolderWriter` changes the file only while it holds `private-folders.json.lock`, puts a whole new file in its place, keeps the fields it doesn't know, and notes a folder the person took off under `freed`, so another app doesn't ask about it.
+When the list holds such a folder again, or an entry leads to it, `PrivateFolders` drops the note, so the folder is asked about when it leaves the list later.
+It remembers where each entry leads also while another entry can't be followed.
 
 Core also has a testing entry, `@noldova/teamrun.core/testing`, which `src/api/testing.ts` and its declarations `src/api/testing.d.ts` give.
 It holds the test doubles in Core's `src/testing/`, `ManualTimer` and `ManualDelay`, which Core's and Providers' specs share; the main entry never exports them, and a spec checks that.
@@ -335,6 +337,18 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The teammate's own then doesn't count there: the reply starts without that setting, and the model's own default applies.
   The window sends them for a model whose list lacks the teammate's own effort or speed, and for **Model default** as the speed of a teammate with one of its own.
   A choice without them is still checked with the teammate's own and refused, so a teammate's tool or the command line learns what the model offers.
+- When a provider program ends during a reply, the adapter passes its exit code and signal to `ITurnListener.onProgramExit`.
+  `ReplyRun` logs both and distinguishes a termination signal (HUP, INT, KILL or TERM) or its shell exit code from a program that exits with code 0 before it finishes the reply.
+  For either kind of exit, a sent turn with a native session on a provider that can resume gets one automatic continuation in that session.
+  This applies to replies to a person or teammate and to replies started by a background command, a sub-agent or a reminder.
+  Compaction never continues this way.
+  `ReplyTurns` builds the new part as it would a first launch in the current mode, checking Plan first again even after an earlier approval.
+  Its items get their own IDs in the same reply.
+  An unfinished request from the old program is withdrawn, while a running helper keeps its row and requests.
+  A message waiting behind a wake waits for that reply to end before it uses the session.
+  `TurnRequest.continueIn` asks the provider to check what finished before continuing, without sending the original prompt, command or attachments again.
+  This request requires the original session, so the adapter fails if it cannot reopen it.
+  A second exit leaves the reply failed, and a requested stop or a crash gets no automatic continuation.
 - A teammate's provider in one chat is `ChatMemberSettings.providerId`, in the JSON only when it's set; without one the chat uses the teammate's own.
   `Teammate.inChat` gives the teammate as that chat runs it, on the chat's provider with only the chat's model, effort and speed, and without the teammate's own mode and context window, which belong to its own provider; the engine, the wakes, the hand-offs and the window all ask it.
   `ChatEngine.setMemberSettingsAsync` moves it: it refuses with a conflict while a reply in the chat is open, puts the teammate's session aside, and carries the mode over with the same authority or less, as a usage hand-off does.
@@ -535,6 +549,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The draft it read says which flags the text answers, not what the window remembers of the chat, since another window may have changed the draft.
   Each save and discard carries Desktop's key of the window, `windowKey`, and an id of its own.
   Core applies it, raises the draft's revision and records it as that window's last write, with its id, its revision and its stored files in order, all in one transaction; the `draftWrites` table keeps one such row per chat and window.
+  The draft itself names the save that stored it, `writeId`, so any window can tell that a kept text was typed on top of it, also once the closed window's row is gone.
+  A draft stored before drafts named their save is matched by the window's own last write, while that write's revision is still the draft's.
   A save or a discard without an answer may have reached Core, so the draft counts as unsaved, and the window reads the draft before it writes again, naming that write.
   When it is the window's last recorded write, it was applied, so the window compares with exactly that text and knows its new files' stored paths; otherwise it wasn't, and the read raises the revision in the same transaction, so a copy of it that arrives later is refused.
   A new file of that write which another window's newer draft no longer holds stays in the box and is stored again, since the window never learned that it was saved.
@@ -559,7 +575,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   With that call it gives a function that returns the text, so a close or a quit that can't save it, because the runtime doesn't answer or the save fails, such as on a full disk, keeps it on the device in Noldova Desktop; its files aren't kept.
   Each `ChatDraft` keeps its text under a key of its own, so it never takes the place of one that an earlier close kept and that isn't back in the draft yet.
   With the text go the chat's id, the revision of the draft it was changed from, the id of a save that got no answer, and the keys of the kept texts that it already holds, which the next start leaves out.
-  At the next start `ComposerDraftService` reads what was kept and puts each text into its chat's draft once that draft is read: it takes the place of the draft it was changed from and of one whose lines it holds, stays out when the draft already holds its lines, and else goes below it.
+  At the next start `ComposerDraftService` reads what was kept and puts each text into its chat's draft once that draft is read: it takes the place of the draft it was changed from, also when the closed window's save without an answer stored that draft, and of one whose lines it holds, stays out when the draft already holds its lines, and else goes below it.
+  Of several kept texts, the one changed from the stored draft goes first, so another text joined to that draft can't keep it from taking the draft's place.
   When another window saves the draft first, the kept text is put on the new draft again by the same rule, so two windows that both got it don't join it twice.
   It leaves the device once the draft is saved, or when the chat is gone.
   A draft of files alone and a waiting message's edit being saved are registered without a text, so the person reads that they will be lost.
@@ -1029,7 +1046,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A light row has the full row's exact height, so nothing moves when it is replaced.
   Only the colors in a code block come with the full row.
   A stopped reply keeps its label, a failed one its error, and a reply without a text the line that says what it did last, so a light row says the same as the full one.
-  A row it can't draw exactly stays full: a running, urgent or waiting message, an error that offers something to do, that says a plan is used up or that stopped a hand-off, a message from a program, a reply with visible steps, a formula, an open files card or a message sent into it, the chat's last row, and any line other than a message.
+  A row it can't draw exactly stays full: a running, urgent or waiting message, an error that offers something to do, that says a plan is used up or that stopped a hand-off, a message from a program, a reply with visible steps, a reply with a check, a formula, an open files card or a message sent into it, the chat's last row, and any line other than a message.
   A row's styles are on the page only while a component of its kind is alive, so the history keeps one hidden warm-up and one hidden files card from its first light row on.
   A message's styles ask what stands in it from what the message says about itself, not with `:has()`, since the browser checks every such rule again on each change in a long reply: the kit writes each part's kind and its neighbours' on the part (`data-nol-part`, `data-nol-previous`, `data-nol-next`) and the last one's on the content (`data-nol-ends`), and `HistoryMessageComponent` puts classes such as `holds-copy` and `shows-live-step` on the message.
   A rule that still uses `:has()` looks into a small place, such as the footer or a picture's paragraph, or only where one of these marks says that there is something to find; a sent message's bubble has no marks, so its rules look at its few parts.
@@ -1468,6 +1485,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   `LastingWorkReport` reads them from the engine's `readLastingWorkAsync` when the engine says they changed, or on `BackgroundTaskUpdated` and `ChatDeleted`, and ends an item once its work is gone.
   Stop in Noldova Desktop stops a task's whole process tree and a sub-agent through their own stops; a wake has no work of its own to stop, so its item only lets the restart go ahead, and the restart delivers the wake as lost, as before.
 - `WorkChecks` checks a reply's work when the person asks for it, one check of a reply at a time: a teammate of the person's choice reads the change, the author gets one round on its faults in the same chat, the same teammate looks again, and then `CheckRunner` runs the folder's build and tests if the person ticked them.
+  The message that gives the author the faults names the checked reply, `Resources.checkedReplyField`, so the author's round keeps within the limits of that reply: the mode an automation was saved with, or the mode cap of a message from outside TeamRun.
+  When the author has no reply to give, as with no mode left within those limits, the check ends and says so.
   The checker's turns start apart from the chat, through `CheckerSession`, with none of TeamRun's tools, no shared servers and no instructions, and `CheckerTurn` denies whatever they ask for.
   A checker gets only what its provider can keep to, as `IProviderAdapter.checkerReachAsync` says for the installed version.
   With `Folder`, Claude Code from 2.1.358 on and on the systems in `Resources.claudeCheckingPlatforms`, it reads the chat's folder in a mode that only reads, with `Read`, `Glob` and `Grep`, in restricted mode, with no file mentions and with deny rules for files that usually hold secrets.
@@ -1475,9 +1494,21 @@ Product names and trademarks, such as the providers' names above, belong to thei
   With `Material`, a local model, or Codex from CLI 0.180 on and on the systems in `Resources.codexCheckingPlatforms`, it gets the change in its question alone, through `askIsolated` in the empty folder `check-sessions` under the data directory, and the whole change again with each question.
   Codex gets it only in a thread that confirmed its isolated mode, and any item, plan or request but text, thinking and a compaction ends its turn as failed.
   A teammate of another provider isn't offered, and the choice says so in one sentence when nobody is left.
+  A check keeps the provider account and the model it was started with, and ends before a question when the teammate answers with others by then.
+  The questions name the files whose text is left out, but only the number of those outside the chat's folder.
   Before each question TeamRun reads both again, what the provider can keep to and the private folders, and ends the check when either no longer allows it.
   The adapter calls `TurnRequest.confirmSending`, which reads the private folders, on every start, with no other wait before it sends.
   A list that changes while it is read is read again, at most `Resources.privateFoldersLooks` times; then it counts as unreadable and the check ends.
+  A chat's messages wait for its list of checks, at most `Resources.checksReadPatienceMilliseconds`, so the first drawn rows have their button or card and nothing moves; the list comes from the database alone, without a look at a checked file; `WorkCheckStoreService` keeps the list as long as the chat's window is held, and the words of an open Send back in a `CheckDraft`, so they outlive the row and the chat's window.
+  A card that comes into view in the drawn chat asks `WorkCheckChanges` for its files, and only for a check with a result.
+  While it stays in view it asks again whenever the chat's list of checks is renewed, whenever a reply ends in any chat, and every `Resources.checkedFilesReadIntervalMilliseconds` while the window shows, for the changes no event tells of, such as those from a terminal; so the card never says for long that nothing changed when something did.
+  The line that says it is empty until the answer comes, one line high in every state, and "Check again" keeps its place while it is hidden, so an answer moves no row.
+  Accept names the `filesKey` the person saw; the runtime compares the files at that moment and answers with `WorkCheckChanges` instead of accepting when one changed and the key is another, so a click before the files are read accepts nothing unseen; the key is the one of the answer the card shows at the click.
+  A `CheckNews` holds the text and the key of one reading, or that reading's text and no key; no text ever goes with another reading's key.
+  The key a number of changed files was first shown with is kept to compare with, and never handed over for a later reading, also when the chat was left, until an Accept was answered with a newer one: a later reading that finds as many files can look the same to the person, since a long line shows only its first names.
+  While the files differ from that first key, the card holds no key, so the next Accept is refused once and the card says why, also when the files are back as they were first shown by then.
+  While the folder can't be read, or a file that was read at the check, both answer `Unavailable` and nothing is accepted: an unread file tells nothing about what it holds.
+  A path that leads to something other than a file, such as a link to a folder, and a file that couldn't be read at the check either can't be compared: `WorkCheckChanges.uncompared` names them apart from the files known to have changed, the card says from the check on that later changes there may go undetected, and Accept takes them once the card has named them.
   The page Private folders, `PrivateFoldersPageComponent`, shows that list, adds and removes folders, and asks about each one that left it without a click; the list that opens at "Have it checked" asks the same about the folders of its chat.
   A change there publishes `StateInvalidated`, so each window reads again where it offers a check.
   Each change goes through `PrivateFolderWriter`, which reads the list again under its lock: a whole drive is refused with `InvalidParams`, and a list that can't be read, or a path on it or in a question that can't be followed then, leaves the list as it is.
@@ -1485,7 +1516,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Remove takes off exactly the entries of its row, and is refused with `Conflict` when they, or the place they lead to, changed since the page read them.
   "Keep private" and "No longer private" are bound to their question the same way: to all of its entries and their place.
   An answer that was given already changes nothing.
-  The commands run only as the person last agreed to them for that folder, in `trustedCommands` by their key, and have 30 minutes together, `Resources.workCheckRunLimit`; then `CheckRunner` stops them with every program they started.
+  TeamRun remembers each entry with its real place, so a link that leads elsewhere later leaves a question about the folder it led to.
+  A start names the provider and the model its checker was shown with, and Accept and Send back name the time of the check they were pressed on; when either differs, the answer is `Conflict` and nothing goes out.
+  The commands run only as the person last agreed to them for that folder, in `trustedCommands` by their key, which holds the folder's real place, and have 30 minutes together, `Resources.workCheckRunLimit`; then `CheckRunner` stops them with every program they started.
   A run counts as passed only when each command ended well and none of the checked files changed since it began.
   The checks are in `workChecks` by their message and go with it, with their chat, and in a rewind; Stop, the stop of all agents and the end of TeamRun end a check at any step, and one that TeamRun's end cut off says so at the next start.
 - Before each reply's turn the engine takes a checkpoint of the chat's folder through the checkpoints module's service: the project's folder, known by the project's id and its root, a chat's attached folder, known by its path's hash and the path, or else the folder of a chat without a project, known by the chat's id and that folder's path; and keeps the checkpoint's id on the reply's row, in `messages.checkpointId`; the folder's id goes in `messages.checkpointFolderId` as the turn starts, whether or not the checkpoint is taken.

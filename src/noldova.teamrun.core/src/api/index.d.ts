@@ -293,7 +293,7 @@ import type {
   LinkTarget,
   UnreadCommits,
   CheckedRun, PrivateFolder, PrivateFoldersParams, PrivateFoldersPayload,
-  WorkCheck, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams
+  WorkCheck, WorkCheckAcceptParams, WorkCheckChanges, WorkCheckOptions, WorkCheckSendBackParams, WorkChecksPayload, WorkCheckStartParams
 } from "@noldova/teamrun.protocol";
 
 /**
@@ -1741,6 +1741,13 @@ export interface ITurnListener {
   onCommandSettled?(toolUseId: string): void;
 
   /**
+   * Reports the unexpected end of the provider program during a turn.
+   * @param code The exit code, when the system gave one.
+   * @param signal The signal that ended the program, when known.
+   */
+  onProgramExit?(code: number | null, signal: string | null): void;
+
+  /**
    * Reports that the provider is retrying a request that failed, such as on a rate limit, an overloaded service or a lost connection, so the
    * reply shows it isn't hung; absent on a listener that shows no retries.
    * @param retry Which retry it is and why, sent anew on each retry; `null` once the turn goes on or ends its retries.
@@ -1941,9 +1948,10 @@ export interface ILaunchGate {
   /**
    * Hands the gate the native session the launch started, after it was stored, so a restriction that came after the last look still reaches it.
    * @param session The session's id.
+   * @param renewed Whether a new request to plan supersedes the earlier approval.
    * @returns `false` when the launch is now restricted and its provider didn't confirm that the session follows that.
    */
-  startedAsync(session: string): Promise<boolean>;
+  startedAsync(session: string, renewed?: boolean): Promise<boolean>;
 }
 
 /**
@@ -4101,7 +4109,7 @@ export interface IChatEngine {
    */
   cancelReminderAsync(params: ReminderCancelParams): Promise<ChatRemindersPayload>;
   /**
-   * Lists the checks of a chat's replies, each with the files that changed since; one that TeamRun was closed during reads as failed.
+   * Lists the checks of a chat's replies without reading a checked file; one that TeamRun was closed during reads as failed.
    * @param params The chat.
    */
   listWorkChecksAsync(params: ChatIdParams): Promise<WorkChecksPayload>;
@@ -4110,6 +4118,12 @@ export interface IChatEngine {
    * @param params The reply.
    */
   readWorkCheckAsync(params: MessageIdParams): Promise<WorkCheckOptions>;
+  /**
+   * Reads a check's files again, to tell which of them changed after it.
+   * @param params The reply.
+   * @throws {ServiceException} When the check is gone, or its folder or one of its files can't be read.
+   */
+  readWorkCheckChangesAsync(params: MessageIdParams): Promise<WorkCheckChanges>;
   /**
    * Starts a check of a reply's work and goes on with it after the answer.
    * @param params The reply, the checker and the commands the person agreed to.
@@ -4122,15 +4136,16 @@ export interface IChatEngine {
    */
   stopWorkCheckAsync(params: MessageIdParams): Promise<void>;
   /**
-   * Notes that the person accepts checked work.
-   * @param params The reply.
-   * @throws {ServiceException} While the check runs, or when there is none.
+   * Notes that the person accepts checked work, unless a checked file changed and the person didn't see that.
+   * @param params The reply, the check and the changes the person saw.
+   * @returns `null` once it is accepted, or the changes the person has to see first.
+   * @throws {ServiceException} While the check runs, when there is none or a newer one, or when the folder or a file can't be read.
    */
-  acceptWorkCheckAsync(params: MessageIdParams): Promise<void>;
+  acceptWorkCheckAsync(params: WorkCheckAcceptParams): Promise<WorkCheckChanges | null>;
   /**
    * Sends checked work back to its author, once, and ends the check.
-   * @param params The reply and the person's words.
-   * @throws {ServiceException} While the check runs or the work is on its way, or when there is none.
+   * @param params The reply, the check the person saw and the person's words.
+   * @throws {ServiceException} While the check runs or the work is on its way, or when there is none or a newer one.
    */
   sendWorkBackAsync(params: WorkCheckSendBackParams): Promise<void>;
   /** Reads the list of private folders, with the folders to ask the person about. */
@@ -5443,6 +5458,14 @@ export declare class Resources {
   public static readonly privateFoldersLooks: number;
   /** The mark of a file whose content couldn't be read, which counts as changed. */
   public static readonly unreadFileMark: string;
+  /** The mark of a path that leads to something other than a regular file, such as a folder, which counts as changed. */
+  public static readonly noFileMark: string;
+  /** The marks that tell nothing of what a path holds, so each counts as changed. */
+  public static readonly marksWithoutContent: readonly (string | null)[];
+  /** The most files read at once for their marks. */
+  public static readonly filesMarkedAtOnce: number;
+  /** The most bytes of a file read at once for its mark. */
+  public static readonly markedFileReadLength: number;
   /** The longest text of one changed file a checker is shown: 40,000 characters. */
   public static readonly maximumCheckedFileLength: number;
   /** The longest text of all changed files a checker is shown: 100,000 characters. */
@@ -5489,6 +5512,8 @@ export declare class Resources {
   public static readonly workCheckFailedRun: string;
   /** Says how many more files a checker isn't told the names of. */
   public static formatWorkCheckMoreLeft(count: number): string;
+  /** Says how many files outside the chat's folder the work changed, without their names. */
+  public static formatWorkCheckOutside(count: number): string;
   public static readonly millisecondsPerSecond: number;
   /**
    * How many characters of a sub-agent's last message its result keeps: 20,000.
@@ -8610,6 +8635,27 @@ export declare class Resources {
    * Why a send ended without a message: the person stopped it while it waited for the disk.
    */
   public static readonly messageTakenBack: string;
+  /** The message for a clean exit before a reply finished. */
+  public static readonly programClosed: string;
+  /** The message for a termination signal. */
+  public static readonly programEndedOutside: string;
+  /** The notice before the session resumes. */
+  public static readonly resumingProgram: string;
+  /** The instruction to continue the interrupted reply. */
+  public static readonly continueAfterExit: string;
+  /** Signals that end the provider from outside. */
+  public static readonly terminationSignals: readonly string[];
+  /** The exit codes corresponding to those signals. */
+  public static readonly terminationCodes: readonly number[];
+  /**
+   * Formats the program exit for the log.
+   * @param kind The provider kind.
+   * @param code The exit code, when known.
+   * @param signal The termination signal, when known.
+   * @returns The diagnostic line.
+   */
+  public static formatProgramExit(kind: string, code: number | null, signal: string | null): string;
+
   /** The note of a reply that an update ended after it had done something. */
   public static readonly replyInterruptedByUpdate: string;
   /**
@@ -9396,6 +9442,11 @@ export declare class Resources {
   public static readonly replyToField: string;
   /** The payload field of a user message's `Text` detail holding the prompt the provider gets instead of the shown text. */
   public static readonly promptField: string;
+  /**
+   * The payload field of a user message's `Text` detail naming the reply whose check it belongs to, so the answer to it keeps within the
+   * limits of that reply.
+   */
+  public static readonly checkedReplyField: string;
   /** The payload field of a user message's `Text` detail holding the Organization role line its chat's teammate gets before the message. */
   public static readonly organizationRoleField: string;
   /** The payload field of a user message's `Text` detail naming the teammate whose reply gets the Organization role line. */
@@ -13014,6 +13065,8 @@ export declare class TurnRequest {
    * waits for and with no other wait before it sends; a rejection ends the turn with nothing sent.
    */
   public readonly confirmSending: (() => Promise<void>) | null;
+  /** Whether the prompt may go only to the specified session. */
+  public readonly requiresSession: boolean;
   /** The requested JSON form for an isolated answer, or null for plain text. */
   public readonly answerSchema: JsonObject | null;
 
@@ -13048,6 +13101,7 @@ export declare class TurnRequest {
    * @param requiresCompleteAnswer Reject a truncated answer to a question from another program.
    * @param leavesSecretFiles Whether the provider's rules keep the turn from files that usually hold secrets; `false` by default.
    * @param confirmSending Asks right before the prompt goes out whether it may; `null` by default.
+   * @param requiresSession Whether to fail if the session cannot be resumed. Defaults to `false`.
    * @throws ArgumentException when a text is blank.
    */
   public constructor(
@@ -13079,7 +13133,8 @@ export declare class TurnRequest {
     answerSchema?: JsonObject | null,
     requiresCompleteAnswer?: boolean,
     leavesSecretFiles?: boolean,
-    confirmSending?: (() => Promise<void>) | null);
+    confirmSending?: (() => Promise<void>) | null,
+    requiresSession?: boolean);
 
   /**
    * Makes the request of a turn that only reads: without TeamRun's tools, shared servers, sub-agents, extra folders or memory, and away from
@@ -13123,7 +13178,15 @@ export declare class TurnRequest {
   public withoutImages(): TurnRequest;
 
   /**
+   * Continues an interrupted reply without sending its command or attachments again.
+   * @param sessionId The session in which the program stopped.
+   * @returns A continuation without a fork point.
+   */
+  public continueIn(sessionId: string): TurnRequest;
+
+  /**
    * This request for a fresh session, for when the one it names can't be resumed.
+   * @throws ArgumentException when the prompt requires the original session.
    * @returns A new request with no session to resume, whose prompt is the fresh prompt when it has one, the same in all else.
    */
   public withoutSession(): TurnRequest;
@@ -14764,6 +14827,9 @@ export declare class WakeTurn implements ITurnListener {
    */
   public readonly planAccount: number;
 
+  /** Waits for the reply, including its continuation, to release the session. */
+  public readonly whenReplyEndsAsync: () => Promise<void>;
+
   /**
    * @param environment The variables with the turn's sender token.
    * @param planFirst Whether the reply's member plans first when the turn begins.
@@ -14773,10 +14839,11 @@ export declare class WakeTurn implements ITurnListener {
    * @param readPlanFirst Reads whether the reply's member plans first now; answers `planFirst` by default.
    * @param readInstructionEdits Reads the person's edits of the texts TeamRun adds, as they are now; none by default.
    * @param planAccount The number of the account the reply that started the turn's work began on; 0, the first, by default.
+   * @param whenReplyEndsAsync Waits for this reply to finish using its session. Resolves immediately by default.
    */
   public constructor(environment: Readonly<Record<string, string>>, planFirst?: boolean, adoptSender?: (token: string) => boolean, mode?: string | null,
     reach?: () => Promise<WakeReach | null>, readPlanFirst?: () => Promise<boolean>,
-    readInstructionEdits?: () => Promise<ReadonlyMap<string, string>>, planAccount?: number);
+    readInstructionEdits?: () => Promise<ReadonlyMap<string, string>>, planAccount?: number, whenReplyEndsAsync?: () => Promise<void>);
 
   /**
    * Reads, each time it is called, what a fresh launch for the turn would reach now: the account a new message would use, whether the
@@ -14878,6 +14945,8 @@ export declare class WakeTurn implements ITurnListener {
   public onStartedAsync(start: TurnStart): Promise<void>;
   /** @inheritdoc */
   public onDetailAsync(detail: TurnDetail): Promise<void>;
+  /** @inheritdoc */
+  public onProgramExit(code: number | null, signal: string | null): void;
   /** @inheritdoc */
   public onThinking(): void;
   /** @inheritdoc */
@@ -20849,8 +20918,9 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    * current, and starts nothing, ending with a note, when the gate restricts the launch; the first start that names a native session is then handed to
    * the gate once the session is stored.
    * @param gate The launch's gate.
+   * @param resume Builds the continuation in the same session and current mode after an interruption, or null for no continuation.
    */
-  public guardLaunch(gate: ILaunchGate): void;
+  public guardLaunch(gate: ILaunchGate, resume?: ((session: string, settings: RequestedSettings) => Promise<TurnRequest>) | null): void;
 
   /**
    * Tells the reply who keeps its run once a helper starts after the run was released, and who hears that a helper's row couldn't be saved.
@@ -20883,6 +20953,11 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public onCompacting(compacting: boolean): void;
 
   /**
+   * @inheritdoc
+   */
+  public onProgramExit(code: number | null, signal: string | null): void;
+
+  /**
    * Publishes `ReplyRetrying` with the retry, or `ReplyRetryEnded` for `null`, while the reply runs.
    */
   public onRetrying(retry: TurnRetry | null): void;
@@ -20913,7 +20988,7 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   /**
    * @inheritdoc
    */
-  public onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal): Promise<readonly QuestionAnswer[] | null>;
+  public onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal, helper?: string | null): Promise<readonly QuestionAnswer[] | null>;
 
   /**
    * @inheritdoc
@@ -21773,7 +21848,7 @@ export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILast
   /** @inheritdoc */
   public cancelReminderAsync(params: ReminderCancelParams): Promise<ChatRemindersPayload>;
   /**
-   * Lists the checks of a chat's replies, each with the files that changed since; one that TeamRun was closed during reads as failed.
+   * Lists the checks of a chat's replies without reading a checked file; one that TeamRun was closed during reads as failed.
    * @param params The chat.
    */
   public listWorkChecksAsync(params: ChatIdParams): Promise<WorkChecksPayload>;
@@ -21782,6 +21857,12 @@ export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILast
    * @param params The reply.
    */
   public readWorkCheckAsync(params: MessageIdParams): Promise<WorkCheckOptions>;
+  /**
+   * Reads a check's files again, to tell which of them changed after it.
+   * @param params The reply.
+   * @throws {ServiceException} When the check is gone, or its folder or one of its files can't be read.
+   */
+  public readWorkCheckChangesAsync(params: MessageIdParams): Promise<WorkCheckChanges>;
   /**
    * Starts a check of a reply's work and goes on with it after the answer.
    * @param params The reply, the checker and the commands the person agreed to.
@@ -21794,15 +21875,16 @@ export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILast
    */
   public stopWorkCheckAsync(params: MessageIdParams): Promise<void>;
   /**
-   * Notes that the person accepts checked work.
-   * @param params The reply.
-   * @throws {ServiceException} While the check runs, or when there is none.
+   * Notes that the person accepts checked work, unless a checked file changed and the person didn't see that.
+   * @param params The reply, the check and the changes the person saw.
+   * @returns `null` once it is accepted, or the changes the person has to see first.
+   * @throws {ServiceException} While the check runs, when there is none or a newer one, or when the folder or a file can't be read.
    */
-  public acceptWorkCheckAsync(params: MessageIdParams): Promise<void>;
+  public acceptWorkCheckAsync(params: WorkCheckAcceptParams): Promise<WorkCheckChanges | null>;
   /**
    * Sends checked work back to its author, once, and ends the check.
-   * @param params The reply and the person's words.
-   * @throws {ServiceException} While the check runs or the work is on its way, or when there is none.
+   * @param params The reply, the check the person saw and the person's words.
+   * @throws {ServiceException} While the check runs or the work is on its way, or when there is none or a newer one.
    */
   public sendWorkBackAsync(params: WorkCheckSendBackParams): Promise<void>;
   /** Reads the list of private folders, with the folders to ask the person about. */
@@ -27698,15 +27780,18 @@ export declare class CheckCommands {
   public readonly build: string | null;
   /** The command that tests it, or `null`. */
   public readonly test: string | null;
-  /** What the person agrees to: it changes with the folder, a command or a script of the folder's package. Empty without a command. */
+  /** What the person agrees to: it changes with the folder's real place, a command or a script of the folder's package. Empty without a command. */
   public readonly key: string;
+  /** The folder's real place, with every link followed, where the commands run. Empty without a command. */
+  public readonly place: string;
   /**
    * Initializes the commands.
    * @param build The build command, or `null`.
    * @param test The test command, or `null`.
    * @param key What the person agrees to.
+   * @param place The folder's real place.
    */
-  public constructor(build: string | null, test: string | null, key: string);
+  public constructor(build: string | null, test: string | null, key: string, place: string);
   /** The commands there are, in the order they run. */
   public get all(): readonly string[];
   /** What each command does, `"build"` or `"tests"`, with the command, in the order they run. */
@@ -27890,17 +27975,32 @@ export declare class FileMarks {
    * @param folder The folder the paths are in.
    * @param paths The paths.
    * @param signal Stops the reading; none by default.
-   * @returns The marks: `null` for a file that isn't there, and `Resources.unreadFileMark` for one that can't be read, isn't a regular file, is a database
-   * this process holds open, or lies on a drive or network share the folder isn't on.
+   * @returns The marks: `null` for a file that isn't there, `Resources.noFileMark` for a path that leads to something other than a regular file, and
+   * `Resources.unreadFileMark` for a file that can't be read, is a database this process holds open, is replaced while it is opened, or lies on a drive or
+   * network share the folder isn't on.
    */
   public static readAsync(folder: string, paths: readonly string[], signal?: AbortSignal): Promise<ReadonlyMap<string, string | null>>;
   /**
    * Finds the files that hold something else now.
    * @param folder The folder the paths are in.
    * @param marks The marks read before.
-   * @returns Their paths, with each that couldn't be read then or can't be read now.
+   * @returns Their paths, with each that couldn't be read or was no regular file then, or is so now.
    */
   public static changedSinceAsync(folder: string, marks: ReadonlyMap<string, string | null>): Promise<readonly string[]>;
+  /**
+   * Compares marks with those read before.
+   * @param marks The marks read before.
+   * @param now The marks read now.
+   * @returns The paths of the files that hold something else, with each that couldn't be read or was no regular file then, or is so now.
+   */
+  public static changedOf(marks: ReadonlyMap<string, string | null>, now: ReadonlyMap<string, string | null>): readonly string[];
+  /**
+   * Finds the paths a comparison tells nothing sure about.
+   * @param marks The marks read before.
+   * @param now The marks read now.
+   * @returns The paths that couldn't be read or were no regular file then, or are so now.
+   */
+  public static uncomparedOf(marks: ReadonlyMap<string, string | null>, now: ReadonlyMap<string, string | null>): readonly string[];
 }
 
 /**
@@ -28103,6 +28203,12 @@ export declare class PrivateFolderWriter {
    * @throws {ServiceException} When the list can't be read or saved, or another app holds it for 2 seconds.
    */
   public restoreAsync(folders: readonly string[]): Promise<void>;
+  /**
+   * Drops the notes that a click took folders off, since the list holds them again.
+   * @param folders The folders, spelled as the notes name them; with none of them noted, nothing is written.
+   * @throws {ServiceException} When the list can't be read or saved, or another app holds it for 2 seconds.
+   */
+  public forgetFreedAsync(folders: readonly string[]): Promise<void>;
 }
 
 /** Tells which folders are private, and remembers the list, so that a folder that leaves it without a click stays private until the person answers. */

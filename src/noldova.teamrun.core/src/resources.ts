@@ -362,6 +362,10 @@ export class Resources {
     [/^Cargo\.toml$/u, "cargo build", "cargo test"], [/^go\.mod$/u, "go build ./...", "go test ./..."]
   ];
   public static readonly unreadFileMark: string = "unread";
+  public static readonly noFileMark: string = "other";
+  public static readonly marksWithoutContent: readonly (string | null)[] = [Resources.unreadFileMark, Resources.noFileMark];
+  public static readonly filesMarkedAtOnce: number = 16;
+  public static readonly markedFileReadLength: number = 1_048_576;
   public static readonly maximumCheckedFileLength: number = 40_000;
   public static readonly maximumCheckedLength: number = 100_000;
   public static readonly maximumNamedLeftFiles: number = 200;
@@ -420,8 +424,8 @@ export class Resources {
   public static readonly workCheckFaults: string = "Your faults";
   public static readonly workCheckAnswer: string = "The author's answer";
   public static readonly workCheckChanges: string = "The changes";
-  public static readonly workCheckLeft: string = "The files named below belong to the work too, and their text isn't shown: they are large, hold no text, lie "
-    + "elsewhere, were written by a command, or may hold secrets. Never open one that may hold secrets.";
+  public static readonly workCheckLeft: string = "The files named below belong to the work too, and their text isn't shown: they are large, hold no text, "
+    + "were written by a command, or may hold secrets. Never open one that may hold secrets.";
   public static readonly workCheckLeftNames: string = "Files without their text";
   public static readonly workCheckIncomplete: string = "TeamRun couldn't find every file this work changed, so there may be more.";
   public static readonly workCheckShortened: string = "The rest is left out, since it is very long.";
@@ -444,11 +448,13 @@ export class Resources {
   public static readonly workCheckNobodyElse: string = "Checking needs another teammate who can answer now.";
   public static readonly workCheckNobody: string = "TeamRun can't keep the providers of your other teammates from reading private files, so none of them can "
     + "check this work.";
-  public static readonly workCheckCommandsOutdated: string = "The command for the build or the tests changed. Please look at it again.";
+  public static readonly workCheckCommandsOutdated: string = "The commands for the build and the tests or their folder changed. Please look at them again.";
   public static readonly workCheckNotNew: string = "This change is checked already.";
   public static readonly workCheckRuns: string = "The check still runs.";
+  public static readonly workCheckNewer: string = "A newer check took this one's place. Please look at it first.";
   public static readonly workCheckHeld: string = "TeamRun holds all teammates now, so no check can start.";
   public static readonly workCheckReplyRuns: string = "The reply is still being written.";
+  public static readonly workCheckFilesUnread: string = "The files can't be read now.";
   public static readonly workCheckNotFound: string = "This check isn't there any more.";
   public static readonly workCheckUnfinished: string = "The check didn't finish, so there is nothing to accept.";
   public static readonly workCheckRewinds: string = "The chat goes back to an earlier message now. Try again when it has.";
@@ -2820,6 +2826,13 @@ export class Resources {
   public static readonly draftStale: string = "The chat's draft changed since this write read it.";
   public static readonly noReplyInProgress: string = "No reply or helper was working in the chat.";
   public static readonly messageTakenBack: string = "The message was stopped before it was sent.";
+  public static readonly programClosed: string = "The program closed before the reply finished.";
+  public static readonly programEndedOutside: string = "The provider's program was closed from outside TeamRun.";
+  public static readonly resumingProgram: string = "Continuing in the same session.";
+  public static readonly continueAfterExit: string = "Continue the interrupted reply from where you stopped. Check what already finished before repeating any action.";
+  public static readonly terminationSignals: readonly string[] = ["SIGHUP", "SIGINT", "SIGKILL", "SIGTERM"];
+  public static readonly terminationCodes: readonly number[] = [129, 130, 137, 143];
+
   public static readonly replyInterruptedByUpdate: string = "An update of TeamRun ended this reply. What it had done until then is kept.";
   public static readonly planApprovedPrompt: string = "Go ahead with the plan.";
   public static readonly listSeparator: string = ", ";
@@ -3126,6 +3139,7 @@ export class Resources {
   public static readonly replyToField: string = "replyTo";
   public static readonly answerUnsentField: string = "answerUnsent";
   public static readonly promptField: string = "prompt";
+  public static readonly checkedReplyField: string = "checkedReplyId";
   public static readonly organizationRoleField: string = "organizationRole";
   public static readonly managerField: string = "manager";
   public static readonly unitsField: string = "units";
@@ -3945,6 +3959,10 @@ export class Resources {
   public static formatComparisonNotOwed(replyId: string, failureKind: string): string {
     const reply = replyId.slice(-Resources.loggedIdLength);
     return `TeamRun couldn't note that the files the reply ending in "${reply}" changed are still to be compared: ${failureKind}.`;
+  }
+
+  public static formatProgramExit(kind: string, code: number | null, signal: string | null): string {
+    return `${kind} closed during a reply (code ${String(code)}, signal ${String(signal)}).`;
   }
 
   public static formatReplyFailed(kind: string, providerId: string | null, failureKind: string): string {
@@ -6324,8 +6342,16 @@ export class Resources {
   }
 
   public static formatWorkCheckNotShown(checker: string, left: readonly string[]): string {
-    const more = left.length - Resources.maximumShownLeftFiles;
-    return `Not shown to ${checker}: ${left.slice(0, Resources.maximumShownLeftFiles).join(", ")}${more > 0 ? ` and ${more} more` : String.empty}.`;
+    return `Not shown to ${checker}: ${Resources.formatFirstPaths(left)}.`;
+  }
+
+  public static formatWorkCheckNotCompared(paths: readonly string[]): string {
+    return `Can't be compared: ${Resources.formatFirstPaths(paths)}. Later changes there may go undetected.`;
+  }
+
+  private static formatFirstPaths(paths: readonly string[]): string {
+    const more = paths.length - Resources.maximumShownLeftFiles;
+    return `${paths.slice(0, Resources.maximumShownLeftFiles).join(", ")}${more > 0 ? ` and ${more} more` : String.empty}`;
   }
 
   public static formatWorkCheckGone(name: string): string {
@@ -6336,8 +6362,12 @@ export class Resources {
     return `TeamRun can't keep ${provider} from reading private files, so it can't check this work.`;
   }
 
+  public static formatWorkCheckAnswersElse(name: string): string {
+    return `${name} answers with another provider or model now. Please choose again.`;
+  }
+
   public static formatWorkCheckMoved(name: string): string {
-    return `${name} uses another provider now. Start the check again if that one may read the change.`;
+    return `${name} answers with another provider or model now. Start the check again if that one may read the change.`;
   }
 
   public static formatWorkCheckBroken(name: string): string {
@@ -6377,8 +6407,8 @@ export class Resources {
   }
 
   public static formatWorkCheckCommandsChanged(passed: readonly string[]): string {
-    return passed.length === 0 ? "Nothing was built or tested, as the work changed the commands for it."
-      : `${Resources.formatWorkCheckPassedBefore(passed)}The tests didn't run, as the command for them changed.`;
+    return passed.length === 0 ? "Nothing was built or tested, as the commands for it or their folder changed."
+      : `${Resources.formatWorkCheckPassedBefore(passed)}The tests didn't run, as the command for them or its folder changed.`;
   }
 
   public static formatWorkCheckNotSaved(reason: string): string {
@@ -6395,6 +6425,10 @@ export class Resources {
 
   public static formatWorkCheckMoreLeft(count: number): string {
     return `There are ${count} more files like these.`;
+  }
+
+  public static formatWorkCheckOutside(count: number): string {
+    return `Not named here: ${count === 1 ? "1 file" : `${count} files`} outside this folder that the work changed too.`;
   }
 
   public static formatVariableToken(name: string): string {

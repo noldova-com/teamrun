@@ -23,6 +23,7 @@ export class SavingSend {
   public readonly isTakeable: boolean;
   public readonly mark: ISendMark | null;
   public readonly tie: ISendTie | null;
+  public readonly checkedReplyId: string | null;
   private readonly settled: AbortController = new AbortController();
   private readonly takenBack: PromiseWithResolvers<never> = Promise.withResolvers<never>();
   private isOver: boolean = false;
@@ -36,12 +37,13 @@ export class SavingSend {
   public ended: Promise<void> = Promise.resolve();
 
   public constructor(chatId: string, queued: IQueuedSend | null = null, isTakeable: boolean = true, mark: ISendMark | null = null,
-    tie: ISendTie | null = null) {
+    tie: ISendTie | null = null, checkedReplyId: string | null = null) {
     this.chatId = chatId;
     this.queued = queued;
     this.isTakeable = isTakeable;
     this.mark = mark;
     this.tie = tie;
+    this.checkedReplyId = checkedReplyId;
     this.takenBack.promise.catch(() => undefined);
   }
 

@@ -21,9 +21,11 @@ import type {
   PrivateFoldersPayload,
   ReminderCancelParams,
   WorkCheck,
+  WorkCheckChanges,
   WorkCheckOptions,
   WorkCheckSendBackParams,
   WorkChecksPayload,
+  WorkCheckAcceptParams,
   WorkCheckStartParams,
   ChatSessionResetParams,
   ChatMemberSettingsParams,
@@ -126,9 +128,10 @@ export interface IChatEngine {
   listOwnRemindersAsync(params: OwnReminderListParams): Promise<ChatRemindersPayload>;
   listWorkChecksAsync(params: ChatIdParams): Promise<WorkChecksPayload>;
   readWorkCheckAsync(params: MessageIdParams): Promise<WorkCheckOptions>;
+  readWorkCheckChangesAsync(params: MessageIdParams): Promise<WorkCheckChanges>;
   startWorkCheckAsync(params: WorkCheckStartParams): Promise<WorkCheck>;
   stopWorkCheckAsync(params: MessageIdParams): Promise<void>;
-  acceptWorkCheckAsync(params: MessageIdParams): Promise<void>;
+  acceptWorkCheckAsync(params: WorkCheckAcceptParams): Promise<WorkCheckChanges | null>;
   sendWorkBackAsync(params: WorkCheckSendBackParams): Promise<void>;
   listPrivateFoldersAsync(): Promise<PrivateFoldersPayload>;
   removePrivateFolderAsync(folder: PrivateFolder): Promise<void>;

@@ -37,7 +37,7 @@ export interface IEngineCallbacks {
   capEndsTasksAsync(teammate: Teammate, chatId: string, limit?: AnswerLimit): Promise<boolean>;
   sendMessageAsync(params: MessageSendParams, prompt: string | null, allowed: SendAllowance | null, signal: AbortSignal | undefined,
     outside?: MessageSender | null, commandLine?: boolean, revoked?: AbortSignal | null, queued?: SavingSend | null,
-    place?: GroupPlace | null, mark?: ISendMark | null): Promise<MessageSendResult>;
+    place?: GroupPlace | null, mark?: ISendMark | null, checkedReplyId?: string | null): Promise<MessageSendResult>;
   toolModeOfAsync(open: ReplyMode): Promise<ProviderMode | null>;
   modeIn(requested: RequestedSettings): ProviderMode | null;
   nameOf(reply: Message): string;

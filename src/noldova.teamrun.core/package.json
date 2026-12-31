@@ -50,6 +50,7 @@
     "isolatedTests": [
       "services/chats/chat-folders.test.ts",
       "services/chats/chats.service.test.ts",
+      "services/checks/file-marks.test.ts",
       "services/drafts/drafts.service.test.ts",
       "services/drafts/sent-files.test.ts",
       "services/engine/attachment-store.test.ts",
