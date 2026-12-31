@@ -13,4 +13,6 @@ export interface IGitHubRepositoryEvent {
   readonly canWrite: boolean;
   readonly isOwn: boolean;
   readonly isOnOwnItem: boolean;
+  readonly actorId: string | null;
+  readonly isFromFork: boolean;
 }

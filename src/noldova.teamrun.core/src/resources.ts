@@ -176,6 +176,11 @@ export class Resources {
   public static readonly isHeldField: string = "isHeld";
   public static readonly unreadField: string = "unread";
   public static readonly cursorField: string = "cursor";
+  public static readonly originField: string = "origin";
+  public static readonly repositoryIdField: string = "repositoryId";
+  public static readonly accountIdField: string = "accountId";
+  public static readonly actorIdField: string = "actorId";
+  public static readonly waitsSinceField: string = "waitsSince";
   public static readonly eventsField: string = "events";
   public static readonly startsField: string = "starts";
   public static readonly generationField: string = "generation";
@@ -207,11 +212,17 @@ export class Resources {
   public static readonly automationFollowInterval: number = 3_000;
   public static readonly automationLateAfter: number = 120_000;
   public static readonly automationWatchInterval: number = 60_000;
+  public static readonly automationAskPeriod: number = 3_600_000;
   public static readonly automationEventsKept: number = 20;
   public static readonly automationStartsAllowed: number = 6;
   public static readonly automationStartsPeriod: number = 3_600_000;
   public static readonly automationStartsReached: string = "Waits: it already started six times in the last hour.";
-  public static readonly automationEventsMissed: string = "TeamRun couldn't continue from its last place on GitHub, so it may have missed events";
+  public static readonly automationEventsPassedOver: string = "Older events on GitHub were skipped: TeamRun was closed for long, or very much happened";
+  public static readonly automationRepositoryReplaced: string = "Another repository has this address on GitHub now";
+  public static readonly automationAccountReplaced: string = "TeamRun uses another GitHub account for this repository now";
+  public static readonly automationCannotWrite: string = "who caused it can't write to the repository any more";
+  public static readonly automationRepositoryUnseen: string = "the GitHub account doesn't see the repository any more";
+  public static readonly automationNotAnswered: string = "GitHub couldn't be asked for an hour whether this may start";
   public static readonly automationModeRaised: string = "Turned off: its permission mode allows more now than when it was saved.";
   public static readonly automationModeUnclear: string = "Turned off: TeamRun can't tell any more what its permission mode allows.";
   public static readonly automationModeOffered: string = `${Resources.automationModeRaised} Allow that in its menu or choose another mode, then turn it on.`;
@@ -219,8 +230,10 @@ export class Resources {
     + "Edit it and choose a mode, then turn it on.";
   public static readonly automationModeOutdated: string = "The permission mode changed since you opened this. Close it and open it again.";
   public static readonly automationOfferPassed: string = "Nothing was allowed: this changed in the meantime. Look at it again.";
-  public static readonly automationPlaceLost: string = "Turned off: TeamRun lost its place on GitHub, or another repository has this address now. "
-    + "Check the repository, then turn the automation on again.";
+  public static readonly automationOtherRepository: string = "Turned off: another repository has this address on GitHub now. "
+    + "Check the repository, then turn this on again.";
+  public static readonly automationOtherAccount: string = "Turned off: TeamRun uses another GitHub account for this repository now. "
+    + "Turn this on again to go on with it.";
   public static readonly automationWatchFailed: string = "GitHub couldn't be read. TeamRun tries again in a minute.";
   public static readonly automationNumberInvalid: string = "The number must be a whole number from 1.";
   public static readonly automationModeMoved: string = "The permission mode changed while the person was asked, so nothing was saved. Propose it again.";
@@ -4495,6 +4508,10 @@ export class Resources {
     const first = events.slice(0, 1).map(t => Resources.formatAutomationEvent(t)).join();
     const others = events.length - 1;
     return `after ${first}${others === 0 ? String.empty : ` and ${String(others)} more`}`;
+  }
+
+  public static formatAutomationNotStartedAfter(events: readonly AutomationEvent[], reason: string): string {
+    return `${Resources.formatAutomationEvents(events)}: ${reason}`;
   }
 
   public static formatAutomationText(text: string, events: readonly AutomationEvent[]): string {

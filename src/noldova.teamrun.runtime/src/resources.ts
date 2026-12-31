@@ -8,7 +8,7 @@
 
 import { WorkKind } from "@noldova/desktop.protocol";
 import type { JsonObject } from "@noldova/context.json";
-import { type AutomationMode, Resources as CoreResources } from "@noldova/teamrun.core";
+import { type AutomationMode, AutomationPlace, Resources as CoreResources } from "@noldova/teamrun.core";
 import {
   AutomationEventKind, AutomationRepeat, type AutomationRule, type AutomationTime, type AutomationWatch, EventName, Resources as ProtocolResources,
   UrgentDelivery, type WaitingMessagesTaken
@@ -307,6 +307,17 @@ export class Resources {
     [AutomationEventKind.IssueOpened]: "IssueOpened",
     [AutomationEventKind.Commented]: "Commented"
   };
+  public static readonly gitHubRestarts: ReadonlyMap<string, AutomationPlace> = new Map([
+    ["OtherRepository", AutomationPlace.OtherRepository],
+    ["OtherAccount", AutomationPlace.OtherAccount]
+  ]);
+  public static readonly gitHubCheckStates: ReadonlyMap<string, AutomationPlace> = new Map([
+    ["Checked", AutomationPlace.Same],
+    ["NotVisible", AutomationPlace.Hidden],
+    ["OtherRepository", AutomationPlace.OtherRepository],
+    ["OtherAccount", AutomationPlace.OtherAccount]
+  ]);
+  public static readonly gitHubActorsAtOnce: number = 40;
   public static readonly automationGitHubNotOn: string = "GitHub isn't on in this app, so nothing on GitHub can start this.";
   public static readonly gitHubIssueKind: string = "Issue";
   public static readonly gitHubNotOn: string = "TeamRun's GitHub part isn't on.";

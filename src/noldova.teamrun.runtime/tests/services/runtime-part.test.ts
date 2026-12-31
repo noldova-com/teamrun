@@ -3208,11 +3208,15 @@ export class RuntimePartTests {
     await using checkpoints = await CheckpointsModule.startAsync();
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     const asked: string[] = [];
-    const opened = { id: "7", number: 7, isPullRequest: false, canWrite: true, isOwn: false, isOnOwnItem: false };
+    const opened = { id: "7", number: 7, isPullRequest: false, canWrite: true, isOwn: false, isOnOwnItem: false, actorId: "3", isFromFork: false };
     context.publishService("git-github.repositoryEvents", {
       readAsync: (host: string, path: string, kind: string): Promise<object> => {
         asked.push(`${host} ${path} ${kind}`);
-        return Promise.resolve({ rows: [opened], until: "after 7", isRestarted: false, isSignedIn: true });
+        return Promise.resolve({ rows: [opened], until: "after 7", restart: null, repositoryId: "1", accountId: "2", isSignedIn: true });
+      },
+      checkActorsAsync: (host: string, path: string, repositoryId: string, accountId: string, actorIds: readonly string[]): Promise<object> => {
+        asked.push(`${host} ${path} ${repositoryId} ${accountId} ${actorIds.join("+")}`);
+        return Promise.resolve({ state: "Checked", writerIds: actorIds });
       }
     });
     const adapter = new ChangingAdapter(context);
@@ -3221,7 +3225,7 @@ export class RuntimePartTests {
     const told = await RuntimePartTests.automationsAsync(context, t => t.runs.length > 0);
     await part.deactivateAsync();
 
-    Assert.areEqual("github.com sample/trial IssueOpened", asked.join());
+    Assert.areEqual("github.com sample/trial IssueOpened,github.com sample/trial 1 2 3", asked.join());
     Assert.areEqual("true null", told.automations.map(t => `${String(t.isOn)} ${String(t.note)}`).join());
     Assert.isTrue(told.runs[0]?.reason?.includes("issue 7") ?? false, String(told.runs[0]?.reason));
   }
