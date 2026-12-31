@@ -6,13 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdirSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ApprovalAsk } from "@noldova/teamrun.core";
 import { ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope } from "@noldova/teamrun.protocol";
 import { ProcessCommand, StartedProcess } from "@noldova/teamrun.providers";
 
+import { CodexTestHost } from "./codex-test-host.fixture.js";
 import { GivenProcessStarter } from "./given-process-starter.fixture.js";
 import { ProviderSandbox } from "./provider-sandbox.fixture.js";
 import { RecordingTurnListener } from "./recording-turn-listener.fixture.js";
@@ -21,6 +22,23 @@ import { WatchingProcessStarter } from "./watching-process-starter.fixture.js";
 
 @TestClass
 export class ProviderSandboxTests {
+  @TestMethod
+  public async startsBothTheVersionReaderAndTheDirectClientInTheCodexHostsOwnFolders(): Promise<void> {
+    await using host = new CodexTestHost(true);
+    const record = host.directory.resolve("record.cjs");
+    const log = host.directory.resolve("starts.txt");
+    writeFileSync(record, String.raw`const fs = require("node:fs"); fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify([fs.realpathSync(process.cwd()), process.env.HOME]) + "\n");`);
+    const command = new ProcessCommand(process.execPath, ["--require", record, CodexTestHost.FAKE_SERVER_PATH]);
+
+    Assert.areEqual("9.9.9", await host.versionReader.read(command, host.environment));
+    const client = host.createClient(undefined, command.withArguments("app-server"));
+    await client.start();
+    await client.stop();
+
+    const expected = JSON.stringify([realpathSync(host.directory.path), host.environment["HOME"]]);
+    Assert.areEqual([expected, expected].join("\n"), readFileSync(log, "utf8").trim());
+  }
+
   @TestMethod
   public keepsVersionChecksAndTurnsInsideTheirOwnFolders(): void {
     using work = new TemporaryDirectory();

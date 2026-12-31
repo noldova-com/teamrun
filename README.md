@@ -1056,7 +1056,8 @@ The check reads each test file with the TypeScript parser and treats these as fi
 - `scheduler.wait(`, `Atomics.wait(`, `Atomics.waitAsync(` and `waitForTimeout(`;
 - `setTimeout(` with a named callback or a number as its delay, and a `new Promise` whose executor starts with `setTimeout(`.
 
-Every test or one-off check that starts a real agent gives it a fresh home and a separate working folder outside the checkout.
+Run a test or one-off check that starts a real agent only on a test machine, in an account set up for these tests.
+Give the agent a fresh home and a separate working folder outside the checkout.
 Use `ProviderSandbox` in `src/noldova.teamrun.providers/tests/fixtures/provider-sandbox.fixture.ts` for the environment and process starter, including version checks.
 Use only commands that are harmless if executed, and refuse every request except the exact ones the test names.
 `RecordingTurnListener.allowOnce` matches the native request kind and the full payload once, even when two requests have the same summary.

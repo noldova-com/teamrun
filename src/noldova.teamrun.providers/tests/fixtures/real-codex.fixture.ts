@@ -20,7 +20,7 @@ export class RealCodex implements AsyncDisposable {
   private static readonly PROXY_NAMES: readonly string[] = ["HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "https_proxy", "http_proxy", "all_proxy"];
   private static readonly LOCAL_NAMES: readonly string[] = ["NO_PROXY", "no_proxy"];
 
-  public readonly host: CodexTestHost = new CodexTestHost();
+  public readonly host: CodexTestHost = new CodexTestHost(true);
   public readonly asked: string[] = [];
   private readonly begun: number = performance.now();
   private readonly marks: string[] = [];
@@ -63,7 +63,7 @@ export class RealCodex implements AsyncDisposable {
   public createAdapter(): CodexAdapter {
     const address = `http://127.0.0.1:${String(this.port)}`;
     const environment = {
-      ...this.host.isolate(), PATH: this.host.directory.path,
+      ...this.host.environment, PATH: this.host.directory.path,
       ...Object.fromEntries(RealCodex.PROXY_NAMES.map(t => [t, address])),
       ...Object.fromEntries(RealCodex.LOCAL_NAMES.map(t => [t, "127.0.0.1,localhost"]))
     };

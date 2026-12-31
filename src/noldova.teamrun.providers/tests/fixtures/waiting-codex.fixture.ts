@@ -24,7 +24,7 @@ export class WaitingCodex implements AsyncDisposable {
   public readonly listener: RecordingTurnListener = new RecordingTurnListener();
   public readonly follower: RecordingTurnListener = new RecordingTurnListener();
   public readonly woken: Promise<TurnResult>;
-  public readonly host: CodexTestHost = new CodexTestHost();
+  public readonly host: CodexTestHost = new CodexTestHost(true);
   public readonly model: ScriptedResponsesServer;
   public readonly adapter: CodexAdapter;
   public firstAnswer: Promise<void> = Promise.resolve();
@@ -39,7 +39,7 @@ export class WaitingCodex implements AsyncDisposable {
       + "const wait = setInterval(() => { if (existsSync('release')) { console.log('Command done'); clearInterval(wait); } }, 50);\n");
     model.answer = (_tools, conversation) => this.answerAsync(conversation);
     this.provider = this.host.createProvider().withServerAddress(model.address);
-    this.adapter = this.host.createAdapter(this.host.isolate(),
+    this.adapter = this.host.createAdapter(this.host.environment,
       new ProcessCommand(process.execPath, [createRequire(import.meta.url).resolve("@openai/codex/bin/codex.js"), "-c", "features.plugins=false"]),
       ProviderTimings.createDefault());
     this.listener.wakeTurn = new WakeTurn({});

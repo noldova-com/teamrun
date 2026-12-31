@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { type ILog, type ITimer, TurnRequest, type TurnResult } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { AuthStatus, DetailKind, Provider, RequestedSettings } from "@noldova/teamrun.protocol";
-import { AppServerClient, AppServerClientInfo, CodexAdapter, type CodexAppServerProgram, type ILeftGit, type IOrphanSweep, NodeProcessStarter, ProcessCommand,
+import { AppServerClient, AppServerClientInfo, CodexAdapter, type CodexAppServerProgram, type ILeftGit, type IOrphanSweep, type IProcessStarter, NodeProcessStarter, ProcessCommand,
   ProcessTerminator, ProviderTimings } from "@noldova/teamrun.providers";
 
 import { CleanUp } from "./clean-up.fixture.js";
@@ -23,37 +23,39 @@ import { IsolatedPath } from "./isolated-path.fixture.js";
 import { RecordingTurnListener } from "./recording-turn-listener.fixture.js";
 import { StampedVersionReader } from "./stamped-version-reader.fixture.js";
 import { TemporaryDirectory } from "./temporary-directory.fixture.js";
+import { WatchingProcessStarter } from "./watching-process-starter.fixture.js";
 
 export class CodexTestHost implements AsyncDisposable {
   public static readonly FAKE_SERVER_PATH: string = fileURLToPath(new URL("./fake-codex-app-server.fixture.js", import.meta.url));
 
   public readonly directory: TemporaryDirectory = new TemporaryDirectory();
-  public readonly environment: NodeJS.ProcessEnv = IsolatedPath.environment(this.directory.path);
+  public readonly environment: NodeJS.ProcessEnv;
   public readonly command: ProcessCommand = new ProcessCommand(process.execPath, [CodexTestHost.FAKE_SERVER_PATH]);
   public readonly terminator: ProcessTerminator = new ProcessTerminator(process.platform);
-  public readonly starter: NodeProcessStarter = new NodeProcessStarter(this.terminator);
+  public readonly starter: IProcessStarter;
   public readonly timings: ProviderTimings = new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 500, 500, 200, 1, 20);
   public readonly stayOpenTimings: ProviderTimings = new ProviderTimings(5000, 5000, 5000, 5000, 1000, 300, 1, 500, 200, 1, 20);
   public readonly refusedInterruptTimings: ProviderTimings = new ProviderTimings(5000, 5000, 5000, 5000, 1000, 1, 500, 500, 200, 1, 20);
   public readonly clientInfo: AppServerClientInfo = new AppServerClientInfo("teamrun-tests", "TeamRun tests", "0.0.1");
   public readonly programs: ProgramRecorder = new ProgramRecorder();
-  public readonly versionReader: StampedVersionReader = new StampedVersionReader();
+  public readonly versionReader: StampedVersionReader;
   public readonly timer: HeldDelayTimer = new HeldDelayTimer(this.timings.requestTimeout);
   public readonly idleTimer: ManualTimer = new ManualTimer();
   private readonly adapters: CodexAdapter[] = [];
   private readonly clients: AppServerClient[] = [];
+  private readonly sandbox: ProviderSandbox | null;
 
-  private sandbox: ProviderSandbox | null = null;
-
-  public isolate(): NodeJS.ProcessEnv {
-    this.sandbox ??= new ProviderSandbox(this.directory);
-    return this.sandbox.environment;
+  public constructor(isolated: boolean = false) {
+    this.sandbox = isolated ? new ProviderSandbox(this.directory) : null;
+    this.environment = this.sandbox?.environment ?? IsolatedPath.environment(this.directory.path);
+    this.starter = this.sandbox ?? new NodeProcessStarter(this.terminator);
+    this.versionReader = new StampedVersionReader(new WatchingProcessStarter(() => undefined, this.starter));
   }
 
   public createAdapter(environment: NodeJS.ProcessEnv = this.environment, command: ProcessCommand | null = this.command,
     timings: ProviderTimings = this.timings, timer: ITimer = this.timer, log: ILog | null = null, platform?: string, sweep?: IOrphanSweep,
     serverProgram: CodexAppServerProgram | null = null, leftGit?: ILeftGit): CodexAdapter {
-    return this.keepAdapter(new CodexAdapter(command, environment, this.clientInfo, this.programs.wrap(this.sandbox ?? this.starter), timings, this.versionReader, timer,
+    return this.keepAdapter(new CodexAdapter(command, environment, this.clientInfo, this.programs.wrap(this.starter), timings, this.versionReader, timer,
       undefined, null, log, platform, sweep, this.idleTimer, serverProgram, null, leftGit));
   }
 
