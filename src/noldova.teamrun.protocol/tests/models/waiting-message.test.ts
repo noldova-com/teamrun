@@ -13,6 +13,7 @@ import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import {
   MessageDelivery,
   MessageSendParams,
+  SentWaitingMessage,
   SteerHold,
   WaitingMessage,
   WaitingMessageAddParams,
@@ -154,6 +155,18 @@ export class WaitingMessageTests {
     Assert.areEqual(0, WaitingMessagesPayload.fromJson({ chatId: "chat-1", messages: [] }).steerableReplyIds.length);
     Assert.areEqual("$.steerableReplyIds.0", Assert.throws(() => WaitingMessagesPayload.fromJson({ chatId: "chat-1", messages: [], steerableReplyIds: [1] }),
       JsonException).path);
+  }
+
+  @TestMethod
+  public namesTheRepliesThatSentWaitingMessagesStartedAndKeepsThemInALaterPart(): void {
+    const sent = [new SentWaitingMessage("waiting-1", ["reply-1", "reply-2"]), new SentWaitingMessage("waiting-2", ["reply-3"])];
+    const payload = WaitingMessagesPayload.fromJson(new WaitingMessagesPayload("chat-1", [], false, [], false, [], sent).toJson());
+
+    Assert.areEqual("waiting-1 reply-1,reply-2|waiting-2 reply-3", payload.after(null).sent.map(t => `${t.id} ${t.replyIds.join(",")}`).join("|"));
+    Assert.isFalse(Object.hasOwn(new WaitingMessagesPayload("chat-1", []).toJson(), "sent"));
+    Assert.areEqual("$.sent.0.replyIds", Assert.throws(() => WaitingMessagesPayload.fromJson({ chatId: "chat-1", messages: [], sent: [{ id: "waiting-1" }] }),
+      JsonException).path);
+    Assert.throws(() => new SentWaitingMessage(" ", []), ArgumentException);
   }
 
   @TestMethod

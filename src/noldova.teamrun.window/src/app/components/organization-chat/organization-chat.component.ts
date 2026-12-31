@@ -295,12 +295,17 @@ export class OrganizationChatComponent {
   }
 
   private async withdraw(sends: GroupSends, waiting: WaitingMessage): Promise<void> {
-    if (await this.store.withdrawWaiting(waiting))
-      sends.queued.update(t => t.filter(u => u.id !== waiting.id));
+    if (!await this.store.withdrawWaiting(waiting))
+      return;
+    const started = new Set(this.store.startedBy(waiting));
+    sends.replies.update(t => new Set([...t, ...started]));
+    sends.queued.update(t => t.filter(u => u.id !== waiting.id));
+    await Promise.all(this.store.workingReplies().filter(t => started.has(t.id)).map(t => this.store.cancel(t.id, t.chatId)));
   }
 
   private repliesOf(sends: GroupSends): readonly Message[] {
-    return this.store.workingReplies().filter(t => sends.replies().has(t.id));
+    const started = new Set([...sends.replies(), ...sends.queued().flatMap(t => this.store.startedBy(t))]);
+    return this.store.workingReplies().filter(t => started.has(t.id));
   }
 
   private queuedOf(sends: GroupSends): readonly WaitingMessage[] {

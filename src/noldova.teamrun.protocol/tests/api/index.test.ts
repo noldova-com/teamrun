@@ -178,6 +178,7 @@ export class ProtocolApiTests {
     Assert.isDefined(api.WaitingMessage);
     Assert.isDefined(api.WaitingMessagesPayload);
     Assert.isDefined(api.WaitingNotice);
+    Assert.isDefined(api.SentWaitingMessage);
     Assert.isDefined(api.WaitingNoticeKind);
     Assert.isDefined(api.WaitingMessageAddParams);
     Assert.isDefined(api.WaitingMessageEditParams);
