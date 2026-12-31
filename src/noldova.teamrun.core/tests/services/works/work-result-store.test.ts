@@ -9,10 +9,10 @@
 import { setImmediate } from "node:timers/promises";
 
 import { SqlQuery } from "@noldova/context.data.sql";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  ChatIdParams, CreatedPullRequest, CreatedPullRequestList, EventName, MethodName, PullRequestEndParams, PullRequestsOpenParams, Request, WindowFocusedParams,
-  WorkClearParams, WorkOutcome
+  ChatIdParams, CheckedRun, CheckedRunState, CreatedPullRequest, CreatedPullRequestList, EventName, MethodName, PullRequestEndParams, PullRequestsOpenParams,
+  Request, WindowFocusedParams, WorkCheck, WorkCheckState, WorkClearParams, WorkOutcome
 } from "@noldova/teamrun.protocol";
 
 import { CheckedChat } from "../../fixtures/checked-chat.fixture.js";
@@ -48,7 +48,7 @@ export class WorkResultStoreTests {
     Assert.areEqual(JSON.stringify(["", "7", "", ""]), JSON.stringify([listed, left, elsewhere, again]));
     Assert.areEqual(1, tells);
     Assert.areEqual(JSON.stringify([{ id: WorkResultStoreTests.urlOf(7), outcome: "Merged", points: 0, text: "Change 7", chatId: id, messageId: null,
-      teammateId: null, endedAt: WorkResultStoreTests.mergedAt }]), JSON.stringify(results.map(t => t.toJson())));
+      teammateId: null, endedAt: WorkResultStoreTests.mergedAt, isCommandFailed: false }]), JSON.stringify(results.map(t => t.toJson())));
   }
 
   @TestMethod
@@ -214,6 +214,23 @@ export class WorkResultStoreTests {
     Assert.areEqual("Checked 0 The cart keeps its items. true true true", again);
     Assert.areEqual("", accepted);
     await host.engine.shutdown();
+  }
+
+  @TestMethod
+  @TestData("Passed", false)
+  @TestData("None", false)
+  @TestData("Failed", true)
+  public async saysOfAFinishedCheckWhetherACommandFailed(state: string, expected: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await using works = new Works(host);
+    const { id } = await host.createChatAsync();
+    const runs = Object.values(CheckedRunState).filter(t => t === state).map(t => new CheckedRun("Unit tests", t, ""));
+    const check = new WorkCheck(id, "r1", "t1", "Bob", "Fake", "Ada", WorkCheckState.Done, new Date(works.timer.now()).toISOString()).with({ runs });
+
+    await host.context.database.connection.runInTransactionAsync(t => host.context.workResults.keepCheckAsync(check, t));
+    const { results } = await works.service.listAsync();
+
+    Assert.areEqual(JSON.stringify([["Checked", expected]]), JSON.stringify(results.map(t => [t.outcome, t.isCommandFailed])));
   }
 
   @TestMethod

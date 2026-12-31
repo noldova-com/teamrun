@@ -25,6 +25,7 @@ import { TeammateAvatarComponent } from "../teammate-avatar/teammate-avatar.comp
     "[class.gone]": "isGone()",
     "[class.placed]": "isPlaced()",
     "[class.sourced]": "isSourced()",
+    "[class.worded]": "isWorded()",
     "[inert]": "isGone()",
     "(click)": "open($event)"
   }
@@ -35,6 +36,7 @@ export class TodayRowComponent {
   public readonly chatTooltip: InputSignal<string | null> = input<string | null>(null);
   public readonly isPlaced: InputSignal<boolean> = input<boolean>(false);
   public readonly isSourced: InputSignal<boolean> = input<boolean>(false);
+  public readonly isWorded: InputSignal<boolean> = input<boolean>(false);
   public readonly at: InputSignal<string | null> = input<string | null>(null);
   public readonly now: InputSignal<number> = input.required<number>();
   public readonly isGone: InputSignal<boolean> = input<boolean>(false);

@@ -18,7 +18,7 @@ export class WorkTests {
     const reply = new WorkingReply("r2", "Check the build", "It's red.", "Release it");
     const finished = new Work("m2", "", "No access", false, "2026-12-30T08:00:00.000Z", "2026-12-30T08:05:00.000Z", "c2", "r4", MessageStatus.Failed, "t2",
       ["t1", "t2"]);
-    const result = new WorkResult("r4 2026", WorkOutcome.Checked, 2, "The map is drawn.", "c2", "r4", null, "2026-12-30T08:06:00.000Z");
+    const result = new WorkResult("r4 2026", WorkOutcome.Checked, 2, "The map is drawn.", "c2", "r4", null, "2026-12-30T08:06:00.000Z", true);
     const list = new WorkList([reply], [finished], [result]);
     const params = new WorkClearParams(["r4", "r5"], ["r4 2026"]);
 
@@ -31,7 +31,7 @@ export class WorkTests {
       }],
       results: [{
         id: "r4 2026", outcome: "Checked", points: 2, text: "The map is drawn.", chatId: "c2", messageId: "r4", teammateId: null,
-        endedAt: "2026-12-30T08:06:00.000Z"
+        endedAt: "2026-12-30T08:06:00.000Z", isCommandFailed: true
       }]
     }), JSON.stringify(list.toJson()));
     Assert.areEqual(JSON.stringify({ replyIds: ["r4", "r5"], resultIds: ["r4 2026"] }), JSON.stringify(WorkClearParams.fromJson(params.toJson()).toJson()));

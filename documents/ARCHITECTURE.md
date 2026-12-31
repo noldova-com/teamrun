@@ -2706,7 +2706,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   What comes after the last reply is a `WorkResult` in the table `workResults`, which `WorkResultStore` writes: a merged pull request of a chat, and the end of a check of finished work.
   A check's row is written with the check itself, a later check of the same reply takes its place, and it goes once the work is accepted, sent back or rewound; a stopped check has none.
   While the checked reply is in the list itself, the window shows the two as one row, `FinishedRow.ofWork`: the reply's row keeps its id, place, time and words, and says how the check ended.
-  Its time is when the check ended, also when it failed.
+  Its time is when the check ended, also when it failed, and `isCommandFailed` says that one of the commands a finished check ran failed; the row says so in place of the open points, which stand in the work itself, and while Today is narrower than 44rem its chat's name gives those words its place, staying for a screen reader.
   Results leave the list as finished work does, by `WorkClear` or when the chat is seen: a visit takes the ones that were there or came during it, read as it happens (`listShownInAsync`), so one that comes after it stays.
   Only the newest 100 of the last 14 days are kept.
   `WorksChanged` carries nothing: a page that shows the list reads it again, and no other part of the app reads it.

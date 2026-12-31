@@ -17,7 +17,7 @@ import { type AnsweredFlag, ApiKeyVendor, ApprovalKind, ApprovalOutcome, Approva
   type NodeType, PermissionRisk, type PersonFlag,
   PlanStepStatus as ReplyPlanStepStatus, PlanWindowName, type ProviderKindInstallation, ProviderModel, ProviderUse, ReplyPanel, Resources as ProtocolResources,
   SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, TextCut, UnusedFilesKind, UsageResetAnswer,
-  type WaitingNotice, WaitingNoticeKind, WorkOutcome } from "@noldova/teamrun.protocol";
+  type WaitingNotice, WaitingNoticeKind, WorkOutcome, type WorkResult } from "@noldova/teamrun.protocol";
 import { TerminalShellKind } from "@noldova/terminal.window";
 import { type IconName, PlanStepStatus, ToolCallStatus } from "@noldova/ui.components.angular";
 
@@ -3512,11 +3512,13 @@ export class Resources {
     return `Couldn't read the repositories teammates pushed to: ${reason}`;
   }
 
-  public static formatWorkOutcome(outcome: WorkOutcome, points: number): string {
+  public static formatWorkOutcome({ outcome, points, isCommandFailed }: WorkResult): string {
     if (outcome === WorkOutcome.Merged)
       return "Merged";
     if (outcome === WorkOutcome.CheckFailed)
       return "Check failed";
+    if (isCommandFailed)
+      return "Checked, a command failed";
     return points === 0 ? "Checked" : `Checked, ${points} ${points === 1 ? "point" : "points"} open`;
   }
 

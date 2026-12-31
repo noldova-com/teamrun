@@ -195,8 +195,12 @@ describe("WorkStoreService", () => {
       .toEqual([[["last-m1", "last-m2"], ["last-m2 x"]]]);
   });
 
-  it.each([[0, "Checked"], [1, "Checked, 1 point open"], [3, "Checked, 3 points open"]])("says of a check that left %d points open: %s", (points, expected) => {
-    expect(Resources.formatWorkOutcome(WorkOutcome.Checked, points)).toBe(expected);
+  it.each([
+    [0, false, "Checked"], [1, false, "Checked, 1 point open"], [3, false, "Checked, 3 points open"],
+    [0, true, "Checked, a command failed"], [2, true, "Checked, a command failed"]
+  ])("says of a check that left %d points open, with a failed command %s: %s", (points, isCommandFailed, expected) => {
+    expect(Resources.formatWorkOutcome(new WorkResult("r1 x", WorkOutcome.Checked, points, "", "c1", "r1", null, TodayPart.ago(1), isCommandFailed)))
+      .toBe(expected);
   });
 
   it("names a merged pull request without a title as one", async () => {

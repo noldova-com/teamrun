@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
-import { type PullRequestEndParams, type WorkCheck, WorkCheckState, WorkOutcome, WorkResult } from "@noldova/teamrun.protocol";
+import { CheckedRunState, type PullRequestEndParams, type WorkCheck, WorkCheckState, WorkOutcome, WorkResult } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
@@ -43,7 +43,8 @@ export class WorkResultStore {
       return isRemoved;
     const outcome = check.state === WorkCheckState.Done ? WorkOutcome.Checked : WorkOutcome.CheckFailed;
     await transaction.executeAsync(new SqlQuery(Resources.insertCheckResult, [Resources.formatCheckResultId(check.messageId, check.at), check.chatId,
-      check.messageId, check.checkerId, outcome, check.points.length, check.what.length > 0 ? check.what : check.step, check.at]));
+      check.messageId, check.checkerId, outcome, check.points.length, check.what.length > 0 ? check.what : check.step, check.at,
+      Number(check.runs.some(t => t.state === CheckedRunState.Failed))]));
     return true;
   }
 

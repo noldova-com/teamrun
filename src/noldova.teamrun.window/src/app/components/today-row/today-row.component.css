@@ -97,6 +97,19 @@
   cursor: auto;
 }
 
+@container not (min-width: 44rem) {
+  :host(.placed.worded) .work {
+    grid-column: 3 / 5;
+  }
+
+  :host(.placed.worded) .chat {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+}
+
 @container (min-width: 44rem) {
   :host {
     grid-template-columns: max-content 8.5rem minmax(0, 1fr) 8rem 3.5rem;

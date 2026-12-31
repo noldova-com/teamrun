@@ -1297,18 +1297,20 @@ export class Resources {
   public static readonly workResultsMigrationId: string = "20261231200000_WorkResults";
   public static readonly createWorkResults: readonly string[] = [
     "CREATE TABLE workResults (id TEXT NOT NULL PRIMARY KEY, chatId TEXT NOT NULL REFERENCES chats (id), messageId TEXT, teammateId TEXT, "
-      + "outcome TEXT NOT NULL, points INTEGER NOT NULL, text TEXT NOT NULL, endedAt TEXT NOT NULL, hiddenAt TEXT)",
+      + "outcome TEXT NOT NULL, points INTEGER NOT NULL, text TEXT NOT NULL, endedAt TEXT NOT NULL, hiddenAt TEXT, "
+      + "isCommandFailed INTEGER NOT NULL DEFAULT 0)",
     "CREATE INDEX IX_workResults_chatId ON workResults (chatId)",
     "CREATE INDEX IX_workResults_messageId ON workResults (messageId) WHERE messageId IS NOT NULL",
     "ALTER TABLE createdPullRequests ADD COLUMN isOpen INTEGER NOT NULL DEFAULT 0"
   ];
-  public static readonly insertCheckResult: string = "INSERT INTO workResults (id, chatId, messageId, teammateId, outcome, points, text, endedAt) "
-    + `VALUES (?, ?, ?, ?, ?, ?, substr(?, 1, ${Resources.workTextLength}), ?)`;
+  public static readonly insertCheckResult: string = "INSERT INTO workResults (id, chatId, messageId, teammateId, outcome, points, text, endedAt, "
+    + `isCommandFailed) VALUES (?, ?, ?, ?, ?, ?, substr(?, 1, ${Resources.workTextLength}), ?, ?)`;
   public static readonly insertMergeResult: string = "INSERT OR IGNORE INTO workResults (id, chatId, teammateId, outcome, points, text, endedAt) "
     + "SELECT c.url, c.chatId, (SELECT t.teammateId FROM teammatePullRequests t WHERE t.url = c.url ORDER BY t.isMatched, t.createdAt LIMIT 1), "
     + `?, 0, substr(?, 1, ${Resources.workTextLength}), ? FROM createdPullRequests c WHERE c.url = ? ORDER BY c.isMatched, c.createdAt LIMIT 1 RETURNING chatId`;
   public static readonly selectWorkResults: string = "SELECT json_object('id', id, 'outcome', outcome, 'points', points, 'text', text, 'chatId', chatId, "
-    + "'messageId', messageId, 'teammateId', teammateId, 'endedAt', endedAt) AS json FROM workResults WHERE endedAt >= ? AND hiddenAt IS NULL "
+    + "'messageId', messageId, 'teammateId', teammateId, 'endedAt', endedAt, "
+    + "'isCommandFailed', json(iif(isCommandFailed = 1, 'true', 'false'))) AS json FROM workResults WHERE endedAt >= ? AND hiddenAt IS NULL "
     + "ORDER BY endedAt DESC, rowid DESC";
   public static readonly hideResults: string = "UPDATE workResults SET hiddenAt = ? WHERE hiddenAt IS NULL AND id IN (SELECT value FROM json_each(?))";
   public static readonly deleteOldResults: string = "DELETE FROM workResults WHERE endedAt < ? "

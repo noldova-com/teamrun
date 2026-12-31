@@ -54,7 +54,8 @@ Two more things show here:
 
 - **Merged,** with the title of a pull request from one of your chats.
   The row opens the chat.
-- **Checked,** with how many points are open, or **Check failed,** once a teammate has checked finished work.
+- **Checked,** with how many points are open or, once one failed, that a command failed, or **Check failed** when the check itself couldn't finish.
+  It comes once a teammate has checked finished work.
   It stands in the row of the checked reply while that is still listed, else in a row of its own.
   The row opens the checked reply, with the check under it.
 

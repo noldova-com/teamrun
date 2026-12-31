@@ -691,6 +691,7 @@ export class Resources {
   public static readonly refusalField: string = "refusal";
   public static readonly decisionField: string = "decision";
   public static readonly outcomeField: string = "outcome";
+  public static readonly isCommandFailedField: string = "isCommandFailed";
   public static readonly notPutBackField: string = "notPutBack";
   public static readonly leftFoldersField: string = "leftFolders";
   public static readonly restoreStoppedField: string = "isRestoreStopped";

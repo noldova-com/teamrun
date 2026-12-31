@@ -21,9 +21,10 @@ export class WorkResult {
   public readonly messageId: string | null;
   public readonly teammateId: string | null;
   public readonly endedAt: string;
+  public readonly isCommandFailed: boolean;
 
   public constructor(id: string, outcome: WorkOutcome, points: number, text: string, chatId: string, messageId: string | null, teammateId: string | null,
-    endedAt: string) {
+    endedAt: string, isCommandFailed: boolean = false) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     if (!Number.isSafeInteger(points) || points < 0)
       throw new ArgumentOutOfRangeException(Resources.pointsField, points);
@@ -38,13 +39,14 @@ export class WorkResult {
     this.messageId = messageId;
     this.teammateId = teammateId;
     this.endedAt = endedAt;
+    this.isCommandFailed = isCommandFailed;
   }
 
   public static fromReader(reader: JsonReader): WorkResult {
     return new WorkResult(reader.readNonBlankString(Resources.idField), reader.readOneOf(Resources.outcomeField, Object.values(WorkOutcome)),
       reader.readInteger(Resources.pointsField), reader.readString(Resources.textField), reader.readNonBlankString(Resources.chatIdField),
       reader.readNullableString(Resources.messageIdField), reader.readNullableString(Resources.teammateIdField),
-      reader.readNonBlankString(Resources.endedAtField));
+      reader.readNonBlankString(Resources.endedAtField), reader.readBoolean(Resources.isCommandFailedField));
   }
 
   public toJson(): JsonObject {
@@ -56,7 +58,8 @@ export class WorkResult {
       [Resources.chatIdField]: this.chatId,
       [Resources.messageIdField]: this.messageId,
       [Resources.teammateIdField]: this.teammateId,
-      [Resources.endedAtField]: this.endedAt
+      [Resources.endedAtField]: this.endedAt,
+      [Resources.isCommandFailedField]: this.isCommandFailed
     };
   }
 }

@@ -4265,6 +4265,8 @@ export declare class Resources {
    * Name of an approval option's outcome field: `outcome`.
    */
   public static readonly outcomeField: string;
+  /** The field that says whether a command of a finished check failed. */
+  public static readonly isCommandFailedField: string;
   /**
    * Name of an approval option's scope field: `scope`.
    */
@@ -23185,6 +23187,8 @@ export declare class WorkResult {
   public readonly teammateId: string | null;
   /** When it ended, as ISO 8601. */
   public readonly endedAt: string;
+  /** Whether one of the commands a finished check ran failed. */
+  public readonly isCommandFailed: boolean;
 
   /**
    * Initializes the value.
@@ -23192,7 +23196,7 @@ export declare class WorkResult {
    * @throws ArgumentOutOfRangeException when `points` isn't a whole number of 0 or more.
    */
   public constructor(id: string, outcome: WorkOutcome, points: number, text: string, chatId: string, messageId: string | null, teammateId: string | null,
-    endedAt: string);
+    endedAt: string, isCommandFailed?: boolean);
 
   /**
    * Reads the value.

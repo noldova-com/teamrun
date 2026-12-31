@@ -16,8 +16,9 @@ LICENSE file in the root directory of this source tree.
     @for (piece of shown(); track piece.row.id) {
       @let row = piece.row;
       <nol-teamrun-today-row [teammate]="store.teammate(row.teammateId)" [chat]="chatOf(row)" [chatTooltip]="tooltipOf(row)"
-        [isPlaced]="placed().has(row.teammateId)" [at]="row.endedAt" [now]="now()" [isGone]="piece.isGone" (opened)="showReply(row)">
-        <button type="button" class="nol-teamrun-today-open" data-truncates [nolTooltip]="row.text" [nolTooltipTruncated]="true"
+        [isPlaced]="placed().has(row.teammateId)" [isWorded]="row.isCommandFailed" [at]="row.endedAt" [now]="now()"
+        [isGone]="piece.isGone" (opened)="showReply(row)">
+        <button type="button" class="nol-teamrun-today-open" data-truncates [nolTooltip]="row.line" [nolTooltipTruncated]="true"
           (nolTeamrunKeepsTab)="keepReply(row)">@if (row.status; as status) {<span class="status">{{ status }}</span>&ngsp;}{{ row.text }}</button>
       </nol-teamrun-today-row>
     }
