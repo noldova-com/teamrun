@@ -27,6 +27,7 @@ export class DocsCatalog {
     DocsCatalog.page(Resources.teammatesTitle, "teammates", DocsGroup.Chats),
     DocsCatalog.page(Resources.permissionsTitle, "permissions", DocsGroup.Chats),
     DocsCatalog.page(Resources.approvingTitle, "approving", DocsGroup.Chats),
+    DocsCatalog.page(Resources.automationsTitle, "automations", DocsGroup.Chats),
     DocsCatalog.page(Resources.projectsTitle, "projects", DocsGroup.Chats),
     DocsCatalog.page(Resources.organizationTitle, "organization", DocsGroup.Organization),
     DocsCatalog.page(Resources.organizationBuildTitle, "organization-build", DocsGroup.Organization),

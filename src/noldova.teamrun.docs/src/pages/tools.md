@@ -58,6 +58,7 @@ The next reply uses them, and the chat's history says who set what.
 With `teamrun_propose_automation`, a teammate suggests an automation when you ask for one, such as "do this every Monday at 9".
 A card shows its name, when it starts, the task, the permission mode and the chat, and nothing is saved until you choose **Allow once**, in every permission mode.
 A run that an automation started can't add another.
+See [Automations](automations.md) for how they work.
 
 ### Moving teammates to another provider
 
