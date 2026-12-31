@@ -342,12 +342,12 @@ export class SavingSendsTests {
     const first = await host.engine.sendAsync(await SavingSendsTests.paramsAsync(host, chat));
     await host.adapter.requested(1);
     using held = new HeldSave(host.context.database.connection, "INSERT INTO waitingMessages");
-    const refused = Assert.throwsAsync(async () => host.engine.addWaitingAsync(new WaitingMessageAddParams(await SavingSendsTests.paramsAsync(host, chat),
+    const refused = Assert.throwsAsync(async () => host.engine.addWaitingAsync(new WaitingMessageAddParams(await SavingSendsTests.namedAsync(host, chat, "s1"),
       MessageDelivery.Queue)), ServiceException);
     await BoundedWait.endAsync(held.reached.promise);
     const undone = host.listener.next(EventName.StateResyncRequested);
 
-    const answer = await host.dispatcher.dispatch(new Request("r1", MethodName.ChatCancel, new ChatCancelParams(chat.id, true).toJson()));
+    const answer = await host.dispatcher.dispatch(new Request("r1", MethodName.ChatCancel, new ChatCancelParams(chat.id, true, "s1").toJson()));
     const refusal = await BoundedWait.endAsync(refused);
     await BoundedWait.endAsync(undone);
     held.release();
@@ -361,6 +361,61 @@ export class SavingSendsTests {
     Assert.areEqual(MessageStatus.Completed, (await SavingSendsTests.messageAsync(host, during.id)).status);
     Assert.areEqual(0, (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages.length);
     Assert.areEqual(1, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async takesBackOnlyTheMessageAStopNamesAndLeavesTheOneOfAnotherWindow(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const gate = Promise.withResolvers<void>();
+    host.adapter.holdTurn = () => gate.promise;
+    await host.engine.sendAsync(await SavingSendsTests.paramsAsync(host, chat));
+    await host.adapter.requested(1);
+    using held = new HeldSave(host.context.database.connection, "INSERT INTO waitingMessages");
+    const [own, others] = [await SavingSendsTests.namedAsync(host, chat, "own"), await SavingSendsTests.namedAsync(host, chat, "others")];
+    const refused = Assert.throwsAsync(() => host.engine.addWaitingAsync(new WaitingMessageAddParams(own, MessageDelivery.Queue)), ServiceException);
+    await BoundedWait.endAsync(held.reached.promise);
+    const undone = host.listener.next(EventName.StateResyncRequested);
+
+    const adding = host.engine.addWaitingAsync(new WaitingMessageAddParams(others, MessageDelivery.Queue));
+    host.engine.takeUnsentBack(new ChatIdParams(chat.id));
+    host.engine.takeUnsentBack(new ChatIdParams(chat.id), "own");
+    const refusal = await BoundedWait.endAsync(refused);
+    await BoundedWait.endAsync(undone);
+    held.release();
+    const added = await BoundedWait.endAsync(adding);
+    const waiting = (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).messages;
+    gate.resolve();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(Resources.messageTakenBack, refusal.message);
+    Assert.areEqual(`${added.id} null`, waiting.map(t => `${t.id} ${String(t.message.sendId)}`).join());
+    Assert.areEqual(2, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async takesBackASendOnlyByItsOwnId(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    using held = SavingSendsTests.holdSend(host);
+    const refused = Assert.throwsAsync(async () => host.engine.sendAsync(await SavingSendsTests.namedAsync(host, chat, "own")), ServiceException);
+    await BoundedWait.endAsync(held.reached.promise);
+    const undone = host.listener.next(EventName.StateResyncRequested);
+
+    host.engine.takeUnsentBack(new ChatIdParams(chat.id));
+    host.engine.takeUnsentBack(new ChatIdParams(chat.id), "others");
+    await new Promise(resolve => setImmediate(resolve));
+    const before = (await SavingSendsTests.listAsync(host, chat)).length;
+    host.engine.takeUnsentBack(new ChatIdParams(chat.id), "own");
+    const refusal = await BoundedWait.endAsync(refused);
+    await BoundedWait.endAsync(undone);
+    held.release();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(2, before);
+    Assert.areEqual(Resources.messageTakenBack, refusal.message);
+    Assert.areEqual(0, (await SavingSendsTests.listAsync(host, chat)).length);
+    Assert.areEqual(0, host.adapter.requests.length);
   }
 
   @TestMethod
@@ -932,6 +987,10 @@ export class SavingSendsTests {
   private static async paramsAsync(host: CoreHost, chat: Chat, flag: PersonFlag | null = null): Promise<MessageSendParams> {
     return await host.askAsync(new MessageSendParams(chat.id, SavingSendsTests.TEXT, null, null, [new AttachmentInput("a.txt", "text/plain", "YQ==", null)], [], null, null, false, Object.isNull(flag) ? [] : [flag.id]),
       new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id);
+  }
+
+  private static async namedAsync(host: CoreHost, chat: Chat, sendId: string): Promise<MessageSendParams> {
+    return MessageSendParams.fromJson({ ...(await SavingSendsTests.paramsAsync(host, chat)).toJson(), sendId });
   }
 
   private static listAsync(host: CoreHost, chat: Chat): Promise<readonly Message[]> {

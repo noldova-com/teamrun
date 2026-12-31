@@ -1445,7 +1445,8 @@ export declare enum MethodName {
   /**
    * Cancels every open reply of a chat's send, the working one and those waiting their
    * turn, and takes back the person's messages still being saved; with `unsentOnly`, only
-   * those messages. Parameters: `ChatCancelParams`. Result: an array of `ChatStoppedReply`, the replies it stopped
+   * the message `sendId` names, or without one those going out from the queue.
+   * Parameters: `ChatCancelParams`. Result: an array of `ChatStoppedReply`, the replies it stopped
    * and the ended ones whose helpers it stopped.
    */
   ChatCancel = "ChatCancel",
@@ -3616,6 +3617,10 @@ export declare class Resources {
    * The unsentOnlyField protocol value.
    */
   public static readonly unsentOnlyField: string;
+  /**
+   * The sendIdField protocol value.
+   */
+  public static readonly sendIdField: string;
   /**
    * The isShownField protocol value.
    */
@@ -10948,17 +10953,23 @@ export declare class ChatCancelParams {
    */
   public readonly chatId: string;
   /**
-   * Whether only messages still being saved are taken back, while the chat's replies go on.
+   * Whether only a message still being saved is taken back, while the chat's replies go on.
    */
   public readonly unsentOnly: boolean;
+  /**
+   * With `unsentOnly`, the `MessageSendParams.sendId` of the one message to take back, or `null` for those going out from the
+   * chat's queue.
+   */
+  public readonly sendId: string | null;
 
   /**
    * Initializes the parameters.
    * @param chatId The `Chat` id.
    * @param unsentOnly Whether the chat's replies go on; `false` by default.
-   * @throws ArgumentException when `chatId` is blank.
+   * @param sendId The send to take back, as `sendId` says; `null` by default.
+   * @throws ArgumentException when `chatId` is blank, or `sendId` is present but blank.
    */
-  public constructor(chatId: string, unsentOnly?: boolean);
+  public constructor(chatId: string, unsentOnly?: boolean, sendId?: string | null);
 
   /**
    * Reads the parameters from untrusted JSON; a value without `unsentOnly` stops the replies too.
@@ -10972,7 +10983,7 @@ export declare class ChatCancelParams {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `chatId`, and `unsentOnly` when it is true.
+   * @returns The object with `chatId`, `unsentOnly` when it is true, and `sendId` when there is one.
    */
   public toJson(): JsonObject;
 }
@@ -16398,6 +16409,11 @@ export declare class MessageSendParams {
    */
   public readonly answersQuestion: boolean;
   /**
+   * The id the sender's window gave this send, or `null` for none. `ChatCancel` takes back the message by it while it's being saved;
+   * Core keeps it no longer than that. Omitted from JSON when `null`.
+   */
+  public readonly sendId: string | null;
+  /**
    * The `Provider` to run under, or `null` for the provider's default profile.
    */
   public readonly providerId: string | null;
@@ -16417,8 +16433,9 @@ export declare class MessageSendParams {
    * @param answeredFlagIds The open flags the person's text answers, as `answeredFlagIds` says; defaults to empty.
    * @param urgent Whether the message goes into the receiver's running reply, as `urgent` says; defaults to `false`.
    * @param answersQuestion Whether the text answers a posted question, as `answersQuestion` says; defaults to `false`.
-   * @throws ArgumentException when `chatId` is blank, when `text` is blank without attachments, when `providerId`
-   * or `senderToken` is present but blank, or when the person's send names no teammate, no responder and no `requested`
+   * @param sendId The id of this send, as `sendId` says; defaults to `null`.
+   * @throws ArgumentException when `chatId` is blank, when `text` is blank without attachments, when `providerId`,
+   * `senderToken` or `sendId` is present but blank, or when the person's send names no teammate, no responder and no `requested`
    * settings, or when `wakeWhenDone` or `urgent` is `true` without `senderToken`, or `urgent` without text, or when an answered flag's id is blank or
    * comes with `senderToken`, or when `answersQuestion` is `true` with `senderToken` or with a mentioned teammate;
    * a send with `senderToken` may address none, and its chat's chosen responder answers it.
@@ -16431,7 +16448,8 @@ export declare class MessageSendParams {
     wakeWhenDone?: boolean,
     answeredFlagIds?: readonly string[],
     urgent?: boolean,
-    answersQuestion?: boolean);
+    answersQuestion?: boolean,
+    sendId?: string | null);
 
   /**
    * Reads the parameters from untrusted JSON.

@@ -44,7 +44,9 @@ From the moment a message the person sends reaches the engine until it is on the
 A message stopped while the engine still reads for it is never stored, and a teammate that got a mode, settings, a session or the chat's answers meanwhile stays in the chat.
 When another message came after it in the chat meanwhile, it stays there and its replies show as stopped.
 Stop frees the chat at once: an undo that fails is tried again each second until it works or TeamRun closes, and the chat's next send makes it part of its own transaction first.
-A Stop offered for a message that waits for the disk, one just sent or one going out from the queue, takes back only that message (`ChatCancelParams.unsentOnly`), so replies and helpers in the chat go on; when a sent message reached the disk just before the Stop, the window stops the replies it started.
+A Stop offered for a message that waits for the disk, one just sent or one going out from the queue, takes back only that message (`ChatCancelParams.unsentOnly`), so replies and helpers in the chat go on.
+  The window gives each send an id (`MessageSendParams.sendId`) and names it in the Stop, so another window's message in the same chat goes on; a Stop without one takes back what goes out from the chat's queue, which every window shows.
+  When a message reached the disk just before the Stop, the window stops the replies it started, or removes it from the queue and puts its text back into the box.
 A queued message that is going out can be taken back the same way until its send is on the disk; it goes back into the queue as not sent, with the reason.
 What a teammate, a session outside TeamRun or TeamRun itself sends stays in the chat, and a Stop while it is being saved ends its replies before they start; a Stop while it still waits for the person's permission doesn't reach it, so it goes out once they allow it.
 Whether a reply may still start is asked in one place, in `ReplyRun` right before the turn goes to the provider: taking a message back, Stop, closing and an update each end that reply's `ActiveRun`, and an ended run gives the provider nothing.

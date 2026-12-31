@@ -1508,8 +1508,8 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     return stopped;
   }
 
-  public takeUnsentBack(params: ChatIdParams): void {
-    this.savingSends.stopChat(params.chatId, null);
+  public takeUnsentBack(params: ChatIdParams, sendId: string | null = null): void {
+    this.savingSends.takeUnsentBack(params.chatId, sendId);
   }
 
   private async holdRemindersAsync(stopped: readonly Message[], unsent: ReadonlySet<string>): Promise<readonly Message[]> {

@@ -4861,7 +4861,8 @@ describe("ChatStoreService", () => {
     await stopping;
 
     expect([before, offered, during, second, taken, after]).toEqual([true, [true, false], true, false, [true, false], true]);
-    expect([context.count(MethodName.ChatCancel), context.parametersOf(MethodName.ChatCancel)]).toEqual([1, { chatId: "c1", unsentOnly: true }]);
+    expect([context.count(MethodName.ChatCancel), context.parametersOf(MethodName.ChatCancel)]).toEqual([1,
+      { chatId: "c1", unsentOnly: true, sendId: expect.any(String) }]);
     expect(context.shownNotices(Resources.messageNotSentNotice)).toHaveLength(0);
   });
 
@@ -4877,9 +4878,12 @@ describe("ChatStoreService", () => {
     await sending;
     const told = context.shownNotices(Resources.messageNotSentNotice).length;
     context.answer(MethodName.ChatCancel, () => Promise.reject(new RuntimeRequestException(FailureCode.DeadlineExceeded, "The request took too long.")));
+    const again = store.send("Hello", "c1");
     const isLate = await store.takeBack("c1");
+    await again;
+    const isTakenWithoutSend = await store.takeBack("c1");
 
-    expect([isFailed, told, isLate]).toEqual([false, 1, true]);
+    expect([isFailed, told, isLate, isTakenWithoutSend]).toEqual([false, 1, true, false]);
   });
 
   it("stops the replies of a message that was sent just before Stop could take it back", async () => {
@@ -4898,11 +4902,12 @@ describe("ChatStoreService", () => {
     const isSent = await sending;
 
     expect([isStopped, isSent, cancelled]).toEqual([true, true, [SampleData.reply.id]]);
-    expect(context.parametersOf(MethodName.ChatCancel)).toEqual({ chatId: "c1", unsentOnly: true });
+    expect(context.parametersOf(MethodName.ChatCancel)).toEqual({ chatId: "c1", unsentOnly: true,
+      sendId: MessageSendParams.fromJson(context.parametersOf(MethodName.MessageSend)).sendId });
     expect(store.workingReplies()).toHaveLength(0);
   });
 
-  it("counts a message Core left waiting as sent, and removes it when it was taken back just too late", async () => {
+  it("counts a message Core left waiting as sent, and removes it as not sent when it was taken back just too late", async () => {
     const params = new MessageSendParams("c1", "Hello", SampleData.provenance.requested, "a1");
     const waiting = new WaitingMessage("w1", MessageDelivery.Queue, params, SampleData.timestamp);
     const saving = new DeferredResponse();
@@ -4921,8 +4926,36 @@ describe("ChatStoreService", () => {
     saving.resolve(MessageSendOutcome.ofWaiting(waiting).toJson());
     const isSentLate = await sending;
 
-    expect([isSent, before, isSentLate, removed]).toEqual([true, [], true, ["w1"]]);
+    expect([isSent, before, isSentLate, removed]).toEqual([true, [], false, ["w1"]]);
     expect([context.count(MethodName.MessageCancel), context.shownNotices(Resources.messageNotSentNotice)]).toEqual([0, []]);
+  });
+
+  it.each([
+    { name: "removes a message that was added", isGone: false },
+    { name: "counts a message that already went as sent, and says why,", isGone: true }
+  ])("$name when Stop came after it was saved and before the answer", async ({ isGone }) => {
+    const params = new MessageSendParams("c1", "Hello", SampleData.provenance.requested, "a1");
+    const waiting = new WaitingMessage("w1", MessageDelivery.Queue, params, SampleData.timestamp);
+    const saving = new DeferredResponse();
+    const removed: string[] = [];
+    context.answer(MethodName.WaitingMessageAdd, () => saving.promise).answer(MethodName.ChatCancel, () => [])
+      .answer(MethodName.WaitingMessageRemove, t => {
+        removed.push(WaitingMessageIdParams.fromJson(t).id);
+        return null;
+      });
+    if (isGone)
+      context.refuse(MethodName.WaitingMessageRemove, ErrorCode.NotFound, "It already went.", "w1");
+    await store.initialize();
+    const sending = store.addWaiting("Hello", "c1", MessageDelivery.Steer);
+    store.markSlowSend("c1");
+
+    const isStopped = await store.stopRunning("c1");
+    saving.resolve(waiting.toJson());
+    const isAdded = await sending;
+    const next = await store.addWaiting("Hello", "c1", MessageDelivery.Steer);
+
+    expect([isStopped, isAdded, next, removed, context.count(MethodName.WaitingMessageRemove)]).toEqual([true, isGone, true, isGone ? [] : ["w1"], 1]);
+    expect(context.noticeText()).toBe(isGone ? "It already went." : null);
   });
 
   it.each([

@@ -226,6 +226,7 @@ import type { MessageIndexEntry } from "../models/message-index-entry";
 import type { ModelCatalog } from "../models/model-catalog";
 import { MovedTeammate } from "../models/moved-teammate";
 import { ReplySession } from "../models/reply-session";
+import { OpenSend } from "../models/open-send";
 import type { ProviderChoice } from "../models/provider-choice";
 import { ReadingPosition } from "../models/reading-position";
 import { ResetNote } from "../models/reset-note";
@@ -271,7 +272,7 @@ export class ChatStoreService {
   private readonly stepTexts: StepTextBudget;
   private readonly retries: Map<string, () => Promise<unknown>> = new Map();
   private readonly unsent: Map<string, UnsentMessage> = new Map();
-  private readonly takenBack: Set<string> = new Set();
+  private readonly openSends: Set<OpenSend> = new Set();
   private readonly actionChats: Map<string, string> = new Map();
   private readonly kindsSignal: WritableSignal<readonly ProviderKind[]> = signal([]);
   private readonly kindsFailedSignal: WritableSignal<boolean> = signal(false);
@@ -2154,30 +2155,41 @@ export class ChatStoreService {
   public async sendMessage(text: string, conversationId: string, attachments: readonly AttachmentInput[],
     mentionedTeammateIds: readonly string[], responderTeammateId: string | null, answeredFlagIds: readonly string[] = []): Promise<MessageSendOutcome | null> {
     const sent: MessageSendOutcome[] = [];
-    this.takenBack.delete(conversationId);
+    const send = this.openSend(conversationId);
     const succeeded = await this.perform(async () => {
       sent.push(await this.sendThrough(MethodName.MessageSend,
-        ChatStoreService.sendParams(text, conversationId, attachments, mentionedTeammateIds, responderTeammateId, answeredFlagIds).toJson()));
-    }, (message, error) => this.notSent(conversationId, message, error), conversationId);
+        ChatStoreService.sendParams(text, send, attachments, mentionedTeammateIds, responderTeammateId, answeredFlagIds).toJson()));
+    }, (message, error) => this.notSent(send, message, error), conversationId);
+    this.openSends.delete(send);
     const outcome = sent[0] ?? null;
-    if (!Object.isNull(outcome) && this.takenBack.delete(conversationId))
-      await this.stopSent(outcome, conversationId);
+    const isRemoved = !Object.isNull(outcome) && send.isTakenBack && await this.stopSent(outcome, conversationId);
     if (succeeded)
       this.dismissUnsent(t => t === conversationId);
     if (succeeded && mentionedTeammateIds.length > 0)
       await this.loadChat(conversationId, () => this.loadMembers(conversationId));
-    return outcome;
+    return isRemoved ? null : outcome;
   }
 
-  private async stopSent({ result, waiting }: MessageSendOutcome, conversationId: string): Promise<void> {
+  private openSend(conversationId: string): OpenSend {
+    const send = new OpenSend(conversationId);
+    this.openSends.add(send);
+    return send;
+  }
+
+  private removeSent(waiting: WaitingMessage): Promise<boolean> {
+    return this.perform(async () => {
+      await this.request(MethodName.WaitingMessageRemove, new WaitingMessageIdParams(waiting.id).toJson());
+    }, this.actionFailed(ChatAction.StopReplies, waiting.chatId, waiting.chatId), waiting.chatId);
+  }
+
+  private async stopSent({ result, waiting }: MessageSendOutcome, conversationId: string): Promise<boolean> {
     if (!Object.isNull(waiting))
-      await this.perform(async () => {
-        await this.request(MethodName.WaitingMessageRemove, new WaitingMessageIdParams(waiting.id).toJson());
-      }, this.actionFailed(ChatAction.StopReplies, conversationId, conversationId), conversationId);
+      return await this.removeSent(waiting);
     if (!Object.isNull(result))
       await this.perform(async () => {
         await Promise.all(result.replies.map(t => this.stopReply(t.id)));
       }, this.actionFailed(ChatAction.StopReplies, conversationId, conversationId), conversationId, this.stopsSignal);
+    return false;
   }
 
   public waitingOf(conversationId: string | null): readonly WaitingMessage[] {
@@ -2197,15 +2209,17 @@ export class ChatStoreService {
 
   public async addWaitingMessage(text: string, conversationId: string, delivery: MessageDelivery, attachments: readonly AttachmentInput[],
     mentionedTeammateIds: readonly string[], responderTeammateId: string | null, answeredFlagIds: readonly string[] = []): Promise<WaitingMessage | null> {
-    const params = ChatStoreService.sendParams(text, conversationId, attachments, mentionedTeammateIds, responderTeammateId, answeredFlagIds);
-    let added: WaitingMessage | null = null;
-    this.takenBack.delete(conversationId);
+    const send = this.openSend(conversationId);
+    const params = ChatStoreService.sendParams(text, send, attachments, mentionedTeammateIds, responderTeammateId, answeredFlagIds);
+    const answers: WaitingMessage[] = [];
     const succeeded = await this.perform(async () => {
-      added = WaitingMessage.fromJson(await this.request(MethodName.WaitingMessageAdd, new WaitingMessageAddParams(params, delivery).toJson()));
-    }, (message, error) => this.notSent(conversationId, message, error), conversationId);
+      answers.push(WaitingMessage.fromJson(await this.request(MethodName.WaitingMessageAdd, new WaitingMessageAddParams(params, delivery).toJson())));
+    }, (message, error) => this.notSent(send, message, error), conversationId);
+    this.openSends.delete(send);
     if (succeeded)
       this.dismissUnsent(t => t === conversationId);
-    return added;
+    const added = answers[0] ?? null;
+    return !Object.isNull(added) && send.isTakenBack && await this.removeSent(added) ? null : added;
   }
 
   public async editWaiting(waiting: WaitingMessage, text: string, attachments: readonly AttachmentInput[], mentioned: readonly string[],
@@ -2488,16 +2502,20 @@ export class ChatStoreService {
   }
 
   public async takeBack(conversationId: string): Promise<boolean> {
-    if (this.takingBackSignal().has(conversationId))
+    const sends = [...this.openSends].filter(t => t.chatId === conversationId);
+    if (this.takingBackSignal().has(conversationId) || sends.length === 0)
       return false;
     this.takingBackSignal.update(t => new Set([...t, conversationId]));
-    this.takenBack.add(conversationId);
-    const params = new ChatCancelParams(conversationId, true);
+    for (const send of sends)
+      send.isTakenBack = true;
     try {
-      const isAsked = await this.perform(() => ChatStoreService.unlessRefused(() => ChatStoreService.unlessOverdue(() => this.cancelChat(params),
-        () => Promise.resolve())), this.actionFailed(ChatAction.StopReplies, conversationId, conversationId), conversationId, this.stopsSignal);
+      const isAsked = await this.perform(async () => {
+        await Promise.all(sends.map(t => ChatStoreService.unlessRefused(() => ChatStoreService.unlessOverdue(
+          () => this.cancelChat(new ChatCancelParams(conversationId, true, t.id)), () => Promise.resolve()))));
+      }, this.actionFailed(ChatAction.StopReplies, conversationId, conversationId), conversationId, this.stopsSignal);
       if (!isAsked)
-        this.takenBack.delete(conversationId);
+        for (const send of sends)
+          send.isTakenBack = false;
       return isAsked;
     }
     finally {
@@ -3286,9 +3304,10 @@ export class ChatStoreService {
     this.forgottenPositions.add(conversationId);
   }
 
-  private static sendParams(text: string, conversationId: string, attachments: readonly AttachmentInput[],
+  private static sendParams(text: string, { id, chatId }: OpenSend, attachments: readonly AttachmentInput[],
     mentionedTeammateIds: readonly string[], responderTeammateId: string | null, answeredFlagIds: readonly string[]): MessageSendParams {
-    return new MessageSendParams(conversationId, text, null, null, attachments, mentionedTeammateIds, responderTeammateId, null, false, answeredFlagIds);
+    return new MessageSendParams(chatId, text, null, null, attachments, mentionedTeammateIds, responderTeammateId, null, false, answeredFlagIds, false,
+      false, id);
   }
 
   private async sendThrough(method: MethodName, parameters: JsonValue): Promise<MessageSendOutcome> {
@@ -5204,8 +5223,8 @@ export class ChatStoreService {
     this.notices.dismiss(Resources.loadFailedNotice, t => t === Resources.formatNoticeKey(this.windowId, key));
   }
 
-  private notSent(conversationId: string, message: string, error: unknown): void {
-    if (this.takenBack.delete(conversationId))
+  private notSent({ chatId: conversationId, isTakenBack }: OpenSend, message: string, error: unknown): void {
+    if (isTakenBack)
       return;
     const ids = ChatStoreService.refusedIds(error, ErrorCode.Unavailable);
     const providerId = ids.at(-1) ?? null;

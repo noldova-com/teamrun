@@ -757,6 +757,7 @@ export class Resources {
   public static readonly isSendingField: string = "isSending";
   public static readonly steerableReplyIdsField: string = "steerableReplyIds";
   public static readonly unsentOnlyField: string = "unsentOnly";
+  public static readonly sendIdField: string = "sendId";
   public static readonly isShownField: string = "isShown";
   public static readonly helpersOnlyField: string = "helpersOnly";
   public static readonly hasLaterField: string = "hasLater";
