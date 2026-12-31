@@ -11,7 +11,7 @@ import { expect, type Page } from "playwright/test";
 export class PermissionAnswers {
   private static readonly CARD: string = "nol-permission-card";
   private static readonly ALLOW_ONCE: string = "Allow once";
-  private static readonly CLICK_TRY: number = 5_000;
+  private static readonly CLICK_TRY: number = 1_000;
 
   public static async allowUntilAsync(page: Page, isDoneAsync: () => Promise<boolean>, timeout: number): Promise<void> {
     const allow = page.locator(PermissionAnswers.CARD).getByRole("button", { name: PermissionAnswers.ALLOW_ONCE, exact: true, disabled: false }).first();
