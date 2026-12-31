@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 
 export class OpeningOptions {
-  public static readonly DEFAULT_STARTS: number = 10;
+  public static readonly DEFAULT_STARTS: number = 8;
   private static readonly STARTS_OPTION: string = "--starts";
   private static readonly RELEASE_OPTION: string = "--release";
   private static readonly COUNT: RegExp = /^[1-9]\d?$/;

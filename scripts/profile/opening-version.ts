@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { copyFile, mkdir } from "node:fs/promises";
+import { copyFile, mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -18,13 +18,12 @@ import { FirstLaunchRecord } from "./first-launch-record.ts";
 import { OpeningTabs } from "./opening-tabs.ts";
 import { ProfileException } from "./profile.exception.ts";
 import { ProfiledApp } from "./profiled-app.ts";
-import type { ReleasedVersion } from "./released-version.ts";
 import { SettledDatabase } from "./settled-database.ts";
 
 export class OpeningVersion {
-  private static readonly REPOSITORY: string = "https://github.com/noldova-com/teamrun.git";
   private static readonly NPM_VARIABLE: string = "npm_execpath";
-  private static readonly SCRIPTS: readonly string[] = ["build", "install:app", "build:app"];
+  private static readonly PACKAGES_SCRIPT: string = "build";
+  private static readonly SCRIPTS: readonly string[] = [OpeningVersion.PACKAGES_SCRIPT, "install:app", "build:app"];
   private static readonly FOLDER: readonly string[] = ["scripts", "profile"];
   private static readonly SEED: string = "opening-seed.ts";
   private static readonly SEED_FILES: readonly string[] = [OpeningVersion.SEED, "opening-chat.ts", "opening-messages.ts"];
@@ -32,6 +31,7 @@ export class OpeningVersion {
   private static readonly AFTER_START: number = 1000;
 
   public readonly isReleased: boolean;
+  public readonly build: number;
   public readonly data: string;
   private readonly root: string;
   private readonly device: string;
@@ -39,8 +39,10 @@ export class OpeningVersion {
   private readonly environment: NodeJS.ProcessEnv;
   private readonly log: (text: string) => void;
 
-  public constructor(isReleased: boolean, root: string, folder: string, runner: ProcessRunner, environment: NodeJS.ProcessEnv, log: (text: string) => void) {
+  public constructor(isReleased: boolean, build: number, root: string, folder: string, runner: ProcessRunner, environment: NodeJS.ProcessEnv,
+    log: (text: string) => void) {
     this.isReleased = isReleased;
+    this.build = build;
     this.root = root;
     this.data = path.join(folder, "data");
     this.device = path.join(folder, "device");
@@ -49,20 +51,25 @@ export class OpeningVersion {
     this.log = log;
   }
 
-  public async fetchAsync(released: ReleasedVersion): Promise<void> {
+  public get name(): string {
+    return `${this.isReleased ? "the release" : "this version"}, build ${this.build}`;
+  }
+
+  public async fetchAsync(repository: string, commit: string): Promise<void> {
+    await rm(this.root, { recursive: true, force: true });
     await mkdir(this.root, { recursive: true });
     const git = ExecutableLocator.locate("git");
     await this.runAsync(git, ["init", "--quiet"]);
-    await this.runAsync(git, ["fetch", "--quiet", "--depth", "1", OpeningVersion.REPOSITORY, released.commit]);
-    await this.runAsync(git, ["checkout", "--quiet", "--force", "--detach", released.commit]);
+    await this.runAsync(git, ["fetch", "--quiet", "--depth", "1", repository, commit]);
+    await this.runAsync(git, ["checkout", "--quiet", "--force", "--detach", commit]);
   }
 
-  public async buildAsync(): Promise<void> {
-    const npm = this.environment[OpeningVersion.NPM_VARIABLE];
-    if (Object.isUndefined(npm))
-      throw new ProfileException(`${OpeningVersion.NPM_VARIABLE} is not set; run this through npm, as npm run profile:opening.`);
-    for (const script of OpeningVersion.SCRIPTS)
-      await this.runAsync(process.execPath, [npm, "run", script]);
+  public buildAsync(): Promise<void> {
+    return this.runScriptsAsync(OpeningVersion.SCRIPTS);
+  }
+
+  public buildPackagesAsync(): Promise<void> {
+    return this.runScriptsAsync([OpeningVersion.PACKAGES_SCRIPT]);
   }
 
   public async seedAsync(checkout: string, update: boolean = false): Promise<void> {
@@ -109,6 +116,14 @@ export class OpeningVersion {
       await app?.stopAsync();
       throw error;
     }
+  }
+
+  private async runScriptsAsync(scripts: readonly string[]): Promise<void> {
+    const npm = this.environment[OpeningVersion.NPM_VARIABLE];
+    if (Object.isUndefined(npm))
+      throw new ProfileException(`${OpeningVersion.NPM_VARIABLE} is not set; run this through npm, as npm run profile:opening.`);
+    for (const script of scripts)
+      await this.runAsync(process.execPath, [npm, "run", script]);
   }
 
   private async runAsync(command: string, commandArguments: readonly string[]): Promise<void> {

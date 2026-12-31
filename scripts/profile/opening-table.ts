@@ -9,9 +9,9 @@
 import "@noldova/context.core";
 
 import type { IOpeningSight } from "./interfaces/i-opening-sight.ts";
+import { OpeningBuilds } from "./opening-builds.ts";
 import { OpeningChanges } from "./opening-changes.ts";
 import { OpeningChat } from "./opening-chat.ts";
-import { OpeningTimes } from "./opening-times.ts";
 import { ProfileException } from "./profile.exception.ts";
 
 export class OpeningTable {
@@ -21,15 +21,15 @@ export class OpeningTable {
   public static readonly JUMP: string = "jump to the first message";
 
   private readonly released: string;
-  private readonly times: ReadonlyMap<string, OpeningTimes>;
-  private readonly lasts: ReadonlyMap<string, OpeningTimes>;
+  private readonly times: ReadonlyMap<string, OpeningBuilds>;
+  private readonly lasts: ReadonlyMap<string, OpeningBuilds>;
   private readonly changes: ReadonlyMap<string, OpeningChanges>;
 
   public constructor(released: string) {
     this.released = released;
     const keys = [true, false].flatMap(t => OpeningChat.ALL.flatMap(chat => OpeningTable.actionsOf(chat).map(action => OpeningTable.keyOf(t, chat, action))));
-    this.times = new Map(keys.map((t): [string, OpeningTimes] => [t, new OpeningTimes()]));
-    this.lasts = new Map(keys.map((t): [string, OpeningTimes] => [t, new OpeningTimes()]));
+    this.times = new Map(keys.map((t): [string, OpeningBuilds] => [t, new OpeningBuilds()]));
+    this.lasts = new Map(keys.map((t): [string, OpeningBuilds] => [t, new OpeningBuilds()]));
     this.changes = new Map(keys.map((t): [string, OpeningChanges] => [t, new OpeningChanges()]));
   }
 
@@ -37,10 +37,10 @@ export class OpeningTable {
     return [...OpeningTable.openingsOf(chat), OpeningTable.JUMP];
   }
 
-  public add(isReleased: boolean, chat: OpeningChat, action: string, { shown, last, changes }: IOpeningSight): void {
+  public add(isReleased: boolean, build: number, chat: OpeningChat, action: string, { shown, last, changes }: IOpeningSight): void {
     const key = OpeningTable.keyOf(isReleased, chat, action);
-    OpeningTable.rowOf(this.times, key).add(shown);
-    OpeningTable.rowOf(this.lasts, key).add(Object.isNull(shown) ? null : last);
+    OpeningTable.rowOf(this.times, key).add(build, shown);
+    OpeningTable.rowOf(this.lasts, key).add(build, Object.isNull(shown) ? null : last);
     OpeningTable.rowOf(this.changes, key).add(changes);
   }
 
@@ -66,7 +66,7 @@ export class OpeningTable {
         this.lineOf(chat, `${t}, changes after it shows`, this.changes, this.isRestless(chat, t) ? "more changes" : "", t)
       ]
     ]));
-    return [`| Chat | Median (slowest, or most) of | ${this.released} | this version | |`, "| --- | --- | --- | --- | --- |", ...rows].join("\n");
+    return [`| Chat | Median (slowest, or most) of | ${this.released} | this version | Between the two builds of ${this.released}, of this version | |`, "| --- | --- | --- | --- | --- | --- |", ...rows].join("\n");
   }
 
   private get slower(): readonly string[] {
@@ -87,9 +87,10 @@ export class OpeningTable {
     return OpeningTable.namesOf(() => [OpeningTable.JUMP], (chat, t) => this.isReachedByNeither(chat, t));
   }
 
-  private lineOf(chat: OpeningChat, name: string, rows: ReadonlyMap<string, OpeningTimes | OpeningChanges>, mark: string, action: string = name): string {
-    const [released, current] = [true, false].map(t => String(OpeningTable.rowOf(rows, OpeningTable.keyOf(t, chat, action))));
-    return `| ${chat.pairs * 2} messages | ${name} | ${released} | ${current} | ${mark} |`;
+  private lineOf(chat: OpeningChat, name: string, rows: ReadonlyMap<string, OpeningBuilds | OpeningChanges>, mark: string, action: string = name): string {
+    const both = [true, false].map(t => OpeningTable.rowOf(rows, OpeningTable.keyOf(t, chat, action)));
+    const differences = both.flatMap(t => t instanceof OpeningBuilds ? [`${(t.difference / 1000).toFixed(2)} s`] : []).join(", ");
+    return `| ${chat.pairs * 2} messages | ${name} | ${both.map(t => String(t)).join(" | ")} | ${differences} | ${mark} |`;
   }
 
   private markOf(chat: OpeningChat, action: string): string {
@@ -114,7 +115,7 @@ export class OpeningTable {
     return OpeningTable.rowOf(this.changes, OpeningTable.keyOf(false, chat, action)).isMoreThan(OpeningTable.rowOf(this.changes, OpeningTable.keyOf(true, chat, action)));
   }
 
-  private static isSlowerIn(rows: ReadonlyMap<string, OpeningTimes>, chat: OpeningChat, action: string): boolean {
+  private static isSlowerIn(rows: ReadonlyMap<string, OpeningBuilds>, chat: OpeningChat, action: string): boolean {
     return OpeningTable.rowOf(rows, OpeningTable.keyOf(false, chat, action)).isClearlySlowerThan(OpeningTable.rowOf(rows, OpeningTable.keyOf(true, chat, action)));
   }
 
