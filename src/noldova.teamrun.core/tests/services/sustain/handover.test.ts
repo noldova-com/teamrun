@@ -93,7 +93,7 @@ export class HandoverTests {
     Assert.areEqual(kept.length - 1, 20_000 - (second ?? 0));
     const range = Resources.formatHandoverRange(3, Math.max(before?.sequence ?? 0, ...before?.placed ?? []));
     Assert.isTrue(history?.text.endsWith(Resources.formatHandoverLeftOut([range], "chat")) === true, range);
-    Assert.isTrue(elapsed < 2_000, `${Math.round(elapsed)} ms`);
+    Assert.isTrue(elapsed < 2_000, `Timing test: ${Math.round(elapsed)} ms`);
   }
 
   @TestMethod

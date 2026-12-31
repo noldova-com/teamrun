@@ -227,10 +227,19 @@ export class MentionResolver {
   }
 
   private static closingEmphasisOf(word: string, emphasis: number, names: ReadonlyMap<string, TeammateMention | null>): number {
-    let closing = 0;
-    while (closing < emphasis && word.charAt(word.length - closing - 1) === Resources.mentionEmphasis
-      && !names.has(TeammateName.key(word.slice(0, word.length - closing))))
-      closing++;
+    let marks = 0;
+    while (word.charAt(word.length - marks - 1) === Resources.mentionEmphasis)
+      marks++;
+    const most = Math.min(marks, emphasis);
+    if (most === 0)
+      return 0;
+    const start = TeammateName.key(word.slice(0, word.length - marks + 1)).slice(0, -1);
+    let closing = most;
+    for (const name of names.keys()) {
+      const kept = name.length - start.length;
+      if (kept <= marks && name === start + Resources.mentionEmphasis.repeat(Math.max(0, kept)))
+        closing = Math.min(closing, marks - kept);
+    }
     return closing;
   }
 

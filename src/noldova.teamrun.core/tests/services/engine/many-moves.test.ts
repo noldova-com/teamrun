@@ -46,7 +46,7 @@ export class ManyMovesTests {
     Assert.areEqual(ManyMovesTests.chats, answered.length);
     const newest = `src/${ManyMovesTests.replies - 1}.ts`;
     Assert.isTrue(answered.every(t => t.prompt.includes(newest)));
-    Assert.isTrue(longest < 200, `The runtime was held for ${longest} ms.`);
+    Assert.isTrue(longest < 200, `Timing test: the runtime was held for ${longest} ms.`);
   }
 
   private static async fillAsync(host: CoreHost, chat: Chat): Promise<void> {
