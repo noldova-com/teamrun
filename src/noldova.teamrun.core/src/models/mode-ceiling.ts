@@ -120,11 +120,8 @@ export class ModeCeiling {
     const listed = this.modes.find(t => t.id === mode && t.id !== this.planId);
     if (Object.isUndefined(listed) || this.planning)
       return;
-    const before = this.work;
     this.setWork(listed);
     this.running = listed.name;
-    if (this.work < before)
-      this.tellLowered();
   }
 
   public restrict(mode: ProviderMode): boolean {

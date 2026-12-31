@@ -51,7 +51,10 @@ export class ModeInForce {
 
   public async takeInTurnAsync(takeAsync: () => Promise<void>): Promise<void> {
     const taking = this.taking.then(takeAsync);
-    this.taking = taking.catch(() => undefined);
+    this.taking = taking.then(ModeInForce.ignore, ModeInForce.ignore);
     await taking;
+  }
+
+  private static ignore(): void {
   }
 }

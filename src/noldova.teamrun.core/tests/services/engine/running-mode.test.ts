@@ -14,7 +14,7 @@ import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testin
 import { ApprovalAsk, AutomationMode, AutomationSend, ChatEngine, PermissionAnswer, PermissionAsk, Resources, TurnDetail } from "@noldova/teamrun.core";
 import { type Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, type Chat, ChatIdParams,
   ChatMemberModeParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams, DetailKind, Harness, type Message,
-  MessageListParams, MessageSendParams, MessageStatus, MethodName, ProviderKind, ReplyPlan, Request, SenderAutomation, SenderEnvironment, type Teammate,
+  MessageIdParams, MessageListParams, MessageSendParams, MessageStatus, MethodName, ProviderKind, ReplyPlan, Request, SenderAutomation, SenderEnvironment, type Teammate,
   TeammateCreateParams, TeammateUpdateParams } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
@@ -469,6 +469,7 @@ export class RunningModeTests {
     host.adapter.readOnlyModes = ["read", "plan"];
     host.adapter.planMode = "plan";
     await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    host.allowsSends = false;
     const turn = new SwitchableTurn(host, []);
     turn.answer = () => Promise.resolve(false);
     await RunningModeTests.startAsync(host, chat, bob, turn, 0);
@@ -500,6 +501,7 @@ export class RunningModeTests {
     await using host = await CoreHost.createAsync();
     const { chat, bob } = await RunningModeTests.arrangeAsync(host);
     const other = await host.createChatAsync();
+    host.allowsSends = false;
     await RunningModeTests.chooseAsync(host, chat, bob, "all");
     const turn = new SwitchableTurn(host, []);
     await RunningModeTests.startAsync(host, chat, bob, turn, 0);
@@ -533,45 +535,56 @@ export class RunningModeTests {
   @TestData("checked", false)
   @TestData("saved", true)
   @TestData("checked", true)
+  @TestData("stopped", false)
+  @TestData("stopped", true)
   public async givesNoYesForARequestThatIsWithdrawnWhileItsAutomaticAnswerIsOnItsWay(when: string, isTool: boolean): Promise<void> {
     await using host = await CoreHost.createAsync(false, false, undefined, undefined, undefined, new FakeTurnToolSessions());
     const { chat, bob } = await RunningModeTests.arrangeAsync(host);
-    const turn = new SwitchableTurn(host, []);
-    await RunningModeTests.startAsync(host, chat, bob, turn, 0);
+    host.adapter.modeIds = [...host.adapter.modeIds, "free"];
+    host.adapter.unrestrictedModes = ["all", "free"];
     const withdrawing = new AbortController();
+    let choosing: Promise<void> | null = null;
+    let second: Promise<unknown> | null = null;
+    const turn = new SwitchableTurn(host, []);
+    turn.answer = mode => {
+      if (mode === "free" && when === "stopped")
+        second = host.engine.cancelAsync(new MessageIdParams(reply.id));
+      else if (mode === "free")
+        withdrawing.abort();
+      return Promise.resolve(true);
+    };
+    await RunningModeTests.startAsync(host, chat, bob, turn, 0);
+    const reply = await RunningModeTests.replyAsync(host, chat);
     const asking = isTool ? host.engine.askPermissionAsync("session-1", "notes", RunningModeTests.notes, withdrawing.signal)
       : turn.askAsync(RunningModeTests.ask("mode", true), withdrawing.signal).catch((error: unknown) => error);
     await host.until("the request", async () => (await RunningModeTests.openAsync(host, chat)).length === 1, host.runs());
     const update = host.approvals.updatePendingAsync.bind(host.approvals);
-    const store = host.messages.updateAsync.bind(host.messages);
-    let isSaved = false;
     const saving = mock.method(host.approvals, "updatePendingAsync", async (approval: Approval) => {
-      isSaved = await update(approval);
+      const isSaved = await update(approval);
       if (when === "saved")
         withdrawing.abort();
+      else
+        choosing ??= RunningModeTests.chooseAsync(host, chat, bob, "free");
       return isSaved;
-    });
-    const running = mock.method(host.messages, "updateAsync", async (message: Message, transaction?: SqlTransaction) => {
-      await store(message, transaction);
-      if (isSaved)
-        withdrawing.abort();
     });
 
     let answer: unknown;
     try {
       await RunningModeTests.chooseAsync(host, chat, bob, "all");
       answer = await asking;
+      await choosing;
+      await second;
     }
     finally {
       saving.mock.restore();
-      running.mock.restore();
     }
     const [asked] = await host.approvals.listAsync(new ChatIdParams(chat.id));
     await turn.endAsync();
 
-    Assert.isTrue(withdrawing.signal.aborted);
-    Assert.isTrue(isTool ? answer === PermissionAnswer.Denied : answer instanceof ServiceException);
-    Assert.areEqual("", turn.answers.join("|"));
+    Assert.areEqual(when !== "stopped", withdrawing.signal.aborted);
+    Assert.areEqual(when === "stopped", !Object.isNull(second));
+    Assert.isTrue(isTool ? answer === PermissionAnswer.Denied : when === "stopped" || answer instanceof ServiceException);
+    Assert.areEqual(when === "stopped" && !isTool ? "mode: no" : "", turn.answers.join("|"));
     Assert.isFalse(asked?.status === ApprovalStatus.Approved);
   }
 

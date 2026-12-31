@@ -113,11 +113,14 @@ export class ModeCeilingTests {
     ceiling.takeMode("bypass");
     steps.push(ceiling.mode?.id ?? null, ceiling.level);
     steps.push(planning.restrict(modeOf("ask")), planning.level, watcher.lowered);
+    planning.takeMode("bypass");
+    planning.takeMode("gone");
+    steps.push(planning.mode?.id ?? null);
     planning.leavePlan("bypass", planning.grantLeave());
     steps.push(planning.mode?.id ?? null, planning.name);
     steps.push(unlisted.restrict(modeOf("ask")), unlisted.mode?.id ?? null);
 
-    Assert.areEqual(JSON.stringify([true, "edits", 1, false, "edits", 1, "bypass", 3, true, 0, 1, "ask", "ask", false, null]), JSON.stringify(steps));
+    Assert.areEqual(JSON.stringify([true, "edits", 1, false, "edits", 1, "bypass", 3, true, 0, 1, "ask", "ask", "ask", false, null]), JSON.stringify(steps));
   }
 
   @TestMethod

@@ -686,7 +686,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   public onModeSwitchable(switchTo: ((mode: string) => Promise<boolean>) | null): void {
-    this.modeSwitch = this.finished ? null : switchTo;
+    this.modeSwitch = switchTo;
   }
 
   public async switchModeAsync(mode: ProviderMode): Promise<boolean> {
@@ -2139,13 +2139,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (!Object.isNull(this.gated) && !this.itemOf(ModeGatePath.ApprovalDecision, this.gated, this.helperApprovals.get(approval.id) ?? null).planning)
       this.askedOutsidePlan.add(approval.id);
     try {
-      const decided = await this.waitForAnswerAsync(approval, signal);
-      if (signal?.aborted !== true || !ReplyRun.grants(approval, decided))
-        return decided;
-      const cancelled = this.cancelledApproval(approval, ReplyRun.now(), signal);
-      await this.approvals.updateAsync(cancelled);
-      this.events.publish(new Event(EventName.ApprovalUpdated, cancelled.toJson()));
-      throw new ServiceException(ErrorCode.Conflict, Resources.formatApprovalWithdrawn(approval.id), [approval.id]);
+      return await this.waitForAnswerAsync(approval, signal);
     }
     finally {
       this.askedOutsidePlan.delete(approval.id);
@@ -2156,7 +2150,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (!this.run.isOpen || this.run.isCancelled)
       return this.run.awaitDecision(approval.id);
     const decision = this.run.awaitDecision(approval.id);
-    void decision.catch(() => undefined);
+    void decision.catch(ReplyRun.ignore);
     try {
       await this.approvals.insertAsync(approval);
     }
@@ -2182,22 +2176,29 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       this.allowedByMode.delete(approval.id);
       if (Object.isUndefined(allowed))
         return await this.checkDecisionAsync(approval, decided);
-      if (this.run.isCancelled || await this.isAllowedByModeAsync()) {
-        if (this.run.isCancelled)
-          return await this.refuseDecisionAsync(approval, Resources.formatApprovalWithdrawn(approval.id), false, ApprovalRefusal.Stopped);
+      const isAllowed = await this.isAllowedByModeAsync();
+      if (!this.run.isOpen || this.run.isCancelled)
+        return await this.refuseDecisionAsync(approval, Resources.formatApprovalWithdrawn(approval.id), false, ApprovalRefusal.Stopped);
+      if (isAllowed) {
+        if (signal?.aborted === true) {
+          const cancelled = this.cancelledApproval(approval, ReplyRun.now(), signal);
+          await this.approvals.updateAsync(cancelled);
+          this.events.publish(new Event(EventName.ApprovalUpdated, cancelled.toJson()));
+          throw new ServiceException(ErrorCode.Conflict, Resources.formatApprovalWithdrawn(approval.id), [approval.id]);
+        }
         this.events.publish(new Event(EventName.ApprovalUpdated, allowed.toJson()));
         return decided;
       }
       waiting = this.run.awaitDecision(approval.id);
-      void waiting.catch(() => undefined);
-      const reopened = this.run.hasDecision(approval.id) ? approval : this.cancelledApproval(approval, ReplyRun.now(), signal);
-      await this.approvals.updateAsync(reopened);
-      if (reopened !== approval)
-        this.events.publish(new Event(EventName.ApprovalUpdated, reopened.toJson()));
+      void waiting.catch(ReplyRun.ignore);
+      await this.approvals.updateAsync(approval);
       if (this.isTurnOpen && this.run.isAwaitingDecision)
         await this.updateStatusAsync(MessageStatus.AwaitingApproval, null);
       await this.allowByModeAsync(approval.id);
     }
+  }
+
+  private static ignore(): void {
   }
 
   private async takeDecisionAsync(approval: Approval, decision: Promise<ApprovalDecideParams>, signal: AbortSignal | undefined): Promise<ApprovalDecideParams> {

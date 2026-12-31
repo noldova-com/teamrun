@@ -2327,9 +2327,11 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     await run.switchModeAsync(mode);
   }
 
-  private async requireListedModeAsync(params: ChatMemberModeParams): Promise<void> {
+  private async requireListedModeAsync(params: ChatMemberModeParams, chat: Chat): Promise<void> {
     const teammate = await this.teammates.findAsync(params.teammateId);
-    const kind = Object.isNull(teammate) ? null : await this.ownKindOfAsync(await this.chats.teammateInAsync(teammate, params.chatId));
+    const inherited = chat.asksModeOf(params.teammateId) ? chat.inheritance?.requested?.kind : undefined;
+    const kind = inherited
+      ?? (Object.isNull(teammate) ? null : await this.ownKindOfAsync(await this.chats.teammateInAsync(teammate, params.chatId)));
     if (!Object.isNull(params.mode) && !Object.isNull(teammate)
       && (Object.isNull(kind) || !this.registry.has(kind) || !this.registry.get(kind).modes.some(t => t.id === params.mode)))
       throw new ServiceException(ErrorCode.Conflict, Resources.automationModeOutdated, [params.chatId, params.teammateId]);
@@ -2337,7 +2339,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
 
   private async saveMemberModeAsync(params: ChatMemberModeParams): Promise<ChatMember> {
     const chat = await this.requireChatAsync(params.chatId);
-    await this.requireListedModeAsync(params);
+    await this.requireListedModeAsync(params, chat);
     if (!chat.asksModeOf(params.teammateId))
       return await this.chats.setMemberModeAsync(params);
     const given = await this.tellGivenAsync(chat, await this.heirs.chooseModeAsync(params));
