@@ -512,7 +512,7 @@ export class ClaudeRunningModeTests {
     listener.heldDecisions.push(held.promise);
     const modes = new SwitchedClaude(listener);
     const exits: Promise<unknown>[] = [];
-    const starter = new WatchingProcessStarter((_, process) => exits.push(ending.follow(process.hasExited ? Promise.resolve()
+    const starter = new WatchingProcessStarter((_, process) => exits.push(ending.follow<unknown>(process.hasExited ? Promise.resolve()
       : once(process, Resources.exitEvent))), sandbox);
     const adapter = new ClaudeAdapter(ClaudeRunningModeTests.realClaude(), sandbox.environment, "0.0.1-test", new AgentSdkQueryFactory(starter),
       new CommandRunner(sandbox), new UntimedVersionReader(sandbox), host.timings, undefined, undefined, undefined, sandbox.homeDirectory);
