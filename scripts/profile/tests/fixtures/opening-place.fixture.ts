@@ -6,17 +6,22 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import path from "node:path";
+
 import { OpeningDisk } from "../../opening-disk.ts";
 import { OpeningPlace } from "../../opening-place.ts";
 
 export class OpeningPlaceFixture {
-  public static readonly BUILDS: string = "/builds";
+  private static readonly CHECKOUT: string = "/checkout";
+  public static readonly BUILDS: string = path.join(OpeningPlaceFixture.CHECKOUT, "_build", "opening");
 
   public static openAsync(disks: ReadonlyMap<string, OpeningDisk>, refusing: ReadonlyMap<string, string> = new Map()): Promise<string> {
     const roots = [...disks.keys()].filter(t => t !== OpeningPlaceFixture.BUILDS);
-    const place = new OpeningPlace(t => OpeningPlaceFixture.unlessRefused(refusing, "disk", t, disks.get(t) ?? new OpeningDisk(0, 0)),
+    const known = new Map([[OpeningPlaceFixture.CHECKOUT, OpeningPlaceFixture.disk(9, 900)], ...disks]);
+    const place = new OpeningPlace(OpeningPlaceFixture.CHECKOUT,
+      t => OpeningPlaceFixture.unlessRefused(refusing, "disk", t, known.get(t) ?? new OpeningDisk(0, 0)),
       t => OpeningPlaceFixture.unlessRefused(refusing, "clean", t, undefined));
-    return place.openAsync(roots, OpeningPlaceFixture.BUILDS, t => OpeningPlaceFixture.unlessRefused(refusing, "create", t, t));
+    return place.openAsync(roots, t => OpeningPlaceFixture.unlessRefused(refusing, "create", t, t));
   }
 
   private static unlessRefused<T>(refusing: ReadonlyMap<string, string>, step: string, root: string, value: T): Promise<T> {

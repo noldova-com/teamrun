@@ -34,7 +34,6 @@ export class OpeningComparison {
   private static readonly REPOSITORY: string = "https://github.com/noldova-com/teamrun.git";
   private static readonly USAGE: string = "Usage: npm run profile:opening [-- [--starts <count>] [--release <version>]]\n";
   private static readonly USAGE_EXIT_CODE: number = 2;
-  private static readonly FOLDER: readonly string[] = ["_build", "opening"];
   private static readonly TABLE_FILE: string = "table.md";
   private static readonly SEEDED: string = "seeded";
   private static readonly CHECKOUT: string = "checkout";
@@ -66,10 +65,11 @@ export class OpeningComparison {
     this.log(`comparing this checkout's commit ${commit} with TeamRun ${released.version}, built from ${released.commit}`);
     if ((await git.readOutputAsync(["status", "--porcelain"])).trim().length > 0)
       this.log("this checkout holds changes that aren't committed, and the opening times leave them out");
-    const folder = path.join(this.root, ...OpeningComparison.FOLDER);
+    const place = new OpeningPlace(this.root, t => OpeningDisk.readAsync(t),
+      t => new OpeningLeftovers(t, () => RunningProcess.readAll(), u => this.log(u)).removeAsync());
+    const folder = place.builds;
     await mkdir(folder, { recursive: true });
-    const place = new OpeningPlace(t => OpeningDisk.readAsync(t), t => new OpeningLeftovers(t, () => RunningProcess.readAll(), u => this.log(u)).removeAsync());
-    const work = await place.openAsync(OpeningPlace.locateRoots(process.platform), folder, t => this.createFolderAsync(t));
+    const work = await place.openAsync(OpeningPlace.locateRoots(process.platform), t => this.createFolderAsync(t));
     const temporary = path.dirname(work.path);
     this.log(`the made-up databases go to ${temporary}`);
     const table = new OpeningTable(released.version);

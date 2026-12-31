@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import path from "node:path";
+
 import { TemporaryFolder } from "../processes/temporary-folder.ts";
 import type { OpeningDisk } from "./opening-disk.ts";
 import { ProfileException } from "./profile.exception.ts";
@@ -15,11 +17,14 @@ export class OpeningPlace {
   private static readonly LINUX_DISK_ROOT: string = "/var/tmp";
   private static readonly DATABASES: number = 22;
   private static readonly BUILDS: number = 14;
+  private static readonly FOLDER: readonly string[] = ["_build", "opening"];
 
+  public readonly builds: string;
   private readonly readDiskAsync: (folder: string) => Promise<OpeningDisk>;
   private readonly cleanAsync: (root: string) => Promise<void>;
 
-  public constructor(readDiskAsync: (folder: string) => Promise<OpeningDisk>, cleanAsync: (root: string) => Promise<void>) {
+  public constructor(checkout: string, readDiskAsync: (folder: string) => Promise<OpeningDisk>, cleanAsync: (root: string) => Promise<void>) {
+    this.builds = path.join(checkout, ...OpeningPlace.FOLDER);
     this.readDiskAsync = readDiskAsync;
     this.cleanAsync = cleanAsync;
   }
@@ -29,11 +34,11 @@ export class OpeningPlace {
     return platform === OpeningPlace.LINUX_PLATFORM ? [root, OpeningPlace.LINUX_DISK_ROOT] : [root];
   }
 
-  public async openAsync<T>(roots: readonly string[], builds: string, createAsync: (root: string) => Promise<T>): Promise<T> {
+  public async openAsync<T>(roots: readonly string[], createAsync: (root: string) => Promise<T>): Promise<T> {
     const refusals = new Map<string, string>();
     for (const root of roots)
       await this.cleanAsync(root).catch((error: unknown) => refusals.set(root, OpeningPlace.refusalOf(root, error)));
-    const built = await this.readDiskAsync(builds);
+    const built = await this.readDiskAsync(this.builds);
     const hasBuildRoom = built.hasRoom(OpeningPlace.BUILDS);
     const found: string[] = [];
     let sharesAll = true;
@@ -54,7 +59,7 @@ export class OpeningPlace {
     }
     found.push(...refusals.values());
     if (!hasBuildRoom && !(sharesAll && refusals.size === 0))
-      found.unshift(`${builds} has ${built.describe(OpeningPlace.BUILDS)} the four builds need`);
+      found.unshift(`${this.builds} has ${built.describe(OpeningPlace.BUILDS)} the four builds need`);
     throw new ProfileException(`There isn't enough room to compare the versions: ${found.join(", and ")}.`);
   }
 
