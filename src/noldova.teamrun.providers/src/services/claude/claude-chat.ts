@@ -110,6 +110,7 @@ export class ClaudeChat {
   private leaving: Promise<void> | null = null;
   private switchable: ITurnListener | null = null;
   private chosenMode: PermissionMode | null = null;
+  private planReturns: number = 0;
   private readonly requestTimeout: number;
   private token: string | null;
   private servers: Record<string, McpServerConfig> = {};
@@ -331,7 +332,7 @@ export class ClaudeChat {
   }
 
   private async switchModeAsync(listener: ITurnListener, mode: PermissionMode): Promise<boolean> {
-    if (this.switchable !== listener || [mode, ...this.mayBeIn].includes(Resources.autoPermissionMode))
+    if (this.switchable !== listener || this.planReturns > 0 || [mode, ...this.mayBeIn].includes(Resources.autoPermissionMode))
       return false;
     try {
       await this.setPermissionMode(this.sentModeOf(mode));
@@ -368,8 +369,14 @@ export class ClaudeChat {
   }
 
   public async returnToPlan(): Promise<void> {
-    await Promise.allSettled([this.leaving]);
-    await this.switchTo(Resources.planPermissionMode);
+    this.planReturns += 1;
+    try {
+      await Promise.allSettled([this.leaving]);
+      await this.switchTo(Resources.planPermissionMode);
+    }
+    finally {
+      this.planReturns -= 1;
+    }
     const listener = this.listener;
     if (this.placedIn === Resources.planPermissionMode && !Object.isNull(listener) && !Object.isUndefined(listener.onPlanReturned))
       listener.onPlanReturned();

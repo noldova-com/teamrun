@@ -216,6 +216,32 @@ export class ClaudeRunningModeTests {
   }
 
   @TestMethod
+  public async takesNoModeWhileClaudeCodeIsPutBackIntoItsPlan(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const gate = new GateStep();
+    const query = ClaudeRunningModeTests.query(host, [gate]);
+    query.permissionModeGate = new GateStep();
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    const modes = new SwitchedClaude(listener);
+
+    const running = adapter.runTurn(host.createRequest("Start"), listener, new AbortController().signal);
+    await modes.offeredAsync();
+    const planning = adapter.plansFirst([SteeredClaude.session]);
+    await query.permissionModeAsked.promise;
+    const taken = modes.chooseAsync(Resources.acceptEditsPermissionMode);
+    query.permissionModeGate.open();
+    await planning;
+    const isTaken = await taken;
+    gate.open();
+    await running;
+    await adapter.shutdown();
+
+    Assert.isFalse(isTaken);
+    Assert.areEqual(Resources.planPermissionMode, query.permissionModes.join());
+  }
+
+  @TestMethod
   public async asksThePersonAboutAPlanWithoutItsText(): Promise<void> {
     using host = new ClaudeTestHost();
     const steps = [new ToolAskStep("ExitPlanMode", {}), new ToolAskStep("ExitPlanMode", { plan: " " })];

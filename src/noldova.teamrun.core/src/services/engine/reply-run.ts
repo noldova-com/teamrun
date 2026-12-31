@@ -2163,7 +2163,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       }
       waiting = this.run.awaitDecision(approval.id);
       void waiting.catch(() => undefined);
-      await this.approvals.updateAsync(this.run.hasDecision(approval.id) ? approval : this.cancelledApproval(approval, ReplyRun.now(), signal));
+      const reopened = this.run.hasDecision(approval.id) ? approval : this.cancelledApproval(approval, ReplyRun.now(), signal);
+      await this.approvals.updateAsync(reopened);
+      if (reopened !== approval)
+        this.events.publish(new Event(EventName.ApprovalUpdated, reopened.toJson()));
       if (this.isTurnOpen && this.run.isAwaitingDecision)
         await this.updateStatusAsync(MessageStatus.AwaitingApproval, null);
       await this.allowByModeAsync(approval.id);
