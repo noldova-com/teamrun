@@ -207,7 +207,7 @@ export class SendPlanner {
     for (let round = 1; ; round++) {
       let shown: string | null = null;
       if (!Object.isNull(plan.origin)) {
-        shown = Object.isNull(allowed) ? await this.permissions.askSendAsync(plan.origin, await this.askOfAsync(plan, params), params.text, signal) : allowed.binding;
+        shown = Object.isNull(allowed) ? await this.askAsync(plan, plan.origin, params, signal) : allowed.binding;
         plan = await this.planSendAsync(params, true, plan.origin);
       }
       try {
@@ -219,6 +219,11 @@ export class SendPlanner {
       }
       plan = await this.planSendAsync(params, true, plan.origin);
     }
+  }
+
+  private async askAsync(plan: SendPlan, origin: ReplyWork, params: MessageSendParams, signal: AbortSignal | undefined): Promise<string> {
+    const run = await this.permissions.requireRunAsync(origin, plan.chat.id, signal);
+    return await this.permissions.askSendAsync(run, origin, await this.askOfAsync(plan, params), params.text, signal);
   }
 
   private static isChanged(error: unknown): boolean {
@@ -547,6 +552,8 @@ export class SendPlanner {
       }
     }
     bound.push(SendPlanner.digestOf(params.text));
+    if (!Object.isNull(plan.origin))
+      bound.push(await this.permissions.sendModeAsync(plan.origin, transaction));
     if (params.attachments.length > 0)
       bound.push(params.attachments.map(t => SendPlanner.digestOf(JSON.stringify([t.name, t.mediaType, t.data, t.path, t.grant]))));
     const title = plan.chat.title;

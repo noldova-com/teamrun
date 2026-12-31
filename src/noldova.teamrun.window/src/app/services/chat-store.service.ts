@@ -2418,11 +2418,24 @@ export class ChatStoreService {
   }
 
   public async cancel(messageId: string, conversationId: string | null = null): Promise<boolean> {
-    if (this.isCancelling(messageId))
+    return !Object.isNull(await this.cancelReply(messageId, conversationId));
+  }
+
+  public async stopAndGoOn(reply: Message, teammateId: string): Promise<boolean> {
+    if (this.startedReplyOf(reply.chatId, teammateId)?.id !== reply.id || await this.cancelReply(reply.id, reply.chatId) !== true)
       return false;
+    return await this.addWaiting(Resources.goOnMessage, reply.chatId, MessageDelivery.Queue, [], [], teammateId);
+  }
+
+  private async cancelReply(messageId: string, conversationId: string | null): Promise<boolean | null> {
+    if (this.isCancelling(messageId))
+      return null;
     this.cancellingSignal.update(t => new Set([...t, messageId]));
     try {
-      return await this.perform(() => this.stopReply(messageId), this.actionFailed(ChatAction.StopReply, messageId), conversationId, this.stopsSignal);
+      let isStopped = false;
+      const isDone = await this.perform(async () => { isStopped = await this.stopReply(messageId); }, this.actionFailed(ChatAction.StopReply, messageId),
+        conversationId, this.stopsSignal);
+      return isDone ? isStopped : null;
     }
     finally {
       this.cancellingSignal.update(t => new Set([...t].filter(u => u !== messageId)));
@@ -5104,10 +5117,14 @@ export class ChatStoreService {
     this.upsertMessage(reply);
   }
 
-  private stopReply(messageId: string): Promise<void> {
-    return ChatStoreService.unlessRefused(() => ChatStoreService.unlessOverdue(async () => {
-      this.takeReply(Message.fromJson(await this.request(MethodName.MessageCancel, new MessageIdParams(messageId).toJson())));
-    }, () => this.stopReply(messageId)));
+  private async stopReply(messageId: string): Promise<boolean> {
+    let isStopped = false;
+    await ChatStoreService.unlessRefused(() => ChatStoreService.unlessOverdue(async () => {
+      const reply = Message.fromJson(await this.request(MethodName.MessageCancel, new MessageIdParams(messageId).toJson()));
+      this.takeReply(reply);
+      isStopped = reply.status === MessageStatus.Cancelled;
+    }, async () => { isStopped = await this.stopReply(messageId); }));
+    return isStopped;
   }
 
   private async perform(action: () => Promise<void>, report: (message: string, error: unknown) => void,

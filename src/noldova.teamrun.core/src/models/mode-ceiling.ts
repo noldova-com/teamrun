@@ -21,13 +21,15 @@ export class ModeCeiling {
   private readonly watchers: Set<ICeilingWatcher> = new Set();
   private work: number;
   private workName: string;
+  private workMode: ProviderMode | null;
   private planning: boolean;
   private running: string;
   private planRequests: number = 0;
 
   public constructor(work: number, workName: string, planName: string | null = null, planning: boolean = false, modes: readonly ProviderMode[] = [],
-    planId: string | null = null) {
+    planId: string | null = null, workMode: ProviderMode | null = null) {
     this.work = work;
+    this.workMode = workMode;
     this.workName = workName;
     this.planName = planName;
     this.modes = modes;
@@ -38,6 +40,10 @@ export class ModeCeiling {
 
   public get level(): number {
     return this.planning ? Resources.handOffReadOnlyLevel : this.work;
+  }
+
+  public get mode(): ProviderMode | null {
+    return this.workMode;
   }
 
   public get isPlanning(): boolean {
@@ -64,7 +70,7 @@ export class ModeCeiling {
     const plan = adapter.modes.find(t => t.id === planId);
     const planName = Object.isNull(planId) ? null : Object.isUndefined(plan) ? planId : plan.name;
     return new ModeCeiling(ModeLevels.of(mode, Resources.handOffReadOnlyLevel), ModeCeiling.nameOf(mode, id), planName, requested.planFirst, adapter.modes,
-      planId);
+      planId, mode);
   }
 
   public static readOnly(): ModeCeiling {
@@ -89,8 +95,7 @@ export class ModeCeiling {
     if (this.planning)
       return;
     this.planning = true;
-    for (const watcher of [...this.watchers])
-      watcher.onCeilingLowered();
+    this.tellLowered();
   }
 
   public leavePlan(mode: string, grant: number): void {
@@ -101,8 +106,8 @@ export class ModeCeiling {
     if (!this.planning)
       return;
     this.planning = false;
-    this.work = ModeLevels.of(listed, Resources.handOffReadOnlyLevel);
-    this.workName = listed.name;
+    if (Object.isNull(this.workMode) || ModeLevels.of(listed, Resources.handOffReadOnlyLevel) <= this.work)
+      this.setWork(listed);
   }
 
   public noteMode(mode: string, grant: number): void {
@@ -116,12 +121,30 @@ export class ModeCeiling {
     if (Object.isUndefined(listed) || this.planning)
       return;
     const before = this.work;
-    this.work = ModeLevels.of(listed, Resources.handOffReadOnlyLevel);
-    this.workName = listed.name;
+    this.setWork(listed);
     this.running = listed.name;
     if (this.work < before)
-      for (const watcher of [...this.watchers])
-        watcher.onCeilingLowered();
+      this.tellLowered();
+  }
+
+  public restrict(mode: ProviderMode): boolean {
+    if (Object.isNull(this.workMode) || ModeLevels.of(mode, Resources.handOffReadOnlyLevel) >= this.work)
+      return false;
+    this.setWork(mode);
+    if (!this.planning)
+      this.tellLowered();
+    return true;
+  }
+
+  private setWork(mode: ProviderMode): void {
+    this.workMode = mode;
+    this.work = ModeLevels.of(mode, Resources.handOffReadOnlyLevel);
+    this.workName = mode.name;
+  }
+
+  private tellLowered(): void {
+    for (const watcher of [...this.watchers])
+      watcher.onCeilingLowered();
   }
 
   private leftFor(mode: string, grant: number): ProviderMode | undefined {

@@ -8,20 +8,16 @@
 
 import type { Message, ProviderMode } from "@noldova/teamrun.protocol";
 
+import type { ReplyRun } from "../services/engine/reply-run.js";
+
 export class ReplyMode {
   public readonly reply: Message;
-  private current: ProviderMode | null;
+  public readonly mode: ProviderMode | null;
+  public readonly run: ReplyRun;
 
-  public constructor(reply: Message, mode: ProviderMode | null) {
+  public constructor(reply: Message, mode: ProviderMode | null, run: ReplyRun) {
     this.reply = reply;
-    this.current = mode;
-  }
-
-  public get mode(): ProviderMode | null {
-    return this.current;
-  }
-
-  public take(mode: ProviderMode | null): void {
-    this.current = mode;
+    this.mode = mode;
+    this.run = run;
   }
 }

@@ -79,6 +79,7 @@ What happens to the running reply depends on its provider:
   Its tooltip names the mode this reply goes on in.
   Without room for the words, the button shows only the clock.
   To change sooner, choose **Stop this reply and go on in Bypass permissions** in the button's menu.
+  When several teammates reply at once, it stops only that teammate's reply, and the next one starts once the others have ended.
 - **A stricter mode that the running reply can't take** stops the reply at once, and a line in it says why.
   The button then shows the new mode as usual.
 - **When Claude Code doesn't say in time whether it took the mode,** the reply stops too, since it could go on in either; the next one starts in the new mode.

@@ -48,7 +48,6 @@ export class PermissionAsks {
   private readonly answers: Map<string, QueuedAnswer[]> = new Map();
   private readonly toolModeOfAsync: IEngineCallbacks["toolModeOfAsync"];
   private readonly modeIn: IEngineCallbacks["modeIn"];
-  private readonly startedRequestedAsync: IEngineCallbacks["startedRequestedAsync"];
   private readonly requireMessageAsync: IEngineCallbacks["requireMessageAsync"];
   private readonly sendMessageAsync: IEngineCallbacks["sendMessageAsync"];
   private readonly sendWaitingAsync: IEngineCallbacks["sendWaitingAsync"];
@@ -72,7 +71,6 @@ export class PermissionAsks {
     this.state = state;
     this.toolModeOfAsync = callbacks.toolModeOfAsync;
     this.modeIn = callbacks.modeIn;
-    this.startedRequestedAsync = callbacks.startedRequestedAsync;
     this.requireMessageAsync = callbacks.requireMessageAsync;
     this.sendMessageAsync = callbacks.sendMessageAsync;
     this.sendWaitingAsync = callbacks.sendWaitingAsync;
@@ -208,14 +206,21 @@ export class PermissionAsks {
     return mode?.readOnly === true && !ReplyRun.readsWith(ask.payload, turn.session.readTools());
   }
 
-  public async askSendAsync(origin: ReplyWork, ask: SendAsk, text: string, signal: AbortSignal | undefined): Promise<string> {
-    const ended = Object.isUndefined(signal) ? origin.run.signal : AbortSignal.any([signal, origin.run.signal]);
-    const run = this.state.replyRuns.get(origin) ?? await this.startedRunOf(origin, ended);
+  public async requireRunAsync(origin: ReplyWork, chatId: string, signal: AbortSignal | undefined): Promise<ReplyRun> {
+    const run = this.state.replyRuns.get(origin) ?? await this.startedRunOf(origin, PermissionAsks.endOf(origin, signal));
     if (Object.isUndefined(run))
-      throw new ServiceException(ErrorCode.Unauthorized, Resources.sendNotAllowed, [ask.chatId]);
+      throw new ServiceException(ErrorCode.Unauthorized, Resources.sendNotAllowed, [chatId]);
+    return run;
+  }
+
+  private static endOf(origin: ReplyWork, signal: AbortSignal | undefined): AbortSignal {
+    return Object.isUndefined(signal) ? origin.run.signal : AbortSignal.any([signal, origin.run.signal]);
+  }
+
+  public async askSendAsync(run: ReplyRun, origin: ReplyWork, ask: SendAsk, text: string, signal: AbortSignal | undefined): Promise<string> {
+    const ended = PermissionAsks.endOf(origin, signal);
     await run.requireSendAsync(ask.chatId);
-    const open = this.state.sessions.find(t => t.run === run) ?? new ReplyMode(origin.message, this.modeIn(await this.startedRequestedAsync(origin.message)));
-    const mode = await this.toolModeOfAsync(open);
+    const mode = await this.toolModeOfAsync(this.openOf(run, origin));
     if (mode?.unrestricted === true)
       return ask.binding;
     const payload = new PermissionPayload(Resources.sendMessageModule, ask.chatId, PermissionRisk.Medium, [
@@ -231,6 +236,18 @@ export class PermissionAsks {
       !== PermissionAnswer.AllowedOnce)
       throw new ServiceException(ErrorCode.Unauthorized, Resources.sendNotAllowed, [ask.chatId]);
     return ask.binding;
+  }
+
+  public async sendModeAsync(origin: ReplyWork, transaction?: SqlTransaction): Promise<JsonValue> {
+    const run = this.state.replyRuns.get(origin);
+    if (Object.isUndefined(run))
+      return null;
+    const mode = await this.toolModeOfAsync(this.openOf(run, origin), transaction);
+    return [run.modeVersion, mode?.id ?? null];
+  }
+
+  private openOf(run: ReplyRun, origin: ReplyWork): ReplyMode {
+    return this.state.sessions.find(t => t.run === run) ?? new ReplyMode(origin.message, this.modeIn(run.requested), run);
   }
 
   public answerOf(approval: Approval, reply: Message, edits: ReadonlyMap<string, string>): QueuedAnswer | null {

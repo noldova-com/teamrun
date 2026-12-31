@@ -9,14 +9,16 @@
 import { mock } from "node:test";
 
 import "@noldova/context.core";
+import type { SqlTransaction } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ApprovalAsk, AutomationMode, AutomationSend, ChatEngine, PermissionAnswer, PermissionAsk, Resources } from "@noldova/teamrun.core";
+import { ApprovalAsk, AutomationMode, AutomationSend, ChatEngine, PermissionAnswer, PermissionAsk, Resources, SenderEnvironment, TurnDetail } from "@noldova/teamrun.core";
 import { type Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, type Chat, ChatIdParams,
-  ChatMemberModeParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams, Harness, type Message, MessageListParams,
-  MessageSendParams, MessageStatus, MethodName, Request, SenderAutomation, type Teammate, TeammateCreateParams,
+  ChatMemberModeParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams, DetailKind, Harness, type Message, MessageListParams,
+  MessageSendParams, MessageStatus, MethodName, ProviderKind, ReplyPlan, Request, SenderAutomation, type Teammate, TeammateCreateParams,
   TeammateUpdateParams } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
+import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fixture.js";
 import { SwitchableTurn } from "../../fixtures/switchable-turn.fixture.js";
@@ -107,10 +109,13 @@ export class RunningModeTests {
   }
 
   @TestMethod
-  @TestData(null, false)
-  @TestData("gone", true)
-  public async raisesNothingWhenTheChatFollowsARaisedDefaultOrTheModeIsntOneOfTheProviders(chosen: string | null, isRefused: boolean): Promise<void> {
+  @TestData(null, false, false)
+  @TestData("gone", true, false)
+  @TestData("gone", true, true)
+  public async raisesNothingWhenTheChatFollowsARaisedDefaultOrTheModeIsntOneOfTheProviders(chosen: string | null, isRefused: boolean,
+    learnsModes: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.descriptor = ProviderKind.fromJson({ ...host.adapter.descriptor.toJson(), learnsModes });
     const { chat, bob } = await RunningModeTests.arrangeAsync(host);
     const turn = new SwitchableTurn(host, [RunningModeTests.ask("mode", true)]);
     await RunningModeTests.startAsync(host, chat, bob, turn, 1);
@@ -134,24 +139,30 @@ export class RunningModeTests {
     const { chat, bob } = await RunningModeTests.arrangeAsync(host);
     const turn = new SwitchableTurn(host, [RunningModeTests.ask("first", true), RunningModeTests.ask("second", true)]);
     await RunningModeTests.startAsync(host, chat, bob, turn, 2);
-    const saved = Promise.withResolvers<void>();
     const held = Promise.withResolvers<void>();
     const update = host.approvals.updatePendingAsync.bind(host.approvals);
+    let saved = 0;
     const saving = mock.method(host.approvals, "updatePendingAsync", async (approval: Approval) => {
       const isSaved = await update(approval);
-      saved.resolve();
+      saved += 1;
+      ChangeSignal.notify();
       await held.promise;
       return isSaved;
     });
 
-    const raising = RunningModeTests.chooseAsync(host, chat, bob, "all");
-    await saved.promise;
-    const lowering = RunningModeTests.chooseAsync(host, chat, bob, "ask");
-    await host.until("the stricter mode", () => turn.taken.length === 2, host.runs());
-    held.resolve();
-    await Promise.all([raising, lowering]);
+    try {
+      const raising = RunningModeTests.chooseAsync(host, chat, bob, "all");
+      await host.until("the saved answer", () => saved > 0, host.runs());
+      const lowering = RunningModeTests.chooseAsync(host, chat, bob, "ask");
+      await host.until("the stricter mode", () => turn.taken.length === 2, host.runs());
+      held.resolve();
+      await Promise.all([raising, lowering]);
+    }
+    finally {
+      held.resolve();
+      saving.mock.restore();
+    }
     await host.until("both requests", async () => (await RunningModeTests.openAsync(host, chat)).length === 2, host.runs());
-    saving.mock.restore();
     const before = turn.answers.join("|");
     const status = (await RunningModeTests.replyAsync(host, chat)).status;
     await RunningModeTests.answerAllAsync(host, chat, "no");
@@ -174,17 +185,25 @@ export class RunningModeTests {
     turn.answer = () => holds[turn.taken.length - 1]?.promise ?? Promise.resolve(true);
     await RunningModeTests.startAsync(host, chat, bob, turn, 2);
 
-    const choices = [RunningModeTests.chooseAsync(host, chat, bob, first)];
-    await host.until("the first mode", () => turn.taken.length === 1, host.runs());
-    choices.push(RunningModeTests.chooseAsync(host, chat, bob, second));
-    await host.until("the second choice", async () => (await host.chats.listMembersAsync(new ChatIdParams(chat.id)))
-      .some(t => t.teammateId === bob.id && t.mode === second));
-    holds[0]?.resolve(true);
-    await host.until("the second mode", () => turn.taken.length === 2, host.runs());
-    const later = turn.askAsync(RunningModeTests.ask("third", true), new AbortController().signal);
-    const between = turn.answers.length;
-    holds[1]?.resolve(true);
-    await Promise.all(choices);
+    let later: Promise<void>;
+    let between: number;
+    try {
+      const choices = [RunningModeTests.chooseAsync(host, chat, bob, first)];
+      await host.until("the first mode", () => turn.taken.length === 1, host.runs());
+      choices.push(RunningModeTests.chooseAsync(host, chat, bob, second));
+      await host.until("the second choice", async () => (await host.chats.listMembersAsync(new ChatIdParams(chat.id)))
+        .some(t => t.teammateId === bob.id && t.mode === second), host.runs());
+      holds[0]?.resolve(true);
+      await host.until("the second mode", () => turn.taken.length === 2, host.runs());
+      later = turn.askAsync(RunningModeTests.ask("third", true), new AbortController().signal);
+      between = turn.answers.length;
+      holds[1]?.resolve(true);
+      await Promise.all(choices);
+    }
+    finally {
+      for (const hold of holds)
+        hold.resolve(true);
+    }
     if (!isAllowed) {
       await host.until("every request", async () => (await RunningModeTests.openAsync(host, chat)).length === 3, host.runs());
       await RunningModeTests.answerAllAsync(host, chat, "no");
@@ -347,12 +366,18 @@ export class RunningModeTests {
     const [waiting] = await RunningModeTests.openAsync(host, chat);
     Assert.isDefined(waiting);
 
-    const choosing = RunningModeTests.chooseAsync(host, chat, bob, "read");
-    await host.until("the asked provider", () => turn.taken.length === 1, host.runs());
-    const deciding = host.engine.decideAsync(new ApprovalDecideParams(waiting.id, "yes"));
-    held.resolve(true);
-    await choosing;
-    const decided = await deciding;
+    let decided: Approval;
+    try {
+      const choosing = RunningModeTests.chooseAsync(host, chat, bob, "read");
+      await host.until("the asked provider", () => turn.taken.length === 1, host.runs());
+      const deciding = host.engine.decideAsync(new ApprovalDecideParams(waiting.id, "yes"));
+      held.resolve(true);
+      await choosing;
+      decided = await deciding;
+    }
+    finally {
+      held.resolve(true);
+    }
     await turn.endAsync();
 
     Assert.areEqual(ApprovalStatus.Denied, decided.status);
@@ -368,12 +393,17 @@ export class RunningModeTests {
     turn.answer = () => held.promise;
     await RunningModeTests.startAsync(host, chat, bob, turn, 0);
 
-    const choosing = RunningModeTests.chooseAsync(host, chat, bob, "all");
-    await host.until("the asked provider", () => turn.taken.length === 1, host.runs());
-    const ending = turn.endAsync();
-    await host.until("the reply's end", async () => (await RunningModeTests.replyAsync(host, chat)).status === MessageStatus.Completed);
-    held.resolve(true);
-    await Promise.all([choosing, ending]);
+    try {
+      const choosing = RunningModeTests.chooseAsync(host, chat, bob, "all");
+      await host.until("the asked provider", () => turn.taken.length === 1, host.runs());
+      const ending = turn.endAsync();
+      await host.until("the reply's end", async () => (await RunningModeTests.replyAsync(host, chat)).status === MessageStatus.Completed, host.runs());
+      held.resolve(true);
+      await Promise.all([choosing, ending]);
+    }
+    finally {
+      held.resolve(true);
+    }
     const ended = await RunningModeTests.replyAsync(host, chat);
     host.adapter.holdTurn = null;
     await RunningModeTests.sendAsync(host, chat, bob);
@@ -426,6 +456,127 @@ export class RunningModeTests {
     Assert.areEqual(PermissionAnswer.AllowedOnce, later);
     Assert.areEqual("Delete the note Groceries", open.map(t => t.summary).join("|"));
     Assert.areEqual(PermissionAnswer.Denied, denied);
+  }
+
+  @TestMethod
+  @TestData("refused")
+  @TestData("default")
+  public async asksForAToolAndASendAfterAPlanUnlessTheRunningReplyTookTheLooserMode(way: string): Promise<void> {
+    await using host = await CoreHost.createAsync(false, false, undefined, undefined, undefined, new FakeTurnToolSessions());
+    const { chat, bob } = await RunningModeTests.arrangeAsync(host);
+    const other = await host.createChatAsync();
+    host.adapter.modeIds = ["edit", "ask", "read", "all", "plan"];
+    host.adapter.readOnlyModes = ["read", "plan"];
+    host.adapter.planMode = "plan";
+    await host.chats.setPlanFirstAsync(new ChatPlanFirstParams(chat.id, true));
+    const turn = new SwitchableTurn(host, []);
+    turn.answer = () => Promise.resolve(false);
+    await RunningModeTests.startAsync(host, chat, bob, turn, 0);
+    await turn.listener.onDetailAsync(new TurnDetail(DetailKind.Plan, "Tidy", new ReplyPlan([], null, "# Tidy", false, true).toJson(), "plan-text"));
+    turn.listener.onPlanLeft?.();
+    await turn.listener.onPlanLeftAsync("edit");
+
+    if (way === "refused")
+      await RunningModeTests.chooseAsync(host, chat, bob, "all");
+    else
+      await RunningModeTests.succeedAsync(host, MethodName.TeammateUpdate, TeammateUpdateParams.of(bob.id, { mode: "all" }, bob.providerId).toJson());
+    const tool = host.engine.askPermissionAsync("session-1", "notes", RunningModeTests.notes, new AbortController().signal);
+    const sending = Assert.throwsAsync(() => host.engine.sendAsync(RunningModeTests.sendFrom(host, other)), ServiceException);
+    await host.until("both requests", async () => (await RunningModeTests.openAsync(host, chat)).length === 2, host.runs());
+    await RunningModeTests.answerAllAsync(host, chat, "deny");
+    const answer = await tool;
+    await sending;
+    await turn.endAsync();
+
+    Assert.areEqual(PermissionAnswer.Denied, answer);
+    Assert.areEqual(way === "refused" ? "all" : "", turn.taken.join("|"));
+    Assert.areEqual(0, (await host.messages.listAsync(new MessageListParams(other.id, null))).length);
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async asksForASendWhenAStricterModeIsChosenBeforeItIsStored(isStoring: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await RunningModeTests.arrangeAsync(host);
+    const other = await host.createChatAsync();
+    await RunningModeTests.chooseAsync(host, chat, bob, "all");
+    const turn = new SwitchableTurn(host, []);
+    await RunningModeTests.startAsync(host, chat, bob, turn, 0);
+    const lower = (): Promise<unknown> => host.engine.setMemberModeAsync(new ChatMemberModeParams(chat.id, bob.id, "ask"));
+    const find = host.chats.findAsync.bind(host.chats);
+    let lowering: Promise<unknown> | null = isStoring ? null : lower();
+    const finding = mock.method(host.chats, "findAsync", (id: string, transaction?: SqlTransaction) => {
+      if (id === other.id && !Object.isUndefined(transaction))
+        lowering ??= lower();
+      return find(id, transaction);
+    });
+
+    try {
+      const sending = Assert.throwsAsync(() => host.engine.sendAsync(RunningModeTests.sendFrom(host, other)), ServiceException);
+      await host.until("the request", async () => (await RunningModeTests.openAsync(host, chat)).length === 1, host.runs());
+      await RunningModeTests.answerAllAsync(host, chat, "deny");
+      await sending;
+      await lowering;
+    }
+    finally {
+      finding.mock.restore();
+    }
+    await turn.endAsync();
+
+    Assert.areEqual("ask", turn.taken.join("|"));
+    Assert.areEqual(0, (await host.messages.listAsync(new MessageListParams(other.id, null))).length);
+  }
+
+  @TestMethod
+  @TestData("saved", false)
+  @TestData("checked", false)
+  @TestData("saved", true)
+  @TestData("checked", true)
+  public async givesNoYesForARequestThatIsWithdrawnWhileItsAutomaticAnswerIsOnItsWay(when: string, isTool: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync(false, false, undefined, undefined, undefined, new FakeTurnToolSessions());
+    const { chat, bob } = await RunningModeTests.arrangeAsync(host);
+    const turn = new SwitchableTurn(host, []);
+    await RunningModeTests.startAsync(host, chat, bob, turn, 0);
+    const withdrawing = new AbortController();
+    const asking = isTool ? host.engine.askPermissionAsync("session-1", "notes", RunningModeTests.notes, withdrawing.signal)
+      : turn.askAsync(RunningModeTests.ask("mode", true), withdrawing.signal).catch((error: unknown) => error);
+    await host.until("the request", async () => (await RunningModeTests.openAsync(host, chat)).length === 1, host.runs());
+    const update = host.approvals.updatePendingAsync.bind(host.approvals);
+    const store = host.messages.updateAsync.bind(host.messages);
+    let isSaved = false;
+    const saving = mock.method(host.approvals, "updatePendingAsync", async (approval: Approval) => {
+      isSaved = await update(approval);
+      if (when === "saved")
+        withdrawing.abort();
+      return isSaved;
+    });
+    const running = mock.method(host.messages, "updateAsync", async (message: Message, transaction?: SqlTransaction) => {
+      await store(message, transaction);
+      if (isSaved)
+        withdrawing.abort();
+    });
+
+    let answer: unknown;
+    try {
+      await RunningModeTests.chooseAsync(host, chat, bob, "all");
+      answer = await asking;
+    }
+    finally {
+      saving.mock.restore();
+      running.mock.restore();
+    }
+    const [asked] = await host.approvals.listAsync(new ChatIdParams(chat.id));
+    await turn.endAsync();
+
+    Assert.isTrue(withdrawing.signal.aborted);
+    Assert.isTrue(isTool ? answer === PermissionAnswer.Denied : answer instanceof ServiceException);
+    Assert.areEqual("", turn.answers.join("|"));
+    Assert.isFalse(asked?.status === ApprovalStatus.Approved);
+  }
+
+  private static sendFrom(host: CoreHost, target: Chat): MessageSendParams {
+    return new MessageSendParams(target.id, "Look", null, null, [], [], null, SenderEnvironment.read(host.adapter.requests.at(-1)?.environment ?? {}));
   }
 
   private static async arrangeAsync(host: CoreHost): Promise<{ chat: Chat; bob: Teammate }> {

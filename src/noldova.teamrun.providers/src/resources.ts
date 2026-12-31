@@ -2711,6 +2711,7 @@ export class Resources {
   public static readonly claudeTrustCause: string = "the trust in the chat's folder changed in Claude Code";
   public static readonly claudeSignOutCause: string = "its provider signed out while it ran";
   public static readonly claudeUpdateCause: string = "an update of Claude Code had to replace its files";
+  public static readonly claudeModeUnknownCause: string = "it didn't say whether it took a permission mode";
   public static readonly claudeClosedCause: string = "TeamRun had closed its session";
   public static readonly claudeEndedForSignOut: string = "TeamRun ended Claude Code because its provider signed out.";
   public static readonly claudeMemoryFolderCause: string = "it had started without the teammate's memory folder";

@@ -660,6 +660,27 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     return this.inForce.takeInTurnAsync(takeAsync);
   }
 
+  public modeSettledAsync(): Promise<void> {
+    return this.inForce.settledAsync();
+  }
+
+  public get modeVersion(): number {
+    return this.inForce.version;
+  }
+
+  public get isModeSettled(): boolean {
+    return this.inForce.isSettled;
+  }
+
+  public get workMode(): ProviderMode | null {
+    return this.ceiling.mode;
+  }
+
+  public restrictMode(mode: ProviderMode): void {
+    if (this.ceiling.restrict(mode))
+      this.levelChanged?.();
+  }
+
   public lowerMode(): void {
     this.inForce.lower();
   }
@@ -2118,7 +2139,13 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     if (!Object.isNull(this.gated) && !this.itemOf(ModeGatePath.ApprovalDecision, this.gated, this.helperApprovals.get(approval.id) ?? null).planning)
       this.askedOutsidePlan.add(approval.id);
     try {
-      return await this.waitForAnswerAsync(approval, signal);
+      const decided = await this.waitForAnswerAsync(approval, signal);
+      if (signal?.aborted !== true || !ReplyRun.grants(approval, decided))
+        return decided;
+      const cancelled = this.cancelledApproval(approval, ReplyRun.now(), signal);
+      await this.approvals.updateAsync(cancelled);
+      this.events.publish(new Event(EventName.ApprovalUpdated, cancelled.toJson()));
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatApprovalWithdrawn(approval.id), [approval.id]);
     }
     finally {
       this.askedOutsidePlan.delete(approval.id);

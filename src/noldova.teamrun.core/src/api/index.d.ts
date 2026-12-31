@@ -21183,6 +21183,27 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    */
   public takeModeInTurnAsync(takeAsync: () => Promise<void>): Promise<void>;
 
+  /**
+   * Waits until no choice of a mode is under way.
+   * @returns Resolves once each has settled.
+   */
+  public modeSettledAsync(): Promise<void>;
+
+  /** Whether no choice of a mode is under way. */
+  public get isModeSettled(): boolean;
+
+  /** How many choices of a mode began while the reply ran, so an answer given before one can be told from one given after it. */
+  public get modeVersion(): number;
+
+  /** The mode the reply works in when it doesn't plan, or `null` when its provider doesn't list it. Only a choice its running turn took raises it. */
+  public get workMode(): ProviderMode | null;
+
+  /**
+   * Lowers the mode the reply works in to a stricter one the person chose, before its provider is told; nothing for one that allows as much or more.
+   * @param mode The mode.
+   */
+  public restrictMode(mode: ProviderMode): void;
+
   /** Allows no further request by the reply's mode, for a choice the running turn doesn't take. */
   public lowerMode(): void;
 
@@ -23258,8 +23279,15 @@ export declare class ModeCeiling {
    * @param planning Whether the turn plans first, which holds the ceiling at read-only until its session leaves plan mode; `false` by default.
    * @param modes The modes the provider lists, which `leavePlan` reads the level of; none by default, so nothing lifts the ceiling.
    * @param planId The id of the provider's plan mode, which `leavePlan` never lifts to; `null` by default.
+   * @param workMode The mode the turn works in; `null` when the provider doesn't list it, the default.
    */
-  public constructor(work: number, workName: string, planName?: string | null, planning?: boolean, modes?: readonly ProviderMode[], planId?: string | null);
+  public constructor(work: number, workName: string, planName?: string | null, planning?: boolean, modes?: readonly ProviderMode[], planId?: string | null,
+    workMode?: ProviderMode | null);
+
+  /**
+   * The mode the turn works in when it doesn't plan, or `null` when the provider doesn't list it. Only `takeMode` raises it.
+   */
+  public get mode(): ProviderMode | null;
 
   /**
    * The ceiling's level now: read-only while the turn plans, else its work mode's.
@@ -23316,8 +23344,8 @@ export declare class ModeCeiling {
   public planFirst(): void;
 
   /**
-   * Lifts a planning ceiling to the level and name of the mode the turn's session confirmed it left plan mode for, which may differ from the mode
-   * the turn launched in. Watchers aren't told, and sub-agents already stopped stay stopped; ones started after it run under the new level.
+   * Lifts a planning ceiling to the level and name of the mode the turn's session confirmed it left plan mode for, or to the turn's own work mode
+   * when that one is stricter. Watchers aren't told, and sub-agents already stopped stay stopped; ones started after it run under the new level.
    * Nothing when the ceiling isn't planning, Plan first was turned on again since the grant, or the mode is the plan mode or one the provider
    * doesn't list, so the ceiling stays read-only. A turn whose plan mode was chosen directly isn't planning: only its `runningName` changes.
    * @param mode The id of the mode the session now works in.
@@ -23340,6 +23368,14 @@ export declare class ModeCeiling {
    * @param mode The id of the mode.
    */
   public takeMode(mode: string): void;
+
+  /**
+   * Lowers the turn's work mode to a stricter one the person chose, before the provider is told. Nothing for a mode that allows as much or more. The
+   * watchers are told unless the turn plans, since its ceiling is read-only then anyway.
+   * @param mode The mode.
+   * @returns Whether the work mode dropped.
+   */
+  public restrict(mode: ProviderMode): boolean;
 
   /**
    * Tells the watcher each time the ceiling drops.

@@ -8,9 +8,9 @@
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
-import { WindowPartTokens } from "@noldova/desktop.window";
-import { ChatMember, ChatMemberModeParams, EventName, Message, MessageAuthor, MessageDelivery, MessageStatus, MethodName, ObservedSettings, Provenance,
-  ProviderMode, ProviderModel, RequestedSettings, Teammate, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
+import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
+import { ChatMember, ChatMemberModeParams, ErrorCode, EventName, Message, MessageAuthor, MessageDelivery, MessageIdParams, MessageStatus, MethodName,
+  ObservedSettings, Provenance, ProviderMode, ProviderModel, RequestedSettings, Teammate, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
 import { ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
@@ -75,6 +75,7 @@ describe("ComposerComponent's permissions while a reply runs in another mode", (
     await settled();
     return [...Required.of([...document.querySelectorAll("nol-menu")].at(-1)).querySelectorAll<HTMLButtonElement>("button[nol-menu-item]")];
   };
+  const stopped = (): readonly string[] => context.allParametersOf(MethodName.MessageCancel).map(t => MessageIdParams.fromJson(t).messageId);
   const labelOf = (row: HTMLElement): string | undefined => row.querySelector(".nol-menu-item-label")?.textContent?.trim();
   const neighbours = (): readonly HTMLElement[] => [...part(".nol-teamrun-composer-bar").children]
     .filter((t): t is HTMLElement => t instanceof HTMLElement && t !== access() && !t.classList.contains("nol-teamrun-composer-space")
@@ -85,7 +86,8 @@ describe("ComposerComponent's permissions while a reply runs in another mode", (
   beforeEach(() => {
     document.documentElement.style.setProperty(Resources.columnWidthProperty, `${Resources.columnWidth}rem`);
     AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
-    context = SampleData.createContext().answer(MethodName.MessagePage, () => SampleData.page([], false, false).toJson());
+    context = SampleData.createContext().answer(MethodName.MessagePage, () => SampleData.page([], false, false).toJson())
+      .answer(MethodName.MessageCancel, () => reply("r1", "auto", MessageStatus.Cancelled).toJson());
     people = new TeammateFixture(context);
     context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", null, true, null, true)], true, false,
       null, false, [new ProviderMode("auto", "Accept edits", "Edits files.", false, false, true),
@@ -114,7 +116,25 @@ describe("ComposerComponent's permissions while a reply runs in another mode", (
     row.click();
     await Wait.until(() => expect(context.allParametersOf(MethodName.WaitingMessageAdd)).toHaveLength(1));
     const added = WaitingMessageAddParams.fromJson(context.allParametersOf(MethodName.WaitingMessageAdd)[0]);
-    expect([added.delivery, added.message.text, added.message.chatId]).toEqual([MessageDelivery.StopAndSend, Resources.goOnMessage, "c1"]);
+    expect([added.delivery, added.message.text, added.message.chatId]).toEqual([MessageDelivery.Queue, Resources.goOnMessage, "c1"]);
+    expect(stopped()).toEqual(["r1"]);
+  });
+
+  it.each([["ended by itself", MessageStatus.Completed, null], ["had already ended", null, ErrorCode.Conflict]])(
+    "goes on with nothing when the reply %s before the stop reached it", async (_name, status, refusal) => {
+    context.answer(MethodName.MessageCancel, () => {
+      if (!Object.isNull(refusal))
+        throw new RuntimeRequestException(refusal, "Fixture refuses");
+      return reply("r1", "auto", status ?? MessageStatus.Completed).toJson();
+    });
+    await show("full-access");
+    await tell(reply("r1", "auto"));
+
+    Required.of((await menuRows()).find(t => t.classList.contains("nol-teamrun-stop-and-go-on"))).click();
+    await Wait.until(() => expect(stopped()).toEqual(["r1"]));
+    await settled();
+
+    expect(context.allParametersOf(MethodName.WaitingMessageAdd)).toEqual([]);
   });
 
   it.each([
@@ -163,9 +183,12 @@ describe("ComposerComponent's permissions while a reply runs in another mode", (
     expect([during, next()]).toEqual([null, null]);
   });
 
-  it("names the next reply and offers to stop the running one only for the recipient whose reply runs in another mode", async () => {
+  it.each(["full-access", "auto"])(
+    "names the next reply and stops only that recipient's running one, when the other's reply runs in %s", async bobsMode => {
+    const isLeft = bobsMode === "auto";
     await show("full-access", "60rem", ["alice", "bob"]);
     await tell(reply("r1", "auto"));
+    await tell(reply("r2", bobsMode, MessageStatus.Running, "codex", "bob"));
     const box = Required.of(root().querySelector("textarea"));
     box.value = "@Bob and @Alice, have a look";
     box.dispatchEvent(new Event("input"));
@@ -188,11 +211,13 @@ describe("ComposerComponent's permissions while a reply runs in another mode", (
     }
 
     expect(button).toEqual([null, Resources.unrestrictedModeGlyph, Resources.chatPermissionsLabel]);
-    expect(values).toEqual([["@Bob", "Bypass permissions", Resources.unrestrictedModeGlyph],
+    expect(values).toEqual([["@Bob", isLeft ? "Bypass permissions, next reply" : "Bypass permissions",
+      isLeft ? Resources.nextReplyModeGlyph : Resources.unrestrictedModeGlyph],
       ["@Alice", "Bypass permissions, next reply", Resources.nextReplyModeGlyph]]);
-    expect(offers).toEqual([undefined, "Stop this reply and go on in Bypass permissions"]);
+    expect(offers).toEqual([isLeft ? "Stop this reply and go on in Bypass permissions" : undefined, "Stop this reply and go on in Bypass permissions"]);
     await Wait.until(() => expect(context.allParametersOf(MethodName.WaitingMessageAdd)
       .map(t => WaitingMessageAddParams.fromJson(t).message.responderTeammateId)).toEqual(["alice"]));
+    expect(stopped()).toEqual(["r1"]);
   });
 
   it("saves the mode the person saw and chose, also when it is the default, which another window then changes", async () => {

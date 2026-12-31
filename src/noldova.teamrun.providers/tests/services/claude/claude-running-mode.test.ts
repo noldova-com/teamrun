@@ -199,13 +199,11 @@ export class ClaudeRunningModeTests {
   }
 
   @TestMethod
-  public async cantTellWhetherAnUnansweredModeWasTakenAndSetsItAgainForTheSessionsNextReply(): Promise<void> {
+  public async startsClaudeCodeAgainAfterAModeItNeverAnswered(): Promise<void> {
     using host = new ClaudeTestHost();
     const gate = new GateStep();
-    const query = new FakeClaudeQuery([...SteeredClaude.begin(), ...SteeredClaude.says("Working", [0]), gate, SteeredClaude.ends("Done", [0]),
-      new WaitForInputStep(), ...SteeredClaude.says("Again", [1]), SteeredClaude.ends("Done again", [1]), new WaitForCloseStep()]);
+    const query = ClaudeRunningModeTests.query(host, [gate]);
     query.permissionModeGate = new GateStep();
-    host.factory.next = query;
     const adapter = host.createAdapter(undefined, undefined, new ProviderTimings(5000, 5000, 5000, 50, 1000, 300, 500, 500, 200, 1, 20, 50, 40));
     const listener = new RecordingTurnListener();
     const modes = new SwitchedClaude(listener);
@@ -214,14 +212,46 @@ export class ClaudeRunningModeTests {
       new AbortController().signal);
     await modes.offeredAsync();
     await Assert.throwsAsync(() => modes.chooseAsync(Resources.acceptEditsPermissionMode), TimeoutException);
-    query.permissionModeGate.open();
     gate.open();
     await running;
+    ClaudeRunningModeTests.query(host, []);
     const next = await adapter.runTurn(host.createRequest("Again", null, SteeredClaude.session, null, null, null, Resources.defaultPermissionMode),
       new RecordingTurnListener(), new AbortController().signal);
     await adapter.shutdown();
 
     Assert.areEqual(TurnOutcome.Completed, next.outcome);
+    Assert.areEqual(2, host.factory.queries.length);
+    Assert.areEqual(1, query.permissionModeAsks);
+  }
+
+  @TestMethod
+  public async setsTheNextRepliesModeOnlyOnceALateAnswerToTheLastOnesChoiceIsIn(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const gate = new GateStep();
+    const query = new FakeClaudeQuery([...SteeredClaude.begin(), ...SteeredClaude.says("Working", [0]), gate, SteeredClaude.ends("Done", [0]),
+      new WaitForInputStep(), ...SteeredClaude.says("Again", [1]), SteeredClaude.ends("Done again", [1]), new WaitForCloseStep()]);
+    query.permissionModeGate = new GateStep();
+    host.factory.next = query;
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    const modes = new SwitchedClaude(listener);
+
+    const running = adapter.runTurn(host.createRequest("Start", null, null, null, null, null, Resources.defaultPermissionMode), listener,
+      new AbortController().signal);
+    await modes.offeredAsync();
+    const choosing = modes.chooseAsync(Resources.acceptEditsPermissionMode);
+    await query.permissionModeAsked.promise;
+    gate.open();
+    await running;
+    const next = adapter.runTurn(host.createRequest("Again", null, SteeredClaude.session, null, null, null, Resources.defaultPermissionMode),
+      new RecordingTurnListener(), new AbortController().signal);
+    query.permissionModeGate.open();
+    const taken = await choosing;
+    const result = await next;
+    await adapter.shutdown();
+
+    Assert.isFalse(taken);
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
     Assert.areEqual(1, host.factory.queries.length);
     Assert.areEqual(`${Resources.acceptEditsPermissionMode},${Resources.defaultPermissionMode}`, query.permissionModes.join());
   }

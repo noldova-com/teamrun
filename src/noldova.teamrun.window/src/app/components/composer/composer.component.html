@@ -319,10 +319,10 @@ LICENSE file in the root directory of this source tree.
               [disabled]="true" [nolTooltip]="refused.reason"></button>
           }
         </nol-menu-group>
-        @if (leftMode()) {
+        @if (leftReply(); as reply) {
           <nol-menu-separator />
           <button type="button" nol-menu-item class="nol-teamrun-stop-and-go-on" [label]="resources.formatStopAndGoOn(modeName())" [icon]="resources.stopGlyph"
-            [disabled]="locked()" (triggered)="stopAndGoOn(teammate)"></button>
+            [disabled]="locked()" (triggered)="stopAndGoOn(teammate, reply)"></button>
         }
       }
       @if (planFirstRefusal(); as reason) {

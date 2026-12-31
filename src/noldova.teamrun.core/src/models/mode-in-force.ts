@@ -11,15 +11,25 @@ import "@noldova/context.core";
 export class ModeInForce {
   private readonly choices: Set<Promise<void>> = new Set();
   private allows: boolean = false;
+  private changes: number = 0;
   private taking: Promise<void> = Promise.resolve();
 
   public get allowsAsks(): boolean {
-    return this.allows && this.choices.size === 0;
+    return this.allows && this.isSettled;
+  }
+
+  public get version(): number {
+    return this.changes;
+  }
+
+  public get isSettled(): boolean {
+    return this.choices.size === 0;
   }
 
   public beginChoice(): () => void {
     const choice = Promise.withResolvers<void>();
     this.choices.add(choice.promise);
+    this.changes += 1;
     return () => {
       this.choices.delete(choice.promise);
       choice.resolve();

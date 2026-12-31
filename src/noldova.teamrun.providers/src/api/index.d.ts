@@ -7130,6 +7130,8 @@ export declare class Resources {
   public static readonly claudeSignOutCause: string;
   /** Why TeamRun started Claude Code again: "an update of Claude Code had to replace its files". */
   public static readonly claudeUpdateCause: string;
+  /** Why TeamRun started Claude Code again: "it didn't say whether it took a permission mode". */
+  public static readonly claudeModeUnknownCause: string;
   /** Why TeamRun started Claude Code again: "TeamRun had closed its session". */
   public static readonly claudeClosedCause: string;
   /** Why a background task ended when its provider signed out while its chat was idle, as its row and its reply's note show it. */

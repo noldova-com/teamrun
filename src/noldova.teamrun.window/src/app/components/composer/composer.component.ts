@@ -362,6 +362,7 @@ export class ComposerComponent {
   protected readonly accessName: Signal<string>;
   protected readonly accessGlyph: Signal<IconName>;
   protected readonly leftMode: Signal<ProviderMode | null>;
+  protected readonly leftReply: Signal<Message | null>;
   protected readonly accessLeft: Signal<ProviderMode | null>;
   protected readonly accessText: Signal<string>;
   protected readonly accessTooltip: Signal<string>;
@@ -713,6 +714,10 @@ export class ComposerComponent {
     this.leftMode = computed(() => {
       const responder = this.responder();
       return Object.isNull(responder) ? null : this.leftModeOf(responder, this.catalog(), this.selectedMode(), this.chosenDescriptor()?.id);
+    });
+    this.leftReply = computed(() => {
+      const responder = this.responder();
+      return Object.isNull(responder) || Object.isNull(this.leftMode()) ? null : this.store.startedReplyOf(this.conversationId(), responder.id);
     });
     this.accessLeft = computed(() => this.several() ? null : this.leftMode());
     this.accessText = computed(() => Object.isNull(this.accessLeft()) ? this.accessName() : `${this.accessName()}${Resources.nextReplySuffix}`);
@@ -1378,8 +1383,8 @@ export class ComposerComponent {
     void this.store.setMemberMode(this.conversationId(), teammate.id, null);
   }
 
-  protected stopAndGoOn(teammate: Teammate): void {
-    void this.store.addWaiting(Resources.goOnMessage, this.conversationId(), MessageDelivery.StopAndSend, [], [], teammate.id);
+  protected stopAndGoOn(teammate: Teammate, reply: Message): void {
+    void this.store.stopAndGoOn(reply, teammate.id);
   }
 
   protected togglePlanFirst(): void {

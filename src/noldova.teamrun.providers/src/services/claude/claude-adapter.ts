@@ -909,6 +909,7 @@ export class ClaudeAdapter implements IProviderAdapter {
         if (signal.aborted)
           return ClaudeAdapter.endStopped(open);
       }
+      await open?.modeSettledAsync();
       const isPrepared = !Object.isUndefined(open) && Object.isNull(open.retirement) && !this.unplacedMemory.has(open) && open.launch.causesOf(wanted).length === 0
         && !(request.requested.planFirst && !open.isPlanning)
         && await open.prepare(ClaudeAdapter.senderOf(request), listener, signal);

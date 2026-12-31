@@ -332,10 +332,14 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The message box then shows that mode as the chosen one, also when it isn't listed.
   With no mode chosen, a session that goes on and lists its modes runs in the default mode TeamRun learned from a new session, and its reply fails, with nothing sent, when that default isn't known or the session doesn't take it.
   Choosing the teammate's default always clears a chat's mode, also when that mode is the default by now, by its row in the list or, when the list doesn't hold it, by a row of its own.
-- Each running reply has one mode in force, `ModeInForce`, held by its `ReplyRun`, and every answer the engine gives by itself reads it at the moment it answers.
+- Each running reply has one work mode in force, held by its `ReplyRun` (`ModeCeiling.mode`), and every answer the engine gives by itself, TeamRun's own tools and sends included, reads it at the moment it answers.
+  The chat's mode now can only restrict it: not a plan's approval, a changed default nor a choice the running turn refused raises it.
+  A send is bound to that mode and to the choices made so far (`ReplyRun.modeVersion`), so one that is stored after a choice began is asked again.
   Only `ChatSetMemberMode` with the mode the person clicked raises it, never a teammate's default, another chat, a tool, an automation or a restart.
   A choice lowers it first and only then tells the provider, through the function its adapter gave the reply with `onModeSwitchable`; it is raised once the provider took the mode, so a late, missing or unreadable answer leaves the stricter of the two.
-  An adapter that can't change a running turn, or refuses the mode, leaves the chat's next reply to take it, and a stricter mode then stops the reply; one that doesn't answer in time stops it too, since the turn may go on in either mode.
+  An adapter that can't change a running turn, or refuses the mode, leaves the chat's next reply to take it, and a stricter mode then stops the reply; one that doesn't answer in time stops it too, since the turn may go on in either mode, and Claude's adapter then starts Claude Code again for the next reply.
+  A Claude session takes its next reply or wake only once each mode change sent to it has settled.
+  A request that is withdrawn before its answer is delivered gets no yes.
   An automatic answer waits for a choice under way, is checked again once it is saved, and opens its request again when the mode in force no longer allows it; while a reply plans, none is given.
   A request follows the mode only when its adapter marks it `followsMode`: a kind the adapter doesn't know, one of the provider's own ask rules, its safety check, a hook, a question and a plan's approval always wait for the person.
 - A teammate's model, effort and speed in one chat are its membership's `ChatMember.settings`, set with `ChatSetMemberSettings`; `null` follows the teammate's own, and a set one runs every reply of that teammate in the chat, a hand-off's reply included, on its model, effort and speed, each filled from the teammate's own where it is `null`.
