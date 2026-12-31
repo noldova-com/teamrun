@@ -4445,7 +4445,7 @@ export class ChatStoreService {
     if (chatId !== this.selectedConversationId() || !this.isHistoryLoaded(chatId))
       return;
     const sequence = this.historyOf(chatId)?.find(messageId)?.sequence ?? await this.findPlaceAsync(chatId, messageId);
-    if (!Object.isNull(sequence) && ticket === this.messageShowTicket && chatId === this.selectedConversationId())
+    if (!Object.isNull(sequence) && ticket === this.messageShowTicket)
       this.focusMessage(new MessageFocus(chatId, messageId, sequence, false, null, text));
   }
 
