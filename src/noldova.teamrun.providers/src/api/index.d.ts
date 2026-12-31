@@ -12093,6 +12093,12 @@ export declare class ClaudeChat {
    * @returns The mode.
    */
   public workModeOf(asked: PermissionMode): PermissionMode;
+  /**
+   * Waits until Claude Code answered each mode a person chose for a running reply, or until the wait for an answer ended.
+   *
+   * @returns A promise that resolves once no such answer is awaited.
+   */
+  public modeSettledAsync(): Promise<void>;
 
   /**
    * Decides, before Claude Code runs any tool and in every permission mode, whether a turn TeamRun runs owns the call: a message's turn, a wake it opened,
