@@ -45,6 +45,7 @@ describe("LightRowShell", () => {
     "has no name": `<time class="nol-message-time">9:30</time>${ShellRow.label}${ShellRow.text}`,
     "has a files card the message doesn't": `${ShellRow.header()}${ShellRow.label}${ShellRow.text}${ShellRow.files("Edited a file")}`,
     "has an error the message doesn't": `${ShellRow.header()}${ShellRow.label}${ShellRow.text}<p class="reply-error-text">It failed.</p>`,
+    "has a check the message doesn't": `${ShellRow.header()}${ShellRow.label}${ShellRow.text}${ShellRow.check("m1|Done")}`,
     "has no label": `${ShellRow.header()}${ShellRow.text}`,
     "has another moment in its label": `${ShellRow.header()}<span class="nol-message-label">Lead, Sunday 9:30</span>${ShellRow.text}`,
     "says its text is copied": `${ShellRow.header()}${ShellRow.label}${ShellRow.text}${ShellRow.copy("Copied")}`,
@@ -90,6 +91,16 @@ describe("LightRowShell", () => {
     expect(early).toBeNull();
     expect(shell.draw(look(ShellRow.name), document.createElement("p"), "label-2", [])).not.toBeNull();
     expect(shell.draw(look(wide), document.createElement("p"), "label-2", [])).toBeNull();
+  });
+
+  it("copies a row with a check only while it shows the check as it is now", () => {
+    const look = (check: string): LightRowLook => ShellRow.look(ShellRow.name, null, "shape", null, check);
+    row = new ShellRow(`${ShellRow.header()}${ShellRow.label}${ShellRow.text}${ShellRow.check("m1|Accepted")}`);
+
+    const drawn = row.shell(look("m1|Accepted"))?.draw(look("m1|Accepted"), document.createElement("p"), "label-2", []);
+
+    expect(drawn?.querySelector("nol-teamrun-work-check")?.textContent).toBe("Ben accepted it.");
+    expect(row.shell(look("m1|Done"))).toBeNull();
   });
 
   it("leaves a files card without words as it is", () => {

@@ -39,8 +39,8 @@ export class LightRowShell {
         widths.set(selector, new LightTextWidth(part));
     }
     const lines = new Map([[Resources.lightFilesTitleSelector, look.files?.title ?? null], [Resources.lightErrorSelector, look.error],
-      [Resources.lightOutcomeSelector, look.outcome], [Resources.lightCheckTextSelector, null]]);
-    if ([...lines].some(([selector, text]) => (full.querySelector(selector)?.textContent ?? null) !== text))
+      [Resources.lightOutcomeSelector, look.outcome]]);
+    if (!LightRowShell.showsCheck(full, look.check) || [...lines].some(([selector, text]) => (full.querySelector(selector)?.textContent ?? null) !== text))
       return null;
     const stats = full.querySelector(Resources.lightStatsSelector);
     if (!Object.isNull(stats) && Object.isNull(stats.closest(Resources.lightStatsMeasuredSelector)))
@@ -122,6 +122,12 @@ export class LightRowShell {
   private growth(selector: string, from: string | null, to: string | null): number {
     const width = this.widths.get(selector);
     return Object.isUndefined(width) || Object.isNull(from) || Object.isNull(to) ? 0 : width.growth(from, to);
+  }
+
+  private static showsCheck(full: HTMLElement, check: string | null): boolean {
+    if (Object.isNull(check) && !Object.isNull(full.querySelector(Resources.lightCheckTextSelector)))
+      return false;
+    return (full.querySelector(Resources.lightCheckSelector)?.getAttribute(Resources.checkLookAttribute) ?? null) === check;
   }
 
   private static replaceText(element: Element | null, text: string): void {
