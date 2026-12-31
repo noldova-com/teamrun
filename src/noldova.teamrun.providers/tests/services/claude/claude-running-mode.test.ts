@@ -157,6 +157,22 @@ export class ClaudeRunningModeTests {
   }
 
   @TestMethod
+  public async asksThePersonWhenClaudeCodeGivesAReasonButNotItsKind(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const step = ClaudeRunningModeTests.askOf(null);
+    step.decisionReason = "This command requires approval";
+    ClaudeRunningModeTests.query(host, [step]);
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    listener.defaultDecision = Resources.claudeAllowDecision;
+
+    await adapter.runTurn(host.createRequest("Start"), listener, new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual("false", listener.asks.map(t => String(t.followsMode)).join());
+  }
+
+  @TestMethod
   @TestData("mode", true)
   @TestData("safetyCheck", false)
   public async marksARequestAsOneItsModeAsks(type: string, follows: boolean): Promise<void> {

@@ -6925,7 +6925,7 @@ export declare class Resources {
   public static readonly askReasonField: string;
   /**
    * The kinds of reason Claude Code gives for an ask that its permission mode alone causes, so its Bypass permissions wouldn't ask. A rule, a safety
-   * check, a hook and every kind not listed here still wait for the person.
+   * check, a hook and every kind not listed here still wait for the person, and so does an ask that gives a reason without its kind.
    */
   public static readonly claudeModeReasonTypes: readonly string[];
   /** The control characters an approval's summary replaces with spaces: C0, DEL, C1 and the bidirectional controls. */
