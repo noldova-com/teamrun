@@ -3618,10 +3618,6 @@ export declare class Resources {
    */
   public static readonly unsentOnlyField: string;
   /**
-   * The sendIdField protocol value.
-   */
-  public static readonly sendIdField: string;
-  /**
    * The isShownField protocol value.
    */
   public static readonly isShownField: string;
@@ -4019,7 +4015,7 @@ export declare class Resources {
    */
   public static readonly toChatIdField: string;
   /**
-   * Name of the field naming one send of a teammate's message: `sendId`.
+   * Name of the field naming one send of a message: `sendId`.
    */
   public static readonly sendIdField: string;
   /**
