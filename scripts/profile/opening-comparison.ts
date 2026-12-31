@@ -15,13 +15,13 @@ import "@noldova/context.core";
 
 import { ProcessRunner } from "../processes/process-runner.ts";
 import { RunningProcess } from "../processes/running-process.ts";
-import { TemporaryFolder } from "../processes/temporary-folder.ts";
 import { Git } from "../repository/git.ts";
 import { OpeningBuilds } from "./opening-builds.ts";
 import { OpeningChat } from "./opening-chat.ts";
 import { OpeningFolder } from "./opening-folder.ts";
 import { OpeningLeftovers } from "./opening-leftovers.ts";
 import { OpeningOptions } from "./opening-options.ts";
+import { OpeningPlace } from "./opening-place.ts";
 import { OpeningStart } from "./opening-start.ts";
 import { OpeningTable } from "./opening-table.ts";
 import { OpeningTurns } from "./opening-turns.ts";
@@ -66,8 +66,11 @@ export class OpeningComparison {
     if ((await git.readOutputAsync(["status", "--porcelain"])).trim().length > 0)
       this.log("this checkout holds changes that aren't committed, and the opening times leave them out");
     const folder = path.join(this.root, ...OpeningComparison.FOLDER);
-    const temporary = TemporaryFolder.locateRoot(process.platform);
-    await new OpeningLeftovers(temporary, () => RunningProcess.readAll(), t => this.log(t)).removeAsync();
+    const roots = OpeningPlace.locateRoots(process.platform);
+    for (const root of roots)
+      await new OpeningLeftovers(root, () => RunningProcess.readAll(), t => this.log(t)).removeAsync();
+    const temporary = await new OpeningPlace(t => OpeningPlace.readFreeAsync(t)).chooseAsync(roots);
+    this.log(`the made-up databases go to ${temporary}`);
     const work = await OpeningFolder.createAsync(temporary, () => RunningProcess.readAll(), OpeningComparison.END_LIMIT, t => this.log(t));
     const table = new OpeningTable(released.version);
     let update: string;
