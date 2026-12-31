@@ -113,7 +113,7 @@ LICENSE file in the root directory of this source tree.
           nolButtonIcon aria-hidden="true">{{ accessGlyph() }}</span>
         <span class="nol-teamrun-composer-summary">
           <span #accessLabel class="nol-teamrun-composer-label">{{ accessName() }}</span>
-          @if (leftMode()) {
+          @if (accessLeft()) {
             <span #accessNext class="nol-teamrun-composer-next" [class.nol-teamrun-composer-next-hidden]="!nextReplyFits()">{{ resources.nextReplySuffix }}</span>
           }
           <span class="nol-teamrun-composer-glyph material-symbols-rounded" aria-hidden="true">{{ resources.expandGlyph }}</span>
@@ -357,8 +357,8 @@ LICENSE file in the root directory of this source tree.
   <nol-menu [attr.aria-label]="resources.recipientPermissionsLabel">
     @for (recipient of addressed(); track recipient.id) {
       @let access = recipientModes().get(recipient.id);
-      <button type="button" nol-menu-item class="nol-teamrun-recipient" [label]="resources.formatMention(recipient.name)" [value]="access?.name ?? null"
-        [icon]="access?.unrestricted ? resources.unrestrictedModeGlyph : null" [nolMenuTriggerFor]="permissionsMenu"
+      <button type="button" nol-menu-item class="nol-teamrun-recipient" [label]="resources.formatMention(recipient.name)" [value]="access?.text ?? null"
+        [icon]="access?.countsNext ? resources.nextReplyModeGlyph : access?.unrestricted ? resources.unrestrictedModeGlyph : null" [nolMenuTriggerFor]="permissionsMenu"
         (cdkMenuOpened)="openRecipient(recipient)"></button>
     }
     @if (chatPlanFirstOffered()) {

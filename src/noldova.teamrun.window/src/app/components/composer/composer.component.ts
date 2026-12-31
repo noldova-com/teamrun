@@ -362,6 +362,7 @@ export class ComposerComponent {
   protected readonly accessName: Signal<string>;
   protected readonly accessGlyph: Signal<IconName>;
   protected readonly leftMode: Signal<ProviderMode | null>;
+  protected readonly accessLeft: Signal<ProviderMode | null>;
   protected readonly accessText: Signal<string>;
   protected readonly accessTooltip: Signal<string>;
   protected readonly nextReplyFits: WritableSignal<boolean> = signal(false);
@@ -711,21 +712,15 @@ export class ComposerComponent {
     });
     this.leftMode = computed(() => {
       const responder = this.responder();
-      const chosen = this.selectedMode();
-      if (this.several() || this.planFirst() || Object.isNull(responder) || Object.isUndefined(chosen) || store.isChoosingMode(this.conversationId()))
-        return null;
-      const requested = store.startedReplyOf(this.conversationId(), responder.id)?.provenance?.requested;
-      if (Object.isUndefined(requested) || requested.kind !== this.chosenDescriptor()?.id)
-        return null;
-      const running = this.catalog().modeOf(requested.mode ?? this.catalog().defaultMode);
-      return Object.isUndefined(running) || running.id === chosen.id || AutomationModes.isStricter(chosen, running) ? null : running;
+      return Object.isNull(responder) ? null : this.leftModeOf(responder, this.catalog(), this.selectedMode(), this.chosenDescriptor()?.id);
     });
-    this.accessText = computed(() => Object.isNull(this.leftMode()) ? this.accessName() : `${this.accessName()}${Resources.nextReplySuffix}`);
+    this.accessLeft = computed(() => this.several() ? null : this.leftMode());
+    this.accessText = computed(() => Object.isNull(this.accessLeft()) ? this.accessName() : `${this.accessName()}${Resources.nextReplySuffix}`);
     this.accessTooltip = computed(() => {
-      const left = this.leftMode();
+      const left = this.accessLeft();
       return Object.isNull(left) ? Resources.chatPermissionsLabel : Resources.formatReplyGoesOnIn(left.name);
     });
-    this.accessGlyph = computed(() => !Object.isNull(this.leftMode()) ? Resources.nextReplyModeGlyph : this.warns() ? Resources.unrestrictedModeGlyph
+    this.accessGlyph = computed(() => !Object.isNull(this.accessLeft()) ? Resources.nextReplyModeGlyph : this.warns() ? Resources.unrestrictedModeGlyph
       : !this.several() && this.planFirst() ? Resources.planFirstGlyph : Resources.permissionsGlyph);
     this.modelName = computed(() => {
       const chosen = this.chosenModel();
@@ -1373,14 +1368,10 @@ export class ComposerComponent {
 
   protected selectMode(teammate: Teammate, id: string, providerName: string): void {
     const catalog = this.catalog();
-    const mode = id === this.defaultModeId() && !this.asksMode() ? null : id;
-    if (id === this.selectedMode()?.id) {
-      if (Object.isNull(mode) && !Object.isNull(this.memberMode()))
-        this.followDefaultMode(teammate);
+    if (id === this.selectedMode()?.id)
       return;
-    }
     const conversationId = this.conversationId();
-    UnrestrictedModeConfirmation.choose(this.dialogs, catalog.modeOf(id), providerName, () => void this.store.setMemberMode(conversationId, teammate.id, mode));
+    UnrestrictedModeConfirmation.choose(this.dialogs, catalog.modeOf(id), providerName, () => void this.store.setMemberMode(conversationId, teammate.id, id));
   }
 
   protected followDefaultMode(teammate: Teammate): void {
@@ -1520,7 +1511,20 @@ export class ComposerComponent {
     const mode = catalog.modeOf(id);
     if (!Object.isNull(catalog.planMode) && mode?.readOnly !== true && this.store.conversation(this.conversationId())?.plansFirst(teammate.id) === true)
       return new RecipientMode(Resources.planFirstLabel, false);
-    return new RecipientMode(mode?.name ?? (Object.isNull(id) ? Resources.permissionsLabel : Resources.formatUnlisted(id)), mode?.unrestricted === true);
+    return new RecipientMode(mode?.name ?? (Object.isNull(id) ? Resources.permissionsLabel : Resources.formatUnlisted(id)), mode?.unrestricted === true,
+      !Object.isNull(this.leftModeOf(teammate, catalog, mode, kind?.id)));
+  }
+
+  private leftModeOf(teammate: Teammate, catalog: ModelCatalog, chosen: ProviderMode | undefined, kind: string | undefined): ProviderMode | null {
+    const conversationId = this.conversationId();
+    if (Object.isUndefined(chosen) || this.store.isChoosingMode(conversationId)
+      || !Object.isNull(catalog.planMode) && !chosen.readOnly && this.store.conversation(conversationId)?.plansFirst(teammate.id) === true)
+      return null;
+    const requested = this.store.startedReplyOf(conversationId, teammate.id)?.provenance?.requested;
+    if (Object.isUndefined(requested) || requested.kind !== kind)
+      return null;
+    const running = catalog.modeOf(requested.mode ?? catalog.defaultMode);
+    return Object.isUndefined(running) || running.id === chosen.id || AutomationModes.isStricter(chosen, running) ? null : running;
   }
 
   private followsDefaultMode(teammate: Teammate | null): boolean {

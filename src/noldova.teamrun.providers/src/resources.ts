@@ -4388,6 +4388,10 @@ export class Resources {
     return `Codex didn't finish signing out within ${milliseconds / 1000} s.`;
   }
 
+  public static formatClaudeModeRefused(mode: string, error: string): string {
+    return `Claude Code refused to switch a running reply to its ${mode} mode: ${error}`;
+  }
+
   public static formatClaudeModeSwitchTimedOut(mode: string, timeout: number): string {
     return `Claude Code didn't switch to its ${mode} mode within ${timeout} ms.`;
   }

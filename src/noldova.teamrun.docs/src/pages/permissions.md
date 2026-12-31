@@ -81,8 +81,10 @@ What happens to the running reply depends on its provider:
   To change sooner, choose **Stop this reply and go on in Bypass permissions** in the button's menu.
 - **A stricter mode that the running reply can't take** stops the reply at once, and a line in it says why.
   The button then shows the new mode as usual.
+- **When Claude Code doesn't say in time whether it took the mode,** the reply stops too, since it could go on in either; the next one starts in the new mode.
 
-A reply that is still planning keeps its mode until its next reply.
+A reply that is planning keeps its mode until its next reply, and TeamRun allows no request by itself while it plans.
+When a message names several teammates, each one's row says whether its mode counts from its next reply.
 
 Claude Code still asks you in Bypass permissions about a few things, and so does a reply that changed to it while it ran:
 
@@ -93,6 +95,7 @@ Claude Code still asks you in Bypass permissions about a few things, and so does
 - any kind of request TeamRun doesn't know.
 
 Only your own choice in this chat's permission menu changes a running reply.
+The chat keeps the mode you choose there, also when it is the teammate's default and that default changes later.
 Another default for the teammate, another chat, an agent's tool, an automation or a restart never allows an open request.
 
 ## Read-only modes

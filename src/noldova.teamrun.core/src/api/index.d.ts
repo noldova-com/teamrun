@@ -1723,8 +1723,8 @@ export interface ITurnListener {
   /**
    * Offers a way to change the running turn's permission mode. Only an adapter whose provider was shown to take a mode during a turn offers it,
    * once the turn can take one, and withdraws it with `null` before the turn ends; absent on a listener whose turn keeps its mode.
-   * @param switchTo Gives the turn the mode with the id, resolving `true` once every later request follows it, and `false` or rejecting when the
-   *   turn keeps the mode it had; `null` withdraws it.
+   * @param switchTo Gives the turn the mode with the id, resolving `true` once every later request follows it, and `false` when the turn
+   *   surely keeps the mode it had; a rejection says that it can't be told, which stops the reply; `null` withdraws it.
    */
   onModeSwitchable?(switchTo: ((mode: string) => Promise<boolean>) | null): void;
   /**
@@ -5263,6 +5263,8 @@ export declare class Resources {
   public static readonly automationModeOffered: string;
   /** What it says while there is nothing to offer: TeamRun can't tell the level, the mode is gone, the teammate has less, or it allows no more after all. */
   public static readonly automationModeChanged: string;
+  /** Why a reply stopped whose provider didn't say whether it took the mode the person chose. */
+  public static readonly modeUnconfirmed: string;
   /** Why a save is refused: the automation has another mode than when the form opened, or the chosen one allows more than the form showed. */
   public static readonly automationModeOutdated: string;
   /** Why agreeing to a level is refused: the automation or its mode changed since the person saw the offer. */
@@ -7277,7 +7279,7 @@ export declare class Resources {
    */
   public static formatSteeredMessageNotKept(chatId: string, failureKind: string): string;
   /** The log line for a running reply whose provider failed to take the permission mode the person chose; the mode counts from the next reply. */
-  public static formatModeNotSwitched(replyId: string, failureKind: string): string;
+  public static formatModeUnconfirmed(replyId: string, failureKind: string): string;
   /** The log line for a steer the provider never answered for; the message waits for the person. */
   public static formatSteerUnknown(replyId: string, failureKind: string): string;
   /**
@@ -21169,17 +21171,28 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public onModeSwitchable(switchTo: ((mode: string) => Promise<boolean>) | null): void;
 
   /**
-   * Holds every check of the reply's mode while the person's choice of another one is saved and given to the turn.
-   * @param chosen Resolves once that is done, or `null` to hold no longer.
+   * Begins the person's choice of another mode: until it ends, no request is allowed by the reply's mode, and every check of the mode waits.
+   * @returns Ends the choice.
    */
-  public holdForMode(chosen: Promise<void> | null): void;
+  public beginModeChoice(): () => void;
 
   /**
-   * Gives the running turn a permission mode the person chose, and keeps it as the mode the reply works in.
-   * @param mode The id of the mode.
+   * Gives the running turn the person's choices one after another, in the order they are given.
+   * @param takeAsync Takes one choice.
+   * @returns Resolves once it is taken.
+   */
+  public takeModeInTurnAsync(takeAsync: () => Promise<void>): Promise<void>;
+
+  /** Allows no further request by the reply's mode, for a choice the running turn doesn't take. */
+  public lowerMode(): void;
+
+  /**
+   * Gives the running turn a permission mode the person chose, and keeps it as the mode the reply works in. A turn whose provider doesn't
+   * confirm the mode is stopped, since it could work in either.
+   * @param mode The mode.
    * @returns Whether the turn took it; `false` for one that plans first, ended or can't change its mode, which keeps the mode it had.
    */
-  public switchModeAsync(mode: string): Promise<boolean>;
+  public switchModeAsync(mode: ProviderMode): Promise<boolean>;
 
   /**
    * Marks a request of TeamRun's own tools that an unrestricted mode wouldn't ask, before it is asked.
@@ -21187,11 +21200,8 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
    */
   public noteModeAsk(ask: PermissionAsk): void;
 
-  /**
-   * Lists the open requests that an unrestricted mode wouldn't ask, each with the option that allows it once.
-   * @returns The decisions that would allow them.
-   */
-  public listModeAsksAsync(): Promise<readonly ApprovalDecideParams[]>;
+  /** Allows the open requests that an unrestricted mode wouldn't ask, while the person's choice of one is in force. */
+  public allowModeAsksAsync(): Promise<void>;
 
   /**
    * Gives the provider a message through the turn's steer.

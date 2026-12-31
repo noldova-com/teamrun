@@ -10,7 +10,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { ChatMember, ChatMemberModeParams, EventName, Message, MessageAuthor, MessageDelivery, MessageStatus, MethodName, ObservedSettings, Provenance,
-  ProviderMode, ProviderModel, RequestedSettings, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
+  ProviderMode, ProviderModel, RequestedSettings, Teammate, WaitingMessageAddParams } from "@noldova/teamrun.protocol";
 import { ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
@@ -50,13 +50,14 @@ describe("ComposerComponent's permissions while a reply runs in another mode", (
   const reply = (id: string, mode: string | null, status: MessageStatus = MessageStatus.Running, kind: string = "codex",
     teammateId: string = "alice"): Message =>
     new Message(id, "c1", 9, MessageAuthor.Provider, "m1", status, [], new Provenance("a1", new RequestedSettings(kind, "gpt-5", null, null, mode),
-      new ObservedSettings(kind, "gpt-5", null, null), "s1", false), SampleData.timestamp, SampleData.timestamp, null, [], teammateId, "Alice");
+      new ObservedSettings(kind, "gpt-5", null, null), "s1", false), SampleData.timestamp,
+      status === MessageStatus.Pending ? null : SampleData.timestamp, status === MessageStatus.Cancelled ? SampleData.timestamp : null, [], teammateId, "Alice");
   const tell = async (message: Message): Promise<void> => {
     context.emit(EventName.MessageUpdated, message.toJson());
     await settled();
   };
-  const show = async (mode: string | null, width: string = "60rem"): Promise<void> => {
-    people.members = [new ChatMember("c1", "alice", "t", mode, false)];
+  const show = async (mode: string | null, width: string = "60rem", teammateIds: readonly string[] = ["alice"]): Promise<void> => {
+    people.members = teammateIds.map(t => new ChatMember("c1", t, "t", null, false, mode));
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context },
       { provide: ComposerDraftService.interval, useValue: 60 * 60 * 1000 }] });
     const store = ChatStoreService.of(context);
@@ -155,11 +156,55 @@ describe("ComposerComponent's permissions while a reply runs in another mode", (
       .toEqual(["read-only"]));
     await tell(reply("r1", "read-only"));
     const during = next();
-    people.members = [new ChatMember("c1", "alice", "t", "read-only", false)];
-    answered.resolve(new ChatMember("c1", "alice", "t", "read-only", false).toJson());
+    people.members = [new ChatMember("c1", "alice", "t", null, false, "read-only")];
+    answered.resolve(new ChatMember("c1", "alice", "t", null, false, "read-only").toJson());
     await Wait.until(() => expect(part(".nol-teamrun-composer-access .nol-teamrun-composer-label").textContent?.trim()).toBe("Read only"));
 
     expect([during, next()]).toEqual([null, null]);
+  });
+
+  it("names the next reply and offers to stop the running one only for the recipient whose reply runs in another mode", async () => {
+    await show("full-access", "60rem", ["alice", "bob"]);
+    await tell(reply("r1", "auto"));
+    const box = Required.of(root().querySelector("textarea"));
+    box.value = "@Bob and @Alice, have a look";
+    box.dispatchEvent(new Event("input"));
+    await settled();
+    const button = [next(), glyph(), tooltip()];
+
+    const values: (string | undefined)[][] = [];
+    const offers: (string | undefined)[] = [];
+    for (const name of ["@Bob", "@Alice"]) {
+      const row = Required.of((await menuRows()).find(t => labelOf(t) === name));
+      values.push([name, row.querySelector(".nol-menu-item-value")?.textContent?.trim(), row.querySelector(".nol-menu-item-icon")?.textContent?.trim()]);
+      row.click();
+      await settled();
+      offers.push(document.querySelector(".nol-teamrun-stop-and-go-on .nol-menu-item-label")?.textContent?.trim());
+      if (name === "@Alice")
+        Required.of(document.querySelector<HTMLButtonElement>(".nol-teamrun-stop-and-go-on")).click();
+      else
+        access().click();
+      await settled();
+    }
+
+    expect(button).toEqual([null, Resources.unrestrictedModeGlyph, Resources.chatPermissionsLabel]);
+    expect(values).toEqual([["@Bob", "Bypass permissions", Resources.unrestrictedModeGlyph],
+      ["@Alice", "Bypass permissions, next reply", Resources.nextReplyModeGlyph]]);
+    expect(offers).toEqual([undefined, "Stop this reply and go on in Bypass permissions"]);
+    await Wait.until(() => expect(context.allParametersOf(MethodName.WaitingMessageAdd)
+      .map(t => WaitingMessageAddParams.fromJson(t).message.responderTeammateId)).toEqual(["alice"]));
+  });
+
+  it("saves the mode the person saw and chose, also when it is the default, which another window then changes", async () => {
+    await show("full-access");
+    const rows = await menuRows();
+    people.teammates = people.teammates.map(t => t.id !== "alice" ? t : new Teammate(t.id, t.name, t.role, t.providerId, t.harness, t.model, t.effort,
+      t.createdAt, t.updatedAt, null, "full-access"));
+
+    Required.of(rows.find(t => labelOf(t) === "Accept edits")).click();
+
+    await Wait.until(() => expect(context.allParametersOf(MethodName.ChatSetMemberMode).map(t => ChatMemberModeParams.fromJson(t).mode)).toEqual(["auto"]));
+    await Wait.until(() => expect(part(".nol-teamrun-composer-access .nol-teamrun-composer-label").textContent?.trim()).toBe("Accept edits"));
   });
 
   it.each([["60rem", true], ["30rem", false], ["24rem", false], ["16rem", false]])(

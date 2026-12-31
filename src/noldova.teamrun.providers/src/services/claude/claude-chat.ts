@@ -110,7 +110,6 @@ export class ClaudeChat {
   private leaving: Promise<void> | null = null;
   private switchable: ITurnListener | null = null;
   private chosenMode: PermissionMode | null = null;
-  private allowsAll: boolean = false;
   private readonly requestTimeout: number;
   private token: string | null;
   private servers: Record<string, McpServerConfig> = {};
@@ -328,27 +327,33 @@ export class ClaudeChat {
       return;
     this.switchable = null;
     this.chosenMode = null;
-    this.allowsAll = false;
     listener.onModeSwitchable?.(null);
   }
 
   private async switchModeAsync(listener: ITurnListener, mode: PermissionMode): Promise<boolean> {
-    if (this.switchable !== listener)
+    if (this.switchable !== listener || [mode, ...this.mayBeIn].includes(Resources.autoPermissionMode))
       return false;
-    this.allowsAll = false;
-    if ([mode, ...this.mayBeIn].includes(Resources.autoPermissionMode))
+    try {
+      await this.setPermissionMode(this.sentModeOf(mode));
+    }
+    catch (error) {
+      if (error instanceof TimeoutException)
+        throw error;
+      this.diagnostics.write(Resources.formatClaudeModeRefused(ClaudeModes.nameOf(mode), this.diagnostics.describe(error)));
       return false;
-    const allowsAll = mode === Resources.bypassPermissionMode && !this.launch.isUnrestricted;
-    await this.setPermissionMode(allowsAll ? Resources.acceptEditsPermissionMode : mode);
+    }
     if (this.switchable !== listener)
       return false;
     this.chosenMode = mode;
-    this.allowsAll = allowsAll;
     return true;
   }
 
+  private sentModeOf(mode: PermissionMode): PermissionMode {
+    return mode === Resources.bypassPermissionMode && !this.launch.isUnrestricted ? Resources.acceptEditsPermissionMode : mode;
+  }
+
   public async leavePlan(mode: PermissionMode): Promise<string> {
-    await this.setPermissionMode(mode);
+    await this.setPermissionMode(this.sentModeOf(mode));
     return mode;
   }
 
@@ -524,8 +529,8 @@ export class ClaudeChat {
       }
       asked.add(turn);
       try {
-        return await turn.decide(toolName, input, signal, toolUseId, subAgent?.agent.description ?? null, owner ?? null, reason, followsMode,
-          () => this.allowsAll);
+        return await turn.decide(toolName, input, signal, toolUseId, subAgent?.agent.description ?? null, owner ?? null, reason,
+          followsMode && !this.isPlanning);
       }
       catch (error) {
         if (Object.isUndefined(subAgent) || signal.aborted || !FailureDescriber.isClosedRun(error))
@@ -1163,7 +1168,8 @@ export class ClaudeChat {
     prepareAsync: () => Promise<void> = () => Promise.resolve()): Promise<boolean> {
     const planning = this.isPlanning;
     const asked = ClaudeModes.of(wake.mode);
-    const turn = this.beginWake(wake, wake.planFirst ? () => this.leavePlan(asked) : () => this.leaveReturnedPlan(asked), hasEnded);
+    const turn = this.beginWake(wake, wake.planFirst ? () => this.leavePlan(this.workModeOf(asked))
+      : () => this.leaveReturnedPlan(this.workModeOf(asked)), hasEnded);
     if (!await this.refreshedAsync(turn))
       return false;
     if (!Object.isNull(this.token))

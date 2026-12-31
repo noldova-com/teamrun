@@ -2285,39 +2285,46 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
   public async setMemberModeAsync(params: ChatMemberModeParams): Promise<ChatMember> {
     const runs = [...this.state.replyRuns.values()]
       .filter(t => t.latest.chatId === params.chatId && t.latest.teammateId === params.teammateId && t.isDispatched);
-    const chosen = Promise.withResolvers<void>();
-    for (const run of runs)
-      run.holdForMode(chosen.promise);
-    const freed: ReplyRun[] = [];
+    const ends = runs.map(t => t.beginModeChoice());
     let member: ChatMember;
     try {
       member = await this.saveMemberModeAsync(params);
       for (const run of runs)
-        if (await this.followModeAsync(run))
-          freed.push(run);
+        await run.takeModeInTurnAsync(() => this.followModeAsync(run, params.mode));
     }
     finally {
-      for (const run of runs)
-        run.holdForMode(null);
-      chosen.resolve();
+      for (const end of ends)
+        end();
     }
-    for (const run of freed)
-      await this.permissions.allowModeAsksAsync(run);
+    for (const run of runs)
+      await run.allowModeAsksAsync();
     return member;
   }
 
-  private async followModeAsync(run: ReplyRun): Promise<boolean> {
+  private async followModeAsync(run: ReplyRun, chosen: string | null): Promise<void> {
     const requested = await this.startedRequestedAsync(run.latest);
     const mode = this.modeIn(requested);
-    if (requested.planFirst || Object.isNull(mode) || mode.id === this.modeIn(run.requested)?.id || !await run.switchModeAsync(mode.id))
-      return false;
-    for (const session of this.state.sessions.filter(t => t.run === run))
-      session.take(mode);
-    return mode.unrestricted;
+    if (!requested.planFirst && mode?.id === this.modeIn(run.requested)?.id)
+      return;
+    if (requested.planFirst || Object.isNull(mode) || mode.id !== chosen) {
+      run.lowerMode();
+      return;
+    }
+    if (await run.switchModeAsync(mode))
+      for (const session of this.state.sessions.filter(t => t.run === run))
+        session.take(mode);
+  }
+
+  private async requireListedModeAsync(params: ChatMemberModeParams): Promise<void> {
+    const teammate = await this.teammates.findAsync(params.teammateId);
+    const kind = Object.isNull(teammate) ? null : await this.ownKindOfAsync(await this.chats.teammateInAsync(teammate, params.chatId));
+    if (!Object.isNull(params.mode) && !Object.isNull(kind) && this.registry.has(kind) && !ChatEngine.countsMode(this.registry.get(kind), params.mode))
+      throw new ServiceException(ErrorCode.Conflict, Resources.automationModeOutdated, [params.chatId, params.teammateId]);
   }
 
   private async saveMemberModeAsync(params: ChatMemberModeParams): Promise<ChatMember> {
     const chat = await this.requireChatAsync(params.chatId);
+    await this.requireListedModeAsync(params);
     if (!chat.asksModeOf(params.teammateId))
       return await this.chats.setMemberModeAsync(params);
     const given = await this.tellGivenAsync(chat, await this.heirs.chooseModeAsync(params));

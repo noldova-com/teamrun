@@ -141,17 +141,6 @@ export class PermissionAsks {
     return decided;
   }
 
-  public async allowModeAsksAsync(run: ReplyRun): Promise<void> {
-    for (const params of await run.listModeAsksAsync())
-      try {
-        await this.decideAsync(params, 0);
-      }
-      catch (error) {
-        if (!(error instanceof ServiceException) || error.info.name !== ErrorCode.Conflict)
-          throw error;
-      }
-  }
-
   private async saveDecisionAsync(params: ApprovalDecideParams, reply: ReplyRun | undefined,
     verdict: ModeGateVerdict | null): Promise<DecidedApproval | null> {
     return await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<DecidedApproval | null> => {

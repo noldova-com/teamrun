@@ -53,7 +53,7 @@ export class SwitchableTurn {
     this.listener.onModeSwitchable?.(null);
   }
 
-  private async askAsync(ask: ApprovalAsk, signal: AbortSignal): Promise<void> {
+  public async askAsync(ask: ApprovalAsk, signal: AbortSignal): Promise<void> {
     this.answers.push(`${ask.providerRequestId}: ${await this.listener.onApprovalRequested(ask, signal)}`);
     ChangeSignal.notify();
   }

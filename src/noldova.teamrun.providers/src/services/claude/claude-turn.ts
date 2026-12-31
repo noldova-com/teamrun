@@ -269,8 +269,7 @@ export class ClaudeTurn {
   }
 
   public async decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, subAgent: string | null = null,
-    resultsIn: ClaudeTurn | null = null, reason: string | null = null, followsMode: boolean = false,
-    allowsAll: () => boolean = () => false): Promise<PermissionResult> {
+    resultsIn: ClaudeTurn | null = null, reason: string | null = null, followsMode: boolean = false): Promise<PermissionResult> {
     const payload = JsonDepth.read(input, Resources.toolInputPath);
     this.approvalCounter += 1;
     const requestId = [this.currentSessionId ?? Resources.pendingSessionId, String(this.approvalCounter)].join(Resources.requestIdSeparator);
@@ -280,8 +279,9 @@ export class ClaudeTurn {
       return { behavior: Resources.allowBehavior, updatedInput: input };
     const asker = Object.isNull(subAgent) ? {} : { [Resources.subAgentField]: subAgent };
     const further = { ...asker, ...Object.isNull(reason) ? {} : { [Resources.askReasonField]: reason } };
-    const ask = ClaudePlan.askOf(requestId, toolName, payload, further) ?? ClaudeTurn.askOf(requestId, toolName, payload, asker, further, followsMode);
-    const decision = ask.followsMode && allowsAll() ? Resources.claudeAllowDecision : await this.listener.onApprovalRequested(ask, signal);
+    const ask = ClaudePlan.askOf(requestId, toolName, payload, further) ?? ClaudeTurn.askOf(requestId, toolName, payload, asker, further,
+      followsMode && toolName !== Resources.claudeExitPlanModeTool);
+    const decision = await this.listener.onApprovalRequested(ask, signal);
     if (decision === Resources.claudeAllowDecision) {
       (resultsIn ?? this).allowed.add(toolUseId);
       return { behavior: Resources.allowBehavior, updatedInput: input };

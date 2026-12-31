@@ -8,8 +8,8 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { TurnOutcome, WakeTurn } from "@noldova/teamrun.core";
-import { Resources } from "@noldova/teamrun.providers";
+import { TimeoutException, TurnOutcome, WakeTurn } from "@noldova/teamrun.core";
+import { ProviderTimings, Resources } from "@noldova/teamrun.providers";
 
 import { ClaudeTestHost } from "../../fixtures/claude-test-host.fixture.js";
 import { FakeClaudeQuery, type FakeQueryStep } from "../../fixtures/fake-claude-query.fixture.js";
@@ -20,6 +20,7 @@ import { StampedStep } from "../../fixtures/stamped-step.fixture.js";
 import { SteeredClaude } from "../../fixtures/steered-claude.fixture.js";
 import { SwitchedClaude } from "../../fixtures/switched-claude.fixture.js";
 import { ToolAskStep } from "../../fixtures/tool-ask-step.fixture.js";
+import { Wait } from "../../fixtures/wait.fixture.js";
 import { WaitForCloseStep } from "../../fixtures/wait-for-close-step.fixture.js";
 import { WaitForInputStep } from "../../fixtures/wait-for-input-step.fixture.js";
 
@@ -77,28 +78,6 @@ export class ClaudeRunningModeTests {
   }
 
   @TestMethod
-  public async asksThePersonAgainOnceAutoFollowsBypass(): Promise<void> {
-    using host = new ClaudeTestHost();
-    const gate = new GateStep();
-    ClaudeRunningModeTests.query(host, [gate, ClaudeRunningModeTests.askOf("mode")]);
-    const adapter = host.createAdapter();
-    const listener = new RecordingTurnListener();
-    listener.defaultDecision = Resources.claudeDenyDecision;
-    const modes = new SwitchedClaude(listener);
-
-    const running = adapter.runTurn(host.createRequest("Start"), listener, new AbortController().signal);
-    await modes.offeredAsync();
-    await modes.chooseAsync(Resources.bypassPermissionMode);
-    const taken = await modes.chooseAsync(Resources.autoPermissionMode);
-    gate.open();
-    await running;
-    await adapter.shutdown();
-
-    Assert.isFalse(taken);
-    Assert.areEqual(1, listener.asks.length);
-  }
-
-  @TestMethod
   public async goesBackToBypassItselfInASessionThatStartedInIt(): Promise<void> {
     using host = new ClaudeTestHost();
     const gate = new GateStep();
@@ -130,7 +109,7 @@ export class ClaudeRunningModeTests {
   @TestData("hook", false, false, true)
   @TestData("aKindOfALaterVersion", false, false, true)
   @TestData("other", false, true, true)
-  public async allowsInBypassOnlyWhatItsModeAsksAndLeavesEveryOtherKindToThePerson(type: string | null, isRule: boolean, needsPerson: boolean,
+  public async marksOnlyWhatItsModeAsksAsFollowingItAndLeavesEveryOtherKindToThePerson(type: string | null, isRule: boolean, needsPerson: boolean,
     asks: boolean): Promise<void> {
     using host = new ClaudeTestHost();
     const gate = new GateStep();
@@ -152,8 +131,8 @@ export class ClaudeRunningModeTests {
     await running;
     await adapter.shutdown();
 
-    Assert.areEqual(JSON.stringify([asks ? 1 : 0, asks ? "deny" : "allow"]), JSON.stringify([listener.asks.length, step.result?.behavior]));
-    Assert.areEqual(asks ? "false" : "", listener.asks.map(t => String(t.followsMode)).join());
+    Assert.areEqual(Resources.denyBehavior, step.result?.behavior);
+    Assert.areEqual(String(!asks), listener.asks.map(t => String(t.followsMode)).join());
   }
 
   @TestMethod
@@ -189,29 +168,97 @@ export class ClaudeRunningModeTests {
   }
 
   @TestMethod
-  @TestData(false)
-  @TestData(true)
-  public async asksThePersonAgainOnceAStricterModeFollowsBypassEvenWhenClaudeCodeRefusesIt(refuses: boolean): Promise<void> {
+  public async saysThatAReplyKeepsItsModeWhenClaudeCodeRefusesTheChosenOne(): Promise<void> {
     using host = new ClaudeTestHost();
     const gate = new GateStep();
-    const query = ClaudeRunningModeTests.query(host, [gate, ClaudeRunningModeTests.askOf("mode")]);
-    if (refuses)
-      query.permissionModeFailures.set(Resources.defaultPermissionMode, new Error("Fixture refuses"));
+    const query = ClaudeRunningModeTests.query(host, [gate]);
+    query.permissionModeFailures.set(Resources.defaultPermissionMode, new Error("Fixture refuses"));
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    const modes = new SwitchedClaude(listener);
+
+    const running = adapter.runTurn(host.createRequest("Start"), listener, new AbortController().signal);
+    await modes.offeredAsync();
+    const taken = await modes.chooseAsync(Resources.defaultPermissionMode);
+    gate.open();
+    await running;
+    await adapter.shutdown();
+
+    Assert.isFalse(taken);
+  }
+
+  @TestMethod
+  public async cantTellWhetherAnUnansweredModeWasTakenAndSetsItAgainForTheSessionsNextReply(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const gate = new GateStep();
+    const query = new FakeClaudeQuery([...SteeredClaude.begin(), ...SteeredClaude.says("Working", [0]), gate, SteeredClaude.ends("Done", [0]),
+      new WaitForInputStep(), ...SteeredClaude.says("Again", [1]), SteeredClaude.ends("Done again", [1]), new WaitForCloseStep()]);
+    query.permissionModeGate = new GateStep();
+    host.factory.next = query;
+    const adapter = host.createAdapter(undefined, undefined, new ProviderTimings(5000, 5000, 5000, 50, 1000, 300, 500, 500, 200, 1, 20, 50, 40));
+    const listener = new RecordingTurnListener();
+    const modes = new SwitchedClaude(listener);
+
+    const running = adapter.runTurn(host.createRequest("Start", null, null, null, null, null, Resources.defaultPermissionMode), listener,
+      new AbortController().signal);
+    await modes.offeredAsync();
+    await Assert.throwsAsync(() => modes.chooseAsync(Resources.acceptEditsPermissionMode), TimeoutException);
+    query.permissionModeGate.open();
+    gate.open();
+    await running;
+    const next = await adapter.runTurn(host.createRequest("Again", null, SteeredClaude.session, null, null, null, Resources.defaultPermissionMode),
+      new RecordingTurnListener(), new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Completed, next.outcome);
+    Assert.areEqual(1, host.factory.queries.length);
+    Assert.areEqual(`${Resources.acceptEditsPermissionMode},${Resources.defaultPermissionMode}`, query.permissionModes.join());
+  }
+
+  @TestMethod
+  public async asksThePersonAboutAPlanWithoutItsText(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const steps = [new ToolAskStep("ExitPlanMode", {}), new ToolAskStep("ExitPlanMode", { plan: " " })];
+    ClaudeRunningModeTests.query(host, steps);
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    listener.defaultDecision = Resources.claudeDenyDecision;
+
+    await adapter.runTurn(host.createRequest("Start"), listener, new AbortController().signal);
+    await adapter.shutdown();
+
+    Assert.areEqual("false,false", listener.asks.map(t => String(t.followsMode)).join());
+  }
+
+  @TestMethod
+  public async asksThePersonWhileAReplyPlansAgainAndGoesOnInTheChosenModeAfterIt(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const gates = [new GateStep(), new GateStep()];
+    const [planning, working] = gates;
+    Assert.isDefined(planning);
+    Assert.isDefined(working);
+    const query = ClaudeRunningModeTests.query(host, [planning, ClaudeRunningModeTests.askOf("mode"), ...ClaudeRunningModeTests.leavesPlan(), working,
+      ClaudeRunningModeTests.askOf("mode")]);
     const adapter = host.createAdapter();
     const listener = new RecordingTurnListener();
     listener.defaultDecision = Resources.claudeAllowDecision;
     const modes = new SwitchedClaude(listener);
 
-    const running = adapter.runTurn(host.createRequest("Start"), listener, new AbortController().signal);
+    const running = adapter.runTurn(host.createRequest("Start", null, null, null, null, null, Resources.defaultPermissionMode), listener,
+      new AbortController().signal);
     await modes.offeredAsync();
     await modes.chooseAsync(Resources.bypassPermissionMode);
-    const taken = await modes.chooseAsync(Resources.defaultPermissionMode).catch(() => false);
-    gate.open();
+    await adapter.plansFirst([SteeredClaude.session]);
+    planning.open();
+    await Wait.until(() => listener.leftPlans.length === 1, () => `The plan was never left: ${query.permissionModes.join()}`);
+    working.open();
     await running;
     await adapter.shutdown();
 
-    Assert.areEqual(!refuses, taken);
-    Assert.areEqual(1, listener.asks.length);
+    Assert.areEqual([Resources.acceptEditsPermissionMode, Resources.planPermissionMode, Resources.acceptEditsPermissionMode].join(),
+      query.permissionModes.join());
+    Assert.areEqual(Resources.bypassPermissionMode, listener.leftPlans.join());
+    Assert.areEqual("false,false,true", listener.asks.map(t => String(t.followsMode)).join());
   }
 
   @TestMethod
@@ -238,10 +285,11 @@ export class ClaudeRunningModeTests {
   }
 
   @TestMethod
-  public async offersTheChangeInAReplyClaudeCodeStartsOnItsOwn(): Promise<void> {
+  public async offersTheChangeInAReplyClaudeCodeStartsOnItsOwnAndGoesOnInItAfterAPlan(): Promise<void> {
     using host = new ClaudeTestHost();
     const adapter = host.createAdapter();
     const gate = new GateStep();
+    const ending = new GateStep();
     const query = new FakeClaudeQuery([
       new WaitForInputStep(),
       SdkMessages.init("s-woken", "none", null, []),
@@ -250,26 +298,33 @@ export class ClaudeRunningModeTests {
       SdkMessages.taskNotification("s-woken", "server", "completed", host.directory.resolve("missing.output")),
       SdkMessages.assistant("33333333-3333-3333-3333-333333333333", [SdkMessages.text("The server stopped")], "claude-opus-5"),
       gate,
+      ...ClaudeRunningModeTests.leavesPlan(),
+      ending,
       SdkMessages.success("s-woken", "Stopped"),
       new WaitForCloseStep()
     ]);
     host.factory.next = query;
     const listener = new RecordingTurnListener();
     const follower = new RecordingTurnListener();
+    follower.defaultDecision = Resources.claudeAllowDecision;
     const modes = new SwitchedClaude(follower);
-    listener.wakeTurn = new WakeTurn({}, false, undefined, Resources.defaultPermissionMode);
+    listener.wakeTurn = new WakeTurn({}, false, undefined, Resources.acceptEditsPermissionMode);
     const woken = listener.wakeTurn.follow(follower, new AbortController().signal);
 
-    await adapter.runTurn(host.createRequest("Start", null, null, null, null, null, Resources.defaultPermissionMode), listener, new AbortController().signal);
+    await adapter.runTurn(host.createRequest("Start", null, null, null, null, null, Resources.acceptEditsPermissionMode), listener, new AbortController().signal);
     await modes.offeredAsync();
-    const taken = await modes.chooseAsync(Resources.acceptEditsPermissionMode);
+    const taken = await modes.chooseAsync(Resources.defaultPermissionMode);
+    await adapter.plansFirst(["s-woken"]);
     gate.open();
+    await Wait.until(() => follower.leftPlans.length === 1, () => `The plan was never left: ${query.permissionModes.join()}`);
+    ending.open();
     const reply = await woken;
     await adapter.shutdown();
 
     Assert.areEqual(TurnOutcome.Completed, reply.outcome);
     Assert.isTrue(taken);
-    Assert.areEqual(Resources.acceptEditsPermissionMode, query.permissionModes.at(-1));
+    Assert.areEqual([Resources.defaultPermissionMode, Resources.planPermissionMode, Resources.defaultPermissionMode].join(), query.permissionModes.join());
+    Assert.areEqual(Resources.defaultPermissionMode, follower.leftPlans.join());
     Assert.areEqual("open,none", modes.offers.join());
   }
 
@@ -278,6 +333,13 @@ export class ClaudeRunningModeTests {
       new WaitForCloseStep()]);
     host.factory.next = query;
     return query;
+  }
+
+  private static leavesPlan(): readonly FakeQueryStep[] {
+    const plan = { plan: "# Move the cache" };
+    return [SdkMessages.assistant("44444444-4444-4444-4444-444444444444", [SdkMessages.toolUse("tu-plan", "ExitPlanMode", plan)], "claude-opus-5"),
+      new ToolAskStep("ExitPlanMode", plan, "tu-plan"),
+      SdkMessages.user("55555555-5555-5555-5555-555555555555", [SdkMessages.toolResult("tu-plan", "User has approved your plan.")])];
   }
 
   private static askOf(type: string | null): ToolAskStep {

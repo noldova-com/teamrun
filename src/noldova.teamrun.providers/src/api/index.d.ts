@@ -9683,6 +9683,14 @@ export declare class Resources {
   public static formatCodexSignOutTimedOut(milliseconds: number): string;
 
   /**
+   * Formats the log line of a mode Claude Code refused for a running reply, which keeps the one it had.
+   * @param mode The mode's name.
+   * @param error Claude Code's refusal.
+   * @returns The line.
+   */
+  public static formatClaudeModeRefused(mode: string, error: string): string;
+
+  /**
    * Formats the error for Claude Code not switching its permission mode in time.
    * @param mode The mode.
    * @param timeout The wait, in milliseconds.
@@ -12401,11 +12409,10 @@ export declare class ClaudeTurn {
    * @param resultsIn The turn that reports the tool's result, whose detail a denial marks; `null`, the default, for this turn.
    * @param reason Why Claude Code asks, which the request's payload carries in `Resources.askReasonField`; `null`, the default, when it gives none.
    * @param followsMode Whether Claude Code asks only because of its permission mode, which the request passes on; `false` by default.
-   * @param allowsAll Whether the turn allows such a request without asking, which a turn moved to Bypass permissions does; never by default.
    * @returns Allow with the unchanged input, or with the answers, or deny.
    */
   public decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, subAgent?: string | null,
-    resultsIn?: ClaudeTurn | null, reason?: string | null, followsMode?: boolean, allowsAll?: () => boolean): Promise<PermissionResult>;
+    resultsIn?: ClaudeTurn | null, reason?: string | null, followsMode?: boolean): Promise<PermissionResult>;
 
   /**
    * Builds the turn's result, with the turn's id: the uuid of its last top-level transcript entry, an assistant or user message, or `null`

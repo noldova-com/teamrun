@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { mock } from "node:test";
+
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ApprovalAsk, AutomationMode, AutomationSend, ChatEngine, PermissionAnswer, PermissionAsk, Resources } from "@noldova/teamrun.core";
@@ -51,14 +53,13 @@ export class RunningModeTests {
 
   @TestMethod
   @TestData("refuses")
-  @TestData("fails")
   @TestData("never offers")
   @TestData("withdrew")
   public async leavesTheReplyInItsModeAndItsRequestOpenWhenItsProviderCantTakeTheLooserMode(how: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { chat, bob } = await RunningModeTests.arrangeAsync(host);
     const turn = new SwitchableTurn(host, [RunningModeTests.ask("mode", true)], how !== "never offers");
-    turn.answer = () => how === "fails" ? Promise.reject(new TypeError("Fixture can't switch")) : Promise.resolve(false);
+    turn.answer = () => Promise.resolve(false);
     await RunningModeTests.startAsync(host, chat, bob, turn, 1);
     if (how === "withdrew")
       turn.withdraw();
@@ -73,10 +74,149 @@ export class RunningModeTests {
 
     Assert.areEqual(1, open.length);
     Assert.areEqual("edit", running.provenance?.requested.mode);
-    Assert.areEqual(how === "refuses" || how === "fails" ? "all" : "", turn.taken.join("|"));
+    Assert.areEqual(how === "refuses" ? "all" : "", turn.taken.join("|"));
     Assert.areEqual("mode: yes", turn.answers.join("|"));
-    Assert.areEqual(how === "fails", host.log.lines.includes(Resources.formatModeNotSwitched(running.id, "TypeError")));
     Assert.areEqual(MessageStatus.Completed, (await RunningModeTests.replyAsync(host, chat)).status);
+  }
+
+  @TestMethod
+  @TestData("all")
+  @TestData("ask")
+  public async stopsAReplyWhoseProviderDoesntConfirmTheModeAndStartsTheNextInIt(chosen: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await RunningModeTests.arrangeAsync(host);
+    const turn = new SwitchableTurn(host, [RunningModeTests.ask("mode", true)]);
+    turn.answer = () => Promise.reject(new TypeError("Fixture doesn't answer"));
+    await RunningModeTests.startAsync(host, chat, bob, turn, 1);
+
+    await RunningModeTests.chooseAsync(host, chat, bob, chosen);
+    await turn.endAsync();
+    const stopped = await RunningModeTests.replyAsync(host, chat);
+    const open = await RunningModeTests.openAsync(host, chat);
+    host.adapter.holdTurn = null;
+    await RunningModeTests.sendAsync(host, chat, bob);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(MessageStatus.Cancelled, stopped.status);
+    Assert.isTrue(stopped.details.some(t => t.text === Resources.formatTurnStopped(Resources.modeUnconfirmed)));
+    Assert.isTrue(host.log.lines.includes(Resources.formatModeUnconfirmed(stopped.id, "TypeError")));
+    Assert.areEqual("edit", stopped.provenance?.requested.mode);
+    Assert.areEqual(0, open.length);
+    Assert.isFalse(turn.answers.includes("mode: yes"));
+    Assert.areEqual(`edit|${chosen}`, host.adapter.requests.map(t => t.requested.mode).join("|"));
+  }
+
+  @TestMethod
+  @TestData(null, false)
+  @TestData("gone", true)
+  public async raisesNothingWhenTheChatFollowsARaisedDefaultOrTheModeIsntOneOfTheProviders(chosen: string | null, isRefused: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await RunningModeTests.arrangeAsync(host);
+    const turn = new SwitchableTurn(host, [RunningModeTests.ask("mode", true)]);
+    await RunningModeTests.startAsync(host, chat, bob, turn, 1);
+    await RunningModeTests.succeedAsync(host, MethodName.TeammateUpdate, TeammateUpdateParams.of(bob.id, { mode: "all" }, bob.providerId).toJson());
+
+    const answer = await host.dispatcher.dispatch(new Request("choice", MethodName.ChatSetMemberMode,
+      new ChatMemberModeParams(chat.id, bob.id, chosen).toJson()));
+    const open = await RunningModeTests.openAsync(host, chat);
+    await RunningModeTests.answerAllAsync(host, chat, "no");
+    await turn.endAsync();
+
+    Assert.areEqual(isRefused, answer.hasErrors);
+    Assert.areEqual(1, open.length);
+    Assert.areEqual("", turn.taken.join("|"));
+    Assert.areEqual("mode: no", turn.answers.join("|"));
+  }
+
+  @TestMethod
+  public async asksThePersonAgainWhenAStricterModeIsChosenWhileAnAutomaticAnswerIsSaved(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await RunningModeTests.arrangeAsync(host);
+    const turn = new SwitchableTurn(host, [RunningModeTests.ask("first", true), RunningModeTests.ask("second", true)]);
+    await RunningModeTests.startAsync(host, chat, bob, turn, 2);
+    const saved = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    const update = host.approvals.updatePendingAsync.bind(host.approvals);
+    const saving = mock.method(host.approvals, "updatePendingAsync", async (approval: Approval) => {
+      const isSaved = await update(approval);
+      saved.resolve();
+      await held.promise;
+      return isSaved;
+    });
+
+    const raising = RunningModeTests.chooseAsync(host, chat, bob, "all");
+    await saved.promise;
+    const lowering = RunningModeTests.chooseAsync(host, chat, bob, "ask");
+    await host.until("the stricter mode", () => turn.taken.length === 2, host.runs());
+    held.resolve();
+    await Promise.all([raising, lowering]);
+    await host.until("both requests", async () => (await RunningModeTests.openAsync(host, chat)).length === 2, host.runs());
+    saving.mock.restore();
+    const before = turn.answers.join("|");
+    const status = (await RunningModeTests.replyAsync(host, chat)).status;
+    await RunningModeTests.answerAllAsync(host, chat, "no");
+    await turn.endAsync();
+
+    Assert.areEqual("all|ask", turn.taken.join("|"));
+    Assert.areEqual("", before);
+    Assert.areEqual(MessageStatus.AwaitingApproval, status);
+    Assert.areEqual("first: no|second: no", [...turn.answers].sort().join("|"));
+  }
+
+  @TestMethod
+  @TestData("all", "ask", false)
+  @TestData("ask", "all", true)
+  public async followsTheLastOfTwoChoicesWhileTheProviderStillTakesTheFirst(first: string, second: string, isAllowed: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await RunningModeTests.arrangeAsync(host);
+    const turn = new SwitchableTurn(host, [RunningModeTests.ask("first", true), RunningModeTests.ask("second", true)]);
+    const holds = [Promise.withResolvers<boolean>(), Promise.withResolvers<boolean>()];
+    turn.answer = () => holds[turn.taken.length - 1]?.promise ?? Promise.resolve(true);
+    await RunningModeTests.startAsync(host, chat, bob, turn, 2);
+
+    const choices = [RunningModeTests.chooseAsync(host, chat, bob, first)];
+    await host.until("the first mode", () => turn.taken.length === 1, host.runs());
+    choices.push(RunningModeTests.chooseAsync(host, chat, bob, second));
+    await host.until("the second choice", async () => (await host.chats.listMembersAsync(new ChatIdParams(chat.id)))
+      .some(t => t.teammateId === bob.id && t.mode === second));
+    holds[0]?.resolve(true);
+    await host.until("the second mode", () => turn.taken.length === 2, host.runs());
+    const later = turn.askAsync(RunningModeTests.ask("third", true), new AbortController().signal);
+    const between = turn.answers.length;
+    holds[1]?.resolve(true);
+    await Promise.all(choices);
+    if (!isAllowed) {
+      await host.until("every request", async () => (await RunningModeTests.openAsync(host, chat)).length === 3, host.runs());
+      await RunningModeTests.answerAllAsync(host, chat, "no");
+    }
+    await later;
+    await turn.endAsync();
+
+    Assert.areEqual(`${first}|${second}`, turn.taken.join("|"));
+    Assert.areEqual(0, between);
+    Assert.areEqual(["first", "second", "third"].map(t => `${t}: ${isAllowed ? "yes" : "no"}`).join("|"), [...turn.answers].sort().join("|"));
+  }
+
+  @TestMethod
+  public async allowsALaterRequestWithoutARowButNoneWhileTheReplyPlansAgain(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await RunningModeTests.arrangeAsync(host);
+    const turn = new SwitchableTurn(host, []);
+    await RunningModeTests.startAsync(host, chat, bob, turn, 0);
+    await RunningModeTests.chooseAsync(host, chat, bob, "all");
+    const signal = new AbortController().signal;
+
+    await turn.askAsync(RunningModeTests.ask("working", true), signal);
+    const rows = (await host.approvals.listAsync(new ChatIdParams(chat.id))).length;
+    turn.listener.onPlanReturned?.();
+    const planning = turn.askAsync(RunningModeTests.ask("planning", true), signal);
+    await host.until("the request", async () => (await RunningModeTests.openAsync(host, chat)).length === 1, host.runs());
+    await RunningModeTests.answerAllAsync(host, chat, "no");
+    await planning;
+    await turn.endAsync();
+
+    Assert.areEqual(0, rows);
+    Assert.areEqual("working: yes|planning: no", turn.answers.join("|"));
   }
 
   @TestMethod
@@ -322,6 +462,11 @@ export class RunningModeTests {
 
   private static async openAsync(host: CoreHost, chat: Chat): Promise<readonly Approval[]> {
     return (await host.approvals.listAsync(new ChatIdParams(chat.id))).filter(t => t.status === ApprovalStatus.Pending);
+  }
+
+  private static async answerAllAsync(host: CoreHost, chat: Chat, answer: string): Promise<void> {
+    for (const waiting of await RunningModeTests.openAsync(host, chat))
+      await host.engine.decideAsync(new ApprovalDecideParams(waiting.id, answer));
   }
 
   private static async replyAsync(host: CoreHost, chat: Chat): Promise<Message> {
