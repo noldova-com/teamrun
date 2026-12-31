@@ -144,7 +144,7 @@ Each start waits up to 60 seconds for an opening and 2 seconds for the jump, and
 Not reached counts as clearly slower when the last release reached it.
 When neither version reaches an opening, nothing was measured there, and the command exits with 1 too; a jump that neither reaches is named under the table as not compared.
 `--starts <count>` changes the four turns, in each of which every build opens each chat once, and `--release <version>` names an earlier release to compare with.
-Run it on a Mac with Apple silicon that does nothing else meanwhile; it takes about 36 minutes there, 8 of them for building both versions and tidying up.
+Run it on a Mac that does nothing else meanwhile; it took 49 minutes on one with an Intel processor, 5 of them for the four builds and 15 for writing and settling the data.
 A single opening varies a lot on a slow machine, such as from 0.5 to 1.9 seconds for one version on a Windows test machine, so chance can move a median of eight starts past the limit there.
 Measure a chat marked as clearly slower again with more starts, on the same machine and on another one, before looking for its cause.
 
