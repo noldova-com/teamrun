@@ -15,6 +15,7 @@ import { FreeTestPortsException } from "./free-test-ports.exception.ts";
 
 export class FreeTestPorts {
   private static readonly ATTEMPTS: number = 20;
+  private static readonly HIGHEST_FIRST: number = 65_532;
   private static readonly TAKEN_CODES: readonly string[] = ["EADDRINUSE", "EACCES", "ERR_SOCKET_BAD_PORT"];
   private readonly host: string;
 
@@ -29,7 +30,7 @@ export class FreeTestPorts {
       let next: Server | null;
       try {
         port = FreeTestPorts.portOf(first);
-        next = await this.tryListenAsync(port + 1);
+        next = port > FreeTestPorts.HIGHEST_FIRST ? null : await this.tryListenAsync(port + 1);
       }
       finally {
         await FreeTestPorts.closeAsync(first);
