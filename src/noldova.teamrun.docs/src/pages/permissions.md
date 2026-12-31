@@ -70,7 +70,7 @@ What happens to the running reply depends on its provider:
 
 | Provider | A mode chosen while its reply runs |
 |---|---|
-| Claude Code | The running reply takes it at once, looser or stricter. |
+| Claude Code | The running reply takes it at once, looser or stricter. A change to Auto, or in a reply that started in Auto, counts from the next reply. |
 | Every other provider | It counts from the next reply. |
 
 - **When the running reply takes it,** the new mode decides each request that isn't answered yet, and each later one.

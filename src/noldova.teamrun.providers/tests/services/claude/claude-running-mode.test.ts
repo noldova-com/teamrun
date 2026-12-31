@@ -7,6 +7,7 @@
  */
 
 import { once } from "node:events";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 
@@ -18,6 +19,7 @@ import { AgentSdkQueryFactory, ClaudeAdapter, ProcessCommand, Resources } from "
 import { ClaudeTestHost } from "../../fixtures/claude-test-host.fixture.js";
 import { FakeClaudeQuery, type FakeQueryStep } from "../../fixtures/fake-claude-query.fixture.js";
 import { GateStep } from "../../fixtures/gate-step.fixture.js";
+import { ListedTurnListener } from "../../fixtures/listed-turn-listener.fixture.js";
 import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
 import { ScriptedMessagesServer } from "../../fixtures/scripted-messages-server.fixture.js";
@@ -34,6 +36,8 @@ import { WatchingProcessStarter } from "../../fixtures/watching-process-starter.
 @TestClass
 export class ClaudeRunningModeTests {
   private static readonly outputTokens: number = 32_768;
+  private static readonly firstCommand: string = "node -p 11";
+  private static readonly secondCommand: string = "node -p 22";
 
   @TestMethod
   @TestData(Resources.defaultPermissionMode, Resources.acceptEditsPermissionMode, Resources.acceptEditsPermissionMode)
@@ -58,6 +62,54 @@ export class ClaudeRunningModeTests {
 
     Assert.areEqual(TurnOutcome.Completed, result.outcome);
     Assert.areEqual(JSON.stringify([true, false, sent, "open,none"]), JSON.stringify([taken, late, query.permissionModes.join(), modes.offers.join()]));
+  }
+
+  @TestMethod
+  @TestData(Resources.defaultPermissionMode, Resources.autoPermissionMode)
+  @TestData(Resources.autoPermissionMode, Resources.defaultPermissionMode)
+  @TestData(Resources.autoPermissionMode, Resources.bypassPermissionMode)
+  public async leavesARunningReplyInItsModeWhenEitherModeIsAuto(started: string, chosen: string): Promise<void> {
+    using host = new ClaudeTestHost();
+    const gate = new GateStep();
+    const query = ClaudeRunningModeTests.query(host, [gate, ClaudeRunningModeTests.askOf("mode")]);
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    listener.defaultDecision = Resources.claudeDenyDecision;
+    const modes = new SwitchedClaude(listener);
+
+    const running = adapter.runTurn(host.createRequest("Start", null, null, null, null, null, started), listener, new AbortController().signal);
+    await modes.offeredAsync();
+    const taken = await modes.chooseAsync(chosen);
+    gate.open();
+    const result = await running;
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Completed, result.outcome);
+    Assert.isFalse(taken);
+    Assert.areEqual(0, query.permissionModes.length);
+    Assert.areEqual(1, listener.asks.length);
+  }
+
+  @TestMethod
+  public async asksThePersonAgainOnceAutoFollowsBypass(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const gate = new GateStep();
+    ClaudeRunningModeTests.query(host, [gate, ClaudeRunningModeTests.askOf("mode")]);
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    listener.defaultDecision = Resources.claudeDenyDecision;
+    const modes = new SwitchedClaude(listener);
+
+    const running = adapter.runTurn(host.createRequest("Start"), listener, new AbortController().signal);
+    await modes.offeredAsync();
+    await modes.chooseAsync(Resources.bypassPermissionMode);
+    const taken = await modes.chooseAsync(Resources.autoPermissionMode);
+    gate.open();
+    await running;
+    await adapter.shutdown();
+
+    Assert.isFalse(taken);
+    Assert.areEqual(1, listener.asks.length);
   }
 
   @TestMethod
@@ -229,23 +281,27 @@ export class ClaudeRunningModeTests {
     asks: number): Promise<void> {
     using host = new ClaudeTestHost();
     await using model = await ScriptedMessagesServer.start();
-    const second = next === "Write" ? { file_path: host.directory.resolve("second.txt"), content: "second" }
-      : { command: "node -p 22", description: "second.txt" };
+    const written = host.directory.resolve("second.txt");
+    const home = host.directory.resolve("home");
+    mkdirSync(home);
+    const second = next === "Write" ? { file_path: written, content: "second" }
+      : { command: ClaudeRunningModeTests.secondCommand, description: "second.txt" };
     model.answer = (tools, conversation) => {
       if (!tools.includes("Bash"))
         return [{ type: "text", text: "Title" }];
       if (!conversation.includes("toolu_"))
-        return [model.toolUse("Bash", { command: "node -p 11", description: "First" })];
+        return [model.toolUse("Bash", { command: ClaudeRunningModeTests.firstCommand, description: "First" })];
       return conversation.includes("second.txt") ? [{ type: "text", text: "Done." }] : [model.toolUse(next, second)];
     };
-    const listener = new RecordingTurnListener();
+    const listener = new ListedTurnListener([`Bash: ${ClaudeRunningModeTests.firstCommand}`, `Bash: ${ClaudeRunningModeTests.secondCommand}`,
+      `Write: ${written}`]);
     const held = Promise.withResolvers<string>();
     listener.heldDecision = held.promise;
     const modes = new SwitchedClaude(listener);
     const exits: Promise<unknown>[] = [];
     const starter = new WatchingProcessStarter((_, process) => exits.push(process.hasExited ? Promise.resolve() : once(process, Resources.exitEvent)));
-    const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeRunningModeTests.realClaude(), []), { ...process.env }, "0.0.1-test",
-      new AgentSdkQueryFactory(starter), host.runner, host.versionReader, host.timings);
+    const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeRunningModeTests.realClaude(), []),
+      { ...process.env, HOME: home, USERPROFILE: home }, "0.0.1-test", new AgentSdkQueryFactory(starter), host.runner, host.versionReader, host.timings);
     const request = host.createRequest("Hello", host.createProvider().withServerAddress(model.address), null, LocalChatServer.MODEL, null, null, started,
       ClaudeRunningModeTests.outputTokens);
 
@@ -259,6 +315,7 @@ export class ClaudeRunningModeTests {
 
     Assert.areEqual(TurnOutcome.Completed, result.outcome, String(result.error));
     Assert.isTrue(taken);
+    Assert.areEqual(String.empty, listener.refused.join("|"));
     Assert.areEqual(asks, listener.asks.length, listener.asks.map(t => t.summary).join("|"));
   }
 

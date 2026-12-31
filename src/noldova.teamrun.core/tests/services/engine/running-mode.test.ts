@@ -8,10 +8,10 @@
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ApprovalAsk, ChatEngine, PermissionAnswer, PermissionAsk, Resources } from "@noldova/teamrun.core";
+import { ApprovalAsk, AutomationMode, AutomationSend, ChatEngine, PermissionAnswer, PermissionAsk, Resources } from "@noldova/teamrun.core";
 import { type Approval, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, ApprovalStatus, type Chat, ChatIdParams,
   ChatMemberModeParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams, Harness, type Message, MessageListParams,
-  MessageSendParams, MessageStatus, MethodName, Request, type Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
+  MessageSendParams, MessageStatus, MethodName, Request, SenderAutomation, type Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeTurnToolSessions } from "../../fixtures/fake-turn-tool-sessions.fixture.js";
@@ -150,6 +150,27 @@ export class RunningModeTests {
     Assert.areEqual("", turn.taken.join("|"));
     Assert.areEqual("edit", running.provenance?.requested.mode);
     Assert.areEqual("mode: no", turn.answers.join("|"));
+  }
+
+  @TestMethod
+  public async allowsNothingWhenAnAutomationSavedInALooserModeSendsToTheChat(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob } = await RunningModeTests.arrangeAsync(host);
+    const turn = new SwitchableTurn(host, [RunningModeTests.ask("mode", true)]);
+    await RunningModeTests.startAsync(host, chat, bob, turn, 1);
+    host.adapter.holdTurn = () => Promise.resolve();
+    const mode = new AutomationMode("fake", "all", Resources.handOffUnrestrictedLevel, null);
+
+    await host.engine.sendAutomationAsync(new AutomationSend(chat.id, bob.id, "Look at what is new", "Morning check",
+      new SenderAutomation("a1", mode.kind, mode.id, mode.level), false), new AbortController().signal, () => Promise.resolve());
+    const [waiting] = await RunningModeTests.openAsync(host, chat);
+    Assert.isDefined(waiting);
+    await host.engine.decideAsync(new ApprovalDecideParams(waiting.id, "no"));
+    await turn.endAsync();
+
+    Assert.areEqual("", turn.taken.join("|"));
+    Assert.areEqual("mode: no", turn.answers.join("|"));
+    Assert.areEqual("edit,edit", host.adapter.requests.map(t => t.requested.mode).join());
   }
 
   @TestMethod

@@ -336,6 +336,8 @@ export class ClaudeChat {
     if (this.switchable !== listener)
       return false;
     this.allowsAll = false;
+    if ([mode, ...this.mayBeIn].includes(Resources.autoPermissionMode))
+      return false;
     const allowsAll = mode === Resources.bypassPermissionMode && !this.launch.isUnrestricted;
     await this.setPermissionMode(allowsAll ? Resources.acceptEditsPermissionMode : mode);
     if (this.switchable !== listener)
