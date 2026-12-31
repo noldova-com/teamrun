@@ -21,6 +21,7 @@ export class ApprovalAsk {
   public readonly options: readonly ApprovalOption[];
   public readonly isSummaryWhole: boolean;
   public readonly hidden: HiddenRequest | null;
+  public readonly followsMode: boolean;
 
   public constructor(
     providerRequestId: string,
@@ -30,7 +31,8 @@ export class ApprovalAsk {
     payload: JsonValue,
     options: readonly ApprovalOption[],
     isSummaryWhole: boolean = false,
-    hidden: HiddenRequest | null = null) {
+    hidden: HiddenRequest | null = null,
+    followsMode: boolean = false) {
     ArgumentException.throwIfNullOrWhitespace(providerRequestId, Resources.providerRequestIdParameterName);
     ArgumentException.throwIfNullOrWhitespace(nativeKind, Resources.nativeKindParameterName);
     ArgumentException.throwIfNullOrWhitespace(summary, Resources.summaryParameterName);
@@ -44,5 +46,6 @@ export class ApprovalAsk {
     this.options = [...options];
     this.isSummaryWhole = isSummaryWhole;
     this.hidden = hidden;
+    this.followsMode = followsMode;
   }
 }

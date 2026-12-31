@@ -16,25 +16,27 @@ import { Resources } from "../resources.js";
 export class Work {
   public readonly id: string;
   public readonly text: string;
+  public readonly answer: string;
   public readonly isFromPerson: boolean;
   public readonly startedAt: string;
-  public readonly endedAt: string | null;
+  public readonly endedAt: string;
   public readonly chatId: string;
   public readonly replyId: string;
   public readonly status: MessageStatus;
   public readonly teammateId: string | null;
   public readonly teammateIds: readonly string[];
-  public readonly openReplyIds: readonly string[];
 
-  public constructor(id: string, text: string, isFromPerson: boolean, startedAt: string, endedAt: string | null, chatId: string, replyId: string,
-    status: MessageStatus, teammateId: string | null, teammateIds: readonly string[], openReplyIds: readonly string[]) {
+  public constructor(id: string, text: string, answer: string, isFromPerson: boolean, startedAt: string, endedAt: string, chatId: string, replyId: string,
+    status: MessageStatus, teammateId: string | null, teammateIds: readonly string[]) {
     ArgumentException.throwIfNullOrWhitespace(id, Resources.idField);
     ArgumentException.throwIfNullOrWhitespace(startedAt, Resources.startedAtField);
+    ArgumentException.throwIfNullOrWhitespace(endedAt, Resources.endedAtField);
     ArgumentException.throwIfNullOrWhitespace(chatId, Resources.chatIdField);
     ArgumentException.throwIfNullOrWhitespace(replyId, Resources.replyIdField);
 
     this.id = id;
     this.text = text;
+    this.answer = answer;
     this.isFromPerson = isFromPerson;
     this.startedAt = startedAt;
     this.endedAt = endedAt;
@@ -43,21 +45,21 @@ export class Work {
     this.status = status;
     this.teammateId = teammateId;
     this.teammateIds = [...teammateIds];
-    this.openReplyIds = [...openReplyIds];
   }
 
   public static fromReader(reader: JsonReader): Work {
-    return new Work(reader.readNonBlankString(Resources.idField), reader.readString(Resources.textField), reader.readBoolean(Resources.isFromPersonField),
-      reader.readNonBlankString(Resources.startedAtField), reader.readNullableString(Resources.endedAtField),
+    return new Work(reader.readNonBlankString(Resources.idField), reader.readString(Resources.textField), reader.readString(Resources.answerField),
+      reader.readBoolean(Resources.isFromPersonField), reader.readNonBlankString(Resources.startedAtField), reader.readNonBlankString(Resources.endedAtField),
       reader.readNonBlankString(Resources.chatIdField), reader.readNonBlankString(Resources.replyIdField),
       reader.readOneOf(Resources.statusField, Object.values(MessageStatus)), reader.readNullableString(Resources.teammateIdField),
-      reader.readStringArray(Resources.teammateIdsField), reader.readStringArray(Resources.openReplyIdsField));
+      reader.readStringArray(Resources.teammateIdsField));
   }
 
   public toJson(): JsonObject {
     return {
       [Resources.idField]: this.id,
       [Resources.textField]: this.text,
+      [Resources.answerField]: this.answer,
       [Resources.isFromPersonField]: this.isFromPerson,
       [Resources.startedAtField]: this.startedAt,
       [Resources.endedAtField]: this.endedAt,
@@ -65,8 +67,7 @@ export class Work {
       [Resources.replyIdField]: this.replyId,
       [Resources.statusField]: this.status,
       [Resources.teammateIdField]: this.teammateId,
-      [Resources.teammateIdsField]: [...this.teammateIds],
-      [Resources.openReplyIdsField]: [...this.openReplyIds]
+      [Resources.teammateIdsField]: [...this.teammateIds]
     };
   }
 }

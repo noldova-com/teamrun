@@ -9,7 +9,7 @@
 import { mock } from "node:test";
 
 import "@noldova/context.core";
-import { SqlQuery } from "@noldova/context.data.sql";
+import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ApprovalAsk, ModeGate, type ModeGateItem, ModeGatePath, ModeGateVerdict, PermissionAnswer, PermissionAsk, QuestionAsk, ReplyRun, Resources,
   TurnDetail, TurnOutcome, TurnResult, TurnWake, UsageLimit, type WakeTurn } from "@noldova/teamrun.core";
@@ -1358,6 +1358,28 @@ export class ModeGatePathsTests {
     await host.engine.waitForIdle();
 
     Assert.areEqual(Resources.sendNotAllowed, refused.info.message);
+  }
+
+  @TestMethod
+  public async bindsASendToNoModeOnceItsReplyEndedAndNeverSendsIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, bob, other } = await ModeGatePathsTests.arrangeSendAsync(host, "edit");
+    const reply = await ModeGatePathsTests.holdAsync(host, chat, bob);
+    const params = ModeGatePathsTests.from(host, other.id);
+    const running = await host.engine.describeSendAsync(params);
+    const list = host.teammates.listAsync.bind(host.teammates);
+    const listing = mock.method(host.teammates, "listAsync", async (transaction?: SqlTransaction) => {
+      listing.mock.restore();
+      await host.engine.cancelAsync(new MessageIdParams(reply));
+      await host.engine.waitForIdle();
+      return await list(transaction);
+    });
+
+    const ended = await host.engine.describeSendAsync(params).finally(() => listing.mock.restore());
+
+    Assert.isTrue(!Object.isNull(running) && !Object.isNull(ended) && running.binding !== ended.binding);
+    await Assert.throwsAsync(() => host.engine.sendAllowedAsync(params, ended?.binding ?? null), ServiceException);
+    Assert.areEqual(0, (await host.messages.listAsync(new MessageListParams(other.id, null))).length);
   }
 
   @TestMethod

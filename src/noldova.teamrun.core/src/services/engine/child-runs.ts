@@ -295,7 +295,7 @@ export class ChildRuns {
       throw new ServiceException(ErrorCode.InvalidParams, refusal, []);
     const chatId = turn.message.chatId;
     const ended = Object.isUndefined(signal) ? turn.run.signal : AbortSignal.any([signal, turn.run.signal]);
-    const open = this.state.sessions.find(t => t.run === reply) ?? new ReplyMode(turn.message, this.modeIn(turn.provenance.requested));
+    const open = this.state.sessions.find(t => t.run === reply) ?? new ReplyMode(turn.message, this.modeIn(turn.provenance.requested), reply);
     const folder = await this.requireCommandFolderAsync(turn);
     await this.requireWritableAsync(turn, open);
     this.requireCommandRoom(chatId);

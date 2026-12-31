@@ -753,7 +753,7 @@ describe("ProvidersViewComponent", () => {
     expect(texts(".nol-teamrun-your-providers .nol-teamrun-item-name")).toEqual(["Work", "Home"]);
   });
 
-  it("says a found sign-in's account isn't reported, and that an unknown one checks when added, while a signed-out one keeps its state", async () => {
+  it("says a found sign-in's account isn't reported, and that an unknown one checks when added, while a signed-out one says its state once, in the same columns", async () => {
     const quiet = new DiscoveredProfile("codex", "D:\\profiles\\codex-quiet", "codex-quiet", false, AuthStatus.Unknown);
     const bare = new DiscoveredProfile("codex", "D:\\profiles\\codex-bare", "codex-bare", false, AuthStatus.LoggedIn);
     await create(t => t.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([quiet, bare, spare]).toJson()));
@@ -762,8 +762,11 @@ describe("ProvidersViewComponent", () => {
     expect([quiet, bare, spare].map(t => [texts(".nol-teamrun-found-account", foundRow(t)), texts(".nol-teamrun-found-state", foundRow(t))])).toEqual([
       [[ProtocolResources.accountNotReported], [Resources.checksWhenAdded]],
       [[ProtocolResources.accountNotReported], [Resources.providerStatusLabels[AuthStatus.LoggedIn]]],
-      [[Resources.providerStatusLabels[AuthStatus.LoggedOut]], [Resources.providerStatusLabels[AuthStatus.LoggedOut]]]
+      [[""], [Resources.providerStatusLabels[AuthStatus.LoggedOut]]]
     ]);
+    const lefts = (selector: string): readonly number[] => [quiet, bare, spare]
+      .map(t => Math.round(foundRow(t).querySelector(selector)?.getBoundingClientRect().left ?? Number.NaN));
+    expect([".nol-teamrun-found-state", ".nol-teamrun-menu-cell"].map(t => new Set(lefts(t)).size)).toEqual([1, 1]);
     expect(foundRow(quiet).querySelector(".nol-teamrun-status-dot")?.getAttribute("aria-label")).toBe(Resources.providerStatusLabels[AuthStatus.Unknown]);
   });
 

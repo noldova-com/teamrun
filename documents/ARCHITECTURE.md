@@ -298,7 +298,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   For a named teammate the composer sets its `ChatMember.mode` for this chat only, and the teammate's own Permission mode stays its default, for new chats and for every chat that chose none for it; TeamRun's tools read it too, and take the stricter of it and the mode the turn started in.
   A teammate's reply takes the chat's mode for it when the reply starts, so a queued or woken reply follows a change made while it waited, and a move of the teammate to another provider brings the modes its chats chose along, at the same level or a stricter one.
   During a turn, TeamRun's own tools follow the stricter of the mode the turn started in and the chat's mode now: a change to a mode that asks, or to a read-only one, applies from the next call.
-  Choosing the default saves no mode, and a mode the list no longer names shows as not offered right now.
+  The menu saves the exact mode the person clicked, the teammate's default included, so a default that changes later never changes a chat's chosen mode; only the row of a default the provider no longer lists saves none.
+  A mode the list no longer names shows as not offered right now, and `ChatSetMemberMode` refuses to save one.
   Choosing an unrestricted mode first asks, in one confirmation both places share, `UnrestrictedModeConfirmation`, and Cancel keeps the mode chosen before; while the responder runs in one, the permission button shows a warning glyph in the error color in the place of its shield, kept when the bar folds the button to its glyph alone, and shown as a badge on the end corner of the picker's expand glyph once the button folds into the picker's menu.
   The picker's accessible name ends with the mode's name while the mode is unrestricted.
   When the responder's catalog names a `planMode` (`ProviderModelList.planMode`, which Core sets from the adapter's when the list has that mode), the permissions menu adds a Plan first checkbox under the modes, "Plans for your approval before it changes anything", that sets the chat's `Chat.planFirst`; it is hidden while the responder's mode in the chat is read-only already.
@@ -335,6 +336,16 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The message box then shows that mode as the chosen one, also when it isn't listed.
   With no mode chosen, a session that goes on and lists its modes runs in the default mode TeamRun learned from a new session, and its reply fails, with nothing sent, when that default isn't known or the session doesn't take it.
   Choosing the teammate's default always clears a chat's mode, also when that mode is the default by now, by its row in the list or, when the list doesn't hold it, by a row of its own.
+- Each running reply has one work mode in force, held by its `ReplyRun` (`ModeCeiling.mode`), and every answer the engine gives by itself, TeamRun's own tools and sends included, reads it at the moment it answers.
+  The chat's mode now can only restrict it: not a plan's approval, a changed default nor a choice the running turn refused raises it.
+  A send is bound to that mode and to the choices made so far (`ReplyRun.modeVersion`), so one that is stored after a choice began is asked again.
+  Only `ChatSetMemberMode` with the mode the person clicked raises it, never a teammate's default, another chat, a tool, an automation or a restart.
+  A choice lowers it first and only then tells the provider, through the function its adapter gave the reply with `onModeSwitchable`; it is raised once the provider took the mode, so a late, missing or unreadable answer leaves the stricter of the two.
+  An adapter that can't change a running turn, or refuses the mode, leaves the chat's next reply to take it, and a stricter mode then stops the reply; one that doesn't answer in time stops it too, since the turn may go on in either mode, and Claude's adapter then starts Claude Code again for the next reply.
+  A Claude session takes its next reply or wake only once each mode change sent to it has settled.
+  A request that is withdrawn before its answer is delivered gets no yes.
+  An automatic answer waits for a choice under way, is checked again once it is saved, and opens its request again when the mode in force no longer allows it; while a reply plans, none is given.
+  A request follows the mode only when its adapter marks it `followsMode`: a kind the adapter doesn't know, one of the provider's own ask rules, its safety check, a hook, a question and a plan's approval always wait for the person.
 - A teammate's model, effort and speed in one chat are its membership's `ChatMember.settings`, set with `ChatSetMemberSettings`; `null` follows the teammate's own, and a set one runs every reply of that teammate in the chat, a hand-off's reply included, on its model, effort and speed, each filled from the teammate's own where it is `null`.
   `Teammate.settingsWith` is that one rule, which the engine, the message box, the members bar and Edit teammate share.
 - An effort or speed the chat leaves to the model is `usesDefaultEffort` or `usesDefaultSpeed` in those settings, in the JSON only when it's `true`, beside a `null` value.
@@ -2685,7 +2696,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A message that goes back to nothing starts a piece of work: the person's own, or that of an automation, the command line or an outside session.
   Everything else joins the work of the reply it goes back to: a hand-off, a message a teammate sends to another chat, the replies there, and the reply an answer from there wakes.
   A message a running reply takes in joins that reply's work, which becomes the person's when the message is theirs.
-  The tables hold no text of a message; `WorkList` reads the start of it from the message.
+  The tables hold no text of a message; `WorkList` reads the start of the message and of its last answer, or of the error it failed with, from the messages.
+  Beside the finished work it names every reply that hasn't ended, as a `WorkingReply`: the last text of the message it answers, and what its teammate last said in the chat.
   Deleting a chat or rewinding it deletes the work its removed messages name, and takes the others out of the work they belong to, in the same transaction.
   What was written before the tables came belongs to no work and is never listed.
   `WorksService` ends every piece of work with no open reply that waits for no answer, sub-agent or unreached teammate.
@@ -2702,9 +2714,19 @@ Product names and trademarks, such as the providers' names above, belong to thei
   `NeedsYouService` gathers what waits for an answer: the pending requests, then the signed-out accounts a teammate last replied with, then the teammates' flags, newest first in each.
   `WorkStoreService` reads `WorkList` and follows `WorksChanged` only while the page is shown, so the page costs nothing while it's closed or behind another tab.
   That, the page's minute clock and its mark in the Explorer are effects of the window's environment, since a hidden tab's own change detection is off.
-  A working row shows the running step of its reply's plan, or else the start of the message; work whose every open reply waits for the person is left out, since it already stands under Needs you, and a teammate's several pieces that the person didn't ask for share one row.
-  A finished row shows the start of the message that started the work and opens its last reply; `FinishedRow` folds what a teammate finished that the person didn't ask for into one row, which keeps its id for any number of pieces.
-  `TodayFinishedComponent` shows the newest 8 of these rows until the person asks for the rest, and Clear takes only the work the page holds, so work that finished while the pointer kept the rows in place stays.
+  Working now has one row for each running reply, with how long it has run; a reply that waits for the person is left out, since it already stands under Needs you.
+  The row names the open issue its teammate last worked on (`TeammateOpenIssues.currentOf`), else the running step of the reply's plan, else what the reply was asked; a question of fewer than four words, such as "yes", gives way to what the teammate said before it, else to the message that started the work, else to "Working".
+  When TeamRun woke the teammate, the row says what started the work, never the words TeamRun woke it with.
+  `WorkWords` takes the first line outside a quote, without its Markdown.
+  A finished row shows the first line of its last answer, or of the message that started the work when nothing was said, and opens its last reply.
+  A row names its chat only where a teammate has rows in several.
+  The heading of each group folds it, `TaskGroupHeaderComponent` as in Background tasks; `TodayGroupFoldsService` keeps what the person folded in the window's local storage, with Finished folded at first, and the page scrolls so that a heading stays in its place as its group folds.
+  `TodayPullRequests` adds the pull requests that need the person: one whose check failed while none of its teammates works, and one GitHub lets the person merge.
+  It follows the same lists as the Organization's counts (`TeammateOpenPullRequests`), only while the page is shown; the Explorer's number leaves pull requests out, since it would have to follow them all the time.
+  Those lists don't say whether a pull request can be merged, so `MergeReads` asks that each time the list has read the pull request again, only for an open one with no check failed or still running and no changes requested, at most three at a time, and none while GitHub has told TeamRun to wait.
+  An answer is kept no longer, since checks, threads and the branch it merges into change it without a new commit; once a pull request leaves the lists, as after its merge, the others of its repository are asked about at once.
+  While GitHub doesn't know yet, as right after a merge, there is no row; `MergeReads` asks once more ten seconds later, and then the next ordinary read decides.
+  `TodayFinishedComponent` shows the newest 8 of these rows until the person asks for the rest, and Clear finished takes only the work the page holds, so work that finished while the pointer kept the rows in place stays.
   `AnswerableRow` holds the one rule for a request answered from its row, there and in the row of a request from another chat: Allow stands in the row only when the whole request can be read in it, and Review opens the card otherwise.
   While the pointer moves in the page and for three seconds after, `HeldRows` keeps every row in its place: a new one waits, and one that is gone stays, without its actions.
 - A provider may start a turn on its own, as Claude Code and Grok do when a background task ends: the turn shows as a new reply from the same teammate, in reply to the reply whose session woke, with that reply's requested settings and provider but the mode the chat holds when the wake starts (`WakeTurn.mode`): the teammate's `ChatMember.mode` in that chat.

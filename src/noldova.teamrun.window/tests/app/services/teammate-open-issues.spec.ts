@@ -82,6 +82,19 @@ describe("TeammateOpenIssues", () => {
     lists.stop();
   });
 
+  it("knows the open issue a teammate last worked on once it's read, and none while signed out", async () => {
+    issues = [named(1), newer(2), named(3, "t1", "noldova-com/app", "github.com", "2026-12-26T10:00:00.000Z"), named(1, "t2")];
+    close(3);
+    const list = lists.follow("t1");
+    const before = lists.currentOf("t1");
+    await readAsync(list);
+    expect([before, lists.currentOf("t1")?.reference.number, lists.currentOf("t3"), lists.currentOf(null)]).toEqual([null, 2, null, null]);
+    signIn = HostSignIn.signedOut();
+    context.emitModule("git-github.signInChanged", signIn.toJson());
+
+    await Wait.until(() => expect(lists.currentOf("t1")).toBeNull());
+  });
+
   it("shows an issue given to a teammate at once, without asking the host again, and drops one taken away", async () => {
     context.answer(MethodName.TeammateIssueGive, t => {
       const { teammateId } = TeammateIssueGiveParams.fromJson(t);

@@ -78,9 +78,7 @@ export class Resources {
   public static readonly automationWord: string = "automation";
   public static readonly replyIdField: string = "replyId";
   public static readonly replyIdsField: string = "replyIds";
-  public static readonly openReplyIdsField: string = "openReplyIds";
   public static readonly isFromPersonField: string = "isFromPerson";
-  public static readonly workingField: string = "working";
   public static readonly finishedField: string = "finished";
   public static readonly automationTimeSeparator: string = ":";
   public static readonly automationDateSeparator: string = "-";
@@ -356,6 +354,8 @@ export class Resources {
   public static readonly stopField: string = "stop";
   public static readonly stoppedByField: string = "stoppedBy";
   public static readonly askedField: string = "asked";
+  public static readonly saidField: string = "said";
+  public static readonly startedWithField: string = "startedWith";
   public static readonly unreadField: string = "unread";
   public static readonly wakeLostEnd: string = "lost";
   public static readonly wakeChatDeletedEnd: string = "chatDeleted";

@@ -269,7 +269,7 @@ export class ClaudeTurn {
   }
 
   public async decide(toolName: string, input: Record<string, unknown>, signal: AbortSignal, toolUseId: string, subAgent: string | null = null,
-    resultsIn: ClaudeTurn | null = null, reason: string | null = null): Promise<PermissionResult> {
+    resultsIn: ClaudeTurn | null = null, reason: string | null = null, followsMode: boolean = false): Promise<PermissionResult> {
     const payload = JsonDepth.read(input, Resources.toolInputPath);
     this.approvalCounter += 1;
     const requestId = [this.currentSessionId ?? Resources.pendingSessionId, String(this.approvalCounter)].join(Resources.requestIdSeparator);
@@ -279,7 +279,8 @@ export class ClaudeTurn {
       return { behavior: Resources.allowBehavior, updatedInput: input };
     const asker = Object.isNull(subAgent) ? {} : { [Resources.subAgentField]: subAgent };
     const further = { ...asker, ...Object.isNull(reason) ? {} : { [Resources.askReasonField]: reason } };
-    const ask = ClaudePlan.askOf(requestId, toolName, payload, further) ?? ClaudeTurn.askOf(requestId, toolName, payload, asker, further);
+    const ask = ClaudePlan.askOf(requestId, toolName, payload, further) ?? ClaudeTurn.askOf(requestId, toolName, payload, asker, further,
+      followsMode && toolName !== Resources.claudeExitPlanModeTool);
     const decision = await this.listener.onApprovalRequested(ask, signal);
     if (decision === Resources.claudeAllowDecision) {
       (resultsIn ?? this).allowed.add(toolUseId);
@@ -913,12 +914,13 @@ export class ClaudeTurn {
     }
   }
 
-  private static askOf(requestId: string, toolName: string, payload: JsonValue, asker: JsonObject, further: JsonObject): ApprovalAsk {
+  private static askOf(requestId: string, toolName: string, payload: JsonValue, asker: JsonObject, further: JsonObject,
+    followsMode: boolean): ApprovalAsk {
     const summary = ClaudeTurn.summarize(toolName, payload);
     const typed = TypedCallReader.read(payload, toolName);
     return new ApprovalAsk(requestId, ClaudeTurn.classify(toolName), toolName, summary.text, { tool: toolName, input: payload, ...further },
       ClaudeTurn.decisions(), summary.isWhole && Object.keys(further).length === 0,
-      typed.isTyped ? new HiddenRequest(toolName, { tool: toolName, input: typed.endedInput, ...asker }) : null);
+      typed.isTyped ? new HiddenRequest(toolName, { tool: toolName, input: typed.endedInput, ...asker }) : null, followsMode);
   }
 
   private static decisions(): readonly ApprovalOption[] {

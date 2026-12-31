@@ -419,10 +419,10 @@ describe("ProviderRows", () => {
       .foundRowOf(new DiscoveredProfile("pi", "D:\\profiles\\pi", "Pi", true, AuthStatus.LoggedIn, new ProviderIdentity("ann@example.com", "MAX", "Acme")), false);
 
     expect([[unchecked.account, unchecked.state, unchecked.isNote, unchecked.plan, unchecked.accountDetail],
-      [signedOut.account, signedOut.state, signedOut.isNote], [signedIn.account, signedIn.isNote, signedIn.plan, signedIn.accountDetail.includes("Acme")]])
+      [signedOut.account, signedOut.state, signedOut.isNote, signedOut.accountDetail], [signedIn.account, signedIn.isNote, signedIn.plan, signedIn.accountDetail.includes("Acme")]])
       .toEqual([[ProtocolResources.accountNotReported, Resources.checksWhenAdded, true, null,
         [ProtocolResources.accountNotReported, Resources.formatProfileFolder("D:\\profiles\\pi")].join(Resources.titleSeparator)],
-      [Resources.providerStatusLabels[AuthStatus.LoggedOut], Resources.providerStatusLabels[AuthStatus.LoggedOut], true],
+      ["", Resources.providerStatusLabels[AuthStatus.LoggedOut], true, Resources.formatProfileFolder("D:\\profiles\\pi")],
       [ProviderIdentity.describeAccount(AuthStatus.LoggedIn, new ProviderIdentity("ann@example.com")), false, "MAX", true]]);
   });
 });

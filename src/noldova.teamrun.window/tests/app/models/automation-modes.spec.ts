@@ -45,6 +45,12 @@ describe("AutomationModes", () => {
       new AutomationModeLevel("codex", "all", 3), new AutomationModeLevel("codex", "odd", null), new AutomationModeLevel("codex", "gone", null)]);
   });
 
+  it("calls a mode stricter only when it allows less, and takes an unknown running mode for the most and an unknown chosen one for asking", () => {
+    const stricter = every.map(t => `${t.id}: ${every.filter(u => AutomationModes.isStricter(t, u)).map(u => u.id).join()}`);
+
+    expect(stricter).toEqual(["read: ask,edit,all,odd", "ask: edit,all,odd", "edit: all,odd", "all: ", "odd: edit,all,odd", "plan: ask,edit,all,odd"]);
+  });
+
   it("warns of a mode in which the teammate asks nothing, of an unknown one and of a provider without modes", () => {
     const warnings = [null, "read", "ask", "edit", "odd", "gone"].map(t => modesOf("all").warningOf(t));
 

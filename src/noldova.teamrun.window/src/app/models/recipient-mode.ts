@@ -6,12 +6,20 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { Resources } from "../../resources";
+
 export class RecipientMode {
   public readonly name: string;
   public readonly unrestricted: boolean;
+  public readonly countsNext: boolean;
 
-  public constructor(name: string, unrestricted: boolean) {
+  public constructor(name: string, unrestricted: boolean, countsNext: boolean = false) {
     this.name = name;
     this.unrestricted = unrestricted;
+    this.countsNext = countsNext;
+  }
+
+  public get text(): string {
+    return this.countsNext ? `${this.name}${Resources.nextReplySuffix}` : this.name;
   }
 }

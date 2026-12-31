@@ -128,6 +128,14 @@ export class TeammateOpenIssues {
     return new OpenIssueList(items, failures, isPending);
   }
 
+  public currentOf(teammateId: string | null): HostItem | null {
+    this.answers();
+    if (this.access.state() !== TeammateSourceState.Shown)
+      return null;
+    return (this.issues() ?? []).filter(t => t.teammateId === teammateId).toSorted((a, b) => Date.parse(b.newestAt) - Date.parse(a.newestAt))
+      .map(t => this.reads.get(IssueRead.keyOf(t))).find(t => t?.isOpenIssue === true)?.item ?? null;
+  }
+
   public get accessState(): Signal<TeammateSourceState> {
     return this.access.state;
   }
