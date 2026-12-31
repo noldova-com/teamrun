@@ -44,6 +44,17 @@ export class HandoverTests {
   }
 
   @TestMethod
+  public keepsATurnWhoseMessageAnotherTurnTellsTooAndNamesThatMessageWithTheOther(): void {
+    const [first, ...others] = HandoverTests.turns(["a", "b", "c", "d"], 200);
+    const turns = [first, new HandoverTurn(2, "b".repeat(200), false, false, [1]), ...others.slice(1)].filter(t => !Object.isUndefined(t));
+    const line = Resources.formatHandoverLeftOut([Resources.formatHandoverRange(1, 3)], "chat");
+
+    const history = Handover.build("chat", turns, 404 + Handover.bytesOf(line));
+
+    Assert.areEqual(["a".repeat(200), "d".repeat(200), line].join(Resources.transcriptSeparator), history);
+  }
+
+  @TestMethod
   public shortensTurnsThatDoNotFitWholeBeforeItLeavesOlderOnesOutAndNamesThemApart(): void {
     const turns = [new HandoverTurn(1, "a".repeat(200)), new HandoverTurn(2, "b".repeat(6_000), true, true, [], () => "b".repeat(400)),
       new HandoverTurn(3, "c".repeat(6_000), true, true, [], () => "c".repeat(400)), new HandoverTurn(4, "d".repeat(200))];

@@ -523,11 +523,13 @@ export class ParticipantContext {
   private async listBeforeAsync(reply: Message): Promise<readonly Message[]> {
     const steps = await SharedSteps.startAsync();
     const read = new Map<string, Message>();
-    for (let after = -1; after < reply.sequence - 1;) {
+    for (let after = -1, count = 1; count > 0 && after < reply.sequence - 1;) {
       const part = await this.messages.listFirstAsync(new MessageListParams(reply.chatId, after < 0 ? null : after));
-      for (const message of part)
+      for (const message of part) {
         read.set(message.id, message);
-      after = part.at(-1)?.sequence ?? reply.sequence;
+        after = message.sequence;
+      }
+      count = part.length;
       await steps.nextAsync();
     }
     return [...read.values()].filter(t => t.sequence < reply.sequence).toSorted((t, u) => t.sequence - u.sequence);
