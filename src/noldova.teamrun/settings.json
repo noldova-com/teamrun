@@ -286,6 +286,17 @@
       "group": "Teammates and providers"
     },
     {
+      "name": "teamrun.manageAutomations",
+      "title": "Automations",
+      "description": "The work a teammate starts by itself, at a set time or when something happens on GitHub.",
+      "type": { "kind": "Action", "command": "teamrun.showAutomations", "label": "Manage automations" },
+      "default": null,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "TeamRun",
+      "group": "Teammates and providers"
+    },
+    {
       "name": "teamrun.manageProviders",
       "title": "Providers",
       "description": "The providers TeamRun uses on this computer, each through one of its kind's profile folders.",

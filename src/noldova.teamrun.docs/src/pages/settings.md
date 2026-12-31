@@ -122,6 +122,8 @@ A change applies from the next Run.
 
 - **Manage teammates** opens the teammates you bring into chats, each with its provider, model, effort and role.
   Each teammate's own settings, such as what happens [when usage runs out](sustain.md), are in its dialog.
+- **Manage automations** opens the work your teammates start by themselves.
+  See [Automations](automations.md).
 - **Manage providers** opens the providers TeamRun uses on this computer.
   See [Providers](providers.md).
 - **Update providers** says what TeamRun does with a provider's new version once it has been the newest one for a day.
