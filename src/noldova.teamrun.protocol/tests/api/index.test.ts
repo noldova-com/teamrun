@@ -251,6 +251,10 @@ export class ProtocolApiTests {
     Assert.isDefined(api.PullRequestHead);
     Assert.isDefined(api.PullRequestsMatch);
     Assert.isDefined(api.PullRequestTextParams);
+    Assert.isDefined(api.PullRequestsOpenParams);
+    Assert.isDefined(api.PullRequestEndParams);
+    Assert.isDefined(api.WorkOutcome);
+    Assert.isDefined(api.WorkResult);
     Assert.isDefined(api.TeammateIssue);
     Assert.isDefined(api.TeammateIssueGiveParams);
     Assert.isDefined(api.TeammateIssueList);

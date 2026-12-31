@@ -15,7 +15,7 @@ import {
   OrganizationChat, OrganizationParent, PersonFlagIdParams, PlanStep,
   PlanStepStatus,
   QuestionOption,
-  ReplyPlan, TeammateLastReply, TeammatePlacement, type Work, WorkClearParams, WorkingReply, WorkList
+  ReplyPlan, TeammateLastReply, TeammatePlacement, type Work, WorkClearParams, WorkingReply, WorkList, WorkOutcome, WorkResult
 } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
@@ -647,6 +647,30 @@ describe("TodayViewComponent", () => {
       "Builder | Read the tracks | Hut map | 4 min",
       "Builder | Failed Draw the map | Hut map | 5 min",
       "Writer | Asked m4 | Release notes | 6 min"]]);
+  });
+
+  it("lists a merged pull request and an ended check in the row of any finished work, and opens the chat or the checked reply", async () => {
+    today.reply("r2", "c2", "builder", 9, [], MessageStatus.Completed);
+    today.works = new WorkList([], [TodayPart.finished("m1", "The page is online", 3, "c3", "writer")], [
+      new WorkResult("https://github.com/noldova-com/app/pull/7", WorkOutcome.Merged, 0, "Draw the map", "c1", null, "builder", TodayPart.ago(4)),
+      new WorkResult("r2 x", WorkOutcome.Checked, 2, "The tracks are read.", "c2", "r2", "tester", TodayPart.ago(5)),
+      new WorkResult("r3 x", WorkOutcome.CheckFailed, 0, "TeamRun was closed during it.", "c4", "r3", "designer", TodayPart.ago(6))]);
+    await today.openAsync();
+    const heights = today.rows().map(t => t.getBoundingClientRect().height);
+
+    expect([today.headings(), today.texts()]).toEqual([["Finished 4 · 1 failed"], [
+      "Writer | The page is online | Release notes | 3 min",
+      "Builder | Merged Draw the map | Trail notes | 4 min",
+      "Tester | Checked, 2 points open The tracks are read. | Hut map | 5 min",
+      "Designer | Check failed TeamRun was closed during it. | German texts | 6 min"]]);
+    for (const height of heights)
+      AppearanceFixture.expectPixels(height, Required.of(heights[0]));
+
+    await today.pressAsync(today.row("Builder"));
+    await Wait.until(() => expect(opened()).toEqual(["c1"]));
+    await today.pressAsync(today.row("Tester"));
+    await Wait.until(() => expect(ChatStoreService.of(today.context).focus()).toEqual(new MessageFocus("c2", "r2", 4)));
+    expect(opened()).toEqual(["c1", "c2"]);
   });
 
   it.each(["900px", "480px"])("shows the place only where a teammate finished work in several chats, and every row on one line, at %s wide", async width => {

@@ -13,7 +13,7 @@ import { WindowPartTokens } from "@noldova/desktop.window";
 import { HostAccount, HostItemList, HostSignIn, ReferenceState } from "@noldova/git.hosting.protocol";
 import {
   DetailKind, EventName, MessageDetail, MessageStatus, MethodName, PlanStep, PlanStepStatus, ReplyPlan, TeammateIssue, TeammateIssueList, Work,
-  WorkClearParams, WorkingReply, WorkList
+  WorkClearParams, WorkingReply, WorkList, WorkOutcome, WorkResult
 } from "@noldova/teamrun.protocol";
 
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
@@ -156,15 +156,43 @@ describe("WorkStoreService", () => {
     expect(work.finished().map(t => t.text)).toEqual([expected]);
   });
 
-  it("clears finished work and reads the lists again", async () => {
+  it("lists merged pull requests and ended checks with the finished work by the time each ended, but none of a chat it doesn't know", async () => {
+    const page = "https://github.com/noldova-com/app/pull/7";
+    today.works = new WorkList([], [TodayPart.finished("m1", "Done", 5, "c1", "builder"), TodayPart.finished("m2", "Older", 9, "c2", "tester")], [
+      new WorkResult("r1 x", WorkOutcome.Checked, 0, "The map is drawn.", "c1", "r1", "tester", TodayPart.ago(2)),
+      new WorkResult(page, WorkOutcome.Merged, 0, "Draw *the* map", "c1", null, "builder", TodayPart.ago(7)),
+      new WorkResult("r2 x", WorkOutcome.CheckFailed, 0, "", "c2", "r2", "tester", TodayPart.ago(11)),
+      new WorkResult("r9 x", WorkOutcome.Checked, 0, "Gone", "c99", "r9", "tester", TodayPart.ago(1))
+    ]);
     await createAsync();
-    today.context.answer(MethodName.WorkClear, () => null);
-    const reads = today.context.count(MethodName.WorkList);
-    await work.clearAsync(["r1", "r2"]);
 
-    expect([today.context.allParametersOf(MethodName.WorkClear).map(t => WorkClearParams.fromJson(t).replyIds),
-      today.context.count(MethodName.WorkList) - reads])
-      .toEqual([[["r1", "r2"]], 1]);
+    expect(work.finished().map(t => [t.id, t.status, t.text, t.chatId, t.messageId, t.isFailed])).toEqual([
+      ["r1 x", "Checked", "The map is drawn.", "c1", "r1", false], ["m1", null, "Done", "c1", "last-m1", false],
+      [page, "Merged", "Draw the map", "c1", null, false], ["m2", null, "Older", "c2", "last-m2", false],
+      ["r2 x", "Check failed", Resources.todayFilesLabel, "c2", "r2", true]
+    ]);
+  });
+
+  it.each([[0, "Checked"], [1, "Checked, 1 point open"], [3, "Checked, 3 points open"]])("says of a check that left %d points open: %s", (points, expected) => {
+    expect(Resources.formatWorkOutcome(WorkOutcome.Checked, points)).toBe(expected);
+  });
+
+  it("names a merged pull request without a title as one", async () => {
+    today.works = new WorkList([], [], [new WorkResult("page", WorkOutcome.Merged, 0, "", "c1", null, null, TodayPart.ago(7))]);
+    await createAsync();
+
+    expect(work.finished().map(t => t.text)).toEqual([Resources.todayPullRequestLabel]);
+  });
+
+  it("clears finished work with its replies and results and reads the lists again", async () => {
+    today.works = new WorkList([], [TodayPart.finished("m1", "Done", 5, "c1", "builder")],
+      [new WorkResult("r1 x", WorkOutcome.Checked, 0, "", "c1", "r1", null, TodayPart.ago(2))]);
+    await createAsync();
+    const reads = today.context.count(MethodName.WorkList);
+    await work.clearAsync(work.finished());
+
+    expect([today.context.allParametersOf(MethodName.WorkClear).map(t => WorkClearParams.fromJson(t)).map(t => [t.replyIds, t.resultIds]),
+      today.context.count(MethodName.WorkList) - reads, work.finished()]).toEqual([[[["last-m1"], ["r1 x"]]], 1, []]);
   });
 
   it("clears finished work without reading the lists while its page isn't shown, and reads them once it is", async () => {
@@ -172,7 +200,7 @@ describe("WorkStoreService", () => {
     today.shown.set(false);
     TestBed.tick();
     const reads = today.context.count(MethodName.WorkList);
-    await work.clearAsync(["r1"]);
+    await work.clearAsync([]);
     const hidden = today.context.count(MethodName.WorkList) - reads;
     today.shown.set(true);
     TestBed.tick();

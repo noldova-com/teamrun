@@ -49,11 +49,21 @@ A teammate at work in more than one chat has the counts in its first row, and th
 Work moves here once its last reply has ended.
 Its row shows who finished it and the first line of the last answer, and opens that reply.
 Where a teammate finished work in more than one chat, the row names the chat too.
-A row goes away once you have seen the reply in its chat.
+
+What comes later has a row of its own:
+
+- **Merged,** with the title of a pull request from one of your chats.
+  The row opens the chat.
+- **Checked,** with how many points are open, or **Check failed,** once a teammate has checked finished work.
+  The row opens the checked reply, with the check under it.
+
+A merge shows within a few minutes while TeamRun shows the pull request somewhere, else within half an hour; TeamRun asks GitHub no more often for it.
+
+A row goes away once you have seen its chat.
 **Clear finished**, the button at the end of the heading, empties the list; it deletes no message and no chat.
 
 The list shows the newest 8, and **Show more** with a number shows the rest.
-It goes back 14 days, and holds up to 100 pieces of your work and 100 that teammates started themselves.
+It goes back 14 days, and holds up to 100 pieces of your work and 100 that teammates started themselves, and up to 100 merges and checks.
 Work from before the update to TeamRun 0.0.49 isn't listed.
 
 While you move the pointer over the page, its rows stay where they are, so you can't press the wrong button.

@@ -1,0 +1,221 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { SqlQuery } from "@noldova/context.data.sql";
+import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import {
+  ChatIdParams, CreatedPullRequest, CreatedPullRequestList, EventName, MethodName, PullRequestEndParams, PullRequestsOpenParams, Request, WindowFocusedParams,
+  WorkClearParams, WorkOutcome
+} from "@noldova/teamrun.protocol";
+
+import { CheckedChat } from "../../fixtures/checked-chat.fixture.js";
+import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { PushRecording } from "../../fixtures/push-recording.fixture.js";
+import { Works } from "../../fixtures/works.fixture.js";
+
+@TestClass
+export class WorkResultStoreTests {
+  private static readonly day: number = 24 * 60 * 60 * 1000;
+  private static readonly mergedAt: string = "2026-12-30T09:00:00.000Z";
+
+  @TestMethod
+  public async listsAMergedPullRequestOnceAndAsksForItsEndOnlyWhileItCountsAsOpen(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await using works = new Works(host);
+    const { id } = await host.createChatAsync();
+    await WorkResultStoreTests.openAsync(host, id, 7);
+    await WorkResultStoreTests.openAsync(host, id, 8);
+
+    const listed = await WorkResultStoreTests.leftAsync(host, 7, 8, 99);
+    const left = await WorkResultStoreTests.leftAsync(host, 8);
+    const elsewhere = await WorkResultStoreTests.leftOfAsync(host, "noldova-com/site");
+    const told = host.listener.count(EventName.WorksChanged);
+    await WorkResultStoreTests.endAsync(host, 7);
+    await works.restAsync();
+    const tells = host.listener.count(EventName.WorksChanged) - told;
+    const again = await WorkResultStoreTests.leftAsync(host, 8);
+    await WorkResultStoreTests.endAsync(host, 7);
+    await WorkResultStoreTests.endAsync(host, 99);
+    const { results } = await works.service.listAsync();
+
+    Assert.areEqual(JSON.stringify(["", "7", "", ""]), JSON.stringify([listed, left, elsewhere, again]));
+    Assert.areEqual(1, tells);
+    Assert.areEqual(JSON.stringify([{ id: WorkResultStoreTests.urlOf(7), outcome: "Merged", points: 0, text: "Change 7", chatId: id, messageId: null,
+      teammateId: null, endedAt: WorkResultStoreTests.mergedAt }]), JSON.stringify(results.map(t => t.toJson())));
+  }
+
+  @TestMethod
+  public async listsNoPullRequestThatWasClosedWithoutAMergeAndFollowsItAgainOnceItIsReopened(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await using works = new Works(host);
+    const { id } = await host.createChatAsync();
+    await WorkResultStoreTests.openAsync(host, id, 7);
+
+    await WorkResultStoreTests.endAsync(host, 7, null);
+    const closed = [(await works.service.listAsync()).results.length, await WorkResultStoreTests.leftAsync(host)];
+    await WorkResultStoreTests.leftAsync(host, 7);
+    const reopened = await WorkResultStoreTests.leftAsync(host);
+
+    Assert.areEqual(JSON.stringify([0, ""]), JSON.stringify(closed));
+    Assert.areEqual("7", reopened);
+  }
+
+  @TestMethod
+  public async asksNothingAboutPullRequestsFromBeforeTheUpdateUntilTheyAreSeenOpen(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { id } = await host.createChatAsync();
+    await WorkResultStoreTests.openAsync(host, id, 7);
+    await host.context.database.connection.executeAsync(new SqlQuery("UPDATE createdPullRequests SET isOpen = 0"));
+
+    const before = await WorkResultStoreTests.leftAsync(host);
+    await WorkResultStoreTests.leftAsync(host, 7);
+
+    Assert.areEqual("", before);
+    Assert.areEqual("7", await WorkResultStoreTests.leftAsync(host));
+  }
+
+  @TestMethod
+  public async givesAPullRequestOfTwoChatsOneRowInTheChatThatOpenedItFirstWithItsTeammate(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await using works = new Works(host);
+    const [first, second] = [await host.createChatAsync(), await host.createChatAsync()];
+    const teammate = await PushRecording.teammateAsync(host, "Bob");
+    await WorkResultStoreTests.openAsync(host, second.id, 7, "2026-12-30T08:02:00.000Z");
+    await WorkResultStoreTests.openAsync(host, first.id, 7, "2026-12-30T08:01:00.000Z", teammate.id);
+
+    const left = await WorkResultStoreTests.leftAsync(host);
+    await WorkResultStoreTests.endAsync(host, 7);
+    const { results } = await works.service.listAsync();
+    await host.chats.deleteAsync(new ChatIdParams(first.id));
+    const later = (await works.service.listAsync()).results;
+
+    Assert.areEqual("7", left);
+    Assert.areEqual(JSON.stringify([[first.id, teammate.id]]), JSON.stringify(results.map(t => [t.chatId, t.teammateId])));
+    Assert.areEqual(0, later.length);
+  }
+
+  @TestMethod
+  public async takesOutWhatThePersonSeesAndClears(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await using works = new Works(host);
+    const [seen, later, cleared] = [await host.createChatAsync(), await host.createChatAsync(), await host.createChatAsync()];
+    await WorkResultStoreTests.openAsync(host, seen.id, 1);
+    await WorkResultStoreTests.openAsync(host, later.id, 2);
+    await WorkResultStoreTests.openAsync(host, cleared.id, 3);
+    host.windows.focus(new WindowFocusedParams("w", seen.id, false));
+    const listAsync = async (): Promise<string> => (await works.service.listAsync()).results.map(t => t.text).toSorted().join();
+
+    for (const number of [1, 2, 3])
+      await WorkResultStoreTests.endAsync(host, number);
+    await works.restAsync();
+    const merged = await listAsync();
+    host.windows.focus(new WindowFocusedParams("w", later.id, false));
+    await works.restAsync();
+    const left = await listAsync();
+    const told = host.listener.count(EventName.WorksChanged);
+    await works.service.clearAsync(new WorkClearParams([], [WorkResultStoreTests.urlOf(3)]));
+    await works.service.clearAsync(new WorkClearParams([], [WorkResultStoreTests.urlOf(3), "gone"]));
+
+    Assert.areEqual("Change 2,Change 3", merged);
+    Assert.areEqual("Change 3", left);
+    Assert.areEqual("", await listAsync());
+    Assert.areEqual(1, host.listener.count(EventName.WorksChanged) - told);
+  }
+
+  @TestMethod
+  public async keepsTheNewestHundredOfTheLastTwoWeeks(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await using works = new Works(host);
+    const { id } = await host.createChatAsync();
+    const now = works.timer.now();
+    await host.context.database.connection.executeAsync(new SqlQuery("INSERT INTO workResults (id, chatId, outcome, points, text, endedAt) "
+      + "WITH RECURSIVE rows (value) AS (SELECT 1 UNION ALL SELECT value + 1 FROM rows WHERE value < 120) "
+      + "SELECT 'm' || value, ?, 'Merged', 0, '', strftime('%Y-%m-%dT%H:%M:%fZ', ? / 1000.0 - value, 'unixepoch') FROM rows", [id, now]));
+    await WorkResultStoreTests.openAsync(host, id, 1);
+    await WorkResultStoreTests.openAsync(host, id, 2);
+
+    await WorkResultStoreTests.endAsync(host, 1, new Date(now - 15 * WorkResultStoreTests.day).toISOString());
+    await WorkResultStoreTests.endAsync(host, 2, new Date(now).toISOString());
+    await works.restAsync();
+    const { results } = await works.service.listAsync();
+    works.timer.jump(15 * WorkResultStoreTests.day);
+
+    Assert.areEqual(JSON.stringify([100, WorkResultStoreTests.urlOf(2), "m99"]), JSON.stringify([results.length, results.at(0)?.id, results.at(-1)?.id]));
+    Assert.areEqual(0, (await works.service.listAsync()).results.length);
+  }
+
+  @TestMethod
+  public async listsTheEndOfACheckUntilTheWorkIsAcceptedCheckedAgainOrSentBack(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    await using works = new Works(host);
+    const work = await CheckedChat.createAsync(host);
+    work.answer([CheckedChat.fault], [CheckedChat.fault], []);
+    const reply = await work.replyAsync();
+    const listAsync = async (): Promise<string> => (await works.service.listAsync()).results
+      .map(t => `${t.outcome} ${t.points} ${t.text} ${t.messageId === reply.id} ${t.chatId === work.chat.id} ${t.teammateId === work.checker.id}`).join(";");
+
+    await work.checkAsync(reply);
+    const found = await listAsync();
+    work.write({ "src/cart.ts": "other\n" });
+    await work.checkAsync(reply);
+    const again = await listAsync();
+    await work.acceptAsync(reply);
+    const accepted = await listAsync();
+
+    Assert.areEqual("Checked 1 The cart keeps its items. true true true", found);
+    Assert.areEqual("Checked 0 The cart keeps its items. true true true", again);
+    Assert.areEqual("", accepted);
+    await host.engine.shutdown();
+  }
+
+  @TestMethod
+  public async saysThatACheckFailedAndForgetsItWhenTheWorkIsSentBack(): Promise<void> {
+    await using host = await CoreHost.createInDataRootAsync();
+    await using works = new Works(host);
+    const work = await CheckedChat.createAsync(host);
+    work.answer([]);
+    const reply = await work.replyAsync();
+    work.other.failWith = new TypeError("Fixture broke");
+
+    const check = await work.checkAsync(reply);
+    const { results } = await works.service.listAsync();
+    const told = host.listener.count(EventName.WorksChanged);
+    await work.sendBackAsync(reply);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(JSON.stringify([[WorkOutcome.CheckFailed, check.step]]), JSON.stringify(results.map(t => [t.outcome, t.text])));
+    Assert.areEqual(0, (await works.service.listAsync()).results.length);
+    Assert.isTrue(host.listener.count(EventName.WorksChanged) > told);
+    await host.engine.shutdown();
+  }
+
+  private static urlOf(number: number): string {
+    return `https://github.com/noldova-com/app/pull/${number}`;
+  }
+
+  private static async openAsync(host: CoreHost, chatId: string, number: number, at: string = "2026-12-30T08:00:00.000Z",
+    teammateId: string | null = null): Promise<void> {
+    await host.chats.recordPullRequestAsync(new CreatedPullRequest(chatId, "github.com", "noldova-com/app", number, `b${number}`,
+      WorkResultStoreTests.urlOf(number), at), teammateId);
+  }
+
+  private static leftAsync(host: CoreHost, ...numbers: readonly number[]): Promise<string> {
+    return WorkResultStoreTests.leftOfAsync(host, "noldova-com/app", ...numbers);
+  }
+
+  private static async leftOfAsync(host: CoreHost, path: string, ...numbers: readonly number[]): Promise<string> {
+    const params = new PullRequestsOpenParams("github.com", path, numbers);
+    const response = await host.dispatcher.dispatch(new Request("1", MethodName.PullRequestsOpen, params.toJson()));
+    return CreatedPullRequestList.fromJson(response.payload).pullRequests.map(t => t.number).join();
+  }
+
+  private static async endAsync(host: CoreHost, number: number, mergedAt: string | null = WorkResultStoreTests.mergedAt): Promise<void> {
+    await host.dispatcher.dispatch(new Request("1", MethodName.PullRequestEnd,
+      new PullRequestEndParams(WorkResultStoreTests.urlOf(number), `Change ${number}`, mergedAt).toJson()));
+  }
+}

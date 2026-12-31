@@ -12,6 +12,7 @@ import { BranchPullRequest, BranchQuery, CheckState, DeviceCode, HostAccount, Ho
   HostReference, HostReferenceList, HostSignIn, PullRequestBatchQuery, PullRequestFollow,
   PullRequestReadFailure, ReferenceState } from "@noldova/git.hosting.protocol";
 import type { JsonValue } from "@noldova/context.json";
+import { MethodName } from "@noldova/teamrun.protocol";
 
 import { PullRequestBranch } from "../../../src/app/models/pull-request-branch";
 import { PullRequestWatch } from "../../../src/app/services/pull-request-watch";
@@ -82,6 +83,24 @@ describe("PullRequestWatch", () => {
     timer.fire();
     await Wait.until(() => expect(timer.waits).toEqual([60_000, 180_000, 1_800_000, 720_000]));
     expect(context.requestCount(method)).toBe(4);
+  });
+
+  it("tells the engine of a merge once it sees one happen, and not of one that was merged before it looked", async () => {
+    state = ReferenceState.Merged;
+    const read = watch.follow(feature);
+    await Wait.until(() => expect(read()?.pullRequest?.item.state).toBe(ReferenceState.Merged));
+    state = ReferenceState.Open;
+    timer.fire();
+    await Wait.until(() => expect(read()?.pullRequest?.item.state).toBe(ReferenceState.Open));
+    expect(context.count(MethodName.PullRequestEnd)).toBe(0);
+
+    state = ReferenceState.Merged;
+    context.fail(MethodName.PullRequestEnd, "offline");
+    timer.fire();
+    await Wait.until(() => expect(context.lines).toContain("Couldn't read which pull requests of noldova-com/app were merged: offline"));
+
+    expect(context.allParametersOf(MethodName.PullRequestEnd)).toEqual([
+      { url: "https://github.com/noldova-com/app/pull/7", title: "Change 7", mergedAt: new Date(8).toISOString() }]);
   });
 
   it("reads a pull request the branch doesn't answer by its number, once for all who follow it, and keeps both when that read fails", async () => {

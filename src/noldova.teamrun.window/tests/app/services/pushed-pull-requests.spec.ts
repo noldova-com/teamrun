@@ -12,14 +12,15 @@ import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
 import { BranchPullRequest, BranchQuery, DeviceCode, HostAccount, HostingNames, HostPullRequest, HostPullRequestCommitIds, HostPullRequestHead,
   HostPullRequestHeads, HostReference, HostRepositoryOrigin, HostSignIn, PullRequestHeadsQuery, ReferenceState, RepositoryQuery } from "@noldova/git.hosting.protocol";
-import { EventName, MessageStatus, MethodName, PullRequestsMatch, PullRequestsMatchParams, PullRequestTextParams, PushedRepository,
-  PushedRepositoryList } from "@noldova/teamrun.protocol";
+import { CreatedPullRequestList, EventName, MessageStatus, MethodName, PullRequestEndParams, PullRequestsMatch, PullRequestsMatchParams, PullRequestsOpenParams,
+  PullRequestTextParams, PushedRepository, PushedRepositoryList } from "@noldova/teamrun.protocol";
 
 import { EngineResync } from "../../../src/app/services/engine-resync";
 import { PushedPullRequests } from "../../../src/app/services/pushed-pull-requests";
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { ManualPullRequestTimer } from "../../fixtures/manual-pull-request-timer.fixture";
+import { PullRequestBatches } from "../../fixtures/pull-request-batches.fixture";
 import { PullRequestSamples } from "../../fixtures/pull-request-samples.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { UnhandledRejections } from "../../fixtures/unhandled-rejections.fixture";
@@ -109,6 +110,50 @@ describe("PushedPullRequests", () => {
 
   afterEach(() => {
     pushed.stop();
+  });
+
+  it.each([
+    [ReferenceState.Merged, "2026-12-30T09:00:00.001Z"], [ReferenceState.Closed, null], [null, null]
+  ])("reads each pull request that left the open ones once and tells the engine how it ended: %s", async (state, mergedAt) => {
+    const at = Date.parse("2026-12-30T09:00:00.000Z");
+    PullRequestBatches.serve(context).answer(MethodName.PullRequestsOpen, () => new CreatedPullRequestList([
+      PullRequestSamples.created("c1", "app", 7, "seven"), PullRequestSamples.created("c1", "app", 8, "eight")]).toJson())
+      .answerModule("git-github.readReference", t => {
+        const { number } = HostReference.fromJson(t);
+        return number === 8 ? PullRequestSamples.item("app", 8, ReferenceState.Draft).toJson()
+          : Object.isNull(state) ? null : PullRequestSamples.item("app", 7, state, at).toJson();
+      });
+
+    await pushed.startAsync();
+
+    await Wait.until(() => expect(context.allParametersOf(MethodName.PullRequestEnd).map(t => PullRequestEndParams.fromJson(t).toJson()))
+      .toEqual([{ url: "https://github.com/noldova-com/app/pull/7", title: Object.isNull(state) ? "" : "Change 7", mergedAt }]));
+    expect(context.allParametersOf(MethodName.PullRequestsOpen)).toEqual([new PullRequestsOpenParams("github.com", app.path, [1, 2]).toJson()]);
+    expect(context.requestCount(PullRequestBatches.method)).toBe(1);
+  });
+
+  it("goes on with the repository when the ends can't be read, and waits as GitHub says", async () => {
+    unread = [1];
+    context.answer(MethodName.PullRequestsOpen, () => new CreatedPullRequestList([PullRequestSamples.created("c1", "app", 7, "seven")]).toJson())
+      .answerModule(PullRequestBatches.method, () => {
+        throw new RuntimeRequestException(FailureCode.Unavailable, "slow down", { [HostingNames.rateLimitedUntilDetail]: timer.now() + 60_000 });
+      });
+
+    await pushed.startAsync();
+
+    await Wait.until(() => expect(context.lines).toContain("Couldn't read which pull requests of noldova-com/app were merged: slow down"));
+    await Wait.until(() => expect(timer.waits).toHaveLength(1));
+    expect([[...pushed.readsOf(app).open ?? []], pushed.readsOf(app).failure, context.requestCount(text)]).toEqual([[1, 2], null, 0]);
+  });
+
+  it("says nothing of the ones that left while it can't list all the open ones", async () => {
+    endless();
+
+    await pushed.startAsync();
+
+    await Wait.until(() => expect(pushed.readsOf(app).isLarge).toBe(true));
+    await Wait.until(() => expect(timer.waits).toHaveLength(1));
+    expect(context.count(MethodName.PullRequestsOpen)).toBe(0);
   });
 
   it("asks each pushed repository's host once at the start and sends what it lists to the engine", async () => {
