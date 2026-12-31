@@ -50,6 +50,7 @@ export class Resources {
   public static readonly messagesTitle: string = "Write to your teammates";
   public static readonly permissionsTitle: string = "Permissions and plans";
   public static readonly approvingTitle: string = "Following and approving the work";
+  public static readonly automationsTitle: string = "Automations";
   public static readonly organizationTitle: string = "Organization";
   public static readonly organizationBuildTitle: string = "Build your organization";
   public static readonly organizationMessagesTitle: string = "Message your team";

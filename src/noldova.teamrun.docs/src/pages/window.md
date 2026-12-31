@@ -96,6 +96,7 @@ Previous and next recent chat move through your five most recent chats, and stop
 ### View
 
 - **Manage teammates:** opens [Teammates](teammates.md).
+- **Manage automations:** opens [Automations](automations.md).
 - **Manage providers:** opens [Providers](providers.md).
 - **Manage MCP servers:** opens [MCP servers](mcp-servers.md).
 - **Manage computer use:** opens the access you gave to the screen and apps.

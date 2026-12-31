@@ -123,6 +123,11 @@ export class TeamRunWindowPart implements IWindowPart {
       () => import("./components/changes-view/changes-view.component").then(t => t.ChangesViewComponent), ContentPadding.None, new ViewPlace(0, 20)));
     context.registerCommand(TeamRunWindowPart.opening(context, Resources.showTeammatesCommand, Resources.showTeammatesTitle, Resources.teammatesViewIcon,
       Resources.teammatesDocumentName, Resources.teammatesDocumentInstance, Resources.teammatesTitle));
+    context.registerCommand(new CommandContribution(Resources.showAutomationsCommand, Resources.showAutomationsTitle, Resources.automationsViewIcon, null,
+      commandArguments => {
+        TeamRunCommands.showAutomations(context, commandArguments);
+        return Promise.resolve(null);
+      }));
     context.registerCommand(new CommandContribution(Resources.showProvidersCommand, Resources.showProvidersTitle, Resources.providersViewIcon, null, () => {
       ChatStoreService.of(context).openProviders();
       return Promise.resolve(null);
@@ -161,6 +166,8 @@ export class TeamRunWindowPart implements IWindowPart {
     context.registerDocument(new DocumentContribution(Resources.organizationDocumentName,
       () => import("./components/organization-view/organization-view.component").then(t => t.OrganizationViewComponent), ContentPadding.None));
     context.registerDocument(new DocumentContribution(Resources.teammatesDocumentName, () => import("./components/teammates-view/teammates-view.component").then(t => t.TeammatesViewComponent), ContentPadding.None));
+    context.registerDocument(new DocumentContribution(Resources.automationsDocumentName,
+      () => import("./components/automations-view/automations-view.component").then(t => t.AutomationsViewComponent), ContentPadding.None));
     context.registerDocument(new DocumentContribution(Resources.providersDocumentName, () => import("./components/providers-view/providers-view.component").then(t => t.ProvidersViewComponent), ContentPadding.None));
     context.registerDocument(new DocumentContribution(Resources.mcpServersDocumentName, () => import("./components/mcp-servers-view/mcp-servers-view.component").then(t => t.McpServersViewComponent), ContentPadding.None));
     context.registerDocument(new DocumentContribution(Resources.computerUseGrantsDocumentName,

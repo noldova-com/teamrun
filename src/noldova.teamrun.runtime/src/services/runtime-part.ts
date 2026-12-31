@@ -145,6 +145,8 @@ import { ProviderCreateMethod } from "./provider-create-method.js";
 import { ProviderUpdateMethod } from "./provider-update-method.js";
 import { ProviderUpdateNotices } from "./provider-update-notices.js";
 import { ProviderUpdatesSetting } from "./provider-updates-setting.js";
+import { AutomationNotices } from "./automation-notices.js";
+import { AutomationProposeTool } from "./automation-propose-tool.js";
 import { ReplyFailureNotices } from "./reply-failure-notices.js";
 import { LastingWorkReport } from "./lasting-work-report.js";
 import { WaitingAnswers } from "./waiting-answers.js";
@@ -251,6 +253,7 @@ export class RuntimePart implements IRuntimePart {
   private updates: ProviderUpdates | null = null;
   private planUsage: PlanUsageService | null = null;
   private automations: AutomationsService | null = null;
+  private automationNotices: AutomationNotices | null = null;
   private works: WorksService | null = null;
   private awaited: WorkingMethod[] = [];
   private sweepStop: AbortController | null = null;
@@ -330,6 +333,8 @@ export class RuntimePart implements IRuntimePart {
     this.waiting = null;
     this.failures?.[Symbol.dispose]();
     this.failures = null;
+    this.automationNotices?.[Symbol.dispose]();
+    this.automationNotices = null;
     this.updates?.[Symbol.dispose]();
     this.updates = null;
     try {
@@ -455,7 +460,7 @@ export class RuntimePart implements IRuntimePart {
     this.endpoint = endpoint;
     const url = await RuntimePart.listenAsync(endpoint, context);
     const approvedTools = [...[...TeamRunTools.all.map(t => t.descriptor).filter(t => t.hints?.isReadOnly === true), ...TeamRunChanges.all.map(t => t.descriptor),
-      TeamRunChanges.send, TeamRunChanges.messageReport, TeamRunChanges.resetSession, TeamRunChanges.moveCommand, TeamRunChanges.flag, TeamRunChanges.removeFlag, TeamRunChanges.cancelReminder, TeamRunChanges.setChatSettings,
+      TeamRunChanges.send, TeamRunChanges.messageReport, TeamRunChanges.resetSession, TeamRunChanges.moveCommand, TeamRunChanges.flag, TeamRunChanges.removeFlag, TeamRunChanges.cancelReminder, TeamRunChanges.setChatSettings, TeamRunChanges.proposeAutomation,
       TeamRunTools.answerPerson, TeamRunTools.takeWaitingMessages, TeamRunTools.ownSettings, TeamRunTools.listReminders, TeamRunTools.organizationPlace, TeamRunTools.readOrganization, ...SubAgentTools.all, ...Pages.tools, TeamRunTools.openPanel, TeamRunTools.closePanel].map(t => t.name), ...Resources.terminalTools,
       ...Resources.computerUseTools, ...Resources.browserTools, ...Resources.gitTools];
     const windows = new WindowsService(events, chats);
@@ -549,17 +554,19 @@ export class RuntimePart implements IRuntimePart {
     pages.register(context.moduleId, new FittedTools(context.tools));
     const times = new WrittenTimes(context.settings);
     RuntimePart.registerChanges(context, methods, new ChangeSubjects(projects, chats, teammates, providers, organization, engine, times), chats, engine,
-      teammates, organization);
+      teammates, organization, automations);
     const work = new ReplyWork(context, engine);
     this.work = work;
     const awake = new ReplyAwake(context, context.settings, engine);
     this.awake = awake;
     const failures = new ReplyFailureNotices(context, windows, times);
     this.failures = failures;
+    const automationNotices = new AutomationNotices(context, windows, (await automations.listAsync()).automations);
+    this.automationNotices = automationNotices;
     const closer = new ChatTerminalsCloser(() => context.getService(Resources.terminalOwnersServiceName, RuntimeTerminalOwners), context.log);
     const lasting = new LastingWorkReport(context, engine);
     this.lasting = lasting;
-    this.subscriptions.push(events.subscribe(work), events.subscribe(awake), events.subscribe(lasting), events.subscribe(failures), events.subscribe(closer),
+    this.subscriptions.push(events.subscribe(work), events.subscribe(awake), events.subscribe(lasting), events.subscribe(failures), events.subscribe(automationNotices), events.subscribe(closer),
       events.subscribe(new ChatPagesRemover(pages, context.log)));
     const waiting = new WaitingAnswers(context, approvals, messages, chats, work);
     this.waiting = waiting;
@@ -618,7 +625,8 @@ export class RuntimePart implements IRuntimePart {
   }
 
   private static registerChanges(context: IRuntimePartContext, methods: ReadonlyMap<string, IMethodHandler>, subjects: ChangeSubjects,
-    chats: ChatsService, engine: ChatEngine, teammates: TeammatesService, organization: OrganizationService): void {
+    chats: ChatsService, engine: ChatEngine, teammates: TeammatesService, organization: OrganizationService,
+    automations: AutomationsService): void {
     const handlerOf = (method: MethodName): IMethodHandler => RuntimePart.handlerAt(methods, Resources.formatQualifiedName(context.moduleId, method));
     const tools = new FittedTools(context.tools);
     for (const change of TeamRunChanges.all) {
@@ -643,6 +651,7 @@ export class RuntimePart implements IRuntimePart {
       engine, Resources.flagIdArgument, ProtocolResources.flagIdField));
     tools.register(TeamRunChanges.setChatSettings, new ChatSettingsTool(context.moduleId, handlerOf(MethodName.ChatSetMemberSettings), engine,
       chats, teammates));
+    tools.register(TeamRunChanges.proposeAutomation, new AutomationProposeTool(context.moduleId, automations, engine, engine, chats, teammates));
     tools.register(TeamRunTools.ownSettings, new OwnSettingsTool(context.moduleId, handlerOf(MethodName.RunningSettingsRead), engine));
     tools.register(TeamRunTools.listReminders, new OwnRemindersTool(context.moduleId, TeamRunTools.listReminders, handlerOf(MethodName.OwnReminderList), engine,
       false));

@@ -34,20 +34,21 @@ LICENSE file in the root directory of this source tree.
   </span>
 }
 <div class="actions" [class.is-open]="isMenuOpen()">
-  <button type="button" nol-icon-button [class.nol-teamrun-stop]="isOpen()" [class.nol-teamrun-run]="!isOpen()"
-    [icon]="isOpen() ? resources.stopReplyIcon : resources.runAutomationIcon" [label]="resources.formatRowAction(runLabel(), automation().rule.name)"
-    [nolTooltip]="runLabel()" [attr.aria-disabled]="isWaiting() ? 'true' : null" (click)="runOrStop()"></button>
-  <button type="button" nol-icon-button class="nol-teamrun-edit" [icon]="resources.editIcon"
-    [label]="resources.formatRowAction(resources.editLabel, automation().rule.name)" [nolTooltip]="resources.editLabel" (click)="edited.emit()"></button>
-  <button type="button" nol-icon-button class="nol-teamrun-row-menu" [icon]="resources.providerMenuIcon"
+  <button type="button" nol-icon-button #more class="nol-teamrun-row-menu" [icon]="resources.providerMenuIcon"
     [label]="resources.formatAutomationMenu(automation().rule.name)" [nolTooltip]="resources.rowMenuLabel" [nolMenuTriggerFor]="menu" [nolMenuAlignment]="end"
     (cdkMenuOpened)="isMenuOpen.set(true)" (cdkMenuClosed)="isMenuOpen.set(false)"></button>
+  <span hidden [nolContextMenuTriggerFor]="menu" (nolTeamrunContextMenuOpened)="isMenuOpen.set(true)"
+    (nolTeamrunContextMenuClosed)="isMenuOpen.set(false)"></span>
   <ng-template #menu>
     <nol-menu [attr.aria-label]="resources.formatAutomationMenu(automation().rule.name)">
       @if (automation().offer; as offer) {
         <button type="button" nol-menu-item class="nol-teamrun-agree" [label]="offer.label" (triggered)="agreed.emit(offer)"></button>
         <nol-menu-separator />
       }
+      <button type="button" nol-menu-item [class.nol-teamrun-stop]="isOpen()" [class.nol-teamrun-run]="!isOpen()"
+        [icon]="isOpen() ? resources.stopReplyIcon : resources.runAutomationIcon" [label]="runLabel()" [disabled]="isRunDisabled()" (triggered)="runOrStop()"></button>
+      <button type="button" nol-menu-item class="nol-teamrun-edit" [icon]="resources.editIcon" [label]="resources.editLabel" (triggered)="edited.emit()"></button>
+      <nol-menu-separator />
       @for (chat of chats(); track chat.id) {
         <button type="button" nol-menu-item class="nol-teamrun-open-chat" [label]="resources.formatOpenAutomationChat(chat.title)"
           (triggered)="chatOpened.emit(chat.id)"></button>

@@ -140,6 +140,7 @@ When you come back to the window, it reads the linked issues, pull requests, bra
 While you see the Git view and TeamRun's window is in front, it checks the branch for a pull request about every 3 minutes, unless GitHub sends that pull request's events.
 While a check waits or runs, it reads the pull request about every 20 seconds instead, or about every minute when another window is in front.
 For the open pull requests it shows on GitHub.com, it also asks `api.github.com` to send their events, where your account has access to that; each such subscription ends by itself after 24 hours.
+While an [automation](automations.md) that starts from GitHub is turned on, TeamRun reads what happened in its repository from `api.github.com` about once a minute, and asks there right before a start whether the person who caused it can write to the repository.
 When you choose a check in the Git view, it reads that check's run from `api.github.com`, and again about every 20 seconds while the run goes and you see it, or about every minute when another window is in front.
 When you choose **Re-run** or **Cancel run** there and confirm it, TeamRun sends that request to `api.github.com`.
 When you approve a pull request, request changes, merge it or close it, and confirm it, TeamRun sends that there too, with the text you wrote when you request changes.
