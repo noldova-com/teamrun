@@ -96,7 +96,7 @@ export class AutomationRowComponent {
   protected runOrStop(): void {
     if (this.isOpen())
       this.stopped.emit();
-    else if (!this.isRunDisabled())
+    else
       this.ran.emit();
   }
 

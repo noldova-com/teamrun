@@ -84,7 +84,7 @@ To go on, allow that in its menu or choose another mode, then turn it on.
 ## Run, stop or change one
 
 The switch in its row turns an automation on or off.
-The button at the row's end, or a right click on the row, opens its menu:
+Point at the row and press the button before its switch, or right-click the row, to open its menu:
 
 - **Run now** starts it at once, and **Stop** stops the run that works.
 - **Edit** opens the form again.

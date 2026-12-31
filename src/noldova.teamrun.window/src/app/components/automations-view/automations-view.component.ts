@@ -104,7 +104,7 @@ export class AutomationsViewComponent {
   }
 
   protected runsTrouble(): AutomationRunState | null {
-    return this.worstOf(this.automations.shown()?.automations ?? []);
+    return this.worstOf(this.groups().flatMap(t => t.automations));
   }
 
   protected troubleDot(trouble: AutomationRunState): string {

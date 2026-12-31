@@ -251,6 +251,25 @@ describe("AutomationsViewComponent", () => {
     expect(all(".nol-teamrun-item")).toEqual([]);
   });
 
+  it("leaves an open group open when it is led to an automation there, and brings its row into view", async () => {
+    const page = element();
+    page.style.display = "block";
+    page.style.height = "60px";
+    page.style.overflowY = "auto";
+    await settleAsync();
+    const isInView = (): boolean => {
+      const row = Required.of(page.querySelector("[data-automation=watched]")).getBoundingClientRect();
+      const { top, bottom } = page.getBoundingClientRect();
+      return row.top < bottom && row.bottom > top;
+    };
+    const before = isInView();
+    ChatStoreService.of(context).openAutomations("watched");
+    await Wait.until(() => expect(isInView()).toBe(true));
+
+    expect(before).toBe(false);
+    expect(headings().map(t => t.split(" ")[0])).toEqual(["true", "true", "true"]);
+  });
+
   it("opens the group that a new automation goes into once the form closes", async () => {
     await foldAsync(Resources.automationTimeGroupLabel);
     all(".nol-teamrun-add")[0]?.click();
