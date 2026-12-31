@@ -36,25 +36,28 @@ test("a reply that ends while another page covers its chat is listed as finished
       await expect.poll(() => held.isHeld, { timeout: 60_000 }).toBe(true);
       return panel;
     };
-    const endAsync = async (held: HeldAnswer): Promise<void> => {
+    const endAsync = async (held: HeldAnswer, answer: string): Promise<void> => {
       held.release();
       await expect.poll(() => app.run(["teamrun", "list-messages", team.chatId, "--json"]), TeamRunApp.pollOf(60_000))
-        .not.toMatch(/"status":"(?:Pending|Running)"/u);
+        .toMatch(new RegExp(`^0 .*"author":"Provider","inReplyTo":"[^"]+","status":"Completed","details":(?:(?!"author":).)*"${answer}"`, "su"));
     };
-    const covers: readonly (readonly [string, HeldAnswer, () => Promise<void>, Locator])[] = [
-      ["Covered by Today", today, showTodayAsync, list],
-      ["Covered by Settings", settings, () => page.getByRole("button", { name: "Settings", exact: true }).click(), TeamRunApp.tabOf(page, "Settings")],
-      ["Covered by an organization", organization, () => page.getByRole("treeitem", { name: DocsTeam.ORGANIZATION }).first().click(),
+    const covers: readonly (readonly [string, string, HeldAnswer, () => Promise<void>, Locator])[] = [
+      ["Covered by Today", "The first answer.", today, showTodayAsync, list],
+      ["Covered by Settings", "The second answer.", settings, () => page.getByRole("button", { name: "Settings", exact: true }).click(),
+        TeamRunApp.tabOf(page, "Settings")],
+      ["Covered by an organization", "The third answer.", organization,
+        () => page.getByRole("treeitem", { name: DocsTeam.ORGANIZATION }).first().click(),
         TeamRunApp.tabOf(page, DocsTeam.ORGANIZATION)],
-      ["Covered by another chat", other, async () => void await DocsTeam.openAsync(page, "Other chat"), TeamRunApp.tabOf(page, "Other chat")]
+      ["Covered by another chat", "The fourth answer.", other, async () => void await DocsTeam.openAsync(page, "Other chat"),
+        TeamRunApp.tabOf(page, "Other chat")]
     ];
-    for (const [asked, held, coverAsync, cover] of covers) {
+    for (const [asked, answer, held, coverAsync, cover] of covers) {
       const panel = await askAsync(asked, held);
       await coverAsync();
       await expect(cover).toBeVisible();
       await expect(panel).toBeHidden();
 
-      await endAsync(held);
+      await endAsync(held, answer);
       await expect(cover).toBeVisible();
       await showTodayAsync();
 
@@ -67,11 +70,15 @@ test("a reply that ends while another page covers its chat is listed as finished
       await showTodayAsync();
       await expect(finished, `${asked}: the reply was seen`).toHaveCount(0);
     }
-    const panel = await askAsync("Kept in front", front);
-    await endAsync(front);
+    const working = list.getByRole("region", { name: /^Working now/u }).getByRole("listitem").filter({ hasText: "Kept in front" });
+    await askAsync("Kept in front", front);
+    await showTodayAsync();
+    await expect(working).toHaveCount(1, { timeout: 60_000 });
+    const panel = await DocsTeam.openAsync(page, DocsTeam.CHAT);
+    await endAsync(front, "The fifth answer.");
     await expect(panel.getByText("The fifth answer.", { exact: true })).toBeVisible();
     await showTodayAsync();
-    await expect(list.getByRole("region", { name: /^Working now/u }).getByRole("listitem")).toHaveCount(0);
+    await expect(working).toHaveCount(0, { timeout: 60_000 });
     await expect(finished, "the reply that ended in view isn't listed").toHaveCount(0);
     expect(app.unexpectedFailures).toEqual([]);
   })))));
