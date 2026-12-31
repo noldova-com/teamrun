@@ -428,7 +428,7 @@ export class WorksServiceTests {
 
     await host.chats.deleteAsync(new ChatIdParams(id));
     await host.context.database.connection.executeAsync(new SqlQuery("DELETE FROM messages WHERE id IN ('c', 'r-c')"));
-    const left = `${await works.workingAsync()}|${await works.finishedAsync()}`;
+    const left = `${await works.openAsync()}|${await works.finishedAsync()}`;
     works.service.start();
     await works.restAsync();
 
