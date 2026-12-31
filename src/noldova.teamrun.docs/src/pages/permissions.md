@@ -64,6 +64,36 @@ Once you type, paste or change the folder in a terminal the teammate opened, its
 Only you can choose an unrestricted mode.
 When a teammate's message would start another teammate in one, and the sender's own mode allows less, TeamRun [asks you first](approving.md#a-start-in-a-mode-that-allows-more).
 
+## Change the mode while a reply runs
+
+What happens to the running reply depends on its provider:
+
+| Provider | A mode chosen while its reply runs |
+|---|---|
+| Claude Code | The running reply takes it at once, looser or stricter. |
+| Every other provider | It counts from the next reply. |
+
+- **When the running reply takes it,** the new mode decides each request that isn't answered yet, and each later one.
+  In Bypass permissions, TeamRun allows an open request that the mode wouldn't ask about.
+- **When it counts from the next reply,** the permission button says so, such as **Bypass permissions, next reply**, with a clock in place of its sign.
+  Its tooltip names the mode this reply goes on in.
+  Without room for the words, the button shows only the clock.
+  To change sooner, choose **Stop this reply and go on in Bypass permissions** in the button's menu.
+- **A stricter mode that the running reply can't take** stops the reply, and a line in it says why.
+
+A reply that is still planning keeps its mode until its next reply.
+
+Claude Code still asks you in Bypass permissions about a few things, and so does a reply that changed to it while it ran:
+
+- a command or tool that one of your own Claude Code ask rules names;
+- what Claude Code's own safety check stops, such as removing a whole folder;
+- what a hook of yours asks about;
+- a question to you, and a plan to approve;
+- any kind of request TeamRun doesn't know.
+
+Only your own choice in this chat's permission menu changes a running reply.
+Another default for the teammate, another chat, an agent's tool, an automation or a restart never allows an open request.
+
 ## Read-only modes
 
 In a read-only mode, the teammate can look but not change anything.

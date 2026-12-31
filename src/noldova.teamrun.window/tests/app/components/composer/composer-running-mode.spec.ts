@@ -136,7 +136,8 @@ describe("ComposerComponent's permissions while a reply runs in another mode", (
     context.answer(MethodName.ChatSetMemberMode, () => answered.promise.then(() => new ChatMember("c1", "alice", "t", "read-only", false).toJson()));
 
     Required.of((await menuRows()).find(t => labelOf(t) === "Read only")).click();
-    await Wait.until(() => expect(context.allParametersOf(MethodName.ChatSetMemberMode).map(t => ChatMemberModeParams.fromJson(t).mode)).toEqual(["read-only"]));
+    await Wait.until(() => expect(context.allParametersOf(MethodName.ChatSetMemberMode).map(t => ChatMemberModeParams.fromJson(t).mode))
+      .toEqual(["read-only"]));
     await tell(reply("r1", "read-only"));
     const during = next();
     people.members = [new ChatMember("c1", "alice", "t", "read-only", false)];
