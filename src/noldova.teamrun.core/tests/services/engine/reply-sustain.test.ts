@@ -728,19 +728,22 @@ export class ReplySustainTests {
     const windowAt = (hours: number): PlanWindow => new PlanWindow(PlanWindowName.Weekly, 10, at(hours));
     host.planUsage.stop("fake", work.id, null, at(200));
     host.planUsage.record("fake", days.id, [windowAt(72)], at(0));
-    const arrange = (): void => {
+    const arrange = (nextReset: number): void => {
       host.planUsage.forgetAccount("fake", reset.id);
       host.planUsage.record("fake", reset.id, [windowAt(1)], at(0));
       host.timer.jump(2 * ReplySustainTests.hour);
+      host.adapter.readPlanUsage = () => Promise.resolve(new PlanReading([windowAt(nextReset)]));
     };
-    host.adapter.readPlanUsage = () => Promise.resolve(new PlanReading([windowAt(50)]));
 
-    arrange();
-    const ofTeammate = await host.engine.teammateQuestionAccountAsync(bob);
-    arrange();
-    const ofOrder = await host.engine.questionAccountAsync(order, work.id, null, []);
+    const asked: string[] = [];
+    for (const nextReset of [50, 100]) {
+      arrange(nextReset);
+      asked.push(await host.engine.teammateQuestionAccountAsync(bob));
+      arrange(nextReset);
+      asked.push(await host.engine.questionAccountAsync(order, work.id, null, []) ?? "none");
+    }
 
-    Assert.areEqual([reset.id, reset.id].join(), [ofTeammate, ofOrder].join());
+    Assert.areEqual([reset.id, reset.id, days.id, days.id].join(), asked.join());
   }
 
   @TestMethod
