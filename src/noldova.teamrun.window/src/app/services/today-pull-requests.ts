@@ -13,6 +13,7 @@ import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.wind
 
 import type { ChatPullRequest } from "../models/chat-pull-request";
 import type { OpenPullRequestList } from "../models/open-pull-request-list";
+import { OwnedPullRequests } from "../models/owned-pull-requests";
 import { PullRequestNeed } from "../models/pull-request-need";
 import { SameList } from "../models/same-list";
 import { ChatStoreService } from "./chat-store.service";
@@ -35,15 +36,14 @@ export class TodayPullRequests {
 
   public readonly needs: Signal<readonly PullRequestNeed[]> = computed(() => {
     const working = new Set(this.store.workingReplies().map(t => t.teammateId));
-    const owners = new Map<string, string[]>();
-    for (const [teammateId, list] of this.followed())
-      for (const item of [...list().items, ...list().asked])
-        owners.set(item.item.url, [...owners.get(item.item.url) ?? [], teammateId]);
+    const lists = [...this.followed()].map(([teammateId, list]) => new OwnedPullRequests(teammateId, [...list().items, ...list().asked]));
+    const workedOn = new Set(lists.filter(t => working.has(t.teammateId)).flatMap(t => t.items).map(t => t.item.url));
     const actings = PullRequestActings.of(this.context);
-    return [...this.items()].map(([url, item]) => {
-      const ids = owners.get(url) ?? [];
-      return PullRequestNeed.of(ids[0] ?? String.empty, item, actings.actingOf(item.item.reference), ids.some(t => working.has(t)));
-    }).filter(t => !Object.isNull(t));
+    const needs = new Map<string, PullRequestNeed | null>();
+    for (const { teammateId, items } of lists)
+      for (const item of items.filter(t => !needs.has(t.item.url)))
+        needs.set(item.item.url, PullRequestNeed.of(teammateId, item, actings.actingOf(item.item.reference), workedOn.has(item.item.url)));
+    return [...needs.values()].filter(t => !Object.isNull(t));
   });
 
   public constructor() {

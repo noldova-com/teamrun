@@ -7,7 +7,7 @@
  */
 
 
-import { BranchPullRequest, CheckState, HostCheck, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
+import { BranchPullRequest, CheckState, HostCheck, HostItem, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 
 import { ReviewDecisionMissingException } from "../../../src/app/exceptions/review-decision-missing.exception";
 import { ChatPullRequest } from "../../../src/app/models/chat-pull-request";
@@ -29,6 +29,14 @@ describe("ChatPullRequest", () => {
     const labels = [PullRequestSamples.answer(item, [], ReviewDecision.Approved)].map(t => ChatPullRequest.of(t)?.reviewLabel);
 
     expect([...labels, ChatPullRequest.ofItem(item).reviewLabel, ChatPullRequest.ofItem(item).checksState]).toEqual(["Approved", null, null]);
+  });
+
+  it("names its newest commit, and none when its host tells no changes", () => {
+    const item = PullRequestSamples.item("app", 7, ReferenceState.Open);
+    const { reference, kind, state, title, url, createdAt } = item;
+    const bare = new HostItem(reference, kind, state, title, url, null, createdAt, null, 0, null);
+
+    expect([ChatPullRequest.ofItem(item).commit, ChatPullRequest.ofItem(bare).commit]).toEqual([PullRequestSamples.changes.headCommit, null]);
   });
 
   it("refuses a pull request without a review decision", () => {

@@ -78,8 +78,8 @@ export class TodayPullRequestComponent {
     void this.context.openLinkAsync(this.pullRequest().url);
   }
 
-  protected merge(method: MergeMethod | undefined): void {
-    this.acting().ask(PullRequestAction.Merge, method ?? null);
+  protected merge(method: MergeMethod): void {
+    this.acting().ask(PullRequestAction.Merge, method);
     afterNextRender(() => this.box()?.focus(), { injector: this.injector });
   }
 }

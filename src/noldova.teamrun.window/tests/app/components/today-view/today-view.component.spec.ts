@@ -547,6 +547,13 @@ describe("TodayViewComponent", () => {
     expect(today.headings()).toEqual(["Needs you 1"]);
   });
 
+  it("keeps the flag of a teammate that is gone, and says that a teammate raised it", async () => {
+    today.flag("f1", "c3", "gone", "Look at this.", 65);
+    await today.openAsync();
+
+    expect(PartReads.text(Required.of(today.rows()[0]), ".name")).toBe(Resources.wakeTeammateName);
+  });
+
   it("says when the work couldn't be read, and reads it again when asked", async () => {
     today.context.fail(MethodName.WorkList, "The engine is busy.");
     await today.openAsync();

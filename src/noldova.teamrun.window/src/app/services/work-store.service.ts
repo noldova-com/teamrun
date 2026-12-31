@@ -33,13 +33,14 @@ export class WorkStoreService {
   private readonly issues: TeammateOpenIssues = TeammateOpenIssues.of(this.context);
   private readonly steps: WeakMap<Message, string | null> = new WeakMap();
   private readonly seenAt: WritableSignal<number> = signal(0);
-  private readonly listSignal: WritableSignal<WorkList | null> = signal(null);
+  private readonly unread: WorkList = new WorkList([], []);
+  private readonly listSignal: WritableSignal<WorkList> = signal(this.unread);
   private readonly failedSignal: WritableSignal<boolean> = signal(false);
   private readonly asking: Signal<ReadonlySet<string>> = computed(() => new Set([...this.store.pendingApprovals().map(t => t.messageId),
     ...this.store.workingReplies().filter(t => t.status === MessageStatus.AwaitingApproval).map(t => t.id)]));
   private readonly running: Signal<readonly Message[]> = computed(() =>
     this.store.workingReplies().filter(t => !this.asking().has(t.id) && !Object.isNull(this.store.conversation(t.chatId))));
-  private readonly words: Signal<ReadonlyMap<string, WorkingReply>> = computed(() => new Map((this.listSignal()?.replies ?? []).map(t => [t.id, t])));
+  private readonly words: Signal<ReadonlyMap<string, WorkingReply>> = computed(() => new Map(this.listSignal().replies.map(t => [t.id, t])));
   private readonly teammateIds: Signal<readonly string[]> = computed(() =>
     [...new Set(this.running().map(t => t.teammateId).filter(t => !Object.isNull(t)))].toSorted(), { equal: SameList.of });
   private readonly graceEnd: Signal<number | null> = computed(() => {
@@ -50,13 +51,13 @@ export class WorkStoreService {
   private isFollowing: boolean = false;
   private reading: Promise<void> | null = null;
 
-  public readonly isRead: Signal<boolean> = computed(() => !Object.isNull(this.listSignal()));
+  public readonly isRead: Signal<boolean> = computed(() => this.listSignal() !== this.unread);
   public readonly isFailed: Signal<boolean> = this.failedSignal.asReadonly();
   public readonly working: Signal<readonly WorkingRow[]> = computed(() => this.running()
     .filter(t => this.words().has(t.id) || this.isPastGrace(Date.parse(t.createdAt))).map(t => new WorkingRow(t, this.textOf(t)))
     .toSorted((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt)), { equal: WorkingRow.sameAll });
   public readonly finished: Signal<readonly FinishedRow[]> = computed(() =>
-    (this.listSignal()?.finished ?? []).filter(t => !Object.isNull(this.store.conversation(t.chatId))).map(t => new FinishedRow(t)));
+    this.listSignal().finished.filter(t => !Object.isNull(this.store.conversation(t.chatId))).map(t => new FinishedRow(t)));
 
   public constructor() {
     const isShown = inject(WindowPartTokens.shown);
