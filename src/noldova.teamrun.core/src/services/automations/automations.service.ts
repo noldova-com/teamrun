@@ -63,6 +63,7 @@ export class AutomationsService implements IAutomationsService {
   private running: Promise<void> | null = null;
   private reading: Promise<void> | null = null;
   private asking: Promise<void> | null = null;
+  private outstanding: AutomationQuestion | null = null;
   private zoneReadAt: number = Number.NEGATIVE_INFINITY;
   private wereAgentsStopped: boolean = false;
 
@@ -204,8 +205,11 @@ export class AutomationsService implements IAutomationsService {
       this.holding.abort();
     return await this.changeAsync(async () => {
       await this.store.holdAsync(params.isHeld);
-      if (params.isHeld)
+      if (params.isHeld) {
+        if (!Object.isNull(this.outstanding))
+          await this.withdrawAsync(this.outstanding);
         await this.cancelRepliesAsync(null);
+      }
       else
         this.holding = new AbortController();
     }, true);
@@ -433,16 +437,23 @@ export class AutomationsService implements IAutomationsService {
         this.log?.write(Resources.formatAutomationsNotChecked(Resources.formatFailureKind(error)));
     }
     await this.work.runAsync(async () => {
-      const automation = (await this.store.listAsync()).find(t => t.id === id);
-      if (Object.isUndefined(automation) || !question.isAbout(automation))
-        return;
+      this.outstanding = null;
+      const automation = await this.askedAsync(question);
       if (stopped.aborted)
-        await this.store.putAsync(question.withdrawnFrom(automation));
-      else if (Object.isNull(check))
-        await this.keepWaitingAsync(automation, question, unread);
-      else
-        await this.takeAnswerAsync(automation, question, check);
+        await this.withdrawAsync(question);
+      else if (!Object.isNull(automation))
+        await (Object.isNull(check) ? this.keepWaitingAsync(id, question, unread) : this.takeAnswerAsync(automation, question, check));
     }, false);
+  }
+
+  private async askedAsync(question: AutomationQuestion): Promise<StoredAutomation | null> {
+    return (await this.store.listAsync()).find(t => t.id === question.automation.id && question.isAbout(t)) ?? null;
+  }
+
+  private async withdrawAsync(question: AutomationQuestion): Promise<void> {
+    const automation = await this.askedAsync(question);
+    if (!Object.isNull(automation))
+      await this.store.putAsync(question.withdrawnFrom(automation));
   }
 
   private async questionOfAsync(id: string): Promise<AutomationQuestion | null> {
@@ -458,6 +469,7 @@ export class AutomationsService implements IAutomationsService {
     if (question.isFirst)
       await this.store.putAsync(question.asked);
     this.askedAt.delete(id);
+    this.outstanding = question;
     return question;
   }
 
@@ -496,8 +508,12 @@ export class AutomationsService implements IAutomationsService {
     }
   }
 
-  private async keepWaitingAsync(automation: StoredAutomation, { askedAt }: AutomationQuestion, note: string): Promise<void> {
-    this.askedAt.set(automation.id, askedAt);
+  private async keepWaitingAsync(id: string, question: AutomationQuestion, note: string): Promise<void> {
+    await this.dropUnansweredAsync(id);
+    const automation = await this.requireAsync(id);
+    if (!automation.events.some(t => question.includes(t)))
+      return;
+    this.askedAt.set(id, question.askedAt);
     if (automation.note === note)
       return;
     await this.store.putAsync(automation.with({ note }));

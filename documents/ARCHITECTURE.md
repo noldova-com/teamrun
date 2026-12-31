@@ -2655,6 +2655,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A no is kept whatever else goes on: events whose person may not write are listed as skipped with the reason, also while the chat is busy.
   For the others it looks at everything else again, such as a hold or a busy chat, and starts the run in the same turn of its queue, or keeps them for a new question once there is room.
   Holding the automations or closing TeamRun withdraws a question, so its answer counts for nothing, also when it comes after the hold ended.
+  A hold takes back at once the wait that the question began, before the clock can drop its events, and leaves the wait of an earlier question without an answer as it is.
   An event's wait begins when GitHub is first asked about it and is saved before the question goes out; while GitHub gives no answer, the reason shows as the automation's note, and TeamRun asks again once a minute.
   After an hour, also one TeamRun was closed for or one a question is still out for, the event is dropped and listed as skipped, so no event ever starts a run unasked.
   When another repository has the address now, or TeamRun uses another account for it, the automation drops its waiting events, lists why and turns itself off until the person turns it on again.
