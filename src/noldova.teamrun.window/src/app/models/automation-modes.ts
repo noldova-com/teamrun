@@ -50,6 +50,10 @@ export class AutomationModes {
     return this.modeOf(mode)?.name ?? mode;
   }
 
+  public static isStricter(chosen: ProviderMode, running: ProviderMode): boolean {
+    return (AutomationModes.levelOf(chosen) ?? AutomationModes.asksLevel) < (AutomationModes.levelOf(running) ?? AutomationModes.unrestrictedLevel);
+  }
+
   public warningOf(mode: string | null): string | null {
     if (this.catalog.modes.length === 0 && !this.catalog.failed)
       return Resources.formatAutomationWithoutModes(this.provider.label);

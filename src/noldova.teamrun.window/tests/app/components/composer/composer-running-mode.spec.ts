@@ -87,8 +87,8 @@ describe("ComposerComponent's permissions while a reply runs in another mode", (
     context = SampleData.createContext().answer(MethodName.MessagePage, () => SampleData.page([], false, false).toJson());
     people = new TeammateFixture(context);
     context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", null, true, null, true)], true, false,
-      null, false, [new ProviderMode("auto", "Accept edits", "Edits files."), new ProviderMode("read-only", "Read only", "Reads files.", false, true),
-        new ProviderMode("full-access", "Bypass permissions", "Never asks.", true)], "auto"));
+      null, false, [new ProviderMode("auto", "Accept edits", "Edits files.", false, false, true),
+        new ProviderMode("read-only", "Read only", "Reads files.", false, true), new ProviderMode("full-access", "Bypass permissions", "Never asks.", true)], "auto"));
   });
 
   afterEach(() => {
@@ -128,6 +128,19 @@ describe("ComposerComponent's permissions while a reply runs in another mode", (
 
     expect([next(), glyph() === Resources.nextReplyModeGlyph, tooltip()]).toEqual([null, false, Resources.chatPermissionsLabel]);
     expect((await menuRows()).some(t => t.classList.contains("nol-teamrun-stop-and-go-on"))).toBe(false);
+  });
+
+  it.each([["full-access", "auto"], ["full-access", "read-only"], ["auto", "read-only"]])(
+    "shows only the chosen mode while a stricter one stops the reply that runs in %s, and after it, for %s", async (running, chosen) => {
+    await show(chosen);
+    await tell(reply("r1", running));
+    const stopping = [next(), glyph() === Resources.nextReplyModeGlyph, tooltip()];
+    const rows = await menuRows();
+
+    await tell(reply("r1", running, MessageStatus.Cancelled));
+
+    expect([stopping, rows.some(t => t.classList.contains("nol-teamrun-stop-and-go-on"))]).toEqual([[null, false, Resources.chatPermissionsLabel], false]);
+    expect([next(), glyph() === Resources.nextReplyModeGlyph, tooltip()]).toEqual([null, false, Resources.chatPermissionsLabel]);
   });
 
   it("says nothing of a next reply while the running reply takes the chosen mode, before the chat has it", async () => {

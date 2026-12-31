@@ -94,6 +94,7 @@ import { AbilityRefusal } from "../../models/ability-refusal";
 import { AccessWidths } from "../../models/access-widths";
 import type { AccountUse } from "../../models/account-use";
 import { AnswerSuggestion } from "../../models/answer-suggestion";
+import { AutomationModes } from "../../models/automation-modes";
 import { CatalogReads } from "../../models/catalog-reads";
 import { CatalogSource } from "../../models/catalog-source";
 import type { ChatContext } from "../../models/chat-context";
@@ -717,7 +718,7 @@ export class ComposerComponent {
       if (Object.isUndefined(requested) || requested.kind !== this.chosenDescriptor()?.id)
         return null;
       const running = this.catalog().modeOf(requested.mode ?? this.catalog().defaultMode);
-      return Object.isUndefined(running) || running.id === chosen.id ? null : running;
+      return Object.isUndefined(running) || running.id === chosen.id || AutomationModes.isStricter(chosen, running) ? null : running;
     });
     this.accessText = computed(() => Object.isNull(this.leftMode()) ? this.accessName() : `${this.accessName()}${Resources.nextReplySuffix}`);
     this.accessTooltip = computed(() => {

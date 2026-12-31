@@ -70,8 +70,8 @@ What happens to the running reply depends on its provider:
 
 | Provider | A mode chosen while its reply runs |
 |---|---|
-| Claude Code | The running reply takes it at once, looser or stricter. A change to Auto, or in a reply that started in Auto, counts from the next reply. |
-| Every other provider | It counts from the next reply. |
+| Claude Code | The running reply takes it at once, looser or stricter. A change to Auto, or in a reply that started in Auto, works as with every other provider. |
+| Every other provider | A stricter mode stops the running reply. Any other one counts from the next reply. |
 
 - **When the running reply takes it,** the new mode decides each request that isn't answered yet, and each later one.
   In Bypass permissions, TeamRun allows an open request that the mode wouldn't ask about.
@@ -79,7 +79,8 @@ What happens to the running reply depends on its provider:
   Its tooltip names the mode this reply goes on in.
   Without room for the words, the button shows only the clock.
   To change sooner, choose **Stop this reply and go on in Bypass permissions** in the button's menu.
-- **A stricter mode that the running reply can't take** stops the reply, and a line in it says why.
+- **A stricter mode that the running reply can't take** stops the reply at once, and a line in it says why.
+  The button then shows the new mode as usual.
 
 A reply that is still planning keeps its mode until its next reply.
 
