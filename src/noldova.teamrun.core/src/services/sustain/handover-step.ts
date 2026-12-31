@@ -25,6 +25,10 @@ export class HandoverStep {
     this.result = result;
   }
 
+  public get isCut(): boolean {
+    return !Object.isNull(this.result) && Handover.isLong(this.result);
+  }
+
   public textOf(form: HandoverForm, message: number, edits: ReadonlyMap<string, string>): string {
     return [this.said, this.ran, Object.isNull(this.result) ? null : HandoverStep.resultOf(this.result, form, message, edits)]
       .filter(t => Object.isString(t)).join(Resources.lineSeparator);

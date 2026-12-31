@@ -18,13 +18,17 @@ export class LoggedSave {
   private longestTime: number = 0;
   private statementValue: string | null;
   private hasChanged: boolean = false;
+  private readonly heldBefore: number;
+  private stepHeldBefore: number;
 
   public readonly begun: number;
 
-  public constructor(now: number, statement: string | null = null) {
+  public constructor(now: number, statement: string | null = null, held: number = 0) {
     this.begun = now;
     this.stepBegun = now;
     this.statementValue = statement;
+    this.heldBefore = held;
+    this.stepHeldBefore = held;
   }
 
   public get step(): SaveStep {
@@ -47,14 +51,15 @@ export class LoggedSave {
     return Object.isNull(this.statementValue) ? Resources.unnamedSave : Resources.nameStatement(this.statementValue);
   }
 
-  public enter(step: SaveStep, now: number): void {
-    const spent = this.measureStep(now);
+  public enter(step: SaveStep, now: number, held: number = 0): void {
+    const spent = this.measureStep(now, held);
     if (spent > this.longestTime) {
       this.longestTime = spent;
       this.longestValue = this.stepValue;
     }
     this.stepValue = step;
     this.stepBegun = now;
+    this.stepHeldBefore = held;
   }
 
   public run(statement: string): void {
@@ -69,7 +74,11 @@ export class LoggedSave {
     return now - this.begun;
   }
 
-  public measureStep(now: number): number {
-    return now - this.stepBegun;
+  public measureStep(now: number, held: number = 0): number {
+    return now - this.stepBegun - (Resources.diskSteps.has(this.stepValue) ? held - this.stepHeldBefore : 0);
+  }
+
+  public measureHeld(held: number): number {
+    return held - this.heldBefore;
   }
 }

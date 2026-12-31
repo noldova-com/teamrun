@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { type IClock, type ILog, type ITimer, NodeTimer, Resources as CoreResources } from "@noldova/teamrun.core";
+import { type IClock, type IHeldTime, type ILog, type ITimer, NodeTimer, Resources as CoreResources } from "@noldova/teamrun.core";
 
 import { SaveStep } from "../enums/save-step.js";
 import { LoggedSave } from "../models/logged-save.js";
@@ -17,16 +17,18 @@ export class SaveLog {
   private readonly log: ILog | null;
   private readonly timer: ITimer;
   private readonly clock: IClock;
+  private readonly held: IHeldTime;
   private readonly open: Set<LoggedSave> = new Set();
   private holder: LoggedSave | null = null;
   private named: LoggedSave | null = null;
   private failure: string | null = null;
   private toldUntil: number = Number.NEGATIVE_INFINITY;
 
-  public constructor(log: ILog | null = null, timer: ITimer = new NodeTimer(), clock: IClock = performance) {
+  public constructor(log: ILog | null = null, timer: ITimer = new NodeTimer(), clock: IClock = performance, held: IHeldTime = CoreResources.neverHeld) {
     this.log = log;
     this.timer = timer;
     this.clock = clock;
+    this.held = held;
   }
 
   public get statement(): string | null {
@@ -34,7 +36,7 @@ export class SaveLog {
   }
 
   public async followAsync<T>(statement: string | null, work: (save: LoggedSave) => Promise<T>): Promise<T> {
-    const save = new LoggedSave(this.clock.now(), statement);
+    const save = new LoggedSave(this.clock.now(), statement, this.held.heldTime);
     const ended = new AbortController();
     this.open.add(save);
     if (!Object.isNull(this.log))
@@ -49,7 +51,7 @@ export class SaveLog {
   }
 
   public async holdAsync<T>(save: LoggedSave | null, work: () => Promise<T>): Promise<T> {
-    const holder = save ?? new LoggedSave(this.clock.now());
+    const holder = save ?? new LoggedSave(this.clock.now(), null, this.held.heldTime);
     this.holder = holder;
     this.enter(SaveStep.Write);
     try {
@@ -61,7 +63,7 @@ export class SaveLog {
   }
 
   public enter(step: SaveStep, save: LoggedSave | null = this.holder): void {
-    save?.enter(step, this.clock.now());
+    save?.enter(step, this.clock.now(), this.held.heldTime);
   }
 
   public noteStatement(statement: string): void {
@@ -95,15 +97,17 @@ export class SaveLog {
 
   private finish(log: ILog, save: LoggedSave): void {
     const now = this.clock.now();
-    save.enter(save.step, now);
+    const held = this.held.heldTime;
+    save.enter(save.step, now, held);
     this.toldUntil = now;
-    log.write(Resources.formatLongSaveDone(save.name, save.measure(now), save.longestStep, save.longestMilliseconds));
+    log.write(Resources.formatLongSaveDone(save.name, save.measure(now), save.measureHeld(held), save.longestStep, save.longestMilliseconds));
   }
 
   private describe(save: LoggedSave): string {
     const now = this.clock.now();
+    const held = this.held.heldTime;
     const holder = Object.isNull(this.holder) || this.holder === save ? null
-      : Resources.formatTurnHolder(this.holder.name, this.holder.step, this.holder.measureStep(now));
-    return Resources.formatLongSave(save.name, save.step, save.measureStep(now), save.measure(now), holder, this.failure, this.open.size - 1);
+      : Resources.formatTurnHolder(this.holder.name, this.holder.step, this.holder.measureStep(now, held));
+    return Resources.formatLongSave(save.name, save.step, save.measureStep(now, held), save.measure(now), save.measureHeld(held), holder, this.failure, this.open.size - 1);
   }
 }

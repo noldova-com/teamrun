@@ -24,6 +24,7 @@ import { PrivateStandingState } from "./enums/private-standing-state.js";
 import { SessionOpening } from "./enums/session-opening.js";
 import { SharedMcpFailureKind } from "./enums/shared-mcp-failure-kind.js";
 import { DiskRoomException } from "./exceptions/disk-room.exception.js";
+import type { IHeldTime } from "./interfaces/i-held-time.js";
 import type { AutomationEvent } from "./models/automation-event.js";
 import type { CommandExit } from "./models/command-exit.js";
 import { CommandLauncher } from "./models/command-launcher.js";
@@ -1955,6 +1956,7 @@ export class Resources {
   public static readonly describeWaitParameterName: string = "describeWait";
   public static readonly lifetimeParameterName: string = "lifetime";
   public static readonly folderCheckDeadline: number = 3000;
+  public static readonly neverHeld: IHeldTime = { heldTime: 0 };
   public static readonly notPutBackListDeadline: number = 20;
   public static readonly projectListWait: number = 500;
   public static readonly usedUpCheckInterval: number = 60_000;

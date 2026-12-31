@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { MentionResolver, MentionToken, TeammateMention } from "@noldova/teamrun.protocol";
 
 import { QuotedNameCase } from "../fixtures/quoted-name-case.fixture.js";
@@ -317,6 +317,40 @@ export class MentionResolverTests {
     ];
     for (const [text, ids] of cases)
       Assert.areEqual(ids, MentionResolver.resolve(text, available).map(t => t.teammateId).join(","), text);
+  }
+
+  @TestMethod
+  @TestData("a code mark", "`a` ")
+  @TestData("three code marks", "x ```a``` ")
+  @TestData("code marks that no other closes", "``a` ")
+  @TestData("a quote mark that nothing closes", "“a ")
+  @TestData("a code mark before a quoted line", "`a\n> b\n")
+  @TestData("a code mark before a code block", "`a\n```\nb\n```\n")
+  public readsALongTextInOnePassWhateverIsInIt(name: string, part: string): void {
+    const text = part.repeat(Math.ceil(1_000_000 / part.length)) + MentionToken.format("a", "Alice");
+    const begun = performance.now();
+
+    MentionResolver.rewrite(text, t => t.label);
+    MentionResolver.resolveTeammateText(text, [new TeammateMention("a", "Alice")]);
+
+    const elapsed = performance.now() - begun;
+    Assert.isTrue(elapsed < 2_000, `${name}: ${Math.round(elapsed)} ms`);
+  }
+
+  @TestMethod
+  public endsCodeAtTheMarkOfItsLengthOrBeforeACodeBlock(): void {
+    const token = MentionToken.format("a", "Alice");
+    const cases: readonly (readonly [string, string])[] = [
+      [`\`\` \` ${token} \`\` ${token}`, `\`\` \` ${token} \`\` @Alice`],
+      [`\` one\ntwo ${token} \` ${token}`, `\` one\ntwo ${token} \` @Alice`],
+      [`\` one\n\`\`\`\n${token}\n\`\`\`\n${token}`, `\` one\n\`\`\`\n${token}\n\`\`\`\n@Alice`],
+      [`\` one\n- 1. ~~~\n${token}\n~~~\n${token}`, `\` one\n- 1. ~~~\n${token}\n~~~\n@Alice`],
+      [`\` one\n\`\`\` two \` ${token}`, `\` one\n\`\`\` two \` @Alice`],
+      [`\\${token} [ ${token}`, `\\${token} [ @Alice`],
+      [`\` one\n`, `\` one\n`]
+    ];
+    for (const [text, expected] of cases)
+      Assert.areEqual(expected, MentionResolver.rewrite(text, t => t.label), text);
   }
 
   @TestMethod

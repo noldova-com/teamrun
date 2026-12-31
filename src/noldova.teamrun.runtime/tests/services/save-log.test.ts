@@ -12,6 +12,7 @@ import { type LoggedSave, Resources, SaveLog, SaveStep } from "@noldova/teamrun.
 
 import { RecordingLog } from "../fixtures/recording-log.fixture.js";
 import { SettableClock } from "../fixtures/settable-clock.fixture.js";
+import { SettableHeldTime } from "../fixtures/settable-held-time.fixture.js";
 
 @TestClass
 export class SaveLogTests {
@@ -54,6 +55,32 @@ export class SaveLogTests {
       "The long save is done: UPDATE chats, 5000 ms in all; its longest step was waiting for the disk to flush it, 3500 ms."
     ].join("\n"), this.log.lines.join("\n"));
     Assert.areEqual(0, this.timer.pending);
+  }
+
+  @TestMethod
+  public async countsNoTimeTheRuntimeWasHeldAsWaitingForTheDisk(): Promise<void> {
+    const held = new SettableHeldTime();
+    const saves = new SaveLog(this.log, this.timer, this.clock, held);
+    const written = Promise.withResolvers<void>();
+    held.heldTime = 700;
+    const saving = saves.followAsync("INSERT INTO drafts (id) VALUES (?)", async save => {
+      saves.enter(SaveStep.Flush, save);
+      await written.promise;
+    });
+
+    held.heldTime += 950;
+    await this.passAsync(1_000);
+    held.heldTime += 400;
+    this.clock.time += 420;
+    written.resolve();
+    await saving;
+
+    Assert.areEqual([
+      "A save takes long: INSERT drafts, waiting for the disk to flush it for 50 ms, 1000 ms in all, 950 ms of them while the runtime was held; "
+        + "the turn is with no other; last error: none; other saves waiting: 0.",
+      "The long save is done: INSERT drafts, 1420 ms in all, 1350 ms of them while the runtime was held; "
+        + "its longest step was waiting for the disk to flush it, 70 ms."
+    ].join("\n"), this.log.lines.join("\n"));
   }
 
   @TestMethod
