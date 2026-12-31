@@ -123,6 +123,7 @@ import { ChatScratchFolders } from "../chats/chat-scratch-folders.js";
 import { NodeTimer } from "../node-timer.js";
 import { SecretWaitNotice } from "../secret-wait-notice.js";
 import { SecretWait } from "../secret-wait.js";
+import { SharedSteps } from "../shared-steps.js";
 import type { HandoverNote } from "../sustain/handover-note.js";
 import type { ChatTitles } from "./chat-titles.js";
 import { AbortableWait } from "./abortable-wait.js";
@@ -424,6 +425,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.extraFolders = request.extraDirectories;
     this.takeAccount();
     try {
+      await SharedSteps.startAsync();
       await this.startAsync();
       this.writes = this.startWrites();
       await this.noteMovedAsync(moved, early);
