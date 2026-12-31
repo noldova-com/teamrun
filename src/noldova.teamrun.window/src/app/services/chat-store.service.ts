@@ -421,6 +421,7 @@ export class ChatStoreService {
   private readonly retryingSignal: WritableSignal<ReadonlyMap<string, ReplyRetryingPayload>> = signal(new Map());
   private readonly actionsSignal: WritableSignal<readonly (string | null)[]> = signal([]);
   private readonly stopsSignal: WritableSignal<readonly (string | null)[]> = signal([]);
+  private readonly choosingModeSignal: WritableSignal<readonly string[]> = signal([]);
   private readonly chatLoadsSignal: WritableSignal<readonly string[]> = signal([]);
   private readonly reloadsSignal: WritableSignal<readonly (string | null)[]> = signal([]);
   private readonly loadedSignal: WritableSignal<boolean> = signal(false);
@@ -962,6 +963,15 @@ export class ChatStoreService {
   public runningReplyOf(conversationId: string | null): Message | null {
     const replies = [...this.workingSignal().values()].filter(t => t.chatId === conversationId).sort((a, b) => a.sequence - b.sequence);
     return replies.find(t => t.status !== MessageStatus.Pending) ?? replies[0] ?? null;
+  }
+
+  public startedReplyOf(conversationId: string | null, teammateId: string): Message | null {
+    return [...this.workingSignal().values()]
+      .find(t => t.chatId === conversationId && t.teammateId === teammateId && t.status !== MessageStatus.Pending) ?? null;
+  }
+
+  public isChoosingMode(conversationId: string): boolean {
+    return this.choosingModeSignal().includes(conversationId);
   }
 
   public terminalNameOf(conversationId: string, terminalId: string): string | null {
@@ -1782,6 +1792,16 @@ export class ChatStoreService {
   }
 
   public async setMemberMode(conversationId: string, teammateId: string, mode: string | null): Promise<boolean> {
+    this.choosingModeSignal.update(t => [...t, conversationId]);
+    try {
+      return await this.saveMemberMode(conversationId, teammateId, mode);
+    }
+    finally {
+      this.choosingModeSignal.update(t => t.toSpliced(t.indexOf(conversationId), 1));
+    }
+  }
+
+  private saveMemberMode(conversationId: string, teammateId: string, mode: string | null): Promise<boolean> {
     return this.perform(async () => {
       await this.request(MethodName.ChatSetMemberMode, new ChatMemberModeParams(conversationId, teammateId, mode).toJson());
       await this.loadMembers(conversationId);

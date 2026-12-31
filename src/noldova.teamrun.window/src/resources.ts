@@ -461,6 +461,9 @@ export class Resources {
   public static readonly removeGlyph: IconName = "close";
   public static readonly permissionsGlyph: IconName = "shield";
   public static readonly unrestrictedModeGlyph: IconName = "warning";
+  public static readonly nextReplyModeGlyph: IconName = "schedule";
+  public static readonly nextReplySuffix: string = ", next reply";
+  public static readonly goOnMessage: string = "Go on with the work.";
   public static readonly planFirstGlyph: IconName = "checklist";
   public static readonly expandGlyph: IconName = "keyboard_arrow_down";
   public static readonly refreshGlyph: IconName = "refresh";
@@ -4947,6 +4950,14 @@ export class Resources {
 
   public static formatChatPermissions(mode: string): string {
     return `${Resources.chatPermissionsLabel}: ${mode}`;
+  }
+
+  public static formatReplyGoesOnIn(mode: string): string {
+    return `This reply goes on in ${mode}.`;
+  }
+
+  public static formatStopAndGoOn(mode: string): string {
+    return `Stop this reply and go on in ${mode}`;
   }
 
   public static formatChatPermissionsOf(provider: string): string {

@@ -51,11 +51,22 @@ export class ComposerBar {
   }
 
   public fold(): number {
-    const room = Math.min(this.width - this.inset, this.cardMaxWidth) - this.cardChrome;
     for (let fold = ComposerBar.unfolded; fold < ComposerBar.accessInMenu; fold++)
-      if (this.need(fold) <= room + ComposerBar.tolerance)
+      if (this.need(fold) <= this.room)
         return fold;
     return ComposerBar.accessInMenu;
+  }
+
+  public hasRoomBesideAccess(extra: number): boolean {
+    const fold = this.fold();
+    if (fold >= ComposerBar.accessIcon)
+      return false;
+    const cut = fold >= ComposerBar.buttonShort ? this.access.labelled - this.access.short : 0;
+    return this.need(fold) + cut + extra <= this.room;
+  }
+
+  private get room(): number {
+    return Math.min(this.width - this.inset, this.cardMaxWidth) - this.cardChrome + ComposerBar.tolerance;
   }
 
   private need(fold: number): number {

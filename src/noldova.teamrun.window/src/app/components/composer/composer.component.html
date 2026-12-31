@@ -107,12 +107,15 @@ LICENSE file in the root directory of this source tree.
       <button #access type="button" nol-button class="nol-teamrun-composer-access" [class.nol-teamrun-composer-folded]="fold() >= folds.accessIcon"
         [class.nol-teamrun-composer-in-menu]="fold() >= folds.accessInMenu" [variant]="variants.Outlined"
         [nolMenuTriggerFor]="several() ? recipientPermissionsMenu : permissionsMenu"
-        [nolTooltip]="resources.chatPermissionsLabel" [attr.aria-label]="resources.formatChatPermissions(accessName())"
+        [nolTooltip]="accessTooltip()" [attr.aria-label]="resources.formatChatPermissions(accessText())"
         [disabled]="!several() && hasNoModes()">
         <span #accessMark class="nol-teamrun-composer-glyph material-symbols-rounded" [class.nol-teamrun-composer-risky]="warns()"
           nolButtonIcon aria-hidden="true">{{ accessGlyph() }}</span>
         <span class="nol-teamrun-composer-summary">
           <span #accessLabel class="nol-teamrun-composer-label">{{ accessName() }}</span>
+          @if (leftMode()) {
+            <span #accessNext class="nol-teamrun-composer-next" [class.nol-teamrun-composer-next-hidden]="!nextReplyFits()">{{ resources.nextReplySuffix }}</span>
+          }
           <span class="nol-teamrun-composer-glyph material-symbols-rounded" aria-hidden="true">{{ resources.expandGlyph }}</span>
         </span>
       </button>
@@ -126,8 +129,8 @@ LICENSE file in the root directory of this source tree.
       }
       <button #picker type="button" nol-button class="nol-teamrun-composer-picker" [class.nol-teamrun-composer-unknown]="isUnknown()" [class.nol-teamrun-composer-folded]="fold() >= folds.buttonShort" [variant]="variants.Text"
         [nolMenuTriggerFor]="several() ? recipientsMenu : responder() ? pickerMenu : chooseMenu" [nolMenuAlignment]="alignments.End"
-        [nolTooltip]="fold() >= folds.accessInMenu ? resources.formatPermissionsAndPicker(accessName(), summary()) : resources.formatPicker(summary())"
-        [attr.aria-label]="fold() >= folds.accessInMenu ? resources.formatPermissionsAndPicker(accessName(), summary()) : resources.formatPicker(summary())"
+        [nolTooltip]="fold() >= folds.accessInMenu ? resources.formatPermissionsAndPicker(accessText(), summary()) : resources.formatPicker(summary())"
+        [attr.aria-label]="fold() >= folds.accessInMenu ? resources.formatPermissionsAndPicker(accessText(), summary()) : resources.formatPicker(summary())"
         [disabled]="isPickerOff()">
         @if (warns()) {
           <span class="nol-teamrun-composer-badge material-symbols-rounded" aria-hidden="true">{{ resources.unrestrictedModeGlyph }}</span>
@@ -176,7 +179,7 @@ LICENSE file in the root directory of this source tree.
   <nol-menu class="nol-teamrun-composer-picker-menu" [attr.aria-label]="fold() >= folds.accessInMenu ? resources.permissionsAndPickerLabel : resources.pickerLabel">
     @if (responder(); as teammate) {
       @if (fold() >= folds.accessInMenu) {
-        <button #permissionsRow type="button" nol-menu-item class="nol-teamrun-permissions" [label]="resources.chatPermissionsLabel" [value]="accessName()"
+        <button #permissionsRow type="button" nol-menu-item class="nol-teamrun-permissions" [label]="resources.chatPermissionsLabel" [value]="accessText()"
           [icon]="accessGlyph()" [disabled]="hasNoModes()" [nolMenuTriggerFor]="permissionsMenu"></button>
         <nol-menu-separator />
       }
@@ -316,6 +319,11 @@ LICENSE file in the root directory of this source tree.
               [disabled]="true" [nolTooltip]="refused.reason"></button>
           }
         </nol-menu-group>
+        @if (leftMode()) {
+          <nol-menu-separator />
+          <button type="button" nol-menu-item class="nol-teamrun-stop-and-go-on" [label]="resources.formatStopAndGoOn(modeName())" [icon]="resources.stopGlyph"
+            [disabled]="locked()" (triggered)="stopAndGoOn(teammate)"></button>
+        }
       }
       @if (planFirstRefusal(); as reason) {
         <nol-menu-separator />
