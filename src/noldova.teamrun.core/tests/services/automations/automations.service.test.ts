@@ -2309,6 +2309,47 @@ export class AutomationsServiceTests {
   }
 
   @TestMethod
+  public async stopsWhatRunsAlsoWhenHoldingItCannotBeSaved(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const teammate = await AutomationsServiceTests.teammateAsync(host, "ask");
+    await AutomationsServiceTests.saveAsync(host, teammate, { watch: AutomationsServiceTests.WATCH });
+    const { automations } = await AutomationsServiceTests.saveAsync(host, teammate, { name: "Long" });
+    await AutomationsServiceTests.lookAsync(host);
+    host.automationWatcher.events = [AutomationsServiceTests.issue(1)];
+    host.timer.advance(Resources.automationWatchInterval);
+    await host.automations.watchAsync();
+    host.adapter.holdUntilAbort = true;
+    await host.automations.runNowAsync(new AutomationIdParams(automations.find(t => t.rule.name === "Long")?.id ?? ""));
+    await host.adapter.requested(1);
+    const reopened = AutomationsServiceTests.serviceOf(host);
+    let refusal = String.empty;
+    let isKept = true;
+    host.automationWatcher.holdCheck = async () => {
+      host.automationWatcher.holdCheck = null;
+      await AutomationsServiceTests.executeAsync(host,
+        "CREATE TRIGGER refused BEFORE UPDATE ON automations BEGIN SELECT RAISE(ABORT, 'the disk is full'); END");
+      refusal = AutomationsServiceTests.messageOf(await host.automations.holdAsync(new AutomationHoldParams(true)).catch((error: unknown) => error));
+      isKept = (await reopened.listAsync()).isHeld;
+      await AutomationsServiceTests.executeAsync(host, "DROP TRIGGER refused");
+    };
+
+    await host.automations.askAsync();
+    await host.engine.waitForIdle();
+    await host.automations.checkAsync();
+    const { runs, isHeld } = await host.automations.listAsync();
+    host.adapter.holdUntilAbort = false;
+    await AutomationsServiceTests.checkAsync(reopened);
+    await host.engine.waitForIdle();
+    await reopened.checkAsync();
+
+    Assert.isTrue(refusal.includes("the disk is full"));
+    Assert.areEqual("Long Stopped", runs.map(t => `${t.name} ${t.state}`).join());
+    Assert.isTrue(isHeld, "Nothing starts here until the person resumes them.");
+    Assert.isFalse(isKept, "Neither the hold nor the withdrawn question was saved.");
+    Assert.areEqual("Morning check Done,Long Stopped", (await reopened.listAsync()).runs.map(t => `${t.name} ${t.state}`).join());
+  }
+
+  @TestMethod
   public async keepsTheHourOfAnEarlierFailedQuestionWhileThePersonHoldsIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     await AutomationsServiceTests.foundAsync(host, AutomationsServiceTests.issue(1));
