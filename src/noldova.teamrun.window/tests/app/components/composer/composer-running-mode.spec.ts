@@ -88,7 +88,8 @@ describe("ComposerComponent's permissions while a reply runs in another mode", (
     people = new TeammateFixture(context);
     context.answer(MethodName.ProviderModelCatalog, () => SampleData.catalog([new ProviderModel("gpt-5", "GPT-5", "", null, true, null, true)], true, false,
       null, false, [new ProviderMode("auto", "Accept edits", "Edits files.", false, false, true),
-        new ProviderMode("read-only", "Read only", "Reads files.", false, true), new ProviderMode("full-access", "Bypass permissions", "Never asks.", true)], "auto"));
+        new ProviderMode("read-only", "Read only", "Reads files.", false, true),
+        new ProviderMode("full-access", "Bypass permissions", "Never asks.", true)], "auto"));
   });
 
   afterEach(() => {
