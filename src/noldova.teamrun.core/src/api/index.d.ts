@@ -1724,6 +1724,13 @@ export interface ITurnListener {
    */
   onSteerable?(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold?: SteerHold | null): void;
   /**
+   * Offers a way to change the running turn's permission mode. Only an adapter whose provider was shown to take a mode during a turn offers it,
+   * once the turn can take one, and withdraws it with `null` before the turn ends; absent on a listener whose turn keeps its mode.
+   * @param switchTo Gives the turn the mode with the id, resolving `true` once every later request follows it, and `false` when the turn
+   *   surely keeps the mode it had; a rejection says that it can't be told, which stops the reply; `null` withdraws it.
+   */
+  onModeSwitchable?(switchTo: ((mode: string) => Promise<boolean>) | null): void;
+  /**
    * Reports that a steer's message waits in the provider's own queue, for a provider that takes one before its model gets it; absent on a listener
    * that takes no steer. The adapter reports it before that steer resolves; a steer it never reports reached the model once it resolved `true`.
    * @param steer The steer the listener was offered a way to give.
@@ -5273,6 +5280,8 @@ export declare class Resources {
   public static readonly automationModeOffered: string;
   /** What it says while there is nothing to offer: TeamRun can't tell the level, the mode is gone, the teammate has less, or it allows no more after all. */
   public static readonly automationModeChanged: string;
+  /** Why a reply stopped whose provider didn't say whether it took the mode the person chose. */
+  public static readonly modeUnconfirmed: string;
   /** Why a save is refused: the automation has another mode than when the form opened, or the chosen one allows more than the form showed. */
   public static readonly automationModeOutdated: string;
   /** Why agreeing to a level is refused: the automation or its mode changed since the person saw the offer. */
@@ -7324,6 +7333,8 @@ export declare class Resources {
    * be stored, so it stays in the waiting messages until it can; the next waiting message goes on.
    */
   public static formatSteeredMessageNotKept(chatId: string, failureKind: string): string;
+  /** The log line for a running reply whose provider didn't say whether it took the permission mode the person chose, which stops the reply. */
+  public static formatModeUnconfirmed(replyId: string, failureKind: string): string;
   /** The log line for a steer the provider never answered for; the message waits for the person. */
   public static formatSteerUnknown(replyId: string, failureKind: string): string;
   /**
@@ -12497,6 +12508,11 @@ export declare class ApprovalAsk {
    * What the approval shows once the request has ended, for a call that types text; `null` for every other call.
    */
   public readonly hidden: HiddenRequest | null;
+  /**
+   * Whether the provider asks only because of the turn's permission mode, so its unrestricted mode wouldn't ask. Such a request is allowed when
+   * the person chooses an unrestricted mode while it is open; every other one keeps waiting for them.
+   */
+  public readonly followsMode: boolean;
 
   /**
    * Initializes the ask.
@@ -12508,6 +12524,7 @@ export declare class ApprovalAsk {
    * @param options The offered options; at least one.
    * @param isSummaryWhole Whether the summary holds the whole request, character for character; `false`, the default, when that isn't known.
    * @param hidden What the approval shows once the request has ended; `null`, the default, when nothing is hidden.
+   * @param followsMode Whether the provider asks only because of the turn's permission mode; `false`, the default, when that isn't known.
    * @throws ArgumentException when a text is blank or there are no options.
    */
   public constructor(
@@ -12518,7 +12535,8 @@ export declare class ApprovalAsk {
     payload: JsonValue,
     options: readonly ApprovalOption[],
     isSummaryWhole?: boolean,
-    hidden?: HiddenRequest | null);
+    hidden?: HiddenRequest | null,
+    followsMode?: boolean);
 }
 
 /**
@@ -15009,6 +15027,8 @@ export declare class WakeTurn implements ITurnListener {
   public onCommandMovable(command: MovableCommand): void;
   /** @inheritdoc */
   public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold?: SteerHold | null): void;
+  /** @inheritdoc */
+  public onModeSwitchable(switchTo: ((mode: string) => Promise<boolean>) | null): void;
   /** @inheritdoc */
   public onCommandSettled(toolUseId: string): void;
   /** @inheritdoc */
@@ -21199,6 +21219,66 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold?: SteerHold | null): void;
 
   /**
+   * Keeps the turn's way to change its permission mode, or drops it.
+   * @param switchTo The adapter's way, or `null`.
+   */
+  public onModeSwitchable(switchTo: ((mode: string) => Promise<boolean>) | null): void;
+
+  /**
+   * Begins the person's choice of another mode: until it ends, no request is allowed by the reply's mode, and every check of the mode waits.
+   * @returns Ends the choice.
+   */
+  public beginModeChoice(): () => void;
+
+  /**
+   * Gives the running turn the person's choices one after another, in the order they are given.
+   * @param takeAsync Takes one choice.
+   * @returns Resolves once it is taken.
+   */
+  public takeModeInTurnAsync(takeAsync: () => Promise<void>): Promise<void>;
+
+  /**
+   * Waits until no choice of a mode is under way.
+   * @returns Resolves once each has settled.
+   */
+  public modeSettledAsync(): Promise<void>;
+
+  /** Whether no choice of a mode is under way. */
+  public get isModeSettled(): boolean;
+
+  /** How many choices of a mode began while the reply ran, so an answer given before one can be told from one given after it. */
+  public get modeVersion(): number;
+
+  /** The mode the reply works in when it doesn't plan, or `null` when its provider doesn't list it. Only a choice its running turn took raises it. */
+  public get workMode(): ProviderMode | null;
+
+  /**
+   * Lowers the mode the reply works in to a stricter one the person chose, before its provider is told; nothing for one that allows as much or more.
+   * @param mode The mode.
+   */
+  public restrictMode(mode: ProviderMode): void;
+
+  /** Allows no further request by the reply's mode, for a choice the running turn doesn't take. */
+  public lowerMode(): void;
+
+  /**
+   * Gives the running turn a permission mode the person chose, and keeps it as the mode the reply works in. A turn whose provider doesn't
+   * confirm the mode is stopped, since it could work in either.
+   * @param mode The mode.
+   * @returns Whether the turn took it; `false` for one that plans first, ended or can't change its mode, which keeps the mode it had.
+   */
+  public switchModeAsync(mode: ProviderMode): Promise<boolean>;
+
+  /**
+   * Marks a request of TeamRun's own tools that an unrestricted mode wouldn't ask, before it is asked.
+   * @param ask The request.
+   */
+  public noteModeAsk(ask: PermissionAsk): void;
+
+  /** Allows the open requests that an unrestricted mode wouldn't ask, while the person's choice of one is in force. */
+  public allowModeAsksAsync(): Promise<void>;
+
+  /**
    * Gives the provider a message through the turn's steer.
    * @param steer The message's text and attachments.
    * @param isAllowed Asked right before the provider gets the message, once the reply's mode gate let it through; `false` refuses it. Always allowed when left out.
@@ -23342,8 +23422,15 @@ export declare class ModeCeiling {
    * @param planning Whether the turn plans first, which holds the ceiling at read-only until its session leaves plan mode; `false` by default.
    * @param modes The modes the provider lists, which `leavePlan` reads the level of; none by default, so nothing lifts the ceiling.
    * @param planId The id of the provider's plan mode, which `leavePlan` never lifts to; `null` by default.
+   * @param workMode The mode the turn works in; `null` when the provider doesn't list it, the default.
    */
-  public constructor(work: number, workName: string, planName?: string | null, planning?: boolean, modes?: readonly ProviderMode[], planId?: string | null);
+  public constructor(work: number, workName: string, planName?: string | null, planning?: boolean, modes?: readonly ProviderMode[], planId?: string | null,
+    workMode?: ProviderMode | null);
+
+  /**
+   * The mode the turn works in when it doesn't plan, or `null` when the provider doesn't list it. Only `takeMode` raises it.
+   */
+  public get mode(): ProviderMode | null;
 
   /**
    * The ceiling's level now: read-only while the turn plans, else its work mode's.
@@ -23400,8 +23487,8 @@ export declare class ModeCeiling {
   public planFirst(): void;
 
   /**
-   * Lifts a planning ceiling to the level and name of the mode the turn's session confirmed it left plan mode for, which may differ from the mode
-   * the turn launched in. Watchers aren't told, and sub-agents already stopped stay stopped; ones started after it run under the new level.
+   * Lifts a planning ceiling to the level and name of the mode the turn's session confirmed it left plan mode for, or to the turn's own work mode
+   * when that one is stricter. Watchers aren't told, and sub-agents already stopped stay stopped; ones started after it run under the new level.
    * Nothing when the ceiling isn't planning, Plan first was turned on again since the grant, or the mode is the plan mode or one the provider
    * doesn't list, so the ceiling stays read-only. A turn whose plan mode was chosen directly isn't planning: only its `runningName` changes.
    * @param mode The id of the mode the session now works in.
@@ -23417,6 +23504,21 @@ export declare class ModeCeiling {
    * @param grant The grant `grantLeave` gave when the plan exit was granted.
    */
   public noteMode(mode: string, grant: number): void;
+
+  /**
+   * Moves the ceiling to the mode a running turn took because the person chose it. Nothing while the turn plans, or for the plan mode or a mode
+   * the provider doesn't list. The watchers are told when the ceiling drops.
+   * @param mode The id of the mode.
+   */
+  public takeMode(mode: string): void;
+
+  /**
+   * Lowers the turn's work mode to a stricter one the person chose, before the provider is told. Nothing for a mode that allows as much or more. The
+   * watchers are told unless the turn plans, since its ceiling is read-only then anyway.
+   * @param mode The mode.
+   * @returns Whether the work mode dropped.
+   */
+  public restrict(mode: ProviderMode): boolean;
 
   /**
    * Tells the watcher each time the ceiling drops.

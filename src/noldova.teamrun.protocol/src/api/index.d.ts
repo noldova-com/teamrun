@@ -9199,6 +9199,13 @@ export declare class Provenance {
   public withNativeSession(nativeSessionId: string | null, resumedNativeSession: boolean, nativeTurnId?: string | null): Provenance;
 
   /**
+   * Returns a copy that asks for another permission mode, for a running reply that took a new one.
+   * @param mode The mode's id, or `null` for the provider's default.
+   * @returns The copy.
+   */
+  public withMode(mode: string | null): Provenance;
+
+  /**
    * Returns a copy with the observed settings.
    * @param observed What the provider reported.
    * @returns The copy.

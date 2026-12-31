@@ -423,6 +423,7 @@ export class ChatStoreService {
   private readonly retryingSignal: WritableSignal<ReadonlyMap<string, ReplyRetryingPayload>> = signal(new Map());
   private readonly actionsSignal: WritableSignal<readonly (string | null)[]> = signal([]);
   private readonly stopsSignal: WritableSignal<readonly (string | null)[]> = signal([]);
+  private readonly choosingModeSignal: WritableSignal<readonly string[]> = signal([]);
   private readonly chatLoadsSignal: WritableSignal<readonly string[]> = signal([]);
   private readonly reloadsSignal: WritableSignal<readonly (string | null)[]> = signal([]);
   private readonly loadedSignal: WritableSignal<boolean> = signal(false);
@@ -966,6 +967,15 @@ export class ChatStoreService {
   public runningReplyOf(conversationId: string | null): Message | null {
     const replies = [...this.workingSignal().values()].filter(t => t.chatId === conversationId).sort((a, b) => a.sequence - b.sequence);
     return replies.find(t => t.status !== MessageStatus.Pending) ?? replies[0] ?? null;
+  }
+
+  public startedReplyOf(conversationId: string | null, teammateId: string): Message | null {
+    return [...this.workingSignal().values()]
+      .find(t => t.chatId === conversationId && t.teammateId === teammateId && t.status !== MessageStatus.Pending) ?? null;
+  }
+
+  public isChoosingMode(conversationId: string): boolean {
+    return this.choosingModeSignal().includes(conversationId);
   }
 
   public terminalNameOf(conversationId: string, terminalId: string): string | null {
@@ -1782,6 +1792,16 @@ export class ChatStoreService {
   }
 
   public async setMemberMode(conversationId: string, teammateId: string, mode: string | null): Promise<boolean> {
+    this.choosingModeSignal.update(t => [...t, conversationId]);
+    try {
+      return await this.saveMemberMode(conversationId, teammateId, mode);
+    }
+    finally {
+      this.choosingModeSignal.update(t => t.toSpliced(t.indexOf(conversationId), 1));
+    }
+  }
+
+  private saveMemberMode(conversationId: string, teammateId: string, mode: string | null): Promise<boolean> {
     return this.perform(async () => {
       await this.request(MethodName.ChatSetMemberMode, new ChatMemberModeParams(conversationId, teammateId, mode).toJson());
       await this.loadMembers(conversationId);
@@ -2398,11 +2418,24 @@ export class ChatStoreService {
   }
 
   public async cancel(messageId: string, conversationId: string | null = null): Promise<boolean> {
-    if (this.isCancelling(messageId))
+    return !Object.isNull(await this.cancelReply(messageId, conversationId));
+  }
+
+  public async stopAndGoOn(reply: Message, teammateId: string): Promise<boolean> {
+    if (this.startedReplyOf(reply.chatId, teammateId)?.id !== reply.id || await this.cancelReply(reply.id, reply.chatId) !== true)
       return false;
+    return await this.addWaiting(Resources.goOnMessage, reply.chatId, MessageDelivery.Queue, [], [], teammateId);
+  }
+
+  private async cancelReply(messageId: string, conversationId: string | null): Promise<boolean | null> {
+    if (this.isCancelling(messageId))
+      return null;
     this.cancellingSignal.update(t => new Set([...t, messageId]));
     try {
-      return await this.perform(() => this.stopReply(messageId), this.actionFailed(ChatAction.StopReply, messageId), conversationId, this.stopsSignal);
+      let isStopped = false;
+      const isDone = await this.perform(async () => { isStopped = await this.stopReply(messageId); }, this.actionFailed(ChatAction.StopReply, messageId),
+        conversationId, this.stopsSignal);
+      return isDone ? isStopped : null;
     }
     finally {
       this.cancellingSignal.update(t => new Set([...t].filter(u => u !== messageId)));
@@ -5100,10 +5133,14 @@ export class ChatStoreService {
     this.upsertMessage(reply);
   }
 
-  private stopReply(messageId: string): Promise<void> {
-    return ChatStoreService.unlessRefused(() => ChatStoreService.unlessOverdue(async () => {
-      this.takeReply(Message.fromJson(await this.request(MethodName.MessageCancel, new MessageIdParams(messageId).toJson())));
-    }, () => this.stopReply(messageId)));
+  private async stopReply(messageId: string): Promise<boolean> {
+    let isStopped = false;
+    await ChatStoreService.unlessRefused(() => ChatStoreService.unlessOverdue(async () => {
+      const reply = Message.fromJson(await this.request(MethodName.MessageCancel, new MessageIdParams(messageId).toJson()));
+      this.takeReply(reply);
+      isStopped = reply.status === MessageStatus.Cancelled;
+    }, async () => { isStopped = await this.stopReply(messageId); }));
+    return isStopped;
   }
 
   private async perform(action: () => Promise<void>, report: (message: string, error: unknown) => void,

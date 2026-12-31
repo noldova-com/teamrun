@@ -180,6 +180,10 @@ export class WakeTurn implements ITurnListener {
     this.forward(t => t.onSteerable?.(steer, hold));
   }
 
+  public onModeSwitchable(switchTo: ((mode: string) => Promise<boolean>) | null): void {
+    this.forward(t => t.onModeSwitchable?.(switchTo));
+  }
+
   public onApprovalRequested(ask: ApprovalAsk, signal?: AbortSignal): Promise<string> {
     return this.relayAsync(t => t.onApprovalRequested(ask, signal));
   }

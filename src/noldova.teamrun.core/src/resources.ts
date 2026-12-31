@@ -228,6 +228,7 @@ export class Resources {
   public static readonly automationModeOffered: string = `${Resources.automationModeRaised} Allow that in its menu or choose another mode, then turn it on.`;
   public static readonly automationModeChanged: string = "Turned off: what its permission mode allows changed since it was saved. "
     + "Edit it and choose a mode, then turn it on.";
+  public static readonly modeUnconfirmed: string = "the agent didn't confirm the new permission mode.";
   public static readonly automationModeOutdated: string = "The permission mode changed since you opened this. Close it and open it again.";
   public static readonly automationOfferPassed: string = "Nothing was allowed: this changed in the meantime. Look at it again.";
   public static readonly automationOtherRepository: string = "Turned off: another repository has this address on GitHub now. "
@@ -5207,6 +5208,10 @@ export class Resources {
 
   public static formatSteeredMessageNotKept(chatId: string, failureKind: string): string {
     return `A message steered into a reply in the chat ${chatId} wasn't kept in the chat: ${failureKind}.`;
+  }
+
+  public static formatModeUnconfirmed(replyId: string, failureKind: string): string {
+    return `The reply ending in "${replyId.slice(-Resources.loggedIdLength)}" didn't confirm the chosen permission mode: ${failureKind}.`;
   }
 
   public static formatSteerUnknown(replyId: string, failureKind: string): string {
