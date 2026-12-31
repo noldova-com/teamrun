@@ -7,6 +7,7 @@
  */
 
 import type { IOpeningSight } from "../../interfaces/i-opening-sight.ts";
+import { OpeningBuilds } from "../../opening-builds.ts";
 import { OpeningChat } from "../../opening-chat.ts";
 import { OpeningTable } from "../../opening-table.ts";
 import { OpeningSight } from "./opening-sight.fixture.ts";
@@ -21,8 +22,10 @@ export class OpeningTableFixture {
     for (const each of OpeningChat.ALL)
       for (const t of OpeningTable.actionsOf(each)) {
         const isChosen = each === chat && t === action;
-        table.add(true, each, t, isChosen ? released : new OpeningSight(200));
-        table.add(false, each, t, isChosen ? current : new OpeningSight(210));
+        for (const build of OpeningBuilds.NUMBERS) {
+          table.add(true, build, each, t, isChosen ? released : new OpeningSight(200));
+          table.add(false, build, each, t, isChosen ? current : new OpeningSight(210));
+        }
       }
     return table;
   }

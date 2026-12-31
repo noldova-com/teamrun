@@ -99,8 +99,27 @@ export class WorksServiceTests {
     await works.replyAsync(id, "r6", "gone");
 
     const { replies } = await works.service.listAsync();
-    Assert.areEqual(JSON.stringify([["r4", "Please yes", "The map is **done**."], ["r5", "It's fine.", ""], ["r6", "", ""]]),
-      JSON.stringify(replies.map(t => [t.id, t.asked, t.said])));
+    Assert.areEqual(JSON.stringify([["r4", "Please yes", "The map is **done**.", "Please yes"], ["r5", "It's fine.", "", "Please check"], ["r6", "", "", ""]]),
+      JSON.stringify(replies.map(t => [t.id, t.asked, t.said, t.startedWith])));
+  }
+
+  @TestMethod
+  public async saysWhatStartedTheWorkOfAReplyThatTeamRunWokeAndNeverItsOwnWords(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await using works = new Works(host);
+    const { id } = await host.createChatAsync();
+    const wake = { [ProtocolResources.sourceField]: ProtocolResources.chatWakeSource };
+
+    await works.askAsync(id, "release");
+    await works.replyAsync(id, "r1", "release", "bob");
+    await works.endAsync("r1");
+    await works.askAsync(id, "woken", null, { ...wake, [ProtocolResources.wakeSourceMessageField]: "r1" });
+    await works.replyAsync(id, "r2", "woken", "bob");
+    await works.askAsync(id, "alone", null, wake);
+    await works.replyAsync(id, "r3", "alone", "tess");
+
+    Assert.areEqual(JSON.stringify([["r2", "Please release", "Please release"], ["r3", "", ""]]),
+      JSON.stringify((await works.service.listAsync()).replies.map(t => [t.id, t.asked, t.startedWith])));
   }
 
   @TestMethod

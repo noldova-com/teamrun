@@ -547,6 +547,13 @@ describe("TodayViewComponent", () => {
     expect(today.headings()).toEqual(["Needs you 1"]);
   });
 
+  it("keeps the flag of a teammate that is gone, and says that a teammate raised it", async () => {
+    today.flag("f1", "c3", "gone", "Look at this.", 65);
+    await today.openAsync();
+
+    expect(PartReads.text(Required.of(today.rows()[0]), ".name")).toBe(Resources.wakeTeammateName);
+  });
+
   it("says when the work couldn't be read, and reads it again when asked", async () => {
     today.context.fail(MethodName.WorkList, "The engine is busy.");
     await today.openAsync();
@@ -562,7 +569,7 @@ describe("TodayViewComponent", () => {
   it("shows the plan's step a teammate is at", async () => {
     today.reply("w1", "c1", "tester", 4, [new MessageDetail(0, DetailKind.Plan, "",
       new ReplyPlan([new PlanStep("Read it", PlanStepStatus.InProgress, "Reading it")], null).toJson(), SampleData.timestamp)]);
-    today.works = new WorkList([new WorkingReply("w1", "Check the map", "")], []);
+    today.works = new WorkList([new WorkingReply("w1", "Check the whole map", "", "")], []);
     await today.openAsync();
 
     expect(today.texts()).toEqual(["Tester | Reading it | Trail notes | 4 min"]);

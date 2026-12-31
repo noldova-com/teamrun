@@ -109,6 +109,26 @@ describe("PullRequestRowComponent", () => {
     }
   });
 
+  it("lights the row and shows its button only under the pointer, while its menu is open or for the keyboard, not for the focus a click leaves", async () => {
+    context.answerModule("git-github.readPullRequestActions", () => actionsOf(null, [MergeMethod.Squash]).toJson());
+    const isLit = (): boolean => getComputedStyle(PartReads.one(element(), ".row"), "::before").backgroundColor !== "rgba(0, 0, 0, 0)";
+    const seen = (): unknown[] => [isLit(), getComputedStyle(PartReads.one(element(), ".act")).opacity];
+    await page.elementLocator(PartReads.one(element(), ".title")).hover();
+    await userEvent.click(await Wait.until(() => more()));
+    await Wait.until(() => expect(menu().length).toBeGreaterThan(0));
+    await userEvent.unhover(element());
+    const open = seen();
+    await userEvent.click(more());
+    await Wait.until(() => expect(menu()).toEqual([]));
+    const pointed = seen();
+    await userEvent.unhover(element());
+    const left = [...seen(), element().contains(document.activeElement)];
+    await userEvent.tab({ shift: true });
+
+    expect([open, pointed, left]).toEqual([[true, "1"], [true, "1"], [false, "0", true]]);
+    expect([...seen(), element().contains(document.activeElement)]).toEqual([true, "1", true]);
+  });
+
   it("shows no button to an account that may do nothing, nor on a pull request that has ended", async () => {
     context.answerModule("git-github.readPullRequestActions",
       () => new PullRequestActions(seen, "main", PullRequestBlock.NoRight, PullRequestBlock.NoRight, [], [], false, false, null).toJson());

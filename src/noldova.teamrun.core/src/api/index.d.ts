@@ -4072,7 +4072,9 @@ export interface IChatEngine {
    * order they were added. A send that fails keeps the message with its failure, and the next goes. They are kept in
    * the database: after a restart, `reconcileAsync` sends them.
    * A Steer message goes into a running reply once its turn offers a steer through `ITurnListener.onSteerable`, one at a time per chat:
-   * the reply of a teammate it names, or any running reply when it names none. Taken, it leaves the waiting messages and is kept in the
+   * the reply of the one teammate it is for. It is for the teammates it mentions and those whose flags it answers; only when there are none is it
+   * for the chosen teammate it carries, and with none chosen for any running reply. A message for several goes into no reply: it waits, and then
+   * goes to each of them once. Taken, it leaves the waiting messages and is kept in the
    * chat as a person's message whose `Text` detail names that reply in `Resources.steeredIntoField`, with its files copied as a sent
    * message's; refused, or with a file that can't be copied, it waits as Queue. One the provider never answered for is listed with
    * `Resources.steerUncertain` and goes only when the person sends or edits it. Until a reply offers a steer, it waits like Queue.

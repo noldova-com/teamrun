@@ -223,7 +223,7 @@ export class Resources {
   public static readonly automationCannotWrite: string = "who caused it can't write to the repository any more";
   public static readonly automationRepositoryUnseen: string = "the GitHub account doesn't see the repository any more";
   public static readonly automationNotAnswered: string = "GitHub couldn't be asked for an hour whether this may start";
-  public static readonly automationModeRaised: string = "Turned off: its permission mode allows more now than when it was saved.";
+  public static readonly automationModeRaised: string = "Turned off: it may do more now than when you saved it.";
   public static readonly automationModeUnclear: string = "Turned off: TeamRun can't tell any more what its permission mode allows.";
   public static readonly automationModeOffered: string = `${Resources.automationModeRaised} Allow that in its menu or choose another mode, then turn it on.`;
   public static readonly automationModeChanged: string = "Turned off: what its permission mode allows changed since it was saved. "
@@ -1361,10 +1361,13 @@ export class Resources {
   public static readonly deleteOldWorks: string = "DELETE FROM works WHERE endedAt IS NOT NULL AND (endedAt < ? "
     + "OR id IN (SELECT id FROM works WHERE endedAt IS NOT NULL ORDER BY endedAt DESC LIMIT -1 OFFSET ?))";
   public static readonly selectWorkingReplies: string =
-    `SELECT json_object('id', r.id, 'asked', substr(coalesce(${Resources.formatLastText("a", DetailKind.Text)}, ''), 1, ${Resources.workAskedLength}), `
-    + `'said', substr(coalesce(${Resources.formatLastText("p", DetailKind.Text)}, ''), 1, ${Resources.workTextLength})) AS json `
+    "SELECT json_object('id', r.id, "
+    + `'asked', substr(coalesce(${Resources.formatAskedText("a")}, ${Resources.formatAskedText("n")}, ''), 1, ${Resources.workAskedLength}), `
+    + `'said', substr(coalesce(${Resources.formatLastText("p", DetailKind.Text)}, ''), 1, ${Resources.workTextLength}), `
+    + `'startedWith', substr(coalesce(${Resources.formatAskedText("n")}, ''), 1, ${Resources.workAskedLength})) AS json `
     + `FROM (SELECT * FROM messages INDEXED BY IX_messages_chatId_sequence_open WHERE ${Resources.isOpenReply}) r `
     + `LEFT JOIN messages a ON a.id = json_extract(${Resources.formatStoredJson("r")}, '$.inReplyTo') `
+    + "LEFT JOIN messages n ON n.id = (SELECT w.messageId FROM workMessages t JOIN works w ON w.id = t.workId WHERE t.messageId = r.id) "
     + "LEFT JOIN messages p ON p.id = (SELECT f.messageId FROM messageFacts f WHERE f.isFinished = 1 "
     + `AND f.teammateId IS json_extract(${Resources.formatStoredJson("r")}, '$.teammateId') AND f.chatId = r.chatId ORDER BY f.endedAt DESC LIMIT 1) `
     + "ORDER BY r.chatId, r.sequence";
@@ -5998,6 +6001,11 @@ export class Resources {
     return `(SELECT json_extract(d.value, '$.text') FROM ${Resources.formatStoredSteps(row)} d WHERE json_extract(d.value, '$.kind') = '${kind}' `
       + `AND json_type(d.value, '$.parentSequence') IS NULL AND trim(json_extract(d.value, '$.text'), '${Resources.textBlanks}') <> '' `
       + "ORDER BY d.key DESC LIMIT 1)";
+  }
+
+  private static formatAskedText(row: string): string {
+    return `iif(EXISTS (SELECT 1 FROM ${Resources.formatStoredSteps(row)} d `
+      + `WHERE json_extract(d.value, '$.payload.source') = '${ProtocolResources.chatWakeSource}'), NULL, ${Resources.formatLastText(row, DetailKind.Text)})`;
   }
 
   private static formatStoredSteps(row: string): string {

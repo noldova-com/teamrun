@@ -13,8 +13,10 @@ LICENSE file in the root directory of this source tree.
     @if (need().isReady && question() === null) {
       <span class="actions">
         @if (need().methods.length === 1) {
-          <button type="button" nol-button [variant]="secondary" [attr.aria-describedby]="contextIds()"
-            (click)="merge(need().methods[0])">{{ resources.actingMergeLabel }}</button>
+          @for (method of need().methods; track method) {
+            <button type="button" nol-button [variant]="secondary" [attr.aria-describedby]="contextIds()"
+              (click)="merge(method)">{{ resources.actingMergeLabel }}</button>
+          }
         } @else {
           <button type="button" nol-button [variant]="secondary" [attr.aria-describedby]="contextIds()" [nolMenuTriggerFor]="methods"
             [nolMenuAlignment]="end">{{ resources.actingMergeLabel }}</button>

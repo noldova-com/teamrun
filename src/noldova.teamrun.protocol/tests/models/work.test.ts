@@ -15,7 +15,7 @@ import { MessageStatus, Work, WorkClearParams, WorkingReply, WorkList, WorkOutco
 export class WorkTests {
   @TestMethod
   public keepsItsValuesOverTheWire(): void {
-    const reply = new WorkingReply("r2", "Check the build", "It's red.");
+    const reply = new WorkingReply("r2", "Check the build", "It's red.", "Release it");
     const finished = new Work("m2", "", "No access", false, "2026-12-30T08:00:00.000Z", "2026-12-30T08:05:00.000Z", "c2", "r4", MessageStatus.Failed, "t2",
       ["t1", "t2"]);
     const result = new WorkResult("r4 2026", WorkOutcome.Checked, 2, "The map is drawn.", "c2", "r4", null, "2026-12-30T08:06:00.000Z");
@@ -24,7 +24,7 @@ export class WorkTests {
 
     Assert.areEqual(JSON.stringify(list.toJson()), JSON.stringify(WorkList.fromJson(list.toJson()).toJson()));
     Assert.areEqual(JSON.stringify({
-      replies: [{ id: "r2", asked: "Check the build", said: "It's red." }],
+      replies: [{ id: "r2", asked: "Check the build", said: "It's red.", startedWith: "Release it" }],
       finished: [{
         id: "m2", text: "", answer: "No access", isFromPerson: false, startedAt: "2026-12-30T08:00:00.000Z", endedAt: "2026-12-30T08:05:00.000Z",
         chatId: "c2", replyId: "r4", status: "Failed", teammateId: "t2", teammateIds: ["t1", "t2"]
@@ -59,7 +59,7 @@ export class WorkTests {
 
   @TestMethod
   public refusesAReplyWithoutItsId(): void {
-    Assert.throws(() => new WorkingReply(" ", "Check the build", ""), ArgumentException);
+    Assert.throws(() => new WorkingReply(" ", "Check the build", "", ""), ArgumentException);
   }
 
   @TestMethod

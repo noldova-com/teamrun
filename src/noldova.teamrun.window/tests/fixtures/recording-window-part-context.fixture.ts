@@ -294,6 +294,10 @@ export class RecordingWindowPartContext implements IWindowPartContext {
     };
   }
 
+  public onDocumentLeaving(_document: string, _listener: (instance: string) => Promise<void>): () => void {
+    throw new Error("The fixture follows no leaving tabs.");
+  }
+
   public onTabRenamed(_name: string, _listener: (instance: string, title: string) => void): () => void {
     throw new Error("The fixture follows no renamed tabs.");
   }

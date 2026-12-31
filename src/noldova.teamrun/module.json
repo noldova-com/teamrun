@@ -5,7 +5,7 @@
   "description": "Holds chats with AI agents from several providers as teammates, and lets people follow and approve their work.",
   "parts": ["runtime", "window", "cli"],
   "dependencies": { "checkpoints": "0.0.31", "terminal": "0.0.33" },
-  "optionalDependencies": { "browser": "0.0.32", "computer-use": "0.0.11", "git": "0.0.93", "git-github": "0.0.93" },
+  "optionalDependencies": { "browser": "0.0.32", "computer-use": "0.0.11", "git": "0.0.94", "git-github": "0.0.94" },
   "noldovaDesktop": ">=0.0.99 <0.1.0",
   "contributes": {
     "methods": [
@@ -48,25 +48,25 @@
       "teamrun.notPutBackChanged", "teamrun.automationsChanged", "teamrun.worksChanged"
     ],
     "commands": [
-      "teamrun.showTeammates", "teamrun.showProviders", "teamrun.showArchivedChats", "teamrun.showMcpServers", "teamrun.showComputerUseGrants", "teamrun.showOutsideSessions", "teamrun.showToday", "teamrun.showOrganizationChat", "teamrun.hideOrganizationChat",
+      "teamrun.showTeammates", "teamrun.showAutomations", "teamrun.showProviders", "teamrun.showArchivedChats", "teamrun.showMcpServers", "teamrun.showComputerUseGrants", "teamrun.showOutsideSessions", "teamrun.showToday", "teamrun.showOrganizationChat", "teamrun.hideOrganizationChat",
       "teamrun.newConversation", "teamrun.openProject", "teamrun.openBrowser", "teamrun.searchConversations", "teamrun.focusComposer", "teamrun.quote", "teamrun.quoteInNewChat", "teamrun.searchSelection", "teamrun.openSelectedFile", "teamrun.showSelectedFile", "teamrun.openChatPage",
       "teamrun.stopReply", "teamrun.previousConversation", "teamrun.nextConversation", "teamrun.moveRowUp", "teamrun.moveRowDown",
       "teamrun.showDataFolder", "teamrun.showBackupsFolder", "teamrun.letBackupsGo", "teamrun.showKeptBackup", "teamrun.openDocumentation", "teamrun.openChat", "teamrun.undoArchive", "teamrun.enableProvider", "teamrun.updateProvider", "teamrun.reload", "teamrun.newChatTerminal"
     ],
-    "notifications": ["teamrun.messageNotSent", "teamrun.chatActionFailed", "teamrun.chatArchived", "teamrun.loadFailed", "teamrun.replyFailed", "teamrun.diskWaiting", "teamrun.backupsStopped", "teamrun.providerUpdateAvailable", "teamrun.providerUpdateInstalled", "teamrun.providerUpdateFailed"],
+    "notifications": ["teamrun.messageNotSent", "teamrun.chatActionFailed", "teamrun.chatArchived", "teamrun.loadFailed", "teamrun.replyFailed", "teamrun.automationWaits", "teamrun.automationOff", "teamrun.diskWaiting", "teamrun.backupsStopped", "teamrun.providerUpdateAvailable", "teamrun.providerUpdateInstalled", "teamrun.providerUpdateFailed"],
     "views": ["teamrun.projects", "teamrun.changes", "teamrun.chatChanges", "teamrun.backgroundTasks", "teamrun.activity", "teamrun.plan", "teamrun.subAgents", "teamrun.pages"],
     "statusBarItems": ["teamrun.planUsage"],
     "topBarActions": ["teamrun.chatPage"],
     "menus": ["teamrun.chats"],
-    "documents": ["teamrun.conversation", "teamrun.image", "teamrun.organization", "teamrun.teammates", "teamrun.providers", "teamrun.mcpServers", "teamrun.computerUseGrants", "teamrun.outsideConnection", "teamrun.archivedChats", "teamrun.today", "teamrun.page", "teamrun.canvas"],
+    "documents": ["teamrun.conversation", "teamrun.image", "teamrun.organization", "teamrun.teammates", "teamrun.automations", "teamrun.providers", "teamrun.mcpServers", "teamrun.computerUseGrants", "teamrun.outsideConnection", "teamrun.archivedChats", "teamrun.today", "teamrun.page", "teamrun.canvas"],
     "placeholders": ["teamrun.noChat"],
-    "settings": ["teamrun.chainHopLimit", "teamrun.chainTurnLimit", "teamrun.replyStepLimit", "teamrun.preventSleep", "teamrun.titleModel", "teamrun.showLiveStep", "teamrun.showTokenCounts", "teamrun.showLastTextOnly", "teamrun.openFailedSteps", "teamrun.showFinishedTasks", "teamrun.otherChatMessages", "teamrun.emptyReplies", "teamrun.groupMinutes", "teamrun.otherChatFlags", "teamrun.messageFooter", "teamrun.sendKey", "teamrun.whileReplying", "teamrun.imageOpenMode", "teamrun.organizationMessageFlow", "teamrun.newTerminals", "teamrun.runOpensIn", "teamrun.manageTeammates", "teamrun.manageProviders", "teamrun.providerUpdates", "teamrun.manageMcpServers", "teamrun.manageComputerUse", "teamrun.idleCompaction", "teamrun.claudeMemory", "teamrun.outsideSessions", "teamrun.outsidePort", "teamrun.connectOutsideAgents", "teamrun.dataFolder", "teamrun.dailyBackup", "teamrun.backupsFolder"],
+    "settings": ["teamrun.chainHopLimit", "teamrun.chainTurnLimit", "teamrun.replyStepLimit", "teamrun.preventSleep", "teamrun.titleModel", "teamrun.showLiveStep", "teamrun.showTokenCounts", "teamrun.showLastTextOnly", "teamrun.openFailedSteps", "teamrun.showFinishedTasks", "teamrun.otherChatMessages", "teamrun.emptyReplies", "teamrun.groupMinutes", "teamrun.otherChatFlags", "teamrun.messageFooter", "teamrun.sendKey", "teamrun.whileReplying", "teamrun.imageOpenMode", "teamrun.organizationMessageFlow", "teamrun.newTerminals", "teamrun.runOpensIn", "teamrun.manageTeammates", "teamrun.manageAutomations", "teamrun.manageProviders", "teamrun.providerUpdates", "teamrun.manageMcpServers", "teamrun.manageComputerUse", "teamrun.idleCompaction", "teamrun.claudeMemory", "teamrun.outsideSessions", "teamrun.outsidePort", "teamrun.connectOutsideAgents", "teamrun.dataFolder", "teamrun.dailyBackup", "teamrun.backupsFolder"],
     "settingsPages": ["teamrun.abilities", "teamrun.apiKeys", "teamrun.instructions", "teamrun.scratchFolders", "teamrun.privateFolders"],
     "tools": [
       "teamrun_list_projects", "teamrun_list_chats", "teamrun_list_messages", "teamrun_read_content", "teamrun_read_cut", "teamrun_list_approvals", "teamrun_list_providers",
       "teamrun_check_provider", "teamrun_list_teammates", "teamrun_own_settings", "teamrun_list_reminders", "teamrun_open_panel", "teamrun_close_panel", "teamrun_open_project",
       "teamrun_forget_project", "teamrun_create_chat", "teamrun_rename_chat", "teamrun_move_chat", "teamrun_archive_chat", "teamrun_unarchive_chat", "teamrun_delete_chat", "teamrun_add_teammate_to_chat", "teamrun_give_issue",
-      "teamrun_remove_teammate_from_chat", "teamrun_attach_chat_folder", "teamrun_add_chat_folder", "teamrun_remove_chat_folder", "teamrun_send_message", "teamrun_message_report", "teamrun_reset_session", "teamrun_move_command_to_background", "teamrun_answer_person", "teamrun_take_waiting_messages", "teamrun_flag_for_person", "teamrun_remove_flag", "teamrun_cancel_reminder", "teamrun_set_chat_settings", "teamrun_organization_place", "teamrun_read_organization", "teamrun_start_sub_agent", "teamrun_wait_sub_agents", "teamrun_stop_sub_agent", "teamrun_run_in_background", "teamrun_cancel_replies", "teamrun_create_teammate", "teamrun_update_teammate", "teamrun_move_teammates",
+      "teamrun_remove_teammate_from_chat", "teamrun_attach_chat_folder", "teamrun_add_chat_folder", "teamrun_remove_chat_folder", "teamrun_send_message", "teamrun_message_report", "teamrun_reset_session", "teamrun_move_command_to_background", "teamrun_answer_person", "teamrun_take_waiting_messages", "teamrun_flag_for_person", "teamrun_remove_flag", "teamrun_cancel_reminder", "teamrun_set_chat_settings", "teamrun_propose_automation", "teamrun_organization_place", "teamrun_read_organization", "teamrun_start_sub_agent", "teamrun_wait_sub_agents", "teamrun_stop_sub_agent", "teamrun_run_in_background", "teamrun_cancel_replies", "teamrun_create_teammate", "teamrun_update_teammate", "teamrun_move_teammates",
       "teamrun_delete_teammate", "teamrun_create_organization", "teamrun_rename_organization", "teamrun_move_organization",
       "teamrun_delete_organization", "teamrun_create_unit_type", "teamrun_rename_unit_type", "teamrun_delete_unit_type", "teamrun_create_unit", "teamrun_update_unit", "teamrun_move_unit", "teamrun_delete_unit", "teamrun_place_teammate",
       "teamrun_remove_teammate_from_organization", "teamrun_show_page", "teamrun_list_pages", "teamrun_read_page", "teamrun_edit_page",

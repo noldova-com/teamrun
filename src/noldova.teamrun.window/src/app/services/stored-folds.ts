@@ -6,23 +6,23 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { DestroyRef, type WritableSignal, inject, signal } from "@angular/core";
+import { DestroyRef, inject, signal, type WritableSignal } from "@angular/core";
 
 import "@noldova/context.core";
 
-export abstract class GroupFolds<T extends string> {
-  private readonly storageKey: string;
+export abstract class StoredFolds<T extends string> {
+  private readonly key: string;
   private readonly groups: readonly T[];
   private readonly closedAtFirst: readonly T[];
   private readonly closed: WritableSignal<readonly T[]>;
 
-  protected constructor(storageKey: string, groups: readonly T[], closedAtFirst: readonly T[]) {
-    this.storageKey = storageKey;
+  protected constructor(key: string, groups: readonly T[], closedAtFirst: readonly T[] = []) {
+    this.key = key;
     this.groups = groups;
     this.closedAtFirst = closedAtFirst;
     this.closed = signal(this.read());
     const listener = (event: StorageEvent): void => {
-      if (event.key === this.storageKey)
+      if (event.key === key)
         this.closed.set(this.read());
     };
     globalThis.addEventListener("storage", listener);
@@ -36,7 +36,7 @@ export abstract class GroupFolds<T extends string> {
   public toggle(group: T): void {
     this.closed.set(this.isOpen(group) ? [...this.closed(), group] : this.closed().filter(t => t !== group));
     try {
-      globalThis.localStorage.setItem(this.storageKey, JSON.stringify(this.closed()));
+      globalThis.localStorage.setItem(this.key, JSON.stringify(this.closed()));
     }
     catch {
       return;
@@ -46,7 +46,7 @@ export abstract class GroupFolds<T extends string> {
   private read(): readonly T[] {
     let value: unknown;
     try {
-      value = JSON.parse(globalThis.localStorage.getItem(this.storageKey) ?? "null");
+      value = JSON.parse(globalThis.localStorage.getItem(this.key) ?? "null");
     }
     catch {
       return this.closedAtFirst;

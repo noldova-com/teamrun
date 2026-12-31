@@ -45,16 +45,16 @@ LICENSE file in the root directory of this source tree.
     <p class="hint nol-teamrun-unread" role="alert">{{ message }}</p>
   }
   <div class="list" [class.is-without-next]="!showsNext()" [class.is-without-last]="!showsLast()">
-    @for (group of groups(); track group.label) {
-      <h3 class="group">{{ group.label }}</h3>
-      @if (group.isSignedOut) {
+    @for (group of groups(); track group.section) {
+      <ng-container [ngTemplateOutlet]="heading" [ngTemplateOutletContext]="{ $implicit: group.section, label: group.label, trouble: troubleOf(group) }" />
+      @if (group.isSignedOut && folds.isOpen(group.section)) {
         <div class="sign-in">
           <span class="sign-in-text">{{ signedOutNote }}</span>
           <button type="button" nol-button class="nol-teamrun-sign-in" [variant]="variants.Secondary" (click)="signIn()">{{ resources.signInLabel }}</button>
         </div>
       }
-      <ul class="rows">
-        @for (automation of group.automations; track automation.id) {
+      <ul class="rows" [id]="resources.formatAutomationSectionId(group.section)">
+        @for (automation of folds.isOpen(group.section) ? group.automations : []; track automation.id) {
           <li nol-teamrun-automation-row class="nol-teamrun-item" [store]="store" [automation]="automation" [last]="automations.lastRunOf(automation)"
             [chats]="chatsOf(automation)" [now]="now()" [isBusy]="automations.isBusy()" [isHeld]="isHeld()"
             [showsNext]="showsNext()" [showsLast]="showsLast()"
@@ -64,28 +64,45 @@ LICENSE file in the root directory of this source tree.
       </ul>
     }
   </div>
-  <div class="runs">
-    @for (day of days(); track day.label) {
-      <h3 class="group">{{ day.label }}</h3>
-      <ul class="rows">
-        @for (run of day.runs; track run.id) {
-          <li class="nol-teamrun-automation-run" [attr.data-state]="run.state">
-            @if (run.chatId; as chatId) {
-              <button type="button" class="run" [nolTooltip]="wordsOf(run)" [nolTooltipTruncated]="true" [nolTooltipAnchor]="reasonSelector" (click)="openChat(chatId)">
-                <ng-container [ngTemplateOutlet]="line" [ngTemplateOutletContext]="{ $implicit: run }" /></button>
-            } @else {
-              <div class="run" [nolTooltip]="wordsOf(run)" [nolTooltipTruncated]="true" [nolTooltipAnchor]="reasonSelector">
-                <ng-container [ngTemplateOutlet]="line" [ngTemplateOutletContext]="{ $implicit: run }" /></div>
+  @if (days().length > 0) {
+    <div class="runs">
+      <ng-container [ngTemplateOutlet]="heading" [ngTemplateOutletContext]="{ $implicit: sections.Runs, label: resources.automationRunsLabel, trouble: runsTrouble() }" />
+      <div class="days" [id]="resources.formatAutomationSectionId(sections.Runs)">
+        @for (day of folds.isOpen(sections.Runs) ? days() : []; track day.label) {
+          <h4 class="group">{{ day.label }}</h4>
+          <ul class="rows">
+            @for (run of day.runs; track run.id) {
+              <li class="nol-teamrun-automation-run" [attr.data-state]="run.state">
+                @if (run.chatId; as chatId) {
+                  <button type="button" class="run" [nolTooltip]="wordsOf(run)" [nolTooltipTruncated]="true" [nolTooltipAnchor]="reasonSelector"
+                    (click)="openChat(chatId)">
+                    <ng-container [ngTemplateOutlet]="line" [ngTemplateOutletContext]="{ $implicit: run }" /></button>
+                } @else {
+                  <div class="run" [nolTooltip]="wordsOf(run)" [nolTooltipTruncated]="true" [nolTooltipAnchor]="reasonSelector">
+                    <ng-container [ngTemplateOutlet]="line" [ngTemplateOutletContext]="{ $implicit: run }" /></div>
+                }
+              </li>
             }
-          </li>
+          </ul>
         }
-      </ul>
-    }
-  </div>
+      </div>
+    </div>
+  }
 </div>
 <ng-template #line let-run>
   <span class="run-time">{{ times.time(run.startedAt ?? run.dueAt) }}</span>
   <span class="nol-teamrun-status-dot" [class]="dotOf(run)" aria-hidden="true"></span>
   <span class="run-name">{{ run.name }}</span>
   <span class="run-reason" data-truncates>{{ wordsOf(run) }}</span>
+</ng-template>
+<ng-template #heading let-section let-label="label" let-trouble="trouble">
+  <nol-section-header class="section" [uppercase]="true" [label]="label" [collapsible]="true" [controls]="resources.formatAutomationSectionId(section)"
+    [expanded]="folds.isOpen(section)" (expandedChange)="folds.toggle(section)">
+    <span nolSectionHeaderDetail>
+      @if (trouble !== null && !folds.isOpen(section)) {
+        <span class="nol-teamrun-status-dot" role="img" [class]="troubleDot(trouble)" [attr.aria-label]="troubleWords(trouble)"
+          [nolTooltip]="troubleWords(trouble)"></span>
+      }
+    </span>
+  </nol-section-header>
 </ng-template>

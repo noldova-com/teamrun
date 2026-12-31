@@ -22,14 +22,16 @@ describe("WorkWords", () => {
   });
 
   it.each([
-    ["ok", "The map is drawn.", "The map is drawn."],
-    ["1.25", "The map is drawn.", "The map is drawn."],
-    ["stay with thicker!", "The map is drawn.", "The map is drawn."],
-    ["draw the map again", "The map is drawn.", "draw the map again"],
-    ["ok", "", "ok"],
-    ["", "The map is drawn.", "The map is drawn."],
-    ["地图上所有小屋的名字都要改成德语", "The map is drawn.", "地图上所有小屋的名字都要改成德语"]
-  ])("says %j after %j as %j, so a short answer never stands alone", (asked, said, expected) => {
-    expect(WorkWords.ofReply(asked, said)).toBe(expected);
+    ["ok", "The map is drawn.", "Draw the whole map", "The map is drawn."],
+    ["1.25", "The map is drawn.", "", "The map is drawn."],
+    ["stay with thicker!", "The map is drawn.", "", "The map is drawn."],
+    ["draw the map again", "The map is drawn.", "Draw the whole map", "draw the map again"],
+    ["ok", "", "Draw the whole map", "Draw the whole map"],
+    ["ok", "", "ok", ""],
+    ["ok", "", "", ""],
+    ["", "The map is drawn.", "", "The map is drawn."],
+    ["地图上所有小屋的名字都要改成德语", "The map is drawn.", "", "地图上所有小屋的名字都要改成德语"]
+  ])("says %j after %j in work begun with %j as %j, so a short answer never stands alone", (asked, said, startedWith, expected) => {
+    expect(WorkWords.ofReply(asked, said, startedWith)).toBe(expected);
   });
 });

@@ -360,6 +360,7 @@ export class Resources {
   public static readonly stoppedByField: string = "stoppedBy";
   public static readonly askedField: string = "asked";
   public static readonly saidField: string = "said";
+  public static readonly startedWithField: string = "startedWith";
   public static readonly unreadField: string = "unread";
   public static readonly wakeLostEnd: string = "lost";
   public static readonly wakeChatDeletedEnd: string = "chatDeleted";

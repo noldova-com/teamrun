@@ -13,5 +13,8 @@ import { ContextMenuTriggerDirective } from "@noldova/ui.components.angular";
 
 @Directive({ selector: "[nolTeamrunContextMenuOpened]" })
 export class ContextMenuOpenedDirective {
-  public readonly nolTeamrunContextMenuOpened: OutputRef<void> = outputFromObservable(inject(ContextMenuTriggerDirective).opened);
+  private readonly trigger: ContextMenuTriggerDirective = inject(ContextMenuTriggerDirective);
+
+  public readonly nolTeamrunContextMenuOpened: OutputRef<void> = outputFromObservable(this.trigger.opened);
+  public readonly nolTeamrunContextMenuClosed: OutputRef<void> = outputFromObservable(this.trigger.closed);
 }

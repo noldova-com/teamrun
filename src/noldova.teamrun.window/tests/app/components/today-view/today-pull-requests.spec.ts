@@ -11,8 +11,8 @@ import { page, userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
 import { RuntimeRequestException } from "@noldova/desktop.window";
-import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostingNames, HostSignIn, MergeMethod, type MergeRule, PullRequestActions, PullRequestBlock,
-  ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
+import { BranchPullRequest, BranchQuery, CheckState, HostAccount, HostingNames, HostSignIn, MergeMethod, MergeRule, MergeRuleKind,
+  PullRequestActions, PullRequestBlock, ReferenceState, ReviewDecision } from "@noldova/git.hosting.protocol";
 import { MethodName, PushedRepository, TeammateIdParams, TeammateIssueList, TeammatePullRequestList, WorkList } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
@@ -183,24 +183,41 @@ describe("Pull requests on Today", () => {
     expect([pullRequests(), today.headings()]).toEqual([[], []]);
   });
 
-  it("asks GitHub once for each commit and review decision, and again at the next read only while GitHub doesn't know", async () => {
+  it("asks GitHub again each time the pull request is read again, and not when the page is shown again", async () => {
     put(1, ["builder"], CheckState.Succeeded);
-    offer([], PullRequestBlock.NotKnown);
+    offer([], PullRequestBlock.Conflict);
     await showAsync();
     await Wait.until(() => expect(mergeReads()).toBe(1));
-    offer([], PullRequestBlock.Conflict);
-    await readAgainAsync();
-    await Wait.until(() => expect(mergeReads()).toBe(2));
-    await readAgainAsync();
     await today.concealAsync();
     await today.revealAsync();
-    expect(mergeReads()).toBe(2);
+    await today.settleAsync();
+    expect([mergeReads(), pullRequests()]).toEqual([1, []]);
     offer([MergeMethod.Squash]);
-    put(1, ["builder"], CheckState.Succeeded, ReferenceState.Open, ReviewDecision.Waiting);
     await readAgainAsync();
-    await Wait.until(() => expect(pullRequests()).toHaveLength(1));
+    await Wait.until(() => expect(pullRequests()).toEqual(["Builder | Ready to merge Change 1 | #1"]));
+    offer([], PullRequestBlock.Conflict);
+    await readAgainAsync();
+    await Wait.until(() => expect(pullRequests()).toEqual([]));
 
     expect(mergeReads()).toBe(3);
+  });
+
+  it.each<[string, readonly CheckState[], readonly MergeRule[]]>([
+    ["checks GitHub hadn't named yet", [], [new MergeRule(MergeRuleKind.FailedCheck, "Windows x64")]],
+    ["a review that was missing", [CheckState.Succeeded], [new MergeRule(MergeRuleKind.MissingReview)]]
+  ])("offers Merge once the same commit has passed %s", async (_, checks, rules) => {
+    put(1, ["builder"], CheckState.Succeeded);
+    answers.set("b1", PullRequestSamples.answer(PullRequestSamples.item("app", 1, ReferenceState.Open), checks, ReviewDecision.Approved));
+    offer([MergeMethod.Squash], null, rules);
+    await showAsync();
+    await Wait.until(() => expect(mergeReads()).toBe(1));
+    await today.settleAsync();
+    expect(pullRequests()).toEqual([]);
+    put(1, ["builder"], CheckState.Succeeded);
+    offer([MergeMethod.Squash]);
+    await readAgainAsync();
+
+    await Wait.until(() => expect(pullRequests()).toEqual(["Builder | Ready to merge Change 1 | #1"]));
   });
 
   it("asks about three pull requests at a time, and about none while GitHub wants it to wait", async () => {

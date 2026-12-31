@@ -23123,16 +23123,18 @@ export declare class Work {
 export declare class WorkingReply {
   /** The reply's id. */
   public readonly id: string;
-  /** The beginning of the last text of the message it answers, empty when there is none. */
+  /** The beginning of the last text of the message it answers, or of the one that started its work when TeamRun woke the teammate; empty when there is none. */
   public readonly asked: string;
   /** The beginning of the last text of its teammate's last finished reply in the same chat, empty when there is none. */
   public readonly said: string;
+  /** The beginning of the last text of the message that started its work, empty when there is none or TeamRun wrote it. */
+  public readonly startedWith: string;
 
   /**
    * Initializes the value.
    * @throws ArgumentException when the id is blank.
    */
-  public constructor(id: string, asked: string, said: string);
+  public constructor(id: string, asked: string, said: string, startedWith: string);
 
   /**
    * Reads the value from a reader.

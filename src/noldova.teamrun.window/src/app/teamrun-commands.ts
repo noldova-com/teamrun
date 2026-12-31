@@ -102,6 +102,10 @@ export class TeamRunCommands {
     return !Object.isNull(TeamRunCommands.selectionLengthOf(commandArguments));
   }
 
+  public static showAutomations(context: IWindowPartContext, commandArguments: JsonValue): void {
+    ChatStoreService.of(context).openAutomations(TeamRunCommands.textOf(commandArguments, Resources.automationIdArgument));
+  }
+
   private static canSearchWeb(context: IWindowPartContext, commandArguments: JsonValue): boolean {
     const length = TeamRunCommands.selectionLengthOf(commandArguments);
     return BrowserAvailability.isActive(context) && !Object.isNull(length) && length <= Resources.searchSelectionMaximumLength;
