@@ -11,10 +11,9 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 
 import "@noldova/context.core";
-import { ProcessCommand } from "@noldova/context.processes";
 import { Assert, TestClass, TestData, TestMethod, Timeout } from "@noldova/context.testing";
 import { TurnOutcome, WakeTurn } from "@noldova/teamrun.core";
-import { AgentSdkQueryFactory, ClaudeAdapter, Resources } from "@noldova/teamrun.providers";
+import { AgentSdkQueryFactory, ClaudeAdapter, ProcessCommand, Resources } from "@noldova/teamrun.providers";
 
 import { ClaudeTestHost } from "../../fixtures/claude-test-host.fixture.js";
 import { FakeClaudeQuery, type FakeQueryStep } from "../../fixtures/fake-claude-query.fixture.js";
@@ -251,7 +250,7 @@ export class ClaudeRunningModeTests {
       ClaudeRunningModeTests.outputTokens);
 
     const running = Wait.namedAsync("The real Claude Code's turn did not end.", () => adapter.runTurn(request, listener, new AbortController().signal));
-    await Promise.race([running, Wait.until(() => listener.asks.length === 1, () => "The real Claude Code asked nothing.")]);
+    await Wait.untilOrSettled(() => listener.asks.length === 1, running);
     const taken = await modes.chooseAsync(chosen);
     held.resolve(Resources.claudeAllowDecision);
     const result = await running;
