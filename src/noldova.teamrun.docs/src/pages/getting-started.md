@@ -28,7 +28,8 @@ Then:
   TeamRun adds it as it is and checks its sign-in.
 - **Otherwise**, choose **Add provider** and pick a kind.
   TeamRun fills in a name for it, such as Personal or Work, which you can change.
-  Choose **Add and sign in**, or **Add** for some kinds, such as Claude Code: TeamRun installs the provider's tool when it installs that kind itself, or shows the provider's own install command and runs it in a terminal below the panel.
+  Choose **Add and sign in**: TeamRun installs the provider's tool when it installs that kind itself, or shows the provider's own install command and runs it in a terminal below the panel.
+  The button says **Add** for some kinds, such as Claude Code, and when you gave a server address or an existing folder.
 
 ![Add provider with Codex picked, its filled-in name Personal, and Add and sign in](/screenshots/getting-started-add-provider.png)
 
@@ -60,6 +61,7 @@ TeamRun never sees your password or token: each provider's own tool keeps its si
 A teammate is a name you can @mention in a chat, answered by one of your providers.
 
 Once a provider is signed in, **Continue** at the bottom of the tab turns on.
+When the check of a new provider fails, the line beside it says why.
 (**Skip for now** leaves the setup for later: Settings' **Manage providers** opens the same tab.)
 
 **Continue** shows **Your first teammate**:
