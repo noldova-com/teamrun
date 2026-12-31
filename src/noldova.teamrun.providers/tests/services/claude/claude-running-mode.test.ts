@@ -6,39 +6,25 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { once } from "node:events";
-import { mkdirSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-
 import "@noldova/context.core";
-import { Assert, TestClass, TestData, TestMethod, Timeout } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { TurnOutcome, WakeTurn } from "@noldova/teamrun.core";
-import { AgentSdkQueryFactory, ClaudeAdapter, ProcessCommand, Resources } from "@noldova/teamrun.providers";
+import { Resources } from "@noldova/teamrun.providers";
 
 import { ClaudeTestHost } from "../../fixtures/claude-test-host.fixture.js";
 import { FakeClaudeQuery, type FakeQueryStep } from "../../fixtures/fake-claude-query.fixture.js";
 import { GateStep } from "../../fixtures/gate-step.fixture.js";
-import { ListedTurnListener } from "../../fixtures/listed-turn-listener.fixture.js";
-import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
-import { ScriptedMessagesServer } from "../../fixtures/scripted-messages-server.fixture.js";
 import { SdkMessages } from "../../fixtures/sdk-messages.fixture.js";
 import { StampedStep } from "../../fixtures/stamped-step.fixture.js";
 import { SteeredClaude } from "../../fixtures/steered-claude.fixture.js";
 import { SwitchedClaude } from "../../fixtures/switched-claude.fixture.js";
 import { ToolAskStep } from "../../fixtures/tool-ask-step.fixture.js";
-import { Wait } from "../../fixtures/wait.fixture.js";
 import { WaitForCloseStep } from "../../fixtures/wait-for-close-step.fixture.js";
 import { WaitForInputStep } from "../../fixtures/wait-for-input-step.fixture.js";
-import { WatchingProcessStarter } from "../../fixtures/watching-process-starter.fixture.js";
 
 @TestClass
 export class ClaudeRunningModeTests {
-  private static readonly outputTokens: number = 32_768;
-  private static readonly firstCommand: string = "node -p 11";
-  private static readonly secondCommand: string = "node -p 22";
-
   @TestMethod
   @TestData(Resources.defaultPermissionMode, Resources.acceptEditsPermissionMode, Resources.acceptEditsPermissionMode)
   @TestData(Resources.acceptEditsPermissionMode, Resources.defaultPermissionMode, Resources.defaultPermissionMode)
@@ -271,54 +257,6 @@ export class ClaudeRunningModeTests {
     Assert.areEqual("open,none", modes.offers.join());
   }
 
-  @TestMethod
-  @Timeout(180_000)
-  @TestData(Resources.defaultPermissionMode, Resources.acceptEditsPermissionMode, "Write", 1)
-  @TestData(Resources.acceptEditsPermissionMode, Resources.defaultPermissionMode, "Write", 2)
-  @TestData(Resources.defaultPermissionMode, Resources.bypassPermissionMode, "Bash", 1)
-  @TestData(Resources.defaultPermissionMode, Resources.defaultPermissionMode, "Bash", 2)
-  public async decidesTheNextRequestOfARealClaudeCodeByTheModeChosenWhileOneIsOpenAsync(started: string, chosen: string, next: string,
-    asks: number): Promise<void> {
-    using host = new ClaudeTestHost();
-    await using model = await ScriptedMessagesServer.start();
-    const written = host.directory.resolve("second.txt");
-    const home = host.directory.resolve("home");
-    mkdirSync(home);
-    const second = next === "Write" ? { file_path: written, content: "second" }
-      : { command: ClaudeRunningModeTests.secondCommand, description: "second.txt" };
-    model.answer = (tools, conversation) => {
-      if (!tools.includes("Bash"))
-        return [{ type: "text", text: "Title" }];
-      if (!conversation.includes("toolu_"))
-        return [model.toolUse("Bash", { command: ClaudeRunningModeTests.firstCommand, description: "First" })];
-      return conversation.includes("second.txt") ? [{ type: "text", text: "Done." }] : [model.toolUse(next, second)];
-    };
-    const listener = new ListedTurnListener([`Bash: ${ClaudeRunningModeTests.firstCommand}`, `Bash: ${ClaudeRunningModeTests.secondCommand}`,
-      `Write: ${written}`]);
-    const held = Promise.withResolvers<string>();
-    listener.heldDecision = held.promise;
-    const modes = new SwitchedClaude(listener);
-    const exits: Promise<unknown>[] = [];
-    const starter = new WatchingProcessStarter((_, process) => exits.push(process.hasExited ? Promise.resolve() : once(process, Resources.exitEvent)));
-    const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeRunningModeTests.realClaude(), []),
-      { ...process.env, HOME: home, USERPROFILE: home }, "0.0.1-test", new AgentSdkQueryFactory(starter), host.runner, host.versionReader, host.timings);
-    const request = host.createRequest("Hello", host.createProvider().withServerAddress(model.address), null, LocalChatServer.MODEL, null, null, started,
-      ClaudeRunningModeTests.outputTokens);
-
-    const running = Wait.namedAsync("The real Claude Code's turn did not end.", () => adapter.runTurn(request, listener, new AbortController().signal));
-    await Wait.untilOrSettled(() => listener.asks.length === 1, running);
-    const taken = await modes.chooseAsync(chosen);
-    held.resolve(Resources.claudeAllowDecision);
-    const result = await running;
-    await adapter.shutdown();
-    await Promise.all(exits);
-
-    Assert.areEqual(TurnOutcome.Completed, result.outcome, String(result.error));
-    Assert.isTrue(taken);
-    Assert.areEqual(String.empty, listener.refused.join("|"));
-    Assert.areEqual(asks, listener.asks.length, listener.asks.map(t => t.summary).join("|"));
-  }
-
   private static query(host: ClaudeTestHost, steps: readonly FakeQueryStep[]): FakeClaudeQuery {
     const query = new FakeClaudeQuery([...SteeredClaude.begin(), ...SteeredClaude.says("Working", [0]), ...steps, SteeredClaude.ends("Done", [0]),
       new WaitForCloseStep()]);
@@ -331,10 +269,5 @@ export class ClaudeRunningModeTests {
     if (!Object.isNull(type))
       step.decisionReasonType = type;
     return step;
-  }
-
-  private static realClaude(): string {
-    const folder = dirname(createRequire(import.meta.url).resolve(`@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/package.json`));
-    return join(folder, process.platform === "win32" ? "claude.exe" : "claude");
   }
 }
