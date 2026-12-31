@@ -182,6 +182,26 @@ describe("ConversationPlaceholderComponent", () => {
       document.querySelector(".nol-dialog-title")]).toEqual([true, 1, 0, null]);
   });
 
+  it("leaves the person on a tab they opened before the first launch's answer came, and offers the welcome once they are back", async () => {
+    const answer = new DeferredResponse();
+    await create("40rem", t => {
+      noProviders(t);
+      t.answer(MethodName.FirstLaunchRead, () => answer.promise);
+    });
+    const store = ChatStoreService.of(context);
+    await Wait.until(() => expect(context.count(MethodName.FirstLaunchRead)).toBe(1));
+    fixture.destroy();
+    answer.resolve(new FirstLaunch(null).toJson());
+    await store.readFirstLaunch();
+    expect([context.openedDocuments, store.welcoming()]).toEqual([[], false]);
+
+    fixture = TestBed.createComponent(ConversationPlaceholderComponent);
+    fixture.autoDetectChanges();
+
+    await Wait.until(() => expect(context.openedDocuments.map(t => t.name)).toEqual(["teamrun.providers"]));
+    expect(store.welcoming()).toBe(true);
+  });
+
   it("reads the first launch again from Try again after its read failed, then opens the Providers tab with its welcome", async () => {
     await create("40rem", t => {
       noProviders(t);

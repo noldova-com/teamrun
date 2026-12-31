@@ -5520,7 +5520,7 @@ describe("ChatStoreService", () => {
     expect(store.providers()[0]?.authStatus).toBe(AuthStatus.LoggedIn);
   });
 
-  it("checks a provider added from a folder that already exists, so a folder already signed in shows so, and says why when the check fails", async () => {
+  it("checks a provider added from a folder that already exists, so a signed-in one shows so, and keeps why its check failed until one succeeds", async () => {
     context.answer(MethodName.ProviderCreate, t => {
       const params = ProviderCreateParams.fromJson(t);
       return new Provider(`${params.label}-1`, params.kind, params.label, params.profileDir ?? "D:\\profiles\\codex", AuthStatus.Unknown, null, null, null, null,
@@ -5530,14 +5530,24 @@ describe("ChatStoreService", () => {
       .answer(MethodName.ProviderCheck, () => new Provider("Home-1", "codex", "Home", "D:\\home", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp).toJson());
     await store.initialize();
     const reported: string[] = [];
+    const failures = (): (string | undefined)[] => ["Home-1", "Lab-1", "Den-1"].map(t => store.failedChecks().get(t)?.message);
 
-    expect(await store.addProvider("codex", "Home", "D:\\home", t => reported.push(t))).toBe(true);
+    expect(await store.addProvider("codex", "Home", "D:\\home", t => reported.push(t), false)).toBe(true);
     await Wait.until(() => expect(store.providers().find(t => t.id === "Home-1")?.authStatus).toBe(AuthStatus.LoggedIn));
     expect(context.parametersOf(MethodName.ProviderCheck)).toEqual({ providerId: "Home-1" });
     context.fail(MethodName.ProviderCheck, "The folder can't be read.");
-    expect(await store.addProvider("codex", "Lab", "D:\\lab", t => reported.push(t))).toBe(true);
-    await Wait.until(() => expect(reported).toEqual([expect.stringContaining("The folder can't be read.")]));
+    expect(await store.addProvider("codex", "Lab", "D:\\lab", t => reported.push(t), false)).toBe(true);
+    await Wait.until(() => expect(failures()).toEqual([undefined, expect.stringContaining("The folder can't be read."), undefined]));
+    expect([reported, context.noticeText()]).toEqual([[], null]);
+    expect(await store.addProvider("codex", "Den", "D:\\den", t => reported.push(t))).toBe(true);
+    await Wait.until(() => expect(context.noticeText()).toContain("The folder can't be read."));
+    expect([reported, failures()[2]]).toEqual([[], expect.stringContaining("The folder can't be read.")]);
     expect([store.providers().find(t => t.id === "Lab-1")?.authStatus, context.count(MethodName.ProviderSignIn)]).toEqual([AuthStatus.Unknown, 0]);
+
+    context.answer(MethodName.ProviderCheck, () => Required.of(store.providers().find(t => t.id === "Lab-1"))
+      .withCheck(AuthStatus.LoggedIn, null, null, SampleData.timestamp, null).toJson());
+    await store.checkProvider("Lab-1");
+    expect(failures()).toEqual([undefined, undefined, expect.stringContaining("The folder can't be read.")]);
   });
 
   describe("the first launch", () => {

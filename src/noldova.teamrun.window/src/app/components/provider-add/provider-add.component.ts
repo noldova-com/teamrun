@@ -124,11 +124,11 @@ export class ProviderAddComponent {
     const folder = this.folder();
     return Object.isNull(folder) ? Resources.newFolderNote : Resources.formatExistingFolderNote(folder);
   });
-  protected readonly addLabel: Signal<string> = computed(() => Object.isNull(this.folder()) && this.chosen().row?.kind.supportsSignIn === true
-    ? Resources.addAndSignInLabel : Resources.addOnlyLabel);
   protected readonly serverHintId: string = "nol-teamrun-add-server-address-hint";
   protected readonly serverAddress: WritableSignal<string> = signal(String.empty);
   protected readonly takesServerAddress: Signal<boolean> = computed(() => this.store().kinds().some(t => t.id === this.kind() && t.takesServerAddress));
+  protected readonly addLabel: Signal<string> = computed(() => Object.isNull(this.folder()) && Object.isNull(this.givenAddress())
+    && this.chosen().row?.kind.supportsSignIn === true ? Resources.addAndSignInLabel : Resources.addOnlyLabel);
   protected readonly serverHint: Signal<string> = computed(() => Resources.serverAddressHintFor(this.kind(), false));
   protected readonly addressRefused: Signal<boolean> = computed(() => this.takesServerAddress() && ServerAddressCheck.isRefused(this.serverAddress()));
   protected readonly addressMessage: Signal<string | null> = computed(() => ServerAddressCheck.messageOf(this.serverAddress()));
@@ -141,6 +141,10 @@ export class ProviderAddComponent {
       && !this.addressRefused() && (Object.isNull(this.folder()) ? !Object.isNull(ProfileFolderName.of(label)) : label.length > 0);
   });
 
+  private readonly givenAddress: Signal<string | null> = computed(() => {
+    const address = this.serverAddress().trim();
+    return this.takesServerAddress() && address.length > 0 ? address : null;
+  });
   private readonly dialogs: DialogService = inject(DialogService);
   private readonly showError: (message: string) => void = message => this.error.set(message);
   private readonly hiddenSessions: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -300,9 +304,7 @@ export class ProviderAddComponent {
 
   private async save(kind: string): Promise<void> {
     this.saving.set(true);
-    const address = this.serverAddress().trim();
-    const saved = await this.store().addProvider(kind, this.label().trim(), this.folder(), this.showError, false,
-      this.takesServerAddress() && address.length > 0 ? address : null);
+    const saved = await this.store().addProvider(kind, this.label().trim(), this.folder(), this.showError, false, this.givenAddress());
     this.saving.set(false);
     if (saved)
       this.closed.emit();

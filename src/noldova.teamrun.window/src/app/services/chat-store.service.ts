@@ -215,6 +215,7 @@ import { KeyedSignals } from "../models/keyed-signals";
 import { LastReply } from "../models/last-reply";
 import { ConversationHistorySource } from "../models/conversation-history-source";
 import { ConversationWindow } from "../models/conversation-window";
+import { FailedCheck } from "../models/failed-check";
 import { FileShare } from "../models/file-share";
 import { HiddenKeys } from "../models/hidden-keys";
 import { ImageDimensions } from "../models/image-dimensions";
@@ -289,6 +290,7 @@ export class ChatStoreService {
   private readonly terminalSignInsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly signInCommandsSignal: WritableSignal<ReadonlyMap<string, string | null>> = signal(new Map());
   private readonly unfinishedSignInsSignal: WritableSignal<ReadonlyMap<string, string | null>> = signal(new Map());
+  private readonly failedChecksSignal: WritableSignal<ReadonlyMap<string, FailedCheck>> = signal(new Map());
   private readonly openSignInTerminalsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly terminalStops: Map<string, () => Promise<void>> = new Map();
   private readonly terminalSignOutsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -505,6 +507,7 @@ export class ChatStoreService {
   public readonly terminalSignIns: Signal<ReadonlySet<string>> = this.terminalSignInsSignal.asReadonly();
   public readonly signInCommands: Signal<ReadonlyMap<string, string | null>> = this.signInCommandsSignal.asReadonly();
   public readonly unfinishedSignIns: Signal<ReadonlyMap<string, string | null>> = this.unfinishedSignInsSignal.asReadonly();
+  public readonly failedChecks: Signal<ReadonlyMap<string, FailedCheck>> = this.failedChecksSignal.asReadonly();
   public readonly openSignInTerminals: Signal<ReadonlySet<string>> = this.openSignInTerminalsSignal.asReadonly();
   public readonly terminalSignOuts: Signal<ReadonlySet<string>> = this.terminalSignOutsSignal.asReadonly();
   public readonly teammates: Signal<readonly Teammate[]> = computed(() => NameOrder.sort(this.teammatesSignal(), t => t.name));
@@ -2553,7 +2556,7 @@ export class ChatStoreService {
       const provider = Provider.fromJson(await this.request(MethodName.ProviderCreate, params.toJson()));
       this.setProviders(ChatStoreService.upsert(this.providersSignal(), provider));
       if (!Object.isNull(profileDir) || !Object.isNull(provider.serverAddress))
-        void this.checkProvider(provider.id, report);
+        void this.checkSaved(provider.id, opensTab);
       else if (this.canSignIn(provider) && this.isInstalled(provider.kind))
         void this.signInProvider(provider.id, this.providerFailed(ChatAction.SignIn, provider.id), opensTab);
     }, report);
@@ -2564,16 +2567,26 @@ export class ChatStoreService {
     return this.perform(async () => {
       const params = new ProviderUpdateParams(providerId, label, profileDir, null, binaryPath, serverAddress);
       const before = this.providersSignal();
-      this.takeChangedProvider(before, Provider.fromJson(await this.request(MethodName.ProviderUpdate, params.toJson())), report);
+      this.takeChangedProvider(before, Provider.fromJson(await this.request(MethodName.ProviderUpdate, params.toJson())));
     }, report);
   }
 
-  private takeChangedProvider(before: readonly Provider[], provider: Provider, report: (message: string) => void): void {
+  private takeChangedProvider(before: readonly Provider[], provider: Provider): void {
     this.setProviders(ChatStoreService.upsert(this.providersSignal(), provider));
     const signsInAsBefore = before.some(t => t.id === provider.id && t.profileDir === provider.profileDir && t.binaryPath === provider.binaryPath
       && t.apiKeyId === provider.apiKeyId && t.serverAddress === provider.serverAddress);
     if (provider.enabled && !signsInAsBefore)
-      void this.checkProvider(provider.id, report);
+      void this.checkSaved(provider.id, false);
+  }
+
+  private async checkSaved(providerId: string, notifies: boolean): Promise<void> {
+    const notify = this.providerFailed(ChatAction.CheckProvider, providerId);
+    await this.checkProvider(providerId, message => {
+      const checkedAt = this.providersSignal().find(t => t.id === providerId)?.lastCheckedAt ?? null;
+      this.failedChecksSignal.update(t => new Map(t).set(providerId, new FailedCheck(message, checkedAt)));
+      if (notifies)
+        notify(message);
+    });
   }
 
   public following(teammate: Teammate): Teammate {
@@ -2828,7 +2841,7 @@ export class ChatStoreService {
     return this.perform(async () => {
       const params = new ProviderApiKeySetParams(providerId, apiKeyId);
       const before = this.providersSignal();
-      this.takeChangedProvider(before, Provider.fromJson(await this.request(MethodName.ProviderApiKeySet, params.toJson())), report);
+      this.takeChangedProvider(before, Provider.fromJson(await this.request(MethodName.ProviderApiKeySet, params.toJson())));
     }, report);
   }
 
@@ -2904,6 +2917,7 @@ export class ChatStoreService {
 
   private async readSignIn(providerId: string): Promise<void> {
     const provider = Provider.fromJson(await this.request(MethodName.ProviderCheck, new ProviderIdParams(providerId).toJson()));
+    this.failedChecksSignal.update(t => ChatStoreService.without(t, providerId));
     this.setProviders(ChatStoreService.upsert(this.providersSignal(), provider));
   }
 

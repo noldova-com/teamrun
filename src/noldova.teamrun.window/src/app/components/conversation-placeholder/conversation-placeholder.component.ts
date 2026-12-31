@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, effect, inject, untracked } from "@angular/core";
+import { Component, DestroyRef, effect, inject, untracked } from "@angular/core";
 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
@@ -32,6 +32,7 @@ export class ConversationPlaceholderComponent {
   protected readonly hints: readonly KeyHint[] = ConversationPlaceholderComponent.hintsFor(navigator.platform.startsWith(Resources.macPlatformPrefix));
   protected readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
+  private readonly destroyRef: DestroyRef = inject(DestroyRef);
   private hasOffered: boolean = false;
 
   public constructor() {
@@ -66,7 +67,7 @@ export class ConversationPlaceholderComponent {
     if (this.store.providers().length > 0)
       return;
     const firstLaunch = await this.store.readFirstLaunch(() => this.offerFirstLaunch());
-    if (Object.isNull(firstLaunch) || firstLaunch.isFinished || this.store.providers().length > 0)
+    if (this.destroyRef.destroyed || Object.isNull(firstLaunch) || firstLaunch.isFinished || this.store.providers().length > 0)
       return;
     this.store.welcome();
     this.addProvider();

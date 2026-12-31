@@ -140,12 +140,21 @@
   display: flex;
   flex: none;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
   gap: var(--nol-space-2);
   overflow: hidden;
   scrollbar-gutter: stable;
   padding: var(--nol-space-3) var(--nol-content-padding-inline);
   border-block-start: var(--nol-border-width) solid var(--nol-card-border);
+}
+
+.nol-teamrun-continue-note {
+  flex: 1 1 16rem;
+  min-width: 0;
+  margin: 0;
+  color: var(--nol-error);
+  overflow-wrap: anywhere;
 }
 
 .nol-teamrun-one-account,
