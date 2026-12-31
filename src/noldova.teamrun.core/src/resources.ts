@@ -5154,6 +5154,10 @@ export class Resources {
     return `A message steered into a reply in the chat ${chatId} wasn't kept in the chat: ${failureKind}.`;
   }
 
+  public static formatModeNotSwitched(replyId: string, failureKind: string): string {
+    return `The reply ending in "${replyId.slice(-Resources.loggedIdLength)}" didn't take the chosen permission mode: ${failureKind}.`;
+  }
+
   public static formatSteerUnknown(replyId: string, failureKind: string): string {
     return `The reply ending in "${replyId.slice(-Resources.loggedIdLength)}" didn't say whether it took a steer: ${failureKind}.`;
   }

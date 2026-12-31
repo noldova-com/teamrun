@@ -10,10 +10,18 @@ import type { Message, ProviderMode } from "@noldova/teamrun.protocol";
 
 export class ReplyMode {
   public readonly reply: Message;
-  public readonly mode: ProviderMode | null;
+  private current: ProviderMode | null;
 
   public constructor(reply: Message, mode: ProviderMode | null) {
     this.reply = reply;
-    this.mode = mode;
+    this.current = mode;
+  }
+
+  public get mode(): ProviderMode | null {
+    return this.current;
+  }
+
+  public take(mode: ProviderMode | null): void {
+    this.current = mode;
   }
 }

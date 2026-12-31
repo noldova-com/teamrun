@@ -1721,6 +1721,13 @@ export interface ITurnListener {
    */
   onSteerable?(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold?: SteerHold | null): void;
   /**
+   * Offers a way to change the running turn's permission mode. Only an adapter whose provider was shown to take a mode during a turn offers it,
+   * once the turn can take one, and withdraws it with `null` before the turn ends; absent on a listener whose turn keeps its mode.
+   * @param switchTo Gives the turn the mode with the id, resolving `true` once every later request follows it, and `false` or rejecting when the
+   *   turn keeps the mode it had; `null` withdraws it.
+   */
+  onModeSwitchable?(switchTo: ((mode: string) => Promise<boolean>) | null): void;
+  /**
    * Reports that a steer's message waits in the provider's own queue, for a provider that takes one before its model gets it; absent on a listener
    * that takes no steer. The adapter reports it before that steer resolves; a steer it never reports reached the model once it resolved `true`.
    * @param steer The steer the listener was offered a way to give.
@@ -7269,6 +7276,8 @@ export declare class Resources {
    * be stored, so it stays in the waiting messages until it can; the next waiting message goes on.
    */
   public static formatSteeredMessageNotKept(chatId: string, failureKind: string): string;
+  /** The log line for a running reply whose provider failed to take the permission mode the person chose; the mode counts from the next reply. */
+  public static formatModeNotSwitched(replyId: string, failureKind: string): string;
   /** The log line for a steer the provider never answered for; the message waits for the person. */
   public static formatSteerUnknown(replyId: string, failureKind: string): string;
   /**
@@ -12445,6 +12454,11 @@ export declare class ApprovalAsk {
    * What the approval shows once the request has ended, for a call that types text; `null` for every other call.
    */
   public readonly hidden: HiddenRequest | null;
+  /**
+   * Whether the provider asks only because of the turn's permission mode, so its unrestricted mode wouldn't ask. Such a request is allowed when
+   * the person chooses an unrestricted mode while it is open; every other one keeps waiting for them.
+   */
+  public readonly followsMode: boolean;
 
   /**
    * Initializes the ask.
@@ -12456,6 +12470,7 @@ export declare class ApprovalAsk {
    * @param options The offered options; at least one.
    * @param isSummaryWhole Whether the summary holds the whole request, character for character; `false`, the default, when that isn't known.
    * @param hidden What the approval shows once the request has ended; `null`, the default, when nothing is hidden.
+   * @param followsMode Whether the provider asks only because of the turn's permission mode; `false`, the default, when that isn't known.
    * @throws ArgumentException when a text is blank or there are no options.
    */
   public constructor(
@@ -12466,7 +12481,8 @@ export declare class ApprovalAsk {
     payload: JsonValue,
     options: readonly ApprovalOption[],
     isSummaryWhole?: boolean,
-    hidden?: HiddenRequest | null);
+    hidden?: HiddenRequest | null,
+    followsMode?: boolean);
 }
 
 /**
@@ -14957,6 +14973,8 @@ export declare class WakeTurn implements ITurnListener {
   public onCommandMovable(command: MovableCommand): void;
   /** @inheritdoc */
   public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold?: SteerHold | null): void;
+  /** @inheritdoc */
+  public onModeSwitchable(switchTo: ((mode: string) => Promise<boolean>) | null): void;
   /** @inheritdoc */
   public onCommandSettled(toolUseId: string): void;
   /** @inheritdoc */
@@ -21145,6 +21163,37 @@ export declare class ReplyRun implements ITurnListener, IPermissionDecider {
   public onSteerable(steer: ((steer: TurnSteer) => Promise<boolean | SteerOutcome.Held>) | null, hold?: SteerHold | null): void;
 
   /**
+   * Keeps the turn's way to change its permission mode, or drops it.
+   * @param switchTo The adapter's way, or `null`.
+   */
+  public onModeSwitchable(switchTo: ((mode: string) => Promise<boolean>) | null): void;
+
+  /**
+   * Holds every check of the reply's mode while the person's choice of another one is saved and given to the turn.
+   * @param chosen Resolves once that is done, or `null` to hold no longer.
+   */
+  public holdForMode(chosen: Promise<void> | null): void;
+
+  /**
+   * Gives the running turn a permission mode the person chose, and keeps it as the mode the reply works in.
+   * @param mode The id of the mode.
+   * @returns Whether the turn took it; `false` for one that plans first, ended or can't change its mode, which keeps the mode it had.
+   */
+  public switchModeAsync(mode: string): Promise<boolean>;
+
+  /**
+   * Marks a request of TeamRun's own tools that an unrestricted mode wouldn't ask, before it is asked.
+   * @param ask The request.
+   */
+  public noteModeAsk(ask: PermissionAsk): void;
+
+  /**
+   * Lists the open requests that an unrestricted mode wouldn't ask, each with the option that allows it once.
+   * @returns The decisions that would allow them.
+   */
+  public listModeAsksAsync(): Promise<readonly ApprovalDecideParams[]>;
+
+  /**
    * Gives the provider a message through the turn's steer.
    * @param steer The message's text and attachments.
    * @param isAllowed Asked right before the provider gets the message, once the reply's mode gate let it through; `false` refuses it. Always allowed when left out.
@@ -23274,6 +23323,13 @@ export declare class ModeCeiling {
    * @param grant The grant `grantLeave` gave when the plan exit was granted.
    */
   public noteMode(mode: string, grant: number): void;
+
+  /**
+   * Moves the ceiling to the mode a running turn took because the person chose it. Nothing while the turn plans, or for the plan mode or a mode
+   * the provider doesn't list. The watchers are told when the ceiling drops.
+   * @param mode The id of the mode.
+   */
+  public takeMode(mode: string): void;
 
   /**
    * Tells the watcher each time the ceiling drops.

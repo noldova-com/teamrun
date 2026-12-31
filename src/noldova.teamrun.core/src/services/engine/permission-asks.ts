@@ -141,6 +141,17 @@ export class PermissionAsks {
     return decided;
   }
 
+  public async allowModeAsksAsync(run: ReplyRun): Promise<void> {
+    for (const params of await run.listModeAsksAsync())
+      try {
+        await this.decideAsync(params, 0);
+      }
+      catch (error) {
+        if (!(error instanceof ServiceException) || error.code !== ErrorCode.Conflict)
+          throw error;
+      }
+  }
+
   private async saveDecisionAsync(params: ApprovalDecideParams, reply: ReplyRun | undefined,
     verdict: ModeGateVerdict | null): Promise<DecidedApproval | null> {
     return await this.context.database.connection.runInTransactionAsync(async (transaction): Promise<DecidedApproval | null> => {
@@ -189,10 +200,13 @@ export class PermissionAsks {
       return await this.askPermissionAsync(session, module, ask, signal);
     if (PermissionAsks.isRefusedReading(turn, mode, ask))
       return PermissionAnswer.Denied;
-    if (Object.isNull(mode) || !mode.unrestricted)
-      return await turn.run.onPermissionRequested(ask, signal);
     const payload = PermissionPayload.fromJson(ask.payload);
     const reason = PermissionAsks.unrestrictedReasonOf(ask, payload);
+    if (Object.isNull(mode) || !mode.unrestricted) {
+      if (Object.isNull(reason))
+        turn.run.noteModeAsk(ask);
+      return await turn.run.onPermissionRequested(ask, signal);
+    }
     if (Object.isNull(reason))
       return PermissionAnswer.AllowedOnce;
     const explained = new PermissionPayload(payload.module, payload.subject, payload.risk,
@@ -222,7 +236,9 @@ export class PermissionAsks {
       new PermissionDetail(Resources.sendFolderLabel, PermissionDetailKind.Code, ask.folder),
       new PermissionDetail(Resources.sendMessageLabel, PermissionDetailKind.AgentText, text)
     ]);
-    if (await run.onPermissionRequested(new PermissionAsk(Resources.sendMessageAction, ask.title, payload.toJson(), false), ended, mode?.readOnly === true)
+    const asked = new PermissionAsk(Resources.sendMessageAction, ask.title, payload.toJson(), false);
+    run.noteModeAsk(asked);
+    if (await run.onPermissionRequested(asked, ended, mode?.readOnly === true)
       !== PermissionAnswer.AllowedOnce)
       throw new ServiceException(ErrorCode.Unauthorized, Resources.sendNotAllowed, [ask.chatId]);
     return ask.binding;

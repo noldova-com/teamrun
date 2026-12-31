@@ -111,6 +111,19 @@ export class ModeCeiling {
       this.running = listed.name;
   }
 
+  public takeMode(mode: string): void {
+    const listed = this.modes.find(t => t.id === mode && t.id !== this.planId);
+    if (Object.isUndefined(listed) || this.planning)
+      return;
+    const before = this.work;
+    this.work = ModeLevels.of(listed, Resources.handOffReadOnlyLevel);
+    this.workName = listed.name;
+    this.running = listed.name;
+    if (this.work < before)
+      for (const watcher of [...this.watchers])
+        watcher.onCeilingLowered();
+  }
+
   private leftFor(mode: string, grant: number): ProviderMode | undefined {
     return grant === this.planRequests && mode !== this.planId ? this.modes.find(t => t.id === mode) : undefined;
   }

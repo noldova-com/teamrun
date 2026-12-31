@@ -204,6 +204,10 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   private uncaptured: string | null = null;
   private checkpoint: string | null = null;
   private isCompared: boolean = false;
+  private modeSwitch: ((mode: string) => Promise<boolean>) | null = null;
+  private choosing: Promise<void> | null = null;
+  private readonly modeAskIds: Set<string> = new Set();
+  private readonly modeApprovals: Set<string> = new Set();
   private readonly steerable: ((isHoldChanged: boolean) => Promise<void>) | null;
   private readonly account: string | null;
   private readonly pool: string | null;
@@ -645,7 +649,59 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.lastUpdate = updates.lastUpdate;
   }
 
+  public holdForMode(chosen: Promise<void> | null): void {
+    this.choosing = chosen;
+  }
+
+  public onModeSwitchable(switchTo: ((mode: string) => Promise<boolean>) | null): void {
+    this.modeSwitch = this.finished ? null : switchTo;
+  }
+
+  public async switchModeAsync(mode: string): Promise<boolean> {
+    const switchTo = this.modeSwitch;
+    const gated = this.gated;
+    if (Object.isNull(switchTo) || Object.isNull(gated) || !this.isModeOpen || this.itemOf(gated.path, gated).planning)
+      return false;
+    try {
+      if (!await switchTo(mode))
+        return false;
+    }
+    catch (error) {
+      this.log?.write(Resources.formatModeNotSwitched(this.message.id, Resources.formatFailureKind(error)));
+      return false;
+    }
+    if (!this.isModeOpen)
+      return false;
+    this.gated = new ModeGateItem(gated.path, gated.reply, gated.kind, mode, gated.planning, gated.leftPlan, gated.planner, gated.ownerIds);
+    this.workingMode = mode;
+    this.ceiling.takeMode(mode);
+    this.levelChanged?.();
+    this.provenance = this.provenance.withMode(mode);
+    await this.updateProvenanceAsync(false);
+    return true;
+  }
+
+  private get isModeOpen(): boolean {
+    return !this.finished && !this.run.isCancelled;
+  }
+
+  public noteModeAsk(ask: PermissionAsk): void {
+    this.modeAskIds.add(ask.id);
+  }
+
+  public async listModeAsksAsync(): Promise<readonly ApprovalDecideParams[]> {
+    const asked: ApprovalDecideParams[] = [];
+    for (const approval of await this.approvals.listPendingAsync(this.message.id)) {
+      const allowed = approval.options.find(t => t.outcome === ApprovalOutcome.Approved && t.scope === ApprovalScope.Once);
+      if (this.modeApprovals.has(approval.id) && !Object.isUndefined(allowed))
+        asked.push(new ApprovalDecideParams(approval.id, allowed.id));
+    }
+    return asked;
+  }
+
   public async modeRefusalAsync(path: ModeGatePath): Promise<string | null> {
+    if (!Object.isNull(this.choosing))
+      await this.choosing;
     const gated = this.gated;
     if (Object.isNull(this.gate) || Object.isNull(gated))
       return null;
@@ -653,6 +709,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
   }
 
   public async grantVerdictAsync(path: ModeGatePath, helper: string | null = null): Promise<ModeGateVerdict> {
+    if (!Object.isNull(this.choosing))
+      await this.choosing;
     const gated = this.gated;
     if (Object.isNull(this.gate) || Object.isNull(gated))
       return new ModeGateVerdict(null, false);
@@ -986,7 +1044,14 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       ApprovalStatus.Pending, null, ReplyRun.now(), null, [], null, ask.isSummaryWhole, [], [], ask.hidden);
     if (!Object.isNull(helper))
       this.helperApprovals.set(approval.id, helper);
-    return (await this.awaitDecisionAsync(approval, signal)).optionId;
+    else if (ask.followsMode)
+      this.modeApprovals.add(approval.id);
+    try {
+      return (await this.awaitDecisionAsync(approval, signal)).optionId;
+    }
+    finally {
+      this.modeApprovals.delete(approval.id);
+    }
   }
 
   public async onQuestionsAsked(ask: QuestionAsk, signal?: AbortSignal, helper: string | null = null): Promise<readonly QuestionAnswer[] | null> {
@@ -1028,6 +1093,8 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
       ReplyRun.permissionOptionsOf(ask), ApprovalStatus.Pending, null, ReplyRun.now(), null, [], null, false, [], [], ReplyRun.hiddenOf(ask));
     if (readsOnly)
       this.readOnlyAsks.add(approval.id);
+    if (this.modeAskIds.delete(ask.id))
+      this.modeApprovals.add(approval.id);
     try {
       return Resources.permissionAnswers.get((await this.awaitDecisionAsync(approval, signal)).optionId) ?? null;
     }
@@ -1036,6 +1103,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     }
     finally {
       this.readOnlyAsks.delete(approval.id);
+      this.modeApprovals.delete(approval.id);
     }
   }
 
