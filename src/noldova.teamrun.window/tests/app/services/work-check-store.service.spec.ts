@@ -150,6 +150,24 @@ describe("WorkCheckStoreService", () => {
     expect([store.draftFor(Required.of(first)) === draft, store.draftFor(Required.of(other)) === kept]).toEqual([false, true]);
   });
 
+  it("names how a check looks by all that its card shows, and gives a running one and one being answered no name", async () => {
+    const done = new WorkCheck("c1", "m1", "ben", "Ben", "Codex", "Ada", WorkCheckState.Done, SampleData.timestamp);
+    const others = [done.with({ state: WorkCheckState.Accepted }), done.with({ at: "2026-12-29T10:00:00.000Z" })];
+    const looks = [done, ...others].map(t => store.lookOf(t));
+    store.watch("c1");
+    await Wait.until(() => expect(store.isOffered("c1")).toBe(true));
+    looks.push(store.lookOf(done));
+    context.answer(MethodName.WorkCheckChanges, () => new WorkCheckChanges("m1", done.at, ["b.ts"], "k1").toJson());
+    store.follow(done);
+    await Wait.until(() => expect(store.newsOf(done)?.files).toEqual(["b.ts"]));
+    looks.push(store.lookOf(done));
+    const running = store.lookOf(done.with({ state: WorkCheckState.Running }));
+    store.draftFor(done).asked.set(done);
+
+    expect([new Set(looks).size, looks.includes(null)]).toEqual([5, false]);
+    expect([running, store.lookOf(done)]).toEqual([null, null]);
+  });
+
   it("answers for a folder with exactly what was shown", async () => {
     const folder = new PrivateFolder("/link", "/work/shop", ["/link"]);
     context.answer(MethodName.PrivateFolderKeep, () => null).answer(MethodName.PrivateFolderFree, () => null);

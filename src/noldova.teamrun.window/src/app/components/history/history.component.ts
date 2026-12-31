@@ -13,7 +13,7 @@ import {
 } from "@angular/core";
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
-import { DetailKind, type Message, MessageAuthor, type MessageDetail, MessageStatus } from "@noldova/teamrun.protocol";
+import { DetailKind, type Message, MessageAuthor, type MessageDetail, MessageStatus, WorkCheck, WorkCheckState } from "@noldova/teamrun.protocol";
 import {
   ButtonComponent,
   ButtonVariant,
@@ -71,6 +71,7 @@ import { OrganizationCatalog } from "../../services/organization-catalog";
 import { PaintPacerService } from "../../services/paint-pacer.service";
 import { RequestSightService } from "../../services/request-sight.service";
 import { DragBarsComponent } from "../drag-bars/drag-bars.component";
+import { CheckedCardComponent } from "../checked-card/checked-card.component";
 import { EditedFilesComponent } from "../edited-files/edited-files.component";
 import { CopiedMessageRow } from "../history-message/copied-message-row";
 import { HistoryMessageComponent } from "../history-message/history-message.component";
@@ -84,6 +85,7 @@ import { SessionResetLineComponent } from "../session-reset-line/session-reset-l
 import { UsageHandOffLineComponent } from "../usage-hand-off-line/usage-hand-off-line.component";
 import { WaitingLineComponent } from "../waiting-line/waiting-line.component";
 import { WakeLineComponent } from "../wake-line/wake-line.component";
+import { WorkCheckComponent } from "../work-check/work-check.component";
 import { WorkLineComponent } from "../work-line/work-line.component";
 
 @Component({
@@ -443,7 +445,15 @@ export class HistoryComponent implements IRowReveal {
     const chat = createComponent(HistoryWarmUpComponent, place);
     const card = createComponent(EditedFilesComponent, place);
     card.setInput(Resources.editsInput, []);
-    const samples = [chat, card];
+    const id = Resources.historyWarmUpTag;
+    const check = createComponent(WorkCheckComponent, place);
+    check.setInput(Resources.chatIdInput, this.chatId());
+    check.setInput(Resources.messageIdInput, id);
+    check.setInput(Resources.writerInput, String.empty);
+    const checked = createComponent(CheckedCardComponent, place);
+    checked.setInput(Resources.workInput, new WorkCheck(id, id, id, id, id, id, WorkCheckState.Done, String.empty));
+    checked.setInput(Resources.timeInput, String.empty);
+    const samples = [chat, card, check, checked];
     for (const sample of samples)
       sample.changeDetectorRef.detectChanges();
     return samples;

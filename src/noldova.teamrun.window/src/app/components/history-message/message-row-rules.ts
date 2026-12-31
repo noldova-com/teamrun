@@ -813,11 +813,13 @@ export abstract class MessageRowRules {
     const cards = blocks.slice(Object.isNull(text) ? 0 : 1).map(t => t instanceof MessageSlot ? t.id : null);
     const files = cards.includes(Resources.filesSlot) && !this.filesExpansion().fileList() ? new EditedFilesSummary(this.edits(), this.formatter) : null;
     const checked = Object.isNull(files) ? undefined : this.checkedReply();
+    const work = Object.isUndefined(checked) ? null : this.checks.checkOf(checked.chatId, checked.id);
+    const check = Object.isNull(work) ? null : this.checks.lookOf(work);
     const [error, outcome] = [this.plainError(), this.outcome()];
     const known = [...Object.isNull(error) ? [] : [this.errorSlotOf(error)], ...Object.isNull(files) ? [] : [Resources.filesSlot],
       ...Object.isNull(outcome) ? [] : [Resources.outcomeSlot]];
     if (cards.length !== known.length || cards.some((t, index) => t !== known.at(index)) || !this.isPlain()
-      || !Object.isUndefined(checked) && !Object.isNull(this.checks.checkOf(checked.chatId, checked.id)))
+      || !Object.isNull(work) && Object.isNull(check))
       return null;
     const [message, author] = [this.message(), this.author()];
     const [name = null] = this.hasNameWork() ? this.nameTexts() : [];
@@ -827,13 +829,14 @@ export abstract class MessageRowRules {
       this.showsFooter(), this.copyable(), Object.isNull(this.authorDescription()),
       name?.split(Resources.workSeparator).length, minimum.length, this.nameOpens(), this.isActivityOpen(),
       Object.isNull(this.footerStats()), Object.isNull(stats), files?.hasTotals,
-      !Object.isUndefined(checked) && this.checks.isOffered(checked.chatId), this.status(), this.statusLabel(), Object.isNull(text), Object.isNull(error),
+      !Object.isUndefined(checked) && this.checks.isOffered(checked.chatId), check,
+      Object.isNull(work) ? null : this.store.teammateColor(work.checkerId), this.status(), this.statusLabel(), Object.isNull(text), Object.isNull(error),
       Object.isNull(outcome)].join(Resources.shapeSeparator);
     const options = new MarkdownLightTextOptions(this.mentions(), true, MessageRowRules.linkSchemes, !this.isPerson(), !this.isPerson(), this.bodyReferences(),
       this.runsShell(), this.bodyRunOutputs(), Resources.lightCodeHeight);
     return new LightRowLook(shape, author, this.rowClasses(), message.id, text?.text ?? null, options, this.time(), this.written.time(this.messageTime()),
       this.written.dateTime(this.messageTime()), name, minimum, Object.isNull(name) ? String.empty : this.nameWorked(), stats, files,
-      Object.isNull(error) ? null : this.errorTextOf(error.requiredDetail), outcome);
+      Object.isNull(error) ? null : this.errorTextOf(error.requiredDetail), outcome, check);
   });
   protected readonly groupBeforeSteer: Signal<ReplyPart | null> = computed(() => this.headerGroups()?.partBeforeSteer(this.sourceMessage()) ?? null);
   protected readonly clippedChangesState: Signal<ToolCallOutputState> = computed(() => {

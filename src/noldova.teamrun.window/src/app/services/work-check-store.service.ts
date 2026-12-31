@@ -114,6 +114,13 @@ export class WorkCheckStoreService {
     return news?.at === at ? news : null;
   }
 
+  public lookOf(work: WorkCheck): string | null {
+    if (work.isRunning || !Object.isNull(this.draftFor(work).asked()))
+      return null;
+    const news = this.newsOf(work);
+    return [work.messageId, work.at, work.state, this.isOffered(work.chatId), news?.said, news?.names].join(Resources.shapeSeparator);
+  }
+
   public follow(work: WorkCheck): () => void {
     if (this.followed.length === 0)
       this.stopTicks = this.clock.every(Resources.checkedFilesReadIntervalMilliseconds, () => this.tick());
