@@ -12,6 +12,8 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSy
 import { homedir } from "node:os";
 import { createRequire } from "node:module";
 import { delimiter, dirname, join, relative } from "node:path";
+import { createInterface } from "node:readline";
+import { PassThrough } from "node:stream";
 
 import type {
   AccountInfo, ApiKeySource, EffortLevel, HookJSONOutput, McpSetServersResult, ModelInfo, Options, SDKAssistantMessage, SDKResultMessage, SDKSystemMessage, Settings
@@ -31,7 +33,7 @@ import { ApiKeyVendor, AuthStatus, BackgroundTaskStatus, ChatMemberSettings, Cla
 } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 import { AgentSdkQueryFactory, ClaudeAdapter, ClaudeMemoryFolder, ClaudeProjectSetup, CommandRunner, Deadline, InvalidOperationException, ProcessCommand,
-  ProviderAbilityTable, ProviderRefusedException, ProviderStoppedException, ProviderTimings, Resources, SharedMcpLaunch, type StartedProcess,
+  ProviderAbilityTable, ProviderRefusedException, ProviderStoppedException, ProviderTimings, Resources, SharedMcpLaunch, StartedProcess,
   ToolsUnavailableException } from "@noldova/teamrun.providers";
 
 import { AbortRecordingQueryFactory } from "../../fixtures/abort-recording-query-factory.fixture.js";
@@ -49,6 +51,7 @@ import { KeyCommandRun } from "../../fixtures/key-command-run.fixture.js";
 import { HeldCommand } from "../../fixtures/held-command.fixture.js";
 import { HeldSecretWait } from "../../fixtures/held-secret-wait.fixture.js";
 import { IdleLimit } from "../../fixtures/idle-limit.fixture.js";
+import { GivenProcessStarter } from "../../fixtures/given-process-starter.fixture.js";
 import { ProviderSandbox } from "../../fixtures/provider-sandbox.fixture.js";
 import { UntimedVersionReader } from "../../fixtures/untimed-version-reader.fixture.js";
 import { LocalChatServer } from "../../fixtures/local-chat-server.fixture.js";
@@ -101,6 +104,44 @@ export class ClaudeAdapterTests {
     Assert.areEqual(session, result.nativeSessionId);
     Assert.isFalse(result.isSent);
     Assert.areEqual(0, listener.starts.length);
+  }
+
+  @TestMethod
+  public async reportsTheProgramsExitDuringAReplyWhenOutputEndsFirst(): Promise<void> {
+    using host = new ClaudeTestHost();
+    const session = "12345678-1234-4123-8123-123456789012";
+    const started = new StartedProcess();
+    const output = new PassThrough();
+    const errors = new PassThrough();
+    started.listen(output, errors);
+    createInterface({ input: started.stdin }).on("line", line => {
+      const message = JsonReader.parse(line);
+      if (message.readString("type") === "control_request") {
+        const response = { subtype: "success", request_id: message.readString("request_id"), response: {} };
+        output.write(JSON.stringify({ type: "control_response", response }) + "\n");
+      }
+      else if (message.readString("type") === "user")
+        output.write(JSON.stringify(SdkMessages.init(session, "none", "medium", [])) + "\n");
+    });
+    const adapter = new ClaudeAdapter(new ProcessCommand(ClaudeTestHost.FAKE_CLAUDE_PATH, []), {}, "0.0.1-test",
+      new AgentSdkQueryFactory(new GivenProcessStarter(started)), host.runner, host.versionReader, host.timings);
+    const listener = new RecordingTurnListener();
+
+    const run = adapter.runTurn(host.createRequest("Hello"), listener, new AbortController().signal);
+    await Wait.untilOrSettled(() => listener.starts.length > 0, run);
+    const closed = once(started, "close");
+    output.end();
+    started.end(0, null);
+    const result = await run;
+    const exits = [...listener.programExits];
+    await closed;
+    errors.end();
+    await adapter.shutdown();
+
+    Assert.areEqual(TurnOutcome.Failed, result.outcome);
+    Assert.areEqual(session, result.nativeSessionId, result.error ?? String.empty);
+    Assert.areEqual(JSON.stringify([new ProcessExit(0, null)]), JSON.stringify(exits));
+    Assert.areEqual(1, listener.programExits.length);
   }
 
   @TestMethod

@@ -349,6 +349,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The window sends them for a model whose list lacks the teammate's own effort or speed, and for **Model default** as the speed of a teammate with one of its own.
   A choice without them is still checked with the teammate's own and refused, so a teammate's tool or the command line learns what the model offers.
 - When a provider program ends during a reply, the adapter passes its exit code and signal to `ITurnListener.onProgramExit`.
+  The Claude adapter exposes the exit code to the SDK only when the program’s exit event arrives after its output drains.
+  Otherwise the SDK can see code 0 and end the reply before the adapter reports the exit.
   `ReplyRun` logs both and distinguishes a termination signal (HUP, INT, KILL or TERM) or its shell exit code from a program that exits with code 0 before it finishes the reply.
   For either kind of exit, a sent turn with a native session on a provider that can resume gets one automatic continuation in that session.
   This applies to replies to a person or teammate and to replies started by a background command, a sub-agent or a reminder.

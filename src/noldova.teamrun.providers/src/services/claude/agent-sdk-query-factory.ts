@@ -34,13 +34,31 @@ export class AgentSdkQueryFactory implements IClaudeQueryFactory {
   private spawn(options: SpawnOptions, stderr: ((data: string) => void) | undefined, origin: ProcessOrigin, secret: ProcessSecret | null, onExit?: (code: number | null, signal: string | null) => void): SpawnedProcess {
     const child = this.starter.start(new ProcessCommand(options.command, options.args, origin).withSecret(secret), options.env,
       options.cwd ?? null, options.signal);
+    let exitCode: number | null = null;
     child.once(Resources.exitEvent, (code: number | null, signal: string | null) => {
+      exitCode = code;
       if (!child.killed && !options.signal.aborted)
         onExit?.(code, signal);
     });
     child.stderr.setEncoding(Resources.utf8Encoding);
     child.stderr.on(Resources.dataEvent, (chunk: string) => stderr?.(chunk));
 
-    return child;
+    return {
+      stdin: child.stdin,
+      stdout: child.stdout,
+      get killed(): boolean {
+        return child.killed;
+      },
+      get exitCode(): number | null {
+        return exitCode;
+      },
+      get signalCode(): NodeJS.Signals | null {
+        return child.signalCode;
+      },
+      kill: child.kill.bind(child),
+      on: child.on.bind(child),
+      once: child.once.bind(child),
+      off: child.off.bind(child)
+    };
   }
 }
