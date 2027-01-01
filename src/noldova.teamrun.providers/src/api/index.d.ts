@@ -4785,7 +4785,7 @@ export declare class Resources {
   public static readonly grokSelfUpdateCommand: string;
   public static readonly opencodeSelfUpdateCommand: string;
   public static readonly piSelfUpdateCommand: string;
-  public static readonly fxSetupAgainCommand: string;
+  public static readonly fxSelfUpdateCommand: string;
   /** The hint for a program that updates itself, as Muse Code's launcher does. */
   public static readonly updatesItselfHint: string;
   /** The hint for a program whose updater TeamRun can't tell. */
@@ -8506,27 +8506,27 @@ export declare class Resources {
    */
   public static formatPlanUnread(provider: string, error: string): string;
   /**
-   * Notes on a woken reply that TeamRun stopped it before any tool, since the provider was started to approve its own tools and the chat's mode or Plan
+   * Notes on a woken reply that TeamRun stopped it before any tool, since the provider was started to approve its own tools and the teammate's mode or Plan
    * first now asks for less; the session is closed, so the next message starts the provider again.
    * @param kind The provider's display name.
-   * @returns Such as "Grok was started to approve its own tools, and the chat's mode or Plan first now asks for less, so TeamRun stopped this reply before
-   * it ran any tool. Your next message starts Grok again in the chat's current mode.".
+   * @returns Such as "Grok was started to approve its own tools, and the teammate's mode or Plan first now asks for less, so TeamRun stopped this reply before
+   * it ran any tool. Your next message starts Grok again in the teammate's current mode.".
    */
   public static formatWakeStoppedForLaunchMode(kind: string): string;
   /**
-   * Notes on a woken reply that the provider refused the switch to the chat's current mode, so TeamRun stopped it and refused its tools; the session is
+   * Notes on a woken reply that the provider refused the switch to the teammate's current mode, so TeamRun stopped it and refused its tools; the session is
    * closed, so the next message starts the provider again.
    * @param kind The provider's display name.
    * @param reason Why it refused.
-   * @returns Such as "Grok couldn't switch this reply to the chat's current mode, so TeamRun stopped it and refused its tools. Your next message starts Grok
-   * again in the chat's current mode. Mode refused".
+   * @returns Such as "Grok couldn't switch this reply to the teammate's current mode, so TeamRun stopped it and refused its tools. Your next message starts
+   * Grok again in the teammate's current mode. Mode refused".
    */
   public static formatWakeStoppedForMode(kind: string, reason: string): string;
   /**
-   * Notes on a woken reply that Plan first was turned on while the provider switched it to the mode the chat had when it woke, so TeamRun stopped it
+   * Notes on a woken reply that Plan first was turned on while the provider switched it to the mode the teammate had when it woke, so TeamRun stopped it
    * before any tool; the session is closed, so the next message starts the provider again.
    * @param kind The provider's display name.
-   * @returns Such as "Plan first was turned on while Grok switched this reply to the chat's earlier mode, so TeamRun stopped it before it ran any tool.
+   * @returns Such as "Plan first was turned on while Grok switched this reply to the teammate's earlier mode, so TeamRun stopped it before it ran any tool.
    * Your next message starts Grok again in plan mode.".
    */
   public static formatWakeStoppedForPlanFirst(kind: string): string;
@@ -8536,11 +8536,11 @@ export declare class Resources {
    * @param kind The provider's display name.
    * @param reason Why the read failed.
    * @returns Such as "TeamRun couldn't read whether this chat plans first once Grok switched this reply's mode, so it stopped the reply before it ran any
-   * tool. Your next message starts Grok again in the chat's current mode. The database is locked.".
+   * tool. Your next message starts Grok again in the teammate's current mode. The database is locked.".
    */
   public static formatWakeStoppedForPlanFirstUnread(kind: string, reason: string): string;
   /**
-   * Notes on a woken reply whose chat's mode only reads that the provider's session offers no hook through which TeamRun checks its tools, so TeamRun
+   * Notes on a woken reply whose teammate's mode only reads that the provider's session offers no hook through which TeamRun checks its tools, so TeamRun
    * stopped the reply before any tool, as it refuses a turn launched in that mode.
    * @param kind The provider's display name.
    * @param mode The mode's name.
@@ -8549,9 +8549,10 @@ export declare class Resources {
    */
   public static formatWakeStoppedForUncheckedMode(kind: string, mode: string): string;
   /**
-   * Notes on a woken reply whose chat's mode differs from its session's that the steps before the switch may have run in the earlier mode.
+   * Notes on a woken reply whose teammate's mode differs from its session's that the steps before the switch may have run in the earlier mode.
    * @param kind The provider's display name.
-   * @returns Such as "Grok began this reply on its own, so the steps it took before switching to the chat's current mode may have run in the mode it had.".
+   * @returns Such as "Grok began this reply on its own, so the steps it took before switching to the teammate's current mode may have run in the
+   * mode it had.".
    */
   public static formatWakeBeganInEarlierMode(kind: string): string;
   /**

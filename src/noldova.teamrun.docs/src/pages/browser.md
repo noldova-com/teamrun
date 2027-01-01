@@ -316,7 +316,7 @@ If a sign-in inside the page itself doesn't work, turn off **Stop cross-site tra
 
 To keep teammates out of the browser, turn off **Let agents use the browser** in Settings, on the **Browser** page.
 
-Each step shows in the reply in plain words, such as `Opened docs.example.com/pricing` or `Clicked "Choose Team"`, with how it was decided: `you allowed it`, `you allowed it from now on`, `allowed earlier`, `low risk, allowed`, `allowed by this chat's mode` or `you typed it yourself`.
+Each step shows in the reply in plain words, such as `Opened docs.example.com/pricing` or `Clicked "Choose Team"`, with how it was decided: `you allowed it`, `you allowed it from now on`, `allowed earlier`, `low risk, allowed`, `allowed by the teammate's mode` or `you typed it yourself`.
 Open a step to see the page and a screenshot.
 
 ## Ads and trackers

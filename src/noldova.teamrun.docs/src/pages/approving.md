@@ -518,7 +518,7 @@ An argument that holds a space or a quote shows in quotes on the card, such as `
 
 ### What a Browser step says
 
-A Browser step says how it was decided, such as `you allowed it`, `allowed earlier`, `low risk, allowed`, `allowed by this chat's mode` or `you typed it yourself`.
+A Browser step says how it was decided, such as `you allowed it`, `allowed earlier`, `low risk, allowed`, `allowed by the teammate's mode` or `you typed it yourself`.
 Opening a page on a site the project already allows is low risk and goes ahead without asking.
 Before the first card, one line lists the Browser steps that went ahead without asking.
 

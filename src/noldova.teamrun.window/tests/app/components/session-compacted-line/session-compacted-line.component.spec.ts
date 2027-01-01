@@ -78,11 +78,11 @@ describe("SessionCompactedLineComponent", () => {
     expect(closed.text).not.toContain("Thenotesarewritten.");
   });
 
-  it("names the default teammate when the divider names no teammate, and no covered time when it has none", async () => {
+  it("names no teammate when the divider has none, and no covered time when it has none", async () => {
     fixture.componentRef.setInput("note", new SessionCompactedNote(message.chatId, message.id, null, "Done.", "Compacted.", SampleData.timestamp, null));
     await fixture.whenStable();
 
-    expect(PartReads.text(root, ".nol-teamrun-session-compacted-text")).toBe(`The default teammate's session compacted by TeamRun · ${SessionResets.time()}`);
+    expect(PartReads.text(root, ".nol-teamrun-session-compacted-text")).toBe(`Session compacted by TeamRun · ${SessionResets.time()}`);
   });
 
   it("says the session became a new one when TeamRun couldn't rewrite the tool's session", async () => {

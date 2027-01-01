@@ -17,11 +17,15 @@ export class ToolUpdateChecks implements IToolUpdateChecks {
   private readonly listeners: (() => void)[] = [];
   private readonly choiceListeners: (() => void)[] = [];
   private choice: string;
+  private isKnown: boolean;
   private hasChecked: boolean = false;
 
   public constructor(settings: IModuleSettings) {
     this.choice = ToolUpdateChecks.choiceOf(settings.read(Resources.updateChecksSetting));
+    this.isKnown = settings.isDeviceKnown;
     settings.onChanged(Resources.updateChecksSetting, t => this.choose(ToolUpdateChecks.choiceOf(t.value)));
+    if (!this.isKnown)
+      settings.onDeviceKnown(() => this.know());
   }
 
   public get isOff(): boolean {
@@ -43,18 +47,28 @@ export class ToolUpdateChecks implements IToolUpdateChecks {
     this.choiceListeners.push(listener);
   }
 
+  private know(): void {
+    this.isKnown = true;
+    this.raiseAllowed(false);
+  }
+
   private choose(choice: string): void {
     const allowed = this.allows();
     this.choice = choice;
     for (const listener of this.choiceListeners)
       listener();
-    if (!allowed && this.allows())
-      for (const listener of this.listeners)
-        listener();
+    this.raiseAllowed(allowed);
+  }
+
+  private raiseAllowed(wasAllowed: boolean): void {
+    if (wasAllowed || !this.allows())
+      return;
+    for (const listener of this.listeners)
+      listener();
   }
 
   private allows(): boolean {
-    return this.choice === Resources.automaticUpdateChecks || (this.choice === Resources.atStartUpdateChecks && !this.hasChecked);
+    return this.isKnown && (this.choice === Resources.automaticUpdateChecks || (this.choice === Resources.atStartUpdateChecks && !this.hasChecked));
   }
 
   private static choiceOf(value: JsonValue): string {
