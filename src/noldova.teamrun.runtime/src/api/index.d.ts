@@ -3381,9 +3381,9 @@ export interface IGitHubRepositoryEvent {
 /** The GitHub module's service for what happens in a repository, `git-github.repositoryEvents`, as TeamRun calls it. */
 export interface IGitHubRepositoryEvents {
   /**
-   * Waits until the module has finished reading the stored sign-ins, without a time limit.
+   * Waits, without a time limit, until the module has finished reading the stored sign-ins or stops.
    * @param signal Cancels the wait; the promise then rejects with the signal's reason.
-   * @returns A promise that resolves when reading has finished, whether or not it succeeded.
+   * @returns A promise that resolves when reading has finished, whether or not it succeeded, or when the module stops before that.
    */
   waitForSignInsAsync(signal: AbortSignal): Promise<void>;
   /**

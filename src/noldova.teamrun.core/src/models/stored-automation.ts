@@ -64,13 +64,18 @@ export class StoredAutomation {
       new AutomationMode(reader.readNonBlankString(Resources.modeKindField), reader.readNullableString(Resources.modeIdField),
         reader.readNullableInteger(Resources.modeLevelField), reader.readNullableString(Resources.modeNameField)), reader.readBoolean(Resources.isOnField),
       reader.readNullableInteger(Resources.dueAtField), reader.readNonBlankString(Resources.zoneField), reader.readNullableString(Resources.ownChatIdField),
-      reader.readInteger(Resources.failuresField), reader.readNullableString(Resources.noteField),
-      reader.hasField(Resources.unreadField) ? reader.readNullableString(Resources.unreadField) : null,
+      reader.readInteger(Resources.failuresField), StoredAutomation.noteFrom(reader, Resources.noteField),
+      reader.hasField(Resources.unreadField) ? StoredAutomation.noteFrom(reader, Resources.unreadField) : null,
       reader.hasField(Resources.cursorField) ? reader.readNullableString(Resources.cursorField) : null,
       StoredAutomation.originFrom(reader),
       reader.hasField(Resources.eventsField) ? reader.readObjectArray(Resources.eventsField).map(t => AutomationEvent.fromReader(t)) : [],
       reader.hasField(Resources.startsField) ? reader.readNumberArray(Resources.startsField) : [],
       reader.hasField(Resources.generationField) ? reader.readInteger(Resources.generationField) : 0);
+  }
+
+  private static noteFrom(reader: JsonReader, field: string): string | null {
+    const note = reader.readNullableString(field);
+    return note === Resources.automationKeyringNote ? null : note;
   }
 
   private static originFrom(reader: JsonReader): AutomationOrigin | null {

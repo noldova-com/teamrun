@@ -3318,6 +3318,50 @@ export class RuntimePartTests {
   }
 
   @TestMethod
+  @TestData("note")
+  @TestData("unread")
+  public async showsNoKeyringNoteThatWasSavedBeforeARestartWhileTheKeptSignInsAreReadAndAfterwards(field: string): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const earlier = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const earlierPart = await RuntimePartTests.startWatchingAsync(earlier, new ChangingAdapter(earlier), directory.path);
+    await RuntimePartTests.automationsAsync(earlier, t => !Object.isNull(t.automations[0]?.note ?? null));
+    await earlierPart.deactivateAsync();
+    database.run(`UPDATE automations SET json = json_set(json, '$.unread', NULL, '$.${field}', ?)`, Resources.automationKeyringNote);
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const keyring = Promise.withResolvers<void>();
+    const waiting = Promise.withResolvers<void>();
+    const read = Promise.withResolvers<void>();
+    context.publishService("git-github.repositoryEvents", {
+      waitForSignInsAsync: (): Promise<void> => {
+        waiting.resolve();
+        return keyring.promise;
+      },
+      readAsync: (): Promise<object> => {
+        read.resolve();
+        return Promise.resolve({ rows: [], until: "1", restart: null, repositoryId: "1", accountId: "2", isSignedIn: true });
+      },
+      checkActorsAsync: () => Promise.reject(new Error("Not expected"))
+    });
+    const registry = new ProviderKindRegistry();
+    registry.register(new ChangingAdapter(context));
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    const notesAsync = async (): Promise<string> => AutomationsPayload.fromJson(await RuntimePartTests.callAsync(context, "teamrun.automationList", null))
+      .automations.map(t => String(t.note)).join();
+
+    await part.activateAsync(context);
+    await BoundedWait.endAsync(waiting.promise);
+    const whileWaiting = await notesAsync();
+    keyring.resolve();
+    await BoundedWait.endAsync(read.promise);
+    const afterwards = await notesAsync();
+    await part.deactivateAsync();
+
+    Assert.areEqual("null null", `${whileWaiting} ${afterwards}`);
+  }
+
+  @TestMethod
   public async leavesAWaitingMessageWaitingForResumeWhenAClientOutsideTheWindowSendsItNowWhileAgentsAreStopped(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
