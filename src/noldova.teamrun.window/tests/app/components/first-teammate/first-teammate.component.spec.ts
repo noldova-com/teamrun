@@ -24,8 +24,8 @@ describe("FirstTeammateComponent", () => {
   const earlierSignedOut = new Provider("a2", "claude", "Lab", "D:\\profiles\\lab", AuthStatus.LoggedOut, null, null, null, null, "2026-08-01T08:00:00.000Z");
   const workSignedOut = new Provider("a1", "codex", "Work", "D:\\profiles\\codex", AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null, SampleData.timestamp);
   const labChoice = Resources.formatProviderChoice("Lab", "Claude Code");
-  const earlier = new Chat("c1", "p1", "First", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false, false, null, null, null, [], [], [], null,
-    null, [], new ChatInheritance(new RequestedSettings("codex", "gpt-5-mini", "medium"), "a1"));
+  const earlier = new Chat("c1", "p1", "First", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false, false, null, null, null,
+    [], [], [], null, null, [], new ChatInheritance(new RequestedSettings("codex", "gpt-5-mini", "medium"), "a1"));
   let part: FirstTeammatePart;
 
   afterEach(() => part.release());
@@ -143,9 +143,11 @@ describe("FirstTeammateComponent", () => {
 
   it("shows the Providers tab, with its terminal, from the form while the chosen provider signs in there", async () => {
     const terminals = new FakeTerminalLauncher();
-    const claude = new Provider("a2", "claude", "Lab", "D:\\profiles\\lab", AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null, SampleData.timestamp);
+    const claude = new Provider("a2", "claude", "Lab", "D:\\profiles\\lab", AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null,
+      SampleData.timestamp);
     part = await FirstTeammatePart.createAsync(t => {
-      t.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), ProviderStepPart.inTerminal.toJson()]).answer(MethodName.ProviderSignInCommand, () => null);
+      t.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), ProviderStepPart.inTerminal.toJson()])
+        .answer(MethodName.ProviderSignInCommand, () => null);
       ChatStoreService.of(t, terminals);
     }, [claude]);
     part.button(".nol-teamrun-step-sign-in").click();
