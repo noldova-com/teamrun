@@ -119,12 +119,14 @@ export class LightCopyGuardsTests {
     const planOf = (statement: string): string => outside.prepare(`EXPLAIN QUERY PLAN ${statement}`).all().map(t => String(t["detail"])).join("; ");
 
     const lacking = planOf(Resources.selectLackingCopies);
+    const some = planOf(Resources.selectSomeCopy);
     const works = planOf(Resources.selectShownWorks);
     const pages = [Resources.selectNewestLight, Resources.selectLightBeforeSequence, Resources.selectLightAfterSequence].map(t => planOf(t));
 
     Assert.isTrue(lacking.includes("SEARCH messages USING COVERING INDEX UX_messages_chatId_sequence"), lacking);
     Assert.isTrue(lacking.includes("SEARCH l USING COVERING INDEX IX_messageLights_chatId_sequence_format"), lacking);
     Assert.isTrue(lacking.includes("SEARCH o USING INDEX IX_messages_chatId_sequence_open"), lacking);
+    Assert.isTrue(some.includes("SEARCH messageLights USING COVERING INDEX IX_messageLights_chatId_sequence_format"), some);
     Assert.isTrue(works.includes("SEARCH l USING COVERING INDEX UX_messageLights_messageId"), works);
     Assert.isTrue(pages.every(t => t.includes("SEARCH l USING PRIMARY KEY (chatId=? AND sequence=?)")), pages.join("\n"));
   }

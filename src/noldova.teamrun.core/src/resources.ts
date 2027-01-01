@@ -2469,6 +2469,8 @@ export class Resources {
     + `WHERE o.chatId = p.chatId AND o.sequence = p.sequence AND o.${Resources.isOpenReply}) ORDER BY p.sequence DESC LIMIT ?) w `
     + "JOIN messages ON messages.chatId = w.chatId AND messages.sequence = w.sequence "
     + "WHERE messages.id NOT IN (SELECT value FROM json_each(?)) ORDER BY w.sequence DESC";
+  public static readonly selectSomeCopy: string = "SELECT 1 FROM messageLights INDEXED BY IX_messageLights_chatId_sequence_format "
+    + "WHERE chatId = ? AND sequence >= ? AND sequence < ? AND format = ? LIMIT 1";
   public static readonly addWrittenFolders: string = "ALTER TABLE messageFacts ADD COLUMN writtenFolders TEXT";
   public static readonly writtenFoldersColumn: string = "writtenFolders";
   public static readonly saveWrittenFolders: string = "UPDATE messageFacts SET writtenFolders = ? WHERE messageId = ?";

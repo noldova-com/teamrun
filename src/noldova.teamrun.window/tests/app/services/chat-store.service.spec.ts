@@ -2792,7 +2792,7 @@ describe("ChatStoreService", () => {
 
     expect((await store.history()?.readAsync(0, 3))?.map(t => t.id)).toEqual(["m0", "m1", "m2"]);
 
-    expect(context.requests.at(-1)?.parameters).toEqual(new MessagePageParams("c1", 3, null, 3, false, true).toJson());
+    expect(context.requests.at(-1)?.parameters).toEqual(new MessagePageParams("c1", 3, null, 3, true, true).toJson());
     expect(ids()).toEqual(["m0", "m1", "m2", "m3", "m4"]);
     expect(store.messageIndex().map(t => t.id)).toEqual(["m0", "m1", "m2", "m3", "m4"]);
   });
@@ -2811,8 +2811,8 @@ describe("ChatStoreService", () => {
     expect(ids()).toEqual(["m4"]);
     expect((await store.history()?.readAsync(0, 3))?.map(t => t.id)).toEqual(["m0", "m1", "m2"]);
     expect(context.count(MethodName.MessagePage) - opened).toBe(3);
-    expect(context.requests.slice(-3).map(t => t.parameters)).toEqual([new MessagePageParams("c1", 3, null, 3, false, true).toJson(),
-      new MessagePageParams("c1", 2, null, 2, false, true).toJson(), new MessagePageParams("c1", 1, null, 1, false, true).toJson()]);
+    expect(context.requests.slice(-3).map(t => t.parameters)).toEqual([new MessagePageParams("c1", 3, null, 3, true, true).toJson(),
+      new MessagePageParams("c1", 2, null, 2, true, true).toJson(), new MessagePageParams("c1", 1, null, 1, true, true).toJson()]);
   });
 
   it("reads the messages around a kept place as one page that fills the view, and those just before or after held ones in such pages too", async () => {
@@ -2925,7 +2925,7 @@ describe("ChatStoreService", () => {
     block.resolve(new MessagePage(numbered.slice(0, 3), false, true, numbered.length).toJson());
 
     expect(context.count(MethodName.MessagePage) - opened).toBe(1);
-    expect([running, context.cancelled.map(t => t.parameters)]).toEqual([0, [new MessagePageParams("c1", 3, null, 3, false, true).toJson()]]);
+    expect([running, context.cancelled.map(t => t.parameters)]).toEqual([0, [new MessagePageParams("c1", 3, null, 3, true, true).toJson()]]);
     expect(source.held.map(t => t.sequence)).toEqual([3, 4]);
   });
 
@@ -3077,7 +3077,7 @@ describe("ChatStoreService", () => {
 
     expect(context.count(MethodName.MessagePage) - opened).toBe(2);
     expect(context.requests.slice(-2).map(t => t.parameters))
-      .toEqual([new MessagePageParams("c1", 3, null, 3, false, true).toJson(), new MessagePageParams("c1", 2, null, 2, false, true).toJson()]);
+      .toEqual([new MessagePageParams("c1", 3, null, 3, true, true).toJson(), new MessagePageParams("c1", 2, null, 2, true, true).toJson()]);
   });
 
   it("says the chat's newest reply waits for its plan's approval after the rows above arrive apart from the newest, and an earlier one or one of a chat whose history isn't open doesn't", async () => {

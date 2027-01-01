@@ -7239,6 +7239,7 @@ export declare class Resources {
    * Finds the messages among a chat's newest that have no copy and have ended, the newest first, from the indexes alone but for the ids it returns.
    */
   public static readonly selectLackingCopies: string;
+  public static readonly selectSomeCopy: string;
   /** Adds the column `writtenFolders` to `messageFacts`, null for every message already saved. */
   public static readonly addWrittenFolders: string;
   /** The column of `messageFacts` with the folders a message's steps wrote in, as `WrittenFolders.formatOf` gives them, or null while they aren't known. */

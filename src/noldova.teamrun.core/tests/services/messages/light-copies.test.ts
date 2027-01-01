@@ -51,6 +51,28 @@ export class LightCopiesTests {
   }
 
   @TestMethod
+  @TestData("DELETE FROM messageLights WHERE sequence = 99", true)
+  @TestData("DELETE FROM messageLights WHERE sequence IN (3, 4)", true)
+  @TestData("DELETE FROM messageLights WHERE sequence IN (2, 3, 4)", false)
+  @TestData("UPDATE messageLights SET format = 99 WHERE sequence IN (2, 3, 4)", false)
+  public async readsABlockFromItsCopiesAndWholeOnceNoneOfItsMessagesHasOne(change: string, isLight: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { id } = await host.createChatAsync();
+    await LightCopiesTests.fillAsync(host, id);
+    await host.context.messageShortening.whenEndedAsync();
+    const readAsync = async (shortensSteps: boolean, foldsReplies: boolean): Promise<string> =>
+      JSON.stringify((await host.messages.pageAsync(new MessagePageParams(id, 5, null, 3, shortensSteps, foldsReplies))).toJson());
+    const light = await readAsync(false, true);
+    const whole = await readAsync(true, false);
+    await host.context.database.connection.executeAsync(new SqlQuery(change));
+
+    const block = await readAsync(true, true);
+
+    Assert.areNotEqual(light, whole);
+    Assert.areEqual(isLight ? light : whole, block);
+  }
+
+  @TestMethod
   public async keepsTheCopiesOfRepliesFromBeforeAnUpdateOnceAPageReadThem(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { id } = await host.createChatAsync();

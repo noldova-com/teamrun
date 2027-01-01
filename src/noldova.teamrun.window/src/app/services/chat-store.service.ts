@@ -4636,9 +4636,9 @@ export class ChatStoreService {
   }
 
   private async readFilled(chatId: string, beforeSequence: number, limit: number, abort: AbortSignal): Promise<MessagePage> {
-    let page = await this.readPage(new MessagePageParams(chatId, beforeSequence, null, limit, false, true), abort);
+    let page = await this.readPage(new MessagePageParams(chatId, beforeSequence, null, limit, true, true), abort);
     for (let first = page.messages[0]; page.messages.length < limit && page.hasEarlier && !Object.isUndefined(first); first = page.messages[0]) {
-      const next = await this.readPage(new MessagePageParams(chatId, first.sequence, null, limit - page.messages.length, false, true), abort);
+      const next = await this.readPage(new MessagePageParams(chatId, first.sequence, null, limit - page.messages.length, true, true), abort);
       if (next.messages.length === 0)
         break;
       page = new MessagePage([...next.messages, ...page.messages], next.hasEarlier, page.hasLater, Math.max(page.count, next.count));
