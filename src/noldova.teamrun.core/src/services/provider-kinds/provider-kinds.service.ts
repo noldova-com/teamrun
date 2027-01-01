@@ -334,6 +334,7 @@ export class ProviderKindsService implements IProviderKindsService {
 
   private async run(kind: string, installation: IProviderKindInstallation, run: ProviderKindInstallRun): Promise<ProviderKindInstallation> {
     const before = this.versions.get(kind) ?? ProviderKindVersions.unknown;
+    const wasInstalled = installation.isInstalled;
     let hold: Disposable | null = null;
     let work: Disposable | null = null;
     try {
@@ -357,9 +358,9 @@ export class ProviderKindsService implements IProviderKindsService {
       work?.[Symbol.dispose]();
       hold?.[Symbol.dispose]();
       this.installs.delete(kind);
-      if (!Object.isNull(before.installed) && run.outcome === ProviderUpdateOutcome.Updated)
+      if (wasInstalled && run.outcome === ProviderUpdateOutcome.Updated)
         ProviderKindsService.tell(this.updateListeners, kind, run.installed ?? before.latest);
-      if (!Object.isNull(before.installed) && run.outcome === ProviderUpdateOutcome.Cancelled && run.controller.signal.aborted)
+      if (wasInstalled && run.outcome === ProviderUpdateOutcome.Cancelled && run.controller.signal.aborted)
         ProviderKindsService.tell(this.cancelListeners, kind, before.update);
       this.publish(kind, installation);
       const isUnasked = run.looksAgain && this.updateChecks.takeCheck();

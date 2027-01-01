@@ -7,7 +7,7 @@
  */
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type IUnaskedUpdate, ProviderKindsService, ProviderKindVersions, ProviderUpdateChoice, ProviderUpdateRecord, ProviderUpdates, Resources } from "@noldova/teamrun.core";
 import { ErrorCode, EventName, ProviderKindInstallation, ProviderKindInstallParams, ProviderKindInstallState } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
@@ -194,6 +194,35 @@ export class ProviderUpdatesTests {
     const shown = ProviderUpdatesTests.shown(await kinds.listInstallations());
     Assert.areEqual("2.0.0 null", `${String(shown?.update)} ${String(shown?.installsAt)}`);
     Assert.areEqual("withdraw agy", notices.take());
+  }
+
+  @TestMethod
+  @TestData(true, "2.0.0 2.0.0 null")
+  @TestData(false, "null null 2.0.0")
+  public async notesACancelledAndADoneUpdateByHandOfAProgramWhoseVersionCouldNotBeRead(cancels: boolean, expected: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [installation, kinds] = ProviderUpdatesTests.provider(host);
+    installation.versions = new ProviderKindVersions(null, "2.0.0");
+    using updates = await ProviderUpdatesTests.startAsync(host, kinds, new RecordingProviderUpdateNotices());
+    await ProviderUpdatesTests.checkAsync(kinds, updates);
+
+    const update = kinds.install(params);
+    await host.until("the install by hand", () => installation.installs === 1);
+    if (cancels) {
+      installation.versions = new ProviderKindVersions("1.0.0", "2.0.0");
+      kinds.cancelInstall(params);
+    }
+    else {
+      ProviderUpdatesTests.complete(installation, "2.0.0");
+    }
+    await update;
+    await ProviderUpdatesTests.checkAsync(kinds, updates);
+    host.timer.advance(day);
+    await ProviderUpdatesTests.checkAsync(kinds, updates);
+
+    const [record] = await host.context.providerUpdates.listAsync();
+    Assert.areEqual(expected, `${String(record?.version)} ${String(record?.cancelledVersion)} ${String(record?.updatedVersion)}`);
+    Assert.areEqual(1, installation.installs);
   }
 
   @TestMethod
