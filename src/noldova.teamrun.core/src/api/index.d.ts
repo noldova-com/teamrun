@@ -2771,6 +2771,11 @@ export interface IChatsService extends IGitHubAccountAnswers {
  */
 export interface IMessagesService {
   /**
+   * Waits until the database has done all work asked of it before. It never fails: the work that follows meets a database that can't answer itself.
+   */
+  whenFreeAsync(): Promise<void>;
+
+  /**
    * Lists a conversation's messages in sequence order, optionally after a sequence.
    * @param params The conversation id and the sequence to start after, or `null` for all.
    * @param transaction The transaction to read in, or none.
@@ -2823,7 +2828,7 @@ export interface IMessagesService {
    * without all of its steps has `hasEarlierDetails` set; `readDetailsPageAsync` reads the rest.
    * @param params The chat's id, the cursors, the limit and the flags.
    * @param transaction The transaction to read in, or none to read in a new one.
-   * @param signal The signal to request cancellation of the read.
+   * @param signal The signal to request cancellation of the read. Without one, the read holds the database for one turn of the event loop.
    * @returns The messages in ascending sequence order, and whether earlier and later ones exist.
    * @throws Error when `transaction` is given and the database is damaged where the page is read.
    */
@@ -8327,6 +8332,10 @@ export declare class Resources {
    * The most conversations one part of the list holds.
    */
   public static readonly chatListPartSize: number;
+  /**
+   * Selects no row, to wait for the work asked of the database before.
+   */
+  public static readonly selectNothing: string;
   /**
    * Selects each folder attached to a conversation without a project once, the one of the oldest conversation first.
    */
@@ -14613,21 +14622,25 @@ export declare class UnflushedTransaction {
 
 /**
  * Steps of work that many chats can ask for at once. They all wait in one line for each next step, so requests are answered between any two.
+ * A step begins only once the database is free: steps that began while another work held it would all go on in the turn in which it ends.
  */
 export declare class SharedSteps {
   private constructor();
 
   /**
    * Waits in line for the first step.
+   * @param messages Tells when the database is free.
    * @param clock Times the steps; Node's own `performance` by default.
    * @returns The steps, once the first one may begin.
    */
-  public static startAsync(clock?: IClock): Promise<SharedSteps>;
+  public static startAsync(messages: IMessagesService, clock?: IClock): Promise<SharedSteps>;
 
   /**
-   * Begins one step: at once when no other step was taken in this turn of the event loop and none waits, and in line otherwise.
+   * Begins one step: at once when no other step was taken in this turn of the event loop, none waits for the database and none waits in line;
+   * in line otherwise.
+   * @param messages Tells when the database is free.
    */
-  public static joinAsync(): Promise<void>;
+  public static joinAsync(messages: IMessagesService): Promise<void>;
 
   /**
    * Ends the step and waits in line for the next one.
@@ -17152,6 +17165,11 @@ export declare class MessagesService implements IMessagesService {
    * @inheritdoc
    */
   public listAsync(params: MessageListParams, transaction?: SqlTransaction): Promise<readonly Message[]>;
+
+  /**
+   * @inheritdoc
+   */
+  public whenFreeAsync(): Promise<void>;
 
   /**
    * @inheritdoc

@@ -432,7 +432,7 @@ export class ReplyRun implements ITurnListener, IPermissionDecider {
     this.extraFolders = request.extraDirectories;
     this.takeAccount();
     try {
-      await SharedSteps.startAsync();
+      await SharedSteps.startAsync(this.messages);
       await this.startAsync();
       this.writes = this.startWrites();
       await this.noteMovedAsync(moved, early);

@@ -8,10 +8,11 @@
 
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Resources, UsageLimit } from "@noldova/teamrun.core";
+import { Resources, StepPace, UsageLimit } from "@noldova/teamrun.core";
 import { type Chat, DetailKind, Harness, Message, MessageAuthor, MessageDetail, MessageSendParams, MessageStatus, ObservedSettings,
   Provenance, RequestedSettings, TeammateCreateParams, TeammateFallback, TeammateUpdateParams } from "@noldova/teamrun.protocol";
 
+import { ChangeSignal } from "../../fixtures/change-signal.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { WorkInTurns } from "../../fixtures/work-in-turns.fixture.js";
 
@@ -27,19 +28,54 @@ export class ManyMovesTests {
     const together = await ManyMovesTests.moveAsync(ManyMovesTests.chats);
 
     Assert.isTrue(alone.mostStatements > 0 && alone.mostCharacters > 0);
-    Assert.isTrue(together.mostStatements < alone.mostStatements * ManyMovesTests.chats / 2,
+    Assert.isTrue(together.mostStatements < alone.mostStatements * 2,
       `${together.mostStatements} statements in one turn, ${alone.mostStatements} for one chat`);
     Assert.isTrue(together.mostCharacters < alone.mostCharacters * 2,
       `${together.mostCharacters} characters read in one turn, ${alone.mostCharacters} for one chat`);
   }
 
-  private static async moveAsync(chats: number): Promise<WorkInTurns> {
+  @TestMethod
+  public async takesTurnsWhenTheRepliesStartWhileOtherWorkHoldsTheDatabase(): Promise<void> {
+    const alone = await ManyMovesTests.moveAsync(1);
+    const together = await ManyMovesTests.moveAsync(ManyMovesTests.chats, true);
+
+    Assert.isTrue(together.mostStatements < alone.mostStatements * 2,
+      `${together.mostStatements} statements in one turn, ${alone.mostStatements} for one chat`);
+    Assert.isTrue(together.mostCharacters < alone.mostCharacters * 2,
+      `${together.mostCharacters} characters read in one turn, ${alone.mostCharacters} for one chat`);
+  }
+
+  private static async sendWhileHeldAsync(host: CoreHost, paths: readonly string[], sends: readonly MessageSendParams[]): Promise<void> {
+    const before = host.folderStat.paths.length;
+    for (const path of paths)
+      host.folderStat.hold(path);
+    await ManyMovesTests.sendAsync(host, sends);
+    while (host.folderStat.paths.length < before + paths.length)
+      await ChangeSignal.next();
+    const held = Promise.withResolvers<void>();
+    const holding = host.context.database.connection.runInTransactionAsync(() => held.promise);
+    for (const path of paths)
+      host.folderStat.release(path, true);
+    for (let turn = 0; turn < paths.length * 4; turn++)
+      await StepPace.yieldAsync();
+    held.resolve();
+    await holding;
+  }
+
+  private static async sendAsync(host: CoreHost, sends: readonly MessageSendParams[]): Promise<void> {
+    await Promise.all(sends.map(t => host.engine.sendAsync(t)));
+  }
+
+  private static async moveAsync(chats: number, isHeld: boolean = false): Promise<WorkInTurns> {
     await using host = await CoreHost.createAsync();
     const work = await host.createProviderAsync("fake", "Work");
     const spare = await host.createProviderAsync("fake", "Spare");
     const sends: MessageSendParams[] = [];
+    const paths: string[] = [];
     for (let index = 0; index < chats; index++) {
-      const chat = await host.createChatAsync();
+      const project = await host.openProjectAsync(`site${index}`);
+      paths.push(project.rootPath);
+      const chat = await host.createChatAsync(project);
       const created = await host.teammates.createAsync(
         new TeammateCreateParams(`Bob${index}`, "Implement carefully", work.id, Harness.Provider, "model-b", "low"));
       const fallbacks = [new TeammateFallback(spare.id, "fake-small", "low")];
@@ -50,7 +86,7 @@ export class ManyMovesTests {
     host.adapter.limits.set(work.id, new UsageLimit(new Date(host.timer.now() + 3_600_000).toISOString()));
 
     const turns = new WorkInTurns(host.context.database.connection);
-    await Promise.all(sends.map(t => host.engine.sendAsync(t)));
+    await (isHeld ? ManyMovesTests.sendWhileHeldAsync(host, paths, sends) : ManyMovesTests.sendAsync(host, sends));
     await host.engine.waitForIdle();
     turns.end();
 

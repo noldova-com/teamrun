@@ -43,6 +43,7 @@ What it doesn't measure, such as the work of another module in the same runtime,
 `HeldTimer` waits as much longer as the thread was held meanwhile; the folder checks and the ACP providers wait on it, so a hold never counts as a folder or an agent that didn't answer.
 Work that many chats can ask for at once, such as reading a long chat for a hand-over, saving a sent message or starting a reply, waits in one line for each next step (`SharedSteps`), so requests are answered between any two of them.
 A sent message and a reply that starts go on at once when no other such step was taken in the same turn of the event loop (`SharedSteps.joinAsync`); a teammate's own send never waits, since its turn may end meanwhile.
+A step begins only once the database is free (`IMessagesService.whenFreeAsync`): steps that began while other work held it would all go on in the turn in which that work ends.
 Once a change has waited 5 seconds, `DiskWaitNotice` posts `teamrun.diskWaiting`, and dismisses it when no change waits that long any more.
 While one of them returns a message from the queue that was taken back, the notice also says that a restart before then may still send it.
 From the moment a message the person sends reaches the engine until it is on the disk, `SavingSends` can take it back: Stop, the end of its request or the stop of one of its replies refuses the send at once and undoes it in a transaction of its own, with its replies, its files, the title it gave the chat, the teammates it brought into it and the flags it answered.
