@@ -15,7 +15,6 @@ import { ProcessException } from "../processes/process.exception.ts";
 import { JsonFields } from "../totals/json-fields.ts";
 
 export class OutsidePinsReader {
-  public static readonly GROK: string = "Grok";
   public static readonly CURSOR: string = "Cursor";
   public static readonly RESOURCES: string = "src/noldova.teamrun.providers/src/resources.ts";
 
@@ -25,7 +24,6 @@ export class OutsidePinsReader {
   private static readonly FIELDS: readonly string[] = ["dependencies", "devDependencies", "optionalDependencies"];
   private static readonly OWN: string = "@noldova/";
   private static readonly PROGRAMS: ReadonlyMap<string, RegExp> = new Map([
-    [OutsidePinsReader.GROK, /\bgrokVersion: string = "([^"]+)"/u],
     [OutsidePinsReader.CURSOR, /\bcursorVersion: string = "([^"]+)"/u]
   ]);
 

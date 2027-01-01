@@ -4405,6 +4405,7 @@ export declare class Resources {
   public static readonly releaseDownloadLimit: number;
   public static readonly releaseDownloadRedirect: NonNullable<RequestInit["redirect"]>;
   public static readonly antigravityDownloadRedirect: NonNullable<RequestInit["redirect"]>;
+  public static readonly grokDownloadRedirect: NonNullable<RequestInit["redirect"]>;
   /** The file-system error codes that mean a folder can't be written: EACCES, EPERM and EROFS. */
   public static readonly unwritableErrorCodes: readonly string[];
   /** The file-system error codes a rename on Windows is tried again on, while something such as a virus scanner still holds a file just run: EPERM, EACCES and EBUSY. */
@@ -4740,6 +4741,13 @@ export declare class Resources {
   public static readonly npmVersionField: string;
   public static readonly npmDeprecatedField: string;
   public static readonly npmVersionsField: string;
+  public static readonly npmPathSeparator: string;
+  public static readonly npmDistributionField: string;
+  public static readonly npmTarballField: string;
+  public static readonly npmIntegrityField: string;
+  /** An npm `integrity` value with one SHA-512 digest, whose first group is the digest in Base64. */
+  public static readonly npmIntegrityPattern: RegExp;
+  public static readonly npmIntegrityEncoding: BufferEncoding;
   public static readonly npmAbbreviatedContentType: string;
   public static readonly opencodeNpmMajor: string;
   /** Where a global install keeps its packages under npm's prefix outside Windows. */
@@ -4922,21 +4930,19 @@ export declare class Resources {
    */
   public static readonly opencodeReleases: readonly { readonly target: string; readonly file: string; readonly sha256: string; readonly archiveBytes: number;
     readonly program: string; readonly programBytes: number }[];
-  /**
-   * The Grok version TeamRun installs and updates to: Grok publishes no checksums, so TeamRun installs only a build whose SHA-256 and sizes it pins.
-   */
-  public static readonly grokVersion: string;
-  /**
-   * Where Grok's builds download from: `https://x.ai/cli/`, as Grok's installers use.
-   */
-  public static readonly grokDownloadBase: string;
-  /**
-   * The pinned builds, by Node's platform and architecture: each gzip-compressed build's file, SHA-256 and size, and its program's name, as
-   * Grok's installers name it in `~/.grok/downloads`, and size.
-   */
-  public static readonly grokReleases: readonly GrokReleaseTarget[];
+  /** The oldest Grok version that `GrokInstaller` installs. */
+  public static readonly grokMinimumVersion: string;
+  /** Grok's npm package. Each platform's build is a package of its own, named after this one and the platform, such as `@xai-official/grok-linux-x64`. */
+  public static readonly grokNpmPackage: string;
+  /** The major version of Grok that `GrokInstaller` stays within. */
+  public static readonly grokNpmMajor: string;
+  /** The supported platforms and architectures, as Node names them, each with the program's file name in `~/.grok/downloads`. */
+  public static readonly grokTargets: readonly GrokReleaseTarget[];
   public static readonly grokDownloadsDirectoryName: string;
   public static readonly grokArchiveName: string;
+  /** The path of the Brotli-compressed program in a build's npm package. */
+  public static readonly grokArchiveMember: string;
+  public static readonly grokWindowsArchiveMember: string;
   /**
    * The commands Grok's installers put in `~/.grok/bin`, `grok` and `agent`, with `.exe` on Windows.
    */
@@ -4951,6 +4957,7 @@ export declare class Resources {
    */
   public static readonly grokAsideSeparator: string;
   public static readonly grokNoBuild: string;
+  public static readonly grokNoTar: string;
   public static readonly appServerArgument: string;
   public static readonly codexConfigArgument: string;
   public static readonly codexAppsOffArgument: string;
@@ -8368,7 +8375,23 @@ export declare class Resources {
 
 
   /**
-   * Explains that a Grok download doesn't unpack to a program of its pinned size that reports the version.
+   * Returns the message for an npm version manifest without a tarball address on the registry or without a SHA-512 digest.
+   */
+  public static formatNpmFileUnreadable(name: string, version: string): string;
+
+  /**
+   * Returns the message for a latest Grok version that is older than `grokMinimumVersion`.
+   */
+  public static formatGrokTooOld(version: string): string;
+
+  /**
+   * Returns the message for a Grok download that could not be unpacked.
+   * @param exitCode The exit code of `tar`, or `null` when unpacking was stopped.
+   */
+  public static formatGrokUnpackFailed(exitCode: number | null): string;
+
+  /**
+   * Returns the message for a Grok download that does not contain a program that reports the version.
    */
   public static formatGrokIncomplete(version: string): string;
 
@@ -19956,23 +19979,6 @@ export declare class AntigravityReleaseChannel {
 }
 
 /**
- * One pinned build of Grok: its version, the gzip-compressed download with its SHA-256 and size, and the program's name and size once unpacked.
- */
-export declare class GrokRelease {
-  public readonly version: string;
-  public readonly archive: ReleaseFile;
-  public readonly programName: string;
-  public readonly programBytes: number;
-
-  public constructor(version: string, archive: ReleaseFile, programName: string, programBytes: number);
-
-  /**
-   * Returns the pinned build for a platform and architecture, as Node names them, or `null` when Grok ships none.
-   */
-  public static find(platform: string, architecture: string): GrokRelease | null;
-}
-
-/**
  * How TeamRun answers one kind of request a Codex sub-agent sends when no one can be asked, a row of `Resources.codexChildRequestAnswers`: the
  * answer once the turn was stopped, the answer once the reply had ended, and the note added to the sub-agent's details with that answer.
  */
@@ -19984,17 +19990,12 @@ export declare class CodexChildAnswer {
 }
 
 /**
- * One target's row in `Resources.grokReleases`: Node's platform and architecture, the gzip-compressed file with its SHA-256 and size, and the
- * program's name and size once unpacked.
+ * Represents a platform and architecture that Grok publishes a build for, with the file name of the installed program.
  */
 export declare class GrokReleaseTarget {
   public readonly target: string;
-  public readonly file: string;
-  public readonly sha256: string;
-  public readonly archiveBytes: number;
   public readonly program: string;
-  public readonly programBytes: number;
-  public constructor(target: string, file: string, sha256: string, archiveBytes: number, program: string, programBytes: number);
+  public constructor(target: string, program: string);
 }
 
 /**
@@ -20538,84 +20539,100 @@ export declare class ArchiveUnpacker {
 }
 
 /**
- * Installs and updates Grok to its pinned build, `Resources.grokVersion`, into the layout Grok's installers make: it downloads this computer's
- * gzip-compressed build into a staging folder in `~/.grok/downloads`, checks it against its pinned SHA-256 and size, unpacks it with Node's
- * zlib, no larger than its pinned size, and checks that the program reports the version. It then moves the program into place as
- * `~/.grok/downloads/grok-<platform>-<architecture>`, and puts `grok` and `agent` in `~/.grok/bin`: relative symbolic links outside Windows,
- * and copies on Windows, each moved into place by a rename, with what is in the way renamed with `.old` first, as Grok's installers rename a
- * running one, or with `.old-<id>` while an earlier `.old` is still held. The old program is set aside the same way, and when any step from
- * the program's move to the last command fails, the program and every command already replaced are moved back, so Grok is kept as it was;
- * the asides are removed once all are in place, those still held left for the next install. `bin` is made only then, and a `~/.grok` it
- * can't write is named before anything changes. It doesn't change PATH or Grok's settings. The staging folder is removed whether the install succeeds or not. The signal stops
- * the download and the unpacking, and is checked before the program moves into place; the move then runs to its end. Only a Grok in
- * `~/.grok/bin` is offered the pinned version, and only when it is newer than the installed one or that one can't tell its version: a Grok
- * that updated itself past the pin is never downgraded, and one from elsewhere updates by its own means.
+ * Installs and updates Grok from its npm packages, into the layout that Grok's installers use.
+ *
+ * The latest version is the `latest` release of `Resources.grokNpmPackage`. When that release is outside major version `Resources.grokNpmMajor`
+ * or is a pre-release, the latest version is the newest release of that major version that isn't deprecated. A version older than
+ * `Resources.grokMinimumVersion` is not installed.
+ *
+ * The program is installed as `~/.grok/downloads/grok-<platform>-<architecture>`, with the commands `grok` and `agent` in `~/.grok/bin`: relative
+ * symbolic links outside Windows, and copies on Windows. Files in the way are renamed with the suffix `.old`, or `.old-<id>` when a file with
+ * that name can't be removed, and are deleted after the installation.
  */
 export declare class GrokInstaller implements IProviderKindInstallation {
   /**
-   * @param locate Finds the installed Grok, or `null`.
-   * @param versionReader Reads Grok's version.
-   * @param environment The environment its version commands run in.
-   * @param release This computer's pinned build, `GrokRelease.find`, or `null` when there is none.
-   * @param home The folder Grok is installed in, `ExecutableLocator.grokInstallDirectory`.
-   * @param platform The platform, which decides the command names and whether they are links or copies.
-   * @param program The command that runs a build's program at a path.
-   * @param symlink Makes a symbolic link at a path to a target, `symlinkSync`.
-   * @param rename Renames the ready program or a command into place, or what is in the way aside, `renameSync`.
-   * @param settle Moves the program it just ran to `Resources.installReadyName`, and each command it wrote to its name with `Resources.installReadySuffix`, in the staging folder before any of them is put in place, waiting out a moment's hold on it, `InstallRename.moveAsync`; a move that still fails is thrown as `Resources.formatGrokNotReady`, and nothing installed is changed.
+   * Initializes the installer.
+   * @param locate Finds the installed Grok, or returns `null`.
+   * @param versionReader Reads the version that a Grok program reports.
+   * @param environment The environment of the version commands.
+   * @param registry The address of the npm registry, with a trailing slash.
+   * @param target The build for this computer, from `targetOf`, or `null` when there is none.
+   * @param home The Grok folder, `ExecutableLocator.grokInstallDirectory`.
+   * @param platform The platform, as Node names it.
+   * @param extractor The `tar` program, or `null` when the computer has none.
+   * @param runner Runs `tar`.
+   * @param program Returns the command that runs a program at a path.
+   * @param symlink Creates a symbolic link to a target at a path.
+   * @param rename Renames a file.
+   * @param settle Renames a file in the staging folder, and waits while another program holds it.
+   * @param unpackTimeout The time limit for `tar`, in milliseconds.
+   * @param channelTimeout The time limit for reading the latest version in `readVersions`, in milliseconds.
    */
-  public constructor(locate: () => LocatedExecutable | null, versionReader: ExecutableVersionReader, environment: NodeJS.ProcessEnv, release: GrokRelease | null,
-    home: string, platform: string, program: (path: string) => ProcessCommand, symlink: (target: string, path: string) => void, rename: (from: string, to: string) => void,
-    settle: (from: string, to: string) => Promise<void>);
+  public constructor(locate: () => LocatedExecutable | null, versionReader: ExecutableVersionReader, environment: NodeJS.ProcessEnv, registry: string,
+    target: GrokReleaseTarget | null, home: string, platform: string, extractor: LocatedExecutable | null, runner: CommandRunner,
+    program: (path: string) => ProcessCommand, symlink: (target: string, path: string) => void, rename: (from: string, to: string) => void,
+    settle: (from: string, to: string) => Promise<void>, unpackTimeout: number, channelTimeout: number);
 
   /**
-   * `Resources.grokNoBuild` when this computer has no pinned build, otherwise `null`.
+   * Gets the reason why Grok can't be installed on this computer: `Resources.grokNoBuild`, `Resources.grokNoTar`, or `null` when it can.
    */
-  public readonly unavailable: string | null;
+  public get unavailable(): string | null;
 
   /**
-   * Always `null`: a Grok install needs no program of this computer's.
+   * Gets `tar` when the computer has a build but no `tar`; otherwise `null`.
    */
-  public readonly missingTool: string | null;
+  public get missingTool(): string | null;
 
   /**
-   * `true`: each TeamRun release pins the version.
+   * Gets `true`: an update starts only while nothing uses Grok.
    */
-  public readonly comesWithTeamRun: boolean;
+  public get updatesWhenUnused(): boolean;
 
   /**
-   * Whether `locate` finds Grok, wherever it was installed from.
+   * Gets whether `locate` finds Grok.
    */
-  public readonly isInstalled: boolean;
+  public get isInstalled(): boolean;
 
   /**
-   * The path of the program found outside TeamRun's own folder, such as one on `PATH`, which TeamRun doesn't update unless it is a global npm install (`NpmFoundInstallation`); `null` when TeamRun's own copy is the one found,
-   * or none is.
+   * Gets the path of a Grok found outside `~/.grok/bin`, or `null`.
    */
-  public readonly foundPath: string | null;
+  public get foundPath(): string | null;
 
   /**
-   * Reads the installed Grok's version, with the pinned version as the latest for a Grok in `~/.grok/bin`, and `null` for none or another.
+   * Reads the installed version and the latest version.
+   * @param checksLatest Whether to read the latest version from the registry.
+   * @returns The versions. The latest version is `null` when `checksLatest` is `false`, when the installed Grok isn't in `~/.grok/bin`, or when
+   * no version can be read.
    */
-  public readVersions(): Promise<ProviderKindVersions>;
+  public readVersions(checksLatest: boolean): Promise<ProviderKindVersions>;
 
   /**
-   * Installs the pinned build, or updates an installed Grok to it.
-   * @param progress Called with the bytes received so far and the pinned size.
-   * @param commit Called once, just before the program moves into place, when the install can no longer be stopped.
-   * @returns The installed Grok's path.
-   * @throws Error with the reason when the computer has no pinned build, the download fails or fails its check, it doesn't unpack to a program
-   * of the pinned size that reports the version, `~/.grok` can't be written, the program or a command can't be put in place, with the file system's reason, after all it replaced is moved back, or the Grok `locate` finds
-   * isn't the one installed; with `Resources.formatInstallCancelled` when the signal is aborted before the program moves into place, and with
-   * the step's own reason when it is aborted after.
+   * Installs the latest version.
+   *
+   * The download is checked against the SHA-512 digest in the package's manifest before it is unpacked, and the unpacked program must report
+   * the version. When a step fails, the installed Grok is kept, and files that were already replaced are restored.
+   * @param progress Called with the number of bytes received and the size of the download.
+   * @param signal Cancels the installation until `commit` is called.
+   * @param commit Called once, before the first installed file is replaced.
+   * @param chosen Called with the version to install, and whether npm marks it as deprecated, before the download starts. An exception from it ends the installation.
+   * @returns The path of the installed Grok.
+   * @throws InstallCancelledException when `signal` is aborted before `commit` is called.
+   * @throws ReleaseSourceException when the version or the build can't be read or downloaded, or the download fails its check.
+   * @throws InstallFailedException when Grok can't be installed on this computer, the download can't be unpacked or its program doesn't report
+   * the version, a file can't be written or replaced, or `locate` finds another Grok after the installation.
    */
   public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit?: () => void,
     chosen?: (version: string, isWithdrawn?: boolean) => void): Promise<string>;
 
   /**
-   * Runs a build's program by its path, with no arguments of its own.
+   * Returns the command that runs a program by its path, without arguments.
    */
   public static programOf(path: string): ProcessCommand;
+
+  /**
+   * Returns the build for a platform and architecture, as Node names them, or `null` when Grok publishes none.
+   */
+  public static targetOf(platform: string, architecture: string): GrokReleaseTarget | null;
 }
 
 /**

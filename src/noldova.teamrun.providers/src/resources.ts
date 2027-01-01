@@ -989,6 +989,7 @@ export class Resources {
   public static readonly releaseDownloadLimit: number = 1024 * 1024 * 1024;
   public static readonly releaseDownloadRedirect: NonNullable<RequestInit["redirect"]> = "follow";
   public static readonly antigravityDownloadRedirect: NonNullable<RequestInit["redirect"]> = "manual";
+  public static readonly grokDownloadRedirect: NonNullable<RequestInit["redirect"]> = "manual";
   public static readonly unwritableErrorCodes: readonly string[] = ["EACCES", "EPERM", "EROFS"];
   public static readonly renameRetryCodes: readonly string[] = ["EPERM", "EACCES", "EBUSY"];
   public static readonly renameRetryFirstDelay: number = 50;
@@ -1263,6 +1264,12 @@ export class Resources {
   public static readonly npmVersionField: string = "version";
   public static readonly npmDeprecatedField: string = "deprecated";
   public static readonly npmVersionsField: string = "versions";
+  public static readonly npmPathSeparator: string = "/";
+  public static readonly npmDistributionField: string = "dist";
+  public static readonly npmTarballField: string = "tarball";
+  public static readonly npmIntegrityField: string = "integrity";
+  public static readonly npmIntegrityPattern: RegExp = /^sha512-([A-Za-z0-9+/]{86}==)$/u;
+  public static readonly npmIntegrityEncoding: BufferEncoding = "base64";
   public static readonly npmAbbreviatedContentType: string = "application/vnd.npm.install-v1+json";
   public static readonly opencodeNpmMajor: string = "1";
   public static readonly npmGlobalModulesSegments: readonly string[] = ["lib", "node_modules"];
@@ -1370,23 +1377,27 @@ export class Resources {
   public static readonly opencodePosixInstallCommand: string = "curl -fsSL https://opencode.ai/install | bash";
   public static readonly opencodeWindowsInstallCommand: string = "npm i -g opencode-ai@1";
   public static readonly opencodeSubscribeUrl: string = "https://opencode.ai";
-  public static readonly grokVersion: string = "1.0.70";
-  public static readonly grokDownloadBase: string = "https://x.ai/cli/";
-  public static readonly grokReleases: readonly GrokReleaseTarget[] = [
-    new GrokReleaseTarget("darwin-arm64", "grok-1.0.70-macos-aarch64.gz", "9c83a2b8b28064574b65e1fa50e8342dd5d797d81c5c724c1d60bb0ad35e3199", 72_479_908, "grok-macos-aarch64", 179_063_008),
-    new GrokReleaseTarget("darwin-x64", "grok-1.0.70-macos-x86_64.gz", "0d2a0916d64a553cd889ad0753257c8d5aeb76085f0661be1630f8cbcf0bf171", 78_096_674, "grok-macos-x86_64", 193_578_304),
-    new GrokReleaseTarget("linux-x64", "grok-1.0.70-linux-x86_64.gz", "11d27a30adfb75c4b9b180072ab27412a1916f054ff5497ab70fb9a77d304bcc", 76_760_282, "grok-linux-x86_64", 195_700_192),
-    new GrokReleaseTarget("linux-arm64", "grok-1.0.70-linux-aarch64.gz", "0d9e47fc2cb14db2f52f99e9289c41b3723b64de05c284a9f18c2e8df52550cf", 71_629_408, "grok-linux-aarch64", 166_639_048),
-    new GrokReleaseTarget("win32-x64", "grok-1.0.70-windows-x86_64.exe.gz", "211f1cc44ecebfb8032dd2ee1b00ebe285175c3d319da59d14b47d11577c4391", 69_748_695, "grok-windows-x86_64.exe", 176_011_920),
-    new GrokReleaseTarget("win32-arm64", "grok-1.0.70-windows-aarch64.exe.gz", "6081ab4f7c8a0044283c2242a8b8d3d62d3ab66613ff981520b474629e49532d", 65_758_265, "grok-windows-aarch64.exe", 149_485_200)
+  public static readonly grokMinimumVersion: string = "1.0.70";
+  public static readonly grokNpmPackage: string = "@xai-official/grok";
+  public static readonly grokNpmMajor: string = "1";
+  public static readonly grokTargets: readonly GrokReleaseTarget[] = [
+    new GrokReleaseTarget("darwin-arm64", "grok-macos-aarch64"),
+    new GrokReleaseTarget("darwin-x64", "grok-macos-x86_64"),
+    new GrokReleaseTarget("linux-x64", "grok-linux-x86_64"),
+    new GrokReleaseTarget("linux-arm64", "grok-linux-aarch64"),
+    new GrokReleaseTarget("win32-x64", "grok-windows-x86_64.exe"),
+    new GrokReleaseTarget("win32-arm64", "grok-windows-aarch64.exe")
   ];
   public static readonly grokDownloadsDirectoryName: string = "downloads";
-  public static readonly grokArchiveName: string = "grok.gz";
+  public static readonly grokArchiveName: string = "grok.tgz";
+  public static readonly grokArchiveMember: string = "package/bin/grok.br";
+  public static readonly grokWindowsArchiveMember: string = "package/bin/grok.exe.br";
   public static readonly grokProgramNames: readonly string[] = ["grok", "agent"];
   public static readonly grokWindowsProgramNames: readonly string[] = ["grok.exe", "agent.exe"];
   public static readonly grokAsideSuffix: string = ".old";
   public static readonly grokAsideSeparator: string = "-";
   public static readonly grokNoBuild: string = "Grok has no build for this computer.";
+  public static readonly grokNoTar: string = "Installing Grok needs tar, which this computer does not have.";
   public static readonly appServerArgument: string = "app-server";
   public static readonly codexLoginStatusArguments: readonly string[] = ["login", "status"];
   public static readonly codexConfigArgument: string = "-c";
@@ -5033,6 +5044,10 @@ export class Resources {
     return `Reading the latest ${name} version failed with HTTP status ${status}. Nothing was installed.`;
   }
 
+  public static formatNpmFileUnreadable(name: string, version: string): string {
+    return `npm lists no download with a SHA-512 checksum for ${name} ${version} on this computer. Nothing was installed.`;
+  }
+
   public static formatInstallLeftToPerson(name: string): string {
     return `TeamRun doesn't install ${name}; install it with its own install command.`;
   }
@@ -5241,6 +5256,15 @@ export class Resources {
 
   public static formatCursorShadowed(version: string, directory: string, path: string, found: string | null): string {
     return `Cursor ${version} was installed in ${directory}, but TeamRun runs ${path}${Object.isNull(found) ? String.empty : `, Cursor ${found},`} which it finds first. Remove that one, then restart TeamRun.`;
+  }
+
+  public static formatGrokTooOld(version: string): string {
+    return `The latest Grok version on npm, ${version}, is older than ${Resources.grokMinimumVersion}, the oldest TeamRun installs. Nothing was installed.`;
+  }
+
+  public static formatGrokUnpackFailed(exitCode: number | null): string {
+    return Object.isNull(exitCode) ? "Unpacking the Grok download was stopped. Nothing was installed."
+      : `Unpacking the Grok download failed with exit code ${exitCode}. Nothing was installed.`;
   }
 
   public static formatGrokIncomplete(version: string): string {

@@ -16,13 +16,13 @@ export class ZipArchive {
     return c >>> 0;
   });
 
-  public static stored(entries: readonly { readonly name: string; readonly data: string; readonly mode?: number }[], zip64: boolean = false): Buffer {
+  public static stored(entries: readonly { readonly name: string; readonly data: string | Buffer; readonly mode?: number }[], zip64: boolean = false): Buffer {
     const locals: Buffer[] = [];
     const centrals: Buffer[] = [];
     let offset = 0;
     for (const entry of entries) {
       const name = Buffer.from(entry.name, "utf8");
-      const data = Buffer.from(entry.data, "utf8");
+      const data = Object.isString(entry.data) ? Buffer.from(entry.data, "utf8") : entry.data;
       const crc = ZipArchive.crc32(data);
       const local = Buffer.alloc(30);
       local.writeUInt32LE(0x04034b50, 0);

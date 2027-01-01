@@ -37,6 +37,9 @@ The provider receives the question even though the answer uses no tools and crea
 - For the Antigravity CLI, TeamRun reads this computer's manifest from Google's CLI update feed, `https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/<platform>.json`, which gives the version, the download's address and its SHA-512.
   It takes the download only over HTTPS from `storage.googleapis.com`, under `/antigravity-public/antigravity-cli/`, with no credentials, query or fragment, follows no redirect, and refuses a version older than 1.5.28 or a manifest with no SHA-512.
   It checks the download's SHA-512 before it unpacks anything, then takes only the archive's `antigravity` member with `tar`, or on Windows saves the download as `agy.exe`.
+- For Grok, TeamRun reads the newest 1.x version and this computer's build from npm's registry, `registry.npmjs.org`, which gives the download's address and its SHA-512.
+  It takes the download only from that build's own package on the registry, follows no redirect, and refuses a version older than 1.0.70 or a build with no SHA-512.
+  It checks the SHA-512 before it unpacks anything, takes only the program from the archive with `tar`, and runs neither npm nor the package's install script.
 - Cursor publishes no checksum, so TeamRun checks its pinned build against the SHA-256 and size TeamRun recorded for it, as the README says.
 
 ## Credentials
