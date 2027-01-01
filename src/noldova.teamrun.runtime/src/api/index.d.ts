@@ -8,6 +8,7 @@
 
 import type { Server } from "node:http";
 import type { SQLOutputValue } from "node:sqlite";
+import type { Readable, Writable } from "node:stream";
 
 import type { OAuthClientInformationFull, OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
 import type { JSONRPCMessage, MessageExtraInfo } from "@modelcontextprotocol/sdk/types.js";
@@ -6244,6 +6245,16 @@ export interface IVoiceSpeech {
   sayAsync(text: string, goesOn: () => boolean, canWait: () => boolean, onSound: (sound: Float32Array) => void): Promise<void>;
 }
 
+/** What the speech program uses of its process. */
+export interface IVoiceProgramHost {
+  /** The messages it takes, one a line. */
+  readonly stdin: Readable;
+  /** Takes its answers, one a line. */
+  readonly stdout: Writable;
+  /** Ends the process. */
+  exit(): void;
+}
+
 /** What a dictation holds. */
 export declare class Understood {
   /** The words that no longer change. */
@@ -6362,6 +6373,22 @@ export declare class VoiceEngine {
    * @throws JsonException when a field it needs is missing.
    */
   public take(message: JsonReader): void;
+}
+
+/** The speech program, which answers the messages of its input on its output. */
+export declare class VoiceEngineProgram {
+  /**
+   * Creates the program.
+   * @param host The process it runs in, this process by default.
+   */
+  public constructor(host?: IVoiceProgramHost);
+
+  /**
+   * Loads the speech library and answers until the input ends, then ends the process.
+   * @param main Whether its file was started; does nothing when it was only loaded.
+   * @param root The path of the folder of the speech library and its models.
+   */
+  public run(main: boolean, root: string): void;
 }
 
 /** The folder of the speech library and its models. */

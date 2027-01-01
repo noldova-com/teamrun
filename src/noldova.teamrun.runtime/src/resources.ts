@@ -75,7 +75,7 @@ export class Resources {
   public static readonly voiceHearFiles: readonly string[] = ["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"];
   public static readonly voiceSayFiles: readonly string[] = ["lm_flow.int8.onnx", "lm_main.int8.onnx", "encoder.onnx", "decoder.int8.onnx", "text_conditioner.onnx",
     "vocab.json", "token_scores.json"];
-  public static readonly voiceEngineFile: string = "voice-engine-program.js";
+  public static readonly voiceEngineFile: string = "run-voice-engine.js";
   public static readonly voiceBoxedPlatform: NodeJS.Platform = "darwin";
   public static readonly voiceBoxProgram: string = "/usr/bin/sandbox-exec";
   public static readonly voiceBoxArguments: readonly string[] = ["-p", "(version 1)(allow default)(deny network*)(deny lsopen)"];
@@ -83,6 +83,7 @@ export class Resources {
   public static readonly voiceDataEvent: string = "data";
   public static readonly voiceLineEnd: string = "\n";
   public static readonly voiceLineMost: number = 4 * 1024 * 1024;
+  public static readonly voiceCloseEvent: string = "close";
   public static readonly voiceErrorEvent: string = "error";
   public static readonly voiceIdleMilliseconds: number = 300_000;
   public static readonly voiceThreads: number = 2;
