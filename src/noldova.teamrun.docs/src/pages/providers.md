@@ -249,7 +249,8 @@ Only on Windows, when npm installed Claude Code, your next message ends those ta
 When an update fails, the version you had stays in use.
 A notification says why, once for each version, the Providers tab keeps the reason, and TeamRun tries again the next time it looks.
 When npm fails, the notification has the one line that says why, and TeamRun's log keeps all it printed.
-An update you cancel isn't tried again until the next version.
+Cancelling an update clears its scheduled time.
+TeamRun can schedule the same version again if a new waiting day starts for it.
 
 ### Updating yourself
 

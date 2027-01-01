@@ -4055,7 +4055,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Update in the notification asks for the version it names, `ProviderKindInstall` with a `version`: only the version last offered is taken, by the same two reads, and otherwise the request fails with why nothing was installed.
   `ProviderUpdateRecord` keeps the version the installer named, also for an install the person started.
   While it installs, and not while it waits, it declares the same work as the person's install, so Noldova Desktop asks before it quits.
-  A failure is said once for each version (`failedVersion`) and tried again at the next check; an update the person cancels waits for the next version (`cancelledVersion`).
+  A failure is said once for each version (`failedVersion`) and tried again at the next check.
+  A cancelled update has no scheduled time (`cancelledVersion`), until a new waiting day starts, for another version or for the same one seen afresh.
   A kind each TeamRun release pins, Grok and Cursor, says `comesWithTeamRun` and is left alone.
 - `ProviderUseGate`, on the registry, keeps an update and what runs a kind's program apart.
   A reply enters it before its checkpoint and leaves it when its run is released, after its background commands and sub-agents; a turn the provider starts by itself counts without waiting, as its program already runs; and TeamRun's own sub-agents, titles, summaries, compactions, forks, sign-ins, model lists, usage reads and lists of a provider's own MCP servers enter it too.
