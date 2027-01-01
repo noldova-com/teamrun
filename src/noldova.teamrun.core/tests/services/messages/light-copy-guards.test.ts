@@ -13,7 +13,9 @@ import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { DiskRoom, LightCopies, MessageShortening, Resources, StepPace, StoredValues } from "@noldova/teamrun.core";
-import { ContentRange, DetailKind, MessageContentReadParams, MessagePageParams, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
+import {
+  ContentRange, DetailKind, MessageContentReadParams, MessageDetailsPageParams, MessagePageParams, Resources as ProtocolResources
+} from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeContentSource } from "../../fixtures/fake-content-source.fixture.js";
@@ -214,6 +216,14 @@ export class LightCopyGuardsTests {
   @TestData(20, "'{}'")
   @TestData(0, "json_set(json, '$.details[0]', json('{}'))")
   @TestData(20, "json_set(json, '$.details[0]', json('{}'))")
+  @TestData(0, "json_remove(json, '$.details')")
+  @TestData(20, "json_remove(json, '$.details')")
+  @TestData(0, "json_set(json, '$.details', NULL)")
+  @TestData(20, "json_set(json, '$.details', NULL)")
+  @TestData(0, "json_set(json, '$.details', json('{}'))")
+  @TestData(20, "json_set(json, '$.details', json('{}'))")
+  @TestData(0, "json_remove(json, '$.author')")
+  @TestData(20, "json_remove(json, '$.author')")
   public async readsTheMessageItselfWhenItsCopyIsDamagedAndBuildsTheCopyAgain(stepCount: number, damage: string): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { id } = await host.createChatAsync();
@@ -232,6 +242,50 @@ export class LightCopyGuardsTests {
     Assert.areEqual(before, JSON.stringify(page.toJson()));
     Assert.areEqual(copies.join(), (await LightCopyGuardsTests.listAsync(host)).join());
     Assert.areEqual(lines, host.log.lines.length);
+  }
+
+  @TestMethod
+  public async readsACopyWithoutDetailsAsItIs(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { id } = await host.createChatAsync();
+    await host.messages.insertAsync(new LightReply([]).messageOf(id, 0));
+    await host.context.messageShortening.whenEndedAsync();
+    const copies = await LightCopyGuardsTests.listAsync(host);
+    using trap = new StatementTrap(host.context.database.connection);
+
+    const page = await host.messages.pageAsync(new MessagePageParams(id, null, null, 950, false, true));
+    await host.context.messageShortening.whenEndedAsync();
+
+    Assert.areEqual(1, copies.length);
+    Assert.areEqual("0", page.messages.map(t => t.details.length).join());
+    Assert.areEqual(0, trap.count(Resources.claimMessageLight));
+  }
+
+  @TestMethod
+  @TestData("UPDATE messages SET json = json_remove(json, '$.details[1].createdAt')", 1)
+  @TestData("DELETE FROM messageContents", 0)
+  public async leavesADamagedStepThatNoPageShowsToTheReadOfTheEarlierSteps(damage: string, damaged: number): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { id } = await host.createChatAsync();
+    const steps = Array.from({ length: 20 }, (_, index) => LightReply.step(index, DetailKind.Command, { output: "x".repeat(index === 0 ? 3_000 : 40) }));
+    const answer = LightReply.step(steps.length, DetailKind.Text, LightReply.answer, null, "Done.");
+    await host.messages.insertAsync(new LightReply([...steps, answer], { chatStarted: true }).messageOf(id, 0));
+    await host.context.messageShortening.whenEndedAsync();
+    const params = new MessagePageParams(id, null, null, 950, false, true);
+    const before = JSON.stringify((await host.messages.pageAsync(params)).toJson());
+    using outside = LightCopyGuardsTests.openOutside(host);
+    outside.exec(damage);
+    await LightCopyGuardsTests.refillAsync(host, [id]);
+
+    const copies = await LightCopyGuardsTests.listAsync(host);
+    const copied = JSON.stringify((await host.messages.pageAsync(params)).toJson());
+    outside.exec("DELETE FROM messageLights");
+    const whole = JSON.stringify((await host.messages.pageAsync(params)).toJson());
+    const opened = await host.messages.readDetailsPageAsync(new MessageDetailsPageParams(`${id}-0`, null));
+
+    Assert.areEqual(1, copies.length);
+    Assert.areEqual([before, before].join("\n"), [copied, whole].join("\n"));
+    Assert.areEqual(String(damaged), opened?.details.filter(t => t.isUnreadable).map(t => t.sequence).join());
   }
 
   @TestMethod

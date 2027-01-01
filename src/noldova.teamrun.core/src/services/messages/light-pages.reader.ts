@@ -29,7 +29,6 @@ export class LightPagesReader {
   private readonly listAskedAsync: IMessagesService["listAskedAsync"];
   private readonly keepCopies: (chatId: string) => void;
   private readonly renewCopy: (messageId: string) => void;
-  private readonly copyReader: StoredMessageReader = new StoredMessageReader();
 
   public constructor(table: MessageTable, listAskedAsync: IMessagesService["listAskedAsync"], keepCopies: (chatId: string) => void,
     renewCopy: (messageId: string) => void) {
@@ -95,9 +94,10 @@ export class LightPagesReader {
   private async shownOfAsync(row: ILightRow, record: DataRecord, isLight: boolean, transaction: SqlTransaction,
     signal: AbortSignal): Promise<readonly Message[]> {
     const isFromCopy = row.isCopied && (isLight || !Object.isNull(row.whole));
-    const messages = (isFromCopy ? this.copyReader : this.table.reader).readAll([record]);
-    if (isFromCopy && messages.some(t => t.details.some(u => u.isUnreadable)))
+    const copy = isFromCopy ? StoredMessageReader.strictOf(record) : null;
+    if (isFromCopy && Object.isNull(copy))
       return this.originalOfAsync(row.id, isLight, transaction, signal);
+    const messages = Object.isNull(copy) ? this.table.reader.readAll([record]) : [copy];
     return isLight ? messages.map(t => row.lightOf(t)) : messages;
   }
 

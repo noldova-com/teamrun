@@ -19,6 +19,7 @@ import { Resources } from "../../resources.js";
 import { StepPace } from "../step-pace.js";
 import { UnflushedTransaction } from "../unflushed-transaction.js";
 import type { MessageTable } from "./message-table.js";
+import { StoredMessageReader } from "./stored-message.reader.js";
 import { StoredValues } from "./stored-values.js";
 
 export class LightCopies {
@@ -63,8 +64,8 @@ export class LightCopies {
     if (!row.isReadable)
       return null;
     const shown = row.isCut ? row.lightRecord() : row.whole;
-    const read = this.table.reader.readAll(await this.table.stored.expandAsync([shown], this.connection));
-    const [copied] = read.filter(t => !t.details.some(u => u.isUnreadable))
+    const read = await this.table.stored.expandAsync([shown], this.connection);
+    const [copied] = read.map(t => StoredMessageReader.strictOf(t)).filter(t => !Object.isNull(t))
       .map(t => row.isCut ? row.cutOf(row.lightOf(t)) : record.readString(Resources.jsonColumn));
     if (Object.isUndefined(copied))
       return null;

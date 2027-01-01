@@ -25113,6 +25113,8 @@ export declare class MessageQuery {
  */
 export declare class StoredMessageReader {
   public constructor(log?: ILog | null);
+  /** Reads a row's message only when every part of it can be read, or returns null, without a line in the log. */
+  public static strictOf(record: DataRecord): Message | null;
   /** Reads the rows' messages, in order, without the ones left out. */
   public readAll(records: readonly DataRecord[]): readonly Message[];
   /** Reads a row's message, or null when it is left out. */
