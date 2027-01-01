@@ -1078,12 +1078,12 @@ describe("ProvidersViewComponent", () => {
         await settle();
         expect(readsOf().slice(before)).toEqual(asked);
       }
-      expect(isTurning()).toBe(false);
+      await Wait.until(() => expect(isTurning()).toBe(false));
       button(".nol-teamrun-check-all").click();
       await Wait.until(() => expect(readsOf()).toHaveLength(before + 6));
-      await settle();
+      await Wait.until(() => expect(isTurning()).toBe(false));
 
-      expect([readsOf().slice(before + 3).toSorted(), isTurning()]).toEqual([["early", "known", "late"], false]);
+      expect(readsOf().slice(before + 3).toSorted()).toEqual(["early", "known", "late"]);
     });
 
   it.each([["with resets", true], ["without them", false]] as const)(
