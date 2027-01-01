@@ -5135,14 +5135,14 @@ describe("ProvidersViewComponent", () => {
       expect(note.scrollHeight).toBeGreaterThan(note.clientHeight);
     });
 
-    it("records the first launch from Skip for now and leaves the form open without the welcome", async () => {
+    it("records the first launch from Skip for now and closes the tab, so the empty page shows its next steps", async () => {
       await welcomed();
 
       button(".nol-teamrun-skip").click();
       await Wait.until(() => expect(welcome()).toBeNull());
 
       expect([context.count(MethodName.FirstLaunchFinish), element().querySelector(".nol-teamrun-welcome-actions"), step(),
-        !Object.isNull(element().querySelector(".nol-teamrun-your-providers")), store.welcoming()]).toEqual([1, null, null, true, false]);
+        context.closedDocuments.map(t => t.name), store.welcoming()]).toEqual([1, null, null, [Resources.providersDocumentName], false]);
     });
 
     it("keeps the welcome and says why when the first launch can't be recorded", async () => {

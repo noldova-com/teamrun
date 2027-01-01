@@ -101,6 +101,36 @@ describe("FirstTeammateComponent", () => {
     expect([part.nameField.value, part.chosenProvider()]).toEqual(["Claude", labChoice]);
   });
 
+  it("offers the signed-in providers under Answered by before those that aren't signed in", async () => {
+    part = await FirstTeammatePart.createAsync(undefined, [earlierSignedOut, SampleData.provider]);
+
+    expect(await part.chooseProviderAsync(labChoice)).toEqual([Resources.formatProviderChoice("Work", "Codex"), labChoice]);
+  });
+
+  it("says that the chosen provider isn't signed in and starts its sign-in from the form, without a move when it changes", async () => {
+    part = await FirstTeammatePart.createAsync(t => t.fail(MethodName.ProviderSignIn, "No browser"), [lab, workSignedOut]);
+    const signedOut = (): string | undefined => part.text(".nol-teamrun-first-teammate-signed-out");
+    const chooseNow = (): boolean => part.one(".nol-teamrun-choose-now").checkVisibility({ visibilityProperty: true });
+    const before = [signedOut(), chooseNow(), part.start.disabled];
+    const { height } = part.one("form").getBoundingClientRect();
+
+    await part.chooseProviderAsync(Resources.formatProviderChoice("Work", "Codex"));
+
+    expect([before, [signedOut(), chooseNow(), part.start.disabled]])
+      .toEqual([[undefined, true, false], [Resources.formatSignedOutKind("Codex"), false, false]]);
+    AppearanceFixture.expectPixels(part.one("form").getBoundingClientRect().height, height);
+    part.button(".nol-teamrun-step-sign-in").click();
+    await Wait.until(() => expect(part.context.count(MethodName.ProviderSignIn)).toBe(1));
+  });
+
+  it("says under the form why a sign-in couldn't start", async () => {
+    part = await FirstTeammatePart.createAsync(t => t.fail(MethodName.ProviderSignIn, "No browser"), [workSignedOut]);
+
+    part.button(".nol-teamrun-step-sign-in").click();
+
+    await Wait.until(() => expect(part.text(".nol-teamrun-dialog-error")).toContain("No browser"));
+  });
+
   it("names the first teammate after its provider's own label when its kind suggests no name", async () => {
     const studio = new Provider("a3", "gemini", "Studio", "D:\\profiles\\gemini", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp);
     part = await FirstTeammatePart.createAsync(undefined, [studio]);

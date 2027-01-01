@@ -23,6 +23,7 @@ export class ProviderStepComponent {
   public readonly store: InputSignal<ChatStoreService> = input.required<ChatStoreService>();
   public readonly provider: InputSignal<Provider> = input.required<Provider>();
   public readonly report: InputSignal<(message: string) => void> = input.required<(message: string) => void>();
+  public readonly signInVariant: InputSignal<ButtonVariant> = input<ButtonVariant>(ButtonVariant.Primary);
   public readonly terminalShown: OutputEmitterRef<void> = output<void>();
 
   protected readonly resources: typeof Resources = Resources;

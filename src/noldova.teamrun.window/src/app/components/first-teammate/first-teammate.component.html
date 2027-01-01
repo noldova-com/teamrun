@@ -22,10 +22,18 @@ LICENSE file in the root directory of this source tree.
     <nol-select class="nol-teamrun-provider" [label]="resources.answeredByLabel" [options]="providerOptions()" [value]="providerId()"
       [disabled]="saving() || providerOptions().length === 0" (valueChange)="changeProvider($event)" />
   </div>
-  <p class="nol-teamrun-muted nol-teamrun-first-teammate-defaults">
-    {{ resources.firstTeammateDefaults }}
-    <button type="button" nol-button class="nol-teamrun-choose-now" [variant]="text" [disabled]="saving()" (click)="chooseNow()">{{ resources.chooseNowLabel }}</button>
-  </p>
+  <div class="nol-teamrun-first-teammate-start">
+    <p class="nol-teamrun-muted nol-teamrun-first-teammate-defaults" [class.nol-teamrun-first-teammate-held]="signedOut() !== null">
+      {{ resources.firstTeammateDefaults }}
+      <button type="button" nol-button class="nol-teamrun-choose-now" [variant]="text" [disabled]="saving()" (click)="chooseNow()">{{ resources.chooseNowLabel }}</button>
+    </p>
+    @if (signedOut(); as provider) {
+      <div class="nol-teamrun-first-teammate-sign-in">
+        <span class="nol-teamrun-first-teammate-signed-out" role="status">{{ signedOutText() }}</span>
+        <nol-teamrun-provider-step [store]="store()" [provider]="provider" [report]="reportSignIn" [signInVariant]="outlined" (terminalShown)="store().openProviders()" />
+      </div>
+    }
+  </div>
   @if (waiting(); as text) {
     <p class="nol-teamrun-muted nol-teamrun-first-teammate-waiting">{{ text }}</p>
   }

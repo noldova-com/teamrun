@@ -9,7 +9,7 @@
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { ChatCreateParams, FirstLaunch, MethodName, ProviderTool } from "@noldova/teamrun.protocol";
+import { AuthStatus, ChatCreateParams, FirstLaunch, MethodName, Provider, ProviderTool } from "@noldova/teamrun.protocol";
 import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
@@ -308,6 +308,19 @@ describe("ConversationPlaceholderComponent", () => {
       .toEqual([true, true, true]);
     scroller.scrollTop = scroller.scrollHeight;
     expect(at(hints(), hints().length - 1).getBoundingClientRect().bottom).toBeLessThanOrEqual(bounds.bottom + 0.5);
+  });
+
+  it.each([
+    { look: "no provider is signed in", statuses: [AuthStatus.LoggedOut, AuthStatus.Expired], isOffered: true },
+    { look: "one of them is signed in", statuses: [AuthStatus.LoggedOut, AuthStatus.LoggedIn], isOffered: false }
+  ])("offers Providers after the other buttons while $look: $isOffered", async ({ statuses, isOffered }) => {
+    await create("40rem", t => t.answer(MethodName.ProviderList, () => statuses.map((status, index) =>
+      new Provider(`a${index}`, "codex", `Work ${index}`, `/profiles/${index}`, status, null, null, null, null, SampleData.timestamp).toJson())));
+
+    expect(labels()).toEqual([Resources.newConversationLabel, Resources.openFolderLabel, ...isOffered ? [Resources.providersTitle] : []]);
+    if (isOffered)
+      one(HTMLButtonElement, ".nol-teamrun-placeholder-providers").click();
+    expect(context.openedDocuments.map(t => t.name)).toEqual(isOffered ? [Resources.providersDocumentName] : []);
   });
 
   it("starts a chat in the selected project with the teammate used last from New chat, as the Start chat command does", async () => {

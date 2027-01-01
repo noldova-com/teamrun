@@ -33,11 +33,12 @@ import { Resources } from "../../../resources";
 import type { ChatStoreService } from "../../services/chat-store.service";
 import { ConversationActions } from "../../services/conversation-actions";
 import { ReminderStoreService } from "../../services/reminder-store.service";
+import { ProviderStepComponent } from "../provider-step/provider-step.component";
 import { TeammateDialogComponent } from "../teammate-dialog/teammate-dialog.component";
 
 @Component({
   selector: "nol-teamrun-first-teammate",
-  imports: [ButtonComponent, FieldMessageComponent, SelectComponent, TextFieldComponent],
+  imports: [ButtonComponent, FieldMessageComponent, ProviderStepComponent, SelectComponent, TextFieldComponent],
   templateUrl: "./first-teammate.component.html",
   styleUrls: ["../settings-dialog.css", "./first-teammate.component.css"]
 })
@@ -46,6 +47,7 @@ export class FirstTeammateComponent {
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly text: ButtonVariant = ButtonVariant.Text;
+  protected readonly outlined: ButtonVariant = ButtonVariant.Outlined;
   private readonly dialogs: DialogService = inject(DialogService);
 
   public readonly store: InputSignal<ChatStoreService> = input.required<ChatStoreService>();
@@ -57,7 +59,8 @@ export class FirstTeammateComponent {
 
   private readonly providers: Signal<readonly Provider[]> = computed(() => {
     const kinds = this.store().kinds();
-    return NameOrder.sort(this.store().enabledProviders(), t => kinds.find(u => u.id === t.kind)?.displayName ?? t.kind, t => t.label);
+    const sorted = NameOrder.sort(this.store().enabledProviders(), t => kinds.find(u => u.id === t.kind)?.displayName ?? t.kind, t => t.label);
+    return [...sorted.filter(t => !FirstTeammateComponent.isSignedOut(t)), ...sorted.filter(t => FirstTeammateComponent.isSignedOut(t))];
   });
   protected readonly providerId: WritableSignal<string> = linkedSignal(() => untracked(() => this.startingProvider())?.id ?? String.empty);
   protected readonly name: WritableSignal<string> = linkedSignal(() => {
@@ -68,6 +71,13 @@ export class FirstTeammateComponent {
     const kinds = this.store().kinds();
     return this.providers().map(t => new SelectOption(t.id, Resources.formatProviderChoice(t.label, kinds.find(u => u.id === t.kind)?.displayName ?? t.kind)));
   });
+  protected readonly signedOut: Signal<Provider | null> = computed(() =>
+    this.providers().find(t => t.id === this.providerId() && FirstTeammateComponent.isSignedOut(t)) ?? null);
+  protected readonly signedOutText: Signal<string> = computed(() => {
+    const kind = this.signedOut()?.kind ?? String.empty;
+    return Resources.formatSignedOutKind(this.store().kinds().find(t => t.id === kind)?.displayName ?? kind);
+  });
+  protected readonly reportSignIn: (message: string) => void = t => this.error.set(t);
   protected readonly mention: Signal<string> = computed(() => String.isNullOrWhitespace(this.name()) ? String.empty : Resources.formatMention(this.name().trim()));
   protected readonly saving: WritableSignal<boolean> = signal(false);
   protected readonly error: WritableSignal<string | null> = signal(null);
@@ -151,12 +161,18 @@ export class FirstTeammateComponent {
   private startingProvider(): Provider | undefined {
     const providers = this.store().enabledProviders();
     const inherited = this.inheritance() ?? this.store().recentConversations().find(t => !Object.isNull(t.inheritance))?.inheritance;
-    return providers.find(t => t.id === inherited?.providerId) ?? FirstTeammateComponent.firstOf(providers);
+    const kept = providers.find(t => t.id === inherited?.providerId);
+    const first = FirstTeammateComponent.firstOf(providers);
+    return Object.isUndefined(kept) || FirstTeammateComponent.isSignedOut(kept) && first?.authStatus === AuthStatus.LoggedIn ? first : kept;
   }
 
   private static firstOf(providers: readonly Provider[]): Provider | undefined {
     const sorted = providers.toSorted((a, b) => a.createdAt.localeCompare(b.createdAt));
     return sorted.find(t => t.authStatus === AuthStatus.LoggedIn) ?? sorted[0];
+  }
+
+  private static isSignedOut(provider: Provider): boolean {
+    return Resources.signInStatuses.includes(provider.authStatus);
   }
 
   private static isValidName(name: string): boolean {

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, DestroyRef, effect, inject, untracked } from "@angular/core";
+import { Component, computed, DestroyRef, effect, inject, type Signal, untracked } from "@angular/core";
 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
@@ -33,6 +33,10 @@ export class ConversationPlaceholderComponent {
   protected readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
+  protected readonly needsSignIn: Signal<boolean> = computed(() => {
+    const providers = this.store.enabledProviders();
+    return providers.length > 0 && providers.every(t => Resources.signInStatuses.includes(t.authStatus));
+  });
   private hasOffered: boolean = false;
 
   public constructor() {

@@ -512,7 +512,8 @@ export class ProvidersViewComponent {
   }
 
   protected async skip(): Promise<void> {
-    await this.finish();
+    if (await this.finish())
+      this.context.closeDocument(Resources.providersDocumentName, Resources.providersDocumentInstance);
   }
 
   protected async continue(): Promise<void> {

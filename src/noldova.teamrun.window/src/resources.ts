@@ -6227,8 +6227,12 @@ export class Resources {
     return `A chat needs a provider to answer.${named} Add one on the Providers page.`;
   }
 
+  public static formatSignedOutKind(kind: string): string {
+    return `${kind} isn't signed in.`;
+  }
+
   public static formatProviderNotSignedIn(kind: string): string {
-    return `${kind} isn't signed in. Choose Providers to connect one.`;
+    return `${Resources.formatSignedOutKind(kind)} Choose Providers to connect one.`;
   }
 
   public static formatProviderModelsUnavailable(kind: string): string {
