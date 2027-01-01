@@ -837,9 +837,9 @@ export class AgentStopsTests {
   }
 
   @TestMethod
-  @TestData(false, true, "1,")
-  @TestData(true, false, "2,")
-  @TestData(true, true, "1,")
+  @TestData(false, true, "Pending")
+  @TestData(true, false, "Completed")
+  @TestData(true, true, "Pending")
   public async startsTheReplyToAMessageThatWaitedInLineDuringAStopOnlyWhenNoStopCameAfterIt(stopsBefore: boolean, stopsAfter: boolean,
     expected: string): Promise<void> {
     await using host = await CoreHost.createAsync();
@@ -856,18 +856,15 @@ export class AgentStopsTests {
       await BoundedWait.endAsync(host.engine.stopAgentsAsync());
     turn.release();
     const sent = await BoundedWait.endAsync(sending);
-    if (!stopsAfter)
-      await host.adapter.requested(2);
-    const status = await AgentStopsTests.statusesAsync(host, sent.replies);
-    const stopped = [host.adapter.requests.length, await AgentStopsTests.waitingAsync(host, chat)].join();
+    await AgentStopsTests.answerInAnotherChatAsync(host);
+    const stopped = await AgentStopsTests.statusesAsync(host, sent.replies);
     await host.engine.resumeAgentsAsync();
-    await host.adapter.requested(2);
+    await host.adapter.requested(3);
     await host.engine.waitForIdle();
 
     Assert.areEqual(expected, stopped);
-    Assert.isTrue(!stopsAfter || status === "Pending", status);
     Assert.areEqual("Completed", await AgentStopsTests.statusesAsync(host, sent.replies));
-    Assert.areEqual(2, host.adapter.requests.length);
+    Assert.areEqual(3, host.adapter.requests.length);
   }
 
   @TestMethod
@@ -887,13 +884,14 @@ export class AgentStopsTests {
     await BoundedWait.endAsync(host.engine.stopAgentsAsync());
     turn.release();
     await host.until("the stored answer", async () => (await AgentStopsTests.chatAsync(host, chat)).length === 4);
+    await AgentStopsTests.answerInAnotherChatAsync(host);
     const stopped = [host.adapter.requests.length, Listed.at(await AgentStopsTests.chatAsync(host, chat), 3).status].join();
     await host.engine.resumeAgentsAsync();
-    await host.adapter.requested(2);
+    await host.adapter.requested(3);
     await host.engine.waitForIdle();
 
-    Assert.areEqual("1,Pending", stopped);
-    Assert.areEqual(2, host.adapter.requests.length);
+    Assert.areEqual("2,Pending", stopped);
+    Assert.areEqual(3, host.adapter.requests.length);
   }
 
   @TestMethod
@@ -1062,6 +1060,11 @@ export class AgentStopsTests {
   private static async askAsync(host: CoreHost, chat: Chat, text: string): Promise<MessageSendResult> {
     return host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, text, null, null),
       new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+  }
+
+  private static async answerInAnotherChatAsync(host: CoreHost): Promise<void> {
+    const { replies } = await AgentStopsTests.askAsync(host, await host.createChatAsync(), "Answer now");
+    await host.until("the answer in another chat", async () => await AgentStopsTests.statusesAsync(host, replies) === "Completed");
   }
 
   private static async waitAsync(host: CoreHost, chat: Chat, text: string, fromOutside: boolean = false): Promise<string> {
