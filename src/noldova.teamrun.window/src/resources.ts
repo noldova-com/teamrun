@@ -4693,13 +4693,14 @@ export class Resources {
   }
 
   public static formatNotPutBack(folders: readonly FilesNotPutBack[]): string {
-    return folders.map(t => t.isInPlace ? Resources.formatLeftInPlace(t.paths)
+    return folders.map(t => t.isInPlace ? Resources.formatLeftInPlace(t.paths, Resources.formatNotPutBackFiles(t.paths))
       : `${Resources.formatOtherVersions(t.paths)} in the folder “${t.folder}”.`).join(" ");
   }
 
   public static formatNotPutBackCount({ isInPlace, paths }: NotPutBackNotice): string {
     if (isInPlace)
-      return `${Resources.formatSavedMeanwhile(paths, paths.length > 1 ? `${paths.length} files` : Resources.formatNotPutBackFiles(paths))} in`;
+      return `${Resources.formatLeftInPlace(paths, paths.length > 1 ? `${paths.length} files` : Resources.formatNotPutBackFiles(paths))} `
+        + `Look at ${paths.length === 1 ? "it" : "them"} in`;
     return `${paths.length > 1 ? `Other versions of ${paths.length} files are` : Resources.formatOtherVersions(paths)} in the folder`;
   }
 
@@ -4729,12 +4730,9 @@ export class Resources {
     return paths.length === 1 ? `Another version of ${names} is` : `Other versions of ${names} are`;
   }
 
-  private static formatLeftInPlace(paths: readonly string[]): string {
-    return `${Resources.formatSavedMeanwhile(paths, Resources.formatNotPutBackFiles(paths))} where that app saved ${paths.length === 1 ? "it" : "them"}.`;
-  }
-
-  private static formatSavedMeanwhile(paths: readonly string[], names: string): string {
-    return `Another app saved ${names} while TeamRun was putting files back. ${paths.length === 1 ? "It's" : "They're"} still`;
+  private static formatLeftInPlace(paths: readonly string[], names: string): string {
+    const [saved, subject] = paths.length === 1 ? ["it", "it"] : ["them", "they"];
+    return `TeamRun left ${names} in place while it was putting files back. Another app may have saved ${saved}, or ${subject} may be incomplete.`;
   }
 
   private static formatNotPutBackFiles(paths: readonly string[]): string {
