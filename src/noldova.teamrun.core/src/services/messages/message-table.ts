@@ -130,6 +130,7 @@ export class MessageTable {
       [message.id, message.chatId, message.sequence, message.status, json, message.createdAt, message.createdAt, null]));
     await this.saveFactsAsync(message, transaction);
     await this.recordAsync(message.id, ChangeOperation.Insert, transaction);
+    this.keepCopy(message);
   }
 
   public async updateAsync(message: Message, json: string, transaction: SqlTransaction): Promise<boolean> {
@@ -314,6 +315,7 @@ export class MessageTable {
     if (isFound) {
       await this.saveFactsAsync(message, transaction);
       await this.recordAsync(message.id, ChangeOperation.Update, transaction);
+      this.keepCopy(message);
     }
     return isFound;
   }
@@ -338,6 +340,11 @@ export class MessageTable {
     }
     await transaction.executeAsync(new SqlQuery(Resources.markUnshortened, [message.id]));
     this.context.messageShortening.start();
+  }
+
+  private keepCopy(message: Message): void {
+    if (!Resources.openMessageStatuses.includes(message.status))
+      this.context.messageShortening.keepCopies(message.chatId, message.id);
   }
 
   private async recordAsync(messageId: string, operation: ChangeOperation, transaction: SqlTransaction): Promise<void> {

@@ -172,6 +172,7 @@ export class SavingSendsTests {
     await BoundedWait.endAsync(held.reached.promise);
     const sent = Listed.at(await SavingSendsTests.listAsync(host, chat), 2);
     await host.messages.insertAsync(new Message("later", chat.id, 4, MessageAuthor.User, null, MessageStatus.Completed, [], null, sent.createdAt, null, sent.createdAt));
+    await host.context.messageShortening.whenEndedAsync();
     held.refusals = 1;
     await BoundedWait.endAsync(host.engine.cancelChatAsync(new ChatIdParams(chat.id)));
     await BoundedWait.endAsync(refused);
@@ -251,6 +252,7 @@ export class SavingSendsTests {
     const refused = Assert.throwsAsync(async () => host.engine.sendAsync(await SavingSendsTests.paramsAsync(host, chat)), ServiceException);
     await BoundedWait.endAsync(held.reached.promise);
     const reply = Listed.at(await SavingSendsTests.listAsync(host, chat), 1);
+    await host.context.messageShortening.whenEndedAsync();
     held.refusals = 4;
 
     await BoundedWait.endAsync(host.engine.cancelChatAsync(new ChatIdParams(chat.id)));
@@ -279,6 +281,7 @@ export class SavingSendsTests {
     using held = SavingSendsTests.holdSend(host);
     const refused = Assert.throwsAsync(async () => host.engine.sendAsync(await SavingSendsTests.paramsAsync(host, chat)), ServiceException);
     await BoundedWait.endAsync(held.reached.promise);
+    await host.context.messageShortening.whenEndedAsync();
     held.refusals = 1;
     await BoundedWait.endAsync(host.engine.cancelChatAsync(new ChatIdParams(chat.id)));
     await BoundedWait.endAsync(refused);
@@ -307,6 +310,7 @@ export class SavingSendsTests {
     using held = SavingSendsTests.holdSend(host);
     const refused = Assert.throwsAsync(async () => host.engine.sendAsync(await SavingSendsTests.paramsAsync(host, chat)), ServiceException);
     await BoundedWait.endAsync(held.reached.promise);
+    await host.context.messageShortening.whenEndedAsync();
     if (closes === "at the first try")
       held.cut = new SaveUnfinishedException("the disk is full");
     else
@@ -439,6 +443,7 @@ export class SavingSendsTests {
     host.timer.advance(Resources.slowSendDelay);
     await host.until("the queue to say that it sends", async () => (await host.engine.listWaitingAsync(new ChatIdParams(chat.id))).isSending);
     const slow = await host.engine.listWaitingAsync(new ChatIdParams(chat.id));
+    await host.context.messageShortening.whenEndedAsync();
     held.refusals = refusals;
 
     const stopped = await BoundedWait.endAsync(host.engine.cancelChatAsync(new ChatIdParams(chat.id)));
@@ -510,6 +515,7 @@ export class SavingSendsTests {
     using held = SavingSendsTests.holdSend(host);
     const added = await host.engine.addWaitingAsync(new WaitingMessageAddParams(await paramsOf("Queued"), MessageDelivery.Queue));
     await BoundedWait.endAsync(held.reached.promise);
+    await host.context.messageShortening.whenEndedAsync();
     held.refusals = 1;
     const again = host.timer.delayed;
     const changing = way === "send" ? host.engine.sendWaitingNowAsync(new WaitingMessageIdParams(added.id))
@@ -869,6 +875,7 @@ export class SavingSendsTests {
     const refused = Assert.throwsAsync(async () => host.engine.addWaitingAsync(new WaitingMessageAddParams(await SavingSendsTests.paramsAsync(host, chat),
       MessageDelivery.Queue), false, request.signal), ServiceException);
     await BoundedWait.endAsync(held.reached.promise);
+    await host.context.messageShortening.whenEndedAsync();
     held.refusals = 1;
 
     request.abort();

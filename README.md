@@ -133,7 +133,8 @@ On Linux, where `/tmp` can be a small one in memory, it takes `/var/tmp` when `/
 When there isn't enough room, or a folder can't be used, the command stops before it builds anything and says how much room is needed and there, or why the folder can't be used.
 When a run is killed before that, its folder of several gigabytes stays, and the next run removes it at its start.
 It removes only a folder that holds an earlier run's own record, whose run has ended and which no running program names in its command line; it says which ones it removed and which it left, and why.
-Each build tidies its copy up first, as after an update, and then each start opens one chat for the first time, takes it to its first message with the Home key, and opens it again after another chat, the four builds in turns.
+Each build tidies its copy up first, as after an update, until the background work on old messages, such as shortening them and making their light copies, stands still.
+Then each start opens one chat for the first time, takes it to its first message with the Home key, and opens it again after another chat, the four builds in turns.
 Their order changes from turn to turn, so that each build has each place once in four turns, and once comes right after each other build.
 It also leaves the folded chat at an earlier message and opens it there.
 It prints the number of turns and builds and the folder of each build, and a table with each version's median and slowest time over both its builds, from the click until the message it waits for is painted, and writes them to `_build/opening/table.md`.

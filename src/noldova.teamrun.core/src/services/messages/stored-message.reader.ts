@@ -24,6 +24,15 @@ export class StoredMessageReader {
     this.log = log;
   }
 
+  public static strictOf(record: DataRecord): Message | null {
+    try {
+      return Message.fromReader(StoredMessageReader.parsed(record));
+    }
+    catch {
+      return null;
+    }
+  }
+
   public readAll(records: readonly DataRecord[]): readonly Message[] {
     return records.map(t => this.read(t)).filter(t => !Object.isNull(t));
   }
@@ -78,8 +87,7 @@ export class StoredMessageReader {
 
   private readerOf(record: DataRecord): JsonReader | null {
     try {
-      return record instanceof ExpandedRecord ? JsonReader.fromValue(JsonDepth.limit(record.value, JsonReader.maximumDepth))
-        : JsonDepth.parse(record.readString(Resources.jsonColumn));
+      return StoredMessageReader.parsed(record);
     }
     catch (error) {
       this.note(record, {}, error);
@@ -122,6 +130,11 @@ export class StoredMessageReader {
 
   private note(record: DataRecord, json: JsonObject, error: unknown): void {
     this.noteUnreadable(StoredMessageReader.nameOf(record, json), error);
+  }
+
+  private static parsed(record: DataRecord): JsonReader {
+    return record instanceof ExpandedRecord ? JsonReader.fromValue(JsonDepth.limit(record.value, JsonReader.maximumDepth))
+      : JsonDepth.parse(record.readString(Resources.jsonColumn));
   }
 
   private static nameOf(record: DataRecord, json: JsonObject): string {
