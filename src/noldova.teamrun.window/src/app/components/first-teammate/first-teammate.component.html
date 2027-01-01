@@ -30,10 +30,18 @@ LICENSE file in the root directory of this source tree.
     @if (signedOut(); as provider) {
       <div class="nol-teamrun-first-teammate-sign-in">
         <span class="nol-teamrun-first-teammate-signed-out" role="status">{{ formatSignedOut(provider) }}</span>
-        <nol-teamrun-provider-step [store]="store()" [provider]="provider" [report]="reportSignIn" [signInVariant]="outlined" (terminalShown)="store().openProviders()" />
+        <nol-teamrun-provider-step [store]="store()" [provider]="provider" [report]="reportSignIn" [reportOfStart]="reportOfSignIn" [signInVariant]="outlined"
+          (terminalShown)="showTerminal()" />
       </div>
     }
   </div>
+  @if (terminal(); as line) {
+    <nol-teamrun-provider-terminal class="nol-teamrun-first-teammate-terminal" [sessionId]="line.sessionId" [title]="line.title"
+      (closed)="hideTerminal(line.sessionId)" />
+  }
+  @if (signInError(); as message) {
+    <nol-field-message class="nol-teamrun-first-teammate-sign-in-error">{{ message }}</nol-field-message>
+  }
   @if (waiting(); as text) {
     <p class="nol-teamrun-muted nol-teamrun-first-teammate-waiting">{{ text }}</p>
   }

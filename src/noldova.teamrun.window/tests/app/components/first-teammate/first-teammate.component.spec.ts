@@ -12,11 +12,13 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { ProviderChoice } from "../../../../src/app/models/provider-choice";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { Resources } from "../../../../src/resources";
+import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { FakeTerminalLauncher } from "../../../fixtures/fake-terminal-launcher.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { FirstTeammatePart } from "../../../fixtures/first-teammate-part.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { ProviderStepPart } from "../../../fixtures/provider-step-part.fixture";
+import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -112,10 +114,13 @@ describe("FirstTeammateComponent", () => {
     expect([part.nameField.value, part.chosenProvider()]).toEqual(["Claude", labChoice]);
   });
 
-  it("offers the signed-in providers under Answered by before those that aren't signed in", async () => {
-    part = await FirstTeammatePart.createAsync(undefined, [earlierSignedOut, SampleData.provider]);
+  it.each([AuthStatus.LoggedOut, AuthStatus.Unknown, AuthStatus.Error])(
+    "offers the signed-in provider under Answered by before one that is %s, and starts on it", async status => {
+    part = await FirstTeammatePart.createAsync(undefined, [earlierSignedOut.withCheck(status, null, null, null, null), SampleData.provider]);
+    const workChoice = Resources.formatProviderChoice("Work", "Codex");
+    const started = part.chosenProvider();
 
-    expect(await part.chooseProviderAsync(labChoice)).toEqual([Resources.formatProviderChoice("Work", "Codex"), labChoice]);
+    expect([started, await part.chooseProviderAsync(labChoice)]).toEqual([workChoice, [workChoice, labChoice]]);
   });
 
   it("says that the chosen provider isn't signed in and starts its sign-in from the form, without a move when it changes", async () => {
@@ -151,36 +156,90 @@ describe("FirstTeammateComponent", () => {
 
     part.button(".nol-teamrun-step-sign-in").click();
 
-    await Wait.until(() => expect(part.text(".nol-teamrun-dialog-error")).toContain("No browser"));
+    await Wait.until(() => expect(part.text(".nol-teamrun-first-teammate-sign-in-error")).toContain("No browser"));
   });
 
-  it("shows the Providers tab, with its terminal, from the form while the chosen provider signs in there", async () => {
-    const terminals = new FakeTerminalLauncher();
+  it("forgets a failed sign-in once another provider is chosen or the sign-in is tried again, and a late failure of an earlier choice", async () => {
+    const answers: DeferredResponse[] = [];
+    const configure = (context: FakeWindowPartContext): void => {
+      context.answer(MethodName.ProviderKindList, () => [new ProviderKind("codex", "Codex", true, true).toJson(), SampleData.claude.toJson()])
+        .answer(MethodName.ProviderSignIn, () => {
+          const answer = new DeferredResponse();
+          answers.push(answer);
+          return answer.promise;
+        });
+    };
+    const signInAsync = async (): Promise<DeferredResponse> => {
+      const count = answers.length;
+      await Wait.until(() => expect(part.button(".nol-teamrun-step-sign-in").disabled).toBe(false));
+      part.button(".nol-teamrun-step-sign-in").click();
+      await Wait.until(() => expect(answers).toHaveLength(count + 1));
+      return Required.of(answers.at(-1));
+    };
+    const error = (): string | undefined => part.text(".nol-teamrun-first-teammate-sign-in-error");
+    const workChoice = Resources.formatProviderChoice("Work", "Codex");
+    part = await FirstTeammatePart.createAsync(configure, [workSignedOut, lab]);
+    await part.chooseProviderAsync(workChoice);
+
+    (await signInAsync()).reject(new Error("No browser"));
+    await Wait.until(() => expect(error()).toContain("No browser"));
+    const described = part.nameField.getAttribute("aria-describedby");
+    await part.chooseProviderAsync(labChoice);
+    const afterChange = error();
+
+    await part.chooseProviderAsync(workChoice);
+    const late = await signInAsync();
+    await part.chooseProviderAsync(labChoice);
+    late.reject(new Error("Too late"));
+    await Wait.until(() => expect(ChatStoreService.of(part.context).signingIn().size).toBe(0));
+    await part.fixture.whenStable();
+    const afterLate = error();
+
+    await part.chooseProviderAsync(workChoice);
+    (await signInAsync()).reject(new Error("No browser"));
+    await Wait.until(() => expect(error()).toContain("No browser"));
+    const retry = await signInAsync();
+    await Wait.until(() => expect(error()).toBeUndefined());
+    retry.resolve(workSignedOut.withCheck(AuthStatus.LoggedIn, null, "1.0", SampleData.timestamp, null).toJson());
+    await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-first-teammate-sign-in")).toBeNull());
+
+    expect([described, afterChange, afterLate, error()]).toEqual([null, undefined, undefined, undefined]);
+  });
+
+  it("shows a terminal sign-in's terminal in the form, which keeps its name, hides it from its × and shows and focuses it again", async () => {
+    const launcher = new FakeTerminalLauncher();
     const claude = new Provider("a2", "claude", "Lab", "D:\\profiles\\lab", AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null,
       SampleData.timestamp, true, false, "D:\\bin\\claude");
     part = await FirstTeammatePart.createAsync(t => {
       t.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), ProviderStepPart.inTerminal.toJson()])
         .answer(MethodName.ProviderSignInCommand, () => null);
-      ChatStoreService.of(t, terminals);
+      ChatStoreService.of(t, launcher);
     }, [claude]);
+    await part.typeAsync("Coder");
     part.button(".nol-teamrun-step-sign-in").click();
-    await Wait.until(() => expect(terminals.launches).toHaveLength(1));
-    await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-step-show-terminal")).not.toBeNull());
-    const opened = part.context.openedDocuments.length;
+    await Wait.until(() => expect(part.text(".nol-teamrun-first-teammate-terminal .nol-teamrun-fake-terminal")).toBe("terminal-1"));
+    const title = part.text(".nol-teamrun-first-teammate-terminal .nol-teamrun-terminal-title");
+    part.button(".nol-teamrun-close-terminal").click();
+    await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-first-teammate-terminal")).toBeNull());
 
     part.button(".nol-teamrun-step-show-terminal").click();
+    await Wait.until(() => expect(part.terminals.focused).toEqual(["terminal-1"]));
 
-    expect(part.context.openedDocuments.slice(opened).map(t => t.name)).toEqual([Resources.providersDocumentName]);
+    expect([title, part.one(".nol-teamrun-first-teammate-terminal").checkVisibility(), part.nameField.value, part.context.openedDocuments])
+      .toEqual([Resources.formatTerminalHeading(Resources.formatSignInTerminal("Lab", "Claude Code")), true, "Coder", []]);
+    launcher.end(0);
+    await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-first-teammate-terminal")).toBeNull());
   });
 
   it.each([
-    { name: "gives way to a signed-in one", other: lab, expected: "Claude" },
-    { name: "stays while no other is signed in either", other: earlierSignedOut, expected: "Codex" }
-  ])("an earlier chat's provider that isn't signed in $name", async ({ other, expected }) => {
+    { name: "gives way to a signed-in one", status: AuthStatus.LoggedOut, other: lab, expected: "Claude" },
+    { name: "gives way to a signed-in one while it is unchecked", status: AuthStatus.Unknown, other: lab, expected: "Claude" },
+    { name: "stays while no other is signed in either", status: AuthStatus.LoggedOut, other: earlierSignedOut, expected: "Codex" }
+  ])("an earlier chat's provider that isn't signed in $name", async ({ status, other, expected }) => {
     const configure = (context: FakeWindowPartContext): void => {
       context.answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === "p1" ? [earlier.toJson()] : []);
     };
-    part = await FirstTeammatePart.createAsync(configure, [workSignedOut, other]);
+    part = await FirstTeammatePart.createAsync(configure, [workSignedOut.withCheck(status, null, null, null, null), other]);
 
     expect(part.nameField.value).toBe(expected);
   });

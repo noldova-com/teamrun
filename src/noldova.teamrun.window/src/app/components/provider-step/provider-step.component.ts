@@ -23,6 +23,7 @@ export class ProviderStepComponent {
   public readonly store: InputSignal<ChatStoreService> = input.required<ChatStoreService>();
   public readonly provider: InputSignal<Provider> = input.required<Provider>();
   public readonly report: InputSignal<(message: string) => void> = input.required<(message: string) => void>();
+  public readonly reportOfStart: InputSignal<(() => (message: string) => void) | null> = input<(() => (message: string) => void) | null>(null);
   public readonly signInVariant: InputSignal<ButtonVariant> = input<ButtonVariant>(ButtonVariant.Primary);
   public readonly terminalShown: OutputEmitterRef<void> = output<void>();
 
@@ -58,10 +59,23 @@ export class ProviderStepComponent {
       ? Resources.signInLabel : Resources.signInAgainLabel;
   });
 
+  protected signIn(): void {
+    void this.store().signInProvider(this.provider().id, this.startReport(), false);
+  }
+
+  protected install(): void {
+    void this.store().installKind(this.provider().kind, this.startReport());
+  }
+
   protected async openSignInLink(event: MouseEvent, providerId: string, link: string): Promise<void> {
     if (event.type === Resources.auxclickEventName && event.button !== Resources.middleButton)
       return;
     await this.store().openSignInLink(providerId, new LinkOpenEvent(link, event).gesture, this.report());
+  }
+
+  private startReport(): (message: string) => void {
+    const reportOfStart = this.reportOfStart();
+    return Object.isNull(reportOfStart) ? this.report() : reportOfStart();
   }
 
   protected async copyLink(clipboard: ClipboardWriter, link: string): Promise<void> {

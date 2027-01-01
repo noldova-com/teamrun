@@ -10,6 +10,7 @@ import { Component, computed, DestroyRef, effect, inject, type Signal, untracked
 
 import "@noldova/context.core";
 import { type IWindowPartContext, WindowPartTokens } from "@noldova/desktop.window";
+import { AuthStatus } from "@noldova/teamrun.protocol";
 import { ButtonComponent, ButtonVariant, ChipComponent, ChipKind } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
@@ -33,10 +34,8 @@ export class ConversationPlaceholderComponent {
   protected readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
-  protected readonly needsSignIn: Signal<boolean> = computed(() => {
-    const providers = this.store.enabledProviders();
-    return providers.length > 0 && providers.every(t => Resources.signInStatuses.includes(t.authStatus));
-  });
+  protected readonly needsSignIn: Signal<boolean> = computed(() => this.store.providers().length > 0
+    && !this.store.enabledProviders().some(t => t.authStatus === AuthStatus.LoggedIn));
   private hasOffered: boolean = false;
 
   public constructor() {

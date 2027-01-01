@@ -81,6 +81,10 @@
   gap: var(--nol-space-2);
 }
 
+.nol-teamrun-first-teammate-terminal {
+  contain: inline-size;
+}
+
 .nol-teamrun-first-teammate-signed-out {
   flex: 1;
 }

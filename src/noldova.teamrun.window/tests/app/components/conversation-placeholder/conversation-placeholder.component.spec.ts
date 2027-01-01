@@ -311,11 +311,14 @@ describe("ConversationPlaceholderComponent", () => {
   });
 
   it.each([
-    { look: "no provider is signed in", statuses: [AuthStatus.LoggedOut, AuthStatus.Expired], isOffered: true },
-    { look: "one of them is signed in", statuses: [AuthStatus.LoggedOut, AuthStatus.LoggedIn], isOffered: false }
-  ])("offers Providers after the other buttons while $look: $isOffered", async ({ statuses, isOffered }) => {
+    { look: "no provider is signed in", statuses: [AuthStatus.LoggedOut, AuthStatus.Expired], enabled: true, isOffered: true },
+    { look: "the only provider is unchecked", statuses: [AuthStatus.Unknown], enabled: true, isOffered: true },
+    { look: "one is unchecked and one signed out", statuses: [AuthStatus.Unknown, AuthStatus.LoggedOut], enabled: true, isOffered: true },
+    { look: "every provider is disabled", statuses: [AuthStatus.LoggedIn, AuthStatus.LoggedOut], enabled: false, isOffered: true },
+    { look: "one of them is signed in", statuses: [AuthStatus.LoggedOut, AuthStatus.LoggedIn], enabled: true, isOffered: false }
+  ])("offers Providers after the other buttons while $look: $isOffered", async ({ statuses, enabled, isOffered }) => {
     await create("40rem", t => t.answer(MethodName.ProviderList, () => statuses.map((status, index) =>
-      new Provider(`a${index}`, "codex", `Work ${index}`, `/profiles/${index}`, status, null, null, null, null, SampleData.timestamp).toJson())));
+      new Provider(`a${index}`, "codex", `Work ${index}`, `/profiles/${index}`, status, null, null, null, null, SampleData.timestamp, enabled).toJson())));
 
     expect(labels()).toEqual([Resources.newConversationLabel, Resources.openFolderLabel, ...isOffered ? [Resources.providersTitle] : []]);
     expect(icons()).toEqual([Resources.newConversationIcon, Resources.openProjectIcon, ...isOffered ? [Resources.providersViewIcon] : []]);

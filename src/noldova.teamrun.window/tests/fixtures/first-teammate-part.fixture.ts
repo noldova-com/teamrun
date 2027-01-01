@@ -12,9 +12,11 @@ import "@noldova/context.core";
 import { Chat, Harness, MethodName, type Provider, Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
 
 import { FirstTeammateComponent } from "../../src/app/components/first-teammate/first-teammate.component";
+import { ProviderTerminalComponent } from "../../src/app/components/provider-terminal/provider-terminal.component";
 import { ChatStoreService } from "../../src/app/services/chat-store.service";
 import { Resources } from "../../src/resources";
 import { DeferredResponse } from "./deferred-response.fixture";
+import { FakeEmbeddedTerminals } from "./fake-embedded-terminals.fixture";
 import type { FakeWindowPartContext } from "./fake-window-part-context.fixture";
 import { PartReads } from "./part-reads.fixture";
 import { SampleData } from "./sample-data.fixture";
@@ -23,11 +25,13 @@ import { Wait } from "./wait.fixture";
 
 export class FirstTeammatePart {
   public readonly context: FakeWindowPartContext;
+  public readonly terminals: FakeEmbeddedTerminals;
   public readonly fixture: ComponentFixture<FirstTeammateComponent>;
   public closed: number = 0;
 
-  private constructor(context: FakeWindowPartContext, fixture: ComponentFixture<FirstTeammateComponent>) {
+  private constructor(context: FakeWindowPartContext, terminals: FakeEmbeddedTerminals, fixture: ComponentFixture<FirstTeammateComponent>) {
     this.context = context;
+    this.terminals = terminals;
     this.fixture = fixture;
     fixture.componentInstance.closed.subscribe(() => this.closed++);
   }
@@ -82,14 +86,15 @@ export class FirstTeammatePart {
       });
     SampleData.keepCreatedEmpty(context, () => new Chat("c7", null, "New chat", SampleData.timestamp, SampleData.timestamp));
     configure(context);
-    TestBed.configureTestingModule({});
+    const terminals = new FakeEmbeddedTerminals();
+    TestBed.configureTestingModule({ providers: [{ provide: ProviderTerminalComponent.opener, useValue: terminals }] });
     const store = ChatStoreService.of(context);
     await Wait.until(() => expect([store.loaded(), store.enabledProviders().length]).toEqual([true, providers.filter(t => t.enabled).length]));
     const fixture = TestBed.createComponent(FirstTeammateComponent);
     fixture.componentRef.setInput("store", store);
     fixture.componentRef.setInput("context", context);
     fixture.autoDetectChanges();
-    return new FirstTeammatePart(context, fixture);
+    return new FirstTeammatePart(context, terminals, fixture);
   }
 
   public one(selector: string): HTMLElement {

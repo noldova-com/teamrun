@@ -71,7 +71,7 @@ Settings' **Manage providers** opens the same tab.)
 
 - **Name** is filled in after the provider, such as Codex, with its @mention.
 - **Answered by** is the provider that answers for it, the signed-in ones first.
-  When the one you choose isn't signed in, the form says so, and **Sign in** beside it signs in there.
+  When the one you choose isn't signed in, the form says so, and **Sign in** beside it starts its sign-in, which you finish in your browser or in the terminal the form then shows.
 
 Its model, effort and permissions start at the provider's defaults.
 **Choose now** opens the full teammate dialog if you want to set them; **Not now** makes no teammate.

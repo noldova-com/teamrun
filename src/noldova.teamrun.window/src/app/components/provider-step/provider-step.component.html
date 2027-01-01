@@ -28,9 +28,9 @@ LICENSE file in the root directory of this source tree.
 } @else if (installation(); as kindInstall) {
   @let installing = kindInstall.state === states.Installing;
   <button type="button" nol-button class="nol-teamrun-step-install" [variant]="primary" [busy]="installing" [disabled]="!installing && chatStore.isBusy()"
-    [attr.aria-label]="resources.formatKindAction(resources.installLabel, item.label)" (click)="chatStore.installKind(item.kind, report())">{{ resources.installLabel }}</button>
+    [attr.aria-label]="resources.formatKindAction(resources.installLabel, item.label)" (click)="install()">{{ resources.installLabel }}</button>
 } @else if (needsSignIn()) {
   <button type="button" nol-button class="nol-teamrun-step-sign-in" [variant]="signInVariant()" [disabled]="chatStore.isBusy()"
     [attr.aria-label]="resources.formatKindAction(signInLabel(), item.label)"
-    (click)="chatStore.signInProvider(item.id, report(), false)">{{ signInLabel() }}</button>
+    (click)="signIn()">{{ signInLabel() }}</button>
 }

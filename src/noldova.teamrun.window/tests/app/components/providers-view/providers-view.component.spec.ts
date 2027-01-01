@@ -5321,6 +5321,26 @@ describe("ProvidersViewComponent", () => {
       expect(context.parametersOf(MethodName.TeammateCreate)).toMatchObject({ providerId: "b1" });
     });
 
+    it("shows a terminal sign-in's terminal in the step after Continue, and again after its ×, and keeps the step's name", async () => {
+      providers.push(desk);
+      await continued(t => t.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), claude.toJson()]));
+      type(".nol-teamrun-teammate-name", "Coder");
+      answeredBy().valueChange.emit(desk.id);
+      await settle();
+      button(".nol-teamrun-step-sign-in").click();
+      await Wait.until(() => expect(terminals.launches).toHaveLength(1));
+      await Wait.until(() => expect(texts("nol-teamrun-first-teammate .nol-teamrun-fake-terminal")).toEqual(["terminal-1"]));
+      button(".nol-teamrun-close-terminal").click();
+      await settle();
+      const hidden = texts("nol-teamrun-first-teammate .nol-teamrun-fake-terminal");
+
+      button(".nol-teamrun-step-show-terminal").click();
+      await Wait.until(() => expect(embedded.focused).toEqual(["terminal-1"]));
+
+      expect([hidden, texts("nol-teamrun-first-teammate .nol-teamrun-fake-terminal"), nameField().value, Object.isNull(step())])
+        .toEqual([[], ["terminal-1"], "Coder", false]);
+    });
+
     it("keeps Start chatting off while the name can't be a teammate's", async () => {
       await continued();
 
