@@ -366,7 +366,7 @@ export class ProviderKindsService implements IProviderKindsService {
       hold?.[Symbol.dispose]();
       this.installs.delete(kind);
       if (!Object.isNull(before.installed) && run.outcome === ProviderUpdateOutcome.Updated)
-        this.endUpdate(kind, run.installed ?? before.latest);
+        this.endUpdate(kind, run.installed);
       if (!Object.isNull(before.installed) && run.outcome === ProviderUpdateOutcome.Cancelled && run.controller.signal.aborted)
         this.endUpdate(kind, null);
       this.publish(kind, installation);
