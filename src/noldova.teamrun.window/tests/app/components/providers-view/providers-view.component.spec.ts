@@ -5145,13 +5145,13 @@ describe("ProvidersViewComponent", () => {
         context.closedDocuments.map(t => t.name), store.welcoming()]).toEqual([1, null, null, [Resources.providersDocumentName], false]);
     });
 
-    it("keeps the welcome and says why when the first launch can't be recorded", async () => {
+    it.each([".nol-teamrun-continue", ".nol-teamrun-skip"])("keeps the tab and its welcome and says why when the first launch can't be recorded from %s", async pressed => {
       await welcomed(t => t.fail(MethodName.FirstLaunchFinish, "Setup refused"));
 
-      button(".nol-teamrun-continue").click();
+      button(pressed).click();
       await Wait.until(() => expect(texts(".nol-teamrun-error-text")).toEqual([expect.stringContaining("Setup refused")]));
 
-      expect([!Object.isNull(welcome()), step(), button(".nol-teamrun-continue").disabled]).toEqual([true, null, false]);
+      expect([!Object.isNull(welcome()), step(), button(pressed).disabled, context.closedDocuments]).toEqual([true, null, false, []]);
     });
 
     it.each(ThemeCase.every)("in $look, titles the first teammate step and labels its fields in small, strong text in the text colour",
