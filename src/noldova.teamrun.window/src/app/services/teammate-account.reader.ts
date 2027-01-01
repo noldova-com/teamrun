@@ -35,7 +35,7 @@ export class TeammateAccountReader {
     const here = this.accountOf(chosen);
     const everywhere = this.accountOf(teammate.worksOn);
     const pinned = [here, teammate.worksOnChosen ? everywhere : null].filter(t => !Object.isNull(t));
-    const current = running?.account ?? everywhere ?? this.store.sessionProviderOf(conversationId, teammate.id);
+    const current = everywhere ?? running?.account ?? this.store.sessionProviderOf(conversationId, teammate.id);
     const uses = [own, ...takeOvers];
     const isOpen = (use: AccountUse): boolean => !teammate.passesOver(use.entry) || pinned.includes(use.account);
     const now = this.clock.now();

@@ -11953,6 +11953,31 @@ describe("ComposerComponent", () => {
       expect(seen().slice(0, 2)).toEqual(["Personal · Week 98%", "warning"]);
     });
 
+    it.each([
+      { running: "a1", chosen: "a3", shown: "Work · Week 40%", named: "Codex · Personal · This computer" },
+      { running: "a3", chosen: "a1", shown: "Personal · Week 60%", named: "Codex · Work · This computer" }
+    ])("keeps $running on the status bar while a reply runs on it, and names $chosen in the button's tooltip once the person chose that one for the next reply",
+      async ({ running, chosen, shown, named }) => {
+        PlanUsageStatus.register(context);
+        people.teammates = [new Teammate("alice", "Alice", null, "a1", Harness.Provider, null, null, "t", "t", null, null, null, [], true, [new TeammateFallback("a3")])
+          .withWorksOn(new TeammateFallback(chosen))];
+        context.answer(MethodName.ProviderList, () => [SampleData.provider.toJson(), personal.toJson()]).answer(MethodName.PlanUsageRead, t => {
+          const { providerId } = PlanUsageParams.fromJson(t);
+          return new PlanUsage("codex", String(providerId), [new PlanWindow(PlanWindowName.Weekly, providerId === "a1" ? 40 : 60, null)], "2026-10-22T09:00:00.000Z").toJson();
+        });
+        const store = await prepare();
+        await render();
+        await ready();
+        await store.conversationInView("c1");
+        context.emit(EventName.MessageCreated, new Message("m3", "c1", 3, MessageAuthor.Provider, "m1", MessageStatus.Running, [],
+          new Provenance(running, SampleData.provenance.requested, SampleData.provenance.observed, "s2", false), SampleData.timestamp, "2026-10-22T09:00:00.000Z", null, [],
+          "alice", "Alice").toJson());
+
+        await Wait.until(() => expect([statusItem().state().text, accountInSummary()]).toEqual([shown, named]));
+        await userEvent.hover(picker());
+        await Wait.until(() => expect(tooltip()?.textContent?.trim()).toBe(summary()));
+      });
+
     it("keeps the item and its list while the account the teammate goes on with has no figures yet, and hides it while none has", async () => {
       const read = new Set<string | null>();
       PlanUsageStatus.register(context);
