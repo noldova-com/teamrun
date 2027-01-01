@@ -35,8 +35,9 @@ You can also ask a teammate for one, such as "do this every Monday at 9": see [S
 An automation can start once, every day, on chosen weekdays, or every few hours, one hour apart at the least.
 The form shows when it starts next.
 
-When its time comes while TeamRun is closed or the computer sleeps, it starts once afterwards, however many times it missed.
-The run then says that it started late.
+When its time comes while TeamRun is closed or the computer sleeps, TeamRun starts it once afterwards, for the latest time it missed, and **Runs** counts the earlier ones.
+As at any other time, the start can wait or be skipped: see [When it doesn't run](#when-it-doesnt-run).
+A run that starts more than two minutes after that latest time says that it started late.
 
 ### When something happens on GitHub
 
@@ -58,10 +59,10 @@ Some things start nothing:
 - the checks of a pull request from a fork;
 - what happened before you added the automation or turned it on.
 
-TeamRun looks at GitHub once a minute.
+TeamRun looks at GitHub for each automation at most once a minute, and not while automations are on hold or 20 events wait for that automation.
 Right before a start, it asks GitHub again whether the person who caused it can still write to the repository.
 While GitHub gives no answer, the automation waits, for an hour at most; after that it starts nothing, and **Runs** says why.
-GitHub starts one automation at most six times an hour.
+Within any hour, GitHub starts one automation at most six times.
 After TeamRun was closed for long, it may skip older events; **Runs** says so.
 
 ### Its chat
@@ -86,12 +87,14 @@ To go on, allow that in its menu or choose another mode, then turn it on.
 The switch in its row turns an automation on or off.
 Point at the row and press the button before its switch, or right-click the row, to open its menu:
 
-- **Run now** starts it at once, and **Stop** stops the run that works.
+- **Run now** starts it at once, unless automations are on hold, it already works, two others do, or its chat is busy; TeamRun then says which.
+  **Stop** stops the run that works.
 - **Edit** opens the form again.
 - The chats it started open from here.
 - **Delete automation** removes it.
 
 **Stop all** stops every run and holds all automations until you choose **Resume**, also after a restart.
+If TeamRun says that it couldn't save this, check after a restart whether the automations are still on hold.
 
 ## When it doesn't run
 

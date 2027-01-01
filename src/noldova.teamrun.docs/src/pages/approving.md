@@ -554,7 +554,7 @@ Which providers ask this way:
 - **Claude Code**, **Codex**, **Grok**, **Antigravity**, **Local models** and added ACP agents ask with a card, and so do **Pi**'s extensions; Pi itself asks in its reply's text.
   Antigravity asks each question as one choice, with an optional answer in your own words beside it.
 - **GitHub Copilot**, **OpenCode** and **fx** ask in plain text in their reply, and you answer with a message.
-- **Cursor** sends no questions today.
+- **Cursor**: when it sends a question that TeamRun can read, its choices show on a card.
 
 A sub-agent's question or request names it on its card.
 

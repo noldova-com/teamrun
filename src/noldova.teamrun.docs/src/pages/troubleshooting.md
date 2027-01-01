@@ -92,7 +92,7 @@ The question says when that backup was made: everything after it is gone from Te
 After the restore, nothing starts by itself.
 Replies that were running show as stopped, waiting messages show as not sent and wait for you to send them, and reminders whose time passed show as not started; later reminders stay on.
 The files of chats that the backup doesn't know stay on your disk; Settings lists them under [Files without a chat](settings.md#files-without-a-chat).
-[Daily backup](settings.md#data) keeps that backup no older than a day or so.
+With [Daily backup](settings.md#data) on, TeamRun tries to make a new one each day; the line under that setting says when the last one was made.
 
 ![The message in TeamRun's place after its database was damaged, with Restore the backup and when that backup was made](/screenshots/troubleshooting-restore-backup.png)
 
@@ -189,19 +189,22 @@ Sign in from the provider's row: it opens a terminal that runs `copilot login`.
 Then refresh the provider.
 
 **Only Auto is offered.**
-On Copilot Free the plan includes only Auto, and the model menu says so.
-A model you chose that the plan doesn't include runs as Auto, and the reply's header says so, such as "Auto, kimi-k3 not available".
+When Copilot lists no models and reports the Free plan, the model menu shows Auto with a note about the plan.
+When Copilot doesn't list the model you chose, the reply's header says so, such as "Auto, kimi-k3 not available", or the reply fails.
+Choose **Refresh models**, then a model from the list.
 
 **The model list is empty, or a new plan doesn't show.**
-Copilot answers with the plan of its sign-in, so **Refresh models** alone lists the old plan's models.
-Run `copilot login` again in a terminal, then choose **Refresh models**.
+Choose **Refresh models** to ask Copilot for a new list.
+If it still shows the old plan's models, run `copilot login` again in a terminal, then choose **Refresh models** once more.
 
 **The models couldn't be refreshed.**
 Copilot didn't list its models.
 Choose **Refresh models** to try again.
 
 **A different model than Auto answers.**
-If you set a default model in Copilot's own settings, Copilot uses it instead of Auto, and doesn't tell TeamRun which.
+With **Auto**, TeamRun names no model, and Copilot chooses.
+TeamRun may not know which model ran.
+Check whether Copilot's own settings name a default model.
 
 **A chat starts a new session.**
 When Copilot no longer has a chat's session, TeamRun starts a new one with the chat's history.
@@ -234,8 +237,7 @@ On a Mac every Cursor sign-in is shared, your own Cursor CLI's too, so TeamRun t
 Signing it out also signs out your own Cursor CLI.
 
 **Every message is answered with a request to upgrade.**
-Your Cursor plan doesn't include the chosen model.
-Choose another model.
+Check which models your Cursor plan includes, or choose another model.
 
 **Your git or gh settings are missing in a Cursor turn.**
 On Linux and Windows, each Cursor provider keeps its own settings folder, so commands Cursor runs don't find your own settings that live in that folder, such as gh's sign-in on Linux, or gh's and npm's folders on Windows.

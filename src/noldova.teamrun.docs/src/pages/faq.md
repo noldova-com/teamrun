@@ -54,7 +54,7 @@ See [Permissions and plans](permissions.md).
 
 ## Can I undo what a reply did?
 
-Yes: rewind a chat to before a message, with its file changes.
+Yes: rewind a chat to before a message, and restore the files too when TeamRun has a checkpoint from before that reply.
 See [Projects and folders](projects.md#rewind).
 
 ## Can I use two accounts of the same provider?

@@ -24,12 +24,12 @@ A project's chat can also go to another project, and a teammate or a unit to ano
 **Move row up** and **Move row down**, Ctrl+Shift+↑ and ↓ (Cmd+Shift on macOS), move the selected row the same way.
 The order survives a restart.
 
-Forgetting a project removes that project and every chat under it from TeamRun, and deletes its checkpoints from disk.
+Forgetting a project removes that project and every chat under it from TeamRun, and TeamRun tries to delete its checkpoints from disk.
 A checkpoint is a saved state of the project's files that a rewind can put back.
 The folder stays, and so do the files in it.
 TeamRun asks you first.
-The question names how many checkpoints it deletes.
-When the count can't be read, the question says any checkpoints the project has are deleted.
+The question names how many checkpoints are to be deleted, or says that any the project has are, when the count can't be read.
+A checkpoint that TeamRun can't delete stays on disk.
 When the project has none, the question says only that the project and its chats are removed.
 
 ### A missing folder
@@ -124,8 +124,9 @@ The same goes for a folder that a link or a mapped drive leads to there.
 
 ## Checkpoints
 
-Before each reply, TeamRun takes a checkpoint of the chat's folder.
-After the reply, it compares the folder with that checkpoint, and the reply lists the files its tools changed, with their diffs.
+Before each reply, TeamRun tries to take a checkpoint of the chat's folder.
+When it can't, the reply still runs, and a rewind to before it restores no files.
+After the reply, TeamRun compares the folder with that checkpoint, and the reply lists the files its tools changed, with their diffs.
 The **Edited files** panel shows them for the whole chat.
 
 - Files Git ignores, such as build output in `node_modules`, are left out of the list.
@@ -154,9 +155,10 @@ When there is more than that, the reply shows a card, **This folder is too large
 
 - only the changes the teammate's own tools made are listed;
 - rewinding to this reply won't restore its files;
-- rewinding to an earlier reply still restores the whole folder.
+- rewinding to an earlier reply that has a checkpoint can still restore the files in that checkpoint.
 
-While **Follow .gitignore files** is off, the card offers **Turn on Follow .gitignore files**, which leaves out build output and other ignored files, so the folder fits.
+While **Follow .gitignore files** is off, the card offers **Turn on Follow .gitignore files**, which leaves out build output and other files Git ignores.
+That may bring the folder under the limit.
 The card shows once per chat until its reason changes; its close button dismisses it.
 
 ### Rewind

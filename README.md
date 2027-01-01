@@ -170,7 +170,8 @@ TeamRun looks for newer versions of the tools it installs only as Noldova Deskto
 At those times, and when the person installs or updates Codex in TeamRun, TeamRun also downloads the app server Codex publishes for the installed Codex's version, from its GitHub release at `api.github.com` and `github.com`, which hands the file to GitHub's release asset host, unless that Codex's own `codex app-server` already takes `--session-source`: with it, TeamRun's Codex chats stay out of the Codex app's recent chats.
 With Only at start it looks once, at the first listing after TeamRun starts, and with Only when I ask only when asked; until Noldova Desktop says this device's choice, it counts the choice as the default, Automatic, so with either of the others it may still look at start-up before the choice arrives, until [noldova-com/desktop#96](https://github.com/noldova-com/desktop/issues/96) is fixed and pinned.
 Cursor's and Grok's versions are pinned in TeamRun, so reading them sends nothing; installing or updating a tool, and opening the ACP agents dialog, reads its source when the person does it.
-Codex's app-server stays running for each profile between turns until TeamRun stops; Claude Code, GitHub Copilot, Grok, OpenCode, Cursor, Antigravity, Pi and Muse Code run only while a turn, a model listing, a sign-in or a sign-in check needs them, so they show only then; an Antigravity model listing starts nothing.
+A provider's process can stay running between turns, so that the next turn starts faster, until it has been idle for the provider's limit or TeamRun stops: Codex's app-server for each profile, Pi, and an ACP agent's kept session.
+Other processes run while a turn, a model listing, a sign-in or a sign-in check needs them; an Antigravity model listing starts nothing.
 
 When GitHub Copilot, Grok, OpenCode, Cursor or Antigravity doesn't offer the chosen model, the reply fails saying to open the teammate or the composer's model menu, refresh the models, and choose one.
 The reply shows only that error, with no model button; Claude Code and Codex say it in their own words.
@@ -203,20 +204,21 @@ TeamRun runs GitHub Copilot CLI over ACP, as `copilot --acp --stdio --no-auto-up
 3. Refresh the provider or the model list in TeamRun.
    TeamRun checks the sign-in by opening a Copilot session and closing it again, so it says "isn't signed in" until `copilot login` succeeds.
 
-Copilot doesn't list its models over ACP, so TeamRun lists them from `copilot --headless --no-auto-update --stdio`, the server GitHub's Copilot SDK speaks to, started for the listing with the same environment and `COPILOT_HOME` and stopped after it.
+TeamRun first lists Copilot's models from `copilot --headless --no-auto-update --stdio`, the server GitHub's Copilot SDK speaks to, started for the listing with the same environment and `COPILOT_HOME` and stopped after it.
 TeamRun asks it `connect` and `auth.getStatus`, within the 60 s an agent's start-up may take, then opens a session with `session.create` and asks `session.model.list`, the list Copilot's own model picker offers, within the 2 minutes any other request may take, and deletes the session again with `session.delete`; it leaves out a model whose policy is `disabled`, and a model's effort levels are the ones it lists, in `supportedReasoningEfforts` or in `capabilities.supports.reasoning_effort`, none when it lists none, and its default level is the one it names in `defaultReasoningEffort`.
-When that list is empty, TeamRun asks `session.quota.get`; on Copilot Free, whose plan includes only Auto, the composer's menu and the teammate dialog show Auto with Copilot's note that the plan "currently includes only Auto, which automatically selects the best available model for each task."
+When that list is empty, TeamRun asks `session.quota.get`; when the answer reports the Free plan, the composer's menu and the teammate dialog show Auto with Copilot's note that the plan "currently includes only Auto, which automatically selects the best available model for each task."
 TeamRun keeps a signed-in list for each Copilot profile while it runs, so a window or dialog that asks again starts no server; "Refresh models", in the composer's menu and in the teammate dialog, drops it and lists again with `skipCache`, so a model turned on or off in the provider's Copilot settings, or a new plan, shows without a restart.
 A listing that was already running when the refresh began still answers the requests that joined it, but TeamRun keeps only the refresh's answer, so a sign-out shows at once.
 When that server fails or doesn't answer, as a CLI without `--headless` does, TeamRun lists over ACP and writes one line to its log saying the listing failed or timed out, without anything the server said.
 When ACP lists no models either, the listing fails, and the composer's menu and the teammate dialog say the models could not be refreshed, with "Refresh models".
 When it answers signed in with no models on any other plan, TeamRun keeps nothing and lists over ACP the same way, logging that the list came back empty; when ACP offers none either, the composer's menu and the teammate dialog say Copilot's model list came back empty, with "Refresh models" at the end of the menu's Model label and under the dialog's Model field.
-Both notes also say that a changed plan shows only after a fresh sign-in, by running `copilot login` in a terminal and then "Refresh models": Copilot keeps answering with the plan its GitHub sign-in carries, so a refresh alone lists the old plan's models.
+Both notes also say to run `copilot login` in a terminal and then "Refresh models" after a changed plan.
 The model picker shows Auto, Copilot's own name for running with no model chosen, and the listed models; with no list it can read, it shows Auto and a note saying Copilot doesn't list its models, as for every other provider.
 The Teammates table, the member strip and a Copilot reply's header name Auto or the model.
-When the chosen model is missing from the list TeamRun keeps for the profile, as every model but Auto is on Copilot Free, TeamRun takes it that Copilot ran Auto, so the reply's header and the composer's line say so, for example "Auto, kimi-k3 not available"; with no list kept, they name the chosen model.
+When the chosen model is missing from the list TeamRun keeps for the profile, the reply's header and the composer's line say so, for example "Auto, kimi-k3 not available"; with no list kept, they name the chosen model.
+That label comes from the list and doesn't show which model ran.
 TeamRun starts Copilot with `--model` set to the chosen model, whose id must start with a letter or digit and use only letters, digits, `.`, `_`, `:`, `/` and `-`.
-A known limit: someone who set a default model in Copilot's own settings gets that model, not Auto, and Copilot doesn't say which over ACP.
+With no model chosen, TeamRun leaves `--model` out and Copilot chooses, so TeamRun may not know which model ran.
 The effort picker offers the chosen model's levels, and for Auto, which lists none of its own, whether chosen as Copilot's default or as the Auto row Copilot lists, every level a listed model offers, from lowest to highest; TeamRun starts Copilot with `--reasoning-effort` set to the chosen level, so a new choice applies from the next turn, and leaves it out while no level is chosen.
 `minimal` needs Copilot CLI 1.0.69 or later.
 A chat resumes its Copilot session with `session/load`; when Copilot no longer has it, TeamRun starts a new session with the chat's history.
@@ -251,7 +253,7 @@ On Linux and Windows each profile keeps its own sign-in, in a file under `XDG_CO
 On macOS TeamRun changes neither.
 The provider shows the version, plan and account that `cursor-agent about` reports.
 A chat resumes its Cursor session in the chat's folder, and when Cursor no longer has it, the reply starts a new session and says so.
-On a plan that doesn't include the chosen model, Cursor answers each message by asking to upgrade, and TeamRun shows that answer as the reply.
+When Cursor answers a turn with its request to upgrade, the reply fails with that text.
 TeamRun turns off Cursor's update check and background update in the profile, and the profile's allow list names only the TeamRun tools the person approved; whether a repository's own `.cursor/cli.json` allow list also lets Cursor run commands or tools without asking is not yet checked.
 Cursor offers Agent, Ask and Plan, and TeamRun adds Allow all, in which it allows each of Cursor's requests; in Plan, Cursor asks to approve its plan, and TeamRun shows the plan and its to-dos for the person to approve or to keep planning.
 An API key is off too: TeamRun signs Cursor in only with its browser sign-in, and never reads, stores or passes a Cursor credential.
@@ -291,8 +293,8 @@ Muse Code's ACP guide also lists read-only and plan modes, closing or deleting a
 ### Pi
 
 TeamRun runs the person's own Pi as `pi --mode rpc` and reads its records through its own reader, which ends a record only at a line feed.
-TeamRun installs nothing for Pi: Add provider's dialog shows Pi's install command for the person to run, Pi's own installer, `curl -fsSL https://pi.dev/install.sh | sh`, on Linux and macOS, which installs under the home folder without administrator rights, and `npm i -g @earendil-works/pi-coding-agent` on Windows.
-Where Node.js is missing, Pi's installer offers to install it, which can run `sudo apt-get`; it ends by asking whether to start Pi now, and a yes keeps Pi running in the install terminal, so TeamRun adds the provider once the person quits it.
+TeamRun installs nothing for Pi: Add provider's dialog shows Pi's install command for the person to run, Pi's own installer, `curl -fsSL https://pi.dev/install.sh | sh`, on Linux and macOS, and `npm i -g @earendil-works/pi-coding-agent` on Windows.
+The installer's questions and the rights it needs are its own; when it starts Pi in the install terminal, TeamRun adds the provider once the person quits Pi.
 TeamRun finds `pi` on the PATH, and on Windows the script behind npm's `pi.cmd`, run with the `node.exe` beside the shim or on the PATH.
 Pi 1.1.0 or later is needed, since TeamRun waits for Pi's `agent_settled`; an older Pi fails the sign-in check and the turn, naming both versions.
 A Pi provider's profile is a Pi folder, `~/.pi/agent` by default, named to Pi by `PI_CODING_AGENT_DIR`, so Pi in TeamRun shares its settings, sign-ins, sessions and extensions with the person's own Pi.
@@ -313,7 +315,7 @@ A team's MCP servers stay off in Pi chats: a Pi extension could add one for a ch
 
 ### Context compaction
 
-Claude Code, Codex, GitHub Copilot, Grok and OpenCode compact their own context when it fills, and a reply shows each compaction as one step, such as "Codex compacted its context.", after the text written before it.
+TeamRun leaves compaction to Claude Code, Codex, GitHub Copilot, Grok and OpenCode themselves, and a reply shows each compaction they report as one step, such as "Codex compacted its context.", after the text written before it.
 While a compaction runs, the reply's live status says "Compacting context…", in place of "Thinking…", until the compaction ends, fails or is stopped, then gives way to that step.
 The status starts when Claude Code reports its `compacting` status, Codex starts its `contextCompaction` item, Pi sends `compaction_start`, or an ACP agent sends a `compaction_update` that is `in_progress` or Grok's `auto_compact_started`; an agent that reports only the end shows only the step.
 TeamRun declares `session.compaction` to every ACP agent, so an agent that sends ACP's `compaction_update` shows its completed compactions too; each `compactionId` shows once, and one compaction reported both ways, as Grok can, shows once.
@@ -321,17 +323,17 @@ A turn whose context is full fails with a line that names the provider and asks 
 A message whose text, without its mentions, is exactly `/compact`, with no files, asks each teammate who gets it to compact its resumed session instead of taking a prompt, so "@Codex /compact" compacts only Codex's.
 When there is no session to resume, or the session can't be resumed, the reply says there's no session to compact, and nothing runs.
 
-A local model server compacts nothing on its own, so TeamRun compacts a Local models teammate's session itself.
+TeamRun compacts a Local models teammate's session itself.
 After a turn whose context leaves less room than 15% of the model's context length, or than the smaller of 16,000 tokens and a quarter of that length when that is more, TeamRun asks the model for a summary of the chat so far in a turn of its own, without tools.
 The context length is the one the model server runs, else the one chosen for the teammate.
 The summary turn gets the previous summary and the chat since it, not the `/compact` message itself.
 The session then keeps its system message, with that summary in it, and its latest whole turns, up to the smaller of 20,000 tokens and a quarter of the context length, and the chat shows a line where the compaction happened, such as "Ada's session compacted by TeamRun · the summary covers the chat up to 6:38 PM · 6:40 PM", with "TeamRun's summary" under it to open the summary.
 A compaction that fails shows a line that says why, and `/compact` answers with that line in its reply.
 When the server reports no token counts, TeamRun counts four characters of the previous summary and the chat since it, with whole command outputs, as one token.
-The next turn waits for the compaction to end unless it is stopped, and `/compact` runs it at once, ending as stopped when it is stopped.
+The next turn waits up to eight minutes for the compaction to end, then TeamRun gives the compaction up; `/compact` runs it at once, ending as stopped when it is stopped.
 Resetting, rewinding or deleting the chat stops a compaction that is still running, and so does closing TeamRun.
-TeamRun compacts only for a provider marked as unable to compact on its own, so a provider not yet checked compacts nothing.
-Claude Code on a model server whose context length is under 100,000 tokens is compacted the same way, since Claude Code takes no compaction point below that and never compacts there; Codex takes the server's context length and compacts on its own.
+TeamRun compacts a session itself only for a provider marked as unable to compact on its own, and for Claude Code with a known context length under 100,000 tokens, below which Claude Code takes no compaction point.
+Codex gets the server's context length, and TeamRun leaves the compaction to it.
 TeamRun can rewrite only a Local models session: for any other provider it can't change the tool's own session, so after the summary it ends that session, and the next turn starts a new one from TeamRun's summary and the messages after it, whole, with any reply that was still running when the summary was asked.
 The line then says the next turn starts a new session.
 
@@ -393,7 +395,7 @@ The instructions have teammates pipe a message into `send <chatId> -` from a quo
 When the folder can't be written, the runtime's log says so, and the instructions leave the lines on other chats out.
 `send` run from that process during the turn sends as that teammate: TeamRun reads the teammate and its chat from the token, never from ids the caller gives, marks the message with them, never as the person's, and starts the target chat's teammate at once, or after the reply running there.
 A token that TeamRun didn't issue, or whose turn has ended, is refused; without the variable, `send` marks the message as from the command line, with its sender not checked, and TeamRun asks before it starts a teammate whose mode is above read-only.
-Such a message starts only the teammates it addresses, by the rule of a reply's hand-off: `@` and the name at the start of the message or of a line, as in `@Alice and @Bob, please check this`.
+Such a message starts the teammates it addresses, by the rule of a reply's hand-off: `@` and the name at the start of the message or of a line, as in `@Alice and @Bob, please check this`.
 A name inside a sentence only mentions its teammate, a name inside quotation marks, code or a line that begins with `>` names no one, and the teammate's own name starts no one.
 When it addresses no one else, the teammate given with `--teammate` answers, or else the one who answers in that chat.
 In a teammate's Organization chat, that teammate always answers.
@@ -635,13 +637,13 @@ It's a plugin because Angular's builder makes the tests' project from the config
 `FreeTestPorts` listens on port 0, and keeps the port it gets only when the next one is free too, since the browser server takes the next port; otherwise it asks again, up to 20 times.
 It never takes 65533 or 65534 as the first of the two, so no test server listens on 65534: Windows gives local ports one after another, and when it finds 65534 in use it goes on to 65535 and refuses that connection with `ERR_NO_BUFFER_SPACE`, which stopped the tests' first page once ([#3442](https://github.com/noldova-com/teamrun/issues/3442)).
 Its tests listen on real ports and replace only the port the system gave with 65533 or 65534, so they show the pair it gives, those two refused and a failure to listen it passes on; a next port in use, refused or past the last one, the 20 tries running out and a probe with no port aren't shown.
-A port the system gives is never one it reserves, and each run gets its own, so two runs on one machine, the docs tests' run among them, or a server left from an earlier run, no longer push the test page off a fixed port; the docs config and the Failure screenshots check's own config take their ports the same way.
+Each run asks for its own two ports, so a second run on the machine, or a server left from an earlier one, doesn't hold a fixed port the test page needs; another process can still take a port between the look and the server's start.
+The docs config and the Failure screenshots check's own config take their ports the same way.
 It also sets `test.api.host` to 127.0.0.1, which Angular's builder gives the browser project too, so both servers listen there and the test page loads from `http://127.0.0.1` on the browser server's port, with no name for the browser to resolve, as `src/noldova.teamrun.window/tests/test-server-address.spec.ts` checks; the Failure screenshots check's own config sets the same host.
 On `localhost` the servers listened on `[::1]` alone, the address Node takes first for that name on Windows, as a Windows test machine showed, and on GitHub's Windows runners a spec file at times failed to load with "Failed to fetch dynamically imported module"; which address the browser had tried isn't recorded.
-A plugin of the same config, `scripts/angular/kept-connections.ts`, keeps both servers' idle connections for 10 minutes, past any gap between a run's requests, where Node's default is 5 seconds, as `src/noldova.teamrun.window/tests/test-server-connections.spec.ts` checks on the server the test page loads from; the docs config loads it too, checked by a spec of the same name under `src/noldova.teamrun.docs/tests`.
+A plugin of the same config, `scripts/angular/kept-connections.ts`, keeps both servers' idle connections for 10 minutes, where Node's default is 5 seconds, as `src/noldova.teamrun.window/tests/test-server-connections.spec.ts` checks on the server the test page loads from; the docs config loads it too, checked by a spec of the same name under `src/noldova.teamrun.docs/tests`.
 With the default, the server closed most of the browser's connections between spec files, and the browser opened new ones: a whole Angular run on the Windows test machine opened 84, the server closing 60 of them about 5 s after their last request, where it now opens 30, all at the page's start.
 On Windows 11 each new connection takes a random local port, which at times fails, and a spec file importing the module it was for then failed to import (#460).
-Chromium closes a connection it has used after 5 minutes idle, so the server never closes one first.
 At the browser's first request for one of the dependencies Vite pre-bundled for it, under the Vitest cache's `deps/`, the run records each pre-bundled file's size and SHA-256 in `_build/angular-pre-bundle.json`, then parses each script; one with a parse error fails every request for a pre-bundled file at once, naming that file, so no spec runs on a broken pre-bundle.
 Each check writes one line to the run's output, with the folder, its file count and the scripts parsed; a folder or a record it can't read or write is logged in one line and lets the requests through, so a file-system error never fails a run.
 Each spec file's code is compared as Angular's builder served it and as Vite's transforms leave it: one whose transformed code imports a relative module the served code doesn't fails at once, naming both codes' size and SHA-256 and keeping both in `_build/angular-spec-transforms/`, and at the end of the run the check records each spec file's two digests in that folder's `record.json` and writes one line with their count; a file it can't write is logged and never fails a run.
