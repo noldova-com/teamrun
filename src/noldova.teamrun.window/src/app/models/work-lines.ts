@@ -399,7 +399,7 @@ export class WorkLines {
 
   private rowAbove(sequence: number): Message | null {
     const row = this.source.rowAt(sequence);
-    return row?.author === MessageAuthor.TeamRun ? this.rowAbove(sequence - 1) : row;
+    return row?.author === MessageAuthor.TeamRun && !NoteRows.marksPlace(row) ? this.rowAbove(sequence - 1) : row;
   }
 
   private isWaitingRevealed(run: WorkRun): boolean {
@@ -736,7 +736,7 @@ export class WorkLines {
   }
 
   private static isNote(message: Message): boolean {
-    return message.author === MessageAuthor.TeamRun && !Object.isNull(NoteRows.noteOf(message)) && Object.isNull(WaitingNote.of(message));
+    return message.author === MessageAuthor.TeamRun && NoteRows.isLine(message) && Object.isNull(WaitingNote.of(message));
   }
 
   public static firstWords(text: string): string {
