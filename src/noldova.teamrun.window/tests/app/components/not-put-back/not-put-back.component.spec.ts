@@ -88,7 +88,7 @@ describe("NotPutBackComponent", () => {
     expect([other, lines()]).toEqual([[[], 0], []]);
   });
 
-  it("says that files another app saved are still in the chat's folder, which it shows, and never names it by a dot", async () => {
+  it("says that files TeamRun left in place are still in the chat's folder, which it shows, and never names it by a dot", async () => {
     const left = (version: string, ...paths: readonly string[]): NotPutBackNotice =>
       new NotPutBackNotice(version, map.rootPath, map.rootPath, ".", paths, version, "7:9");
     const shown = vi.spyOn(context, "showInFolderAsync");
@@ -96,9 +96,9 @@ describe("NotPutBackComponent", () => {
     await render("c1", 4);
 
     expect(lines()).toEqual(["Another version of menu.html is in the folder “Files not put back”.",
-      "Another app saved menu.html while TeamRun was putting files back. It's still in this chat's folder.",
-      "Another app saved 2 files while TeamRun was putting files back. They're still in this chat's folder.",
-      "Another app saved some files while TeamRun was putting files back. They're still in this chat's folder."]);
+      "TeamRun left menu.html in place while it was putting files back. Another app may have saved it, or it may be incomplete. It's still in this chat's folder.",
+      "TeamRun left 2 files in place while it was putting files back. Another app may have saved them, or they may be incomplete. They're still in this chat's folder.",
+      "TeamRun left some files in place while it was putting files back. Another app may have saved them, or they may be incomplete. They're still in this chat's folder."]);
     context.showInFolderFailure = "It is gone.";
     await click(".row:nth-child(2) .folder");
     expect(shown.mock.calls).toEqual([[map.rootPath]]);

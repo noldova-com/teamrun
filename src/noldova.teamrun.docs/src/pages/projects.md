@@ -189,6 +189,7 @@ If another program changes a file while TeamRun puts it back, no version is lost
 The one that can't go to its place goes into a new folder in the project, "Files not put back".
 A line above the message box then says so in every chat of the project, until you choose **Done** in one of them or the folder is gone.
 If another program saves a file where there was none before, and TeamRun has to undo the rewind, the file stays where it is, and such a line says so.
+In rare cases such a file is an incomplete copy TeamRun couldn't take away.
 Click the folder's name to see it on your computer; the names of the files show while you point at the line, or when you reach it with Tab.
 If the folder stops responding for 60 seconds, the checkpoint or rewind fails.
 Check that the drive is available before trying again.
