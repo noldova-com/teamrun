@@ -663,7 +663,7 @@ export class ProvidersViewComponent {
     const at = new Date(installation.installsAt);
     const now = new Date(this.now());
     if (at <= now)
-      return Resources.installsSoon;
+      return Resources.installsNextCheck;
     if (at.toDateString() === now.toDateString())
       return Resources.installsToday;
     now.setDate(now.getDate() + 1);

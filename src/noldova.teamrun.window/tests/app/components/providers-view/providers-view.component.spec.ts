@@ -3841,7 +3841,7 @@ describe("ProvidersViewComponent", () => {
     clock.advance(14 * hour);
     await says("version 1.4.0 installs itself today");
     clock.advance(10 * hour);
-    await says("version 1.4.0 installs itself soon");
+    await says("version 1.4.0 installs itself at the next check");
     context.changeSetting("desktop.updateChecks", "AtStart");
     await says("version 1.4.0 installs itself at a later start");
     context.changeSetting("desktop.updateChecks", "OnRequest");
@@ -3850,14 +3850,14 @@ describe("ProvidersViewComponent", () => {
     context.changeSetting("teamrun.providerUpdates", "Ask");
     await says("version 1.4.0 is available");
     context.changeSetting("teamrun.providerUpdates", "Automatically");
-    await says("version 1.4.0 installs itself soon");
+    await says("version 1.4.0 installs itself at the next check");
     context.emit(EventName.ProviderKindInstallationChanged, updatable(null).toJson());
     await says("version 1.4.0 is available");
     expect(moved).toEqual([]);
     context.emit(EventName.ProviderKindInstallationChanged, updatable(start, "The download failed its check.").toJson());
     await settle();
 
-    expect([headNote("antigravity"), accountOf("Space")]).toEqual([["version 1.4.0 installs itself soon"], "The download failed its check."]);
+    expect([headNote("antigravity"), accountOf("Space")]).toEqual([["version 1.4.0 installs itself at the next check"], "The download failed its check."]);
   });
 
   it("says who updates a kind's tool: TeamRun by itself, TeamRun once the person agrees, nobody while Noldova Desktop looks for no updates, or the tool's own way", async () => {

@@ -2928,7 +2928,7 @@ export class Resources {
   public static readonly updateChecksOnRequest: string = "OnRequest";
   public static readonly updateChecksAtStart: string = "AtStart";
   public static readonly installsLaterStart: string = "at a later start";
-  public static readonly installsSoon: string = "soon";
+  public static readonly installsNextCheck: string = "at the next check";
   public static readonly installsToday: string = "today";
   public static readonly signInCheckMilliseconds: number = 300_000;
   public static readonly noEnabledProviders: string = "None is enabled.";
