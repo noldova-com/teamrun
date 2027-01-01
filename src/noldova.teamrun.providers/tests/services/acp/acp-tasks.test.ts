@@ -922,7 +922,7 @@ export class AcpTasksTests {
     const started = await AcpTasksTests.adapter(host, host.elapsedIdleTimer, host.environment).runTurn(host.request("background", null, null, null, null, "ask"), listener,
       new AbortController().signal);
     AcpTasksTests.endTask(host, { wakeReason: "approve" });
-    const stopped = Resources.formatWakeStoppedForInheritedMode(Resources.formatGrokInheritedMode(file));
+    const stopped = Resources.formatWakeStoppedForInheritedMode(Resources.formatGrokInheritedMode(file, Resources.grokDefaultModeName));
     await host.programs.untilAsync(() => reply.texts.includes(stopped), `The woken reply was not stopped: ${reply.texts.join(" | ")}`);
     await woken;
 

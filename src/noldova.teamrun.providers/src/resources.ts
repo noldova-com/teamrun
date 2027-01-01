@@ -5355,9 +5355,9 @@ export class Resources {
     return `${kind} doesn't offer the mode ${mode} in this session. Choose another mode for the teammate.`;
   }
 
-  public static formatGrokInheritedMode(file: string): string {
-    return `The setting "${Resources.claudeDefaultModeField}" in ${file} lets ${Resources.grokDisplayName} run commands without asking, also in `
-      + `${Resources.grokDefaultModeName}. Change that setting, or choose ${Resources.grokAlwaysApproveModeName} for ${Resources.grokDisplayName}.`;
+  public static formatGrokInheritedMode(file: string, mode: string): string {
+    return `The setting "${Resources.claudeDefaultModeField}" in ${file} lets ${Resources.grokDisplayName} run commands without asking, also in ${mode}. `
+      + `Change that setting, or choose ${Resources.grokAlwaysApproveModeName} for ${Resources.grokDisplayName}.`;
   }
 
   public static formatMessageNotSent(reason: string): string {

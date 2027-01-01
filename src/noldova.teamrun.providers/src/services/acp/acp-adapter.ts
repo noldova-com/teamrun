@@ -402,7 +402,7 @@ export class AcpAdapter implements IProviderAdapter {
         ? this.stopWakeAsync(client, sessionId, t, Resources.formatWakeStoppedForLaunchMode(this.descriptor.displayName))
         : !Object.isUndefined(unchecked) ? this.stopWakeAsync(client, sessionId, t, Resources.formatWakeStoppedForUncheckedMode(this.descriptor.displayName, unchecked.name))
           : !Object.isNull(inherited) && this.asksPerson(planned)
-            ? this.stopWakeAsync(client, sessionId, t, Resources.formatWakeStoppedForInheritedMode(inherited))
+            ? this.stopWakeAsync(client, sessionId, t, Resources.formatWakeStoppedForInheritedMode(this.inheritedReasonOf(inherited, planned)))
             : this.switchWakeMode(client, sessionId, t, planned));
       return woken;
     },
@@ -451,7 +451,7 @@ export class AcpAdapter implements IProviderAdapter {
         throw new SettingUnavailableException(Resources.formatModeUnavailable(this.descriptor.displayName, readOnlyMode.name));
       inherited = await this.agent.readInheritedModeAsync?.({ ...launchEnvironment, ...request.environment }, request.workingDirectory) ?? null;
       if (!Object.isNull(inherited) && this.asksPerson(request))
-        throw new SettingUnavailableException(Resources.formatMessageNotSent(inherited));
+        throw new SettingUnavailableException(Resources.formatMessageNotSent(this.inheritedReasonOf(inherited, request)));
       if (this.agent.authenticates && !this.canAuthenticate(initialized))
         throw new SignInException(this.agent.formatSignIn(request.provider));
       if (Object.isNull(taken))
@@ -1125,6 +1125,10 @@ export class AcpAdapter implements IProviderAdapter {
 
   private asksPerson(planned: TurnRequest): boolean {
     return planned.requested.mode !== this.agent.launchMode && Object.isUndefined(this.readOnlyModeOf(planned));
+  }
+
+  private inheritedReasonOf(file: string, planned: TurnRequest): string {
+    return Resources.formatGrokInheritedMode(file, this.agent.modes.find(t => t.id === planned.requested.mode)?.name ?? Resources.grokDefaultModeName);
   }
 
   private static wakePolicyOf(asked: TurnRequest, wake: WakeTurn): TurnRequest {

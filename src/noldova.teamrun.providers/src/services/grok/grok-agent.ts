@@ -118,9 +118,8 @@ export class GrokAgent implements IAcpAgent {
     this.launchDirectory = launchDirectory;
   }
 
-  public async readInheritedModeAsync(environment: NodeJS.ProcessEnv, workingDirectory: string | null): Promise<string | null> {
-    const file = await GrokInheritedMode.readAsync(environment, workingDirectory);
-    return Object.isNull(file) ? null : Resources.formatGrokInheritedMode(file);
+  public readInheritedModeAsync(environment: NodeJS.ProcessEnv, workingDirectory: string | null): Promise<string | null> {
+    return GrokInheritedMode.readAsync(environment, workingDirectory);
   }
 
   public launch(provider: Provider | null, requested: RequestedSettings | null, workingDirectory: string | null = null, _approvedTools: readonly string[] | null = null,

@@ -8513,11 +8513,12 @@ export declare class Resources {
   public static formatPlanUnread(provider: string, error: string): string;
   /**
    * Formats the reason a Grok chat that asks the person can't run: a permission setting Grok also reads lets it run commands without asking.
-   * @param file The settings file that names the mode.
+   * @param file The settings file that lets it.
+   * @param mode The name of the chat's mode.
    * @returns Such as "The setting "defaultMode" in /home/ada/.claude/settings.json lets Grok run commands without asking, also in Default. Change that
    * setting, or choose Always-approve for Grok.".
    */
-  public static formatGrokInheritedMode(file: string): string;
+  public static formatGrokInheritedMode(file: string, mode: string): string;
   /**
    * Formats the error of a turn that ended before its prompt was sent.
    * @param reason The reason, a sentence of its own.
@@ -17953,7 +17954,7 @@ export interface IAcpAgent {
 
   /**
    * Reads, before a chat turn's session opens, whether a permission setting of another provider that the agent also reads lets it run commands without
-   * asking: the reason for the chat, or `null` when none is found, which doesn't say that the agent asks. Absent for an agent that reads no such setting.
+   * asking: the path of its file, or `null` when none is found, which doesn't say that the agent asks. Absent for an agent that reads no such setting.
    * @param environment The environment the turn launched the agent with.
    * @param workingDirectory The turn's folder, or `null` for the agent's own.
    */

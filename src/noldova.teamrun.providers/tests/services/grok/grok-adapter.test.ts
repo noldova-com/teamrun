@@ -2005,9 +2005,9 @@ export class GrokAdapterTests {
     writeFileSync(file, '{"permissions":{"defaultMode":"default"}}');
     const after = await GrokAdapterTests.runInAsync(host, adapter, "default", false, resumed);
 
-    const unsent = `${TurnOutcome.Failed}:Your message wasn't sent. The setting "defaultMode" in ${file} lets Grok run commands without asking, also in Default. `
+    const unsent = (mode: string): string => `${TurnOutcome.Failed}:Your message wasn't sent. The setting "defaultMode" in ${file} lets Grok run commands without asking, also in ${mode}. `
       + "Change that setting, or choose Always-approve for Grok.:0";
-    Assert.areEqual(Array.from({ length: 4 }, () => unsent).join("\n"), refused.map(t => `${t.turn.outcome}:${String(t.turn.error)}:${String(t.starts)}`).join("\n"));
+    Assert.areEqual(["Default", "Default", "Plan", "Plan"].map(unsent).join("\n"), refused.map(t => `${t.turn.outcome}:${String(t.turn.error)}:${String(t.starts)}`).join("\n"));
     Assert.areEqual(Array.from({ length: 4 }, () => `${TurnOutcome.Completed}:1`).join(" "), [before, ...run, after].map(t => `${t.turn.outcome}:${String(t.starts)}`).join(" "));
   }
 
