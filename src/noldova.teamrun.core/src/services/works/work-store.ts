@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import type { DataRecord } from "@noldova/context.data";
 import type { SqlTransaction } from "@noldova/context.data.sql";
 import { JsonReader } from "@noldova/context.json";
-import { type Message, MessageAuthor, MessageStatus, ReplyDivision, Work, WorkList } from "@noldova/teamrun.protocol";
+import { type Message, MessageAuthor, MessageStatus, ReplyDivision, Work, WorkingReply, WorkList } from "@noldova/teamrun.protocol";
 
 import { JsonObjects } from "../../models/json-objects.js";
 import { MessageQuery } from "../../models/message-query.js";
@@ -53,9 +53,9 @@ export class WorkStore {
 
   public async listAsync(since: string): Promise<WorkList> {
     return this.context.messageTable.readInTransactionAsync(async transaction => {
-      const working = await this.context.messageTable.queryAsync(new MessageQuery(Resources.selectWorkingWorks, [], MessageReach.none), transaction);
+      const replies = await this.context.messageTable.queryAsync(new MessageQuery(Resources.selectWorkingReplies, [], MessageReach.none), transaction);
       const finished = await this.context.messageTable.queryAsync(new MessageQuery(Resources.selectFinishedWorks, [since], MessageReach.none), transaction);
-      return new WorkList(working.map(t => WorkStore.read(t)), finished.map(t => WorkStore.read(t)));
+      return new WorkList(replies.map(t => WorkingReply.fromReader(WorkStore.readerOf(t))), finished.map(t => Work.fromReader(WorkStore.readerOf(t))));
     });
   }
 
@@ -141,7 +141,7 @@ export class WorkStore {
     return message.details.map(t => t.payload).filter(JsonObjects.is).map(t => t[Resources.wakeSourceMessageField]).find(Object.isString) ?? null;
   }
 
-  private static read(record: DataRecord): Work {
-    return Work.fromReader(JsonReader.parse(record.readString(Resources.jsonColumn)));
+  private static readerOf(record: DataRecord): JsonReader {
+    return JsonReader.parse(record.readString(Resources.jsonColumn));
   }
 }

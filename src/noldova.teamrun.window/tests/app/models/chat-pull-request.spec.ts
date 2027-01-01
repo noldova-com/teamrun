@@ -31,6 +31,12 @@ describe("ChatPullRequest", () => {
     expect([...labels, ChatPullRequest.ofItem(item).reviewLabel, ChatPullRequest.ofItem(item).checksState]).toEqual(["Approved", null, null]);
   });
 
+  it("names its newest commit, and none for an item without changes", () => {
+    const items = [PullRequestSamples.item("app", 7, ReferenceState.Open), PullRequestSamples.issue("app", 8)];
+
+    expect(items.map(t => ChatPullRequest.ofItem(t).commit)).toEqual([PullRequestSamples.changes.headCommit, null]);
+  });
+
   it("refuses a pull request without a review decision", () => {
     expect(() => ChatPullRequest.of(new UndecidedBranchPullRequest(7, ReferenceState.Open))).toThrow(ReviewDecisionMissingException);
   });

@@ -83,6 +83,8 @@ export class RecordingTurnListener implements ITurnListener {
 
   public onSteerable?: (steer: ((steer: TurnSteer) => Promise<boolean>) | null, hold?: SteerHold | null) => void;
 
+  public onModeSwitchable?: (switchTo: ((mode: string) => Promise<boolean>) | null) => void;
+
   public onTitleAsync(title: string): Promise<void> {
     this.titles.push(title);
     return Promise.resolve();

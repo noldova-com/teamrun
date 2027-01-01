@@ -14,15 +14,22 @@ export class HandoverTurn {
   public readonly cut: boolean;
   public readonly tools: boolean;
   public readonly placed: readonly number[];
-  public readonly short: string | null;
+  private readonly shorten: () => string | null;
+  private shortText: string | null | undefined = undefined;
 
   public constructor(sequence: number, text: string, cut: boolean = false, tools: boolean = false, placed: readonly number[] = [],
-    short: string | null = null) {
+    shorten: () => string | null = () => null) {
     this.sequence = sequence;
     this.text = text;
     this.cut = cut;
     this.tools = tools;
     this.placed = placed;
-    this.short = short;
+    this.shorten = shorten;
+  }
+
+  public get short(): string | null {
+    if (Object.isUndefined(this.shortText))
+      this.shortText = this.shorten();
+    return this.shortText;
   }
 }

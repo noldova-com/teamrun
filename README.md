@@ -632,7 +632,8 @@ It's a plugin because Angular's builder makes the tests' project from the config
 `ng test` run by hand, without the key, keeps Vitest's own folder, `src/node_modules/.vite/vitest/`, under the Angular project's own `package.json`.
 `src/vitest.config.mts` sets `test.api.port` to a port the system gives as free, from `scripts/angular/free-test-ports.ts`, because Vitest's browser server otherwise takes 63315, which Windows can reserve; a reserved port is refused, not in use, so listening fails with `EACCES` and Vite doesn't move on to the next port, and Vitest ignores port 0, so it can't ask the system for a free port itself.
 `FreeTestPorts` listens on port 0, and keeps the port it gets only when the next one is free too, since the browser server takes the next port; otherwise it asks again, up to 20 times.
-Its tests listen on real ports only, so they show the pair it gives and a failure to listen it passes on; which port the system gives can't be chosen, so a next port in use, refused or past the last one, the 20 tries running out and a probe with no port aren't shown.
+It never takes 65533 or 65534 as the first of the two, so no test server listens on 65534: Windows gives local ports one after another, and when it finds 65534 in use it goes on to 65535 and refuses that connection with `ERR_NO_BUFFER_SPACE`, which stopped the tests' first page once ([#3442](https://github.com/noldova-com/teamrun/issues/3442)).
+Its tests listen on real ports and replace only the port the system gave with 65533 or 65534, so they show the pair it gives, those two refused and a failure to listen it passes on; a next port in use, refused or past the last one, the 20 tries running out and a probe with no port aren't shown.
 A port the system gives is never one it reserves, and each run gets its own, so two runs on one machine, the docs tests' run among them, or a server left from an earlier run, no longer push the test page off a fixed port; the docs config and the Failure screenshots check's own config take their ports the same way.
 It also sets `test.api.host` to 127.0.0.1, which Angular's builder gives the browser project too, so both servers listen there and the test page loads from `http://127.0.0.1` on the browser server's port, with no name for the browser to resolve, as `src/noldova.teamrun.window/tests/test-server-address.spec.ts` checks; the Failure screenshots check's own config sets the same host.
 On `localhost` the servers listened on `[::1]` alone, the address Node takes first for that name on Windows, as a Windows test machine showed, and on GitHub's Windows runners a spec file at times failed to load with "Failed to fetch dynamically imported module"; which address the browser had tried isn't recorded.
@@ -1038,6 +1039,15 @@ These Window tests take over 1 second:
 | `history-copied-selection.spec.ts`: the four tests with 400 messages | 0.5 s to 0.7 s in a run beside other files; 0.6 s to 1.3 s on Windows x64 | Each selects from the start of a chat of 400 messages to its end. |
 | `docs-shot.fixture.spec.ts`: "widens the view also when frames come so slowly…" | 2.2 s | It gives each of the first three looks at a width 40 drawn frames, so the layouts together take longer than the second the earlier wait had. |
 | `wait.fixture.spec.ts`: "waits for a file's read to show its text, also while the page is held for two seconds" | 2.0 s; 2.0 s on macOS arm64 and 2.7 s on Windows x64 | It holds the page for two seconds on purpose, as [Fixed pauses](#fixed-pauses) says. |
+
+### Timing tests
+
+These tests pass or fail by a time; each names itself a timing test in its message.
+Only a product limit or a change in how the time grows with the input is worth one.
+
+| Timing test | Limit | Why that time, and what a busy machine does to it |
+|---|---|---|
+| `mention-resolver.test.ts`: "reads a long text in one pass whatever is in it", six texts, and "finds a name between long runs of marks in one pass" | 2 s | Each reads about a million letters. The six texts take 23 to 554 ms on the test machines, so one about three times slower still passes; a search whose time grows with the square of the length hadn't ended after 10 minutes. |
 
 ### Fixed pauses
 

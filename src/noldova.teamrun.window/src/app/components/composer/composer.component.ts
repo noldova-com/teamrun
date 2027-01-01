@@ -94,6 +94,7 @@ import { AbilityRefusal } from "../../models/ability-refusal";
 import { AccessWidths } from "../../models/access-widths";
 import type { AccountUse } from "../../models/account-use";
 import { AnswerSuggestion } from "../../models/answer-suggestion";
+import { AutomationModes } from "../../models/automation-modes";
 import { CatalogReads } from "../../models/catalog-reads";
 import { CatalogSource } from "../../models/catalog-source";
 import type { ChatContext } from "../../models/chat-context";
@@ -199,6 +200,7 @@ export class ComposerComponent {
   private readonly pickerLabel: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("pickerLabel");
   private readonly pickerShort: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("pickerShort");
   private readonly accessLabel: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("accessLabel");
+  private readonly accessNext: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("accessNext");
   private readonly accessMark: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("accessMark");
   private readonly pickerSummary: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("pickerSummary");
   private readonly pickerGlyph: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("pickerGlyph");
@@ -359,6 +361,12 @@ export class ComposerComponent {
   protected readonly planFirst: Signal<boolean>;
   protected readonly accessName: Signal<string>;
   protected readonly accessGlyph: Signal<IconName>;
+  protected readonly leftMode: Signal<ProviderMode | null>;
+  protected readonly leftReply: Signal<Message | null>;
+  protected readonly accessLeft: Signal<ProviderMode | null>;
+  protected readonly accessText: Signal<string>;
+  protected readonly accessTooltip: Signal<string>;
+  protected readonly nextReplyFits: WritableSignal<boolean> = signal(false);
   protected readonly providers: Signal<readonly ProviderChoice[]>;
   protected readonly otherProviders: Signal<readonly ProviderChoice[]>;
   protected readonly selectedProvider: Signal<ProviderChoice | undefined>;
@@ -462,7 +470,7 @@ export class ComposerComponent {
       return store.membersOf(this.conversationId()).find(t => t.teammateId === id)?.settings ?? null;
     });
     this.responderSettings = computed(() => this.responder()?.settingsWith(this.memberSettings()) ?? null);
-    const accountReader = new TeammateAccountReader(store);
+    const accountReader = new TeammateAccountReader(store, this.clock);
     this.accounts = computed(() => {
       const responder = this.responder();
       const settings = this.responderSettings();
@@ -703,7 +711,21 @@ export class ComposerComponent {
       const names = new Set([...this.recipientModes().values()].map(t => t.name));
       return names.size === 1 ? [...names].join(String.empty) : Resources.mixedPermissionsLabel;
     });
-    this.accessGlyph = computed(() => this.warns() ? Resources.unrestrictedModeGlyph
+    this.leftMode = computed(() => {
+      const responder = this.responder();
+      return Object.isNull(responder) ? null : this.leftModeOf(responder, this.catalog(), this.selectedMode(), this.chosenDescriptor()?.id);
+    });
+    this.leftReply = computed(() => {
+      const responder = this.responder();
+      return Object.isNull(responder) || Object.isNull(this.leftMode()) ? null : this.store.startedReplyOf(this.conversationId(), responder.id);
+    });
+    this.accessLeft = computed(() => this.several() ? null : this.leftMode());
+    this.accessText = computed(() => Object.isNull(this.accessLeft()) ? this.accessName() : `${this.accessName()}${Resources.nextReplySuffix}`);
+    this.accessTooltip = computed(() => {
+      const left = this.accessLeft();
+      return Object.isNull(left) ? Resources.chatPermissionsLabel : Resources.formatReplyGoesOnIn(left.name);
+    });
+    this.accessGlyph = computed(() => !Object.isNull(this.accessLeft()) ? Resources.nextReplyModeGlyph : this.warns() ? Resources.unrestrictedModeGlyph
       : !this.several() && this.planFirst() ? Resources.planFirstGlyph : Resources.permissionsGlyph);
     this.modelName = computed(() => {
       const chosen = this.chosenModel();
@@ -866,7 +888,7 @@ export class ComposerComponent {
     });
     effect(() => {
       this.buttonLabel();
-      this.accessName();
+      this.accessText();
       this.providerLine();
       this.shownEnd();
       this.stopButton();
@@ -1351,18 +1373,18 @@ export class ComposerComponent {
 
   protected selectMode(teammate: Teammate, id: string, providerName: string): void {
     const catalog = this.catalog();
-    const mode = id === this.defaultModeId() && !this.asksMode() ? null : id;
-    if (id === this.selectedMode()?.id) {
-      if (Object.isNull(mode) && !Object.isNull(this.memberMode()))
-        this.followDefaultMode(teammate);
+    if (id === this.selectedMode()?.id)
       return;
-    }
     const conversationId = this.conversationId();
-    UnrestrictedModeConfirmation.choose(this.dialogs, catalog.modeOf(id), providerName, () => void this.store.setMemberMode(conversationId, teammate.id, mode));
+    UnrestrictedModeConfirmation.choose(this.dialogs, catalog.modeOf(id), providerName, () => void this.store.setMemberMode(conversationId, teammate.id, id));
   }
 
   protected followDefaultMode(teammate: Teammate): void {
     void this.store.setMemberMode(this.conversationId(), teammate.id, null);
+  }
+
+  protected stopAndGoOn(teammate: Teammate, reply: Message): void {
+    void this.store.stopAndGoOn(reply, teammate.id);
   }
 
   protected togglePlanFirst(): void {
@@ -1494,7 +1516,20 @@ export class ComposerComponent {
     const mode = catalog.modeOf(id);
     if (!Object.isNull(catalog.planMode) && mode?.readOnly !== true && this.store.conversation(this.conversationId())?.plansFirst(teammate.id) === true)
       return new RecipientMode(Resources.planFirstLabel, false);
-    return new RecipientMode(mode?.name ?? (Object.isNull(id) ? Resources.permissionsLabel : Resources.formatUnlisted(id)), mode?.unrestricted === true);
+    return new RecipientMode(mode?.name ?? (Object.isNull(id) ? Resources.permissionsLabel : Resources.formatUnlisted(id)), mode?.unrestricted === true,
+      !Object.isNull(this.leftModeOf(teammate, catalog, mode, kind?.id)));
+  }
+
+  private leftModeOf(teammate: Teammate, catalog: ModelCatalog, chosen: ProviderMode | undefined, kind: string | undefined): ProviderMode | null {
+    const conversationId = this.conversationId();
+    if (Object.isUndefined(chosen) || this.store.isChoosingMode(conversationId)
+      || !Object.isNull(catalog.planMode) && !chosen.readOnly && this.store.conversation(conversationId)?.plansFirst(teammate.id) === true)
+      return null;
+    const requested = this.store.startedReplyOf(conversationId, teammate.id)?.provenance?.requested;
+    if (Object.isUndefined(requested) || requested.kind !== kind)
+      return null;
+    const running = catalog.modeOf(requested.mode ?? catalog.defaultMode);
+    return Object.isUndefined(running) || running.id === chosen.id || AutomationModes.isStricter(chosen, running) ? null : running;
   }
 
   private followsDefaultMode(teammate: Teammate | null): boolean {
@@ -1544,12 +1579,15 @@ export class ComposerComponent {
     const stop = this.stopButton()?.nativeElement;
     const ends = width(this.addButton().nativeElement) + width(this.barEnd().nativeElement)
       + (Object.isUndefined(stop) ? 0 : width(stop) + length(stop, t => t.marginInlineEnd) + gap);
-    const fold = new ComposerBar(width(this.host), inset, length(card, t => t.maxWidth, Infinity), width(card) - width(bar),
+    const measured = new ComposerBar(width(this.host), inset, length(card, t => t.maxWidth, Infinity), width(card) - width(bar),
       gap, ends, this.accessNeeds,
       Object.isUndefined(gauge) ? null : new FoldWidths(gauge.fullWidth(), gauge.textWidth()),
       new FoldWidths(chrome + natural(this.pickerLabel().nativeElement), chrome + natural(this.pickerShort().nativeElement)),
       chrome + ComposerBar.shortestName * length(summary, t => t.fontSize),
-      Object.isUndefined(line) ? null : natural(line)).fold();
+      Object.isUndefined(line) ? null : natural(line));
+    const fold = measured.fold();
+    const next = this.accessNext()?.nativeElement;
+    this.nextReplyFits.set(!Object.isUndefined(next) && measured.hasRoomBesideAccess(natural(next)));
     if (fold >= ComposerBar.accessInMenu && this.accessMenu().isOpen())
       this.accessMenu().close();
     if (fold >= ComposerBar.accessInMenu && document.activeElement === access)

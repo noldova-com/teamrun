@@ -52,23 +52,27 @@ export class PanelRequests {
     this.context = context;
     this.store = store;
     this.windowId = store.windowId;
-    const focus = (): void => this.report(store.shownConversationId(), true);
-    const blur = (): void => this.report(store.shownConversationId(), false);
+    const focus = (): void => this.report(true);
+    const blur = (): void => this.report(false);
+    const changed = (): void => this.report(document.hasFocus());
     const typed = (): void => {
       if (document.hasFocus())
         CommandTargetsService.of(context).keyPressed();
     };
     globalThis.addEventListener("focus", focus);
     globalThis.addEventListener("blur", blur);
+    document.addEventListener("visibilitychange", changed);
     document.addEventListener("keydown", typed, true);
     this.subscriptions = [
       () => globalThis.removeEventListener("focus", focus),
       () => globalThis.removeEventListener("blur", blur),
+      () => document.removeEventListener("visibilitychange", changed),
       () => document.removeEventListener("keydown", typed, true),
-      store.onShownConversationChanged(t => this.report(t, document.hasFocus())),
+      store.onShownConversationChanged(changed),
+      store.onViewedChanged(changed),
       context.onEvent(Resources.formatQualifiedName(EventName.PanelRequested), t => this.act(PanelRequestedPayload.fromJson(t)))
     ];
-    this.report(store.shownConversationId(), document.hasFocus());
+    this.report(document.hasFocus());
   }
 
   public static register(context: IWindowPartContext, store: ChatStoreService): void {
@@ -76,9 +80,7 @@ export class PanelRequests {
   }
 
   public static reportAgain(context: IWindowPartContext): void {
-    const requests = PanelRequests.requests.get(context);
-    if (!Object.isUndefined(requests))
-      requests.report(requests.store.shownConversationId(), document.hasFocus());
+    PanelRequests.requests.get(context)?.report(document.hasFocus());
   }
 
   public static release(context: IWindowPartContext): void {
@@ -92,8 +94,9 @@ export class PanelRequests {
     this.send(MethodName.WindowClosed, new WindowIdParams(this.windowId).toJson());
   }
 
-  private report(shownConversationId: string | null, focused: boolean): void {
-    this.send(MethodName.WindowFocused, new WindowFocusedParams(this.windowId, shownConversationId, focused).toJson());
+  private report(focused: boolean): void {
+    this.send(MethodName.WindowFocused, new WindowFocusedParams(this.windowId, this.store.shownConversationId(), focused,
+      document.hidden ? [] : this.store.viewedConversations()).toJson());
   }
 
   private act(payload: PanelRequestedPayload): void {

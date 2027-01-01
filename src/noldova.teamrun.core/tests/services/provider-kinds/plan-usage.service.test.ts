@@ -158,7 +158,8 @@ export class PlanUsageServiceTests {
     Assert.areEqual("false null pro 100", `${after.usedUp} ${after.usedUpUntil} ${after.plan} ${after.windows[0]?.usedPercent}`);
     Assert.areEqual(2, host.listener.count(EventName.PlanUsageUpdated));
     Assert.areEqual(JSON.stringify(after.toJson()), JSON.stringify(host.listener.events.at(-1)?.payload));
-    Assert.areEqual(waiting, host.timer.pending);
+    Assert.areEqual(waiting + 1, host.timer.pending);
+    Assert.areEqual(waiting + 1, host.timer.pendingWithin(Resources.passedResetReadWaits.at(0) ?? 0));
   }
 
   @TestMethod
@@ -176,7 +177,7 @@ export class PlanUsageServiceTests {
     await PlanUsageServiceTests.settled();
 
     Assert.isTrue(partway);
-    Assert.areEqual(begun + 2, host.timer.begun);
+    Assert.areEqual(begun + 3, host.timer.begun);
     Assert.isFalse(PlanUsageServiceTests.usageOf(host.planUsage).usedUp);
   }
 

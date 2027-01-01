@@ -464,6 +464,9 @@ export class Resources {
   public static readonly removeGlyph: IconName = "close";
   public static readonly permissionsGlyph: IconName = "shield";
   public static readonly unrestrictedModeGlyph: IconName = "warning";
+  public static readonly nextReplyModeGlyph: IconName = "schedule";
+  public static readonly nextReplySuffix: string = ", next reply";
+  public static readonly goOnMessage: string = "Go on with the work.";
   public static readonly planFirstGlyph: IconName = "checklist";
   public static readonly expandGlyph: IconName = "keyboard_arrow_down";
   public static readonly refreshGlyph: IconName = "refresh";
@@ -2249,6 +2252,7 @@ export class Resources {
   public static readonly finishedTasksTitle: string = "Finished";
   public static readonly finishedToggleSelector: string = ".tasks-finished .tasks-toggle";
   public static readonly closedTaskGroupsStorageKey: string = "teamrun.closedTaskGroups";
+  public static readonly closedTodayGroupsStorageKey: string = "teamrun.closedTodayGroups";
   public static readonly closedAutomationSectionsStorageKey: string = "teamrun.closedAutomationSections";
   public static readonly finishedTasksShown: number = 10;
   public static readonly listFollowDistance: number = 120;
@@ -2437,8 +2441,19 @@ export class Resources {
   public static readonly todayWorkingHeadingId: string = "nol-teamrun-today-working";
   public static readonly todayFinishedTitle: string = "Finished";
   public static readonly todayFinishedHeadingId: string = "nol-teamrun-today-finished";
+  public static readonly todayNeedsListId: string = "nol-teamrun-today-needs-list";
+  public static readonly todayWorkingListId: string = "nol-teamrun-today-working-list";
+  public static readonly todayFinishedListId: string = "nol-teamrun-today-finished-list";
+  public static readonly todayHeadingLevel: number = 2;
+  public static readonly todayPartSelector: string = "nol-teamrun-today-row, .tasks-header";
+  public static readonly hoverSelector: string = ":hover";
+  public static readonly todayRoomProperty: string = "--nol-teamrun-today-room";
+  public static readonly mergeReadsAtOnce: number = 3;
+  public static readonly mergeReadAgainDelay: number = 10_000;
+  public static readonly todayCheckFailedLabel: string = "Check failed";
+  public static readonly todayReadyLabel: string = "Ready to merge";
   public static readonly todayFinishedShown: number = 8;
-  public static readonly todayClearLabel: string = "Clear";
+  public static readonly todayClearLabel: string = "Clear finished";
   public static readonly todayNotCleared: string = "TeamRun couldn't save it. Try again.";
   public static readonly todayEmpty: string = "Nothing needs you, and no teammate is working.";
   public static readonly todayNotRead: string = "TeamRun couldn't read who is working.";
@@ -2446,6 +2461,8 @@ export class Resources {
   public static readonly todayFilesLabel: string = "Files without a message";
   public static readonly todayNowLabel: string = "now";
   public static readonly unlistedReplyMilliseconds: number = 5_000;
+  public static readonly fewestWorkWords: number = 4;
+  public static readonly wordSegmenter: Intl.Segmenter = new Intl.Segmenter(undefined, { granularity: "word" });
   public static readonly todayHoldMilliseconds: number = 3_000;
   public static readonly todayRowSelector: string = "nol-teamrun-today-row";
   public static readonly todayOpenSelector: string = ".nol-teamrun-today-open";
@@ -4964,6 +4981,14 @@ export class Resources {
     return `${Resources.chatPermissionsLabel}: ${mode}`;
   }
 
+  public static formatReplyGoesOnIn(mode: string): string {
+    return `This reply goes on in ${mode}.`;
+  }
+
+  public static formatStopAndGoOn(mode: string): string {
+    return `Stop this reply and go on in ${mode}`;
+  }
+
   public static formatChatPermissionsOf(provider: string): string {
     return `${Resources.chatPermissionsLabel}${Resources.titleSeparator}${provider}`;
   }
@@ -6040,8 +6065,12 @@ export class Resources {
     return count === 0 ? Resources.todayTitle : `${Resources.todayTitle}, ${count}`;
   }
 
-  public static formatTodayOthers(names: readonly string[]): string {
-    return names.map(t => `, ${t}`).join(String.empty);
+  public static formatTodayFailed(count: number): string {
+    return `· ${count} failed`;
+  }
+
+  public static formatTodayPullRequestId(url: string): string {
+    return `nol-teamrun-today-pull-request-${encodeURIComponent(url)}`;
   }
 
   public static formatTodayFlagId(id: string): string {
@@ -6054,22 +6083,6 @@ export class Resources {
 
   public static formatSignInTo(label: string): string {
     return `${Resources.signInLabel} to ${label}`;
-  }
-
-  public static formatPiecesOfWork(count: number): string {
-    return Resources.formatCount(count, "piece of work", "pieces of work");
-  }
-
-  public static formatChatCount(count: number): string {
-    return Resources.formatCount(count, "chat", "chats");
-  }
-
-  public static formatSeveralWorksId(teammateId: string | null): string {
-    return `several-${teammateId ?? String.empty}`;
-  }
-
-  public static formatWorkText(text: string): string {
-    return String.isNullOrWhitespace(text) ? Resources.todayFilesLabel : text;
   }
 
   public static formatSince(milliseconds: number): string {

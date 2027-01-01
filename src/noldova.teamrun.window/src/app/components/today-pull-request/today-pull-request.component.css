@@ -1,0 +1,47 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.state {
+  margin-inline-end: var(--nol-space-1);
+  color: var(--nol-text-strong);
+}
+
+.failed {
+  color: var(--nol-status-failed);
+}
+
+.ready .state {
+  display: none;
+}
+
+.icon {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  mask-repeat: no-repeat;
+  mask-position: center;
+  mask-size: contain;
+}
+
+@container (min-width: 44rem) {
+  .ready .state {
+    display: inline;
+  }
+}
+
+@media (forced-colors: active) {
+  .icon {
+    forced-color-adjust: none;
+    background-color: CanvasText !important;
+  }
+}

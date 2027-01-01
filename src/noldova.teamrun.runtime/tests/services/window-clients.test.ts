@@ -100,6 +100,7 @@ export class WindowClientsTests {
   }
 
   private static report(windowId: string, connection: number, window: number | null): RequestContext {
-    return new RequestContext(ShellClients.mainProcess, { windowId, shownChatId: null, focused: true }, new AbortController().signal, connection, window);
+    return new RequestContext(ShellClients.mainProcess, { windowId, shownChatId: null, focused: true, viewedChatIds: [] },
+      new AbortController().signal, connection, window);
   }
 }

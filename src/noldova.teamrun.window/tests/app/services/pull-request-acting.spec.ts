@@ -67,7 +67,7 @@ describe("PullRequestActing", () => {
     context = new FakeWindowPartContext();
     acted = 0;
     timer = new ManualPullRequestTimer();
-    acting = new PullRequestActing(context, reference, timer, () => acted++);
+    acting = new PullRequestActing(context, reference, timer, () => acted++, () => undefined);
   });
 
   it("asks nothing before it knows what the account may do, and nothing the host doesn't allow", async () => {

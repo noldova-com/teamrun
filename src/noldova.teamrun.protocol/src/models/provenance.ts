@@ -96,6 +96,12 @@ export class Provenance {
       this.commandAlone, this.awaitsAccount);
   }
 
+  public withMode(mode: string | null): Provenance {
+    const { kind, model, effort, speed, planFirst, contextWindow } = this.requested;
+    return new Provenance(this.providerId, new RequestedSettings(kind, model, effort, speed, mode, planFirst, contextWindow), this.observed,
+      this.nativeSessionId, this.resumedNativeSession, this.nativeTurnId, this.roleApplied, this.usage, this.commandAlone, this.awaitsAccount);
+  }
+
   public withObserved(observed: ObservedSettings): Provenance {
     return new Provenance(this.providerId, this.requested, observed, this.nativeSessionId, this.resumedNativeSession,
       this.nativeTurnId, this.roleApplied, this.usage, this.commandAlone, this.awaitsAccount);

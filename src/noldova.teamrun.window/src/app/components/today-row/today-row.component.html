@@ -7,8 +7,12 @@ LICENSE file in the root directory of this source tree.
 -->
 
 <nol-teamrun-teammate-avatar [teammate]="teammate()" [size]="small" [decorative]="true" />
-<span class="name" data-truncates [attr.id]="nameId()" [nolTooltip]="names()" [nolTooltipTruncated]="true">{{ name() }}@if (others().length > 0) {<span class="others">{{ resources.formatTodayOthers(others()) }}</span>}</span>
+<span class="name" data-truncates [attr.id]="nameId()" [nolTooltip]="name()" [nolTooltipTruncated]="true">{{ name() }}</span>
 <div class="work"><ng-content /></div>
-<span class="chat" data-truncates [attr.id]="chatNameId()" [nolTooltip]="chatTooltip() ?? chat()" [nolTooltipTruncated]="chatTooltip() === null">{{ chat() }}</span>
+@if (chat(); as chat) {
+  <span class="chat" data-truncates [attr.id]="chatNameId()" [nolTooltip]="chatTooltip() ?? chat"
+    [nolTooltipTruncated]="chatTooltip() === null">{{ chat }}</span>
+}
+<ng-content select=".nol-teamrun-today-source" />
 <span class="time">{{ time() }}</span>
 <ng-content select=".nol-teamrun-today-card" />

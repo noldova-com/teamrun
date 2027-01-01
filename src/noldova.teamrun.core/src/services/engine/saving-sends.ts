@@ -85,6 +85,10 @@ export class SavingSends {
     return this.stopSends(this.listOpen().filter(t => t.chatId === chatId), stop);
   }
 
+  public takeUnsentBack(chatId: string, sendId: string | null): void {
+    this.stopSends(this.listOpen().filter(t => t.chatId === chatId && (Object.isNull(sendId) ? !Object.isNull(t.queued) : t.sendId === sendId)), null);
+  }
+
   public stopReplies(messageIds: ReadonlySet<string>, stop: ReplyStop): readonly Message[] {
     const own = this.listOpen().filter(t => t.replies.some(u => messageIds.has(u.id)));
     this.stopSends(own, stop);
@@ -179,6 +183,7 @@ export class SavingSends {
       const stored = await save.storeAsync(transaction);
       await send.mark?.storeAsync(transaction);
       await send.tie?.afterAsync(save.repliesOf(stored), transaction);
+      save.requireAllowed();
       send.requireWanted();
       undo.keep(stored);
       send.replies = save.repliesOf(stored);

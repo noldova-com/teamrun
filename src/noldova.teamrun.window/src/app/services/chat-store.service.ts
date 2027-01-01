@@ -215,6 +215,7 @@ import { KeyedSignals } from "../models/keyed-signals";
 import { LastReply } from "../models/last-reply";
 import { ConversationHistorySource } from "../models/conversation-history-source";
 import { ConversationWindow } from "../models/conversation-window";
+import { FailedCheck } from "../models/failed-check";
 import { FileShare } from "../models/file-share";
 import { HiddenKeys } from "../models/hidden-keys";
 import { ImageDimensions } from "../models/image-dimensions";
@@ -226,6 +227,7 @@ import type { MessageIndexEntry } from "../models/message-index-entry";
 import type { ModelCatalog } from "../models/model-catalog";
 import { MovedTeammate } from "../models/moved-teammate";
 import { ReplySession } from "../models/reply-session";
+import { OpenSend } from "../models/open-send";
 import type { ProviderChoice } from "../models/provider-choice";
 import { ReadingPosition } from "../models/reading-position";
 import { ResetNote } from "../models/reset-note";
@@ -271,7 +273,7 @@ export class ChatStoreService {
   private readonly stepTexts: StepTextBudget;
   private readonly retries: Map<string, () => Promise<unknown>> = new Map();
   private readonly unsent: Map<string, UnsentMessage> = new Map();
-  private readonly takenBack: Set<string> = new Set();
+  private readonly openSends: Set<OpenSend> = new Set();
   private readonly actionChats: Map<string, string> = new Map();
   private readonly kindsSignal: WritableSignal<readonly ProviderKind[]> = signal([]);
   private readonly kindsFailedSignal: WritableSignal<boolean> = signal(false);
@@ -289,6 +291,7 @@ export class ChatStoreService {
   private readonly terminalSignInsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly signInCommandsSignal: WritableSignal<ReadonlyMap<string, string | null>> = signal(new Map());
   private readonly unfinishedSignInsSignal: WritableSignal<ReadonlyMap<string, string | null>> = signal(new Map());
+  private readonly failedChecksSignal: WritableSignal<ReadonlyMap<string, FailedCheck>> = signal(new Map());
   private readonly openSignInTerminalsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly terminalStops: Map<string, () => Promise<void>> = new Map();
   private readonly terminalSignOutsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -359,6 +362,8 @@ export class ChatStoreService {
   private readonly deletionWatchers: Set<(conversationId: string) => void> = new Set();
   private readonly replyEndWatchers: Set<(message: Message) => void> = new Set();
   private readonly shownWatchers: Set<(conversationId: string | null) => void> = new Set();
+  private readonly viewWatchers: Set<() => void> = new Set();
+  private readonly viewed: string[] = [];
   private readonly kindWatchers: Set<() => void> = new Set();
   private announcedShownId: string | null = null;
   private readonly deletedSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -421,6 +426,7 @@ export class ChatStoreService {
   private readonly retryingSignal: WritableSignal<ReadonlyMap<string, ReplyRetryingPayload>> = signal(new Map());
   private readonly actionsSignal: WritableSignal<readonly (string | null)[]> = signal([]);
   private readonly stopsSignal: WritableSignal<readonly (string | null)[]> = signal([]);
+  private readonly choosingModeSignal: WritableSignal<readonly string[]> = signal([]);
   private readonly chatLoadsSignal: WritableSignal<readonly string[]> = signal([]);
   private readonly reloadsSignal: WritableSignal<readonly (string | null)[]> = signal([]);
   private readonly loadedSignal: WritableSignal<boolean> = signal(false);
@@ -506,6 +512,7 @@ export class ChatStoreService {
   public readonly terminalSignIns: Signal<ReadonlySet<string>> = this.terminalSignInsSignal.asReadonly();
   public readonly signInCommands: Signal<ReadonlyMap<string, string | null>> = this.signInCommandsSignal.asReadonly();
   public readonly unfinishedSignIns: Signal<ReadonlyMap<string, string | null>> = this.unfinishedSignInsSignal.asReadonly();
+  public readonly failedChecks: Signal<ReadonlyMap<string, FailedCheck>> = this.failedChecksSignal.asReadonly();
   public readonly openSignInTerminals: Signal<ReadonlySet<string>> = this.openSignInTerminalsSignal.asReadonly();
   public readonly terminalSignOuts: Signal<ReadonlySet<string>> = this.terminalSignOutsSignal.asReadonly();
   public readonly teammates: Signal<readonly Teammate[]> = computed(() => NameOrder.sort(this.teammatesSignal(), t => t.name));
@@ -966,6 +973,15 @@ export class ChatStoreService {
     return replies.find(t => t.status !== MessageStatus.Pending) ?? replies[0] ?? null;
   }
 
+  public startedReplyOf(conversationId: string | null, teammateId: string): Message | null {
+    return [...this.workingSignal().values()]
+      .find(t => t.chatId === conversationId && t.teammateId === teammateId && t.status !== MessageStatus.Pending) ?? null;
+  }
+
+  public isChoosingMode(conversationId: string): boolean {
+    return this.choosingModeSignal().includes(conversationId);
+  }
+
   public terminalNameOf(conversationId: string, terminalId: string): string | null {
     const working = [...this.workingSignal().values()].filter(t => t.chatId === conversationId);
     return HiddenKeys.namesIn(working, this.terminalNamesSignal().get(conversationId)).get(terminalId)?.title ?? null;
@@ -1128,6 +1144,24 @@ export class ChatStoreService {
   public onShownConversationChanged(watcher: (conversationId: string | null) => void): () => void {
     this.shownWatchers.add(watcher);
     return () => void this.shownWatchers.delete(watcher);
+  }
+
+  public onViewedChanged(watcher: () => void): () => void {
+    this.viewWatchers.add(watcher);
+    return () => void this.viewWatchers.delete(watcher);
+  }
+
+  public viewedConversations(): readonly string[] {
+    return [...new Set(this.viewed)];
+  }
+
+  public viewConversation(conversationId: string): () => void {
+    this.viewed.push(conversationId);
+    this.announceViewed();
+    return () => {
+      this.viewed.splice(this.viewed.indexOf(conversationId), 1);
+      this.announceViewed();
+    };
   }
 
   public showConversation(conversationId: string): () => void {
@@ -1332,10 +1366,6 @@ export class ChatStoreService {
 
   public teammate(id: string | null): Teammate | null {
     return this.teammates().find(t => t.id === id) ?? null;
-  }
-
-  public namesBeside(id: string | null, ids: readonly string[]): readonly string[] {
-    return ids.filter(t => t !== id).map(t => this.teammate(t)?.name).filter(t => !Object.isUndefined(t));
   }
 
   public teammateIn(conversationId: string | null, id: string | null): Teammate | null {
@@ -1796,6 +1826,16 @@ export class ChatStoreService {
   }
 
   public async setMemberMode(conversationId: string, teammateId: string, mode: string | null): Promise<boolean> {
+    this.choosingModeSignal.update(t => [...t, conversationId]);
+    try {
+      return await this.saveMemberMode(conversationId, teammateId, mode);
+    }
+    finally {
+      this.choosingModeSignal.update(t => t.toSpliced(t.indexOf(conversationId), 1));
+    }
+  }
+
+  private saveMemberMode(conversationId: string, teammateId: string, mode: string | null): Promise<boolean> {
     return this.perform(async () => {
       await this.request(MethodName.ChatSetMemberMode, new ChatMemberModeParams(conversationId, teammateId, mode).toJson());
       await this.loadMembers(conversationId);
@@ -2168,30 +2208,51 @@ export class ChatStoreService {
   public async sendMessage(text: string, conversationId: string, attachments: readonly AttachmentInput[],
     mentionedTeammateIds: readonly string[], responderTeammateId: string | null, answeredFlagIds: readonly string[] = []): Promise<MessageSendOutcome | null> {
     const sent: MessageSendOutcome[] = [];
-    this.takenBack.delete(conversationId);
+    const send = this.openSend(conversationId);
     const succeeded = await this.perform(async () => {
       sent.push(await this.sendThrough(MethodName.MessageSend,
-        ChatStoreService.sendParams(text, conversationId, attachments, mentionedTeammateIds, responderTeammateId, answeredFlagIds).toJson()));
-    }, (message, error) => this.notSent(conversationId, message, error), conversationId);
+        ChatStoreService.sendParams(text, send, attachments, mentionedTeammateIds, responderTeammateId, answeredFlagIds).toJson()));
+    }, (message, error) => this.notSent(send, message, error), conversationId);
+    this.openSends.delete(send);
     const outcome = sent[0] ?? null;
-    if (!Object.isNull(outcome) && this.takenBack.delete(conversationId))
-      await this.stopSent(outcome, conversationId);
+    let isRemoved = false;
+    if (!Object.isNull(outcome) && send.isTakenBack)
+      isRemoved = await this.stopSent(outcome, conversationId);
     if (succeeded)
       this.dismissUnsent(t => t === conversationId);
     if (succeeded && mentionedTeammateIds.length > 0)
       await this.loadChat(conversationId, () => this.loadMembers(conversationId));
-    return outcome;
+    return isRemoved ? null : outcome;
   }
 
-  private async stopSent({ result, waiting }: MessageSendOutcome, conversationId: string): Promise<void> {
+  private openSend(conversationId: string): OpenSend {
+    const send = new OpenSend(conversationId);
+    this.openSends.add(send);
+    return send;
+  }
+
+  private async removeSent(waiting: WaitingMessage): Promise<boolean> {
+    let isRemoved = false;
+    await this.perform(async () => {
+      isRemoved = await this.takeOff(waiting);
+    }, this.actionFailed(ChatAction.StopReplies, waiting.chatId, waiting.chatId), waiting.chatId);
+    if (!isRemoved)
+      await this.stopStarted(this.startedBy(waiting), waiting.chatId);
+    return isRemoved;
+  }
+
+  private async stopSent({ result, waiting }: MessageSendOutcome, conversationId: string): Promise<boolean> {
+    const replyIds = (result?.replies ?? []).map(t => t.id);
     if (!Object.isNull(waiting))
-      await this.perform(async () => {
-        await this.request(MethodName.WaitingMessageRemove, new WaitingMessageIdParams(waiting.id).toJson());
-      }, this.actionFailed(ChatAction.StopReplies, conversationId, conversationId), conversationId);
-    if (!Object.isNull(result))
-      await this.perform(async () => {
-        await Promise.all(result.replies.map(t => this.stopReply(t.id)));
-      }, this.actionFailed(ChatAction.StopReplies, conversationId, conversationId), conversationId, this.stopsSignal);
+      return await this.removeSent(waiting);
+    await this.stopStarted(replyIds, conversationId);
+    return false;
+  }
+
+  private async stopStarted(replyIds: readonly string[], conversationId: string): Promise<void> {
+    await this.perform(async () => {
+      await Promise.all(replyIds.map(t => this.stopReply(t)));
+    }, this.actionFailed(ChatAction.StopReplies, conversationId, conversationId), conversationId, this.stopsSignal);
   }
 
   public waitingOf(conversationId: string | null): readonly WaitingMessage[] {
@@ -2211,15 +2272,17 @@ export class ChatStoreService {
 
   public async addWaitingMessage(text: string, conversationId: string, delivery: MessageDelivery, attachments: readonly AttachmentInput[],
     mentionedTeammateIds: readonly string[], responderTeammateId: string | null, answeredFlagIds: readonly string[] = []): Promise<WaitingMessage | null> {
-    const params = ChatStoreService.sendParams(text, conversationId, attachments, mentionedTeammateIds, responderTeammateId, answeredFlagIds);
-    let added: WaitingMessage | null = null;
-    this.takenBack.delete(conversationId);
+    const send = this.openSend(conversationId);
+    const params = ChatStoreService.sendParams(text, send, attachments, mentionedTeammateIds, responderTeammateId, answeredFlagIds);
+    const answers: WaitingMessage[] = [];
     const succeeded = await this.perform(async () => {
-      added = WaitingMessage.fromJson(await this.request(MethodName.WaitingMessageAdd, new WaitingMessageAddParams(params, delivery).toJson()));
-    }, (message, error) => this.notSent(conversationId, message, error), conversationId);
+      answers.push(WaitingMessage.fromJson(await this.request(MethodName.WaitingMessageAdd, new WaitingMessageAddParams(params, delivery).toJson())));
+    }, (message, error) => this.notSent(send, message, error), conversationId);
+    this.openSends.delete(send);
     if (succeeded)
       this.dismissUnsent(t => t === conversationId);
-    return added;
+    const added = answers[0] ?? null;
+    return !Object.isNull(added) && send.isTakenBack && await this.removeSent(added) ? null : added;
   }
 
   public async editWaiting(waiting: WaitingMessage, text: string, attachments: readonly AttachmentInput[], mentioned: readonly string[],
@@ -2258,27 +2321,32 @@ export class ChatStoreService {
   }
 
   public withdrawWaiting(waiting: WaitingMessage): Promise<boolean> {
-    return this.perform(() => this.takeOff(waiting), this.actionFailed(ChatAction.RemoveWaiting, waiting.id, waiting.chatId), waiting.chatId);
+    return this.perform(async () => {
+      await this.takeOff(waiting);
+    }, this.actionFailed(ChatAction.RemoveWaiting, waiting.id, waiting.chatId), waiting.chatId);
   }
 
-  private async takeOff(waiting: WaitingMessage): Promise<void> {
+  private async takeOff(waiting: WaitingMessage): Promise<boolean> {
     const { id, chatId } = waiting;
     if (this.isDeleted(chatId))
-      return;
+      return false;
     const seen = this.waitingAnswers.get(chatId);
     try {
       await this.request(MethodName.WaitingMessageRemove, new WaitingMessageIdParams(id).toJson());
+      return true;
     }
     catch (error) {
       if (this.isDeleted(chatId))
-        return;
+        return false;
       if (!ChatStoreService.isAlreadySent(error, id))
         throw error;
-      if (ChatStoreService.isRefusalOver(error, ErrorCode.NotFound, id))
-        return this.loadWaitingUnlessDeleted(chatId);
+      if (ChatStoreService.isRefusalOver(error, ErrorCode.NotFound, id)) {
+        await this.loadWaitingUnlessDeleted(chatId);
+        return false;
+      }
       if (this.waitingAnswers.get(chatId) === seen)
         await this.nextWaiting(chatId);
-      await this.takeOff(waiting);
+      return await this.takeOff(waiting);
     }
   }
 
@@ -2412,11 +2480,24 @@ export class ChatStoreService {
   }
 
   public async cancel(messageId: string, conversationId: string | null = null): Promise<boolean> {
-    if (this.isCancelling(messageId))
+    return !Object.isNull(await this.cancelReply(messageId, conversationId));
+  }
+
+  public async stopAndGoOn(reply: Message, teammateId: string): Promise<boolean> {
+    if (this.startedReplyOf(reply.chatId, teammateId)?.id !== reply.id || await this.cancelReply(reply.id, reply.chatId) !== true)
       return false;
+    return await this.addWaiting(Resources.goOnMessage, reply.chatId, MessageDelivery.Queue, [], [], teammateId);
+  }
+
+  private async cancelReply(messageId: string, conversationId: string | null): Promise<boolean | null> {
+    if (this.isCancelling(messageId))
+      return null;
     this.cancellingSignal.update(t => new Set([...t, messageId]));
     try {
-      return await this.perform(() => this.stopReply(messageId), this.actionFailed(ChatAction.StopReply, messageId), conversationId, this.stopsSignal);
+      let isStopped = false;
+      const isDone = await this.perform(async () => { isStopped = await this.stopReply(messageId); }, this.actionFailed(ChatAction.StopReply, messageId),
+        conversationId, this.stopsSignal);
+      return isDone ? isStopped : null;
     }
     finally {
       this.cancellingSignal.update(t => new Set([...t].filter(u => u !== messageId)));
@@ -2502,16 +2583,20 @@ export class ChatStoreService {
   }
 
   public async takeBack(conversationId: string): Promise<boolean> {
-    if (this.takingBackSignal().has(conversationId))
+    const sends = [...this.openSends].filter(t => t.chatId === conversationId);
+    if (this.takingBackSignal().has(conversationId) || sends.length === 0)
       return false;
     this.takingBackSignal.update(t => new Set([...t, conversationId]));
-    this.takenBack.add(conversationId);
-    const params = new ChatCancelParams(conversationId, true);
+    for (const send of sends)
+      send.isTakenBack = true;
     try {
-      const isAsked = await this.perform(() => ChatStoreService.unlessRefused(() => ChatStoreService.unlessOverdue(() => this.cancelChat(params),
-        () => Promise.resolve())), this.actionFailed(ChatAction.StopReplies, conversationId, conversationId), conversationId, this.stopsSignal);
+      const isAsked = await this.perform(async () => {
+        await Promise.all(sends.map(t => ChatStoreService.unlessRefused(() => ChatStoreService.unlessOverdue(
+          () => this.cancelChat(new ChatCancelParams(conversationId, true, t.id)), () => Promise.resolve()))));
+      }, this.actionFailed(ChatAction.StopReplies, conversationId, conversationId), conversationId, this.stopsSignal);
       if (!isAsked)
-        this.takenBack.delete(conversationId);
+        for (const send of sends)
+          send.isTakenBack = false;
       return isAsked;
     }
     finally {
@@ -2567,7 +2652,7 @@ export class ChatStoreService {
       const provider = Provider.fromJson(await this.request(MethodName.ProviderCreate, params.toJson()));
       this.setProviders(ChatStoreService.upsert(this.providersSignal(), provider));
       if (!Object.isNull(profileDir) || !Object.isNull(provider.serverAddress))
-        void this.checkProvider(provider.id, report);
+        void this.checkSaved(provider.id, opensTab);
       else if (this.canSignIn(provider) && this.isInstalled(provider.kind))
         void this.signInProvider(provider.id, this.providerFailed(ChatAction.SignIn, provider.id), opensTab);
     }, report);
@@ -2578,16 +2663,26 @@ export class ChatStoreService {
     return this.perform(async () => {
       const params = new ProviderUpdateParams(providerId, label, profileDir, null, binaryPath, serverAddress);
       const before = this.providersSignal();
-      this.takeChangedProvider(before, Provider.fromJson(await this.request(MethodName.ProviderUpdate, params.toJson())), report);
+      this.takeChangedProvider(before, Provider.fromJson(await this.request(MethodName.ProviderUpdate, params.toJson())));
     }, report);
   }
 
-  private takeChangedProvider(before: readonly Provider[], provider: Provider, report: (message: string) => void): void {
+  private takeChangedProvider(before: readonly Provider[], provider: Provider): void {
     this.setProviders(ChatStoreService.upsert(this.providersSignal(), provider));
     const signsInAsBefore = before.some(t => t.id === provider.id && t.profileDir === provider.profileDir && t.binaryPath === provider.binaryPath
       && t.apiKeyId === provider.apiKeyId && t.serverAddress === provider.serverAddress);
     if (provider.enabled && !signsInAsBefore)
-      void this.checkProvider(provider.id, report);
+      void this.checkSaved(provider.id, false);
+  }
+
+  private async checkSaved(providerId: string, notifies: boolean): Promise<void> {
+    const notify = this.providerFailed(ChatAction.CheckProvider, providerId);
+    const checkedAt = this.providersSignal().find(t => t.id === providerId)?.lastCheckedAt ?? null;
+    await this.checkProvider(providerId, message => {
+      this.failedChecksSignal.update(t => new Map(t).set(providerId, new FailedCheck(message, checkedAt)));
+      if (notifies)
+        notify(message);
+    });
   }
 
   public following(teammate: Teammate): Teammate {
@@ -2842,7 +2937,7 @@ export class ChatStoreService {
     return this.perform(async () => {
       const params = new ProviderApiKeySetParams(providerId, apiKeyId);
       const before = this.providersSignal();
-      this.takeChangedProvider(before, Provider.fromJson(await this.request(MethodName.ProviderApiKeySet, params.toJson())), report);
+      this.takeChangedProvider(before, Provider.fromJson(await this.request(MethodName.ProviderApiKeySet, params.toJson())));
     }, report);
   }
 
@@ -2918,6 +3013,7 @@ export class ChatStoreService {
 
   private async readSignIn(providerId: string): Promise<void> {
     const provider = Provider.fromJson(await this.request(MethodName.ProviderCheck, new ProviderIdParams(providerId).toJson()));
+    this.failedChecksSignal.update(t => ChatStoreService.without(t, providerId));
     this.setProviders(ChatStoreService.upsert(this.providersSignal(), provider));
   }
 
@@ -3229,6 +3325,10 @@ export class ChatStoreService {
       Object.isNull(shownWidth) || Object.isNull(shownHeight) ? null : new ImageDimensions(shownWidth, shownHeight));
   }
 
+  private announceViewed(): void {
+    untracked(() => [...this.viewWatchers].forEach(t => t()));
+  }
+
   private announceShown(): void {
     const shown = untracked(() => this.shownConversationId());
     if (shown === this.announcedShownId)
@@ -3305,9 +3405,10 @@ export class ChatStoreService {
     this.forgottenPositions.add(conversationId);
   }
 
-  private static sendParams(text: string, conversationId: string, attachments: readonly AttachmentInput[],
+  private static sendParams(text: string, { id, chatId }: OpenSend, attachments: readonly AttachmentInput[],
     mentionedTeammateIds: readonly string[], responderTeammateId: string | null, answeredFlagIds: readonly string[]): MessageSendParams {
-    return new MessageSendParams(conversationId, text, null, null, attachments, mentionedTeammateIds, responderTeammateId, null, false, answeredFlagIds);
+    return new MessageSendParams(chatId, text, null, null, attachments, mentionedTeammateIds, responderTeammateId, null, false, answeredFlagIds, false,
+      false, id);
   }
 
   private async sendThrough(method: MethodName, parameters: JsonValue): Promise<MessageSendOutcome> {
@@ -5163,10 +5264,14 @@ export class ChatStoreService {
     this.upsertMessage(reply);
   }
 
-  private stopReply(messageId: string): Promise<void> {
-    return ChatStoreService.unlessRefused(() => ChatStoreService.unlessOverdue(async () => {
-      this.takeReply(Message.fromJson(await this.request(MethodName.MessageCancel, new MessageIdParams(messageId).toJson())));
-    }, () => this.stopReply(messageId)));
+  private async stopReply(messageId: string): Promise<boolean> {
+    let isStopped = false;
+    await ChatStoreService.unlessRefused(() => ChatStoreService.unlessOverdue(async () => {
+      const reply = Message.fromJson(await this.request(MethodName.MessageCancel, new MessageIdParams(messageId).toJson()));
+      this.takeReply(reply);
+      isStopped = reply.status === MessageStatus.Cancelled;
+    }, async () => { isStopped = await this.stopReply(messageId); }));
+    return isStopped;
   }
 
   private async perform(action: () => Promise<void>, report: (message: string, error: unknown) => void,
@@ -5283,8 +5388,8 @@ export class ChatStoreService {
     this.notices.dismiss(Resources.loadFailedNotice, t => t === Resources.formatNoticeKey(this.windowId, key));
   }
 
-  private notSent(conversationId: string, message: string, error: unknown): void {
-    if (this.takenBack.delete(conversationId))
+  private notSent({ chatId: conversationId, isTakenBack }: OpenSend, message: string, error: unknown): void {
+    if (isTakenBack)
       return;
     const ids = ChatStoreService.refusedIds(error, ErrorCode.Unavailable);
     const providerId = ids.at(-1) ?? null;

@@ -307,6 +307,7 @@ export class RequestDispatcherTests {
   @TestMethod
   public async routesTeammateAndMembershipOperationsAndInvalidatesOnlyMutations(): Promise<void> {
     await using host = await CoreHost.createAsync();
+    host.adapter.modeIds = ["ask", "plan"];
     const provider = await host.createProviderAsync();
     const chat = await host.createChatAsync();
     const created = Teammate.fromJson(await RequestDispatcherTests.succeed(host, MethodName.TeammateCreate,
@@ -2602,8 +2603,8 @@ export class RequestDispatcherTests {
       return payload;
     };
 
-    Assert.isNull(await RequestDispatcherTests.succeed(host, MethodName.WindowFocused, new WindowFocusedParams("w1", chat.id, true).toJson()));
-    Assert.isNull(await RequestDispatcherTests.succeed(host, MethodName.WindowFocused, new WindowFocusedParams("w2", null, true).toJson()));
+    Assert.isNull(await RequestDispatcherTests.succeed(host, MethodName.WindowFocused, new WindowFocusedParams("w1", chat.id, true, [chat.id]).toJson()));
+    Assert.isNull(await RequestDispatcherTests.succeed(host, MethodName.WindowFocused, new WindowFocusedParams("w2", null, true, []).toJson()));
     const showing = await ask();
     Assert.isNull(await RequestDispatcherTests.succeed(host, MethodName.WindowClosed, new WindowIdParams("w1").toJson()));
     const remaining = await ask();
@@ -2614,7 +2615,7 @@ export class RequestDispatcherTests {
     Assert.areEqual(JSON.stringify([ErrorCode.NotFound, ["w1"]]), JSON.stringify([closed.info?.name, closed.info?.arguments]));
     const without = new RequestDispatcher(host.kinds, host.providers, host.projects, host.chats, host.messages,
       host.approvals, host.engine, host.teammates, host.events);
-    const unsupported = await without.dispatch(new Request("r1", MethodName.WindowFocused, new WindowFocusedParams("w1", null, true).toJson()));
+    const unsupported = await without.dispatch(new Request("r1", MethodName.WindowFocused, new WindowFocusedParams("w1", null, true, []).toJson()));
 
     Assert.areEqual(JSON.stringify(["w1", "w2"]), JSON.stringify([showing.windowId, remaining.windowId]));
     Assert.areEqual(invalidated, host.listener.count(EventName.StateInvalidated));

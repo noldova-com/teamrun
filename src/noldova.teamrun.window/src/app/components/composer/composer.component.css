@@ -405,6 +405,18 @@
   white-space: nowrap;
 }
 
+.nol-teamrun-composer-next {
+  flex-shrink: 0;
+  margin-inline-start: calc(-1 * var(--nol-space-1));
+  white-space: pre;
+}
+
+.nol-teamrun-composer-next-hidden {
+  position: absolute;
+  inset-inline-start: 0;
+  visibility: hidden;
+}
+
 .nol-teamrun-composer-space {
   flex: 1;
 }

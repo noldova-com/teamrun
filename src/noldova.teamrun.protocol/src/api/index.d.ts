@@ -1445,7 +1445,8 @@ export declare enum MethodName {
   /**
    * Cancels every open reply of a chat's send, the working one and those waiting their
    * turn, and takes back the person's messages still being saved; with `unsentOnly`, only
-   * those messages. Parameters: `ChatCancelParams`. Result: an array of `ChatStoppedReply`, the replies it stopped
+   * the message `sendId` names, or without one those going out from the queue.
+   * Parameters: `ChatCancelParams`. Result: an array of `ChatStoppedReply`, the replies it stopped
    * and the ended ones whose helpers it stopped.
    */
   ChatCancel = "ChatCancel",
@@ -1665,8 +1666,8 @@ export declare enum MethodName {
    */
   NotPutBackDone = "NotPutBackDone",
   /**
-   * A TeamRun window got or lost the focus, or the chat its middle area shows changed; the engine keeps the chat it shows and puts it first
-   * in its focus order only when `focused` is true, so a window behind keeps its place and one the engine doesn't know yet joins
+   * A TeamRun window got or lost the focus, or the chat its middle area shows or the chats in view changed; the engine keeps them and puts
+   * the window first in its focus order only when `focused` is true, so a window behind keeps its place and one the engine doesn't know yet joins
    * last. Answers only the app's main process. Parameters: `WindowFocusedParams`. Result: null.
    */
   WindowFocused = "WindowFocused",
@@ -2219,8 +2220,6 @@ export declare class Resources {
   public static readonly mentionFenceLeadPattern: RegExp;
   /** The start of a line that can open a code block: what may stand before the marker, then the marker. */
   public static readonly mentionFenceOpenPattern: RegExp;
-  /** The first character of a code block's marker. */
-  public static readonly mentionFenceMarkerPattern: RegExp;
   public static readonly mentionTab: string;
   /** A tab reaches to the next multiple of this many columns. */
   public static readonly mentionTabWidth: number;
@@ -2229,6 +2228,8 @@ export declare class Resources {
   /** The emphasis mark that a teammate's name can hold too. */
   public static readonly mentionEmphasis: string;
   public static readonly mentionCandidatePattern: RegExp;
+  /** The characters that can begin a mention token, or code or an escape that hides one. */
+  public static readonly mentionTokenStopPattern: RegExp;
   public static readonly mentionNextWordPattern: RegExp;
   public static readonly mentionQuotes: ReadonlyMap<string, readonly string[]>;
   public static readonly mentionQuoteWordPattern: RegExp;
@@ -2326,12 +2327,8 @@ export declare class Resources {
   public static readonly replyIdField: string;
   /** The replyIds protocol value: the last replies `WorkClearParams` names. */
   public static readonly replyIdsField: string;
-  /** The openReplyIds protocol value: a piece of work's replies that haven't ended. */
-  public static readonly openReplyIdsField: string;
   /** The isFromPerson protocol value: whether a message of the person's own is behind a piece of work. */
   public static readonly isFromPersonField: string;
-  /** The working protocol value: the work that goes on in `WorkList`. */
-  public static readonly workingField: string;
   /** The finished protocol value: the finished work in `WorkList`. */
   public static readonly finishedField: string;
   /** Between the hour and the minute of `AutomationTime.time`. */
@@ -2962,6 +2959,8 @@ export declare class Resources {
    * Name of the field carrying the start of the message a wake's unfinished reply was for: `asked`.
    */
   public static readonly askedField: string;
+  /** The said protocol value: what a working reply's teammate last said in its chat. */
+  public static readonly saidField: string;
   /**
    * Name of the field that marks a wake's reply that ended before it read its message: `unread`.
    */
@@ -3854,6 +3853,8 @@ export declare class Resources {
   public static readonly teammatePlacedTwice: string;
   /** Why an organization name that isn't 1 to 100 characters on one line is refused. */
   public static readonly invalidOrganizationName: string;
+  /** Why a blank id among the chats in view is refused. */
+  public static readonly blankViewedChatId: string;
   /** Why a blank default folder is refused. */
   public static readonly blankOrganizationFolder: string;
   /** Why an organization's order in the list that isn't a whole number from 0 is refused. */
@@ -4014,13 +4015,17 @@ export declare class Resources {
    */
   public static readonly toChatIdField: string;
   /**
-   * Name of the field naming one send of a teammate's message: `sendId`.
+   * Name of the field naming one send of a message: `sendId`.
    */
   public static readonly sendIdField: string;
   /**
    * Name of the field naming the chat a window shows: `shownChatId`.
    */
   public static readonly shownChatIdField: string;
+  /**
+   * Name of the field naming the chats a window has in view: `viewedChatIds`.
+   */
+  public static readonly viewedChatIdsField: string;
   /**
    * Name of the field naming a window: `windowId`.
    */
@@ -9193,6 +9198,13 @@ export declare class Provenance {
   public withNativeSession(nativeSessionId: string | null, resumedNativeSession: boolean, nativeTurnId?: string | null): Provenance;
 
   /**
+   * Returns a copy that asks for another permission mode, for a running reply that took a new one.
+   * @param mode The mode's id, or `null` for the provider's default.
+   * @returns The copy.
+   */
+  public withMode(mode: string | null): Provenance;
+
+  /**
    * Returns a copy with the observed settings.
    * @param observed What the provider reported.
    * @returns The copy.
@@ -10950,17 +10962,23 @@ export declare class ChatCancelParams {
    */
   public readonly chatId: string;
   /**
-   * Whether only messages still being saved are taken back, while the chat's replies go on.
+   * Whether only a message still being saved is taken back, while the chat's replies go on.
    */
   public readonly unsentOnly: boolean;
+  /**
+   * With `unsentOnly`, the `MessageSendParams.sendId` of the one message to take back, or `null` for those going out from the
+   * chat's queue.
+   */
+  public readonly sendId: string | null;
 
   /**
    * Initializes the parameters.
    * @param chatId The `Chat` id.
    * @param unsentOnly Whether the chat's replies go on; `false` by default.
-   * @throws ArgumentException when `chatId` is blank.
+   * @param sendId The send to take back, as `sendId` says; `null` by default.
+   * @throws ArgumentException when `chatId` is blank, or `sendId` is present but blank.
    */
-  public constructor(chatId: string, unsentOnly?: boolean);
+  public constructor(chatId: string, unsentOnly?: boolean, sendId?: string | null);
 
   /**
    * Reads the parameters from untrusted JSON; a value without `unsentOnly` stops the replies too.
@@ -10974,7 +10992,7 @@ export declare class ChatCancelParams {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `chatId`, and `unsentOnly` when it is true.
+   * @returns The object with `chatId`, `unsentOnly` when it is true, and `sendId` when there is one.
    */
   public toJson(): JsonObject;
 }
@@ -15114,19 +15132,25 @@ export declare class WindowFocusedParams {
    * background.
    */
   public readonly focused: boolean;
+  /**
+   * The `Chat` ids of the chats the person can see in the window now, such as two side by side; a chat another page covers is left out, though it may
+   * still be `shownChatId`, and a minimized or hidden window has none in view.
+   */
+  public readonly viewedChatIds: readonly string[];
 
   /**
    * Initializes the parameters.
    * @param windowId The window's id.
    * @param shownChatId The shown chat's `Chat` id, or null.
    * @param focused Whether the person focused the window.
-   * @throws ArgumentException when `windowId` is blank, or `shownChatId` is given and blank.
+   * @param viewedChatIds The ids of the chats in view.
+   * @throws ArgumentException when `windowId` or an id in `viewedChatIds` is blank, or `shownChatId` is given and blank.
    */
-  public constructor(windowId: string, shownChatId: string | null, focused: boolean);
+  public constructor(windowId: string, shownChatId: string | null, focused: boolean, viewedChatIds: readonly string[]);
 
   /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `windowId`, `shownChatId`, `focused`.
+   * @param value The untrusted value, expected to carry `windowId`, `shownChatId`, `focused`, `viewedChatIds`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -15136,7 +15160,7 @@ export declare class WindowFocusedParams {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `windowId`, `shownChatId`, `focused`.
+   * @returns The object with `windowId`, `shownChatId`, `focused`, `viewedChatIds`.
    */
   public toJson(): JsonObject;
 }
@@ -16408,6 +16432,11 @@ export declare class MessageSendParams {
    */
   public readonly answersQuestion: boolean;
   /**
+   * The id the sender's window gave this send, or `null` for none. `ChatCancel` takes back the message by it while it's being saved;
+   * Core keeps it no longer than that. Omitted from JSON when `null`.
+   */
+  public readonly sendId: string | null;
+  /**
    * The `Provider` to run under, or `null` for the provider's default profile.
    */
   public readonly providerId: string | null;
@@ -16427,8 +16456,9 @@ export declare class MessageSendParams {
    * @param answeredFlagIds The open flags the person's text answers, as `answeredFlagIds` says; defaults to empty.
    * @param urgent Whether the message goes into the receiver's running reply, as `urgent` says; defaults to `false`.
    * @param answersQuestion Whether the text answers a posted question, as `answersQuestion` says; defaults to `false`.
-   * @throws ArgumentException when `chatId` is blank, when `text` is blank without attachments, when `providerId`
-   * or `senderToken` is present but blank, or when the person's send names no teammate, no responder and no `requested`
+   * @param sendId The id of this send, as `sendId` says; defaults to `null`.
+   * @throws ArgumentException when `chatId` is blank, when `text` is blank without attachments, when `providerId`,
+   * `senderToken` or `sendId` is present but blank, or when the person's send names no teammate, no responder and no `requested`
    * settings, or when `wakeWhenDone` or `urgent` is `true` without `senderToken`, or `urgent` without text, or when an answered flag's id is blank or
    * comes with `senderToken`, or when `answersQuestion` is `true` with `senderToken` or with a mentioned teammate;
    * a send with `senderToken` may address none, and its chat's chosen responder answers it.
@@ -16441,7 +16471,8 @@ export declare class MessageSendParams {
     wakeWhenDone?: boolean,
     answeredFlagIds?: readonly string[],
     urgent?: boolean,
-    answersQuestion?: boolean);
+    answersQuestion?: boolean,
+    sendId?: string | null);
 
   /**
    * Reads the parameters from untrusted JSON.
@@ -23072,7 +23103,7 @@ export declare class PersonFlagRemoveParams {
 }
 
 /**
- * A piece of work: one message and every reply that goes back to it, across hand-offs and chats.
+ * A finished piece of work: one message and every reply that goes back to it, across hand-offs and chats.
  * @remarks
  * Instances are immutable.
  */
@@ -23081,15 +23112,17 @@ export declare class Work {
   public readonly id: string;
   /** The beginning of the message that names it, empty when that message has only files. */
   public readonly text: string;
+  /** The beginning of what its last reply said last, or of its error when it failed; empty when it said nothing. */
+  public readonly answer: string;
   /** Whether a message of the person's own is behind it; otherwise a teammate, an automation or an outside session started it. */
   public readonly isFromPerson: boolean;
   /** When it started, as an ISO 8601 date and time. */
   public readonly startedAt: string;
-  /** When its last reply ended, or `null` while it goes on. */
-  public readonly endedAt: string | null;
+  /** When its last reply ended, as an ISO 8601 date and time. */
+  public readonly endedAt: string;
   /** The chat of its last reply. */
   public readonly chatId: string;
-  /** Its last reply: the newest one while it goes on, the one that ended last once it's finished. */
+  /** The reply of it that ended last. */
   public readonly replyId: string;
   /** That reply's status. */
   public readonly status: MessageStatus;
@@ -23097,15 +23130,13 @@ export declare class Work {
   public readonly teammateId: string | null;
   /** Every teammate that worked on it, in the order they joined. */
   public readonly teammateIds: readonly string[];
-  /** Its replies that wait, work or ask for a permission now. */
-  public readonly openReplyIds: readonly string[];
 
   /**
    * Initializes the value.
-   * @throws ArgumentException when the id, the start, the chat or the reply is blank.
+   * @throws ArgumentException when the id, the start, the end, the chat or the reply is blank.
    */
-  public constructor(id: string, text: string, isFromPerson: boolean, startedAt: string, endedAt: string | null, chatId: string, replyId: string,
-    status: MessageStatus, teammateId: string | null, teammateIds: readonly string[], openReplyIds: readonly string[]);
+  public constructor(id: string, text: string, answer: string, isFromPerson: boolean, startedAt: string, endedAt: string, chatId: string, replyId: string,
+    status: MessageStatus, teammateId: string | null, teammateIds: readonly string[]);
 
   /**
    * Reads the value from a reader.
@@ -23118,18 +23149,49 @@ export declare class Work {
 }
 
 /**
+ * What a reply that hasn't ended is about: the message it answers and what its teammate said before it.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class WorkingReply {
+  /** The reply's id. */
+  public readonly id: string;
+  /** The beginning of the last text of the message it answers, or of the one that started its work when TeamRun woke the teammate; empty when there is none. */
+  public readonly asked: string;
+  /** The beginning of the last text of its teammate's last finished reply in the same chat, empty when there is none. */
+  public readonly said: string;
+  /** The beginning of the last text of the message that started its work, empty when there is none or TeamRun wrote it. */
+  public readonly startedWith: string;
+
+  /**
+   * Initializes the value.
+   * @throws ArgumentException when the id is blank.
+   */
+  public constructor(id: string, asked: string, said: string, startedWith: string);
+
+  /**
+   * Reads the value from a reader.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromReader(reader: JsonReader): WorkingReply;
+
+  /** Renders the JSON object `fromReader` accepts. */
+  public toJson(): JsonObject;
+}
+
+/**
  * The result of `WorkList`.
  * @remarks
  * Instances are immutable.
  */
 export declare class WorkList {
-  /** The work that goes on, the newest first. */
-  public readonly working: readonly Work[];
+  /** What each reply that waits, works or asks for a permission now is about. */
+  public readonly replies: readonly WorkingReply[];
   /** The finished work not seen or cleared yet, the newest first. */
   public readonly finished: readonly Work[];
 
   /** Initializes the value. */
-  public constructor(working: readonly Work[], finished: readonly Work[]);
+  public constructor(replies: readonly WorkingReply[], finished: readonly Work[]);
 
   /**
    * Reads the value from untrusted JSON.
@@ -24143,6 +24205,20 @@ export declare class PlanUsage {
    * order of `PlanWindowName`; `null` when it isn't used up or no window shows it.
    */
   public get stoppedWindow(): PlanWindow | null;
+
+  /**
+   * Whether a window's reset has passed, so the plan use says what the window held before it.
+   * @param now The time, in milliseconds since the epoch.
+   * @returns Whether one has.
+   */
+  public hasPassedReset(now: number): boolean;
+
+  /**
+   * The soonest reset that is still to come, in milliseconds since the epoch; a reset that has passed doesn't count.
+   * @param now The time, in milliseconds since the epoch.
+   * @returns The reset, or `Infinity` when no window names one to come, so the account comes after those with a known one.
+   */
+  public soonestResetAfter(now: number): number;
 
   /**
    * Reads the plan use from untrusted JSON.

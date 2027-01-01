@@ -55,7 +55,7 @@ export class ProviderRows {
     const status = Resources.providerStatusLabels[profile.authStatus];
     const known = ProviderIdentity.describeAccount(profile.authStatus, profile.identity);
     const isUnchecked = Object.isNull(known) && profile.authStatus === AuthStatus.Unknown;
-    const account = isWaiting ? String.empty : known ?? (isUnchecked ? ProtocolResources.accountNotReported : status);
+    const account = isWaiting ? String.empty : known ?? (isUnchecked ? ProtocolResources.accountNotReported : String.empty);
     const state = isWaiting ? String.empty : isUnchecked ? Resources.checksWhenAdded : status;
     const detail = [account, profile.identity?.organization ?? "", Resources.formatProfileFolder(profile.profileDir)].filter(t => !String.isNullOrWhitespace(t))
       .join(Resources.titleSeparator);
@@ -106,6 +106,9 @@ export class ProviderRows {
     const dot = Resources.providerStatusDots[provider.authStatus];
     const error = provider.lastError ?? installation?.reason ?? null;
     const account = ProviderIdentity.describeAccount(provider.authStatus, provider.identity);
+    const failed = this.store.failedChecks().get(id);
+    if (!Object.isUndefined(failed) && failed.isLatestOf(provider))
+      return this.erred(provider, Resources.providerStatusLabels[AuthStatus.Error], Resources.failedStatusDot, failed.message);
     if (!Object.isNull(provider.lastError) && Resources.checkErrorStatuses.includes(provider.authStatus))
       return this.erred(provider, Resources.providerStatusLabels[AuthStatus.Error], Resources.failedStatusDot, provider.lastError);
     if (!Object.isNull(error))

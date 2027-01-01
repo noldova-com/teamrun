@@ -127,7 +127,7 @@ export class WaitingSends {
   }
 
   public addWaitingAsync(params: WaitingMessageAddParams, fromOutside: boolean, signal: AbortSignal | undefined): Promise<WaitingMessage> {
-    const send = new SavingSend(params.message.chatId);
+    const send = new SavingSend(params.message.chatId, null, true, null, null, null, params.message.sendId);
     return this.savingSends.followAsync(send, signal, () => this.storeWaitingAsync(params, fromOutside, send));
   }
 

@@ -169,6 +169,10 @@ export class ProvidersViewComponent {
     .filter(t => this.store.hasKind(t.kind) && !this.store.signingIn().has(t.id)).map(t => t.id));
   protected readonly finishing: WritableSignal<boolean> = signal(false);
   protected readonly canContinue: Signal<boolean> = computed(() => this.store.enabledProviders().some(t => t.authStatus === AuthStatus.LoggedIn));
+  protected readonly continueNote: Signal<string | null> = computed(() => {
+    const failed = this.canContinue() ? undefined : this.rows().find(t => t.provider.enabled && t.isError);
+    return Object.isUndefined(failed) ? null : Resources.formatLiveStatus(failed.provider.label, failed.account);
+  });
   protected readonly error: WritableSignal<string | null> = signal(null);
   protected readonly report: (message: string) => void = t => this.error.set(t);
   protected readonly addOpen: WritableSignal<boolean> = signal(false);
@@ -205,7 +209,7 @@ export class ProvidersViewComponent {
   private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly now: WritableSignal<number> = signal(this.clock.now());
   private readonly orderReader: AccountOrderReader = new AccountOrderReader(this.store, inject(UsageFormatterService),
-    inject(FormatterService));
+    inject(FormatterService), this.now);
   private readonly builder: ProviderRows = new ProviderRows(this.store, inject(UsageFormatterService), navigator.platform, this.now);
   private readonly removals: ProviderRemovalLines = new ProviderRemovalLines(this.store, this.builder);
   private readonly announcer: Announcer = inject(Announcer);

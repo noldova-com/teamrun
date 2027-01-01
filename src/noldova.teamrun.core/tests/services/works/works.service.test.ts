@@ -11,8 +11,8 @@ import type { JsonObject } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources } from "@noldova/teamrun.core";
 import {
-  ChatIdParams, EventName, Harness, MessageAuthor, MessageSendParams, MessageSender, MessageStatus, MethodName, Request, Resources as ProtocolResources,
-  SenderAutomation, type Teammate, TeammateCreateParams, WindowFocusedParams, WorkClearParams, WorkList
+  ChatIdParams, DetailKind, EventName, Harness, MessageAuthor, MessageDetail, MessageSendParams, MessageSender, MessageStatus, MethodName, Request,
+  Resources as ProtocolResources, SenderAutomation, type Teammate, TeammateCreateParams, WindowFocusedParams, WorkClearParams, WorkList
 } from "@noldova/teamrun.protocol";
 
 import { AskedAcross } from "../../fixtures/asked-across.fixture.js";
@@ -50,8 +50,8 @@ export class WorksServiceTests {
     Assert.areEqual("", before);
     Assert.areEqual("check>r2(bob+tess)", await works.finishedAsync());
     Assert.areEqual("", await works.workingAsync());
-    Assert.areEqual(JSON.stringify(["check", "tess", MessageStatus.Completed, id, []]),
-      JSON.stringify([work?.id, work?.teammateId, work?.status, work?.chatId, work?.openReplyIds]));
+    Assert.areEqual(JSON.stringify(["check", "tess", MessageStatus.Completed, id]),
+      JSON.stringify([work?.id, work?.teammateId, work?.status, work?.chatId]));
   }
 
   @TestMethod
@@ -63,18 +63,116 @@ export class WorksServiceTests {
     await works.askAsync(id, "compare");
     await works.replyAsync(id, "r1", "compare", "bob");
     await works.replyAsync(id, "r2", "compare", "tess");
-    const [both] = (await works.service.listAsync()).working;
+    const both = await works.openAsync();
     await works.endAsync("r2");
     await works.settleAsync();
-    const [one] = (await works.service.listAsync()).working;
+    const one = await works.openAsync();
     await works.endAsync("r1", MessageStatus.Failed);
     await works.settleAsync();
     const [work] = (await works.service.listAsync()).finished;
 
-    Assert.areEqual("r1,r2", both?.openReplyIds.join());
-    Assert.areEqual("r1", one?.openReplyIds.join());
+    Assert.areEqual("r1,r2", both);
+    Assert.areEqual("r1", one);
     Assert.areEqual("compare>r1(bob+tess)", await works.finishedAsync());
     Assert.areEqual(MessageStatus.Failed, work?.status);
+  }
+
+  @TestMethod
+  public async tellsWhatAReplyWasAskedAndWhatItsTeammateLastSaidInTheChat(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await using works = new Works(host);
+    const { id } = await host.createChatAsync();
+    const other = await host.createChatAsync();
+
+    await works.askAsync(id, "map");
+    await works.replyAsync(id, "r1", "map", "bob");
+    await works.endAsync("r1", MessageStatus.Completed, [WorksServiceTests.text(0, "I look first."), WorksServiceTests.text(1, "The map is **done**.")]);
+    await works.askAsync(id, "check");
+    await works.replyAsync(id, "r2", "check", "tess");
+    await works.endAsync("r2", MessageStatus.Completed, [WorksServiceTests.text(0, "It's fine.")]);
+    await works.askAsync(other.id, "far");
+    await works.replyAsync(other.id, "r3", "far", "bob");
+    await works.endAsync("r3", MessageStatus.Completed, [WorksServiceTests.text(0, "Elsewhere.")]);
+    await works.askAsync(id, "yes");
+    await works.replyAsync(id, "r4", "yes", "bob");
+    await works.replyAsync(id, "r5", "r2", "ann");
+    await works.replyAsync(id, "r6", "gone");
+
+    const { replies } = await works.service.listAsync();
+    Assert.areEqual(JSON.stringify([["r4", "Please yes", "The map is **done**.", "Please yes"], ["r5", "It's fine.", "", "Please check"], ["r6", "", "", ""]]),
+      JSON.stringify(replies.map(t => [t.id, t.asked, t.said, t.startedWith])));
+  }
+
+  @TestMethod
+  public async saysWhatStartedTheWorkOfAReplyThatTeamRunWokeAndNeverItsOwnWords(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await using works = new Works(host);
+    const { id } = await host.createChatAsync();
+    const wake = { [ProtocolResources.sourceField]: ProtocolResources.chatWakeSource };
+
+    await works.askAsync(id, "release");
+    await works.replyAsync(id, "r1", "release", "bob");
+    await works.endAsync("r1");
+    await works.askAsync(id, "woken", null, { ...wake, [ProtocolResources.wakeSourceMessageField]: "r1" });
+    await works.replyAsync(id, "r2", "woken", "bob");
+    await works.askAsync(id, "alone", null, wake);
+    await works.replyAsync(id, "r3", "alone", "tess");
+
+    Assert.areEqual(JSON.stringify([["r2", "Please release", "Please release"], ["r3", "", ""]]),
+      JSON.stringify((await works.service.listAsync()).replies.map(t => [t.id, t.asked, t.startedWith])));
+  }
+
+  @TestMethod
+  @TestData(MessageStatus.Completed, "The last words.")
+  @TestData(MessageStatus.Failed, "The limit is reached.")
+  @TestData(MessageStatus.Interrupted, "The last words.")
+  public async givesTheLastWordsOfFinishedWorkOrTheErrorItFailedWith(status: MessageStatus, expected: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await using works = new Works(host);
+    const { id } = await host.createChatAsync();
+
+    await works.askAsync(id, "ask");
+    await works.replyAsync(id, "r1", "ask", "bob");
+    await works.endAsync("r1", status, [WorksServiceTests.text(0, "The first words."), WorksServiceTests.text(1, "The last words."),
+      WorksServiceTests.text(2, "\u00a0\n"), new MessageDetail(3, DetailKind.Error, "The limit is reached.", null, "t"),
+      new MessageDetail(4, DetailKind.Error, "A sub-agent's error.", null, "t", 3)]);
+    await works.settleAsync();
+    const [work] = (await works.service.listAsync()).finished;
+
+    Assert.areEqual(expected, work?.answer);
+  }
+
+  @TestMethod
+  @TestData(MessageStatus.Completed, "")
+  @TestData(MessageStatus.Failed, "")
+  public async givesNoAnswerForFinishedWorkThatSaidNothing(status: MessageStatus, expected: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await using works = new Works(host);
+    const { id } = await host.createChatAsync();
+
+    await works.askAsync(id, "ask");
+    await works.replyAsync(id, "r1", "ask", "bob");
+    await works.endAsync("r1", status);
+    await works.settleAsync();
+
+    Assert.areEqual(JSON.stringify([expected]), JSON.stringify((await works.service.listAsync()).finished.map(t => t.answer)));
+  }
+
+  @TestMethod
+  public async cutsALongQuestionLaterThanALongAnswer(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await using works = new Works(host);
+    const { id } = await host.createChatAsync();
+    const long = "word ".repeat(1_000);
+
+    await works.askAsync(id, "ask");
+    await works.replyAsync(id, "r1", "ask", "bob");
+    await works.endAsync("r1", MessageStatus.Completed, [WorksServiceTests.text(0, long)]);
+    await works.settleAsync();
+    await works.replyAsync(id, "r2", "r1", "bob");
+    const { replies } = await works.service.listAsync();
+
+    Assert.areEqual(JSON.stringify([[Resources.workAskedLength, Resources.workTextLength]]), JSON.stringify(replies.map(t => [t.asked.length, t.said.length])));
   }
 
   @TestMethod
@@ -215,7 +313,7 @@ export class WorksServiceTests {
     const chats = [await host.createChatAsync(), await host.createChatAsync()];
     const first = Listed.at(chats, 0).id;
     const second = Listed.at(chats, 1).id;
-    host.windows.focus(new WindowFocusedParams("w", first, false));
+    host.windows.focus(new WindowFocusedParams("w", first, false, [first]));
 
     const ends = [[first, "a", MessageStatus.Completed], [second, "b", MessageStatus.Completed], [first, "c", MessageStatus.Cancelled]] as const;
     for (const [chatId, name, status] of ends) {
@@ -225,19 +323,38 @@ export class WorksServiceTests {
     }
     await works.settleAsync();
     const behind = await works.finishedAsync();
-    host.windows.focus(new WindowFocusedParams("w", first, true));
+    host.windows.focus(new WindowFocusedParams("w", first, true, [first]));
     await works.restAsync();
     const inFront = await works.finishedAsync();
     await works.replyAsync(first, "r-d", "a");
     await works.endAsync("r-d");
     await works.settleAsync();
     const watched = await works.finishedAsync();
-    host.windows.focus(new WindowFocusedParams("w", second, true));
+    host.windows.focus(new WindowFocusedParams("w", second, true, [second]));
     await works.restAsync();
 
     Assert.areEqual("b>r-b(),a>r-a()", behind);
     Assert.areEqual("b>r-b()", inFront);
     Assert.areEqual("b>r-b()", watched);
+    Assert.areEqual("", await works.finishedAsync());
+  }
+
+  @TestMethod
+  public async listsWhatEndsWhileAnotherPageCoversItsChatUntilTheChatIsInViewAgain(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await using works = new Works(host);
+    const { id } = await host.createChatAsync();
+    host.windows.focus(new WindowFocusedParams("w", id, true, []));
+
+    await works.askAsync(id, "a");
+    await works.replyAsync(id, "r-a", "a");
+    await works.endAsync("r-a");
+    await works.settleAsync();
+    const covered = await works.finishedAsync();
+    host.windows.focus(new WindowFocusedParams("w", id, true, [id]));
+    await works.restAsync();
+
+    Assert.areEqual("a>r-a()", covered);
     Assert.areEqual("", await works.finishedAsync());
   }
 
@@ -278,12 +395,12 @@ export class WorksServiceTests {
       await works.replyAsync(chatId, `r-${name}`, name);
     }
     await works.settleAsync();
-    host.windows.focus(new WindowFocusedParams("w", read.id, true));
+    host.windows.focus(new WindowFocusedParams("w", read.id, true, [read.id]));
 
     await works.endAsync("r-missed");
     await works.tickAsync();
     await works.endAsync("r-read");
-    host.windows.focus(new WindowFocusedParams("w", null, true));
+    host.windows.focus(new WindowFocusedParams("w", null, true, []));
     await works.settleAsync();
 
     Assert.areEqual("|missed>r-missed()", `${await works.workingAsync()}|${await works.finishedAsync()}`);
@@ -301,11 +418,11 @@ export class WorksServiceTests {
     await WorksServiceTests.insertWakeAsync(host, { id: "w", kind: "Reply", chatId: asking.id, sourceMessageId: "r1", watchedChatId: answering.id,
       watchedIds: ["r2"], state: "Waiting", text: null, hop: 1, createdAt: "t", quiet: true });
     await works.endAsync("r2");
-    host.windows.focus(new WindowFocusedParams("w", asking.id, true));
+    host.windows.focus(new WindowFocusedParams("w", asking.id, true, [asking.id]));
     await works.endAsync("r1");
     await works.settleAsync();
     const waiting = await works.workingAsync();
-    host.windows.focus(new WindowFocusedParams("w", null, true));
+    host.windows.focus(new WindowFocusedParams("w", null, true, []));
 
     await host.engine.forgetAsync([answering.id]);
     await works.settleAsync();
@@ -325,8 +442,8 @@ export class WorksServiceTests {
       await works.endAsync(`r-${name}`);
     }
 
-    host.windows.focus(new WindowFocusedParams("w", read.id, true));
-    host.windows.focus(new WindowFocusedParams("w", null, true));
+    host.windows.focus(new WindowFocusedParams("w", read.id, true, [read.id]));
+    host.windows.focus(new WindowFocusedParams("w", null, true, []));
     await works.settleAsync();
 
     Assert.areEqual("|missed>r-missed()", `${await works.workingAsync()}|${await works.finishedAsync()}`);
@@ -349,7 +466,7 @@ export class WorksServiceTests {
 
     await host.chats.deleteAsync(new ChatIdParams(id));
     await host.context.database.connection.executeAsync(new SqlQuery("DELETE FROM messages WHERE id IN ('c', 'r-c')"));
-    const left = `${await works.workingAsync()}|${await works.finishedAsync()}`;
+    const left = `${await works.openAsync()}|${await works.finishedAsync()}`;
     works.service.start();
     await works.restAsync();
 
@@ -541,8 +658,8 @@ export class WorksServiceTests {
     await host.engine.waitForIdle();
     await works.settleAsync();
 
-    const { working, finished } = await works.service.listAsync();
-    Assert.areEqual(0, working.length);
+    const { finished } = await works.service.listAsync();
+    Assert.areEqual("", await works.workingAsync());
     Assert.areEqual(1, finished.length);
     Assert.areEqual(JSON.stringify([true, "@Alice start", bob.id, [alice.id, bob.id]]),
       JSON.stringify([finished[0]?.isFromPerson, finished[0]?.text, finished[0]?.teammateId, finished[0]?.teammateIds]));
@@ -557,9 +674,9 @@ export class WorksServiceTests {
     await asked.runAsync();
     await works.settleAsync();
 
-    const { working, finished } = await works.service.listAsync();
+    const { finished } = await works.service.listAsync();
     const last = (await asked.askersAsync()).findLast(t => t.author === MessageAuthor.Provider);
-    Assert.areEqual(0, working.length);
+    Assert.areEqual("", await works.workingAsync());
     Assert.areEqual(1, finished.length);
     Assert.areEqual(JSON.stringify([true, "@Alice ask Bob", asked.asking.id, last?.id, [asked.alice.id, asked.bob.id]]),
       JSON.stringify([finished[0]?.isFromPerson, finished[0]?.text, finished[0]?.chatId, finished[0]?.replyId, finished[0]?.teammateIds]));
@@ -582,8 +699,8 @@ export class WorksServiceTests {
     await works.settleAsync();
 
     const unread = await chat.replyToAsync("u");
-    const { working, finished } = await works.service.listAsync();
-    Assert.areEqual(0, working.length, JSON.stringify(working.map(t => t.toJson())));
+    const { finished } = await works.service.listAsync();
+    Assert.areEqual("", await works.workingAsync());
     Assert.areEqual(2, finished.length);
     Assert.isFalse(finished.some(t => t.replyId === unread.id));
   }
@@ -605,18 +722,18 @@ export class WorksServiceTests {
         state: "Ready", text: `${text} ended.`, hop: 1, createdAt: "t", turns: 1, place: 1,
         view: { kind: "subAgent", name: text, ending: "completed", text: "Done" } });
     await works.settleAsync();
-    const waiting = (await works.service.listAsync()).working.length;
+    const waiting = (await works.workingAsync()).split(",").length;
 
     await host.engine.reconcileAsync();
     await host.adapter.requested(3);
     await host.until("the shared reply's end", async () => (await host.messages.listOpenAsync()).length === 0);
     await host.engine.waitForIdle();
     await works.settleAsync();
-    const { working, finished } = await works.service.listAsync();
+    const { finished } = await works.service.listAsync();
 
     Assert.areEqual(2, waiting);
     Assert.areEqual(3, host.adapter.requests.length);
-    Assert.areEqual(0, working.length, JSON.stringify(working.map(t => t.toJson())));
+    Assert.areEqual("", await works.workingAsync());
     Assert.areEqual("@Alice first,@Alice second", finished.map(t => t.text).toSorted().join());
   }
 
@@ -687,6 +804,10 @@ export class WorksServiceTests {
 
     Assert.areEqual("", await works.finishedAsync());
     Assert.areEqual(1, host.listener.count(EventName.WorksChanged) - told);
+  }
+
+  private static text(sequence: number, text: string): MessageDetail {
+    return new MessageDetail(sequence, DetailKind.Text, text, null, "t");
   }
 
   private static async insertWakeAsync(host: CoreHost, json: JsonObject): Promise<void> {

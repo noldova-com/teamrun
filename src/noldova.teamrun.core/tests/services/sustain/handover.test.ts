@@ -45,8 +45,8 @@ export class HandoverTests {
 
   @TestMethod
   public shortensTurnsThatDoNotFitWholeBeforeItLeavesOlderOnesOutAndNamesThemApart(): void {
-    const turns = [new HandoverTurn(1, "a".repeat(200)), new HandoverTurn(2, "b".repeat(6_000), true, true, [], "b".repeat(400)),
-      new HandoverTurn(3, "c".repeat(6_000), true, true, [], "c".repeat(400)), new HandoverTurn(4, "d".repeat(200))];
+    const turns = [new HandoverTurn(1, "a".repeat(200)), new HandoverTurn(2, "b".repeat(6_000), true, true, [], () => "b".repeat(400)),
+      new HandoverTurn(3, "c".repeat(6_000), true, true, [], () => "c".repeat(400)), new HandoverTurn(4, "d".repeat(200))];
     const line = Resources.formatHandoverLeftOut(["2"], "chat");
 
     const both = Handover.choose("chat", turns, 202 + 402 + 402 + 200);
@@ -58,6 +58,24 @@ export class HandoverTests {
     Assert.areEqual(["a".repeat(200), "c".repeat(400), "d".repeat(200), line].join(Resources.transcriptSeparator), one?.text);
     Assert.areEqual(["Ana's first message, the original request", "Message 4 whole", "Message 3, with tool calls shortened to what was run and how it ended",
       "Left out: message 2"].join("|"), Handover.carriedOf(turns, one?.kept ?? new Set(), "Ana", null, one?.covered, one?.shortened).join("|"));
+  }
+
+  @TestMethod
+  public writesAShortFormOnceAndOnlyForATurnThatDoesNotFit(): void {
+    let written = 0;
+    const turns = [new HandoverTurn(1, "a".repeat(200)), new HandoverTurn(2, "b".repeat(6_000), true, true, [], () => {
+      written++;
+      return "b".repeat(400);
+    })];
+
+    Handover.choose("chat", turns, 10_000);
+    const before = written;
+    const history = Handover.choose("chat", turns, 202 + 402);
+
+    Assert.areEqual(0, before);
+    Assert.areEqual(["a".repeat(200), "b".repeat(400)].join(Resources.transcriptSeparator), history?.text);
+    Assert.areEqual("b".repeat(400), turns[1]?.short);
+    Assert.areEqual(1, written);
   }
 
   @TestMethod
