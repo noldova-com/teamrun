@@ -3274,6 +3274,26 @@ describe("ChatStoreService", () => {
 
       expect([store.isSessionSuperseded(replies[0]), store.sessionProviderOf("c1", "alice")]).toEqual([isSuperseded, providerId]);
     });
+
+    it.each([
+      ["a reset", [true, null, undefined, 0], (id: string, sequence: number): Message => new Message(id, "c1", sequence, MessageAuthor.TeamRun, null,
+        MessageStatus.Completed, [SessionResets.note(SessionResets.payload({ teammateId: "alice" }))], null, SampleData.timestamp, null, SampleData.timestamp)],
+      ["a reply", [true, "a1", 1, 1], (id: string, sequence: number): Message => replyOf(id, sequence, "a1")]
+    ] as const)("are known with the earlier of two messages once a rewind took the later one and the rows held have neither: %s", async (_, known, messageOf) => {
+      const facts = (): readonly unknown[] => [store.isSessionSuperseded(replies[0]), store.sessionProviderOf("c1", "alice"),
+        store.chatThreadOf("c1", "alice", SampleData.provenance.requested.kind, "a1")?.sequence, store.chatSpeedOf("c1", "alice")?.sequence];
+      context.answer(MethodName.MessagePage, t => pageOf([replies[0], messageOf("e1", 1), ...numbered.slice(2)], t).toJson());
+      await store.initialize();
+      store.rememberPosition("c1", new ReadingPosition("e1", 1, 40));
+      await store.selectConversation("c1");
+      expect(await store.showLatest("c1", () => true)).toBe(true);
+      const early = facts();
+      context.emit(EventName.MessageCreated, messageOf("e5", 5).toJson());
+      context.emit(EventName.ChatRewound, new ChatRewoundPayload("c1", 5).toJson());
+
+      expect(store.history()?.held.map(t => t.id)).toEqual(["m3", "m4"]);
+      expect([early, facts()]).toEqual([known, known]);
+    });
   });
 
   it("forgets a message to be shown that a rewind from elsewhere takes, and only that", async () => {
