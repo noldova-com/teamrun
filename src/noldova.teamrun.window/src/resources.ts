@@ -3793,6 +3793,10 @@ export class Resources {
     return `The teammate's Git state doesn't follow changes in ${folder}: ${error}`;
   }
 
+  public static formatChatFolderUnwatched(folder: string, error: string): string {
+    return `The Git view doesn't follow the first commit in ${folder}: ${error}`;
+  }
+
   public static formatSustainUnavailable(kind: string): string {
     return `TeamRun can't read ${kind}'s usage limits yet, so neither Sustain nor a hand-off can start for this teammate.`;
   }
@@ -6229,9 +6233,11 @@ export class Resources {
     return parts.length === 0 ? null : `${parts.join(" and ")} ${messages + reminders === 1 ? "goes" : "go"} on then.`;
   }
 
-  public static formatNoProviderYet(found: readonly string[]): string {
-    const named = found.length === 0 ? "" : ` Found on this computer: ${new Intl.ListFormat("en-US").format(found)}.`;
-    return `A chat needs a provider to answer.${named} Add one on the Providers page.`;
+  public static formatNoProviderYet(found: readonly string[], signedOut: readonly string[]): string {
+    const names = new Intl.ListFormat("en-US");
+    const named = found.length === 0 ? "" : ` Found on this computer: ${names.format(found)}.`;
+    const unsigned = signedOut.length === 0 ? "" : ` Installed, not signed in: ${names.format(signedOut)}.`;
+    return `A chat needs a provider to answer.${named}${unsigned} Add one on the Providers page.`;
   }
 
   public static formatProviderNotSignedIn(kind: string): string {

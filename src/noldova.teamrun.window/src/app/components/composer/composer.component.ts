@@ -615,7 +615,7 @@ export class ComposerComponent {
     });
     this.unavailableReason = computed(() => {
       if (this.hasNoProvider())
-        return Resources.formatNoProviderYet(store.foundKindNames());
+        return Resources.formatNoProviderYet(store.foundKindNames(), store.signedOutKindNames());
       const responder = this.responder();
       const stopped = this.stopReason();
       if (!Object.isNull(responder) && !Object.isNull(stopped))

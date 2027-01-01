@@ -305,6 +305,7 @@ export class ChatStoreService {
   private readonly modelListWaitsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly installationsSignal: WritableSignal<ReadonlyMap<string, ProviderKindInstallation>> = signal(new Map());
   private readonly foundKindsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly kindsWithoutSignInSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private foundKindSearches: number = 0;
   private readonly toolsSignal: WritableSignal<ReadonlyMap<string, ProviderTool>> = signal(new Map());
   private readonly toolInstallsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -499,8 +500,12 @@ export class ChatStoreService {
       this.accountOrdersSignal());
   });
   public readonly enabledProviders: Signal<readonly Provider[]> = computed(() => this.providersByKind().filter(t => t.enabled));
+  private readonly signedOutKinds: Signal<readonly ProviderKind[]> = computed(() => this.kinds()
+    .filter(t => this.kindsWithoutSignInSignal().has(t.id) && this.installations().get(t.id)?.state === ProviderKindInstallState.Installed));
+  public readonly signedOutKindNames: Signal<readonly string[]> = computed(() => this.signedOutKinds().map(t => t.displayName));
   public readonly foundKindNames: Signal<readonly string[]> = computed(() => this.kinds()
-    .filter(t => this.foundKindsSignal().has(t.id) || this.installations().get(t.id)?.state === ProviderKindInstallState.Installed).map(t => t.displayName));
+    .filter(t => !this.signedOutKinds().includes(t)
+      && (this.foundKindsSignal().has(t.id) || this.installations().get(t.id)?.state === ProviderKindInstallState.Installed)).map(t => t.displayName));
   public readonly apiKeys: Signal<readonly ApiKey[] | null> = computed(() => {
     const keys = this.apiKeysSignal();
     return Object.isNull(keys) ? null : NameOrder.sort(keys, t => t.label);
@@ -3236,8 +3241,15 @@ export class ChatStoreService {
     await this.attempt(async () => {
       const params = new ProviderProfileDiscoverParams(kinds, checksSignIns);
       profiles = ProviderProfileDiscovery.fromJson(await this.request(MethodName.ProviderProfileDiscover, params.toJson())).profiles;
+      if (checksSignIns)
+        this.noteSignIns(kinds, profiles);
     }, report);
     return profiles;
+  }
+
+  private noteSignIns(kinds: readonly string[], profiles: readonly DiscoveredProfile[]): void {
+    const signedOut = kinds.filter(t => profiles.filter(u => u.kind === t).every(u => u.authStatus === AuthStatus.LoggedOut || u.authStatus === AuthStatus.Expired));
+    this.kindsWithoutSignInSignal.update(t => new Set([...[...t].filter(u => !kinds.includes(u)), ...signedOut]));
   }
 
   public async installTool(kind: string, report?: (message: string) => void, opensTab: boolean = true): Promise<void> {

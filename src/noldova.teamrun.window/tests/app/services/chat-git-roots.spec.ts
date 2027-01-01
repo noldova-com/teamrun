@@ -8,7 +8,7 @@
 import { signal, type Signal, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
-import { GitFolderParams, GitNames, GitRepositoryScan, ScanEnd } from "@noldova/git.protocol";
+import { GitChanged, GitFolderParams, GitNames, GitRepositoryScan, GitStatus, ScanEnd } from "@noldova/git.protocol";
 import { GitFolder } from "@noldova/git.window";
 import { ChatFolderAttachParams, ChatWrittenFolders, ChatWrittenFoldersParams, Chat, ChatListParams, ChatRewoundPayload, DetailEventPayload, DetailKind, EventName,
   MessageDetail, MessagePageParams, MethodName, Organization, OrganizationChat } from "@noldova/teamrun.protocol";
@@ -376,6 +376,83 @@ describe("ChatGitRoots", () => {
     expect(context.requests.filter(t => t.method === Resources.formatQualifiedName(MethodName.ChatWrittenFolders))
       .every(t => ChatWrittenFoldersParams.fromJson(t.parameters).isShown)).toBe(true);
     expect(store.conversation("c9")).toBeNull();
+  });
+
+  describe("in a chat without a folder", () => {
+    const own = "D:\\chats\\c3";
+    const kept = Chat.fromJson({ ...loose.toJson(), folder: own, ownFolder: own });
+    let heads: Map<string, string | null>;
+
+    const foldersOf = (method: string): readonly string[] => context.requests.filter(t => t.method === method).map(t => GitFolderParams.fromJson(t.parameters).folder);
+    const startAsync = async (folders: readonly string[]): Promise<void> => {
+      await create(null);
+      context.answer(MethodName.ChatList, t => Object.isNull(ChatListParams.fromJson(t).projectId) ? [kept.toJson()] : [SampleData.conversation.toJson()])
+        .answer(MethodName.ChatWrittenFolders, () => new ChatWrittenFolders(folders).toJson())
+        .answerModule(GitNames.watchMethod, () => null)
+        .answerModule(GitNames.unwatchMethod, () => null)
+        .answerModule(GitNames.statusMethod, t => {
+          const head = heads.get(GitFolderParams.fromJson(t).folder);
+          if (Object.isUndefined(head))
+            throw new Error("Not a repository.");
+          return new GitStatus("main", head, null, [], false, "f", null, null).toJson();
+        });
+      context.emit(EventName.StateInvalidated, null);
+      await Wait.until(() => expect(store.conversation("c3")?.ownFolder).toBe(own));
+      provide();
+      await store.conversationInView("c3");
+    };
+
+    beforeEach(() => {
+      heads = new Map([[own, null]]);
+    });
+
+    it("gives its own folder, and those written inside it, only from that repository's first commit on", async () => {
+      await startAsync([`${own}\\src`, "D:\\api", own]);
+      await Wait.until(() => expect(foldersOf(GitNames.statusMethod)).toEqual([own, `${own}\\src`]));
+      expect(roots()).toEqual(["D:\\api"]);
+
+      context.emitModule(GitNames.changedEvent, new GitChanged("D:\\api").toJson());
+      context.emitModule(GitNames.changedEvent, new GitChanged(own).toJson());
+      await Wait.until(() => expect(foldersOf(GitNames.statusMethod)).toEqual([own, `${own}\\src`, own]));
+      expect(roots()).toEqual(["D:\\api"]);
+
+      heads.set(own, "a".repeat(40));
+      context.emitModule(GitNames.changedEvent, new GitChanged(own).toJson());
+      await Wait.until(() => expect(roots()).toEqual([own, "D:\\api", `${own}\\src`]));
+      context.emitModule(GitNames.changedEvent, new GitChanged(own).toJson());
+      expect(foldersOf(GitNames.statusMethod).length).toBe(4);
+    });
+
+    it("gives a clone inside its own folder while that folder has no commit, and reads a folder without one again only after a resync that lists a new one", async () => {
+      heads.set(`${own}\\clone`, "b".repeat(40));
+      await startAsync([`${own}\\notes`, `${own}\\clone`]);
+
+      await Wait.until(() => expect(roots()).toEqual([`${own}\\clone`]));
+      context.emit(EventName.StateResyncRequested, null);
+      await Wait.until(() => expect(asks()).toBe(2));
+      await store.conversationInView("c1");
+      await Wait.until(() => expect(foldersOf(GitNames.unwatchMethod)).toEqual([own]));
+
+      expect(foldersOf(GitNames.statusMethod)).toEqual([own, `${own}\\notes`, `${own}\\clone`]);
+      expect(foldersOf(GitNames.watchMethod)).toEqual([own]);
+    });
+
+    it("gives nothing and says why in the log when Git can't follow that folder and its written folders can't be read", async () => {
+      heads.clear();
+      await create(null);
+      await startAsync([]);
+      await Wait.until(() => expect(asks()).toBe(1));
+      release?.();
+      context.fail(MethodName.ChatWrittenFolders, "Busy.").answerModule(GitNames.watchMethod, () => {
+        throw new Error("No watcher.");
+      });
+
+      provide();
+
+      await Wait.until(() => expect(context.lines).toContain(Resources.formatChatFolderUnwatched(own, "Error: No watcher.")));
+      await Wait.until(() => expect(foldersOf(GitNames.statusMethod)).toEqual([own, own]));
+      expect(roots()).toEqual([]);
+    });
   });
 
   it("gives no root while no chat is shown, only the written folders for a chat with no folder, and stops following once released", async () => {

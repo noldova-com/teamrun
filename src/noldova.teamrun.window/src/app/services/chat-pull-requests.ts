@@ -23,6 +23,7 @@ import type { ChatPullRequest } from "../models/chat-pull-request";
 import { ChatPullRequestList } from "../models/chat-pull-request-list";
 import { ChatPullRequestsEntry } from "../models/chat-pull-requests-entry";
 import { CreatedPullRequestChange } from "../models/created-pull-request-change";
+import { FolderPlace } from "../models/folder-place";
 import { FollowedBranch } from "../models/followed-branch";
 import { PullRequestBranch } from "../models/pull-request-branch";
 import { SourceFailure } from "../models/source-failure";
@@ -274,7 +275,7 @@ export class ChatPullRequests {
     const folders = [...new Set([...own, ...Object.isNull(written) ? [] : written])];
     const repositories: string[] = [];
     for (const folder of folders) {
-      if (repositories.some(t => ChatPullRequests.isWithin(folder, t)))
+      if (repositories.some(t => FolderPlace.isWithin(folder, t)))
         continue;
       const root = await this.rootOfAsync(entry, folder, failures, kept);
       if (!Object.isNull(root) && !repositories.includes(root))
@@ -475,10 +476,6 @@ export class ChatPullRequests {
   private logged(failure: string): string {
     this.context.log(failure);
     return failure;
-  }
-
-  private static isWithin(folder: string, root: string): boolean {
-    return folder === root || folder.startsWith(`${root}/`) || folder.startsWith(`${root}\\`);
   }
 
   private static isReadFailure(error: unknown): error is Error {

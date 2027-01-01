@@ -10128,7 +10128,7 @@ describe("ComposerComponent", () => {
     });
 
     it.each([{ title: "shows nothing after it when there is one", providers: [SampleData.provider], notice: undefined },
-      { title: "asks for one after it when there is none", providers: [], notice: Resources.formatNoProviderYet([]) }])(
+      { title: "asks for one after it when there is none", providers: [], notice: Resources.formatNoProviderYet([], []) }])(
       "asks for no provider while the providers load, with Send off, and $title", async ({ providers, notice }) => {
         const answer = new DeferredResponse();
         context.answer(MethodName.ProviderList, () => answer.promise);
@@ -10208,15 +10208,39 @@ describe("ComposerComponent", () => {
         expect(context.openedDocuments.map(t => t.name)).toEqual([Resources.providersDocumentName]);
       });
 
+      it("says an installed kind isn't signed in once a check of its sign-in found none, and only that it was found again when one is signed in", async () => {
+        await start(["codex", "grok"], ["claude"]);
+        const store = ChatStoreService.of(context);
+        const signedAs = (...statuses: readonly AuthStatus[]): FakeWindowPartContext => context.answer(MethodName.ProviderProfileDiscover,
+          () => new ProviderProfileDiscovery(statuses.map((t, at) => new DiscoveredProfile("codex", `/home/me/.codex${at}`, "codex", false, t))).toJson());
+        await Wait.until(() => expect(hint()).toBe(Resources.formatNoProviderYet(["Codex", "Claude Code", "Grok"], [])));
+
+        signedAs();
+        await store.discoverProfiles(() => undefined, ["codex", "claude"]);
+        await fixture.whenStable();
+        expect(hint()).toBe("A chat needs a provider to answer. Found on this computer: Claude Code and Grok. Installed, not signed in: Codex. "
+          + "Add one on the Providers page.");
+
+        signedAs(AuthStatus.LoggedOut, AuthStatus.Expired);
+        await store.discoverProfiles(() => undefined, ["codex"]);
+        await fixture.whenStable();
+        expect(hint()).toBe(Resources.formatNoProviderYet(["Claude Code", "Grok"], ["Codex"]));
+
+        signedAs(AuthStatus.LoggedOut, AuthStatus.LoggedIn);
+        await store.discoverProfiles(() => undefined, ["codex"]);
+        await fixture.whenStable();
+        expect(hint()).toBe(Resources.formatNoProviderYet(["Codex", "Claude Code", "Grok"], []));
+      });
+
       it("names only the installed kinds once a later search of this computer fails", async () => {
         await start(["grok"], ["claude"]);
-        await Wait.until(() => expect(hint()).toBe(Resources.formatNoProviderYet(["Claude Code", "Grok"])));
+        await Wait.until(() => expect(hint()).toBe(Resources.formatNoProviderYet(["Claude Code", "Grok"], [])));
 
         context.fail(MethodName.ProviderProfileDiscover, "The folder can't be read.");
         await ChatStoreService.of(context).searchFoundKinds();
         await fixture.whenStable();
 
-        expect(hint()).toBe(Resources.formatNoProviderYet(["Grok"]));
+        expect(hint()).toBe(Resources.formatNoProviderYet(["Grok"], []));
       });
 
       it("keeps the newest search's kinds when an older search ends after it", async () => {
@@ -10237,7 +10261,7 @@ describe("ComposerComponent", () => {
         await first;
         await fixture.whenStable();
 
-        expect(hint()).toBe(Resources.formatNoProviderYet([]));
+        expect(hint()).toBe(Resources.formatNoProviderYet([], []));
       });
 
       it("still says a provider is needed when the search of this computer fails", async () => {
@@ -10248,7 +10272,7 @@ describe("ComposerComponent", () => {
         await Wait.until(() => expect(context.count(MethodName.ProviderProfileDiscover)).toBe(1));
         await ready();
 
-        expect(hint()).toBe(Resources.formatNoProviderYet([]));
+        expect(hint()).toBe(Resources.formatNoProviderYet([], []));
       });
 
       it("names a chat's teammate whose provider is gone without one, and with it again once it's back", async () => {
@@ -10260,7 +10284,7 @@ describe("ComposerComponent", () => {
         await ready();
 
         expect(summary()).toBe(Resources.formatPicker("Alice · gpt-5 · High"));
-        expect(hint()).toBe(Resources.formatNoProviderYet([]));
+        expect(hint()).toBe(Resources.formatNoProviderYet([], []));
         expect(quiet()).toBeNull();
 
         context.emit(EventName.ProviderUpdated, SampleData.provider.toJson());
