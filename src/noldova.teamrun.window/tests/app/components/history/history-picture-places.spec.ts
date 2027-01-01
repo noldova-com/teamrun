@@ -20,16 +20,28 @@ import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("HistoryComponent with pictures that are still being decoded", () => {
   let feed: OtherChatsFeed;
+  let decodes: Promise<HTMLImageElement | null>[];
+
+  const followDecodes = (begin: Promise<unknown>): void => {
+    const decode = ImageViewerService.decodeAsync.bind(ImageViewerService);
+    vi.spyOn(ImageViewerService, "decodeAsync").mockImplementation(url => {
+      const decoded = begin.then(() => decode(url));
+      decodes.push(decoded);
+      return decoded;
+    });
+  };
 
   const holdDecodes = (): DeferredResponse => {
-    const decode = ImageViewerService.decodeAsync.bind(ImageViewerService);
     const released = new DeferredResponse();
     onTestFinished(() => released.resolve(null));
-    vi.spyOn(ImageViewerService, "decodeAsync").mockImplementation(async url => {
-      await released.promise;
-      return decode(url);
-    });
+    followDecodes(released.promise);
     return released;
+  };
+
+  const drawnAsync = async (count: number): Promise<void> => {
+    await Wait.until(() => expect(decodes.length).toBeGreaterThanOrEqual(count));
+    await Promise.all(decodes);
+    await Wait.until(() => expect(feed.all(".nol-teamrun-image")).toHaveLength(count));
   };
 
   const places = (): string[] => [...feed.all(".nol-teamrun-image-frame"), ...feed.all(".nol-markdown-paragraph")].map(t => {
@@ -37,7 +49,10 @@ describe("HistoryComponent with pictures that are still being decoded", () => {
     return `${t.getAttribute("aria-label") ?? t.textContent.trim()}: ${[top, width, height].map(u => Math.round(u * 10) / 10).join(" ")}`;
   });
 
-  beforeEach(() => feed = new OtherChatsFeed());
+  beforeEach(() => {
+    decodes = [];
+    feed = new OtherChatsFeed();
+  });
 
   afterEach(() => {
     vi.restoreAllMocks();
@@ -65,7 +80,7 @@ describe("HistoryComponent with pictures that are still being decoded", () => {
     const drawnBefore = feed.all(".nol-teamrun-image").length;
 
     released.resolve(null);
-    await Wait.until(() => expect(feed.all(".nol-teamrun-image")).toHaveLength(4));
+    await drawnAsync(4);
     await feed.view.settleAsync();
 
     expect(drawnBefore).toBe(0);
@@ -76,6 +91,7 @@ describe("HistoryComponent with pictures that are still being decoded", () => {
     const data = DensePicture.png(DensePicture.canvas(240, 120), 144);
     const released = new DeferredResponse();
     onTestFinished(() => released.resolve(null));
+    followDecodes(Promise.resolve());
     const share = async (): Promise<JsonValue> => {
       await released.promise;
       return feed.context.share(`data:image/png;base64,${data}`, new ImageDimensions(120, 60));
@@ -99,7 +115,7 @@ describe("HistoryComponent with pictures that are still being decoded", () => {
     const drawnBefore = feed.all(".nol-teamrun-image").length;
 
     released.resolve(null);
-    await Wait.until(() => expect(feed.all(".nol-teamrun-image")).toHaveLength(5));
+    await drawnAsync(5);
     await feed.view.settleAsync();
 
     expect(drawnBefore).toBe(0);
@@ -126,7 +142,7 @@ describe("HistoryComponent with pictures that are still being decoded", () => {
     const drawnBefore = feed.all(".nol-teamrun-image").length;
 
     released.resolve(null);
-    await Wait.until(() => expect(feed.all(".nol-teamrun-image")).toHaveLength(2));
+    await drawnAsync(2);
     await feed.view.settleAsync();
 
     expect(drawnBefore).toBe(0);
