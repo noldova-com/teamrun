@@ -927,11 +927,12 @@ Product names and trademarks, such as the providers' names above, belong to thei
   While an account has no list in memory, the choice of an account for a teammate goes by these names, and discovery checks them without starting a provider.
   An account without saved names, or a private name missing from them, rules out no account.
   A nonempty list in memory takes precedence.
-  The names are saved with every complete ordinary read, for Pi too, whatever becomes of its read of the question list.
-  They are kept with the identity the account had when the read began, and count only while the account is signed in with the same identity.
-  So a failed check, or one that doesn't report the plan, puts them aside until a check reports that identity again, also after a restart.
-  A change of the account or plan drops the names in the same transaction, and a read that began before the change saves nothing.
-  Pi's adapter drops the lists it keeps in memory for the account then, too.
+  A complete ordinary read saves the names only for an account marked signed in, for Pi too, whatever becomes of its read of the question list.
+  While the account isn't marked so, such as after a failed check, an ordinary read leaves no saved names, and they return with the next read after a sign-in.
+  Saved names count while the account is signed in and its recorded identity matches the one saved with them, also after a restart.
+  A missing plan, or another missing part, matches only if it was missing both times.
+  When TeamRun records a change of the account or plan, it drops the names in the same transaction, and a read that began before the change saves nothing.
+  Pi's adapter then also drops the lists and the default model it keeps in memory for the account, and a read that began before changes none of them.
   Pi returns its ordinary list immediately and reads the models available without extensions in the background once per refresh.
   A newer complete question catalog takes precedence over an older read still in progress.
   A failed or partial read leaves the last list intact.

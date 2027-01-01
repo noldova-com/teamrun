@@ -856,6 +856,72 @@ export class PiAdapterTests {
   }
 
   @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async keepsTheNewAccountsListsAndDefaultWhenAReadOfTheLastAccountEndsAfterThem(isolated: boolean): Promise<void> {
+    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_STATE: "hold" });
+    const provider = host.createProvider();
+    const adapter = host.createAdapter();
+    const listener = new RecordingTurnListener();
+    const settings = join(provider.profileDir, "settings.json");
+    utimesSync(settings, 1, 1);
+
+    const late = adapter.listModels(provider, false, null, null, isolated);
+    await Wait.untilOrSettled(() => existsSync(host.directory.resolve("state-held.txt")), late);
+    adapter.leaveAccount(provider);
+    writeFileSync(settings, JSON.stringify({ defaultProvider: "openai", defaultModel: "gpt-10", defaultThinkingLevel: "high" }));
+    utimesSync(settings, 1, 1);
+    const ordinary = await adapter.listModels(provider);
+    const question = await adapter.listModels(provider, false, null, null, true);
+    writeFileSync(host.directory.resolve("state-released.txt"), "");
+    await late;
+
+    Assert.isTrue(ordinary === await adapter.listModels(provider));
+    Assert.isTrue(question === await adapter.listModels(provider, false, null, null, true));
+    Assert.areEqual(3, host.commands("get_available_models").length);
+    const first = await adapter.runTurn(host.createRequest("Hi", provider, null, "openai/gpt-9", "low"), listener, new AbortController().signal);
+    const back = await adapter.runTurn(host.createRequest("Again", provider, first.nativeSessionId), listener, new AbortController().signal);
+    Assert.areEqual(JSON.stringify(["openai/gpt-10", "high"]), JSON.stringify([back.observed.model, back.observed.effort]));
+  }
+
+  @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async readsTheDefaultAgainAfterTheAccountChangesAlsoWhileATurnReadsIt(resumes: boolean): Promise<void> {
+    await using host = new PiTestHost({ TEAMRUN_FAKE_PI_STATE: "hold" });
+    const provider = host.createProvider();
+    const listener = new RecordingTurnListener();
+    const settings = join(provider.profileDir, "settings.json");
+    const held = host.directory.resolve("state-held.txt");
+    let adapter = host.createAdapter();
+    const turn = (prompt: string, resume: string | null, model: string | null = null, effort: string | null = null): Promise<TurnResult> =>
+      adapter.runTurn(host.createRequest(prompt, provider, resume, model, effort), listener, new AbortController().signal);
+    const signInAs = (defaultProvider: string, defaultModel: string): void => {
+      adapter.leaveAccount(provider);
+      writeFileSync(settings, JSON.stringify({ defaultProvider, defaultModel, defaultThinkingLevel: "high" }));
+      utimesSync(settings, 1, 1);
+    };
+    utimesSync(settings, 1, 1);
+    writeFileSync(held, "");
+    const first = await turn("Hi", null, "openai/gpt-9", "low");
+    await adapter.shutdown();
+    adapter = host.createAdapter();
+    rmSync(held);
+
+    const late = turn("Late", resumes ? first.nativeSessionId : null);
+    await Wait.untilOrSettled(() => existsSync(held), late);
+    signInAs("openai", "gpt-10");
+    writeFileSync(host.directory.resolve("state-released.txt"), "");
+    await late;
+    const second = await turn("Again", first.nativeSessionId);
+    signInAs("anthropic", "sonnet-9");
+    const third = await turn("Once more", first.nativeSessionId);
+
+    Assert.areEqual(JSON.stringify([["openai/gpt-10", "high"], ["anthropic/sonnet-9", "high"]]),
+      JSON.stringify([second, third].map(t => [t.observed.model, t.observed.effort])));
+  }
+
+  @TestMethod
   public async refusesAModelEffortOrSpeedItsModelListDoesNotOfferWithTheOnesItDoes(): Promise<void> {
     await using host = new PiTestHost();
     const label = host.createProvider().label;

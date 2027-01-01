@@ -176,13 +176,15 @@ export class PiAdapter implements IProviderAdapter {
     try {
       const listed = await client.request(Resources.piGetModelsCommand, {}, this.timings.requestTimeout);
       const defaults = await this.readDefaults(client, PiAdapter.settingsTimeOf(key));
+      const models = listed.readObjectArray(Resources.piModelsField).map(t => PiAdapter.toModel(t, defaults.model));
+      const list = this.modelList(models);
+      if (account !== this.accounts.get(key))
+        return list;
       if (!isolated) {
         this.defaults.set(key, defaults);
         this.questionModels.delete(key);
       }
-      const models = listed.readObjectArray(Resources.piModelsField).map(t => PiAdapter.toModel(t, defaults.model));
-      const list = this.modelList(models);
-      if (models.length > 0 && account === this.accounts.get(key))
+      if (models.length > 0)
         cache.set(key, list);
       else
         cache.delete(key);
@@ -233,6 +235,7 @@ export class PiAdapter implements IProviderAdapter {
       Object.entries(request.environment).filter(([name]) => name !== ProtocolResources.senderTokenVariable), request.workingDirectory, shared]);
     let started: PiTurn | null = null;
     let abort: (() => void) | null = null;
+    const account = this.accounts.get(request.provider?.profileDir ?? this.usualFolder);
     try {
       const unsupported = await this.unsupportedVersion(request.provider, signal);
       if (signal.aborted)
@@ -279,7 +282,7 @@ export class PiAdapter implements IProviderAdapter {
         this.tokens.set(client, served);
       client.listen(event => turn.handle(event));
       signal.addEventListener(Resources.abortEvent, stop, { once: true });
-      observed = await this.configure(client, request.requested, await this.defaultsFor(request, client, !Object.isNull(resume)));
+      observed = await this.configure(client, request.requested, await this.defaultsFor(request, client, !Object.isNull(resume), account));
       const state = await client.request(Resources.piGetStateCommand, {}, this.timings.requestTimeout);
       sessionFile = state.readNonBlankString(request.isolated ? Resources.piSessionIdField : Resources.piSessionFileField);
       const alone = Object.isNull(command) ? null : (await client.request(Resources.piGetCommandsCommand, {}, this.timings.requestTimeout))
@@ -474,6 +477,7 @@ export class PiAdapter implements IProviderAdapter {
 
   public leaveAccount(provider: Provider): void {
     this.accounts.set(provider.profileDir, (this.accounts.get(provider.profileDir) ?? 0) + 1);
+    this.defaults.delete(provider.profileDir);
     this.models.delete(provider.profileDir);
     this.questionModels.delete(provider.profileDir);
   }
@@ -590,14 +594,14 @@ export class PiAdapter implements IProviderAdapter {
     }
   }
 
-  private async defaultsFor(request: TurnRequest, client: PiRpcClient, resumes: boolean): Promise<PiDefaults> {
+  private async defaultsFor(request: TurnRequest, client: PiRpcClient, resumes: boolean, account: number | undefined): Promise<PiDefaults> {
     const key = request.provider?.profileDir ?? this.usualFolder;
     const time = PiAdapter.settingsTimeOf(key);
     const known = this.defaults.get(key);
     const current = Object.isUndefined(known) || known.settingsTime !== time ? null : known;
     if (!resumes) {
       if (Object.isNull(current) && !request.isolated)
-        this.defaults.set(key, await this.readDefaults(client, time));
+        this.keepDefaults(key, account, await this.readDefaults(client, time));
       return PiDefaults.none;
     }
     if (!Object.isNull(request.requested.model) && !Object.isNull(request.requested.effort))
@@ -607,12 +611,17 @@ export class PiAdapter implements IProviderAdapter {
     const reader = await this.openAsync(request.provider, null, null, [Resources.piNoSessionArgument, ...Resources.piSetupOffArguments]);
     try {
       const defaults = await this.readDefaults(reader, time);
-      this.defaults.set(key, defaults);
+      this.keepDefaults(key, account, defaults);
       return defaults;
     }
     finally {
       await this.close(reader);
     }
+  }
+
+  private keepDefaults(key: string, account: number | undefined, defaults: PiDefaults): void {
+    if (account === this.accounts.get(key))
+      this.defaults.set(key, defaults);
   }
 
   private async readDefaults(client: PiRpcClient, settingsTime: number | null): Promise<PiDefaults> {
