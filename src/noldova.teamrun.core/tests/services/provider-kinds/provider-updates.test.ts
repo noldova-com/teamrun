@@ -226,6 +226,23 @@ export class ProviderUpdatesTests {
   }
 
   @TestMethod
+  public async notesNothingOfAnInstallByHandCancelledWhileNoNewVersionIsKnown(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [installation, kinds] = ProviderUpdatesTests.provider(host);
+    installation.versions = new ProviderKindVersions("1.0.0", null);
+    using updates = await ProviderUpdatesTests.startAsync(host, kinds, new RecordingProviderUpdateNotices());
+    await ProviderUpdatesTests.checkAsync(kinds, updates);
+
+    const install = kinds.install(params);
+    await host.until("the install by hand", () => installation.installs === 1);
+    kinds.cancelInstall(params);
+    await install;
+    await ProviderUpdatesTests.checkAsync(kinds, updates);
+
+    Assert.areEqual(0, (await host.context.providerUpdates.listAsync()).length);
+  }
+
+  @TestMethod
   public async promisesNoUpdateInTheAnswerAndEveryEventOnceAnUpdateByHandIsCancelled(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [installation, kinds] = ProviderUpdatesTests.provider(host);
