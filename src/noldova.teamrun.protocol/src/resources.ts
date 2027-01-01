@@ -1092,7 +1092,7 @@ export class Resources {
   public static readonly abilityOutsideSource: string = "outside ACP";
   public static readonly abilityAcpNote: string = "Through ACP";
   public static readonly abilityAcpAdditionNote: string = "Through the provider's addition to ACP";
-  public static readonly abilityOutsideNote: string = "Outside ACP, through the provider's own tools";
+  public static readonly abilityOutsideNote: string = "Through the provider's own tools";
   public static readonly abilityMacName: string = "macOS";
   public static readonly abilityLinuxName: string = "Linux";
   public static readonly abilityWindowsName: string = "Windows";

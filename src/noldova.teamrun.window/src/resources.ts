@@ -2826,7 +2826,8 @@ export class Resources {
   public static readonly deleteTeammateLabel: string = "Delete teammate";
   public static readonly noTeammates: string = "No teammates yet";
   public static readonly teammateNameLabel: string = "Name";
-  public static readonly teammateNameHint: string = "1–100 characters, a separate accent or vowel sign counting as one: letters, digits, dashes or underscores, with single spaces between words";
+  public static readonly teammateNameHint: string =
+    "Letters, digits, dashes or underscores, with single spaces between words, up to 100 characters.";
   public static readonly teammateRoleLabel: string = "Role (optional, Markdown)";
   public static readonly teammateRoleRows: number = 4;
   public static readonly connectionColumn: string = "Provider";
@@ -2853,6 +2854,7 @@ export class Resources {
   public static readonly justNowLabel: string = "just now";
   public static readonly lookedForKinds: number = 5;
   public static readonly noneFound: string = "No signed-in tools found. Add provider installs one and signs it in.";
+  public static readonly noneElseFound: string = "No other signed-in tools found.";
   public static readonly notSearchedLabel: string = "Not searched yet";
   public static readonly notSearchedText: string = "Not searched yet: the search starts once the provider types load.";
   public static readonly addProviderLabel: string = "Add provider";
@@ -2862,6 +2864,7 @@ export class Resources {
   public static readonly acpCardName: string = "ACP agent";
   public static readonly acpCardNote: string = "From the ACP registry";
   public static readonly kindInstalledNote: string = "Installed";
+  public static readonly kindOnComputerNote: string = "Runs on your computer";
   public static readonly updateWaitsNote: string = "Updating once nothing uses it";
   public static readonly kindInstallingNote: string = "Installing…";
   public static readonly kindOwnInstallNote: string = "Not installed · TeamRun installs it";
@@ -2904,7 +2907,6 @@ export class Resources {
   public static readonly toolInstallingText: string = "Installing in the terminal below; close it once the install finishes.";
   public static readonly subscribeLabel: string = "Get a subscription";
   public static readonly notNowLabel: string = "Not now";
-  public static readonly firstTeammateTitle: string = "Let's add your first teammate";
   public static readonly welcomeLine: string =
     "TeamRun runs AI teammates through each provider's own tool. Add a provider for each subscription you want to use; you can change them later in Settings.";
   public static readonly skipForNowLabel: string = "Skip for now";
@@ -2937,8 +2939,8 @@ export class Resources {
   public static readonly installsToday: string = "today";
   public static readonly signInCheckMilliseconds: number = 300_000;
   public static readonly noEnabledProviders: string = "None is enabled.";
-  public static readonly noProviders: string = "None yet. Add one found below, or choose Add provider.";
-  public static readonly noProvidersBesideFound: string = "None yet.";
+  public static readonly noProviders: string = "None yet.";
+  public static readonly noProvidersBesideFound: string = "None yet. Add one found below, or choose Add provider.";
   public static readonly namesNotice: string = "Product names and trademarks belong to their owners.";
   public static readonly mcpServersTitle: string = "MCP servers";
   public static readonly computerUseGrantsTitle: string = "Computer use";
@@ -3376,7 +3378,7 @@ export class Resources {
   public static readonly accountDownGlyph: IconName = "arrow_downward";
   public static readonly resetsSoonestFirstLabel: string = "Go on with the entry whose usage resets soonest, not the next one in the list";
   public static readonly usageHandOffsTitle: string = "Hand off to";
-  public static readonly usageHandOffsHint: string = "When every entry is out as a turn starts, the first teammate here with usage left takes the turn.";
+  public static readonly usageHandOffsHint: string = "When this teammate is out of usage, the first one here with usage left answers instead.";
   public static readonly addUsageHandOffLabel: string = "Add";
   public static readonly usageHandOffPositionColumn: string = "#";
   public static readonly usageHandOffTeammateColumn: string = "Teammate";
@@ -5100,8 +5102,8 @@ export class Resources {
   }
 
   public static formatContextWindowSummary(size: string, window: string | null): string {
-    return Object.isNull(window) ? `The chat is summarised as it nears ${size}; the model's window stays the same.`
-      : `The chat is summarised as it nears ${size} of the model's ${window} window, which stays the same.`;
+    return Object.isNull(window) ? `The chat is summarized as it nears ${size}; the model's window stays the same.`
+      : `The chat is summarized as it nears ${size} of the model's ${window} window, which stays the same.`;
   }
 
   public static formatDefaultContextWindow(window: string): string {
@@ -5109,7 +5111,7 @@ export class Resources {
   }
 
   public static formatDefaultContextWindowSummary(window: string | null): string {
-    return Object.isNull(window) ? "The chat is summarised as it nears the model's window." : `The chat is summarised as it nears the model's ${window} window.`;
+    return Object.isNull(window) ? "The chat is summarized as it nears the model's window." : `The chat is summarized as it nears the model's ${window} window.`;
   }
 
   public static formatChatOwnChoice(title: string, choice: string): string {

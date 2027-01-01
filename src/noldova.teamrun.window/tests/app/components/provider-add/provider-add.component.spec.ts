@@ -151,6 +151,7 @@ describe("ProviderAddComponent", () => {
   it("asks a type that takes a server address for one, refuses a non-address, warns of an unencrypted one, and adds with it from Enter", async () => {
     part = await ProviderAddPart.createAsync(null, t => t.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), served.toJson()]));
     expect(part.root.querySelector(".nol-teamrun-add-server-address")).toBeNull();
+    expect(["Codex", "Local models"].map(t => PartReads.text(part.card(t), ".nol-teamrun-kind-card-note"))).toEqual(["Installed", "Runs on your computer"]);
 
     part.card("Local models").click();
     await Wait.until(() => expect(part.pressed).toEqual(["Local models"]));

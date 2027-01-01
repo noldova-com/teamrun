@@ -58,7 +58,7 @@ export class AbilityCellTests {
       AbilityCell.cannot("ACP names no fork."), AbilityCell.notBuilt("TeamRun doesn't read it."), AbilityCell.notChecked("Never seen one.")];
 
     Assert.areEqual("Works|Works|Works|Can't|Not built yet|Not checked yet", cells.map(t => t.answerLabel).join("|"));
-    Assert.areEqual("Through ACP|Through the provider's addition to ACP|Outside ACP, through the provider's own tools|null|null|null", cells.map(t => t.sourceNote ?? "null").join("|"));
+    Assert.areEqual("Through ACP|Through the provider's addition to ACP|Through the provider's own tools|null|null|null", cells.map(t => t.sourceNote ?? "null").join("|"));
     Assert.areEqual("Works, ACP|Works, ACP addition|Works, outside ACP|Can't|Not built yet|Not checked yet", cells.map(t => t.label).join("|"));
   }
 

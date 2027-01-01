@@ -132,7 +132,7 @@ export class TeammateDialogComponent {
     this.refusedHandOffs.set(w);
   };
 
-  protected readonly title: Signal<string> = computed(() => this.first() ? Resources.firstTeammateTitle
+  protected readonly title: Signal<string> = computed(() => this.first() ? Resources.firstTeammateStepTitle
     : Object.isNull(this.teammate()) ? Resources.addTeammateLabel : Resources.editTeammateLabel);
   protected readonly worksOn: Signal<TeammateFallback | null> = computed(() => {
     const teammate = this.teammate();

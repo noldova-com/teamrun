@@ -163,7 +163,9 @@ export class ProvidersViewComponent {
   protected readonly foundEmpty: Signal<string> = computed(() => {
     if (this.searching())
       return this.lookingFor();
-    return Object.isNull(this.searchedAt()) ? Resources.notSearchedText : Resources.noneFound;
+    if (Object.isNull(this.searchedAt()))
+      return Resources.notSearchedText;
+    return this.store.providers().length > 0 ? Resources.noneElseFound : Resources.noneFound;
   });
   protected readonly checkable: Signal<readonly string[]> = computed(() => this.store.enabledProviders()
     .filter(t => this.store.hasKind(t.kind) && !this.store.signingIn().has(t.id)).map(t => t.id));

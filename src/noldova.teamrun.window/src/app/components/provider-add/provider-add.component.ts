@@ -319,6 +319,8 @@ export class ProviderAddComponent {
       return new ProviderKindCard(row.kind.id, name, Resources.kindInstallingNote, false, row);
     if (installation?.state === ProviderKindInstallState.Unavailable)
       return new ProviderKindCard(row.kind.id, name, Resources.formatKindUnavailableNote(installation.missingTool), true, row);
+    if (row.kind.takesServerAddress && Object.isNull(installation) && Object.isNull(row.tool))
+      return new ProviderKindCard(row.kind.id, name, Resources.kindOnComputerNote, false, row);
     if (row.isInstalled)
       return new ProviderKindCard(row.kind.id, name, Resources.formatKindInstalledNote(installation?.version ?? row.tool?.version ?? null), false, row);
     if (!Object.isNull(installation))
