@@ -835,6 +835,27 @@ export class PiAdapterTests {
   }
 
   @TestMethod
+  @TestData(false)
+  @TestData(true)
+  public async keepsNoListOfAnAccountTheProviderLeft(isolated: boolean): Promise<void> {
+    await using host = new PiTestHost();
+    const adapter = host.createAdapter();
+    const provider = host.createProvider();
+    const listAsync = () => adapter.listModels(provider, false, null, null, isolated);
+
+    const before = await listAsync();
+    adapter.leaveAccount(provider);
+    const late = listAsync();
+    adapter.leaveAccount(provider);
+    const old = await late;
+    const after = await listAsync();
+
+    Assert.isFalse(before === old);
+    Assert.isFalse(old === after);
+    Assert.isTrue(after === await listAsync());
+  }
+
+  @TestMethod
   public async refusesAModelEffortOrSpeedItsModelListDoesNotOfferWithTheOnesItDoes(): Promise<void> {
     await using host = new PiTestHost();
     const label = host.createProvider().label;

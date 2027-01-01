@@ -94,6 +94,7 @@ export class PiAdapter implements IProviderAdapter {
   private readonly kept: Map<PiRpcClient, { readonly key: string; readonly sessionFile: string; readonly sender: string | null; readonly idle: Deadline }> =
     new Map();
   private readonly questionModels: Map<string, ProviderModelList> = new Map();
+  private readonly accounts: Map<string, number> = new Map();
   private readonly models: Map<string, ProviderModelList> = new Map();
   private readonly defaults: Map<string, PiDefaults> = new Map();
   private readonly tokens: Map<PiRpcClient, { readonly token: string; readonly revoke: () => void }> = new Map();
@@ -169,6 +170,7 @@ export class PiAdapter implements IProviderAdapter {
     const kept = refresh ? undefined : cache.get(key);
     if (!Object.isUndefined(kept))
       return kept;
+    const account = this.accounts.get(key);
     const client = await this.openAsync(provider, null, null,
       isolated ? PiAdapter.questionArguments : [Resources.piNoSessionArgument, ...Resources.piSetupOffArguments], null, wait);
     try {
@@ -180,7 +182,7 @@ export class PiAdapter implements IProviderAdapter {
       }
       const models = listed.readObjectArray(Resources.piModelsField).map(t => PiAdapter.toModel(t, defaults.model));
       const list = this.modelList(models);
-      if (models.length > 0)
+      if (models.length > 0 && account === this.accounts.get(key))
         cache.set(key, list);
       else
         cache.delete(key);
@@ -468,6 +470,12 @@ export class PiAdapter implements IProviderAdapter {
 
   public savedSecretsUnavailable(): SharedMcpRefusal {
     return new SharedMcpRefusal(Resources.formatSavedSecretsFromEnvironmentOnly(Resources.piDisplayName), Resources.savedSecretsFromEnvironmentOnlyShort);
+  }
+
+  public leaveAccount(provider: Provider): void {
+    this.accounts.set(provider.profileDir, (this.accounts.get(provider.profileDir) ?? 0) + 1);
+    this.models.delete(provider.profileDir);
+    this.questionModels.delete(provider.profileDir);
   }
 
   public async releaseProviderAsync(provider: Provider): Promise<void> {

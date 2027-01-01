@@ -62,6 +62,7 @@ export class FakeProviderAdapter implements IProviderAdapter {
   public compactsOwnSessionAt?: (windowTokens: number) => boolean;
   public promptMaximumBytes?: number;
   public releaseProviderAsync?: (provider: Provider) => Promise<void>;
+  public leaveAccount?: (provider: Provider) => void;
   public lastListener: ITurnListener | null = null;
   public readonly checkedProviders: Provider[] = [];
   public readonly foundCheckedProviders: Provider[] = [];

@@ -928,7 +928,10 @@ Product names and trademarks, such as the providers' names above, belong to thei
   An account without saved names, or a private name missing from them, rules out no account.
   A nonempty list in memory takes precedence.
   The names are saved with every complete ordinary read, for Pi too, whatever becomes of its read of the question list.
+  They are kept with the identity the account had when the read began, and count only while the account is signed in with the same identity.
+  So a failed check, or one that doesn't report the plan, puts them aside until a check reports that identity again, also after a restart.
   A change of the account or plan drops the names in the same transaction, and a read that began before the change saves nothing.
+  Pi's adapter drops the lists it keeps in memory for the account then, too.
   Pi returns its ordinary list immediately and reads the models available without extensions in the background once per refresh.
   A newer complete question catalog takes precedence over an older read still in progress.
   A failed or partial read leaves the last list intact.

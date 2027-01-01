@@ -16673,6 +16673,12 @@ export declare class PiAdapter implements IProviderAdapter {
     npm?: NpmFoundInstallation | null, apiKeys?: IProviderApiKeys | null, keyFolder?: string);
 
   /**
+   * Drops the lists of models kept for the provider's folder, and keeps none whose read is still running.
+   * @param provider The provider as it was before its account changed.
+   */
+  public leaveAccount(provider: Provider): void;
+
+  /**
    * Stops every Pi process of the provider, kept or running, fails one still starting with `Resources.piProviderReleased` and a running sign-in
    * check with `Resources.piCheckReleased`, and at once drops the provider's key holds, removing the key's entry and any other TeamRun left in its
    * `auth.json`.

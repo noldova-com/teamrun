@@ -43,8 +43,9 @@ export class ProviderKindRegistry {
     return this.accounts.get(providerId) ?? 0;
   }
 
-  public leaveAccount(providerId: string): void {
-    this.accounts.set(providerId, this.accountOf(providerId) + 1);
+  public leaveAccount(provider: Provider): void {
+    this.accounts.set(provider.id, this.accountOf(provider.id) + 1);
+    this.adapters.get(provider.kind)?.leaveAccount?.(provider);
   }
 
   public readonly uses: ProviderUseGate = new ProviderUseGate();

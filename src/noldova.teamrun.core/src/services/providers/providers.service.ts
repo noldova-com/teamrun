@@ -685,7 +685,7 @@ export class ProvidersService implements IProvidersService {
   private async forgetAccountAsync(before: Provider, after: Provider, transaction: SqlTransaction): Promise<void> {
     if (!this.accounts.isChange(before, after))
       return;
-    this.registry.leaveAccount(after.id);
+    this.registry.leaveAccount(before);
     await transaction.executeAsync(new SqlQuery(Resources.deleteAccountLimit, [after.id]));
     await transaction.executeAsync(new SqlQuery(Resources.forgetModelNames, [after.id]));
   }

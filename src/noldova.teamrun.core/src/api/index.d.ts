@@ -1253,6 +1253,12 @@ export interface IProviderAdapter {
   releaseProviderAsync?(provider: Provider): Promise<void>;
 
   /**
+   * Drops what the adapter keeps in memory for the account a provider leaves, such as a list of models.
+   * @param provider The provider as it was before the change.
+   */
+  leaveAccount?(provider: Provider): void;
+
+  /**
    * Stops the adapter's background processes.
    */
   shutdown(): Promise<void>;
@@ -17680,8 +17686,8 @@ export declare class ProviderKindRegistry {
   public keepingAsync(provider: Provider, read: () => Promise<ProviderModelList>, isolated?: boolean): Promise<ProviderModelList>;
   /** The number of the account a provider is on since the start. It grows each time the provider leaves its account. */
   public accountOf(providerId: string): number;
-  /** Notes that a provider leaves its account, so a catalog whose read began before is no longer kept. */
-  public leaveAccount(providerId: string): void;
+  /** Notes that a provider leaves its account, so a catalog whose read began before is no longer kept, and tells its adapter. */
+  public leaveAccount(provider: Provider): void;
 
   /**
    * Which kinds' programs are in use, and which are being updated.

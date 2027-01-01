@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import { type SqlConnection, SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { type ProviderKindRegistry, Resources as CoreResources } from "@noldova/teamrun.core";
-import { type Provider, type ProviderModel, type ProviderModelList, Resources as Fields } from "@noldova/teamrun.protocol";
+import { AuthStatus, type Provider, type ProviderModel, type ProviderModelList, Resources as Fields } from "@noldova/teamrun.protocol";
 import { PiAdapter } from "@noldova/teamrun.providers";
 
 import { Resources } from "../resources.js";
@@ -32,7 +32,8 @@ export class AskCatalogs {
   public async saveAsync(provider: Provider, list: ProviderModelList, isolated: boolean = false,
     account: number = this.registry.accountOf(provider.id)): Promise<void> {
     const adapter = AskAccounts.adapterOf(this.registry, provider);
-    if (list.partial || list.awaitsTurn || list.signedIn === false || Object.isNull(adapter))
+    const isLate = account !== this.registry.accountOf(provider.id);
+    if (isLate || list.partial || list.awaitsTurn || list.signedIn === false || Object.isNull(adapter))
       return;
     const isPi = adapter instanceof PiAdapter;
     if (!isolated && isPi && !this.readFor.has(list)) {
@@ -91,9 +92,10 @@ export class AskCatalogs {
     return providers.filter(t => lacking.has(t.id) && !AskAccounts.isPrivate(t, model)).map(t => t.id);
   }
 
-  private static namesIn(provider: Provider, list: ProviderModelList): readonly string[] {
+  private static namesIn(provider: Provider, list: ProviderModelList): JsonObject {
     const names = list.models.flatMap(t => [t.id, t.resolvedModel, ...t.movingIds]).filter(t => !Object.isNull(t));
-    return [...new Set(names.filter(t => !AskAccounts.isPrivate(provider, t)))];
+    const shown = names.filter(t => provider.authStatus === AuthStatus.LoggedIn && !AskAccounts.isPrivate(provider, t));
+    return { names: [...new Set(shown)], identity: provider.identity?.toJson() ?? null };
   }
 
   private static modelOf(provider: Provider, model: ProviderModel): JsonObject {
