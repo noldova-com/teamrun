@@ -8,6 +8,7 @@
 
 import type { DataRecord } from "@noldova/context.data";
 import type { SqlConnection, SqlQuery, SqlTransaction } from "@noldova/context.data.sql";
+import { Resources } from "@noldova/teamrun.core";
 
 export class WorkInTurns {
   private statements: number = 0;
@@ -44,9 +45,8 @@ export class WorkInTurns {
 
   private read(records: readonly DataRecord[]): readonly DataRecord[] {
     this.statements++;
-    for (const record of records)
-      for (const value of Object.values(record))
-        this.characters += typeof value === "string" ? value.length : 0;
+    for (const record of records.filter(t => t.hasField(Resources.jsonColumn)))
+      this.characters += record.readString(Resources.jsonColumn).length;
     return records;
   }
 
