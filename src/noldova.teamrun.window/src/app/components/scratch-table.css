@@ -6,6 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+.nol-teamrun-scratch-chat-title,
+.nol-teamrun-scratch-chat-place,
+.nol-teamrun-scratch-chat-facts {
+  overflow-wrap: anywhere;
+}
+
 .nol-teamrun-scratch-chat-title {
   display: block;
   color: var(--nol-text-strong);
@@ -19,8 +25,7 @@
   line-height: var(--nol-line-label);
 }
 
-.nol-teamrun-scratch-chat-size,
-.nol-teamrun-scratch-chat-used {
+.nol-teamrun-scratch-chat-size {
   white-space: nowrap;
 }
 

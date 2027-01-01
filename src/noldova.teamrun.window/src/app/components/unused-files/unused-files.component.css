@@ -14,10 +14,6 @@
   margin-top: var(--nol-space-6);
 }
 
-.nol-teamrun-scratch-chat-place {
-  overflow-wrap: anywhere;
-}
-
 .nol-teamrun-unused-stopped {
   color: var(--nol-warning);
 }

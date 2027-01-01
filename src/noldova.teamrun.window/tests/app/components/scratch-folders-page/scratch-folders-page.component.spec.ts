@@ -7,6 +7,7 @@
  */
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { onTestFinished } from "vitest";
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
@@ -75,13 +76,17 @@ describe("ScratchFoldersPageComponent", () => {
     FirstLine.expectButtonOn(row, ".nol-teamrun-scratch-chat-title", ".nol-button-label");
   });
 
-  it("keeps every chat's words and Show contents in view, one with a running reply too, as the page narrows to Settings' least width and widens again", async () => {
+  it("keeps every chat's words and Show contents in view as the page narrows to Settings' least width and widens again, also with long words", async () => {
+    const title = "Trailnoteswithoutasinglespaceanywhere";
     PointedRow.applyLook();
-    await createAsync([new Chat("c1", SampleData.project.id, "Trail notes", used, used), new Chat("c2", null, "Booking form", used, used)], () => {
+    onTestFinished(() => context.changeSetting(Resources.dateTimeFormatSetting, null));
+    await createAsync([new Chat("c1", SampleData.project.id, "Trail notes", used, used), new Chat("c2", null, title, used, used)], () => {
+      context.changeSetting(Resources.dateTimeFormatSetting, "'Pacific time (LosAngelesCaliforniaUnitedStates): 'MMMM d, yyyy HH:mm");
       chat.chats = new Map([["c1", 3 * ScratchChat.megabyte], ["c2", 2048 * ScratchChat.megabyte]]);
       context.answer(MethodName.MessageListOpen, () => [SampleData.withStatus(SampleData.reply, MessageStatus.Running).toJson()]);
     });
-    await Wait.until(() => expect(rows().filter(t => t.endsWith("Reply running"))).toHaveLength(1));
+    await Wait.until(() => expect(rows()).toEqual([`${title} | - | 2 GB | Pacific time (LosAngelesCaliforniaUnitedStates): March 5`,
+      `Trail notes | ${SampleData.project.name} | 3 MB | Reply running`]));
 
     await RowInView.expectResizedAsync(element(), () => [...element().querySelectorAll(".nol-teamrun-scratch-chat")],
       ".nol-teamrun-scratch-chat-title", ".nol-teamrun-scratch-chat-facts", [1, 1]);

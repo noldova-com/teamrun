@@ -7,6 +7,7 @@
  */
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { onTestFinished } from "vitest";
 import { page } from "vitest/browser";
 
 import "@noldova/context.core";
@@ -481,13 +482,18 @@ describe("UnusedFilesComponent", () => {
 
     it("keeps every row's words and buttons in view as the page narrows to Settings' least width and widens again", async () => {
       AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+      onTestFinished(() => context.changeSetting(Resources.dateTimeFormatSetting, null));
       create(() => {
+        context.changeSetting(Resources.dateTimeFormatSetting, "'Pacific time (LosAngelesCaliforniaUnitedStates): 'MMMM d, yyyy HH:mm");
+        chat.unused = new Map([[UnusedFilesKind.Pages, [ScratchChat.unusedOf("c9", 2048, 2, "2026-03-04T10:00:00")]]]);
         chat.checkpoints = [new UnusedCheckpoints("p1", "/home/ada/work/old-trail-site", 1024)];
       });
       await readAll();
+      expect(rows()).toHaveLength(2);
+      expect(rows()[0]).toContain("Pacific time (LosAngelesCaliforniaUnitedStates): March 4");
 
       await RowInView.expectResizedAsync(element(), () => [...element().querySelectorAll(".nol-teamrun-unused-row")],
-        ".nol-teamrun-scratch-chat-title", ".nol-teamrun-scratch-chat-facts", [1]);
+        ".nol-teamrun-scratch-chat-title", ".nol-teamrun-scratch-chat-facts", [1, 1]);
     });
   });
 });
