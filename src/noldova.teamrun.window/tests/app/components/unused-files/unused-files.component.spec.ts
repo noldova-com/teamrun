@@ -25,6 +25,7 @@ import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-c
 import { FirstLine } from "../../../fixtures/first-line.fixture";
 import { HeldCall } from "../../../fixtures/held-call.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { RowInView } from "../../../fixtures/row-in-view.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { ScratchChat } from "../../../fixtures/scratch-chat.fixture";
 import { ScratchDialogPart } from "../../../fixtures/scratch-dialog-part.fixture";
@@ -474,7 +475,7 @@ describe("UnusedFilesComponent", () => {
 
           const row = PartReads.one(element(), ".nol-teamrun-unused-row");
           expect(PartReads.text(row, ".nol-teamrun-scratch-chat-place")).toBe("/home/ada/work/old-trail-site");
-          FirstLine.expectShared(row, ".nol-teamrun-scratch-chat-title", [".nol-teamrun-scratch-chat-size"]);
+          RowInView.expect(element(), row, ".nol-teamrun-scratch-chat-title", ".nol-teamrun-scratch-chat-facts");
           FirstLine.expectButtonOn(row, ".nol-teamrun-scratch-chat-title", ".nol-button-label");
         });
   });

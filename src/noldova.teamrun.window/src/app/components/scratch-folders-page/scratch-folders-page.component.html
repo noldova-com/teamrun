@@ -17,23 +17,21 @@ LICENSE file in the root directory of this source tree.
     <table nolConfigurationTable [attr.aria-label]="resources.scratchFoldersTitle">
       <thead>
         <tr>
-          <th scope="col" nolConfigurationTableFill>{{ resources.scratchChatColumn }}</th>
-          <th scope="col">{{ resources.scratchSizeColumn }}</th>
-          <th scope="col">{{ resources.scratchUsedColumn }}</th>
+          <th scope="col" nolConfigurationTableFill [nolConfigurationTableFillMinWidth]="0">{{ resources.scratchChatColumn }}</th>
           <th scope="col" [attr.aria-label]="resources.instructionActionsColumn"></th>
         </tr>
       </thead>
       <tbody>
         @for (row of shown(); track row.chatId) {
           <tr class="nol-teamrun-scratch-chat">
-            <td nolConfigurationTableFill>
+            <td nolConfigurationTableFill [nolConfigurationTableFillMinWidth]="0">
               <span class="nol-teamrun-scratch-chat-title">{{ row.title }}</span>
               @if (row.place; as place) {
                 <span class="nol-teamrun-scratch-chat-place">{{ place }}</span>
               }
+              <span class="nol-teamrun-scratch-chat-facts"><span class="nol-teamrun-scratch-chat-size">{{ sizeOf(row) }}</span>{{ resources.factSeparator
+                }}<span class="nol-teamrun-scratch-chat-used">{{ row.used }}</span></span>
             </td>
-            <td class="nol-teamrun-scratch-chat-size">{{ sizeOf(row) }}</td>
-            <td class="nol-teamrun-scratch-chat-used">{{ row.used }}</td>
             <td class="nol-teamrun-scratch-chat-action">
               <button type="button" nol-button [variant]="secondary" [attr.aria-label]="resources.formatRowAction(resources.scratchShowContentsLabel, row.title)"
                 (click)="open(row)">{{ resources.scratchShowContentsLabel }}</button>
@@ -41,7 +39,7 @@ LICENSE file in the root directory of this source tree.
           </tr>
         } @empty {
           <tr>
-            <td class="nol-teamrun-scratch-none" colspan="4">{{ resources.scratchFoldersEmpty }}</td>
+            <td class="nol-teamrun-scratch-none" colspan="2">{{ resources.scratchFoldersEmpty }}</td>
           </tr>
         }
       </tbody>

@@ -18,10 +18,6 @@
   overflow-wrap: anywhere;
 }
 
-.nol-teamrun-unused-noted {
-  margin-block-end: 0;
-}
-
 .nol-teamrun-unused-stopped {
   color: var(--nol-warning);
 }

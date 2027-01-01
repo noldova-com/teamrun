@@ -17,10 +17,12 @@ import { AppearanceFixture, FixtureTheme, PointerFixture } from "@noldova/ui.com
 import { Resources } from "../../../../src/resources";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { FirstLine } from "../../../fixtures/first-line.fixture";
 import { InstructionsPage } from "../../../fixtures/instructions-page.fixture";
 import { MarkdownWait } from "../../../fixtures/markdown-wait.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { RowBand } from "../../../fixtures/row-band.fixture";
+import { RowInView } from "../../../fixtures/row-in-view.fixture";
 import { SaveKeyCase } from "../../../fixtures/save-key-case.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -50,7 +52,7 @@ describe("InstructionsPageComponent", () => {
     expect(page.one(".nol-teamrun-instructions-reset-all").hasAttribute("disabled")).toBe(false);
   });
 
-  it("keeps an edited row's status, its default changed button, in the warning colour, and its Reset and Edit on one line at a Settings page's width", async () => {
+  it("keeps an edited row's status beside its default changed button, in the warning color, and its Reset and Edit on its name's line", async () => {
     AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
     await page.openAsync();
     page.element().style.display = "block";
@@ -58,14 +60,15 @@ describe("InstructionsPageComponent", () => {
     await Wait.until(() => expect(page.texts(".nol-teamrun-instruction-actions button", page.row(InstructionKey.Scratch))).toEqual(["Reset", "Edit"]));
     const [reset, edit] = [...page.row(InstructionKey.Scratch).querySelectorAll(".nol-teamrun-instruction-actions button")].map(t => t.getBoundingClientRect());
 
-    const middles = [".nol-teamrun-instruction-status", ".nol-teamrun-instruction-changed", ".nol-teamrun-instruction-actions"]
-      .map(t => page.one(t, page.row(InstructionKey.Scratch)).getBoundingClientRect()).map(t => (t.top + t.bottom) / 2);
+    const [status, changed, name, label] = [".nol-teamrun-instruction-status", ".nol-teamrun-instruction-changed", ".nol-teamrun-instruction-name",
+      ".nol-teamrun-instruction-actions button"].map(t => FirstLine.middleOf(page.one(t, page.row(InstructionKey.Scratch))));
     const probe = page.element().appendChild(document.createElement("span"));
     probe.style.color = "var(--nol-warning)";
     const warning = getComputedStyle(probe).color;
     probe.remove();
 
-    expect(Math.max(...middles) - Math.min(...middles)).toBeLessThanOrEqual(1);
+    expect(Math.abs(Required.of(status) - Required.of(changed))).toBeLessThanOrEqual(1);
+    expect(Math.abs(Required.of(name) - Required.of(label))).toBeLessThanOrEqual(1);
     expect([Required.of(reset).top, Required.of(reset).right < Required.of(edit).left]).toEqual([Required.of(edit).top, true]);
     expect(getComputedStyle(page.one(".nol-teamrun-instruction-changed")).color).toBe(warning);
   });
@@ -113,31 +116,32 @@ describe("InstructionsPageComponent", () => {
       expect([search.matches(":hover"), page.detail().matches(":hover")]).toEqual([true, false]);
     });
 
-  it("gives a name a third of the table and a little more, so one such as \"Who sent a message from another chat\" stays on one line beside far longer ones", async () => {
+  it("sets when each text is sent and its status under its name on one baseline, a locked row's and an edited one's too", async () => {
     AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
-    const name = "Who sent a message from another chat";
-    page.instructions = [InstructionsPage.scratch, new Instruction(InstructionKey.FromOther, name, "Every turn, with TeamRun's tools", "From.", null, null, true, []),
-      new Instruction(InstructionKey.CommandFromDefault, `${name}'s default teammate, from the command line`, "Every turn, from the command line", "From.", null, null, true, [])];
     await page.openAsync();
     page.element().style.display = "block";
-    page.element().style.width = "1000px";
-    await document.fonts.ready;
-
-    await Wait.until(() => expect(page.one("table").className).toContain("narrow"));
-    expect(Math.abs((page.columnWidths()[0] ?? 0) - 344)).toBeLessThanOrEqual(1);
-    expect([page.nameLines(InstructionKey.FromOther), page.nameLines(InstructionKey.CommandFromDefault) > 1]).toEqual([1, true]);
-  });
-
-  it("sets each row's name, when it's sent and its status on one baseline, a locked row's and an edited one's too", async () => {
-    AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
-    await page.openAsync();
+    page.element().style.width = "960px";
     await document.fonts.ready;
 
     for (const key of [InstructionKey.Plan, InstructionKey.Scratch, InstructionKey.Title]) {
-      const tops = [".nol-teamrun-instruction-name", ".nol-teamrun-instruction-when", ".nol-teamrun-instruction-status"].map(t => page.textTop(page.one(t, page.row(key))));
-      expect(Math.max(...tops) - Math.min(...tops), `${key}: ${tops.join(", ")}`).toBeLessThanOrEqual(0.5);
+      const row = page.row(key);
+      const [when, status] = [".nol-teamrun-instruction-when", ".nol-teamrun-instruction-status"].map(t => page.textTop(page.one(t, row)));
+      expect(Math.abs(Required.of(when) - Required.of(status)), key).toBeLessThanOrEqual(0.5);
+      expect(Required.of(when), key).toBeGreaterThanOrEqual(page.one(".nol-teamrun-instruction-name", row).getBoundingClientRect().bottom);
     }
   });
+
+  for (const width of [300, 420, 700, 1000])
+    it(`keeps every row's buttons in view at the table's end, and its facts under its name, at ${width}px`, async () => {
+      AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+      await page.openAsync();
+      page.element().style.display = "block";
+      page.element().style.width = `${width}px`;
+      await document.fonts.ready;
+
+      for (const key of [InstructionKey.Plan, InstructionKey.Scratch])
+        RowInView.expect(page.element(), page.row(key), ".nol-teamrun-instruction-title", ".nol-teamrun-instruction-facts");
+    });
 
   it("colors an open text's Markdown, and shows it formatted in its preview", async () => {
     page.instructions = [new Instruction(InstructionKey.Plan, "Plan tool", "Every turn", "# Plans\n\nKeep **all** steps.", null, null, false, [])];
@@ -150,7 +154,7 @@ describe("InstructionsPageComponent", () => {
     await Wait.until(() => expect(page.texts(".nol-markdown-document-preview strong", page.detail())).toEqual(["all"]));
   });
 
-  it("mutes when each text is sent beside its name", async () => {
+  it("mutes when each text is sent under its name", async () => {
     AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
     await page.openAsync();
 

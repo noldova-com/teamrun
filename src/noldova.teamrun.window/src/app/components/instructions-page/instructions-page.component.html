@@ -32,9 +32,7 @@ LICENSE file in the root directory of this source tree.
     <table class="nol-teamrun-instructions-table" nolConfigurationTable [attr.aria-label]="resources.instructionsTitle">
       <thead>
         <tr>
-          <th scope="col" class="nol-teamrun-instruction-column">{{ resources.instructionColumn }}</th>
-          <th scope="col" nolConfigurationTableFill>{{ resources.instructionWhenColumn }}</th>
-          <th scope="col">{{ resources.instructionStatusColumn }}</th>
+          <th scope="col" nolConfigurationTableFill [nolConfigurationTableFillMinWidth]="0">{{ resources.instructionColumn }}</th>
           <th scope="col" [attr.aria-label]="resources.instructionActionsColumn"></th>
         </tr>
       </thead>
@@ -42,7 +40,7 @@ LICENSE file in the root directory of this source tree.
         @for (row of rows(); track row.key) {
           @let isOpen = open() === row.key;
           <tr class="nol-teamrun-instruction" [attr.data-instruction]="row.key">
-            <td>
+            <td nolConfigurationTableFill [nolConfigurationTableFillMinWidth]="0">
               <span class="nol-teamrun-instruction-title">
                 @if (row.text !== null) {
                   <span class="nol-teamrun-instruction-marker material-symbols-rounded" role="img" [attr.aria-label]="resources.instructionEdited"
@@ -55,11 +53,9 @@ LICENSE file in the root directory of this source tree.
               @if (matchesOnlyText(row)) {
                 <span class="nol-teamrun-instruction-in-text">{{ resources.instructionMatchesInText }}</span>
               }
-            </td>
-            <td class="nol-teamrun-instruction-when" nolConfigurationTableFill><ng-container
-              [ngTemplateOutlet]="highlighted" [ngTemplateOutletContext]="{ $implicit: row.when }" /></td>
-            <td>
-              <div class="nol-teamrun-instruction-status-line">
+              <div class="nol-teamrun-instruction-facts">
+                <span class="nol-teamrun-instruction-when"><ng-container
+                  [ngTemplateOutlet]="highlighted" [ngTemplateOutletContext]="{ $implicit: row.when }" /></span>{{ resources.factSeparator }}
                 <span class="nol-teamrun-instruction-status">
                   @if (row.locked) {
                     <span class="material-symbols-rounded nol-teamrun-instruction-lock" aria-hidden="true">{{ resources.instructionLockGlyph }}</span>
@@ -97,7 +93,7 @@ LICENSE file in the root directory of this source tree.
           </tr>
           @if (isOpen) {
             <tr class="nol-teamrun-instruction-detail" nolConfigurationTableDetails>
-              <td colspan="4">
+              <td colspan="2">
                 <div class="nol-teamrun-instruction-body">
                   <ng-container [ngTemplateOutlet]="shown" [ngTemplateOutletInjector]="environment" />
                   <ng-template #shown>
@@ -133,7 +129,7 @@ LICENSE file in the root directory of this source tree.
           }
         } @empty {
           <tr>
-            <td class="nol-teamrun-instructions-empty" colspan="4">{{ resources.instructionsEmpty }}</td>
+            <td class="nol-teamrun-instructions-empty" colspan="2">{{ resources.instructionsEmpty }}</td>
           </tr>
         }
       </tbody>

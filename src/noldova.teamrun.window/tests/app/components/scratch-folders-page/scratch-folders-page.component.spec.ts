@@ -23,6 +23,7 @@ import { FirstLine } from "../../../fixtures/first-line.fixture";
 import { HeldCall } from "../../../fixtures/held-call.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { PointedRow } from "../../../fixtures/pointed-row.fixture";
+import { RowInView } from "../../../fixtures/row-in-view.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { ScratchChat } from "../../../fixtures/scratch-chat.fixture";
 import { ScratchDialogPart } from "../../../fixtures/scratch-dialog-part.fixture";
@@ -70,11 +71,23 @@ describe("ScratchFoldersPageComponent", () => {
     expect(rows()).toEqual(["Booking form | - | 2 GB | Today", `Trail notes | ${SampleData.project.name} | 3 MB | Reply running`]);
     expect(chat.counted).toEqual(["c1", "c2", "c3", "gone"]);
     const row = PartReads.elementOf(element().querySelectorAll(".nol-teamrun-scratch-chat")[1]);
-    FirstLine.expectShared(row, ".nol-teamrun-scratch-chat-title", [".nol-teamrun-scratch-chat-size", ".nol-teamrun-scratch-chat-used"]);
+    FirstLine.expectShared(row, ".nol-teamrun-scratch-chat-size", [".nol-teamrun-scratch-chat-used"]);
     FirstLine.expectButtonOn(row, ".nol-teamrun-scratch-chat-title", ".nol-button-label");
-    const oneLine = PartReads.one(element(), ".nol-teamrun-scratch-chat");
-    FirstLine.expectSameSpace(row, oneLine, ".nol-teamrun-scratch-chat-title", ".nol-teamrun-scratch-chat-place", 1);
   });
+
+  for (const width of [300, 420, 700, 1000])
+    it(`keeps Show contents in view at the table's end, and a chat's size and last use under its name, at ${width}px`, async () => {
+      PointedRow.applyLook();
+      await createAsync([new Chat("c1", SampleData.project.id, "Trail notes", used, used), new Chat("c2", null, "Booking form", used, used)], () => {
+        chat.chats = new Map([["c1", 3 * ScratchChat.megabyte], ["c2", 2048 * ScratchChat.megabyte]]);
+      });
+      await Wait.until(() => expect(rows()).toHaveLength(2));
+      element().style.display = "block";
+      element().style.width = `${width}px`;
+
+      for (const row of element().querySelectorAll<HTMLElement>(".nol-teamrun-scratch-chat"))
+        RowInView.expect(element(), row, ".nol-teamrun-scratch-chat-title", ".nol-teamrun-scratch-chat-facts");
+    });
 
   it("moves, hides and covers nothing in a row under the pointer", async () => {
     PointedRow.applyLook();

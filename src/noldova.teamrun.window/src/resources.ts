@@ -246,6 +246,7 @@ export class Resources {
   public static readonly effortField: string = "effort";
   public static readonly speedField: string = "speed";
   public static readonly titleSeparator: string = " · ";
+  public static readonly factSeparator: string = "\u00a0· ";
   public static readonly subscriptionSeparator: string = " ·\u00a0";
   public static readonly teamRunLabel: string = "TeamRun";
   public static readonly thisComputerLabel: string = "This computer";
@@ -2051,9 +2052,8 @@ export class Resources {
   public static readonly scratchFoldersExplanation: string = "Each chat has a folder where its teammates keep the files they make for themselves. "
     + `Cleaning one moves its files to the ${Resources.trashName}; the chat stays.`;
   public static readonly scratchFoldersEmpty: string = "No chat's scratch folder holds anything.";
-  public static readonly scratchChatColumn: string = "Chat";
+  public static readonly scratchChatColumn: string = "Chat, size and last use";
   public static readonly scratchSizeColumn: string = "Size";
-  public static readonly scratchUsedColumn: string = "Last used";
   public static readonly scratchChangedColumn: string = "Last change";
   public static readonly scratchReplyRunning: string = "Reply running";
   public static readonly scratchTodayLabel: string = "Today";
@@ -2089,7 +2089,7 @@ export class Resources {
   public static readonly unusedFilesTitle: string = "Files without a chat";
   public static readonly unusedFilesExplanation: string = "No chat uses these files. They may be all that is left of a chat, so look before you remove them. "
     + "TeamRun never removes them by itself.";
-  public static readonly unusedFilesColumn: string = "Files";
+  public static readonly unusedFilesColumn: string = "Files, size and last change";
   public static readonly unusedFilesLabels: Readonly<Record<UnusedFilesKind, string>> = {
     [UnusedFilesKind.Attachments]: "Message files",
     [UnusedFilesKind.ChatFolders]: "Work folders",
@@ -2137,9 +2137,7 @@ export class Resources {
   public static readonly instructionsSearchLabel: string = "Search instructions";
   public static readonly instructionSaveKey: string = "Mod+Enter";
   public static readonly resetAllInstructionsLabel: string = "Reset all edits";
-  public static readonly instructionColumn: string = "Instruction";
-  public static readonly instructionWhenColumn: string = "When it's sent";
-  public static readonly instructionStatusColumn: string = "Status";
+  public static readonly instructionColumn: string = "Instruction, when it's sent and status";
   public static readonly instructionActionsColumn: string = "Actions";
   public static readonly instructionDefault: string = "Default";
   public static readonly instructionEdited: string = "Edited";
