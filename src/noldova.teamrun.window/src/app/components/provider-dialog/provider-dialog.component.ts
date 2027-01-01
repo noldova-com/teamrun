@@ -66,7 +66,7 @@ import { ServerAddressCheck } from "../../services/server-address-check";
 export class ProviderDialogComponent {
   private readonly dialogs: DialogService = inject(DialogService);
   private readonly injector: Injector = inject(Injector);
-  private readonly addressField: Signal<ElementRef<HTMLInputElement>> = viewChild.required<ElementRef<HTMLInputElement>>("addressField");
+  private readonly addressField: Signal<ElementRef<HTMLInputElement>> = viewChild.required("addressField", { read: ElementRef });
   private readonly serverOpened: WritableSignal<boolean> = linkedSignal(() => !String.isNullOrEmpty(this.provider()?.serverAddress));
 
   protected readonly resources: typeof Resources = Resources;

@@ -295,6 +295,8 @@ describe("ProviderAddComponent", () => {
       false, true, true, true, [], true);
     part = await ProviderAddPart.createAsync(null, t => t.answer(MethodName.ProviderKindList, () => [servedCodex.toJson()]));
     await Wait.until(() => expect(part.save.textContent?.trim()).toBe(Resources.addAndSignInLabel));
+    part.useServer.click();
+    await Wait.until(() => expect(part.root.querySelector("input.nol-teamrun-add-server-address")).not.toBeNull());
 
     part.typeAddress("http://127.0.0.1:11434/v1");
     await Wait.until(() => expect(part.save.textContent?.trim()).toBe(Resources.addOnlyLabel));
