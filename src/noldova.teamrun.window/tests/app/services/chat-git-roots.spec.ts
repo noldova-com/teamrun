@@ -512,6 +512,7 @@ describe("ChatGitRoots", () => {
     it.each([
       { title: "the search fails", method: GitNames.scanRepositoriesMethod, answer: null },
       { title: "the search names no repository", method: GitNames.scanRepositoriesMethod, answer: new GitRepositoryScan(ScanEnd.Repository, []) },
+      { title: "the folder can't be read", method: GitNames.scanRepositoriesMethod, answer: new GitRepositoryScan(ScanEnd.Unreadable, []) },
       { title: "the status fails", method: GitNames.statusMethod, answer: null }
     ])("reads a folder again at the next change when $title", async ({ method, answer }) => {
       heads.set(nested, commit);
