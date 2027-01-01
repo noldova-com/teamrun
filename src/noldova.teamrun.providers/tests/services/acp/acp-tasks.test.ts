@@ -622,7 +622,8 @@ export class AcpTasksTests {
     listener.wakeTurn = new WakeTurn({});
     const woken = listener.wakeTurn.follow(reply, new AbortController().signal);
 
-    const running = AcpTasksTests.adapter(host).runTurn(host.request(prompt), listener, stopping.signal);
+    const adapter = host.createAdapter(host.environment, host.command, host.terminator, host.answeredCancelTimings);
+    const running = adapter.runTurn(host.request(prompt), listener, stopping.signal);
     await host.programs.untilAsync(() => listener.taskStarts.length === 1, "The listener did not see a task start.");
     if (isStopped)
       stopping.abort();
@@ -967,9 +968,8 @@ export class AcpTasksTests {
   @TestData(true, BackgroundTaskStatus.Ended)
   public async keepsFollowingTheTaskAfterAStoppedTurnUnlessGrokHadToBeStopped(ignore: boolean, status: BackgroundTaskStatus): Promise<void> {
     await using host = new GrokTestHost();
-    const answered = new ProviderTimings(2000, 2000, 10_000, 2000, 100, 60_000, 100, 5000, 100, 1, 10);
     const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_ACP_IGNORE_CANCEL: ignore ? "1" : "0" }, host.command, host.terminator,
-      ignore ? host.ignoredCancelTimings : answered);
+      ignore ? host.ignoredCancelTimings : host.answeredCancelTimings);
     const controller = new AbortController();
     const listener = new RecordingTurnListener();
 
