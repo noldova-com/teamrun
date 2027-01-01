@@ -2667,10 +2667,10 @@ export class AutomationsServiceTests {
     await host.automations.checkAsync();
     await host.engine.waitForIdle();
     await AutomationsServiceTests.executeAsync(host, AutomationsServiceTests.REFUSED_HOLD);
-    await host.automations.holdAsync(new AutomationHoldParams(true)).catch(() => undefined);
-    await AutomationsServiceTests.executeAsync(host, "DROP TRIGGER refused");
     await AutomationsServiceTests.executeAsync(host,
       "CREATE TRIGGER refusedRun BEFORE UPDATE ON automationRuns BEGIN SELECT RAISE(ABORT, 'the disk is full'); END");
+    await host.automations.holdAsync(new AutomationHoldParams(true)).catch(() => undefined);
+    await AutomationsServiceTests.executeAsync(host, "DROP TRIGGER refused");
     const told = host.listener.count(EventName.AutomationsChanged);
 
     const failure = AutomationsServiceTests.messageOf(await host.automations.checkAsync().then(() => "", (error: unknown) => error));
