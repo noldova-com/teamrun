@@ -22,7 +22,7 @@ export class RuntimeApiTests {
       "SubAgentMethod", "SubAgentTools", "CommandTools", "CreatedPullRequests", "PushRemotes", "CreatedPullRequestUnreadException", "TeammateCommandFolder",
       "TeamRunChange", "TeamRunChanges", "TeamRunTool", "TeamRunTools", "ToolUpdateChecks", "WaitingAnswers", "WindowClient", "WindowClients", "WireContent", "WorkingMethod",
       "Pages", "TeamRunPagesHost",
-      "Dictation", "SherpaHearing", "SherpaSpeech", "SoundCutter", "SoundLeveler", "Understood", "VoiceEngine", "VoiceEngineMessage", "VoiceEngineProgram", "VoiceFolder", "VoiceProcess", "VoiceSound"
+      "Dictation", "SherpaHearing", "SherpaSpeech", "SoundCutter", "SoundLeveler", "Understood", "VoiceEngine", "VoiceEngineMessage", "VoiceEngineProgram", "VoiceFolder", "VoiceProcess", "VoiceService", "VoiceSound"
     ];
 
     Assert.areEqual([...expected].sort().join(","), Object.keys(api).sort().join(","));

@@ -6429,7 +6429,7 @@ export declare class VoiceProcess {
    * @param context Starts the process.
    * @param folder The speech library and its models.
    * @param onMessage Takes each answer.
-   * @param onEnded Told each time the process ended or didn't start.
+   * @param onEnded Told once for each process, when it ended, didn't start or is being stopped.
    * @param timer Measures the five minutes.
    * @param platform The system; on macOS the process starts through `sandbox-exec`, which refuses it network connections.
    */
@@ -6442,7 +6442,100 @@ export declare class VoiceProcess {
    */
   public tellAsync(...messages: readonly JsonObject[]): Promise<void>;
 
-  /** Stops the process and waits for its end. An answer that isn't a JSON object, or is longer than 4 MB, stops it too. */
+  /** Stops the process and waits for its end. An answer that can't be read or is longer than 4 MB stops it too. */
+  public stopAsync(): Promise<void>;
+}
+
+/** Takes what a dictation understood. */
+export interface IHearingListener {
+  /**
+   * Takes the words so far.
+   * @param words The words.
+   * @param isEnd Whether these are the last.
+   */
+  heard(words: Understood, isEnd: boolean): void;
+
+  /**
+   * Told that the dictation failed; nothing follows.
+   * @param reason What went wrong.
+   */
+  failed(reason: string): void;
+}
+
+/** Takes the sound of a text. */
+export interface ISpeechListener {
+  /**
+   * Takes the next piece of sound.
+   * @param index The sentence it belongs to.
+   * @param sound The sound as {@link VoiceSound} writes it, 24,000 samples a second.
+   */
+  said(index: number, sound: string): void;
+
+  /** Told that everything was said. */
+  ended(): void;
+
+  /**
+   * Told that the speech failed; nothing follows.
+   * @param reason What went wrong.
+   */
+  failed(reason: string): void;
+}
+
+/** Hears and speaks through the speech process. Each listener gets one end or one failure, and the next use after a failure starts a new process. */
+export declare class VoiceService {
+  /**
+   * Creates the service without starting the process.
+   * @param context Starts the process.
+   * @param folder The speech library and its models.
+   * @param timer Measures the time without an answer.
+   */
+  public constructor(context: IRuntimePartContext, folder: VoiceFolder, timer?: ITimer);
+
+  /**
+   * Creates the service when speech is switched on.
+   * @param context Starts the process, and names the module's folder, which holds the speech folder.
+   * @param isOn Whether speech is switched on; TeamRun's own constant by default, which is off.
+   */
+  public static of(context: IRuntimePartContext, isOn?: boolean): VoiceService | null;
+
+  /**
+   * Adds sound to a dictation, which starts with its first sound.
+   * @param id The dictation.
+   * @param sound The sound as {@link VoiceSound} writes it, 16,000 samples a second.
+   * @param listener Takes the words.
+   * @throws ArgumentException when the sound is longer than 1,048,576 characters.
+   */
+  public hear(id: string, sound: string, listener: IHearingListener): void;
+
+  /**
+   * Asks for a dictation's last words. It fails when the process sends nothing for a minute.
+   * @param id The dictation.
+   */
+  public endHearing(id: string): void;
+
+  /**
+   * Says a sentence after those before it.
+   * @param id The speech the sentence belongs to, other than any dictation's.
+   * @param index The sentence's number in it.
+   * @param text The sentence.
+   * @param listener Takes the sound.
+   * @throws ArgumentException when the sentence is longer than 500 characters.
+   */
+  public say(id: string, index: number, text: string, listener: ISpeechListener): void;
+
+  /**
+   * Tells that no sentence follows. The speech fails when the process sends nothing for a minute.
+   * @param id The speech.
+   */
+  public endSaying(id: string): void;
+
+  /**
+   * Stops a speech. Its listener hears nothing more.
+   * @param id The speech.
+   */
+  public stopSaying(id: string): void;
+
+  /** Stops the process and waits for its end; whatever isn't finished fails. */
   public stopAsync(): Promise<void>;
 }
 

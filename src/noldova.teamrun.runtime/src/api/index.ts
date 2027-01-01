@@ -160,6 +160,8 @@ export type { IPageToolRegistry } from "../interfaces/pages/i-page-tool-registry
 export { Pages } from "../services/pages/pages.js";
 export { VoiceEngineMessage } from "../enums/voice-engine-message.js";
 export type { ISherpa, ISherpaHeard, ISherpaRecognizer, ISherpaSpeaker, ISherpaStream, ISherpaWave } from "../interfaces/voice/i-sherpa.js";
+export type { IHearingListener } from "../interfaces/voice/i-hearing-listener.js";
+export type { ISpeechListener } from "../interfaces/voice/i-speech-listener.js";
 export type { IVoiceHearing } from "../interfaces/voice/i-voice-hearing.js";
 export type { IVoiceSpeech } from "../interfaces/voice/i-voice-speech.js";
 export type { IVoiceProgramHost } from "../interfaces/voice/i-voice-program-host.js";
@@ -173,4 +175,5 @@ export { VoiceEngine } from "../services/voice/voice-engine.js";
 export { VoiceEngineProgram } from "../services/voice/voice-engine-program.js";
 export { VoiceFolder } from "../services/voice/voice-folder.js";
 export { VoiceProcess } from "../services/voice/voice-process.js";
+export { VoiceService } from "../services/voice/voice-service.js";
 export { VoiceSound } from "../services/voice/voice-sound.js";

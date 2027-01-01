@@ -41,6 +41,12 @@ export class Resources {
   public static readonly askCancelled: JsonObject = { error: "Cancelled", text: "The question was cancelled." };
   public static readonly askFailed: JsonObject = { error: "AskFailed", text: "The provider did not answer the question." };
 
+  public static readonly isVoiceOn: boolean = false;
+  public static readonly voiceFolder: string = "voice";
+  public static readonly voiceSoundMost: number = 1024 * 1024;
+  public static readonly voiceTextMost: number = 500;
+  public static readonly voiceAnswerMilliseconds: number = 60_000;
+  public static readonly voiceEngineEnded: string = "The speech process ended before it answered.";
   public static readonly voiceHearStep: number = 11_200;
   public static readonly voicePieceLength: number = 128_000;
   public static readonly voicePieceLeast: number = 64_000;
@@ -1099,6 +1105,10 @@ export class Resources {
   public static readonly toolTextPartLength: number = 80_000;
   public static readonly toolAnswerBytes: number = 2 * 1024 * 1024 - 128 * 1024;
   public static readonly toolAnswerCut: string = "The rest of this answer was left out, because one answer holds at most about 2 MB. Ask for less at once where the tool allows it.";
+
+  public static formatVoiceTooLong(most: number): string {
+    return `The speech process takes at most ${most} characters at once.`;
+  }
 
   public static formatAutomationRepositoryHidden(repository: string): string {
     return `GitHub doesn't show ${repository} to the signed-in account.`;

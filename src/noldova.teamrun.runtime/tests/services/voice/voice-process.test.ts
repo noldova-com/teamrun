@@ -89,9 +89,9 @@ export class VoiceProcessTests {
     timer.advance(299_999);
     const before = this.started[0]?.stops;
     timer.advance(1);
-    await this.untilAsync(() => this.ends === 1);
+    await this.untilAsync(() => this.started[0]?.stops === 1);
 
-    Assert.areEqual("0,1", [before, this.started[0]?.stops].join());
+    Assert.areEqual("0,1", [before, this.ends].join());
   }
 
   @TestMethod

@@ -49,11 +49,13 @@ export class VoiceProcess {
     this.idle.stop();
     const running = this.running;
     this.running = null;
-    if (!Object.isNull(running))
+    if (!Object.isNull(running)) {
       this.ending = running.then(async t => {
         await t.stopAsync();
         await t.exited;
       }).catch(() => undefined);
+      this.onEnded();
+    }
     await this.ending;
   }
 
@@ -87,16 +89,13 @@ export class VoiceProcess {
   private read(line: string, start: number): void {
     if (!this.isRunning(start))
       return;
-    let message: JsonReader;
+    this.idle.start();
     try {
-      message = JsonReader.parse(line);
+      this.onMessage(JsonReader.parse(line));
     }
     catch {
       this.end(start);
-      return;
     }
-    this.idle.start();
-    this.onMessage(message);
   }
 
   private end(start: number): void {
@@ -109,8 +108,10 @@ export class VoiceProcess {
   }
 
   private leave(start: number): void {
-    if (start === this.starts)
-      this.running = null;
+    if (!this.isRunning(start))
+      return;
+    this.idle.stop();
+    this.running = null;
     this.onEnded();
   }
 }

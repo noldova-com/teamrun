@@ -150,6 +150,7 @@ import { AutomationNotices } from "./automation-notices.js";
 import { AutomationProposeTool } from "./automation-propose-tool.js";
 import { ReplyFailureNotices } from "./reply-failure-notices.js";
 import { LastingWorkReport } from "./lasting-work-report.js";
+import { VoiceService } from "./voice/voice-service.js";
 import { WaitingAnswers } from "./waiting-answers.js";
 import { ReplyAwake } from "./reply-awake.js";
 import { ReplyWork } from "./reply-work.js";
@@ -256,6 +257,7 @@ export class RuntimePart implements IRuntimePart {
   private automations: AutomationsService | null = null;
   private automationNotices: AutomationNotices | null = null;
   private works: WorksService | null = null;
+  private voice: VoiceService | null = null;
   private awaited: WorkingMethod[] = [];
   private sweepStop: AbortController | null = null;
   private recorder: PushRecorder | null = null;
@@ -343,6 +345,8 @@ export class RuntimePart implements IRuntimePart {
       this.automations = null;
       await this.works?.stopAsync();
       this.works = null;
+      await this.voice?.stopAsync();
+      this.voice = null;
       await this.mover?.[Symbol.asyncDispose]();
       this.mover = null;
       await this.pages?.closeAsync();
@@ -539,6 +543,7 @@ export class RuntimePart implements IRuntimePart {
     const works = new WorksService(database, windows, events, new NodeTimer(), context.log);
     this.works = works;
     this.subscriptions.push(events.subscribe(works));
+    this.voice = VoiceService.of(context);
     const dispatcher = new RequestDispatcher(kinds, providers, projects, chats, messages, approvals, engine, teammates, events, drafts, folder,
       tasks, planUsage, new ReadingPositionsService(database), windows, sharedServers, grants, acpAgents, organization, context.log, apiKeys,
       new InstructionsService(database, events), new PersonFlagsService(database, events), new BranchPushesService(database, events),
