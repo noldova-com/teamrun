@@ -16186,7 +16186,11 @@ export declare class MessagePageParams {
    * With `shortensSteps` too, a page before a sequence, with no `afterSequence`, comes in one of two forms: as described here while the core keeps a
    * light copy of a message among the `limit` sequences before the cursor, and otherwise as with `shortensSteps` alone, with up to `limit` messages and
    * the steps of folded replies. The caller can't tell which one comes, so it allows for both lengths and both forms of a reply, and asks again while
-   * `hasEarlier` is set and it needs more. Every other page, one around a message included, always comes as described here.
+   * `hasEarlier` is set and it needs more. Every other page, one around a message included, comes as described here whatever
+   * copies there are.
+   *
+   * When a read meets damage in the database, any of these pages comes as without `foldsReplies`, with a note in the place of each message that
+   * can't be read. One around a message then starts at that message, with none before it, and `hasEarlier` tells whether there are any.
    */
   public readonly foldsReplies: boolean;
   /**

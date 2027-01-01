@@ -1036,7 +1036,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A read of the rows just before or after the ones held is such a page too.
   A block of rows the list asks for, such as after a jump, is asked for with both `foldsReplies` and `shortensSteps`, and the window asks again until the block is whole (`ChatStoreService.fetchBlock`).
   The core reads such a block as a light page when any of its messages has a light copy, and otherwise as a page with `shortensSteps`, since light pages of whole long replies end early and would need several requests, one after the other.
-  Only a page before a sequence has this choice: the newest page, a page after a sequence and one around a message are light pages whenever `foldsReplies` is set.
+  Only a page before a sequence has this choice: the newest page, a page after a sequence and one around a message are light pages with `foldsReplies`, whatever copies there are.
+  When a read meets damage in the database, the core reads any of these pages again as without `foldsReplies` (`DatabaseDamage.recoverAsync`), and one around a message then starts at that message, with none before it.
   The window reads no earlier steps of a reply that stays in a closed line (`SentMessage.staysInLine`), only once the person opens the line or the reply shows as a row of its own (`ChatStoreService.completeShown`), and after a failed read again when the person opens the line again or the chat is read again.
   The window reads the other replies' earlier steps one reply at a time, the one nearest the newest place the list asked for first and none whose row is no longer held, with `MessageDetailsPage` and `shortensSteps`, so their long strings too load only when a step is opened.
   The window runs one history read at a time, `historyReadsAtOnce`, starting the waiting one nearest the middle of the view first, so the rows in view aren't served behind their neighbours.

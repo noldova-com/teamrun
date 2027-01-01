@@ -2822,7 +2822,9 @@ export interface IMessagesService {
    * fill a view, and the replies a folded line holds come without most of their steps, each with `hasEarlierDetails` and `files`.
    * With both flags, a page before a sequence, with no `afterSequence`, is such a page only while one of the `limit` sequences before the cursor
    * has a light copy; otherwise it's read as with `shortensSteps` alone. The newest page, a page after a sequence and a page around a message
-   * always follow `foldsReplies`.
+   * follow `foldsReplies` whatever copies there are. When a read meets damage in the database, the page is read again as without `foldsReplies`,
+   * whichever page it is, with a note in the place of each message that can't be read; one around a message then starts at that message, with
+   * none before it, and says so with `hasEarlier`.
    * @param params The conversation id, the limit, the flags, and at most one cursor, or with `foldsReplies` both for a page around a message.
    * @param transaction The transaction to read in, or none for its own.
    * @param signal Stops the read before its next statement once it aborts; a statement already running ends first.
