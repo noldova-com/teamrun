@@ -4072,7 +4072,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   It notes what every check finds, and checks by itself when a version's day ends and at the latest every 6 hours (`providerUpdateCheckInterval`), through `ToolUpdateChecks` like the others.
   Only a check TeamRun may make by itself installs or offers a version (`CheckedKind.isUnasked`); the person's own Check for updates only starts the version's day.
   An update that waits or downloads is dropped as soon as the person chooses `Ask` or turns the checks off (`Dropped`), and both settings are read again after its wait; a dropped version isn't a cancelled one, so it is offered or installed later as the settings say.
-  Update sends the version its button or line showed, and Core refuses it when that is no longer the installation's `update`, so a click never installs a version the person didn't see.
+  Update sends the version its button or line showed, and Core refuses it when that is no longer the installation's `update` or the program is gone, so a click never installs a version the person didn't see.
+  While no install runs, a click for the version that is installed already, such as from a second window, changes nothing and succeeds.
   Before any update installs, one the person starts too, the versions are read once more, and another version to update to ends it without installing (`Superseded`); each installer then names the version it read before it changes anything (`chosen`), and any other than the one wanted, or one pulled back, ends it too.
   Update in the notification asks for the version it names, `ProviderKindInstall` with a `version`: only the version last offered is taken, by the same two reads, and otherwise the request fails with why nothing was installed.
   `ProviderUpdateRecord` keeps the version the installer named, also for an install the person started.

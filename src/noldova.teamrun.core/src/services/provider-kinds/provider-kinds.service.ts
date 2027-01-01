@@ -317,7 +317,7 @@ export class ProviderKindsService implements IProviderKindsService {
   }
 
   private async installOfferedAsync(kind: string, installation: IProviderKindInstallation, version: string): Promise<ProviderKindInstallation> {
-    if (this.versions.get(kind)?.update !== version && this.lastUpdates.get(kind)?.offeredVersion !== version)
+    if (!installation.isInstalled || (this.versions.get(kind)?.update !== version && this.lastUpdates.get(kind)?.offeredVersion !== version))
       throw new ServiceException(ErrorCode.Conflict, this.formatNotOffered(kind, version), [kind]);
     return await this.installWantedAsync(kind, installation, version);
   }
@@ -382,7 +382,7 @@ export class ProviderKindsService implements IProviderKindsService {
       return false;
     if (run.unasked?.isWanted === false)
       run.drop();
-    else if (versions.update !== wanted)
+    else if (!installation.isInstalled || versions.update !== wanted)
       run.supersede(Object.isNull(versions.latest) ? this.formatNotChecked(kind, wanted) : this.formatNotOffered(kind, wanted), true);
     return run.outcome === ProviderUpdateOutcome.Cancelled;
   }

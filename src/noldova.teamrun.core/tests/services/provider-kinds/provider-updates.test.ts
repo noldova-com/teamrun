@@ -412,11 +412,15 @@ export class ProviderUpdatesTests {
     await installation.read;
     await updates.whenIdleAsync();
     const again = await kinds.install(new ProviderKindInstallParams("agy", "2.0.0"));
+    installation.versions = new ProviderKindVersions("2.0.0", "3.0.0");
+    await ProviderUpdatesTests.checkAsync(kinds, updates);
+    const outdated = await kinds.install(new ProviderKindInstallParams("agy", "2.0.0"));
 
     Assert.areEqual(Resources.formatVersionNotOffered("Fake provider", "1.5.0"), other);
     Assert.areEqual(Resources.formatVersionNotChecked("Fake provider", "2.0.0"), unread);
     Assert.areEqual(gone, replaced);
     Assert.areEqual("Installed 2.0.0 2", `${again.state} ${String(again.version)} ${installation.installs}`);
+    Assert.areEqual("Installed 2.0.0 3.0.0", `${outdated.state} ${String(outdated.version)} ${String(outdated.update)}`);
     Assert.areEqual("2.0.0", (await host.context.providerUpdates.listAsync())[0]?.updatedVersion);
   }
 
@@ -512,14 +516,14 @@ export class ProviderUpdatesTests {
 
   @TestMethod
   public async installsNothingWhenTheVersionAWindowStillShowsIsNoLongerTheUpdateOnceItsClickArrives(): Promise<void> {
-    for (const isGone of [false, true]) {
+    for (const [isInstalled, latest] of [[true, "2.0.1"], [false, "2.0.1"], [false, "2.0.0"]] as const) {
       await using host = await CoreHost.createAsync();
       const [installation, kinds] = ProviderUpdatesTests.provider(host);
       using updates = await ProviderUpdatesTests.startAsync(host, kinds, new RecordingProviderUpdateNotices());
       await ProviderUpdatesTests.checkAsync(kinds, updates);
       const shown = ProviderUpdatesTests.shown(await kinds.listInstallations())?.update ?? null;
-      installation.isInstalled = !isGone;
-      installation.versions = new ProviderKindVersions(isGone ? null : "1.0.0", "2.0.1");
+      installation.isInstalled = isInstalled;
+      installation.versions = new ProviderKindVersions(isInstalled ? "1.0.0" : null, latest);
       await ProviderUpdatesTests.checkAsync(kinds, updates);
 
       const failure = await Assert.throwsAsync(() => kinds.install(new ProviderKindInstallParams("agy", shown)), ServiceException);
@@ -528,6 +532,40 @@ export class ProviderUpdatesTests {
       Assert.areEqual(Resources.formatVersionNotOffered("Fake provider", "2.0.0"), failure.message);
       Assert.areEqual(0, installation.installs);
     }
+  }
+
+  @TestMethod
+  public async installsNothingWhenTheProgramIsRemovedWhileItsVersionsAreReadOnceMore(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [installation, kinds] = ProviderUpdatesTests.provider(host);
+    using updates = await ProviderUpdatesTests.startAsync(host, kinds, new RecordingProviderUpdateNotices());
+    await ProviderUpdatesTests.checkAsync(kinds, updates);
+
+    installation.holdReads = true;
+    const refusal = Assert.throwsAsync(() => kinds.install(params), ServiceException);
+    installation.isInstalled = false;
+    installation.versions = new ProviderKindVersions(null, "2.0.0");
+    installation.holdReads = false;
+    await installation.answerRead();
+    const failure = await refusal;
+
+    Assert.areEqual(Resources.formatVersionNotOffered("Fake provider", "2.0.0"), failure.message);
+    Assert.areEqual(0, installation.installs);
+  }
+
+  @TestMethod
+  public async updatesAProgramThatIsThereButDoesNotReportItsVersion(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [installation, kinds] = ProviderUpdatesTests.provider(host);
+    installation.versions = new ProviderKindVersions(null, "2.0.0");
+    using updates = await ProviderUpdatesTests.startAsync(host, kinds, new RecordingProviderUpdateNotices());
+    await ProviderUpdatesTests.checkAsync(kinds, updates);
+
+    const update = kinds.install(new ProviderKindInstallParams("agy", "2.0.0"));
+    await host.until("the install", () => installation.installs === 1);
+    ProviderUpdatesTests.complete(installation, "2.0.0");
+
+    Assert.areEqual("Installed", (await update).state);
   }
 
   private static provider(host: CoreHost, kind: string = "agy", checks: FakeToolUpdateChecks = new FakeToolUpdateChecks(true)): readonly [FakeProviderKindInstallation, ProviderKindsService] {
