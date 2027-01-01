@@ -51,7 +51,7 @@ Sign-in finishes in one of two places:
 - **In your browser,** for Codex, Grok and Antigravity: the row says "Signing in: finish in your browser".
   If the page didn't open, **Didn't open?** offers **Copy link** and **Open sign-in page**.
 - **In a terminal,** for Claude Code, GitHub Copilot, OpenCode, Cursor, fx, Muse Code and Pi: TeamRun runs the tool's own sign-in command in a terminal below, and checks the sign-in when the command ends.
-  If you hide the terminal with its ×, **Show terminal** brings it back.
+  While the sign-in is running, you can hide the terminal with its × and bring it back with **Show terminal**.
 
 **Cancel** stops a sign-in.
 If the terminal closes before you're signed in, the row says so, with **Sign in again**.
