@@ -2350,6 +2350,23 @@ export declare class TailBuffer {
 }
 
 /**
+ * A permission mode an agent takes from another provider's settings, as {@link IAcpAgent.readInheritedModeAsync} found it.
+ */
+export declare class InheritedMode {
+  /** The settings file's path. */
+  public readonly file: string;
+  /** The mode the file names, or `null` when the file couldn't be checked. */
+  public readonly mode: string | null;
+
+  /**
+   * Initializes the inherited mode.
+   * @param file The settings file's path.
+   * @param mode The mode the file names, or `null`.
+   */
+  public constructor(file: string, mode: string | null);
+}
+
+/**
  * The ACP session a turn runs in, as `session/load` or `session/new` answered.
  */
 export declare class AcpSession {
@@ -8520,18 +8537,26 @@ export declare class Resources {
    */
   public static formatGrokInheritedMode(file: string, mode: string): string;
   /**
+   * Formats the reason a Grok chat that asks the person can't run: TeamRun couldn't check a settings file Grok also reads.
+   * @param file The settings file's path.
+   * @returns Such as "TeamRun couldn't check whether /home/ada/.claude/settings.json lets Grok run commands without asking, because the file is too large
+   * or nested too deeply. Make it smaller, or choose Always-approve for Grok.".
+   */
+  public static formatGrokInheritedModeUnread(file: string): string;
+  /**
    * Formats the error of a turn that ended before its prompt was sent.
    * @param reason The reason, a sentence of its own.
    * @returns "Your message wasn't sent.", then the reason.
    */
   public static formatMessageNotSent(reason: string): string;
   /**
-   * Notes on a woken reply that TeamRun stopped it, since a permission setting the provider read as its session opened lets it run commands without
-   * asking and the chat's mode asks.
-   * @param reason The reason, a sentence of its own.
-   * @returns "TeamRun stopped this reply before it ran any tool.", then the reason.
+   * Notes on a woken reply that TeamRun stopped it, since the inherited mode found earlier in the session could let Grok run commands without asking and
+   * the chat's mode asks. It doesn't say what the file holds now.
+   * @param file The settings file's path.
+   * @returns Such as "Earlier in this session, /home/ada/.claude/settings.json could let Grok run commands without asking, so TeamRun stopped this reply
+   * before it ran any tool. Your next message checks the file again.".
    */
-  public static formatWakeStoppedForInheritedMode(reason: string): string;
+  public static formatWakeStoppedForInheritedMode(file: string): string;
   /**
    * Notes on a woken reply that TeamRun stopped it before any tool, since the provider was started to approve its own tools and the chat's mode or Plan
    * first now asks for less; the session is closed, so the next message starts the provider again.
@@ -17953,12 +17978,14 @@ export interface IAcpAgent {
   readMissingTools?(initialized: JsonReader): string | null;
 
   /**
-   * Reads, before a chat turn's session opens, whether a permission setting of another provider that the agent also reads lets it run commands without
-   * asking: the path of its file, or `null` when none is found, which doesn't say that the agent asks. Absent for an agent that reads no such setting.
+   * Reads a permission mode of another provider's settings that the agent also takes: before a chat turn's session opens, and again when a failed resume
+   * starts a second process. Absent for an agent that takes no such mode.
    * @param environment The environment the turn launched the agent with.
    * @param workingDirectory The turn's folder, or `null` for the agent's own.
+   * @returns The mode that lets the agent run commands without asking, or the file that couldn't be checked; `null` when neither was found, which doesn't
+   * say that the agent asks.
    */
-  readInheritedModeAsync?(environment: NodeJS.ProcessEnv, workingDirectory: string | null): Promise<string | null>;
+  readInheritedModeAsync?(environment: NodeJS.ProcessEnv, workingDirectory: string | null): Promise<InheritedMode | null>;
 
   /**
    * Reads the instruction files the agent's tool doesn't read itself in TeamRun: the person's own from their home, and the project's where the tool
@@ -19176,7 +19203,7 @@ export declare class GrokAgent implements IAcpAgent {
     home?: GrokHome, shortHome?: GrokShortHome, launchDirectory?: string);
 
   /** Reads {@link GrokInheritedMode}'s files. */
-  public readInheritedModeAsync(environment: NodeJS.ProcessEnv, workingDirectory: string | null): Promise<string | null>;
+  public readInheritedModeAsync(environment: NodeJS.ProcessEnv, workingDirectory: string | null): Promise<InheritedMode | null>;
   /**
    * Launches Grok in the provider's Grok home, with `GrokEnvironment`, from the turn's folder, or the launch folder without one, with
    * `--permission-mode bypassPermissions` for Always-approve and `--permission-mode default` otherwise, and without its own sub-agents in a read-only
@@ -21444,19 +21471,22 @@ export declare class GrokMcpServersReader implements IAcpOwnMcpServersReader {
 }
 
 /**
- * The permission mode Grok takes from Claude Code's settings: `permissions.defaultMode`, else a top-level `defaultMode`, in `.claude/settings.local.json`
- * and `.claude/settings.json` of the chat's folder and each folder above it up to the repository's root, then of the person's home. The first file that
- * names a mode decides. Grok leaves out a project's files in a folder the person doesn't trust, so the home's files are also read alone.
+ * The permission mode Grok takes from Claude Code's settings, `permissions.defaultMode` or, when that field is absent, a top-level `defaultMode`.
  */
 export declare class GrokInheritedMode {
   /**
-   * Finds the file whose mode lets Grok run commands without asking, `bypassPermissions` or `auto`. A file that is missing, can't be read or isn't
-   * JSON names no mode.
+   * Looks for a mode that lets Grok run commands without asking, `bypassPermissions` or `auto`, in two searches, each ended by the first file that names a
+   * mode or can't be checked. The first reads `.claude/settings.local.json` and `.claude/settings.json` in the chat's folder, in each folder above it up to
+   * the repository's root, and in the person's home; when the home itself is the repository's root, it skips the folders between. The second runs when the
+   * first finds nothing, and reads only the home's two files, since Grok leaves out a project's files in a folder the person doesn't trust.
+   *
+   * A file that is missing, unreadable or not JSON, or isn't a regular file, names no mode, and neither does a mode that isn't text. A file larger than
+   * `Resources.maximumConfigurationBytes`, or JSON that `JsonReader` refuses for its depth or a number, can't be checked.
    * @param environment The environment Grok is launched with, for the person's home folder.
    * @param workingDirectory The chat's folder, or `null` for the home's files only.
-   * @returns The file's path, or `null` when none names such a mode.
+   * @returns The mode and its file, the file that can't be checked, or `null`.
    */
-  public static readAsync(environment: NodeJS.ProcessEnv, workingDirectory: string | null): Promise<string | null>;
+  public static readAsync(environment: NodeJS.ProcessEnv, workingDirectory: string | null): Promise<InheritedMode | null>;
 }
 
 /**
@@ -22136,10 +22166,10 @@ export declare class AcpKeptSession {
   public readonly commands: AcpCommands;
 
   /**
-   * The file whose permission setting lets the agent run commands without asking, as {@link IAcpAgent.readInheritedModeAsync} gave it for the session's last turn
-   * or, when it gave none, for an earlier one; `null` when it gave none for any.
+   * What {@link IAcpAgent.readInheritedModeAsync} gave for the session's last turn or, when it gave `null`, for an earlier turn on the same process; `null`
+   * when it gave `null` for each.
    */
-  public readonly inherited: string | null;
+  public readonly inherited: InheritedMode | null;
 
   /**
    * Initializes the kept session.
@@ -22156,7 +22186,7 @@ export declare class AcpKeptSession {
    * @param revoke Revokes the kept token.
    * @param channel The last turn's channel, which tells whether background work runs.
    * @param commands The commands the agent listed for the session.
-   * @param inherited The file whose permission setting lets the agent run commands without asking, or `null`.
+   * @param inherited The inherited mode the session's turns found, or `null`.
    * @param timer Tells the time for both limits.
    * @param idleLimit How long the session stays open with no turn and no background work, in milliseconds.
    * @param silenceLimit How long background work keeps the session open while it is silent, in milliseconds.
@@ -22164,7 +22194,7 @@ export declare class AcpKeptSession {
    * @param stopWork Stops the session's background work and closes it once the work falls silent.
    */
   public constructor(client: AcpClient, environment: NodeJS.ProcessEnv, sessionId: string, key: string, params: string, initialized: JsonReader, started: JsonReader,
-    toolsUnlisted: boolean, sender: string | null, token: string | null, revoke: () => void, channel: AcpChannel, commands: AcpCommands, inherited: string | null, timer: ITimer,
+    toolsUnlisted: boolean, sender: string | null, token: string | null, revoke: () => void, channel: AcpChannel, commands: AcpCommands, inherited: InheritedMode | null, timer: ITimer,
     idleLimit: number, silenceLimit: number, close: (kept: AcpKeptSession) => void, stopWork: (kept: AcpKeptSession) => void);
 
   /** Whether no background work runs in the session. */

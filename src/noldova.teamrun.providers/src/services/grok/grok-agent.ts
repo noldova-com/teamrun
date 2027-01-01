@@ -30,6 +30,7 @@ import { AcpLaunch } from "../../models/acp-launch.js";
 import type { AcpModelMember } from "../../models/acp-model-member.js";
 import type { AcpPermissionSwitch } from "../../models/acp-permission-switch.js";
 import { CommandSource } from "../../models/command-source.js";
+import type { InheritedMode } from "../../models/inherited-mode.js";
 import type { ProcessCommand } from "../../models/process-command.js";
 import { ProviderAbilityTable } from "../../models/provider-ability-table.js";
 import { Resources } from "../../resources.js";
@@ -118,7 +119,7 @@ export class GrokAgent implements IAcpAgent {
     this.launchDirectory = launchDirectory;
   }
 
-  public readInheritedModeAsync(environment: NodeJS.ProcessEnv, workingDirectory: string | null): Promise<string | null> {
+  public readInheritedModeAsync(environment: NodeJS.ProcessEnv, workingDirectory: string | null): Promise<InheritedMode | null> {
     return GrokInheritedMode.readAsync(environment, workingDirectory);
   }
 

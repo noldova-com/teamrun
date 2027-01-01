@@ -5360,12 +5360,18 @@ export class Resources {
       + `Change that setting, or choose ${Resources.grokAlwaysApproveModeName} for ${Resources.grokDisplayName}.`;
   }
 
+  public static formatGrokInheritedModeUnread(file: string): string {
+    return `TeamRun couldn't check whether ${file} lets ${Resources.grokDisplayName} run commands without asking, because the file is too large or nested too deeply. `
+      + `Make it smaller, or choose ${Resources.grokAlwaysApproveModeName} for ${Resources.grokDisplayName}.`;
+  }
+
   public static formatMessageNotSent(reason: string): string {
     return `Your message wasn't sent. ${reason}`;
   }
 
-  public static formatWakeStoppedForInheritedMode(reason: string): string {
-    return `TeamRun stopped this reply before it ran any tool. ${reason}`;
+  public static formatWakeStoppedForInheritedMode(file: string): string {
+    return `Earlier in this session, ${file} could let ${Resources.grokDisplayName} run commands without asking, so TeamRun stopped this reply before it ran any tool. `
+      + "Your next message checks the file again.";
   }
 
   public static formatWakeStoppedForLaunchMode(kind: string): string {

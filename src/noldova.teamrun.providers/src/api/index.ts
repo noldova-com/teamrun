@@ -128,6 +128,7 @@ export { EditPatch } from "../models/edit-patch.js";
 export { CommandResult } from "../models/command-result.js";
 export { CommandSource } from "../models/command-source.js";
 export { HandlerSubscription } from "../models/handler-subscription.js";
+export { InheritedMode } from "../models/inherited-mode.js";
 export { InstructionFile } from "../models/instruction-file.js";
 export { JsonRpcError } from "../models/json-rpc-error.js";
 export { LocatedExecutable } from "../models/located-executable.js";

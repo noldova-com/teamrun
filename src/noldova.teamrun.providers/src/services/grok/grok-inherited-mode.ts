@@ -6,19 +6,21 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { stat } from "node:fs/promises";
 import { join } from "node:path";
 
 import "@noldova/context.core";
-import { JsonReader } from "@noldova/context.json";
+import { JsonException, type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import { ProfileFolderPath } from "@noldova/teamrun.protocol";
 
+import { InheritedMode } from "../../models/inherited-mode.js";
 import { Resources } from "../../resources.js";
 import { ConfigurationText } from "../configuration-text.js";
 import { PersonInstructions } from "../person-instructions.js";
 import { UsualFolder } from "../usual-folder.js";
 
 export class GrokInheritedMode {
-  public static async readAsync(environment: NodeJS.ProcessEnv, workingDirectory: string | null): Promise<string | null> {
+  public static async readAsync(environment: NodeJS.ProcessEnv, workingDirectory: string | null): Promise<InheritedMode | null> {
     const home = UsualFolder.home(environment);
     const own = GrokInheritedMode.filesIn(home);
     const project = Object.isNull(workingDirectory) ? [] : GrokInheritedMode.foldersOf(workingDirectory, home).flatMap(t => GrokInheritedMode.filesIn(t));
@@ -34,28 +36,40 @@ export class GrokInheritedMode {
       : [...PersonInstructions.foldersOf(workingDirectory)].reverse();
   }
 
-  private static async looseningAsync(files: readonly string[]): Promise<string | null> {
+  private static async looseningAsync(files: readonly string[]): Promise<InheritedMode | null> {
     for (const file of files) {
-      const mode = await GrokInheritedMode.modeInAsync(file);
-      if (!Object.isNull(mode))
-        return Resources.grokLooseningModes.includes(mode) ? file : null;
+      const found = await GrokInheritedMode.modeInAsync(file);
+      if (!Object.isNull(found))
+        return Object.isNull(found.mode) || Resources.grokLooseningModes.includes(found.mode) ? found : null;
     }
     return null;
   }
 
-  private static async modeInAsync(file: string): Promise<string | null> {
+  private static async modeInAsync(file: string): Promise<InheritedMode | null> {
+    const stats = await stat(file).catch(() => null);
+    if (!Object.isNull(stats) && (!stats.isFile() || stats.size > Resources.maximumConfigurationBytes))
+      return stats.isFile() ? new InheritedMode(file, null) : null;
     try {
       const text = await ConfigurationText.readAsync(file, t => t, t => t);
-      return Object.isNull(text) ? null : GrokInheritedMode.modeOf(JsonReader.parse(text));
+      const mode = Object.isNull(text) ? null : GrokInheritedMode.modeOf(JsonReader.parseValue(text));
+      return Object.isNull(mode) ? null : new InheritedMode(file, mode);
     }
-    catch {
-      return null;
+    catch (error) {
+      return error instanceof JsonException && !(error.cause instanceof SyntaxError) ? new InheritedMode(file, null) : null;
     }
   }
 
-  private static modeOf(settings: JsonReader): string | null {
-    const permissions = settings.hasField(Resources.claudePermissionsField) ? settings.readNullableObject(Resources.claudePermissionsField) : null;
-    const named = permissions?.hasField(Resources.claudeDefaultModeField) === true ? permissions : settings;
-    return named.readOptionalString(Resources.claudeDefaultModeField) ?? null;
+  private static modeOf(settings: JsonValue): string | null {
+    const nested = GrokInheritedMode.fieldOf(GrokInheritedMode.fieldOf(settings, Resources.claudePermissionsField), Resources.claudeDefaultModeField);
+    const mode = Object.isUndefined(nested) ? GrokInheritedMode.fieldOf(settings, Resources.claudeDefaultModeField) : nested;
+    return Object.isString(mode) ? mode : null;
+  }
+
+  private static fieldOf(value: JsonValue | undefined, name: string): JsonValue | undefined {
+    return GrokInheritedMode.isJsonObject(value) ? value[name] : undefined;
+  }
+
+  private static isJsonObject(value: JsonValue | undefined): value is JsonObject {
+    return Object.isObject(value) && !Array.isArray(value);
   }
 }

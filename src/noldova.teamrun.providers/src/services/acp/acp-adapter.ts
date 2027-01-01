@@ -47,6 +47,7 @@ import { AcpSession } from "../../models/acp-session.js";
 import { AcpSpeedSelection } from "../../models/acp-speed-selection.js";
 import type { AppServerClientInfo } from "../../models/app-server-client-info.js";
 import { CurrentAcpClient } from "../../models/current-acp-client.js";
+import type { InheritedMode } from "../../models/inherited-mode.js";
 import { LaunchedAcpClient } from "../../models/launched-acp-client.js";
 import { ProcessOrigin } from "../../models/process-origin.js";
 import type { ProviderTimings } from "../../models/provider-timings.js";
@@ -334,7 +335,7 @@ export class AcpAdapter implements IProviderAdapter {
     let launchEnvironment: NodeJS.ProcessEnv = this.agent.baseEnvironment;
     let sessionId: string | null = null;
     let hooked = true;
-    let inherited: string | null = null;
+    let inherited: InheritedMode | null = null;
     let observed = new ObservedSettings(kindId, null, null, null);
     let confirming: Promise<boolean> | null = null;
     const interruptWait = new AbortController();
@@ -402,7 +403,7 @@ export class AcpAdapter implements IProviderAdapter {
         ? this.stopWakeAsync(client, sessionId, t, Resources.formatWakeStoppedForLaunchMode(this.descriptor.displayName))
         : !Object.isUndefined(unchecked) ? this.stopWakeAsync(client, sessionId, t, Resources.formatWakeStoppedForUncheckedMode(this.descriptor.displayName, unchecked.name))
           : !Object.isNull(inherited) && this.asksPerson(planned)
-            ? this.stopWakeAsync(client, sessionId, t, Resources.formatWakeStoppedForInheritedMode(this.inheritedReasonOf(inherited, planned)))
+            ? this.stopWakeAsync(client, sessionId, t, Resources.formatWakeStoppedForInheritedMode(inherited.file))
             : this.switchWakeMode(client, sessionId, t, planned));
       return woken;
     },
@@ -431,6 +432,8 @@ export class AcpAdapter implements IProviderAdapter {
       const launchArguments = request.isolated ? this.agent.titleSessionArguments ?? [] : AcpAdapter.folderArgumentsOf(this.agent.extraFolderOption, request.extraDirectories);
       const key = request.isolated ? null : AcpAdapter.keyOf(request, this.agent.extraFolderOption, approvedTools, await ServedToolNames.listAsync(request.tools, signal));
       const taken = await this.take(key, request, sender);
+      if (!Object.isNull(taken))
+        revoke = taken.revoke;
       const launched = taken ?? await this.createClient(request.provider, request.requested, false, request.environment, request.workingDirectory, approvedTools, shutdowns,
         launchArguments, !request.isolated, request.isolated, request.delegates, listener.secretWait ?? null);
       client = turnClient.set(launched.client);
@@ -449,9 +452,7 @@ export class AcpAdapter implements IProviderAdapter {
       hooked = Object.isUndefined(this.agent.toolGate) || !Object.isNull(this.agent.toolGate.metaOf(initialized));
       if (!Object.isUndefined(readOnlyMode) && !hooked)
         throw new SettingUnavailableException(Resources.formatModeUnavailable(this.descriptor.displayName, readOnlyMode.name));
-      inherited = await this.agent.readInheritedModeAsync?.({ ...launchEnvironment, ...request.environment }, request.workingDirectory) ?? taken?.inherited ?? null;
-      if (!Object.isNull(inherited) && this.asksPerson(request))
-        throw new SettingUnavailableException(Resources.formatMessageNotSent(this.inheritedReasonOf(inherited, request)));
+      inherited = await this.checkInheritedAsync(request, launchEnvironment, taken?.inherited ?? null);
       if (this.agent.authenticates && !this.canAuthenticate(initialized))
         throw new SignInException(this.agent.formatSignIn(request.provider));
       if (Object.isNull(taken))
@@ -483,6 +484,7 @@ export class AcpAdapter implements IProviderAdapter {
         client = turnClient.set(relaunched.client);
         launchEnvironment = relaunched.environment;
         await this.initialize(client);
+        inherited = await this.checkInheritedAsync(request, launchEnvironment, null);
         await this.authenticate(client);
         client.setListener(channel);
         this.channels.set(client, channel);
@@ -1127,8 +1129,12 @@ export class AcpAdapter implements IProviderAdapter {
     return planned.requested.mode !== this.agent.launchMode && Object.isUndefined(this.readOnlyModeOf(planned));
   }
 
-  private inheritedReasonOf(file: string, planned: TurnRequest): string {
-    return Resources.formatGrokInheritedMode(file, this.agent.modes.find(t => t.id === planned.requested.mode)?.name ?? Resources.grokDefaultModeName);
+  private async checkInheritedAsync(request: TurnRequest, environment: NodeJS.ProcessEnv, remembered: InheritedMode | null): Promise<InheritedMode | null> {
+    const inherited = await this.agent.readInheritedModeAsync?.({ ...environment, ...request.environment }, request.workingDirectory) ?? remembered;
+    if (Object.isNull(inherited) || !this.asksPerson(request))
+      return inherited;
+    throw new SettingUnavailableException(Resources.formatMessageNotSent(Object.isNull(inherited.mode) ? Resources.formatGrokInheritedModeUnread(inherited.file)
+      : Resources.formatGrokInheritedMode(inherited.file, this.agent.modes.find(t => t.id === request.requested.mode)?.name ?? Resources.grokDefaultModeName)));
   }
 
   private static wakePolicyOf(asked: TurnRequest, wake: WakeTurn): TurnRequest {

@@ -15,6 +15,7 @@ import type { AcpMcpTool } from "../models/acp-mcp-tool.js";
 import type { AcpModelMember } from "../models/acp-model-member.js";
 import type { AcpPermissionSwitch } from "../models/acp-permission-switch.js";
 import type { AcpSpeedOption } from "../models/acp-speed-option.js";
+import type { InheritedMode } from "../models/inherited-mode.js";
 import type { ProcessCommand } from "../models/process-command.js";
 import type { IAcpAccountReader } from "./i-acp-account.reader.js";
 import type { IAcpLevelReader } from "./i-acp-level.reader.js";
@@ -108,7 +109,7 @@ export interface IAcpAgent {
   listsToolsBeforeSession?(initialized: JsonReader): boolean;
   readUntrustedFolder?(initialized: JsonReader, environment: NodeJS.ProcessEnv, workingDirectory: string | null): string | null;
   readMissingTools?(initialized: JsonReader): string | null;
-  readInheritedModeAsync?(environment: NodeJS.ProcessEnv, workingDirectory: string | null): Promise<string | null>;
+  readInheritedModeAsync?(environment: NodeJS.ProcessEnv, workingDirectory: string | null): Promise<InheritedMode | null>;
   readHomeInstructions?(environment: NodeJS.ProcessEnv, workingDirectory: string | null): string | null;
   readRefusal?(text: string): Error | null;
   isLimitNotice?(text: string): boolean;
