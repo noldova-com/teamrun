@@ -7,6 +7,7 @@
  */
 import {
   Component,
+  DestroyRef,
   effect,
   ElementRef,
   EnvironmentInjector,
@@ -77,10 +78,22 @@ export class ProviderTerminalComponent {
         opened.dispose();
       });
     });
+    const growth = new ResizeObserver(() => this.followWhileFocused());
+    growth.observe(this.host.nativeElement);
+    inject(DestroyRef).onDestroy(() => growth.disconnect());
   }
 
   public focus(): void {
-    this.host.nativeElement.scrollIntoView({ block: "nearest" });
+    this.scrollIntoView();
     this.terminal()?.focus();
+  }
+
+  private followWhileFocused(): void {
+    if (this.host.nativeElement.contains(document.activeElement))
+      this.scrollIntoView();
+  }
+
+  private scrollIntoView(): void {
+    this.host.nativeElement.scrollIntoView({ block: "nearest" });
   }
 }

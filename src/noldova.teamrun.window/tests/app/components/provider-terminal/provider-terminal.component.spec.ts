@@ -11,6 +11,7 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { Resources } from "../../../../src/resources";
 import { CutTooltip } from "../../../fixtures/cut-tooltip.fixture";
+import { HistoryView } from "../../../fixtures/history-view.fixture";
 import { ProviderTerminalPart } from "../../../fixtures/provider-terminal-part.fixture";
 import { RealTerminals } from "../../../fixtures/real-terminals.fixture";
 import { RefusedSessionTerminals } from "../../../fixtures/refused-session-terminals.fixture";
@@ -51,6 +52,28 @@ describe("ProviderTerminalComponent", () => {
     await Wait.until(() => expect(part.terminals.disposed).toEqual(["session-1"]));
 
     expect([part.terminals.focused, part.closed]).toEqual([["session-1"], 1]);
+  });
+
+  it("stays in view while it grows with the focus in it, and leaves the scroll alone without the focus", async () => {
+    part = await ProviderTerminalPart.createAsync();
+    const scroller = document.createElement("div");
+    Object.assign(scroller.style, { height: "16rem", overflow: "auto" });
+    part.root.before(scroller);
+    scroller.append(part.root);
+    part.root.style.marginBlockStart = "10rem";
+    const terminal = part.one(".nol-teamrun-fake-terminal");
+
+    terminal.style.blockSize = "11rem";
+    await HistoryView.renderedFrameAsync();
+    await HistoryView.renderedFrameAsync();
+    const unfocused = scroller.scrollTop;
+    terminal.tabIndex = -1;
+    terminal.focus({ preventScroll: true });
+    terminal.style.blockSize = "12rem";
+    await Wait.until(() => expect(part.root.getBoundingClientRect().bottom).toBeLessThanOrEqual(scroller.getBoundingClientRect().bottom + 1));
+    scroller.replaceWith(part.root);
+
+    expect(unfocused).toBe(0);
   });
 
   it("disposes of its first session's terminal and opens the new one in its screen when its session changes", async () => {
