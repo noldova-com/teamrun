@@ -2771,8 +2771,8 @@ export interface IChatsService extends IGitHubAccountAnswers {
  */
 export interface IMessagesService {
   /**
-   * Waits for the work asked of this database connection before the call. It doesn't fail when the database can't answer: the work that follows meets
-   * that itself. Never wait for it inside a transaction of the same connection, which would then wait for its own end.
+   * Waits for the operations asked of this database connection before the call to complete. Ignores an error of the query it waits with, such as
+   * that the connection is closed. Never wait for it inside a transaction on the same connection, which would then wait for its own end.
    */
   whenFreeAsync(): Promise<void>;
 
@@ -14639,8 +14639,8 @@ export declare class SharedSteps {
   public static startAsync(messages: IMessagesService, clock?: IClock): Promise<SharedSteps>;
 
   /**
-   * Begins one step: at once, also while other work holds the database, when no other step was taken in this turn of the event loop, none waits in
-   * line and the last one begun doesn't wait for the database any more; in line otherwise.
+   * Begins one step. It begins at once, also while other work holds the database, when none waits in line and either no step began before or the
+   * last one's wait for the database ended in an earlier turn of the event loop. Otherwise it waits in line.
    * @param messages Tells when the database is free.
    */
   public static joinAsync(messages: IMessagesService): Promise<void>;
