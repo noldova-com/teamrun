@@ -3992,7 +3992,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Each step of a turn reports the turn's input and output tokens so far and, when a window is known, the step's prompt and answer tokens as the context used in that window, so the context gauge and compaction read a local turn as any other.
 - A Claude Code or Codex provider takes the same optional Server address, for a model server without a key, through the same `ModelServer` sign-in check and model list as Local models, and the same unencrypted warning.
   Since few use one, its field and hint are hidden by default, and Use your own server shows them: on the Providers tab's Add provider it stands beside Use an existing folder, in the provider dialog in the field's place.
-  They show at once for a provider that has an address, and for an address already typed for another kind in the same form; once shown, they stay until the form closes.
+  The field shows at once for a provider that has an address, and for an address already typed for another kind in the same form.
   `ToolThinking` keeps, of the levels the server names, those the tool sends: `output_config.effort` from low to max for Claude Code, and `reasoning.effort` from `none` to max for Codex.
   Claude Code sends high when no level is chosen, so TeamRun sends the server's default, else high, else the lowest level, and shows it as chosen; Codex sends none, so the model keeps its own default.
   A model whose server names no levels of its own offers none in either tool, as before, and a level a teammate saved is sent as it is.
