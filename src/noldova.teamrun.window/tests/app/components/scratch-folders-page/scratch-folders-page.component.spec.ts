@@ -17,6 +17,7 @@ import { ListNotArrayException } from "../../../../src/app/exceptions/list-not-a
 import { ScratchFoldersPageComponent } from "../../../../src/app/components/scratch-folders-page/scratch-folders-page.component";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { OrganizationCatalog } from "../../../../src/app/services/organization-catalog";
+import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { Resources } from "../../../../src/resources";
 import { ConfirmDialogPart } from "../../../fixtures/confirm-dialog-part.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
@@ -79,8 +80,9 @@ describe("ScratchFoldersPageComponent", () => {
   it("keeps every chat's words and Show contents in view as the page narrows to Settings' least width and widens again, also with long words", async () => {
     const title = "Trailnoteswithoutasinglespaceanywhere";
     PointedRow.applyLook();
-    onTestFinished(() => context.changeSetting(Resources.dateTimeFormatSetting, null));
+    onTestFinished(() => TimeFormatService.release(context));
     await createAsync([new Chat("c1", SampleData.project.id, "Trail notes", used, used), new Chat("c2", null, title, used, used)], () => {
+      TimeFormatService.register(context);
       context.changeSetting(Resources.dateTimeFormatSetting, "'Pacific time (LosAngelesCaliforniaUnitedStates): 'MMMM d, yyyy HH:mm");
       chat.chats = new Map([["c1", 3 * ScratchChat.megabyte], ["c2", 2048 * ScratchChat.megabyte]]);
       context.answer(MethodName.MessageListOpen, () => [SampleData.withStatus(SampleData.reply, MessageStatus.Running).toJson()]);
