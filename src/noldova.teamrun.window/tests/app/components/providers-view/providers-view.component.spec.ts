@@ -5330,12 +5330,13 @@ describe("ProvidersViewComponent", () => {
       button(".nol-teamrun-step-sign-in").click();
       await Wait.until(() => expect(terminals.launches).toHaveLength(1));
       await Wait.until(() => expect(texts("nol-teamrun-first-teammate .nol-teamrun-fake-terminal")).toEqual(["terminal-1"]));
+      await Wait.until(() => expect(embedded.focused).toEqual(["terminal-1"]));
       button(".nol-teamrun-close-terminal").click();
       await settle();
       const hidden = texts("nol-teamrun-first-teammate .nol-teamrun-fake-terminal");
 
       button(".nol-teamrun-step-show-terminal").click();
-      await Wait.until(() => expect(embedded.focused).toEqual(["terminal-1"]));
+      await Wait.until(() => expect(embedded.focused).toEqual(["terminal-1", "terminal-1"]));
 
       expect([hidden, texts("nol-teamrun-first-teammate .nol-teamrun-fake-terminal"), nameField().value, Object.isNull(step())])
         .toEqual([[], ["terminal-1"], "Coder", false]);
