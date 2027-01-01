@@ -12,7 +12,7 @@ import { userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { Chat, ChatListParams, EventName, MethodName, NotPutBackDoneParams, NotPutBackList, type NotPutBackNotice, Organization,
+import { Chat, ChatListParams, EventName, MethodName, NotPutBackDoneParams, NotPutBackList, NotPutBackNotice, Organization,
   OrganizationChat } from "@noldova/teamrun.protocol";
 import { ThemeMode, TooltipDirective } from "@noldova/ui.components.angular";
 import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
@@ -21,6 +21,7 @@ import { NotPutBackComponent } from "../../../../src/app/components/not-put-back
 import { ChatAction } from "../../../../src/app/enums/chat-action";
 import { FolderShowLabel } from "../../../../src/app/models/folder-show-label";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
+import { ConversationActions } from "../../../../src/app/services/conversation-actions";
 import { OrganizationCatalog } from "../../../../src/app/services/organization-catalog";
 import { NotPutBackStoreService } from "../../../../src/app/services/not-put-back-store.service";
 import { Resources } from "../../../../src/resources";
@@ -85,6 +86,24 @@ describe("NotPutBackComponent", () => {
     expect(shown).toEqual([["Another version of menu.html is in the folder “Files not put back”.",
       "Other versions of 2 files are in the folder “Files not put back 2”."], "Files not put back"]);
     expect([other, lines()]).toEqual([[[], 0], []]);
+  });
+
+  it("says that files another app saved are still in the chat's folder, which it shows, and never names it by a dot", async () => {
+    const left = (version: string, ...paths: readonly string[]): NotPutBackNotice =>
+      new NotPutBackNotice(version, map.rootPath, map.rootPath, ".", paths, version, "7:9");
+    const shown = vi.spyOn(context, "showInFolderAsync");
+    kept = [menu, left("v1", "menu.html"), left("v2", "images/map.png", "menu.html"), left("v3")];
+    await render("c1", 4);
+
+    expect(lines()).toEqual(["Another version of menu.html is in the folder “Files not put back”.",
+      "Another app saved menu.html while TeamRun was putting files back. It's still in this chat's folder.",
+      "Another app saved 2 files while TeamRun was putting files back. They're still in this chat's folder.",
+      "Another app saved some files while TeamRun was putting files back. They're still in this chat's folder."]);
+    context.showInFolderFailure = "It is gone.";
+    await click(".row:nth-child(2) .folder");
+    expect(shown.mock.calls).toEqual([[map.rootPath]]);
+    await Wait.until(() => expect(context.shownNotices(Resources.chatActionFailedNotice).map(t => t.text))
+      .toEqual([Resources.formatShowInFolderFailed(ConversationActions.folderNameOf(map.rootPath))]));
   });
 
   it("shows a chat's lines in its first frame, by the folder it works in", async () => {

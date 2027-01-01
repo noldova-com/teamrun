@@ -960,6 +960,7 @@ export class Resources {
     "INSERT INTO notPutBack (identity, folder, json, version, seenPath, seenMark) VALUES (?, ?, ?, ?, '', '') "
     + "ON CONFLICT (identity, folder) DO UPDATE SET json = excluded.json, version = excluded.version, seenPath = '', seenMark = ''";
   public static readonly selectNotPutBack: string = "SELECT identity, json, version FROM notPutBack WHERE seenPath = '' ORDER BY rowid";
+  public static readonly selectUnseenNotPutBack: string = "SELECT json FROM notPutBack WHERE identity = ? AND folder = ? AND seenPath = ''";
   public static readonly selectNewestNotPutBack: string = "SELECT version FROM notPutBack ORDER BY version DESC LIMIT 1";
   public static readonly selectSeenNotPutBack: string = "SELECT json, seenPath, seenMark FROM notPutBack WHERE identity = ? AND seenPath <> ''";
   public static readonly seeNotPutBack: string = "UPDATE notPutBack SET seenPath = ?, seenMark = ? WHERE identity = ? AND folder = ? AND version = ?";

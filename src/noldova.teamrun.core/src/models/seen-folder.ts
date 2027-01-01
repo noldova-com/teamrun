@@ -24,6 +24,6 @@ export class SeenFolder {
   }
 
   public covers(files: FilesNotPutBack): boolean {
-    return this.files.folder === files.folder && files.paths.every(t => this.files.paths.includes(t));
+    return !files.isInPlace && this.files.folder === files.folder && files.paths.every(t => this.files.paths.includes(t));
   }
 }

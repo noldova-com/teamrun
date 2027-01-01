@@ -1667,7 +1667,8 @@ export declare enum MethodName {
    */
   PersonFlagDone = "PersonFlagDone",
   /**
-   * Lists the folders with files a restore couldn't put back, of every project and chat, the oldest first: those the person hasn't said
+   * Lists the folders with files a restore couldn't put back or left where another program saved them, of every project and chat, the oldest
+   * first: those the person hasn't said
    * Done to and that are still there. Parameters: `null`. Result: `NotPutBackList`.
    */
   NotPutBackList = "NotPutBackList",
@@ -2121,7 +2122,8 @@ export declare enum EventName {
    */
   PersonFlagsChanged = "PersonFlagsChanged",
   /**
-   * A restore made a folder for files it couldn't put back, the person said Done to one, or one turned out to be gone. Payload: `null`;
+   * A restore made a folder for files it couldn't put back or left files where another program saved them, the person said Done to one, or one
+   * turned out to be gone. Payload: `null`;
    * `NotPutBackList` gives them.
    */
   NotPutBackChanged = "NotPutBackChanged",
@@ -2615,6 +2617,8 @@ export declare class Resources {
   public static readonly attachedFolderField: string;
   /** Name of a chat's field for the folder its teammates work in: `folder`. */
   public static readonly folderField: string;
+  /** Names the restored folder itself among the folders with files not put back: `.`. A person never sees it. */
+  public static readonly restoredFolder: string;
   /** Name of a chat's field for the extra folders its teammates can use beside its main folder: `extraFolders`. */
   public static readonly extraFoldersField: string;
   /** Name of a chat's field for the GitHub accounts a person allowed though another is the default: `allowedGitHubAccounts`. */
@@ -14125,7 +14129,8 @@ export declare class UnusedCheckpointsDeleteResult {
    */
   public readonly outcome: UnusedCheckpointsOutcome;
   /**
-   * The folders that giving up a stopped restore made for files it couldn't put in their place; nearly always none.
+   * The folders that giving up a stopped restore made for files it couldn't put in their place, and then the restored folder itself with the
+   * files another program saved there meanwhile; nearly always none.
    */
   public readonly notPutBack: readonly FilesNotPutBack[];
   /**
@@ -14136,7 +14141,7 @@ export declare class UnusedCheckpointsDeleteResult {
   /**
    * Initializes the result.
    * @param outcome What came of it.
-   * @param notPutBack The folders made for files that couldn't be put in their place; none by default.
+   * @param notPutBack The folders made for files that couldn't be put in their place, and the restored one with files left in it; none by default.
    * @param leftFolders The folders that may still hold what the restore had moved aside; none by default.
    */
   public constructor(outcome: UnusedCheckpointsOutcome, notPutBack?: readonly FilesNotPutBack[], leftFolders?: readonly string[]);
@@ -14202,7 +14207,8 @@ export declare class UnusedCheckpointsFinishResult {
    */
   public readonly paths: readonly string[];
   /**
-   * The folders the restore made for files it couldn't put in their place; nearly always none.
+   * The folders the restore made for files it couldn't put in their place, and then the restored folder itself with the files another program
+   * saved there meanwhile; nearly always none.
    */
   public readonly notPutBack: readonly FilesNotPutBack[];
 
@@ -14210,7 +14216,7 @@ export declare class UnusedCheckpointsFinishResult {
    * Initializes the result.
    * @param outcome How it ended.
    * @param paths The files in the way, or the restore's own folder; none by default.
-   * @param notPutBack The folders made for files that couldn't be put in their place; none by default.
+   * @param notPutBack The folders made for files that couldn't be put in their place, and the restored one with files left in it; none by default.
    */
   public constructor(outcome: UnusedCheckpointsFinishOutcome, paths?: readonly string[], notPutBack?: readonly FilesNotPutBack[]);
 
@@ -14231,7 +14237,8 @@ export declare class UnusedCheckpointsFinishResult {
 }
 
 /**
- * A folder a restore made in a chat's folder for files it couldn't put back, since something else is in their place now. The person hasn't said Done yet.
+ * A folder a restore made in a chat's folder for files it couldn't put back, since something else is in their place now, or that folder itself
+ * with the files another program saved there while the restore was undone (`isInPlace`). The person hasn't said Done yet.
  *
  * @remarks
  * Instances are immutable. `fromReader` validates untrusted input and reports the offending field's
@@ -14254,12 +14261,13 @@ export declare class NotPutBackNotice {
   public readonly path: string;
 
   /**
-   * That folder's path relative to the restored one.
+   * That folder's path relative to the restored one; `Resources.restoredFolder` for the restored one itself.
    */
   public readonly folder: string;
 
   /**
-   * The files in it, relative to it; none when it couldn't be listed.
+   * The files in it, relative to it; none when it couldn't be listed. Of the restored folder itself, those every restore left there since the
+   * person last said Done.
    */
   public readonly paths: readonly string[];
 
@@ -14277,14 +14285,19 @@ export declare class NotPutBackNotice {
    * Initializes the notice.
    * @param identity What the restored folder's checkpoints are kept under.
    * @param rootPath The full path of the restored folder.
-   * @param path The full path of the folder made for the files.
-   * @param folder That folder's path relative to the restored one.
+   * @param path The full path of the folder the files are in: the one made for them, or the restored one.
+   * @param folder That folder's path relative to the restored one, `Resources.restoredFolder` for the restored one itself.
    * @param paths The files in it, relative to it.
    * @param version Tells this naming from another one.
    * @param mark Tells the folder from another one at its path, or an empty text.
    * @throws ArgumentException when `identity`, `rootPath`, `path`, `folder` or `version` is blank.
    */
   public constructor(identity: string, rootPath: string, path: string, folder: string, paths: readonly string[], version: string, mark: string);
+
+  /**
+   * Whether the files are still in the restored folder, where another program saved them; `path` is that folder then.
+   */
+  public get isInPlace(): boolean;
 
   /**
    * Reads the notice from a JSON reader.
@@ -14302,7 +14315,7 @@ export declare class NotPutBackNotice {
 }
 
 /**
- * The result of `NotPutBackList`: the folders with files a restore couldn't put back.
+ * The result of `NotPutBackList`: the folders with files a restore couldn't put back or left where another program saved them.
  *
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -14350,7 +14363,7 @@ export declare class NotPutBackDoneParams {
   public readonly identity: string;
 
   /**
-   * The folder made for the files, relative to the restored one.
+   * The folder the files are in, relative to the restored one; `Resources.restoredFolder` for the restored one itself.
    */
   public readonly folder: string;
 
@@ -14372,7 +14385,7 @@ export declare class NotPutBackDoneParams {
   /**
    * Initializes the value.
    * @param identity What the restored folder's checkpoints are kept under.
-   * @param folder The folder made for the files, relative to the restored one.
+   * @param folder The folder the files are in, relative to the restored one; `Resources.restoredFolder` for the restored one itself.
    * @param path That folder's full path.
    * @param version The version of the notice the person saw.
    * @param mark Its mark, or an empty text.
@@ -14397,7 +14410,8 @@ export declare class NotPutBackDoneParams {
 }
 
 /**
- * A folder a restore made for files it couldn't put in their place, since another program changed what is there.
+ * A folder a restore made for files it couldn't put in their place, since another program changed what is there, or the restored folder
+ * itself, `Resources.restoredFolder`, for files another program saved there while the restore was undone.
  */
 export declare class FilesNotPutBack {
   /**
@@ -14416,6 +14430,11 @@ export declare class FilesNotPutBack {
    * @throws ArgumentException when the folder is blank.
    */
   public constructor(folder: string, paths: readonly string[]);
+
+  /**
+   * Whether the files are still in the restored folder, where another program saved them, and not in a folder made for them.
+   */
+  public get isInPlace(): boolean;
 
   /**
    * Reads the folder from a JSON reader.

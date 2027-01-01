@@ -88,4 +88,24 @@ describe("StoppedRestore", () => {
       textOf("Other versions of a, b, c and 1 more file are"), textOf("Other versions of a, b, c and 2 more files are")
     ]);
   });
+
+  it("says that files another app saved are still where it saved them, also beside a folder of files not put back", () => {
+    const textOf = (...folders: readonly FilesNotPutBack[]): string => Resources.formatNotPutBack(folders);
+    const saved = "Another app saved";
+    const meanwhile = "while TeamRun was putting files back.";
+    const inFolder = "Another version of a is in the folder “Files not put back”.";
+
+    expect([textOf(new FilesNotPutBack(".", [])), textOf(new FilesNotPutBack(".", ["a"])), textOf(new FilesNotPutBack(".", ["a", "b", "c", "d"])),
+      textOf(new FilesNotPutBack("Files not put back", ["a"]), new FilesNotPutBack(".", ["b"])),
+      textOf(new FilesNotPutBack("Files not put back", ["a"]), new FilesNotPutBack(".", ["b", "c"]))]).toEqual([
+      `${saved} some files ${meanwhile} They're still where that app saved them.`, `${saved} a ${meanwhile} It's still where that app saved it.`,
+      `${saved} a, b, c and 1 more file ${meanwhile} They're still where that app saved them.`,
+      `${inFolder} ${saved} b ${meanwhile} It's still where that app saved it.`,
+      `${inFolder} ${saved} b and c ${meanwhile} They're still where that app saved them.`
+    ]);
+    expect(Resources.formatUnusedDeleted([new FilesNotPutBack(".", ["a"])], []))
+      .toBe(`Checkpoints deleted. ${saved} a ${meanwhile} It's still where that app saved it.`);
+    expect(Resources.formatUnusedDeleted([new FilesNotPutBack("Files not put back", ["a"]), new FilesNotPutBack(".", ["b", "c"])], []))
+      .toBe(`Checkpoints deleted. ${inFolder} ${saved} b and c ${meanwhile} They're still where that app saved them.`);
+  });
 });

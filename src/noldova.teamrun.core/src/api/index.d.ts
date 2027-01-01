@@ -6185,6 +6185,8 @@ export declare class Resources {
   public static readonly selectNotPutBack: string;
   /** Reads those of an identity's folders the person has seen. */
   public static readonly selectSeenNotPutBack: string;
+  /** Selects one not seen yet, by its identity and folder. */
+  public static readonly selectUnseenNotPutBack: string;
   /** Marks a folder as seen, unless it was named again since. */
   public static readonly seeNotPutBack: string;
   /** The column with what a folder's checkpoints are kept under. */
@@ -25358,7 +25360,7 @@ export declare class SeenFolder {
   public constructor(files: FilesNotPutBack, path: string, mark: string);
   /** Tells whether the other one is the same folder, with the same path and mark. */
   public equals(other: SeenFolder): boolean;
-  /** Tells whether these files are of a folder of the same name, and all of them were in it. */
+  /** Tells whether these files are of a folder of the same name, and all of them were in it. Never for files left in the restored folder itself. */
   public covers(files: FilesNotPutBack): boolean;
 }
 
@@ -25399,6 +25401,7 @@ export declare class NotPutBackStore {
   public listSeenAsync(identity: string, transaction?: SqlTransaction): Promise<readonly SeenFolder[]>;
   /**
    * Keeps folders as not seen, except one the person has seen with all these files; one with the same name gets the files it has now.
+   * Files left in the restored folder itself are never taken for seen, and are added to those there not seen yet, as each restore tells only its own.
    * Each gets a version greater than every one kept, whatever the clock says.
    * @param others Seen folders that aren't there any more, or that can't be told. One the person has seen again since counts as seen.
    * @returns Whether any was kept.
@@ -26559,7 +26562,10 @@ export declare class PushTextsMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
-/** The folders a restore made for files it couldn't put back, which every chat of the restored folder names until the person says Done. */
+/**
+ * The folders a restore made for files it couldn't put back, and the restored folders with files another program saved there meanwhile, which
+ * every chat of the restored folder names until the person says Done.
+ */
 export interface INotPutBackService {
   /**
    * Lists those of every project and chat, the oldest first, without one the person has seen or that is gone. One that doesn't answer within
@@ -26569,11 +26575,15 @@ export interface INotPutBackService {
   listAsync(): Promise<readonly NotPutBackNotice[]>;
   /**
    * Keeps the folders the checkpoints module names for an identity; one named again is kept once. One the person has seen
-   * comes back only with files added, or when another folder has its name now. It leaves out an identity TeamRun doesn't give, as another
-   * module's folder has.
+   * comes back only with files added, or when another folder has its name now. Files left in the restored folder itself add to those there the
+   * person hasn't seen, and come back after Done whenever a restore names them, also under the same names. It leaves out an identity TeamRun
+   * doesn't give, as another module's folder has.
    */
   keepAsync(identity: string, folders: readonly FilesNotPutBack[]): Promise<void>;
-  /** Lists one no more, as the person has seen it, or does nothing when it isn't kept any more or was named again since it was listed. */
+  /**
+   * Lists one no more, as the person has seen it, or does nothing when it isn't kept any more or was named again since it was listed. A folder
+   * made for the files ends for each identity it is kept under; the restored folder itself ends for the given one alone.
+   */
   endAsync(params: NotPutBackDoneParams): Promise<void>;
 }
 

@@ -14,7 +14,7 @@ import { GitNames } from "@noldova/git.protocol";
 import { type AnsweredFlag, ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, AuthStatus,
   AutomationEventKind, AutomationRepeat, type AutomationRun, AutomationRunState, type AutomationTime, type ChatWork, DetailKind, type FilesNotPutBack, MessageDelivery,
   type OrganizationTarget, SteerHold, LinkTargetKind, MessageStatus, MethodName, ModelNames,
-  type NodeType, PermissionRisk, type PersonFlag,
+  type NodeType, type NotPutBackNotice, PermissionRisk, type PersonFlag,
   PlanStepStatus as ReplyPlanStepStatus, PlanWindowName, type ProviderKindInstallation, ProviderModel, ProviderUse, ReplyPanel, Resources as ProtocolResources,
   SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, TextCut, UnusedFilesKind, UsageResetAnswer,
   type WaitingNotice, WaitingNoticeKind, WorkOutcome, type WorkResult } from "@noldova/teamrun.protocol";
@@ -2889,6 +2889,7 @@ export class Resources {
   public static readonly imageRole: string = "img";
   public static readonly notPutBackNamedFiles: number = 20;
   public static readonly notPutBackTitle: string = "Files not put back";
+  public static readonly notPutBackChatFolder: string = "this chat's folder";
   public static readonly notPutBackNotEnded: string = "The note is still there. Try Done again.";
   public static readonly flagNotEnded: string = "The flag is still open. Try Done again.";
   public static readonly itsProviderLabel: string = "Its provider";
@@ -4692,11 +4693,18 @@ export class Resources {
   }
 
   public static formatNotPutBack(folders: readonly FilesNotPutBack[]): string {
-    return folders.map(t => `${Resources.formatOtherVersions(t.paths)} in the folder “${t.folder}”.`).join(" ");
+    return folders.map(t => t.isInPlace ? Resources.formatLeftInPlace(t.paths)
+      : `${Resources.formatOtherVersions(t.paths)} in the folder “${t.folder}”.`).join(" ");
   }
 
-  public static formatNotPutBackCount(paths: readonly string[]): string {
+  public static formatNotPutBackCount({ isInPlace, paths }: NotPutBackNotice): string {
+    if (isInPlace)
+      return `${Resources.formatSavedMeanwhile(paths, paths.length > 1 ? `${paths.length} files` : Resources.formatNotPutBackFiles(paths))} in`;
     return `${paths.length > 1 ? `Other versions of ${paths.length} files are` : Resources.formatOtherVersions(paths)} in the folder`;
+  }
+
+  public static formatNotPutBackFolder({ folder, isInPlace }: NotPutBackNotice): string {
+    return isInPlace ? Resources.notPutBackChatFolder : `“${folder}”`;
   }
 
   public static formatNotPutBackNames(paths: readonly string[]): string {
@@ -4717,14 +4725,24 @@ export class Resources {
   }
 
   private static formatOtherVersions(paths: readonly string[]): string {
+    const names = Resources.formatNotPutBackFiles(paths);
+    return paths.length === 1 ? `Another version of ${names} is` : `Other versions of ${names} are`;
+  }
+
+  private static formatLeftInPlace(paths: readonly string[]): string {
+    return `${Resources.formatSavedMeanwhile(paths, Resources.formatNotPutBackFiles(paths))} where that app saved ${paths.length === 1 ? "it" : "them"}.`;
+  }
+
+  private static formatSavedMeanwhile(paths: readonly string[], names: string): string {
+    return `Another app saved ${names} while TeamRun was putting files back. ${paths.length === 1 ? "It's" : "They're"} still`;
+  }
+
+  private static formatNotPutBackFiles(paths: readonly string[]): string {
     if (paths.length === 0)
-      return "Other versions of some files are";
-    if (paths.length === 1)
-      return `Another version of ${paths.join()} is`;
+      return "some files";
     const more = paths.length - Resources.unusedNamedFiles;
     const first = paths.slice(0, Resources.unusedNamedFiles);
-    const names = more > 0 ? `${first.join(Resources.unusedNamesSeparator)} and ${more} more ${more === 1 ? "file" : "files"}` : Resources.formatNames(first);
-    return `Other versions of ${names} are`;
+    return more > 0 ? `${first.join(Resources.unusedNamesSeparator)} and ${more} more ${more === 1 ? "file" : "files"}` : Resources.formatNames(first);
   }
 
   public static formatSentenceStart(text: string): string {

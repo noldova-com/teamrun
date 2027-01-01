@@ -35,9 +35,11 @@ export class NotPutBackStore {
     return await this.context.database.connection.runInTransactionAsync(async transaction => {
       const seen = (await this.listSeenAsync(identity, transaction)).filter(t => !others.some(u => u.equals(t)));
       const added = folders.filter(t => !seen.some(u => u.covers(t)));
-      for (const folder of added)
+      for (const folder of added) {
+        const files = await NotPutBackStore.withUnseenAsync(identity, folder, transaction);
         await transaction.executeAsync(new SqlQuery(Resources.saveNotPutBack,
-          [identity, folder.folder, JSON.stringify(folder.toJson()), (await this.nextVersionAsync(transaction)).toString()]));
+          [identity, files.folder, JSON.stringify(files.toJson()), (await this.nextVersionAsync(transaction)).toString()]));
+      }
       return added.length > 0;
     });
   }
@@ -61,6 +63,14 @@ export class NotPutBackStore {
 
   public async removeAllAsync(identity: string, transaction: SqlTransaction): Promise<void> {
     await transaction.executeAsync(new SqlQuery(Resources.deleteAllNotPutBack, [identity]));
+  }
+
+  private static async withUnseenAsync(identity: string, files: FilesNotPutBack, transaction: SqlTransaction): Promise<FilesNotPutBack> {
+    if (!files.isInPlace)
+      return files;
+    const unseen = (await transaction.queryAsync(new SqlQuery(Resources.selectUnseenNotPutBack, [identity, files.folder])))
+      .map(t => FilesNotPutBack.fromReader(JsonReader.parse(t.readString(Resources.jsonColumn))));
+    return new FilesNotPutBack(files.folder, [...new Set([...unseen.flatMap(t => t.paths), ...files.paths])]);
   }
 
   private async nextVersionAsync(transaction: SqlTransaction): Promise<Guid> {

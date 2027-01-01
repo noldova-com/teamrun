@@ -1910,6 +1910,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   It marks the folder as seen for every chat, with its file id and the time it was made as they were listed (`FolderMarks`), and `NotPutBackChanged` has the windows read again.
   The module can name a folder twice, so a seen one comes back only when files were added, or when it is another folder of that name or that can't be told.
   A folder can be a project and a chat's attached folder at once, so it can have a row of each: only the newest is listed, since an older one is of a folder since deleted, and Done ends both.
+  Files another program saved in the restored folder itself while the restore was undone stay there, and the module names them under the folder `.` (`isInPlace`), which the window says in words.
+  Each restore names only its own, so their paths add up in one row until Done, and come back after it whenever a restore names them, also under the same names.
+  Such a row stays apart from every other: two identities of one folder each list their own files, Done ends only the one it was said to, and it never hides or ends the notice of a folder made for files that has the same path, as when a chat works in a project's “Files not put back”.
   Reading a seen folder's mark takes time, so a row the person ends while the module names it again stays ended.
   The rows go with their project or chat.
   A finish or delete on the page "Files without a chat" removes those of the folders it names itself.
