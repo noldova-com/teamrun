@@ -207,6 +207,48 @@ export class WorkResultStoreTests {
   }
 
   @TestMethod
+  public async listsAMergeToldAgainOnlyOnceAndTellsNoWindowAnew(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await using works = new Works(host);
+    const { id } = await host.createChatAsync();
+    await WorkResultStoreTests.openAsync(host, id, 7);
+    await WorkResultStoreTests.endAsync(host, 7);
+    await works.restAsync();
+    const told = host.listener.count(EventName.WorksChanged);
+
+    await WorkResultStoreTests.sightedAsync(host, 7);
+    await WorkResultStoreTests.endAsync(host, 7);
+    await works.restAsync();
+
+    Assert.areEqual("Change 7", (await works.service.listAsync()).results.map(t => t.text).join());
+    Assert.areEqual(0, host.listener.count(EventName.WorksChanged) - told);
+  }
+
+  @TestMethod
+  public async keepsWhatAVisitFoundWhenItCannotBeReadAndTakesItOutAtTheNextVisit(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await using works = new Works(host);
+    const [visited, other] = [await host.createChatAsync(), await host.createChatAsync()];
+    await WorkResultStoreTests.openAsync(host, visited.id, 7);
+    await WorkResultStoreTests.endAsync(host, 7);
+    await works.restAsync();
+    const listShownInAsync = host.context.workResults.listShownInAsync.bind(host.context.workResults);
+    host.context.workResults.listShownInAsync = () => Promise.reject(new TypeError("Fixture broke"));
+
+    host.windows.focus(new WindowFocusedParams("w", visited.id, true, [visited.id]));
+    await works.restAsync();
+    const kept = (await works.service.listAsync()).results.length;
+    host.context.workResults.listShownInAsync = listShownInAsync;
+    host.windows.focus(new WindowFocusedParams("w", other.id, true, [other.id]));
+    host.windows.focus(new WindowFocusedParams("w", visited.id, true, [visited.id]));
+    await works.restAsync();
+
+    Assert.areEqual(1, kept);
+    Assert.isTrue(host.log.lines.some(t => t.startsWith("Finished work couldn't be saved: ")), host.log.lines.join("; "));
+    Assert.areEqual(0, (await works.service.listAsync()).results.length);
+  }
+
+  @TestMethod
   public async takesOutWhatWasThereAtAVisitAndCameDuringItButNotWhatCameAfterEvenWhenTheVisitIsNotedLater(): Promise<void> {
     await using host = await CoreHost.createAsync();
     await using works = new Works(host);
