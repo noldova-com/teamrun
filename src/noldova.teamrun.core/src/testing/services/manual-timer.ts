@@ -38,10 +38,14 @@ export class ManualTimer implements ITimer {
 
   public delayAsync(milliseconds: number, signal: AbortSignal): Promise<void> {
     const delay = new ManualDelay(this.elapsed + milliseconds);
-    this.delays.add(delay);
     this.begunCount++;
     this.added.resolve();
     this.added = Promise.withResolvers<void>();
+    if (signal.aborted) {
+      delay.cancel(signal.reason);
+      return delay.promise;
+    }
+    this.delays.add(delay);
     signal.addEventListener("abort", () => {
       this.delays.delete(delay);
       delay.cancel(signal.reason);

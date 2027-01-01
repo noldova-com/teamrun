@@ -52,6 +52,16 @@ export class ManualTimerTests {
   }
 
   @TestMethod
+  public async rejectsAWaitWhoseSignalIsAlreadyAborted(): Promise<void> {
+    const timer = new ManualTimer();
+
+    await Assert.throwsAsync(() => timer.delayAsync(100, AbortSignal.abort(new RangeError("closed"))), RangeError);
+
+    Assert.areEqual(1, timer.begun);
+    Assert.areEqual(0, timer.pending);
+  }
+
+  @TestMethod
   public async endsEachWaitOnceTheTimeReachesItsDeadline(): Promise<void> {
     const timer = new ManualTimer();
     const signal = new AbortController().signal;
