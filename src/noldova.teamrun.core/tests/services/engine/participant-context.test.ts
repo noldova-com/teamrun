@@ -30,6 +30,7 @@ import {
 } from "@noldova/teamrun.protocol";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
+import { WorkInTurns } from "../../fixtures/work-in-turns.fixture.js";
 
 @TestClass
 export class ParticipantContextTests {
@@ -59,6 +60,24 @@ export class ParticipantContextTests {
     Assert.isFalse(bounded.includes("message 109"));
     Assert.isTrue(bounded.endsWith("User: " + "y".repeat(30_000)));
     Assert.isTrue(bounded.length < 55_000);
+  }
+
+  @TestMethod
+  public async readsALongChatInPagesAndGivesWayBetweenThem(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const text = "x".repeat(900_000);
+    for (let index = 0; index < 6; index++)
+      await host.messages.insertAsync(ParticipantContextTests.user(chat.id, index, `message ${index} ${text}`));
+    const context = new ParticipantContext(host.messages, host.teammates, host.chats);
+
+    const turns = new WorkInTurns(host.context.database.connection);
+    const transcript = await context.transcriptSinceCompactionAsync(ParticipantContextTests.reply(chat.id, 6, "u5"));
+    turns.end();
+
+    Assert.isTrue(transcript.length > 6 * text.length);
+    Assert.isTrue([0, 1, 2, 3, 4, 5].every(t => transcript.includes(`message ${t} `)));
+    Assert.isTrue(turns.mostCharacters < Resources.messageReadLength, `${turns.mostCharacters} characters read in one turn`);
   }
 
   @TestMethod
