@@ -23,6 +23,7 @@ import { EmbeddedTerminal, TerminalStartFolder } from "@noldova/terminal.window"
 
 import { Resources } from "../resources";
 import { PagesViewComponent } from "./components/pages/pages-view/pages-view.component";
+import type { PageTab } from "./models/page-tab";
 import { ViewPlace } from "./models/view-place";
 import { WorkDotDocument } from "./models/work-dot-document";
 import { AbilitySettingsRows } from "./services/ability-settings-rows";
@@ -52,6 +53,7 @@ import { InlineTerminals } from "./services/inline-terminals";
 import { NeedsYouService } from "./services/needs-you.service";
 import { NotPutBackStoreService } from "./services/not-put-back-store.service";
 import { PageEditors } from "./services/page-editors";
+import { PageTabs } from "./services/page-tabs";
 import { PageDocuments } from "./services/pages/page-documents";
 import { PanelRequests } from "./services/panel-requests";
 import { PersonFlagStoreService } from "./services/person-flag-store.service";
@@ -121,8 +123,8 @@ export class TeamRunWindowPart implements IWindowPart {
       () => import("./components/activity-view/activity-view.component").then(t => t.ActivityViewComponent), ContentPadding.None, new ViewPlace(0, 10)));
     context.registerView(new ViewContribution(Resources.changesViewName, Resources.changesTitle, Resources.changesViewIcon, DockSide.Bottom, true,
       () => import("./components/changes-view/changes-view.component").then(t => t.ChangesViewComponent), ContentPadding.None, new ViewPlace(0, 20)));
-    context.registerCommand(TeamRunWindowPart.opening(context, Resources.showTeammatesCommand, Resources.showTeammatesTitle, Resources.teammatesViewIcon,
-      Resources.teammatesDocumentName, Resources.teammatesDocumentInstance, Resources.teammatesTitle));
+    context.registerCommand(TeamRunWindowPart.opening(context, Resources.showTeammatesCommand, Resources.showTeammatesTitle, PageTabs.teammates,
+      Resources.teammatesTitle));
     context.registerCommand(new CommandContribution(Resources.showAutomationsCommand, Resources.showAutomationsTitle, Resources.automationsViewIcon, null,
       commandArguments => {
         TeamRunCommands.showAutomations(context, commandArguments);
@@ -137,12 +139,12 @@ export class TeamRunWindowPart implements IWindowPart {
         ConversationActions.openArchive(context);
         return Promise.resolve(null);
       }));
-    context.registerCommand(TeamRunWindowPart.opening(context, Resources.showMcpServersCommand, Resources.showMcpServersTitle, Resources.mcpServersViewIcon,
-      Resources.mcpServersDocumentName, Resources.mcpServersDocumentInstance, Resources.mcpServersTitle));
+    context.registerCommand(TeamRunWindowPart.opening(context, Resources.showMcpServersCommand, Resources.showMcpServersTitle, PageTabs.mcpServers,
+      Resources.mcpServersTitle));
     context.registerCommand(TeamRunWindowPart.opening(context, Resources.showComputerUseGrantsCommand, Resources.showComputerUseGrantsTitle,
-      Resources.computerUseGrantsViewIcon, Resources.computerUseGrantsDocumentName, Resources.computerUseGrantsDocumentInstance, Resources.computerUseGrantsTitle));
+      PageTabs.computerUseGrants, Resources.computerUseGrantsTitle));
     context.registerCommand(TeamRunWindowPart.opening(context, Resources.showOutsideSessionsCommand, Resources.showOutsideSessionsTitle,
-      Resources.outsideViewIcon, Resources.outsideDocumentName, Resources.outsideDocumentInstance, Resources.outsideTitle));
+      PageTabs.outsideSessions, Resources.outsideTitle));
     context.registerCommand(new CommandContribution(Resources.showTodayCommand, Resources.showTodayTitle, Resources.todayIcon, Resources.showTodayKey, () => {
       ConversationActions.openToday(context);
       return Promise.resolve(null);
@@ -179,6 +181,7 @@ export class TeamRunWindowPart implements IWindowPart {
     context.registerDocument(new DocumentContribution(Resources.todayDocumentName,
       () => import("./components/today-view/today-view.component").then(t => t.TodayViewComponent), ContentPadding.None));
     PageDocuments.register(context);
+    PageTabs.showIcons(context);
     context.registerPlaceholder(new PlaceholderContribution(Resources.noChatPlaceholderName,
       () => import("./components/conversation-placeholder/conversation-placeholder.component").then(t => t.ConversationPlaceholderComponent), ContentPadding.None));
     context.registerSettingsPage(new SettingsPageContribution(Resources.abilitiesPageName,
@@ -262,10 +265,9 @@ export class TeamRunWindowPart implements IWindowPart {
     return Object.isNull(shown) ? null : store.folderOf(shown);
   }
 
-  private static opening(context: IWindowPartContext, name: string, title: string, icon: string, document: string, instance: string,
-    documentTitle: string): CommandContribution {
-    return new CommandContribution(name, title, icon, null, () => {
-      context.openDocument(document, instance, documentTitle);
+  private static opening(context: IWindowPartContext, name: string, title: string, page: PageTab, pageTitle: string): CommandContribution {
+    return new CommandContribution(name, title, page.icon, null, () => {
+      page.open(context, pageTitle);
       return Promise.resolve(null);
     });
   }
