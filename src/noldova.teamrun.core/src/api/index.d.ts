@@ -5283,8 +5283,6 @@ export declare class Resources {
   public static readonly automationNoReply: string;
   /** How long TeamRun waits between two looks at GitHub for one automation, in milliseconds. */
   public static readonly automationWatchInterval: number;
-  /** The name of the empty file in the data folder that holds the automations until the database has saved that hold. */
-  public static readonly automationsHeldFileName: string;
   /** How long an event waits for an answer from GitHub before it is dropped, in milliseconds. */
   public static readonly automationAskPeriod: number;
   /** With how many events waiting for a run TeamRun looks for no more. */

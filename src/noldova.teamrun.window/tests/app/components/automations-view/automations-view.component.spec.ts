@@ -11,8 +11,7 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
-import { FailureCode } from "@noldova/desktop.protocol";
-import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
+import { WindowPartTokens } from "@noldova/desktop.window";
 import {
   Automation,
   AutomationAgreeParams,
@@ -582,15 +581,13 @@ describe("AutomationsViewComponent", () => {
       await widenAsync(width);
       const seen: string[] = [];
       const tops = new Set<number>();
-      for (const [isHeld, areAgentsStopped, isHoldUnsaved, isHoldLostOnClose] of [[false, false, false, false], [true, false, false, false], [true, false, true, false],
-        [true, false, true, true], [false, true, false, false], [true, true, false, false]] as const) {
-        await show(new AutomationsPayload(shown.automations, shown.runs, isHeld, areAgentsStopped, isHoldUnsaved, isHoldLostOnClose));
+      for (const [isHeld, areAgentsStopped] of [[false, false], [true, false], [false, true], [true, true]] as const) {
+        await show(new AutomationsPayload(shown.automations, shown.runs, isHeld, areAgentsStopped));
         seen.push(...lastLine(".state"));
         tops.add(Required.of(all(".nol-teamrun-item")[0]).getBoundingClientRect().top - Required.of(all(".header")[0]).getBoundingClientRect().top);
       }
       heights.push(Required.of(all(".state")[0]).getBoundingClientRect().height);
-      expect([seen, tops.size]).toEqual([[Resources.automationsHint, Resources.automationsHeldNote, Resources.automationsHoldUnsavedNote,
-        Resources.automationsHoldLostOnCloseNote, Resources.automationsAgentsStoppedNote, Resources.automationsHeldNote], 1]);
+      expect([seen, tops.size]).toEqual([[Resources.automationsHint, Resources.automationsHeldNote, Resources.automationsAgentsStoppedNote, Resources.automationsHeldNote], 1]);
     }
 
     expect(heights[0]).toBeGreaterThan(heights[1] ?? 0);
@@ -673,22 +670,6 @@ describe("AutomationsViewComponent", () => {
     all(".nol-teamrun-dismiss")[0]?.click();
     await settleAsync();
     expect(all(".nol-teamrun-error")).toEqual([]);
-  });
-
-  it("says that Stop all isn't saved for as long as it isn't, in place of an error, and still shows why a resume was refused", async () => {
-    context.answer(MethodName.AutomationHold, () => {
-      context.emit(EventName.AutomationsChanged, new AutomationsPayload(shown.automations, shown.runs, true, false, true).toJson());
-      throw new RuntimeRequestException(FailureCode.Internal, "The disk is full.");
-    });
-    all(".nol-teamrun-stop-all")[0]?.click();
-    await Wait.until(() => expect(lastLine(".nol-teamrun-held")).toEqual([Resources.automationsHoldUnsavedNote]));
-    await settleAsync();
-    const errors = all(".nol-teamrun-error").length;
-    all(".nol-teamrun-resume")[0]?.click();
-    await Wait.until(() => expect(lastLine(".nol-teamrun-error-text")).toEqual(["The disk is full."]));
-    await show(new AutomationsPayload(shown.automations, shown.runs, true));
-
-    expect([errors, lastLine(".nol-teamrun-held")]).toEqual([0, [Resources.automationsHeldNote]]);
   });
 
   it("says why the automations can't be read, in place of the list", async () => {

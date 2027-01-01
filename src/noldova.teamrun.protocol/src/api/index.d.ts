@@ -2387,10 +2387,6 @@ export declare class Resources {
   public static readonly runsField: string;
   /** Wire field name of `AutomationsPayload.isHeld`. */
   public static readonly isHeldField: string;
-  /** Wire field name of `AutomationsPayload.isHoldUnsaved`. */
-  public static readonly isHoldUnsavedField: string;
-  /** Wire field name of `AutomationsPayload.isHoldLostOnClose`. */
-  public static readonly isHoldLostOnCloseField: string;
   /** Wire field name of `AutomationsPayload.areAgentsStopped`. */
   public static readonly areAgentsStoppedField: string;
   /** The note of an automation on GitHub while nobody is signed in there; the page shows it once for all of them. */
@@ -6570,22 +6566,15 @@ export declare class AutomationsPayload {
   public readonly isHeld: boolean;
   /** Whether the app's own Stop agents is on, which keeps them from starting too. */
   public readonly areAgentsStopped: boolean;
-  /** Whether `isHeld` isn't saved in the database yet; the runtime tries again until it is. */
-  public readonly isHoldUnsaved: boolean;
-  /** Whether `isHeld` ends when TeamRun closes, since it is saved neither in the database nor in the file beside it. */
-  public readonly isHoldLostOnClose: boolean;
   /**
    * Initializes a validated instance.
    * @param automations The automations, by name.
    * @param runs The last runs, the newest first.
    * @param isHeld Whether the person stopped all of them.
    * @param areAgentsStopped Whether the app's own Stop agents is on; `false` by default.
-   * @param isHoldUnsaved Whether `isHeld` isn't saved in the database yet; `false` by default.
-   * @param isHoldLostOnClose Whether `isHeld` ends when TeamRun closes; `false` by default.
    * @throws ArgumentException when a value does not fit its field.
    */
-  public constructor(automations: readonly Automation[], runs: readonly AutomationRun[], isHeld: boolean, areAgentsStopped?: boolean, isHoldUnsaved?: boolean,
-    isHoldLostOnClose?: boolean);
+  public constructor(automations: readonly Automation[], runs: readonly AutomationRun[], isHeld: boolean, areAgentsStopped?: boolean);
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): AutomationsPayload;
   /** Returns the wire representation. */
