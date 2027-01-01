@@ -333,7 +333,7 @@ export class Resources {
   public static readonly automationsHeldNote: string = "Nothing runs now, because all are stopped.";
   public static readonly automationsHoldUnsavedNote: string = `${Resources.automationsHeldNote} TeamRun couldn't save this yet and keeps trying.`;
   public static readonly automationsHoldLostOnCloseNote: string = `${Resources.automationsHeldNote} TeamRun couldn't save this and keeps trying. `
-    + "If you close TeamRun now, the automations run again at the next start.";
+    + "If you close TeamRun now, the automations may run again at the next start.";
   public static readonly automationsAgentsStoppedNote: string = "Nothing runs now, because agents are stopped.";
   public static readonly automationsStateSentences: readonly string[] = [Resources.automationsHint, Resources.automationsHeldNote,
     Resources.automationsHoldUnsavedNote, Resources.automationsHoldLostOnCloseNote, Resources.automationsAgentsStoppedNote];

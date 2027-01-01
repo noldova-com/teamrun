@@ -29,6 +29,7 @@ export class AutomationStore {
   private readonly logged: Set<string> = new Set();
   private readonly heldFile: string;
   private isHoldUnsaved: boolean = false;
+  private isHoldMarked: boolean = false;
 
   public constructor(context: DatabaseContext, log: ILog | null) {
     this.context = context;
@@ -49,12 +50,14 @@ export class AutomationStore {
   public async readHoldAsync(): Promise<AutomationHold> {
     const isMarked = await this.readMarkAsync();
     const isSaved = await this.readSavedHoldAsync();
+    if (!Object.isNull(isMarked))
+      this.isHoldMarked = isMarked;
     const isUnsaved = isSaved !== true && (this.isHoldUnsaved || isMarked === true);
-    return new AutomationHold(isUnsaved || isSaved !== false || isMarked !== false, isUnsaved, isUnsaved && isMarked === false);
+    return new AutomationHold(isUnsaved || isSaved !== false || isMarked !== false, isUnsaved, isUnsaved && !this.isHoldMarked);
   }
 
   public async holdAsync(withdrawAsync: () => Promise<StoredAutomation | null>): Promise<void> {
-    await this.tryMarkAsync(() => writeFile(this.heldFile, String.empty), t => Resources.formatHoldNotMarked(t));
+    this.isHoldMarked = await this.tryMarkAsync(() => writeFile(this.heldFile, String.empty), t => Resources.formatHoldNotMarked(t));
     try {
       await this.saveHoldAsync(true, await withdrawAsync());
     }
@@ -107,12 +110,14 @@ export class AutomationStore {
     await this.tryMarkAsync(() => rm(this.heldFile, { force: true }), t => Resources.formatHoldMarkKept(t));
   }
 
-  private async tryMarkAsync(changeAsync: () => Promise<void>, format: (kind: string) => string): Promise<void> {
+  private async tryMarkAsync(changeAsync: () => Promise<void>, format: (kind: string) => string): Promise<boolean> {
     try {
       await changeAsync();
+      return true;
     }
     catch (error) {
       this.logOnce(format(Resources.formatFailureKind(error)));
+      return false;
     }
   }
 

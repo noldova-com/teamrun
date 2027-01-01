@@ -2692,7 +2692,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Automations start only when TeamRun has read, without an error, that they aren't held: `AutomationStore` reads the database and looks for the empty file `automations-held` in the data folder, and a read that fails means held.
   A hold writes that file first and the database second, and removes the file only once the database has the hold; **Resume** saves the end of the hold and then removes the file.
   While the database doesn't have the hold, each check tries again, and the page Automations says that it isn't saved yet.
-  When neither can be written, the hold ends when TeamRun closes, and the page says that the automations run again at the next start.
+  While neither write is confirmed, the hold may end when TeamRun closes, and the page says that the automations may run again at the next start; a failed look for the file doesn't take that warning away.
+  A window whose list shows another hold than the last `AutomationsChanged` gets a new event from the next check, and a list that an event overtakes isn't shown.
   A run follows its reply to the account or teammate that takes it over, and ends with the last of them; its ending and the failures in a row are saved together.
   Of the times that passed while TeamRun was closed or the computer slept, the last one runs once, and the earlier ones are listed as missed, also when the person starts it by hand or its own run still works.
   A rule for one time is used up by that time, also when the computer's zone changes and the time comes again there.

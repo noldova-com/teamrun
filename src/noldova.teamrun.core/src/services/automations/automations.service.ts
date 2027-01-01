@@ -100,7 +100,14 @@ export class AutomationsService implements IAutomationsService {
   }
 
   public async listAsync(): Promise<AutomationsPayload> {
-    return await this.payloadOfAsync(await this.readHoldAsync());
+    const hold = await this.readHoldAsync();
+    const payload = await this.payloadOfAsync(hold);
+    this.toldHold ??= hold.key;
+    if (this.toldHold !== hold.key) {
+      this.toldHold = String.empty;
+      this.wake();
+    }
+    return payload;
   }
 
   private async readHoldAsync(): Promise<AutomationHold> {

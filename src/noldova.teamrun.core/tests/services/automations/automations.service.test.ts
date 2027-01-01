@@ -2469,6 +2469,65 @@ export class AutomationsServiceTests {
   }
 
   @TestMethod
+  public async saysThatAHoldMayEndWithTheAppWhileItsFileCanNeitherBeWrittenNorLookedUp(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+    await AutomationsServiceTests.executeAsync(host, AutomationsServiceTests.REFUSED_HOLD);
+    const mark = AutomationsServiceTests.markOf(host);
+    const stateAsync = async (service: AutomationsService): Promise<string> => AutomationsServiceTests.holdOf(await service.listAsync());
+    symlinkSync(mark, mark, "junction");
+
+    await host.automations.holdAsync(new AutomationHoldParams(true)).catch(() => undefined);
+    const unknown = await stateAsync(host.automations);
+    unlinkSync(mark);
+    const absent = await stateAsync(host.automations);
+    symlinkSync(mark, mark, "junction");
+    const unknownAgain = await stateAsync(host.automations);
+    const beforeRecovery = await stateAsync(AutomationsServiceTests.serviceOf(host));
+    unlinkSync(mark);
+    const afterRecovery = await stateAsync(AutomationsServiceTests.serviceOf(host));
+    await host.automations.checkAsync();
+    const marked = await stateAsync(host.automations);
+    await AutomationsServiceTests.executeAsync(host, "DROP TRIGGER refused");
+    await host.automations.checkAsync();
+
+    Assert.areEqual("true,true,true true,true,true true,true,true", `${unknown} ${absent} ${unknownAgain}`);
+    Assert.areEqual("true,false,false false,false,false", `${beforeRecovery} ${afterRecovery}`, "A closed app would have lost the hold, as the page warned.");
+    Assert.areEqual("true,true,false true,false,false", `${marked} ${await stateAsync(host.automations)}`);
+  }
+
+  @TestMethod
+  public async tellsTheWindowsAgainOnceAListShowedAnotherHoldThanTheyWereTold(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const mark = AutomationsServiceTests.markOf(host);
+    const tellingsAsync = async (): Promise<string> => {
+      const told = host.listener.count(EventName.AutomationsChanged);
+      await host.automations.checkAsync();
+      return `${host.listener.count(EventName.AutomationsChanged) - told} ${AutomationsPayload.fromJson(host.listener.last().payload).isHeld}`;
+    };
+
+    symlinkSync(mark, mark, "junction");
+    const failed = await host.automations.listAsync();
+    unlinkSync(mark);
+    const recovered = await tellingsAsync();
+    symlinkSync(mark, mark, "junction");
+    const held = await tellingsAsync();
+    unlinkSync(mark);
+    const healthy = await host.automations.listAsync();
+    symlinkSync(mark, mark, "junction");
+    const heldAgain = await tellingsAsync();
+    unlinkSync(mark);
+    const healthyAgain = await tellingsAsync();
+    symlinkSync(mark, mark, "junction");
+    const failedAgain = await host.automations.listAsync();
+    unlinkSync(mark);
+    const recoveredAgain = await tellingsAsync();
+
+    Assert.areEqual("true false true", `${failed.isHeld} ${healthy.isHeld} ${failedAgain.isHeld}`);
+    Assert.areEqual("1 false, 1 true, 1 true, 1 false, 1 false", [recovered, held, heldAgain, healthyAgain, recoveredAgain].join(", "));
+  }
+
+  @TestMethod
   public async savesAHoldThatIsKeptNowhereOnceTheDatabaseTakesIt(): Promise<void> {
     await using host = await CoreHost.createAsync();
     await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));

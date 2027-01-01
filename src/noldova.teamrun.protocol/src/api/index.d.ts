@@ -6566,22 +6566,22 @@ export declare class AutomationsPayload {
   public readonly automations: readonly Automation[];
   /** The last runs, the newest first. */
   public readonly runs: readonly AutomationRun[];
-  /** Whether the person stopped all of them. */
+  /** Whether none of them starts, because a person stopped them all or because reading whether one did fails. */
   public readonly isHeld: boolean;
   /** Whether the app's own Stop agents is on, which keeps them from starting too. */
   public readonly areAgentsStopped: boolean;
-  /** Whether `isHeld` isn't saved in the database yet; the runtime tries again until it is. */
+  /** Whether a person's stop of them all isn't saved in the database yet; the runtime tries again until it is. `false` while only a read fails. */
   public readonly isHoldUnsaved: boolean;
-  /** Whether `isHeld` ends when TeamRun closes, since it is saved neither in the database nor in the file beside it. */
+  /** Whether a stop may end when TeamRun closes, because no write of it, to the database or to the file beside it, is confirmed. */
   public readonly isHoldLostOnClose: boolean;
   /**
    * Initializes a validated instance.
    * @param automations The automations, by name.
    * @param runs The last runs, the newest first.
-   * @param isHeld Whether the person stopped all of them.
+   * @param isHeld Whether none of them starts, because a person stopped them all or because reading whether one did fails.
    * @param areAgentsStopped Whether the app's own Stop agents is on; `false` by default.
-   * @param isHoldUnsaved Whether `isHeld` isn't saved in the database yet; `false` by default.
-   * @param isHoldLostOnClose Whether `isHeld` ends when TeamRun closes; `false` by default.
+   * @param isHoldUnsaved Whether a person's stop of them all isn't saved in the database yet; `false` by default.
+   * @param isHoldLostOnClose Whether that stop may end when TeamRun closes; `false` by default.
    * @throws ArgumentException when a value does not fit its field.
    */
   public constructor(automations: readonly Automation[], runs: readonly AutomationRun[], isHeld: boolean, areAgentsStopped?: boolean, isHoldUnsaved?: boolean,
