@@ -445,7 +445,10 @@ describe("ChatGitRoots", () => {
       const reads = counted(GitNames.statusMethod);
       changed("D:\\api");
       changed(own);
-      await Wait.until(() => expect(counted(GitNames.statusMethod)).toBe(reads + 1));
+      changed(own);
+      await Wait.until(() => expect(counted(GitNames.statusMethod)).toBeGreaterThan(reads));
+      await settleAsync();
+      expect(counted(GitNames.statusMethod)).toBe(reads + 1);
       expect(roots()).toEqual(["D:\\api"]);
 
       heads.set(own, commit);
