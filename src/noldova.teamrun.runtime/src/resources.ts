@@ -41,85 +41,6 @@ export class Resources {
   public static readonly askCancelled: JsonObject = { error: "Cancelled", text: "The question was cancelled." };
   public static readonly askFailed: JsonObject = { error: "AskFailed", text: "The provider did not answer the question." };
 
-  public static readonly isVoiceOn: boolean = false;
-  public static readonly voiceFolder: string = "voice";
-  public static readonly voiceSoundMost: number = 1024 * 1024;
-  public static readonly voiceTextMost: number = 500;
-  public static readonly voiceAnswerMilliseconds: number = 60_000;
-  public static readonly voiceEngineEnded: string = "The speech process ended before it answered.";
-  public static readonly voiceHearStep: number = 11_200;
-  public static readonly voicePieceLength: number = 128_000;
-  public static readonly voicePieceLeast: number = 64_000;
-  public static readonly voicePieceMost: number = 320_000;
-  public static readonly voiceLoudnessStep: number = 800;
-  public static readonly voicePauseSteps: number = 8;
-  public static readonly voiceQuietLoudness: number = 0.004;
-  public static readonly voiceQuietShare: number = 0.08;
-  public static readonly voiceSayRate: number = 24_000;
-  public static readonly voiceSayQuiet: number = 0.004;
-  public static readonly voiceSayQuietSamples: number = 960;
-  public static readonly voiceSayFadeSamples: number = 192;
-  public static readonly voiceLevel: number = 0.08;
-  public static readonly voiceLevelMost: number = 4;
-  public static readonly voiceLevelStep: number = 1_200;
-  public static readonly voiceLevelShare: number = 0.056;
-  public static readonly voiceLevelRumble: number = 0.974;
-  public static readonly voiceLevelAhead: number = 28_800;
-  public static readonly voiceLevelStart: number = 0.88;
-  public static readonly voiceLevelUsual: number = 2.1;
-  public static readonly voiceLevelTurn: number = 1.12;
-  public static readonly voiceLevelKnee: number = 0.8;
-  public static readonly voiceSampleBytes: number = 2;
-  public static readonly voiceLoudest: number = 32_768;
-  public static readonly voiceSoundEncoding: BufferEncoding = "base64";
-  public static readonly voiceWordSeparator: string = " ";
-  public static readonly voiceSpacePattern: RegExp = /\s+/u;
-  public static readonly voiceLibrarySegments: readonly string[] = ["engine", "node_modules", "sherpa-onnx-node"];
-  public static readonly voiceHearFolder: string = "hear";
-  public static readonly voiceSayFolder: string = "say";
-  public static readonly voiceSoundFile: string = "voice.wav";
-  public static readonly voiceHearFiles: readonly string[] = ["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"];
-  public static readonly voiceSayFiles: readonly string[] = ["lm_flow.int8.onnx", "lm_main.int8.onnx", "encoder.onnx", "decoder.int8.onnx", "text_conditioner.onnx",
-    "vocab.json", "token_scores.json"];
-  public static readonly voiceEngineFile: string = "run-voice-engine.js";
-  public static readonly voiceBoxedPlatform: NodeJS.Platform = "darwin";
-  public static readonly voiceBoxProgram: string = "/usr/bin/sandbox-exec";
-  public static readonly voiceBoxArguments: readonly string[] = ["-p", "(version 1)(allow default)(deny network*)(deny lsopen)"];
-  public static readonly voiceLineEvent: string = "line";
-  public static readonly voiceDataEvent: string = "data";
-  public static readonly voiceLineEnd: string = "\n";
-  public static readonly voiceLineMost: number = 4 * 1024 * 1024;
-  public static readonly voiceCloseEvent: string = "close";
-  public static readonly voiceErrorEvent: string = "error";
-  public static readonly voiceIdleMilliseconds: number = 300_000;
-  public static readonly voiceThreads: number = 2;
-  public static readonly voiceHearRate: number = 16_000;
-  public static readonly voiceHearFeatures: number = 80;
-  public static readonly voiceSaySteps: number = 5;
-  public static readonly voiceReferenceSeconds: number = 12;
-  public static readonly voiceSayFreedom: number = 0.3;
-  public static readonly voiceSayFramesAfterEnd: number = 2;
-  public static readonly voiceSayFewWords: number = 5;
-  public static readonly voiceSayRoom: string = " ".repeat(8);
-  public static readonly voiceSayLetterSamples: number = 1_080;
-  public static readonly voiceLevelSpare: number = 300;
-  public static readonly voiceSentenceGap: number = 3_600;
-  public static readonly voiceSayTries: number = 3;
-  public static readonly voiceFrameSamples: number = 1_920;
-  public static readonly voiceLeastFrames: number = 13;
-  public static readonly voiceLetterFrames: number = 1;
-  public static readonly voiceDigitFrames: number = 4;
-  public static readonly voiceDigitPattern: RegExp = /\d/gu;
-  public static readonly voiceTypeKey: string = "type";
-  public static readonly voiceIdKey: string = "id";
-  public static readonly voiceIndexKey: string = "index";
-  public static readonly voiceTextKey: string = "text";
-  public static readonly voiceSoundKey: string = "sound";
-  public static readonly voiceCertainKey: string = "certain";
-  public static readonly voicePossibleKey: string = "possible";
-  public static readonly voiceEndKey: string = "end";
-  public static readonly voiceMilliseconds: number = 1_000;
-  public static readonly voiceSayAhead: number = 9_600;
   public static readonly runAsNodeVariable: string = "ELECTRON_RUN_AS_NODE";
   public static readonly runAsNodeValue: string = "1";
 
@@ -1105,10 +1026,6 @@ export class Resources {
   public static readonly toolTextPartLength: number = 80_000;
   public static readonly toolAnswerBytes: number = 2 * 1024 * 1024 - 128 * 1024;
   public static readonly toolAnswerCut: string = "The rest of this answer was left out, because one answer holds at most about 2 MB. Ask for less at once where the tool allows it.";
-
-  public static formatVoiceTooLong(most: number): string {
-    return `The speech process takes at most ${most} characters at once.`;
-  }
 
   public static formatAutomationRepositoryHidden(repository: string): string {
     return `GitHub doesn't show ${repository} to the signed-in account.`;

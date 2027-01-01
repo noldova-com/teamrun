@@ -17,6 +17,7 @@ import { Deadline } from "@noldova/teamrun.providers";
 
 import { Resources } from "../../resources.js";
 import type { VoiceFolder } from "./voice-folder.js";
+import { VoiceResources } from "./voice-resources.js";
 
 export class VoiceProcess {
   private readonly context: IRuntimePartContext;
@@ -36,7 +37,7 @@ export class VoiceProcess {
     this.onMessage = onMessage;
     this.onEnded = onEnded;
     this.platform = platform;
-    this.idle = new Deadline(timer, Resources.voiceIdleMilliseconds, () => void this.stopAsync());
+    this.idle = new Deadline(timer, VoiceResources.idleMilliseconds, () => void this.stopAsync());
   }
 
   public async tellAsync(...messages: readonly JsonObject[]): Promise<void> {
@@ -62,21 +63,21 @@ export class VoiceProcess {
   private async startAsync(ending: Promise<void>): Promise<OwnedProcess> {
     const start = ++this.starts;
     await ending;
-    const engine = [path.join(import.meta.dirname, Resources.voiceEngineFile), this.folder.root];
-    const isBoxed = this.platform === Resources.voiceBoxedPlatform;
+    const engine = [path.join(import.meta.dirname, VoiceResources.engineFile), this.folder.root];
+    const isBoxed = this.platform === VoiceResources.boxedPlatform;
     try {
-      const started = await this.context.startProcessAsync(new ProcessRequest(isBoxed ? Resources.voiceBoxProgram : process.execPath,
-        isBoxed ? [...Resources.voiceBoxArguments, process.execPath, ...engine] : engine, this.folder.root, { [Resources.runAsNodeVariable]: Resources.runAsNodeValue }));
-      createInterface({ input: started.output }).on(Resources.voiceLineEvent, (t: string) => this.read(t, start));
+      const started = await this.context.startProcessAsync(new ProcessRequest(isBoxed ? VoiceResources.boxProgram : process.execPath,
+        isBoxed ? [...VoiceResources.boxArguments, process.execPath, ...engine] : engine, this.folder.root, { [Resources.runAsNodeVariable]: Resources.runAsNodeValue }));
+      createInterface({ input: started.output }).on(VoiceResources.lineEvent, (t: string) => this.read(t, start));
       let length = 0;
-      started.output.on(Resources.voiceDataEvent, (t: Buffer) => {
-        const end = t.lastIndexOf(Resources.voiceLineEnd);
+      started.output.on(VoiceResources.dataEvent, (t: Buffer) => {
+        const end = t.lastIndexOf(VoiceResources.lineEnd);
         length = end < 0 ? length + t.length : t.length - end - 1;
-        if (length > Resources.voiceLineMost)
+        if (length > VoiceResources.lineMost)
           this.end(start);
       });
       started.errors.resume();
-      started.input.on(Resources.voiceErrorEvent, () => undefined);
+      started.input.on(VoiceResources.errorEvent, () => undefined);
       void started.exited.then(() => this.leave(start));
       return started;
     }

@@ -11,7 +11,7 @@ import path from "node:path";
 
 import "@noldova/context.core";
 
-import { Resources } from "../../resources.js";
+import { VoiceResources } from "./voice-resources.js";
 
 export class VoiceFolder {
   public readonly root: string;
@@ -21,22 +21,22 @@ export class VoiceFolder {
   }
 
   public get exists(): boolean {
-    return [this.library, ...Resources.voiceHearFiles.map(t => this.hearing(t)), ...Resources.voiceSayFiles.map(t => this.saying(t)), this.voice].every(t => existsSync(t));
+    return [this.library, ...VoiceResources.hearFiles.map(t => this.hearing(t)), ...VoiceResources.sayFiles.map(t => this.saying(t)), this.voice].every(t => existsSync(t));
   }
 
   public get library(): string {
-    return path.join(this.root, ...Resources.voiceLibrarySegments);
+    return path.join(this.root, ...VoiceResources.librarySegments);
   }
 
   public get voice(): string {
-    return path.join(this.root, Resources.voiceSoundFile);
+    return path.join(this.root, VoiceResources.soundFile);
   }
 
   public hearing(file: string): string {
-    return path.join(this.root, Resources.voiceHearFolder, file);
+    return path.join(this.root, VoiceResources.hearFolder, file);
   }
 
   public saying(file: string): string {
-    return path.join(this.root, Resources.voiceSayFolder, file);
+    return path.join(this.root, VoiceResources.sayFolder, file);
   }
 }

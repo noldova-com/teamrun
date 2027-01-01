@@ -13,11 +13,11 @@ import { JsonReader } from "@noldova/context.json";
 
 import type { ISherpa } from "../../interfaces/voice/i-sherpa.js";
 import type { IVoiceProgramHost } from "../../interfaces/voice/i-voice-program-host.js";
-import { Resources } from "../../resources.js";
 import { SherpaHearing } from "./sherpa-hearing.js";
 import { SherpaSpeech } from "./sherpa-speech.js";
 import { VoiceEngine } from "./voice-engine.js";
 import { VoiceFolder } from "./voice-folder.js";
+import { VoiceResources } from "./voice-resources.js";
 
 export class VoiceEngineProgram {
   private readonly host: IVoiceProgramHost;
@@ -32,8 +32,8 @@ export class VoiceEngineProgram {
     const folder = new VoiceFolder(root);
     const sherpa: ISherpa = createRequire(import.meta.url)(folder.library);
     const engine = new VoiceEngine(new SherpaHearing(sherpa, folder), new SherpaSpeech(sherpa, folder),
-      t => this.host.stdout.write(`${JSON.stringify(t)}${Resources.voiceLineEnd}`));
-    createInterface({ input: this.host.stdin }).on(Resources.voiceLineEvent, (t: string) => engine.take(JsonReader.parse(t)))
-      .on(Resources.voiceCloseEvent, () => this.host.exit());
+      t => this.host.stdout.write(`${JSON.stringify(t)}${VoiceResources.lineEnd}`));
+    createInterface({ input: this.host.stdin }).on(VoiceResources.lineEvent, (t: string) => engine.take(JsonReader.parse(t)))
+      .on(VoiceResources.closeEvent, () => this.host.exit());
   }
 }

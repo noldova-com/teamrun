@@ -13,8 +13,8 @@ import { VoiceEngineMessage } from "../../enums/voice-engine-message.js";
 import type { IVoiceHearing } from "../../interfaces/voice/i-voice-hearing.js";
 import type { IVoiceSpeech } from "../../interfaces/voice/i-voice-speech.js";
 import type { Understood } from "../../models/voice/understood.js";
-import { Resources } from "../../resources.js";
 import { Dictation } from "./dictation.js";
+import { VoiceResources } from "./voice-resources.js";
 import { VoiceSound } from "./voice-sound.js";
 
 export class VoiceEngine {
@@ -36,13 +36,13 @@ export class VoiceEngine {
   }
 
   public take(message: JsonReader): void {
-    const id = message.readString(Resources.voiceIdKey);
-    switch (message.readString(Resources.voiceTypeKey)) {
+    const id = message.readString(VoiceResources.idKey);
+    switch (message.readString(VoiceResources.typeKey)) {
       case VoiceEngineMessage.Hear: {
         void this.wakeAsync();
         const dictation = this.dictations.get(id) ?? new Dictation(t => this.hearing.hearAsync(t));
         this.dictations.set(id, dictation);
-        dictation.add(VoiceSound.toSamples(message.readString(Resources.voiceSoundKey)));
+        dictation.add(VoiceSound.toSamples(message.readString(VoiceResources.soundKey)));
         void this.followAsync(id, dictation);
         break;
       }
@@ -52,15 +52,15 @@ export class VoiceEngine {
         break;
       }
       case VoiceEngineMessage.Say: {
-        const index = message.readInteger(Resources.voiceIndexKey);
-        const text = message.readString(Resources.voiceTextKey);
+        const index = message.readInteger(VoiceResources.indexKey);
+        const text = message.readString(VoiceResources.textKey);
         this.speaking = this.speaking.then(() => this.sayAsync(id, index, text)).catch((error: unknown) => this.fail(id, error));
         break;
       }
       case VoiceEngineMessage.SayEnd: {
         this.speaking = this.speaking.then(() => {
           if (!this.stopped.has(id))
-            this.tell({ [Resources.voiceTypeKey]: VoiceEngineMessage.Said, [Resources.voiceIdKey]: id });
+            this.tell({ [VoiceResources.typeKey]: VoiceEngineMessage.Said, [VoiceResources.idKey]: id });
         });
         break;
       }
@@ -99,30 +99,30 @@ export class VoiceEngine {
     if (this.isWarm)
       return;
     this.isWarm = true;
-    await this.hearing.hearAsync(new Float32Array(Resources.voiceHearRate)).catch(() => undefined);
+    await this.hearing.hearAsync(new Float32Array(VoiceResources.hearRate)).catch(() => undefined);
   }
 
   private async sayAsync(id: string, index: number, text: string): Promise<void> {
     if (this.stopped.has(id))
       return;
-    await this.speech.sayAsync(text, () => !this.stopped.has(id), () => this.saidUntil - performance.now() > Resources.voiceLevelSpare, t => this.sound(id, index, t));
+    await this.speech.sayAsync(text, () => !this.stopped.has(id), () => this.saidUntil - performance.now() > VoiceResources.levelSpare, t => this.sound(id, index, t));
     if (!this.stopped.has(id))
-      this.sound(id, index, new Float32Array(Resources.voiceSentenceGap));
+      this.sound(id, index, new Float32Array(VoiceResources.sentenceGap));
   }
 
   private sound(id: string, index: number, samples: Float32Array): void {
-    this.saidUntil = Math.max(this.saidUntil, performance.now()) + samples.length * Resources.voiceMilliseconds / Resources.voiceSayRate;
-    this.tell({ [Resources.voiceTypeKey]: VoiceEngineMessage.Sound, [Resources.voiceIdKey]: id, [Resources.voiceIndexKey]: index,
-      [Resources.voiceSoundKey]: VoiceSound.fromSamples(samples) });
+    this.saidUntil = Math.max(this.saidUntil, performance.now()) + samples.length * VoiceResources.milliseconds / VoiceResources.sayRate;
+    this.tell({ [VoiceResources.typeKey]: VoiceEngineMessage.Sound, [VoiceResources.idKey]: id, [VoiceResources.indexKey]: index,
+      [VoiceResources.soundKey]: VoiceSound.fromSamples(samples) });
   }
 
   private heard(id: string, { certain, possible }: Understood, isEnd: boolean): void {
-    this.tell({ [Resources.voiceTypeKey]: VoiceEngineMessage.Heard, [Resources.voiceIdKey]: id, [Resources.voiceCertainKey]: certain,
-      [Resources.voicePossibleKey]: possible, [Resources.voiceEndKey]: isEnd });
+    this.tell({ [VoiceResources.typeKey]: VoiceEngineMessage.Heard, [VoiceResources.idKey]: id, [VoiceResources.certainKey]: certain,
+      [VoiceResources.possibleKey]: possible, [VoiceResources.endKey]: isEnd });
   }
 
   private fail(id: string, error: unknown): void {
-    this.tell({ [Resources.voiceTypeKey]: VoiceEngineMessage.Failed, [Resources.voiceIdKey]: id,
-      [Resources.voiceTextKey]: error instanceof Error ? error.message : String(error) });
+    this.tell({ [VoiceResources.typeKey]: VoiceEngineMessage.Failed, [VoiceResources.idKey]: id,
+      [VoiceResources.textKey]: error instanceof Error ? error.message : String(error) });
   }
 }

@@ -19,9 +19,9 @@ import { VoiceEngineMessage } from "../../enums/voice-engine-message.js";
 import type { IHearingListener } from "../../interfaces/voice/i-hearing-listener.js";
 import type { ISpeechListener } from "../../interfaces/voice/i-speech-listener.js";
 import { Understood } from "../../models/voice/understood.js";
-import { Resources } from "../../resources.js";
 import { VoiceFolder } from "./voice-folder.js";
 import { VoiceProcess } from "./voice-process.js";
+import { VoiceResources } from "./voice-resources.js";
 
 export class VoiceService {
   private readonly engine: VoiceProcess;
@@ -32,17 +32,17 @@ export class VoiceService {
 
   public constructor(context: IRuntimePartContext, folder: VoiceFolder, timer: ITimer = new NodeTimer()) {
     this.engine = new VoiceProcess(context, folder, t => this.take(t), () => this.failAll(), timer);
-    this.answer = new Deadline(timer, Resources.voiceAnswerMilliseconds, () => void this.stopAsync());
+    this.answer = new Deadline(timer, VoiceResources.answerMilliseconds, () => void this.stopAsync());
   }
 
-  public static of(context: IRuntimePartContext, isOn: boolean = Resources.isVoiceOn): VoiceService | null {
-    return isOn ? new VoiceService(context, new VoiceFolder(path.join(context.moduleFolder, Resources.voiceFolder))) : null;
+  public static of(context: IRuntimePartContext, isOn: boolean = VoiceResources.isOn): VoiceService | null {
+    return isOn ? new VoiceService(context, new VoiceFolder(path.join(context.moduleFolder, VoiceResources.folder))) : null;
   }
 
   public hear(id: string, sound: string, listener: IHearingListener): void {
-    VoiceService.throwIfLong(sound, Resources.voiceSoundMost, Resources.voiceSoundKey);
+    VoiceService.throwIfLong(sound, VoiceResources.soundMost, VoiceResources.soundKey);
     this.hearing.set(id, listener);
-    this.tell(id, VoiceEngineMessage.Hear, { [Resources.voiceSoundKey]: sound });
+    this.tell(id, VoiceEngineMessage.Hear, { [VoiceResources.soundKey]: sound });
   }
 
   public endHearing(id: string): void {
@@ -51,9 +51,9 @@ export class VoiceService {
   }
 
   public say(id: string, index: number, text: string, listener: ISpeechListener): void {
-    VoiceService.throwIfLong(text, Resources.voiceTextMost, Resources.voiceTextKey);
+    VoiceService.throwIfLong(text, VoiceResources.textMost, VoiceResources.textKey);
     this.speech.set(id, listener);
-    this.tell(id, VoiceEngineMessage.Say, { [Resources.voiceIndexKey]: index, [Resources.voiceTextKey]: text });
+    this.tell(id, VoiceEngineMessage.Say, { [VoiceResources.indexKey]: index, [VoiceResources.textKey]: text });
   }
 
   public endSaying(id: string): void {
@@ -79,17 +79,17 @@ export class VoiceService {
   }
 
   private tell(id: string, type: VoiceEngineMessage, content: JsonObject = {}): void {
-    void this.engine.tellAsync({ [Resources.voiceTypeKey]: type, [Resources.voiceIdKey]: id, ...content }).catch(() => undefined);
+    void this.engine.tellAsync({ [VoiceResources.typeKey]: type, [VoiceResources.idKey]: id, ...content }).catch(() => undefined);
   }
 
   private take(message: JsonReader): void {
     this.answer.extend();
-    const id = message.readString(Resources.voiceIdKey);
-    switch (message.readString(Resources.voiceTypeKey)) {
+    const id = message.readString(VoiceResources.idKey);
+    switch (message.readString(VoiceResources.typeKey)) {
       case VoiceEngineMessage.Heard: {
         const listener = this.hearing.get(id);
-        const isEnd = message.readBoolean(Resources.voiceEndKey);
-        const words = new Understood(message.readString(Resources.voiceCertainKey), message.readString(Resources.voicePossibleKey));
+        const isEnd = message.readBoolean(VoiceResources.endKey);
+        const words = new Understood(message.readString(VoiceResources.certainKey), message.readString(VoiceResources.possibleKey));
         if (isEnd) {
           this.hearing.delete(id);
           this.settle(id);
@@ -98,7 +98,7 @@ export class VoiceService {
         break;
       }
       case VoiceEngineMessage.Sound: {
-        this.speech.get(id)?.said(message.readInteger(Resources.voiceIndexKey), message.readString(Resources.voiceSoundKey));
+        this.speech.get(id)?.said(message.readInteger(VoiceResources.indexKey), message.readString(VoiceResources.soundKey));
         break;
       }
       case VoiceEngineMessage.Said: {
@@ -109,7 +109,7 @@ export class VoiceService {
         break;
       }
       case VoiceEngineMessage.Failed: {
-        this.fail(id, message.readString(Resources.voiceTextKey));
+        this.fail(id, message.readString(VoiceResources.textKey));
         break;
       }
     }
@@ -117,7 +117,7 @@ export class VoiceService {
 
   private failAll(): void {
     for (const id of [...this.hearing.keys(), ...this.speech.keys()])
-      this.fail(id, Resources.voiceEngineEnded);
+      this.fail(id, VoiceResources.engineEnded);
   }
 
   private fail(id: string, reason: string): void {
@@ -137,6 +137,6 @@ export class VoiceService {
 
   private static throwIfLong(value: string, most: number, name: string): void {
     if (value.length > most)
-      throw new ArgumentException(Resources.formatVoiceTooLong(most), name);
+      throw new ArgumentException(VoiceResources.formatTooLong(most), name);
   }
 }

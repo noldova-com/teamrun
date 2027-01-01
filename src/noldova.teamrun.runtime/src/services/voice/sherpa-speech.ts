@@ -10,10 +10,10 @@ import "@noldova/context.core";
 
 import type { ISherpa, ISherpaSpeaker, ISherpaWave } from "../../interfaces/voice/i-sherpa.js";
 import type { IVoiceSpeech } from "../../interfaces/voice/i-voice-speech.js";
-import { Resources } from "../../resources.js";
 import { SoundCutter } from "./sound-cutter.js";
 import { SoundLeveler } from "./sound-leveler.js";
 import type { VoiceFolder } from "./voice-folder.js";
+import { VoiceResources } from "./voice-resources.js";
 
 export class SherpaSpeech implements IVoiceSpeech {
   private readonly sherpa: ISherpa;
@@ -31,19 +31,19 @@ export class SherpaSpeech implements IVoiceSpeech {
     const voice = this.voice ??= this.sherpa.readWave(this.folder.voice, false);
     const frames = SherpaSpeech.framesOf(text);
     const configOf = (tries: number) => new this.sherpa.GenerationConfig({ speed: 1, referenceAudio: voice.samples, referenceSampleRate: voice.sampleRate,
-      numSteps: Resources.voiceSaySteps, extra: { max_reference_audio_len: Resources.voiceReferenceSeconds, max_frames: frames,
-        temperature: Resources.voiceSayFreedom, frames_after_eos: Resources.voiceSayFramesAfterEnd, seed: tries } });
-    const words = text.split(Resources.voiceSpacePattern).length < Resources.voiceSayFewWords ? Resources.voiceSayRoom + text : text;
-    const least = text.length * Resources.voiceSayLetterSamples;
-    for (let tries = 1; tries <= Resources.voiceSayTries && goesOn(); tries++) {
+      numSteps: VoiceResources.saySteps, extra: { max_reference_audio_len: VoiceResources.referenceSeconds, max_frames: frames,
+        temperature: VoiceResources.sayFreedom, frames_after_eos: VoiceResources.sayFramesAfterEnd, seed: tries } });
+    const words = text.split(VoiceResources.spacePattern).length < VoiceResources.sayFewWords ? VoiceResources.sayRoom + text : text;
+    const least = text.length * VoiceResources.sayLetterSamples;
+    for (let tries = 1; tries <= VoiceResources.sayTries && goesOn(); tries++) {
       const leveler = new SoundLeveler(canWait, onSound);
-      const cutter = new SoundCutter(Math.min(least, Resources.voiceSayAhead), t => leveler.add(t));
+      const cutter = new SoundCutter(Math.min(least, VoiceResources.sayAhead), t => leveler.add(t));
       const { samples } = await mouth.generateAsync({ text: words, enableExternalBuffer: false, generationConfig: configOf(tries), onProgress: progress => {
         if (goesOn())
           cutter.add(Float32Array.from(progress.samples));
         return goesOn() ? 1 : 0;
       } });
-      if (goesOn() && (cutter.isBegun || tries === Resources.voiceSayTries || samples.length < (frames - 1) * Resources.voiceFrameSamples && samples.length >= least)) {
+      if (goesOn() && (cutter.isBegun || tries === VoiceResources.sayTries || samples.length < (frames - 1) * VoiceResources.frameSamples && samples.length >= least)) {
         cutter.end();
         leveler.end();
         return;
@@ -66,14 +66,14 @@ export class SherpaSpeech implements IVoiceSpeech {
           decoder: this.folder.saying("decoder.int8.onnx"), textConditioner: this.folder.saying("text_conditioner.onnx"),
           vocabJson: this.folder.saying("vocab.json"), tokenScoresJson: this.folder.saying("token_scores.json")
         },
-        numThreads: Resources.voiceThreads, provider: "cpu"
+        numThreads: VoiceResources.threads, provider: "cpu"
       },
       maxNumSentences: 1
     });
   }
 
   private static framesOf(text: string): number {
-    const digits = text.match(Resources.voiceDigitPattern)?.length ?? 0;
-    return Resources.voiceLeastFrames + text.length * Resources.voiceLetterFrames + digits * Resources.voiceDigitFrames;
+    const digits = text.match(VoiceResources.digitPattern)?.length ?? 0;
+    return VoiceResources.leastFrames + text.length * VoiceResources.letterFrames + digits * VoiceResources.digitFrames;
   }
 }

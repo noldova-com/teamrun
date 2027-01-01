@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 
-import { Resources } from "../../resources.js";
+import { VoiceResources } from "./voice-resources.js";
 
 export class SoundLeveler {
   private readonly canWait: () => boolean;
@@ -24,9 +24,9 @@ export class SoundLeveler {
   public add(sound: Float32Array): void {
     this.heard = SoundLeveler.join(this.heard, sound);
     if (Object.isNull(this.gain)) {
-      if (this.heard.length < Resources.voiceLevelAhead || this.canWait())
+      if (this.heard.length < VoiceResources.levelAhead || this.canWait())
         return;
-      this.gain = Math.sqrt(SoundLeveler.gainOf(this.heard) / Resources.voiceLevelStart * Resources.voiceLevelUsual);
+      this.gain = Math.sqrt(SoundLeveler.gainOf(this.heard) / VoiceResources.levelStart * VoiceResources.levelUsual);
       this.tell(this.heard, this.gain);
     } else
       this.follow(sound, this.gain);
@@ -38,7 +38,7 @@ export class SoundLeveler {
   }
 
   private follow(sound: Float32Array, gain: number): void {
-    const most = Resources.voiceLevelTurn ** (sound.length / Resources.voiceSayRate);
+    const most = VoiceResources.levelTurn ** (sound.length / VoiceResources.sayRate);
     this.gain = Math.max(gain / most, Math.min(gain * most, SoundLeveler.gainOf(this.heard)));
     this.tell(sound, gain, this.gain);
   }
@@ -59,24 +59,24 @@ export class SoundLeveler {
     const powers: number[] = [];
     let last = 0;
     let kept = 0;
-    for (let start = 0; start + Resources.voiceLevelStep <= sound.length; start += Resources.voiceLevelStep) {
+    for (let start = 0; start + VoiceResources.levelStep <= sound.length; start += VoiceResources.levelStep) {
       let sum = 0;
-      for (const sample of sound.subarray(start, start + Resources.voiceLevelStep)) {
-        kept = Resources.voiceLevelRumble * (kept + sample - last);
+      for (const sample of sound.subarray(start, start + VoiceResources.levelStep)) {
+        kept = VoiceResources.levelRumble * (kept + sample - last);
         last = sample;
         sum += kept * kept;
       }
-      powers.push(sum / Resources.voiceLevelStep);
+      powers.push(sum / VoiceResources.levelStep);
     }
-    const least = Math.max(...powers) * Resources.voiceLevelShare ** 2;
+    const least = Math.max(...powers) * VoiceResources.levelShare ** 2;
     const spoken = powers.filter(t => t > least);
     const loudness = Math.sqrt(spoken.reduce((sum, t) => sum + t, 0) / spoken.length);
-    return loudness > 0 ? Math.max(1 / Resources.voiceLevelMost, Math.min(Resources.voiceLevelMost, Resources.voiceLevel / loudness)) : 1;
+    return loudness > 0 ? Math.max(1 / VoiceResources.levelMost, Math.min(VoiceResources.levelMost, VoiceResources.level / loudness)) : 1;
   }
 
   private static bend(sample: number): number {
-    const over = Math.abs(sample) - Resources.voiceLevelKnee;
-    const room = 1 - Resources.voiceLevelKnee;
-    return over > 0 ? Math.sign(sample) * (Resources.voiceLevelKnee + room * Math.tanh(over / room)) : sample;
+    const over = Math.abs(sample) - VoiceResources.levelKnee;
+    const room = 1 - VoiceResources.levelKnee;
+    return over > 0 ? Math.sign(sample) * (VoiceResources.levelKnee + room * Math.tanh(over / room)) : sample;
   }
 }

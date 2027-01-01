@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 
-import { Resources } from "../../resources.js";
+import { VoiceResources } from "./voice-resources.js";
 
 export class SoundCutter {
   private readonly least: number;
@@ -37,8 +37,8 @@ export class SoundCutter {
   public end(): void {
     if (!this.hasBegun)
       this.cutStart();
-    const end = Math.min(this.held.length, this.held.findLastIndex(t => SoundCutter.isLoud(t)) + 1 + Resources.voiceSayQuietSamples);
-    const fade = Math.min(end, Resources.voiceSayFadeSamples);
+    const end = Math.min(this.held.length, this.held.findLastIndex(t => SoundCutter.isLoud(t)) + 1 + VoiceResources.sayQuietSamples);
+    const fade = Math.min(end, VoiceResources.sayFadeSamples);
     for (let index = 0; index < fade; index++)
       this.held[end - 1 - index] = (this.held[end - 1 - index] ?? 0) * index / fade;
     this.tell(end);
@@ -52,10 +52,10 @@ export class SoundCutter {
 
   private cutStart(): void {
     const first = this.held.findIndex(t => SoundCutter.isLoud(t));
-    this.held = this.held.slice(Math.max(0, (first < 0 ? this.held.length : first) - Resources.voiceSayQuietSamples));
+    this.held = this.held.slice(Math.max(0, (first < 0 ? this.held.length : first) - VoiceResources.sayQuietSamples));
     if (first < 0)
       return;
-    const fade = Math.min(first, Resources.voiceSayFadeSamples);
+    const fade = Math.min(first, VoiceResources.sayFadeSamples);
     for (let index = 0; index < fade; index++)
       this.held[index] = (this.held[index] ?? 0) * index / fade;
   }
@@ -67,6 +67,6 @@ export class SoundCutter {
   }
 
   private static isLoud(sample: number): boolean {
-    return Math.abs(sample) > Resources.voiceSayQuiet;
+    return Math.abs(sample) > VoiceResources.sayQuiet;
   }
 }

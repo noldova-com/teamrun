@@ -8,8 +8,8 @@
 
 import type { ISherpa, ISherpaRecognizer } from "../../interfaces/voice/i-sherpa.js";
 import type { IVoiceHearing } from "../../interfaces/voice/i-voice-hearing.js";
-import { Resources } from "../../resources.js";
 import type { VoiceFolder } from "./voice-folder.js";
+import { VoiceResources } from "./voice-resources.js";
 
 export class SherpaHearing implements IVoiceHearing {
   private readonly sherpa: ISherpa;
@@ -24,7 +24,7 @@ export class SherpaHearing implements IVoiceHearing {
   public async hearAsync(samples: Float32Array): Promise<string> {
     const ear = await this.earAsync();
     const stream = ear.createStream();
-    stream.acceptWaveform({ samples, sampleRate: Resources.voiceHearRate });
+    stream.acceptWaveform({ samples, sampleRate: VoiceResources.hearRate });
     return (await ear.decodeAsync(stream)).text;
   }
 
@@ -37,10 +37,10 @@ export class SherpaHearing implements IVoiceHearing {
 
   private openAsync(): Promise<ISherpaRecognizer> {
     return this.sherpa.OfflineRecognizer.createAsync({
-      featConfig: { sampleRate: Resources.voiceHearRate, featureDim: Resources.voiceHearFeatures },
+      featConfig: { sampleRate: VoiceResources.hearRate, featureDim: VoiceResources.hearFeatures },
       modelConfig: {
         transducer: { encoder: this.folder.hearing("encoder.int8.onnx"), decoder: this.folder.hearing("decoder.int8.onnx"), joiner: this.folder.hearing("joiner.int8.onnx") },
-        tokens: this.folder.hearing("tokens.txt"), modelType: "nemo_transducer", numThreads: Resources.voiceThreads, provider: "cpu"
+        tokens: this.folder.hearing("tokens.txt"), modelType: "nemo_transducer", numThreads: VoiceResources.threads, provider: "cpu"
       }
     });
   }

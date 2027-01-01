@@ -6,21 +6,21 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Resources } from "../../resources.js";
+import { VoiceResources } from "./voice-resources.js";
 
 export class VoiceSound {
   public static toSamples(sound: string): Float32Array {
-    const bytes = Buffer.from(sound, Resources.voiceSoundEncoding);
-    const samples = new Float32Array(Math.floor(bytes.length / Resources.voiceSampleBytes));
+    const bytes = Buffer.from(sound, VoiceResources.soundEncoding);
+    const samples = new Float32Array(Math.floor(bytes.length / VoiceResources.sampleBytes));
     for (let index = 0; index < samples.length; index++)
-      samples[index] = bytes.readInt16LE(index * Resources.voiceSampleBytes) / Resources.voiceLoudest;
+      samples[index] = bytes.readInt16LE(index * VoiceResources.sampleBytes) / VoiceResources.loudest;
     return samples;
   }
 
   public static fromSamples(samples: Float32Array): string {
-    const bytes = Buffer.alloc(samples.length * Resources.voiceSampleBytes);
+    const bytes = Buffer.alloc(samples.length * VoiceResources.sampleBytes);
     for (const [index, sample] of samples.entries())
-      bytes.writeInt16LE(Math.round(Math.max(-1, Math.min(1, sample)) * (Resources.voiceLoudest - 1)), index * Resources.voiceSampleBytes);
-    return bytes.toString(Resources.voiceSoundEncoding);
+      bytes.writeInt16LE(Math.round(Math.max(-1, Math.min(1, sample)) * (VoiceResources.loudest - 1)), index * VoiceResources.sampleBytes);
+    return bytes.toString(VoiceResources.soundEncoding);
   }
 }
