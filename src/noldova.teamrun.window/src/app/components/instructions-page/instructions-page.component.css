@@ -14,21 +14,11 @@
   inline-size: 14rem;
 }
 
-.nol-teamrun-instruction-title {
-  display: flex;
-  align-items: baseline;
-  padding-block-start: calc((var(--nol-button-height) - 1lh) / 2);
-  gap: var(--nol-space-2);
-}
-
 .nol-teamrun-instruction-text {
-  flex: auto;
-  min-width: 0;
+  padding-block-start: calc((var(--nol-button-height) - 1lh) / 2);
 }
 
 .nol-teamrun-instruction-name {
-  display: block;
-  width: fit-content;
   cursor: pointer;
 }
 
@@ -44,7 +34,6 @@
   font-variation-settings: "FILL" 1;
 }
 
-.nol-teamrun-instruction-marker,
 .nol-teamrun-instruction-lock {
   align-self: flex-start;
   height: 1lh;
@@ -52,6 +41,8 @@
 }
 
 .nol-teamrun-instruction-marker {
+  display: inline;
+  line-height: 0;
   color: var(--nol-accent);
 }
 
@@ -70,11 +61,14 @@
   margin-block-end: max(0px, (var(--nol-button-height) - var(--nol-line-panel)) / 2);
 }
 
+.nol-teamrun-instruction-state {
+  white-space: nowrap;
+}
+
 .nol-teamrun-instruction-status {
   display: inline-flex;
   align-items: baseline;
   gap: var(--nol-space-1);
-  white-space: nowrap;
 }
 
 .nol-teamrun-instruction-lock,

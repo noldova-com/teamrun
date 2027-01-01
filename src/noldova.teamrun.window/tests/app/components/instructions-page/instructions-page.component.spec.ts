@@ -144,6 +144,28 @@ describe("InstructionsPageComponent", () => {
         RowInView.expect(page.element(), page.row(key), ".nol-teamrun-instruction-name", ".nol-teamrun-instruction-facts");
     });
 
+  for (const width of [300, 420, 700, 1000])
+    it(`starts an edited row's name where the others start, its dot after the last word, and keeps the separator with the status, at ${width}px`, async () => {
+      AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+      await page.openAsync();
+      page.element().style.display = "block";
+      page.element().style.width = `${width}px`;
+      await document.fonts.ready;
+
+      const [plain, edited, locked] = [InstructionKey.Plan, InstructionKey.Scratch, InstructionKey.Title].map(t => page.row(t));
+      const lefts = [plain, edited, locked].map(t => page.one(".nol-teamrun-instruction-name", Required.of(t)).getBoundingClientRect().left);
+      expect(Math.max(...lefts) - Math.min(...lefts)).toBeLessThanOrEqual(0.5);
+      const words = Required.of([...page.one(".nol-teamrun-instruction-name", Required.of(edited)).getClientRects()].at(-1));
+      const dot = page.one(".nol-teamrun-instruction-marker", Required.of(edited)).getBoundingClientRect();
+      expect(dot.left).toBeGreaterThanOrEqual(words.right);
+      expect(dot.left - words.right).toBeLessThanOrEqual(8);
+      expect(Math.abs(dot.top + dot.bottom - words.top - words.bottom) / 2).toBeLessThanOrEqual(2);
+      for (const row of [plain, edited, locked]) {
+        const state = page.one(".nol-teamrun-instruction-state", Required.of(row));
+        expect([state.getClientRects().length, state.textContent?.trim().startsWith("·")]).toEqual([1, true]);
+      }
+    });
+
   it("colors an open text's Markdown, and shows it formatted in its preview", async () => {
     page.instructions = [new Instruction(InstructionKey.Plan, "Plan tool", "Every turn", "# Plans\n\nKeep **all** steps.", null, null, false, [])];
     await page.openAsync();

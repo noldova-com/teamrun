@@ -246,7 +246,7 @@ export class Resources {
   public static readonly effortField: string = "effort";
   public static readonly speedField: string = "speed";
   public static readonly titleSeparator: string = " · ";
-  public static readonly factSeparator: string = "\u00a0· ";
+  public static readonly factSeparator: string = " ·\u00a0";
   public static readonly subscriptionSeparator: string = " ·\u00a0";
   public static readonly teamRunLabel: string = "TeamRun";
   public static readonly thisComputerLabel: string = "This computer";
