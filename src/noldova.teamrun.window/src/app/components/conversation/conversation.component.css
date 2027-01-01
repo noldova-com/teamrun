@@ -25,7 +25,11 @@
   min-height: 0;
 }
 
-:host(:has(> .composer > .nol-teamrun-composer-first)) > .history {
+:host(:has(> .composer > .nol-teamrun-composer-first):has(> .history nol-virtual-list)) > .history {
+  min-height: 6rem;
+}
+
+:host(:has(> .composer > .nol-teamrun-composer-first):has(> .history .nol-teamrun-history-empty-text)) > .history {
   min-height: min-content;
 
   @container nol-teamrun-chat (height < 38rem) {

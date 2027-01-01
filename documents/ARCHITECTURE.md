@@ -1509,6 +1509,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Start chatting, or the dialog's Save, makes the teammate and starts its first chat with it without a project, with the teammate as the composer's responder, through `ConversationActions.startWith` as the Teammates page's New chat does, so its first reply carries its own name and avatar; Not now makes nothing, and both go back to the form.
   An empty chat offers Open a folder under its text while no project is open, on the text's start edge, as the placeholder does, so a chat started without a project always has a way to open one; the placeholder also offers Providers while there are enabled providers and none is signed in; the composer offers Add a provider while no provider exists.
   While an empty chat less than 38rem high shows "Your first teammate" above its message box, it hides that text and button, which have no room there, until the step closes; in a higher one they keep their own room, and the step scrolls where it has too little, before the message box gives up any height.
+  In a chat that has messages, such as one whose last teammate was deleted, they stay above the step, at least 6rem high, and scroll there.
 - Every provider's program starts through Noldova Desktop's process starter, `RuntimeProcessStarter`, which owns its stop and its record.
   The providers pass their whole computed environment as the request's variables, so Runtime's minimal environment doesn't apply to them.
   These start outside Desktop's starter, each for its reason:
