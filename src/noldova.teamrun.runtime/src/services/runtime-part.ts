@@ -352,9 +352,10 @@ export class RuntimePart implements IRuntimePart {
       await this.endpoint?.closeAsync();
       this.endpoint = null;
       await Promise.all(this.awaited.map(t => t.whenIdle()));
-      if (!Object.isNull(this.engine))
-        await this.engine.shutdown();
+      const replies = this.engine?.shutdown() ?? Promise.resolve();
+      await this.waitForRepliesAsync(replies);
       const results = await Promise.allSettled((this.registry?.all() ?? []).map(t => t.shutdown()));
+      await replies;
       if (results.some(t => t.status === Resources.rejectedStatus))
         throw new RuntimePartException(Resources.providersDidNotStop);
     }
@@ -392,6 +393,16 @@ export class RuntimePart implements IRuntimePart {
           this.sweeping = Promise.resolve();
         }
       }
+    }
+  }
+
+  private async waitForRepliesAsync(replies: Promise<void>): Promise<void> {
+    const waited = new AbortController();
+    try {
+      await Promise.race([replies, this.databaseTimer.delayAsync(Resources.repliesStopWait, waited.signal)]);
+    }
+    finally {
+      waited.abort();
     }
   }
 

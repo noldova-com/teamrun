@@ -207,6 +207,7 @@ export class Resources {
   public static readonly diskWaitReturnText: string = "TeamRun can't save right now. If it restarts before the disk works again, the message you stopped may still be sent.";
   public static readonly diskWaitNoticeDelay: number = 5_000;
   public static readonly diskRetryPause: number = 1_000;
+  public static readonly repliesStopWait: number = 10_000;
   public static readonly longSaveDelay: number = 1_000;
   public static readonly unnamedSave: string = "a change";
   public static readonly heldCheckPause: number = 100;

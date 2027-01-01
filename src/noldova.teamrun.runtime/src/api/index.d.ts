@@ -1866,6 +1866,8 @@ export declare class Resources {
   public static readonly diskWaitNoticeDelay: number;
   /** How long TeamRun waits before it asks the disk again after a failure, in milliseconds. */
   public static readonly diskRetryPause: number;
+  /** How long the part waits, as it deactivates, for the replies it stopped before it ends the providers' programs, in milliseconds. */
+  public static readonly repliesStopWait: number;
   /** How long a save may take before the log names it, in milliseconds. */
   public static readonly longSaveDelay: number;
   /** The steps in which a save waits for the disk. */
