@@ -8531,7 +8531,7 @@ export declare class Resources {
   /**
    * Formats the reason a Grok chat that asks the person can't run: a permission setting Grok also reads lets it run commands without asking.
    * @param file The settings file that lets it.
-   * @param mode The name of the chat's mode.
+   * @param mode The name of the teammate's mode.
    * @returns Such as "The setting "defaultMode" in /home/ada/.claude/settings.json lets Grok run commands without asking, also in Default. Change that
    * setting, or choose Always-approve for Grok.".
    */
@@ -8551,7 +8551,7 @@ export declare class Resources {
   public static formatMessageNotSent(reason: string): string;
   /**
    * Notes on a woken reply that TeamRun stopped it, since the inherited mode found earlier in the session could let Grok run commands without asking and
-   * the chat's mode asks. It doesn't say what the file holds now.
+   * the teammate's mode asks. It doesn't say what the file holds now.
    * @param file The settings file's path.
    * @returns Such as "TeamRun stopped this reply: earlier in this session, /home/ada/.claude/settings.json could let Grok run commands without asking.
    * TeamRun checks the settings again on your next message.".
