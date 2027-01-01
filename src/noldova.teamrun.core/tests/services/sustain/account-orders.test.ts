@@ -10,7 +10,7 @@ import { join } from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ChatEngine, UsageLimit } from "@noldova/teamrun.core";
+import { ChatEngine, SessionCarry, UsageLimit } from "@noldova/teamrun.core";
 import {
   AccountOrder, type Chat, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, DetailKind, EventName, Harness, Message,
   MessageIdParams, MessageListParams, MessageSendParams,
@@ -50,6 +50,41 @@ export class AccountOrdersTests {
     for (const chat of chats)
       shown.push(await AccountOrdersTests.shownAsync(host, chat));
     Assert.areEqual([`Moved,Completed|${moved}`, `Moved,Completed|${now}|${moved}`, `Moved,Completed|${now}|${moved}`].join("\n"), shown.join("\n"));
+  }
+
+  @TestMethod
+  public async startsTheRepliesThatWaitOrComeInDuringAMoveOnTheAccountItGoesTo(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare, third] = await AccountOrdersTests.providersAsync(host);
+    AccountOrdersTests.reset(host, spare, 2);
+    AccountOrdersTests.reset(host, third, 5);
+    await AccountOrdersTests.orderAsync(host, [work, spare, third], [], true);
+    const alice = await AccountOrdersTests.teammateAsync(host, "Alice", work);
+    const bob = await AccountOrdersTests.teammateAsync(host, "Bob", work);
+    const carol = await AccountOrdersTests.teammateAsync(host, "Carol", work);
+    const [chat, other] = [await host.createChatAsync(), await host.createChatAsync()];
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    const started = Promise.withResolvers<void>();
+    host.adapter.holdTurn = (): Promise<void> => {
+      if (host.adapter.requests.length > 1)
+        started.resolve();
+      return Promise.resolve();
+    };
+    const inUse: (string | null)[] = [];
+    host.adapter.carrySession = async (): Promise<SessionCarry> => {
+      inUse.push(await AccountOrdersTests.inUseAsync(host));
+      AccountOrdersTests.reset(host, third, 1);
+      await AccountOrdersTests.sendAsync(host, other, carol);
+      await started.promise;
+      return SessionCarry.Carried;
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice @Bob go on", null, null, [], [alice.id, bob.id]));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("Spare", inUse.join());
+    Assert.areEqual("Work,Spare,Spare,Spare", AccountOrdersTests.accountsOf(host));
+    Assert.areEqual("Spare", await AccountOrdersTests.inUseAsync(host));
   }
 
   @TestMethod
@@ -211,6 +246,30 @@ export class AccountOrdersTests {
     Assert.areEqual("Work,Spare", AccountOrdersTests.accountsOf(host));
     Assert.areEqual("Completed,Completed|All Fake provider teammates now use Spare", await AccountOrdersTests.shownAsync(host, chat));
     Assert.areEqual("This account isn't in an order of accounts that is switched on.", refused.info.message);
+  }
+
+  @TestMethod
+  public async startsOnTheAccountThePersonUsesWhileAReplyLooksForTheNextOne(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare, third] = await AccountOrdersTests.providersAsync(host);
+    AccountOrdersTests.reset(host, spare, 1);
+    AccountOrdersTests.reset(host, work, 5, 100);
+    host.timer.jump(2 * 3_600_000);
+    await AccountOrdersTests.orderAsync(host, [work, spare, third]);
+    await host.engine.useAccountAsync(new ProviderIdParams(work.id));
+    const bob = await AccountOrdersTests.teammateAsync(host, "Bob", work);
+    const before: (string | null)[] = [];
+    host.adapter.readPlanUsage = async (): Promise<null> => {
+      before.push(await AccountOrdersTests.inUseAsync(host));
+      await host.engine.useAccountAsync(new ProviderIdParams(third.id));
+      return null;
+    };
+
+    await AccountOrdersTests.askAsync(host, await host.createChatAsync(), bob);
+
+    Assert.areEqual("Work", before.join());
+    Assert.areEqual("Third", AccountOrdersTests.accountsOf(host));
+    Assert.areEqual("Third", await AccountOrdersTests.inUseAsync(host));
   }
 
   @TestMethod
@@ -583,9 +642,9 @@ export class AccountOrdersTests {
     return host.teammates.updateAsync(TeammateUpdateParams.of(id, { sustain: entries.length > 0, fallbacks }));
   }
 
-  private static reset(host: CoreHost, provider: Provider, hours: number): void {
+  private static reset(host: CoreHost, provider: Provider, hours: number, used: number = 10): void {
     const resetsAt = new Date(host.timer.now() + hours * 3_600_000).toISOString();
-    host.planUsage.record("fake", provider.id, [new PlanWindow(PlanWindowName.Weekly, 10, resetsAt)], new Date(host.timer.now()).toISOString());
+    host.planUsage.record("fake", provider.id, [new PlanWindow(PlanWindowName.Weekly, used, resetsAt)], new Date(host.timer.now()).toISOString());
   }
 
   private static async sendAsync(host: CoreHost, chat: Chat | null, teammate: Teammate): Promise<void> {

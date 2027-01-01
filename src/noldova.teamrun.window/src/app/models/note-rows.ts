@@ -24,8 +24,11 @@ export class NoteRows {
   }
 
   public static isLine(message: Message): boolean {
-    return !Object.isNull(NoteRows.noteOf(message)) && Object.isNull(SessionResetNote.of(message))
-      && Object.isNull(MemberSettingsNote.of(message)) && Object.isNull(SessionCompactedNote.of(message));
+    return !Object.isNull(NoteRows.noteOf(message)) && !NoteRows.marksPlace(message);
+  }
+
+  public static marksPlace(message: Message): boolean {
+    return !Object.isNull(SessionResetNote.of(message)) || !Object.isNull(MemberSettingsNote.of(message)) || !Object.isNull(SessionCompactedNote.of(message));
   }
 
   public replyBefore(note: Message): Message | null {

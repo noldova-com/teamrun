@@ -22,6 +22,10 @@ export class FilesNotPutBack {
     this.paths = [...paths];
   }
 
+  public get isInPlace(): boolean {
+    return this.folder === Resources.restoredFolder;
+  }
+
   public static fromReader(reader: JsonReader): FilesNotPutBack {
     return new FilesNotPutBack(reader.readNonBlankString(Resources.folderField), reader.readStringArray(Resources.pathsField));
   }

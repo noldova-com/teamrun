@@ -61,7 +61,8 @@ export class OtherChatsFeed {
         .map(t => t.toJson()))
       .answer(MethodName.ApprovalList, () => [])
       .answer(MethodName.TeammateList, () => [new Teammate("lead", "Lead", null, "a1", Harness.Provider, null, null, "t", "t").toJson()])
-      .answer(MethodName.MessagePage, t => this.pageOf(t));
+      .answer(MethodName.MessagePage, t => this.pageOf(t))
+      .answer(MethodName.MessageSummary, t => this.pages.summaryOf(t));
     ChatDetails.register(this.context);
     TimeFormatService.register(this.context);
     const part = [{ provide: WindowPartTokens.context, useValue: this.context }, { provide: WindowPartTokens.shown, useValue: signal(true) },

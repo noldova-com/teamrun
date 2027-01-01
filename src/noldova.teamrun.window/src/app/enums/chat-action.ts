@@ -67,6 +67,7 @@ export enum ChatAction {
   CloseTerminals = "CloseTerminals",
   RunCode = "RunCode",
   ShowLatest = "ShowLatest",
+  ShowMessage = "ShowMessage",
   EditWaiting = "EditWaiting",
   RemoveWaiting = "RemoveWaiting",
   SendWaitingNow = "SendWaitingNow",

@@ -22,6 +22,11 @@ export class FilesNotPutBackTests {
   }
 
   @TestMethod
+  public tellsTheRestoredFolderItselfFromOneMadeInIt(): void {
+    Assert.areEqual("true,false,false", [".", "Files not put back", "./a"].map(t => new FilesNotPutBack(t, []).isInPlace).join());
+  }
+
+  @TestMethod
   public rejectsInvalidArgumentsAndValuesWithTheirPath(): void {
     Assert.throws(() => new FilesNotPutBack(" ", []), ArgumentException);
     Assert.areEqual("$.folder", Assert.throws(() => FilesNotPutBack.fromReader(JsonReader.fromValue({ folder: " ", paths: [] })), JsonException).path);

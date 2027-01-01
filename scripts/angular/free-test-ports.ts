@@ -15,11 +15,14 @@ import { FreeTestPortsException } from "./free-test-ports.exception.ts";
 
 export class FreeTestPorts {
   private static readonly ATTEMPTS: number = 20;
+  private static readonly HIGHEST_FIRST: number = 65_532;
   private static readonly TAKEN_CODES: readonly string[] = ["EADDRINUSE", "EACCES", "ERR_SOCKET_BAD_PORT"];
   private readonly host: string;
+  private readonly create: () => Server;
 
-  public constructor(host: string) {
+  public constructor(host: string, create: () => Server = createServer) {
     this.host = host;
+    this.create = create;
   }
 
   public async pairAsync(): Promise<number> {
@@ -29,7 +32,7 @@ export class FreeTestPorts {
       let next: Server | null;
       try {
         port = FreeTestPorts.portOf(first);
-        next = await this.tryListenAsync(port + 1);
+        next = port > FreeTestPorts.HIGHEST_FIRST ? null : await this.tryListenAsync(port + 1);
       }
       finally {
         await FreeTestPorts.closeAsync(first);
@@ -47,7 +50,7 @@ export class FreeTestPorts {
   }
 
   private async listenAsync(port: number): Promise<Server> {
-    const server = createServer();
+    const server = this.create();
     server.listen(port, this.host);
     await once(server, "listening");
     return server;

@@ -56,7 +56,7 @@ export class TeammateAskMethod implements IMethodHandler {
     const id = teammate?.providerId ?? reader.readNonBlankString(Resources.providerIdField);
     const model = Object.isNull(teammate) ? reader.readOptionalString(Resources.modelField) ?? null : teammate.model;
     const orders = await this.accounts.listAsync();
-    const selected = await this.accounts.selectedIdAsync(orders, id, teammate, model);
+    const selected = await this.accounts.questionIdAsync(orders, id, teammate, model);
     const provider = await this.providers.findAsync(selected);
     if (Object.isNull(provider))
       return Resources.askMissingProvider;

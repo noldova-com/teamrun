@@ -11,35 +11,10 @@ import { once } from "node:events";
 
 import { CheckpointsService, RuntimePart } from "@noldova/checkpoints/runtime";
 import "@noldova/context.core";
-import type { NotificationPost } from "@noldova/desktop.protocol";
-import {
-  EventChannel,
-  NotificationHandle,
-  OwnedProcess,
-  ProcessExit,
-  type AttachedPseudoTerminal,
-  type ClientClosure,
-  type IMethodHandler,
-  type IModuleDatabase,
-  type IModuleLog,
-  type IModuleSettings,
-  type IPermissionsContext,
-  type IRuntimeFiles,
-  type IRuntimePartContext,
-  type IRuntimeWebViews,
-  type IToolsContext,
-  type LastingPseudoTerminalRecord,
-  type ProcessRequest,
-  type PseudoTerminal,
-  type PseudoTerminalRequest,
-  type RuntimeCommand,
-  type WaitingHandle,
-  type WorkItem,
-  WorkTracker
-} from "@noldova/desktop.runtime";
 import type { JsonValue } from "@noldova/context.json";
+import { EventChannel, NotificationHandle, OwnedProcess, ProcessExit, type ProcessRequest, WorkTracker } from "@noldova/desktop.runtime";
+import { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
 
-import { CheckpointsSettings } from "./checkpoints-settings.fixture.js";
 import { TemporaryDirectory } from "./temporary-directory.fixture.js";
 
 export class CheckpointsModule implements AsyncDisposable {
@@ -77,135 +52,47 @@ export class CheckpointsModule implements AsyncDisposable {
   }
 }
 
-export class CheckpointsPartContext implements IRuntimePartContext {
+export class CheckpointsPartContext extends FakeRuntimePartContext {
+  private static readonly FOLLOW_SETTING: string = "checkpoints.followIgnoreFiles";
   private static readonly SHARED_NAMES: readonly string[] = ["PATH", "TEMP", "TMP", "TMPDIR"];
   private static readonly POSIX_NAMES: readonly string[] = ["HOME", "LANG", "LC_ALL"];
   private static readonly WINDOWS_NAMES: readonly string[] =
     ["SystemRoot", "windir", "PATHEXT", "ComSpec", "USERPROFILE", "SystemDrive", "LOCALAPPDATA", "APPDATA", "ProgramData", "ProgramFiles"];
 
-  public readonly events: Map<string, JsonValue[]> = new Map();
   public readonly lines: string[] = [];
-  public readonly log: IModuleLog = { write: t => { this.lines.push(t); } };
-  public readonly methods: Map<string, IMethodHandler> = new Map();
-  public readonly moduleFolder: string;
-  public readonly moduleId: string = "checkpoints";
   public readonly services: Map<string, object> = new Map();
-  public readonly settings: IModuleSettings = new CheckpointsSettings();
   private readonly running: Set<OwnedProcess> = new Set();
   private readonly work: WorkTracker = new WorkTracker(() => undefined);
   private readonly awake: WorkTracker = new WorkTracker(() => undefined);
 
   public constructor(moduleFolder: string) {
-    this.moduleFolder = moduleFolder;
+    super();
+    this.answer("moduleId", "checkpoints");
+    this.answer("moduleFolder", moduleFolder);
+    this.answer("beginWork", t => this.work.begin(t));
+    this.answer("keepAwake", t => this.awake.begin(t));
+    this.answer("declareEvent", () => new EventChannel(() => undefined, () => undefined));
+    this.answer("postNotification", () => new NotificationHandle(crypto.randomUUID(), () => false, () => undefined));
+    this.answer("publishService", (name, service) => {
+      this.services.set(name, service);
+    });
+    this.answer("startProcessAsync", t => this.startAsync(t));
+    this.answer("readEnvironmentAsync", () =>
+      Promise.resolve(Object.fromEntries(Object.entries(process.env).filter((t): t is [string, string] => !Object.isUndefined(t[1])))));
+    this.allow("registerMethod", "setLauncherEntries");
+    this.log.answer("write", t => {
+      this.lines.push(t);
+    });
+    this.settings.answer("isDeviceKnown", true);
+    this.settings.answer("read", t => CheckpointsPartContext.settingOf(t));
+    this.beStrict();
   }
 
-  public get database(): IModuleDatabase {
-    return CheckpointsPartContext.unused("database");
+  public async endProcessesAsync(): Promise<void> {
+    await Promise.all([...this.running].map(t => t.stopAsync()));
   }
 
-  public get permissions(): IPermissionsContext {
-    return CheckpointsPartContext.unused("permissions");
-  }
-
-  public get tools(): IToolsContext {
-    return CheckpointsPartContext.unused("tools");
-  }
-
-  public get webViews(): IRuntimeWebViews {
-    return CheckpointsPartContext.unused("webViews");
-  }
-
-  public get files(): IRuntimeFiles {
-    return CheckpointsPartContext.unused("files");
-  }
-
-  public get secrets(): IRuntimePartContext["secrets"] {
-    return CheckpointsPartContext.unused("secrets");
-  }
-
-  public get appWindows(): IRuntimePartContext["appWindows"] {
-    return CheckpointsPartContext.unused("appWindows");
-  }
-
-  public get dailyBackup(): IRuntimePartContext["dailyBackup"] {
-    return CheckpointsPartContext.unused("dailyBackup");
-  }
-
-  public get updates(): IRuntimePartContext["updates"] {
-    return CheckpointsPartContext.unused("updates");
-  }
-
-  public get shortcuts(): IRuntimePartContext["shortcuts"] {
-    return CheckpointsPartContext.unused("shortcuts");
-  }
-
-  public get trash(): IRuntimePartContext["trash"] {
-    return CheckpointsPartContext.unused("trash");
-  }
-
-  public beginWork(description: string): WorkItem {
-    return this.work.begin(description);
-  }
-
-  public reportWaiting(): WaitingHandle {
-    return CheckpointsPartContext.unused("reportWaiting");
-  }
-
-  public setLauncherEntries(): void {
-    return;
-  }
-
-  public keepAwake(reason: string): WorkItem {
-    return this.awake.begin(reason);
-  }
-
-  public declareEvent(name: string): EventChannel {
-    const published: JsonValue[] = [];
-    this.events.set(name, published);
-    return new EventChannel(t => published.push(t), () => this.events.delete(name));
-  }
-
-  public findService<T extends object>(_name: string, _guard: (service: object) => service is T): T | null {
-    return CheckpointsPartContext.unused("findService");
-  }
-
-  public getService<T extends object>(_name: string, _type: abstract new (...args: never[]) => T): T {
-    return CheckpointsPartContext.unused("getService");
-  }
-
-  public getWorkFolderAsync(): Promise<string> {
-    return CheckpointsPartContext.unused("getWorkFolderAsync");
-  }
-
-  public onClientClosed(_listener: (closure: ClientClosure) => void | Promise<void>): void {
-    CheckpointsPartContext.unused("onClientClosed");
-  }
-
-  public onDependencyChanged(_listener: (moduleId: string, isActive: boolean) => void): () => void {
-    return CheckpointsPartContext.unused("onDependencyChanged");
-  }
-
-  public onWindowKeys(_listener: (keys: ReadonlySet<string>) => void | Promise<void>): void {
-    CheckpointsPartContext.unused("onWindowKeys");
-  }
-
-  public postNotification(_post: NotificationPost): NotificationHandle {
-    return new NotificationHandle(crypto.randomUUID(), () => false, () => undefined);
-  }
-
-  public publishService(name: string, service: object): void {
-    this.services.set(name, service);
-  }
-
-  public registerCommand(_command: RuntimeCommand): void {
-    CheckpointsPartContext.unused("registerCommand");
-  }
-
-  public registerMethod(name: string, handler: IMethodHandler): void {
-    this.methods.set(name, handler);
-  }
-
-  public async startProcessAsync(request: ProcessRequest): Promise<OwnedProcess> {
+  private async startAsync(request: ProcessRequest): Promise<OwnedProcess> {
     request.signal?.throwIfAborted();
     const child = spawn(request.program, [...request.arguments], {
       cwd: request.workingFolder,
@@ -229,28 +116,10 @@ export class CheckpointsPartContext implements IRuntimePartContext {
     return owned;
   }
 
-  public async endProcessesAsync(): Promise<void> {
-    await Promise.all([...this.running].map(t => t.stopAsync()));
-  }
-
-  public readEnvironmentAsync(): Promise<Readonly<Record<string, string>>> {
-    return Promise.resolve(Object.fromEntries(Object.entries(process.env).filter((t): t is [string, string] => !Object.isUndefined(t[1]))));
-  }
-
-  public startPseudoTerminalAsync(_request: PseudoTerminalRequest): Promise<PseudoTerminal> {
-    return CheckpointsPartContext.unused("startPseudoTerminalAsync");
-  }
-
-  public listLastingPseudoTerminalsAsync(): Promise<LastingPseudoTerminalRecord[]> {
-    return CheckpointsPartContext.unused("listLastingPseudoTerminalsAsync");
-  }
-
-  public attachPseudoTerminalAsync(_key: string): Promise<AttachedPseudoTerminal> {
-    return CheckpointsPartContext.unused("attachPseudoTerminalAsync");
-  }
-
-  public forgetPseudoTerminalAsync(_key: string): Promise<void> {
-    return CheckpointsPartContext.unused("forgetPseudoTerminalAsync");
+  private static settingOf(name: string): JsonValue {
+    if (name !== CheckpointsPartContext.FOLLOW_SETTING)
+      throw new Error(`The checkpoints module declares no setting ${name}.`);
+    return false;
   }
 
   private static environmentOf(request: ProcessRequest): NodeJS.ProcessEnv {
@@ -271,9 +140,5 @@ export class CheckpointsPartContext implements IRuntimePartContext {
     for (const [name, value] of Object.entries(request.environment))
       set(name, value);
     return environment;
-  }
-
-  private static unused(member: string): never {
-    throw new Error(`The checkpoints runtime part doesn't use the context's ${member}.`);
   }
 }

@@ -44,6 +44,7 @@ import type { OrganizationService } from "../organization/organization.service.j
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
 import { AttachmentNames } from "../removals/attachment-names.js";
 import { AttachmentRemovals } from "../removals/attachment-removals.js";
+import { SharedSteps } from "../shared-steps.js";
 import { UsedTeammates } from "../teammates/used-teammates.js";
 import type { AttachmentStore } from "./attachment-store.js";
 import type { ChatTitles } from "./chat-titles.js";
@@ -190,19 +191,22 @@ export class SendPlanner {
     revoked: AbortSignal | null = null, queued: SavingSend | null = null, place: GroupPlace | null = null,
     mark: ISendMark | null = null, checkedReplyId: string | null = null): Promise<MessageSendResult> {
     const isFromPerson = Object.isNull(params.senderToken) && Object.isNull(outside) && Object.isNull(prompt);
-    const send = queued ?? new SavingSend(params.chatId, null, isFromPerson, mark, null, checkedReplyId);
+    const send = queued ?? new SavingSend(params.chatId, null, isFromPerson, mark, null, checkedReplyId, params.sendId);
+    const waitingId = send.queued?.waitingId ?? null;
+    const marked = commandLine && Object.isNull(params.senderToken) ? MessageSender.fromCommandLine(params.chatId) : outside;
+    const isAsked = Object.isNull(params.senderToken) && (Object.isNull(waitingId) ? Object.isNull(marked) : this.state.agentStops.lets(waitingId));
+    const askedIn = isAsked ? this.state.agentStops.current : null;
     const runAsync = (): Promise<MessageSendResult> =>
-      this.sendFollowedAsync(send, params, prompt, allowed, signal, outside, commandLine, revoked, place);
-    return Object.isNull(queued) ? this.savingSends.followAsync(send, Object.isNull(params.senderToken) ? signal : undefined, runAsync) : runAsync();
+      this.sendFollowedAsync(send, params, prompt, allowed, signal, outside, marked, revoked, waitingId, place, askedIn);
+    if (!Object.isNull(queued))
+      return runAsync();
+    return Object.isNull(params.senderToken) ? this.savingSends.followAsync(send, signal, () => SharedSteps.joinAsync().then(runAsync))
+      : this.savingSends.followAsync(send, undefined, runAsync);
   }
 
   private async sendFollowedAsync(send: SavingSend, params: MessageSendParams, prompt: string | null, allowed: SendAllowance | null,
-    signal: AbortSignal | undefined, outside: MessageSender | null, commandLine: boolean, revoked: AbortSignal | null,
-    place: GroupPlace | null): Promise<MessageSendResult> {
-    const waitingId = send.queued?.waitingId ?? null;
-    const marked = commandLine && Object.isNull(params.senderToken) ? MessageSender.fromCommandLine(params.chatId) : outside;
-    const isAsked = this.state.agentStops.isStopped && Object.isNull(params.senderToken)
-      && (Object.isNull(waitingId) ? Object.isNull(marked) : this.state.agentStops.lets(waitingId));
+    signal: AbortSignal | undefined, outside: MessageSender | null, marked: MessageSender | null, revoked: AbortSignal | null,
+    waitingId: string | null, place: GroupPlace | null, askedIn: number | null): Promise<MessageSendResult> {
     let plan = await this.planSendAsync(params, true, null, outside, undefined, place);
     for (let round = 1; ; round++) {
       let shown: string | null = null;
@@ -211,7 +215,7 @@ export class SendPlanner {
         plan = await this.planSendAsync(params, true, plan.origin);
       }
       try {
-        return await this.storeAsync(plan, shown, params, prompt, marked, outside, revoked, waitingId, place, isAsked, send);
+        return await this.storeAsync(plan, shown, params, prompt, marked, outside, revoked, waitingId, place, askedIn, send);
       }
       catch (error) {
         if (!Object.isNull(allowed) || round >= Resources.sendAskRounds || !SendPlanner.isChanged(error))
@@ -232,7 +236,7 @@ export class SendPlanner {
 
   private async storeAsync(plan: SendPlan, shown: string | null, params: MessageSendParams, prompt: string | null, marked: MessageSender | null,
     outside: MessageSender | null, revoked: AbortSignal | null, waitingId: string | null, place: GroupPlace | null,
-    isAsked: boolean, send: SavingSend): Promise<MessageSendResult> {
+    askedIn: number | null, send: SavingSend): Promise<MessageSendResult> {
     const { chat, folder, origin, sender, group } = plan;
     let used = plan;
     const sending = Object.isNull(origin) ? undefined : this.state.replyRuns.get(origin);
@@ -339,7 +343,7 @@ export class SendPlanner {
       sent = message;
       work = pending;
       this.places.tell(moved, [message, ...pending.map(t => t.message)]);
-      if (isAsked)
+      if (askedIn === this.state.agentStops.current)
         this.state.agentStops.start(pending);
       if (!Object.isNull(origin))
         for (const item of pending)

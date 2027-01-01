@@ -10,6 +10,7 @@ import "@noldova/context.core";
 
 import { HandoverRange } from "./handover-range.js";
 import type { HandoverTurn } from "./handover-turn.js";
+import { LeftOutTurns } from "./left-out-turns.js";
 
 export class HandoverOrder {
   private readonly turns: ReadonlyMap<number, number>;
@@ -20,6 +21,10 @@ export class HandoverOrder {
       for (const sequence of [turn.sequence, ...turn.placed])
         places.set(sequence, index);
     this.turns = new Map([...places].toSorted((t, u) => t[0] - u[0]));
+  }
+
+  public leaveAllOut(): LeftOutTurns {
+    return LeftOutTurns.all(this.turns);
   }
 
   public rangesOf(chosen: (index: number) => boolean): HandoverRange[] {

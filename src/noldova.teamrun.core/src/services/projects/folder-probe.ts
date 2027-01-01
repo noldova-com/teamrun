@@ -14,6 +14,7 @@ import { join, relative, sep } from "node:path";
 import type { LinkedFile } from "@noldova/teamrun.protocol";
 
 import { FolderState } from "../../enums/folder-state.js";
+import type { IHeldTime } from "../../interfaces/i-held-time.js";
 import type { ITimer } from "../../interfaces/i-timer.js";
 import type { FolderCheckTimings } from "../../models/folder-check-timings.js";
 import { LinkedFileTurn } from "../../models/linked-file-turn.js";
@@ -22,6 +23,7 @@ import { PictureTurn } from "../../models/picture-turn.js";
 import type { ReachedFolder } from "../../models/reached-folder.js";
 import { ReadProgress } from "../../models/read-progress.js";
 import { Resources } from "../../resources.js";
+import { HeldTimer } from "../held-timer.js";
 import { LinkedFileHead } from "./linked-file-head.js";
 import { PictureFile } from "./picture-file.js";
 import { ShareWalk } from "./share-walk.js";
@@ -47,14 +49,14 @@ export class FolderProbe {
     lstatAsync: (path: string) => Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean }> = lstat,
     readFileAsync: (path: string, within: string) => Promise<LinkedFile | null> = LinkedFileHead.readAsync,
     readPictureFileAsync: (path: string, within: string) => Promise<PictureRead> = PictureFile.readAsync,
-    walk: ShareWalk = new ShareWalk()) {
+    walk: ShareWalk = new ShareWalk(), held: IHeldTime = Resources.neverHeld) {
     this.statAsync = statAsync;
     this.lstatAsync = lstatAsync;
     this.readFileAsync = readFileAsync;
     this.readPictureFileAsync = readPictureFileAsync;
     this.walk = walk;
     this.timings = timings;
-    this.timer = timer;
+    this.timer = new HeldTimer(held, timer);
   }
 
   public async checkAsync(path: string): Promise<FolderState> {

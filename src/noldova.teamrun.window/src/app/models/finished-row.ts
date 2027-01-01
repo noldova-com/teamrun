@@ -6,53 +6,59 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { Work } from "@noldova/teamrun.protocol";
+import { MessageStatus, type Work, WorkOutcome, type WorkResult } from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
 import type { IIdentified } from "../interfaces/i-identified";
+import { WorkWords } from "./work-words";
 
 export class FinishedRow implements IIdentified {
   public readonly id: string;
-  public readonly works: readonly Work[];
-  public readonly newest: Work;
+  public readonly teammateId: string | null;
+  public readonly chatId: string;
+  public readonly messageId: string | null;
+  public readonly replyId: string | null;
+  public readonly resultId: string | null;
+  public readonly endedAt: string;
+  public readonly status: string | null;
+  public readonly isFailed: boolean;
+  public readonly isCommandFailed: boolean;
+  public readonly text: string;
 
-  private constructor(id: string, newest: Work, works: readonly Work[]) {
-    this.id = id;
-    this.newest = newest;
-    this.works = works;
+  private constructor(entry: Work | WorkResult, messageId: string | null, replyId: string | null, resultId: string | null, status: string | null,
+    isFailed: boolean, isCommandFailed: boolean, text: string) {
+    this.id = messageId ?? entry.id;
+    this.teammateId = entry.teammateId;
+    this.chatId = entry.chatId;
+    this.messageId = messageId;
+    this.replyId = replyId;
+    this.resultId = resultId;
+    this.endedAt = entry.endedAt;
+    this.status = status;
+    this.isFailed = isFailed;
+    this.isCommandFailed = isCommandFailed;
+    this.text = text;
   }
 
-  public static ofAll(works: readonly Work[]): readonly FinishedRow[] {
-    const others = works.filter(t => !t.isFromPerson);
-    return works.flatMap(work => {
-      const pieces = work.isFromPerson ? [work] : others.filter(t => t.teammateId === work.teammateId);
-      if (pieces[0] !== work)
-        return [];
-      return [new FinishedRow(work.isFromPerson ? work.id : Resources.formatSeveralWorksId(work.teammateId), work, pieces)];
-    });
+  public static ofWork(work: Work, check: WorkResult | null = null): FinishedRow {
+    const status = Object.isNull(check) ? Resources.messageStatusLabels[work.status] : Resources.formatWorkOutcome(check);
+    return new FinishedRow(work, work.replyId, work.replyId, check?.id ?? null, status,
+      work.status === MessageStatus.Failed || check?.outcome === WorkOutcome.CheckFailed, check?.isCommandFailed ?? false,
+      FinishedRow.lineOf([work.answer, work.text], Resources.todayFilesLabel));
   }
 
-  public get isSeveral(): boolean {
-    return this.works.length > 1;
+  public static ofResult(result: WorkResult): FinishedRow {
+    const isMerged = result.outcome === WorkOutcome.Merged;
+    return new FinishedRow(result, result.messageId, null, result.id, Resources.formatWorkOutcome(result),
+      result.outcome === WorkOutcome.CheckFailed, result.isCommandFailed,
+      FinishedRow.lineOf([result.text], isMerged ? Resources.todayPullRequestLabel : Resources.todayFilesLabel));
   }
 
-  public get text(): string {
-    return this.isSeveral ? Resources.formatPiecesOfWork(this.works.length) : Resources.formatWorkText(this.newest.text);
+  public get line(): string {
+    return [this.status, this.text].filter(t => !Object.isNull(t)).join(" ");
   }
 
-  public get status(): string | null {
-    return this.isSeveral ? null : Resources.messageStatusLabels[this.newest.status];
-  }
-
-  public get teammateIds(): readonly string[] {
-    return this.isSeveral ? [] : this.newest.teammateIds;
-  }
-
-  public get chatCount(): number {
-    return new Set(this.works.map(t => t.chatId)).size;
-  }
-
-  public get endedAt(): string {
-    return this.newest.endedAt ?? this.newest.startedAt;
+  private static lineOf(texts: readonly string[], fallback: string): string {
+    return texts.map(t => WorkWords.lineOf(t)).find(t => t.length > 0) ?? fallback;
   }
 }

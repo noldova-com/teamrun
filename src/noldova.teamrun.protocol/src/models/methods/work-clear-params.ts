@@ -12,19 +12,22 @@ import { Resources } from "../../resources.js";
 
 export class WorkClearParams {
   public readonly replyIds: readonly string[];
+  public readonly resultIds: readonly string[];
 
-  public constructor(replyIds: readonly string[]) {
+  public constructor(replyIds: readonly string[], resultIds: readonly string[] = []) {
     this.replyIds = [...replyIds];
+    this.resultIds = [...resultIds];
   }
 
   public static fromJson(value: unknown, path?: string): WorkClearParams {
     const reader = JsonReader.fromValue(value, path);
-    return new WorkClearParams(reader.readStringArray(Resources.replyIdsField));
+    return new WorkClearParams(reader.readStringArray(Resources.replyIdsField), reader.readStringArray(Resources.resultIdsField));
   }
 
   public toJson(): JsonObject {
     return {
-      [Resources.replyIdsField]: [...this.replyIds]
+      [Resources.replyIdsField]: [...this.replyIds],
+      [Resources.resultIdsField]: [...this.resultIds]
     };
   }
 }

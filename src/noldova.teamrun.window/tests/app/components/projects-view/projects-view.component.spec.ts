@@ -796,7 +796,9 @@ describe("ProjectsViewComponent", () => {
       return found;
     };
     const bare = await labels();
-    SampleFlags.emitIn(context, SampleData.conversation.id, SampleFlags.of("f1", "Which branch?"), SampleFlags.of("f2", "Which name?", "bob", "c1", 5));
+    const flags = [SampleFlags.of("f1", "Which branch?"), SampleFlags.of("f2", "Which name?", "bob", "c1", 5)];
+    SampleFlags.findIn(context, ...flags);
+    SampleFlags.emitIn(context, SampleData.conversation.id, ...flags);
     await settle();
 
     part(row, ".nol-teamrun-flag").click();
@@ -2648,6 +2650,34 @@ describe("ProjectsViewComponent", () => {
       }
     });
 
+    it.for(["organization", "department", "teammate", "project", "conversation"].flatMap(kind => ["a right click", "Shift+F10"].map(way => ({ kind, way }))))(
+      "shows the menu button of the $kind row whose menu $way opened while the menu is open, with the pointer away from the row", async ({ kind, way }) => {
+        await createOrganization();
+        const rows = [...element().querySelectorAll<HTMLElement>(".nol-teamrun-row")].filter(t => !Object.isNull(t.querySelector(".nol-teamrun-row-actions")));
+        const shown = (): HTMLElement[] => rows.filter(t => getComputedStyle(part(t, ".nol-teamrun-row-actions")).opacity !== "0");
+        const row = Listed.at(rows.filter(t => t.classList.contains(`nol-teamrun-${kind}-row`)), 0);
+        const spot = document.body.appendChild(document.createElement("div"));
+        spot.style.cssText = "position: fixed; right: 0; bottom: 0; width: 10px; height: 10px; z-index: 9999";
+        onTestFinished(() => spot.remove());
+
+        if (way === "Shift+F10") {
+          await focusOn(row);
+          await press("F10", { shiftKey: true });
+        }
+        else
+          await userEvent.click(row, { button: "right" });
+        await Wait.until(() => expect(document.querySelector("nol-menu")?.contains(document.activeElement)).toBe(true));
+        await userEvent.hover(spot);
+        await Promise.all(rows.flatMap(t => part(t, ".nol-teamrun-row-actions").getAnimations()).map(t => t.finished));
+        const open = shown();
+        await userEvent.click(spot);
+        await Wait.until(() => expect(document.querySelector("nol-menu")).toBeNull());
+        await userEvent.click(spot);
+
+        expect(open).toEqual([row]);
+        await Wait.until(() => expect(shown()).toEqual(rows.filter(t => t.matches(":focus-visible"))));
+      });
+
     it("opens a row's menu from a right click while its More menu is open, closing that one, and Escape gives the focus back to the row, not to the More button", async () => {
       await create();
       const menus = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("[role='menu']")];
@@ -4078,7 +4108,9 @@ describe("ProjectsViewComponent", () => {
       dotOf("Grok").click();
       await settle();
       const unflagged = [opened(), cursors()];
-      SampleFlags.emitIn(context, "c1", SampleFlags.of("f1", "Which branch?", "grok", "c1", 7));
+      const flag = SampleFlags.of("f1", "Which branch?", "grok", "c1", 7);
+      SampleFlags.findIn(context, flag);
+      SampleFlags.emitIn(context, "c1", flag);
       await settle();
 
       dotOf("Grok").click();

@@ -24,10 +24,12 @@ import { PrivateStandingState } from "./enums/private-standing-state.js";
 import { SessionOpening } from "./enums/session-opening.js";
 import { SharedMcpFailureKind } from "./enums/shared-mcp-failure-kind.js";
 import { DiskRoomException } from "./exceptions/disk-room.exception.js";
+import type { IHeldTime } from "./interfaces/i-held-time.js";
 import type { AutomationEvent } from "./models/automation-event.js";
 import type { CommandExit } from "./models/command-exit.js";
 import { CommandLauncher } from "./models/command-launcher.js";
 import type { LoweredMode } from "./models/lowered-mode.js";
+import { NeverHeld } from "./models/never-held.js";
 import type { PrivateStanding } from "./models/private-standing.js";
 import type { SharedMcpFailure } from "./models/shared-mcp-failure.js";
 import { RenamedJsonField } from "./models/renamed-json-field.js";
@@ -608,10 +610,19 @@ export class Resources {
   public static readonly organizationChatTitlesMigrationId: string = "20261211020000_OrganizationChatTitles";
   public static readonly createdPullRequestsMigrationId: string = "20261212090000_CreatedPullRequests";
   public static readonly createdPullRequestsTable: string = "createdPullRequests";
-  public static readonly insertCreatedPullRequest: string = "INSERT INTO createdPullRequests (chatId, url, json, createdAt, isMatched) VALUES (?, ?, ?, ?, ?) "
+  public static readonly insertCreatedPullRequest: string = "INSERT INTO createdPullRequests (chatId, url, json, createdAt, isMatched, isOpen) "
+    + "VALUES (?, ?, ?, ?, ?, 1) "
     + "ON CONFLICT(chatId, url) DO UPDATE SET json = excluded.json, createdAt = excluded.createdAt, isMatched = 0 "
     + "WHERE createdPullRequests.isMatched = 1 AND excluded.isMatched = 0";
   public static readonly selectCreatedPullRequests: string = "SELECT json FROM createdPullRequests ORDER BY createdAt DESC, rowid DESC";
+  public static readonly openCreatedPullRequests: string = "UPDATE createdPullRequests SET isOpen = 1 WHERE isOpen = 0 "
+    + "AND json_extract(json, '$.host') = ? AND json_extract(json, '$.path') = ? AND json_extract(json, '$.number') IN (SELECT value FROM json_each(?)) "
+    + "RETURNING json_extract(json, '$.number') AS number";
+  public static readonly selectLeftPullRequests: string = "SELECT json FROM createdPullRequests WHERE isOpen = 1 "
+    + "AND json_extract(json, '$.host') = ? AND json_extract(json, '$.path') = ? AND json_extract(json, '$.number') NOT IN (SELECT value FROM json_each(?)) "
+    + "GROUP BY url ORDER BY min(createdAt), url";
+  public static readonly selectOpenPullRequest: string = "SELECT json FROM createdPullRequests WHERE url = ? AND isOpen = 1 LIMIT 1";
+  public static readonly endCreatedPullRequest: string = "UPDATE createdPullRequests SET isOpen = 0 WHERE url = ? AND isOpen = 1";
   public static readonly deleteCreatedPullRequests: string = "DELETE FROM createdPullRequests WHERE chatId = ?";
   public static readonly branchPushesMigrationId: string = "20261215100000_BranchPushes";
   public static readonly branchPushesTable: string = "branchPushes";
@@ -635,7 +646,9 @@ export class Resources {
     "DELETE FROM branchPushes WHERE gitFolder = ? AND host = ? AND path = ? AND branch = ? AND commitId = ? AND pushedAt = ? AND isHome = 0";
   public static readonly selectPushedRepositories: string =
     "SELECT host, path, max(pushedAt) AS pushedAt FROM (SELECT host, path, pushedAt FROM branchPushes UNION ALL "
-    + "SELECT json_extract(json, '$.host'), json_extract(json, '$.path'), createdAt FROM teammatePullRequests) GROUP BY host, path ORDER BY pushedAt DESC, host, path";
+    + "SELECT json_extract(json, '$.host'), json_extract(json, '$.path'), createdAt FROM teammatePullRequests UNION ALL "
+    + "SELECT json_extract(json, '$.host'), json_extract(json, '$.path'), createdAt FROM createdPullRequests WHERE isOpen = 1) "
+    + "GROUP BY host, path ORDER BY pushedAt DESC, host, path";
   public static readonly selectTeammateRepositories: string =
     "SELECT host, path, max(pushedAt) AS pushedAt FROM branchPushes WHERE teammateId = ? GROUP BY host, path ORDER BY pushedAt DESC, host, path";
   public static readonly selectBranchPushers: string =
@@ -686,6 +699,7 @@ export class Resources {
   public static readonly settlePushes: string = "DELETE FROM owedPushes WHERE messageId = ?";
   public static readonly selectOwedPushes: string = "SELECT messageId FROM owedPushes ORDER BY messageId";
   public static readonly unmatchedBranchLimit: number = 20;
+  public static readonly pullRequestLookUpInterval: number = 30 * 60 * 1000;
   public static readonly hostColumn: string = "host";
   public static readonly branchColumn: string = "branch";
   public static readonly isHomeColumn: string = "isHome";
@@ -946,6 +960,7 @@ export class Resources {
     "INSERT INTO notPutBack (identity, folder, json, version, seenPath, seenMark) VALUES (?, ?, ?, ?, '', '') "
     + "ON CONFLICT (identity, folder) DO UPDATE SET json = excluded.json, version = excluded.version, seenPath = '', seenMark = ''";
   public static readonly selectNotPutBack: string = "SELECT identity, json, version FROM notPutBack WHERE seenPath = '' ORDER BY rowid";
+  public static readonly selectUnseenNotPutBack: string = "SELECT json FROM notPutBack WHERE identity = ? AND folder = ? AND seenPath = ''";
   public static readonly selectNewestNotPutBack: string = "SELECT version FROM notPutBack ORDER BY version DESC LIMIT 1";
   public static readonly selectSeenNotPutBack: string = "SELECT json, seenPath, seenMark FROM notPutBack WHERE identity = ? AND seenPath <> ''";
   public static readonly seeNotPutBack: string = "UPDATE notPutBack SET seenPath = ?, seenMark = ? WHERE identity = ? AND folder = ? AND version = ?";
@@ -1284,7 +1299,33 @@ export class Resources {
   public static readonly workListedTime: number = 14 * 24 * 60 * 60 * 1000;
   public static readonly worksKept: number = 1000;
   public static readonly workKeptTime: number = 30 * 24 * 60 * 60 * 1000;
+  public static readonly textBlanks: string = " \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
   public static readonly workTextLength: number = 400;
+  public static readonly workAskedLength: number = 2_000;
+  public static readonly workResultsMigrationId: string = "20261231200000_WorkResults";
+  public static readonly createWorkResults: readonly string[] = [
+    "CREATE TABLE workResults (id TEXT NOT NULL PRIMARY KEY, chatId TEXT NOT NULL REFERENCES chats (id), messageId TEXT, teammateId TEXT, "
+      + "outcome TEXT NOT NULL, points INTEGER NOT NULL, text TEXT NOT NULL, endedAt TEXT NOT NULL, hiddenAt TEXT, "
+      + "isCommandFailed INTEGER NOT NULL DEFAULT 0)",
+    "CREATE INDEX IX_workResults_chatId ON workResults (chatId)",
+    "CREATE INDEX IX_workResults_messageId ON workResults (messageId) WHERE messageId IS NOT NULL",
+    "ALTER TABLE createdPullRequests ADD COLUMN isOpen INTEGER NOT NULL DEFAULT 0"
+  ];
+  public static readonly insertCheckResult: string = "INSERT INTO workResults (id, chatId, messageId, teammateId, outcome, points, text, endedAt, "
+    + `isCommandFailed) VALUES (?, ?, ?, ?, ?, ?, substr(?, 1, ${Resources.workTextLength}), ?, ?)`;
+  public static readonly insertMergeResult: string = "INSERT OR IGNORE INTO workResults (id, chatId, teammateId, outcome, points, text, endedAt) "
+    + "SELECT c.url, c.chatId, (SELECT t.teammateId FROM teammatePullRequests t WHERE t.url = c.url ORDER BY t.isMatched, t.createdAt LIMIT 1), "
+    + `?, 0, substr(?, 1, ${Resources.workTextLength}), ? FROM createdPullRequests c WHERE c.url = ? ORDER BY c.isMatched, c.createdAt LIMIT 1 RETURNING chatId`;
+  public static readonly selectWorkResults: string = "SELECT json_object('id', id, 'outcome', outcome, 'points', points, 'text', text, 'chatId', chatId, "
+    + "'messageId', messageId, 'teammateId', teammateId, 'endedAt', endedAt, "
+    + "'isCommandFailed', json(iif(isCommandFailed = 1, 'true', 'false'))) AS json FROM workResults WHERE endedAt >= ? AND hiddenAt IS NULL "
+    + "ORDER BY endedAt DESC, rowid DESC";
+  public static readonly hideResults: string = "UPDATE workResults SET hiddenAt = ? WHERE hiddenAt IS NULL AND id IN (SELECT value FROM json_each(?))";
+  public static readonly deleteOldResults: string = "DELETE FROM workResults WHERE endedAt < ? "
+    + "OR id IN (SELECT id FROM workResults WHERE hiddenAt IS NULL ORDER BY endedAt DESC, rowid DESC LIMIT -1 OFFSET ?)";
+  public static readonly deleteCheckResult: string = "DELETE FROM workResults WHERE messageId = ?";
+  public static readonly deleteWorkResults: string = "DELETE FROM workResults WHERE chatId = ?";
+  public static readonly selectShownResults: string = "SELECT id FROM workResults WHERE hiddenAt IS NULL AND chatId = ?";
   public static readonly workIdColumn: string = "workId";
   public static readonly statusColumn: string = "status";
   public static readonly insertWork: string = "INSERT OR IGNORE INTO works (id, messageId, isFromPerson, startedAt) VALUES (?, ?, ?, ?)";
@@ -1328,10 +1369,27 @@ export class Resources {
     + "OR id IN (SELECT id FROM works WHERE hiddenAt IS NULL AND endedAt IS NOT NULL AND isFromPerson = 0 ORDER BY endedAt DESC LIMIT -1 OFFSET ?))";
   public static readonly deleteOldWorks: string = "DELETE FROM works WHERE endedAt IS NOT NULL AND (endedAt < ? "
     + "OR id IN (SELECT id FROM works WHERE endedAt IS NOT NULL ORDER BY endedAt DESC LIMIT -1 OFFSET ?))";
-  public static readonly selectWorkingWorks: string = Resources.formatSelectWorks("(SELECT messageId FROM workMessages WHERE workId = w.id AND isReply = 1 "
-    + "ORDER BY rowid DESC LIMIT 1)", "w.endedAt IS NULL ORDER BY w.startedAt DESC, w.rowid DESC");
-  public static readonly selectFinishedWorks: string = Resources.formatSelectWorks("w.lastReplyId",
-    "w.endedAt >= ? AND w.hiddenAt IS NULL ORDER BY w.endedAt DESC, w.rowid DESC");
+  public static readonly selectWorkingReplies: string =
+    "SELECT json_object('id', r.id, "
+    + `'asked', substr(coalesce(${Resources.formatAskedText("a")}, ${Resources.formatAskedText("n")}, ''), 1, ${Resources.workAskedLength}), `
+    + `'said', substr(coalesce(${Resources.formatLastText("p", DetailKind.Text)}, ''), 1, ${Resources.workTextLength}), `
+    + `'startedWith', substr(coalesce(${Resources.formatAskedText("n")}, ''), 1, ${Resources.workAskedLength})) AS json `
+    + `FROM (SELECT * FROM messages INDEXED BY IX_messages_chatId_sequence_open WHERE ${Resources.isOpenReply}) r `
+    + `LEFT JOIN messages a ON a.id = json_extract(${Resources.formatStoredJson("r")}, '$.inReplyTo') `
+    + "LEFT JOIN messages n ON n.id = (SELECT w.messageId FROM workMessages t JOIN works w ON w.id = t.workId WHERE t.messageId = r.id) "
+    + "LEFT JOIN messages p ON p.id = (SELECT f.messageId FROM messageFacts f WHERE f.isFinished = 1 "
+    + `AND f.teammateId IS json_extract(${Resources.formatStoredJson("r")}, '$.teammateId') AND f.chatId = r.chatId ORDER BY f.endedAt DESC LIMIT 1) `
+    + "ORDER BY r.chatId, r.sequence";
+  public static readonly selectFinishedWorks: string =
+    `SELECT json_object('id', w.id, 'text', substr(coalesce(${Resources.formatMessageText("n")}, ''), 1, ${Resources.workTextLength}), `
+    + `'answer', substr(coalesce(iif(r.status = '${MessageStatus.Failed}', ${Resources.formatLastText("r", DetailKind.Error)}, NULL), `
+    + `${Resources.formatLastText("r", DetailKind.Text)}, ''), 1, ${Resources.workTextLength}), `
+    + "'isFromPerson', json(iif(w.isFromPerson = 1, 'true', 'false')), 'startedAt', w.startedAt, 'endedAt', w.endedAt, 'chatId', r.chatId, "
+    + "'replyId', r.id, 'status', r.status, 'teammateId', t.teammateId, 'teammateIds', "
+    + "json((SELECT json_group_array(teammateId) FROM (SELECT teammateId FROM workMessages WHERE workId = w.id AND isReply = 1 "
+    + "AND teammateId IS NOT NULL GROUP BY teammateId ORDER BY min(rowid))))) AS json "
+    + "FROM works w JOIN messages n ON n.id = w.messageId JOIN messages r ON r.id = w.lastReplyId JOIN workMessages t ON t.messageId = r.id "
+    + "WHERE w.endedAt >= ? AND w.hiddenAt IS NULL ORDER BY w.endedAt DESC, w.rowid DESC";
   public static readonly openReplyStepsMigrationId: string = "20261214110000_OpenReplySteps";
   public static readonly openReplyStepsTable: string = "openReplySteps";
   public static readonly headerPosition: number = -1;
@@ -1956,9 +2014,14 @@ export class Resources {
   public static readonly describeWaitParameterName: string = "describeWait";
   public static readonly lifetimeParameterName: string = "lifetime";
   public static readonly folderCheckDeadline: number = 3000;
+  public static readonly sharedStepMilliseconds: number = 25;
+  public static readonly neverHeld: IHeldTime = new NeverHeld();
   public static readonly notPutBackListDeadline: number = 20;
   public static readonly projectListWait: number = 500;
   public static readonly usedUpCheckInterval: number = 60_000;
+  public static readonly passedResetReadWait: number = 5000;
+  public static readonly passedResetReadInterval: number = 60_000;
+  public static readonly passedResetReadWaits: readonly number[] = [5000, 60_000, 300_000, 900_000];
   public static readonly nearFullPercent: number = 90;
   public static readonly refusedResetTolerance: number = 60_000;
   public static readonly deadlineParameterName: string = "deadline";
@@ -2701,7 +2764,6 @@ export class Resources {
   public static readonly selectLastReply: string = `SELECT id, json FROM messages WHERE chatId = ? AND sequence < ? AND status <> '${MessageStatus.Pending}' `
     + `AND json_extract(${Resources.formatStoredJson(null)}, '$.author') = '${MessageAuthor.Provider}' AND json_extract(${Resources.formatStoredJson(null)}, '$.teammateId') IS ? AND json_extract(${Resources.formatStoredJson(null)}, '$.details[0].payload.${ProtocolResources.readByField}') IS NULL ORDER BY sequence DESC LIMIT 1`;
   public static readonly readableColumn: string = "readable";
-  public static readonly textBlanks: string = " \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
   public static readonly readableMember: string = "iif(json_valid(json), iif(json_type(json) = 'object', iif(coalesce(json_type(json, '$.teammateId'), 'null') = 'null', "
     + "coalesce(json_type(json, '$.teammateName'), 'null') = 'null', json_type(json, '$.teammateId') = 'text' AND coalesce(json_type(json, '$.teammateName'), 'null') = 'text' "
     + `AND trim(json_extract(json, '$.teammateId'), '${Resources.textBlanks}') <> '' AND trim(json_extract(json, '$.teammateName'), '${Resources.textBlanks}') <> ''), 0), 0)`;
@@ -4206,17 +4268,6 @@ export class Resources {
   public static formatMessageText(row: string): string {
     return `(SELECT group_concat(json_extract(d.value, '$.text'), ' ') FROM ${Resources.formatStoredSteps(row)} d `
       + `WHERE json_extract(d.value, '$.kind') = '${DetailKind.Text}')`;
-  }
-
-  public static formatSelectWorks(replyId: string, condition: string): string {
-    const teammateIds = "(SELECT json_group_array(teammateId) FROM (SELECT teammateId FROM workMessages WHERE workId = w.id AND isReply = 1 "
-      + "AND teammateId IS NOT NULL GROUP BY teammateId ORDER BY min(rowid)))";
-    const openReplyIds = "(SELECT json_group_array(o.messageId) FROM workMessages o JOIN messages ON messages.id = o.messageId "
-      + `WHERE o.workId = w.id AND ${Resources.isOpenReply})`;
-    return `SELECT json_object('id', w.id, 'text', substr(coalesce(${Resources.formatMessageText("n")}, ''), 1, ${Resources.workTextLength}), `
-      + "'isFromPerson', json(iif(w.isFromPerson = 1, 'true', 'false')), 'startedAt', w.startedAt, 'endedAt', w.endedAt, 'chatId', r.chatId, "
-      + `'replyId', r.id, 'status', r.status, 'teammateId', t.teammateId, 'teammateIds', json(${teammateIds}), 'openReplyIds', json(${openReplyIds})) AS json `
-      + `FROM works w JOIN messages n ON n.id = w.messageId JOIN messages r ON r.id = ${replyId} JOIN workMessages t ON t.messageId = r.id WHERE ${condition}`;
   }
 
   public static formatWorksNotSaved(kind: string): string {
@@ -5964,6 +6015,17 @@ export class Resources {
       + `AND ${read("details[0].payload.source")} IS NOT '${ProtocolResources.chatWakeSource}', 0)`;
   }
 
+  private static formatLastText(row: string, kind: DetailKind): string {
+    return `(SELECT json_extract(d.value, '$.text') FROM ${Resources.formatStoredSteps(row)} d WHERE json_extract(d.value, '$.kind') = '${kind}' `
+      + `AND json_type(d.value, '$.parentSequence') IS NULL AND trim(json_extract(d.value, '$.text'), '${Resources.textBlanks}') <> '' `
+      + "ORDER BY d.key DESC LIMIT 1)";
+  }
+
+  private static formatAskedText(row: string): string {
+    return `iif(EXISTS (SELECT 1 FROM ${Resources.formatStoredSteps(row)} d `
+      + `WHERE json_extract(d.value, '$.payload.source') = '${ProtocolResources.chatWakeSource}'), NULL, ${Resources.formatLastText(row, DetailKind.Text)})`;
+  }
+
   private static formatStoredSteps(row: string): string {
     return "(SELECT key, iif(type = 'object', value, '{}') AS value, iif(type IN ('object', 'array'), value, json_quote(value)) AS stored "
       + `FROM json_each(${Resources.formatStoredJson(row)}, '$.details'))`;
@@ -6454,6 +6516,10 @@ export class Resources {
 
   public static formatWorkCheckOutside(count: number): string {
     return `Not named here: ${count === 1 ? "1 file" : `${count} files`} outside this folder that the work changed too.`;
+  }
+
+  public static formatCheckResultId(messageId: string, at: string): string {
+    return `${messageId} ${at}`;
   }
 
   public static formatVariableToken(name: string): string {

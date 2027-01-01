@@ -105,6 +105,7 @@ export class ResourcesTests {
     Assert.areEqual("windowId", Resources.windowIdField);
     Assert.areEqual("windowKey", Resources.windowKeyField);
     Assert.areEqual("shownChatId", Resources.shownChatIdField);
+    Assert.areEqual("viewedChatIds", Resources.viewedChatIdsField);
     Assert.areEqual("requestId", Resources.requestIdField);
     Assert.areEqual("panel", Resources.panelField);
     Assert.areEqual("open", Resources.openField);

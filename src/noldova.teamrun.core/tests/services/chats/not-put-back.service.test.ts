@@ -10,7 +10,7 @@ import { mkdirSync, renameSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 
 import { FilesNotPutBack as CheckpointFilesNotPutBack, FinishRestoreOutcome, FinishRestoreResult, FolderUsage } from "@noldova/checkpoints.protocol";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { FolderState, NotPutBackService, NotPutBackStore, WorkFolder } from "@noldova/teamrun.core";
 import {
   ChatCreateParams, ChatFolderAttachParams, ChatIdParams, EventName, FilesNotPutBack, MethodName, NotPutBackDoneParams, NotPutBackList,
@@ -233,6 +233,77 @@ export class NotPutBackServiceTests {
     }
 
     Assert.areEqual("newer map.png|harbour.png left|newer map.png|harbour.png left", listed.join("|"));
+  }
+
+  @TestMethod
+  public async addsTheFilesLeftInTheRestoredFolderUntilThePersonHasSeenThemAndNamesThemAgainAfterAnotherRestore(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const keepAsync = async (...paths: readonly string[]): Promise<void> =>
+      await host.notPutBack.keepAsync(project.id, [new FilesNotPutBack(".", paths)]);
+
+    await keepAsync("menu.html");
+    await keepAsync("map.png", "menu.html");
+    const [notice, ...others] = await host.notPutBack.listAsync();
+    Assert.isDefined(notice);
+    await keepAsync("harbour.png");
+    await host.notPutBack.endAsync(NotPutBackServiceTests.doneOf(notice));
+    const added = await NotPutBackServiceTests.keptAsync(host, project.id);
+    const [all] = await host.notPutBack.listAsync();
+    Assert.isDefined(all);
+    await host.notPutBack.endAsync(NotPutBackServiceTests.doneOf(all));
+    const seen = await NotPutBackServiceTests.keptAsync(host, project.id);
+    await keepAsync("menu.html");
+
+    Assert.areEqual(JSON.stringify([project.rootPath, ["menu.html", "map.png"], 0]), JSON.stringify([notice.path, notice.paths, others.length]));
+    Assert.areEqual(JSON.stringify(["menu.html,map.png,harbour.png", "", "menu.html"]),
+      JSON.stringify([added, seen, await NotPutBackServiceTests.keptAsync(host, project.id)]));
+  }
+
+  @TestMethod
+  public async keepsTheFilesEachIdentityOfAFolderLeftInIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    await host.chats.attachFolderAsync(new ChatFolderAttachParams(chat.id, project.rootPath), async () => FolderState.Present);
+    await host.notPutBack.keepAsync(project.id, [new FilesNotPutBack(".", ["menu.html"])]);
+    await host.notPutBack.keepAsync(WorkFolder.attached(project.rootPath).id, [new FilesNotPutBack(".", ["map.png"])]);
+
+    const listed = (await host.notPutBack.listAsync()).map(t => t.paths.join());
+    const newer = (await host.notPutBack.listAsync()).find(t => t.paths.includes("map.png"));
+    Assert.isDefined(newer);
+    await host.notPutBack.endAsync(NotPutBackServiceTests.doneOf(newer));
+
+    Assert.areEqual("menu.html; map.png", listed.join("; "));
+    Assert.areEqual("menu.html", (await host.notPutBack.listAsync()).map(t => t.paths.join()).join("; "));
+  }
+
+  @TestMethod
+  @TestData(true, "menu.html", "map.png")
+  @TestData(true, "map.png", "menu.html")
+  @TestData(false, "menu.html", "map.png")
+  @TestData(false, "map.png", "menu.html")
+  public async keepsAProjectsNoticeApartFromTheFilesLeftInItsFolderByAChatThatWorksThere(isProjectFirst: boolean, ended: string, left: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const folder = join(project.rootPath, NotPutBackServiceTests.FOLDER);
+    mkdirSync(folder);
+    const chat = await host.chats.createAsync(new ChatCreateParams(null, null));
+    await host.chats.attachFolderAsync(new ChatFolderAttachParams(chat.id, folder), async () => FolderState.Present);
+    const keepProjectsAsync = async (): Promise<void> => await host.notPutBack.keepAsync(project.id, [NotPutBackServiceTests.left("menu.html")]);
+
+    if (isProjectFirst)
+      await keepProjectsAsync();
+    await host.notPutBack.keepAsync(WorkFolder.attached(folder).id, [new FilesNotPutBack(".", ["map.png"])]);
+    if (!isProjectFirst)
+      await keepProjectsAsync();
+    const listed = await host.notPutBack.listAsync();
+    const notice = listed.find(t => t.paths.includes(ended));
+    Assert.isDefined(notice);
+    await host.notPutBack.endAsync(NotPutBackServiceTests.doneOf(notice));
+
+    Assert.areEqual("map.png,menu.html", listed.flatMap(t => t.paths).toSorted().join());
+    Assert.areEqual(left, (await host.notPutBack.listAsync()).flatMap(t => t.paths).join());
   }
 
   @TestMethod

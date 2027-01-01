@@ -36,6 +36,10 @@ export class NotPutBackNotice {
     this.mark = mark;
   }
 
+  public get isInPlace(): boolean {
+    return this.folder === Resources.restoredFolder;
+  }
+
   public static fromReader(reader: JsonReader): NotPutBackNotice {
     return new NotPutBackNotice(reader.readNonBlankString(Resources.identityField), reader.readNonBlankString(Resources.rootPathField),
       reader.readNonBlankString(Resources.pathField), reader.readNonBlankString(Resources.folderField), reader.readStringArray(Resources.pathsField),

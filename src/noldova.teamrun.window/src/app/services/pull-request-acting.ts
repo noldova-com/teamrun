@@ -25,6 +25,7 @@ export class PullRequestActing {
   private readonly reference: HostReference;
   private readonly timer: IPullRequestTimer;
   private readonly acted: () => void;
+  private readonly limited: (error: Error) => void;
   private readonly actionsSignal: WritableSignal<PullRequestActions | null> = signal(null);
   private readonly questionSignal: WritableSignal<PullRequestQuestion | null> = signal(null);
   private readonly noticeSignal: WritableSignal<string | null> = signal(null);
@@ -47,6 +48,7 @@ export class PullRequestActing {
   private shownItem: ChatPullRequest | null = null;
   private shownAway: string | null = null;
   private departures: number = 0;
+  private mergeRead: ChatPullRequest | null = null;
   private readonly chats: Set<string> = new Set();
 
   public readonly actions: Signal<PullRequestActions | null> = this.actionsSignal.asReadonly();
@@ -60,11 +62,13 @@ export class PullRequestActing {
     || !Object.isNull(this.questionSignal()?.refusal ?? null));
   public readonly comment: WritableSignal<string> = signal(String.empty);
 
-  public constructor(context: IWindowPartContext, reference: HostReference, timer: IPullRequestTimer, acted: () => void) {
+  public constructor(context: IWindowPartContext, reference: HostReference, timer: IPullRequestTimer, acted: () => void,
+    limited: (error: Error) => void) {
     this.context = context;
     this.reference = reference;
     this.timer = timer;
     this.acted = acted;
+    this.limited = limited;
   }
 
   public get shown(): ChatPullRequest | null {
@@ -93,6 +97,7 @@ export class PullRequestActing {
     this.leave();
     this.reading++;
     this.readAt = null;
+    this.mergeRead = null;
     this.actionsSignal.set(null);
     this.unsure.set(false);
     this.end();
@@ -116,6 +121,21 @@ export class PullRequestActing {
       await this.checkAsync();
     else
       await this.loadAsync();
+  }
+
+  public owesMergeRead(item: ChatPullRequest): boolean {
+    return item.canBeReady && Object.isNull(this.questionSignal()) && this.mergeRead !== item;
+  }
+
+  public forgetMergeRead(): void {
+    this.mergeRead = null;
+  }
+
+  public async readMergeAsync(item: ChatPullRequest): Promise<boolean> {
+    this.mergeRead = item;
+    await this.loadAsync();
+    const actions = this.actionsSignal();
+    return !Object.isNull(actions) && actions.mergeBlock !== PullRequestBlock.NotKnown;
   }
 
   public ask(action: PullRequestAction, mergeMethod: MergeMethod | null = null): void {
@@ -208,6 +228,7 @@ export class PullRequestActing {
     catch (error) {
       if (!PullRequestActing.isRequestFailure(error))
         throw error;
+      this.limited(error);
       unread = Resources.formatActingUnread(error.message);
     }
     if (reading !== this.reading)

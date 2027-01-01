@@ -61,7 +61,7 @@ describe("ChatOpenPullRequests", () => {
   });
 
   it("lists each chat's open pull requests while someone follows, without those left out, and reads again after a change", async () => {
-    context.emit(EventName.PullRequestCreated, null);
+    context.emit(EventName.PullRequestCreated, PullRequestSamples.created("c1", "app", 2, "b2").toJson());
     expect(context.count(MethodName.CreatedPullRequestList)).toBe(0);
     lists.follow(Resources.everyChatKey);
     lists.follow(Resources.everyChatKey);
@@ -135,7 +135,7 @@ describe("ChatOpenPullRequests", () => {
     lists.follow("c1");
     await Wait.until(() => expect([lists.listOf("c1").total, lists.listOf("c1").isPending, lists.isRead()]).toEqual([1, false, true]));
     created = all;
-    context.emit(EventName.PullRequestCreated, null);
+    context.emit(EventName.PullRequestCreated, PullRequestSamples.created("c1", "app", 2, "b2").toJson());
     await Wait.until(() => expect([lists.listOf("c1").total, lists.listOf("c1").isPending, lists.isRead()]).toEqual([1, true, true]));
 
     last.reject(PullRequestSamples.failure("offline"));

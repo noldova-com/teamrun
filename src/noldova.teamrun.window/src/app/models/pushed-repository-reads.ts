@@ -33,6 +33,9 @@ export class PushedRepositoryReads {
   public readonly textTries: Map<string, TextTry> = new Map();
   public readonly textDeadlines: Set<number> = new Set();
   public textFailure: string | null = null;
+  public endFailures: number = 0;
+  public endRetryAt: number | null = null;
+  public isReopened: boolean = false;
   public dueAt: number = 0;
   public failures: number = 0;
   public open: ReadonlySet<number> | null = null;

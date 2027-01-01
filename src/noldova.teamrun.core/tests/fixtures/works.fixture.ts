@@ -9,6 +9,7 @@
 import { setImmediate } from "node:timers/promises";
 
 import "@noldova/context.core";
+import { SqlQuery } from "@noldova/context.data.sql";
 import type { JsonValue } from "@noldova/context.json";
 import { RequestDispatcher, WorksService } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
@@ -52,11 +53,11 @@ export class Works implements AsyncDisposable {
       null, [], teammateId, teammateId), null);
   }
 
-  public async endAsync(id: string, status: MessageStatus = MessageStatus.Completed): Promise<void> {
+  public async endAsync(id: string, status: MessageStatus = MessageStatus.Completed, details: readonly MessageDetail[] = []): Promise<void> {
     const found = await this.host.messages.findAsync(id);
     if (Object.isNull(found))
       throw new Error(`There is no message ${id}.`);
-    const ended = found.withStatus(status, this.next());
+    const ended = found.withDetails([...found.details, ...details]).withStatus(status, this.next());
     await this.host.messages.updateAsync(ended);
     this.host.events.publish(new Event(EventName.MessageUpdated, ended.toJson()));
   }
@@ -77,7 +78,16 @@ export class Works implements AsyncDisposable {
   }
 
   public async workingAsync(): Promise<string> {
-    return (await this.service.listAsync()).working.map(t => Works.textOf(t)).join();
+    const rows = await this.host.context.database.connection.queryAsync(new SqlQuery("SELECT w.messageId AS id, w.isFromPerson, "
+      + "(SELECT messageId FROM workMessages WHERE workId = w.id AND isReply = 1 ORDER BY rowid DESC LIMIT 1) AS replyId, "
+      + "(SELECT group_concat(teammateId, '+') FROM (SELECT teammateId FROM workMessages WHERE workId = w.id AND isReply = 1 AND teammateId IS NOT NULL "
+      + "GROUP BY teammateId ORDER BY min(rowid))) AS teammateIds FROM works w WHERE w.endedAt IS NULL ORDER BY w.startedAt DESC, w.rowid DESC"));
+    return rows.filter(t => !Object.isNull(t.readNullableString("replyId"))).map(t =>
+      `${t.readInteger("isFromPerson") === 1 ? "" : "~"}${t.readString("id")}>${t.readString("replyId")}(${t.readNullableString("teammateIds") ?? ""})`).join();
+  }
+
+  public async openAsync(): Promise<string> {
+    return (await this.service.listAsync()).replies.map(t => t.id).join();
   }
 
   public async finishedAsync(): Promise<string> {

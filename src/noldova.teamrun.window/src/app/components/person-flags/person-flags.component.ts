@@ -63,8 +63,8 @@ export class PersonFlagsComponent {
   protected readonly shownElsewhere: Signal<readonly OtherChatFlag[]> = computed(() =>
     this.isElsewhereOpen() ? this.elsewhere() : this.elsewhere().slice(0, ChatDetails.otherChatFlags()));
 
-  protected show(flag: PersonFlag): void {
-    this.store.focusMessage(new MessageFocus(flag.chatId, flag.messageId, flag.messageSequence));
+  protected show(flag: PersonFlag): Promise<void> {
+    return this.store.showKeptAsync(new MessageFocus(flag.chatId, flag.messageId, flag.messageSequence));
   }
 
   protected showElsewhere(flag: PersonFlag): Promise<void> {

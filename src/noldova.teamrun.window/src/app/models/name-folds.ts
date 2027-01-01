@@ -18,6 +18,7 @@ import type { HeaderGroups } from "./header-groups";
 import type { HeldStretch } from "./held-stretch";
 import { KeyedSignals } from "./keyed-signals";
 import { MessageHeaders } from "./message-headers";
+import { NoteRows } from "./note-rows";
 import type { RequestEntry } from "./request-entry";
 import type { ReplyPart } from "./reply-part";
 import { ReplySection } from "./reply-section";
@@ -83,7 +84,7 @@ export class NameFolds {
   }
 
   public isClosed(message: Message): boolean {
-    return ChatDetails.lastTextOnly() && message.author === MessageAuthor.Provider && !this.isOpen(message);
+    return NameFolds.hasName(message) && !this.isOpen(message);
   }
 
   public leavesOut(message: Message): boolean {
@@ -91,7 +92,7 @@ export class NameFolds {
   }
 
   public foldsWhole(message: Message): boolean {
-    return ChatDetails.lastTextOnly() && message.author === MessageAuthor.Provider && !this.isKept(message) && !this.rows.isEmptyReply(message);
+    return NameFolds.hasName(message) && !this.isKept(message) && !this.rows.isEmptyReply(message);
   }
 
   public hides(message: Message): boolean {
@@ -200,6 +201,10 @@ export class NameFolds {
     const fallback = ended.some(t => reasons.hasResult(t)) ? null : ended.at(-1);
     return part.members.filter(t => t === fallback || this.formatter.isActive(t) || this.answersPerson(t) || reasons.hasResult(t) || reasons.needsPerson(t))
       .map(t => t.id);
+  }
+
+  private static hasName(message: Message): boolean {
+    return ChatDetails.lastTextOnly() && message.author === MessageAuthor.Provider && !NoteRows.marksPlace(message);
   }
 
   private answersPerson(reply: Message): boolean {

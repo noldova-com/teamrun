@@ -672,7 +672,7 @@ describe("TeamRun's commands", () => {
     store.clearSlowSend("c1");
 
     expect([early, offered, isSent, stop.isEnabled(null), context.count(MethodName.RunningRepliesStop)]).toEqual([false, true, false, false, 0]);
-    expect(context.parametersOf(MethodName.ChatCancel)).toEqual({ chatId: "c1", unsentOnly: true });
+    expect(context.parametersOf(MethodName.ChatCancel)).toEqual({ chatId: "c1", unsentOnly: true, sendId: expect.any(String) });
     expect(context.shownNotices(Resources.messageNotSentNotice)).toEqual([]);
   });
 

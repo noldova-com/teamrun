@@ -20,25 +20,36 @@ import { TeammateAvatarComponent } from "../teammate-avatar/teammate-avatar.comp
   imports: [TeammateAvatarComponent, TooltipDirective],
   templateUrl: "./today-row.component.html",
   styleUrl: "./today-row.component.css",
-  host: { role: "listitem", "[class.gone]": "isGone()", "[inert]": "isGone()", "(click)": "open($event)" }
+  host: {
+    role: "listitem",
+    "[class.gone]": "isGone()",
+    "[class.placed]": "isPlaced()",
+    "[class.sourced]": "isSourced()",
+    "[class.worded]": "isWorded()",
+    "[inert]": "isGone()",
+    "(click)": "open($event)"
+  }
 })
 export class TodayRowComponent {
   public readonly teammate: InputSignal<Teammate | null> = input.required<Teammate | null>();
-  public readonly others: InputSignal<readonly string[]> = input<readonly string[]>([]);
-  public readonly chat: InputSignal<string> = input.required<string>();
+  public readonly chat: InputSignal<string | null> = input<string | null>(null);
   public readonly chatTooltip: InputSignal<string | null> = input<string | null>(null);
-  public readonly at: InputSignal<string> = input.required<string>();
+  public readonly isPlaced: InputSignal<boolean> = input<boolean>(false);
+  public readonly isSourced: InputSignal<boolean> = input<boolean>(false);
+  public readonly isWorded: InputSignal<boolean> = input<boolean>(false);
+  public readonly at: InputSignal<string | null> = input<string | null>(null);
   public readonly now: InputSignal<number> = input.required<number>();
   public readonly isGone: InputSignal<boolean> = input<boolean>(false);
   public readonly nameId: InputSignal<string | null> = input<string | null>(null);
   public readonly chatNameId: InputSignal<string | null> = input<string | null>(null);
   public readonly opened: OutputEmitterRef<void> = output<void>();
 
-  protected readonly resources: typeof Resources = Resources;
   protected readonly small: AvatarSize = AvatarSize.Small;
   protected readonly name: Signal<string> = computed(() => this.teammate()?.name ?? Resources.wakeTeammateName);
-  protected readonly names: Signal<string> = computed(() => `${this.name()}${Resources.formatTodayOthers(this.others())}`);
-  protected readonly time: Signal<string> = computed(() => Resources.formatAge(this.now() - Date.parse(this.at())));
+  protected readonly time: Signal<string> = computed(() => {
+    const at = this.at();
+    return Object.isNull(at) ? String.empty : Resources.formatAge(this.now() - Date.parse(at));
+  });
 
   protected open(event: Event): void {
     const pressed = event.target instanceof Element ? event.target.closest(Resources.todayPressedSelector) : null;

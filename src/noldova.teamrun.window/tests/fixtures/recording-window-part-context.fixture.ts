@@ -349,6 +349,10 @@ export class RecordingWindowPartContext implements IWindowPartContext {
     throw new Error("The fixture's window is never translucent.");
   }
 
+  public get microphone(): never {
+    throw new Error("The fixture has no microphone.");
+  }
+
   public get webViews(): IWindowWebViews {
     throw new Error("The fixture opens no web views.");
   }
@@ -465,6 +469,10 @@ export class RecordingWindowPartContext implements IWindowPartContext {
   public noticeText(): string | null {
     const shown = this.shownNotices();
     return shown.at(-1)?.text ?? null;
+  }
+
+  public prepareDocument(_name: string, _instance: string): void {
+    throw new Error("The fixture prepares no documents.");
   }
 
   public openDocument(name: string, instance: string, title: string, options?: IDocumentOptions): void {

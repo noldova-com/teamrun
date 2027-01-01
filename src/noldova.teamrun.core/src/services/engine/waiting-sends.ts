@@ -126,18 +126,19 @@ export class WaitingSends {
     this.settleSafelyAsync = callbacks.settleSafelyAsync;
   }
 
-  public addWaitingAsync(params: WaitingMessageAddParams, fromOutside: boolean, signal: AbortSignal | undefined): Promise<WaitingMessage> {
-    const send = new SavingSend(params.message.chatId);
-    return this.savingSends.followAsync(send, signal, () => this.storeWaitingAsync(params, fromOutside, send));
+  public addWaitingAsync(params: WaitingMessageAddParams, fromOutside: boolean, signal: AbortSignal | undefined,
+    askedIn: number | null): Promise<WaitingMessage> {
+    const send = new SavingSend(params.message.chatId, null, true, null, null, null, params.message.sendId);
+    return this.savingSends.followAsync(send, signal, () => this.storeWaitingAsync(params, fromOutside, askedIn, send));
   }
 
-  private async storeWaitingAsync(params: WaitingMessageAddParams, fromOutside: boolean, send: SavingSend): Promise<WaitingMessage> {
+  private async storeWaitingAsync(params: WaitingMessageAddParams, fromOutside: boolean, askedIn: number | null, send: SavingSend): Promise<WaitingMessage> {
     const chat = await this.requireChatAsync(params.message.chatId);
     const fit = await this.fitWaitingAsync(params.message, chat);
     this.lastWaitingTime = Math.max(Date.now(), this.lastWaitingTime + 1);
     const checked = new WaitingMessage(Guid.createVersion7().toString(), params.delivery, fit, new Date(this.lastWaitingTime).toISOString(), null, fromOutside);
     const added = checked.withMessage(this.keepWaitingFiles(checked.id, fit).message);
-    if (!fromOutside)
+    if (!fromOutside && askedIn === this.state.agentStops.current)
       this.state.agentStops.ask(added.id);
     await this.savingSends.saveAsync(send, new AddedMessageSave(added, this.waiting, this.adding, this.attachments,
       () => this.removeWaitingFilesAsync(added)));

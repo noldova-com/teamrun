@@ -63,6 +63,10 @@ export class BrowserPartContext extends RecordingWindowPartContext {
     };
   }
 
+  public override onTabGroupClosing(): () => void {
+    return () => undefined;
+  }
+
   public override readSetting(name: string): JsonValue | undefined {
     return this.settings.has(name) ? this.settings.get(name) : super.readSetting(name);
   }

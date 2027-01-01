@@ -15,9 +15,8 @@ export class Resources {
   public static readonly mentionTilde: string = "~";
   public static readonly mentionFenceLength: number = 3;
   public static readonly mentionFenceIndent: number = 3;
-  public static readonly mentionFenceLeadPattern: RegExp = /^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*$/u;
+  public static readonly mentionFenceLeadPattern: RegExp = /[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*/uy;
   public static readonly mentionFenceOpenPattern: RegExp = /[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*(?:`{3,}|~{3,})/uy;
-  public static readonly mentionFenceMarkerPattern: RegExp = /[`~]/u;
   public static readonly mentionTab: string = "\t";
   public static readonly mentionTabWidth: number = 4;
   public static readonly mentionFenceClosePattern: RegExp = /^[ \t]*(?:`{3,}|~{3,})[ \t]*\r?$/u;
@@ -25,8 +24,8 @@ export class Resources {
   public static readonly mentionCandidatePattern: RegExp = /(?<![\p{L}\p{M}\p{Nd}@.\/:\-]_*)@([\p{L}\p{M}\p{Nd}_-]+)(?![\p{L}\p{M}\p{Nd}_\-\/]|\.[\p{L}\p{M}\p{Nd}_-])/uy;
   public static readonly mentionNextWordPattern: RegExp = / +([\p{L}\p{M}\p{Nd}_-]+)(?![\p{L}\p{M}\p{Nd}_\-\/]|\.[\p{L}\p{M}\p{Nd}_-])/uy;
   public static readonly mentionQuotedLinePattern: RegExp = / {0,3}>[^\n]*/uy;
-  public static readonly mentionTokenStart: string = "[";
   public static readonly mentionTokenOpen: string = "[@";
+  public static readonly mentionTokenStopPattern: RegExp = /[\\`~[]/g;
   public static readonly mentionTokenMiddle: string = "](mention:";
   public static readonly mentionTokenClose: string = ")";
   public static readonly mentionTokenPattern: RegExp = /\[@([^\]\n]{1,4096})\]\(mention:([^()\s]{1,4096})\)/uy;
@@ -79,10 +78,12 @@ export class Resources {
   public static readonly automationWord: string = "automation";
   public static readonly replyIdField: string = "replyId";
   public static readonly replyIdsField: string = "replyIds";
-  public static readonly openReplyIdsField: string = "openReplyIds";
   public static readonly isFromPersonField: string = "isFromPerson";
-  public static readonly workingField: string = "working";
   public static readonly finishedField: string = "finished";
+  public static readonly resultsField: string = "results";
+  public static readonly resultIdsField: string = "resultIds";
+  public static readonly mergedAtField: string = "mergedAt";
+  public static readonly numbersField: string = "numbers";
   public static readonly automationTimeSeparator: string = ":";
   public static readonly automationDateSeparator: string = "-";
   public static readonly automationTimePattern: RegExp = /^(?:[01]\d|2[0-3]):[0-5]\d$/u;
@@ -357,6 +358,8 @@ export class Resources {
   public static readonly stopField: string = "stop";
   public static readonly stoppedByField: string = "stoppedBy";
   public static readonly askedField: string = "asked";
+  public static readonly saidField: string = "said";
+  public static readonly startedWithField: string = "startedWith";
   public static readonly unreadField: string = "unread";
   public static readonly wakeLostEnd: string = "lost";
   public static readonly wakeChatDeletedEnd: string = "chatDeleted";
@@ -589,6 +592,7 @@ export class Resources {
   public static readonly rootPathField: string = "rootPath";
   public static readonly markField: string = "mark";
   public static readonly folderField: string = "folder";
+  public static readonly restoredFolder: string = ".";
   public static readonly foldersField: string = "folders";
   public static readonly entriesField: string = "entries";
   public static readonly documentsField: string = "documents";
@@ -603,6 +607,7 @@ export class Resources {
   public static readonly toChatIdField: string = "toChatId";
   public static readonly sendIdField: string = "sendId";
   public static readonly shownChatIdField: string = "shownChatId";
+  public static readonly viewedChatIdsField: string = "viewedChatIds";
   public static readonly windowIdField: string = "windowId";
   public static readonly windowKeyField: string = "windowKey";
   public static readonly requestIdField: string = "requestId";
@@ -660,6 +665,8 @@ export class Resources {
   public static readonly namedAtField: string = "namedAt";
   public static readonly newestAtField: string = "newestAt";
   public static readonly isWholeField: string = "isWhole";
+  public static readonly lookedUpField: string = "lookedUp";
+  public static readonly sightingsField: string = "sightings";
   public static readonly afterBranchField: string = "afterBranch";
   public static readonly forkPathField: string = "forkPath";
   public static readonly forkBranchSeparator: string = ":";
@@ -687,6 +694,7 @@ export class Resources {
   public static readonly refusalField: string = "refusal";
   public static readonly decisionField: string = "decision";
   public static readonly outcomeField: string = "outcome";
+  public static readonly isCommandFailedField: string = "isCommandFailed";
   public static readonly notPutBackField: string = "notPutBack";
   public static readonly leftFoldersField: string = "leftFolders";
   public static readonly restoreStoppedField: string = "isRestoreStopped";
@@ -834,6 +842,7 @@ export class Resources {
   public static readonly forkedSessionField: string = "forkedSession";
   public static readonly inheritanceField: string = "inheritance";
   public static readonly archiveField: string = "archive";
+  public static readonly isArchivedField: string = "isArchived";
   public static readonly returnedByField: string = "returnedBy";
   public static readonly seenAtField: string = "seenAt";
   public static readonly hasNewsField: string = "hasNews";
@@ -1002,6 +1011,7 @@ export class Resources {
   public static readonly unknownOrganizationParent: string = "A parent is the person, a placed teammate or a department of the same organization.";
   public static readonly teammatePlacedTwice: string = "A teammate has at most one place in the organization.";
   public static readonly invalidOrganizationName: string = "An organization name must be 1 to 100 characters on one line, with no line break or other control character, and not only spaces.";
+  public static readonly blankViewedChatId: string = "The id of a chat in view is never blank.";
   public static readonly blankOrganizationFolder: string = "An organization's default folder is a path or null, never blank.";
   public static readonly invalidOrganizationListOrder: string = "An organization's order in the list is a whole number from 0.";
   public static readonly defaultOrganizationId: string = "my-organization";

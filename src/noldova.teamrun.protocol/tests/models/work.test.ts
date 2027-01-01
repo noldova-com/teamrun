@@ -9,45 +9,65 @@
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { MessageStatus, Work, WorkClearParams, WorkList } from "@noldova/teamrun.protocol";
+import { MessageStatus, Work, WorkClearParams, WorkingReply, WorkList, WorkOutcome, WorkResult } from "@noldova/teamrun.protocol";
 
 @TestClass
 export class WorkTests {
   @TestMethod
   public keepsItsValuesOverTheWire(): void {
-    const working = new Work("m1", "Check the build", true, "2026-12-30T09:00:00.000Z", null, "c1", "r2", MessageStatus.Running, null, ["t1"], ["r2"]);
-    const finished = new Work("m2", "", false, "2026-12-30T08:00:00.000Z", "2026-12-30T08:05:00.000Z", "c2", "r4", MessageStatus.Failed, "t2", ["t1", "t2"], []);
-    const list = new WorkList([working], [finished]);
-    const params = new WorkClearParams(["r4", "r5"]);
+    const reply = new WorkingReply("r2", "Check the build", "It's red.", "Release it");
+    const finished = new Work("m2", "", "No access", false, "2026-12-30T08:00:00.000Z", "2026-12-30T08:05:00.000Z", "c2", "r4", MessageStatus.Failed, "t2",
+      ["t1", "t2"]);
+    const result = new WorkResult("r4 2026", WorkOutcome.Checked, 2, "The map is drawn.", "c2", "r4", null, "2026-12-30T08:06:00.000Z", true);
+    const list = new WorkList([reply], [finished], [result]);
+    const params = new WorkClearParams(["r4", "r5"], ["r4 2026"]);
 
     Assert.areEqual(JSON.stringify(list.toJson()), JSON.stringify(WorkList.fromJson(list.toJson()).toJson()));
     Assert.areEqual(JSON.stringify({
-      working: [{
-        id: "m1", text: "Check the build", isFromPerson: true, startedAt: "2026-12-30T09:00:00.000Z", endedAt: null, chatId: "c1", replyId: "r2",
-        status: "Running", teammateId: null, teammateIds: ["t1"], openReplyIds: ["r2"]
-      }],
+      replies: [{ id: "r2", asked: "Check the build", said: "It's red.", startedWith: "Release it" }],
       finished: [{
-        id: "m2", text: "", isFromPerson: false, startedAt: "2026-12-30T08:00:00.000Z", endedAt: "2026-12-30T08:05:00.000Z", chatId: "c2", replyId: "r4",
-        status: "Failed", teammateId: "t2", teammateIds: ["t1", "t2"], openReplyIds: []
+        id: "m2", text: "", answer: "No access", isFromPerson: false, startedAt: "2026-12-30T08:00:00.000Z", endedAt: "2026-12-30T08:05:00.000Z",
+        chatId: "c2", replyId: "r4", status: "Failed", teammateId: "t2", teammateIds: ["t1", "t2"]
+      }],
+      results: [{
+        id: "r4 2026", outcome: "Checked", points: 2, text: "The map is drawn.", chatId: "c2", messageId: "r4", teammateId: null,
+        endedAt: "2026-12-30T08:06:00.000Z", isCommandFailed: true
       }]
     }), JSON.stringify(list.toJson()));
-    Assert.areEqual(JSON.stringify({ replyIds: ["r4", "r5"] }), JSON.stringify(WorkClearParams.fromJson(params.toJson()).toJson()));
+    Assert.areEqual(JSON.stringify({ replyIds: ["r4", "r5"], resultIds: ["r4 2026"] }), JSON.stringify(WorkClearParams.fromJson(params.toJson()).toJson()));
   }
 
   @TestMethod
-  @TestData(" ", "s", "c", "r")
-  @TestData("w", " ", "c", "r")
-  @TestData("w", "s", " ", "r")
-  @TestData("w", "s", "c", " ")
-  public refusesABlankIdStartChatOrReply(id: string, startedAt: string, chatId: string, replyId: string): void {
-    Assert.throws(() => new Work(id, "", true, startedAt, null, chatId, replyId, MessageStatus.Running, null, [], []), ArgumentException);
+  @TestData(" ", "s", "e", "c", "r")
+  @TestData("w", " ", "e", "c", "r")
+  @TestData("w", "s", " ", "c", "r")
+  @TestData("w", "s", "e", " ", "r")
+  @TestData("w", "s", "e", "c", " ")
+  public refusesABlankIdStartEndChatOrReply(id: string, startedAt: string, endedAt: string, chatId: string, replyId: string): void {
+    Assert.throws(() => new Work(id, "", "", true, startedAt, endedAt, chatId, replyId, MessageStatus.Completed, null, []), ArgumentException);
+  }
+
+  @TestMethod
+  @TestData(" ", 0, "c", "e")
+  @TestData("i", -1, "c", "e")
+  @TestData("i", 0.5, "c", "e")
+  @TestData("i", 0, " ", "e")
+  @TestData("i", 0, "c", " ")
+  public refusesAResultWithoutItsIdChatOrEndAndCountsItsPoints(id: string, points: number, chatId: string, endedAt: string): void {
+    Assert.throws(() => new WorkResult(id, WorkOutcome.Merged, points, "", chatId, null, null, endedAt), ArgumentException);
+  }
+
+  @TestMethod
+  public refusesAReplyWithoutItsId(): void {
+    Assert.throws(() => new WorkingReply(" ", "Check the build", "", ""), ArgumentException);
   }
 
   @TestMethod
   public refusesAnUnknownStatusAndParametersWithoutTheirReplies(): void {
-    const work = new Work("m1", "", true, "s", null, "c1", "r1", MessageStatus.Running, null, [], []).toJson();
+    const work = new Work("m1", "", "", true, "s", "e", "c1", "r1", MessageStatus.Completed, null, []).toJson();
 
-    Assert.throws(() => WorkList.fromJson({ working: [{ ...work, status: "Busy" }], finished: [] }), JsonException);
+    Assert.throws(() => WorkList.fromJson({ replies: [], finished: [{ ...work, status: "Busy" }], results: [] }), JsonException);
+    Assert.throws(() => WorkList.fromJson({ replies: [], finished: [] }), JsonException);
     Assert.throws(() => WorkClearParams.fromJson({}), JsonException);
   }
 }

@@ -59,8 +59,10 @@ import {
   DriveList,
   type ForkRequest,
   HeldDatabases,
+  HeldTimer,
   type IAcpAgentCatalog,
   type ILog,
+  type ITimer,
   type IProviderAdapter,
   type IProviderApiKeys,
   type IProviderKindInstallation,
@@ -69,6 +71,7 @@ import {
   KnownDrives,
   type LimitedAccount,
   MessagesService,
+  PlanReading,
   PlanUsageService,
   ProfileSearch,
   ProviderKindRegistry,
@@ -327,6 +330,77 @@ export class RuntimePartTests {
       finally {
         await part.deactivateAsync();
       }
+    }
+  }
+
+  @TestMethod
+  public async readsUsageAgainOnlyBeforeAQuestionMovesAndNeverForTheLists(): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const registry = new ProviderKindRegistry();
+    const adapter = RuntimePartTests.realAdapterOf("claude", directory);
+    registry.register(adapter);
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    const windowIn = (hours: number): PlanWindow => new PlanWindow(PlanWindowName.Weekly, 17, new Date(Date.now() + hours * 3_600_000).toISOString());
+    const reported = new Map<string, PlanWindow>();
+    const asked: string[] = [];
+    const read: string[] = [];
+    adapter.listModels = async () => new ProviderModelList([new ProviderModel("fast", "Fast", "", ["low"], true, null, true)], true);
+    adapter.askIsolated = async (request, listener) => {
+      const id = request.provider?.id ?? "";
+      asked.push(id);
+      const window = reported.get(id);
+      if (window !== undefined)
+        await listener.onPlanUsageAsync([window], new Date().toISOString());
+      await listener.onDetailAsync(new TurnDetail(DetailKind.Text, "Answer", null, null));
+      return new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("claude", "fast", null, null), null);
+    };
+    await part.activateAsync(context);
+    try {
+      const first = await RuntimePartTests.providerIdAsync(context, "claude", directory.path);
+      const others: string[] = [];
+      for (const name of ["Reset", "Days"])
+        others.push(IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.providerCreate",
+          new ProviderCreateParams("claude", name, join(directory.path, "profiles", name)).toJson(), ShellClients.mainProcess)).id);
+      const [reset, days] = [others[0] ?? "", others[1] ?? ""];
+      const teammate = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(context, "teamrun.teammateCreate",
+        new TeammateCreateParams("Alice", "Private", first, Harness.Provider, "fast", null, null, null).toJson(), ShellClients.mainProcess));
+      await RuntimePartTests.callAsync(context, "teamrun.accountOrderSet",
+        new AccountOrder("claude", true, [first, days, reset], [], true).toJson(), ShellClients.mainProcess);
+      reported.set(reset, windowIn(-1)).set(days, windowIn(72));
+      const ask = async (): Promise<void> => {
+        await RuntimePartTests.callAsync(context, "teamrun.modelAsk", { providerId: first, model: "fast", text: "Hello" }, ShellClients.commandLine);
+      };
+      for (const id of [reset, days, first]) {
+        await RuntimePartTests.callAsync(context, "teamrun.accountOrderUse", { providerId: id }, ShellClients.mainProcess);
+        await ask();
+      }
+      reported.clear();
+      adapter.readPlanUsage = async provider => {
+        read.push(provider?.id ?? "");
+        return new PlanReading([windowIn(24)]);
+      };
+      const list = async (): Promise<void> => {
+        for (const method of ["teamrun.askTeammateList", "teamrun.askProviderList"])
+          await RuntimePartTests.callAsync(context, method, null, ShellClients.commandLine);
+      };
+
+      await list();
+      await ask();
+      await RuntimePartTests.callAsync(context, "teamrun.teammateAsk", { teammateId: teammate.id, text: "Hello" }, ShellClients.commandLine);
+      database.run("INSERT INTO accountLimits(providerId, pool, seenAt) VALUES (?, '', ?)", first, new Date().toISOString());
+      await list();
+      const early = read.length;
+      await ask();
+
+      Assert.areEqual(0, early);
+      Assert.areEqual(reset, read.join());
+      Assert.areEqual([reset, days, first, first, first, reset].join(), asked.join());
+    }
+    finally {
+      await part.deactivateAsync();
     }
   }
 
@@ -1108,6 +1182,7 @@ export class RuntimePartTests {
     Assert.isTrue(registries.log === context.log);
     Assert.isTrue(registries.apiKeys instanceof ApiKeyStore);
     Assert.areEqual(400, registries.readStepLimit?.());
+    Assert.isTrue(registries.timer instanceof HeldTimer);
     Assert.areEqual(directory.path, folder.path);
     Assert.areEqual(join(directory.path, "teamrun.sqlite"), folder.databaseFile);
     Assert.areEqual(homedir(), folder.homeFolder);
@@ -1497,7 +1572,7 @@ export class RuntimePartTests {
       RuntimePartTests.methodOf(refusing, method).handleAsync(new RequestContext(ShellClients.mainProcess, payload, new AbortController().signal, 2, 7));
 
     const refusal = await Assert.throwsAsync(() => part.activateAsync(refusing), Error);
-    await call("teamrun.windowFocused", { windowId: "w1", shownChatId: null, focused: true });
+    await call("teamrun.windowFocused", { windowId: "w1", shownChatId: null, focused: true, viewedChatIds: [] });
     await call("teamrun.windowReload", { windowId: "w1" });
 
     Assert.areEqual("The fixture refuses teamrun.panelAnswered.", refusal.message);
@@ -2904,10 +2979,10 @@ export class RuntimePartTests {
       RuntimePartTests.methodOf(context, method).handleAsync(new RequestContext(ShellClients.mainProcess, payload, new AbortController().signal, 2, window));
     const reload = (windowId: string): Promise<unknown> => call("teamrun.windowReload", { windowId }, 9).then(() => null, (t: unknown) => t);
 
-    await call("teamrun.windowFocused", { windowId: "w1", shownChatId: null, focused: true }, 7);
-    await call("teamrun.windowFocused", { windowId: "w2", shownChatId: null, focused: false }, 8);
+    await call("teamrun.windowFocused", { windowId: "w1", shownChatId: null, focused: true, viewedChatIds: [] }, 7);
+    await call("teamrun.windowFocused", { windowId: "w2", shownChatId: null, focused: false, viewedChatIds: [] }, 8);
     const open = await reload("w1");
-    await call("teamrun.windowFocused", { windowId: "w3", shownChatId: null, focused: true }, 7);
+    await call("teamrun.windowFocused", { windowId: "w3", shownChatId: null, focused: true, viewedChatIds: [] }, 7);
     await context.closeClientAsync(new ClientClosure(2, 8));
     const [replaced, closed, current] = [await reload("w1"), await reload("w2"), await reload("w3")];
     await part.deactivateAsync();
@@ -2927,7 +3002,7 @@ export class RuntimePartTests {
     const before = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     const call = (context: RecordingPartContext, method: string, payload: JsonObject): Promise<unknown> =>
       RuntimePartTests.methodOf(context, method).handleAsync(new RequestContext(ShellClients.mainProcess, payload, new AbortController().signal, 2, 7));
-    const report = { windowId: "w1", shownChatId: null, focused: true };
+    const report = { windowId: "w1", shownChatId: null, focused: true, viewedChatIds: [] };
     await part.activateAsync(before);
     await call(before, "teamrun.windowFocused", report);
     await part.deactivateAsync();
@@ -3078,8 +3153,8 @@ export class RuntimePartTests {
     const report = (method: string, payload: JsonObject): Promise<unknown> =>
       RuntimePartTests.methodOf(context, method).handleAsync(new RequestContext(ShellClients.mainProcess, payload, new AbortController().signal, 2));
 
-    await report("teamrun.windowFocused", { windowId: "mine", shownChatId: chat.id, focused: true });
-    await report("teamrun.windowFocused", { windowId: "last", shownChatId: null, focused: true });
+    await report("teamrun.windowFocused", { windowId: "mine", shownChatId: chat.id, focused: true, viewedChatIds: [chat.id] });
+    await report("teamrun.windowFocused", { windowId: "last", shownChatId: null, focused: true, viewedChatIds: [] });
     const session = context.tools.openSession(`${chat.id}/default`, {});
     const called = session.callAsync("teamrun_open_panel", { panel: "Teammates" });
     const request = JsonReader.fromValue(await context.whenPublished("teamrun.panelRequested")).toJson();
@@ -4359,7 +4434,7 @@ export class RuntimePartTests {
     await replyEnded;
     const posted = context.shownNotices().map(t => [t.kind.text, t.key, t.title]);
     await RuntimePartTests.methodOf(context, "teamrun.windowFocused").handleAsync(new RequestContext(ShellClients.mainProcess,
-      { windowId: "w1", shownChatId: chat.id, focused: true }, new AbortController().signal, 2));
+      { windowId: "w1", shownChatId: chat.id, focused: true, viewedChatIds: [chat.id] }, new AbortController().signal, 2));
     const shown = context.shownNotices().length;
     await part.deactivateAsync();
 
@@ -4722,6 +4797,7 @@ class RecordingRegistries implements IProviderKindRegistryFactory {
   public log: ILog | null | undefined = undefined;
   public apiKeys: IProviderApiKeys | null | undefined = undefined;
   public readStepLimit: (() => number | null) | undefined = undefined;
+  public timer: ITimer | undefined = undefined;
   public starter: IProcessStarter | undefined = undefined;
 
   public constructor(registry: ProviderKindRegistry) {
@@ -4729,9 +4805,10 @@ class RecordingRegistries implements IProviderKindRegistryFactory {
   }
 
   public create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null,
-    apiKeys?: IProviderApiKeys | null, readStepLimit?: () => number | null): ProviderKindRegistry {
+    apiKeys?: IProviderApiKeys | null, readStepLimit?: () => number | null, timer?: ITimer): ProviderKindRegistry {
     this.starter = starter;
     this.readStepLimit = readStepLimit;
+    this.timer = timer;
     this.productVersion = productVersion;
     this.dataDirectory = dataDirectory;
     this.log = log;

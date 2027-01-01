@@ -22,4 +22,8 @@ export class MessageFocus {
     this.step = step;
     this.text = text;
   }
+
+  public withSequence(sequence: number): MessageFocus {
+    return new MessageFocus(this.conversationId, this.messageId, sequence, this.isPlan, this.step, this.text);
+  }
 }

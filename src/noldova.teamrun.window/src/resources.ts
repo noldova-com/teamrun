@@ -14,10 +14,10 @@ import { GitNames } from "@noldova/git.protocol";
 import { type AnsweredFlag, ApiKeyVendor, ApprovalKind, ApprovalOutcome, ApprovalRefusal, ApprovalScope, ApprovalStatus, AuthStatus,
   AutomationEventKind, AutomationRepeat, type AutomationRun, AutomationRunState, type AutomationTime, type ChatWork, DetailKind, type FilesNotPutBack, MessageDelivery,
   type OrganizationTarget, SteerHold, LinkTargetKind, MessageStatus, MethodName, ModelNames,
-  type NodeType, PermissionRisk, type PersonFlag,
+  type NodeType, type NotPutBackNotice, PermissionRisk, type PersonFlag,
   PlanStepStatus as ReplyPlanStepStatus, PlanWindowName, type ProviderKindInstallation, ProviderModel, ProviderUse, ReplyPanel, Resources as ProtocolResources,
   SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, TextCut, UnusedFilesKind, UsageResetAnswer,
-  type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
+  type WaitingNotice, WaitingNoticeKind, WorkOutcome, type WorkResult } from "@noldova/teamrun.protocol";
 import { TerminalShellKind } from "@noldova/terminal.window";
 import { type IconName, PlanStepStatus, ToolCallStatus } from "@noldova/ui.components.angular";
 
@@ -206,7 +206,6 @@ export class Resources {
   public static readonly searchSpace: string = " ";
   public static readonly searchBoundary: RegExp = /[ \r\n]/u;
   public static readonly searchDelayMilliseconds: number = 150;
-  public static readonly messageSearchCap: number = 1000;
   public static readonly abortEvent: string = "abort";
   public static readonly newConversationTitle: string = "New chat";
   public static readonly titleModelSetting: string = "teamrun.titleModel";
@@ -2253,6 +2252,7 @@ export class Resources {
   public static readonly finishedTasksTitle: string = "Finished";
   public static readonly finishedToggleSelector: string = ".tasks-finished .tasks-toggle";
   public static readonly closedTaskGroupsStorageKey: string = "teamrun.closedTaskGroups";
+  public static readonly closedTodayGroupsStorageKey: string = "teamrun.closedTodayGroups";
   public static readonly closedAutomationSectionsStorageKey: string = "teamrun.closedAutomationSections";
   public static readonly finishedTasksShown: number = 10;
   public static readonly listFollowDistance: number = 120;
@@ -2419,6 +2419,9 @@ export class Resources {
   public static readonly messagesSearchLabel: string = "Messages";
   public static readonly messagesPlaceholderName: string = "messages";
   public static readonly messagesSearchHeading: string = "In messages";
+  public static readonly messagesNotAllSearched: string = "teamrun.messages.notAllSearched";
+  public static readonly messagesNotAllSearchedTitle: string = "Not found in the latest messages";
+  public static readonly messagesNotAllSearchedDetail: string = "Type at least 3 characters to search all of them.";
   public static readonly messagesSearchUnavailable: string = "teamrun.messages.unavailable";
   public static readonly messagesSearchUnavailableTitle: string = "Messages can't be searched right now";
   public static readonly messagesSearchIcon: IconName = "notes";
@@ -2438,15 +2441,29 @@ export class Resources {
   public static readonly todayWorkingHeadingId: string = "nol-teamrun-today-working";
   public static readonly todayFinishedTitle: string = "Finished";
   public static readonly todayFinishedHeadingId: string = "nol-teamrun-today-finished";
+  public static readonly todayNeedsListId: string = "nol-teamrun-today-needs-list";
+  public static readonly todayWorkingListId: string = "nol-teamrun-today-working-list";
+  public static readonly todayFinishedListId: string = "nol-teamrun-today-finished-list";
+  public static readonly todayHeadingLevel: number = 2;
+  public static readonly todayPartSelector: string = "nol-teamrun-today-row, .tasks-header";
+  public static readonly hoverSelector: string = ":hover";
+  public static readonly todayRoomProperty: string = "--nol-teamrun-today-room";
+  public static readonly mergeReadsAtOnce: number = 3;
+  public static readonly mergeReadAgainDelay: number = 10_000;
+  public static readonly todayCheckFailedLabel: string = "Check failed";
+  public static readonly todayReadyLabel: string = "Ready to merge";
   public static readonly todayFinishedShown: number = 8;
-  public static readonly todayClearLabel: string = "Clear";
+  public static readonly todayClearLabel: string = "Clear finished";
   public static readonly todayNotCleared: string = "TeamRun couldn't save it. Try again.";
   public static readonly todayEmpty: string = "Nothing needs you, and no teammate is working.";
   public static readonly todayNotRead: string = "TeamRun couldn't read who is working.";
   public static readonly todayRunLabel: string = "Run";
   public static readonly todayFilesLabel: string = "Files without a message";
+  public static readonly todayPullRequestLabel: string = "Pull request without a title";
   public static readonly todayNowLabel: string = "now";
   public static readonly unlistedReplyMilliseconds: number = 5_000;
+  public static readonly fewestWorkWords: number = 4;
+  public static readonly wordSegmenter: Intl.Segmenter = new Intl.Segmenter(undefined, { granularity: "word" });
   public static readonly todayHoldMilliseconds: number = 3_000;
   public static readonly todayRowSelector: string = "nol-teamrun-today-row";
   public static readonly todayOpenSelector: string = ".nol-teamrun-today-open";
@@ -2561,6 +2578,7 @@ export class Resources {
   public static readonly toolsNotLoaded: string = "Couldn't check the providers' tools";
   public static readonly windowClosedTitle: string = "Couldn't try again";
   public static readonly windowClosedText: string = "The window this failed in was closed or reloaded.";
+  public static readonly foundMessageGone: string = "It's no longer in the chat.";
   public static readonly chatActionTitles: Readonly<Record<ChatAction, string>> = {
     [ChatAction.OpenProject]: "Couldn't open the folder",
     [ChatAction.ShowProject]: "Couldn't show the project",
@@ -2622,6 +2640,7 @@ export class Resources {
     [ChatAction.CloseTerminals]: "Couldn't close the deleted chat's terminals",
     [ChatAction.RunCode]: "Couldn't run the code block",
     [ChatAction.ShowLatest]: "Couldn't show the chat's latest messages",
+    [ChatAction.ShowMessage]: "Couldn't show the message",
     [ChatAction.EditWaiting]: "Couldn't change the waiting message",
     [ChatAction.RemoveWaiting]: "Couldn't remove the waiting message",
     [ChatAction.SendWaitingNow]: "Couldn't send the waiting message now",
@@ -2870,6 +2889,7 @@ export class Resources {
   public static readonly imageRole: string = "img";
   public static readonly notPutBackNamedFiles: number = 20;
   public static readonly notPutBackTitle: string = "Files not put back";
+  public static readonly notPutBackChatFolder: string = "this chat's folder";
   public static readonly notPutBackNotEnded: string = "The note is still there. Try Done again.";
   public static readonly flagNotEnded: string = "The flag is still open. Try Done again.";
   public static readonly itsProviderLabel: string = "Its provider";
@@ -3495,6 +3515,20 @@ export class Resources {
 
   public static formatPushedRepositoriesUnread(reason: string): string {
     return `Couldn't read the repositories teammates pushed to: ${reason}`;
+  }
+
+  public static formatWorkOutcome({ outcome, points, isCommandFailed }: WorkResult): string {
+    if (outcome === WorkOutcome.Merged)
+      return "Merged";
+    if (outcome === WorkOutcome.CheckFailed)
+      return "Check failed";
+    if (isCommandFailed)
+      return "Checked, a command failed";
+    return points === 0 ? "Checked" : `Checked, ${points} ${points === 1 ? "point" : "points"} open`;
+  }
+
+  public static formatPullRequestEndsUnread(path: string, reason: string): string {
+    return `Couldn't read which pull requests of ${path} were merged: ${reason}`;
   }
 
   public static formatPushedPullRequestsUnread(path: string, reason: string): string {
@@ -4659,11 +4693,18 @@ export class Resources {
   }
 
   public static formatNotPutBack(folders: readonly FilesNotPutBack[]): string {
-    return folders.map(t => `${Resources.formatOtherVersions(t.paths)} in the folder “${t.folder}”.`).join(" ");
+    return folders.map(t => t.isInPlace ? Resources.formatLeftInPlace(t.paths)
+      : `${Resources.formatOtherVersions(t.paths)} in the folder “${t.folder}”.`).join(" ");
   }
 
-  public static formatNotPutBackCount(paths: readonly string[]): string {
+  public static formatNotPutBackCount({ isInPlace, paths }: NotPutBackNotice): string {
+    if (isInPlace)
+      return `${Resources.formatSavedMeanwhile(paths, paths.length > 1 ? `${paths.length} files` : Resources.formatNotPutBackFiles(paths))} in`;
     return `${paths.length > 1 ? `Other versions of ${paths.length} files are` : Resources.formatOtherVersions(paths)} in the folder`;
+  }
+
+  public static formatNotPutBackFolder({ folder, isInPlace }: NotPutBackNotice): string {
+    return isInPlace ? Resources.notPutBackChatFolder : `“${folder}”`;
   }
 
   public static formatNotPutBackNames(paths: readonly string[]): string {
@@ -4684,14 +4725,24 @@ export class Resources {
   }
 
   private static formatOtherVersions(paths: readonly string[]): string {
+    const names = Resources.formatNotPutBackFiles(paths);
+    return paths.length === 1 ? `Another version of ${names} is` : `Other versions of ${names} are`;
+  }
+
+  private static formatLeftInPlace(paths: readonly string[]): string {
+    return `${Resources.formatSavedMeanwhile(paths, Resources.formatNotPutBackFiles(paths))} where that app saved ${paths.length === 1 ? "it" : "them"}.`;
+  }
+
+  private static formatSavedMeanwhile(paths: readonly string[], names: string): string {
+    return `Another app saved ${names} while TeamRun was putting files back. ${paths.length === 1 ? "It's" : "They're"} still`;
+  }
+
+  private static formatNotPutBackFiles(paths: readonly string[]): string {
     if (paths.length === 0)
-      return "Other versions of some files are";
-    if (paths.length === 1)
-      return `Another version of ${paths.join()} is`;
+      return "some files";
     const more = paths.length - Resources.unusedNamedFiles;
     const first = paths.slice(0, Resources.unusedNamedFiles);
-    const names = more > 0 ? `${first.join(Resources.unusedNamesSeparator)} and ${more} more ${more === 1 ? "file" : "files"}` : Resources.formatNames(first);
-    return `Other versions of ${names} are`;
+    return more > 0 ? `${first.join(Resources.unusedNamesSeparator)} and ${more} more ${more === 1 ? "file" : "files"}` : Resources.formatNames(first);
   }
 
   public static formatSentenceStart(text: string): string {
@@ -6047,8 +6098,12 @@ export class Resources {
     return count === 0 ? Resources.todayTitle : `${Resources.todayTitle}, ${count}`;
   }
 
-  public static formatTodayOthers(names: readonly string[]): string {
-    return names.map(t => `, ${t}`).join(String.empty);
+  public static formatTodayFailed(count: number): string {
+    return `· ${count} failed`;
+  }
+
+  public static formatTodayPullRequestId(url: string): string {
+    return `nol-teamrun-today-pull-request-${encodeURIComponent(url)}`;
   }
 
   public static formatTodayFlagId(id: string): string {
@@ -6061,22 +6116,6 @@ export class Resources {
 
   public static formatSignInTo(label: string): string {
     return `${Resources.signInLabel} to ${label}`;
-  }
-
-  public static formatPiecesOfWork(count: number): string {
-    return Resources.formatCount(count, "piece of work", "pieces of work");
-  }
-
-  public static formatChatCount(count: number): string {
-    return Resources.formatCount(count, "chat", "chats");
-  }
-
-  public static formatSeveralWorksId(teammateId: string | null): string {
-    return `several-${teammateId ?? String.empty}`;
-  }
-
-  public static formatWorkText(text: string): string {
-    return String.isNullOrWhitespace(text) ? Resources.todayFilesLabel : text;
   }
 
   public static formatSince(milliseconds: number): string {

@@ -1358,8 +1358,8 @@ export declare enum MethodName {
    */
   CreatedPullRequestList = "CreatedPullRequestList",
   /**
-   * Lists the repositories teammates pushed branches to or have pull requests in, the latest first. Parameters: none. Result:
-   * `PushedRepositoryList`.
+   * Lists the repositories teammates pushed branches to or have pull requests in and those of the chats' open pull requests, the one with the
+   * latest push or pull request first. Parameters: none. Result: `PushedRepositoryList`.
    */
   PushedRepositoryList = "PushedRepositoryList",
   /**
@@ -1377,6 +1377,17 @@ export declare enum MethodName {
    * Keeps which issues the text of a teammate's pull request names, for `TeammateIssueList`. Payload: `PullRequestTextParams`. Result: none.
    */
   PullRequestTextSave = "PullRequestTextSave",
+  /**
+   * Notes which pull requests of a repository were seen open, and which were looked up without an end. From the whole list, it answers with those of
+   * chats that were open before, aren't in it and are due for a look, for the window to read how each ended; from a part of it, with none.
+   * Publishes `PullRequestReopened` when one counts as open again. Parameters: `PullRequestsOpenParams`. Result: `MissingPullRequests`.
+   */
+  PullRequestsOpen = "PullRequestsOpen",
+  /**
+   * Notes how a chat's pull request ended. A merged one goes into the finished work once and publishes `WorksChanged`. Parameters:
+   * `PullRequestEndParams`. Result: `null`.
+   */
+  PullRequestEnd = "PullRequestEnd",
   /**
    * Lists the issues teammates have. Payload: none. Result: `TeammateIssueList`.
    */
@@ -1445,7 +1456,8 @@ export declare enum MethodName {
   /**
    * Cancels every open reply of a chat's send, the working one and those waiting their
    * turn, and takes back the person's messages still being saved; with `unsentOnly`, only
-   * those messages. Parameters: `ChatCancelParams`. Result: an array of `ChatStoppedReply`, the replies it stopped
+   * the message `sendId` names, or without one those going out from the queue.
+   * Parameters: `ChatCancelParams`. Result: an array of `ChatStoppedReply`, the replies it stopped
    * and the ended ones whose helpers it stopped.
    */
   ChatCancel = "ChatCancel",
@@ -1655,7 +1667,8 @@ export declare enum MethodName {
    */
   PersonFlagDone = "PersonFlagDone",
   /**
-   * Lists the folders with files a restore couldn't put back, of every project and chat, the oldest first: those the person hasn't said
+   * Lists the folders with files a restore couldn't put back or left where another program saved them, of every project and chat, the oldest
+   * first: those the person hasn't said
    * Done to and that are still there. Parameters: `null`. Result: `NotPutBackList`.
    */
   NotPutBackList = "NotPutBackList",
@@ -1665,8 +1678,8 @@ export declare enum MethodName {
    */
   NotPutBackDone = "NotPutBackDone",
   /**
-   * A TeamRun window got or lost the focus, or the chat its middle area shows changed; the engine keeps the chat it shows and puts it first
-   * in its focus order only when `focused` is true, so a window behind keeps its place and one the engine doesn't know yet joins
+   * A TeamRun window got or lost the focus, or the chat its middle area shows or the chats in view changed; the engine keeps them and puts
+   * the window first in its focus order only when `focused` is true, so a window behind keeps its place and one the engine doesn't know yet joins
    * last. Answers only the app's main process. Parameters: `WindowFocusedParams`. Result: null.
    */
   WindowFocused = "WindowFocused",
@@ -2021,6 +2034,11 @@ export declare enum EventName {
    */
   PullRequestReleased = "PullRequestReleased",
   /**
+   * A chat's pull request that didn't count as open does now, or was seen open after the lookup that says it was closed, so each window reads its
+   * repository's list again at the usual pace. Payload: `PushedRepository`.
+   */
+  PullRequestReopened = "PullRequestReopened",
+  /**
    * A teammate pushed a branch, so its repository may have a new pull request of the teammate. Payload: `PushedRepository`.
    */
   BranchPushed = "BranchPushed",
@@ -2104,7 +2122,8 @@ export declare enum EventName {
    */
   PersonFlagsChanged = "PersonFlagsChanged",
   /**
-   * A restore made a folder for files it couldn't put back, the person said Done to one, or one turned out to be gone. Payload: `null`;
+   * A restore made a folder for files it couldn't put back or left files where another program saved them, the person said Done to one, or one
+   * turned out to be gone. Payload: `null`;
    * `NotPutBackList` gives them.
    */
   NotPutBackChanged = "NotPutBackChanged",
@@ -2219,8 +2238,6 @@ export declare class Resources {
   public static readonly mentionFenceLeadPattern: RegExp;
   /** The start of a line that can open a code block: what may stand before the marker, then the marker. */
   public static readonly mentionFenceOpenPattern: RegExp;
-  /** The first character of a code block's marker. */
-  public static readonly mentionFenceMarkerPattern: RegExp;
   public static readonly mentionTab: string;
   /** A tab reaches to the next multiple of this many columns. */
   public static readonly mentionTabWidth: number;
@@ -2229,6 +2246,8 @@ export declare class Resources {
   /** The emphasis mark that a teammate's name can hold too. */
   public static readonly mentionEmphasis: string;
   public static readonly mentionCandidatePattern: RegExp;
+  /** The characters that can begin a mention token, or code or an escape that hides one. */
+  public static readonly mentionTokenStopPattern: RegExp;
   public static readonly mentionNextWordPattern: RegExp;
   public static readonly mentionQuotes: ReadonlyMap<string, readonly string[]>;
   public static readonly mentionQuoteWordPattern: RegExp;
@@ -2326,12 +2345,8 @@ export declare class Resources {
   public static readonly replyIdField: string;
   /** The replyIds protocol value: the last replies `WorkClearParams` names. */
   public static readonly replyIdsField: string;
-  /** The openReplyIds protocol value: a piece of work's replies that haven't ended. */
-  public static readonly openReplyIdsField: string;
   /** The isFromPerson protocol value: whether a message of the person's own is behind a piece of work. */
   public static readonly isFromPersonField: string;
-  /** The working protocol value: the work that goes on in `WorkList`. */
-  public static readonly workingField: string;
   /** The finished protocol value: the finished work in `WorkList`. */
   public static readonly finishedField: string;
   /** Between the hour and the minute of `AutomationTime.time`. */
@@ -2602,6 +2617,8 @@ export declare class Resources {
   public static readonly attachedFolderField: string;
   /** Name of a chat's field for the folder its teammates work in: `folder`. */
   public static readonly folderField: string;
+  /** Names the restored folder itself among the folders with files not put back: `.`. A person never sees it. */
+  public static readonly restoredFolder: string;
   /** Name of a chat's field for the extra folders its teammates can use beside its main folder: `extraFolders`. */
   public static readonly extraFoldersField: string;
   /** Name of a chat's field for the GitHub accounts a person allowed though another is the default: `allowedGitHubAccounts`. */
@@ -2962,6 +2979,8 @@ export declare class Resources {
    * Name of the field carrying the start of the message a wake's unfinished reply was for: `asked`.
    */
   public static readonly askedField: string;
+  /** The said protocol value: what a working reply's teammate last said in its chat. */
+  public static readonly saidField: string;
   /**
    * Name of the field that marks a wake's reply that ended before it read its message: `unread`.
    */
@@ -3854,6 +3873,8 @@ export declare class Resources {
   public static readonly teammatePlacedTwice: string;
   /** Why an organization name that isn't 1 to 100 characters on one line is refused. */
   public static readonly invalidOrganizationName: string;
+  /** Why a blank id among the chats in view is refused. */
+  public static readonly blankViewedChatId: string;
   /** Why a blank default folder is refused. */
   public static readonly blankOrganizationFolder: string;
   /** Why an organization's order in the list that isn't a whole number from 0 is refused. */
@@ -4014,13 +4035,17 @@ export declare class Resources {
    */
   public static readonly toChatIdField: string;
   /**
-   * Name of the field naming one send of a teammate's message: `sendId`.
+   * Name of the field naming one send of a message: `sendId`.
    */
   public static readonly sendIdField: string;
   /**
    * Name of the field naming the chat a window shows: `shownChatId`.
    */
   public static readonly shownChatIdField: string;
+  /**
+   * Name of the field naming the chats a window has in view: `viewedChatIds`.
+   */
+  public static readonly viewedChatIdsField: string;
   /**
    * Name of the field naming a window: `windowId`.
    */
@@ -4164,6 +4189,8 @@ export declare class Resources {
   public static readonly commitIdsField: string;
   /** JSON field: `isWhole`. */
   public static readonly isWholeField: string;
+  public static readonly lookedUpField: string;
+  public static readonly sightingsField: string;
   /**
    * Name of the field listing the checkouts whose log of pushes could not be read: `unreadFolders`.
    */
@@ -4257,6 +4284,8 @@ export declare class Resources {
    * Name of an approval option's outcome field: `outcome`.
    */
   public static readonly outcomeField: string;
+  /** The field that says whether a command of a finished check failed. */
+  public static readonly isCommandFailedField: string;
   /**
    * Name of an approval option's scope field: `scope`.
    */
@@ -4505,6 +4534,8 @@ export declare class Resources {
    * The field with a chat's place in the archive: `archive`.
    */
   public static readonly archiveField: string;
+  /** Name of whether a found chat, or a found message's chat, is archived: `isArchived`. */
+  public static readonly isArchivedField: string;
   /**
    * The field with the message that took a chat back from the archive: `returnedBy`.
    */
@@ -10955,17 +10986,23 @@ export declare class ChatCancelParams {
    */
   public readonly chatId: string;
   /**
-   * Whether only messages still being saved are taken back, while the chat's replies go on.
+   * Whether only a message still being saved is taken back, while the chat's replies go on.
    */
   public readonly unsentOnly: boolean;
+  /**
+   * With `unsentOnly`, the `MessageSendParams.sendId` of the one message to take back, or `null` for those going out from the
+   * chat's queue.
+   */
+  public readonly sendId: string | null;
 
   /**
    * Initializes the parameters.
    * @param chatId The `Chat` id.
    * @param unsentOnly Whether the chat's replies go on; `false` by default.
-   * @throws ArgumentException when `chatId` is blank.
+   * @param sendId The send to take back, as `sendId` says; `null` by default.
+   * @throws ArgumentException when `chatId` is blank, or `sendId` is present but blank.
    */
-  public constructor(chatId: string, unsentOnly?: boolean);
+  public constructor(chatId: string, unsentOnly?: boolean, sendId?: string | null);
 
   /**
    * Reads the parameters from untrusted JSON; a value without `unsentOnly` stops the replies too.
@@ -10979,7 +11016,7 @@ export declare class ChatCancelParams {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `chatId`, and `unsentOnly` when it is true.
+   * @returns The object with `chatId`, `unsentOnly` when it is true, and `sendId` when there is one.
    */
   public toJson(): JsonObject;
 }
@@ -13324,16 +13361,20 @@ export declare class ChatFindHit {
   public readonly teammateNames: readonly string[];
   /** When the chat was last updated, as an ISO 8601 timestamp. */
   public readonly updatedAt: string;
+  /** Whether the chat is archived. */
+  public readonly isArchived: boolean;
 
   /**
    * Initializes the hit.
+   * @param isArchived Whether the chat is archived, `false` by default.
    * @throws ArgumentException when the chat id, a non-null project id, a teammate's name or the timestamp is blank.
    */
-  public constructor(chatId: string, projectId: string | null, title: string, teammateNames: readonly string[], updatedAt: string);
+  public constructor(chatId: string, projectId: string | null, title: string, teammateNames: readonly string[], updatedAt: string, isArchived?: boolean);
 
   /**
    * Reads the hit from untrusted JSON.
-   * @param value The untrusted value, expected to carry `chatId`, `projectId`, `title`, `teammateNames` and `updatedAt`.
+   * @param value The untrusted value, expected to carry `chatId`, `projectId`, `title`, `teammateNames`, `updatedAt` and
+   * `isArchived`, `false` when absent.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The hit.
    * @throws JsonException when a field is missing or invalid; the exception names the field's path.
@@ -13413,19 +13454,23 @@ export declare class MessageSearchHit {
   public readonly snippet: string;
   /** When the message was written, as an ISO 8601 timestamp. */
   public readonly createdAt: string;
+  /** Whether the message's chat is archived. */
+  public readonly isArchived: boolean;
 
   /**
    * Initializes the hit.
+   * @param isArchived Whether the message's chat is archived, `false` by default.
    * @throws ArgumentException when the chat id, a non-null project id, the message id, a non-null sender name, teammate
    * name, provider id or provider kind, or the timestamp is blank.
    * @throws ArgumentOutOfRangeException when the sequence isn't a non-negative integer.
    */
   public constructor(chatId: string, projectId: string | null, chatTitle: string, messageId: string, sequence: number, author: MessageAuthor,
-    senderName: string | null, teammateName: string | null, providerId: string | null, providerKind: string | null, snippet: string, createdAt: string);
+    senderName: string | null, teammateName: string | null, providerId: string | null, providerKind: string | null, snippet: string, createdAt: string,
+    isArchived?: boolean);
 
   /**
    * Reads the hit from untrusted JSON.
-   * @param value The untrusted value, expected to carry each field.
+   * @param value The untrusted value, expected to carry each field, `isArchived` being `false` when absent.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The hit.
    * @throws JsonException when a field is missing or invalid; the exception names the field's path.
@@ -13448,9 +13493,9 @@ export declare class MessageSearchHit {
 export declare class MessageSearchResult {
   /** The messages found, as many as the limit. */
   public readonly hits: readonly MessageSearchHit[];
-  /** How many messages match in all, which may be more than `hits` holds; the cap when `capped`. */
+  /** How many messages match, which may be more than `hits` holds: all of them, or those counted before Core stopped when `capped`. */
   public readonly total: number;
-  /** Whether more messages match than Core counts, so `total` is a floor. */
+  /** Whether Core stopped before it had looked through every message, so `total` is a floor, which may be 0. */
   public readonly capped: boolean;
 
   /**
@@ -14084,7 +14129,8 @@ export declare class UnusedCheckpointsDeleteResult {
    */
   public readonly outcome: UnusedCheckpointsOutcome;
   /**
-   * The folders that giving up a stopped restore made for files it couldn't put in their place; nearly always none.
+   * The folders that giving up a stopped restore made for files it couldn't put in their place, and then the restored folder itself with the
+   * files another program saved there meanwhile; nearly always none.
    */
   public readonly notPutBack: readonly FilesNotPutBack[];
   /**
@@ -14095,7 +14141,7 @@ export declare class UnusedCheckpointsDeleteResult {
   /**
    * Initializes the result.
    * @param outcome What came of it.
-   * @param notPutBack The folders made for files that couldn't be put in their place; none by default.
+   * @param notPutBack The folders made for files that couldn't be put in their place, and the restored one with files left in it; none by default.
    * @param leftFolders The folders that may still hold what the restore had moved aside; none by default.
    */
   public constructor(outcome: UnusedCheckpointsOutcome, notPutBack?: readonly FilesNotPutBack[], leftFolders?: readonly string[]);
@@ -14161,7 +14207,8 @@ export declare class UnusedCheckpointsFinishResult {
    */
   public readonly paths: readonly string[];
   /**
-   * The folders the restore made for files it couldn't put in their place; nearly always none.
+   * The folders the restore made for files it couldn't put in their place, and then the restored folder itself with the files another program
+   * saved there meanwhile; nearly always none.
    */
   public readonly notPutBack: readonly FilesNotPutBack[];
 
@@ -14169,7 +14216,7 @@ export declare class UnusedCheckpointsFinishResult {
    * Initializes the result.
    * @param outcome How it ended.
    * @param paths The files in the way, or the restore's own folder; none by default.
-   * @param notPutBack The folders made for files that couldn't be put in their place; none by default.
+   * @param notPutBack The folders made for files that couldn't be put in their place, and the restored one with files left in it; none by default.
    */
   public constructor(outcome: UnusedCheckpointsFinishOutcome, paths?: readonly string[], notPutBack?: readonly FilesNotPutBack[]);
 
@@ -14190,7 +14237,8 @@ export declare class UnusedCheckpointsFinishResult {
 }
 
 /**
- * A folder a restore made in a chat's folder for files it couldn't put back, since something else is in their place now. The person hasn't said Done yet.
+ * A folder a restore made in a chat's folder for files it couldn't put back, since something else is in their place now, or that folder itself
+ * with the files another program saved there while the restore was undone (`isInPlace`). The person hasn't said Done yet.
  *
  * @remarks
  * Instances are immutable. `fromReader` validates untrusted input and reports the offending field's
@@ -14208,17 +14256,18 @@ export declare class NotPutBackNotice {
   public readonly rootPath: string;
 
   /**
-   * The full path of the folder made for the files.
+   * The full path of the folder the files are in: the one made for them, or the restored one.
    */
   public readonly path: string;
 
   /**
-   * That folder's path relative to the restored one.
+   * That folder's path relative to the restored one; `Resources.restoredFolder` for the restored one itself.
    */
   public readonly folder: string;
 
   /**
-   * The files in it, relative to it; none when it couldn't be listed.
+   * The files in it, relative to it; none when it couldn't be listed. Of the restored folder itself, those every restore left there since the
+   * person last said Done.
    */
   public readonly paths: readonly string[];
 
@@ -14236,14 +14285,19 @@ export declare class NotPutBackNotice {
    * Initializes the notice.
    * @param identity What the restored folder's checkpoints are kept under.
    * @param rootPath The full path of the restored folder.
-   * @param path The full path of the folder made for the files.
-   * @param folder That folder's path relative to the restored one.
+   * @param path The full path of the folder the files are in: the one made for them, or the restored one.
+   * @param folder That folder's path relative to the restored one, `Resources.restoredFolder` for the restored one itself.
    * @param paths The files in it, relative to it.
    * @param version Tells this naming from another one.
    * @param mark Tells the folder from another one at its path, or an empty text.
    * @throws ArgumentException when `identity`, `rootPath`, `path`, `folder` or `version` is blank.
    */
   public constructor(identity: string, rootPath: string, path: string, folder: string, paths: readonly string[], version: string, mark: string);
+
+  /**
+   * Whether the files are still in the restored folder, where another program saved them; `path` is that folder then.
+   */
+  public get isInPlace(): boolean;
 
   /**
    * Reads the notice from a JSON reader.
@@ -14261,7 +14315,7 @@ export declare class NotPutBackNotice {
 }
 
 /**
- * The result of `NotPutBackList`: the folders with files a restore couldn't put back.
+ * The result of `NotPutBackList`: the folders with files a restore couldn't put back or left where another program saved them.
  *
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -14309,7 +14363,7 @@ export declare class NotPutBackDoneParams {
   public readonly identity: string;
 
   /**
-   * The folder made for the files, relative to the restored one.
+   * The folder the files are in, relative to the restored one; `Resources.restoredFolder` for the restored one itself.
    */
   public readonly folder: string;
 
@@ -14331,7 +14385,7 @@ export declare class NotPutBackDoneParams {
   /**
    * Initializes the value.
    * @param identity What the restored folder's checkpoints are kept under.
-   * @param folder The folder made for the files, relative to the restored one.
+   * @param folder The folder the files are in, relative to the restored one; `Resources.restoredFolder` for the restored one itself.
    * @param path That folder's full path.
    * @param version The version of the notice the person saw.
    * @param mark Its mark, or an empty text.
@@ -14356,7 +14410,8 @@ export declare class NotPutBackDoneParams {
 }
 
 /**
- * A folder a restore made for files it couldn't put in their place, since another program changed what is there.
+ * A folder a restore made for files it couldn't put in their place, since another program changed what is there, or the restored folder
+ * itself, `Resources.restoredFolder`, for files another program saved there while the restore was undone.
  */
 export declare class FilesNotPutBack {
   /**
@@ -14375,6 +14430,11 @@ export declare class FilesNotPutBack {
    * @throws ArgumentException when the folder is blank.
    */
   public constructor(folder: string, paths: readonly string[]);
+
+  /**
+   * Whether the files are still in the restored folder, where another program saved them, and not in a folder made for them.
+   */
+  public get isInPlace(): boolean;
 
   /**
    * Reads the folder from a JSON reader.
@@ -15111,19 +15171,25 @@ export declare class WindowFocusedParams {
    * background.
    */
   public readonly focused: boolean;
+  /**
+   * The `Chat` ids of the chats the person can see in the window now, such as two side by side; a chat another page covers is left out, though it may
+   * still be `shownChatId`, and a minimized or hidden window has none in view.
+   */
+  public readonly viewedChatIds: readonly string[];
 
   /**
    * Initializes the parameters.
    * @param windowId The window's id.
    * @param shownChatId The shown chat's `Chat` id, or null.
    * @param focused Whether the person focused the window.
-   * @throws ArgumentException when `windowId` is blank, or `shownChatId` is given and blank.
+   * @param viewedChatIds The ids of the chats in view.
+   * @throws ArgumentException when `windowId` or an id in `viewedChatIds` is blank, or `shownChatId` is given and blank.
    */
-  public constructor(windowId: string, shownChatId: string | null, focused: boolean);
+  public constructor(windowId: string, shownChatId: string | null, focused: boolean, viewedChatIds: readonly string[]);
 
   /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `windowId`, `shownChatId`, `focused`.
+   * @param value The untrusted value, expected to carry `windowId`, `shownChatId`, `focused`, `viewedChatIds`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -15133,7 +15199,7 @@ export declare class WindowFocusedParams {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `windowId`, `shownChatId`, `focused`.
+   * @returns The object with `windowId`, `shownChatId`, `focused`, `viewedChatIds`.
    */
   public toJson(): JsonObject;
 }
@@ -16405,6 +16471,11 @@ export declare class MessageSendParams {
    */
   public readonly answersQuestion: boolean;
   /**
+   * The id the sender's window gave this send, or `null` for none. `ChatCancel` takes back the message by it while it's being saved;
+   * Core keeps it no longer than that. Omitted from JSON when `null`.
+   */
+  public readonly sendId: string | null;
+  /**
    * The `Provider` to run under, or `null` for the provider's default profile.
    */
   public readonly providerId: string | null;
@@ -16424,8 +16495,9 @@ export declare class MessageSendParams {
    * @param answeredFlagIds The open flags the person's text answers, as `answeredFlagIds` says; defaults to empty.
    * @param urgent Whether the message goes into the receiver's running reply, as `urgent` says; defaults to `false`.
    * @param answersQuestion Whether the text answers a posted question, as `answersQuestion` says; defaults to `false`.
-   * @throws ArgumentException when `chatId` is blank, when `text` is blank without attachments, when `providerId`
-   * or `senderToken` is present but blank, or when the person's send names no teammate, no responder and no `requested`
+   * @param sendId The id of this send, as `sendId` says; defaults to `null`.
+   * @throws ArgumentException when `chatId` is blank, when `text` is blank without attachments, when `providerId`,
+   * `senderToken` or `sendId` is present but blank, or when the person's send names no teammate, no responder and no `requested`
    * settings, or when `wakeWhenDone` or `urgent` is `true` without `senderToken`, or `urgent` without text, or when an answered flag's id is blank or
    * comes with `senderToken`, or when `answersQuestion` is `true` with `senderToken` or with a mentioned teammate;
    * a send with `senderToken` may address none, and its chat's chosen responder answers it.
@@ -16438,7 +16510,8 @@ export declare class MessageSendParams {
     wakeWhenDone?: boolean,
     answeredFlagIds?: readonly string[],
     urgent?: boolean,
-    answersQuestion?: boolean);
+    answersQuestion?: boolean,
+    sendId?: string | null);
 
   /**
    * Reads the parameters from untrusted JSON.
@@ -23069,7 +23142,7 @@ export declare class PersonFlagRemoveParams {
 }
 
 /**
- * A piece of work: one message and every reply that goes back to it, across hand-offs and chats.
+ * A finished piece of work: one message and every reply that goes back to it, across hand-offs and chats.
  * @remarks
  * Instances are immutable.
  */
@@ -23078,15 +23151,17 @@ export declare class Work {
   public readonly id: string;
   /** The beginning of the message that names it, empty when that message has only files. */
   public readonly text: string;
+  /** The beginning of what its last reply said last, or of its error when it failed; empty when it said nothing. */
+  public readonly answer: string;
   /** Whether a message of the person's own is behind it; otherwise a teammate, an automation or an outside session started it. */
   public readonly isFromPerson: boolean;
   /** When it started, as an ISO 8601 date and time. */
   public readonly startedAt: string;
-  /** When its last reply ended, or `null` while it goes on. */
-  public readonly endedAt: string | null;
+  /** When its last reply ended, as an ISO 8601 date and time. */
+  public readonly endedAt: string;
   /** The chat of its last reply. */
   public readonly chatId: string;
-  /** Its last reply: the newest one while it goes on, the one that ended last once it's finished. */
+  /** The reply of it that ended last. */
   public readonly replyId: string;
   /** That reply's status. */
   public readonly status: MessageStatus;
@@ -23094,15 +23169,13 @@ export declare class Work {
   public readonly teammateId: string | null;
   /** Every teammate that worked on it, in the order they joined. */
   public readonly teammateIds: readonly string[];
-  /** Its replies that wait, work or ask for a permission now. */
-  public readonly openReplyIds: readonly string[];
 
   /**
    * Initializes the value.
-   * @throws ArgumentException when the id, the start, the chat or the reply is blank.
+   * @throws ArgumentException when the id, the start, the end, the chat or the reply is blank.
    */
-  public constructor(id: string, text: string, isFromPerson: boolean, startedAt: string, endedAt: string | null, chatId: string, replyId: string,
-    status: MessageStatus, teammateId: string | null, teammateIds: readonly string[], openReplyIds: readonly string[]);
+  public constructor(id: string, text: string, answer: string, isFromPerson: boolean, startedAt: string, endedAt: string, chatId: string, replyId: string,
+    status: MessageStatus, teammateId: string | null, teammateIds: readonly string[]);
 
   /**
    * Reads the value from a reader.
@@ -23115,18 +23188,104 @@ export declare class Work {
 }
 
 /**
+ * What a reply that hasn't ended is about: the message it answers and what its teammate said before it.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class WorkingReply {
+  /** The reply's id. */
+  public readonly id: string;
+  /** The beginning of the last text of the message it answers, or of the one that started its work when TeamRun woke the teammate; empty when there is none. */
+  public readonly asked: string;
+  /** The beginning of the last text of its teammate's last finished reply in the same chat, empty when there is none. */
+  public readonly said: string;
+  /** The beginning of the last text of the message that started its work, empty when there is none or TeamRun wrote it. */
+  public readonly startedWith: string;
+
+  /**
+   * Initializes the value.
+   * @throws ArgumentException when the id is blank.
+   */
+  public constructor(id: string, asked: string, said: string, startedWith: string);
+
+  /**
+   * Reads the value from a reader.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromReader(reader: JsonReader): WorkingReply;
+
+  /** Renders the JSON object `fromReader` accepts. */
+  public toJson(): JsonObject;
+}
+
+/** How something that came of finished work ended. */
+export declare enum WorkOutcome {
+  /** The chat's pull request was merged. */
+  Merged = "Merged",
+  /** A teammate checked the work. */
+  Checked = "Checked",
+  /** The check of the work failed. */
+  CheckFailed = "CheckFailed"
+}
+
+/**
+ * What came of finished work after its last reply: a merged pull request or an ended check.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class WorkResult {
+  /** The result's id: the pull request's page, or the checked reply with the check's end. */
+  public readonly id: string;
+  /** How it ended. */
+  public readonly outcome: WorkOutcome;
+  /** The points a check left open; 0 for anything else. */
+  public readonly points: number;
+  /** What it is about: the pull request's title, or what the check says the work does; it can be blank. */
+  public readonly text: string;
+  /** The chat it belongs to. */
+  public readonly chatId: string;
+  /** The checked reply, or `null` for a pull request. */
+  public readonly messageId: string | null;
+  /** The teammate who opened the pull request or checked the work, or `null` when it isn't known. */
+  public readonly teammateId: string | null;
+  /** When it ended, as ISO 8601. */
+  public readonly endedAt: string;
+  /** Whether one of the commands a finished check ran failed. */
+  public readonly isCommandFailed: boolean;
+
+  /**
+   * Initializes the value.
+   * @throws ArgumentException when the id, the chat or the end is blank.
+   * @throws ArgumentOutOfRangeException when `points` isn't a whole number of 0 or more.
+   */
+  public constructor(id: string, outcome: WorkOutcome, points: number, text: string, chatId: string, messageId: string | null, teammateId: string | null,
+    endedAt: string, isCommandFailed?: boolean);
+
+  /**
+   * Reads the value.
+   * @throws JsonException when a field is missing or malformed.
+   */
+  public static fromReader(reader: JsonReader): WorkResult;
+
+  /** Renders the value as JSON. */
+  public toJson(): JsonObject;
+}
+
+/**
  * The result of `WorkList`.
  * @remarks
  * Instances are immutable.
  */
 export declare class WorkList {
-  /** The work that goes on, the newest first. */
-  public readonly working: readonly Work[];
+  /** What each reply that waits, works or asks for a permission now is about. */
+  public readonly replies: readonly WorkingReply[];
   /** The finished work not seen or cleared yet, the newest first. */
   public readonly finished: readonly Work[];
+  /** What came of finished work and isn't seen or cleared yet, the newest first. */
+  public readonly results: readonly WorkResult[];
 
-  /** Initializes the value. */
-  public constructor(working: readonly Work[], finished: readonly Work[]);
+  /** Initializes the value; without results, there are none. */
+  public constructor(replies: readonly WorkingReply[], finished: readonly Work[], results?: readonly WorkResult[]);
 
   /**
    * Reads the value from untrusted JSON.
@@ -23152,9 +23311,11 @@ export declare class WorkList {
 export declare class WorkClearParams {
   /** The last reply of each piece of work, as the list showed it. */
   public readonly replyIds: readonly string[];
+  /** The ids of the results to take out; none by default. */
+  public readonly resultIds: readonly string[];
 
   /** Initializes the value. */
-  public constructor(replyIds: readonly string[]);
+  public constructor(replyIds: readonly string[], resultIds?: readonly string[]);
 
   /**
    * Reads the value from untrusted JSON.
@@ -23317,7 +23478,7 @@ export declare class CreatedPullRequestList {
 }
 
 /**
- * A repository teammates pushed branches to, and the payload of `BranchPushed`.
+ * A repository teammates pushed branches to or chats have pull requests in, and the payload of `BranchPushed` and `PullRequestReopened`.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -23487,7 +23648,8 @@ export declare class TeammatePullRequest {
 }
 
 /**
- * Result of `PushedRepositoryList`: the repositories teammates pushed branches to, the one with the latest push first.
+ * Result of `PushedRepositoryList`: the repositories teammates pushed branches to or have pull requests in and those of the chats' open pull
+ * requests. The first is the one with the latest push or pull request, by the time it was pushed or opened.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -23661,6 +23823,113 @@ export declare class TeammateIssueList {
   public static fromJson(value: unknown, path?: string): TeammateIssueList;
 
   /** Renders the JSON object `fromJson` accepts. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Result of `PullRequestsOpen`: the chats' pull requests that count as open and are missing from their repository's list.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class MissingPullRequests {
+  /** Those to look up now, each once. */
+  public readonly pullRequests: readonly CreatedPullRequest[];
+  /** When the next of the others is due for a look, as ISO 8601, or `null` when there is no other. */
+  public readonly nextAt: string | null;
+  /** How many sightings of open pull requests the engine had counted, which a lookup's `PullRequestEnd` gives back. */
+  public readonly sightings: number;
+
+  public constructor(pullRequests: readonly CreatedPullRequest[], nextAt: string | null, sightings: number);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): MissingPullRequests;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `PullRequestsOpen`: open pull requests of a repository.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class PullRequestsOpenParams {
+  /** The repository's host. */
+  public readonly host: string;
+  /** The repository's path on its host. */
+  public readonly path: string;
+  /** The numbers of its pull requests that were seen open. */
+  public readonly numbers: readonly number[];
+  /** Whether these are all its open pull requests, so that one that isn't among them is no longer open. */
+  public readonly isWhole: boolean;
+  /** The numbers of those that were looked up, one by one, and hadn't ended or weren't found; they are due for the next look after half an hour. */
+  public readonly lookedUp: readonly number[];
+
+  /**
+   * Initializes the value.
+   * @throws ArgumentException when the host or the path is blank.
+   */
+  public constructor(host: string, path: string, numbers: readonly number[], isWhole: boolean, lookedUp?: readonly number[]);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): PullRequestsOpenParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `PullRequestEnd`.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class PullRequestEndParams {
+  /** The pull request's page. */
+  public readonly url: string;
+  /** Its title; blank when it isn't known. */
+  public readonly title: string;
+  /** When it was merged, as ISO 8601, or `null` when it was closed without a merge. */
+  public readonly mergedAt: string | null;
+  /** The `MissingPullRequests.sightings` its lookup was asked with, or `null` when it wasn't asked for. */
+  public readonly sightings: number | null;
+
+  /**
+   * Initializes the value.
+   * @throws ArgumentException when `url` is blank.
+   */
+  public constructor(url: string, title: string, mergedAt: string | null, sightings?: number | null);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): PullRequestEndParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
+   */
   public toJson(): JsonObject;
 }
 
@@ -24140,6 +24409,20 @@ export declare class PlanUsage {
    * order of `PlanWindowName`; `null` when it isn't used up or no window shows it.
    */
   public get stoppedWindow(): PlanWindow | null;
+
+  /**
+   * Whether a window's reset has passed, so the plan use says what the window held before it.
+   * @param now The time, in milliseconds since the epoch.
+   * @returns Whether one has.
+   */
+  public hasPassedReset(now: number): boolean;
+
+  /**
+   * The soonest reset that is still to come, in milliseconds since the epoch; a reset that has passed doesn't count.
+   * @param now The time, in milliseconds since the epoch.
+   * @returns The reset, or `Infinity` when no window names one to come, so the account comes after those with a known one.
+   */
+  public soonestResetAfter(now: number): number;
 
   /**
    * Reads the plan use from untrusted JSON.

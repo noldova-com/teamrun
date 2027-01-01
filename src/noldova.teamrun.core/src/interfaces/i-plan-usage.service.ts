@@ -16,4 +16,6 @@ export interface IPlanUsageService {
   stop(kind: string, providerId: string | null, pool: string | null, resetsAt: string | null): void;
   whenKeptAsync(): Promise<void>;
   list(): readonly PlanUsage[];
+  readWith(read: (kind: string, providerId: string | null) => Promise<PlanUsage | null>): void;
+  renewAsync(providerIds: readonly string[]): Promise<boolean>;
 }

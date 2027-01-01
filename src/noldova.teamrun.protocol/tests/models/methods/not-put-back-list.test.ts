@@ -24,6 +24,11 @@ export class NotPutBackListTests {
   }
 
   @TestMethod
+  public tellsTheRestoredFolderItselfFromOneMadeInIt(): void {
+    Assert.areEqual("true,false", [".", "Files"].map(t => new NotPutBackNotice("p1", "/work", "/work", t, [], "v1", "").isInPlace).join());
+  }
+
+  @TestMethod
   public rejectsInvalidArgumentsAndValuesWithTheirPath(): void {
     Assert.throws(() => new NotPutBackNotice(" ", "/work", "/work/Files", "Files", [], "v1", ""), ArgumentException);
     Assert.throws(() => new NotPutBackNotice("p1", " ", "/work/Files", "Files", [], "v1", ""), ArgumentException);

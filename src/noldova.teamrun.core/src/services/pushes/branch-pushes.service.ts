@@ -7,7 +7,10 @@
  */
 
 import "@noldova/context.core";
-import { Event, EventName, PullRequestsMatch, type PullRequestsMatchParams, PushedRepositoryList, TeammatePullRequestList } from "@noldova/teamrun.protocol";
+import {
+  Event, EventName, type MissingPullRequests, type PullRequestEndParams, PullRequestsMatch, type PullRequestsMatchParams, type PullRequestsOpenParams,
+  PushedRepository, PushedRepositoryList, TeammatePullRequestList
+} from "@noldova/teamrun.protocol";
 
 import type { IBranchPushesService } from "../../interfaces/i-branch-pushes.service.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
@@ -48,5 +51,25 @@ export class BranchPushesService implements IBranchPushesService {
     if (claims.isGiven)
       this.events.publish(new Event(EventName.TeammatePullRequestsChanged, null));
     return new PullRequestsMatch(unmatched.slice(0, Resources.unmatchedBranchLimit), claims.undecided, claims.unreadTexts);
+  }
+
+  public async noteOpenAsync(params: PullRequestsOpenParams): Promise<MissingPullRequests> {
+    const { missing, isReopened } = await this.context.database.connection.runInTransactionAsync(t =>
+      this.context.branchPushes.noteOpenAsync(params, Date.now(), t));
+    if (isReopened)
+      this.tellReopened(new PushedRepository(params.host, params.path));
+    return missing;
+  }
+
+  public async endAsync(params: PullRequestEndParams): Promise<void> {
+    const { chatId, reopened } = await this.context.database.connection.runInTransactionAsync(t => this.context.branchPushes.endAsync(params, t));
+    if (!Object.isNull(chatId))
+      this.context.workResults.noteChanged(chatId);
+    if (!Object.isNull(reopened))
+      this.tellReopened(reopened);
+  }
+
+  private tellReopened(repository: PushedRepository): void {
+    this.events.publish(new Event(EventName.PullRequestReopened, repository.toJson()));
   }
 }

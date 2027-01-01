@@ -22,6 +22,7 @@ import { CommitGap } from "../../fixtures/commit-gap.fixture.js";
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FailedCommit } from "../../fixtures/failed-commit.fixture.js";
 import { HeldSave } from "../../fixtures/held-save.fixture.js";
+import { HeldTurn } from "../../fixtures/held-turn.fixture.js";
 import { Listed } from "../../fixtures/listed.fixture.js";
 import { StatementTrap } from "../../fixtures/statement-trap.fixture.js";
 
@@ -836,6 +837,101 @@ export class AgentStopsTests {
   }
 
   @TestMethod
+  @TestData(false, true)
+  @TestData(true, false)
+  @TestData(true, true)
+  public async startsTheReplyToAMessageThatWaitedInLineDuringAStopOnlyWhenNoStopCameAfterIt(stopsBefore: boolean, stopsAfter: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await AgentStopsTests.askAsync(host, chat, "Start");
+    await host.engine.waitForIdle();
+    if (stopsBefore)
+      await host.engine.stopAgentsAsync();
+
+    using turn = new HeldTurn();
+    const sending = AgentStopsTests.askAsync(host, chat, "Go on");
+    await BoundedWait.endAsync(turn.reached.promise);
+    if (stopsAfter)
+      await BoundedWait.endAsync(host.engine.stopAgentsAsync());
+    turn.release();
+    const sent = await BoundedWait.endAsync(sending);
+    await AgentStopsTests.answerInAnotherChatAsync(host);
+    const stopped = await AgentStopsTests.statusesAsync(host, sent.replies);
+    await host.engine.resumeAgentsAsync();
+    await host.adapter.requested(3);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(stopsAfter, stopped === "Pending", stopped);
+    Assert.areEqual("Completed", await AgentStopsTests.statusesAsync(host, sent.replies));
+    Assert.areEqual(3, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async holdsTheReplyToAnAnswerGivenBeforeTheStopThatWaitedInLineUntilResume(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    host.adapter.questionPosts = [new QuestionAsk("msg-1", "request_user_input_async",
+      [new ApprovalQuestion("0", "", "Which platform?", [new QuestionOption("Desktop", ""), new QuestionOption("Web", "")], false, true, false)])];
+    await AgentStopsTests.askAsync(host, chat, "Ask me");
+    await host.engine.waitForIdle();
+    host.adapter.questionPosts = [];
+    const question = Listed.at(await host.approvals.listAsync(new ChatIdParams(chat.id)), 0);
+
+    using turn = new HeldTurn();
+    await host.engine.decideAsync(new ApprovalDecideParams(question.id, Resources.answerOptionId, [new QuestionAnswer("0", ["Web"], null)]));
+    await BoundedWait.endAsync(turn.reached.promise);
+    await BoundedWait.endAsync(host.engine.stopAgentsAsync());
+    turn.release();
+    await host.until("the stored answer", async () => (await AgentStopsTests.chatAsync(host, chat)).length === 4);
+    await AgentStopsTests.answerInAnotherChatAsync(host);
+    const stopped = [host.adapter.requests.length, Listed.at(await AgentStopsTests.chatAsync(host, chat), 3).status].join();
+    await host.engine.resumeAgentsAsync();
+    await host.adapter.requested(3);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("2,Pending", stopped);
+    Assert.areEqual(3, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  @TestData(false, true, "1,Go on")
+  @TestData(true, false, "2,")
+  @TestData(true, true, "1,Go on")
+  public async sendsAMessageQueuedInABusyChatDuringAStopOnlyWhenNoStopCameAfterIt(stopsBefore: boolean, stopsAfter: boolean, expected: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    const ending = Promise.withResolvers<void>();
+    host.adapter.holdTurn = () => ending.promise;
+    await AgentStopsTests.askAsync(host, chat, "Start");
+    await host.adapter.requested(1);
+    const params = await host.askAsync(new MessageSendParams(chat.id, "Go on", null, null), new RequestedSettings("fake", null, null),
+      (await host.providerOfAsync()).id);
+    const stops = stopsBefore ? [host.engine.stopAgentsAsync()] : [];
+
+    using turn = new HeldTurn();
+    const sending = host.engine.sendOrQueueAsync(params);
+    await BoundedWait.endAsync(turn.reached.promise);
+    if (stopsAfter)
+      stops.push(host.engine.stopAgentsAsync());
+    turn.release();
+    const outcome = await BoundedWait.endAsync(sending);
+    host.adapter.holdTurn = null;
+    ending.resolve();
+    await BoundedWait.endAsync(Promise.all(stops));
+    if (!stopsAfter)
+      await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+    const stopped = [host.adapter.requests.length, await AgentStopsTests.waitingAsync(host, chat)].join();
+    await host.engine.resumeAgentsAsync();
+    await host.adapter.requested(2);
+    await host.engine.waitForIdle();
+
+    Assert.isNotNull(outcome.waiting);
+    Assert.areEqual(expected, stopped);
+    Assert.areEqual("2,", [host.adapter.requests.length, await AgentStopsTests.waitingAsync(host, chat)].join());
+  }
+
+  @TestMethod
   @TestData(false, false, "")
   @TestData(true, false, "A stopped reply couldn't be ended cleanly: ServiceException")
   @TestData(false, true, "A stopped reply couldn't be ended cleanly: RangeError")
@@ -963,6 +1059,11 @@ export class AgentStopsTests {
   private static async askAsync(host: CoreHost, chat: Chat, text: string): Promise<MessageSendResult> {
     return host.engine.sendAsync(await host.askAsync(new MessageSendParams(chat.id, text, null, null),
       new RequestedSettings("fake", null, null), (await host.providerOfAsync()).id));
+  }
+
+  private static async answerInAnotherChatAsync(host: CoreHost): Promise<void> {
+    const { replies } = await AgentStopsTests.askAsync(host, await host.createChatAsync(), "Answer now");
+    await host.until("the answer in another chat", async () => await AgentStopsTests.statusesAsync(host, replies) === "Completed");
   }
 
   private static async waitAsync(host: CoreHost, chat: Chat, text: string, fromOutside: boolean = false): Promise<string> {

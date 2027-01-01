@@ -270,6 +270,7 @@ import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-regis
 import { DatabaseDamage } from "../messages/database-damage.js";
 import { NodeTimer } from "../node-timer.js";
 import { AccountLimits } from "../sustain/account-limits.js";
+import { SharedSteps } from "../shared-steps.js";
 import { AccountOrders } from "../sustain/account-orders.js";
 import { SustainRouter } from "../sustain/sustain-router.js";
 import { SustainAttempts } from "../sustain/sustain-attempts.js";
@@ -744,6 +745,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
   }
 
   public async sendOrQueueAsync(params: MessageSendParams, signal?: AbortSignal, commandLine: boolean = false): Promise<MessageSendOutcome> {
+    const askedIn = this.state.agentStops.current;
     try {
       return MessageSendOutcome.ofSent(await this.sendAsync(params, signal, commandLine));
     }
@@ -751,11 +753,12 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
       if (!(error instanceof ReplyInProgressException) || !Object.isNull(params.senderToken))
         throw error;
     }
-    return MessageSendOutcome.ofWaiting(await this.addWaitingAsync(new WaitingMessageAddParams(params, MessageDelivery.Queue), commandLine, signal));
+    return MessageSendOutcome.ofWaiting(await this.addWaitingAsync(new WaitingMessageAddParams(params, MessageDelivery.Queue), commandLine, signal, askedIn));
   }
 
-  public addWaitingAsync(params: WaitingMessageAddParams, fromOutside: boolean = false, signal?: AbortSignal): Promise<WaitingMessage> {
-    return this.waitingSends.addWaitingAsync(params, fromOutside, signal);
+  public addWaitingAsync(params: WaitingMessageAddParams, fromOutside: boolean = false, signal?: AbortSignal,
+    askedIn: number | null = this.state.agentStops.current): Promise<WaitingMessage> {
+    return this.waitingSends.addWaitingAsync(params, fromOutside, signal, askedIn);
   }
 
   public listRemindersAsync(params: ChatIdParams): Promise<ChatRemindersPayload> {
@@ -1056,11 +1059,19 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
   }
 
   public async teammateQuestionAccountAsync(teammate: Teammate): Promise<string> {
-    const called = new Teammate(teammate.id, teammate.name, teammate.role, teammate.providerId, teammate.harness, teammate.model, teammate.effort,
-      teammate.createdAt, teammate.updatedAt).withWorksOn(teammate.worksOn, teammate.worksOnChosen);
     const choice = await this.context.database.connection.runInTransactionAsync(transaction =>
-      this.accounts.choiceInAsync(called, null, AnswerLimit.none, null, [], transaction));
+      this.accounts.choiceInAsync(ChatEngine.askedOf(teammate), null, AnswerLimit.none, null, [], transaction));
     return choice.entry.providerId;
+  }
+
+  public async renewForTeammateQuestionAsync(teammate: Teammate, selected: string): Promise<boolean> {
+    const { providerId, sustain, takeOvers, worksOn } = await this.orders.followingAsync(ChatEngine.askedOf(teammate));
+    return sustain && selected !== (worksOn?.providerId ?? providerId)
+      && await this.planUsage?.renewAsync([providerId, ...takeOvers.map(t => t.providerId)]) === true;
+  }
+
+  public async renewForQuestionAsync(order: AccountOrder, providerId: string, selected: string): Promise<boolean> {
+    return selected !== (order.inUse ?? providerId) && await this.planUsage?.renewAsync(order.accounts) === true;
   }
 
   public async questionAccountAsync(order: AccountOrder, providerId: string, model: string | null, lacking: readonly string[]): Promise<string | null> {
@@ -1087,6 +1098,11 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
 
   public moveTeammatesAsync(params: TeammateMoveToParams): Promise<readonly TeammateMoveResult[]> {
     return this.accountMoves.moveAsync(params);
+  }
+
+  private static askedOf(teammate: Teammate): Teammate {
+    return new Teammate(teammate.id, teammate.name, teammate.role, teammate.providerId, teammate.harness, teammate.model, teammate.effort,
+      teammate.createdAt, teammate.updatedAt).withWorksOn(teammate.worksOn, teammate.worksOnChosen);
   }
 
   private async loweredModeAsync(before: Teammate, after: Teammate, isModeChosen: boolean, transaction: SqlTransaction): Promise<LoweredMode | null> {
@@ -1508,8 +1524,8 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     return stopped;
   }
 
-  public takeUnsentBack(params: ChatIdParams): void {
-    this.savingSends.stopChat(params.chatId, null);
+  public takeUnsentBack(params: ChatIdParams, sendId: string | null = null): void {
+    this.savingSends.takeUnsentBack(params.chatId, sendId);
   }
 
   private async holdRemindersAsync(stopped: readonly Message[], unsent: ReadonlySet<string>): Promise<readonly Message[]> {
@@ -2549,11 +2565,14 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     const reply = item.message;
     try {
       if (!item.run.isCancelled && !item.isEnded && Object.isNull(item.wake)) {
+        await SharedSteps.joinAsync();
         const chat = await this.chats.findAsync(reply.chatId);
         const checked = checks.get(folder.path) ?? (Object.isNullOrUndefined(chat?.attachedFolder)
           ? this.projects.checkFolderAsync(folder.path, chat?.projectId ?? null) : this.projects.checkAttachedFolderAsync(folder.path));
         checks.set(folder.path, checked);
-        await this.replyTurns.failIfUnableAsync(item, folder, await checked, !Object.isNullOrUndefined(chat?.attachedFolder));
+        const state = await checked;
+        await SharedSteps.joinAsync();
+        await this.replyTurns.failIfUnableAsync(item, folder, state, !Object.isNullOrUndefined(chat?.attachedFolder));
       }
       if (item.run.isCancelled)
         await this.replyStops.stopAsync(item);

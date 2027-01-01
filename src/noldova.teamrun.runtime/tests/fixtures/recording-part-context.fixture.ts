@@ -135,6 +135,10 @@ export class RecordingPartContext implements IRuntimePartContext {
     return { list: () => [], has: () => false, onChanged: () => () => undefined };
   }
 
+  public get microphone(): never {
+    throw new Error("The fixture has no microphone.");
+  }
+
   public get files(): IRuntimeFiles {
     return {
       redeemAsync: (grant: string, request: RequestContext): Promise<GrantedFile> => this.granted.redeemAsync(grant, request),
@@ -233,6 +237,14 @@ export class RecordingPartContext implements IRuntimePartContext {
 
   public listLastingPseudoTerminalsAsync(): Promise<LastingPseudoTerminalRecord[]> {
     return Promise.reject(new Error("The fixture keeps no lasting pseudo-terminals."));
+  }
+
+  public readLastingPseudoTerminalsAsync(): Promise<never> {
+    return Promise.reject(new Error("The fixture keeps no lasting pseudo-terminals."));
+  }
+
+  public readLastingPseudoTerminalHostAsync(): Promise<never> {
+    return Promise.reject(new Error("The fixture runs no terminal host."));
   }
 
   public attachPseudoTerminalAsync(_key: string): Promise<AttachedPseudoTerminal> {

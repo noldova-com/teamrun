@@ -24,6 +24,7 @@ import { PullRequestWatchEntry } from "../models/pull-request-watch-entry";
 import { RateLimit } from "../models/rate-limit";
 import { GitHubAccount } from "./github-account";
 import { LivePullRequests } from "./live-pull-requests";
+import { PullRequestEnds } from "./pull-request-ends";
 import { PullRequestReads } from "./pull-request-reads";
 import { PullRequestTimer } from "./pull-request-timer";
 
@@ -32,18 +33,23 @@ export class PullRequestWatch {
   private static readonly settledStates: readonly ReferenceState[] = [ReferenceState.Merged, ReferenceState.Closed, ReferenceState.ClosedDone,
     ReferenceState.ClosedNotPlanned];
 
+  private readonly context: IWindowPartContext;
   private readonly timer: IPullRequestTimer;
   private readonly reads: PullRequestReads;
+  private readonly ends: PullRequestEnds;
   private readonly live: LivePullRequests;
   private readonly entries: Map<string, PullRequestWatchEntry> = new Map();
   private readonly releases: readonly (() => void)[];
   private limit: RateLimit = new RateLimit();
   private aheadUntil: number = 0;
   private isPacing: boolean = false;
+  private isStopped: boolean = false;
 
   public constructor(context: IWindowPartContext, timer: IPullRequestTimer) {
     this.timer = timer;
+    this.context = context;
     this.reads = new PullRequestReads(context);
+    this.ends = new PullRequestEnds(context, timer);
     this.live = new LivePullRequests(context, t => this.onChanged(t), () => this.paceSoon());
     this.releases = [
       GitHubAccount.of(context).onSignIn(t => this.onSignIn(t)),
@@ -139,6 +145,15 @@ export class PullRequestWatch {
     this.pace();
   }
 
+  public get isLimited(): boolean {
+    return this.timer.now() < this.limit.until;
+  }
+
+  public heed(error: Error): void {
+    if (this.limit.extend(error))
+      this.holdAll();
+  }
+
   public readAll(): void {
     for (const entry of this.entries.values())
       if (entry.holders > 0)
@@ -146,6 +161,7 @@ export class PullRequestWatch {
   }
 
   public stop(): void {
+    this.isStopped = true;
     for (const release of this.releases)
       release();
     for (const entry of this.entries.values()) {
@@ -203,6 +219,19 @@ export class PullRequestWatch {
     return entry.holders === 0 && entry.dueAt <= this.timer.now();
   }
 
+  private async noteAsync(branch: PullRequestBranch, pullRequest: ChatPullRequest | null): Promise<void> {
+    if (Object.isNull(pullRequest) || this.isStopped)
+      return;
+    try {
+      await this.ends.noteAsync(branch, pullRequest.item);
+    }
+    catch (error) {
+      if (!PullRequestWatch.isExpected(error))
+        throw error;
+      this.context.log(Resources.formatPullRequestEndsUnread(branch.path, error.message));
+    }
+  }
+
   private async readAsync(entry: PullRequestWatchEntry): Promise<void> {
     PullRequestWatch.cancel(entry);
     const reading = ++entry.reading;
@@ -220,6 +249,7 @@ export class PullRequestWatch {
     let isLimited = false;
     try {
       pullRequest = await this.reads.readBranchAsync(entry.branch);
+      void this.noteAsync(entry.branch, pullRequest);
       if (reading !== entry.reading)
         return;
       read = await this.readNumbersAsync(entry, pullRequest, previous, limit);
@@ -269,7 +299,9 @@ export class PullRequestWatch {
       return known;
     }
     try {
-      return await this.reads.readNumberAsync(entry.branch, number) ?? known;
+      const read = await this.reads.readNumberAsync(entry.branch, number);
+      void this.noteAsync(entry.branch, read);
+      return read ?? known;
     }
     catch (error) {
       if (!PullRequestWatch.isExpected(error))
