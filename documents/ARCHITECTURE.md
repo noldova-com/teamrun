@@ -4152,6 +4152,22 @@ Product names and trademarks, such as the providers' names above, belong to thei
 - Each provider TeamRun installs reports its installed version and the version an install would bring; the installations list answers at once with the versions last read and reads both again in the background, Claude Code's, Codex's, Copilot's and Grok's latest from their channels within ten seconds, publishing them when the read ends; the window lists the installations with its catalog and again when the Providers tab opens; TeamRun offers an update only when the one an install brings is newer, by semantic versioning's order as context's `SemanticVersion` compares it, in which a pre-release comes before its release, and for Cursor's versions, which name a day and a commit, by `DatedVersion`'s, or the installed one can't tell its version, so a tool that updated itself past it is never downgraded.
   Update runs the same install and is offered in Add provider's dialog, as Update on the line under the provider type, which says "Version <n> is available"; while it runs the line atop Your providers reads Updating with its percent and Cancel, as does the dialog's line, and a failed update keeps the kind installed at its version, with the reason in its providers' account place, until an install succeeds or the versions read show it up to date.
 
+### The speech process
+
+`VoiceService` turns speech into text and text into speech in a process of its own, `run-voice-engine.js`.
+It is switched off by `VoiceResources.isOn`, which only `VoiceService.of` reads, and nothing uses it yet: while it is off, the runtime part creates no service, so the process doesn't start and its library and models aren't loaded.
+TeamRun doesn't depend on the library, and `npm run build:app` fails when `app/node_modules` holds the library, ONNX Runtime or a model (`SpeechFiles`).
+
+- The process takes one JSON message a line on its standard input and answers the same way on its standard output; its error output is read and dropped.
+- Hearing and speaking sit behind `IVoiceHearing` and `IVoiceSpeech`, and each loads its model when it is first used.
+- The process starts with the first request and stops after five minutes without a message or an answer, and with the runtime part.
+- A request holds at most 1 MiB of sound or 500 characters of text, and a line of an answer at most 4 MB.
+  A longer or unreadable answer stops the process, and so does a minute without one after the end of a dictation or a speech.
+  Whatever isn't finished then fails, and the next request starts a new process.
+- `VoiceNetworkTests` follows every file of TeamRun's that the process loads and allows only Node's file, module, path and readline modules and the context packages.
+  `node scripts/speech-library.ts <folder>` looks for the names of network functions in the library's native files; run it for each new version of the library.
+  On macOS the process also starts through `sandbox-exec`, which refuses it network connections.
+
 ## Instruction files and memory
 
 A teammate's turn reads the person's and the project's instruction files and memory as the provider's own tool does, whether the provider reads them itself or TeamRun reads them and passes them in.
