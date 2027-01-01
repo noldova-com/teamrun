@@ -10,7 +10,7 @@ import { join } from "node:path";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { ChatEngine, UsageLimit } from "@noldova/teamrun.core";
+import { ChatEngine, SessionCarry, UsageLimit } from "@noldova/teamrun.core";
 import {
   AccountOrder, type Chat, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, DetailKind, EventName, Harness, Message,
   MessageIdParams, MessageListParams, MessageSendParams,
@@ -50,6 +50,41 @@ export class AccountOrdersTests {
     for (const chat of chats)
       shown.push(await AccountOrdersTests.shownAsync(host, chat));
     Assert.areEqual([`Moved,Completed|${moved}`, `Moved,Completed|${now}|${moved}`, `Moved,Completed|${now}|${moved}`].join("\n"), shown.join("\n"));
+  }
+
+  @TestMethod
+  public async startsTheRepliesThatWaitOrComeInDuringAMoveOnTheAccountItGoesTo(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare, third] = await AccountOrdersTests.providersAsync(host);
+    AccountOrdersTests.reset(host, spare, 2);
+    AccountOrdersTests.reset(host, third, 5);
+    await AccountOrdersTests.orderAsync(host, [work, spare, third], [], true);
+    const alice = await AccountOrdersTests.teammateAsync(host, "Alice", work);
+    const bob = await AccountOrdersTests.teammateAsync(host, "Bob", work);
+    const carol = await AccountOrdersTests.teammateAsync(host, "Carol", work);
+    const [chat, other] = [await host.createChatAsync(), await host.createChatAsync()];
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    const started = Promise.withResolvers<void>();
+    host.adapter.holdTurn = (): Promise<void> => {
+      if (host.adapter.requests.length > 1)
+        started.resolve();
+      return Promise.resolve();
+    };
+    const inUse: (string | null)[] = [];
+    host.adapter.carrySession = async (): Promise<SessionCarry> => {
+      inUse.push(await AccountOrdersTests.inUseAsync(host));
+      AccountOrdersTests.reset(host, third, 1);
+      await AccountOrdersTests.sendAsync(host, other, carol);
+      await started.promise;
+      return SessionCarry.Carried;
+    };
+
+    await host.engine.sendAsync(new MessageSendParams(chat.id, "@Alice @Bob go on", null, null, [], [alice.id, bob.id]));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("Spare", inUse.join());
+    Assert.areEqual("Work,Spare,Spare,Spare", AccountOrdersTests.accountsOf(host));
+    Assert.areEqual("Spare", await AccountOrdersTests.inUseAsync(host));
   }
 
   @TestMethod

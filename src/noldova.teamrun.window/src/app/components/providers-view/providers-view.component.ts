@@ -209,7 +209,7 @@ export class ProvidersViewComponent {
   private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly now: WritableSignal<number> = signal(this.clock.now());
   private readonly orderReader: AccountOrderReader = new AccountOrderReader(this.store, inject(UsageFormatterService),
-    inject(FormatterService));
+    inject(FormatterService), this.now);
   private readonly builder: ProviderRows = new ProviderRows(this.store, inject(UsageFormatterService), navigator.platform, this.now);
   private readonly removals: ProviderRemovalLines = new ProviderRemovalLines(this.store, this.builder);
   private readonly announcer: Announcer = inject(Announcer);
