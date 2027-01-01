@@ -26,17 +26,22 @@ export class LightCopiesTests {
   private static readonly started: JsonObject = { chatStarted: true };
 
   @TestMethod
-  @TestData(null, null, 950)
-  @TestData(12, null, 950)
-  @TestData(null, 3, 950)
-  @TestData(7, 6, 950)
-  @TestData(null, null, 4)
-  public async bringsTheSamePageFromTheCopiesAsFromTheWholeReplies(before: number | null, after: number | null, limit: number): Promise<void> {
+  @TestData(null, null, 950, false)
+  @TestData(12, null, 950, false)
+  @TestData(null, 3, 950, false)
+  @TestData(7, 6, 950, false)
+  @TestData(null, null, 4, false)
+  @TestData(null, null, 950, true)
+  @TestData(null, 3, 950, true)
+  @TestData(7, 6, 950, true)
+  @TestData(17, 16, 950, true)
+  public async bringsTheSamePageFromTheCopiesAsFromTheWholeReplies(before: number | null, after: number | null, limit: number,
+    shortensSteps: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { id } = await host.createChatAsync();
     await LightCopiesTests.fillAsync(host, id);
     await host.context.messageShortening.whenEndedAsync();
-    const params = new MessagePageParams(id, before, after, limit, false, true);
+    const params = new MessagePageParams(id, before, after, limit, shortensSteps, true);
     const kept = await LightCopiesTests.sequencesAsync(host);
     using trap = new StatementTrap(host.context.database.connection);
     const copied = await host.messages.pageAsync(params);
@@ -48,6 +53,32 @@ export class LightCopiesTests {
     Assert.areEqual("0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16", kept);
     Assert.areEqual(JSON.stringify(whole.toJson()), JSON.stringify(copied.toJson()));
     Assert.isTrue(wholeReads > 0);
+  }
+
+  @TestMethod
+  @TestData(5, 4, 4, "1,2,3,4")
+  @TestData(3, 2, 3, "1,2,3")
+  @TestData(1, 0, 4, "0,1,2")
+  @TestData(null, 1, 2, "2,3")
+  @TestData(null, null, 4, "1,2,3,4")
+  public async bringsTheSameMessagesWithBothFlagsBeforeAndAfterTheCopiesAreMade(before: number | null, after: number | null, limit: number,
+    expected: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { id } = await host.createChatAsync();
+    for (let sequence = 0; sequence < 5; sequence++)
+      await host.messages.insertAsync(LightReply.asked(id, sequence, null));
+    await host.context.messageShortening.whenEndedAsync();
+    const readAsync = async (): Promise<string> =>
+      (await host.messages.pageAsync(new MessagePageParams(id, before, after, limit, true, true))).messages.map(t => t.sequence).join(",");
+    const kept = await LightCopiesTests.sequencesAsync(host);
+    const filled = await readAsync();
+    await host.context.database.connection.executeAsync(new SqlQuery("DELETE FROM messageLights"));
+
+    const unfilled = await readAsync();
+
+    Assert.areEqual("0,1,2,3,4", kept);
+    Assert.areEqual(expected, filled);
+    Assert.areEqual(expected, unfilled);
   }
 
   @TestMethod

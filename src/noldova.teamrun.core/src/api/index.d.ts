@@ -2820,7 +2820,10 @@ export interface IMessagesService {
    * limit and says there are earlier or later ones. With `shortensSteps` it reads on to `Resources.shortenedReadLength` bytes, and past that the
    * rest of the page's messages without their older steps, each with `hasEarlierDetails`. With `foldsReplies` it reads on until the messages
    * fill a view, and the replies a folded line holds come without most of their steps, each with `hasEarlierDetails` and `files`.
-   * @param params The conversation id, at most one cursor, and the limit.
+   * With both flags, a page before a sequence, with no `afterSequence`, is such a page only while one of the `limit` sequences before the cursor
+   * has a light copy; otherwise it's read as with `shortensSteps` alone. The newest page, a page after a sequence and a page around a message
+   * always follow `foldsReplies`.
+   * @param params The conversation id, the limit, the flags, and at most one cursor, or with `foldsReplies` both for a page around a message.
    * @param transaction The transaction to read in, or none for its own.
    * @param signal Stops the read before its next statement once it aborts; a statement already running ends first.
    * @returns The messages in sequence order, and whether messages lie before the first and after the last.
@@ -7239,6 +7242,10 @@ export declare class Resources {
    * Finds the messages among a chat's newest that have no copy and have ended, the newest first, from the indexes alone but for the ids it returns.
    */
   public static readonly selectLackingCopies: string;
+  /**
+   * Finds whether `messageLights` has an entry of one format in a range of a chat's messages: one row that holds 1, or no row. It binds the chat's id,
+   * the lowest sequence, the sequence the range ends before, and the format, in this order. It doesn't check that the copy itself can be read.
+   */
   public static readonly selectSomeCopy: string;
   /** Adds the column `writtenFolders` to `messageFacts`, null for every message already saved. */
   public static readonly addWrittenFolders: string;

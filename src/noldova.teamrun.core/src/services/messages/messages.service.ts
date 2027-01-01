@@ -127,8 +127,8 @@ export class MessagesService implements IMessagesService {
       await this.listAskedAsync(messages.filter(t => t.author === MessageAuthor.Provider).map(t => t.id), transaction));
   }
 
-  private async readsWholeAsync({ chatId, beforeSequence, limit, shortensSteps }: MessagePageParams, transaction: SqlTransaction): Promise<boolean> {
-    return shortensSteps && !Object.isNull(beforeSequence) && !await this.existsAsync(new MessageQuery(Resources.selectSomeCopy,
+  private async readsWholeAsync({ chatId, beforeSequence, limit, shortensSteps, isAround }: MessagePageParams, transaction: SqlTransaction): Promise<boolean> {
+    return shortensSteps && !isAround && !Object.isNull(beforeSequence) && !await this.existsAsync(new MessageQuery(Resources.selectSomeCopy,
       [chatId, beforeSequence - limit, beforeSequence, Resources.lightCopyFormat], MessageReach.none), transaction);
   }
 
