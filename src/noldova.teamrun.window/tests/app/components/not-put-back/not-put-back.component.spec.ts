@@ -138,6 +138,7 @@ describe("NotPutBackComponent", () => {
     onTestFinished(() => AppearanceFixture.reset());
     kept = [SampleNotices.of(menu.folder, [`${"images/".repeat(30)}map.png`])];
     await render("c1", 1);
+    element().style.containerType = "inline-size";
     element().style.width = "40rem";
     const box = (selector: string): DOMRect => Required.of(element().querySelector(selector)).getBoundingClientRect();
 
@@ -164,6 +165,33 @@ describe("NotPutBackComponent", () => {
     expect(Math.abs(middle(Required.of(wrapped[0])) - middle(box(".dot")))).toBeLessThan(1);
     AppearanceFixture.expectPixels(middle(box(".done")), middle(box(".dot")));
     expect([box(".said").right <= box(".done").left, box(".folder").bottom <= box(".row").bottom]).toEqual([true, true]);
+  });
+
+  it("says all of a file left in place at every width, and never puts a sentence's full stop on a line of its own", async () => {
+    AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
+    kept = [new NotPutBackNotice("v1", map.rootPath, map.rootPath, ".", ["menu.html"], "v1", "7:9"), map];
+    await render("c1", 2);
+    element().style.containerType = "inline-size";
+    const rows = [...element().querySelectorAll<HTMLElement>(".row")];
+    const faults: string[] = [];
+    for (let width = 18; width <= 60; width += 0.25) {
+      element().style.width = `${width}rem`;
+      for (const row of rows) {
+        const folder = Required.of(row.querySelector<HTMLElement>(".folder"));
+        const stop = document.createRange();
+        stop.selectNode(Required.of(folder.nextSibling));
+        const files = Required.of(row.querySelector<HTMLElement>(".files"));
+        if (stop.getBoundingClientRect().top >= folder.getBoundingClientRect().bottom)
+          faults.push(`${width}rem: the full stop is below ${String(folder.textContent)}`);
+        if (row === rows[0] && (files.scrollWidth > files.clientWidth && getComputedStyle(files).overflow === "hidden"))
+          faults.push(`${width}rem: the sentence is cut`);
+        if (stop.getBoundingClientRect().right > Required.of(row.querySelector(".done")).getBoundingClientRect().left)
+          faults.push(`${width}rem: the full stop is under Done`);
+      }
+    }
+
+    expect(faults).toEqual([]);
   });
 
   it("scrolls the lines of many folders inside eight and a half", async () => {
