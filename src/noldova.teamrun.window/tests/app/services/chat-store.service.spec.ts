@@ -3335,6 +3335,22 @@ describe("ChatStoreService", () => {
 
       expect([store.sessionProviderOf("c1", "alice"), store.chatThreadOf("c1", "alice", SampleData.provenance.requested.kind, "a2")?.sequence]).toEqual(known);
     });
+
+    it.each([
+      ["aren't learned once their own chat", "c1", undefined],
+      ["are learned though another chat", "c2", 1]
+    ] as const)("%s was deleted while their page was read", async (_, deletedId, sequence) => {
+      await openAtEarlier();
+      const asked = context.count(MethodName.MessagePage);
+      const page = holdPage();
+      const reading = store.latestMessageOf("c1");
+      await Wait.until(() => expect(context.count(MethodName.MessagePage)).toBe(asked + 1));
+      context.emit(EventName.ChatDeleted, new ChatIdParams(deletedId).toJson());
+      page.resolve(new MessagePage([replies[1]], true, false, 5).toJson());
+
+      expect((await reading)?.id).toBe("r1");
+      expect(store.chatThreadOf("c1", "alice", SampleData.provenance.requested.kind, "a2")?.sequence).toBe(sequence);
+    });
   });
 
   it("forgets a message to be shown that a rewind from elsewhere takes, and only that", async () => {

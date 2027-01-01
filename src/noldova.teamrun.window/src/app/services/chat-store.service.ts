@@ -4679,6 +4679,8 @@ export class ChatStoreService {
     const pageRead = new PageRead(conversationId);
     this.pageReads.add(pageRead);
     const page = await read().finally(() => this.pageReads.delete(pageRead));
+    if (this.isDeleted(conversationId))
+      return page;
     this.learnReplies(pageRead.remainingOf(page.messages));
     if (this.terminalRevisionOf(conversationId) === revision)
       this.learnTerminals(page.messages);
