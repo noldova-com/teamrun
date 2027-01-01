@@ -245,9 +245,16 @@ describe("FirstTeammateComponent", () => {
     await Wait.until(() => expect(part.text(".nol-teamrun-first-teammate-terminal .nol-teamrun-fake-terminal")).toBe("terminal-1"));
     await Wait.until(() => expectShown(["terminal-1"]));
     const title = part.text(".nol-teamrun-first-teammate-terminal .nol-teamrun-terminal-title");
+    const offersShow = (): boolean => part.one(".nol-teamrun-step-show-terminal").checkVisibility({ visibilityProperty: true });
+    const cancel = (): number[] => {
+      const box = part.one(".nol-teamrun-step-cancel").getBoundingClientRect();
+      return [box.left, box.top + part.root.scrollTop];
+    };
+    const [openOffer, openCancel] = [offersShow(), cancel()];
     part.button(".nol-teamrun-close-terminal").click();
     await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-first-teammate-terminal")).toBeNull());
 
+    expect([openOffer, offersShow(), cancel()]).toEqual([false, true, openCancel]);
     part.root.scrollTop = 0;
     part.button(".nol-teamrun-step-show-terminal").click();
     await Wait.until(() => expectShown(["terminal-1", "terminal-1"]));
@@ -256,6 +263,29 @@ describe("FirstTeammateComponent", () => {
       .toEqual([Resources.formatTerminalHeading(Resources.formatSignInTerminal("Lab", "Claude Code")), true, "Coder", []]);
     launcher.end(0);
     await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-first-teammate-terminal")).toBeNull());
+  });
+
+  it.each([{ label: "Claude Code", title: "Terminal · Sign in to Claude Code" }, { label: "Lab", title: "Terminal · Sign in to Claude Code · Lab" }])(
+    "titles the terminal of $label's sign-in $title and keeps it as far under the sign-in's row in a narrow form as in a wide one", async ({ label, title }) => {
+    const launcher = new FakeTerminalLauncher();
+    const claude = new Provider("a2", "claude", label, "D:\\profiles\\lab", AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null,
+      SampleData.timestamp, true, false, "D:\\bin\\claude");
+    part = await FirstTeammatePart.createAsync(t => {
+      t.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), ProviderStepPart.inTerminal.toJson()])
+        .answer(MethodName.ProviderSignInCommand, () => null);
+      ChatStoreService.of(t, launcher);
+    }, [claude]);
+    part.button(".nol-teamrun-step-sign-in").click();
+    await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-first-teammate-terminal")).not.toBeNull());
+    const gapIn = (width: string): number => {
+      Object.assign(part.root.style, { display: "block", width });
+      return part.one(".nol-teamrun-first-teammate-terminal").getBoundingClientRect().top
+        - part.one(".nol-teamrun-first-teammate-sign-in").getBoundingClientRect().bottom;
+    };
+    const wide = gapIn("50rem");
+
+    expect([part.text(".nol-teamrun-terminal-title"), wide > 0]).toEqual([title, true]);
+    AppearanceFixture.expectPixels(gapIn("24rem"), wide);
   });
 
   it.each([

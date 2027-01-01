@@ -10,7 +10,8 @@ LICENSE file in the root directory of this source tree.
 @let chatStore = store();
 @if (chatStore.terminalSignIns().has(item.id)) {
   @if (chatStore.terminalSessions().has(item.id)) {
-    <button type="button" nol-button class="nol-teamrun-step-show-terminal" [variant]="outlined" (click)="terminalShown.emit()">{{ resources.showTerminalLabel }}</button>
+    <button type="button" nol-button class="nol-teamrun-step-show-terminal" [class.nol-teamrun-step-held]="terminalOpen()" [variant]="outlined"
+      (click)="terminalShown.emit()">{{ resources.showTerminalLabel }}</button>
   }
   <button type="button" nol-button class="nol-teamrun-step-cancel" [variant]="text" [attr.aria-label]="resources.formatKindAction(resources.cancelSignInLabel, item.label)"
     (click)="chatStore.stopTerminalSignIn(item.id)">{{ resources.cancelLabel }}</button>

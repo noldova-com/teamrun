@@ -3032,17 +3032,21 @@ describe("ProvidersViewComponent", () => {
 
     expect([terminals.launches[0]?.request.opensTab, terminals.launches[0]?.request.minimumRows]).toEqual([false, null]);
     expect(embedded.opens.map(t => [t.sessionId, t.maximumRows])).toEqual([["terminal-1", 16]]);
-    expect(texts(".nol-teamrun-sign-in-terminal .nol-teamrun-terminal-title")).toEqual(["Terminal · Sign in Desk · Claude Code"]);
+    expect(texts(".nol-teamrun-sign-in-terminal .nol-teamrun-terminal-title")).toEqual(["Terminal · Sign in to Claude Code · Desk"]);
     expect(texts(".nol-teamrun-sign-in-terminal .nol-teamrun-fake-terminal")).toEqual(["terminal-1"]);
     expect(texts("nol-teamrun-provider-step button", row("Desk"))).toEqual(["Show terminal", "Cancel"]);
     const top = element().querySelector(".nol-teamrun-sign-in-terminal")?.getBoundingClientRect().top ?? 0;
     expect(top)
       .toBeGreaterThanOrEqual(element().querySelector(".nol-teamrun-your-providers .nol-teamrun-provider-list")?.getBoundingClientRect().bottom ?? Infinity);
-    expect(button(".nol-teamrun-close-terminal").getAttribute("aria-label")).toBe("Close Sign in Desk · Claude Code");
+    expect(button(".nol-teamrun-close-terminal").getAttribute("aria-label")).toBe("Close Sign in to Claude Code · Desk");
+    const offersShow = (): boolean => button(".nol-teamrun-step-show-terminal", row("Desk")).checkVisibility({ visibilityProperty: true });
+    const cancelLeft = (): number => button(".nol-teamrun-step-cancel", row("Desk")).getBoundingClientRect().left;
+    const [openOffer, openCancel] = [offersShow(), cancelLeft()];
     button(".nol-teamrun-close-terminal").click();
     await settle();
 
     expect([element().querySelector(".nol-teamrun-sign-in-terminal"), embedded.disposed]).toEqual([null, ["terminal-1"]]);
+    expect([openOffer, offersShow(), cancelLeft()]).toEqual([false, true, openCancel]);
     expect(store.terminalSignIns().has("a6")).toBe(true);
     button(".nol-teamrun-step-show-terminal", row("Desk")).click();
     await settle();

@@ -3201,14 +3201,12 @@ export class Resources {
     "This chat's provider isn't signed in, or TeamRun can't sign it out, so nothing was signed out. Your message wasn't sent.";
   public static readonly terminalSigningInHint: string =
     "Finish signing in in the terminal that opened; TeamRun checks the sign-in again once the command ends, if the terminal can tell, or when you close the terminal. To give up, choose Stop sign-in.";
-  public static readonly terminalSignInNotice: string =
-    "TeamRun checks this provider's sign-in again when this command ends, if the terminal can tell, or when this terminal closes, and closes the terminal once it's signed in.";
+  public static readonly terminalSignInNotice: string = "This terminal closes by itself\nonce you're signed in.\nIf it doesn't, type exit.";
   public static readonly terminalSigningInHints: ReadonlyMap<string, string> = new Map([
     ["pi", "In the terminal that opened, type /login in Pi and sign in to the provider of your default model, then type /quit; TeamRun checks the sign-in again once " +
       "Pi quits, if the terminal can tell, or when you close the terminal. To give up, choose Stop sign-in."]]);
   public static readonly terminalSignInNotices: ReadonlyMap<string, string> = new Map([
-    ["pi", "Type /login to sign in to the provider of your default model in Pi, then /quit. TeamRun checks this provider's sign-in again when Pi quits, if the " +
-      "terminal can tell, or when this terminal closes, and closes the terminal once it's signed in."]]);
+    ["pi", `Type /login to sign in to the\nprovider of your default model\nin Pi, then /quit.\n${Resources.terminalSignInNotice}`]]);
   public static readonly terminalSignOutNotice: string =
     "TeamRun checks this provider's sign-in again when this tool ends, if the terminal can tell, or when this terminal closes, and closes the terminal once it's signed out.";
   public static readonly terminalSignOutCommandNotice: string =
@@ -5976,7 +5974,8 @@ export class Resources {
   }
 
   public static formatSignInTerminal(provider: string, kind: string): string {
-    return `${Resources.signInLabel} ${provider}${Resources.titleSeparator}${kind}`;
+    const title = `${Resources.signInLabel} to ${kind}`;
+    return provider === kind ? title : `${title}${Resources.titleSeparator}${provider}`;
   }
 
   public static formatKindAction(action: string, kind: string): string {

@@ -25,6 +25,7 @@ export class ProviderStepComponent {
   public readonly report: InputSignal<(message: string) => void> = input.required<(message: string) => void>();
   public readonly reportOfStart: InputSignal<(() => (message: string) => void) | null> = input<(() => (message: string) => void) | null>(null);
   public readonly signInVariant: InputSignal<ButtonVariant> = input<ButtonVariant>(ButtonVariant.Primary);
+  public readonly terminalOpen: InputSignal<boolean> = input<boolean>(false);
   public readonly terminalShown: OutputEmitterRef<void> = output<void>();
 
   protected readonly resources: typeof Resources = Resources;
