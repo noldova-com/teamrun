@@ -27,10 +27,10 @@ See [Write to your teammates](messages.md).
 
 ## Does TeamRun see my password or tokens?
 
-Not your providers'.
-Each provider's own tool keeps its sign-in, and TeamRun stores no provider sign-in.
+It stores none of your providers' sign-ins: each provider's own tool keeps its own.
+An [API key](settings.md#api-keys) that you save in TeamRun is different: TeamRun keeps it and hands it to the provider's tool.
 Pi's sign-in file is the only one TeamRun opens, for [an entry of its own](providers.md#pi) that holds no key.
-The secrets you give TeamRun yourself, such as a shared MCP server's token or a local ACP command's values, and an MCP server's sign-in tokens, are saved encrypted on your computer, and your system's secret store protects the key to them.
+The secrets you give TeamRun yourself, such as an API key, a shared MCP server's token or a local ACP command's values, and an MCP server's sign-in tokens, are saved encrypted on your computer, and your system's secret store protects the key to them.
 See [Providers and sign-in](providers.md).
 
 ## What does TeamRun send to Noldova?
@@ -54,7 +54,7 @@ See [Permissions and plans](permissions.md).
 
 ## Can I undo what a reply did?
 
-Yes: rewind a chat to before a message, with its file changes.
+Yes: rewind a chat to before a message, and restore the files from the checkpoint taken before the reply.
 See [Projects and folders](projects.md#rewind).
 
 ## Can I use two accounts of the same provider?

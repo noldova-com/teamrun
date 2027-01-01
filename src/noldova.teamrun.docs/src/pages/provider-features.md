@@ -82,7 +82,8 @@ The tables below have every ability: read down your provider's column.
 ## / commands
 
 Commands you type in the composer starting with `/`.
-**/compact** and **/logout** run TeamRun's own compaction and sign-out, so they follow "Compact the context" and "Sign out from TeamRun" above.
+**/compact** and **/logout** follow "Compact the context" and "Sign out from TeamRun" above.
+TeamRun compacts a Local models session itself, and passes **/compact** on to the other providers that can compact.
 
 | Command | Codex | Claude Code | Grok | GitHub Copilot | OpenCode | Cursor | fx | Antigravity | Pi | Muse Code | Added ACP agent |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -123,15 +124,16 @@ Commands you type in the composer starting with `/`.
 **Cursor**
 
 - Each Cursor model comes with one fixed effort, speed and context size, and Cursor refuses any other, so you choose only the model.
-- It can't compact its context, rewind, report plan usage or plan limits, or ask you questions: its connection offers none of them.
-- It always starts the MCP servers in your own Cursor settings, so TeamRun can't switch them.
+- It can't compact its context, rewind, or report plan usage or plan limits: its connection offers none of them.
+- It can't ask you questions: it has no question tool in TeamRun.
+- It uses the MCP servers of its own settings, and TeamRun has no switch for them.
 - One account on macOS: it keeps its sign-in in the Mac's keychain, which every Cursor profile shares, so TeamRun takes one Cursor provider per Mac.
 - Extra folders aren't checked yet: Cursor starts with `--add-dir`, but no turn has shown the folder reaching it, so TeamRun gives it none yet.
 
 **fx**
 
 - No rewind, no plan-limit meters, no rows for its sub-agents and no stopping a background task: fx's connection offers none of them.
-- It compacts on its own when a request reaches 80% of the context, and `/compact` compacts at once, with fx saying so in its reply.
+- fx decides when it compacts on its own; `/compact` asks it to compact at once, when fx lists that command.
 - No read-only mode: every fx mode keeps every tool.
 - It can't ask you questions: fx runs a TeamRun turn as not interactive.
 - No plan checklist and no generated images: fx sends only text and tool calls.
@@ -142,7 +144,7 @@ Commands you type in the composer starting with `/`.
 **Antigravity**
 
 - No rewind yet: the Antigravity CLI can copy a session, but TeamRun doesn't use that yet.
-- It compacts on its own near the model's context limit, and `/compact` compacts at once.
+- Antigravity decides when it compacts on its own; `/compact` asks it to compact at once, when it lists that command.
 - No plan checklist: it writes its plan's steps as plain text.
 - Extra folders don't fence it in: TeamRun passes them, but its tools can read and write outside them without asking, so removing a folder from a chat doesn't reliably take access away.
 - No shared MCP servers: Antigravity keeps their values in its own session store.
@@ -160,7 +162,8 @@ Commands you type in the composer starting with `/`.
 
 **Grok**
 
-- No context size choice, and TeamRun can't switch your own MCP servers on for it.
+- No context size choice.
+- It uses the MCP servers of its own settings, and TeamRun has no switch for them.
 - No extra folders: Grok takes them only in its sandbox settings, not for one chat.
 - Saving a generated image fails on Windows.
 

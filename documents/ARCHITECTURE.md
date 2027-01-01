@@ -473,7 +473,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The log says how many steps came back and how many didn't, as for the values; `StoredMessageReader` says once for each message how many of its steps couldn't be read.
   The repair doesn't find a value whose row is there but damaged, nor anything of a message whose own JSON can't be read, nor a step of a reply that was still open in the new backup or in the older one.
   A value or step the older backup lacks too, or can't read either, isn't listed, since that backup can't bring it back.
-  Desktop keeps the older backup until a later daily backup has everything it has, or until the person lets it go, and asks for the repair again after each daily backup until then.
+  Desktop keeps the older backup while it is needed to recover missing message content, or until the person lets it go, and asks for the repair again after each daily backup until then.
   It keeps three such backups at most and makes no new one while a fourth would be needed, so nothing that is missing leaves the last backup that has it by itself.
   `DailyBackup.kept` lists them for the window, whose line under the setting says how many there are and how large they are together, with a button that lets them go.
   `KeptBackups` asks first and names the date of each backup it deletes; `DailyBackupLetGo` passes on exactly the ids the question named, and only the window may ask, so no teammate can delete a backup.
@@ -1331,7 +1331,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The plan refusal reports no plan window: a chat answered on Auto right after it, so it refuses the model for the plan rather than saying the plan is used up.
   The refusals are read from the bundle, not yet seen live.
   TeamRun signs Cursor in only with that browser sign-in, never with an API key, since it never reads, stores or passes a Cursor credential; `CURSOR_API_KEY` and every other `CURSOR_` variable are left out of its processes.
-  Cursor's ACP server offers no fork, compaction, plan usage or team MCP servers, so those stay off for it, each with its reason; it tells of its sub-agents only through `cursor/task` notifications, which TeamRun doesn't show as rows yet.
+  Cursor's ACP server offers no fork, compaction or plan usage, so those stay off for it, each with its reason; it tells of its sub-agents only through `cursor/task` notifications, which TeamRun doesn't show as rows yet.
   fx runs as `fx acp`, found on the `PATH`, in `FX_INSTALL_DIR` or in `~/.local/bin`, as `fx.exe` on Windows, where fx's row shows with its page and no Install button, since its releases have no Windows build yet and its install command is a `bash` script, in the chat's folder, or the person's home folder without one, with `NO_COLOR`; `AI_GATEWAY_API_KEY`, `VERCEL_OIDC_TOKEN` and every other credential, `FX_`, `VERCEL_` and `AI_GATEWAY_` variable are left out, so fx signs in only from the person's own `~/.fx`.
   TeamRun passes no `FX_HOME`: fx 0.0.16 doesn't read it.
   fx 0.0.18 and 0.0.21 do: on Linux on Dec 24, 2026 each took its `mcp.json` and settings from the folder `FX_HOME` named and kept its sessions there; whether its sign-in moves too waits for an account.

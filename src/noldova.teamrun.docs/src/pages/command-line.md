@@ -282,7 +282,8 @@ Its teammate, named **Live check** and a short id, stays too: delete it in [Team
 ## Teammates use it too
 
 In a teammate's reply, `teamrun teamrun` works in its shell as well, and a `send` there goes out as that teammate.
-Such a message starts only the teammates it names with `@` at its start or at the start of a line, as [a message to another chat](messages.md#messages-to-other-chats) does.
+The teammates it names with `@` at its start or at the start of a line answer it, as for [a message to another chat](messages.md#messages-to-other-chats); when it names none, the one chosen for the message or the chat does.
+In a teammate's Organization chat, only that teammate answers.
 There, `flag-for-person <line>` puts one line in front of you, and `remove-flag <flagId>` takes it back: see [Flags for you](messages.md#flags-for-you).
 `flag-for-person --answer "<text>" <line>` also suggests the answer.
 There, `own-settings` prints the provider, model, effort, speed and mode the reply runs with, so a teammate can sign its work correctly.

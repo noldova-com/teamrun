@@ -125,7 +125,8 @@ The same goes for a folder that a link or a mapped drive leads to there.
 ## Checkpoints
 
 Before each reply, TeamRun takes a checkpoint of the chat's folder.
-After the reply, it compares the folder with that checkpoint, and the reply lists the files its tools changed, with their diffs.
+When it can't, the reply runs without one and says so, and rewinding to it restores no files.
+After the reply, TeamRun compares the folder with that checkpoint, and the reply lists the files its tools changed, with their diffs.
 The **Edited files** panel shows them for the whole chat.
 
 - Files Git ignores, such as build output in `node_modules`, are left out of the list.
@@ -154,9 +155,9 @@ When there is more than that, the reply shows a card, **This folder is too large
 
 - only the changes the teammate's own tools made are listed;
 - rewinding to this reply won't restore its files;
-- rewinding to an earlier reply still restores the whole folder.
+- rewinding to an earlier reply that has a checkpoint restores the whole folder.
 
-While **Follow .gitignore files** is off, the card offers **Turn on Follow .gitignore files**, which leaves out build output and other ignored files, so the folder fits.
+While **Follow .gitignore files** is off, the card offers **Turn on Follow .gitignore files**, which leaves out build output and other files Git ignores.
 The card shows once per chat until its reason changes; its close button dismisses it.
 
 ### Rewind
