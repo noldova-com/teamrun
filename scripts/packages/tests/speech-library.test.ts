@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
+import { text } from "node:stream/consumers";
 import { afterEach, beforeEach, describe, it } from "node:test";
 
 import { TemporaryFolder } from "../../processes/temporary-folder.ts";
@@ -29,27 +30,28 @@ describe("SpeechLibrary", () => {
   const runAsync = async (...args: readonly string[]): Promise<{ readonly code: number; readonly text: string }> => {
     const output = new PassThrough();
     const code = await new SpeechLibrary(output).runAsync(args);
-    return { code, text: String(output.read()) };
+    output.end();
+    return { code, text: await text(output) };
   };
 
   it("passes native files that name no network function", async () => {
     await writeFile(path.join(root, "lib", "speech.node"), "\0malloc\0socketless\0");
     await writeFile(path.join(root, "lib", "index.js"), "\0socket\0");
 
-    const { code, text } = await runAsync(root);
+    const { code, text: told } = await runAsync(root);
 
     assert.equal(code, 0);
-    assert.match(text, /speech\.node: none\nLooked for the names of network functions in 1 native files and found 0\.\n$/u);
+    assert.match(told, /speech\.node: none\nLooked for the names of network functions in 1 native files and found 0\.\n$/u);
   });
 
   for (const [file, name] of [["speech.so.1", "getaddrinfo"], ["speech.dylib", "_socket"], ["speech.dll", "WS2_32.dll"]])
     it(`refuses ${String(file)} that names ${String(name)}`, async () => {
       await writeFile(path.join(root, "lib", String(file)), `\0malloc\0${String(name)}\0`);
 
-      const { code, text } = await runAsync(root);
+      const { code, text: told } = await runAsync(root);
 
       assert.equal(code, 1);
-      assert.match(text, /found 1\.\n$/u);
+      assert.match(told, /found 1\.\n$/u);
     });
 
   it("refuses a folder without native files", async () => {
