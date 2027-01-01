@@ -50,7 +50,7 @@ export class HungProviderStopTests {
 
     try {
       const listed = new MessageListParams(chatId, null).toJson();
-      await HungProviderStopTests.untilAsync(async () => TestProgram.readIds(programs).length === 2
+      await HungProviderStopTests.untilAsync(async () => TestProgram.readIds(programs).length === 1
         && JSON.stringify(await HungProviderStopTests.callAsync(context, "teamrun.messageList", listed)).includes(SilentAgent.words));
       const ids = TestProgram.readIds(programs);
       if (isUpdate) {

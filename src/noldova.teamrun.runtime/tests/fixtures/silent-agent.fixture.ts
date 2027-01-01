@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { spawn } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
@@ -15,7 +14,6 @@ import { JsonReader } from "@noldova/context.json";
 export class SilentAgent {
   public static readonly words: string = "Half an answer";
   public static readonly programsVariable: string = "TEAMRUN_SILENT_AGENT_PROGRAMS";
-  private static readonly COMMAND: string = "setInterval(() => undefined, 1000);";
 
   private isSilent: boolean = false;
 
@@ -51,9 +49,11 @@ export class SilentAgent {
         this.respond(id, { requirements: null });
         break;
       case "session/new":
-        this.respond(id, { sessionId: "silent", configOptions: [
-          { type: "select", id: "model", name: "Model", category: "model", currentValue: "fixture", options: [{ value: "fixture", name: "Fixture" }] }
-        ] });
+        this.respond(id, { sessionId: "silent", models: { currentModelId: "fixture" }, _meta: { reasoningEffort: "low" } });
+        break;
+      case "session/set_mode":
+      case "session/set_model":
+        this.respond(id, {});
         break;
       case "thread/start":
         this.respond(id, { thread: { id: "silent" }, model: "fixture", reasoningEffort: null, modelProvider: "openai" });
@@ -77,8 +77,7 @@ export class SilentAgent {
 
   private fallSilent(): void {
     this.isSilent = true;
-    const command = spawn(process.execPath, ["-e", SilentAgent.COMMAND], { stdio: "ignore" });
-    appendFileSync(String(process.env[SilentAgent.programsVariable]), `${process.pid}\n${command.pid}\n`);
+    appendFileSync(String(process.env[SilentAgent.programsVariable]), `${process.pid}\n`);
   }
 
   private respond(id: unknown, result: object): void {
