@@ -223,7 +223,7 @@ describe("FirstTeammateComponent", () => {
     expect([described, afterChange, afterLate, error()]).toEqual([null, undefined, undefined, undefined]);
   });
 
-  it("shows a terminal sign-in's terminal in the form, which keeps its name, hides it from its × and shows and focuses it again", async () => {
+  it("scrolls to and focuses a terminal sign-in's terminal in the form, which keeps its name, hides it from its × and shows it again", async () => {
     const launcher = new FakeTerminalLauncher();
     const claude = new Provider("a2", "claude", "Lab", "D:\\profiles\\lab", AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null,
       SampleData.timestamp, true, false, "D:\\bin\\claude");
@@ -233,14 +233,24 @@ describe("FirstTeammateComponent", () => {
       ChatStoreService.of(t, launcher);
     }, [claude]);
     await part.typeAsync("Coder");
+    Object.assign(part.root.style, { display: "block", height: "16rem", overflow: "auto" });
+    part.root.scrollTop = 0;
+    const expectShown = (focused: readonly string[]): void => {
+      const view = part.root.getBoundingClientRect();
+      const terminal = part.one(".nol-teamrun-first-teammate-terminal").getBoundingClientRect();
+      expect([part.terminals.focused, terminal.height > 0, terminal.top >= view.top - 1,
+        terminal.bottom <= view.bottom + 1]).toEqual([focused, true, true, true]);
+    };
     part.button(".nol-teamrun-step-sign-in").click();
     await Wait.until(() => expect(part.text(".nol-teamrun-first-teammate-terminal .nol-teamrun-fake-terminal")).toBe("terminal-1"));
+    await Wait.until(() => expectShown(["terminal-1"]));
     const title = part.text(".nol-teamrun-first-teammate-terminal .nol-teamrun-terminal-title");
     part.button(".nol-teamrun-close-terminal").click();
     await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-first-teammate-terminal")).toBeNull());
 
+    part.root.scrollTop = 0;
     part.button(".nol-teamrun-step-show-terminal").click();
-    await Wait.until(() => expect(part.terminals.focused).toEqual(["terminal-1"]));
+    await Wait.until(() => expectShown(["terminal-1", "terminal-1"]));
 
     expect([title, part.one(".nol-teamrun-first-teammate-terminal").checkVisibility(), part.nameField.value, part.context.openedDocuments])
       .toEqual([Resources.formatTerminalHeading(Resources.formatSignInTerminal("Lab", "Claude Code")), true, "Coder", []]);

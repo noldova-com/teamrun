@@ -81,9 +81,11 @@ export class FirstTeammateComponent {
     this.providers().find(t => t.id === this.providerId() && Resources.signedOutStatuses.includes(t.authStatus)) ?? null);
   protected readonly signInError: WritableSignal<string | null> = signal(null);
   private signInAttempt: number = 0;
+  private showsNextTerminal: boolean = false;
   protected readonly reportSignIn: (message: string) => void = t => this.signInError.set(t);
   protected readonly reportOfSignIn: () => (message: string) => void = () => {
     const attempt = this.beginSignIn();
+    this.showsNextTerminal = true;
     return t => {
       if (attempt === this.signInAttempt)
         this.signInError.set(t);
@@ -125,6 +127,12 @@ export class FirstTeammateComponent {
       const chatId = this.chatId();
       if (!Object.isNull(chatId))
         untracked(() => ReminderStoreService.of(this.context()).watch(chatId));
+    });
+    effect(() => {
+      if (Object.isNull(this.terminal()) || !this.showsNextTerminal)
+        return;
+      this.showsNextTerminal = false;
+      untracked(() => this.showTerminal());
     });
   }
 
@@ -191,6 +199,7 @@ export class FirstTeammateComponent {
 
   private beginSignIn(): number {
     this.signInError.set(null);
+    this.showsNextTerminal = false;
     return ++this.signInAttempt;
   }
 
