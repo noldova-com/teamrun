@@ -117,6 +117,7 @@ describe("ProviderAddComponent", () => {
       false, true, true, true, [], true);
     part = await ProviderAddPart.createAsync(null, t => t.answer(MethodName.ProviderKindList, () => [servedCodex.toJson(), servedClaude.toJson()]));
 
+    part.useServer.click();
     part.card("Claude Code").click();
     await Wait.until(() => expect(part.text(".nol-teamrun-add-server-address-hint")).toBe(Resources.serverAddressHints.get("claude")));
     part.card("Codex").click();
@@ -146,6 +147,40 @@ describe("ProviderAddComponent", () => {
       await Wait.until(() => expect(document.activeElement).toBe(part.nameField));
       expect([part.pressed, parts()]).toEqual([[name], [true, true]]);
     }
+  });
+
+  it("asks for a server address of Codex only after Use your own server, beside Use an existing folder, puts the focus in it, and keeps it once it's empty again", async () => {
+    const codex = new ProviderKind("codex", "Codex", true, true, null, null, false, null, false, null, true, null, null, false, false, undefined, null,
+      false, true, true, true, [], true);
+    part = await ProviderAddPart.createAsync(null, t => t.answer(MethodName.ProviderKindList, () => [codex.toJson(), served.toJson()]));
+    const shown = (): boolean[] => [".nol-teamrun-use-server", ".nol-teamrun-add-server-address", ".nol-teamrun-add-server-address-hint"]
+      .map(t => !Object.isNull(part.root.querySelector(t)));
+    const [folder, server] = [part.one(".nol-teamrun-use-folder"), part.useServer].map(t => t.getBoundingClientRect());
+
+    expect([shown(), part.text(".nol-teamrun-use-server")]).toEqual([[true, false, false], "Use your own server"]);
+    expect([server?.top, (server?.left ?? 0) >= (folder?.right ?? 0)]).toEqual([folder?.top, true]);
+    part.useServer.click();
+    await Wait.until(() => expect(document.activeElement).toBe(part.addressField));
+    expect(shown()).toEqual([false, true, true]);
+
+    part.typeAddress("http://127.0.0.1:11434");
+    part.typeAddress("");
+    await Wait.until(() => expect(part.addressField.value).toBe(""));
+    expect(shown()).toEqual([false, true, true]);
+  });
+
+  it("keeps an address typed for Local models in view after a change to Codex", async () => {
+    const codex = new ProviderKind("codex", "Codex", true, true, null, null, false, null, false, null, true, null, null, false, false, undefined, null,
+      false, true, true, true, [], true);
+    part = await ProviderAddPart.createAsync(null, t => t.answer(MethodName.ProviderKindList, () => [codex.toJson(), served.toJson()]));
+    part.card("Local models").click();
+    await Wait.until(() => expect(part.pressed).toEqual(["Local models"]));
+    expect(part.root.querySelector(".nol-teamrun-use-server")).toBeNull();
+    part.typeAddress("http://127.0.0.1:11434");
+
+    part.card("Codex").click();
+    await Wait.until(() => expect(part.pressed).toEqual(["Codex"]));
+    expect(part.addressField.value).toBe("http://127.0.0.1:11434");
   });
 
   it("asks a type that takes a server address for one, refuses a non-address, warns of an unencrypted one, and adds with it from Enter", async () => {

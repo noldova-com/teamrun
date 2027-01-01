@@ -127,6 +127,8 @@ export class ProviderAddComponent {
   protected readonly serverHintId: string = "nol-teamrun-add-server-address-hint";
   protected readonly serverAddress: WritableSignal<string> = signal(String.empty);
   protected readonly takesServerAddress: Signal<boolean> = computed(() => this.store().kinds().some(t => t.id === this.kind() && t.takesServerAddress));
+  protected readonly showsServerAddress: Signal<boolean> = computed(() => this.takesServerAddress()
+    && (this.serverOpened() || !Resources.foldsServerAddress(this.kind())));
   protected readonly addLabel: Signal<string> = computed(() => Object.isNull(this.folder()) && Object.isNull(this.givenAddress())
     && this.chosen().row?.kind.supportsSignIn === true ? Resources.addAndSignInLabel : Resources.addOnlyLabel);
   protected readonly serverHint: Signal<string> = computed(() => Resources.serverAddressHintFor(this.kind(), false));
@@ -141,6 +143,7 @@ export class ProviderAddComponent {
       && !this.addressRefused() && (Object.isNull(this.folder()) ? !Object.isNull(ProfileFolderName.of(label)) : label.length > 0);
   });
 
+  private readonly serverOpened: WritableSignal<boolean> = signal(false);
   private readonly givenAddress: Signal<string | null> = computed(() => {
     const address = this.serverAddress().trim();
     return this.takesServerAddress() && address.length > 0 ? address : null;
@@ -152,6 +155,7 @@ export class ProviderAddComponent {
   private readonly cardGroup: Signal<ElementRef<HTMLElement>> = viewChild.required("cardGroup", { read: ElementRef });
   private readonly foot: Signal<ElementRef<HTMLElement>> = viewChild.required("foot", { read: ElementRef });
   private readonly labelField: Signal<ElementRef<HTMLInputElement>> = viewChild.required("labelField", { read: ElementRef });
+  private readonly addressField: Signal<ElementRef<HTMLInputElement>> = viewChild.required("addressField", { read: ElementRef });
   private dropped: boolean = false;
   private readonly toolTerminal: Signal<string | undefined> = computed(() => {
     return this.store().terminalSessions().get(this.kind());
@@ -210,8 +214,15 @@ export class ProviderAddComponent {
 
 
   protected editServerAddress(event: globalThis.Event): void {
-    if (event.target instanceof HTMLInputElement)
-      this.serverAddress.set(event.target.value);
+    if (!(event.target instanceof HTMLInputElement))
+      return;
+    this.serverOpened.set(true);
+    this.serverAddress.set(event.target.value);
+  }
+
+  protected openServerAddress(): void {
+    this.serverOpened.set(true);
+    afterNextRender(() => this.addressField().nativeElement.focus(), { injector: this.injector });
   }
 
   protected editLabel(): void {

@@ -82,12 +82,14 @@ LICENSE file in the root directory of this source tree.
       </label>
       <span class="nol-teamrun-muted nol-teamrun-binary-path-hint" [id]="binaryHintId">{{ resources.binaryPathHint }}</span>
     }
-    @if (takesServerAddress()) {
+    @if (takesServerAddress() && !showsServerAddress()) {
+      <button type="button" nol-button class="nol-teamrun-use-server" [variant]="outlined" [disabled]="saving()" (click)="openServerAddress()">{{ resources.useOwnServerLabel }}</button>
+    } @else if (showsServerAddress()) {
       <label class="nol-teamrun-field">
         <span class="nol-teamrun-field-label">{{ resources.serverAddressLabel }}</span>
         <input nol-text-field class="nol-teamrun-server-address" name="serverAddress" [attr.aria-label]="resources.serverAddressLabel"
           [placeholder]="resources.serverAddressPlaceholder" [value]="serverAddress()" [disabled]="saving()" [attr.aria-describedby]="serverHintId"
-          [attr.aria-invalid]="addressRefused() ? true : null" (input)="editServerAddress($event)">
+          [attr.aria-invalid]="addressRefused() ? true : null" #addressField (input)="editServerAddress($event)">
       </label>
       @if (addressMessage(); as message) {
         <nol-field-message class="nol-teamrun-server-address-message" [id]="serverHintId" [kind]="addressKind()">{{ message }}</nol-field-message>
