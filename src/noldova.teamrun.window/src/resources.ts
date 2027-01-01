@@ -4700,7 +4700,7 @@ export class Resources {
   public static formatNotPutBackCount({ isInPlace, paths }: NotPutBackNotice): string {
     if (isInPlace)
       return `${Resources.formatLeftInPlace(paths, paths.length > 1 ? `${paths.length} files` : Resources.formatNotPutBackFiles(paths))} `
-        + `${paths.length === 1 ? "It's" : "They're"} still in`;
+        + `Look at ${paths.length === 1 ? "it" : "them"} in`;
     return `${paths.length > 1 ? `Other versions of ${paths.length} files are` : Resources.formatOtherVersions(paths)} in the folder`;
   }
 

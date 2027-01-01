@@ -88,7 +88,7 @@ describe("NotPutBackComponent", () => {
     expect([other, lines()]).toEqual([[[], 0], []]);
   });
 
-  it("says that files TeamRun left in place are still in the chat's folder, which it shows, and never names it by a dot", async () => {
+  it("says which files TeamRun left in place, to look at in the chat's folder, which it shows and never names by a dot", async () => {
     const left = (version: string, ...paths: readonly string[]): NotPutBackNotice =>
       new NotPutBackNotice(version, map.rootPath, map.rootPath, ".", paths, version, "7:9");
     const shown = vi.spyOn(context, "showInFolderAsync");
@@ -96,9 +96,9 @@ describe("NotPutBackComponent", () => {
     await render("c1", 4);
 
     expect(lines()).toEqual(["Another version of menu.html is in the folder “Files not put back”.",
-      "TeamRun left menu.html in place while it was putting files back. Another app may have saved it, or it may be incomplete. It's still in this chat's folder.",
-      "TeamRun left 2 files in place while it was putting files back. Another app may have saved them, or they may be incomplete. They're still in this chat's folder.",
-      "TeamRun left some files in place while it was putting files back. Another app may have saved them, or they may be incomplete. They're still in this chat's folder."]);
+      "TeamRun left menu.html in place while it was putting files back. Another app may have saved it, or it may be incomplete. Look at it in this chat's folder.",
+      "TeamRun left 2 files in place while it was putting files back. Another app may have saved them, or they may be incomplete. Look at them in this chat's folder.",
+      "TeamRun left some files in place while it was putting files back. Another app may have saved them, or they may be incomplete. Look at them in this chat's folder."]);
     context.showInFolderFailure = "It is gone.";
     await click(".row:nth-child(2) .folder");
     expect(shown.mock.calls).toEqual([[map.rootPath]]);
@@ -167,7 +167,7 @@ describe("NotPutBackComponent", () => {
     expect([box(".said").right <= box(".done").left, box(".folder").bottom <= box(".row").bottom]).toEqual([true, true]);
   });
 
-  it("says all of a file left in place at every width, and never puts a sentence's full stop on a line of its own", async () => {
+  it("says all of a file left in place at every width, with a folder's name that wraps like text and its full stop at the name's last word", async () => {
     AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
     onTestFinished(() => AppearanceFixture.reset());
     kept = [new NotPutBackNotice("v1", map.rootPath, map.rootPath, ".", ["menu.html"], "v1", "7:9"), map];
@@ -175,6 +175,7 @@ describe("NotPutBackComponent", () => {
     element().style.containerType = "inline-size";
     const rows = [...element().querySelectorAll<HTMLElement>(".row")];
     const faults: string[] = [];
+    const wrapped = new Set<Element>();
     for (let width = 18; width <= 60; width += 0.25) {
       element().style.width = `${width}rem`;
       for (const row of rows) {
@@ -182,7 +183,10 @@ describe("NotPutBackComponent", () => {
         const stop = document.createRange();
         stop.selectNode(Required.of(folder.nextSibling));
         const files = Required.of(row.querySelector<HTMLElement>(".files"));
-        if (stop.getBoundingClientRect().top >= folder.getBoundingClientRect().bottom)
+        const lines = [...folder.getClientRects()];
+        if (lines.length > 1)
+          wrapped.add(row);
+        if (stop.getBoundingClientRect().top >= Required.of(lines.at(-1)).bottom)
           faults.push(`${width}rem: the full stop is below ${String(folder.textContent)}`);
         if (row === rows[0] && (files.scrollWidth > files.clientWidth && getComputedStyle(files).overflow === "hidden"))
           faults.push(`${width}rem: the sentence is cut`);
@@ -191,7 +195,7 @@ describe("NotPutBackComponent", () => {
       }
     }
 
-    expect(faults).toEqual([]);
+    expect([faults, [...wrapped]]).toEqual([[], rows]);
   });
 
   it("scrolls the lines of many folders inside eight and a half", async () => {
@@ -218,6 +222,16 @@ describe("NotPutBackComponent", () => {
     expect(shown.mock.calls).toEqual([[menu.path], [menu.path]]);
     await Wait.until(() => expect(context.shownNotices(Resources.chatActionFailedNotice).map(t => [t.title, t.text]))
       .toEqual([[Resources.chatActionTitles[ChatAction.ShowInFolder], Resources.formatShowInFolderFailed(menu.folder)]]));
+  });
+
+  it.each([["Enter", "{Enter}"], ["Space", " "]])("shows the folder when %s is pressed on its name", async (_, key) => {
+    const shown = vi.spyOn(context, "showInFolderAsync");
+    await render("c1", 2);
+
+    Required.of(element().querySelector<HTMLElement>(".folder")).focus();
+    await userEvent.keyboard(key);
+
+    expect(shown.mock.calls).toEqual([[menu.path]]);
   });
 
   it("names the files in a tooltip, the first twenty of many, and the file manager on the folder's name, whose description has both", async () => {
