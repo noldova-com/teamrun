@@ -475,8 +475,19 @@ describe("UnusedFilesComponent", () => {
 
           const row = PartReads.one(element(), ".nol-teamrun-unused-row");
           expect(PartReads.text(row, ".nol-teamrun-scratch-chat-place")).toBe("/home/ada/work/old-trail-site");
-          RowInView.expect(element(), row, ".nol-teamrun-scratch-chat-title", ".nol-teamrun-scratch-chat-facts");
+          RowInView.expect(element(), row, ".nol-teamrun-scratch-chat-title", ".nol-teamrun-scratch-chat-facts", 1);
           FirstLine.expectButtonOn(row, ".nol-teamrun-scratch-chat-title", ".nol-button-label");
         });
+
+    it("keeps every row's words and buttons in view as the page narrows to Settings' least width and widens again", async () => {
+      AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+      create(() => {
+        chat.checkpoints = [new UnusedCheckpoints("p1", "/home/ada/work/old-trail-site", 1024)];
+      });
+      await readAll();
+
+      await RowInView.expectResizedAsync(element(), () => [...element().querySelectorAll(".nol-teamrun-unused-row")],
+        ".nol-teamrun-scratch-chat-title", ".nol-teamrun-scratch-chat-facts", [1]);
+    });
   });
 });

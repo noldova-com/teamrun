@@ -132,19 +132,17 @@ describe("InstructionsPageComponent", () => {
     }
   });
 
-  for (const width of [300, 420, 700, 1000])
-    it(`keeps every row's buttons in view at the table's end, and its facts under its name, at ${width}px`, async () => {
-      AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
-      await page.openAsync();
-      page.element().style.display = "block";
-      page.element().style.width = `${width}px`;
-      await document.fonts.ready;
+  it("keeps every row's words and buttons in view, its facts under its name, as the page narrows to Settings' least width and widens again", async () => {
+    AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+    await page.openAsync();
+    await document.fonts.ready;
 
-      for (const key of [InstructionKey.Plan, InstructionKey.Scratch])
-        RowInView.expect(page.element(), page.row(key), ".nol-teamrun-instruction-name", ".nol-teamrun-instruction-facts");
-    });
+    await RowInView.expectResizedAsync(page.element(), () => [InstructionKey.Plan, InstructionKey.Scratch, InstructionKey.Title].map(t => page.row(t)),
+      ".nol-teamrun-instruction-name", ".nol-teamrun-instruction-facts", [1, 2, 0]);
+    expect(page.texts(".nol-teamrun-instruction-changed")).toHaveLength(1);
+  });
 
-  for (const width of [300, 420, 700, 1000])
+  for (const width of [144, 300, 420, 700, 1000])
     it(`starts an edited row's name where the others start, its dot after the last word, and keeps the separator with the status, at ${width}px`, async () => {
       AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
       await page.openAsync();

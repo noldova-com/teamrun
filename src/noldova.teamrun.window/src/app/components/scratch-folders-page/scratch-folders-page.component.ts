@@ -31,7 +31,7 @@ import { UnusedFilesComponent } from "../unused-files/unused-files.component";
     UnusedFilesComponent],
   providers: [ChatStoreService.provider],
   templateUrl: "./scratch-folders-page.component.html",
-  styleUrls: ["../failure-row.css", "../scratch-table.css", "./scratch-folders-page.component.css"]
+  styleUrls: ["../failure-row.css", "../scratch-table.css", "../stacking-rows.css", "./scratch-folders-page.component.css"]
 })
 export class ScratchFoldersPageComponent {
   protected readonly resources: typeof Resources = Resources;

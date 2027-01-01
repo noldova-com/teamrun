@@ -32,7 +32,7 @@ import { ScratchDialogComponent } from "../scratch-dialog/scratch-dialog.compone
   selector: "nol-teamrun-unused-files",
   imports: [ButtonComponent, ConfigurationTableComponent, ConfigurationTableDirective, ConfigurationTableFillDirective],
   templateUrl: "./unused-files.component.html",
-  styleUrls: ["../failure-row.css", "../scratch-table.css", "./unused-files.component.css"]
+  styleUrls: ["../failure-row.css", "../scratch-table.css", "../stacking-rows.css", "./unused-files.component.css"]
 })
 export class UnusedFilesComponent {
   protected readonly resources: typeof Resources = Resources;

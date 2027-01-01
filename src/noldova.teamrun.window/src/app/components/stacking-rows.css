@@ -1,0 +1,26 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+.nol-teamrun-stacking-rows {
+  container-type: inline-size;
+}
+
+@container (max-width: 18rem) {
+  .nol-teamrun-stacking-rows thead > tr > th:last-child {
+    padding-inline: 0;
+  }
+
+  .nol-teamrun-stacking-rows tbody > tr > td:not([colspan]) {
+    display: block;
+    padding-inline: 0;
+  }
+
+  .nol-teamrun-stacking-rows tbody > tr > td:not([colspan]):first-child {
+    padding-block-end: 0;
+  }
+}

@@ -75,19 +75,17 @@ describe("ScratchFoldersPageComponent", () => {
     FirstLine.expectButtonOn(row, ".nol-teamrun-scratch-chat-title", ".nol-button-label");
   });
 
-  for (const width of [300, 420, 700, 1000])
-    it(`keeps Show contents in view at the table's end, and a chat's size and last use under its name, at ${width}px`, async () => {
-      PointedRow.applyLook();
-      await createAsync([new Chat("c1", SampleData.project.id, "Trail notes", used, used), new Chat("c2", null, "Booking form", used, used)], () => {
-        chat.chats = new Map([["c1", 3 * ScratchChat.megabyte], ["c2", 2048 * ScratchChat.megabyte]]);
-      });
-      await Wait.until(() => expect(rows()).toHaveLength(2));
-      element().style.display = "block";
-      element().style.width = `${width}px`;
-
-      for (const row of element().querySelectorAll<HTMLElement>(".nol-teamrun-scratch-chat"))
-        RowInView.expect(element(), row, ".nol-teamrun-scratch-chat-title", ".nol-teamrun-scratch-chat-facts");
+  it("keeps every chat's words and Show contents in view, one with a running reply too, as the page narrows to Settings' least width and widens again", async () => {
+    PointedRow.applyLook();
+    await createAsync([new Chat("c1", SampleData.project.id, "Trail notes", used, used), new Chat("c2", null, "Booking form", used, used)], () => {
+      chat.chats = new Map([["c1", 3 * ScratchChat.megabyte], ["c2", 2048 * ScratchChat.megabyte]]);
+      context.answer(MethodName.MessageListOpen, () => [SampleData.withStatus(SampleData.reply, MessageStatus.Running).toJson()]);
     });
+    await Wait.until(() => expect(rows().filter(t => t.endsWith("Reply running"))).toHaveLength(1));
+
+    await RowInView.expectResizedAsync(element(), () => [...element().querySelectorAll(".nol-teamrun-scratch-chat")],
+      ".nol-teamrun-scratch-chat-title", ".nol-teamrun-scratch-chat-facts", [1, 1]);
+  });
 
   it("moves, hides and covers nothing in a row under the pointer", async () => {
     PointedRow.applyLook();

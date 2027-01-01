@@ -15,7 +15,7 @@ LICENSE file in the root directory of this source tree.
 @if (rows().length > 0) {
   <section class="nol-settings-group nol-teamrun-unused" [attr.aria-label]="resources.unusedFilesTitle">
     <h2 class="nol-settings-group-title">{{ resources.unusedFilesTitle }}</h2>
-    <nol-configuration-table [label]="resources.unusedFilesTitle" [explanation]="resources.unusedFilesExplanation">
+    <nol-configuration-table class="nol-teamrun-stacking-rows" [label]="resources.unusedFilesTitle" [explanation]="resources.unusedFilesExplanation">
       <table nolConfigurationTable [attr.aria-label]="resources.unusedFilesTitle">
         <thead>
           <tr>

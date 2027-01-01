@@ -12,6 +12,7 @@
 
 .nol-teamrun-instructions-search {
   inline-size: 14rem;
+  max-inline-size: 100%;
 }
 
 .nol-teamrun-instruction-text {
