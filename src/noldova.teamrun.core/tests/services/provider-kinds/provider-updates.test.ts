@@ -32,9 +32,13 @@ export class ProviderUpdatesTests {
     const notices = new RecordingProviderUpdateNotices();
     using updates = await ProviderUpdatesTests.startAsync(host, kinds, notices);
 
+    const first = host.timer.begun;
     await ProviderUpdatesTests.checkAsync(kinds, updates);
+    await ProviderUpdatesTests.restsAgainAsync(host, first);
+    const second = host.timer.begun;
     host.timer.advance(day - 1);
     await ProviderUpdatesTests.checkAsync(kinds, updates);
+    await ProviderUpdatesTests.restsAgainAsync(host, second);
     const early = installation.installs;
     host.timer.advance(1);
     await host.until("the update to start", () => installation.installs === 1);
@@ -642,6 +646,11 @@ export class ProviderUpdatesTests {
     const updates = await ProviderUpdatesTests.startAsync(host, kinds, notices, settings, declareWork);
     await ProviderUpdatesTests.checkAsync(kinds, updates);
     return updates;
+  }
+
+  private static async restsAgainAsync(host: CoreHost, begun: number): Promise<void> {
+    while (host.timer.begun === begun)
+      await host.timer.delayed;
   }
 
   private static async checkAsync(kinds: ProviderKindsService, updates: ProviderUpdates): Promise<void> {
