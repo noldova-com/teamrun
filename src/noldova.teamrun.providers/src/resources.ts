@@ -1296,7 +1296,7 @@ export class Resources {
   public static readonly grokSelfUpdateCommand: string = "grok update";
   public static readonly opencodeSelfUpdateCommand: string = "opencode upgrade";
   public static readonly piSelfUpdateCommand: string = "pi update";
-  public static readonly fxSetupAgainCommand: string = "curl -fsSL https://fx.sh/setup.sh | bash";
+  public static readonly fxSelfUpdateCommand: string = "fx upgrade";
   public static readonly updatesItselfHint: string = "updates on its own";
   public static readonly updateAsInstalledHint: string = "update it the way you installed it";
   public static readonly comesWithTeamRunHint: string = "newer versions come with TeamRun's updates";
@@ -5328,15 +5328,16 @@ export class Resources {
   }
 
   public static formatReadOnlyChatRefused(provider: string, tool: string): string {
-    return `TeamRun refused ${provider}'s request to run ${tool}: the plan is approved, and the chat's own mode is read-only.`;
+    return `TeamRun refused ${provider}'s request to run ${tool}: the plan is approved, and the teammate's own mode is read-only.`;
   }
 
   public static formatReadOnlyToolRefused(provider: string, tool: string): string {
-    return `TeamRun refused ${provider}'s request to run ${tool}: the chat's mode is read-only, and ${provider} doesn't mark this tool as one that only reads.`;
+    return `TeamRun refused ${provider}'s request to run ${tool}: the teammate's mode is read-only, `
+      + `and ${provider} doesn't mark this tool as one that only reads.`;
   }
 
   public static formatChatModeKeptOut(provider: string, error: string): string {
-    return `${provider} left its plan mode for its default mode and couldn't go back to the chat's mode: ${error}`;
+    return `${provider} left its plan mode for its default mode and couldn't go back to the teammate's mode: ${error}`;
   }
 
   public static formatToDoListUnread(provider: string, error: string): string {
@@ -5348,7 +5349,8 @@ export class Resources {
   }
 
   public static formatModesUnknown(kind: string): string {
-    return `${kind} didn't say which modes it has, so the reply didn't start. The chat keeps its mode. Send the message again, or choose another mode for the teammate.`;
+    return `${kind} didn't say which modes it has, so the reply didn't start. `
+      + "Send the message again, or choose another mode for the teammate.";
   }
 
   public static formatModeUnavailable(kind: string, mode: string): string {
@@ -5375,23 +5377,23 @@ export class Resources {
   }
 
   public static formatWakeStoppedForLaunchMode(kind: string): string {
-    return `${kind} was started to approve its own tools, and the chat's mode or Plan first now asks for less, so TeamRun stopped this reply before it ran `
-      + `any tool. Your next message starts ${kind} again in the chat's current mode.`;
+    return `${kind} was started to approve its own tools, and the teammate's mode or Plan first now asks for less, so TeamRun stopped this reply before it ran `
+      + `any tool. Your next message starts ${kind} again in the teammate's current mode.`;
   }
 
   public static formatWakeStoppedForMode(kind: string, reason: string): string {
-    return `${kind} couldn't switch this reply to the chat's current mode, so TeamRun stopped it and refused its tools. Your next message starts ${kind} `
-      + `again in the chat's current mode. ${reason}`;
+    return `${kind} couldn't switch this reply to the teammate's current mode, so TeamRun stopped it and refused its tools. Your next message starts ${kind} `
+      + `again in the teammate's current mode. ${reason}`;
   }
 
   public static formatWakeStoppedForPlanFirst(kind: string): string {
-    return `Plan first was turned on while ${kind} switched this reply to the chat's earlier mode, so TeamRun stopped it before it ran any tool. `
+    return `Plan first was turned on while ${kind} switched this reply to the teammate's earlier mode, so TeamRun stopped it before it ran any tool. `
       + `Your next message starts ${kind} again in plan mode.`;
   }
 
   public static formatWakeStoppedForPlanFirstUnread(kind: string, reason: string): string {
     return `TeamRun couldn't read whether this chat plans first once ${kind} switched this reply's mode, so it stopped the reply before it ran any tool. `
-      + `Your next message starts ${kind} again in the chat's current mode. ${reason}`;
+      + `Your next message starts ${kind} again in the teammate's current mode. ${reason}`;
   }
 
   public static formatWakeStoppedForUncheckedMode(kind: string, mode: string): string {
@@ -5400,7 +5402,7 @@ export class Resources {
   }
 
   public static formatWakeBeganInEarlierMode(kind: string): string {
-    return `${kind} began this reply on its own, so the steps it took before switching to the chat's current mode may have run in the mode it had.`;
+    return `${kind} began this reply on its own, so the steps it took before switching to the teammate's current mode may have run in the mode it had.`;
   }
 
   public static formatWakeModeNoteLost(kind: string, reason: string): string {

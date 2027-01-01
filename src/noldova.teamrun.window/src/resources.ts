@@ -1846,7 +1846,7 @@ export class Resources {
   public static readonly browserLowRiskNote: string = "low risk, allowed";
   public static readonly browserAllowedEarlierNote: string = "allowed earlier";
   public static readonly browserDeniedEarlierNote: string = "denied earlier";
-  public static readonly browserModeAllowedNote: string = "allowed by this chat's mode";
+  public static readonly browserModeAllowedNote: string = "allowed by the teammate's mode";
   public static readonly browserDeniedUnaskedNote: string = "denied without asking";
   public static readonly browserAllowedDecisions: readonly string[] = ["AllowedOnce", "AllowedAlways"];
   public static readonly browserAnsweredDecisions: readonly string[] = ["AllowedOnce", "AllowedAlways", "Denied", "DeniedAlways"];
@@ -2081,7 +2081,7 @@ export class Resources {
   public static readonly shortPathStart: string = "…";
   public static readonly shortPathNames: number = 2;
   public static readonly scratchItemRefused: string = `The ${Resources.trashName} didn't take it.`;
-  public static readonly scratchDefaultTeammate: string = "The default teammate";
+  public static readonly scratchUnnamedTeammate: string = "A teammate";
   public static readonly scratchMoveAllLabel: string = `Move all to ${Resources.trashName}…`;
   public static readonly scratchMoveAllTitle: string = `Move everything to the ${Resources.trashName}?`;
   public static readonly scratchMoveConfirmLabel: string = `Move to ${Resources.trashName}`;
@@ -4330,7 +4330,7 @@ export class Resources {
   }
 
   public static formatSessionResetLine(teammate: string | null, by: string | null, time: string): string {
-    return `${Object.isNull(teammate) ? "The default teammate's" : `${teammate}'s`} context reset by ${by ?? "you"} · ${time}`;
+    return `${Object.isNull(teammate) ? "Context" : `${teammate}'s context`} reset by ${by ?? "you"} · ${time}`;
   }
 
   public static formatUseOwnSettings(teammate: string): string {
@@ -4391,7 +4391,7 @@ export class Resources {
   public static formatSessionCompactedLine(teammate: string | null, through: string | null, time: string, newSession: boolean = false): string {
     const covers = Object.isNull(through) ? String.empty : ` · the summary covers the chat up to ${through}`;
     const how = newSession ? " into a new session" : String.empty;
-    return `${Object.isNull(teammate) ? "The default teammate's" : `${teammate}'s`} session compacted by TeamRun${how}${covers} · ${time}`;
+    return `${Object.isNull(teammate) ? "Session" : `${teammate}'s session`} compacted by TeamRun${how}${covers} · ${time}`;
   }
 
   public static formatNoticeKey(action: string, target: string): string {

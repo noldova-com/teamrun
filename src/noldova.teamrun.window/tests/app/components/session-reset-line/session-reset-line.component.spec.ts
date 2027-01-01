@@ -40,11 +40,11 @@ describe("SessionResetLineComponent", () => {
       .toEqual(["separator", `Alice's context reset by Bob · ${SessionResets.time()}`, `Alice's context reset by Bob · ${SessionResets.time()}`, "line-1", "\"\"", "\"\"", "1", "1"]);
   });
 
-  it("names the default teammate when the divider names no teammate, and the person when no teammate reset it", async () => {
+  it("names no teammate when the divider has none, and the person when no teammate reset it", async () => {
     fixture.componentRef.setInput("note", new SessionResetNote(null, null, SampleData.timestamp));
     await fixture.whenStable();
 
-    expect(PartReads.text(root, ".nol-teamrun-session-reset-text")).toBe(`The default teammate's context reset by you · ${SessionResets.time()}`);
+    expect(PartReads.text(root, ".nol-teamrun-session-reset-text")).toBe(`Context reset by you · ${SessionResets.time()}`);
   });
 
   for (const clock of Clock.all)

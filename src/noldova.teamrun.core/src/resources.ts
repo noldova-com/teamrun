@@ -3637,11 +3637,11 @@ export class Resources {
   }
 
   public static formatOwnCompaction(name: string | null): string {
-    return `TeamRun compacted ${name ?? "the default teammate"}'s session: a summary stands in for the earlier messages, and the latest turns stay whole.`;
+    return `TeamRun compacted ${name ?? "this chat"}'s session: a summary stands in for the earlier messages, and the latest turns stay whole.`;
   }
 
   public static formatOwnCompactionFailed(name: string | null, reason: string): string {
-    return `TeamRun couldn't compact ${name ?? "the default teammate"}'s session (${reason}), so it keeps its session as it was.`;
+    return `TeamRun couldn't compact ${name ?? "this chat"}'s session (${reason}), so it stays as it was.`;
   }
 
   public static formatOwnCompactionUnposted(chatId: string, reason: string): string {
@@ -3649,7 +3649,7 @@ export class Resources {
   }
 
   public static formatOwnCompactionReplaced(name: string | null): string {
-    return `TeamRun compacted ${name ?? "the default teammate"}'s session: its tool can't rewrite a session, so the next turn starts a new session `
+    return `TeamRun compacted ${name ?? "this chat"}'s session: its tool can't rewrite a session, so the next turn starts a new session `
       + "from TeamRun's summary, with the latest messages whole.";
   }
 

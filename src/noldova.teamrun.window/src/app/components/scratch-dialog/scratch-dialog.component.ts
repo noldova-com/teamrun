@@ -71,7 +71,7 @@ export class ScratchDialogComponent {
   protected readonly runningNote: Signal<string | null> = computed(() => {
     if (!this.isReplying())
       return null;
-    return Resources.formatScratchRunning(this.store().runningReplyOf(this.conversationId())?.teammateName ?? Resources.scratchDefaultTeammate);
+    return Resources.formatScratchRunning(this.store().runningReplyOf(this.conversationId())?.teammateName ?? Resources.scratchUnnamedTeammate);
   });
   protected readonly isBusy: Signal<boolean> = computed(() => !Object.isNull(this.runningNote()) || this.isMoving());
   protected readonly rows: Signal<readonly ScratchRow[]> = computed(() =>
