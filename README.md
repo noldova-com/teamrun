@@ -1056,7 +1056,6 @@ Only a product limit or a change in how the time grows with the input is worth o
 
 | Timing test | Limit | Why that time, and what a busy machine does to it |
 |---|---|---|
-| `mention-resolver.test.ts`: "reads a long text in one pass whatever is in it", six texts, and "finds a name between long runs of marks in one pass" | 2 s | Each reads about a million letters. The six texts take 23 to 554 ms on the test machines, so one about three times slower still passes; a search whose time grows with the square of the length hadn't ended after 10 minutes. |
 | `handover.test.ts`: "chooses the turns of a very long chat in time with their number and names those between them" | 2 s | It chooses among 20,000 turns, which took 66 ms on a test machine, so one thirty times slower still passes. The limit is there for a time that grows with the square of the turns' number. |
 
 ### Fixed pauses
