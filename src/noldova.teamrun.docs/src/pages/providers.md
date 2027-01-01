@@ -477,6 +477,8 @@ fx uses the model provider your fx is set up with, such as Vercel AI Gateway, an
   A Grok installed elsewhere updates by its own means.
 - **Models:** until Grok has loaded your account's models, TeamRun shows only its built-in ones, and a turn on another model fails saying to try again.
 - **Your own Grok:** in your usual Grok folder, Grok in TeamRun shares your settings, memory, rules and MCP servers too.
+- **Default:** Grok creates empty files and folders without asking.
+  It asks before it writes into a file or reaches the network, unless permission settings on your computer that Grok reads allow it.
 - **Ask chats stay read-only:** in an Ask chat, TeamRun refuses each Grok step that doesn't only read, such as an edit or a command, even if your own Grok rules allow it, and the reply says which.
   After you approve a Grok plan there, the chat stays in Ask.
 

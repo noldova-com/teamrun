@@ -2405,7 +2405,7 @@ export class Resources {
   public static readonly antigravityYoloModeDescription: string = "Runs every tool without asking, started with its --dangerously-skip-permissions flag.";
   public static readonly grokDefaultMode: string = "default";
   public static readonly grokDefaultModeName: string = "Default";
-  public static readonly grokDefaultModeDescription: string = "Works on the task, and asks as its permission settings say.";
+  public static readonly grokDefaultModeDescription: string = "Works on the task. Creates empty files and folders without asking, and otherwise asks as its permission settings say.";
   public static readonly grokPlanMode: string = "plan";
   public static readonly grokPlanModeName: string = "Plan";
   public static readonly grokPlanModeDescription: string = "Reads and plans for your approval, and changes nothing until then.";
