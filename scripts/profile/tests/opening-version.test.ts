@@ -7,7 +7,7 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -35,6 +35,21 @@ describe("OpeningVersion", () => {
   const versionOf = (elevation: WindowsElevation | null): OpeningVersion =>
     new OpeningVersion(true, 1, folder, path.join(folder, "work"), runner, {}, elevation, () => undefined);
 
+  const installApp = (): () => readonly string[] => {
+    const modules = path.join(folder, "app", "node_modules");
+    const desktop = path.join(modules, "@noldova", "desktop.electron");
+    const launched = path.join(folder, "launched.txt");
+    for (const [file, text] of [
+      [path.join(modules, "electron", "index.js"), "module.exports = process.execPath;"],
+      [path.join(folder, "node_modules", "playwright", "index.js"), "module.exports = { chromium: null };"],
+      [path.join(desktop, "main.js"), `require("node:fs").writeFileSync(${JSON.stringify(launched)}, process.argv.slice(2).join("\\n"));`]
+    ] satisfies readonly [string, string][]) {
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, text);
+    }
+    return () => readFileSync(launched, "utf8").split("\n");
+  };
+
   beforeEach(() => {
     folder = mkdtempSync(path.join(tmpdir(), "opening-version-"));
     mkdirSync(path.join(folder, "scripts", "profile"), { recursive: true });
@@ -43,22 +58,21 @@ describe("OpeningVersion", () => {
 
   afterEach(() => rmSync(folder, { recursive: true, force: true }));
 
-  it("writes its chats where Desktop keeps the app's data when it runs as administrator on Windows", async () => {
-    const version = versionOf(new FixedElevation(true));
-
-    await version.seedAsync(checkout);
-
-    assert.equal(version.data, path.join(folder, "work", "data-elevated"));
-    assert.deepEqual(runner.calls.map(t => t.slice(1)), [[version.data]]);
-  });
-
-  it("writes them into the folder it gives the app in every other case", async () => {
-    for (const elevation of [new FixedElevation(false), null]) {
+  for (const [name, elevation, kept] of [
+    ["as administrator on Windows", new FixedElevation(true), "data-elevated"],
+    ["on Windows without administrator rights", new FixedElevation(false), "data"],
+    ["on a system without such rights", null, "data"]
+  ] satisfies readonly [string, WindowsElevation | null, string][])
+    it(`writes its chats where the app keeps its data, and gives the app the plain folder, ${name}`, async () => {
+      const launch = installApp();
       const version = versionOf(elevation);
-      await version.seedAsync(checkout);
-      assert.equal(version.data, path.join(folder, "work", "data"));
-    }
 
-    assert.deepEqual(runner.calls.map(t => t.slice(1)), Array.from({ length: 2 }, () => [path.join(folder, "work", "data")]));
-  });
+      await version.seedAsync(checkout);
+      await assert.rejects(version.startAsync(), /exited: true/);
+
+      const given = launch().filter(t => t.startsWith("--data-dir="));
+      assert.equal(version.data, path.join(folder, "work", kept));
+      assert.deepEqual(runner.calls.map(t => t.slice(1)), [[version.data]]);
+      assert.deepEqual(given, [`--data-dir=${path.join(folder, "work", "data")}`]);
+    });
 });
