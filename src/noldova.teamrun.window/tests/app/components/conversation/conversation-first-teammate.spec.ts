@@ -109,7 +109,7 @@ describe("ConversationComponent with the first teammate's form", () => {
       viewport.dispatchEvent(new WheelEvent("wheel"));
       viewport.scrollTop = 0;
       await Wait.until(() => {
-        wordsOf("m0").scrollIntoView({ block: "nearest" });
+        wordsOf("m0").scrollIntoView({ block: "center" });
         expectInView("m0");
       });
     });
