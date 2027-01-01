@@ -14,10 +14,14 @@ import { JsonReader } from "@noldova/context.json";
 
 export class SilentAgent {
   public static readonly words: string = "Half an answer";
-  public static readonly programsVariable: string = "TEAMRUN_SILENT_AGENT_PROGRAMS";
   private static readonly COMMAND: string = "setInterval(() => undefined, 1000);";
 
+  private readonly programs: string;
   private isSilent: boolean = false;
+
+  public constructor(programs: string) {
+    this.programs = programs;
+  }
 
   public run(): void {
     if (process.argv.includes("--version")) {
@@ -80,7 +84,7 @@ export class SilentAgent {
   private fallSilent(): void {
     this.isSilent = true;
     const command = spawn(process.execPath, ["-e", SilentAgent.COMMAND], { stdio: "ignore" });
-    appendFileSync(String(process.env[SilentAgent.programsVariable]), `${process.pid}\n${command.pid}\n`);
+    appendFileSync(this.programs, `${process.pid}\n${command.pid}\n`);
   }
 
   private respond(id: unknown, result: object): void {

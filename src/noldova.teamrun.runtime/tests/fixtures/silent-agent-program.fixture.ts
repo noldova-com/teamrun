@@ -8,4 +8,4 @@
 
 import { SilentAgent } from "./silent-agent.fixture.js";
 
-new SilentAgent().run();
+new SilentAgent(String(process.argv[2])).run();
