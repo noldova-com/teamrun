@@ -171,7 +171,7 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
     registry.register(new FxAdapter(ProviderKindRegistryFactory.toCommand(locateFx()), this.baseEnvironment, clientInfo, starter, timings,
       timer, undefined, () => ProviderKindRegistryFactory.toCommand(locateFx()), log, undefined, launchDirectory),
       tool(ProviderResources.fxKindId, locateFx, ProviderResources.fxInstallCommand, null, ProviderResources.fxSubscribeUrl,
-        hints(null, null, ProviderResources.formatUpdateWith(ProviderResources.fxSetupAgainCommand))));
+        hints(null, null, ProviderResources.formatUpdateWith(ProviderResources.fxSelfUpdateCommand))));
     const antigravityDirectory = join(dataDirectory, ...Resources.antigravityInstallSegments);
     const antigravityRelease = AntigravityReleaseChannel.readerFor(ProviderResources.antigravityFeedAddress, process.platform, process.arch,
       ProviderResources.muslLoaderPaths.some(t => existsSync(t)), Resources.releaseChannelTimeout);

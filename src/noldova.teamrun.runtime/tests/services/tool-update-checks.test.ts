@@ -63,6 +63,35 @@ export class ToolUpdateChecksTests {
   }
 
   @TestMethod
+  public waitsForTheDevicesChoiceBeforeAnyCheck(): void {
+    const readings = [null, "Automatic", "AtStart", "OnRequest"].map(stored => {
+      const settings = ToolUpdateChecksTests.settingsOf(null, false);
+      const checks = new ToolUpdateChecks(settings);
+      let allowed = 0;
+      checks.onAllowed(() => allowed++);
+      const before = checks.takeCheck();
+      if (!Object.isNull(stored))
+        ToolUpdateChecksTests.change(settings, stored);
+      const beforeKnown = [checks.takeCheck(), allowed];
+      settings.raiseDeviceKnown();
+      return [before, ...beforeKnown, allowed, checks.takeCheck(), checks.takeCheck()].join(",");
+    });
+
+    Assert.areEqual(["false,false,0,1,true,true", "false,false,0,1,true,true", "false,false,0,1,true,false", "false,false,0,0,false,false"].join("; "),
+      readings.join("; "));
+  }
+
+  @TestMethod
+  public async readsTheLatestVersionsOfAnEarlierListingOnceTheDeviceIsKnown(): Promise<void> {
+    const checks = await ToolUpdateChecksTests.checksAsync(null, async (listAsync, _, knowAsync) => {
+      await listAsync();
+      await knowAsync();
+    }, false);
+
+    Assert.areEqual("false,true", checks);
+  }
+
+  @TestMethod
   public async listsTheInstallationsWithoutTheirLatestVersionsWhileTheSettingIsOnRequest(): Promise<void> {
     const checks = await ToolUpdateChecksTests.checksAsync("OnRequest", async listAsync => {
       await listAsync();
@@ -104,12 +133,13 @@ export class ToolUpdateChecksTests {
   }
 
   private static async checksAsync(stored: JsonValue,
-    act: (listAsync: () => Promise<void>, changeAsync: (value: JsonValue) => Promise<void>) => Promise<void>): Promise<string> {
+    act: (listAsync: () => Promise<void>, changeAsync: (value: JsonValue) => Promise<void>, knowAsync: () => Promise<void>) => Promise<void>,
+    isDeviceKnown: boolean = true): Promise<string> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
-    const settings = ToolUpdateChecksTests.settingsOf(stored);
+    const settings = ToolUpdateChecksTests.settingsOf(stored, isDeviceKnown);
     context.settings = settings;
     const installation = new RecordingInstallation();
     const registry = new ProviderKindRegistry();
@@ -123,6 +153,9 @@ export class ToolUpdateChecksTests {
       }, async value => {
         ToolUpdateChecksTests.change(settings, value);
         await installation.read;
+      }, async () => {
+        settings.raiseDeviceKnown();
+        await installation.read;
       });
     }
     finally {
@@ -131,9 +164,10 @@ export class ToolUpdateChecksTests {
     return installation.checks.join(",");
   }
 
-  private static settingsOf(stored: JsonValue): FakeModuleSettings {
+  private static settingsOf(stored: JsonValue, isDeviceKnown: boolean = true): FakeModuleSettings {
     const declared = new DeclaredSettings();
     const settings = new FakeModuleSettings();
+    settings.answer("isDeviceKnown", isDeviceKnown);
     settings.answer("read", (name, scope, device) => name === ToolUpdateChecksTests.setting ? stored : declared.read(name, scope, device));
     return settings;
   }

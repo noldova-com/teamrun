@@ -289,7 +289,7 @@ TeamRun looks for newer versions when Noldova Desktop's **Check for updates** se
 | Antigravity | the Antigravity CLI's newest version | Google's update feed, `antigravity-cli-auto-updater-974169037036.us-central1.run.app` | At start, every 6 hours, Check for updates, Check every provider again, install or update, setting change |
 | ACP agents you added from the registry | their newest versions | `cdn.agentclientprotocol.com` | At start, every 6 hours, Check for updates, Check every provider again, install or update, setting change |
 
-Until Noldova Desktop tells TeamRun this device's choice, TeamRun counts it as **Automatically**, so with **Only at start** or **Only when I ask** it may still look once before your choice arrives ([desktop#96](https://github.com/noldova-com/desktop/issues/96)).
+At start, TeamRun waits until it has read this device's choice before it looks.
 
 ## Claude Code
 

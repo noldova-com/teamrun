@@ -178,8 +178,8 @@ describe("BrowserStep", () => {
       "Clicked \"Pay\" · you allowed it from now on",
       "Clicked \"Pay\" · you allowed it",
       "Clicked \"Pay\" · low risk, allowed",
-      "Clicked \"Pay\" · allowed by this chat's mode",
-      "Clicked \"Pay\" · allowed by this chat's mode",
+      "Clicked \"Pay\" · allowed by the teammate's mode",
+      "Clicked \"Pay\" · allowed by the teammate's mode",
       "Clicked \"Pay\" · allowed earlier",
       "Didn't click \"Pay\" · you denied it",
       "Didn't click \"Pay\" · you denied it from now on",
@@ -199,7 +199,7 @@ describe("BrowserStep", () => {
       step("browser_click", { ...pay, ...asked("toString") }).decisionNote,
       step("browser_click", { ...pay, permission: { risk: "Medium", decision: "AllowedOnce", isRemembered: "yes", isAsked: "yes" } }).decisionNote,
       step("browser_click", { ...pay, permission: { risk: "Low", decision: "AllowedOnce" } }).decisionNote
-    ]).toEqual([null, null, null, null, null, "allowed by this chat's mode", "low risk, allowed"]);
+    ]).toEqual([null, null, null, null, null, "allowed by the teammate's mode", "low risk, allowed"]);
   });
 
   it("counts as allowed without asking a read that raised no request and a call allowed at Low risk without a card, and no failed or otherwise decided call, and titles one without its decision on asking", () => {

@@ -231,7 +231,8 @@ describe("ScratchDialogComponent", () => {
 
   it("chooses and moves nothing while a reply runs, says who replies, and reads the folder again once the reply ends", async () => {
     await createAsync(fill, true);
-    await Wait.until(() => expect(ScratchDialogPart.read(".nol-teamrun-scratch-running")).toBe(Resources.formatScratchRunning(Resources.scratchDefaultTeammate)));
+    await Wait.until(() => expect(ScratchDialogPart.read(".nol-teamrun-scratch-running"))
+      .toBe(Resources.formatScratchRunning(Resources.scratchUnnamedTeammate)));
     await ScratchDialogPart.countedAsync();
     const boxes = [...ScratchDialogPart.element().querySelectorAll("input[type=checkbox]")].map(t => t.getAttribute("aria-disabled"));
     const buttons = [ScratchDialogPart.button("scratch-move").disabled, ScratchDialogPart.button("scratch-move-all").disabled];

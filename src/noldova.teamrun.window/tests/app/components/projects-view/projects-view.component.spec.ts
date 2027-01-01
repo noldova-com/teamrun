@@ -2510,6 +2510,39 @@ describe("ProjectsViewComponent", () => {
         .toEqual(["pointer", "pointer", "pointer", "pointer", "pointer", "auto", "auto", "auto"]);
     });
 
+    it("shows the hand over a row's whole height from its arrow to its name's end, where a click folds a project", async () => {
+      await createOrganization();
+      AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+      try {
+        const upToName = (row: HTMLElement, from: string): readonly string[] => {
+          row.scrollIntoView({ block: "center" });
+          const { top, bottom } = row.getBoundingClientRect();
+          const start = part(row, from).getBoundingClientRect().left;
+          const end = part(row, ".nol-teamrun-label").getBoundingClientRect().right;
+          const columns = Array.from({ length: Math.floor(end - start) }, (_, i) => start + i + 0.5);
+          const hits = [top + 0.5, (top + bottom) / 2, bottom - 0.5].flatMap(y => columns.map(x => document.elementFromPoint(x, y)));
+          return [...new Set(hits.map(t => Object.isNull(t) || !row.contains(t) ? "outside" : getComputedStyle(t).cursor))];
+        };
+        const project = projectRow(SampleData.project.name);
+        const organizations = organizationRow(organization.name);
+        const teammate = teammateRow("Grok");
+        const chat = conversationRow(SampleData.conversation.title);
+
+        expect([upToName(project, ".nol-teamrun-twistie"), upToName(organizations, ".nol-teamrun-twistie"), upToName(teammate, ".nol-teamrun-label"),
+          upToName(chat, ".nol-teamrun-label")])
+          .toEqual([["pointer"], ["pointer"], ["pointer"], ["pointer"]]);
+
+        project.scrollIntoView({ block: "center" });
+        const gap = document.elementFromPoint(part(project, ".nol-teamrun-label").getBoundingClientRect().left - 1, project.getBoundingClientRect().top + 0.5);
+        const wasExpanded = project.getAttribute("aria-expanded");
+        gap?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        await settle();
+        expect([wasExpanded, project.getAttribute("aria-expanded")]).toEqual(["true", "false"]);
+      } finally {
+        AppearanceFixture.reset();
+      }
+    });
+
     it("renames a chat with F2, and leaves F2 with Shift, or on a project, alone", async () => {
       await create();
       await focusOn(projectRow(SampleData.project.name));

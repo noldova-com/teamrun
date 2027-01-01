@@ -170,6 +170,26 @@
   white-space: nowrap;
 }
 
+.nol-teamrun-row[role="treeitem"] > :is(.nol-teamrun-twistie, .nol-teamrun-label) {
+  align-self: stretch;
+}
+
+.nol-teamrun-row[role="treeitem"] > .nol-teamrun-label {
+  align-content: center;
+}
+
+:is(.nol-teamrun-project-row, .nol-teamrun-organization-row) .nol-teamrun-twistie {
+  position: relative;
+}
+
+:is(.nol-teamrun-project-row, .nol-teamrun-organization-row) .nol-teamrun-twistie::after {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 100%;
+  inline-size: var(--nol-space-2);
+  content: "";
+}
+
 .nol-teamrun-label.nol-teamrun-muted {
   color: var(--nol-text-muted);
 }

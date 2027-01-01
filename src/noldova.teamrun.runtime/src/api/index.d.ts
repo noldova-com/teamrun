@@ -4567,7 +4567,7 @@ export declare class HopLimitSetting {
  */
 export declare class ToolUpdateChecks implements IToolUpdateChecks {
   /**
-   * Takes the setting's value `read` gives, `Automatic` when it gives none, and starts following the setting's changes.
+   * Reads the update setting and subscribes to its changes. If the device is unknown, also subscribes to `onDeviceKnown`.
    * @param settings The module's settings.
    */
   public constructor(settings: IModuleSettings);
@@ -4578,14 +4578,14 @@ export declare class ToolUpdateChecks implements IToolUpdateChecks {
   public get isOff(): boolean;
 
   /**
-   * `true` for `Automatic`, and for `AtStart` until the first check; `false` for `OnRequest`. The choice is the value `read` gives at
-   * construction, and then each change; a value that isn't a string, such as a reset's, counts as the default, `Automatic`. The runtime
-   * reads the default until it knows its device (noldova-com/desktop#96), so until a change brings a stored choice it counts as `Automatic`.
+   * `true` for `Automatic`, and for `AtStart` until the first check; `false` for `OnRequest`, and for every choice until the runtime knows
+   * its device, since `read` gives only the default until then. The choice is the value `read` gives at construction, and then each
+   * change; a value that isn't a string, such as a reset's, counts as the default, `Automatic`.
    */
   public takeCheck(): boolean;
 
   /**
-   * Calls `listener` each time a change of the setting turns it to allow a check that it didn't allow before.
+   * Calls `listener` each time a change of the setting, or the runtime learning its device, allows a check that wasn't allowed before.
    * @param listener What to call.
    */
   public onAllowed(listener: () => void): void;

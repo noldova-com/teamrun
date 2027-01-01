@@ -108,7 +108,8 @@ It leaves out other providers' settings and variables such as `DB_PASS`, `MYSQL_
 ## Checks TeamRun makes on its own
 
 The same **Check for updates** setting also lets TeamRun check for newer versions of Claude Code, Codex and GitHub Copilot, whether TeamRun or npm installed them, of OpenCode and Pi installed with npm, of Antigravity, and of the ACP agents you added from the registry.
-Until Noldova Desktop has read your choice as the app starts, TeamRun counts it as **Automatically**, so these checks can run at start-up; set it to **Only when I ask** and they run only when you choose **Check for updates** or refresh **Your providers** in Settings' Providers tab.
+As the app starts, TeamRun waits until it has read your choice before it checks.
+Set it to **Only when I ask** and these checks run only when you choose **Check for updates** or refresh **Your providers** in Settings' Providers tab.
 With **Automatically**, they run every 6 hours too, and TeamRun then downloads a provider's new version by itself unless Settings' [**Update providers**](settings.md#teammates-and-providers) is **Ask**.
 Where it downloads from is in the next section's table.
 
