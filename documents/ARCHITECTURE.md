@@ -2707,6 +2707,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Events that come while a run works or can't start wait and go to the next run together, and from 20 waiting ones on TeamRun looks for no more until a run took them.
   GitHub starts one automation at most six times an hour, which the automation counts itself, and the automation says when it waits for that; its set times don't count and aren't held up by it.
   The run's message is the saved task and, below it, each event's kind, repository, number and address, with the order to read what others wrote there as information; it holds no title, text or name.
+  Each look and each question first waits until the GitHub module has read the kept sign-ins (`waitForSignInsAsync`), however long the system's keyring takes; nothing says so meanwhile, and the look goes on by itself once they are read.
   Why GitHub can't be read, such as nobody being signed in, shows as the automation's note until a look succeeds.
   When the GitHub module can't go on from the place, since too much happened or it was too long ago, the automation stays on, goes on from now and lists that older events were skipped.
   Each look's ids of the repository and the account are compared with the saved ones, also then, since a lost place alone doesn't say whose events come next.

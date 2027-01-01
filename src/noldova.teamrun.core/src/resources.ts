@@ -238,6 +238,7 @@ export class Resources {
     + "Check the repository, then turn this on again.";
   public static readonly automationOtherAccount: string = "Turned off: TeamRun uses another GitHub account for this repository now. "
     + "Turn this on again to go on with it.";
+  public static readonly automationKeyringNote: string = "The GitHub sign-in can't be read yet, because the system's keyring hasn't answered. Try again once it has.";
   public static readonly automationWatchFailed: string = "GitHub couldn't be read. TeamRun tries again in a minute.";
   public static readonly automationNumberInvalid: string = "The number must be a whole number from 1.";
   public static readonly automationModeMoved: string = "The permission mode changed while the person was asked, so nothing was saved. Propose it again.";

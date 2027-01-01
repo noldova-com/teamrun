@@ -24,12 +24,13 @@ export class GitHubAutomationWatcher implements IAutomationWatcher {
   }
 
   public static isRepositoryEvents(service: object): service is IGitHubRepositoryEvents {
-    return "readAsync" in service && typeof service.readAsync === "function"
+    return "waitForSignInsAsync" in service && typeof service.waitForSignInsAsync === "function"
+      && "readAsync" in service && typeof service.readAsync === "function"
       && "checkActorsAsync" in service && typeof service.checkActorsAsync === "function";
   }
 
   public async readAsync(watch: AutomationWatch, cursor: string | null, signal: AbortSignal): Promise<AutomationFindings> {
-    return await this.askAsync(async service => {
+    return await this.askAsync(signal, async service => {
       const { rows, until, restart, repositoryId, accountId, isSignedIn } = await service.readAsync(Resources.gitHubHost, watch.repository,
         Resources.gitHubEventKinds[watch.event], cursor, signal);
       if (Object.isNull(until) || Object.isNull(repositoryId) || Object.isNull(accountId))
@@ -43,7 +44,7 @@ export class GitHubAutomationWatcher implements IAutomationWatcher {
   }
 
   public async checkAsync(watch: AutomationWatch, origin: AutomationOrigin, actorIds: readonly string[], signal: AbortSignal): Promise<AutomationCheck> {
-    return await this.askAsync(async service => {
+    return await this.askAsync(signal, async service => {
       const writers: string[] = [];
       for (let first = 0; first < actorIds.length; first += Resources.gitHubActorsAtOnce) {
         const { state, writerIds } = await service.checkActorsAsync(Resources.gitHubHost, watch.repository, origin.repositoryId, origin.accountId,
@@ -59,11 +60,12 @@ export class GitHubAutomationWatcher implements IAutomationWatcher {
     });
   }
 
-  private async askAsync<T>(ask: (service: IGitHubRepositoryEvents) => Promise<T>): Promise<T> {
+  private async askAsync<T>(signal: AbortSignal, ask: (service: IGitHubRepositoryEvents) => Promise<T>): Promise<T> {
     const service = this.find();
     if (Object.isNull(service))
       throw GitHubAutomationWatcher.unread(Resources.automationGitHubNotOn);
     try {
+      await service.waitForSignInsAsync(signal);
       return await ask(service);
     }
     catch (error) {
