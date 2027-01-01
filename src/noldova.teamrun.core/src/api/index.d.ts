@@ -2815,20 +2815,16 @@ export interface IMessagesService {
   listAskedAsync(replyIds: readonly string[], transaction?: SqlTransaction): Promise<readonly string[]>;
 
   /**
-   * A page of a conversation's messages: the newest ones, the ones before a sequence, or the ones after one, read in one transaction.
-   * It stops at the message whose stored size reaches `Resources.messageReadLength`, so a page of large messages holds fewer than its
-   * limit and says there are earlier or later ones. With `shortensSteps` it reads on to `Resources.shortenedReadLength` bytes, and past that the
-   * rest of the page's messages without their older steps, each with `hasEarlierDetails`. With `foldsReplies` it reads on until the messages
-   * fill a view, and the replies a folded line holds come without most of their steps, each with `hasEarlierDetails` and `files`.
-   * With both flags, a page before a sequence, with no `afterSequence`, is such a page only while one of the `limit` sequences before the cursor
-   * has a light copy; otherwise it's read as with `shortensSteps` alone. The newest page, a page after a sequence and a page around a message
-   * follow `foldsReplies` whatever copies there are. When a read meets damage in the database, the page is read again as without `foldsReplies`,
-   * whichever page it is, with a note in the place of each message that can't be read; one around a message then starts at that message, with
-   * none before it, and says so with `hasEarlier`.
-   * @param params The conversation id, the limit, the flags, and at most one cursor, or with `foldsReplies` both for a page around a message.
-   * @param transaction The transaction to read in, or none for its own.
-   * @param signal Stops the read before its next statement once it aborts; a statement already running ends first.
-   * @returns The messages in sequence order, and whether messages lie before the first and after the last.
+   * Reads a page of a chat's messages: the newest ones, the ones before or after a sequence, or the ones around a message.
+   *
+   * A page can hold fewer messages than `limit`. While `hasEarlier` is `true`, pass the first message's sequence as `beforeSequence` to read the
+   * earlier messages; while `hasLater` is `true`, pass the last message's sequence as `afterSequence` to read the later ones. A reply returned
+   * without all of its steps has `hasEarlierDetails` set; `readDetailsPageAsync` reads the rest.
+   * @param params The chat's id, the cursors, the limit and the flags.
+   * @param transaction The transaction to read in, or none to read in a new one.
+   * @param signal Cancels the read before its next statement.
+   * @returns The messages in ascending sequence order, and whether earlier and later ones exist.
+   * @throws Error when `transaction` is given and the database is damaged where the page is read.
    */
   pageAsync(params: MessagePageParams, transaction?: SqlTransaction, signal?: AbortSignal): Promise<MessagePage>;
 
@@ -4936,13 +4932,19 @@ export declare class Resources {
    * least one.
    */
   public static readonly selectMessagesAfterSequenceLimited: string;
-  /** Reads a chat's newest messages for a light page, each from its light copy where it has one. */
+  /** Selects a chat's newest messages for a light page, as `formatLightPageQuery` describes. The condition's value is the chat's id. */
   public static readonly selectNewestLight: string;
-  /** Reads a chat's messages before a sequence number for a light page, each from its light copy where it has one. */
+  /**
+   * Selects a chat's messages before a sequence for a light page, as `formatLightPageQuery` describes. The condition's values are the chat's id and the
+   * sequence.
+   */
   public static readonly selectLightBeforeSequence: string;
-  /** Reads a chat's messages after a sequence number for a light page, each from its light copy where it has one. */
+  /**
+   * Selects a chat's messages after a sequence for a light page, as `formatLightPageQuery` describes. The condition's values are the chat's id and the
+   * sequence.
+   */
   public static readonly selectLightAfterSequence: string;
-  /** Reads messages whole by their ids, given as a JSON list. */
+  /** Selects messages by their ids, which it takes as a JSON array. */
   public static readonly selectWholeMessagesByIds: string;
   /**
    * Finds whether a conversation has a message before a sequence number.
@@ -6505,7 +6507,7 @@ export declare class Resources {
   public static readonly selectLastWorkReply: string;
   /** Ends a piece of work with its end, its last reply and when it was seen. */
   public static readonly endWork: string;
-  /** Reads the listed finished work whose last reply is in a chat, which its light copy names without the message being read. */
+  /** Reads the listed finished work whose last reply is in a chat. */
   public static readonly selectShownWorks: string;
   /** Hides the finished work of a JSON array of ids. */
   public static readonly hideWorks: string;
@@ -7210,43 +7212,50 @@ export declare class Resources {
    * messages it took in.
    */
   public static readonly moveHeldReplies: readonly string[];
-  /** The fixed id of the migration that adds the light copies of messages. */
+  /** The id of the migration that creates the `messageLights` table. */
   public static readonly messageLightsMigrationId: string;
-  /** Creates the table `messageLights` and the triggers that remove a copy whenever its message changes. */
+  /** Creates the `messageLights` table and the triggers that delete a message's light copy when the message changes. */
   public static readonly createMessageLights: readonly string[];
-  /** The number of what a light copy holds; a copy with another number counts as missing. */
+  /** The format version of light copies. Copies with another version are ignored. */
   public static readonly lightCopyFormat: number;
-  /** How many of a chat's newest messages keep a light copy. */
+  /** The number of newest messages in each chat that get a light copy. */
   public static readonly lightCopiesPerChat: number;
-  /** The longest light copy, in characters, that holds its message's long values itself; a longer one only refers to them. */
+  /** The maximum length, in characters, of a light copy that contains its message's stored values. A longer copy references them. */
   public static readonly wholeCopyLength: number;
-  /** The longest light copy, in characters; a longer one may hold a text the page only previews, so its message keeps none and is read itself. */
+  /** The maximum length of a light copy, in characters. A message whose copy would be longer gets none. */
   public static readonly longestLightCopy: number;
-  /** Puts in the unfinished copy of one message, with the token its builder must bring, unless the message is open or has steps not joined yet. */
+  /**
+   * Inserts an incomplete light copy of a message, or nothing while the reply is open, has unmerged steps or has a running sub-agent. Takes the token
+   * that `publishMessageLight` requires and the message's id.
+   */
   public static readonly claimMessageLight: string;
-  /** Fills in an unfinished copy whose message and token still match. */
+  /**
+   * Completes an incomplete light copy. Takes the values of `length`, `height`, `isFolded`, `closesLine`, `isWhole`, `json` and `format`, then the
+   * chat's id, the message's sequence and id, and the token that `claimMessageLight` stored.
+   */
   public static readonly publishMessageLight: string;
-  /** Deletes a chat's copies below its newest messages. */
+  /** Deletes the light copies of all but a chat's newest messages. Takes the chat's id twice and the number of messages to keep, minus one. */
   public static readonly pruneMessageLights: string;
-  /** The column of `messageLights` with the height a reply's text takes in a page, in pixels. */
+  /** The `messageLights` column for the estimated height of a message's text, in pixels. */
   public static readonly heightColumn: string;
-  /** The column of `messageLights` that tells whether a folded line holds the reply unless another reply asked it. */
+  /** The `messageLights` column for whether a folded line contains the reply, provided the reply asked no question and requested no permission. */
   public static readonly isFoldedColumn: string;
-  /** The column of `messageLights` that tells whether the reply ends a folded line when it isn't folded itself. */
+  /** The `messageLights` column for whether the message ends a folded line when it isn't folded itself. */
   public static readonly closesLineColumn: string;
-  /** The column of `messageLights` that tells whether the copy holds every step of its message. */
+  /** The `messageLights` column for whether the light copy contains every step of its message. */
   public static readonly isWholeColumn: string;
-  /** How many messages without a copy are looked up at once. */
+  /** The number of messages without a light copy that `LightCopies.listLackingAsync` looks up at once, in addition to the skipped ones. */
   public static readonly lackingCopiesLimit: number;
-  /** Lists the chats that are not archived, the most recently used first. */
+  /** Selects the ids of the chats that aren't archived, most recently updated first. */
   public static readonly selectListedChatIds: string;
   /**
-   * Finds the messages among a chat's newest that have no copy and have ended, the newest first, from the indexes alone but for the ids it returns.
+   * Selects the ids of ended messages without a light copy among a chat's newest, newest first. Takes the chat's id, the number of newest messages,
+   * the format version, the limit, and a JSON array of ids to leave out of the result.
    */
   public static readonly selectLackingCopies: string;
   /**
-   * Finds whether `messageLights` has an entry of one format in a range of a chat's messages: one row that holds 1, or no row. It binds the chat's id,
-   * the lowest sequence, the sequence the range ends before, and the format, in this order. It doesn't check that the copy itself can be read.
+   * Selects one row if a chat has a light copy in a range of sequences, and none otherwise. Takes the chat's id, the first sequence, the sequence
+   * after the last one, and the format version.
    */
   public static readonly selectSomeCopy: string;
   /** Adds the column `writtenFolders` to `messageFacts`, null for every message already saved. */
@@ -11015,10 +11024,11 @@ export declare class Resources {
   public static formatMessagePageQuery(condition: string, direction: string): string;
 
   /**
-   * Composes the statement that reads a light page, as `formatMessagePageQuery` does, with each message's light copy in place of its JSON where it has one.
-   * @param condition Which messages to page, with its values as parameters, on the alias `p`, which has every message, such as
-   *   `p.chatId = ? AND p.sequence < ?`; the alias `m` has only the messages without a copy.
-   * @param direction The order, `ASC` or `DESC`.
+   * Builds a query for a light page: like `formatMessagePageQuery`, but each message with a light copy is read from the copy.
+   * @param condition The messages to page, as a condition on the alias `p` of `messages`, such as `p.chatId = ? AND p.sequence < ?`.
+   * @param direction `ASC` to start at the oldest message, or `DESC` at the newest.
+   * @returns SQL that takes the condition's values, the most bytes one message counts for, the condition's values again, the limit, and the length in
+   *   bytes.
    */
   public static formatLightPageQuery(condition: string, direction: string): string;
 
@@ -14251,7 +14261,7 @@ export declare class MessageShortening implements AsyncDisposable {
   /**
    * @param connection The connection the messages are on.
    * @param stored What stores the values.
-   * @param copies What keeps a light copy of each message this takes.
+   * @param copies Creates the light copies.
    * @param room The disk the swaps write to; with too little room the work stops and the messages stay whole.
    * @param log Where a failure is told; by default nowhere.
    * @param pace What rests after each swap; by default real time.
@@ -14265,19 +14275,19 @@ export declare class MessageShortening implements AsyncDisposable {
   public start(): void;
 
   /**
-   * Keeps light copies of a chat's newest messages, after the marked ones; a message that can't have a copy is passed over until it changes.
-   * @param chatId The chat.
-   * @param messageId The message that changed, or null.
+   * Requests light copies of a chat's newest messages. A message that can't have a copy is skipped from then on.
+   * @param chatId The chat's id.
+   * @param messageId The id of a message to try again even if it was skipped, or `null`.
    */
   public keepCopies(chatId: string, messageId?: string | null): void;
 
   /**
-   * Builds the light copy of a message again, before the missing ones, because the one it has can't be read.
-   * @param messageId The message.
+   * Requests a new light copy of a message whose copy can't be read.
+   * @param messageId The message's id.
    */
   public renewCopy(messageId: string): void;
 
-  /** Keeps light copies of every listed chat's newest messages, the most recently used chat first, after those `keepCopies` asked for. */
+  /** Requests light copies of the newest messages of every chat that isn't archived, the most recently updated chat first. */
   public fillCopies(): void;
 
   /** Waits for the run to end; it never rejects. */
@@ -14290,31 +14300,32 @@ export declare class MessageShortening implements AsyncDisposable {
   public [Symbol.asyncDispose](): Promise<void>;
 }
 
-/**
- * Keeps a light copy of an ended reply in `messageLights`: what a folded line shows of it, without its other steps, so a page of a long chat doesn't
- * read them. A database trigger removes the copy whenever its message changes; a reply without one is read whole.
- */
+/** Creates light copies of messages in the `messageLights` table. A light copy contains what a chat's page shows of a message. */
 export declare class LightCopies {
   /**
-   * @param connection The connection of the database.
-   * @param table The table the messages are read from.
+   * @param connection The connection to the database.
+   * @param table The messages table.
    */
   public constructor(connection: SqlConnection, table: MessageTable);
 
-  /** Lists the chats that are not archived, the most recently used first. */
+  /**
+   * Lists the chats that aren't archived.
+   * @returns The chats' ids, most recently updated first.
+   */
   public listChatsAsync(): Promise<readonly string[]>;
 
   /**
-   * Lists settled messages among a chat's newest that have no copy, the newest first.
-   * @param chatId The chat.
-   * @param skipped The messages to leave out.
+   * Lists ended messages without a light copy among a chat's newest.
+   * @param chatId The chat's id.
+   * @param skipped The ids of messages to leave out.
+   * @returns The messages' ids, newest first.
    */
   public listLackingAsync(chatId: string, skipped: readonly string[]): Promise<readonly string[]>;
 
   /**
-   * Builds the copy of one message outside a write transaction, and keeps it only if the message didn't change in between.
-   * @param messageId The message.
-   * @returns False when the message can't have a copy.
+   * Creates the light copy of a message. If the message changes meanwhile, no copy is stored.
+   * @param messageId The message's id.
+   * @returns `false` when the message can't have a copy; otherwise `true`.
    */
   public keepAsync(messageId: string): Promise<boolean>;
 }
@@ -15724,8 +15735,8 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
   public readonly messageTable: MessageTable;
 
   /**
-   * Stores the long values of new messages apart after their save, which `reclaimOwedSpace` starts for those an earlier run left whole,
-   * and keeps the light copies.
+   * Stores the long values of new messages apart after their save, which `reclaimOwedSpace` starts for those an earlier run left whole.
+   * It also creates the light copies of messages.
    */
   public readonly messageShortening: MessageShortening;
 
@@ -24787,9 +24798,9 @@ export declare class MessageFactsMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
-/** Creates the empty table `messageLights`, one row per ended reply that a page may show without its steps, and the triggers that keep it true. */
+/** Creates the empty `messageLights` table and its triggers. */
 export declare class MessageLightsMigration extends SqlMigration {
-  /** Uses the fixed message lights migration id. */
+  /** Creates the migration with `Resources.messageLightsMigrationId`. */
   public constructor();
 
   /** Creates the table and the triggers. */
@@ -25123,7 +25134,11 @@ export declare class MessageQuery {
  */
 export declare class StoredMessageReader {
   public constructor(log?: ILog | null);
-  /** Reads a row's message only when every part of it can be read, or returns null, without a line in the log. */
+  /**
+   * Reads a message from a row.
+   * @param record The row.
+   * @returns The message, or `null` when any part of it can't be read.
+   */
   public static strictOf(record: DataRecord): Message | null;
   /** Reads the rows' messages, in order, without the ones left out. */
   public readAll(records: readonly DataRecord[]): readonly Message[];

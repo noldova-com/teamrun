@@ -16183,14 +16183,8 @@ export declare class MessagePageParams {
    * is then its sequence and `beforeSequence` the next, and the page fills the view from the message on, with a few messages above it, and more
    * where the chat ends too soon.
    *
-   * With `shortensSteps` too, a page before a sequence, with no `afterSequence`, comes in one of two forms: as described here while the core keeps a
-   * light copy of a message among the `limit` sequences before the cursor, and otherwise as with `shortensSteps` alone, with up to `limit` messages and
-   * the steps of folded replies. The caller can't tell which one comes, so it allows for both lengths and both forms of a reply, and asks again while
-   * `hasEarlier` is set and it needs more. Every other page, one around a message included, comes as described here whatever
-   * copies there are.
-   *
-   * When a read meets damage in the database, any of these pages comes as without `foldsReplies`, with a note in the place of each message that
-   * can't be read. One around a message then starts at that message, with none before it, and `hasEarlier` tells whether there are any.
+   * Any page can hold fewer messages than requested, before or after the cursor: `hasEarlier` and `hasLater` say whether to request more. With
+   * `shortensSteps` also set, a page before a sequence can contain folded replies with their steps.
    */
   public readonly foldsReplies: boolean;
   /**
@@ -16205,8 +16199,7 @@ export declare class MessagePageParams {
    * @param afterSequence Return the messages after this sequence, or `null`.
    * @param limit How many messages at most; 1 through 500, or through 1,000 with `foldsReplies`.
    * @param shortensSteps Whether a page that doesn't fit has its steps' long strings shortened first.
-   * @param foldsReplies Whether the page fills a view: replies that other chats started come without most of their steps. With `shortensSteps` too,
-   * a page before a sequence may come without this, as the field `foldsReplies` says.
+   * @param foldsReplies Whether the page fills a view: replies that other chats started come without most of their steps.
    * @throws ArgumentException when `chatId` is blank, or both cursors are given and don't name one message's place with `foldsReplies`;
    * `ArgumentOutOfRangeException` when a cursor is negative or not an integer, or the limit is
    * out of range.
