@@ -430,6 +430,7 @@ export class ChatStoreService {
   private readonly chatLoadsSignal: WritableSignal<readonly string[]> = signal([]);
   private readonly reloadsSignal: WritableSignal<readonly (string | null)[]> = signal([]);
   private readonly loadedSignal: WritableSignal<boolean> = signal(false);
+  private readonly loadWaiters: (() => void)[] = [];
   private readonly resyncsSignal: WritableSignal<number> = signal(0);
   private readonly invalidationsSignal: WritableSignal<number> = signal(0);
   private readonly sendKeySignal: WritableSignal<SendKey> = signal(SendKey.Enter);
@@ -2430,9 +2431,12 @@ export class ChatStoreService {
   }
 
   public async searchMessages(query: string, signal?: AbortSignal): Promise<MessageSearchResult> {
+    const deleted = this.deletedSignal();
     const params = new ChatSearchParams(query, Resources.searchLimit);
     const found = MessageSearchResult.fromJson(await this.request(MethodName.MessageSearch, params.toJson(), signal));
     const hits = found.hits.filter(t => !this.deletedSignal().has(t.chatId));
+    if (found.hits.length > 0 && hits.length === 0 && deleted !== this.deletedSignal())
+      return this.searchMessages(query, signal);
     return new MessageSearchResult(hits, found.total - (found.hits.length - hits.length), found.capped);
   }
 
@@ -4052,6 +4056,7 @@ export class ChatStoreService {
       this.markWaitingTabs();
       this.replaySnapshot(events);
       this.loadedSignal.set(true);
+      this.loadWaiters.splice(0).forEach(t => t());
       void this.loadUsage();
       void this.readArchive().catch((error: unknown) => ChatStoreService.rethrowUnlessRead(error));
       const selected = this.findConversation(this.selectedConversationId());
@@ -4555,6 +4560,10 @@ export class ChatStoreService {
     try {
       if (!this.hasConversation(conversationId))
         await this.confirmConversation(conversationId);
+      if (!this.hasConversation(conversationId) && !this.isDeleted(conversationId) && shown === this.messageShowTicket && !this.loadedSignal()) {
+        await new Promise<void>(resolve => this.loadWaiters.push(resolve));
+        await this.confirmConversation(conversationId);
+      }
       if (shown !== this.messageShowTicket)
         return;
       await this.selectConversation(conversationId);

@@ -4439,6 +4439,58 @@ describe("ChatStoreService", () => {
       expect([early, store.selectedConversationId(), store.focus()]).toEqual([["a1", focus, ["a1"]], "a1", focus]);
     });
 
+    describe("for a message found before the project list is read", () => {
+      const inArchive = new Message("m1", "a1", 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, SampleData.timestamp, null,
+        SampleData.timestamp);
+      let projects: DeferredResponse;
+      let loading: Promise<void>;
+      let shown: Promise<void>;
+
+      beforeEach(async () => {
+        const read = new DeferredResponse();
+        projects = new DeferredResponse();
+        context.answer(MethodName.ProjectList, () => projects.promise)
+          .answer(MethodName.ChatListArchived, () => new DeferredResponse().promise)
+          .answer(MethodName.ChatRead, () => read.promise)
+          .answer(MethodName.MessageSummary, () => null)
+          .answer(MethodName.MessagePage, t => SampleData.page(MessagePageParams.fromJson(t).chatId === "a1" ? [inArchive] : [], false, false).toJson());
+        loading = store.initialize();
+        await Wait.until(() => expect(context.count(MethodName.ProjectList)).toBe(1));
+        shown = store.showMessage(new ChatSearchHit("a1", "p1", "Old", "m1", "t1", SampleData.timestamp, 0));
+        const confirmed = store.confirmConversation("a1");
+        read.resolve(archivedOf("a1", "t1").toJson());
+        await confirmed;
+      });
+
+      it("opens its archived chat at it once the projects are known, with the archive still unread", async () => {
+        projects.resolve([SampleData.listed(SampleData.project)]);
+        await Promise.all([loading, shown]);
+
+        expect([store.selectedConversationId(), store.focus(), context.count(MethodName.ChatRead)]).toEqual(["a1", new MessageFocus("a1", "m1", 0), 2]);
+      });
+
+      it.each([
+        ["another chat's message was chosen", "c1", (): unknown =>
+          store.showMessage(new ChatSearchHit("c1", "p1", "Chat", "m9", "t9", SampleData.timestamp, 9))],
+        ["its tab was closed", null, (): unknown => context.documentClosedListeners.forEach(t => t("a1"))]
+      ] as const)("doesn't open it when %s before then", async (_, selected, leave) => {
+        const left = leave();
+        projects.resolve([SampleData.listed(SampleData.project)]);
+        await Promise.all([loading, shown, left]);
+
+        expect([store.selectedConversationId(), store.focus()]).toEqual([selected, null]);
+      });
+
+      it("asks no further for a chat that is gone", async () => {
+        const gone = new ChatSearchHit("a2", "p1", "Gone", "m2", "t2", SampleData.timestamp, 0);
+        context.refuse(MethodName.ChatRead, ErrorCode.NotFound, "The chat is gone.", "a2");
+
+        await store.showMessage(gone);
+
+        expect([store.isDeleted("a2"), store.loaded(), store.focus()]).toEqual([true, false, null]);
+      });
+    });
+
     it("leaves the view where the person went while a found message's chat was still read", async () => {
       const held = new DeferredResponse();
       context.answer(MethodName.ChatListArchived, () => new DeferredResponse().promise)
@@ -4585,6 +4637,22 @@ describe("ChatStoreService", () => {
 
     expect([chats.total, ...chats.hits.map(t => t.chatId), messages.total, messages.capped, ...messages.hits.map(t => t.messageId)])
       .toEqual([4, "c1", 8, true, "m2"]);
+  });
+
+  it("searches again when the chats of every message it found are deleted before the answer, and finds those of the others", async () => {
+    const first = new DeferredResponse();
+    const hitOf = (chatId: string, messageId: string): MessageSearchHit =>
+      new MessageSearchHit(chatId, "p1", chatId, messageId, 0, MessageAuthor.User, null, null, null, null, "the chat", SampleData.timestamp);
+    context.answer(MethodName.MessageSearch, () => context.count(MethodName.MessageSearch) === 1 ? first.promise
+      : new MessageSearchResult([hitOf("c1", "m2")], 1000, true).toJson());
+    await store.initialize();
+
+    const searching = store.searchMessages("chat");
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c2").toJson());
+    first.resolve(new MessageSearchResult([hitOf("c2", "m1")], 1000, true).toJson());
+    const messages = await searching;
+
+    expect([messages.total, messages.capped, messages.hits.map(t => t.messageId), context.count(MethodName.MessageSearch)]).toEqual([1000, true, ["m2"], 2]);
   });
 
   it("keeps a deletion that arrives while the catalog loads over the catalog's older list", async () => {

@@ -49,7 +49,7 @@ export class TeamRunSearchSources {
           try {
             const found = await request;
             const now = Date.now();
-            if (found.capped && found.hits.length === 0)
+            if (found.capped && found.hits.length === 0 && found.total === 0)
               return TeamRunSearchSources.noteOf(Resources.messagesNotAllSearched, Resources.messagesNotAllSearchedTitle,
                 Resources.messagesNotAllSearchedDetail);
             return new SearchAnswer(found.hits.map(t => TeamRunSearchSources.messageResult(context, store(), t, query, now)), found.total, found.capped);

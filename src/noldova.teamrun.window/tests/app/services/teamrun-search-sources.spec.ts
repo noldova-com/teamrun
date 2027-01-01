@@ -351,6 +351,16 @@ describe("TeamRunSearchSources", () => {
     expect(context.openedDocuments).toEqual([]);
   });
 
+  it("keeps the count, without the row about a short search, when every message it was given is in a chat deleted before", async () => {
+    await load();
+    context.answer(MethodName.MessageSearch, () => new MessageSearchResult(messages.slice(0, 1), 1000, true).toJson());
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c2").toJson());
+
+    const answer = await sources().messages.searchAsync("terminal", signal);
+
+    expect([answer.results, answer.total, answer.isCapped]).toEqual([[], 999, true]);
+  });
+
   it("says how long ago in minutes, hours, days, months and years, and just now under a minute", () => {
     const minute = 60_000;
 
