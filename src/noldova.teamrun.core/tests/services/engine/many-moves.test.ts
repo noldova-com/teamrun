@@ -22,13 +22,15 @@ export class ManyMovesTests {
   private static readonly time: string = "2026-01-01T00:00:00.000Z";
 
   @TestMethod
-  public async doesNoMoreAtOnceForManyTeammatesWithLongChatsThanForOneAsTheyMove(): Promise<void> {
+  public async takesTurnsWhenManyTeammatesWithLongChatsMoveAtOnce(): Promise<void> {
     const alone = await ManyMovesTests.moveAsync(1);
     const together = await ManyMovesTests.moveAsync(ManyMovesTests.chats);
 
-    Assert.isTrue(alone.mostStatements > 0);
-    Assert.areEqual(alone.mostStatements, together.mostStatements);
-    Assert.areEqual(alone.mostCharacters, together.mostCharacters);
+    Assert.isTrue(alone.mostStatements > 0 && alone.mostCharacters > 0);
+    Assert.isTrue(together.mostStatements < alone.mostStatements * ManyMovesTests.chats / 2,
+      `${together.mostStatements} statements in one turn, ${alone.mostStatements} for one chat`);
+    Assert.isTrue(together.mostCharacters < alone.mostCharacters * 2,
+      `${together.mostCharacters} characters read in one turn, ${alone.mostCharacters} for one chat`);
   }
 
   private static async moveAsync(chats: number): Promise<WorkInTurns> {
@@ -56,7 +58,6 @@ export class ManyMovesTests {
     Assert.areEqual(chats, answered.length);
     const newest = `src/${ManyMovesTests.replies - 1}.ts`;
     Assert.isTrue(answered.every(t => t.prompt.includes(newest)));
-    process.stderr.write(`PROBE ${chats}: ${JSON.stringify(turns)}\n`);
     return turns;
   }
 

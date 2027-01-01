@@ -16,7 +16,6 @@ export class WorkInTurns {
   private isEnded: boolean = false;
   public mostStatements: number = 0;
   public mostCharacters: number = 0;
-  public allCharacters: number = 0;
 
   public constructor(connection: SqlConnection) {
     this.watch(connection);
@@ -59,7 +58,6 @@ export class WorkInTurns {
   private note(): void {
     this.mostStatements = Math.max(this.mostStatements, this.statements);
     this.mostCharacters = Math.max(this.mostCharacters, this.characters);
-    this.allCharacters += this.characters;
     this.statements = 0;
     this.characters = 0;
   }
