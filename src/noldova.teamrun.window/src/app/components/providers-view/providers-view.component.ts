@@ -340,6 +340,7 @@ export class ProvidersViewComponent {
   }
 
   protected async search(): Promise<void> {
+    this.error.set(null);
     this.searchRunning.set(true);
     const [, ...finished] = await Promise.all([this.store.refreshTools(this.report), ...this.store.kinds().map(t => this.searchKind(t.id))]);
     this.searchFailed.set(finished.includes(false));
