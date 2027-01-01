@@ -50,7 +50,7 @@ import type {
   WorkItem
 } from "@noldova/desktop.runtime";
 import type { Exception } from "@noldova/context.exceptions";
-import type { JsonObject, JsonValue } from "@noldova/context.json";
+import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
 import type {
   AppLook,
   AutomationCheck,
@@ -6137,4 +6137,299 @@ export declare class Pages {
    * logged with the failure's kind, and the rest are still swept; a listing of the chats that fails is logged and ends the sweep.
    */
   public sweepAsync(): Promise<void>;
+}
+
+/**
+ * The kinds of message the speech process takes and answers with, one JSON object on each line of its standard input and output.
+ */
+export declare enum VoiceEngineMessage {
+  /** Adds recorded sound to a dictation. */
+  Hear = "Hear",
+  /** Ends a dictation. */
+  HearEnd = "HearEnd",
+  /** Says one sentence. */
+  Say = "Say",
+  /** Ends a text being said. */
+  SayEnd = "SayEnd",
+  /** Stops saying a text. */
+  SayStop = "SayStop",
+  /** Answers with what a dictation holds so far, or at its end. */
+  Heard = "Heard",
+  /** Answers with a piece of a sentence's sound. */
+  Sound = "Sound",
+  /** Answers that a text was said to its end. */
+  Said = "Said",
+  /** Answers that a dictation or a sentence failed. */
+  Failed = "Failed"
+}
+
+/** Sound as samples from -1 to 1. */
+export interface ISherpaWave {
+  /** The samples. */
+  readonly samples: Float32Array;
+  /** How many samples make a second. */
+  readonly sampleRate: number;
+}
+
+/** The sound given to the recognizer for one reading. */
+export interface ISherpaStream {
+  /**
+   * Adds sound.
+   * @param wave The sound.
+   */
+  acceptWaveform(wave: ISherpaWave): void;
+}
+
+/** What the recognizer read. */
+export interface ISherpaHeard {
+  /** The words. */
+  readonly text: string;
+}
+
+/** The speech library's recognizer, with its model loaded. */
+export interface ISherpaRecognizer {
+  /** Makes an empty stream. */
+  createStream(): ISherpaStream;
+  /**
+   * Reads a stream.
+   * @param stream The stream.
+   */
+  decodeAsync(stream: ISherpaStream): Promise<ISherpaHeard>;
+}
+
+/** The speech library's speaker, with its model loaded. */
+export interface ISherpaSpeaker {
+  /**
+   * Makes the sound of a text. `onProgress` gets each new piece and returns 0 to stop.
+   * @param request The text and how to say it.
+   */
+  generateAsync(request: { readonly text: string; readonly enableExternalBuffer: boolean; readonly generationConfig: object;
+    readonly onProgress: (progress: { readonly samples: Float32Array }) => number }): Promise<ISherpaWave>;
+}
+
+/** What TeamRun uses of the speech library. */
+export interface ISherpa {
+  /** Makes recognizers. */
+  readonly OfflineRecognizer: { createAsync(config: object): Promise<ISherpaRecognizer> };
+  /** Makes speakers. */
+  readonly OfflineTts: { createAsync(config: object): Promise<ISherpaSpeaker> };
+  /** The settings of one generation. */
+  readonly GenerationConfig: new (config: object) => object;
+  /**
+   * Reads a WAV file.
+   * @param file The file's path.
+   * @param enableExternalBuffer Whether the samples stay in the library's memory.
+   */
+  readWave(file: string, enableExternalBuffer: boolean): ISherpaWave;
+}
+
+/** Turns speech into words. */
+export interface IVoiceHearing {
+  /**
+   * Reads the words in a piece of sound.
+   * @param samples The sound, 16,000 samples a second.
+   */
+  hearAsync(samples: Float32Array): Promise<string>;
+}
+
+/** Turns text into speech. */
+export interface IVoiceSpeech {
+  /**
+   * Says a text, piece by piece.
+   * @param text The text.
+   * @param goesOn Whether the text is still wanted.
+   * @param canWait Whether enough sound is ahead that the next piece can wait.
+   * @param onSound Takes each piece, 24,000 samples a second.
+   */
+  sayAsync(text: string, goesOn: () => boolean, canWait: () => boolean, onSound: (sound: Float32Array) => void): Promise<void>;
+}
+
+/** What a dictation holds. */
+export declare class Understood {
+  /** The words that no longer change. */
+  public readonly certain: string;
+  /** The words after them, which more sound can still change. */
+  public readonly possible: string;
+
+  /**
+   * Initializes the words.
+   * @param certain The words that no longer change.
+   * @param possible The words that can still change.
+   */
+  public constructor(certain: string, possible: string);
+}
+
+/** One dictation: collects its sound and reads it again as it grows, settling the words before each pause. */
+export declare class Dictation {
+  /**
+   * Starts an empty dictation.
+   * @param understand Reads the words in a piece of sound.
+   */
+  public constructor(understand: (sound: Float32Array) => Promise<string>);
+
+  /** Whether enough new sound came since the last reading. */
+  public get isDue(): boolean;
+
+  /**
+   * Adds sound.
+   * @param sound The sound, 16,000 samples a second.
+   */
+  public add(sound: Float32Array): void;
+
+  /**
+   * Reads the sound that isn't settled yet.
+   * @param isEnd Whether the dictation is over, which makes every word certain.
+   */
+  public understandAsync(isEnd: boolean): Promise<Understood>;
+}
+
+/** Hears with the speech library. Loads its model at the first use, and again at the next one when that failed. */
+export declare class SherpaHearing implements IVoiceHearing {
+  /**
+   * Prepares hearing without loading its model.
+   * @param sherpa The speech library.
+   * @param folder Where the model is.
+   */
+  public constructor(sherpa: ISherpa, folder: VoiceFolder);
+  public hearAsync(samples: Float32Array): Promise<string>;
+}
+
+/** Speaks with the speech library. Loads its model at the first use, and again at the next one when that failed. */
+export declare class SherpaSpeech implements IVoiceSpeech {
+  /**
+   * Prepares speech without loading its model.
+   * @param sherpa The speech library.
+   * @param folder Where the model and the voice's sample are.
+   */
+  public constructor(sherpa: ISherpa, folder: VoiceFolder);
+  public sayAsync(text: string, goesOn: () => boolean, canWait: () => boolean, onSound: (sound: Float32Array) => void): Promise<void>;
+}
+
+/** Cuts the silence before and after a sentence's sound and fades its two ends. */
+export declare class SoundCutter {
+  /**
+   * Starts with no sound.
+   * @param least How many samples to hold before the first piece goes on.
+   * @param onSound Takes each piece.
+   */
+  public constructor(least: number, onSound: (sound: Float32Array) => void);
+
+  /** Whether the first piece went on. */
+  public get isBegun(): boolean;
+
+  /**
+   * Adds sound.
+   * @param sound The sound.
+   */
+  public add(sound: Float32Array): void;
+
+  /** Passes on what is left. */
+  public end(): void;
+}
+
+/** Brings each sentence's sound to the same loudness. */
+export declare class SoundLeveler {
+  /**
+   * Starts with no sound.
+   * @param canWait Whether more sound can be collected before the first piece goes on.
+   * @param onSound Takes each piece.
+   */
+  public constructor(canWait: () => boolean, onSound: (sound: Float32Array) => void);
+
+  /**
+   * Adds sound.
+   * @param sound The sound.
+   */
+  public add(sound: Float32Array): void;
+
+  /** Passes on what is left. */
+  public end(): void;
+}
+
+/** What the speech process does with each message. */
+export declare class VoiceEngine {
+  /**
+   * Starts with no dictation and no text.
+   * @param hearing Hears.
+   * @param speech Speaks.
+   * @param tell Takes each answer.
+   */
+  public constructor(hearing: IVoiceHearing, speech: IVoiceSpeech, tell: (message: JsonObject) => void);
+
+  /**
+   * Takes one message.
+   * @param message The message, of a {@link VoiceEngineMessage} kind.
+   * @throws JsonException when a field it needs is missing.
+   */
+  public take(message: JsonReader): void;
+}
+
+/** The folder of the speech library and its models. */
+export declare class VoiceFolder {
+  /** The folder's path. */
+  public readonly root: string;
+
+  /**
+   * Names the folder.
+   * @param root Its path.
+   */
+  public constructor(root: string);
+
+  /** Whether every file is there. */
+  public get exists(): boolean;
+  /** The speech library's folder. */
+  public get library(): string;
+  /** The voice's sample. */
+  public get voice(): string;
+
+  /**
+   * The path of one of hearing's files.
+   * @param file Its name.
+   */
+  public hearing(file: string): string;
+
+  /**
+   * The path of one of speech's files.
+   * @param file Its name.
+   */
+  public saying(file: string): string;
+}
+
+/** The speech process: starts it with the first message, and stops it after five minutes without a message or an answer. */
+export declare class VoiceProcess {
+  /**
+   * Prepares the process without starting it.
+   * @param context Starts the process.
+   * @param folder The speech library and its models.
+   * @param onMessage Takes each answer.
+   * @param onEnded Told each time the process ended or didn't start.
+   * @param timer Measures the five minutes.
+   * @param platform The system; on macOS the process starts through `sandbox-exec`, which refuses it network connections.
+   */
+  public constructor(context: IRuntimePartContext, folder: VoiceFolder, onMessage: (message: JsonReader) => void, onEnded: () => void, timer?: ITimer,
+    platform?: NodeJS.Platform);
+
+  /**
+   * Sends messages, starting the process when none runs. A start waits for the end of the process stopped before it.
+   * @param messages The messages, in order.
+   */
+  public tellAsync(...messages: readonly JsonObject[]): Promise<void>;
+
+  /** Stops the process and waits for its end. An answer that isn't a JSON object, or is longer than 4 MB, stops it too. */
+  public stopAsync(): Promise<void>;
+}
+
+/** Sound as text in a message: 16-bit samples in base64. */
+export declare class VoiceSound {
+  /**
+   * Reads the samples.
+   * @param sound The text.
+   */
+  public static toSamples(sound: string): Float32Array;
+
+  /**
+   * Writes the samples, cutting each to the range from -1 to 1.
+   * @param samples The samples.
+   */
+  public static fromSamples(samples: Float32Array): string;
 }
