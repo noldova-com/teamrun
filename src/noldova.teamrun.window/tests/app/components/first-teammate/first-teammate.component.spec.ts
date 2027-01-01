@@ -13,7 +13,7 @@ import { ProviderChoice } from "../../../../src/app/models/provider-choice";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { Resources } from "../../../../src/resources";
 import { FakeTerminalLauncher } from "../../../fixtures/fake-terminal-launcher.fixture";
-import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { FirstTeammatePart } from "../../../fixtures/first-teammate-part.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { ProviderStepPart } from "../../../fixtures/provider-step-part.fixture";
