@@ -3238,17 +3238,24 @@ export class ChatStoreService {
   public async discoverProfiles(report: (message: string, error: unknown) => void, kinds: readonly string[],
     checksSignIns: boolean = true): Promise<readonly DiscoveredProfile[] | null> {
     let profiles: readonly DiscoveredProfile[] | null = null;
+    const unused = kinds.filter(t => this.hasNoProviderOf(t));
     await this.attempt(async () => {
       const params = new ProviderProfileDiscoverParams(kinds, checksSignIns);
       profiles = ProviderProfileDiscovery.fromJson(await this.request(MethodName.ProviderProfileDiscover, params.toJson())).profiles;
       if (checksSignIns)
-        this.noteSignIns(kinds, profiles);
+        this.noteSignIns(kinds, unused, profiles);
     }, report);
     return profiles;
   }
 
-  private noteSignIns(kinds: readonly string[], profiles: readonly DiscoveredProfile[]): void {
-    const signedOut = kinds.filter(t => profiles.filter(u => u.kind === t).every(u => u.authStatus === AuthStatus.LoggedOut || u.authStatus === AuthStatus.Expired));
+  private hasNoProviderOf(kind: string): boolean {
+    return !this.providersSignal().some(t => t.kind === kind);
+  }
+
+  private noteSignIns(kinds: readonly string[], unused: readonly string[], profiles: readonly DiscoveredProfile[]): void {
+    const searched = this.kinds().filter(t => unused.includes(t.id) && this.hasNoProviderOf(t.id) && !Object.isNull(t.profile)).map(t => t.id);
+    const signedOut = searched.filter(t => profiles.filter(u => u.kind === t)
+      .every(u => u.authStatus === AuthStatus.LoggedOut || u.authStatus === AuthStatus.Expired));
     this.kindsWithoutSignInSignal.update(t => new Set([...[...t].filter(u => !kinds.includes(u)), ...signedOut]));
   }
 
@@ -5460,6 +5467,7 @@ export class ChatStoreService {
   private setProviders(providers: readonly Provider[]): void {
     const previous = this.providersSignal();
     this.providersSignal.set(providers);
+    this.kindsWithoutSignInSignal.update(t => new Set([...t].filter(u => this.hasNoProviderOf(u))));
     const signedIn = providers.filter(t => previous.some(u => u.id === t.id && u.authStatus !== AuthStatus.LoggedIn) && t.authStatus === AuthStatus.LoggedIn)
       .map(t => t.id);
     const fixed = new Set([...providers.filter(t => previous.find(u => u.id === t.id)?.enabled === false && t.enabled).map(t => t.id), ...signedIn]);

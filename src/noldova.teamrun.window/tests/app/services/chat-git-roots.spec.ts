@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ChatGitRoots } from "../../../src/app/services/chat-git-roots";
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
+import { EngineResync } from "../../../src/app/services/engine-resync";
 import { Resources } from "../../../src/resources";
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import type { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
@@ -380,78 +381,252 @@ describe("ChatGitRoots", () => {
 
   describe("in a chat without a folder", () => {
     const own = "D:\\chats\\c3";
+    const nested = `${own}\\lib`;
     const kept = Chat.fromJson({ ...loose.toJson(), folder: own, ownFolder: own });
+    const commit = "a".repeat(40);
     let heads: Map<string, string | null>;
+    let watching: string[];
 
-    const foldersOf = (method: string): readonly string[] => context.requests.filter(t => t.method === method).map(t => GitFolderParams.fromJson(t.parameters).folder);
-    const startAsync = async (folders: readonly string[]): Promise<void> => {
+    const topOf = (folder: string): string | null =>
+      [...heads.keys()].filter(t => folder === t || folder.startsWith(`${t}\\`)).sort((t, u) => u.length - t.length)[0] ?? null;
+    const counted = (method: string): number => context.requests.filter(t => t.method === method).length;
+    const settleAsync = async (): Promise<void> => {
+      let seen = -1;
+      await Wait.until(() => {
+        const count = context.requests.length;
+        const isQuiet = count === seen;
+        seen = count;
+        expect(isQuiet).toBe(true);
+      });
+    };
+    const listAsync = async (written: readonly string[]): Promise<void> => {
       await create(null);
       context.answer(MethodName.ChatList, t => Object.isNull(ChatListParams.fromJson(t).projectId) ? [kept.toJson()] : [SampleData.conversation.toJson()])
-        .answer(MethodName.ChatWrittenFolders, () => new ChatWrittenFolders(folders).toJson())
-        .answerModule(GitNames.watchMethod, () => null)
-        .answerModule(GitNames.unwatchMethod, () => null)
+        .answer(MethodName.ChatWrittenFolders, () => held?.promise ?? new ChatWrittenFolders(written).toJson())
+        .answerModule(GitNames.watchMethod, t => {
+          watching.push(GitFolderParams.fromJson(t).folder);
+          return null;
+        })
+        .answerModule(GitNames.unwatchMethod, t => {
+          const at = watching.indexOf(GitFolderParams.fromJson(t).folder);
+          if (at >= 0)
+            watching.splice(at, 1);
+          return null;
+        })
+        .answerModule(GitNames.scanRepositoriesMethod, t => {
+          const top = topOf(GitFolderParams.fromJson(t).folder);
+          return (Object.isNull(top) ? new GitRepositoryScan(ScanEnd.Unreadable, []) : new GitRepositoryScan(ScanEnd.Repository, [top])).toJson();
+        })
         .answerModule(GitNames.statusMethod, t => {
-          const head = heads.get(GitFolderParams.fromJson(t).folder);
-          if (Object.isUndefined(head))
-            throw new Error("Not a repository.");
+          const head = heads.get(topOf(GitFolderParams.fromJson(t).folder) ?? "") ?? null;
           return new GitStatus("main", head, null, [], false, "f", null, null).toJson();
         });
       context.emit(EventName.StateInvalidated, null);
       await Wait.until(() => expect(store.conversation("c3")?.ownFolder).toBe(own));
+    };
+    const startAsync = async (written: readonly string[]): Promise<void> => {
+      await listAsync(written);
       provide();
       await store.conversationInView("c3");
+      await Wait.until(() => expect(watching).toContain(own));
     };
+    const changed = (folder: string): void => context.emitModule(GitNames.changedEvent, new GitChanged(folder).toJson());
 
     beforeEach(() => {
       heads = new Map([[own, null]]);
+      watching = [];
     });
 
-    it("gives its own folder, and those written inside it, only from that repository's first commit on", async () => {
+    it("gives its own folder, and those written inside it, only from that repository's first commit on, and then follows it no longer", async () => {
       await startAsync([`${own}\\src`, "D:\\api", own]);
-      await Wait.until(() => expect(foldersOf(GitNames.statusMethod)).toEqual([own, `${own}\\src`]));
+      await settleAsync();
+      expect([roots(), watching]).toEqual([["D:\\api"], [own]]);
+
+      const reads = counted(GitNames.statusMethod);
+      changed("D:\\api");
+      changed(own);
+      await Wait.until(() => expect(counted(GitNames.statusMethod)).toBe(reads + 1));
       expect(roots()).toEqual(["D:\\api"]);
 
-      context.emitModule(GitNames.changedEvent, new GitChanged("D:\\api").toJson());
-      context.emitModule(GitNames.changedEvent, new GitChanged(own).toJson());
-      await Wait.until(() => expect(foldersOf(GitNames.statusMethod)).toEqual([own, `${own}\\src`, own]));
-      expect(roots()).toEqual(["D:\\api"]);
+      heads.set(own, commit);
+      changed(own);
 
-      heads.set(own, "a".repeat(40));
-      context.emitModule(GitNames.changedEvent, new GitChanged(own).toJson());
       await Wait.until(() => expect(roots()).toEqual([own, "D:\\api", `${own}\\src`]));
-      context.emitModule(GitNames.changedEvent, new GitChanged(own).toJson());
-      expect(foldersOf(GitNames.statusMethod).length).toBe(4);
+      await Wait.until(() => expect(watching).toEqual([]));
     });
 
-    it("gives a clone inside its own folder while that folder has no commit, and reads a folder without one again only after a resync that lists a new one", async () => {
-      heads.set(`${own}\\clone`, "b".repeat(40));
-      await startAsync([`${own}\\notes`, `${own}\\clone`]);
+    it.each([
+      { title: "the one inside first", order: [nested, own], between: [`${nested}\\src`] },
+      { title: "its own first", order: [own, nested], between: [own, `${own}\\docs`] }
+    ])("gives each folder only from its own repository's first commit on, with two repositories and $title", async ({ order, between }) => {
+      heads.set(nested, null);
+      await startAsync([`${nested}\\src`, `${own}\\docs`, own]);
+      await Wait.until(() => expect(watching).toEqual([own, `${nested}\\src`]));
+      await settleAsync();
+      expect(roots()).toEqual([]);
 
-      await Wait.until(() => expect(roots()).toEqual([`${own}\\clone`]));
+      const commitAsync = async (repository: string): Promise<void> => {
+        heads.set(repository, commit);
+        changed(repository === own ? own : `${nested}\\src`);
+        await settleAsync();
+      };
+      for (const repository of order.slice(0, 1))
+        await commitAsync(repository);
+      expect(roots()).toEqual(between);
+
+      for (const repository of order.slice(1))
+        await commitAsync(repository);
+
+      expect([roots(), watching]).toEqual([[own, `${own}\\docs`, `${nested}\\src`], []]);
+    });
+
+    it("finds a repository made inside it later, at the next change of its own folder", async () => {
+      await startAsync([`${nested}\\src`]);
+      await settleAsync();
+      expect(roots()).toEqual([]);
+
+      heads.set(nested, commit);
+      changed(own);
+
+      await Wait.until(() => expect(roots()).toEqual([`${nested}\\src`]));
+      expect(watching).toEqual([own]);
+    });
+
+    it("hides a folder again after a resync that finds it in a new repository without a commit", async () => {
+      heads.set(own, commit);
+      await listAsync([`${nested}\\src`]);
+      provide();
+      await store.conversationInView("c3");
+      await Wait.until(() => expect(roots()).toEqual([`${nested}\\src`, own]));
+
+      heads.set(nested, null);
       context.emit(EventName.StateResyncRequested, null);
-      await Wait.until(() => expect(asks()).toBe(2));
-      await store.conversationInView("c1");
-      await Wait.until(() => expect(foldersOf(GitNames.unwatchMethod)).toEqual([own]));
 
-      expect(foldersOf(GitNames.statusMethod)).toEqual([own, `${own}\\notes`, `${own}\\clone`]);
-      expect(foldersOf(GitNames.watchMethod)).toEqual([own]);
+      await Wait.until(() => expect(roots()).toEqual([own]));
+      await Wait.until(() => expect(watching).toEqual([own, `${nested}\\src`]));
     });
 
-    it("gives nothing and says why in the log when Git can't follow that folder and its written folders can't be read", async () => {
-      heads.clear();
-      await create(null);
+    it.each([
+      { title: "the search fails", method: GitNames.scanRepositoriesMethod, answer: null },
+      { title: "the search names no repository", method: GitNames.scanRepositoriesMethod, answer: new GitRepositoryScan(ScanEnd.Repository, []) },
+      { title: "the status fails", method: GitNames.statusMethod, answer: null }
+    ])("reads a folder again at the next change when $title", async ({ method, answer }) => {
+      heads.set(nested, commit);
+      await listAsync([`${nested}\\src`]);
+      const working = context.handlerOf(method);
+      context.answerModule(method, t => {
+        if (!GitFolderParams.fromJson(t).folder.startsWith(nested))
+          return working(t);
+        if (Object.isNull(answer))
+          throw new Error("Git stopped.");
+        return answer.toJson();
+      });
+      provide();
+      await store.conversationInView("c3");
+      await Wait.until(() => expect(watching).toContain(own));
+      await settleAsync();
+      expect(roots()).toEqual([]);
+
+      context.answerModule(method, working);
+      changed(own);
+
+      await Wait.until(() => expect(roots()).toEqual([`${nested}\\src`]));
+    });
+
+    it.each([
+      { title: "the runtime connects again", again: (): void => EngineResync.request(context) },
+      { title: "it asks for a resync", again: (): void => context.emit(EventName.StateResyncRequested, null) }
+    ])("follows the same chat's folder once more when $title, and sees its first commit", async ({ title, again }) => {
       await startAsync([]);
-      await Wait.until(() => expect(asks()).toBe(1));
-      release?.();
+      await settleAsync();
+      if (title === "the runtime connects again")
+        watching = [];
+
+      again();
+      await Wait.until(() => expect(asks()).toBe(2));
+      await settleAsync();
+      expect([roots(), watching]).toEqual([[], [own]]);
+      heads.set(own, commit);
+      changed(own);
+
+      await Wait.until(() => expect(roots()).toEqual([own]));
+    });
+
+    it("says in the log when Git can't follow its folder, and follows it at the next resync, also while its written folders can't be read", async () => {
+      await listAsync([]);
+      const working = context.handlerOf(GitNames.watchMethod);
       context.fail(MethodName.ChatWrittenFolders, "Busy.").answerModule(GitNames.watchMethod, () => {
         throw new Error("No watcher.");
       });
-
       provide();
-
+      await store.conversationInView("c3");
       await Wait.until(() => expect(context.lines).toContain(Resources.formatChatFolderUnwatched(own, "Error: No watcher.")));
-      await Wait.until(() => expect(foldersOf(GitNames.statusMethod)).toEqual([own, own]));
-      expect(roots()).toEqual([]);
+      expect([roots(), watching]).toEqual([[], []]);
+
+      context.answerModule(GitNames.watchMethod, working);
+      context.emit(EventName.StateResyncRequested, null);
+
+      await Wait.until(() => expect(watching).toEqual([own]));
+    });
+
+    it("gives a folder the person added inside it at once", async () => {
+      await startAsync([]);
+      context.answer(MethodName.ChatFolderAdd, () => kept.withExtraFolders([nested], SampleData.timestamp).toJson());
+
+      await store.addFolder("c3", nested);
+
+      expect(roots()).toEqual([nested]);
+    });
+
+    it("follows nothing once another chat or none is shown", async () => {
+      await startAsync([]);
+      await store.conversationInView("c1");
+      await Wait.until(() => expect(watching).toEqual([]));
+      await store.conversationInView("c3");
+      await Wait.until(() => expect(watching).toEqual([own]));
+
+      store.conversationOutOfView("c1");
+      store.conversationOutOfView("c3");
+
+      await Wait.until(() => expect(watching).toEqual([]));
+      expect(store.shownConversationId()).toBeNull();
+    });
+
+    it.each([
+      { title: "its chat closes", end: (): void => store.conversationOutOfView("c3") },
+      { title: "the part stops", end: (): void => {
+        release?.();
+        release = null;
+      } }
+    ])("follows nothing when $title while its written folders load", async ({ end }) => {
+      await listAsync([]);
+      const loading = new DeferredResponse();
+      held = loading;
+      provide();
+      const shown = store.conversationInView("c3");
+      await Wait.until(() => expect(asks()).toBe(1));
+
+      end();
+      loading.resolve(new ChatWrittenFolders([]).toJson());
+      await shown;
+      await settleAsync();
+
+      expect([watching, counted(GitNames.watchMethod)]).toEqual([[], 0]);
+    });
+
+    it("starts no watch when its chat closes while Git is asked about its folder", async () => {
+      await listAsync([]);
+      const status = new DeferredResponse();
+      context.answerModule(GitNames.statusMethod, () => status.promise);
+      provide();
+      await store.conversationInView("c3");
+      await Wait.until(() => expect(counted(GitNames.statusMethod)).toBe(1));
+
+      store.conversationOutOfView("c3");
+      status.resolve(new GitStatus("main", null, null, [], false, "f", null, null).toJson());
+      await settleAsync();
+
+      expect([watching, counted(GitNames.watchMethod)]).toEqual([[], 0]);
     });
   });
 

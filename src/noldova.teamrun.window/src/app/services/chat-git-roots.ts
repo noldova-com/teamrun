@@ -10,7 +10,7 @@ import { computed, linkedSignal, signal, type Signal, type WritableSignal } from
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import type { IWindowPartContext } from "@noldova/desktop.window";
-import { GitChanged, GitFolderParams, GitNames, GitRepositoryScan, GitStatus, ScanEnd } from "@noldova/git.protocol";
+import { GitChanged, GitFolderParams, GitNames, GitRepositoryScan, ScanEnd } from "@noldova/git.protocol";
 import { GitFolder } from "@noldova/git.window";
 import { ChatWrittenFolders, ChatWrittenFoldersParams, ChatRewoundPayload, DetailEventPayload, EventName, FileChangeReader, MethodName, Organization }
   from "@noldova/teamrun.protocol";
@@ -18,6 +18,8 @@ import { ChatWrittenFolders, ChatWrittenFoldersParams, ChatRewoundPayload, Detai
 import { Resources } from "../../resources";
 import { FolderPlace } from "../models/folder-place";
 import { ChatStoreService } from "./chat-store.service";
+import { EngineResync } from "./engine-resync";
+import { FirstCommits } from "./first-commits";
 
 export class ChatGitRoots {
   private static readonly fileChanges: FileChangeReader = new FileChangeReader();
@@ -28,11 +30,10 @@ export class ChatGitRoots {
   private readonly store: ChatStoreService;
   private readonly written: WritableSignal<ReadonlyMap<string, readonly string[]>> = signal(new Map());
   private readonly repositories: WritableSignal<ReadonlyMap<string, boolean>> = signal(new Map());
-  private readonly committed: WritableSignal<ReadonlySet<string>> = signal(new Set());
-  private readonly uncommitted: Set<string> = new Set();
+  private readonly firstCommits: FirstCommits;
   private readonly subscriptions: readonly (() => void)[];
   private readonly hidden: () => void = () => this.keepShown();
-  private watched: string | null = null;
+  private stopped: boolean = false;
   private loading: boolean = false;
   private again: boolean = false;
   private againReply: string | null = null;
@@ -40,6 +41,7 @@ export class ChatGitRoots {
   private constructor(context: IWindowPartContext, store: ChatStoreService) {
     this.context = context;
     this.store = store;
+    this.firstCommits = new FirstCommits(context);
     this.roots = computed(() => this.rootsOf(store.shownConversationId()));
     this.chosen = linkedSignal<string | null, string | null>({
       source: store.shownConversationId,
@@ -51,10 +53,10 @@ export class ChatGitRoots {
     });
     this.subscriptions = [
       store.onShownConversationChanged(t => this.load(t, null)),
-      this.on(EventName.StateResyncRequested, () => this.load(store.shownConversationId(), null)),
+      EngineResync.on(context, () => this.resync()),
       this.on(EventName.OrganizationChanged, t => this.reloadIfIn(Organization.fromJson(t).id)),
       this.on(EventName.ChatRewound, t => this.reloadIfShown(ChatRewoundPayload.fromJson(t).chatId)),
-      context.onEvent(GitNames.changedEvent, t => void this.onGitChangedAsync(GitChanged.fromJson(t).folder)),
+      context.onEvent(GitNames.changedEvent, t => this.firstCommits.onChanged(GitChanged.fromJson(t).folder)),
       ...[EventName.DetailAppended, EventName.DetailUpdated].map(t => this.on(t, u => this.note(DetailEventPayload.fromJson(u))))
     ];
     globalThis.addEventListener(Resources.pageHideEvent, this.hidden);
@@ -108,8 +110,14 @@ export class ChatGitRoots {
     const folder = this.store.folderOf(chatId);
     const own = this.ownFolderOf(chatId);
     const written = [...this.written().get(chatId) ?? []].reverse().filter(t => t !== folder || t === own || this.repositories().get(t) === true);
-    const all = [...new Set([...written, ...(Object.isNull(folder) ? [] : [folder]), ...this.store.conversation(chatId)?.extraFolders ?? []])];
-    return Object.isNull(own) || this.committed().has(own) ? all : all.filter(t => !FolderPlace.isWithin(t, own) || this.committed().has(t));
+    const added = this.store.conversation(chatId)?.extraFolders ?? [];
+    const all = [...new Set([...written, ...(Object.isNull(folder) ? [] : [folder]), ...added])];
+    return Object.isNull(own) ? all : all.filter(t => !FolderPlace.isWithin(t, own) || added.includes(t) || this.firstCommits.committed().has(t));
+  }
+
+  private foldersInside(chatId: string): readonly string[] {
+    const own = this.ownFolderOf(chatId);
+    return Object.isNull(own) ? [] : [...new Set([own, ...(this.written().get(chatId) ?? []).filter(t => FolderPlace.isWithin(t, own))])];
   }
 
   private ownFolderOf(chatId: string): string | null {
@@ -143,9 +151,16 @@ export class ChatGitRoots {
       this.load(chatId, payload.messageId);
   }
 
+  private resync(): void {
+    this.firstCommits.renewWatches();
+    this.load(this.store.shownConversationId(), null);
+  }
+
   private load(chatId: string | null, messageId: string | null): void {
-    if (Object.isNull(chatId))
+    if (Object.isNull(chatId)) {
+      this.firstCommits.follow([], false);
       return;
+    }
     if (this.loading) {
       this.againReply = !this.again || this.againReply === messageId ? messageId : null;
       this.again = true;
@@ -159,14 +174,13 @@ export class ChatGitRoots {
     const folders = await this.readAsync(chatId, messageId);
     const folder = this.store.folderOf(chatId);
     const own = this.ownFolderOf(chatId);
-    await this.followAsync(own);
     if (!Object.isNull(folder) && Object.isNull(own) && folders?.includes(folder) === true && (Object.isNull(messageId) || !this.repositories().has(folder)))
       await this.scanAsync(folder);
     if (!Object.isNull(folders))
       this.written.set(new Map(this.written()).set(chatId, Object.isNull(messageId) ? folders
         : [...(this.written().get(chatId) ?? []).filter(t => !folders.includes(t)), ...folders]));
-    if (!Object.isNull(own))
-      await this.readInsideAsync(own, folders ?? [], !Object.isNull(messageId));
+    if (!this.stopped && chatId === this.store.shownConversationId())
+      this.firstCommits.follow(this.foldersInside(chatId), Object.isNull(messageId));
     this.loading = false;
     if (this.again) {
       this.again = false;
@@ -195,47 +209,9 @@ export class ChatGitRoots {
     }
   }
 
-  private async readInsideAsync(own: string, folders: readonly string[], readsAgain: boolean): Promise<void> {
-    for (const folder of folders)
-      if (folder !== own && FolderPlace.isWithin(folder, own) && !this.committed().has(own) && (readsAgain || !this.uncommitted.has(folder)))
-        await this.readCommitAsync(folder);
-  }
-
-  private async onGitChangedAsync(folder: string): Promise<void> {
-    if (folder === this.watched)
-      await this.readCommitAsync(folder);
-  }
-
-  private async followAsync(own: string | null): Promise<void> {
-    const previous = this.watched;
-    if (previous === own)
-      return;
-    this.watched = own;
-    for (const [method, target] of [[GitNames.unwatchMethod, previous], [GitNames.watchMethod, own]] as const)
-      if (!Object.isNull(target))
-        await this.context.requestAsync(method, new GitFolderParams(target).toJson())
-          .catch((error: unknown) => this.context.log(Resources.formatChatFolderUnwatched(target, String(error))));
-    if (!Object.isNull(own))
-      await this.readCommitAsync(own);
-  }
-
-  private async readCommitAsync(folder: string): Promise<void> {
-    if (this.committed().has(folder))
-      return;
-    try {
-      const status = GitStatus.fromJson(await this.context.requestAsync(GitNames.statusMethod, new GitFolderParams(folder).toJson()));
-      if (!Object.isNull(status.head))
-        this.committed.update(t => new Set([...t, folder]));
-      else
-        this.uncommitted.add(folder);
-    }
-    catch {
-      this.uncommitted.add(folder);
-    }
-  }
-
   private stop(): void {
-    void this.followAsync(null);
+    this.stopped = true;
+    this.firstCommits.follow([], false);
     for (const unsubscribe of this.subscriptions)
       unsubscribe();
     globalThis.removeEventListener(Resources.pageHideEvent, this.hidden);

@@ -10232,6 +10232,52 @@ describe("ComposerComponent", () => {
         expect(hint()).toBe(Resources.formatNoProviderYet(["Codex", "Claude Code", "Grok"], []));
       });
 
+      it.each([
+        { title: "before the search", during: false },
+        { title: "until the search is under way", during: true }
+      ])("doesn't say a kind isn't signed in when its only provider was in use $title and is removed since, for its sign-in is kept", async ({ during }) => {
+        await start(["codex"], []);
+        const store = ChatStoreService.of(context);
+        const empty = new ProviderProfileDiscovery([]).toJson();
+        const answer = new DeferredResponse();
+        context.answer(MethodName.ProviderDelete, () => null)
+          .answer(MethodName.ProviderProfileDiscover, () => answer.promise);
+        context.emit(EventName.ProviderUpdated, SampleData.provider.toJson());
+        await Wait.until(() => expect(store.providers().length).toBe(1));
+
+        const search = store.discoverProfiles(() => undefined, ["codex"]);
+        if (during)
+          await store.removeProvider(SampleData.provider.id);
+        answer.resolve(empty);
+        await search;
+        if (!during)
+          await store.removeProvider(SampleData.provider.id);
+
+        await Wait.until(() => expect(hint()).toBe(Resources.formatNoProviderYet(["Codex"], [])));
+      });
+
+      it("forgets that a kind isn't signed in once a provider of it is added, also after that provider is removed", async () => {
+        await start(["codex"], []);
+        const store = ChatStoreService.of(context);
+        context.answer(MethodName.ProviderDelete, () => null);
+        await store.discoverProfiles(() => undefined, ["codex"]);
+        await Wait.until(() => expect(hint()).toBe(Resources.formatNoProviderYet([], ["Codex"])));
+
+        context.emit(EventName.ProviderUpdated, SampleData.provider.toJson());
+        await Wait.until(() => expect(store.providers().length).toBe(1));
+        await store.removeProvider(SampleData.provider.id);
+
+        await Wait.until(() => expect(hint()).toBe(Resources.formatNoProviderYet(["Codex"], [])));
+      });
+
+      it("only says that a kind was found when TeamRun can't search its sign-ins", async () => {
+        await start(["codex", "grok"], []);
+
+        await ChatStoreService.of(context).discoverProfiles(() => undefined, ["codex", "grok"]);
+
+        await Wait.until(() => expect(hint()).toBe(Resources.formatNoProviderYet(["Grok"], ["Codex"])));
+      });
+
       it("names only the installed kinds once a later search of this computer fails", async () => {
         await start(["grok"], ["claude"]);
         await Wait.until(() => expect(hint()).toBe(Resources.formatNoProviderYet(["Claude Code", "Grok"], [])));
