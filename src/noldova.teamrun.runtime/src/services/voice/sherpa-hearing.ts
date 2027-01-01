@@ -29,7 +29,14 @@ export class SherpaHearing implements IVoiceHearing {
   }
 
   private earAsync(): Promise<ISherpaRecognizer> {
-    return this.ear ??= this.sherpa.OfflineRecognizer.createAsync({
+    return this.ear ??= this.openAsync().catch((error: unknown) => {
+      this.ear = null;
+      throw error;
+    });
+  }
+
+  private openAsync(): Promise<ISherpaRecognizer> {
+    return this.sherpa.OfflineRecognizer.createAsync({
       featConfig: { sampleRate: Resources.voiceHearRate, featureDim: Resources.voiceHearFeatures },
       modelConfig: {
         transducer: { encoder: this.folder.hearing("encoder.int8.onnx"), decoder: this.folder.hearing("decoder.int8.onnx"), joiner: this.folder.hearing("joiner.int8.onnx") },

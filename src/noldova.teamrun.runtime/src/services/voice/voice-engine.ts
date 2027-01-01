@@ -59,7 +59,7 @@ export class VoiceEngine {
       }
       case VoiceEngineMessage.SayEnd: {
         this.speaking = this.speaking.then(() => {
-          if (!this.stopped.delete(id))
+          if (!this.stopped.has(id))
             this.tell({ [Resources.voiceTypeKey]: VoiceEngineMessage.Said, [Resources.voiceIdKey]: id });
         });
         break;
@@ -67,6 +67,7 @@ export class VoiceEngine {
       case VoiceEngineMessage.SayStop: {
         this.stopped.add(id);
         this.saidUntil = 0;
+        this.speaking = this.speaking.then(() => void this.stopped.delete(id));
         break;
       }
     }
@@ -86,6 +87,7 @@ export class VoiceEngine {
     }
     catch (error) {
       this.dictations.delete(id);
+      this.ending.delete(id);
       this.fail(id, error);
     }
     finally {

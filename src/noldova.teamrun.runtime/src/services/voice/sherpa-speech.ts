@@ -52,7 +52,14 @@ export class SherpaSpeech implements IVoiceSpeech {
   }
 
   private mouthAsync(): Promise<ISherpaSpeaker> {
-    return this.mouth ??= this.sherpa.OfflineTts.createAsync({
+    return this.mouth ??= this.openAsync().catch((error: unknown) => {
+      this.mouth = null;
+      throw error;
+    });
+  }
+
+  private openAsync(): Promise<ISherpaSpeaker> {
+    return this.sherpa.OfflineTts.createAsync({
       model: {
         pocket: {
           lmFlow: this.folder.saying("lm_flow.int8.onnx"), lmMain: this.folder.saying("lm_main.int8.onnx"), encoder: this.folder.saying("encoder.onnx"),
