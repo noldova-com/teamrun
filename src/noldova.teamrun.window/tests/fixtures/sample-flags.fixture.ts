@@ -33,7 +33,8 @@ export class SampleFlags {
   }
 
   public static messageOf({ chatId, messageId, messageSequence, createdAt }: PersonFlag): Message {
-    return new Message(messageId, chatId, messageSequence, MessageAuthor.Provider, null, MessageStatus.Completed, [], null, createdAt, null, createdAt);
+    return new Message(messageId, chatId, messageSequence, MessageAuthor.Provider, "m0", MessageStatus.Completed, [], SampleData.provenance, createdAt,
+      createdAt, createdAt);
   }
 
   public static findIn(context: FakeWindowPartContext, ...flags: readonly PersonFlag[]): void {

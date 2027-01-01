@@ -28,6 +28,7 @@ import {
   Harness,
   Message,
   MessageAuthor,
+  MessageIdParams,
   MessageStatus,
   MethodName,
   PersonFlag,
@@ -202,7 +203,9 @@ describe("ConversationActions", () => {
 
   it.each([true, false])("stays at the message opened last in the same chat, when the first one's place is read before it: %s", async isReadFirst => {
     const reading = new DeferredResponse();
-    context.answer(MethodName.MessageSummary, () => reading.promise);
+    const flag = SampleFlags.of("f1", "Which branch?");
+    context.answer(MethodName.MessageSummary, t => MessageIdParams.fromJson(t).messageId === "r9" ? reading.promise
+      : ReplySummary.fromMessage(SampleFlags.messageOf(flag)).toJson());
     const answer = (): void => reading.resolve(ReplySummary.fromMessage(SampleData.reply).toJson());
     const showing = ConversationActions.showReplyAsync(context, store, "c1", "r9");
     if (isReadFirst) {
@@ -210,7 +213,7 @@ describe("ConversationActions", () => {
       await showing;
       expect(store.focus()?.messageId).toBe("r9");
     }
-    await ConversationActions.showFlagAsync(context, store, SampleFlags.of("f1", "Which branch?"));
+    await ConversationActions.showFlagAsync(context, store, flag);
     answer();
     await showing;
 
