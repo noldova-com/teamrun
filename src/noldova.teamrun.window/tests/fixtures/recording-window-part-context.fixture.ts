@@ -471,6 +471,10 @@ export class RecordingWindowPartContext implements IWindowPartContext {
     return shown.at(-1)?.text ?? null;
   }
 
+  public prepareDocument(_name: string, _instance: string): void {
+    throw new Error("The fixture prepares no documents.");
+  }
+
   public openDocument(name: string, instance: string, title: string, options?: IDocumentOptions): void {
     this.openedDocuments.push(new OpenedDocument(name, instance, title, options));
   }

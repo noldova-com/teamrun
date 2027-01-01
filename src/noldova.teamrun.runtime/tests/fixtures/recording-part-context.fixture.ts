@@ -239,6 +239,10 @@ export class RecordingPartContext implements IRuntimePartContext {
     return Promise.reject(new Error("The fixture keeps no lasting pseudo-terminals."));
   }
 
+  public readLastingPseudoTerminalsAsync(): Promise<never> {
+    return Promise.reject(new Error("The fixture keeps no lasting pseudo-terminals."));
+  }
+
   public readLastingPseudoTerminalHostAsync(): Promise<never> {
     return Promise.reject(new Error("The fixture runs no terminal host."));
   }
