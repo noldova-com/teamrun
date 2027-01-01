@@ -241,7 +241,7 @@ export class LightPagesReaderTests {
     const { messages } = await LightPagesReaderTests.pageAsync(host, id);
 
     Assert.areEqual("7-59", `${String(messages[0]?.sequence)}-${String(messages.at(-1)?.sequence)}`);
-    Assert.areEqual("1 0", `${trap.count(Resources.selectNewestMessagesByChat)} ${trap.count(Resources.selectMessagesBeforeSequence)}`);
+    Assert.areEqual("1 0", `${trap.count(Resources.selectNewestLight)} ${trap.count(Resources.selectLightBeforeSequence)}`);
   }
 
   @TestMethod
@@ -250,14 +250,14 @@ export class LightPagesReaderTests {
     const chat = await LightPagesReaderTests.fillAsync(host);
     const stop = new AbortController();
     using trap = new StatementTrap(host.context.database.connection, t => {
-      if (t.text === Resources.selectNewestMessagesByChat)
+      if (t.text === Resources.selectNewestLight)
         setImmediate(() => stop.abort());
       return t;
     });
 
     await Assert.throwsAsync(() => host.messages.pageAsync(new MessagePageParams(chat, null, null, 950, false, true), undefined, stop.signal), DOMException);
 
-    Assert.areEqual("1 0", `${trap.count(Resources.selectNewestMessagesByChat)} ${trap.count(Resources.selectMessagesBeforeSequence)}`);
+    Assert.areEqual("1 0", `${trap.count(Resources.selectNewestLight)} ${trap.count(Resources.selectLightBeforeSequence)}`);
   }
 
   private static endingWith(details: readonly MessageDetail[]): LightReply {

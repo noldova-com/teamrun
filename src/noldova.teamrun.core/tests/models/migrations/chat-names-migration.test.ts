@@ -135,6 +135,7 @@ export class ChatNamesMigrationTests {
       "IX_chats_projectId_updatedAt_id_listed", "IX_clearedPlans_chatId",
       "IX_messageFacts_chatId_sequence_attachments", "IX_messageFacts_chatId_sequence_plans", "IX_messageFacts_chatId_sequence_runningSubAgents",
       "IX_messageFacts_chatId_sequence_subAgents", "IX_messageFacts_chatId_sequence_written", "IX_messageFacts_chatId_teammateId_usage",
+      "IX_messageLights_chatId_sequence_format",
       "IX_messages_chatId_sequence_open", "IX_messages_chatId_status", "IX_messages_chatId_updatedAt",
       "IX_runOutputs_chatId", "IX_sessionReminders_chatId",
       "IX_sustainAttempts_chatId", "IX_waitingMessages_chatId", "IX_workChecks_chatId", "IX_workResults_chatId"].join(","),

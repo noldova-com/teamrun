@@ -245,7 +245,7 @@ export class MessageCompactionTests {
     const whole = await MessageCompactionTests.saveAllAsync(host, ids);
     await MessageCompactionTests.oweAsync(host);
     const resting = timer.delayed;
-    host.context.reclaimOwedSpace();
+    host.context.reclaimSpace();
     await resting;
     if (way === "closed")
       await host.context[Symbol.asyncDispose]();

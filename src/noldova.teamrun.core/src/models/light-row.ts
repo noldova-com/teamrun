@@ -13,23 +13,27 @@ import {
   DetailKind, FileChangeReader, type Message, MessageAuthor, MessageStatus, Resources as ProtocolResources, StepShortener
 } from "@noldova/teamrun.protocol";
 
+import type { ILightRow } from "../interfaces/i-light-row.js";
 import { Resources } from "../resources.js";
 import { ExpandedRecord } from "./expanded-record.js";
 import { ReplyCalls } from "./reply-calls.js";
 
-export class LightRow {
+export class LightRow implements ILightRow {
   private static readonly STEP_KINDS: readonly DetailKind[] = [DetailKind.Command, DetailKind.FileChange, DetailKind.SubAgent];
   private static readonly QUIET_STATUSES: readonly MessageStatus[] = [MessageStatus.Completed, MessageStatus.Moved, MessageStatus.Cancelled];
   private static readonly WAKE_SOURCES: readonly string[] = [ProtocolResources.wakeSource, ProtocolResources.wakeReceivedSource];
   private static readonly changes: FileChangeReader = new FileChangeReader();
 
   public readonly id: string;
+  public readonly sequence: number;
   public readonly isFolded: boolean;
   public readonly closesLine: boolean;
+  public readonly closesLineShown: boolean;
   public readonly length: number;
   public readonly height: number;
-  public readonly record: DataRecord;
   public readonly whole: DataRecord;
+  public readonly isCopied: boolean = false;
+  private readonly record: DataRecord;
   private readonly message: JsonObject;
   private readonly details: readonly JsonObject[];
   private readonly isWhole: boolean;
@@ -40,6 +44,7 @@ export class LightRow {
     const message = parsed ?? {};
     const details = message[ProtocolResources.detailsField];
     this.id = record.readString(Resources.idColumn);
+    this.sequence = record.readInteger(Resources.sequenceColumn);
     this.record = record;
     this.whole = Object.isNull(parsed) ? record : new ExpandedRecord(record, parsed);
     this.message = message;
@@ -53,8 +58,9 @@ export class LightRow {
     const said = texts.filter(t => !LightRow.isNested(t)).map(t => String(t[ProtocolResources.textField]).trim()).findLast(t => t.length > 0) ?? String.empty;
     const isReply = message[ProtocolResources.authorField] === MessageAuthor.Provider;
     this.isFolded = isReply && isElsewhere && isQuiet && (answersChat || said.length === 0) && !isAsked && !this.showsSomething();
-    this.closesLine = !isElsewhere && message[ProtocolResources.authorField] !== MessageAuthor.TeamRun
-      || isReply && this.hasEnded() && !this.isFolded && said.length > Resources.emptyReplyLength;
+    this.closesLineShown = !isElsewhere && message[ProtocolResources.authorField] !== MessageAuthor.TeamRun
+      || isReply && this.hasEnded() && said.length > Resources.emptyReplyLength;
+    this.closesLine = this.closesLineShown && !this.isFolded;
     this.height = Resources.rowHeight + Resources.textLineHeight * said.split(Resources.lineSeparator)
       .reduce((sum, t) => sum + Math.ceil(t.length / Resources.textLineLength), 0);
     this.length = this.details.reduce((sum, t) => sum + Number(t[Resources.storedSizeField] ?? 0), record.readString(Resources.jsonColumn).length);
@@ -62,6 +68,24 @@ export class LightRow {
 
   public get mayBeLight(): boolean {
     return this.isWhole && this.message[ProtocolResources.authorField] === MessageAuthor.Provider && this.hasEnded();
+  }
+
+  public get lacksCopy(): boolean {
+    return this.isReadable && this.hasEnded();
+  }
+
+  public get isReadable(): boolean {
+    return this.isWhole;
+  }
+
+  public get isCut(): boolean {
+    return this.mayBeLight && this.keptSteps().size < this.details.length;
+  }
+
+  public cutOf(message: Message): string {
+    const kept = this.keptSteps();
+    return JSON.stringify({ ...this.message, [ProtocolResources.detailsField]: this.details.filter(t => kept.has(t)),
+      [ProtocolResources.filesField]: message.files?.map(t => t.toJson()) });
   }
 
   public lightRecord(): DataRecord {

@@ -73,7 +73,7 @@ test("a chat that is open during the repair shows what came back, and the line b
     database.exec(`UPDATE messages SET json = json_set(json, '$.details', json_array(json_object('sequence', 0, 'kind', 'Text',
       'text', 'Question ' || sequence, 'payload', NULL, 'createdAt', createdAt))) WHERE json ->> '$.author' = 'User'`);
     database.prepare("VACUUM INTO ?").run(path.join(backups, `${DAILY}1-${stamp}.sqlite`));
-    database.exec("DELETE FROM messageContents");
+    database.exec("DELETE FROM messageContents; DELETE FROM messageLights");
   }
   finally {
     database.close();

@@ -11,7 +11,9 @@ import { createHash } from "node:crypto";
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
-import { DiskRoom, type IMessagePreparer, MessageMove, MessageShortening, MessagesService, Resources, StepPace, StoredValues, WorkerMessagePreparer } from "@noldova/teamrun.core";
+import {
+  DiskRoom, type IMessagePreparer, LightCopies, MessageMove, MessageShortening, MessagesService, Resources, StepPace, StoredValues, WorkerMessagePreparer
+} from "@noldova/teamrun.core";
 import { DetailKind, MessageDetail, SubAgent, SubAgentStatus } from "@noldova/teamrun.protocol";
 
 import { ControlledPreparer } from "../../fixtures/controlled-preparer.fixture.js";
@@ -356,7 +358,8 @@ export class MessageShorteningTests {
 
   private static shorteningOf(host: MessageChangeHost, preparer: IMessagePreparer, log: RecordingLog | null = null,
     room: DiskRoom = new DiskRoom(host.context.dataDirectory, 0)): MessageShortening {
-    return new MessageShortening(host.connection, new StoredValues(), room, log, new StepPace(new RecordedRests()), () => preparer);
+    return new MessageShortening(host.connection, new StoredValues(), new LightCopies(host.connection, host.context.messageTable), room, log,
+      new StepPace(new RecordedRests()), () => preparer);
   }
 
   private static async runAsync(host: MessageChangeHost, preparer: IMessagePreparer, log: RecordingLog | null = null, room?: DiskRoom): Promise<void> {

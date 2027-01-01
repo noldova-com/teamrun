@@ -4656,16 +4656,19 @@ export class ChatStoreService {
   }
 
   private fetchPage(conversationId: string, beforeSequence: number | null, afterSequence: number | null,
-    limit: number = Resources.messagePageSize, fills: boolean = false, abort: AbortSignal = new AbortController().signal): Promise<MessagePage> {
-    return this.learnPage(conversationId, () => this.readFilled(new MessagePageParams(conversationId, beforeSequence, afterSequence, limit, fills), abort));
+    limit: number = Resources.messagePageSize): Promise<MessagePage> {
+    const params = new MessagePageParams(conversationId, beforeSequence, afterSequence, limit);
+    return this.learnPage(conversationId, () => this.readPage(params, new AbortController().signal));
   }
 
-  private async readFilled(params: MessagePageParams, abort: AbortSignal): Promise<MessagePage> {
-    const { chatId, limit } = params;
-    let page = await this.readPage(params, abort);
-    for (let first = page.messages[0]; params.shortensSteps && page.messages.length < limit && page.hasEarlier && !Object.isUndefined(first);
-      first = page.messages[0]) {
-      const next = await this.readPage(new MessagePageParams(chatId, first.sequence, null, limit - page.messages.length, true), abort);
+  private fetchBlock(conversationId: string, beforeSequence: number, limit: number, abort: AbortSignal): Promise<MessagePage> {
+    return this.learnPage(conversationId, () => this.readFilled(conversationId, beforeSequence, limit, abort));
+  }
+
+  private async readFilled(chatId: string, beforeSequence: number, limit: number, abort: AbortSignal): Promise<MessagePage> {
+    let page = await this.readPage(new MessagePageParams(chatId, beforeSequence, null, limit, true, true), abort);
+    for (let first = page.messages[0]; page.messages.length < limit && page.hasEarlier && !Object.isUndefined(first); first = page.messages[0]) {
+      const next = await this.readPage(new MessagePageParams(chatId, first.sequence, null, limit - page.messages.length, true, true), abort);
       if (next.messages.length === 0)
         break;
       page = new MessagePage([...next.messages, ...page.messages], next.hasEarlier, page.hasLater, Math.max(page.count, next.count));
@@ -4829,7 +4832,7 @@ export class ChatStoreService {
     let page: MessagePage;
     try {
       page = await window.reads.runAsync(start, abort, () => read === HistoryRead.Block
-        ? this.fetchPage(window.conversationId, end, null, end - start, true, abort)
+        ? this.fetchBlock(window.conversationId, end, end - start, abort)
         : this.fetchView(window.conversationId, read === HistoryRead.Earlier ? end : null, read === HistoryRead.Earlier ? null : start - 1, end - start, abort),
         () => source.isAskedIn(start, end));
     }
