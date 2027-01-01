@@ -266,11 +266,6 @@ describe("Resources", () => {
     expect(Resources.formatForgetText("repo", 0)).toBe("\"repo\" and every chat under it are removed from TeamRun. The folder itself stays.");
     expect(Resources.formatForgetText("repo", 1)).toBe(`"repo" and every chat under it are removed from TeamRun. TeamRun then deletes its checkpoint, the saved state ${later}`);
     expect(Resources.formatForgetText("repo", 37)).toBe(`"repo" and every chat under it are removed from TeamRun. TeamRun then deletes its 37 checkpoints, the saved states ${later}`);
-    expect(Resources.formatForgetText("repo", 0)).toBe("\"repo\" and every chat under it are removed from TeamRun. The folder itself stays.");
-    expect(Resources.formatForgetText("repo", 1)).toBe("\"repo\" and every chat under it are removed from TeamRun, and its checkpoint, the saved state of "
-      + "its files that a rewind can put back, is deleted from disk. The folder itself stays.");
-    expect(Resources.formatForgetText("repo", 37)).toBe("\"repo\" and every chat under it are removed from TeamRun, and its 37 checkpoints, the saved states "
-      + "of its files that a rewind can put back, are deleted from disk. The folder itself stays.");
     expect(Resources.formatShowMore(2)).toBe("Show 2 more");
   });
 
