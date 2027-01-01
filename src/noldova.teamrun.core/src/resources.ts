@@ -1359,8 +1359,9 @@ export class Resources {
   public static readonly selectLastWorkReply: string = "SELECT m.id, m.chatId, m.status, t.endedAt FROM workMessages t JOIN messages m ON m.id = t.messageId "
     + "WHERE t.workId = ? AND t.isReply = 1 ORDER BY t.endedAt DESC, t.rowid DESC LIMIT 1";
   public static readonly endWork: string = "UPDATE works SET endedAt = ?, lastReplyId = ?, hiddenAt = ? WHERE id = ?";
-  public static readonly selectShownWorks: string = "SELECT w.id FROM works w JOIN messages m ON m.id = w.lastReplyId "
-    + "WHERE w.endedAt IS NOT NULL AND w.hiddenAt IS NULL AND m.chatId = ?";
+  public static readonly selectShownWorks: string = "SELECT w.id FROM works w WHERE w.endedAt IS NOT NULL AND w.hiddenAt IS NULL "
+    + "AND coalesce((SELECT l.chatId FROM messageLights l WHERE l.messageId = w.lastReplyId), "
+    + "(SELECT m.chatId FROM messages m WHERE m.id = w.lastReplyId)) = ?";
   public static readonly hideWorks: string = "UPDATE works SET hiddenAt = ? WHERE hiddenAt IS NULL AND endedAt IS NOT NULL "
     + "AND id IN (SELECT value FROM json_each(?))";
   public static readonly clearWorks: string = "UPDATE works SET hiddenAt = ? WHERE hiddenAt IS NULL AND endedAt IS NOT NULL "
@@ -1628,7 +1629,7 @@ export class Resources {
     + "JOIN messages ON messages.id = u.messageId WHERE u.contentId = 0 AND u.messageId NOT IN (SELECT value FROM json_each(?)) "
     + `AND messages.storedLength IS NULL AND NOT (messages.${Resources.isOpenReply}) AND NOT EXISTS (SELECT 1 ${Resources.stepsOfMessage}) `
     + `AND NOT EXISTS (SELECT 1 ${Resources.runningHelpersOfMessage}) LIMIT 1`;
-  public static readonly selectSameMessage: string = "SELECT id FROM messages WHERE id = ? AND json = ?";
+  public static readonly selectSameMessage: string = "SELECT id, chatId FROM messages WHERE id = ? AND json = ?";
   public static readonly storedValuesModule: string = "./stored-values.js";
   public static readonly storedValuesWorkerScript: string = "const { parentPort, workerData } = require('node:worker_threads'); "
     + "import(workerData.module).then(t => { "
@@ -2427,6 +2428,56 @@ export class Resources {
     + `SET (${Resources.formatAnswerColumns(String.empty)}, writtenFolders) = (${Resources.formatAnswerColumns("excluded.")}, excluded.writtenFolders)`
     + ` WHERE (${Resources.formatAnswerColumns(String.empty)}, writtenFolders) IS NOT (${Resources.formatAnswerColumns("excluded.")}, excluded.writtenFolders)`;
   public static readonly writtenFoldersMigrationId: string = "20261224040000_WrittenFolders";
+  public static readonly messageLightsMigrationId: string = "20270101020000_MessageLights";
+  public static readonly createMessageLights: readonly string[] = [
+    "CREATE TABLE messageLights (chatId TEXT NOT NULL, sequence INTEGER NOT NULL, messageId TEXT NOT NULL, createdAt TEXT NOT NULL, format INTEGER NOT NULL, "
+    + "length INTEGER NOT NULL, height INTEGER NOT NULL, isFolded INTEGER NOT NULL, closesLine INTEGER NOT NULL, "
+    + "isWhole INTEGER NOT NULL, token TEXT NOT NULL, json TEXT, PRIMARY KEY (chatId, sequence)) WITHOUT ROWID",
+    "CREATE UNIQUE INDEX UX_messageLights_messageId ON messageLights (messageId)",
+    "CREATE INDEX IX_messageLights_chatId_sequence_format ON messageLights (chatId, sequence, format)",
+    "CREATE TRIGGER messageLightsUpdate AFTER UPDATE OF id, chatId, sequence, status, json, createdAt ON messages BEGIN "
+    + "DELETE FROM messageLights WHERE chatId = old.chatId AND sequence = old.sequence; "
+    + "DELETE FROM messageLights WHERE chatId = new.chatId AND sequence = new.sequence; "
+    + "DELETE FROM messageLights WHERE messageId IN (old.id, new.id); END",
+    "CREATE TRIGGER messageLightsInsert AFTER INSERT ON messages BEGIN "
+    + "DELETE FROM messageLights WHERE chatId = new.chatId AND sequence = new.sequence; DELETE FROM messageLights WHERE messageId = new.id; END",
+    "CREATE TRIGGER messageLightsDelete AFTER DELETE ON messages BEGIN "
+    + "DELETE FROM messageLights WHERE chatId = old.chatId AND sequence = old.sequence; DELETE FROM messageLights WHERE messageId = old.id; END",
+    "CREATE TRIGGER messageLightsStepInsert AFTER INSERT ON openReplySteps BEGIN DELETE FROM messageLights WHERE messageId = new.messageId; END",
+    "CREATE TRIGGER messageLightsStepUpdate AFTER UPDATE ON openReplySteps BEGIN "
+    + "DELETE FROM messageLights WHERE messageId IN (old.messageId, new.messageId); END",
+    "CREATE TRIGGER messageLightsStepDelete AFTER DELETE ON openReplySteps BEGIN DELETE FROM messageLights WHERE messageId = old.messageId; END"
+  ];
+  public static readonly lightCopyFormat: number = 1;
+  public static readonly lightCopiesPerChat: number = 600;
+  public static readonly wholeCopyLength: number = 65_536;
+  public static readonly longestLightCopy: number = ProtocolResources.contentClipLength;
+  public static readonly claimMessageLight: string =
+    "INSERT OR REPLACE INTO messageLights (chatId, sequence, messageId, createdAt, format, length, height, isFolded, closesLine, isWhole, token, json) "
+    + "SELECT chatId, sequence, id, createdAt, 0, 0, 0, 0, 0, 0, ?, NULL FROM messages WHERE id = ? "
+    + `AND NOT (${Resources.isOpenReply}) AND NOT EXISTS (SELECT 1 ${Resources.stepsOfMessage}) AND NOT EXISTS (SELECT 1 ${Resources.runningHelpersOfMessage})`;
+  public static readonly publishMessageLight: string =
+    "UPDATE messageLights SET length = ?, height = ?, isFolded = ?, closesLine = ?, isWhole = ?, json = ?, format = ? "
+    + "WHERE chatId = ? AND sequence = ? AND messageId = ? AND token = ? AND json IS NULL";
+  public static readonly pruneMessageLights: string = "DELETE FROM messageLights WHERE chatId = ? AND sequence < "
+    + "(SELECT sequence FROM messages WHERE chatId = ? ORDER BY sequence DESC LIMIT 1 OFFSET ?)";
+  public static readonly heightColumn: string = "height";
+  public static readonly isFoldedColumn: string = "isFolded";
+  public static readonly closesLineColumn: string = "closesLine";
+  public static readonly isWholeColumn: string = "isWhole";
+  public static readonly lackingCopiesLimit: number = 60;
+  public static readonly selectListedChatIds: string = "SELECT id FROM chats WHERE archivedAt IS NULL ORDER BY updatedAt DESC, id DESC";
+  public static readonly selectLackingCopies: string =
+    "SELECT messages.id AS id FROM (SELECT p.chatId AS chatId, p.sequence AS sequence "
+    + "FROM (SELECT chatId, sequence FROM messages WHERE chatId = ? ORDER BY sequence DESC LIMIT ?) p "
+    + "WHERE NOT EXISTS (SELECT 1 FROM messageLights l INDEXED BY IX_messageLights_chatId_sequence_format "
+    + "WHERE l.chatId = p.chatId AND l.sequence = p.sequence AND l.format = ?) "
+    + "AND NOT EXISTS (SELECT 1 FROM messages o INDEXED BY IX_messages_chatId_sequence_open "
+    + `WHERE o.chatId = p.chatId AND o.sequence = p.sequence AND o.${Resources.isOpenReply}) ORDER BY p.sequence DESC LIMIT ?) w `
+    + "JOIN messages ON messages.chatId = w.chatId AND messages.sequence = w.sequence "
+    + "WHERE messages.id NOT IN (SELECT value FROM json_each(?)) ORDER BY w.sequence DESC";
+  public static readonly selectSomeCopy: string = "SELECT 1 FROM messageLights INDEXED BY IX_messageLights_chatId_sequence_format "
+    + "WHERE chatId = ? AND sequence >= ? AND sequence < ? AND format = ? LIMIT 1";
   public static readonly addWrittenFolders: string = "ALTER TABLE messageFacts ADD COLUMN writtenFolders TEXT";
   public static readonly writtenFoldersColumn: string = "writtenFolders";
   public static readonly saveWrittenFolders: string = "UPDATE messageFacts SET writtenFolders = ? WHERE messageId = ?";
@@ -2741,6 +2792,11 @@ export class Resources {
   public static readonly selectNewestMessagesByChat: string = Resources.formatMessagePageQuery("chatId = ?", "DESC");
   public static readonly selectMessagesBeforeSequence: string = Resources.formatMessagePageQuery("chatId = ? AND sequence < ?", "DESC");
   public static readonly selectMessagesAfterSequenceLimited: string = Resources.formatMessagePageQuery("chatId = ? AND sequence > ?", "ASC");
+  public static readonly selectNewestLight: string = Resources.formatLightPageQuery("p.chatId = ?", "DESC");
+  public static readonly selectLightBeforeSequence: string = Resources.formatLightPageQuery("p.chatId = ? AND p.sequence < ?", "DESC");
+  public static readonly selectLightAfterSequence: string = Resources.formatLightPageQuery("p.chatId = ? AND p.sequence > ?", "ASC");
+  public static readonly selectWholeMessagesByIds: string =
+    `SELECT ${Resources.storedColumns}, json FROM messages WHERE id IN (SELECT value FROM json_each(?))`;
   public static readonly selectEarlierMessagesEndedAfter: string =
     `SELECT ${Resources.storedColumns}, json FROM messages WHERE chatId = ? AND sequence < ? AND status <> '${MessageStatus.Pending}' AND (json_extract(${Resources.formatStoredJson(null)}, '$.endedAt') IS NULL OR json_extract(${Resources.formatStoredJson(null)}, '$.endedAt') > ?) `
     + "ORDER BY sequence DESC LIMIT ?";
@@ -5641,6 +5697,18 @@ export class Resources {
     return `SELECT ${Resources.storedColumns}, json ${page} (SELECT count(*) FROM (SELECT size, `
       + `sum(size) OVER (ORDER BY sequence ${direction} ROWS UNBOUNDED PRECEDING) AS total `
       + `FROM (SELECT sequence, min(${Resources.storedSizeOf}, ?) AS size ${page} ?)) `
+      + "WHERE total = size OR total <= ?)";
+  }
+
+  public static formatLightPageQuery(condition: string, direction: string): string {
+    const page = "FROM messages p LEFT JOIN messageLights l ON l.chatId = p.chatId AND l.sequence = p.sequence "
+      + `AND +l.format = ${Resources.lightCopyFormat} AND l.json IS NOT NULL `
+      + "LEFT JOIN messages m ON l.json IS NULL AND m.chatId = p.chatId AND m.sequence = p.sequence "
+      + `WHERE ${condition} ORDER BY p.sequence ${direction} LIMIT`;
+    return "SELECT coalesce(l.messageId, m.id) AS id, p.chatId AS chatId, p.sequence AS sequence, coalesce(l.createdAt, m.createdAt) AS createdAt, "
+      + "coalesce(l.json, m.json) AS json, l.length AS length, l.height AS height, l.isFolded AS isFolded, l.closesLine AS closesLine, "
+      + `l.isWhole AS isWhole ${page} (SELECT count(*) FROM (SELECT size, sum(size) OVER (ORDER BY sequence ${direction} ROWS UNBOUNDED PRECEDING) AS total `
+      + `FROM (SELECT p.sequence AS sequence, min(coalesce(octet_length(l.json), m.storedLength, octet_length(m.json)), ?) AS size ${page} ?)) `
       + "WHERE total = size OR total <= ?)";
   }
 

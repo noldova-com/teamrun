@@ -35,6 +35,7 @@ import { SharedMcpServersMigration } from "../../models/migrations/shared-mcp-se
 import { TeammatesMigration } from "../../models/migrations/teammates-migration.js";
 import { RunOutputsMigration } from "../../models/migrations/run-outputs-migration.js";
 import { MessageFactsMigration } from "../../models/migrations/message-facts-migration.js";
+import { MessageLightsMigration } from "../../models/migrations/message-lights-migration.js";
 import { MessageTextMigration } from "../../models/migrations/message-text-migration.js";
 import { WaitingMessagesMigration } from "../../models/migrations/waiting-messages-migration.js";
 import { HandoverSummariesMigration } from "../../models/migrations/handover-summaries-migration.js";
@@ -112,5 +113,5 @@ export class MigrationCatalog {
     new OwedComparisonsMigration(), new TeammateIssuesMigration(), new SpaceMovesMigration(),
     new FreedOrganizationChatsMigration(), new PushTextsMigration(), new IssueDecisionsMigration(), new HeldRepliesMigration(),
     new RefusedWindowsMigration(), new ArchivedChatsMigration(), new AccountOrdersMigration(), new WorkChecksMigration(),
-    new AutomationsMigration(), new WorksMigration(), new WorkResultsMigration()];
+    new AutomationsMigration(), new WorksMigration(), new WorkResultsMigration(), new MessageLightsMigration()];
 }

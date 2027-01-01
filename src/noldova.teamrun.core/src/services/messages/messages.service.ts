@@ -74,7 +74,8 @@ export class MessagesService implements IMessagesService {
     this.archived = new ArchivedChats(context);
     this.pages = new MessagePagesReader(context);
     this.shapes = new MessageShapesReader(this.table);
-    this.lightPages = new LightPagesReader(this.table, (ids, transaction) => this.listAskedAsync(ids, transaction));
+    this.lightPages = new LightPagesReader(this.table, (ids, transaction) => this.listAskedAsync(ids, transaction),
+      chatId => context.messageShortening.keepCopies(chatId), messageId => context.messageShortening.renewCopy(messageId));
   }
 
   public async listAsync(params: MessageListParams, transaction?: SqlTransaction): Promise<readonly Message[]> {
@@ -113,8 +114,8 @@ export class MessagesService implements IMessagesService {
 
   private async readPageAsync(params: MessagePageParams, transaction: SqlTransaction | undefined, signal: AbortSignal): Promise<MessagePage> {
     signal.throwIfAborted();
-    const messages = params.foldsReplies && !Object.isUndefined(transaction) ? await this.lightPages.readAsync(params, transaction, signal)
-      : await this.readWholeAsync(params, transaction, signal);
+    const messages = params.foldsReplies && !Object.isUndefined(transaction) && !await this.readsWholeAsync(params, transaction)
+      ? await this.lightPages.readAsync(params, transaction, signal) : await this.readWholeAsync(params, transaction, signal);
     await StepPace.hearStopAsync(signal);
     const first = messages[0];
     const last = messages.at(-1);
@@ -124,6 +125,11 @@ export class MessagesService implements IMessagesService {
     await StepPace.hearStopAsync(signal);
     return new MessagePage(messages, hasEarlier, hasLater, await this.nextSequenceAsync(params.chatId, transaction),
       await this.listAskedAsync(messages.filter(t => t.author === MessageAuthor.Provider).map(t => t.id), transaction));
+  }
+
+  private async readsWholeAsync({ chatId, beforeSequence, limit, shortensSteps, isAround }: MessagePageParams, transaction: SqlTransaction): Promise<boolean> {
+    return shortensSteps && !isAround && !Object.isNull(beforeSequence) && !await this.existsAsync(new MessageQuery(Resources.selectSomeCopy,
+      [chatId, beforeSequence - limit, beforeSequence, Resources.lightCopyFormat], MessageReach.none), transaction);
   }
 
   private async readWholeAsync(params: MessagePageParams, transaction: SqlTransaction | undefined, signal: AbortSignal): Promise<readonly Message[]> {

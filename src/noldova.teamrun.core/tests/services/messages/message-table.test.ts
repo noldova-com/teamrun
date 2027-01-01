@@ -408,9 +408,11 @@ export class MessageTableTests {
     await host.messages.updateAsync(stepped);
     const ended = stepped.withStatus(MessageStatus.Completed, "t2");
     await host.messages.updateFoundAsync(ended);
+    await host.context.messageShortening.whenEndedAsync();
     const read = await MessageTableTests.listStatementsAsync(host);
     await host.messages.updateAsync(OpenReply.withStep(reply, "again"));
     await host.messages.updateAsync(ended);
+    await host.context.messageShortening.whenEndedAsync();
     const readAgain = await MessageTableTests.listStatementsAsync(host);
 
     Assert.areEqual(Resources.selectMessageById, read.join("|"));
@@ -526,6 +528,7 @@ export class MessageTableTests {
     await using host = await CoreHost.createAsync();
     const ended = OpenReply.withSubAgentDone(await OpenReply.createAsync(host)).withStatus(MessageStatus.Completed, "t2");
     await host.messages.updateAsync(ended);
+    await host.context.messageShortening.whenEndedAsync();
     const whole = await OpenReply.readStoredAsync(host.context);
     const counts: string[] = [];
     let one: Message | null;

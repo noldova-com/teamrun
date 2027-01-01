@@ -89,6 +89,7 @@ export class AnswerMarkTests {
     using held = new HeldSave(host.context.database.connection, "INSERT INTO messages");
     await AnswerMarkTests.answerAsync(host, question);
     await BoundedWait.endAsync(held.reached.promise);
+    await host.context.messageShortening.whenEndedAsync();
     held.refusals = refusals;
 
     await BoundedWait.endAsync(host.engine.cancelChatAsync(new ChatIdParams(chat.id)));
@@ -114,6 +115,7 @@ export class AnswerMarkTests {
     using keeping = new HeldSave(host.context.database.connection, "INSERT INTO waitingMessages");
     await AnswerMarkTests.answerAsync(host, question);
     await BoundedWait.endAsync(held.reached.promise);
+    await host.context.messageShortening.whenEndedAsync();
     held.refusals = 1;
     await BoundedWait.endAsync(host.engine.cancelChatAsync(new ChatIdParams(chat.id)));
     await BoundedWait.endAsync(keeping.reached.promise);
@@ -153,6 +155,7 @@ export class AnswerMarkTests {
         throw new RangeError("TeamRun ended.");
       return result;
     });
+    await host.context.messageShortening.whenEndedAsync();
     held.refusals = refusals;
 
     await BoundedWait.endAsync(host.engine.cancelChatAsync(new ChatIdParams(chat.id)));
