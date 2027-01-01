@@ -558,6 +558,7 @@ export class ChatsService implements IChatsService {
     await transaction.executeAsync(new SqlQuery(Resources.deleteHandoverSummaries, [chat.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteRunOutputs, [chat.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteWorkChecks, [chat.id]));
+    await transaction.executeAsync(new SqlQuery(Resources.deleteWorkResults, [chat.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteBackgroundTasks, [chat.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteClearedPlans, [chat.id]));
     await transaction.executeAsync(new SqlQuery(Resources.deleteCreatedPullRequests, [chat.id]));
@@ -598,6 +599,7 @@ export class ChatsService implements IChatsService {
       await this.context.recordDeletionAsync(ChangeEntity.Message, id, transaction);
       await transaction.executeAsync(new SqlQuery(Resources.deleteMessageRunOutputs, [id]));
       await transaction.executeAsync(new SqlQuery(Resources.deleteWorkCheck, [id]));
+      await this.context.workResults.removeCheckAsync(id, transaction);
       await this.context.personFlags.removeMessageAsync(id, transaction);
       const message = this.table.reader.read(record);
       if (!Object.isNull(message))

@@ -1378,6 +1378,16 @@ export declare enum MethodName {
    */
   PullRequestTextSave = "PullRequestTextSave",
   /**
+   * Notes which pull requests of a repository were seen open. From the whole list, it answers with those of chats that were open before and aren't in it,
+   * for the window to read how each ended; from a part of it, with none. Parameters: `PullRequestsOpenParams`. Result: `CreatedPullRequestList`.
+   */
+  PullRequestsOpen = "PullRequestsOpen",
+  /**
+   * Notes how a chat's pull request ended. A merged one goes into the finished work once and publishes `WorksChanged`. Parameters:
+   * `PullRequestEndParams`. Result: `null`.
+   */
+  PullRequestEnd = "PullRequestEnd",
+  /**
    * Lists the issues teammates have. Payload: none. Result: `TeammateIssueList`.
    */
   TeammateIssueList = "TeammateIssueList",
@@ -4262,6 +4272,8 @@ export declare class Resources {
    * Name of an approval option's outcome field: `outcome`.
    */
   public static readonly outcomeField: string;
+  /** The field that says whether a command of a finished check failed. */
+  public static readonly isCommandFailedField: string;
   /**
    * Name of an approval option's scope field: `scope`.
    */
@@ -23169,6 +23181,59 @@ export declare class WorkingReply {
   public toJson(): JsonObject;
 }
 
+/** How something that came of finished work ended. */
+export declare enum WorkOutcome {
+  /** The chat's pull request was merged. */
+  Merged = "Merged",
+  /** A teammate checked the work. */
+  Checked = "Checked",
+  /** The check of the work failed. */
+  CheckFailed = "CheckFailed"
+}
+
+/**
+ * What came of finished work after its last reply: a merged pull request or an ended check.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class WorkResult {
+  /** The result's id: the pull request's page, or the checked reply with the check's end. */
+  public readonly id: string;
+  /** How it ended. */
+  public readonly outcome: WorkOutcome;
+  /** The points a check left open; 0 for anything else. */
+  public readonly points: number;
+  /** What it is about: the pull request's title, or what the check says the work does; it can be blank. */
+  public readonly text: string;
+  /** The chat it belongs to. */
+  public readonly chatId: string;
+  /** The checked reply, or `null` for a pull request. */
+  public readonly messageId: string | null;
+  /** The teammate who opened the pull request or checked the work, or `null` when it isn't known. */
+  public readonly teammateId: string | null;
+  /** When it ended, as ISO 8601. */
+  public readonly endedAt: string;
+  /** Whether one of the commands a finished check ran failed. */
+  public readonly isCommandFailed: boolean;
+
+  /**
+   * Initializes the value.
+   * @throws ArgumentException when the id, the chat or the end is blank.
+   * @throws ArgumentOutOfRangeException when `points` isn't a whole number of 0 or more.
+   */
+  public constructor(id: string, outcome: WorkOutcome, points: number, text: string, chatId: string, messageId: string | null, teammateId: string | null,
+    endedAt: string, isCommandFailed?: boolean);
+
+  /**
+   * Reads the value.
+   * @throws JsonException when a field is missing or malformed.
+   */
+  public static fromReader(reader: JsonReader): WorkResult;
+
+  /** Renders the value as JSON. */
+  public toJson(): JsonObject;
+}
+
 /**
  * The result of `WorkList`.
  * @remarks
@@ -23179,9 +23244,11 @@ export declare class WorkList {
   public readonly replies: readonly WorkingReply[];
   /** The finished work not seen or cleared yet, the newest first. */
   public readonly finished: readonly Work[];
+  /** What came of finished work and isn't seen or cleared yet, the newest first. */
+  public readonly results: readonly WorkResult[];
 
-  /** Initializes the value. */
-  public constructor(replies: readonly WorkingReply[], finished: readonly Work[]);
+  /** Initializes the value; without results, there are none. */
+  public constructor(replies: readonly WorkingReply[], finished: readonly Work[], results?: readonly WorkResult[]);
 
   /**
    * Reads the value from untrusted JSON.
@@ -23207,9 +23274,11 @@ export declare class WorkList {
 export declare class WorkClearParams {
   /** The last reply of each piece of work, as the list showed it. */
   public readonly replyIds: readonly string[];
+  /** The ids of the results to take out; none by default. */
+  public readonly resultIds: readonly string[];
 
   /** Initializes the value. */
-  public constructor(replyIds: readonly string[]);
+  public constructor(replyIds: readonly string[], resultIds?: readonly string[]);
 
   /**
    * Reads the value from untrusted JSON.
@@ -23716,6 +23785,78 @@ export declare class TeammateIssueList {
   public static fromJson(value: unknown, path?: string): TeammateIssueList;
 
   /** Renders the JSON object `fromJson` accepts. */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `PullRequestsOpen`: open pull requests of a repository.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class PullRequestsOpenParams {
+  /** The repository's host. */
+  public readonly host: string;
+  /** The repository's path on its host. */
+  public readonly path: string;
+  /** The numbers of its pull requests that were seen open. */
+  public readonly numbers: readonly number[];
+  /** Whether these are all its open pull requests, so that one that isn't among them is no longer open. */
+  public readonly isWhole: boolean;
+
+  /**
+   * Initializes the value.
+   * @throws ArgumentException when the host or the path is blank.
+   */
+  public constructor(host: string, path: string, numbers: readonly number[], isWhole: boolean);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): PullRequestsOpenParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `PullRequestEnd`.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class PullRequestEndParams {
+  /** The pull request's page. */
+  public readonly url: string;
+  /** Its title; blank when it isn't known. */
+  public readonly title: string;
+  /** When it was merged, as ISO 8601, or `null` when it was closed without a merge. */
+  public readonly mergedAt: string | null;
+
+  /**
+   * Initializes the value.
+   * @throws ArgumentException when `url` is blank.
+   */
+  public constructor(url: string, title: string, mergedAt: string | null);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): PullRequestEndParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
+   */
   public toJson(): JsonObject;
 }
 

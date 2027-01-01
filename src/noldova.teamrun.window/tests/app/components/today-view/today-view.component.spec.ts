@@ -15,7 +15,7 @@ import {
   OrganizationChat, OrganizationParent, PersonFlagIdParams, PlanStep,
   PlanStepStatus,
   QuestionOption,
-  ReplyPlan, TeammateLastReply, TeammatePlacement, type Work, WorkClearParams, WorkingReply, WorkList
+  ReplyPlan, TeammateLastReply, TeammatePlacement, type Work, WorkClearParams, WorkingReply, WorkList, WorkOutcome, WorkResult
 } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
@@ -656,6 +656,30 @@ describe("TodayViewComponent", () => {
       "Writer | Asked m4 | Release notes | 6 min"]]);
   });
 
+  it("lists a merged pull request and an ended check in the row of any finished work, and opens the chat or the checked reply", async () => {
+    today.reply("r2", "c2", "builder", 9, [], MessageStatus.Completed);
+    today.works = new WorkList([], [TodayPart.finished("m1", "The page is online", 3, "c3", "writer")], [
+      new WorkResult("https://github.com/noldova-com/app/pull/7", WorkOutcome.Merged, 0, "Draw the map", "c1", null, "builder", TodayPart.ago(4)),
+      new WorkResult("r2 x", WorkOutcome.Checked, 2, "The tracks are read.", "c2", "r2", "tester", TodayPart.ago(5)),
+      new WorkResult("r3 x", WorkOutcome.CheckFailed, 0, "TeamRun was closed during it.", "c4", "r3", "designer", TodayPart.ago(6))]);
+    await today.openAsync();
+    const heights = today.rows().map(t => t.getBoundingClientRect().height);
+
+    expect([today.headings(), today.texts()]).toEqual([["Finished 4 · 1 failed"], [
+      "Writer | The page is online | Release notes | 3 min",
+      "Builder | Merged Draw the map | Trail notes | 4 min",
+      "Tester | Checked, 2 points open The tracks are read. | Hut map | 5 min",
+      "Designer | Check failed TeamRun was closed during it. | German texts | 6 min"]]);
+    for (const height of heights)
+      AppearanceFixture.expectPixels(height, Required.of(heights[0]));
+
+    await today.pressAsync(today.row("Builder"));
+    await Wait.until(() => expect(opened()).toEqual(["c1"]));
+    await today.pressAsync(today.row("Tester"));
+    await Wait.until(() => expect(ChatStoreService.of(today.context).focus()).toEqual(new MessageFocus("c2", "r2", 4)));
+    expect(opened()).toEqual(["c1", "c2"]);
+  });
+
   it.each(["900px", "480px"])("shows the place only where a teammate finished work in several chats, and every row on one line, at %s wide", async width => {
     AppearanceFixture.apply();
     today.works = new WorkList([], [TodayPart.finished("m1", "The page is online", 3, "c1", "writer"),
@@ -745,6 +769,70 @@ describe("TodayViewComponent", () => {
     await today.pressAsync(clear());
 
     expect([report.mock.calls.map(t => t[2]), today.rows().length]).toEqual([[Resources.todayNotCleared], 2]);
+  });
+
+  it("puts the end of a check in the checked reply's row, at the same place, once the pointer is off the list, and counts it once", async () => {
+    const works = finish(3);
+    today.works = new WorkList([], works);
+    await today.openAsync();
+    const row = Required.of(today.rows()[1]);
+    const [top, text] = [row.getBoundingClientRect().top, today.texts()[1]];
+    point("pointermove");
+    today.works = new WorkList([], works, [new WorkResult("last-f2 x", WorkOutcome.Checked, 1, "It works.", "c1", "last-f2", "tester", TodayPart.ago(0))]);
+    today.context.emit(EventName.WorksChanged, null);
+    await today.settleAsync();
+    const held = [today.texts()[1], row.getBoundingClientRect().top, today.rows().indexOf(row), today.headings()];
+    point("pointerleave");
+    await Wait.until(() => expect(today.texts()[1]).toBe("Builder | Checked, 1 point open Piece 2 | Trail notes | 2 min"));
+
+    expect(held).toEqual([text, top, 1, ["Finished 3"]]);
+    expect([row.getBoundingClientRect().top, today.rows().indexOf(row), today.rows().length, today.headings()]).toEqual([top, 1, 3, ["Finished 3"]]);
+  });
+
+  it.each(["900px", "480px"])("says before the title, which is cut first, that a check's command failed, and moves nothing for it, at %s wide", async width => {
+    AppearanceFixture.apply();
+    const works = [TodayPart.finished("f1", long, 1, "c1", "builder"), TodayPart.finished("f2", "Piece 2", 2, "c2", "tester")];
+    const resultsOf = (isCommandFailed: boolean): readonly WorkResult[] => [
+      new WorkResult("last-f1 x", WorkOutcome.Checked, 2, "It works.", "c1", "last-f1", "tester", TodayPart.ago(0), isCommandFailed),
+      new WorkResult("r3 x", WorkOutcome.Checked, 0, long, "c3", "r3", "designer", TodayPart.ago(3), isCommandFailed)];
+    today.works = new WorkList([], works, resultsOf(false));
+    await today.openAsync(width);
+    const parts = ".name, .chat, .time, .nol-teamrun-today-open";
+    const placesOf = (): readonly (readonly number[])[] => today.rows().flatMap(t => [t, ...t.querySelectorAll(parts)]).map(t => t.getBoundingClientRect())
+      .map(t => [t.left, t.top, t.right, t.bottom]);
+    const before = placesOf();
+    await today.changeWorksAsync(new WorkList([], works, resultsOf(true)));
+    await Wait.until(() => expect(today.texts()[0]).toContain("Checked, a command failed "));
+
+    expect(today.texts().map(t => t.includes("Checked, a command failed "))).toEqual([true, false, true]);
+    expect(placesOf()).toEqual(before);
+    for (const row of [today.rows()[0], today.rows()[2]]) {
+      const opener = Required.of(row?.querySelector(".nol-teamrun-today-open"));
+      expect(opener.scrollWidth).toBeGreaterThan(opener.clientWidth);
+      expect(Required.of(opener.querySelector(".status")).getBoundingClientRect().right).toBeLessThanOrEqual(opener.getBoundingClientRect().right);
+    }
+  });
+
+  it.each([["900px", true], ["480px", false]] as const)("keeps a failed command's words whole beside a chat's name, at %s wide", async (width, isChatShown) => {
+    AppearanceFixture.apply();
+    const works = [TodayPart.finished("f1", long, 1, "c1", "builder"), TodayPart.finished("f2", long, 2, "c2", "builder")];
+    const check = (isCommandFailed: boolean): WorkResult =>
+      new WorkResult("last-f1 x", WorkOutcome.Checked, 2, "It works.", "c1", "last-f1", "tester", TodayPart.ago(0), isCommandFailed);
+    today.works = new WorkList([], works, [check(false)]);
+    await today.openAsync(width);
+    const placesOf = (): readonly (readonly number[])[] => today.rows().flatMap(t => [t, ...t.querySelectorAll(".name, .time")])
+      .map(t => t.getBoundingClientRect()).map(t => [t.left, t.top, t.right, t.bottom]);
+    const isChatOf = (): readonly boolean[] => today.rows().map(t => Required.of(t.querySelector(".chat")).getBoundingClientRect().width > 1);
+    const before = placesOf();
+    expect(isChatOf()).toEqual([true, true]);
+    await today.changeWorksAsync(new WorkList([], works, [check(true)]));
+    await Wait.until(() => expect(today.texts()[0]).toContain("Checked, a command failed "));
+
+    const opener = Required.of(today.rows()[0]?.querySelector(".nol-teamrun-today-open"));
+    expect(Required.of(opener.querySelector(".status")).getBoundingClientRect().right).toBeLessThanOrEqual(opener.getBoundingClientRect().right);
+    expect(opener.getBoundingClientRect().right).toBeLessThan(Required.of(today.rows()[0]?.querySelector(".time")).getBoundingClientRect().left);
+    expect(isChatOf()).toEqual([isChatShown, true]);
+    expect(placesOf()).toEqual(before);
   });
 
   it("holds a finished row that goes in its place under the pointer", async () => {

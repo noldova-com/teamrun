@@ -142,6 +142,8 @@ export enum MethodName {
   PullRequestsMatch = "PullRequestsMatch",
   TeammatePullRequestList = "TeammatePullRequestList",
   PullRequestTextSave = "PullRequestTextSave",
+  PullRequestsOpen = "PullRequestsOpen",
+  PullRequestEnd = "PullRequestEnd",
   TeammateIssueList = "TeammateIssueList",
   IssuesSettle = "IssuesSettle",
   TeammateIssueGive = "TeammateIssueGive",

@@ -75,6 +75,8 @@ export { AutomationAgreeParams } from "../models/methods/automation-agree-params
 export { SenderAutomation } from "../models/sender-automation.js";
 export { Work } from "../models/work.js";
 export { WorkingReply } from "../models/working-reply.js";
+export { WorkOutcome } from "../enums/work-outcome.js";
+export { WorkResult } from "../models/work-result.js";
 export { WorkList } from "../models/methods/work-list.js";
 export { WorkClearParams } from "../models/methods/work-clear-params.js";
 export { PlansClearedPayload } from "../models/events/plans-cleared-payload.js";
@@ -153,6 +155,8 @@ export { ChatWrittenFolders } from "../models/methods/chat-written-folders.js";
 export { ChatWrittenFoldersParams } from "../models/methods/chat-written-folders-params.js";
 export { CreatedPullRequestList } from "../models/methods/created-pull-request-list.js";
 export { PullRequestTextParams } from "../models/methods/pull-request-text-params.js";
+export { PullRequestsOpenParams } from "../models/methods/pull-requests-open-params.js";
+export { PullRequestEndParams } from "../models/methods/pull-request-end-params.js";
 export { PullRequestsMatch } from "../models/methods/pull-requests-match.js";
 export { PullRequestsMatchParams } from "../models/methods/pull-requests-match-params.js";
 export { PushedRepositoryList } from "../models/methods/pushed-repository-list.js";

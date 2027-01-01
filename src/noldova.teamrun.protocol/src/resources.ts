@@ -80,6 +80,10 @@ export class Resources {
   public static readonly replyIdsField: string = "replyIds";
   public static readonly isFromPersonField: string = "isFromPerson";
   public static readonly finishedField: string = "finished";
+  public static readonly resultsField: string = "results";
+  public static readonly resultIdsField: string = "resultIds";
+  public static readonly mergedAtField: string = "mergedAt";
+  public static readonly numbersField: string = "numbers";
   public static readonly automationTimeSeparator: string = ":";
   public static readonly automationDateSeparator: string = "-";
   public static readonly automationTimePattern: RegExp = /^(?:[01]\d|2[0-3]):[0-5]\d$/u;
@@ -687,6 +691,7 @@ export class Resources {
   public static readonly refusalField: string = "refusal";
   public static readonly decisionField: string = "decision";
   public static readonly outcomeField: string = "outcome";
+  public static readonly isCommandFailedField: string = "isCommandFailed";
   public static readonly notPutBackField: string = "notPutBack";
   public static readonly leftFoldersField: string = "leftFolders";
   public static readonly restoreStoppedField: string = "isRestoreStopped";

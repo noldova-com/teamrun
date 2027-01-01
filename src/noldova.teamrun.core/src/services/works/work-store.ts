@@ -55,7 +55,8 @@ export class WorkStore {
     return this.context.messageTable.readInTransactionAsync(async transaction => {
       const replies = await this.context.messageTable.queryAsync(new MessageQuery(Resources.selectWorkingReplies, [], MessageReach.none), transaction);
       const finished = await this.context.messageTable.queryAsync(new MessageQuery(Resources.selectFinishedWorks, [since], MessageReach.none), transaction);
-      return new WorkList(replies.map(t => WorkingReply.fromReader(WorkStore.readerOf(t))), finished.map(t => Work.fromReader(WorkStore.readerOf(t))));
+      return new WorkList(replies.map(t => WorkingReply.fromReader(WorkStore.readerOf(t))), finished.map(t => Work.fromReader(WorkStore.readerOf(t))),
+        await this.context.workResults.listAsync(since, transaction));
     });
   }
 

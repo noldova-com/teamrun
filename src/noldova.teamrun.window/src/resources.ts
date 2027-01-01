@@ -17,7 +17,7 @@ import { type AnsweredFlag, ApiKeyVendor, ApprovalKind, ApprovalOutcome, Approva
   type NodeType, PermissionRisk, type PersonFlag,
   PlanStepStatus as ReplyPlanStepStatus, PlanWindowName, type ProviderKindInstallation, ProviderModel, ProviderUse, ReplyPanel, Resources as ProtocolResources,
   SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, TextCut, UnusedFilesKind, UsageResetAnswer,
-  type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
+  type WaitingNotice, WaitingNoticeKind, WorkOutcome, type WorkResult } from "@noldova/teamrun.protocol";
 import { TerminalShellKind } from "@noldova/terminal.window";
 import { type IconName, PlanStepStatus, ToolCallStatus } from "@noldova/ui.components.angular";
 
@@ -2457,6 +2457,7 @@ export class Resources {
   public static readonly todayNotRead: string = "TeamRun couldn't read who is working.";
   public static readonly todayRunLabel: string = "Run";
   public static readonly todayFilesLabel: string = "Files without a message";
+  public static readonly todayPullRequestLabel: string = "Pull request without a title";
   public static readonly todayNowLabel: string = "now";
   public static readonly unlistedReplyMilliseconds: number = 5_000;
   public static readonly fewestWorkWords: number = 4;
@@ -3511,6 +3512,20 @@ export class Resources {
 
   public static formatPushedRepositoriesUnread(reason: string): string {
     return `Couldn't read the repositories teammates pushed to: ${reason}`;
+  }
+
+  public static formatWorkOutcome({ outcome, points, isCommandFailed }: WorkResult): string {
+    if (outcome === WorkOutcome.Merged)
+      return "Merged";
+    if (outcome === WorkOutcome.CheckFailed)
+      return "Check failed";
+    if (isCommandFailed)
+      return "Checked, a command failed";
+    return points === 0 ? "Checked" : `Checked, ${points} ${points === 1 ? "point" : "points"} open`;
+  }
+
+  public static formatPullRequestEndsUnread(path: string, reason: string): string {
+    return `Couldn't read which pull requests of ${path} were merged: ${reason}`;
   }
 
   public static formatPushedPullRequestsUnread(path: string, reason: string): string {

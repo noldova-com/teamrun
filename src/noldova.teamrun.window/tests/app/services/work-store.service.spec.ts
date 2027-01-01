@@ -13,7 +13,7 @@ import { WindowPartTokens } from "@noldova/desktop.window";
 import { HostAccount, HostItemList, HostSignIn, ReferenceState } from "@noldova/git.hosting.protocol";
 import {
   DetailKind, EventName, MessageDetail, MessageStatus, MethodName, PlanStep, PlanStepStatus, ReplyPlan, TeammateIssue, TeammateIssueList, Work,
-  WorkClearParams, WorkingReply, WorkList
+  WorkClearParams, WorkingReply, WorkList, WorkOutcome, WorkResult
 } from "@noldova/teamrun.protocol";
 
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
@@ -142,7 +142,7 @@ describe("WorkStoreService", () => {
       [TodayPart.finished("m2", "Gone too", 5, "c99", "builder"), TodayPart.finished("m3", "Kept", 5, "c1", "builder")]);
     await createAsync();
 
-    expect([rows(), work.finished().map(t => t.id)]).toEqual([[], ["m3"]]);
+    expect([rows(), work.finished().map(t => t.id)]).toEqual([[], ["last-m3"]]);
   });
 
   it.each([
@@ -157,15 +157,68 @@ describe("WorkStoreService", () => {
     expect(work.finished().map(t => t.text)).toEqual([expected]);
   });
 
-  it("clears finished work and reads the lists again", async () => {
+  it("lists merged pull requests and ended checks with the finished work by the time each ended, but none of a chat it doesn't know", async () => {
+    const page = "https://github.com/noldova-com/app/pull/7";
+    today.works = new WorkList([], [TodayPart.finished("m1", "Done", 5, "c1", "builder"), TodayPart.finished("m2", "Older", 9, "c2", "tester")], [
+      new WorkResult("r1 x", WorkOutcome.Checked, 0, "The map is drawn.", "c1", "r1", "tester", TodayPart.ago(2)),
+      new WorkResult(page, WorkOutcome.Merged, 0, "Draw *the* map", "c1", null, "builder", TodayPart.ago(7)),
+      new WorkResult("r2 x", WorkOutcome.CheckFailed, 0, "", "c2", "r2", "tester", TodayPart.ago(11)),
+      new WorkResult("r9 x", WorkOutcome.Checked, 0, "Gone", "c99", "r9", "tester", TodayPart.ago(1))
+    ]);
     await createAsync();
-    today.context.answer(MethodName.WorkClear, () => null);
-    const reads = today.context.count(MethodName.WorkList);
-    await work.clearAsync(["r1", "r2"]);
 
-    expect([today.context.allParametersOf(MethodName.WorkClear).map(t => WorkClearParams.fromJson(t).replyIds),
-      today.context.count(MethodName.WorkList) - reads])
-      .toEqual([[["r1", "r2"]], 1]);
+    expect(work.finished().map(t => [t.id, t.status, t.text, t.chatId, t.messageId, t.isFailed])).toEqual([
+      ["r1", "Checked", "The map is drawn.", "c1", "r1", false], ["last-m1", null, "Done", "c1", "last-m1", false],
+      [page, "Merged", "Draw the map", "c1", null, false], ["last-m2", null, "Older", "c2", "last-m2", false],
+      ["r2", "Check failed", Resources.todayFilesLabel, "c2", "r2", true]
+    ]);
+  });
+
+  it.each([
+    [WorkOutcome.Checked, 2, "Checked, 2 points open", false], [WorkOutcome.CheckFailed, 0, "Check failed", true]
+  ])("gives a finished reply and its check one row, with the reply's place, words and teammate, which clears both: %s", async (
+    outcome, points, status, isFailed
+  ) => {
+    const works = [TodayPart.finished("m1", "Newest", 3, "c1", "builder"), TodayPart.finished("m2", "The page is online", 5, "c2", "writer")];
+    today.works = new WorkList([], works);
+    await createAsync();
+    const rowsOf = (): readonly (readonly (string | boolean | null)[])[] =>
+      work.finished().map(t => [t.id, t.status, t.text, t.teammateId, t.endedAt, t.isFailed]);
+    const before = rowsOf();
+    today.works = new WorkList([], works, [new WorkResult("last-m2 x", outcome, points, "The page is there.", "c2", "last-m2", "tester", TodayPart.ago(1))]);
+    today.context.emit(EventName.WorksChanged, null);
+    await Wait.until(() => expect(rowsOf()).toEqual([before[0], ["last-m2", status, "The page is online", "writer", TodayPart.ago(5), isFailed]]));
+    await work.clearAsync(work.finished());
+
+    expect(before[1]).toEqual(["last-m2", null, "The page is online", "writer", TodayPart.ago(5), false]);
+    expect(today.context.allParametersOf(MethodName.WorkClear).map(t => WorkClearParams.fromJson(t)).map(t => [t.replyIds, t.resultIds]))
+      .toEqual([[["last-m1", "last-m2"], ["last-m2 x"]]]);
+  });
+
+  it.each([
+    [0, false, "Checked"], [1, false, "Checked, 1 point open"], [3, false, "Checked, 3 points open"],
+    [0, true, "Checked, a command failed"], [2, true, "Checked, a command failed"]
+  ])("says of a check that left %d points open, with a failed command %s: %s", (points, isCommandFailed, expected) => {
+    expect(Resources.formatWorkOutcome(new WorkResult("r1 x", WorkOutcome.Checked, points, "", "c1", "r1", null, TodayPart.ago(1), isCommandFailed)))
+      .toBe(expected);
+  });
+
+  it("names a merged pull request without a title as one", async () => {
+    today.works = new WorkList([], [], [new WorkResult("page", WorkOutcome.Merged, 0, "", "c1", null, null, TodayPart.ago(7))]);
+    await createAsync();
+
+    expect(work.finished().map(t => t.text)).toEqual([Resources.todayPullRequestLabel]);
+  });
+
+  it("clears finished work with its replies and results and reads the lists again", async () => {
+    today.works = new WorkList([], [TodayPart.finished("m1", "Done", 5, "c1", "builder")],
+      [new WorkResult("r1 x", WorkOutcome.Checked, 0, "", "c1", "r1", null, TodayPart.ago(2))]);
+    await createAsync();
+    const reads = today.context.count(MethodName.WorkList);
+    await work.clearAsync(work.finished());
+
+    expect([today.context.allParametersOf(MethodName.WorkClear).map(t => WorkClearParams.fromJson(t)).map(t => [t.replyIds, t.resultIds]),
+      today.context.count(MethodName.WorkList) - reads, work.finished()]).toEqual([[[["last-m1"], ["r1 x"]]], 1, []]);
   });
 
   it("clears finished work without reading the lists while its page isn't shown, and reads them once it is", async () => {
@@ -173,7 +226,7 @@ describe("WorkStoreService", () => {
     today.shown.set(false);
     TestBed.tick();
     const reads = today.context.count(MethodName.WorkList);
-    await work.clearAsync(["r1"]);
+    await work.clearAsync([]);
     const hidden = today.context.count(MethodName.WorkList) - reads;
     today.shown.set(true);
     TestBed.tick();
@@ -211,7 +264,7 @@ describe("WorkStoreService", () => {
     const during = today.context.count(MethodName.WorkList);
     first.resolve(new WorkList([], []).toJson());
     await created;
-    await Wait.until(() => expect(work.finished().map(t => t.id)).toEqual(["m1"]));
+    await Wait.until(() => expect(work.finished().map(t => t.id)).toEqual(["last-m1"]));
 
     expect([before, during, today.context.count(MethodName.WorkList)]).toEqual([[false, []], 1, 2]);
   });
