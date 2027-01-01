@@ -159,6 +159,23 @@ describe("FirstTeammateComponent", () => {
     await Wait.until(() => expect(part.text(".nol-teamrun-first-teammate-sign-in-error")).toContain("No browser"));
   });
 
+  it("says under the form why a running sign-in couldn't be cancelled", async () => {
+    const configure = (context: FakeWindowPartContext): void => {
+      context.answer(MethodName.ProviderKindList, () => [new ProviderKind("codex", "Codex", true, true).toJson()])
+        .answer(MethodName.ProviderSignIn, () => new DeferredResponse().promise)
+        .fail(MethodName.ProviderSignInCancel, "Still starting");
+    };
+    part = await FirstTeammatePart.createAsync(configure, [workSignedOut]);
+
+    await Wait.until(() => expect(part.button(".nol-teamrun-step-sign-in").disabled).toBe(false));
+    part.button(".nol-teamrun-step-sign-in").click();
+    await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-step-cancel")).not.toBeNull());
+    part.button(".nol-teamrun-step-cancel").click();
+
+    await Wait.until(() => expect(part.text(".nol-teamrun-first-teammate-sign-in-error")).toContain("Still starting"));
+    expect(part.nameField.getAttribute("aria-describedby")).toBeNull();
+  });
+
   it("forgets a failed sign-in once another provider is chosen or the sign-in is tried again, and a late failure of an earlier choice", async () => {
     const answers: DeferredResponse[] = [];
     const configure = (context: FakeWindowPartContext): void => {
