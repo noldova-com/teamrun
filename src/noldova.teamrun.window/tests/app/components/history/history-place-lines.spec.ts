@@ -75,6 +75,13 @@ describe("HistoryComponent's lines that mark a place between messages of other c
     expect(shownRows()).toEqual(["history-message", "work-line", "session-compacted-line"]);
   });
 
+  it.each([true, false])("shows the messages of other chats after the person's own /compact, with only the last text shown %s", async isLastTextOnly => {
+    feed = startFeed(isLastTextOnly).own("Hi.", 0).reply("Hello.", 0).own("/compact", 1).replyWith([compactedNote], 1).from("Bob", "One.", 2).reply(".", 2);
+    await feed.openAsync();
+
+    expect(shownRows()).toEqual(["history-message", "history-message", "history-message", "session-compacted-line", "work-line"]);
+  });
+
   it("says whose session was reset, by whom and when, and stays in its place while a message comes and its reply runs and ends", async () => {
     feed = startFeed(true).from("Bob", "One.", 1).reply(".", 1).from("Alice", "Two.", 2).reply(".", 2)
       .noted("sessionReset", "Context reset for Lead.", 3, { teammateId: "lead", teammateName: "Lead", byTeammateId: null, byName: null });
