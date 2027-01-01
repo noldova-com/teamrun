@@ -3834,6 +3834,10 @@ describe("ProvidersViewComponent", () => {
     };
 
     await says("version 1.4.0 installs itself tomorrow");
+    const later = new Date(2026, 11, 24, 0, 30).getTime();
+    context.emit(EventName.ProviderKindInstallationChanged, updatable(later).toJson());
+    await says(`version 1.4.0 installs itself on ${new TimeFormatService().shortDate(later)}`);
+    context.emit(EventName.ProviderKindInstallationChanged, updatable(start + 24 * hour).toJson());
     clock.advance(14 * hour);
     await says("version 1.4.0 installs itself today");
     clock.advance(10 * hour);

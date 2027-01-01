@@ -193,6 +193,35 @@ export class ProviderUpdatesTests {
   }
 
   @TestMethod
+  public async promisesNoUpdateInTheAnswerAndEveryEventOnceAnUpdateByHandIsCancelled(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [installation, kinds] = ProviderUpdatesTests.provider(host);
+    using updates = await ProviderUpdatesTests.startAsync(host, kinds, new RecordingProviderUpdateNotices());
+    await ProviderUpdatesTests.checkAsync(kinds, updates);
+    const promised = ProviderUpdatesTests.shown(await kinds.listInstallations())?.installsAt;
+    const told: string[] = [];
+    host.events.subscribe({
+      onEvent: event => {
+        if (event.name !== EventName.ProviderKindInstallationChanged)
+          return;
+        const { state, update, installsAt } = ProviderKindInstallation.fromJson(event.payload);
+        if (state === ProviderKindInstallState.Installed)
+          told.push(`${String(update)} ${String(installsAt)}`);
+      }
+    });
+    const byHand = kinds.install(params);
+    await host.until("the install by hand", () => installation.installs === 1);
+
+    kinds.cancelInstall(params);
+    const answer = await byHand;
+    await updates.whenIdleAsync();
+
+    Assert.areEqual(new Date(day).toISOString(), promised);
+    Assert.areEqual("2.0.0 null", `${String(answer.update)} ${String(answer.installsAt)}`);
+    Assert.areEqual("2.0.0 null", [...new Set(told)].join());
+  }
+
+  @TestMethod
   public async installsNothingWhenAnotherVersionIsTheNewestOnceTheProgramIsFree(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [installation, kinds] = ProviderUpdatesTests.provider(host);

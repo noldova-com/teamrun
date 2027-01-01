@@ -664,7 +664,10 @@ export class ProvidersViewComponent {
     const now = new Date(this.now());
     if (at <= now)
       return Resources.installsSoon;
-    return at.toDateString() === now.toDateString() ? Resources.installsToday : Resources.tomorrowWord;
+    if (at.toDateString() === now.toDateString())
+      return Resources.installsToday;
+    now.setDate(now.getDate() + 1);
+    return at.toDateString() === now.toDateString() ? Resources.tomorrowWord : Resources.formatInstallsOn(this.times.shortDate(installation.installsAt));
   }
 
   private updatedOf(installation: ProviderKindInstallation | null): string | null {

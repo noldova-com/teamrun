@@ -5893,6 +5893,10 @@ export class Resources {
     return Object.isNull(known) || Object.isNull(updates) ? known ?? updates : `${known}${Resources.titleSeparator}${updates}`;
   }
 
+  public static formatInstallsOn(date: string): string {
+    return `on ${date}`;
+  }
+
   public static formatKindUpdate(version: string, installs: string | null): string {
     return Object.isNull(installs) ? `version ${version} is available` : `version ${version} installs itself ${installs}`;
   }

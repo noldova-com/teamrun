@@ -355,7 +355,7 @@ export class ProviderKindsService implements IProviderKindsService {
       if (!Object.isNull(before.installed) && run.outcome === ProviderUpdateOutcome.Updated)
         this.endUpdate(kind, run.installed ?? before.latest);
       if (!Object.isNull(before.installed) && run.outcome === ProviderUpdateOutcome.Cancelled && run.controller.signal.aborted)
-        this.endUpdate(kind, null);
+        this.endCancelledUpdate(kind);
       this.publish(kind, installation);
       const isUnasked = run.looksAgain && this.updateChecks.takeCheck();
       void this.readVersions(kind, installation, isUnasked || (run.looksAgain && run.outcome === ProviderUpdateOutcome.Superseded), isUnasked);
@@ -413,6 +413,13 @@ export class ProviderKindsService implements IProviderKindsService {
     catch (error) {
       this.log?.write(Resources.formatProgramsNotClosed(adapter.descriptor.id, Resources.formatFailureKind(error)));
     }
+  }
+
+  private endCancelledUpdate(kind: string): void {
+    const last = this.lastUpdates.get(kind);
+    if (!Object.isUndefined(last))
+      this.lastUpdates.set(kind, last.cancelled());
+    this.endUpdate(kind, null);
   }
 
   private endUpdate(kind: string, version: string | null): void {

@@ -3928,6 +3928,7 @@ export declare class Resources {
    */
   public static readonly waitingField: string;
   public static readonly updatedVersionField: string;
+  /** Wire field name of `ProviderKindInstallation.installsAt`. */
   public static readonly installsAtField: string;
   /**
    * Name of a permission detail's field that marks it shown without its label: `isBare`.
