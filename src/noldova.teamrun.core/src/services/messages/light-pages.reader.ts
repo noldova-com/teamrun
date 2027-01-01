@@ -22,16 +22,21 @@ import { MessageReach } from "../../models/message-reach.js";
 import { Resources } from "../../resources.js";
 import { StepPace } from "../step-pace.js";
 import type { MessageTable } from "./message-table.js";
+import { StoredMessageReader } from "./stored-message.reader.js";
 
 export class LightPagesReader {
   private readonly table: MessageTable;
   private readonly listAskedAsync: IMessagesService["listAskedAsync"];
   private readonly keepCopies: (chatId: string) => void;
+  private readonly renewCopy: (messageId: string) => void;
+  private readonly copyReader: StoredMessageReader = new StoredMessageReader();
 
-  public constructor(table: MessageTable, listAskedAsync: IMessagesService["listAskedAsync"], keepCopies: (chatId: string) => void) {
+  public constructor(table: MessageTable, listAskedAsync: IMessagesService["listAskedAsync"], keepCopies: (chatId: string) => void,
+    renewCopy: (messageId: string) => void) {
     this.table = table;
     this.listAskedAsync = listAskedAsync;
     this.keepCopies = keepCopies;
+    this.renewCopy = renewCopy;
   }
 
   public async readAsync(params: MessagePageParams, transaction: SqlTransaction, signal: AbortSignal): Promise<readonly Message[]> {
@@ -75,17 +80,37 @@ export class LightPagesReader {
         this.keepCopies(chatId);
       const read = await this.wholeOfAsync(chosen.filter(t => !view.isLight(t)), transaction, signal);
       const records = await this.table.stored.expandAsync(chosen.map(t => read.get(t.id) ?? t.lightRecord()), transaction, signal);
-      records.forEach((record, index) => {
-        const message = this.table.reader.read(record);
+      for (const [index, record] of records.entries()) {
         const row = chosen[index];
-        if (!Object.isNull(message) && !Object.isUndefined(row))
-          view.messages.push(view.isLight(row) ? row.lightOf(message) : message);
-      });
+        if (!Object.isUndefined(row))
+          view.messages.push(...await this.shownOfAsync(row, record, view.isLight(row), transaction, signal));
+      }
       const places = chosen.map(t => t.sequence);
       beforeSequence = Object.isNull(after) ? Math.min(...places) : null;
       afterSequence = Object.isNull(after) ? null : Math.max(...places);
     }
     return view;
+  }
+
+  private async shownOfAsync(row: ILightRow, record: DataRecord, isLight: boolean, transaction: SqlTransaction,
+    signal: AbortSignal): Promise<readonly Message[]> {
+    const isFromCopy = row.isCopied && (isLight || !Object.isNull(row.whole));
+    const messages = (isFromCopy ? this.copyReader : this.table.reader).readAll([record]);
+    if (isFromCopy && messages.some(t => t.details.some(u => u.isUnreadable)))
+      return this.originalOfAsync(row.id, isLight, transaction, signal);
+    return isLight ? messages.map(t => row.lightOf(t)) : messages;
+  }
+
+  private async originalOfAsync(id: string, isLight: boolean, transaction: SqlTransaction, signal: AbortSignal): Promise<readonly Message[]> {
+    this.renewCopy(id);
+    const shown: Message[] = [];
+    const query = new MessageQuery(Resources.selectWholeMessagesByIds, [JSON.stringify([id])], MessageReach.none);
+    for (const original of await this.table.queryStoredAsync(query, transaction, signal)) {
+      const row = new LightRow(original, false);
+      for (const record of await this.table.stored.expandAsync([isLight ? row.lightRecord() : row.whole], transaction, signal))
+        shown.push(...await this.shownOfAsync(row, record, isLight, transaction, signal));
+    }
+    return shown;
   }
 
   private async wholeOfAsync(rows: readonly ILightRow[], transaction: SqlTransaction, signal: AbortSignal): Promise<ReadonlyMap<string, DataRecord>> {

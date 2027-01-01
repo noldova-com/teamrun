@@ -7215,6 +7215,8 @@ export declare class Resources {
   public static readonly lightCopiesPerChat: number;
   /** The longest light copy, in characters, that holds its message's long values itself; a longer one only refers to them. */
   public static readonly wholeCopyLength: number;
+  /** The longest light copy, in characters; a longer one may hold a text the page only previews, so its message keeps none and is read itself. */
+  public static readonly longestLightCopy: number;
   /** Puts in the unfinished copy of one message, with the token its builder must bring, unless the message is open or has steps not joined yet. */
   public static readonly claimMessageLight: string;
   /** Fills in an unfinished copy whose message and token still match. */
@@ -11004,7 +11006,8 @@ export declare class Resources {
 
   /**
    * Composes the statement that reads a light page, as `formatMessagePageQuery` does, with each message's light copy in place of its JSON where it has one.
-   * @param condition The condition on the message `m`.
+   * @param condition Which messages to page, with its values as parameters, on the alias `p`, which has every message, such as
+   *   `p.chatId = ? AND p.sequence < ?`; the alias `m` has only the messages without a copy.
    * @param direction The order, `ASC` or `DESC`.
    */
   public static formatLightPageQuery(condition: string, direction: string): string;
@@ -14257,6 +14260,12 @@ export declare class MessageShortening implements AsyncDisposable {
    * @param messageId The message that changed, or null.
    */
   public keepCopies(chatId: string, messageId?: string | null): void;
+
+  /**
+   * Builds the light copy of a message again, before the missing ones, because the one it has can't be read.
+   * @param messageId The message.
+   */
+  public renewCopy(messageId: string): void;
 
   /** Keeps light copies of every listed chat's newest messages, the most recently used chat first, after those `keepCopies` asked for. */
   public fillCopies(): void;

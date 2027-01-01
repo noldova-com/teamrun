@@ -2444,6 +2444,7 @@ export class Resources {
   public static readonly lightCopyFormat: number = 1;
   public static readonly lightCopiesPerChat: number = 600;
   public static readonly wholeCopyLength: number = 65_536;
+  public static readonly longestLightCopy: number = ProtocolResources.contentClipLength;
   public static readonly claimMessageLight: string =
     "INSERT OR REPLACE INTO messageLights (chatId, sequence, messageId, createdAt, format, length, height, isFolded, closesLine, isWhole, token, json) "
     + "SELECT chatId, sequence, id, createdAt, 0, 0, 0, 0, 0, 0, ?, NULL FROM messages WHERE id = ? "

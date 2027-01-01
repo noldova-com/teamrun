@@ -32,6 +32,7 @@ export class LightRow implements ILightRow {
   public readonly length: number;
   public readonly height: number;
   public readonly whole: DataRecord;
+  public readonly isCopied: boolean = false;
   private readonly record: DataRecord;
   private readonly message: JsonObject;
   private readonly details: readonly JsonObject[];

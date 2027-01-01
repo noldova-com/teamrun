@@ -13,7 +13,7 @@ import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { DiskRoom, LightCopies, MessageShortening, Resources, StepPace, StoredValues } from "@noldova/teamrun.core";
-import { DetailKind, MessagePageParams } from "@noldova/teamrun.protocol";
+import { ContentRange, DetailKind, MessageContentReadParams, MessagePageParams, Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
 import { FakeContentSource } from "../../fixtures/fake-content-source.fixture.js";
@@ -162,17 +162,102 @@ export class LightCopyGuardsTests {
   }
 
   @TestMethod
-  public async keepsNoCopyOfAMessageWithAStepThatIsNoObject(): Promise<void> {
+  @TestData(0, "1")
+  @TestData(20, "1")
+  @TestData(0, "json('{}')")
+  @TestData(20, "json('{}')")
+  public async keepsNoCopyOfAMessageWithAStepThatCannotBeRead(stepCount: number, step: string): Promise<void> {
     await using host = await CoreHost.createAsync();
-    const [first] = await LightCopyGuardsTests.fillAsync(host);
+    const { id } = await host.createChatAsync();
+    await LightCopyGuardsTests.replyAsync(host, id, stepCount, "Done.");
     using outside = LightCopyGuardsTests.openOutside(host);
-    outside.exec("DELETE FROM messageLights");
-    outside.exec(`UPDATE messages SET json = json_insert(json, '$.details[#]', 1) WHERE id = '${first}-1'`);
+    const before = await LightCopyGuardsTests.listAsync(host);
+    outside.exec(`UPDATE messages SET json = json_insert(json, '$.details[#]', ${step}) WHERE id = '${id}-0'`);
 
-    const isKept = await LightCopyGuardsTests.copiesOf(host).keepAsync(`${first}-1`);
+    const isKept = await LightCopyGuardsTests.copiesOf(host).keepAsync(`${id}-0`);
 
+    Assert.areEqual(1, before.length);
     Assert.isFalse(isKept);
     Assert.areEqual(String.empty, (await LightCopyGuardsTests.listAsync(host)).join());
+  }
+
+  @TestMethod
+  @TestData(0, 200_000, 1)
+  @TestData(20, 200_000, 1)
+  @TestData(0, 300_000, 0)
+  @TestData(20, 300_000, 0)
+  public async keepsNoTextThePageOnlyPreviewsAndStillOpensItWhole(stepCount: number, length: number, copyCount: number): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { connection } = host.context.database;
+    const { id } = await host.createChatAsync();
+    const text = "A long answer. ".repeat(length / 15);
+    await LightCopyGuardsTests.replyAsync(host, id, stepCount, text);
+    const params = new MessagePageParams(id, null, null, 950, false, true);
+    const kept = await LightCopyGuardsTests.listAsync(host);
+    const shown = await host.messages.pageAsync(params);
+    const [stored] = await connection.queryAsync(new SqlQuery("SELECT coalesce(sum(length(json)), 0) AS length FROM messageLights"));
+    await connection.executeAsync(new SqlQuery("DELETE FROM messageLights"));
+
+    const whole = await host.messages.pageAsync(params);
+    const opened = await LightCopyGuardsTests.textAsync(host, `${id}-0`, stepCount);
+
+    Assert.areEqual(copyCount, kept.length);
+    Assert.isTrue((stored?.readInteger("length") ?? 0) <= ProtocolResources.contentClipLength);
+    Assert.areEqual(JSON.stringify(whole.toJson()), JSON.stringify(shown.toJson()));
+    Assert.isTrue(opened === text);
+  }
+
+  @TestMethod
+  @TestData(0, "'{'")
+  @TestData(20, "'{'")
+  @TestData(0, "'{}'")
+  @TestData(20, "'{}'")
+  @TestData(0, "json_set(json, '$.details[0]', json('{}'))")
+  @TestData(20, "json_set(json, '$.details[0]', json('{}'))")
+  public async readsTheMessageItselfWhenItsCopyIsDamagedAndBuildsTheCopyAgain(stepCount: number, damage: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { id } = await host.createChatAsync();
+    await LightCopyGuardsTests.replyAsync(host, id, stepCount, "Done.");
+    const params = new MessagePageParams(id, null, null, 950, false, true);
+    const before = JSON.stringify((await host.messages.pageAsync(params)).toJson());
+    const copies = await LightCopyGuardsTests.listAsync(host);
+    using outside = LightCopyGuardsTests.openOutside(host);
+    outside.exec(`UPDATE messageLights SET json = ${damage}`);
+    const lines = host.log.lines.length;
+
+    const page = await host.messages.pageAsync(params);
+    await host.context.messageShortening.whenEndedAsync();
+
+    Assert.areEqual(1, copies.length);
+    Assert.areEqual(before, JSON.stringify(page.toJson()));
+    Assert.areEqual(copies.join(), (await LightCopyGuardsTests.listAsync(host)).join());
+    Assert.areEqual(lines, host.log.lines.length);
+  }
+
+  @TestMethod
+  public async keepsTheCopiesOfAChatsNewestMessagesAndDropsTheOldestForANewOne(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { lightCopiesPerChat } = Resources;
+    const [first, second] = [await host.createChatAsync(), await host.createChatAsync()];
+    for (const { id } of [first, second])
+      await LightCopyGuardsTests.replyAsync(host, id, 20, "Done.");
+    using outside = LightCopyGuardsTests.openOutside(host);
+    outside.exec("WITH RECURSIVE places(place) AS (SELECT 1 UNION ALL SELECT place + 1 FROM places "
+      + `WHERE place < ${lightCopiesPerChat}) INSERT INTO messages (id, chatId, sequence, ${LightCopyGuardsTests.kept}) `
+      + "SELECT chatId || '-' || place, chatId, place, status, json_set(json, '$.id', chatId || '-' || place, '$.sequence', place), createdAt, updatedAt, "
+      + `storedLength FROM messages JOIN places WHERE id = '${first.id}-0' AND place <> 300`);
+    await LightCopyGuardsTests.refillAsync(host, [first.id, second.id]);
+    const full = await LightCopyGuardsTests.placesAsync(host, first.id);
+
+    await LightCopyGuardsTests.replyAsync(host, first.id, 20, "Done.", lightCopiesPerChat + 1);
+    const left = await LightCopyGuardsTests.placesAsync(host, first.id);
+    const oldest = await host.messages.pageAsync(new MessagePageParams(first.id, 1, null, 950, false, true));
+
+    const places = Array.from({ length: lightCopiesPerChat + 2 }, (_, index) => index).filter(t => t !== 300);
+    Assert.areEqual(places.slice(0, -1).join(), full);
+    Assert.areEqual(places.slice(1).join(), left);
+    Assert.areEqual("0", await LightCopyGuardsTests.placesAsync(host, second.id));
+    Assert.areEqual(`${first.id}-0 Done.`, oldest.messages.map(t => `${t.id} ${t.details.at(-1)?.text ?? String.empty}`).join());
   }
 
   @TestMethod
@@ -266,7 +351,7 @@ export class LightCopyGuardsTests {
   @TestData(false, 20, 600, 2, true)
   @TestData(false, 1, 12_000, 2, false)
   @TestData(false, 20, 12_000, 2, false)
-  @TestData(true, 1, 600, 2, false)
+  @TestData(true, 1, 600, 0, false)
   @TestData(true, 20, 600, 0, false)
   public async showsAValueThatCameBackInEveryMessageThatHasIt(isCopiedWhileLost: boolean, stepCount: number, words: number, copyCount: number,
     isHeld: boolean): Promise<void> {
@@ -368,6 +453,25 @@ export class LightCopyGuardsTests {
       await host.messages.insertAsync(reply.messageOf(chatId, sequence));
     await host.context.messageShortening.whenEndedAsync();
     return [first.id, second.id];
+  }
+
+  private static async replyAsync(host: CoreHost, chatId: string, stepCount: number, text: string, sequence: number = 0): Promise<void> {
+    const steps = Array.from({ length: stepCount }, (_, index) => LightReply.step(index, DetailKind.Command, { output: "x".repeat(40) }));
+    const answer = LightReply.step(stepCount, DetailKind.Text, LightReply.answer, null, text);
+    await host.messages.insertAsync(new LightReply([...steps, answer], { chatStarted: true }).messageOf(chatId, sequence));
+    await host.context.messageShortening.whenEndedAsync();
+  }
+
+  private static async textAsync(host: CoreHost, messageId: string, sequence: number): Promise<string> {
+    let text = String.empty;
+    for (let range = new ContentRange(text, 0, false); !range.isEnd; text += range.text)
+      range = await host.messages.readContentAsync(new MessageContentReadParams(messageId, sequence, "$.\"text\"", range.next));
+    return text;
+  }
+
+  private static async placesAsync(host: CoreHost, chatId: string): Promise<string> {
+    const query = new SqlQuery("SELECT sequence FROM messageLights WHERE chatId = ? AND json IS NOT NULL ORDER BY sequence", [chatId]);
+    return (await host.context.database.connection.queryAsync(query)).map(t => t.readInteger("sequence")).join();
   }
 
   private static async refillAsync(host: CoreHost, chatIds: readonly string[]): Promise<void> {

@@ -34,6 +34,7 @@ export class MessageShortening implements AsyncDisposable {
   private readonly failed: Set<string> = new Set();
   private readonly passed: Set<string> = new Set();
   private readonly chats: Set<string> = new Set();
+  private readonly damaged: Set<string> = new Set();
   private older: readonly string[] | null = [];
   private running: Promise<void> = Promise.resolve();
   private isRunning: boolean = false;
@@ -63,6 +64,11 @@ export class MessageShortening implements AsyncDisposable {
     if (!Object.isNull(messageId))
       this.passed.delete(messageId);
     this.chats.add(chatId);
+    this.start();
+  }
+
+  public renewCopy(messageId: string): void {
+    this.damaged.add(messageId);
     this.start();
   }
 
@@ -118,6 +124,12 @@ export class MessageShortening implements AsyncDisposable {
   }
 
   private async copyNextAsync(signal: AbortSignal): Promise<boolean> {
+    const [damaged] = this.damaged;
+    if (!Object.isUndefined(damaged)) {
+      this.damaged.delete(damaged);
+      await this.keepCopyAsync(damaged, signal);
+      return true;
+    }
     const [opened] = this.chats;
     if (Object.isUndefined(opened))
       this.older ??= await this.copies.listChatsAsync();
@@ -135,15 +147,19 @@ export class MessageShortening implements AsyncDisposable {
     for (const id of lacking) {
       if (signal.aborted || this.isPending)
         break;
-      this.room.require();
-      const started = performance.now();
-      await DatabaseDamage.recoverAsync(async () => {
-        if (!await this.copies.keepAsync(id))
-          this.passed.add(id);
-      }, async error => this.skip(id, error));
-      await this.pace.restAsync(performance.now() - started, signal);
+      await this.keepCopyAsync(id, signal);
     }
     return true;
+  }
+
+  private async keepCopyAsync(id: string, signal: AbortSignal): Promise<void> {
+    this.room.require();
+    const started = performance.now();
+    await DatabaseDamage.recoverAsync(async () => {
+      if (!await this.copies.keepAsync(id))
+        this.passed.add(id);
+    }, async error => this.skip(id, error));
+    await this.pace.restAsync(performance.now() - started, signal);
   }
 
   private async prepareAsync(id: string, json: string, preparer: IMessagePreparer, signal: AbortSignal): Promise<PreparedMessage | null> {

@@ -16,6 +16,7 @@ export interface ILightRow {
   readonly closesLine: boolean;
   readonly mayBeLight: boolean;
   readonly lacksCopy: boolean;
+  readonly isCopied: boolean;
   readonly length: number;
   readonly height: number;
   readonly whole: DataRecord | null;

@@ -20,6 +20,7 @@ export class CopiedLightRow implements ILightRow {
   public readonly closesLine: boolean;
   public readonly mayBeLight: boolean;
   public readonly lacksCopy: boolean = false;
+  public readonly isCopied: boolean = true;
   public readonly length: number;
   public readonly height: number;
   public readonly whole: DataRecord | null;

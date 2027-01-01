@@ -75,7 +75,7 @@ export class MessagesService implements IMessagesService {
     this.pages = new MessagePagesReader(context);
     this.shapes = new MessageShapesReader(this.table);
     this.lightPages = new LightPagesReader(this.table, (ids, transaction) => this.listAskedAsync(ids, transaction),
-      chatId => context.messageShortening.keepCopies(chatId));
+      chatId => context.messageShortening.keepCopies(chatId), messageId => context.messageShortening.renewCopy(messageId));
   }
 
   public async listAsync(params: MessageListParams, transaction?: SqlTransaction): Promise<readonly Message[]> {

@@ -62,11 +62,14 @@ export class LightCopies {
   private async copyOfAsync(record: DataRecord, row: LightRow): Promise<string | null> {
     if (!row.isReadable)
       return null;
-    if (!row.isCut)
-      return this.withValuesAsync(record, record.readString(Resources.jsonColumn));
-    const read = this.table.reader.readAll(await this.table.stored.expandAsync([row.lightRecord()], this.connection));
-    const [cut] = read.filter(t => !t.details.some(u => u.isUnreadable)).map(t => row.cutOf(row.lightOf(t)));
-    return Object.isUndefined(cut) ? null : this.withValuesAsync(record, cut);
+    const shown = row.isCut ? row.lightRecord() : row.whole;
+    const read = this.table.reader.readAll(await this.table.stored.expandAsync([shown], this.connection));
+    const [copied] = read.filter(t => !t.details.some(u => u.isUnreadable))
+      .map(t => row.isCut ? row.cutOf(row.lightOf(t)) : record.readString(Resources.jsonColumn));
+    if (Object.isUndefined(copied))
+      return null;
+    const json = await this.withValuesAsync(record, copied);
+    return json.length > Resources.longestLightCopy ? null : json;
   }
 
   private async withValuesAsync(record: DataRecord, json: string): Promise<string> {

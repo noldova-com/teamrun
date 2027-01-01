@@ -2190,9 +2190,11 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A copy can never be older than its message: triggers on `messages` and `openReplySteps` remove it when the message's status, JSON, place or id changes, when a step is saved apart, and when the message goes.
   They belong to the database, so they also hold for an earlier TeamRun or another program that writes there.
   `LightCopies` claims a message with a token, builds the copy outside a transaction, and publishes it only while the claim is still there, so a change in between, or a second builder, leaves no old copy.
-  A reply that still runs, has steps saved apart, a running helper or a step that can't be read has no copy and is read whole.
+  A reply that still runs, has steps saved apart, a running helper, or a step that can't be read or lacks a value has no copy and is read whole.
   A copy holds its message's long values itself, so a page needn't read them from `messageContents`.
-  When that would make it longer than `Resources.wholeCopyLength`, or when a value is missing, the values stay references in the copy and are read fresh for each page, so one that comes back later shows in its message at once.
+  When that would make it longer than `Resources.wholeCopyLength`, the values stay references in the copy and are read fresh for each page.
+  A copy longer than `Resources.longestLightCopy` isn't kept, since it may hold a text the page only previews; such a message is read itself.
+  A copy that can't be read is passed over for its message in the same read, and built again in the background.
   `MessageShortening` makes the copies after the marked messages: of a message once it is saved, of a chat once a page finds some missing, and then of the other listed chats, the most recently used first.
   It takes one message at a time, rests four times as long as each message and each chat's search took, lets what waits for the database go first, and finds what is missing from the database itself, so a restart goes on where it stopped.
   The `20270101020000_MessageLights` migration only makes the empty table and its triggers, so it rewrites no message while the database opens.
