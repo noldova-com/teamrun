@@ -26562,7 +26562,10 @@ export declare class PushTextsMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
-/** The folders a restore made for files it couldn't put back, which every chat of the restored folder names until the person says Done. */
+/**
+ * The folders a restore made for files it couldn't put back, and the restored folders with files another program saved there meanwhile, which
+ * every chat of the restored folder names until the person says Done.
+ */
 export interface INotPutBackService {
   /**
    * Lists those of every project and chat, the oldest first, without one the person has seen or that is gone. One that doesn't answer within
@@ -26572,11 +26575,15 @@ export interface INotPutBackService {
   listAsync(): Promise<readonly NotPutBackNotice[]>;
   /**
    * Keeps the folders the checkpoints module names for an identity; one named again is kept once. One the person has seen
-   * comes back only with files added, or when another folder has its name now. It leaves out an identity TeamRun doesn't give, as another
-   * module's folder has.
+   * comes back only with files added, or when another folder has its name now. Files left in the restored folder itself add to those there the
+   * person hasn't seen, and come back after Done whenever a restore names them, also under the same names. It leaves out an identity TeamRun
+   * doesn't give, as another module's folder has.
    */
   keepAsync(identity: string, folders: readonly FilesNotPutBack[]): Promise<void>;
-  /** Lists one no more, as the person has seen it, or does nothing when it isn't kept any more or was named again since it was listed. */
+  /**
+   * Lists one no more, as the person has seen it, or does nothing when it isn't kept any more or was named again since it was listed. A folder
+   * made for the files ends for each identity it is kept under; the restored folder itself ends for the given one alone.
+   */
   endAsync(params: NotPutBackDoneParams): Promise<void>;
 }
 

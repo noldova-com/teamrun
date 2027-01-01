@@ -4693,7 +4693,7 @@ export class Resources {
   }
 
   public static formatNotPutBack(folders: readonly FilesNotPutBack[]): string {
-    return folders.map(t => t.isInPlace ? `${Resources.formatSavedMeanwhile(t.paths, Resources.formatNotPutBackFiles(t.paths))} there.`
+    return folders.map(t => t.isInPlace ? Resources.formatLeftInPlace(t.paths)
       : `${Resources.formatOtherVersions(t.paths)} in the folder “${t.folder}”.`).join(" ");
   }
 
@@ -4727,6 +4727,10 @@ export class Resources {
   private static formatOtherVersions(paths: readonly string[]): string {
     const names = Resources.formatNotPutBackFiles(paths);
     return paths.length === 1 ? `Another version of ${names} is` : `Other versions of ${names} are`;
+  }
+
+  private static formatLeftInPlace(paths: readonly string[]): string {
+    return `${Resources.formatSavedMeanwhile(paths, Resources.formatNotPutBackFiles(paths))} where that app saved ${paths.length === 1 ? "it" : "them"}.`;
   }
 
   private static formatSavedMeanwhile(paths: readonly string[], names: string): string {

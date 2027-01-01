@@ -9,7 +9,8 @@
 import { join } from "node:path";
 
 import "@noldova/context.core";
-import { Event, EventName, type FilesNotPutBack, NotPutBackDoneParams, NotPutBackNotice, ProfileFolderPath } from "@noldova/teamrun.protocol";
+import { Event, EventName, type FilesNotPutBack, NotPutBackDoneParams, NotPutBackNotice, ProfileFolderPath,
+  Resources as ProtocolResources } from "@noldova/teamrun.protocol";
 
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
@@ -40,7 +41,7 @@ export class NotPutBackService implements INotPutBackService {
 
   public async listAsync(): Promise<readonly NotPutBackNotice[]> {
     const placed = await this.placedAsync();
-    const notices = await Promise.all(placed.filter(t => !placed.some(u => NotPutBackService.isOlder(t, u.path, u.version)))
+    const notices = await Promise.all(placed.filter(t => !placed.some(u => !u.isInPlace && NotPutBackService.isOlder(t, u.path, u.version)))
       .map(async ({ identity, rootPath, path, folder, paths, version }) => {
         const mark = await this.markAsync(path);
         return Object.isNull(mark) ? null : new NotPutBackNotice(identity, rootPath, path, folder, paths, version, mark);
@@ -60,7 +61,7 @@ export class NotPutBackService implements INotPutBackService {
   }
 
   public async endAsync(params: NotPutBackDoneParams): Promise<void> {
-    if (await this.context.notPutBack.seeAsync(params))
+    if (await this.context.notPutBack.seeAsync(params) && params.folder !== ProtocolResources.restoredFolder)
       for (const { identity, folder, path, version } of (await this.placedAsync()).filter(t => NotPutBackService.isOlder(t, params.path, params.version)))
         await this.context.notPutBack.seeAsync(new NotPutBackDoneParams(identity, folder, path, version, params.mark));
     this.publish();
