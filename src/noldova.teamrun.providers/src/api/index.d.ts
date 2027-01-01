@@ -10215,8 +10215,8 @@ export declare class ClaudeProjectSetup {
  * server or hook Claude Code starts itself gets it.
  */
 export declare class ClaudeAdapter implements IProviderAdapter {
-  /** Receives a catalog read by a turn to check whether the chosen model supports its speed. */
-  public keepSpeedCatalogAsync: ((provider: Provider, list: ProviderModelList) => Promise<void>) | null;
+  /** Runs a turn's read of the catalog that shows whether the chosen model supports its speed, and may keep the catalog. */
+  public readSpeedCatalogAsync: ((provider: Provider, read: () => Promise<ProviderModelList>) => Promise<ProviderModelList>) | null;
   /**
    * `true`: its turns take TeamRun's tools.
    */

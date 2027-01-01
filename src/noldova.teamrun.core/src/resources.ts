@@ -2922,9 +2922,10 @@ export class Resources {
   public static readonly selectProviders: string = "SELECT json FROM providers ORDER BY createdAt, rowid";
   public static readonly updateProvider: string = "WITH incoming(value) AS (VALUES (?)) UPDATE providers SET json = json_patch(incoming.value, CASE "
     + "WHEN json_extract(json, '$.profileDir') IS json_extract(incoming.value, '$.profileDir') "
-    + "AND json_extract(json, '$.serverAddress') IS json_extract(incoming.value, '$.serverAddress') AND json_type(json, '$.askModels') = 'array' "
+    + "AND json_extract(json, '$.serverAddress') IS json_extract(incoming.value, '$.serverAddress') "
     + "THEN json_object('askModels', json_extract(json, '$.askModels'), "
     + "'askModelNames', json_extract(json, '$.askModelNames')) ELSE '{}' END), updatedAt = ? FROM incoming WHERE id = ?";
+  public static readonly forgetModelNames: string = "UPDATE providers SET json = json_remove(json, '$.askModelNames') WHERE id = ?";
 
   public static readonly adapterParameterName: string = "adapter";
   public static readonly questionsParameterName: string = "questions";

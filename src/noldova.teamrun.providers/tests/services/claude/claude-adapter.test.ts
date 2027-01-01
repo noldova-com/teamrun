@@ -7289,8 +7289,10 @@ export class ClaudeAdapterTests {
     const adapter = host.createAdapter();
     const account = host.createProvider();
     const catalogs: string[] = [];
-    adapter.keepSpeedCatalogAsync = async (provider, list) => {
+    adapter.readSpeedCatalogAsync = async (provider, read) => {
+      const list = await read();
       catalogs.push([provider.id, ...list.models.map(t => t.id)].join());
+      return list;
     };
     const listing = new FakeClaudeQuery([]);
     listing.models = [

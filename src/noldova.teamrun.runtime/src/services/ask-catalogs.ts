@@ -30,36 +30,38 @@ export class AskCatalogs {
   }
 
   public async saveAsync(provider: Provider, list: ProviderModelList, isolated: boolean = false,
-    ordinary: ProviderModelList | null = null): Promise<void> {
+    account: number = this.registry.accountOf(provider.id)): Promise<void> {
     const adapter = AskAccounts.adapterOf(this.registry, provider);
     if (list.partial || list.awaitsTurn || list.signedIn === false || Object.isNull(adapter))
       return;
-    if (!isolated && adapter instanceof PiAdapter) {
-      if (!this.readFor.has(list)) {
-        this.readFor.add(list);
-        this.pending.set(provider.id, list);
-        void this.readQuestionsAsync(adapter, provider, list).catch(this.failed);
-      }
-      return;
+    const isPi = adapter instanceof PiAdapter;
+    if (!isolated && isPi && !this.readFor.has(list)) {
+      this.readFor.add(list);
+      this.pending.set(provider.id, list);
+      void this.readQuestionsAsync(adapter, provider, list, account).catch(this.failed);
     }
+    if (!isolated || !isPi)
+      await this.writeAsync(provider, account, Resources.saveAskModelNames, JSON.stringify(AskCatalogs.namesIn(provider, list)));
+    if (!isolated && isPi)
+      return;
     this.pending.delete(provider.id);
     const models = list.models.filter(t => Object.isNull(t.unavailableReason) && !AskAccounts.isPrivate(provider, t.id))
       .map(t => AskCatalogs.modelOf(provider, t));
-    const json = JSON.stringify(models);
-    const named = adapter instanceof PiAdapter ? ordinary : list;
-    const names = Object.isNull(named) ? null : JSON.stringify(AskCatalogs.namesIn(provider, named));
+    await this.writeAsync(provider, account, Resources.saveAskModels, JSON.stringify(models));
+  }
+
+  private async writeAsync(provider: Provider, account: number, statement: string, json: string): Promise<void> {
     await this.connection.runInTransactionAsync(async transaction => {
-      await transaction.executeAsync(new SqlQuery(Resources.saveAskModels, [json, provider.id, json, provider.profileDir, provider.serverAddress]));
-      if (!Object.isNull(names))
-        await transaction.executeAsync(new SqlQuery(Resources.saveAskModelNames, [names, provider.id, names, provider.profileDir, provider.serverAddress]));
+      if (account === this.registry.accountOf(provider.id))
+        await transaction.executeAsync(new SqlQuery(statement, [json, provider.id, json, provider.profileDir, provider.serverAddress]));
     });
   }
 
-  private async readQuestionsAsync(adapter: PiAdapter, provider: Provider, ordinary: ProviderModelList): Promise<void> {
+  private async readQuestionsAsync(adapter: PiAdapter, provider: Provider, ordinary: ProviderModelList, account: number): Promise<void> {
     try {
       const list = await this.registry.usingAsync(adapter, () => adapter.listModels(provider, true, null, null, true));
       if (this.pending.get(provider.id) === ordinary)
-        await this.saveAsync(provider, list, true, ordinary);
+        await this.saveAsync(provider, list, true, account);
     }
     finally {
       if (this.pending.get(provider.id) === ordinary)

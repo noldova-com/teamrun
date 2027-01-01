@@ -22,16 +22,29 @@ export class ProviderKindRegistry {
   private readonly toolsByKind: Map<string, IProviderTool> = new Map();
   private readonly refreshes: Map<string, Promise<boolean>> = new Map();
   private readonly changeListeners: Set<() => void> = new Set();
+  private readonly accounts: Map<string, number> = new Map();
 
-  public keepCatalogAsync: ((provider: Provider, list: ProviderModelList, isolated?: boolean) => Promise<void>) | null = null;
+  public keepCatalogAsync: ((provider: Provider, list: ProviderModelList, isolated?: boolean, account?: number) => Promise<void>) | null = null;
   public savedLackingAsync: ((providers: readonly Provider[], model: string, transaction?: SqlTransaction) => Promise<readonly string[]>) | null = null;
 
   public async catalogAsync(adapter: IProviderAdapter, provider: Provider | null, read: () => Promise<ProviderModelList>,
     signal: AbortSignal | null = null): Promise<ProviderModelList> {
-    const list = await this.usingAsync(adapter, read, signal);
-    if (!Object.isNull(provider))
-      await this.keepCatalogAsync?.(provider, list);
+    return Object.isNull(provider) ? this.usingAsync(adapter, read, signal) : this.keepingAsync(provider, () => this.usingAsync(adapter, read, signal));
+  }
+
+  public async keepingAsync(provider: Provider, read: () => Promise<ProviderModelList>, isolated: boolean = false): Promise<ProviderModelList> {
+    const account = this.accountOf(provider.id);
+    const list = await read();
+    await this.keepCatalogAsync?.(provider, list, isolated, account);
     return list;
+  }
+
+  public accountOf(providerId: string): number {
+    return this.accounts.get(providerId) ?? 0;
+  }
+
+  public leaveAccount(providerId: string): void {
+    this.accounts.set(providerId, this.accountOf(providerId) + 1);
   }
 
   public readonly uses: ProviderUseGate = new ProviderUseGate();

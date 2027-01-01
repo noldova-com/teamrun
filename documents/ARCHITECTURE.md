@@ -924,9 +924,11 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The lists read saved choices without starting a provider or checking sign-in.
   `AskCatalogs` keeps only model ids, names, efforts and defaults in `askModels` in each provider's record after a complete read.
   Beside them, `askModelNames` keeps every name the ordinary list knows a model by, such as an alias or a model that can't be used now, without the private ones.
-  While Core has read no list of an account since the start, the choice of an account for a teammate goes by these names and starts no provider.
-  An account lacks a model only when its names are saved and none is the model's; a private name is never taken as lacking.
-  A list read since the start takes precedence.
+  While an account has no list in memory, the choice of an account for a teammate goes by these names, and discovery checks them without starting a provider.
+  An account without saved names, or a private name missing from them, rules out no account.
+  A nonempty list in memory takes precedence.
+  The names are saved with every complete ordinary read, for Pi too, whatever becomes of its read of the question list.
+  A change of the account or plan drops the names in the same transaction, and a read that began before the change saves nothing.
   Pi returns its ordinary list immediately and reads the models available without extensions in the background once per refresh.
   A newer complete question catalog takes precedence over an older read still in progress.
   A failed or partial read leaves the last list intact.
