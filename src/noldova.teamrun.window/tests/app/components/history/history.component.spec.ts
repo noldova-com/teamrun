@@ -288,14 +288,7 @@ describe("HistoryComponent", () => {
     });
 
     it("scrolls to the end it already holds without reading the newest page again, keeping its history", { timeout: 2 * HistoryView.revealLimit }, async () => {
-      await feed.openAsync("c1");
-      await Wait.until(() => expect(feed.rowOf(4_999)).toBeDefined());
-      await feed.settleAsync();
-      const view = Required.of(feed.viewport());
-      view.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
-      view.scrollTop -= 3_000;
-      view.dispatchEvent(new Event("scroll"));
-      await feed.settleAsync();
+      await jump.openAboveEndAsync();
       const opened = feed.store().history();
       const asked = context.requests.length;
 
@@ -367,13 +360,42 @@ describe("HistoryComponent", () => {
       expect(feed.store().focus()).toBeNull();
       jump.expectAtEnd();
     });
+
+    it("goes to the end it still has to read when it is pressed before an earlier message is drawn", { timeout: 2 * HistoryView.revealLimit }, async () => {
+      await jump.openFarUpAsync();
+
+      feed.store().focusMessage(new MessageFocus("c1", "m1000", 1_000));
+      Required.of(jump.jumpButton()).click();
+      await Wait.until(() => jump.expectAtEnd(), { timeout: HistoryView.revealLimit });
+      await feed.settleAsync();
+
+      expect(feed.store().focus()).toBeNull();
+      jump.expectAtEnd();
+    });
+
+    it("goes to the end it already holds when it is pressed before an earlier message is drawn", { timeout: 2 * HistoryView.revealLimit }, async () => {
+      await jump.openAboveEndAsync();
+
+      feed.store().focusMessage(new MessageFocus("c1", "m1000", 1_000));
+      Required.of(jump.jumpButton()).click();
+      await Wait.until(() => jump.expectAtEnd(), { timeout: HistoryView.revealLimit });
+      await feed.settleAsync();
+
+      expect(feed.store().focus()).toBeNull();
+      jump.expectAtEnd();
+    });
   });
 
-  it("keeps the reader's place and says so when a found message is gone from the chat, also with another message at its number", { timeout: 2 * HistoryView.revealLimit }, async () => {
+  it.each([
+    ["a found", (): Promise<void> => feed.store().showMessage(new ChatSearchHit("c1", "p1", "First", "rewound", "An old answer", SampleData.timestamp, 1_000))],
+    ["a flag's", (): Promise<void> => feed.store().showKeptAsync(new MessageFocus("c1", "rewound", 1_000))]
+  ] as const)("keeps the reader's place and says so when %s message is gone from the chat, also with another message at its number", {
+    timeout: 2 * HistoryView.revealLimit
+  }, async (_, showAsync) => {
     await new JumpToLatest(feed).openFarUpAsync();
     const asked = context.requests.length;
 
-    await feed.store().showMessage(new ChatSearchHit("c1", "p1", "First", "rewound", "An old answer", SampleData.timestamp, 1_000));
+    await showAsync();
     await feed.settleAsync();
 
     feed.expectAtTop(2_500);
