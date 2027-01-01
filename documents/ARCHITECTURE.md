@@ -2689,6 +2689,10 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Its message, the run, the next time and, in the automation's own chat, the end of the earlier session and its reminders are saved in one transaction, so a refused, stopped or broken-off start leaves the chat, its session and its reminders as they were.
   A refused or stopped start is saved as a run of its own, which uses its time up; the time stays due only when neither a start nor its outcome was saved.
   Holding them all while that transaction still runs undoes it.
+  Automations start only when TeamRun has read, without an error, that they aren't held: `AutomationStore` reads the database and looks for the empty file `automations-held` in the data folder, and a read that fails means held.
+  A hold writes that file first and the database second, and removes the file only once the database has the hold; **Resume** saves the end of the hold and then removes the file.
+  While the database doesn't have the hold, each check tries again, and the page Automations says that it isn't saved yet.
+  When neither can be written, the hold ends when TeamRun closes, and the page says that the automations run again at the next start.
   A run follows its reply to the account or teammate that takes it over, and ends with the last of them; its ending and the failures in a row are saved together.
   Of the times that passed while TeamRun was closed or the computer slept, the last one runs once, and the earlier ones are listed as missed, also when the person starts it by hand or its own run still works.
   A rule for one time is used up by that time, also when the computer's zone changes and the time comes again there.
@@ -2714,7 +2718,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   An event's wait begins when GitHub is first asked about it and is saved before the question goes out; while GitHub gives no answer, the reason shows as the automation's note, and TeamRun asks again once a minute.
   After an hour, also one TeamRun was closed for or one a question is still out for, the event is dropped and listed as skipped, so no event ever starts a run unasked.
   When another repository has the address now, or TeamRun uses another account for it, the automation drops its waiting events, lists why and turns itself off until the person turns it on again.
-  Holding them all cancels the running replies and tells the window, also when the hold can't be saved, and keeps new ones from starting until the hold ends, also after a restart; stopping all agents keeps new ones from starting too, and `AutomationsPayload.areAgentsStopped` says so at once, since the runtime part wakes the clock then.
+  Holding them all cancels the running replies and tells the window, also when the hold can't be saved, and keeps new ones from starting until the hold ends, also after a restart once the database or the file has it; stopping all agents keeps new ones from starting too, and `AutomationsPayload.areAgentsStopped` says so at once, since the runtime part wakes the clock then.
   `ComputerZone` reads the computer's time zone in a new process, since a running one keeps the zone it started with: when a rule is saved or turned on, every five minutes, and before a due run, so the next time follows a changed zone.
   In the window, `AutomationStoreService` holds the automations and runs the runtime last told and sends each change, and `AutomationDialogComponent` adds or changes one.
   The form reads the chats and the mode of the chosen teammate from `TeammateChatSettingsList`, and `AutomationModes` offers the modes that allow less than the teammate's in the chosen chat, and warns of one in which the teammate asks nothing or that TeamRun doesn't know.

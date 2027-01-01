@@ -30,6 +30,7 @@ import type { ITimer } from "../../interfaces/i-timer.js";
 import type { AutomationCheck } from "../../models/automation-check.js";
 import type { AutomationEvent } from "../../models/automation-event.js";
 import type { AutomationFindings } from "../../models/automation-findings.js";
+import { AutomationHold } from "../../models/automation-hold.js";
 import type { AutomationMode } from "../../models/automation-mode.js";
 import { AutomationModes } from "../../models/automation-modes.js";
 import { AutomationQuestion } from "../../models/automation-question.js";
@@ -66,6 +67,7 @@ export class AutomationsService implements IAutomationsService {
   private outstanding: AutomationQuestion | null = null;
   private zoneReadAt: number = Number.NEGATIVE_INFINITY;
   private wereAgentsStopped: boolean = false;
+  private toldHold: string | null = null;
 
   public constructor(context: DatabaseContext, engine: IAutomationEngine, chats: IChatsService, messages: IMessagesService, projects: IProjectsService,
     teammates: ITeammatesService, zone: IComputerZone, watcher: IAutomationWatcher, events: IEventSink, timer: ITimer, log: ILog | null) {
@@ -98,9 +100,17 @@ export class AutomationsService implements IAutomationsService {
   }
 
   public async listAsync(): Promise<AutomationsPayload> {
+    return await this.payloadOfAsync(await this.readHoldAsync());
+  }
+
+  private async readHoldAsync(): Promise<AutomationHold> {
+    const { isHeld, isUnsaved, isLostOnClose } = await this.store.readHoldAsync();
+    return new AutomationHold(this.holding.signal.aborted || isHeld, isUnsaved, isLostOnClose);
+  }
+
+  private async payloadOfAsync({ isHeld, isUnsaved, isLostOnClose }: AutomationHold): Promise<AutomationsPayload> {
     const automations = await Promise.all((await this.store.listAsync()).map(async t => t.toAutomation(await this.offerOfAsync(t))));
-    return new AutomationsPayload(automations, await this.store.listRunsAsync(), this.holding.signal.aborted || await this.store.isHeldAsync(),
-      this.engine.areAgentsStopped);
+    return new AutomationsPayload(automations, await this.store.listRunsAsync(), isHeld, this.engine.areAgentsStopped, isUnsaved, isLostOnClose);
   }
 
   public saveAsync(params: AutomationSaveParams): Promise<AutomationsPayload> {
@@ -206,7 +216,7 @@ export class AutomationsService implements IAutomationsService {
       this.holding.abort();
     return await this.changeAsync(async () => {
       if (!params.isHeld) {
-        await this.store.holdAsync(false, null);
+        await this.store.resumeAsync();
         this.holding = new AbortController();
         return;
       }
@@ -216,6 +226,7 @@ export class AutomationsService implements IAutomationsService {
 
   public async checkAsync(): Promise<void> {
     await this.work.runAsync(async () => {
+      await this.retryHoldAsync();
       const { areAgentsStopped } = this.engine;
       let isChanged = areAgentsStopped !== this.wereAgentsStopped;
       this.wereAgentsStopped = areAgentsStopped;
@@ -260,7 +271,19 @@ export class AutomationsService implements IAutomationsService {
   }
 
   private async saveHoldAsync(): Promise<void> {
-    await this.store.holdAsync(true, Object.isNull(this.outstanding) ? null : await this.withdrawnAsync(this.outstanding));
+    await this.store.holdAsync(() => this.withdrawOutstandingAsync());
+  }
+
+  private async withdrawOutstandingAsync(): Promise<StoredAutomation | null> {
+    return Object.isNull(this.outstanding) ? null : await this.withdrawnAsync(this.outstanding);
+  }
+
+  private async retryHoldAsync(): Promise<void> {
+    this.toldHold ??= (await this.readHoldAsync()).key;
+    await this.store.retryHoldAsync(() => this.withdrawOutstandingAsync())
+      .catch((error: unknown) => this.log?.write(Resources.formatAutomationsNotChecked(Resources.formatFailureKind(error))));
+    if ((await this.readHoldAsync()).key !== this.toldHold)
+      await this.tellAsync();
   }
 
   private async changeAsync(workAsync: () => Promise<void>, isUrgent: boolean = false): Promise<AutomationsPayload> {
@@ -274,8 +297,10 @@ export class AutomationsService implements IAutomationsService {
   }
 
   private async tellAsync(): Promise<AutomationsPayload> {
-    const payload = await this.listAsync();
+    const hold = await this.readHoldAsync();
+    const payload = await this.payloadOfAsync(hold);
     this.events.publish(new Event(EventName.AutomationsChanged, payload.toJson()));
+    this.toldHold = hold.key;
     return payload;
   }
 
@@ -340,7 +365,7 @@ export class AutomationsService implements IAutomationsService {
   }
 
   private async isHeldAsync(): Promise<boolean> {
-    return this.isStopping || this.engine.areAgentsStopped || await this.store.isHeldAsync();
+    return this.isStopping || this.engine.areAgentsStopped || (await this.store.readHoldAsync()).isHeld;
   }
 
   private async moveToZoneAsync(): Promise<boolean> {

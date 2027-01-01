@@ -6,6 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { rm, stat, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
 import "@noldova/context.core";
 import type { DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
@@ -13,18 +16,24 @@ import { JsonReader } from "@noldova/context.json";
 import { AutomationRun } from "@noldova/teamrun.protocol";
 
 import type { ILog } from "../../interfaces/i-log.js";
+import { AutomationHold } from "../../models/automation-hold.js";
 import { StoredAutomation } from "../../models/stored-automation.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
+import { FileSystemErrors } from "../engine/file-system-errors.js";
 
 export class AutomationStore {
   private readonly context: DatabaseContext;
   private readonly log: ILog | null;
   private readonly skipped: Set<string> = new Set();
+  private readonly logged: Set<string> = new Set();
+  private readonly heldFile: string;
+  private isHoldUnsaved: boolean = false;
 
   public constructor(context: DatabaseContext, log: ILog | null) {
     this.context = context;
     this.log = log;
+    this.heldFile = join(context.dataDirectory, Resources.automationsHeldFileName);
   }
 
   public async listAsync(): Promise<readonly StoredAutomation[]> {
@@ -37,12 +46,84 @@ export class AutomationStore {
       t => AutomationRun.fromReader(JsonReader.fromValue(t)));
   }
 
-  public async isHeldAsync(): Promise<boolean> {
-    const [record] = await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectPreference, [Resources.automationsHeldPreference]));
-    return !Object.isUndefined(record) && JsonReader.parse(record.readString(Resources.jsonColumn)).readBoolean(Resources.isHeldField);
+  public async readHoldAsync(): Promise<AutomationHold> {
+    const isMarked = await this.readMarkAsync();
+    const isSaved = await this.readSavedHoldAsync();
+    const isUnsaved = isSaved !== true && (this.isHoldUnsaved || isMarked === true);
+    return new AutomationHold(isUnsaved || isSaved !== false || isMarked !== false, isUnsaved, isUnsaved && isMarked === false);
   }
 
-  public async holdAsync(isHeld: boolean, withdrawn: StoredAutomation | null): Promise<void> {
+  public async holdAsync(withdrawAsync: () => Promise<StoredAutomation | null>): Promise<void> {
+    await this.tryMarkAsync(() => writeFile(this.heldFile, String.empty), t => Resources.formatHoldNotMarked(t));
+    try {
+      await this.saveHoldAsync(true, await withdrawAsync());
+    }
+    catch (error) {
+      this.isHoldUnsaved = true;
+      throw error;
+    }
+    this.isHoldUnsaved = false;
+    await this.clearMarkAsync();
+  }
+
+  public async resumeAsync(): Promise<void> {
+    await this.saveHoldAsync(false, null);
+    await rm(this.heldFile, { force: true });
+    this.isHoldUnsaved = false;
+  }
+
+  public async retryHoldAsync(withdrawAsync: () => Promise<StoredAutomation | null>): Promise<void> {
+    if ((await this.readHoldAsync()).isUnsaved)
+      await this.holdAsync(withdrawAsync);
+    else if (await this.readSavedHoldAsync() === true)
+      await this.clearMarkAsync();
+  }
+
+  private async readSavedHoldAsync(): Promise<boolean | null> {
+    try {
+      const [record] = await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectPreference, [Resources.automationsHeldPreference]));
+      return !Object.isUndefined(record) && JsonReader.parse(record.readString(Resources.jsonColumn)).readBoolean(Resources.isHeldField);
+    }
+    catch (error) {
+      this.logOnce(Resources.formatHoldUnread(Resources.formatFailureKind(error)));
+      return null;
+    }
+  }
+
+  private async readMarkAsync(): Promise<boolean | null> {
+    try {
+      await stat(this.heldFile);
+      return true;
+    }
+    catch (error) {
+      if (FileSystemErrors.isMissing(error))
+        return false;
+      this.logOnce(Resources.formatHoldUnread(Resources.formatFailureKind(error)));
+      return null;
+    }
+  }
+
+  private async clearMarkAsync(): Promise<void> {
+    await this.tryMarkAsync(() => rm(this.heldFile, { force: true }), t => Resources.formatHoldMarkKept(t));
+  }
+
+  private async tryMarkAsync(changeAsync: () => Promise<void>, format: (kind: string) => string): Promise<void> {
+    try {
+      await changeAsync();
+    }
+    catch (error) {
+      this.logOnce(format(Resources.formatFailureKind(error)));
+    }
+  }
+
+  private logOnce(line: string): void {
+    if (this.logged.has(line))
+      return;
+    this.logged.add(line);
+    this.log?.write(line);
+  }
+
+  private async saveHoldAsync(isHeld: boolean, withdrawn: StoredAutomation | null): Promise<void> {
     await this.context.database.connection.runInTransactionAsync(async transaction => {
       await transaction.executeAsync(new SqlQuery(Resources.upsertPreference,
         [Resources.automationsHeldPreference, JSON.stringify({ [Resources.isHeldField]: isHeld }), new Date().toISOString()]));

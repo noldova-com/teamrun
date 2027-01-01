@@ -25,7 +25,11 @@ LICENSE file in the root directory of this source tree.
       </div>
       <p class="hint state" [class.nol-teamrun-held]="isHeld()" role="status">
         <span>
-          @if (shown.isHeld) {
+          @if (shown.isHoldLostOnClose) {
+            {{ resources.automationsHoldLostOnCloseNote }}
+          } @else if (shown.isHoldUnsaved) {
+            {{ resources.automationsHoldUnsavedNote }}
+          } @else if (shown.isHeld) {
             {{ resources.automationsHeldNote }}
           } @else if (shown.areAgentsStopped) {
             {{ resources.automationsAgentsStoppedNote }}

@@ -166,7 +166,7 @@ export class AutomationsViewComponent {
   }
 
   protected hold(isHeld: boolean): void {
-    void this.reportAsync(this.automations.holdAsync(isHeld));
+    void this.holdAsync(isHeld);
   }
 
   protected openChat(chatId: string): void {
@@ -222,6 +222,11 @@ export class AutomationsViewComponent {
   private measure(): void {
     if (this.host.clientWidth > 0)
       this.room.set(this.host.clientWidth / Number.parseFloat(getComputedStyle(this.host.ownerDocument.documentElement).fontSize));
+  }
+
+  private async holdAsync(isHeld: boolean): Promise<void> {
+    const failure = await this.automations.holdAsync(isHeld);
+    this.error.set(isHeld && this.automations.shown()?.isHoldUnsaved === true ? null : failure);
   }
 
   private async reportAsync(change: Promise<string | null>): Promise<void> {

@@ -194,6 +194,7 @@ export class Resources {
   public static readonly automationsTable: string = "automations";
   public static readonly automationRunsTable: string = "automationRuns";
   public static readonly automationsHeldPreference: string = "automationsHeld";
+  public static readonly automationsHeldFileName: string = "automations-held";
   public static readonly selectAutomations: string = "SELECT id, json FROM automations ORDER BY id";
   public static readonly upsertAutomation: string = "INSERT INTO automations (id, json, updatedAt) VALUES (?, ?, ?) "
     + "ON CONFLICT (id) DO UPDATE SET json = excluded.json, updatedAt = excluded.updatedAt";
@@ -4643,6 +4644,18 @@ export class Resources {
 
   public static formatZoneNotRead(kind: string): string {
     return `The computer's time zone couldn't be read: ${kind}`;
+  }
+
+  public static formatHoldUnread(kind: string): string {
+    return `The ${ProtocolResources.automationsWord} are held, since whether they are couldn't be read: ${kind}`;
+  }
+
+  public static formatHoldMarkKept(kind: string): string {
+    return `The hold of the ${ProtocolResources.automationsWord} is saved, but the file that held them before couldn't be removed: ${kind}`;
+  }
+
+  public static formatHoldNotMarked(kind: string): string {
+    return `The file that holds the ${ProtocolResources.automationsWord} couldn't be written: ${kind}`;
   }
 
   public static formatAutomationsNotChecked(kind: string): string {
