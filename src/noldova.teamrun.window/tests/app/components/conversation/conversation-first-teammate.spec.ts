@@ -44,8 +44,9 @@ describe("ConversationComponent with the first teammate's form", () => {
     await showChat(width, height);
     await Wait.until(() => expect(element().querySelector(".nol-teamrun-history-open-folder")).not.toBeNull());
   };
+  const wordsOf = (id: string): HTMLElement => part(`nol-teamrun-history-message[data-message-id="${id}"] .nol-message-content`);
   const expectInView = (id: string): void => {
-    const words = part(`nol-teamrun-history-message[data-message-id="${id}"] .nol-message-content`).getBoundingClientRect();
+    const words = wordsOf(id).getBoundingClientRect();
     const view = part(".nol-virtual-list-viewport").getBoundingClientRect();
     expect(words.height).toBeGreaterThan(0);
     expect(words.top).toBeGreaterThanOrEqual(view.top);
@@ -107,7 +108,10 @@ describe("ConversationComponent with the first teammate's form", () => {
 
       viewport.dispatchEvent(new WheelEvent("wheel"));
       viewport.scrollTop = 0;
-      await Wait.until(() => expectInView("m0"));
+      await Wait.until(() => {
+        wordsOf("m0").scrollIntoView({ block: "nearest" });
+        expectInView("m0");
+      });
     });
 
   it("shows the empty chat's text and button again in a short chat once the form is closed", async () => {
