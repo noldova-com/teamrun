@@ -552,19 +552,25 @@ describe("ChatGitRoots", () => {
     });
 
     it.each([
-      { title: "a change", fail: (): void => changed(`${nested}\\src`) },
-      { title: "a reconnection", fail: (): void => EngineResync.request(context) }
-    ])("still sees the first commit of a repository inside it when Git failed once at $title, and ends that watch with the chat", async ({ fail }) => {
+      { title: "Git failed once at a change", fail: (): void => changed(`${nested}\\src`), scan: null },
+      { title: "Git failed once at a reconnection", fail: (): void => EngineResync.request(context), scan: null },
+      { title: "its folder couldn't be read once at a change", fail: (): void => changed(`${nested}\\src`), scan: new GitRepositoryScan(ScanEnd.Unreadable, []) },
+      { title: "its folder couldn't be read once at a reconnection", fail: (): void => EngineResync.request(context), scan: new GitRepositoryScan(ScanEnd.Unreadable, []) }
+    ])("still sees the first commit of a repository inside it when $title, and ends that watch with the chat", async ({ fail, scan }) => {
       heads.set(nested, null);
       await startAsync([`${nested}\\src`]);
       await Wait.until(() => expect(watching).toEqual([own, `${nested}\\src`]));
       await settleAsync();
       const methods = [GitNames.scanRepositoriesMethod, GitNames.statusMethod];
       const working = methods.map(t => context.handlerOf(t));
-      for (const method of methods)
-        context.answerModule(method, () => {
+      context.answerModule(GitNames.scanRepositoriesMethod, () => {
+        if (Object.isNull(scan))
           throw new Error("Git stopped.");
-        });
+        return scan.toJson();
+      });
+      context.answerModule(GitNames.statusMethod, () => {
+        throw new Error("Git stopped.");
+      });
       const reads = counted(GitNames.statusMethod);
       fail();
       await Wait.until(() => expect(counted(GitNames.statusMethod)).toBeGreaterThan(reads));
