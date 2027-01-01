@@ -167,6 +167,7 @@ The chat shows that as a line, such as "Alice got no answer from Bob".
 
 A teammate can also send a message to another chat, where the teammate there answers, and the answer comes back the same way.
 To have someone else answer there, the message addresses them as a hand-off does, at its start or at the start of a line, such as `@Alice and @Bob, please check this.`
+In a teammate's Organization chat, only that teammate answers.
 A name in the middle of a sentence only mentions that teammate: it starts no one and adds no one to the chat.
 In a reply, a line that starts with `@Name` works only inside that chat and never reaches the teammate's own chat.
 To get an answer from a teammate in another chat, a teammate sends a message to that chat.
@@ -203,7 +204,7 @@ When it cuts the work a chat sent to several chats, that chat shows one row, **N
 A message a teammate sends from another chat folds into the same line, so a long report doesn't fill the chat.
 Open the line, then choose the message's **›** to read it, and again to fold it.
 The opened text takes the line's muted color and smaller size.
-The person's own messages, and the replies written in this chat, always show in full.
+Your own messages and the replies written in this chat don't fold into this line.
 
 ![A status report from Bob · Operations folded into its line, 1 message from Bob, with its time and the chevron that opens it](/screenshots/messages-from-other-chat.png)
 
@@ -440,7 +441,7 @@ A teammate that works for a long time learns that messages wait for it.
 Once one has waited for five minutes, TeamRun tells the teammate how many wait, from whom and since when, but not what they say.
 The teammate can then take them into its reply, yours first, or go on and leave them for the end.
 A queued message of yours that it takes in is still one for later: the teammate answers or notes it, and does its work in the order you asked for.
-This works with Claude Code, Codex, Pi and Grok, and never makes a reply longer or stops anything.
+This works with Claude Code, Codex, Pi and Grok.
 
 Background tasks and sub-agents that ended while the teammate was busy go to it together, in one turn, and the chat shows them in one line, such as **2 tasks finished · 1 sub-agent · 1 failed**.
 Open the line for a row for each of them, and open a row for what that one left.

@@ -16219,6 +16219,9 @@ export declare class MessagePageParams {
    * `hasEarlierDetails`, and the page ends once it shows enough rows; `false` by default. Such a page may lie around a message: `afterSequence`
    * is then its sequence and `beforeSequence` the next, and the page fills the view from the message on, with a few messages above it, and more
    * where the chat ends too soon.
+   *
+   * Any page can hold fewer messages than requested, before or after the cursor: `hasEarlier` and `hasLater` say whether to request more. With
+   * `shortensSteps` also set, a page before a sequence can contain folded replies with their steps.
    */
   public readonly foldsReplies: boolean;
   /**

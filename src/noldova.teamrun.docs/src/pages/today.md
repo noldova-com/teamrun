@@ -8,7 +8,7 @@ You can answer a request there without looking for its chat.
 ## Open Today
 
 - Choose **Today**, the first row of the Explorer.
-  The number beside it counts the requests, the signed-out accounts and the teammates' lines that wait for you.
+  The number beside it counts the requests and the teammates' lines that wait for you, and the accounts that were signed out when a teammate's last reply stopped.
 - Press Ctrl+Shift+D, or Cmd+Shift+D on macOS.
 - Search for **Show Today**.
 
@@ -25,10 +25,10 @@ A group with nothing in it doesn't show.
 - **A request:** answer it with the same buttons as in its chat.
   When the row can't show the whole request, it has **Review** in place of **Allow**, which opens the request's card under the row.
 - **A question:** **Answer** opens its card under the row.
-- **An account that is signed out:** **Sign in** starts the sign-in.
+- **An account that is signed out:** it shows when a teammate's last reply stopped for that; **Sign in** starts the sign-in.
 - **A line a teammate [put in front of you](messages.md#flags-for-you):** **Answer** opens the chat with the line quoted in the message box, and **Done** takes the line away.
-- **A pull request that is ready to merge:** **Merge** asks once more, then merges it.
-  It shows once GitHub says that nothing stands in the way.
+- **A pull request that is ready to merge:** **Merge** asks once more, then asks GitHub to merge it.
+  It shows when TeamRun's last look at the newest commit found no failed or running check, no requested changes and no unmet rule, and a way to merge that commit.
 - **A pull request with a failed check:** it shows while none of the teammates it belongs to is at work.
 
 Select a pull request's row to open it on GitHub.

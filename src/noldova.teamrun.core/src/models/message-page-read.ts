@@ -38,6 +38,13 @@ export class MessagePageRead {
       this.before, this.limit, this.readLength, this.messageLength);
   }
 
+  public get lightQuery(): MessageQuery {
+    if (!Object.isNull(this.after))
+      return MessageQuery.ofPage(Resources.selectLightAfterSequence, this.chatId, this.after, this.limit, this.readLength, this.messageLength);
+    return MessageQuery.ofPage(Object.isNull(this.before) ? Resources.selectNewestLight : Resources.selectLightBeforeSequence, this.chatId,
+      this.before, this.limit, this.readLength, this.messageLength);
+  }
+
   public get places(): MessageQuery {
     return Object.isNull(this.after)
       ? new MessageQuery(Resources.selectMessagePlacesBefore, [this.chatId, this.before ?? Resources.maximumReplySequence, this.limit], MessageReach.none)

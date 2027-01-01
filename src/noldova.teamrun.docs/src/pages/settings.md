@@ -28,9 +28,8 @@ It never interrupts a reply: one that is working ends first, with the limit it s
 If a Claude background task still runs in the chat, the next message ends it, and the reply says so.
 A reply that such a task wakes before that message keeps the earlier limit.
 
-**Prevent sleeping**, on by default: while any teammate is replying, including while a reply waits for you to answer a permission card, the computer doesn't go to sleep on its own, and it can sleep again as soon as the last reply ends.
-Closing the lid, or putting the computer to sleep yourself, still puts it to sleep, and the screen can still turn off and lock.
-Turning it off lets the computer sleep at once, even mid-reply.
+**Prevent sleeping**, on by default: while any teammate is replying, including while a reply waits for you to answer a permission card, TeamRun asks the system not to go to sleep on its own.
+It takes that back as soon as the last reply ends or you turn the setting off, even mid-reply.
 
 ## Chats
 
@@ -191,11 +190,11 @@ The [command line](command-line.md) uses the same folder.
 What TeamRun keeps there is on [Privacy and network](privacy.md).
 
 **Daily backup** is on unless you turn it off.
-Once a day, while TeamRun runs, it copies its database, checks the copy and then removes the older daily backup, so one good backup is always there.
+Once a day, while TeamRun runs, it copies its database and checks the copy, and removes the older daily backup only after the new one passed.
 The line under it says when the last backup was made and how large it is, or why the last try made none.
-When the database lost part of a message since the older backup, TeamRun brings it back from there, and the older backup stays until a new one has everything it has.
+When the database lost part of a message since the older backup, TeamRun brings back what it can from there, and keeps an older backup while it needs it to recover missing message content.
 The line then says how many older backups are kept and how large they are together.
-**Let them go**, or **Let it go** for a single one, deletes them after a question that names their dates.
+**Let them go**, or **Let it go** for a single one, deletes the backups whose dates its question names.
 With three kept backups and one more needed, no new backup is made until you let them go, and a notification says so.
 A backup is about as large as the database; when the disk has no room for it, the older one stays.
 **Backups folder** shows the newest daily backup in your system's file manager.
@@ -309,7 +308,7 @@ See [What each provider can do](provider-features.md).
   **Middle-click a link** sets whether a middle click works **Like Ctrl+click** or **Like a click**.
   Inside a [Browser page](browser.md#follow-a-link-yourself), those shortcuts open links in a background tab.
   **Always open in your browser** lists sites whose links always open there.
-  A provider's sign-in page always opens in your own browser.
+  TeamRun opens a provider's sign-in page in your system's browser, whatever you choose here.
 - **Sites on this computer or network** names the addresses, such as `http://localhost:3000`, that the app's browser may open there; **Allow pop-ups** names the sites that may open pop-ups; and **Let agents use the browser**, on by default, lets your teammates use it.
   See [What teammates may do](browser.md#what-teammates-may-do) and [Pop-ups and sound](browser.md#pop-ups-and-sound).
 - **Search engine** is where the browser's address field searches: DuckDuckGo by default, Bing, Google or Brave Search.

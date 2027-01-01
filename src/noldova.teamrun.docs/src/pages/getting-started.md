@@ -54,7 +54,8 @@ When the sign-in is done, the row shows your account and plan, where the provide
 
 ![Your providers with one Codex signed in, its account, plan and usage](/screenshots/getting-started-signed-in.png)
 
-TeamRun never sees your password or token: each provider's own tool keeps its sign-in, as [Privacy and network](privacy.md) says.
+Each provider's own tool keeps its sign-in, and TeamRun stores none.
+An [API key](settings.md#api-keys) that you save in TeamRun is encrypted on your computer and handed to the provider's tool, as [Privacy and network](privacy.md) says.
 
 ## 3. Make your first teammate
 

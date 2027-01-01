@@ -161,6 +161,7 @@ export class ChatSearchTests {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync(undefined, "Tools");
     await host.messages.insertAsync(ChatSearchTests.ended("seed", chat.id, 0, ["start part"], "2026-01-01"));
+    await host.context.messageShortening.whenEndedAsync();
     const connection = host.context.database.connection;
     await connection.executeAsync(new SqlQuery(ChatSearchTests.addNewer, [ChatSearchTests.NEWER, "seed"]));
     await connection.executeAsync(new SqlQuery(`${Resources.indexMessageText} AND m.id GLOB 'n[0-9]*'`));

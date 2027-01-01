@@ -56,7 +56,8 @@ Sign-in finishes in one of two places:
 **Cancel** stops a sign-in.
 If the terminal closes before you're signed in, the row says so, with **Sign in again**.
 
-Sign-in pages always open in your own browser.
+TeamRun opens the sign-in page in your system's browser, not in the app's.
+If it doesn't open, choose **Open sign-in page** or **Copy link**.
 Once you're signed in, TeamRun keeps only whether you are, and the email or user name, plan and organization where the tool reports them.
 
 ## Your providers
@@ -326,7 +327,7 @@ Claude needs Claude Code 2.1.290 or later to write titles and handover summaries
   TeamRun checks the server and lists its models as for [Local models](#local-models), sends it no key, and sets aside your settings for Anthropic's cloud services and your proxy, so the turn goes to that server alone.
   A model whose server names thinking levels of its own offers those Claude Code can send, **Low** to **Max**; with none chosen, it runs at the default the server names, or else at **High**, or else at the lowest of them.
   When the server refuses Claude Code's request, the reply says so and asks for a server that needs no key.
-  Under a 100,000-token context, Claude Code never compacts, so [TeamRun compacts it](#sessions-teamrun-compacts).
+  With a context under 100,000 tokens, [TeamRun compacts the session](#sessions-teamrun-compacts).
 
 ![Two Claude Code rows that run on API keys: one hands Claude Code its key as it starts, the other goes through TeamRun's key helper and says to update Claude Code](/screenshots/providers-claude-key.png)
 
@@ -396,12 +397,10 @@ GitHub Copilot needs a GitHub Copilot subscription.
 - **Sign in:** **Sign in** runs `copilot login` in a terminal.
   The provider then works as that sign-in, not as a GitHub token set on your computer.
 - **Models:** Copilot lists the models your plan offers, with **Auto**, which lets Copilot pick the model for each task.
-  On Copilot Free, whose plan includes only Auto, TeamRun says so.
-  **Refresh models**, in the composer's menu and the teammate dialog, lists them again, so a model you turned on or off in Copilot's settings shows without a restart.
-- **A changed plan:** Copilot keeps answering with the plan of its sign-in, so after a plan change, run `copilot login` again and then **Refresh models**.
+  When Copilot lists no models and reports the Free plan, TeamRun shows Auto with a note about the plan.
+  **Refresh models**, in the composer's menu and the teammate dialog, asks Copilot for a new list, without a restart.
+- **A changed plan:** choose **Refresh models**; if the list still shows your old plan, run `copilot login` again and refresh once more.
 - **Update:** TeamRun updates the Copilot it installed, and one npm installed; one installed by Homebrew or winget updates by its own means.
-
-If you set a default model in Copilot's own settings, Copilot uses that model rather than Auto, and doesn't say which.
 
 ## Antigravity
 
@@ -429,8 +428,9 @@ If you set a default model in Copilot's own settings, Copilot uses that model ra
   Its **Sign out** also signs out your own Cursor command-line tool, and its **Sign in** replaces the account that tool uses.
 - **On Windows and Linux:** each Cursor provider keeps a sign-in of its own.
   Commands a Cursor teammate runs then don't find settings and sign-ins that some tools keep in your user settings folder, such as git's and the GitHub CLI's.
-- **Your MCP servers:** Cursor in TeamRun also starts the MCP servers in your `~/.cursor/mcp.json`, and can't be told to skip them.
-- **Plans:** on a plan that doesn't include the chosen model, Cursor answers each message by asking you to upgrade, and TeamRun shows that answer as the reply.
+- **Your MCP servers:** Cursor uses the MCP servers of its own settings, and TeamRun has no switch for them.
+  TeamRun lists the ones in your `~/.cursor/mcp.json`.
+- **Plans:** when Cursor answers a message by asking you to upgrade, TeamRun shows that as the reply's error; check which models your plan includes, or choose another model.
 
 ## fx
 
@@ -449,8 +449,7 @@ fx uses the model provider your fx is set up with, such as Vercel AI Gateway, an
 
 - **Install:** TeamRun installs nothing for Pi.
   Add provider shows Pi's install command for you to run: `curl -fsSL https://pi.dev/install.sh | sh` on macOS and Linux, and `npm i -g @earendil-works/pi-coding-agent` on Windows.
-  Where Node.js is missing, Pi's installer offers to install it.
-  At its end it asks whether to start Pi now; if you say yes, quit Pi in that terminal and TeamRun then adds the provider.
+  If Pi starts in that terminal, quit it there, and TeamRun then adds the provider.
 - **Version:** TeamRun needs Pi 1.1.0 or later, and says so, naming both versions, when yours is older.
 - **Your own Pi:** a Pi provider in Pi's usual folder shares its settings, sign-ins, sessions and extensions with the Pi you use outside TeamRun.
 - **Sign in:** **Sign in** runs `pi` in a terminal.
@@ -562,13 +561,14 @@ With no file in the folder, a turn says no local model was found, and asks for a
 
 ### Sessions TeamRun compacts
 
-A Local models session has no compaction of its own, and Claude Code with a context under 100,000 tokens never compacts, so TeamRun compacts them itself:
+TeamRun itself compacts a Local models session, and a Claude Code session whose context is known to be under 100,000 tokens:
 
 - **When:** after a turn, once the session holds most of its context: 75% of a 32,000 or 64,000-token context, and 85% of 128,000 tokens and more.
-  The next message waits for it.
+  The next message waits for it, for eight minutes at most, and then goes on without it.
 - **How:** TeamRun asks the same model, in a turn of its own with no tools, for a summary of the chat so far, which costs one request.
-  The summary then stands in for the earlier messages, and the latest turns, up to 20,000 tokens, stay whole.
-  Claude Code can't rewrite a session, so its next turn starts a new session from the summary.
+  The summary then stands in for the earlier messages.
+  A Local models session keeps its latest turns whole, up to a quarter of its context and 20,000 tokens at most, as TeamRun estimates them.
+  A Claude Code session ends, and its next turn starts a new one from the summary and the messages after it.
 - **`/compact`:** compacts a Local models session at once.
   For Claude Code, `/compact` stays Claude Code's own.
 - **In the chat:** a line marks where it happened, such as "Builder's session compacted by TeamRun · the summary covers the chat up to 10:42 · 10:43", with **TeamRun's summary** folded under it.
