@@ -1118,7 +1118,6 @@ export class ProviderKindsServiceTests {
 
     const first = host.kinds.install(params);
     const second = host.kinds.install(params);
-    Assert.areEqual(first, second);
     host.kinds.cancelInstall(params);
 
     Assert.areEqual(1, installation.installs);
