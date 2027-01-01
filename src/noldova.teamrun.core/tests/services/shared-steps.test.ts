@@ -76,19 +76,43 @@ export class SharedStepsTests {
   }
 
   @TestMethod
-  public async beginsOneStepInATurnOnceTheDatabaseIsFreeAgain(): Promise<void> {
+  public async beginsAQueuedStepInATurnOnceTheDatabaseIsFreeAgainWhenAllJoinedTogether(): Promise<void> {
+    await this.joinWhileHeldAsync(0);
+  }
+
+  @TestMethod
+  public async beginsAQueuedStepInATurnOnceTheDatabaseIsFreeAgainWhenTheyJoinedTurnsApart(): Promise<void> {
+    await this.joinWhileHeldAsync(3);
+  }
+
+  @TestMethod
+  public async goesOnWhenTheDatabaseIsClosed(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await host.context.database.connection.closeAsync();
+
+    await this.takeAsync(host, "a");
+
+    Assert.areEqual("a,a,a", this.order.join());
+  }
+
+  private async joinWhileHeldAsync(turnsApart: number): Promise<void> {
     await using host = await CoreHost.createAsync();
     await this.endTurnAsync();
     const gate = Promise.withResolvers<void>();
     const held = host.context.database.connection.runInTransactionAsync(() => gate.promise);
-    const steps = ["a", "b", "c", "d"].map(async t => {
-      await SharedSteps.joinAsync(host.messages);
-      await host.messages.whenFreeAsync();
-      this.order.push(t);
-    });
-    for (let turn = 0; turn < 10; turn++)
-      await StepPace.yieldAsync();
-    Assert.areEqual(0, this.order.length);
+    const joined: string[] = [];
+    const steps: Promise<void>[] = [];
+    for (const name of ["a", "b", "c", "d"]) {
+      steps.push(SharedSteps.joinAsync(host.messages).then(async () => {
+        joined.push(name);
+        await host.messages.whenFreeAsync();
+        this.order.push(name);
+      }));
+      await this.passTurnsAsync(turnsApart);
+    }
+    await this.passTurnsAsync(10);
+    const joinedWhileHeld = joined.join();
+    const beganWhileHeld = this.order.length;
 
     gate.resolve();
     await held;
@@ -100,18 +124,22 @@ export class SharedStepsTests {
     }
     await Promise.all(steps);
 
+    Assert.areEqual("a", joinedWhileHeld);
+    Assert.areEqual(0, beganWhileHeld);
     Assert.areEqual("a,b,c,d", this.order.join());
     Assert.isTrue(Math.max(...began) <= 2, began.join());
+
+    let isJoined = false;
+    const later = SharedSteps.joinAsync(host.messages).then(() => isJoined = true);
+    await Promise.resolve();
+    await Promise.resolve();
+    Assert.isTrue(isJoined);
+    await later;
   }
 
-  @TestMethod
-  public async goesOnWhenTheDatabaseIsClosed(): Promise<void> {
-    await using host = await CoreHost.createAsync();
-    await host.context.database.connection.closeAsync();
-
-    await this.takeAsync(host, "a");
-
-    Assert.areEqual("a,a,a", this.order.join());
+  private async passTurnsAsync(turns: number): Promise<void> {
+    for (let turn = 0; turn < turns; turn++)
+      await StepPace.yieldAsync();
   }
 
   private async endTurnAsync(): Promise<void> {

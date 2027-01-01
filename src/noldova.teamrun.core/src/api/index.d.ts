@@ -2771,7 +2771,8 @@ export interface IChatsService extends IGitHubAccountAnswers {
  */
 export interface IMessagesService {
   /**
-   * Waits until the database has done all work asked of it before. It never fails: the work that follows meets a database that can't answer itself.
+   * Waits for the work asked of this database connection before the call. It doesn't fail when the database can't answer: the work that follows meets
+   * that itself. Never wait for it inside a transaction of the same connection, which would then wait for its own end.
    */
   whenFreeAsync(): Promise<void>;
 
@@ -14621,8 +14622,10 @@ export declare class UnflushedTransaction {
 }
 
 /**
- * Steps of work that many chats can ask for at once. They all wait in one line for each next step, so requests are answered between any two.
- * A step begins only once the database is free: steps that began while another work held it would all go on in the turn in which it ends.
+ * Steps of work that many chats can ask for at once. They wait in one line for each next step, which gives requests a chance to run in between.
+ * A step in line begins only once the database is free: steps that began while other work held it would all go on in the turn in which that work
+ * ends. A step that `joinAsync` begins at once doesn't wait for that, but those after it do, so at most it and the first in line go on together.
+ * Never wait for a step inside a transaction of the same database, which would then wait for its own end.
  */
 export declare class SharedSteps {
   private constructor();
@@ -14636,8 +14639,8 @@ export declare class SharedSteps {
   public static startAsync(messages: IMessagesService, clock?: IClock): Promise<SharedSteps>;
 
   /**
-   * Begins one step: at once when no other step was taken in this turn of the event loop, none waits for the database and none waits in line;
-   * in line otherwise.
+   * Begins one step: at once, also while other work holds the database, when no other step was taken in this turn of the event loop, none waits in
+   * line and the last one begun doesn't wait for the database any more; in line otherwise.
    * @param messages Tells when the database is free.
    */
   public static joinAsync(messages: IMessagesService): Promise<void>;
