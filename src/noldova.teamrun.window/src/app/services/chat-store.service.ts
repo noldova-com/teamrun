@@ -1074,11 +1074,12 @@ export class ChatStoreService {
     if (!isWanted() || !this.isHeld(window) || window.history()?.holdsNewest() !== false)
       return false;
     let isShown = false;
+    const generation = ++window.generation;
     const report = this.actionFailed(ChatAction.ShowLatest, conversationId, conversationId);
     await this.attempt(async () => {
-      isShown = await this.readLatest(window, isWanted);
+      isShown = await this.readLatest(window, generation, isWanted);
     }, message => {
-      if (isWanted())
+      if (isWanted() && this.isCurrent(window, generation))
         report(message);
     });
     return isShown;
@@ -1177,6 +1178,13 @@ export class ChatStoreService {
     }
     const focus = new MessageFocus(hit.chatId, hit.messageId, hit.sequence, false, null, text);
     await this.openAtMessageAsync(hit.chatId, () => this.showFoundAsync(focus));
+  }
+
+  public async showKeptAsync(focus: MessageFocus): Promise<void> {
+    await this.openAtMessageAsync(focus.conversationId, async () => {
+      if (focus.conversationId === this.selectedConversationId())
+        await this.focusFoundAsync(this.messageShowTicket, focus);
+    });
   }
 
   public async showWhenReadAsync(conversationId: string, reading: Promise<MessageFocus | null>): Promise<void> {
@@ -4487,8 +4495,7 @@ export class ChatStoreService {
     return null;
   }
 
-  private async readLatest(window: ConversationWindow, isWanted: () => boolean): Promise<boolean> {
-    const generation = ++window.generation;
+  private async readLatest(window: ConversationWindow, generation: number, isWanted: () => boolean): Promise<boolean> {
     const events = this.beginSnapshot();
     try {
       const page = await this.fetchView(window.conversationId, null, null);

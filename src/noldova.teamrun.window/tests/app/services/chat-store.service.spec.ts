@@ -3213,6 +3213,7 @@ describe("ChatStoreService", () => {
     const place = new MessageFocus("c1", "m1", 1);
     const shows: readonly (readonly [string, () => Promise<void>])[] = [
       ["a search result", () => store.showMessage(hit)],
+      ["a flag's message", () => store.showKeptAsync(place)],
       ["a reply read from another place", () => store.showWhenReadAsync("c1",
         store.sequenceOfAsync("m1").then(t => Object.isNull(t) ? null : new MessageFocus("c1", "m1", t)))]];
     const cuts: readonly (readonly [string, string, number, boolean, MessageFocus | null])[] = [
@@ -3685,6 +3686,27 @@ describe("ChatStoreService", () => {
       expect(store.historyOf("c1")).toBe(opened);
       expect(context.shownNotices(Resources.chatActionFailedNotice).map(t => [t.key, t.title, t.text]))
         .toEqual([[Resources.formatNoticeKey(ChatAction.ShowLatest, "c1"), Resources.chatActionTitles[ChatAction.ShowLatest], "The runtime stopped."]]);
+    });
+
+    it("says nothing of a newest page that failed once its chat was closed and opened again, and still tells of the next one", async () => {
+      await openAtFirst();
+      const page = new DeferredResponse();
+      context.answer(MethodName.MessagePage, () => page.promise);
+      const asked = context.count(MethodName.MessagePage);
+      const showing = store.showLatest("c1", always);
+      await Wait.until(() => expect(context.count(MethodName.MessagePage)).toBe(asked + 1));
+      context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
+
+      store.conversationClosed("c1");
+      const closed = store.historyOf("c1");
+      store.rememberPosition("c1", new ReadingPosition("m1", 1, 40));
+      await store.selectConversation("c1");
+      page.reject(new RuntimeRequestException(FailureCode.Internal, "The runtime stopped."));
+
+      expect([closed, await showing, context.shownNotices(Resources.chatActionFailedNotice)]).toEqual([null, false, []]);
+      context.fail(MethodName.MessagePage, "The runtime stopped.");
+      expect(await store.showLatest("c1", always)).toBe(false);
+      expect(context.shownNotices(Resources.chatActionFailedNotice).map(t => t.key)).toEqual([Resources.formatNoticeKey(ChatAction.ShowLatest, "c1")]);
     });
 
     it("says nothing of a newest page that failed once the person moved on to another place", async () => {
