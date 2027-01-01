@@ -317,6 +317,7 @@ export class ProviderUpdatesTests {
     const [installation, kinds] = ProviderUpdatesTests.provider(host);
     await kinds.checkInstallationsAsync();
     const byHand = kinds.install(params);
+    await host.until("the install by hand", () => installation.installs === 1);
     kinds.dropUnasked();
     const isKept = installation.signal?.aborted;
     ProviderUpdatesTests.complete(installation, "1.0.0");
@@ -459,19 +460,21 @@ export class ProviderUpdatesTests {
   }
 
   @TestMethod
-  public async keepsTheVersionAnInstallByHandBroughtWhenItIsNotTheOneTheCheckFound(): Promise<void> {
+  public async installsNothingByHandWhenTheInstallerFindsAnotherVersionThanTheOneShown(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [installation, kinds] = ProviderUpdatesTests.provider(host);
     using updates = await ProviderUpdatesTests.startAsync(host, kinds, new RecordingProviderUpdateNotices());
     await ProviderUpdatesTests.checkAsync(kinds, updates);
 
     const byHand = kinds.install(params);
+    await host.until("the install by hand", () => installation.installs === 1);
     installation.choose("2.0.1");
-    ProviderUpdatesTests.complete(installation, "2.0.1");
-    await byHand;
+    const refusal = await Assert.throwsAsync(() => byHand, ServiceException);
     await updates.whenIdleAsync();
+    const shown = ProviderUpdatesTests.shown(await kinds.listInstallations());
 
-    Assert.areEqual("2.0.1", ProviderUpdatesTests.shown(await kinds.listInstallations())?.updatedVersion);
+    Assert.areEqual(Resources.formatVersionNotOffered("Fake provider", "2.0.0"), refusal.message);
+    Assert.areEqual("1.0.0 null null", `${String(shown?.version)} ${String(shown?.updatedVersion)} ${String(shown?.reason)}`);
   }
 
   private static provider(host: CoreHost, kind: string = "agy", checks: FakeToolUpdateChecks = new FakeToolUpdateChecks(true)): readonly [FakeProviderKindInstallation, ProviderKindsService] {
