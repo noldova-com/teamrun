@@ -1867,6 +1867,22 @@ export interface IPlanUsageService {
    * @returns The plan uses, in the order their providers first reported.
    */
   list(): readonly PlanUsage[];
+
+  /**
+   * Gives the service the way to read a provider's plan use, which it uses once a reset has passed. Until then it reads nothing.
+   * @param read Reads and records the plan use of a kind's provider, by its `Provider` id or `null` for the default sign-in, and answers it,
+   * or `null` when it couldn't.
+   */
+  readWith(read: (kind: string, providerId: string | null) => Promise<PlanUsage | null>): void;
+
+  /**
+   * Reads the plan use of those of the providers again whose reset has passed, before an account is chosen by it, and waits for that at most
+   * `Resources.passedResetReadWait`. A provider is asked once at a time and, while its reset still counts as passed, once in
+   * `Resources.passedResetReadInterval`.
+   * @param providerIds The `Provider` ids of the accounts to choose from.
+   * @returns Whether it waited for a read, so an earlier choice is out of date.
+   */
+  renewAsync(providerIds: readonly string[]): Promise<boolean>;
 }
 
 /**
@@ -7783,6 +7799,8 @@ export declare class Resources {
    * Milliseconds a check of a project's folder waits for its read before it counts the folder unreachable: 3000.
    */
   public static readonly folderCheckDeadline: number;
+  /** How long one step of work that several chats share the runtime for may go on before the others get their turn, in milliseconds: 25. */
+  public static readonly sharedStepMilliseconds: number;
   /** The time of a runtime that is never held. */
   public static readonly neverHeld: IHeldTime;
   /**
@@ -7896,6 +7914,19 @@ export declare class Resources {
    * minute of the reset after the system sleeps or its clock is set.
    */
   public static readonly usedUpCheckInterval: number;
+  /**
+   * The longest a choice of an account waits for the usage of the accounts whose reset has passed: 5,000 milliseconds.
+   */
+  public static readonly passedResetReadWait: number;
+  /**
+   * How long after such a read the next choice asks again, when the reset still counts as passed: 60,000 milliseconds.
+   */
+  public static readonly passedResetReadInterval: number;
+  /**
+   * The waits, in milliseconds, before a used-up account's usage is read again once its reset has passed; the later ones only while the
+   * read fails or still shows a passed reset.
+   */
+  public static readonly passedResetReadWaits: readonly number[];
   /**
    * The failure of a panel request that no window answered.
    */
@@ -14459,6 +14490,30 @@ export declare class UnflushedTransaction {
 }
 
 /**
+ * Steps of work that many chats can ask for at once. They all wait in one line for each next step, so requests are answered between any two.
+ */
+export declare class SharedSteps {
+  private constructor();
+
+  /**
+   * Waits in line for the first step.
+   * @param clock Times the steps; Node's own `performance` by default.
+   * @returns The steps, once the first one may begin.
+   */
+  public static startAsync(clock?: IClock): Promise<SharedSteps>;
+
+  /**
+   * Ends the step and waits in line for the next one.
+   */
+  public nextAsync(): Promise<void>;
+
+  /**
+   * Does the same once the step has lasted `Resources.sharedStepMilliseconds`; a shorter one goes on without a wait.
+   */
+  public nextWhenLongAsync(): Promise<void>;
+}
+
+/**
  * The pace of background work done in steps on the runtime's thread.
  */
 export declare class StepPace {
@@ -18579,6 +18634,7 @@ export declare class PlanUsageService implements IPlanUsageService, Disposable {
    * Initializes the service.
    * At a used-up provider's `usedUpUntil` it publishes `PlanUsageUpdated` again, no longer used up, with no new report: with the same windows, or
    * for a limit pool without its used-up ones.
+   * Soon after, it reads that provider's plan use again with the way `readWith` gave it, a few times while the read fails.
    * While a pool is stopped, its used-up windows name no other reset than the stop's.
    * @param events Where `PlanUsageUpdated` is published.
    * @param timer The clock that tells whether a reset has passed and waits for the next one; a `NodeTimer` by default.
@@ -18615,6 +18671,16 @@ export declare class PlanUsageService implements IPlanUsageService, Disposable {
   /**
    * @inheritdoc
    */
+  public readWith(read: (kind: string, providerId: string | null) => Promise<PlanUsage | null>): void;
+
+  /**
+   * @inheritdoc
+   */
+  public renewAsync(providerIds: readonly string[]): Promise<boolean>;
+
+  /**
+   * @inheritdoc
+   */
   public stop(kind: string, providerId: string | null, pool: string | null, resetsAt: string | null): void;
 
   /**
@@ -18632,7 +18698,7 @@ export declare class PlanUsageService implements IPlanUsageService, Disposable {
   public whenKeptAsync(): Promise<void>;
 
   /**
-   * Stops waiting for the resets; the plan uses kept stay as they are.
+   * Stops waiting for the resets and for the reads after them; the plan uses kept stay as they are.
    */
   public [Symbol.dispose](): void;
 }
@@ -22354,11 +22420,30 @@ export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILast
   /** Lists the orders of accounts, each with the providers there are now. */
   public listAccountOrdersAsync(): Promise<readonly AccountOrder[]>;
 
-  /** Uses the reply account for a teammate’s question without chat settings or personal fallbacks. */
+  /** Uses the reply account for a teammate’s question without chat settings or personal fallbacks. It reads no usage. */
   public teammateQuestionAccountAsync(teammate: Teammate): Promise<string>;
+
+  /**
+   * Before a teammate's question moves to another account, reads the usage of the accounts whose reset has passed again. It reads nothing for a
+   * question that stays on the account in use.
+   * @param teammate The teammate asked.
+   * @param selected The account `teammateQuestionAccountAsync` chose.
+   * @returns Whether it waited for a read, so the account is chosen again.
+   */
+  public renewForTeammateQuestionAsync(teammate: Teammate, selected: string): Promise<boolean>;
 
   /** Finds the next account that can answer without moving the order or loading a provider. */
   public questionAccountAsync(order: AccountOrder, providerId: string, model: string | null, lacking: readonly string[]): Promise<string | null>;
+
+  /**
+   * Before a question to a model moves to another account of the order, reads the usage of the accounts whose reset has passed again. It reads
+   * nothing for a question that stays on the account in use.
+   * @param order The order the account belongs to.
+   * @param providerId The account the question named.
+   * @param selected The account chosen for it.
+   * @returns Whether it waited for a read, so the account is chosen again.
+   */
+  public renewForQuestionAsync(order: AccountOrder, providerId: string, selected: string): Promise<boolean>;
 
   /** Reads the selected account's limit, including a refusal kept across restarts. */
   public questionLimitAsync(providerId: string, model: string | null): Promise<UsageLimit | null>;
@@ -24121,6 +24206,31 @@ export interface IRunningCommand {
    * Ends the command and what it started.
    */
   stopAsync(): Promise<void>;
+}
+
+/**
+ * Waits on another timer, and leaves out the time the runtime's thread was held meanwhile, so that a time limit counts only time in which an answer could be taken.
+ */
+export declare class HeldTimer implements ITimer {
+  /**
+   * Initializes the timer.
+   * @param held Tells how long the runtime was held.
+   * @param timer Waits; Node's timers by default.
+   */
+  public constructor(held: IHeldTime, timer?: ITimer);
+
+  /**
+   * Tells the other timer's time.
+   * @returns The milliseconds since the Unix epoch.
+   */
+  public now(): number;
+
+  /**
+   * Waits the given time, and as much longer as the runtime was held meanwhile; what arrived until then goes first.
+   * @param milliseconds How long to wait.
+   * @param signal Ends the wait early, rejecting it.
+   */
+  public delayAsync(milliseconds: number, signal: AbortSignal): Promise<void>;
 }
 
 /**

@@ -21,6 +21,7 @@ import type { TeammateAccounts } from "../../../src/app/models/teammate-accounts
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
 import { TeammateAccountReader } from "../../../src/app/services/teammate-account.reader";
 import { Resources } from "../../../src/resources";
+import { FakeClock } from "../../fixtures/fake-clock.fixture";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
@@ -33,6 +34,7 @@ describe("TeammateAccountReader", () => {
   let context: FakeWindowPartContext;
   let store: ChatStoreService;
   let people: TeammateFixture;
+  let clock: FakeClock;
 
   const provider = (id: string, enabled: boolean = true, authStatus: AuthStatus = AuthStatus.LoggedIn): Provider =>
     new Provider(id, "codex", id.toUpperCase(), `D:/${id}`, authStatus, null, null, null, null, "t", enabled);
@@ -60,11 +62,12 @@ describe("TeammateAccountReader", () => {
     await Wait.until(() => expect(plans.every(t => !Object.isNull(store.planUsageOfProvider(String(t.providerId), null)))).toBe(true));
   };
   const accounts = (model: string | null = null): TeammateAccounts | null =>
-    new TeammateAccountReader(store).read("c1", Required.of(store.teammateIn("c1", "alice")), new ChatMemberSettings(model, null));
+    new TeammateAccountReader(store, clock).read("c1", Required.of(store.teammateIn("c1", "alice")), new ChatMemberSettings(model, null));
   const order = (): readonly string[] | undefined => accounts()?.all.map(t => t.provider.id);
 
   beforeEach(() => {
     context = SampleData.createContext();
+    clock = new FakeClock(Date.parse(readAt));
     people = new TeammateFixture(context);
   });
 
@@ -193,6 +196,12 @@ describe("TeammateAccountReader", () => {
     await create(teammate(["a2", "a3"], true, false), plans);
 
     expect([soonest, order()]).toEqual([["a3", "a2", "a1"], ["a2", "a3", "a1"]]);
+  });
+
+  it("puts an account whose reset has passed after one that resets in a few days", async () => {
+    await create(teammate(["a2", "a3"]), [plan("a1", 100), plan("a2", 10, "2026-10-22T08:50:00.000Z"), plan("a3", 10, "2026-10-25T09:00:00.000Z")]);
+
+    expect(order()).toEqual(["a3", "a2", "a1"]);
   });
 
   it("puts an account whose usage isn't read yet after one whose reset is known", async () => {
@@ -365,7 +374,7 @@ describe("TeammateAccountReader", () => {
       if (!Object.isNull(models))
         await store.modelCatalogs.load("codex", "a2");
       const alice = Required.of(store.teammateIn("c1", "alice"));
-      const reader = new TeammateAccountReader(store);
+      const reader = new TeammateAccountReader(store, clock);
       const settings = alice.settingsWith(chosen);
       const { model, effort, speed, providerId } = reader.nextSettings("c1", alice, settings, reader.read("c1", alice, settings));
       ChatStoreService.release(context);
@@ -393,7 +402,7 @@ describe("TeammateAccountReader", () => {
       if (!Object.isNull(models))
         await store.modelCatalogs.load("codex", "a1");
       const alice = Required.of(store.teammateIn("c1", "alice"));
-      const reader = new TeammateAccountReader(store);
+      const reader = new TeammateAccountReader(store, clock);
       const settings = alice.settingsWith(chosen);
       const read = reader.read("c1", alice, settings);
       const { model, effort, speed } = reader.nextSettings("c1", alice, settings, read);
@@ -417,7 +426,7 @@ describe("TeammateAccountReader", () => {
       await create(own, [plan("a1", 10), plan("a2", 100), plan("a3", 100)], null, undefined, chosen);
       await store.modelCatalogs.load("codex", "a1");
       const alice = Required.of(store.teammateIn("c1", "alice"));
-      const reader = new TeammateAccountReader(store);
+      const reader = new TeammateAccountReader(store, clock);
       const settings = alice.settingsWith(chosen);
       const { model, effort, speed, providerId } = reader.nextSettings("c1", alice, settings, reader.read("c1", alice, settings));
       ChatStoreService.release(context);
@@ -437,7 +446,7 @@ describe("TeammateAccountReader", () => {
     const plans = [plan("a1", 100, null, "rest"), plan("a1", 30, null, "other")];
     await create(teammate([new TeammateFallback("a1", "gpt-other", "low")]), plans, null, undefined, chosen);
     const alice = Required.of(store.teammateIn("c1", "alice"));
-    const reader = new TeammateAccountReader(store);
+    const reader = new TeammateAccountReader(store, clock);
     const settings = alice.settingsWith(chosen);
 
     expect(reader.nextSettings("c1", alice, settings, reader.read("c1", alice, settings))).toMatchObject({ model: "gpt-other", effort: "low" });
@@ -466,7 +475,7 @@ describe("TeammateAccountReader", () => {
     await create(teammate([new TeammateFallback("a2", "gpt-other", "low"), new TeammateFallback("a2", "gpt-5", "low")]),
       [plan("a1", 100, null, "rest"), plan("a1", 10, null, "other")], null, undefined, chosen);
     const alice = Required.of(store.teammateIn("c1", "alice"));
-    const reader = new TeammateAccountReader(store);
+    const reader = new TeammateAccountReader(store, clock);
     const settings = alice.settingsWith(chosen);
     const read = reader.read("c1", alice, settings);
 

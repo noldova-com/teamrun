@@ -2013,10 +2013,14 @@ export class Resources {
   public static readonly describeWaitParameterName: string = "describeWait";
   public static readonly lifetimeParameterName: string = "lifetime";
   public static readonly folderCheckDeadline: number = 3000;
+  public static readonly sharedStepMilliseconds: number = 25;
   public static readonly neverHeld: IHeldTime = new NeverHeld();
   public static readonly notPutBackListDeadline: number = 20;
   public static readonly projectListWait: number = 500;
   public static readonly usedUpCheckInterval: number = 60_000;
+  public static readonly passedResetReadWait: number = 5000;
+  public static readonly passedResetReadInterval: number = 60_000;
+  public static readonly passedResetReadWaits: readonly number[] = [5000, 60_000, 300_000, 900_000];
   public static readonly nearFullPercent: number = 90;
   public static readonly refusedResetTolerance: number = 60_000;
   public static readonly deadlineParameterName: string = "deadline";

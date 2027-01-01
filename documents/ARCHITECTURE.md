@@ -36,10 +36,12 @@ A step that waits for the disk leaves out the time `HeldRuntime` says the thread
 One more line says when it is done, how long it took and which step took longest.
 Both name a save only by the verb and the table of its last change, such as `UPDATE messages`, never by a value.
 Every request waits while something keeps the runtime's thread to itself, so `HeldRuntime` looks each 100 ms whether the thread was held, and writes one line when that may have been for 200 ms or longer: for how long, how much of it on the processor, which statements, replies and events took how much of it, and which requests were being answered.
-It also tells `SaveLog` and `FolderProbe` how long the thread was held so far, also while a hold goes on (`IHeldTime`).
+It also tells `SaveLog` and `HeldTimer` how long the thread was held so far, also while a hold goes on (`IHeldTime`).
 It can't see where between two looks a hold began, so it gives the time as a range, from how late the look came to the whole time since the look before, such as 210 to 310 ms, and other work so too.
 A statement has its request's name only while the request is being answered, so not in the reply a send started.
 What it doesn't measure, such as the work of another module in the same runtime, counts as other work; the line names only methods, events, and statements by their verb and table.
+`HeldTimer` waits as much longer as the thread was held meanwhile; the folder checks and the ACP providers wait on it, so a hold never counts as a folder or an agent that didn't answer.
+Work that many chats can ask for at once, such as reading a long chat for a hand-over or starting a reply, waits in one line for each next step (`SharedSteps`), so requests are answered between any two of them.
 Once a change has waited 5 seconds, `DiskWaitNotice` posts `teamrun.diskWaiting`, and dismisses it when no change waits that long any more.
 While one of them returns a message from the queue that was taken back, the notice also says that a restart before then may still send it.
 From the moment a message the person sends reaches the engine until it is on the disk, `SavingSends` can take it back: Stop, the end of its request or the stop of one of its replies refuses the send at once and undoes it in a transaction of its own, with its replies, its files, the title it gave the chat, the teammates it brought into it and the flags it answered.
@@ -354,6 +356,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The window sends them for a model whose list lacks the teammate's own effort or speed, and for **Model default** as the speed of a teammate with one of its own.
   A choice without them is still checked with the teammate's own and refused, so a teammate's tool or the command line learns what the model offers.
 - When a provider program ends during a reply, the adapter passes its exit code and signal to `ITurnListener.onProgramExit`.
+  The Claude adapter exposes the exit code to the SDK only when the program’s exit event arrives after its output drains.
+  Otherwise the SDK can see code 0 and end the reply before the adapter reports the exit.
   `ReplyRun` logs both and distinguishes a termination signal (HUP, INT, KILL or TERM) or its shell exit code from a program that exits with code 0 before it finishes the reply.
   For either kind of exit, a sent turn with a native session on a provider that can resume gets one automatic continuation in that session.
   This applies to replies to a person or teammate and to replies started by a background command, a sub-agent or a reminder.
@@ -862,6 +866,10 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A reply that comes while the chat still opens is drawn whole at once too.
   However a chat opens, its first frame draws only the rows in view, and those within 600 px of it come in the next four frames without moving what's shown (the kit list's `viewFirst`).
   A chat opened at its row reads only the page around that message, so Jump to latest there first reads the chat's newest page, and the history shows it as a new history at its end and follows it, never drawing the old window's end; the kit's list keeps the view where it is until it comes.
+  The last thing the person asks for wins: that newest page is dropped once the view was moved to another place while it was read, and pressing Jump to latest gives up a message of that chat that is still being looked up or not drawn yet.
+  What was given up says nothing any more, neither that its message is gone nor that a read failed.
+  A found message is shown by its id: when the window doesn't hold it, `MessageSummary` says where it is now, and one that is gone from the chat, as after a rewind, leaves the view where it is and says so.
+  A rewind that comes during the look-up and reaches the number it answers (`messageShowCut`) has the window look the message up again, since another message may have that number by then.
   A history that already holds the newest page scrolls to its end without a read, and when the read fails the store posts it and the list scrolls to the end of the rows it has.
   A rewind drops the chat's row in its own transaction when the row names a removed message, and each window only forgets its copy; a window that finds its row's message gone opens the chat at its end and drops the row only while the row still names that message, so a newer position another window stored stays.
   The history reports a position on every scroll, and the window keeps the newest in memory; the history asks the store to write the chats whose position changed in one `ReadingPositionSave` request two seconds after scrolling stops, and the store writes them too in the save step it registers, which runs when the window closes or the app quits and first waits for a write already under way, so a scroll costs no write and a crash loses only the positions changed since the last write.
@@ -1372,6 +1380,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Core then keeps a report per pool, and a teammate, a chat or a Sustain entry goes by the pool of its model, or the first pool with no model chosen; the Providers tab shows every pool's limits, each label starting with the pool's name, such as Gemini 5h.
   Core's `PlanUsageService` keeps that one state on each report it holds, as `usedUp` and `usedUpUntil`, the latest reset of the used-up windows, or `null` when one of them names none; Sustain reads it there too, through `list()`.
   It lets the state go at that reset with no new report, checking the clock after each wait of at most a minute, so a sleep or a clock change can't hold it past the reset, or at a newer report with usage left, and publishes the report again either way, so no restart is needed.
+  Five seconds after that reset it reads the account's usage again (`UsageRenewals`), and up to three times more, after 1, 5 and 15 minutes, while the read fails or still shows a passed reset, so Usage doesn't go on showing the figures from before it.
   Codex's free resets come with its plan read, from `account/rateLimits/read`'s `rateLimitResetCredits`, as `PlanUsage.resets`: how many are left (`UsageResets.available`) and those Codex describes, each with its id, its end, and Codex's own title and description; the shape names no provider, so another kind's reader can fill it.
   A reply's own usage report carries no resets, so the Providers tab reads the plan again when it opens or shows again, at most once a minute, and every five minutes while it shows, for each signed-in provider whose kind can give free resets (`ProviderKind.offersUsageResets`, on for Codex).
   Its refresh button reads every signed-in provider's plan again, one at a time, since a read can start a provider's program.
@@ -5235,6 +5244,10 @@ The name is TeamRun's own, for this feature inside TeamRun, and is not used as a
 - The list is kept with Sustain off, so turning it on needs nothing else; while it is off, the views show only the switch and its label, and the explanation, the list with Add and the option below appear, with the same entries, once it is on.
 - The list has one option, on by default, for a new teammate and for every teammate stored before it: the entry whose usage resets soonest takes over.
   With it on, once the entry in use is out, the one of the others whose account's soonest plan window resets earliest takes over, the teammate's own entry included, so usage that would reset unused is spent before the others'; with it off, the next one in the list does, and after the last one the first again.
+  Only a reset still to come counts (`PlanUsage.soonestResetAfter`), in Core and in the window alike; an account that names none, or whose usage can't be read, comes after those that do.
+  Before a reply or a question moves to another entry, `PlanUsageService.renewAsync` reads the usage of those of its accounts again whose reset has passed, once for all that choose at the same time, and waits 5 seconds at most; one it couldn't read is asked again a minute later at the earliest.
+  A reply or a question that stays on the account in use waits for no read, and neither do the lists of teammates and providers that other programs ask for.
+  Where the teammates follow a provider's account order, a reply that moves makes the new account the one in use as soon as it chose it, before it builds its handover, and chooses again if another reply moved the order first; so replies that waited or came in during a move start on the same account.
 
 ### What moves a teammate
 

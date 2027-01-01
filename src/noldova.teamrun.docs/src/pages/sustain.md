@@ -35,6 +35,7 @@ Each entry after the first says what a move to it does:
 
 **Go on with the entry whose usage resets soonest, not the next one in the list** is on by default.
 With it on, once the entry in use is used up, TeamRun takes the one of the others whose plan resets earliest, the teammate's own entry included, so usage that would reset unused is spent first.
+When an account's plan has just reset, TeamRun reads its usage again before it chooses; an account whose usage it can't read comes last.
 With it off, it takes the next one in the list, and after the last one the first again.
 
 ## Which providers it works with

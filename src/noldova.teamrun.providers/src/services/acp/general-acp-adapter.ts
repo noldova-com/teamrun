@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { ILog, IProviderKindInstallation } from "@noldova/teamrun.core";
+import type { ILog, IProviderKindInstallation, ITimer } from "@noldova/teamrun.core";
 
 import type { IProcessStarter } from "../../interfaces/i-process-starter.js";
 import type { AppServerClientInfo } from "../../models/app-server-client-info.js";
@@ -18,8 +18,8 @@ export class GeneralAcpAdapter extends AcpAdapter {
   public readonly installation?: IProviderKindInstallation;
 
   public constructor(agent: GeneralAcpAgent, installation: IProviderKindInstallation | null, clientInfo: AppServerClientInfo, starter: IProcessStarter,
-    timings: ProviderTimings, log: ILog | null = null) {
-    super(agent, clientInfo, starter, timings, undefined, null, log);
+    timings: ProviderTimings, log: ILog | null = null, timer?: ITimer) {
+    super(agent, clientInfo, starter, timings, timer, null, log);
     if (!Object.isNull(installation))
       this.installation = installation;
   }

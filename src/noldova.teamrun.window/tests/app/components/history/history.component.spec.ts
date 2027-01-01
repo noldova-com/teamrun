@@ -163,7 +163,8 @@ describe("HistoryComponent", () => {
     document.documentElement.style.setProperty(Resources.columnWidthProperty, `${Resources.columnWidth}rem`);
     context = SampleData.createContext()
       .answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson(), empty.toJson(), chain.toJson(), ...left.map(t => t.toJson()), far.toJson(), farAgent.toJson()])
-      .answer(MethodName.MessagePage, t => listed.pageOf(t));
+      .answer(MethodName.MessagePage, t => listed.pageOf(t))
+      .answer(MethodName.MessageSummary, t => listed.summaryOf(t));
     context.changeSetting(Resources.showLastTextOnlySetting, false);
     ChatDetails.register(context);
     clock = new FakeClock(Date.parse(SampleData.timestamp));
@@ -287,14 +288,7 @@ describe("HistoryComponent", () => {
     });
 
     it("scrolls to the end it already holds without reading the newest page again, keeping its history", { timeout: 2 * HistoryView.revealLimit }, async () => {
-      await feed.openAsync("c1");
-      await Wait.until(() => expect(feed.rowOf(4_999)).toBeDefined());
-      await feed.settleAsync();
-      const view = Required.of(feed.viewport());
-      view.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
-      view.scrollTop -= 3_000;
-      view.dispatchEvent(new Event("scroll"));
-      await feed.settleAsync();
+      await jump.openAboveEndAsync();
       const opened = feed.store().history();
       const asked = context.requests.length;
 
@@ -329,6 +323,80 @@ describe("HistoryComponent", () => {
       expect(feed.store().history()).toBe(opened);
       jump.expectAtEnd();
     });
+
+    it("stays at a message shown after it was pressed, whose read ends before the newest page's", { timeout: 2 * HistoryView.revealLimit }, async () => {
+      await jump.openFarUpAsync();
+      const opened = feed.store().history();
+      const newest = new DeferredResponse();
+      context.answer(MethodName.MessagePage, t => {
+        const params = MessagePageParams.fromJson(t);
+        return Object.isNull(params.beforeSequence) && Object.isNull(params.afterSequence) ? newest.promise : listed.pageOf(t);
+      });
+
+      Required.of(jump.jumpButton()).click();
+      await feed.store().showMessage(new ChatSearchHit("c1", "p1", "First", "m1000", "Message 1000", SampleData.timestamp, 1_000));
+      const expectShown = (): void => expect(Math.abs((feed.offsetOf(1_000) ?? Number.NaN) - Resources.jumpMarkRoom)).toBeLessThan(1);
+      await Wait.until(expectShown, { timeout: HistoryView.revealLimit });
+      newest.resolve(listed.pageOf(new MessagePageParams("c1", null, null, 50).toJson()));
+      await feed.settleAsync();
+
+      expect(feed.store().history()).toBe(opened);
+      expectShown();
+    });
+
+    it("goes to the end when it is pressed while a message asked for earlier is still looked up", { timeout: 2 * HistoryView.revealLimit }, async () => {
+      await jump.openFarUpAsync();
+      const found = new DeferredResponse();
+      context.answer(MethodName.MessageSummary, () => found.promise);
+
+      const showing = feed.store().showMessage(new ChatSearchHit("c1", "p1", "First", "m1000", "Message 1000", SampleData.timestamp, 1_000));
+      await Wait.until(() => expect(context.count(MethodName.MessageSummary)).toBe(1));
+      Required.of(jump.jumpButton()).click();
+      await Wait.until(() => jump.expectAtEnd(), { timeout: HistoryView.revealLimit });
+      found.resolve(listed.summaryOf(new MessageIdParams("m1000").toJson()));
+      await showing;
+      await feed.settleAsync();
+
+      expect(feed.store().focus()).toBeNull();
+      jump.expectAtEnd();
+    });
+
+    it("goes to the end it still has to read when it is pressed before an earlier message is drawn", { timeout: 2 * HistoryView.revealLimit }, async () => {
+      await jump.openFarUpAsync();
+
+      feed.store().focusMessage(new MessageFocus("c1", "m1000", 1_000));
+      Required.of(jump.jumpButton()).click();
+      await Wait.until(() => jump.expectAtEnd(), { timeout: HistoryView.revealLimit });
+      await feed.settleAsync();
+
+      expect(feed.store().focus()).toBeNull();
+      jump.expectAtEnd();
+    });
+
+    it("goes to the end it already holds when it is pressed before an earlier message is drawn", { timeout: 2 * HistoryView.revealLimit }, async () => {
+      await jump.openAboveEndAsync();
+
+      feed.store().focusMessage(new MessageFocus("c1", "m1000", 1_000));
+      Required.of(jump.jumpButton()).click();
+      await Wait.until(() => jump.expectAtEnd(), { timeout: HistoryView.revealLimit });
+      await feed.settleAsync();
+
+      expect(feed.store().focus()).toBeNull();
+      jump.expectAtEnd();
+    });
+  });
+
+  it("keeps the reader's place and says so when a found message is gone from the chat, also with another message at its number", { timeout: 2 * HistoryView.revealLimit }, async () => {
+    await new JumpToLatest(feed).openFarUpAsync();
+    const asked = context.requests.length;
+
+    await feed.store().showMessage(new ChatSearchHit("c1", "p1", "First", "rewound", "An old answer", SampleData.timestamp, 1_000));
+    await feed.settleAsync();
+
+    feed.expectAtTop(2_500);
+    expect([feed.store().focus(), feed.pagesFrom(asked)]).toEqual([null, []]);
+    expect(context.shownNotices(Resources.chatActionFailedNotice).map(t => [t.key, t.title, t.text]))
+      .toEqual([[Resources.formatNoticeKey(ChatAction.ShowMessage, "c1"), Resources.chatActionTitles[ChatAction.ShowMessage], Resources.foundMessageGone]]);
   });
 
   it("remembers where the reader is and whether the feed follows its end, keeps it while the row in view is still loading, and forgets it where the feed follows its end from a row still loading", async () => {

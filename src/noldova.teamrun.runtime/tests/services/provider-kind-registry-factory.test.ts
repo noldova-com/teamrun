@@ -12,12 +12,13 @@ import { fileURLToPath } from "node:url";
 
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { AcpStoredAgent, type IProviderAdapter, type IProviderKindInstallation, type ISharedMcpSecrets, TurnOutcome,
+import { AcpStoredAgent, HeldTimer, type IProviderAdapter, type IProviderKindInstallation, type ISharedMcpSecrets, TurnOutcome,
   TurnRequest } from "@noldova/teamrun.core";
 import { ProviderAbilities, ProviderAbility, type ProviderTool, RequestedSettings } from "@noldova/teamrun.protocol";
 import { AcpAgentCatalog, ExecutableLocator, ExecutableNotFoundException, GeneralAcpAdapter, type IProcessStarter, NodeProcessStarter, type ProcessCommand, ProcessTerminator, Resources, type StartedProcess } from "@noldova/teamrun.providers";
 import { ProviderKindRegistryFactory } from "@noldova/teamrun.runtime";
 
+import { CountingHeldTime } from "../fixtures/counting-held-time.fixture.js";
 import { FakeGrokStarter } from "../fixtures/fake-grok-starter.fixture.js";
 import { FakeVersionStarter } from "../fixtures/fake-version-starter.fixture.js";
 import { QuietTurnListener } from "../fixtures/quiet-turn-listener.fixture.js";
@@ -224,13 +225,15 @@ export class ProviderKindRegistryFactoryTests {
   }
 
   @TestMethod
-  public async givesGrokTheLogForItsSessionLines(): Promise<void> {
+  public async givesGrokTheLogForItsSessionLinesAndTheTimerForItsAnswers(): Promise<void> {
     using directory = new TemporaryDirectory();
     writeFileSync(directory.resolve("grok"), "fixture");
     const lines: string[] = [];
+    const held = new CountingHeldTime();
     const starter = new FakeGrokStarter(new ProcessTerminator(process.platform));
     const locator = new ExecutableLocator(process.platform, process.arch, [directory.path], directory.path);
-    const registry = new ProviderKindRegistryFactory({}, locator).create("1.0.0", directory.path, starter, { write: t => { lines.push(t); } });
+    const registry = new ProviderKindRegistryFactory({}, locator).create("1.0.0", directory.path, starter, { write: t => { lines.push(t); } }, null, undefined,
+      new HeldTimer(held));
     const grok = registry.get("grok");
 
     try {
@@ -243,6 +246,7 @@ export class ProviderKindRegistryFactoryTests {
     }
 
     Assert.areEqual(1, starter.started.length);
+    Assert.isTrue(held.reads > 0);
     Assert.isTrue(lines.some(t => t.startsWith(Resources.formatAcpModelOptions("grok", ""))), lines.join("\n"));
   }
 

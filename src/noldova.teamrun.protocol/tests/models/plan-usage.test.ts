@@ -139,6 +139,17 @@ export class PlanUsageTests {
   }
 
   @TestMethod
+  public countsOnlyAResetThatIsStillToCome(): void {
+    const at = (time: number | null): PlanWindow => new PlanWindow(PlanWindowName.Weekly, 1, Object.isNull(time) ? null : new Date(time).toISOString());
+    const usageOf = (...windows: readonly PlanWindow[]): PlanUsage => new PlanUsage("codex", null, windows, "2026-10-22T01:00:00.000Z");
+    const both = usageOf(at(1000), new PlanWindow(PlanWindowName.FiveHour, 1, new Date(3000).toISOString()));
+
+    Assert.areEqual("1000,3000,3000,Infinity", [999, 1000, 2999, 3000].map(t => both.soonestResetAfter(t)).join());
+    Assert.areEqual("false,true,true", [999, 1000, 3000].map(t => both.hasPassedReset(t)).join());
+    Assert.areEqual("Infinity,false", [usageOf(at(null)).soonestResetAfter(0), usageOf().hasPassedReset(0)].join());
+  }
+
+  @TestMethod
   public refusesBadWindowsAndNames(): void {
     const week = new PlanWindow(PlanWindowName.Weekly, 1, null);
 

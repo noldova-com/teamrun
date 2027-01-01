@@ -1,0 +1,67 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import type { SqlTransaction } from "@noldova/context.data.sql";
+import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Resources, UsageLimit } from "@noldova/teamrun.core";
+import { type Chat, DetailKind, Harness, Message, MessageAuthor, MessageDetail, MessageSendParams, MessageStatus, ObservedSettings,
+  Provenance, RequestedSettings, TeammateCreateParams, TeammateFallback, TeammateUpdateParams } from "@noldova/teamrun.protocol";
+
+import { CoreHost } from "../../fixtures/core-host.fixture.js";
+import { LongestHold } from "../../fixtures/longest-hold.fixture.js";
+
+@TestClass
+export class ManyMovesTests {
+  private static readonly chats: number = 10;
+  private static readonly replies: number = 300;
+  private static readonly time: string = "2026-01-01T00:00:00.000Z";
+
+  @TestMethod
+  public async neverHoldsTheRuntimeLongWhileManyTeammatesWithLongChatsMoveAtOnce(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const work = await host.createProviderAsync("fake", "Work");
+    const spare = await host.createProviderAsync("fake", "Spare");
+    const sends: MessageSendParams[] = [];
+    for (let index = 0; index < ManyMovesTests.chats; index++) {
+      const chat = await host.createChatAsync();
+      const created = await host.teammates.createAsync(
+        new TeammateCreateParams(`Bob${index}`, "Implement carefully", work.id, Harness.Provider, "model-b", "low"));
+      const fallbacks = [new TeammateFallback(spare.id, "fake-small", "low")];
+      await host.teammates.updateAsync(TeammateUpdateParams.of(created.id, { sustain: true, fallbacks }));
+      await host.context.database.connection.runInTransactionAsync(t => ManyMovesTests.fillAsync(host, chat, t));
+      sends.push(new MessageSendParams(chat.id, `@Bob${index} go on`, null, null, [], [created.id]));
+    }
+    host.adapter.limits.set(work.id, new UsageLimit(new Date(host.timer.now() + 3_600_000).toISOString()));
+
+    const hold = new LongestHold();
+    await Promise.all(sends.map(t => host.engine.sendAsync(t)));
+    await host.engine.waitForIdle();
+    const longest = hold.end();
+
+    const answered = host.adapter.requests.filter(t => t.provider?.id === spare.id);
+    Assert.areEqual(ManyMovesTests.chats, answered.length);
+    const newest = `src/${ManyMovesTests.replies - 1}.ts`;
+    Assert.isTrue(answered.every(t => t.prompt.includes(newest)));
+    Assert.isTrue(longest < 200, `Timing test: the runtime was held for ${longest} ms.`);
+  }
+
+  private static async fillAsync(host: CoreHost, chat: Chat, transaction: SqlTransaction): Promise<void> {
+    for (let index = 0; index < ManyMovesTests.replies; index++) {
+      const asked = new Message(`${chat.id}-${index}-u`, chat.id, index * 2, MessageAuthor.User, null, MessageStatus.Completed,
+        [new MessageDetail(0, DetailKind.Text, "Look at the next part, please.", null, ManyMovesTests.time)], null, ManyMovesTests.time, null,
+        ManyMovesTests.time);
+      const line = `{"path":"src/${index}.ts","text":"Read \`value\` from \`compute(first, second)\`."},`;
+      await host.messages.insertAsync(asked, transaction);
+      await host.messages.insertAsync(new Message(`${chat.id}-${index}-r`, chat.id, index * 2 + 1, MessageAuthor.Provider, asked.id, MessageStatus.Completed,
+        [new MessageDetail(0, DetailKind.Text, "I look at the next file now.", null, ManyMovesTests.time),
+          new MessageDetail(1, DetailKind.Command, ["grep -rn value src", line.repeat(300)].join(Resources.lineSeparator), null, ManyMovesTests.time)],
+        new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false),
+        ManyMovesTests.time, null, ManyMovesTests.time), transaction);
+    }
+  }
+}

@@ -223,6 +223,12 @@ describe("ChatStoreService", () => {
     return new MessagePage(slice, !Object.isUndefined(first) && listed.some(t => t.sequence < first.sequence),
       !Object.isUndefined(last) && listed.some(t => t.sequence > last.sequence), listed.length);
   };
+  const summaryOf = (listed: readonly Message[], parameters: unknown): JsonValue => {
+    const message = listed.find(t => t.id === MessageIdParams.fromJson(parameters).messageId);
+    return Object.isUndefined(message) ? null : ReplySummary.fromMessage(message).toJson();
+  };
+  const lookupsOf = (messageId: string): number => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.MessageSummary)
+    && MessageIdParams.fromJson(t.parameters).messageId === messageId).length;
   const messages = (): readonly Message[] => store.history()?.held ?? [];
   const ids = (): string[] => messages().map(t => t.id);
   const heldOf = (conversationId: string): readonly Message[] => store.historyOf(conversationId)?.held ?? [];
@@ -2097,7 +2103,7 @@ describe("ChatStoreService", () => {
     await store.showMessage(new ChatSearchHit("c3", null, "Loose", "m5", "t5", SampleData.timestamp, 1));
 
     expect([focused, store.focus(), store.selectedConversationId(), store.isHistoryLoaded("c3")])
-      .toEqual([new MessageFocus("c2", "m1", 1), new MessageFocus("c2", "m1", 1), "c3", false]);
+      .toEqual([new MessageFocus("c2", "m1", 0), new MessageFocus("c2", "m1", 0), "c3", false]);
   });
 
   it("knows a chat opens at a message from the moment one is to be shown in it until the message is shown, also when it is asked for twice", async () => {
@@ -2162,7 +2168,7 @@ describe("ChatStoreService", () => {
     held.resolve(SampleData.page([SampleData.userMessage], false, false).toJson());
     await Promise.all([selected, shown]);
 
-    expect([store.selectedConversationId(), store.focus()]).toEqual(["c4", new MessageFocus("c4", "m1", 1)]);
+    expect([store.selectedConversationId(), store.focus()]).toEqual(["c4", new MessageFocus("c4", "m1", 0)]);
   });
 
   it("selects a chat opened while its tab is already in view in another group, and the chat left in view once the selected one closes", async () => {
@@ -2607,6 +2613,7 @@ describe("ChatStoreService", () => {
   });
 
   it("shows a found message of the last open chat after its tab closed, reading the chat again", async () => {
+    context.answer(MethodName.MessageSummary, t => summaryOf(numbered, t));
     context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
     await store.initialize();
     await store.conversationInView("c1");
@@ -3135,6 +3142,147 @@ describe("ChatStoreService", () => {
     expect(store.messageIndex().map(t => t.id)).toEqual(["m1"]);
   });
 
+  it("forgets a message to be shown that a rewind from elsewhere takes, and only that", async () => {
+    context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
+    await store.initialize();
+    await store.selectConversation("c1");
+    const focuses: (string | null)[] = [];
+    store.focusMessage(new MessageFocus("c1", "m3", 3));
+    for (const [chatId, from] of [["c2", 0], ["c1", 4], ["c1", 3]] as const) {
+      context.emit(EventName.ChatRewound, new ChatRewoundPayload(chatId, from).toJson());
+      focuses.push(store.focus()?.messageId ?? null);
+    }
+
+    expect(focuses).toEqual(["m3", "m3", null]);
+  });
+
+  it("looks up where a found message it doesn't hold is now, shows it there, and says why when it can't look", async () => {
+    context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
+    context.answer(MethodName.MessageSummary, t => summaryOf(numbered, t));
+    await store.initialize();
+    await store.selectConversation("c1");
+    const hit = new ChatSearchHit("c1", "p1", "Chat", "m1", "t1", SampleData.timestamp, 2);
+    const held = ids();
+
+    await store.showMessage(hit);
+    const focus = store.focus();
+    store.focusMessage(null);
+    context.fail(MethodName.MessageSummary, "The runtime stopped.");
+    await store.showMessage(hit);
+
+    expect([held, focus, store.focus()]).toEqual([["m3", "m4"], new MessageFocus("c1", "m1", 1), null]);
+    await store.history()?.readAsync(1, 2);
+    expect(messages().find(t => t.sequence === focus?.sequence)?.id).toBe("m1");
+    expect(context.shownNotices(Resources.chatActionFailedNotice).map(t => [t.key, t.title, t.text]))
+      .toEqual([[Resources.formatNoticeKey(ChatAction.ShowMessage, "c1"), Resources.chatActionTitles[ChatAction.ShowMessage], "The runtime stopped."]]);
+  });
+
+  it("shows no found message whose place comes once the person has gone to another chat, started a new one or closed its chat", async () => {
+    const second = new Chat("c2", "p1", "Second", SampleData.timestamp, SampleData.timestamp);
+    const created = new Chat("c3", "p1", "New", SampleData.timestamp, SampleData.timestamp);
+    const firstPage = new DeferredResponse();
+    context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()])
+      .answer(MethodName.ChatCreate, () => created.toJson())
+      .answer(MethodName.MessagePage, t => MessagePageParams.fromJson(t).chatId === "c3" ? firstPage.promise : pageOf(numbered, t).toJson());
+    await store.initialize();
+    const creating: Promise<Chat | null>[] = [];
+    const leave = [(): Promise<void> => store.selectConversation("c2"), async (): Promise<void> => {
+      creating.push(store.createConversation("New"));
+      await Wait.until(() => expect(store.selectedConversationId()).toBe("c3"));
+    }, async (): Promise<void> => store.conversationClosed("c1")];
+    const focuses: (string | null)[] = [];
+    for (const [index, leaveAsync] of leave.entries()) {
+      const place = new DeferredResponse();
+      context.answer(MethodName.MessageSummary, t => MessageIdParams.fromJson(t).messageId === "m1" ? place.promise : summaryOf(numbered, t));
+      await store.selectConversation("c1");
+      const showing = store.showMessage(new ChatSearchHit("c1", "p1", "Chat", "m1", "t1", SampleData.timestamp, 1));
+      await Wait.until(() => expect(lookupsOf("m1")).toBe(index + 1));
+      await leaveAsync();
+      place.resolve(summaryOf(numbered, new MessageIdParams("m1").toJson()));
+      await showing;
+      focuses.push(store.focus()?.messageId ?? null);
+    }
+    firstPage.resolve(SampleData.page([], false, false).toJson());
+    await Promise.all(creating);
+
+    expect(focuses).toEqual([null, null, null]);
+  });
+
+  describe("a message still looked up when a rewind from elsewhere comes", () => {
+    const hit = new ChatSearchHit("c1", "p1", "Chat", "m1", "t1", SampleData.timestamp, 1);
+    const place = new MessageFocus("c1", "m1", 1);
+    const shows: readonly (readonly [string, () => Promise<void>])[] = [
+      ["a search result", () => store.showMessage(hit)],
+      ["a reply read from another place", () => store.showWhenReadAsync("c1",
+        store.sequenceOfAsync("m1").then(t => Object.isNull(t) ? null : new MessageFocus("c1", "m1", t)))]];
+    const cuts: readonly (readonly [string, string, number, boolean, MessageFocus | null])[] = [
+      ["isn't shown when the rewind took it, with another at its number before the old answer", "c1", 1, true, null],
+      ["isn't shown when the rewind took it, with another at its number after the old answer", "c1", 1, false, null],
+      ["is shown when the rewind began after it", "c1", 3, true, place],
+      ["is shown when the rewind was in another chat", "c2", 0, true, place]];
+
+    it.each(shows.flatMap(([kind, showAsync]) => cuts.map(([outcome, ...cut]) => [`${kind} ${outcome}`, showAsync, ...cut] as const)))(
+      "%s", async (_, showAsync, chatId, from, isReusedFirst, focus) => {
+        let listed: readonly Message[] = numbered;
+        const old = new DeferredResponse();
+        context.answer(MethodName.MessagePage, t => pageOf(listed, t).toJson())
+          .answer(MethodName.MessageSummary, t => MessageIdParams.fromJson(t).messageId === "m1" && lookupsOf("m1") === 1 ? old.promise : summaryOf(listed, t));
+        await store.initialize();
+        await store.selectConversation("c1");
+        const reuse = (): void => {
+          const next = new Message("other", "c1", from, MessageAuthor.User, null, MessageStatus.Completed,
+            [SampleData.detail(0, DetailKind.Text, "Another")], null, SampleData.timestamp, null, SampleData.timestamp);
+          listed = [...listed, next];
+          context.emit(EventName.MessageCreated, next.toJson());
+        };
+
+        const showing = showAsync();
+        await Wait.until(() => expect(lookupsOf("m1")).toBe(1));
+        if (chatId === "c1")
+          listed = listed.filter(t => t.sequence < from);
+        context.emit(EventName.ChatRewound, new ChatRewoundPayload(chatId, from).toJson());
+        if (chatId === "c1" && isReusedFirst)
+          reuse();
+        old.resolve(summaryOf(numbered, new MessageIdParams("m1").toJson()));
+        await showing;
+        if (!isReusedFirst)
+          reuse();
+
+        expect(store.focus()).toEqual(focus);
+        expect(context.shownNotices(Resources.chatActionFailedNotice).map(t => t.text)).toEqual(Object.isNull(focus) ? [Resources.foundMessageGone] : []);
+      });
+  });
+
+  it.each([
+    ["is gone", (place: DeferredResponse): void => place.resolve(null)],
+    ["can't be looked up", (place: DeferredResponse): void => place.reject(new RuntimeRequestException(FailureCode.Internal, "The runtime stopped."))]
+  ] as const)("says nothing about an earlier found message that %s once a later one shows", async (_, answer) => {
+    const place = new DeferredResponse();
+    context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson())
+      .answer(MethodName.MessageSummary, t => MessageIdParams.fromJson(t).messageId === "m1" ? place.promise : summaryOf(numbered, t));
+    await store.initialize();
+    await store.selectConversation("c1");
+    const earlier = store.showMessage(new ChatSearchHit("c1", "p1", "Chat", "m1", "t1", SampleData.timestamp, 1));
+    await Wait.until(() => expect(lookupsOf("m1")).toBe(1));
+
+    await store.showMessage(new ChatSearchHit("c1", "p1", "Chat", "m3", "t3", SampleData.timestamp, 3));
+    answer(place);
+    await earlier;
+
+    expect(store.focus()).toEqual(new MessageFocus("c1", "m3", 3));
+    expect(context.shownNotices(Resources.chatActionFailedNotice)).toEqual([]);
+  });
+
+  it("gives up a message about to show when the person leaves it for the chat's end, and only in that chat", () => {
+    store.focusMessage(new MessageFocus("c1", "m1", 1));
+    const focuses = ["c2", "c1"].map(chatId => {
+      store.leaveMessageShow(chatId);
+      return store.focus()?.messageId ?? null;
+    });
+
+    expect(focuses).toEqual(["m1", null]);
+  });
+
   it("keeps each steered message for the reply it went into, from a page or an event, until a rewind from it or the chat's deletion", async () => {
     const steered = (id: string, sequence: number): Message => new Message(id, "c1", sequence, MessageAuthor.User, null, MessageStatus.Completed,
       [new MessageDetail(0, DetailKind.Text, `Steer ${id}`, { steeredInto: "r1" }, SampleData.timestamp)], null, SampleData.timestamp, null, SampleData.timestamp);
@@ -3398,6 +3546,7 @@ describe("ChatStoreService", () => {
     const arrived = new Message("m5", "c1", 5, MessageAuthor.User, null, MessageStatus.Completed, [SampleData.detail(0, DetailKind.Text, "t5")], null,
       SampleData.timestamp, null, SampleData.timestamp);
     const newest = (): MessagePage => new MessagePage(numbered, false, false, numbered.length);
+    const always = (): boolean => true;
     const openAtFirst = async (): Promise<void> => {
       context.answer(MethodName.ChatList, () => [SampleData.conversation.toJson(), second.toJson()]);
       context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
@@ -3413,7 +3562,7 @@ describe("ChatStoreService", () => {
       context.answer(MethodName.MessagePage, () => page.promise);
       expect([ids(), store.pendingPosition()?.messageId, opened?.holdsNewest()]).toEqual([["m0", "m1", "m2", "m3"], "m1", false]);
 
-      const showing = store.showLatest("c1");
+      const showing = store.showLatest("c1", always);
       context.emit(EventName.MessageCreated, arrived.toJson());
       page.resolve(newest().toJson());
 
@@ -3436,7 +3585,7 @@ describe("ChatStoreService", () => {
       await Wait.until(() => expect(context.count(MethodName.ApprovalList)).toBe(approvalsAsked + 1));
       const pagesAsked = context.count(MethodName.MessagePage);
 
-      const showing = store.showLatest("c1");
+      const showing = store.showLatest("c1", always);
       await Promise.resolve();
       expect(context.count(MethodName.MessagePage)).toBe(pagesAsked);
       approvals.resolve([SampleData.approval.withDecision("yes", SampleData.timestamp).toJson()]);
@@ -3456,7 +3605,7 @@ describe("ChatStoreService", () => {
       const resyncing = store.resync();
       await Wait.until(() => expect(context.count(MethodName.MessagePage)).toBe(pagesAsked + 1));
 
-      const showing = store.showLatest("c1");
+      const showing = store.showLatest("c1", always);
       context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
       page.resolve(new MessagePage(numbered, false, false, numbered.length).toJson());
 
@@ -3474,7 +3623,7 @@ describe("ChatStoreService", () => {
       await Wait.until(() => expect(context.count(MethodName.MessagePage)).toBe(pagesAsked + 1));
       const asked = context.requests.length;
 
-      const showing = store.showLatest("c1");
+      const showing = store.showLatest("c1", always);
       context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
       await store.selectConversation("c2");
       page.resolve(newest().toJson());
@@ -3494,8 +3643,8 @@ describe("ChatStoreService", () => {
       const selecting = store.selectConversation("c1");
       await Wait.until(() => expect(context.count(MethodName.MessagePage)).toBe(1));
 
-      expect(await store.showLatest("c2")).toBe(false);
-      expect(await store.showLatest("c1")).toBe(false);
+      expect(await store.showLatest("c2", always)).toBe(false);
+      expect(await store.showLatest("c1", always)).toBe(false);
       expect(context.count(MethodName.MessagePage)).toBe(1);
       page.resolve(newest().toJson());
       await selecting;
@@ -3508,8 +3657,8 @@ describe("ChatStoreService", () => {
       const pages = [stale, fresh];
       context.answer(MethodName.MessagePage, () => pages.shift()?.promise ?? Promise.resolve(newest().toJson()));
 
-      const replaced = store.showLatest("c1");
-      const latest = store.showLatest("c1");
+      const replaced = store.showLatest("c1", always);
+      const latest = store.showLatest("c1", always);
       fresh.resolve(newest().toJson());
       expect(await latest).toBe(true);
       const shown = store.historyOf("c1");
@@ -3519,7 +3668,7 @@ describe("ChatStoreService", () => {
 
       const late = new DeferredResponse();
       context.answer(MethodName.MessagePage, () => late.promise);
-      const leaving = store.showLatest("c1");
+      const leaving = store.showLatest("c1", always);
       context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
       await store.selectConversation("c2");
       late.resolve(newest().toJson());
@@ -3532,10 +3681,26 @@ describe("ChatStoreService", () => {
       const opened = store.historyOf("c1");
       context.fail(MethodName.MessagePage, "The runtime stopped.");
 
-      expect(await store.showLatest("c1")).toBe(false);
+      expect(await store.showLatest("c1", always)).toBe(false);
       expect(store.historyOf("c1")).toBe(opened);
       expect(context.shownNotices(Resources.chatActionFailedNotice).map(t => [t.key, t.title, t.text]))
         .toEqual([[Resources.formatNoticeKey(ChatAction.ShowLatest, "c1"), Resources.chatActionTitles[ChatAction.ShowLatest], "The runtime stopped."]]);
+    });
+
+    it("says nothing of a newest page that failed once the person moved on to another place", async () => {
+      await openAtFirst();
+      const page = new DeferredResponse();
+      context.answer(MethodName.MessagePage, () => page.promise);
+      const asked = context.count(MethodName.MessagePage);
+      let isWanted = true;
+
+      const showing = store.showLatest("c1", () => isWanted);
+      await Wait.until(() => expect(context.count(MethodName.MessagePage)).toBe(asked + 1));
+      isWanted = false;
+      page.reject(new Error("The runtime stopped."));
+
+      expect(await showing).toBe(false);
+      expect(context.shownNotices(Resources.chatActionFailedNotice)).toEqual([]);
     });
   });
 
@@ -7894,6 +8059,7 @@ describe("ChatStoreService", () => {
   });
 
   it("holds the whole conversation as its history, grows it with each new message, and points at a search hit's message", async () => {
+    context.answer(MethodName.MessageSummary, t => summaryOf(numbered, t));
     context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
     await store.initialize();
     await store.selectConversation("c1");

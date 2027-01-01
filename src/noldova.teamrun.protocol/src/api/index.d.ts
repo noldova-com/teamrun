@@ -24381,6 +24381,20 @@ export declare class PlanUsage {
   public get stoppedWindow(): PlanWindow | null;
 
   /**
+   * Whether a window's reset has passed, so the plan use says what the window held before it.
+   * @param now The time, in milliseconds since the epoch.
+   * @returns Whether one has.
+   */
+  public hasPassedReset(now: number): boolean;
+
+  /**
+   * The soonest reset that is still to come, in milliseconds since the epoch; a reset that has passed doesn't count.
+   * @param now The time, in milliseconds since the epoch.
+   * @returns The reset, or `Infinity` when no window names one to come, so the account comes after those with a known one.
+   */
+  public soonestResetAfter(now: number): number;
+
+  /**
    * Reads the plan use from untrusted JSON.
    * @param value The untrusted value, with `kind`, the nullable `providerId`, the `windows` array, `readAt`, the optional nullable `plan`, the
    * optional boolean `usedUp` and the optional nullable `usedUpUntil`, `pool`, `resets` and `refusedWindow`; an older report

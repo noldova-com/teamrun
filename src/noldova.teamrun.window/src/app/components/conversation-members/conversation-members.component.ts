@@ -31,6 +31,7 @@ import { ProviderChoice } from "../../models/provider-choice";
 import type { TeammateAccounts } from "../../models/teammate-accounts";
 import { ChatPlacement } from "../../services/chat-placement";
 import { ChatStoreService } from "../../services/chat-store.service";
+import { ClockService } from "../../services/clock.service";
 import { ConversationActions } from "../../services/conversation-actions";
 import { EngineResync } from "../../services/engine-resync";
 import { FormatterService } from "../../services/formatter.service";
@@ -63,7 +64,7 @@ export class ConversationMembersComponent {
   protected readonly store: ChatStoreService = inject(ChatStoreService);
   private readonly formatter: FormatterService = inject(FormatterService);
   private readonly usage: UsageFormatterService = inject(UsageFormatterService);
-  private readonly accounts: TeammateAccountReader = new TeammateAccountReader(this.store);
+  private readonly accounts: TeammateAccountReader = new TeammateAccountReader(this.store, inject(ClockService));
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly dialogs: DialogService = inject(DialogService);
   protected readonly placement: ChatPlacement = new ChatPlacement(this.context, this.store, this.dialogs);
