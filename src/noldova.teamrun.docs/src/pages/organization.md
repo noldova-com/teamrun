@@ -13,7 +13,7 @@ The next two say how to [build your organization](organization-build.md) and how
 - **Unit:** a group in your organization, such as a team or a department.
   TeamRun calls them all units.
 - **Type:** what kind of unit it is, which you name yourself, such as Team, Department or Branch.
-  Each type has a color, and can have an icon.
+  Each type can have a color and an icon.
   A unit takes its type's color unless you give it its own.
   The **Delete** button and confirmation name the unit itself, such as **Delete App**.
 - **Leader:** the teammate who leads a unit.
@@ -48,7 +48,7 @@ You move around the tree like a map:
 
 ![The canvas's zoom, Fit, 100% and overview map controls](/screenshots/organization-canvas-controls.png)
 
-A unit's card shows its type's icon in the unit's color, its name, how many teammates it holds, and a summary such as `2 working · 1 idle`.
+A unit's card shows its type's icon, when it has one, in the unit's color, its name, how many teammates it holds, and a summary such as `2 working · 1 idle`.
 A unit's **Hide App's members** button (named after the unit) folds it, so its cards hide behind a line such as `3 members hidden`; **Show App's members** opens it again.
 TeamRun keeps which units you folded across a restart.
 

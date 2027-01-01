@@ -124,13 +124,13 @@ To rename a teammate, or change its provider or model, use its dialog in [Teamma
 ## Types
 
 Each organization has its own types, such as Team, Department or Branch.
-A type's icon, in the unit's color, shows before its units' names in the tree, the unit editor and the Explorer, and choices name a unit with its type, such as `App (Team)`.
+A type's icon, when it has one, shows in the unit's color before its units' names in the tree, the unit editor and the Explorer, and choices name a unit with its type, such as `App (Team)`.
 A type with a color and no icon shows a plain shape in its place.
 
 To manage them, choose **Edit structure**, then **Types…**:
 
 - **New type…** makes one, with its **Type name**, an optional **Icon** and a **Color**, a standard one or your own.
-  TeamRun picks the standard color your types use least, so each new type looks different; you can choose another, or **None**.
+  TeamRun picks the standard color your types use least; you can choose another, or **None**.
 - **Edit** on a type changes it.
 - **Delete** on a type deletes it at once.
   A type that a unit still has can't be deleted: TeamRun says how many units have it, so you can give them another type first.
@@ -142,4 +142,4 @@ Two types in one organization can't share a name.
 ## Organizations from earlier versions
 
 If you used TeamRun 0.0.8 or earlier, your departments became units of a type named Department, in an organization named My organization.
-Types made before units had colors, and left without one, each got a standard color when you updated, in the order of the types and one your organization didn't use yet where it could, so your chart tells them apart.
+Types made before units had colors, and left without one, each got a standard color when you updated, in the order of the types and one your organization didn't use yet where it could.

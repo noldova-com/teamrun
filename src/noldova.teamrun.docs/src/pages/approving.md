@@ -59,8 +59,7 @@ Turn it off to keep every text in its place, in the order the teammate wrote it,
 When the reply sent messages to other chats, the row counts them too, such as **Worked for 9s · 1 message to Bob**, where there's room.
 
 A command step shows the command as its input and the result as its output.
-When a command such as `cat` or `Get-Content` prints a single file, the output uses the colors of that file's language.
-A provider's file read uses the same colors.
+TeamRun can color a file's contents by its language when a teammate reads the file, or prints it with a command such as `cat` or `Get-Content`.
 
 ### Long replies and outputs
 

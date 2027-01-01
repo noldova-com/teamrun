@@ -235,6 +235,24 @@ describe("PagesViewComponent", () => {
       ["When a teammate shows a page it wrote, it's listed here. Ask one, for example \"@Nova show the comparison as a page\"."], 0]);
   });
 
+  it("keeps the example within a narrow panel when the teammate's name is one long word", async () => {
+    await create([]);
+    element().style.width = "14rem";
+    answerer.set("N".repeat(100));
+    await fixture.whenStable();
+    const text = PartReads.elementOf(element().querySelector(".empty-text"));
+    const words = document.createRange();
+    words.selectNodeContents(text);
+    const panel = element().getBoundingClientRect();
+
+    expect(text.textContent).toContain(`@${"N".repeat(100)} show`);
+    expect(element().scrollWidth).toBeLessThanOrEqual(element().clientWidth);
+    for (const line of words.getClientRects()) {
+      expect(line.left).toBeGreaterThanOrEqual(panel.left);
+      expect(line.right).toBeLessThanOrEqual(panel.right);
+    }
+  });
+
   it("shows nothing until the chat's pages are listed", async () => {
     await create(() => new Promise<JsonValue>(() => undefined), null);
     chat.set(SamplePages.chatId);
