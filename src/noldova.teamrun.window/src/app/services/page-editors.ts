@@ -39,4 +39,11 @@ export class PageEditors {
       return editors;
     });
   }
+
+  public static answererOf(store: Pick<ChatStoreService, "shownConversationId" | "answererOf">): Signal<string | null> {
+    return computed(() => {
+      const chatId = store.shownConversationId();
+      return Object.isNull(chatId) ? null : store.answererOf(chatId)?.name ?? null;
+    });
+  }
 }

@@ -66,7 +66,7 @@ A file that's in both **Changes** and **Staged** is marked only in the group who
 The diff's header shows the file's path from the repository's top: each folder, then the file's name in stronger text.
 A long path folds its first folders into a **More** button and keeps the file's name whole.
 Choose a folder or the file to show it in your file manager, or the arrow after a folder to list the changed files and folders under it; a file or folder that was deleted shows its nearest folder instead.
-The colour of a line number and a stripe at the edge of the gutter mark a changed line.
+The color of a line number and a stripe at the edge of the gutter mark a changed line.
 Choose **Show 12 unchanged lines**, for example, to see the lines between two changes.
 
 ![A diff's header with the path src, app, greeting.ts, and app's list open: format.ts and greeting.ts, the open file, checked](/screenshots/git-diff-path.png)

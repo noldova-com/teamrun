@@ -55,7 +55,7 @@ describe("PageCardComponent", () => {
     if (!Object.isUndefined(inputs.editor))
       editing.set(inputs.pageId ?? options.id, inputs.editor);
     editors = signal(editing);
-    ChatPages.provide(context, signal(SamplePages.chatId), () => () => undefined, editors);
+    ChatPages.provide(context, signal(SamplePages.chatId), () => () => undefined, editors, signal(null));
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: PagesClock, useValue: clock }] });
     fixture = TestBed.createComponent(PageCardComponent);
     fixture.componentRef.setInput("chatId", SamplePages.chatId);

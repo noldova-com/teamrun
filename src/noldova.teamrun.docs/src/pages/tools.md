@@ -30,7 +30,7 @@ Teammates can work with TeamRun itself:
   A reply whose own sub-agent or background task is still running counts as ended only once that work ends, and once the turn the teammate there takes for it ends too, so the waking teammate gets that turn's text.
 - **Teammates and providers:** list them, with each teammate's settings, department and manager; check a provider's sign-in; and add, change or delete a teammate.
   Also move one or more teammates, or everyone in a chat, to another provider of their Sustain lists; see [below](#moving-teammates-to-another-provider).
-- **Organizations:** read an organization the teammate belongs to, and change it: its name, its units with their type, leader and colour, and which teammates are in it.
+- **Organizations:** read an organization the teammate belongs to, and change it: its name, its units with their type, leader and color, and which teammates are in it.
   A teammate can also create an organization, with itself at the top, or delete one it belongs to.
 - **Panels:** open or close the Teammates or Providers page, a chat, its Browser page, or a panel such as Work, Edited files, Plan or Background tasks.
   TeamRun refuses while you're typing.

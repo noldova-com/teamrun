@@ -306,6 +306,7 @@ export class ProjectsViewComponent {
     dialog.componentRef?.setInput("initialTitle", String.empty);
     dialog.componentRef?.setInput("heading", Resources.newOrganizationTitle);
     dialog.componentRef?.setInput("fieldLabel", Resources.organizationNameFieldLabel);
+    dialog.componentRef?.setInput("creates", true);
     dialog.componentRef?.setInput("maxLength", Resources.organizationNameMaxLength);
     dialog.componentRef?.setInput("oneLine", true);
     dialog.componentInstance?.answered.subscribe(name => {

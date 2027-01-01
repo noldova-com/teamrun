@@ -191,7 +191,7 @@ describe("ChatPages", () => {
     const editors = signal<ReadonlyMap<string, string>>(new Map([["p1", "Sol"]]));
 
     const named = [store.editorOf("p1")];
-    const release = ChatPages.provide(context, signal(null), () => () => undefined, editors);
+    const release = ChatPages.provide(context, signal(null), () => () => undefined, editors, signal(null));
     named.push(store.editorOf("p1"), store.editorOf("p2"));
     editors.set(new Map([["p2", "Opus"]]));
     named.push(store.editorOf("p1"), store.editorOf("p2"));
@@ -331,7 +331,7 @@ describe("ChatPages", () => {
     const release = ChatPages.provide(context, chat, t => {
       follower = t;
       return () => undefined;
-    }, signal(new Map()));
+    }, signal(new Map()), signal(null));
 
     await store.openInBrowser(options);
     const error = store.error();
@@ -351,7 +351,7 @@ describe("ChatPages", () => {
     const release = ChatPages.provide(context, chat, t => {
       follower = t;
       return () => undefined;
-    }, signal(new Map()));
+    }, signal(new Map()), signal(null));
 
     const opening = store.openInBrowser(options);
     chat.set("c2");
@@ -371,7 +371,7 @@ describe("ChatPages", () => {
 
     const release = ChatPages.provide(context, chat, () => () => {
       stopped = true;
-    }, signal(new Map()));
+    }, signal(new Map()), signal(null));
     const shown = [store.chatId()];
     chat.set("c2");
     shown.push(store.chatId());
@@ -387,7 +387,7 @@ describe("ChatPages", () => {
     const release = ChatPages.provide(context, chat, t => {
       follower = t;
       return () => undefined;
-    }, signal(new Map()));
+    }, signal(new Map()), signal(null));
     const badged = [context.badges.has("teamrun.pages")];
 
     chat.set(SamplePages.chatId);

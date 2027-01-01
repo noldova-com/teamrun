@@ -8,12 +8,17 @@ LICENSE file in the root directory of this source tree.
 
 <nol-dialog [title]="heading()" (dismissed)="answered.emit(null)">
   <form id="nol-teamrun-rename-form" class="nol-teamrun-field" (submit)="save($event)">
-    <input nol-text-field class="nol-teamrun-rename-title" name="title" [attr.aria-label]="fieldLabel()" [value]="title()"
+    @if (creates()) {
+      <label class="nol-teamrun-field-label" [attr.for]="fieldId">{{ fieldLabel() }}</label>
+    }
+    <input nol-text-field class="nol-teamrun-rename-title" name="title" [attr.id]="fieldId" [attr.aria-label]="fieldLabel()" [value]="title()"
       [attr.aria-describedby]="refusal() ? messageId : null" [attr.aria-invalid]="refusal() ? true : null" (input)="edit($event)">
     @if (refusal(); as message) {
       <nol-field-message class="nol-teamrun-dialog-error" [attr.id]="messageId">{{ message }}</nol-field-message>
     }
   </form>
   <button type="button" nol-button nolDialogAction class="nol-teamrun-cancel" [variant]="text" (click)="answered.emit(null)">{{ resources.cancelLabel }}</button>
-  <button type="submit" form="nol-teamrun-rename-form" nol-button nolDialogAction class="nol-teamrun-save" [disabled]="!canSave()">{{ resources.saveLabel }}</button>
+  <button type="submit" form="nol-teamrun-rename-form" nol-button nolDialogAction class="nol-teamrun-save" [disabled]="!canSave()">
+    {{ creates() ? resources.organizationCreateLabel : resources.saveLabel }}
+  </button>
 </nol-dialog>

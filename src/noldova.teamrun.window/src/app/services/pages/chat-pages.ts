@@ -26,6 +26,7 @@ export class ChatPages {
 
   private static readonly stores: WeakMap<IWindowPartContext, ChatPages> = new WeakMap();
   private static readonly noChat: Signal<string | null> = signal(null);
+  private static readonly noAnswerer: Signal<string | null> = signal(null);
   private static readonly noEditors: Signal<ReadonlyMap<string, string>> = signal(new Map());
 
   private readonly context: IWindowPartContext;
@@ -35,12 +36,14 @@ export class ChatPages {
   private readonly errorSignal: WritableSignal<string | null> = signal(null);
   private readonly chatSource: WritableSignal<Signal<string | null>> = signal(ChatPages.noChat);
   private readonly editorsSource: WritableSignal<Signal<ReadonlyMap<string, string>>> = signal(ChatPages.noEditors);
+  private readonly answererSource: WritableSignal<Signal<string | null>> = signal(ChatPages.noAnswerer);
   private readonly loads: Set<string> = new Set();
   private readonly subscriptions: readonly (() => void)[];
   private openRead: number = 0;
 
   public readonly error: Signal<string | null> = this.errorSignal.asReadonly();
   public readonly chatId: Signal<string | null> = computed(() => this.chatSource()());
+  public readonly answerer: Signal<string | null> = computed(() => this.answererSource()());
 
   public constructor(context: IWindowPartContext) {
     this.context = context;
@@ -68,10 +71,11 @@ export class ChatPages {
   }
 
   public static provide(context: IWindowPartContext, chatId: Signal<string | null>, follow: (watcher: (chatId: string | null) => void) => () => void,
-    editors: Signal<ReadonlyMap<string, string>>): () => void {
+    editors: Signal<ReadonlyMap<string, string>>, answerer: Signal<string | null>): () => void {
     const store = ChatPages.of(context);
     store.chatSource.set(chatId);
     store.editorsSource.set(editors);
+    store.answererSource.set(answerer);
     const stop = follow(t => store.show(t));
     store.show(chatId());
     return () => {

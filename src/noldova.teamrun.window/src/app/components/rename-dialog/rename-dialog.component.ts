@@ -22,11 +22,13 @@ import { Resources } from "../../../resources";
 export class RenameDialogComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly text: ButtonVariant = ButtonVariant.Text;
+  protected readonly fieldId: string = "nol-teamrun-rename-field";
   protected readonly messageId: string = "nol-teamrun-rename-message";
 
   public readonly initialTitle: InputSignal<string> = input.required<string>();
   public readonly heading: InputSignal<string> = input<string>(Resources.renameTitle);
   public readonly fieldLabel: InputSignal<string> = input<string>(Resources.renameFieldLabel);
+  public readonly creates: InputSignal<boolean> = input<boolean>(false);
   public readonly maxLength: InputSignal<number | null> = input<number | null>(null);
   public readonly oneLine: InputSignal<boolean> = input<boolean>(false);
   public readonly answered: OutputEmitterRef<string | null> = output<string | null>();
