@@ -2844,6 +2844,32 @@ export class AutomationsServiceTests {
   }
 
   @TestMethod
+  @TestData(true, "true,false,false")
+  @TestData(false, "false,false,false")
+  public async showsAStopOrAResumeThatIsSavedWhileAListStillReadsTheStateBeforeIt(isHeld: boolean, expected: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await host.automations.holdAsync(new AutomationHoldParams(!isHeld));
+    const { connection } = host.context.database;
+    const queryAsync = connection.queryAsync.bind(connection);
+    const read = Promise.withResolvers<void>();
+    const released = Promise.withResolvers<void>();
+    connection.queryAsync = async query => {
+      connection.queryAsync = queryAsync;
+      const records = await queryAsync(query);
+      read.resolve();
+      await released.promise;
+      return records;
+    };
+
+    const listing = host.automations.listAsync();
+    await read.promise;
+    await host.automations.holdAsync(new AutomationHoldParams(isHeld));
+    released.resolve();
+
+    Assert.areEqual(expected, AutomationsServiceTests.holdOf(await listing));
+  }
+
+  @TestMethod
   public async keepsAndSavesAHoldItFoundInTheFileAlsoOnceTheFileCannotBeLookedUpAnyMore(): Promise<void> {
     await using host = await CoreHost.createAsync();
     await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
