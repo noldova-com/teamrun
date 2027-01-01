@@ -124,9 +124,9 @@ TeamRun compacts a Local models session itself, and passes **/compact** on to th
 **Cursor**
 
 - Each Cursor model comes with one fixed effort, speed and context size, and Cursor refuses any other, so you choose only the model.
-- It can't compact its context, rewind, or report plan usage or plan limits: TeamRun has no way to ask it for them.
-- Questions: when Cursor sends one that TeamRun can read, its choices show on a card.
-- It always starts the MCP servers in your own Cursor settings, so TeamRun can't switch them.
+- It can't compact its context, rewind, or report plan usage or plan limits: its connection offers none of them.
+- It can't ask you questions: it has no question tool in TeamRun.
+- It uses the MCP servers of its own settings, and TeamRun has no switch for them.
 - One account on macOS: it keeps its sign-in in the Mac's keychain, which every Cursor profile shares, so TeamRun takes one Cursor provider per Mac.
 - Extra folders aren't checked yet: Cursor starts with `--add-dir`, but no turn has shown the folder reaching it, so TeamRun gives it none yet.
 
@@ -162,7 +162,8 @@ TeamRun compacts a Local models session itself, and passes **/compact** on to th
 
 **Grok**
 
-- No context size choice, and TeamRun can't switch your own MCP servers on for it.
+- No context size choice.
+- It uses the MCP servers of its own settings, and TeamRun has no switch for them.
 - No extra folders: Grok takes them only in its sandbox settings, not for one chat.
 - Saving a generated image fails on Windows.
 

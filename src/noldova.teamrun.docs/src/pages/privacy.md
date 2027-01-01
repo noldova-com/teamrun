@@ -10,7 +10,7 @@ This page lists what it keeps, every address it connects to, and what it doesn't
   For an issue given to a teammate or taken away from one, TeamRun can keep the repository and number after that, without the teammate.
   This computer's own settings, such as **Check for updates** and the tray's, are kept in its device folder instead.
   Before an update installs and before TeamRun changes its database's layout, it keeps a backup of the database, and keeps only the last one of each.
-  With [Daily backup](settings.md#data) on, it also tries to make one each day and keeps the newest that passed its check.
+  With [Daily backup](settings.md#data) on, it also makes one a day and keeps the newest that passed its check.
   When a saved message lost part of its data, the older daily backup stays until that is brought back or you let the backup go in Settings.
 - **An unsent message that couldn't be saved** when you closed the window or quit is kept in `kept-texts.json` in TeamRun's device folder, with its chat's title and id, as plain text and not encrypted.
   Other people's accounts on this computer can't read it, except an administrator's.

@@ -94,7 +94,6 @@ Point at the row and press the button before its switch, or right-click the row,
 - **Delete automation** removes it.
 
 **Stop all** stops every run and holds all automations until you choose **Resume**, also after a restart.
-If TeamRun says that it couldn't save this, check after a restart whether the automations are still on hold.
 
 ## When it doesn't run
 

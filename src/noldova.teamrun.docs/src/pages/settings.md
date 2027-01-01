@@ -30,7 +30,6 @@ A reply that such a task wakes before that message keeps the earlier limit.
 
 **Prevent sleeping**, on by default: while any teammate is replying, including while a reply waits for you to answer a permission card, TeamRun asks the system not to go to sleep on its own.
 It takes that back as soon as the last reply ends or you turn the setting off, even mid-reply.
-The computer's other sleep and display settings still apply.
 
 ## Chats
 
@@ -191,13 +190,11 @@ The [command line](command-line.md) uses the same folder.
 What TeamRun keeps there is on [Privacy and network](privacy.md).
 
 **Daily backup** is on unless you turn it off.
-Once a day, while TeamRun runs, it tries to copy its database and check the copy, and removes the older daily backup only after the new one passed its check.
+Once a day, while TeamRun runs, it copies its database and checks the copy, and removes the older daily backup only after the new one passed.
 The line under it says when the last backup was made and how large it is, or why the last try made none.
-When the database lost part of a message since the older backup, TeamRun tries to bring it back from there, and the older backup stays until a new one has everything it has.
-A part that the older backup can't give back stays lost.
+When the database lost part of a message since the older backup, TeamRun brings back what it can from there, and the older backup stays until a new one has everything it has.
 The line then says how many older backups are kept and how large they are together.
 **Let them go**, or **Let it go** for a single one, deletes the backups whose dates its question names.
-If TeamRun can't delete one, it says so.
 With three kept backups and one more needed, no new backup is made until you let them go, and a notification says so.
 A backup is about as large as the database; when the disk has no room for it, the older one stays.
 **Backups folder** shows the newest daily backup in your system's file manager.

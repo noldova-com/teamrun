@@ -401,7 +401,7 @@ GitHub Copilot needs a GitHub Copilot subscription.
 - **A changed plan:** choose **Refresh models**; if the list still shows your old plan, run `copilot login` again and refresh once more.
 - **Update:** TeamRun updates the Copilot it installed, and one npm installed; one installed by Homebrew or winget updates by its own means.
 
-With **Auto**, TeamRun names no model, and Copilot chooses; TeamRun may not know which model ran.
+With **Auto**, TeamRun names no model, and Copilot chooses.
 
 ## Antigravity
 
@@ -429,7 +429,8 @@ With **Auto**, TeamRun names no model, and Copilot chooses; TeamRun may not know
   Its **Sign out** also signs out your own Cursor command-line tool, and its **Sign in** replaces the account that tool uses.
 - **On Windows and Linux:** each Cursor provider keeps a sign-in of its own.
   Commands a Cursor teammate runs then don't find settings and sign-ins that some tools keep in your user settings folder, such as git's and the GitHub CLI's.
-- **Your MCP servers:** Cursor in TeamRun also starts the MCP servers in your `~/.cursor/mcp.json`, and can't be told to skip them.
+- **Your MCP servers:** Cursor uses the MCP servers of its own settings, and TeamRun has no switch for them.
+  It reads them from your `~/.cursor/mcp.json`.
 - **Plans:** when Cursor answers a message by asking you to upgrade, TeamRun shows that as the reply's error; check which models your plan includes, or choose another model.
 
 ## fx
@@ -449,7 +450,6 @@ fx uses the model provider your fx is set up with, such as Vercel AI Gateway, an
 
 - **Install:** TeamRun installs nothing for Pi.
   Add provider shows Pi's install command for you to run: `curl -fsSL https://pi.dev/install.sh | sh` on macOS and Linux, and `npm i -g @earendil-works/pi-coding-agent` on Windows.
-  Follow the installer's own questions.
   If Pi starts in that terminal, quit it there, and TeamRun then adds the provider.
 - **Version:** TeamRun needs Pi 1.1.0 or later, and says so, naming both versions, when yours is older.
 - **Your own Pi:** a Pi provider in Pi's usual folder shares its settings, sign-ins, sessions and extensions with the Pi you use outside TeamRun.

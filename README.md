@@ -218,7 +218,7 @@ The Teammates table, the member strip and a Copilot reply's header name Auto or 
 When the chosen model is missing from the list TeamRun keeps for the profile, the reply's header and the composer's line say so, for example "Auto, kimi-k3 not available"; with no list kept, they name the chosen model.
 That label comes from the list and doesn't show which model ran.
 TeamRun starts Copilot with `--model` set to the chosen model, whose id must start with a letter or digit and use only letters, digits, `.`, `_`, `:`, `/` and `-`.
-With no model chosen, TeamRun leaves `--model` out and Copilot chooses, so TeamRun may not know which model ran.
+With no model chosen, TeamRun leaves `--model` out and Copilot chooses.
 The effort picker offers the chosen model's levels, and for Auto, which lists none of its own, whether chosen as Copilot's default or as the Auto row Copilot lists, every level a listed model offers, from lowest to highest; TeamRun starts Copilot with `--reasoning-effort` set to the chosen level, so a new choice applies from the next turn, and leaves it out while no level is chosen.
 `minimal` needs Copilot CLI 1.0.69 or later.
 A chat resumes its Copilot session with `session/load`; when Copilot no longer has it, TeamRun starts a new session with the chat's history.
@@ -245,7 +245,8 @@ An `invoke_subagent` call shows as a sub-agent row, and the sub-agent's steps go
 TeamRun runs Cursor's CLI as `cursor-agent acp`, and passes the chosen model when it starts it, with `--model`.
 Install in Add provider's dialog puts a pinned build of Cursor's CLI, 2026.10.22-27dcf5f, in TeamRun's data folder, checked against the SHA-256 and size TeamRun recorded for it, since Cursor publishes none; a Cursor the person installed with Cursor's own install command comes first and updates by its own means.
 Each Cursor provider has its own empty profile folder, which holds Cursor's configuration and data, apart from the person's own Cursor configuration.
-Cursor in TeamRun also starts the MCP servers in your `~/.cursor/mcp.json`, `%USERPROFILE%\.cursor\mcp.json` on Windows, outside the profile: Cursor reads that file from the home folder whatever the profile, and Cursor CLI 2026.11.22-e9042b2 has no setting, flag or ACP option to skip it; the add hint says so too.
+Cursor uses the MCP servers of its own settings, and TeamRun has no switch for them.
+It reads them from `~/.cursor/mcp.json`, `%USERPROFILE%\.cursor\mcp.json` on Windows, outside the profile, as the add hint says too.
 Whether those servers' tools ask through TeamRun's approval card is not yet checked.
 Cursor signs in in a terminal: the provider's Sign in runs `cursor-agent login` for its profile, and Sign out runs `cursor-agent logout` there.
 On macOS, Cursor keeps its sign-in in the login keychain, which every Cursor profile on the Mac shares, the person's own Cursor CLI too, so TeamRun takes one Cursor provider per Mac and refuses a second with that reason; its Sign out also signs the person's own Cursor CLI out, and its Sign in replaces the account that CLI uses, as the add hint, the sign-in message and Sign out's confirmation say there.
@@ -257,7 +258,8 @@ When Cursor answers a turn with its request to upgrade, the reply fails with tha
 TeamRun turns off Cursor's update check and background update in the profile, and the profile's allow list names only the TeamRun tools the person approved; whether a repository's own `.cursor/cli.json` allow list also lets Cursor run commands or tools without asking is not yet checked.
 Cursor offers Agent, Ask and Plan, and TeamRun adds Allow all, in which it allows each of Cursor's requests; in Plan, Cursor asks to approve its plan, and TeamRun shows the plan and its to-dos for the person to approve or to keep planning.
 An API key is off too: TeamRun signs Cursor in only with its browser sign-in, and never reads, stores or passes a Cursor credential.
-Cursor can't fork, compact its context, report plan usage, show sub-agents or use a team's MCP servers in TeamRun, since its ACP server offers none of them.
+Cursor takes shared MCP servers, stdio and HTTP.
+It can't fork, compact its context, report plan usage or show sub-agents in TeamRun.
 
 ### fx
 
@@ -294,7 +296,7 @@ Muse Code's ACP guide also lists read-only and plan modes, closing or deleting a
 
 TeamRun runs the person's own Pi as `pi --mode rpc` and reads its records through its own reader, which ends a record only at a line feed.
 TeamRun installs nothing for Pi: Add provider's dialog shows Pi's install command for the person to run, Pi's own installer, `curl -fsSL https://pi.dev/install.sh | sh`, on Linux and macOS, and `npm i -g @earendil-works/pi-coding-agent` on Windows.
-The installer's questions and the rights it needs are its own; when it starts Pi in the install terminal, TeamRun adds the provider once the person quits Pi.
+When the installer starts Pi in the install terminal, TeamRun adds the provider once the person quits Pi.
 TeamRun finds `pi` on the PATH, and on Windows the script behind npm's `pi.cmd`, run with the `node.exe` beside the shim or on the PATH.
 Pi 1.1.0 or later is needed, since TeamRun waits for Pi's `agent_settled`; an older Pi fails the sign-in check and the turn, naming both versions.
 A Pi provider's profile is a Pi folder, `~/.pi/agent` by default, named to Pi by `PI_CODING_AGENT_DIR`, so Pi in TeamRun shares its settings, sign-ins, sessions and extensions with the person's own Pi.
@@ -310,8 +312,9 @@ Pi brings back a session's last model and thinking level when it resumes it, so 
 Each reply reports Pi's tokens and cost, and the context Pi's `get_session_stats` reports; Compact runs Pi's `compact`, and images go to Pi with the message.
 Approvals go through a small TeamRun extension, which TeamRun writes to its data folder and passes with `--extension`: in Ask first it asks before each tool but `read`, `grep`, `find` and `ls`, in Read only it refuses those other tools, and in Allow all it asks nothing.
 Pi can't report plan usage, show sub-agents or run background tasks in TeamRun, since Pi has none of them; each shows off with that reason.
-Pi's own MCP servers run as the person set them up in Pi, and TeamRun can't switch them; Ask asks before each of their tools, and Read only refuses them.
-A team's MCP servers stay off in Pi chats: a Pi extension could add one for a chat, and TeamRun doesn't offer that yet; each shows off with that reason.
+Pi uses the MCP servers of its own settings, and TeamRun has no switch for them.
+Ask asks before each of their tools, and Read only refuses them.
+Pi takes shared MCP servers, stdio and HTTP, through TeamRun's extension, with values from Pi's environment only, so a saved secret or an OAuth sign-in doesn't reach it.
 
 ### Context compaction
 
@@ -637,7 +640,7 @@ It's a plugin because Angular's builder makes the tests' project from the config
 `FreeTestPorts` listens on port 0, and keeps the port it gets only when the next one is free too, since the browser server takes the next port; otherwise it asks again, up to 20 times.
 It never takes 65533 or 65534 as the first of the two, so no test server listens on 65534: Windows gives local ports one after another, and when it finds 65534 in use it goes on to 65535 and refuses that connection with `ERR_NO_BUFFER_SPACE`, which stopped the tests' first page once ([#3442](https://github.com/noldova-com/teamrun/issues/3442)).
 Its tests listen on real ports and replace only the port the system gave with 65533 or 65534, so they show the pair it gives, those two refused and a failure to listen it passes on; a next port in use, refused or past the last one, the 20 tries running out and a probe with no port aren't shown.
-Each run asks for its own two ports, so a second run on the machine, or a server left from an earlier one, doesn't hold a fixed port the test page needs; another process can still take a port between the look and the server's start.
+Each run asks for its own two ports, so two runs on one machine don't meet on a fixed port.
 The docs config and the Failure screenshots check's own config take their ports the same way.
 It also sets `test.api.host` to 127.0.0.1, which Angular's builder gives the browser project too, so both servers listen there and the test page loads from `http://127.0.0.1` on the browser server's port, with no name for the browser to resolve, as `src/noldova.teamrun.window/tests/test-server-address.spec.ts` checks; the Failure screenshots check's own config sets the same host.
 On `localhost` the servers listened on `[::1]` alone, the address Node takes first for that name on Windows, as a Windows test machine showed, and on GitHub's Windows runners a spec file at times failed to load with "Failed to fetch dynamically imported module"; which address the browser had tried isn't recorded.

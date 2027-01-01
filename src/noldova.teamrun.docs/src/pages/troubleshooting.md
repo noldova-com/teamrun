@@ -92,7 +92,7 @@ The question says when that backup was made: everything after it is gone from Te
 After the restore, nothing starts by itself.
 Replies that were running show as stopped, waiting messages show as not sent and wait for you to send them, and reminders whose time passed show as not started; later reminders stay on.
 The files of chats that the backup doesn't know stay on your disk; Settings lists them under [Files without a chat](settings.md#files-without-a-chat).
-With [Daily backup](settings.md#data) on, TeamRun tries to make a new one each day; the line under that setting says when the last one was made.
+[Daily backup](settings.md#data) makes these backups, and the line under it says when the last one was made.
 
 ![The message in TeamRun's place after its database was damaged, with Restore the backup and when that backup was made](/screenshots/troubleshooting-restore-backup.png)
 
@@ -203,8 +203,6 @@ Choose **Refresh models** to try again.
 
 **A different model than Auto answers.**
 With **Auto**, TeamRun names no model, and Copilot chooses.
-TeamRun may not know which model ran.
-Check whether Copilot's own settings name a default model.
 
 **A chat starts a new session.**
 When Copilot no longer has a chat's session, TeamRun starts a new one with the chat's history.

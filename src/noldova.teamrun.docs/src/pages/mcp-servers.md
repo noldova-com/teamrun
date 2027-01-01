@@ -83,8 +83,7 @@ Under **From your providers' own settings**, each provider shows the servers it'
   An fx provider you added before TeamRun 0.0.39 starts with the switch off; one you add now starts with it on.
   A change counts from the chat's next message.
 - **OpenCode** can't list its servers, so its row says **Can't list them**.
-- **Grok** and **Cursor** always use their own servers in TeamRun.
-- **Pi** uses its servers as it's set up.
+- **Grok**, **Cursor** and **Pi** each use the MCP servers of their own settings, and TeamRun has no switch for them.
 - Every provider without the switch, Grok, Cursor and Pi included, is also named under **Can't use their own servers in TeamRun yet**; **Why** shows the reason for each.
 
 ## TeamRun's own tools
