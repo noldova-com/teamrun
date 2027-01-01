@@ -45,9 +45,9 @@ describe("ConversationComponent with the first teammate's form", () => {
     await Wait.until(() => expect(element().querySelector(".nol-teamrun-history-open-folder")).not.toBeNull());
   };
   const isInView = (id: string): boolean => {
-    const row = element().querySelector(`nol-teamrun-history-message[data-message-id="${id}"]`)?.getBoundingClientRect();
+    const words = element().querySelector(`nol-teamrun-history-message[data-message-id="${id}"] .nol-message-content`)?.getBoundingClientRect();
     const view = part(".nol-virtual-list-viewport").getBoundingClientRect();
-    return !Object.isUndefined(row) && row.height > 0 && row.top >= view.top - 1 && row.bottom <= view.bottom + 1;
+    return !Object.isUndefined(words) && words.height > 0 && words.top >= view.top && words.bottom <= view.bottom;
   };
 
   beforeEach(() => {
