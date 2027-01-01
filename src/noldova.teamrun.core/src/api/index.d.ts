@@ -16998,7 +16998,7 @@ export declare class ChatsService implements IChatsService {
    * Returns the newest matches first, at most the limit, each with its chat, its
    * teammate and a snippet around the match, and a count of every message that matches, at most 1,000 and then `capped`. A
    * text of fewer than 3 characters, which a trigram can't match, is found by reading the text of the last 2,000 index rows with a
-   * GLOB that folds case as the index does, and its result is `capped` once older rows go unread. While the index is
+   * GLOB that folds case as the index does, and its result is `capped` at what it counted once older rows go unread. While the index is
    * owed, as `SearchIndexRebuild.isOwedAsync` says, it returns nothing, and starts `DatabaseContext.reclaimOwedSpace`,
    * so an index whose making failed, as on a full disk, is tried again in the background.
    * @param params The text and the most messages.

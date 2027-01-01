@@ -17,9 +17,9 @@ export class MessageSearchResultTests {
   private static readonly json: object = {
     hits: [
       { chatId: "chat-1", projectId: "prj-1", chatTitle: "Fix toMiles", messageId: "msg-3", sequence: 3, author: "Provider", senderName: null, teammateName: "Builder",
-        providerId: "prv-1", providerKind: "claude", snippet: "…the terminal opens…", createdAt: "t2" },
+        providerId: "prv-1", providerKind: "claude", snippet: "…the terminal opens…", createdAt: "t2", isArchived: true },
       { chatId: "chat-2", projectId: null, chatTitle: "", messageId: "msg-1", sequence: 0, author: "User", senderName: "TeamRun", teammateName: null,
-        providerId: null, providerKind: null, snippet: "Open a terminal", createdAt: "t1" }
+        providerId: null, providerKind: null, snippet: "Open a terminal", createdAt: "t1", isArchived: false }
     ],
     total: 14,
     capped: false
@@ -35,6 +35,8 @@ export class MessageSearchResultTests {
     Assert.areEqual("Provider|prv-1|claude|User|TeamRun", [value.hits[0]?.author, value.hits[0]?.providerId, value.hits[0]?.providerKind, value.hits[1]?.author,
       value.hits[1]?.senderName].join("|"));
     Assert.isTrue(MessageSearchResult.fromJson({ hits: [], total: 1000, capped: true }).capped);
+    const { isArchived, ...older } = value.hits[0]?.toJson() ?? {};
+    Assert.areEqual("true,true,false", [isArchived, value.hits[0]?.isArchived, MessageSearchHit.fromJson(older).isArchived].join());
   }
 
   @TestMethod

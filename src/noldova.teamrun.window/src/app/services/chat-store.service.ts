@@ -430,6 +430,7 @@ export class ChatStoreService {
   private readonly chatLoadsSignal: WritableSignal<readonly string[]> = signal([]);
   private readonly reloadsSignal: WritableSignal<readonly (string | null)[]> = signal([]);
   private readonly loadedSignal: WritableSignal<boolean> = signal(false);
+  private readonly loadWaiters: (() => void)[] = [];
   private readonly resyncsSignal: WritableSignal<number> = signal(0);
   private readonly invalidationsSignal: WritableSignal<number> = signal(0);
   private readonly sendKeySignal: WritableSignal<SendKey> = signal(SendKey.Enter);
@@ -1066,7 +1067,7 @@ export class ChatStoreService {
 
   public focusMessage(focus: MessageFocus | null): void {
     if (!Object.isNull(focus))
-      this.messageShowTicket++;
+      this.leaveMessageAsked();
     this.focusSignal.set(focus);
   }
 
@@ -1076,7 +1077,7 @@ export class ChatStoreService {
 
   public leaveMessageShow(conversationId: string): void {
     if (conversationId === this.messageShowConversationId)
-      this.messageShowTicket++;
+      this.leaveMessageAsked();
     if (conversationId === this.focus()?.conversationId)
       this.focusMessage(null);
   }
@@ -1090,11 +1091,12 @@ export class ChatStoreService {
     if (!isWanted() || !this.isHeld(window) || window.history()?.holdsNewest() !== false)
       return false;
     let isShown = false;
+    const generation = ++window.generation;
     const report = this.actionFailed(ChatAction.ShowLatest, conversationId, conversationId);
     await this.attempt(async () => {
-      isShown = await this.readLatest(window, isWanted);
+      isShown = await this.readLatest(window, generation, isWanted);
     }, message => {
-      if (isWanted())
+      if (isWanted() && this.isCurrent(window, generation))
         report(message);
     });
     return isShown;
@@ -1211,6 +1213,13 @@ export class ChatStoreService {
     }
     const focus = new MessageFocus(hit.chatId, hit.messageId, hit.sequence, false, null, text);
     await this.openAtMessageAsync(hit.chatId, () => this.showFoundAsync(focus));
+  }
+
+  public async showKeptAsync(focus: MessageFocus): Promise<void> {
+    await this.openAtMessageAsync(focus.conversationId, async () => {
+      if (focus.conversationId === this.selectedConversationId())
+        await this.focusFoundAsync(this.messageShowTicket, focus);
+    });
   }
 
   public async showWhenReadAsync(conversationId: string, reading: Promise<MessageFocus | null>): Promise<void> {
@@ -1969,7 +1978,7 @@ export class ChatStoreService {
   public async selectConversation(conversationId: string): Promise<void> {
     this.shownOpenTicket = this.openTicket;
     if (conversationId !== this.messageShowConversationId)
-      this.messageShowTicket++;
+      this.leaveMessageAsked();
     const conversation = this.findConversation(conversationId);
     if (Object.isNull(conversation) || (conversationId === this.selectedConversationId() && conversationId === this.requestedConversationId
       && this.holdsItself(conversationId))) {
@@ -2016,7 +2025,7 @@ export class ChatStoreService {
 
   public conversationClosed(conversationId: string): void {
     if (conversationId === this.messageShowConversationId)
-      this.messageShowTicket++;
+      this.leaveMessageAsked();
     this.settleOpening(conversationId);
     if (this.requestedWindow?.conversationId === conversationId)
       this.holdRequested(null);
@@ -2026,7 +2035,7 @@ export class ChatStoreService {
 
   public deselectConversation(): void {
     this.selectionGeneration += 1;
-    this.messageShowTicket++;
+    this.leaveMessageAsked();
     this.requestedConversationId = null;
     this.selectedConversationIdSignal.set(null);
     this.announceShown();
@@ -2422,9 +2431,12 @@ export class ChatStoreService {
   }
 
   public async searchMessages(query: string, signal?: AbortSignal): Promise<MessageSearchResult> {
+    const deleted = this.deletedSignal();
     const params = new ChatSearchParams(query, Resources.searchLimit);
     const found = MessageSearchResult.fromJson(await this.request(MethodName.MessageSearch, params.toJson(), signal));
     const hits = found.hits.filter(t => !this.deletedSignal().has(t.chatId));
+    if (found.hits.length > 0 && hits.length === 0 && deleted !== this.deletedSignal())
+      return this.searchMessages(query, signal);
     return new MessageSearchResult(hits, found.total - (found.hits.length - hits.length), found.capped);
   }
 
@@ -4044,6 +4056,7 @@ export class ChatStoreService {
       this.markWaitingTabs();
       this.replaySnapshot(events);
       this.loadedSignal.set(true);
+      this.endLoadWaits();
       void this.loadUsage();
       void this.readArchive().catch((error: unknown) => ChatStoreService.rethrowUnlessRead(error));
       const selected = this.findConversation(this.selectedConversationId());
@@ -4387,7 +4400,7 @@ export class ChatStoreService {
 
   private loadMessages(conversationId: string): Promise<void> {
     if (conversationId !== this.messageShowConversationId)
-      this.messageShowTicket++;
+      this.leaveMessageAsked();
     const loading = this.readMessages(conversationId);
     this.selecting = loading.then(() => true, () => false);
 
@@ -4538,13 +4551,31 @@ export class ChatStoreService {
     }
   }
 
+  private leaveMessageAsked(): number {
+    this.endLoadWaits();
+    return ++this.messageShowTicket;
+  }
+
+  private endLoadWaits(): void {
+    this.loadWaiters.splice(0).forEach(t => t());
+  }
+
   private async openAtMessageAsync(conversationId: string, show: () => Promise<void>): Promise<void> {
-    const shown = ++this.messageShowTicket;
+    const shown = this.leaveMessageAsked();
     this.messageShowConversationId = conversationId;
     this.messageShowCut = Number.POSITIVE_INFINITY;
     const ticket = ++this.messageOpenTicket;
     this.messageOpenConversationId = conversationId;
     try {
+      if (!this.hasConversation(conversationId))
+        await this.confirmConversation(conversationId);
+      if (!this.hasConversation(conversationId) && !this.isDeleted(conversationId) && shown === this.messageShowTicket && !this.loadedSignal()) {
+        await new Promise<void>(resolve => this.loadWaiters.push(resolve));
+        if (shown === this.messageShowTicket)
+          await this.confirmConversation(conversationId);
+      }
+      if (shown !== this.messageShowTicket)
+        return;
       await this.selectConversation(conversationId);
       if (shown === this.messageShowTicket)
         await show();
@@ -4588,8 +4619,7 @@ export class ChatStoreService {
     return null;
   }
 
-  private async readLatest(window: ConversationWindow, isWanted: () => boolean): Promise<boolean> {
-    const generation = ++window.generation;
+  private async readLatest(window: ConversationWindow, generation: number, isWanted: () => boolean): Promise<boolean> {
     const events = this.beginSnapshot();
     try {
       const page = await this.fetchView(window.conversationId, null, null);

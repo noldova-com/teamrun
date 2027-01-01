@@ -324,6 +324,45 @@ describe("HistoryComponent", () => {
       jump.expectAtEnd();
     });
 
+    it("says nothing of a newest page that fails after its view is closed, also while another view holds the chat, and says so for the view opened again", {
+      timeout: 2 * HistoryView.revealLimit }, async () => {
+      await jump.openFarUpAsync();
+      const store = feed.store();
+      onTestFinished(store.showConversation("c1"));
+      const reads: DeferredResponse[] = [];
+      context.answer(MethodName.MessagePage, t => {
+        const params = MessagePageParams.fromJson(t);
+        if (!Object.isNull(params.beforeSequence) || !Object.isNull(params.afterSequence))
+          return listed.pageOf(t);
+        const read = new DeferredResponse();
+        reads.push(read);
+        return read.promise;
+      });
+      const failures = (): (string | null)[] => context.shownNotices(Resources.chatActionFailedNotice).map(t => t.text);
+
+      Required.of(jump.jumpButton()).click();
+      await Wait.until(() => expect(reads.length).toBe(1));
+      fixture.destroy();
+      context.documentClosedListeners.forEach(t => t("c1"));
+      fixture = TestBed.createComponent(HistoryComponent);
+      fixture.componentRef.setInput("chatId", "c1");
+      feed.element().style.height = "600px";
+      store.focusMessage(new MessageFocus("c1", "m2500", 2_500));
+      await feed.openAsync("c1");
+      await Wait.until(() => expect(Math.abs((feed.offsetOf(2_500) ?? Number.NaN) - Resources.jumpMarkRoom)).toBeLessThan(1),
+        { timeout: HistoryView.revealLimit });
+      await feed.settleAsync();
+      reads[0]?.reject(new Error("The old read stopped."));
+      await feed.settleAsync();
+      const early = failures();
+      Required.of(jump.jumpButton()).click();
+      await Wait.until(() => expect(reads.length).toBe(2));
+      reads[1]?.reject(new Error("The new read stopped."));
+      await Wait.until(() => expect(failures().length).toBe(1));
+
+      expect([early, failures()]).toEqual([[], ["The new read stopped."]]);
+    });
+
     it("stays at a message shown after it was pressed, whose read ends before the newest page's", { timeout: 2 * HistoryView.revealLimit }, async () => {
       await jump.openFarUpAsync();
       const opened = feed.store().history();
@@ -386,11 +425,16 @@ describe("HistoryComponent", () => {
     });
   });
 
-  it("keeps the reader's place and says so when a found message is gone from the chat, also with another message at its number", { timeout: 2 * HistoryView.revealLimit }, async () => {
+  it.each([
+    ["a found", (): Promise<void> => feed.store().showMessage(new ChatSearchHit("c1", "p1", "First", "rewound", "An old answer", SampleData.timestamp, 1_000))],
+    ["a flag's", (): Promise<void> => feed.store().showKeptAsync(new MessageFocus("c1", "rewound", 1_000))]
+  ] as const)("keeps the reader's place and says so when %s message is gone from the chat, also with another message at its number", {
+    timeout: 2 * HistoryView.revealLimit
+  }, async (_, showAsync) => {
     await new JumpToLatest(feed).openFarUpAsync();
     const asked = context.requests.length;
 
-    await feed.store().showMessage(new ChatSearchHit("c1", "p1", "First", "rewound", "An old answer", SampleData.timestamp, 1_000));
+    await showAsync();
     await feed.settleAsync();
 
     feed.expectAtTop(2_500);

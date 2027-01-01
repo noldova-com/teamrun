@@ -206,7 +206,6 @@ export class Resources {
   public static readonly searchSpace: string = " ";
   public static readonly searchBoundary: RegExp = /[ \r\n]/u;
   public static readonly searchDelayMilliseconds: number = 150;
-  public static readonly messageSearchCap: number = 1000;
   public static readonly abortEvent: string = "abort";
   public static readonly newConversationTitle: string = "New chat";
   public static readonly titleModelSetting: string = "teamrun.titleModel";
@@ -2420,6 +2419,9 @@ export class Resources {
   public static readonly messagesSearchLabel: string = "Messages";
   public static readonly messagesPlaceholderName: string = "messages";
   public static readonly messagesSearchHeading: string = "In messages";
+  public static readonly messagesNotAllSearched: string = "teamrun.messages.notAllSearched";
+  public static readonly messagesNotAllSearchedTitle: string = "Not found in the latest messages";
+  public static readonly messagesNotAllSearchedDetail: string = "Type at least 3 characters to search all of them.";
   public static readonly messagesSearchUnavailable: string = "teamrun.messages.unavailable";
   public static readonly messagesSearchUnavailableTitle: string = "Messages can't be searched right now";
   public static readonly messagesSearchIcon: IconName = "notes";

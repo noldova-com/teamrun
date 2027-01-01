@@ -135,7 +135,7 @@ export class ConversationActions {
   private static async openAtAsync(context: IWindowPartContext, store: ChatStoreService, conversation: Chat, focus: MessageFocus,
     preview: boolean): Promise<void> {
     ConversationActions.open(context, store, conversation, preview);
-    await store.showWhenReadAsync(conversation.id, Promise.resolve(focus));
+    await store.showKeptAsync(focus);
   }
 
   private static async startNext(context: IWindowPartContext, store: ChatStoreService, projectId: string | null,

@@ -16,8 +16,8 @@ import { ChatFindHit, ChatFindParams, ChatFindResult } from "@noldova/teamrun.pr
 export class ChatFindResultTests {
   private static readonly json: object = {
     hits: [
-      { chatId: "chat-1", projectId: "prj-1", title: "Terminal tab freezes", teammateNames: ["Builder", "Reviewer"], updatedAt: "t2" },
-      { chatId: "chat-2", projectId: null, title: "", teammateNames: [], updatedAt: "t1" }
+      { chatId: "chat-1", projectId: "prj-1", title: "Terminal tab freezes", teammateNames: ["Builder", "Reviewer"], updatedAt: "t2", isArchived: true },
+      { chatId: "chat-2", projectId: null, title: "", teammateNames: [], updatedAt: "t1", isArchived: false }
     ],
     total: 7
   };
