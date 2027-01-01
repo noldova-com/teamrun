@@ -14640,7 +14640,7 @@ export declare class SharedSteps {
 
   /**
    * Begins one step. It begins at once, also while other work holds the database, when none waits in line and either no step began before or the
-   * last one's wait for the database ended in an earlier turn of the event loop. Otherwise it waits in line.
+   * last one has finished waiting for the database and then yielding to the event loop. Otherwise it waits in line.
    * @param messages Tells when the database is free.
    */
   public static joinAsync(messages: IMessagesService): Promise<void>;
