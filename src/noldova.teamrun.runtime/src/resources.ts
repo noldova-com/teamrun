@@ -41,6 +41,34 @@ export class Resources {
   public static readonly askCancelled: JsonObject = { error: "Cancelled", text: "The question was cancelled." };
   public static readonly askFailed: JsonObject = { error: "AskFailed", text: "The provider did not answer the question." };
 
+  public static readonly voiceHearStep: number = 11_200;
+  public static readonly voicePieceLength: number = 128_000;
+  public static readonly voicePieceLeast: number = 64_000;
+  public static readonly voicePieceMost: number = 320_000;
+  public static readonly voiceLoudnessStep: number = 800;
+  public static readonly voicePauseSteps: number = 8;
+  public static readonly voiceQuietLoudness: number = 0.004;
+  public static readonly voiceQuietShare: number = 0.08;
+  public static readonly voiceSayRate: number = 24_000;
+  public static readonly voiceSayQuiet: number = 0.004;
+  public static readonly voiceSayQuietSamples: number = 960;
+  public static readonly voiceSayFadeSamples: number = 192;
+  public static readonly voiceLevel: number = 0.08;
+  public static readonly voiceLevelMost: number = 4;
+  public static readonly voiceLevelStep: number = 1_200;
+  public static readonly voiceLevelShare: number = 0.056;
+  public static readonly voiceLevelRumble: number = 0.974;
+  public static readonly voiceLevelAhead: number = 28_800;
+  public static readonly voiceLevelStart: number = 0.88;
+  public static readonly voiceLevelUsual: number = 2.1;
+  public static readonly voiceLevelTurn: number = 1.12;
+  public static readonly voiceLevelKnee: number = 0.8;
+  public static readonly voiceSampleBytes: number = 2;
+  public static readonly voiceLoudest: number = 32_768;
+  public static readonly voiceSoundEncoding: BufferEncoding = "base64";
+  public static readonly voiceWordSeparator: string = " ";
+  public static readonly voiceSpacePattern: RegExp = /\s+/u;
+
   public static readonly acpAgentsFolderName: string = "acp-agents";
   public static readonly acpRegistryFileName: string = "registry.json";
   public static readonly acpIconsFolderName: string = "icons";
