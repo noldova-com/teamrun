@@ -249,6 +249,29 @@ export class AccountOrdersTests {
   }
 
   @TestMethod
+  public async goesOnWithTheAccountThePersonUsesWhileAReplyLooksForTheNextOne(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [work, spare, third] = await AccountOrdersTests.providersAsync(host);
+    AccountOrdersTests.reset(host, spare, 1);
+    host.timer.jump(2 * 3_600_000);
+    await AccountOrdersTests.orderAsync(host, [work, spare, third]);
+    const bob = await AccountOrdersTests.teammateAsync(host, "Bob", work);
+    host.adapter.limits.set(work.id, new UsageLimit(null));
+    const before: (string | null)[] = [];
+    host.adapter.readPlanUsage = async (): Promise<null> => {
+      before.push(await AccountOrdersTests.inUseAsync(host));
+      await host.engine.useAccountAsync(new ProviderIdParams(third.id));
+      return null;
+    };
+
+    await AccountOrdersTests.askAsync(host, await host.createChatAsync(), bob);
+
+    Assert.areEqual("Work", before.join());
+    Assert.areEqual("Work,Third", AccountOrdersTests.accountsOf(host));
+    Assert.areEqual("Third", await AccountOrdersTests.inUseAsync(host));
+  }
+
+  @TestMethod
   public async keepsTheAccountInUseWhenTheOrderIsSavedAgain(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [work, spare, third] = await AccountOrdersTests.providersAsync(host);
