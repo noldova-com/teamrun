@@ -324,7 +324,8 @@ Claude needs Claude Code 2.1.290 or later to write titles and handover summaries
   `CLAUDE_CODE_EFFORT_LEVEL` stays out too, so it can't override the teammate's effort.
   `CLAUDE_CONFIG_DIR` names the usual Claude Code folder, for the provider that uses it.
   A provider in a folder of its own ignores it.
-- **On a model server:** choose **Use your own server** in **Add provider** or **Edit…**, then give a **Server address**: a model server without a key that speaks Anthropic's Messages API, such as Ollama or LM Studio.
+- **On a model server:** give the provider a **Server address** in **Add provider** or **Edit…**; if the field is hidden, choose **Use your own server**.
+  It takes a model server without a key that speaks Anthropic's Messages API, such as Ollama or LM Studio.
   Leave it empty to use your Claude sign-in.
   TeamRun checks the server and lists its models as for [Local models](#local-models), sends it no key, and sets aside your settings for Anthropic's cloud services and your proxy, so the turn goes to that server alone.
   A model whose server names thinking levels of its own offers those Claude Code can send, **Low** to **Max**; with none chosen, it runs at the default the server names, or else at **High**, or else at the lowest of them.
@@ -373,7 +374,8 @@ When TeamRun doesn't start Codex on the key, or stops a turn, it says why, and n
 - A turn whose key OpenAI refuses fails at once and names the key, instead of after Codex's retries.
 - **Persistent effort:** on a model that offers it, the **Persistent** level in the effort menus shows a note under its name: "Can run for hours and uses much more of your plan."
   While such a turn waits, the reply shows a "Waiting up to …" line with the longest it may wait.
-- **On a model server:** choose **Use your own server** in **Add provider** or **Edit…**, then give a **Server address**: a model server without a key that speaks OpenAI's Responses API, such as Ollama or LM Studio.
+- **On a model server:** give the provider a **Server address** in **Add provider** or **Edit…**; if the field is hidden, choose **Use your own server**.
+  It takes a model server without a key that speaks OpenAI's Responses API, such as Ollama or LM Studio.
   Leave it empty to use your Codex sign-in.
   TeamRun checks the server and lists its models as for [Local models](#local-models), and runs Codex with a provider of its own, named "TeamRun model server", that reaches only that address.
   A model whose server names thinking levels of its own offers them, with **Thinking off** when the server takes it as a level; with none chosen, the model thinks at its own default.
