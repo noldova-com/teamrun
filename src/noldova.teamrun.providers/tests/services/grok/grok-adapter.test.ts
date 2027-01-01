@@ -2010,8 +2010,8 @@ export class GrokAdapterTests {
     const unsent = (mode: string): string => `${TurnOutcome.Failed}:Your message wasn't sent. The setting "defaultMode" in ${file} lets Grok run commands without asking, also in ${mode}. `
       + "Change that setting, or choose Always-approve for Grok.:0";
     Assert.areEqual(["Default", "Default", "Plan", "Plan"].map(unsent).join("\n"), refused.map(t => `${t.turn.outcome}:${String(t.turn.error)}:${String(t.starts)}`).join("\n"));
-    Assert.areEqual(`${TurnOutcome.Failed}:Your message wasn't sent. TeamRun couldn't check whether ${file} lets Grok run commands without asking, because the file is too large or nested too `
-      + "deeply. Make it smaller, or choose Always-approve for Grok.:0", `${unread.turn.outcome}:${String(unread.turn.error)}:${String(unread.starts)}`);
+    Assert.areEqual(`${TurnOutcome.Failed}:Your message wasn't sent. TeamRun couldn't check whether ${file} lets Grok run commands without asking: the file is too large or too deeply `
+      + "nested. Make it smaller, or choose Always-approve for Grok.:0", `${unread.turn.outcome}:${String(unread.turn.error)}:${String(unread.starts)}`);
     Assert.areEqual(Array.from({ length: 4 }, () => `${TurnOutcome.Completed}:1`).join(" "), [before, ...run, after].map(t => `${t.turn.outcome}:${String(t.starts)}`).join(" "));
   }
 

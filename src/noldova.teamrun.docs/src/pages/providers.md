@@ -481,7 +481,7 @@ fx uses the model provider your fx is set up with, such as Vercel AI Gateway, an
   It normally asks before it edits a file, and before it runs a command that writes text into a file or makes a web request.
   Permission settings on your computer that Grok reads can change that.
   When TeamRun finds `bypassPermissions` or `auto` as `defaultMode` in Claude Code's settings, it doesn't send your message in Default or Plan, and names the file to change.
-  It does the same when one of those files is too large or nested too deeply to check.
+  It does the same when one of those files is too large or too deeply nested to check.
   It doesn't check the other permission settings.
   With Claude Code set to accept edits, Grok can change files without asking.
 - **Ask chats stay read-only:** in an Ask chat, TeamRun refuses each Grok step that doesn't only read, such as an edit or a command, even if your own Grok rules allow it, and the reply says which.
