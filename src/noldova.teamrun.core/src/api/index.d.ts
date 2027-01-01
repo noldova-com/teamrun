@@ -6179,6 +6179,8 @@ export declare class Resources {
   public static readonly selectNotPutBack: string;
   /** Reads those of an identity's folders the person has seen. */
   public static readonly selectSeenNotPutBack: string;
+  /** Selects one not seen yet, by its identity and folder. */
+  public static readonly selectUnseenNotPutBack: string;
   /** Marks a folder as seen, unless it was named again since. */
   public static readonly seeNotPutBack: string;
   /** The column with what a folder's checkpoints are kept under. */
