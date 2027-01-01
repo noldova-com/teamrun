@@ -4473,12 +4473,16 @@ describe("ChatStoreService", () => {
         ["another chat's message was chosen", "c1", (): unknown =>
           store.showMessage(new ChatSearchHit("c1", "p1", "Chat", "m9", "t9", SampleData.timestamp, 9))],
         ["its tab was closed", null, (): unknown => context.documentClosedListeners.forEach(t => t("a1"))]
-      ] as const)("doesn't open it when %s before then", async (_, selected, leave) => {
+      ] as const)("gives it up at once when %s before then, and never reads its chat again", async (_, selected, leave) => {
         const left = leave();
+        await shown;
+        context.refuse(MethodName.ChatRead, ErrorCode.Unavailable, "The engine stopped.", "a1");
         projects.resolve([SampleData.listed(SampleData.project)]);
-        await Promise.all([loading, shown, left]);
+        await Promise.all([loading, left]);
 
-        expect([store.selectedConversationId(), store.focus()]).toEqual([selected, null]);
+        expect([store.selectedConversationId(), store.focus(), context.shownNotices(Resources.loadFailedNotice)]).toEqual([selected, null, []]);
+        const reads = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatRead));
+        expect(reads.filter(t => ChatIdParams.fromJson(t.parameters).chatId === "a1").length).toBe(1);
       });
 
       it("asks no further for a chat that is gone", async () => {

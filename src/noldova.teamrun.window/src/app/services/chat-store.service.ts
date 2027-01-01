@@ -1067,7 +1067,7 @@ export class ChatStoreService {
 
   public focusMessage(focus: MessageFocus | null): void {
     if (!Object.isNull(focus))
-      this.messageShowTicket++;
+      this.leaveMessageAsked();
     this.focusSignal.set(focus);
   }
 
@@ -1077,7 +1077,7 @@ export class ChatStoreService {
 
   public leaveMessageShow(conversationId: string): void {
     if (conversationId === this.messageShowConversationId)
-      this.messageShowTicket++;
+      this.leaveMessageAsked();
     if (conversationId === this.focus()?.conversationId)
       this.focusMessage(null);
   }
@@ -1978,7 +1978,7 @@ export class ChatStoreService {
   public async selectConversation(conversationId: string): Promise<void> {
     this.shownOpenTicket = this.openTicket;
     if (conversationId !== this.messageShowConversationId)
-      this.messageShowTicket++;
+      this.leaveMessageAsked();
     const conversation = this.findConversation(conversationId);
     if (Object.isNull(conversation) || (conversationId === this.selectedConversationId() && conversationId === this.requestedConversationId
       && this.holdsItself(conversationId))) {
@@ -2025,7 +2025,7 @@ export class ChatStoreService {
 
   public conversationClosed(conversationId: string): void {
     if (conversationId === this.messageShowConversationId)
-      this.messageShowTicket++;
+      this.leaveMessageAsked();
     this.settleOpening(conversationId);
     if (this.requestedWindow?.conversationId === conversationId)
       this.holdRequested(null);
@@ -2035,7 +2035,7 @@ export class ChatStoreService {
 
   public deselectConversation(): void {
     this.selectionGeneration += 1;
-    this.messageShowTicket++;
+    this.leaveMessageAsked();
     this.requestedConversationId = null;
     this.selectedConversationIdSignal.set(null);
     this.announceShown();
@@ -4056,7 +4056,7 @@ export class ChatStoreService {
       this.markWaitingTabs();
       this.replaySnapshot(events);
       this.loadedSignal.set(true);
-      this.loadWaiters.splice(0).forEach(t => t());
+      this.endLoadWaits();
       void this.loadUsage();
       void this.readArchive().catch((error: unknown) => ChatStoreService.rethrowUnlessRead(error));
       const selected = this.findConversation(this.selectedConversationId());
@@ -4400,7 +4400,7 @@ export class ChatStoreService {
 
   private loadMessages(conversationId: string): Promise<void> {
     if (conversationId !== this.messageShowConversationId)
-      this.messageShowTicket++;
+      this.leaveMessageAsked();
     const loading = this.readMessages(conversationId);
     this.selecting = loading.then(() => true, () => false);
 
@@ -4551,8 +4551,17 @@ export class ChatStoreService {
     }
   }
 
+  private leaveMessageAsked(): number {
+    this.endLoadWaits();
+    return ++this.messageShowTicket;
+  }
+
+  private endLoadWaits(): void {
+    this.loadWaiters.splice(0).forEach(t => t());
+  }
+
   private async openAtMessageAsync(conversationId: string, show: () => Promise<void>): Promise<void> {
-    const shown = ++this.messageShowTicket;
+    const shown = this.leaveMessageAsked();
     this.messageShowConversationId = conversationId;
     this.messageShowCut = Number.POSITIVE_INFINITY;
     const ticket = ++this.messageOpenTicket;
@@ -4562,7 +4571,8 @@ export class ChatStoreService {
         await this.confirmConversation(conversationId);
       if (!this.hasConversation(conversationId) && !this.isDeleted(conversationId) && shown === this.messageShowTicket && !this.loadedSignal()) {
         await new Promise<void>(resolve => this.loadWaiters.push(resolve));
-        await this.confirmConversation(conversationId);
+        if (shown === this.messageShowTicket)
+          await this.confirmConversation(conversationId);
       }
       if (shown !== this.messageShowTicket)
         return;
