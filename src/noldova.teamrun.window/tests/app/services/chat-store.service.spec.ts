@@ -3142,6 +3142,36 @@ describe("ChatStoreService", () => {
     expect(store.messageIndex().map(t => t.id)).toEqual(["m1"]);
   });
 
+  it.each([
+    ["leaves out the messages it took", "c1", 1, false, "a1", []],
+    ["keeps the messages before it", "c1", 3, true, "a2", ["s2"]],
+    ["keeps every message when it was in another chat", "c2", 0, true, "a2", ["s2"]]
+  ] as const)("learns from a page whose read a rewind overtook: %s", async (_, chatId, from, isSuperseded, providerId, steers) => {
+    const replyOf = (id: string, sequence: number, provider: string): Message => Message.fromJson({
+      ...new Message(id, "c1", sequence, MessageAuthor.Provider, "m9", MessageStatus.Completed, [], new Provenance(provider, SampleData.provenance.requested,
+        SampleData.provenance.observed, `session-${id}`, false), SampleData.timestamp, SampleData.timestamp, SampleData.timestamp).toJson(),
+      teammateId: "alice", teammateName: "Alice" });
+    const first = replyOf("r0", 0, "a1");
+    const steer = new Message("s2", "c1", 2, MessageAuthor.User, null, MessageStatus.Completed,
+      [new MessageDetail(0, DetailKind.Text, "Steer", { steeredInto: "r0" }, SampleData.timestamp)], null, SampleData.timestamp, null, SampleData.timestamp);
+    context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
+    await store.initialize();
+    await store.selectConversation("c1");
+    const delayed = new DeferredResponse();
+    context.answer(MethodName.MessagePage, () => delayed.promise);
+    const asked = context.count(MethodName.MessagePage);
+    const reading = store.history()?.readAsync(0, 3);
+    await Wait.until(() => expect(context.count(MethodName.MessagePage)).toBe(asked + 1));
+    context.answer(MethodName.MessagePage, () => new MessagePage([], false, false, 0).toJson());
+    context.emit(EventName.ChatRewound, new ChatRewoundPayload(chatId, from).toJson());
+    delayed.resolve(new MessagePage([first, replyOf("r1", 1, "a2"), steer], false, true, 5).toJson());
+    await reading;
+
+    expect(store.isSessionSuperseded(first)).toBe(isSuperseded);
+    expect(store.sessionProviderOf("c1", "alice")).toBe(providerId);
+    expect(store.steersOf("r0").map(t => t.id)).toEqual(steers);
+  });
+
   it("forgets a message to be shown that a rewind from elsewhere takes, and only that", async () => {
     context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
     await store.initialize();

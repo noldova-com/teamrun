@@ -228,6 +228,7 @@ import type { ModelCatalog } from "../models/model-catalog";
 import { MovedTeammate } from "../models/moved-teammate";
 import { ReplySession } from "../models/reply-session";
 import { OpenSend } from "../models/open-send";
+import { PageRead } from "../models/page-read";
 import type { ProviderChoice } from "../models/provider-choice";
 import { ReadingPosition } from "../models/reading-position";
 import { ResetNote } from "../models/reset-note";
@@ -440,6 +441,7 @@ export class ChatStoreService {
   private readonly followedSignal: WritableSignal<ReadonlyMap<string, string>> = signal(new Map());
   private readonly followedAtEvents: WeakMap<Event, ReadonlyMap<string, string>> = new WeakMap();
   private readonly snapshots: Set<Map<string, Event>> = new Set();
+  private readonly pageReads: Set<PageRead> = new Set();
   private readonly answeredHere: Set<string> = new Set();
   private readonly readReplies: Set<string> = new Set();
   private readonly refusedAnswersSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -4678,8 +4680,10 @@ export class ChatStoreService {
 
   private async learnPage(conversationId: string, read: () => Promise<MessagePage>): Promise<MessagePage> {
     const revision = this.terminalRevisionOf(conversationId);
-    const page = await read();
-    this.learnReplies(page.messages);
+    const pageRead = new PageRead(conversationId);
+    this.pageReads.add(pageRead);
+    const page = await read().finally(() => this.pageReads.delete(pageRead));
+    this.learnReplies(pageRead.remainingOf(page.messages));
     if (this.terminalRevisionOf(conversationId) === revision)
       this.learnTerminals(page.messages);
     return page;
@@ -4932,6 +4936,8 @@ export class ChatStoreService {
   }
 
   private applyRewound(payload: ChatRewoundPayload): void {
+    for (const read of this.pageReads)
+      read.removeFrom(payload.chatId, payload.fromSequence);
     this.forgetContexts(payload.chatId);
     this.forgetTerminals(payload.chatId);
     this.steersSignal.update(t => t.filter(u => u.chatId !== payload.chatId || u.sequence < payload.fromSequence));
