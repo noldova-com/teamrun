@@ -32,6 +32,10 @@
   overflow-wrap: anywhere;
 }
 
+.files {
+  white-space: pre-wrap;
+}
+
 .folder {
   color: var(--nol-link);
   cursor: pointer;

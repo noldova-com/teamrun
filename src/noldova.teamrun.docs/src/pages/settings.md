@@ -250,7 +250,7 @@ After that you can delete the checkpoints as usual.
 When TeamRun can't finish, it says what is in the way, such as a program that uses one of the files or a drive that isn't connected; then you can try again, or choose **Delete anyway…** to delete the checkpoints without finishing.
 A file TeamRun can't put in its place, because you or a program changed what is there, goes into a new folder in that folder, **Files not put back**, and the page names it.
 A file another program saved meanwhile, where there was none before, stays where it is, and the page names it too.
-In rare cases such a file is an incomplete copy TeamRun couldn't take away.
+The page can also name an incomplete copy that TeamRun made itself and couldn't remove.
 Checkpoints that a chat can still go back to, or that Git's Undo still needs, aren't listed.
 TeamRun never removes any of these by itself, and the cleanup rules never touch them.
 Files written since TeamRun started aren't listed until its next start.

@@ -26705,8 +26705,8 @@ export declare class PushTextsMigration extends SqlMigration {
 }
 
 /**
- * The folders a restore made for files it couldn't put back, and the restored folders with files it left in place, which
- * every chat of the restored folder names until the person says Done.
+ * The folders a restore made for files it couldn't put back, and the restored folders with files it left in place. Every chat of the restored
+ * folder names one until the person says Done or it is gone.
  */
 export interface INotPutBackService {
   /**

@@ -224,14 +224,41 @@ describe("NotPutBackComponent", () => {
       .toEqual([[Resources.chatActionTitles[ChatAction.ShowInFolder], Resources.formatShowInFolderFailed(menu.folder)]]));
   });
 
-  it.each([["Enter", "{Enter}"], ["Space", " "]])("shows the folder when %s is pressed on its name", async (_, key) => {
+  it.each(["Enter", "Space"])("shows the folder once when %s is pressed on its name, also while it is held and the folder is still opening", async key => {
+    const shown = vi.spyOn(context, "showInFolderAsync").mockReturnValue(new Promise<void>(() => undefined));
+    await render("c1", 2);
+    const folder = Required.of(element().querySelector<HTMLElement>(".folder"));
+    const repeats: boolean[] = [];
+    folder.addEventListener("keydown", t => repeats.push(t.repeat));
+
+    folder.focus();
+    await userEvent.keyboard(`[${key}>3/]`);
+    const held = shown.mock.calls.length;
+    await userEvent.keyboard(`[${key}]`);
+
+    expect([repeats, held, shown.mock.calls]).toEqual([[false, true, true, false], 1, [[menu.path], [menu.path]]]);
+  });
+
+  it("does nothing for another key on the folder's name", async () => {
     const shown = vi.spyOn(context, "showInFolderAsync");
     await render("c1", 2);
 
     Required.of(element().querySelector<HTMLElement>(".folder")).focus();
-    await userEvent.keyboard(key);
+    await userEvent.keyboard("a");
 
-    expect(shown.mock.calls).toEqual([[menu.path]]);
+    expect(shown).not.toHaveBeenCalled();
+  });
+
+  it.each(["18rem", "60rem"])("shows every space of a file's name in a chat %s wide", async width => {
+    AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+    onTestFinished(() => AppearanceFixture.reset());
+    kept = [new NotPutBackNotice("v1", map.rootPath, map.rootPath, ".", ["plan  A.txt"], "v1", "7:9"), SampleNotices.of(menu.folder, ["plan  A.txt"])];
+    await render("c1", 2);
+    element().style.containerType = "inline-size";
+    element().style.width = width;
+
+    for (const files of element().querySelectorAll<HTMLElement>(".files"))
+      expect(files.innerText).toContain("plan  A.txt");
   });
 
   it("names the files in a tooltip, the first twenty of many, and the file manager on the folder's name, whose description has both", async () => {
