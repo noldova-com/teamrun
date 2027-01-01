@@ -8468,7 +8468,7 @@ export declare class Resources {
    */
   public static formatModelUnavailable(kind: string, model: string): string;
   /**
-   * Formats the refusal of a reply whose chat has a chosen mode while the agent doesn't tell the modes it has.
+   * Formats the error of a reply that didn't start because the provider didn't report the modes it has.
    * @param kind The provider's display name.
    */
   public static formatModesUnknown(kind: string): string;
@@ -8540,8 +8540,7 @@ export declare class Resources {
    */
   public static formatWakeStoppedForPlanFirstUnread(kind: string, reason: string): string;
   /**
-   * Notes on a woken reply whose teammate's mode only reads that the provider's session offers no hook through which TeamRun checks its tools, so TeamRun
-   * stopped the reply before any tool, as it refuses a turn launched in that mode.
+   * Formats the notice shown when TeamRun can't enforce a read-only mode on a resumed reply, and so stopped it before it ran any tool.
    * @param kind The provider's display name.
    * @param mode The mode's name.
    * @returns Such as "Grok offers TeamRun no way to check its tools in this session, which the mode Ask needs, so TeamRun stopped this reply before it ran

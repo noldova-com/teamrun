@@ -4084,7 +4084,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A read that may not ask the network reads the installed versions alone and keeps the latest version an earlier check found; a check starts its own read even while one that may not ask is running.
   When a choice that allows a check arrives after the installations were listed, the service reads them all again with a check, so a stored choice that arrives during start-up still checks at start-up.
   `ToolUpdateChecks` takes the value `read` gives when the part starts, and then each change of the setting; a value that isn't a string counts as the default, `Automatic`.
-  The runtime reads the default until it knows its device, so a device's stored choice that turns checks off applies only from the change that brings it, and the checks made before it count as `Automatic`'s, which is temporary until noldova-com/desktop#96 is fixed and pinned.
+  The runtime reads the default until it knows its device, so until then no choice allows a check, and a check the person asks for still runs.
   The window's catalog reload after a change, such as a sent message, a chat's new title or an approved plan, doesn't list them; installation events keep the window's copy current.
 - `ProviderUpdates` updates the installed kinds by itself, or offers their updates, as `teamrun.providerUpdates` says (`Automatically`, the default, or `Ask`), once a version has been the newest for a day (`providerUpdateWait`).
   The day is counted from when this computer first saw the version, not from its publish time: most of the sources don't say when a version was published, and a version put back after it was pulled would count as old.

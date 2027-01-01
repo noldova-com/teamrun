@@ -4567,8 +4567,7 @@ export declare class HopLimitSetting {
  */
 export declare class ToolUpdateChecks implements IToolUpdateChecks {
   /**
-   * Takes the setting's value `read` gives, `Automatic` when it gives none, and starts following the setting's changes and, until the
-   * runtime knows its device, its learning of it.
+   * Reads the update setting and subscribes to its changes. If the device is unknown, also subscribes to `onDeviceKnown`.
    * @param settings The module's settings.
    */
   public constructor(settings: IModuleSettings);
