@@ -3208,6 +3208,17 @@ describe("ChatStoreService", () => {
     expect(focuses).toEqual([null, null, null]);
   });
 
+  it("stays in the chat shown, and looks nothing up, when a flag's message is in a chat that is gone", async () => {
+    context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
+    gone("c9");
+    await store.initialize();
+    await store.selectConversation("c1");
+
+    await store.showKeptAsync(new MessageFocus("c9", "m9", 9));
+
+    expect([store.selectedConversationId(), store.focus(), lookupsOf("m9")]).toEqual(["c1", null, 0]);
+  });
+
   describe("a message still looked up when a rewind from elsewhere comes", () => {
     const hit = new ChatSearchHit("c1", "p1", "Chat", "m1", "t1", SampleData.timestamp, 1);
     const place = new MessageFocus("c1", "m1", 1);
