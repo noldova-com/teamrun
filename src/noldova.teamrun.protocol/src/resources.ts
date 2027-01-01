@@ -602,6 +602,7 @@ export class Resources {
   public static readonly toChatIdField: string = "toChatId";
   public static readonly sendIdField: string = "sendId";
   public static readonly shownChatIdField: string = "shownChatId";
+  public static readonly viewedChatIdsField: string = "viewedChatIds";
   public static readonly windowIdField: string = "windowId";
   public static readonly windowKeyField: string = "windowKey";
   public static readonly requestIdField: string = "requestId";
@@ -1001,6 +1002,7 @@ export class Resources {
   public static readonly unknownOrganizationParent: string = "A parent is the person, a placed teammate or a department of the same organization.";
   public static readonly teammatePlacedTwice: string = "A teammate has at most one place in the organization.";
   public static readonly invalidOrganizationName: string = "An organization name must be 1 to 100 characters on one line, with no line break or other control character, and not only spaces.";
+  public static readonly blankViewedChatId: string = "The id of a chat in view is never blank.";
   public static readonly blankOrganizationFolder: string = "An organization's default folder is a path or null, never blank.";
   public static readonly invalidOrganizationListOrder: string = "An organization's order in the list is a whole number from 0.";
   public static readonly defaultOrganizationId: string = "my-organization";
