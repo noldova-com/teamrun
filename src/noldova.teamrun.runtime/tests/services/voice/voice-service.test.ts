@@ -85,8 +85,10 @@ export class VoiceServiceTests {
     this.answer(0, { type: "Sound", id: "b", index: 0, sound: "BBBB" });
     await this.untilAsync(() => this.told.length === 1);
     this.timer.advance(59_999);
+    await new Promise(resolve => setImmediate(resolve));
     const before = this.told.length;
     this.timer.advance(1);
+    await this.untilAsync(() => this.told.length === 3);
     voice.say("c", 0, "Again.", this.speech("c"));
     await this.untilAsync(() => this.started.length === 2);
     this.answer(1, { type: "Said", id: "c" });
