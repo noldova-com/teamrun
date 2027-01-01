@@ -1775,6 +1775,8 @@ export declare class Resources {
    * How long unpacking a downloaded Codex package may take, in milliseconds.
    */
   public static readonly codexUnpackTimeout: number;
+  /** The time limit for unpacking a Grok download, in milliseconds. */
+  public static readonly grokUnpackTimeout: number;
   /**
    * Where the Codex app server downloads are kept in the data folder, `providers/codex-app-server`.
    */

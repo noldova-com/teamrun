@@ -46,7 +46,6 @@ import {
   LocalAdapter,
   MuseAdapter,
   GrokInstaller,
-  GrokRelease,
   InstallRename,
   type IProcessStarter,
   type LocatedExecutable,
@@ -128,13 +127,14 @@ export class ProviderKindRegistryFactory implements IProviderKindRegistryFactory
       tool(ProviderResources.claudeKindId, () => this.locator.locateClaude(null), ProviderResources.claudePosixInstallCommand, ProviderResources.claudeWindowsInstallCommand,
         ProviderResources.claudeSubscribeUrl, UpdateHints.unlessOwn(claudeInstaller, null, hints(ProviderResources.claudeNpmPackage, null,
           ProviderResources.formatUpdateWith(ProviderResources.claudeSelfUpdateCommand)))));
-    const grokInstaller = new GrokInstaller(() => this.locator.locateGrok(null), versionReader, this.baseEnvironment, GrokRelease.find(process.platform, process.arch),
-      this.locator.grokInstallDirectory(), process.platform, GrokInstaller.programOf, symlinkSync, renameSync, settle);
+    const grokInstaller = new GrokInstaller(() => this.locator.locateGrok(null), versionReader, this.baseEnvironment, ProviderResources.npmRegistryAddress,
+      GrokInstaller.targetOf(process.platform, process.arch), this.locator.grokInstallDirectory(), process.platform, this.locator.locateTar(), runner, GrokInstaller.programOf,
+      symlinkSync, renameSync, settle, Resources.grokUnpackTimeout, Resources.releaseChannelTimeout);
     registry.register(new GrokAdapter(ProviderKindRegistryFactory.toCommand(this.locator.locateGrok(null)), this.baseEnvironment,
       join(dataDirectory, ...Resources.grokProfileSegments), clientInfo, starter, timings, timer, undefined,
       () => ProviderKindRegistryFactory.toCommand(this.locator.locateGrok(null)), log, grokInstaller, undefined, launchDirectory),
       tool(ProviderResources.grokKindId, () => this.locator.locateGrok(null), ProviderResources.grokPosixInstallCommand, ProviderResources.grokWindowsInstallCommand,
-        ProviderResources.grokSubscribeUrl, UpdateHints.unlessOwn(grokInstaller, ProviderResources.comesWithTeamRunHint, hints(null, null,
+        ProviderResources.grokSubscribeUrl, UpdateHints.unlessOwn(grokInstaller, null, hints(null, null,
           ProviderResources.formatUpdateWith(ProviderResources.grokSelfUpdateCommand)))));
     const copilotDirectory = this.locator.copilotInstallDirectory(join(dataDirectory, ...Resources.copilotInstallSegments));
     const locateCopilot = (): LocatedExecutable | null => this.locator.locateCopilot(null, copilotDirectory);

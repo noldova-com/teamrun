@@ -137,7 +137,7 @@ LICENSE file in the root directory of this source tree.
   } @else {
     @if (updateOf(group); as update) {
       <button type="button" nol-button class="nol-teamrun-update" [variant]="outlined" [disabled]="store.isBusy()"
-        [attr.aria-label]="resources.formatKindAction(resources.formatUpdateTo(update), group.name)" (click)="updateKind(group.kind)">{{ resources.formatUpdateTo(update) }}</button>
+        [attr.aria-label]="resources.formatKindAction(resources.formatUpdateTo(update), group.name)" (click)="updateKind(group.kind, update)">{{ resources.formatUpdateTo(update) }}</button>
     }
   }
   @if (group.order; as view) {

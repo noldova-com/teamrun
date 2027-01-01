@@ -89,7 +89,7 @@ export class ProviderKindRegistryFactoryTests {
     Assert.isFalse(ProviderKindRegistryFactoryTests.installationOf(registry.get("copilot")).isInstalled);
     Assert.areEqual(Resources.copilotNoExtractor, ProviderKindRegistryFactoryTests.installationOf(registry.get("copilot")).unavailable);
     Assert.isFalse(ProviderKindRegistryFactoryTests.installationOf(registry.get("grok")).isInstalled);
-    Assert.isNull(ProviderKindRegistryFactoryTests.installationOf(registry.get("grok")).unavailable);
+    Assert.areEqual(Resources.grokNoTar, ProviderKindRegistryFactoryTests.installationOf(registry.get("grok")).unavailable);
     Assert.isUndefined(registry.get("opencode").installation);
     Assert.isFalse(ProviderKindRegistryFactoryTests.installationOf(registry.get("cursor")).isInstalled);
     Assert.areEqual(Resources.cursorNoExtractor, ProviderKindRegistryFactoryTests.installationOf(registry.get("cursor")).unavailable);

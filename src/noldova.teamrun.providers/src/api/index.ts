@@ -90,7 +90,6 @@ export { AcpMcpTool } from "../models/acp-mcp-tool.js";
 export { AcpField } from "../models/acp-field.js";
 export { AntigravityRelease } from "../models/antigravity-release.js";
 export { AntigravityReleaseChannel } from "../services/antigravity/antigravity-release-channel.js";
-export { GrokRelease } from "../models/grok-release.js";
 export { GrokReleaseTarget } from "../models/grok-release-target.js";
 export { CursorRelease } from "../models/cursor-release.js";
 export { CursorReleaseTarget } from "../models/cursor-release-target.js";

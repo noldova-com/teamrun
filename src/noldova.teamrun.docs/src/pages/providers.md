@@ -217,8 +217,8 @@ A teammate's own Sustain list comes after the order, once all its accounts are u
 
 ## Updates
 
-**Check for updates**, in the Providers tab, looks for newer versions of Claude Code, Codex, GitHub Copilot, Antigravity and the agents you added from the ACP registry, and of OpenCode and Pi installed with npm.
-TeamRun installs set versions of Grok and Cursor, so a newer one comes with a TeamRun update.
+**Check for updates**, in the Providers tab, looks for newer versions of Claude Code, Codex, GitHub Copilot, Grok, Antigravity and the agents you added from the ACP registry, and of OpenCode and Pi installed with npm.
+TeamRun installs a set version of Cursor, so a newer one comes with a TeamRun update.
 TeamRun also looks by itself, as Noldova Desktop's **Check for updates** setting allows: always, only at start, or only when you ask.
 
 ### Automatic updates
@@ -238,8 +238,8 @@ When you choose **Ask**, or set Noldova Desktop's **Check for updates** to **Onl
 
 What runs isn't stopped for an update:
 
-- **Codex** waits until no reply and no background task uses it.
-  A message you send to a Codex teammate while it installs starts its reply right after.
+- **Codex and Grok** wait until no reply and no background task uses them.
+  A message you send to a Codex or Grok teammate while its provider installs starts its reply right after.
 - **A provider npm installs** has its files replaced where they are, so its new replies wait until npm is done, and say so.
 - **The others** update beside the version in use.
   A reply keeps the version it started with, and the next one takes the new version.
@@ -285,6 +285,7 @@ TeamRun looks for newer versions when Noldova Desktop's **Check for updates** se
 | Codex app server | the app server Codex publishes for your Codex version, which TeamRun downloads so its Codex chats stay out of the Codex app's recent chats | `api.github.com` and `github.com` | At start, every 6 hours, Check for updates, Check every provider again, install or update Codex, setting change |
 | GitHub Copilot | its newest version | `api.github.com` | At start, every 6 hours, Check for updates, Check every provider again, install or update, setting change |
 | Claude Code, Codex, GitHub Copilot, OpenCode and Pi installed with npm | their newest versions | `registry.npmjs.org` | At start, every 6 hours, Check for updates, Check every provider again, install or update, setting change |
+| Grok | its newest version 1 | `registry.npmjs.org` | At start, every 6 hours, Check for updates, Check every provider again, install or update, setting change |
 | Antigravity | the Antigravity CLI's newest version | Google's update feed, `antigravity-cli-auto-updater-974169037036.us-central1.run.app` | At start, every 6 hours, Check for updates, Check every provider again, install or update, setting change |
 | ACP agents you added from the registry | their newest versions | `cdn.agentclientprotocol.com` | At start, every 6 hours, Check for updates, Check every provider again, install or update, setting change |
 
@@ -468,11 +469,12 @@ fx uses the model provider your fx is set up with, such as Vercel AI Gateway, an
 
 ## Grok
 
-- **Install:** TeamRun installs a checked build of Grok, as Grok's own installers do.
+- **Install:** TeamRun installs Grok's newest version 1 from npm, where its maker publishes it, into the folder Grok's own installers use, and checks the download first.
 - **Sign in:** TeamRun starts Grok's own sign-in.
   A provider in your usual Grok folder shares its sign-in with your own Grok; a provider in another folder keeps one of its own.
-- **Update:** TeamRun offers an update only for the Grok it installed, and only to a newer version.
-  Grok updates itself when you run it yourself, and a Grok that did shows its own version with no update.
+- **Update:** TeamRun updates the Grok in that folder to a newer version 1.
+  When that Grok can't tell its version, TeamRun offers the newest version 1.
+  A Grok installed elsewhere updates by its own means.
 - **Models:** until Grok has loaded your account's models, TeamRun shows only its built-in ones, and a turn on another model fails saying to try again.
 - **Your own Grok:** in your usual Grok folder, Grok in TeamRun shares your settings, memory, rules and MCP servers too.
 - **Ask chats stay read-only:** in an Ask chat, TeamRun refuses each Grok step that doesn't only read, such as an edit or a command, even if your own Grok rules allow it, and the reply says which.

@@ -201,16 +201,18 @@ export class ProviderKindsService implements IProviderKindsService {
 
   public install(params: ProviderKindInstallParams): Promise<ProviderKindInstallation> {
     const installation = this.requireInstallation(params.kind);
-    const running = this.installs.get(params.kind)?.done ?? null;
-    if (!Object.isNull(running))
-      return running;
+    const running = this.installs.get(params.kind);
+    if (!Object.isNullOrUndefined(running?.done))
+      return this.joinAsync(params, running, running.done);
     const current = this.describe(params.kind, installation);
     if (current.state === ProviderKindInstallState.Installed && (Object.isNull(params.version) ? Object.isNull(current.update) : current.version === params.version))
       return Promise.resolve(current);
     if (current.state === ProviderKindInstallState.Unavailable && !Object.isNull(current.reason))
       throw new ServiceException(ErrorCode.Unavailable, current.reason, [params.kind]);
-    return Object.isNull(params.version) ? this.begin(params.kind, installation, new ProviderKindInstallRun())
-      : this.installOfferedAsync(params.kind, installation, params.version);
+    if (!Object.isNull(params.version))
+      return this.installOfferedAsync(params.kind, installation, params.version);
+    return Object.isNull(current.update) ? this.begin(params.kind, installation, new ProviderKindInstallRun())
+      : this.installWantedAsync(params.kind, installation, current.update);
   }
 
   public isInstalling(kind: string): boolean {
@@ -323,10 +325,24 @@ export class ProviderKindsService implements IProviderKindsService {
   }
 
   private async installOfferedAsync(kind: string, installation: IProviderKindInstallation, version: string): Promise<ProviderKindInstallation> {
-    if (this.lastUpdates.get(kind)?.offeredVersion !== version)
+    if (!installation.isInstalled || (this.versions.get(kind)?.update !== version && this.lastUpdates.get(kind)?.offeredVersion !== version))
       throw new ServiceException(ErrorCode.Conflict, this.formatNotOffered(kind, version), [kind]);
+    return await this.installWantedAsync(kind, installation, version);
+  }
+
+  private async installWantedAsync(kind: string, installation: IProviderKindInstallation, version: string): Promise<ProviderKindInstallation> {
     const run = new ProviderKindInstallRun(version);
-    const installed = await this.begin(kind, installation, run);
+    return await this.installedByAsync(kind, run, this.begin(kind, installation, run));
+  }
+
+  private async joinAsync({ kind, version }: ProviderKindInstallParams, run: ProviderKindInstallRun, done: Promise<ProviderKindInstallation>): Promise<ProviderKindInstallation> {
+    if (!Object.isNull(version) && version !== run.wanted)
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatOtherVersionInstalling(this.registry.get(kind).descriptor.displayName, version), [kind]);
+    return await this.installedByAsync(kind, run, done);
+  }
+
+  private async installedByAsync(kind: string, run: ProviderKindInstallRun, done: Promise<ProviderKindInstallation>): Promise<ProviderKindInstallation> {
+    const installed = await done;
     if (run.outcome === ProviderUpdateOutcome.Superseded)
       throw new ServiceException(ErrorCode.Conflict, run.refusal, [kind]);
     return installed;
@@ -334,7 +350,7 @@ export class ProviderKindsService implements IProviderKindsService {
 
   private async run(kind: string, installation: IProviderKindInstallation, run: ProviderKindInstallRun): Promise<ProviderKindInstallation> {
     const before = this.versions.get(kind) ?? ProviderKindVersions.unknown;
-    const update = installation.isInstalled ? run.wanted ?? before.update : null;
+    const update = installation.isInstalled ? run.wanted : null;
     let hold: Disposable | null = null;
     let work: Disposable | null = null;
     try {
@@ -359,7 +375,7 @@ export class ProviderKindsService implements IProviderKindsService {
       hold?.[Symbol.dispose]();
       this.installs.delete(kind);
       if (!Object.isNull(update) && run.outcome === ProviderUpdateOutcome.Updated)
-        ProviderKindsService.tell(this.updateListeners, kind, run.installed ?? update);
+        ProviderKindsService.tell(this.updateListeners, kind, update);
       if (!Object.isNull(update) && run.outcome === ProviderUpdateOutcome.Cancelled && run.controller.signal.aborted)
         ProviderKindsService.tell(this.cancelListeners, kind, update);
       this.publish(kind, installation);
@@ -371,9 +387,11 @@ export class ProviderKindsService implements IProviderKindsService {
 
   private async mayInstallAsync(kind: string, installation: IProviderKindInstallation, run: ProviderKindInstallRun, wanted: string): Promise<boolean> {
     const versions = await installation.readVersions(true);
+    if (run.controller.signal.aborted)
+      return false;
     if (run.unasked?.isWanted === false)
       run.drop();
-    else if (versions.update !== wanted)
+    else if (!installation.isInstalled || versions.update !== wanted)
       run.supersede(Object.isNull(versions.latest) ? this.formatNotChecked(kind, wanted) : this.formatNotOffered(kind, wanted), true);
     return run.outcome === ProviderUpdateOutcome.Cancelled;
   }
@@ -397,7 +415,6 @@ export class ProviderKindsService implements IProviderKindsService {
         run.supersede(this.formatNotOffered(kind, run.wanted), false);
         throw new ServiceException(ErrorCode.Conflict, run.refusal, [kind]);
       }
-      run.installed = version;
     });
     run.outcome = ProviderUpdateOutcome.Updated;
     run.looksAgain = true;

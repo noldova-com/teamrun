@@ -512,6 +512,7 @@ export class ProviderUpdatesTests {
     const [installation, kinds] = ProviderUpdatesTests.provider(host);
     await kinds.checkInstallationsAsync();
     const byHand = kinds.install(params);
+    await host.until("the install by hand", () => installation.installs === 1);
     kinds.dropUnasked();
     const isKept = installation.signal?.aborted;
     ProviderUpdatesTests.complete(installation, "1.0.0");
@@ -606,11 +607,15 @@ export class ProviderUpdatesTests {
     await installation.read;
     await updates.whenIdleAsync();
     const again = await kinds.install(new ProviderKindInstallParams("agy", "2.0.0"));
+    installation.versions = new ProviderKindVersions("2.0.0", "3.0.0");
+    await ProviderUpdatesTests.checkAsync(kinds, updates);
+    const outdated = await kinds.install(new ProviderKindInstallParams("agy", "2.0.0"));
 
     Assert.areEqual(Resources.formatVersionNotOffered("Fake provider", "1.5.0"), other);
     Assert.areEqual(Resources.formatVersionNotChecked("Fake provider", "2.0.0"), unread);
     Assert.areEqual(gone, replaced);
     Assert.areEqual("Installed 2.0.0 2", `${again.state} ${String(again.version)} ${installation.installs}`);
+    Assert.areEqual("Installed 2.0.0 3.0.0", `${outdated.state} ${String(outdated.version)} ${String(outdated.update)}`);
     Assert.areEqual("2.0.0", (await host.context.providerUpdates.listAsync())[0]?.updatedVersion);
   }
 
@@ -654,19 +659,127 @@ export class ProviderUpdatesTests {
   }
 
   @TestMethod
-  public async keepsTheVersionAnInstallByHandBroughtWhenItIsNotTheOneTheCheckFound(): Promise<void> {
+  public async installsNothingByHandWhenTheInstallerFindsAnotherVersionThanTheOneShown(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [installation, kinds] = ProviderUpdatesTests.provider(host);
     using updates = await ProviderUpdatesTests.startAsync(host, kinds, new RecordingProviderUpdateNotices());
     await ProviderUpdatesTests.checkAsync(kinds, updates);
 
     const byHand = kinds.install(params);
+    await host.until("the install by hand", () => installation.installs === 1);
     installation.choose("2.0.1");
-    ProviderUpdatesTests.complete(installation, "2.0.1");
-    await byHand;
+    const refusal = await Assert.throwsAsync(() => byHand, ServiceException);
+    await updates.whenIdleAsync();
+    const shown = ProviderUpdatesTests.shown(await kinds.listInstallations());
+
+    Assert.areEqual(Resources.formatVersionNotOffered("Fake provider", "2.0.0"), refusal.message);
+    Assert.areEqual("1.0.0 null null", `${String(shown?.version)} ${String(shown?.updatedVersion)} ${String(shown?.reason)}`);
+  }
+
+  @TestMethod
+  public async answersEachRequestThatJoinsAnInstallForTheVersionItAskedFor(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [installation, kinds] = ProviderUpdatesTests.provider(host);
+    using updates = await ProviderUpdatesTests.startAsync(host, kinds, new RecordingProviderUpdateNotices());
+    await ProviderUpdatesTests.checkAsync(kinds, updates);
+    const shown = new ProviderKindInstallParams("agy", "2.0.0");
+    const refusedAsync = async (version: string | null): Promise<string> => {
+      const failure = await Assert.throwsAsync(() => kinds.install(new ProviderKindInstallParams("agy", version)), ServiceException);
+      Assert.areEqual(ErrorCode.Conflict, failure.info.name);
+      return failure.message;
+    };
+
+    const withdrawn = [refusedAsync("2.0.0"), refusedAsync("2.0.0"), refusedAsync(null)];
+    await host.until("the install", () => installation.installs === 1);
+    installation.choose("2.0.0", true);
+    const refusals = await Promise.all(withdrawn);
+    await updates.whenIdleAsync();
+    const taken = [kinds.install(shown), kinds.install(shown)];
+    await host.until("the second install", () => installation.installs === 2);
+    const other = await refusedAsync("1.5.0");
+    installation.choose("2.0.0");
+    ProviderUpdatesTests.complete(installation, "2.0.0");
+    const installed = await Promise.all(taken);
     await updates.whenIdleAsync();
 
-    Assert.areEqual("2.0.1", ProviderUpdatesTests.shown(await kinds.listInstallations())?.updatedVersion);
+    const gone = Resources.formatVersionNotOffered("Fake provider", "2.0.0");
+    Assert.areEqual([gone, gone, gone].join("|"), refusals.join("|"));
+    Assert.areEqual("TeamRun is already installing another version of Fake provider, so it didn't start 1.5.0.", other);
+    Assert.areEqual("Installed,Installed", installed.map(t => t.state).join());
+    Assert.areEqual(2, installation.installs);
+  }
+
+  @TestMethod
+  public async installsNothingWhenTheVersionAWindowStillShowsIsNoLongerTheUpdateOnceItsClickArrives(): Promise<void> {
+    for (const [isInstalled, latest] of [[true, "2.0.1"], [false, "2.0.1"], [false, "2.0.0"]] as const) {
+      await using host = await CoreHost.createAsync();
+      const [installation, kinds] = ProviderUpdatesTests.provider(host);
+      using updates = await ProviderUpdatesTests.startAsync(host, kinds, new RecordingProviderUpdateNotices());
+      await ProviderUpdatesTests.checkAsync(kinds, updates);
+      const shown = ProviderUpdatesTests.shown(await kinds.listInstallations())?.update ?? null;
+      installation.isInstalled = isInstalled;
+      installation.versions = new ProviderKindVersions(isInstalled ? "1.0.0" : null, latest);
+      await ProviderUpdatesTests.checkAsync(kinds, updates);
+
+      const failure = await Assert.throwsAsync(() => kinds.install(new ProviderKindInstallParams("agy", shown)), ServiceException);
+      await updates.whenIdleAsync();
+
+      Assert.areEqual(Resources.formatVersionNotOffered("Fake provider", "2.0.0"), failure.message);
+      Assert.areEqual(0, installation.installs);
+    }
+  }
+
+  @TestMethod
+  public async installsNothingWhenTheProgramIsRemovedWhileItsVersionsAreReadOnceMore(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [installation, kinds] = ProviderUpdatesTests.provider(host);
+    using updates = await ProviderUpdatesTests.startAsync(host, kinds, new RecordingProviderUpdateNotices());
+    await ProviderUpdatesTests.checkAsync(kinds, updates);
+
+    installation.holdReads = true;
+    const refusal = Assert.throwsAsync(() => kinds.install(params), ServiceException);
+    installation.isInstalled = false;
+    installation.versions = new ProviderKindVersions(null, "2.0.0");
+    installation.holdReads = false;
+    await installation.answerRead();
+    const failure = await refusal;
+
+    Assert.areEqual(Resources.formatVersionNotOffered("Fake provider", "2.0.0"), failure.message);
+    Assert.areEqual(0, installation.installs);
+  }
+
+  @TestMethod
+  public async cancelsAnUpdateByHandWhileItsVersionsAreReadOnceMore(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [installation, kinds] = ProviderUpdatesTests.provider(host);
+    using updates = await ProviderUpdatesTests.startAsync(host, kinds, new RecordingProviderUpdateNotices());
+    await ProviderUpdatesTests.checkAsync(kinds, updates);
+
+    installation.holdReads = true;
+    const update = kinds.install(params);
+    kinds.cancelInstall(params);
+    installation.holdReads = false;
+    await installation.answerRead();
+    const { state, version } = await update;
+    await updates.whenIdleAsync();
+
+    Assert.areEqual("Installed 1.0.0 0", `${state} ${String(version)} ${installation.installs}`);
+    Assert.areEqual("2.0.0", (await host.context.providerUpdates.listAsync())[0]?.cancelledVersion);
+  }
+
+  @TestMethod
+  public async updatesAProgramThatIsThereButDoesNotReportItsVersion(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [installation, kinds] = ProviderUpdatesTests.provider(host);
+    installation.versions = new ProviderKindVersions(null, "2.0.0");
+    using updates = await ProviderUpdatesTests.startAsync(host, kinds, new RecordingProviderUpdateNotices());
+    await ProviderUpdatesTests.checkAsync(kinds, updates);
+
+    const update = kinds.install(new ProviderKindInstallParams("agy", "2.0.0"));
+    await host.until("the install", () => installation.installs === 1);
+    ProviderUpdatesTests.complete(installation, "2.0.0");
+
+    Assert.areEqual("Installed", (await update).state);
   }
 
   private static provider(host: CoreHost, kind: string = "agy", checks: FakeToolUpdateChecks = new FakeToolUpdateChecks(true)): readonly [FakeProviderKindInstallation, ProviderKindsService] {

@@ -13,20 +13,16 @@ import { JsonFields } from "../totals/json-fields.ts";
 
 export class NewestVersionsReader {
   private static readonly REGISTRY: string = "https://registry.npmjs.org/";
-  private static readonly GROK: string = "https://x.ai/cli/stable";
   private static readonly CURSOR: string = "https://cursor.com/install";
   private static readonly PACKAGE_VERSION: RegExp = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
-  private static readonly GROK_VERSION: RegExp = /^(\d+\.\d+\.\d+)\s*$/u;
   private static readonly CURSOR_VERSION: RegExp = /downloads\.cursor\.com\/lab\/(\d{4}\.\d{1,2}\.\d{1,2}-[0-9a-f]+)\//u;
   private static readonly TIMEOUT: number = 60_000;
 
   private readonly registry: string;
-  private readonly grok: string;
   private readonly cursor: string;
 
-  public constructor(registry: string = NewestVersionsReader.REGISTRY, grok: string = NewestVersionsReader.GROK, cursor: string = NewestVersionsReader.CURSOR) {
+  public constructor(registry: string = NewestVersionsReader.REGISTRY, cursor: string = NewestVersionsReader.CURSOR) {
     this.registry = registry;
-    this.grok = grok;
     this.cursor = cursor;
   }
 
@@ -36,10 +32,6 @@ export class NewestVersionsReader {
     if (!NewestVersionsReader.PACKAGE_VERSION.test(version))
       throw new ProcessException(`${address} names no version.`);
     return version;
-  }
-
-  public readGrokAsync(): Promise<string> {
-    return NewestVersionsReader.findAsync(this.grok, NewestVersionsReader.GROK_VERSION);
   }
 
   public readCursorAsync(): Promise<string> {

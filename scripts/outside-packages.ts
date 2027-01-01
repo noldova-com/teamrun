@@ -66,10 +66,10 @@ export class OutsidePackagesCommand {
   private async readAsync(): Promise<readonly OutsidePackage[]> {
     const packages = await this.pins.readPackagesAsync();
     const programs = await this.pins.readProgramsAsync();
-    const [grok, cursor, ...versions] = await Promise.all([this.newest.readGrokAsync(), this.newest.readCursorAsync(),
+    const [cursor, ...versions] = await Promise.all([this.newest.readCursorAsync(),
       ...[...packages.keys()].map(t => this.newest.readPackageAsync(t))]);
     const newest = new Map([...[...packages.keys()].map((t, i): [string, string] => [t, versions[i] ?? ""]),
-      [OutsidePinsReader.GROK, grok], [OutsidePinsReader.CURSOR, cursor]]);
+      [OutsidePinsReader.CURSOR, cursor]]);
     return [...packages, ...programs].map(([name, pinned]) => new OutsidePackage(name, pinned, newest.get(name) ?? pinned, this.holds.get(name) ?? null));
   }
 }

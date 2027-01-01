@@ -2558,6 +2558,7 @@ describe("ProvidersViewComponent", () => {
       button(".nol-teamrun-update", headOf("antigravity")).click();
       await settle();
       const running = [headNote("antigravity"), installLines(), cancels(), updates()];
+      expect(context.parametersOf(MethodName.ProviderKindInstall)).toEqual({ kind: "antigravity", version: "1.21.0" });
 
       await choose(".nol-teamrun-disable", row("Space"));
       const folded = [nameOf("Space"), body()?.hidden, headNote("antigravity"), installLines(), cancels(), updates()];

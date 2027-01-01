@@ -5477,6 +5477,10 @@ export class Resources {
     return `${name} ${version} is no longer the version to update to, so TeamRun installed nothing.`;
   }
 
+  public static formatOtherVersionInstalling(name: string, version: string): string {
+    return `TeamRun is already installing another version of ${name}, so it didn't start ${version}.`;
+  }
+
   public static formatVersionNotChecked(name: string, version: string): string {
     return `TeamRun couldn't check that ${version} is still the newest version of ${name}, so it installed nothing.`;
   }

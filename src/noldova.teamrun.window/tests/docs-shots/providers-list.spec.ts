@@ -53,10 +53,9 @@ describe("the providers page's docs shot", () => {
     context = SampleData.createContext()
       .answer(MethodName.ProviderKindList, () => kinds.map(t => ({ ...t.toJson(), reportsLimits: t.id === "claude" })))
       .answer(MethodName.ProviderList, () => providers.map(t => t.toJson()))
-      .answer(MethodName.ProviderToolList, () => [new ProviderTool("copilot", true, "1.0.21", null, null, "update with brew upgrade copilot-cli"),
-        new ProviderTool("grok", true, "0.4", null, null, "newer versions come with TeamRun's updates")].map(t => t.toJson()))
+      .answer(MethodName.ProviderToolList, () => [new ProviderTool("copilot", true, "1.0.21", null, null, "update with brew upgrade copilot-cli")].map(t => t.toJson()))
       .answer(MethodName.ProviderKindInstallationList, () => [installed("claude", "2.1.358", "2.1.358"), installed("codex", "0.170.0"), installed("copilot", "1.0.21"),
-        installed("antigravity", "1.4.2")].map(t => t.toJson()))
+        installed("antigravity", "1.4.2"), installed("grok", "1.0.122")].map(t => t.toJson()))
       .answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([new DiscoveredProfile("codex", "/profiles/lab", "codex-lab", false, AuthStatus.LoggedIn,
         new ProviderIdentity("lab@example.com", "plus"))]).toJson())
       .answer(MethodName.PlanUsageRead, t => {

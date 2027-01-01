@@ -3792,15 +3792,16 @@ export interface IProviderKindsService extends IKnownModels {
   listTools(): Promise<readonly ProviderTool[]>;
 
   /**
-   * Installs a provider, updates an installed one that has an update, or joins the install already running for it, so every window's request ends
-   * with the same result.
-   * With a `version`, it installs that one, the version TeamRun last offered, or nothing.
+   * Installs a provider, updates an installed one that has an update, or joins the install already running for it and ends as that install does.
+   * With a `version`, it installs that one or nothing, and joins only an install of that version. While no install runs, asking for the version that is
+   * installed already changes nothing and succeeds, also when a newer one is the `update`.
    * `ProviderKindInstallationChanged` is published when it starts, at each whole percent, and when it ends.
-   * @returns The provider once the install ends: `Installed`, or `NotInstalled` when it was cancelled.
+   * @returns The provider as it stands once the install ends.
    * @throws ServiceException named `ErrorCode.NotFound` when the kind is not registered, and `ErrorCode.Unavailable` when TeamRun doesn't
    * install it, this computer can't, or the install fails; a failure's reason stays on the provider's `NotInstalled` state, or on its `Installed`
-   * state when an update failed, until an install succeeds; and `ErrorCode.Conflict` when the `version` isn't the one offered, is no longer the
-   * newest, was pulled back or couldn't be checked.
+   * state when an update failed, until an install succeeds or a later read finds no update; and `ErrorCode.Conflict`, for a provider this computer can
+   * install, when the `version` is neither installed, nor the installation's `update`, nor the one offered, another one is being installed, or, for an update,
+   * the provider is no longer installed or the version is no longer the newest, was pulled back or couldn't be checked.
    */
   install(params: ProviderKindInstallParams): Promise<ProviderKindInstallation>;
 
@@ -11597,6 +11598,11 @@ export declare class Resources {
    * Composes why nothing was installed when the version offered is no longer the one to update to.
    */
   public static formatVersionNotOffered(name: string, version: string): string;
+
+  /**
+   * Composes why a version wasn't installed while an install of another one runs.
+   */
+  public static formatOtherVersionInstalling(name: string, version: string): string;
 
   /**
    * Composes why nothing was installed when the newest version couldn't be read.
