@@ -226,20 +226,21 @@ export class ProviderUpdatesTests {
   }
 
   @TestMethod
-  public async notesNothingOfAnInstallByHandCancelledWhileNoNewVersionIsKnown(): Promise<void> {
+  public async notesACancelledOfferThatWasTakenBeforeTheVersionsWereReadAfterAStart(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [installation, kinds] = ProviderUpdatesTests.provider(host);
-    installation.versions = new ProviderKindVersions("1.0.0", null);
-    using updates = await ProviderUpdatesTests.startAsync(host, kinds, new RecordingProviderUpdateNotices());
-    await ProviderUpdatesTests.checkAsync(kinds, updates);
+    await host.context.providerUpdates.saveAsync(new ProviderUpdateRecord("agy", "2.0.0", 0).offered());
+    using updates = await ProviderUpdatesTests.startAsync(host, kinds, new RecordingProviderUpdateNotices(),
+      new FakeProviderUpdateSettings(ProviderUpdateChoice.Ask));
 
-    const install = kinds.install(params);
-    await host.until("the install by hand", () => installation.installs === 1);
+    const taken = kinds.install(new ProviderKindInstallParams("agy", "2.0.0"));
+    await host.until("the offered update", () => installation.installs === 1);
     kinds.cancelInstall(params);
-    await install;
+    await taken;
     await ProviderUpdatesTests.checkAsync(kinds, updates);
 
-    Assert.areEqual(0, (await host.context.providerUpdates.listAsync()).length);
+    const [record] = await host.context.providerUpdates.listAsync();
+    Assert.areEqual("2.0.0 2.0.0", `${String(record?.version)} ${String(record?.cancelledVersion)}`);
   }
 
   @TestMethod

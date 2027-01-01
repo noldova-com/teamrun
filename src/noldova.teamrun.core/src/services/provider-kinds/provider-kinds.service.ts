@@ -334,7 +334,7 @@ export class ProviderKindsService implements IProviderKindsService {
 
   private async run(kind: string, installation: IProviderKindInstallation, run: ProviderKindInstallRun): Promise<ProviderKindInstallation> {
     const before = this.versions.get(kind) ?? ProviderKindVersions.unknown;
-    const wasInstalled = installation.isInstalled;
+    const update = installation.isInstalled ? run.wanted ?? before.update : null;
     let hold: Disposable | null = null;
     let work: Disposable | null = null;
     try {
@@ -358,10 +358,10 @@ export class ProviderKindsService implements IProviderKindsService {
       work?.[Symbol.dispose]();
       hold?.[Symbol.dispose]();
       this.installs.delete(kind);
-      if (wasInstalled && run.outcome === ProviderUpdateOutcome.Updated)
-        ProviderKindsService.tell(this.updateListeners, kind, run.installed ?? before.latest);
-      if (wasInstalled && run.outcome === ProviderUpdateOutcome.Cancelled && run.controller.signal.aborted)
-        ProviderKindsService.tell(this.cancelListeners, kind, before.update);
+      if (!Object.isNull(update) && run.outcome === ProviderUpdateOutcome.Updated)
+        ProviderKindsService.tell(this.updateListeners, kind, run.installed ?? update);
+      if (!Object.isNull(update) && run.outcome === ProviderUpdateOutcome.Cancelled && run.controller.signal.aborted)
+        ProviderKindsService.tell(this.cancelListeners, kind, update);
       this.publish(kind, installation);
       const isUnasked = run.looksAgain && this.updateChecks.takeCheck();
       void this.readVersions(kind, installation, isUnasked || (run.looksAgain && run.outcome === ProviderUpdateOutcome.Superseded), isUnasked);
@@ -421,9 +421,7 @@ export class ProviderKindsService implements IProviderKindsService {
     }
   }
 
-  private static tell(listeners: readonly ((kind: string, version: string) => void)[], kind: string, version: string | null): void {
-    if (Object.isNull(version))
-      return;
+  private static tell(listeners: readonly ((kind: string, version: string) => void)[], kind: string, version: string): void {
     for (const listener of listeners)
       listener(kind, version);
   }

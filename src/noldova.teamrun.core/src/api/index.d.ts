@@ -17849,12 +17849,12 @@ export declare class ProviderKindsService implements IProviderKindsService {
   public onChecked(listener: (checked: CheckedKind) => void): void;
 
   /**
-   * Calls a listener each time an installed kind was updated, with the version, unless neither the installer nor an earlier read named one.
+   * Calls a listener each time an installed kind was updated, with the version its installer named, or the one the update was for when the installer named none.
    */
   public onUpdated(listener: (kind: string, version: string) => void): void;
 
   /**
-   * Calls a listener each time the person cancelled the update of an installed kind, with the version the kind showed as its update, unless it showed none.
+   * Calls a listener each time the person cancelled the update of an installed kind, with the version the update was for.
    */
   public onCancelled(listener: (kind: string, version: string) => void): void;
 
