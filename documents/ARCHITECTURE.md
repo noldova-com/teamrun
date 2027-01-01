@@ -36,10 +36,12 @@ A step that waits for the disk leaves out the time `HeldRuntime` says the thread
 One more line says when it is done, how long it took and which step took longest.
 Both name a save only by the verb and the table of its last change, such as `UPDATE messages`, never by a value.
 Every request waits while something keeps the runtime's thread to itself, so `HeldRuntime` looks each 100 ms whether the thread was held, and writes one line when that may have been for 200 ms or longer: for how long, how much of it on the processor, which statements, replies and events took how much of it, and which requests were being answered.
-It also tells `SaveLog` and `FolderProbe` how long the thread was held so far, also while a hold goes on (`IHeldTime`).
+It also tells `SaveLog` and `HeldTimer` how long the thread was held so far, also while a hold goes on (`IHeldTime`).
 It can't see where between two looks a hold began, so it gives the time as a range, from how late the look came to the whole time since the look before, such as 210 to 310 ms, and other work so too.
 A statement has its request's name only while the request is being answered, so not in the reply a send started.
 What it doesn't measure, such as the work of another module in the same runtime, counts as other work; the line names only methods, events, and statements by their verb and table.
+`HeldTimer` waits as much longer as the thread was held meanwhile; the folder checks and the ACP providers wait on it, so a hold never counts as a folder or an agent that didn't answer.
+Work that many chats can ask for at once, such as reading a long chat for a hand-over or starting a reply, waits in one line for each next step (`SharedSteps`), so requests are answered between any two of them.
 Once a change has waited 5 seconds, `DiskWaitNotice` posts `teamrun.diskWaiting`, and dismisses it when no change waits that long any more.
 While one of them returns a message from the queue that was taken back, the notice also says that a restart before then may still send it.
 From the moment a message the person sends reaches the engine until it is on the disk, `SavingSends` can take it back: Stop, the end of its request or the stop of one of its replies refuses the send at once and undoes it in a transaction of its own, with its replies, its files, the title it gave the chat, the teammates it brought into it and the flags it answered.

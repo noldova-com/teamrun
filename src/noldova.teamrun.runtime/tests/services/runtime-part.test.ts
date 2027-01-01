@@ -59,8 +59,10 @@ import {
   DriveList,
   type ForkRequest,
   HeldDatabases,
+  HeldTimer,
   type IAcpAgentCatalog,
   type ILog,
+  type ITimer,
   type IProviderAdapter,
   type IProviderApiKeys,
   type IProviderKindInstallation,
@@ -1180,6 +1182,7 @@ export class RuntimePartTests {
     Assert.isTrue(registries.log === context.log);
     Assert.isTrue(registries.apiKeys instanceof ApiKeyStore);
     Assert.areEqual(400, registries.readStepLimit?.());
+    Assert.isTrue(registries.timer instanceof HeldTimer);
     Assert.areEqual(directory.path, folder.path);
     Assert.areEqual(join(directory.path, "teamrun.sqlite"), folder.databaseFile);
     Assert.areEqual(homedir(), folder.homeFolder);
@@ -4782,6 +4785,7 @@ class RecordingRegistries implements IProviderKindRegistryFactory {
   public log: ILog | null | undefined = undefined;
   public apiKeys: IProviderApiKeys | null | undefined = undefined;
   public readStepLimit: (() => number | null) | undefined = undefined;
+  public timer: ITimer | undefined = undefined;
   public starter: IProcessStarter | undefined = undefined;
 
   public constructor(registry: ProviderKindRegistry) {
@@ -4789,9 +4793,10 @@ class RecordingRegistries implements IProviderKindRegistryFactory {
   }
 
   public create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null,
-    apiKeys?: IProviderApiKeys | null, readStepLimit?: () => number | null): ProviderKindRegistry {
+    apiKeys?: IProviderApiKeys | null, readStepLimit?: () => number | null, timer?: ITimer): ProviderKindRegistry {
     this.starter = starter;
     this.readStepLimit = readStepLimit;
+    this.timer = timer;
     this.productVersion = productVersion;
     this.dataDirectory = dataDirectory;
     this.log = log;

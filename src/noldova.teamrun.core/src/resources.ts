@@ -1977,6 +1977,7 @@ export class Resources {
   public static readonly describeWaitParameterName: string = "describeWait";
   public static readonly lifetimeParameterName: string = "lifetime";
   public static readonly folderCheckDeadline: number = 3000;
+  public static readonly sharedStepMilliseconds: number = 25;
   public static readonly neverHeld: IHeldTime = new NeverHeld();
   public static readonly notPutBackListDeadline: number = 20;
   public static readonly projectListWait: number = 500;

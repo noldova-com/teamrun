@@ -61,6 +61,7 @@ import {
   FolderCheckTimings,
   FolderProbe,
   HeldDatabases,
+  HeldTimer,
   type ILog,
   type ITimer,
   KnownDrives,
@@ -420,7 +421,7 @@ export class RuntimePart implements IRuntimePart {
     this.database = database;
     const apiKeyStore = new ApiKeyStore(database, context.secrets, context.log);
     const registry = this.registries.create(version, context.moduleFolder, starter, context.log, apiKeyStore,
-      ReplyStepLimitSetting.readerOf(context.settings));
+      ReplyStepLimitSetting.readerOf(context.settings), new HeldTimer(held));
     this.registry = registry;
     const failed = () => context.log.write(Resources.askModelsNotSaved);
     const askCatalogs = new AskCatalogs(database.database.connection, registry, failed);
@@ -453,7 +454,7 @@ export class RuntimePart implements IRuntimePart {
       () => context.findService(Resources.gitRepositoriesService, SharedMcpAccounts.isGitRepositories), context.log);
     const sharedServers = new SharedMcpServersService(database, providers, teammates, registry, () => context.readEnvironmentAsync(), context.secrets,
       new SharedMcpOauth(context.secrets, context.log), accounts, events, context.log);
-    const catalog = this.registries.createAcpCatalog?.(version, context.moduleFolder, starter, context.secrets, context.log) ?? null;
+    const catalog = this.registries.createAcpCatalog?.(version, context.moduleFolder, starter, context.secrets, context.log, new HeldTimer(held)) ?? null;
     const acpAgents = Object.isNull(catalog) ? null : new AcpAgentsService(database, registry, kinds, providers, catalog, context.secrets, events, context.log);
     await acpAgents?.startAsync();
     const command = await this.writeCommandAsync(context);

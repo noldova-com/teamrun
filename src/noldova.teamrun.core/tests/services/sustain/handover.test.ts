@@ -44,6 +44,17 @@ export class HandoverTests {
   }
 
   @TestMethod
+  public keepsATurnWhoseMessageAnotherTurnTellsTooAndNamesThatMessageWithTheOther(): void {
+    const [first, ...others] = HandoverTests.turns(["a", "b", "c", "d"], 200);
+    const turns = [first, new HandoverTurn(2, "b".repeat(200), false, false, [1]), ...others.slice(1)].filter(t => !Object.isUndefined(t));
+    const line = Resources.formatHandoverLeftOut([Resources.formatHandoverRange(1, 3)], "chat");
+
+    const history = Handover.build("chat", turns, 404 + Handover.bytesOf(line));
+
+    Assert.areEqual(["a".repeat(200), "d".repeat(200), line].join(Resources.transcriptSeparator), history);
+  }
+
+  @TestMethod
   public shortensTurnsThatDoNotFitWholeBeforeItLeavesOlderOnesOutAndNamesThemApart(): void {
     const turns = [new HandoverTurn(1, "a".repeat(200)), new HandoverTurn(2, "b".repeat(6_000), true, true, [], () => "b".repeat(400)),
       new HandoverTurn(3, "c".repeat(6_000), true, true, [], () => "c".repeat(400)), new HandoverTurn(4, "d".repeat(200))];
@@ -76,6 +87,24 @@ export class HandoverTests {
     Assert.areEqual(["a".repeat(200), "b".repeat(400)].join(Resources.transcriptSeparator), history?.text);
     Assert.areEqual("b".repeat(400), turns[1]?.short);
     Assert.areEqual(1, written);
+  }
+
+  @TestMethod
+  public choosesTheTurnsOfAVeryLongChatInTimeWithTheirNumberAndNamesThoseBetweenThem(): void {
+    const turns = Array.from({ length: 20_000 }, (_, t) => new HandoverTurn(t * 3, "a".repeat(20), false, false, t % 100 === 50 ? [t * 3 + 1] : []));
+    const begun = performance.now();
+
+    const history = Handover.choose("chat", turns, 300_000);
+
+    const elapsed = performance.now() - begun;
+    const kept = [...history?.kept ?? []].toSorted((t, u) => t - u);
+    const [first, second] = kept;
+    const before = turns[(second ?? 0) - 1];
+    Assert.areEqual(0, first);
+    Assert.areEqual(kept.length - 1, 20_000 - (second ?? 0));
+    const range = Resources.formatHandoverRange(3, Math.max(before?.sequence ?? 0, ...before?.placed ?? []));
+    Assert.isTrue(history?.text.endsWith(Resources.formatHandoverLeftOut([range], "chat")) === true, range);
+    Assert.isTrue(elapsed < 2_000, `Timing test: ${Math.round(elapsed)} ms`);
   }
 
   @TestMethod

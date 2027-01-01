@@ -12,8 +12,8 @@ import { pathToFileURL } from "node:url";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import {
-  HeldDatabases, type ITimer, Resources as CoreResources, McpEndpoint, OfferedSettings, SessionTokens, SharedMcpFailureKind, SharedMcpRefusal, SharedMcpValues,
-  TimeoutException, TurnOutcome, TurnRequest, type TurnResult, TurnTools
+  HeldDatabases, HeldTimer, type ITimer, Resources as CoreResources, McpEndpoint, OfferedSettings, SessionTokens, SharedMcpFailureKind, SharedMcpRefusal,
+  SharedMcpValues, TimeoutException, TurnOutcome, TurnRequest, type TurnResult, TurnTools
 } from "@noldova/teamrun.core";
 import { AuthStatus, ChatMemberSettings, MessageAttachment, Provider, ProviderMode, ReplyAction, RequestedSettings, SenderEnvironment, SharedMcpHeader,
   SharedMcpServerDefinition, SharedMcpTransport }
@@ -33,6 +33,7 @@ import { RecordingMcpEndpoint } from "../../fixtures/recording-mcp-endpoint.fixt
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { ProcessExit } from "../../../src/models/process-exit.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
+import { SettableHeldTime } from "../../fixtures/settable-held-time.fixture.js";
 import { StoppingInstructionEdits } from "../../fixtures/stopping-instruction-edits.fixture.js";
 import { TestAcpAgent } from "../../fixtures/test-acp-agent.fixture.js";
 import { TitleAsks } from "../../fixtures/title-asks.fixture.js";
@@ -109,6 +110,26 @@ export class AcpAdapterTests {
       JSON.stringify([unlisted.outcome, unlisted.nativeSessionId, listener.texts]));
     Assert.areEqual("Fake ACP listed no commands, so TeamRun didn't send /review.", Resources.formatCommandUnlisted("Fake ACP", "/review", []));
     Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, "earlier", false]), JSON.stringify([interrupted.outcome, interrupted.nativeSessionId, interrupted.isSent]));
+  }
+
+  @TestMethod
+  public async waitsForTheAgentsCommandsAsMuchLongerAsTheRuntimeWasHeld(): Promise<void> {
+    await using host = new GrokTestHost();
+    const agent = new TestAcpAgent(host.command, host.environment, host.directory.path);
+    const request = new TurnRequest(null, host.directory.path, "Task: /review", host.request("unused").requested, null, [], null,
+      null, {}, false, null, [], null, () => false, SharedMcpValues.none, null, false, "/review");
+    const held = new SettableHeldTime();
+    const timer = host.elapsing(Resources.acpCommandsWait);
+    timer.beforeElapse = (): Promise<void> => {
+      held.heldTime += 7;
+      return Promise.resolve();
+    };
+    const listener = new RecordingTurnListener();
+
+    await host.createAcpAdapter(agent, undefined, undefined, null, new HeldTimer(held, timer)).runTurn(request, listener, new AbortController().signal);
+
+    Assert.areEqual([Resources.acpCommandsWait, 7].join(), timer.requested.slice(timer.requested.indexOf(Resources.acpCommandsWait)).slice(0, 2).join());
+    Assert.areEqual(Resources.formatCommandUnlisted("Fake ACP", "/review", []), listener.texts.join());
   }
 
   @TestMethod

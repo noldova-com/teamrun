@@ -938,6 +938,7 @@ Only the maintainer accepts a unit test file over 1 second; these are the accept
 | `src/noldova.teamrun.core/tests/services/engine/child-runs.test.ts` | 2.6 s | Its 120 tests run replies through the engine, and each reply stores its progress in the SQLite database on disk. One takes over 0.1 s: 0.2 s. |
 | `src/noldova.teamrun.core/tests/services/engine/git-ignores.test.ts` | 1.7 s | Its 22 tests run Git on real repositories; the slowest waits out a 0.5 s Git time limit. 2 take over 0.1 s, the slowest 0.6 s. |
 | `src/noldova.teamrun.core/tests/services/engine/kept-replies.test.ts` | 2.6 s in 1 run on a Linux x64 test machine | Awaiting the maintainer's acceptance. Its 56 cases run replies through the engine, and each reply stores its progress in the SQLite database on disk. 5 take over 0.1 s, the slowest 0.2 s. |
+| `src/noldova.teamrun.core/tests/services/engine/many-moves.test.ts` | 4.1 s, the median of 3 runs on a Linux x64 test machine | Awaiting the maintainer's acceptance. Its one test stores 6,000 messages in the SQLite database on disk, 600 in each of ten chats, and then moves the ten teammates at once, since only long chats show how long the runtime is held (#3428). |
 | `src/noldova.teamrun.core/tests/services/engine/mcp-tool-calls.test.ts` | 1.6 s | Its 39 tests run replies through the engine, and each reply stores its progress in the SQLite database on disk. One takes over 0.1 s: 0.3 s. |
 | `src/noldova.teamrun.core/tests/services/engine/mode-gate-paths.test.ts` | 2.2 s | Its 68 tests each open a database on disk and send a path's request through the mode gate, some with a reply that runs. 2 take over 0.1 s, the slowest 0.2 s. |
 | `src/noldova.teamrun.core/tests/services/engine/outside-messages.test.ts` | 1.2 s | Its 21 tests run replies through the engine, and each reply stores its progress in the SQLite database on disk. 3 take over 0.1 s, the slowest 0.4 s. |
@@ -1048,6 +1049,8 @@ Only a product limit or a change in how the time grows with the input is worth o
 | Timing test | Limit | Why that time, and what a busy machine does to it |
 |---|---|---|
 | `mention-resolver.test.ts`: "reads a long text in one pass whatever is in it", six texts, and "finds a name between long runs of marks in one pass" | 2 s | Each reads about a million letters. The six texts take 23 to 554 ms on the test machines, so one about three times slower still passes; a search whose time grows with the square of the length hadn't ended after 10 minutes. |
+| `many-moves.test.ts`: "never holds the runtime long while many teammates with long chats move at once" | 200 ms | `HeldRuntime` writes a line in the log from there on. It counts the thread's own processor time, so other programs on a busy machine add none; the longest hold was 58 to 70 ms on Linux, 315 ms while the replies still started all in one go, and 16,412 ms on a Mac before the chats were read in small steps. |
+| `handover.test.ts`: "chooses the turns of a very long chat in time with their number and names those between them" | 2 s | It chooses among 20,000 turns, which took 66 ms on a test machine, so one thirty times slower still passes. The limit is there for a time that grows with the square of the turns' number. |
 
 ### Fixed pauses
 

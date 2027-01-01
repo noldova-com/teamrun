@@ -7765,6 +7765,8 @@ export declare class Resources {
    * Milliseconds a check of a project's folder waits for its read before it counts the folder unreachable: 3000.
    */
   public static readonly folderCheckDeadline: number;
+  /** How long one step of work that several chats share the runtime for may go on before the others get their turn, in milliseconds: 25. */
+  public static readonly sharedStepMilliseconds: number;
   /** The time of a runtime that is never held. */
   public static readonly neverHeld: IHeldTime;
   /**
@@ -14451,6 +14453,30 @@ export declare class UnflushedTransaction {
    * @returns Whether its flush is followed.
    */
   public static isFollowed(transaction: SqlTransaction): boolean;
+}
+
+/**
+ * Steps of work that many chats can ask for at once. They all wait in one line for each next step, so requests are answered between any two.
+ */
+export declare class SharedSteps {
+  private constructor();
+
+  /**
+   * Waits in line for the first step.
+   * @param clock Times the steps; Node's own `performance` by default.
+   * @returns The steps, once the first one may begin.
+   */
+  public static startAsync(clock?: IClock): Promise<SharedSteps>;
+
+  /**
+   * Ends the step and waits in line for the next one.
+   */
+  public nextAsync(): Promise<void>;
+
+  /**
+   * Does the same once the step has lasted `Resources.sharedStepMilliseconds`; a shorter one goes on without a wait.
+   */
+  public nextWhenLongAsync(): Promise<void>;
 }
 
 /**
@@ -24112,6 +24138,31 @@ export interface IRunningCommand {
    * Ends the command and what it started.
    */
   stopAsync(): Promise<void>;
+}
+
+/**
+ * Waits on another timer, and leaves out the time the runtime's thread was held meanwhile, so that a time limit counts only time in which an answer could be taken.
+ */
+export declare class HeldTimer implements ITimer {
+  /**
+   * Initializes the timer.
+   * @param held Tells how long the runtime was held.
+   * @param timer Waits; Node's timers by default.
+   */
+  public constructor(held: IHeldTime, timer?: ITimer);
+
+  /**
+   * Tells the other timer's time.
+   * @returns The milliseconds since the Unix epoch.
+   */
+  public now(): number;
+
+  /**
+   * Waits the given time, and as much longer as the runtime was held meanwhile; what arrived until then goes first.
+   * @param milliseconds How long to wait.
+   * @param signal Ends the wait early, rejecting it.
+   */
+  public delayAsync(milliseconds: number, signal: AbortSignal): Promise<void>;
 }
 
 /**

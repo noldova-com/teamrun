@@ -400,14 +400,16 @@ export interface IProviderKindRegistryFactory {
    * @param log Where a provider writes what the person can't see otherwise, such as a model listing that failed; none by default.
    * @param apiKeys Reads the API key a provider runs on, for the providers whose tool takes one; none by default.
    * @param readStepLimit The most steps one Claude reply may take, read as each reply starts, or `null` for no limit; 400 steps by default.
+   * @param timer Waits for the ACP providers' answers; Node's timers by default.
    * @returns The registry.
    */
   create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null, apiKeys?: IProviderApiKeys | null,
-    readStepLimit?: () => number | null): ProviderKindRegistry;
+    readStepLimit?: () => number | null, timer?: ITimer): ProviderKindRegistry;
   /**
    * The ACP agents' catalog over the same folder; without it the app has no ACP agents.
    */
-  createAcpCatalog?(productVersion: string, dataDirectory: string, starter: IProcessStarter, secrets: ISharedMcpSecrets, log?: ILog | null): IAcpAgentCatalog;
+  createAcpCatalog?(productVersion: string, dataDirectory: string, starter: IProcessStarter, secrets: ISharedMcpSecrets, log?: ILog | null,
+    timer?: ITimer): IAcpAgentCatalog;
 }
 
 /**
@@ -5420,15 +5422,17 @@ export declare class ProviderKindRegistryFactory implements IProviderKindRegistr
    * @param log Where GitHub Copilot writes a model listing that failed; none by default.
    * @param apiKeys Reads the API key a provider runs on, which Claude passes to its program; none by default.
    * @param readStepLimit The most steps one Claude reply may take, read as each reply starts, or `null` for no limit; 400 steps by default.
+   * @param timer Waits for the ACP providers' answers; Node's timers by default.
    * @returns The registry.
    */
   public create(productVersion: string, dataDirectory: string, starter: IProcessStarter, log?: ILog | null,
-    apiKeys?: IProviderApiKeys | null, readStepLimit?: () => number | null): ProviderKindRegistry;
+    apiKeys?: IProviderApiKeys | null, readStepLimit?: () => number | null, timer?: ITimer): ProviderKindRegistry;
 
   /**
    * The ACP agents' catalog: the registry's list and icons kept under the app's folder, and each agent installed there per version.
    */
-  public createAcpCatalog(productVersion: string, dataDirectory: string, starter: IProcessStarter, secrets: ISharedMcpSecrets, log?: ILog | null): IAcpAgentCatalog;
+  public createAcpCatalog(productVersion: string, dataDirectory: string, starter: IProcessStarter, secrets: ISharedMcpSecrets, log?: ILog | null,
+    timer?: ITimer): IAcpAgentCatalog;
 }
 
 /**
