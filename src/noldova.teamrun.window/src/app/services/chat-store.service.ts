@@ -3466,7 +3466,7 @@ export class ChatStoreService {
           this.readArchivedAgain(message.chatId);
         this.trackWorking(message);
         this.upsertMessage(message);
-        this.learnReplies([message]);
+        this.learnChanged([message]);
         if (this.leavesNoSession(message))
           this.readMembersAgain(message.chatId);
         this.completeLater(message);
@@ -4685,6 +4685,12 @@ export class ChatStoreService {
     return page;
   }
 
+  private learnChanged(messages: readonly Message[]): void {
+    for (const read of this.pageReads)
+      read.overtake(messages);
+    this.learnReplies(messages);
+  }
+
   private learnReplies(messages: readonly Message[]): void {
     this.learnedMessages.remember(messages);
     this.chatContextsSignal.update(t => messages.reduce((all, message) => ChatContext.merge(all, ChatContext.ofMessage(message)), t));
@@ -4970,7 +4976,7 @@ export class ChatStoreService {
   private applyMoved(conversationId: string, messages: readonly Message[]): void {
     for (const message of messages)
       this.trackWorking(message);
-    this.learnReplies(messages);
+    this.learnChanged(messages);
     const position = this.positions.get(conversationId);
     if (!Object.isUndefined(position))
       this.positions.set(conversationId, position.placed(messages));
