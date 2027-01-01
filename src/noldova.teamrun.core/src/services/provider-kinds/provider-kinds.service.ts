@@ -201,8 +201,10 @@ export class ProviderKindsService implements IProviderKindsService {
       return Promise.resolve(current);
     if (current.state === ProviderKindInstallState.Unavailable && !Object.isNull(current.reason))
       throw new ServiceException(ErrorCode.Unavailable, current.reason, [params.kind]);
-    return Object.isNull(params.version) ? this.begin(params.kind, installation, new ProviderKindInstallRun())
-      : this.installOfferedAsync(params.kind, installation, params.version);
+    if (!Object.isNull(params.version))
+      return this.installOfferedAsync(params.kind, installation, params.version);
+    return Object.isNull(current.update) ? this.begin(params.kind, installation, new ProviderKindInstallRun())
+      : this.installWantedAsync(params.kind, installation, current.update);
   }
 
   public isInstalling(kind: string): boolean {
@@ -317,6 +319,10 @@ export class ProviderKindsService implements IProviderKindsService {
   private async installOfferedAsync(kind: string, installation: IProviderKindInstallation, version: string): Promise<ProviderKindInstallation> {
     if (this.lastUpdates.get(kind)?.offeredVersion !== version)
       throw new ServiceException(ErrorCode.Conflict, this.formatNotOffered(kind, version), [kind]);
+    return await this.installWantedAsync(kind, installation, version);
+  }
+
+  private async installWantedAsync(kind: string, installation: IProviderKindInstallation, version: string): Promise<ProviderKindInstallation> {
     const run = new ProviderKindInstallRun(version);
     const installed = await this.begin(kind, installation, run);
     if (run.outcome === ProviderUpdateOutcome.Superseded)
@@ -362,6 +368,8 @@ export class ProviderKindsService implements IProviderKindsService {
 
   private async mayInstallAsync(kind: string, installation: IProviderKindInstallation, run: ProviderKindInstallRun, wanted: string): Promise<boolean> {
     const versions = await installation.readVersions(true);
+    if (run.controller.signal.aborted)
+      return false;
     if (run.unasked?.isWanted === false)
       run.drop();
     else if (versions.update !== wanted)

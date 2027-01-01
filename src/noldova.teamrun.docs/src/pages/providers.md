@@ -471,8 +471,9 @@ fx uses the model provider your fx is set up with, such as Vercel AI Gateway, an
 - **Install:** TeamRun installs Grok's newest version 1 from npm, where its maker publishes it, into the folder Grok's own installers use, and checks the download first.
 - **Sign in:** TeamRun starts Grok's own sign-in.
   A provider in your usual Grok folder shares its sign-in with your own Grok; a provider in another folder keeps one of its own.
-- **Update:** TeamRun updates the Grok in that folder, and only to a newer version 1; one installed elsewhere updates by its own means.
-  Grok updates itself when you run it yourself, and a Grok that did shows its own version with no update.
+- **Update:** TeamRun updates the Grok in that folder to a newer version 1.
+  When that Grok can't tell its version, TeamRun offers the newest version 1.
+  A Grok installed elsewhere updates by its own means.
 - **Models:** until Grok has loaded your account's models, TeamRun shows only its built-in ones, and a turn on another model fails saying to try again.
 - **Your own Grok:** in your usual Grok folder, Grok in TeamRun shares your settings, memory, rules and MCP servers too.
 - **Ask chats stay read-only:** in an Ask chat, TeamRun refuses each Grok step that doesn't only read, such as an edit or a command, even if your own Grok rules allow it, and the reply says which.

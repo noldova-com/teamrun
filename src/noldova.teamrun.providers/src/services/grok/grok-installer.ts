@@ -101,7 +101,7 @@ export class GrokInstaller implements IProviderKindInstallation {
     const located = this.locate();
     const [installed, latest] = await Promise.all([
       Object.isNull(located) ? null : this.versionReader.read(located.toCommand(), this.environment),
-      !checksLatest || Object.isNull(this.target) || located?.source !== ExecutableSource.LocalBin ? null
+      !checksLatest || !Object.isNull(this.unavailable) || located?.source !== ExecutableSource.LocalBin ? null
         : this.readLatestAsync(AbortSignal.timeout(this.channelTimeout)).catch(() => null)
     ]);
     return new ProviderKindVersions(installed, latest?.version ?? null, null, latest?.isWithdrawn ?? false);
@@ -118,7 +118,7 @@ export class GrokInstaller implements IProviderKindInstallation {
     const downloads = join(this.home, Resources.grokDownloadsDirectoryName);
     const bin = join(this.home, Resources.binDirectoryName);
     InstallStaging.sweep(downloads);
-    const staging = InstallStaging.writing(Resources.formatGrokFolderNotWritable(this.home), () => InstallStaging.create(downloads));
+    const staging = this.createStaging(downloads);
     let committed = false;
     try {
       const { version, isWithdrawn } = await this.readLatestAsync(signal);
@@ -154,28 +154,23 @@ export class GrokInstaller implements IProviderKindInstallation {
       const replaced: { readonly path: string; readonly aside: string | null }[] = [];
       try {
         this.replace(ready, program, replaced);
-        InstallStaging.writing(Resources.formatGrokFolderNotWritable(this.home), () => mkdirSync(bin, { recursive: true }));
+        mkdirSync(bin, { recursive: true });
         for (const { settled, path } of commands)
           this.replace(settled, path, replaced);
+        const installed = await this.findInstalledAsync(version, bin);
+        for (const { aside } of replaced)
+          if (!Object.isNull(aside))
+            GrokInstaller.removed(aside);
+        return installed;
       }
       catch (error) {
         this.restore(replaced, error);
       }
-      for (const { aside } of replaced)
-        if (!Object.isNull(aside))
-          GrokInstaller.removed(aside);
-      const installed = this.locate();
-      if (Object.isNull(installed))
-        throw new InstallFailedException(Resources.formatGrokNotFoundAfterInstall(bin));
-      const now = await this.versionReader.read(installed.toCommand(), this.environment);
-      if (now !== version)
-        throw new InstallFailedException(Resources.formatGrokShadowed(version, bin, installed.path, now));
-      return installed.path;
     }
     catch (error) {
       if (signal.aborted && !committed)
         throw new InstallCancelledException(Resources.formatInstallCancelled(Resources.grokDisplayName), error);
-      throw error;
+      throw this.described(error);
     }
     finally {
       InstallStaging.close(staging);
@@ -188,6 +183,33 @@ export class GrokInstaller implements IProviderKindInstallation {
 
   public static targetOf(platform: string, architecture: string): GrokReleaseTarget | null {
     return Resources.grokTargets.find(t => t.target === `${platform}${Resources.platformArchitectureSeparator}${architecture}`) ?? null;
+  }
+
+  private createStaging(directory: string): string {
+    try {
+      return InstallStaging.create(directory);
+    }
+    catch (error) {
+      throw this.described(error);
+    }
+  }
+
+  private described(error: unknown): unknown {
+    if (!(error instanceof Error) || !(Resources.systemCallField in error))
+      return error;
+    const code = InstallRename.codeOf(error);
+    return new InstallFailedException(Resources.unwritableErrorCodes.includes(code) ? Resources.formatGrokFolderNotWritable(this.home)
+      : Resources.formatGrokNotPrepared(this.home, code), error);
+  }
+
+  private async findInstalledAsync(version: string, bin: string): Promise<string> {
+    const installed = this.locate();
+    if (Object.isNull(installed))
+      throw new InstallFailedException(Resources.formatGrokNotFoundAfterInstall(bin));
+    const now = await this.versionReader.read(installed.toCommand(), this.environment);
+    if (now !== version)
+      throw new InstallFailedException(Resources.formatGrokShadowed(version, bin, installed.path, now));
+    return installed.path;
   }
 
   private async readLatestAsync(signal: AbortSignal): Promise<NpmRelease> {

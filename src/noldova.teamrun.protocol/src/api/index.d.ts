@@ -16958,7 +16958,8 @@ export declare class ProviderKindInstallParams {
   public readonly kind: string;
 
   /**
-   * The version TeamRun offered, which is installed or nothing is, or `null` for the newest.
+   * The version of TeamRun's notice, or `null` for the `update` that the installation shows, or for the newest version when the provider isn't installed.
+   * An update to another version than the one shown installs nothing and fails as `Conflict`.
    */
   public readonly version: string | null;
 

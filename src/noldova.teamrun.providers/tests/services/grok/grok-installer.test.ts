@@ -356,13 +356,51 @@ export class GrokInstallerTests {
 
       for (const [name, locate, message] of cases) {
         const installer = GrokInstallerTests.installer(directory, "linux", registry, locate);
-        Assert.areEqual(message, (await Assert.throwsAsync(() => installer.install(() => undefined, new AbortController().signal), Error)).message, name);
+        Assert.areEqual(message, (await Assert.throwsAsync(() => installer.install(() => undefined, new AbortController().signal), InstallFailedException)).message, name);
+        Assert.areEqual("|", GrokInstallerTests.listing(directory.resolve("home", ".grok")), name);
       }
-      Assert.areEqual(`Grok 1.0.70 was installed in ${bin}, but TeamRun runs /usr/bin/grok, Grok 1.0.80, which it finds first. Remove that one, then restart TeamRun.`,
+      Assert.areEqual(`TeamRun finds /usr/bin/grok, Grok 1.0.80, before the new Grok 1.0.70 in ${bin}, so Grok was kept as it was. Remove the one it finds, restart TeamRun, then install again.`,
         Resources.formatGrokShadowed("1.0.70", bin, "/usr/bin/grok", "1.0.80"));
-      Assert.areEqual(`Grok 1.0.70 was installed in ${bin}, but TeamRun runs /usr/bin/grok which it finds first. Remove that one, then restart TeamRun.`,
+      Assert.areEqual(`TeamRun finds /usr/bin/grok before the new Grok 1.0.70 in ${bin}, so Grok was kept as it was. Remove the one it finds, restart TeamRun, then install again.`,
         Resources.formatGrokShadowed("1.0.70", bin, "/usr/bin/grok", null));
-      Assert.areEqual(`Grok was installed in ${bin}, but TeamRun can't find it there. Restart TeamRun, then install it again.`, Resources.formatGrokNotFoundAfterInstall(bin));
+      Assert.areEqual(`TeamRun can't find the new Grok in ${bin}, so Grok was kept as it was. Restart TeamRun, then install it again.`, Resources.formatGrokNotFoundAfterInstall(bin));
+    });
+  }
+
+  @TestMethod
+  public async putsTheOldGrokBackWhenTheGrokItFindsAfterwardsIsAnotherOneOrNone(): Promise<void> {
+    for (const platform of ["linux", "win32"])
+      await GrokInstallerTests.withServer(async (server, directory) => {
+        await GrokInstallerTests.installer(directory, platform, GrokInstallerTests.publish(server, platform, "1.0.72")).install(() => undefined, new AbortController().signal);
+        const registry = GrokInstallerTests.publish(server, platform, "1.0.80");
+        const home = directory.resolve("home", ".grok");
+        const other = directory.resolve("other.cjs");
+        writeFileSync(other, "console.log(\"grok 1.0.75\");");
+        const files = platform === "win32" ? ["downloads/grok-windows-x86_64.exe", "bin/grok.exe", "bin/agent.exe"] : ["downloads/grok-linux-x86_64", "bin/grok", "bin/agent"];
+        const before = GrokInstallerTests.listing(home);
+
+        for (const locate of [() => new LocatedExecutable(process.execPath, ExecutableSource.Path, [other]), () => null])
+          await Assert.throwsAsync(() => GrokInstallerTests.installer(directory, platform, registry, locate).install(() => undefined, new AbortController().signal), InstallFailedException);
+
+        Assert.areEqual("1.0.72,1.0.72,1.0.72", GrokInstallerTests.reports(home, files));
+        Assert.areEqual(before, GrokInstallerTests.listing(home));
+      });
+  }
+
+  @TestMethod
+  public saysThatItCouldNotPrepareGrokWhenTheSystemRefusesAStagedFile(): Promise<void> {
+    return GrokInstallerTests.withOldGrok("linux", async (_installer, home, _refuse, directory, registry) => {
+      for (const [code, message] of [["ENOSPC", `TeamRun couldn't prepare Grok in ${home} (ENOSPC). Nothing was installed.`], ["EACCES", Resources.formatGrokFolderNotWritable(home)]] as const) {
+        const refused = Object.assign(new Error(`${code}: refused`), { code, syscall: "symlink" });
+        const installer = GrokInstallerTests.installer(directory, "linux", registry, undefined, undefined, undefined, undefined, undefined, undefined, () => { throw refused; });
+
+        const failure = await Assert.throwsAsync(() => installer.install(() => undefined, new AbortController().signal), InstallFailedException);
+
+        Assert.areEqual(message, failure.message);
+        Assert.areEqual(refused, failure.cause);
+      }
+      Assert.areEqual("1.0.72,1.0.72,1.0.72", GrokInstallerTests.reports(home, ["downloads/grok-linux-x86_64", "bin/grok", "bin/agent"]));
+      Assert.areEqual("agent,grok|grok-linux-x86_64", GrokInstallerTests.listing(home));
     });
   }
 
@@ -485,7 +523,8 @@ export class GrokInstallerTests {
         Assert.areEqual(reason, (await Assert.throwsAsync(() => installer.install(() => undefined, new AbortController().signal), InstallFailedException)).message);
       }
 
-      Assert.areEqual("1.0.62 null", GrokInstallerTests.versions(await noBuild.readVersions(true)));
+      for (const installer of [noBuild, noTar])
+        Assert.areEqual("1.0.62 null", GrokInstallerTests.versions(await installer.readVersions(true)));
       Assert.areEqual(0, server.requests.length);
     });
   }
@@ -516,7 +555,8 @@ export class GrokInstallerTests {
   }
 
   private static async withOldGrok(platform: string,
-    test: (installer: GrokInstaller, home: string, refuse: (when: (from: string, to: string) => boolean, code: string) => Error) => Promise<void>): Promise<void> {
+    test: (installer: GrokInstaller, home: string, refuse: (when: (from: string, to: string) => boolean, code: string) => Error, directory: TemporaryDirectory,
+      registry: GrokRegistry) => Promise<void>): Promise<void> {
     await GrokInstallerTests.withServer(async (server, directory) => {
       const old = GrokInstallerTests.publish(server, platform, "1.0.72");
       await GrokInstallerTests.installer(directory, platform, old).install(() => undefined, new AbortController().signal);
@@ -532,7 +572,7 @@ export class GrokInstallerTests {
         refusing = when;
         refusal = Object.assign(new Error(`${code}: refused`), { code });
         return refusal;
-      });
+      }, directory, registry);
     });
   }
 
@@ -564,7 +604,8 @@ export class GrokInstallerTests {
     locate: (() => LocatedExecutable | null) | undefined = undefined,
     program: (path: string) => ProcessCommand = path => new ProcessCommand(process.execPath, [path]),
     rename: (from: string, to: string) => void = renameSync, settle: (from: string, to: string) => Promise<void> = async (from, to) => rename(from, to),
-    extractor: LocatedExecutable | null | undefined = undefined, unpackTimeout: number = 60_000): GrokInstaller {
+    extractor: LocatedExecutable | null | undefined = undefined, unpackTimeout: number = 60_000,
+    link: ((target: string, path: string) => void) | undefined = undefined): GrokInstaller {
     const root = typeof directory === "string" ? directory : directory.path;
     mkdirSync(root, { recursive: true });
     const runner = new CommandRunner(new NodeProcessStarter(new ProcessTerminator(process.platform)));
@@ -578,7 +619,7 @@ export class GrokInstallerTests {
       ? writeFileSync(path, `require(${JSON.stringify(join(downloads, posix.basename(target)))});\n`)
       : symlinkSync(target, path);
     return new GrokInstaller(locate ?? found, new ExecutableVersionReader(runner, 60_000), process.env, registry.address, GrokInstaller.targetOf(platform, "x64"),
-      locator.grokInstallDirectory(), platform, Object.isUndefined(extractor) ? FakeTar.create(root) : extractor, runner, program, symlink, rename, settle, unpackTimeout, 60_000);
+      locator.grokInstallDirectory(), platform, Object.isUndefined(extractor) ? FakeTar.create(root) : extractor, runner, program, link ?? symlink, rename, settle, unpackTimeout, 60_000);
   }
 
   private static versions(versions: ProviderKindVersions): string {

@@ -4400,11 +4400,14 @@ export declare class Resources {
   /** The codes `fetch`'s failure has as its cause when the other side closed or reset the connection. */
   public static readonly droppedConnectionCodes: readonly string[];
   public static readonly executableMode: number;
+  /** The field in which Node names the system call that failed: `syscall`. */
+  public static readonly systemCallField: string;
   public static readonly removeRetries: number;
   /** The most bytes a release download of no published size may have: 1 GiB. */
   public static readonly releaseDownloadLimit: number;
   public static readonly releaseDownloadRedirect: NonNullable<RequestInit["redirect"]>;
   public static readonly antigravityDownloadRedirect: NonNullable<RequestInit["redirect"]>;
+  /** How the download of a Grok build handles a redirect, as `fetch`'s `redirect` option. */
   public static readonly grokDownloadRedirect: NonNullable<RequestInit["redirect"]>;
   /** The file-system error codes that mean a folder can't be written: EACCES, EPERM and EROFS. */
   public static readonly unwritableErrorCodes: readonly string[];
@@ -4740,13 +4743,19 @@ export declare class Resources {
   public static readonly npmLatestSuffix: string;
   public static readonly npmVersionField: string;
   public static readonly npmDeprecatedField: string;
+  /** The field of a package's document that maps each published version to its manifest. */
   public static readonly npmVersionsField: string;
+  /** What separates the parts of a path in the registry. */
   public static readonly npmPathSeparator: string;
+  /** The field of a version's manifest that describes its download. */
   public static readonly npmDistributionField: string;
+  /** The field of a download's description with its address. */
   public static readonly npmTarballField: string;
+  /** The field of a download's description with its digests. */
   public static readonly npmIntegrityField: string;
   /** An npm `integrity` value with one SHA-512 digest, whose first group is the digest in Base64. */
   public static readonly npmIntegrityPattern: RegExp;
+  /** The encoding of the digest in an npm `integrity` value. */
   public static readonly npmIntegrityEncoding: BufferEncoding;
   public static readonly npmAbbreviatedContentType: string;
   public static readonly opencodeNpmMajor: string;
@@ -4942,6 +4951,7 @@ export declare class Resources {
   public static readonly grokArchiveName: string;
   /** The path of the Brotli-compressed program in a build's npm package. */
   public static readonly grokArchiveMember: string;
+  /** The path of the Brotli-compressed program in a Windows build's npm package. */
   public static readonly grokWindowsArchiveMember: string;
   /**
    * The commands Grok's installers put in `~/.grok/bin`, `grok` and `agent`, with `.exe` on Windows.
@@ -8417,17 +8427,23 @@ export declare class Resources {
   public static formatGrokNotReplaced(path: string, reason: string): string;
 
   /**
+   * Returns the message for a system error while the new Grok is prepared, with the error's code.
+   */
+  public static formatGrokNotPrepared(directory: string, reason: string): string;
+
+  /**
    * Explains that an update failed and what it had replaced couldn't all be moved back, so Grok should be installed again.
    */
   public static formatGrokNotRestored(directory: string): string;
 
   /**
-   * Explains that Grok was installed in its folder but isn't found there.
+   * Returns the message for a new Grok that isn't found in its folder, after the earlier files were put back.
    */
   public static formatGrokNotFoundAfterInstall(directory: string): string;
 
   /**
-   * Explains that the Grok TeamRun runs is another one, earlier on the PATH, with its version, or `null` when it can't be read.
+   * Returns the message for a new Grok when `locate` finds a Grok that reports another version, after the earlier files were put back.
+   * `found` is the version it reports, or `null` when it reports none.
    */
   public static formatGrokShadowed(version: string, directory: string, path: string, found: string | null): string;
 
@@ -20547,7 +20563,7 @@ export declare class ArchiveUnpacker {
  *
  * The program is installed as `~/.grok/downloads/grok-<platform>-<architecture>`, with the commands `grok` and `agent` in `~/.grok/bin`: relative
  * symbolic links outside Windows, and copies on Windows. Files in the way are renamed with the suffix `.old`, or `.old-<id>` when a file with
- * that name can't be removed, and are deleted after the installation.
+ * that name can't be removed. They are deleted once `locate` finds the new version; one that can't be deleted stays.
  */
 export declare class GrokInstaller implements IProviderKindInstallation {
   /**
@@ -20610,7 +20626,8 @@ export declare class GrokInstaller implements IProviderKindInstallation {
    * Installs the latest version.
    *
    * The download is checked against the SHA-512 digest in the package's manifest before it is unpacked, and the unpacked program must report
-   * the version. When a step fails, the installed Grok is kept, and files that were already replaced are restored.
+   * the version. Until `commit` is called, the installed Grok isn't changed. When a later step fails, or `locate` doesn't find a Grok that reports the
+   * new version, the replaced files are moved back. When that fails too, files of both versions can remain, and the exception's message says so.
    * @param progress Called with the number of bytes received and the size of the download.
    * @param signal Cancels the installation until `commit` is called.
    * @param commit Called once, before the first installed file is replaced.
@@ -20619,7 +20636,8 @@ export declare class GrokInstaller implements IProviderKindInstallation {
    * @throws InstallCancelledException when `signal` is aborted before `commit` is called.
    * @throws ReleaseSourceException when the version or the build can't be read or downloaded, or the download fails its check.
    * @throws InstallFailedException when Grok can't be installed on this computer, the download can't be unpacked or its program doesn't report
-   * the version, a file can't be written or replaced, or `locate` finds another Grok after the installation.
+   * the version, a file can't be written or replaced, `locate` doesn't find the new version, or the replaced files can't all be moved back.
+   * The `cause` is the system's error when there is one.
    */
   public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit?: () => void,
     chosen?: (version: string, isWithdrawn?: boolean) => void): Promise<string>;

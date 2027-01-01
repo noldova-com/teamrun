@@ -985,6 +985,7 @@ export class Resources {
   public static readonly identityEncoding: string = "identity";
   public static readonly droppedConnectionCodes: readonly string[] = ["ECONNRESET", "EPIPE", "UND_ERR_SOCKET"];
   public static readonly executableMode: number = 0o755;
+  public static readonly systemCallField: string = "syscall";
   public static readonly removeRetries: number = 5;
   public static readonly releaseDownloadLimit: number = 1024 * 1024 * 1024;
   public static readonly releaseDownloadRedirect: NonNullable<RequestInit["redirect"]> = "follow";
@@ -5275,6 +5276,10 @@ export class Resources {
     return `TeamRun can't write to ${directory}, where Grok goes. Nothing was installed.`;
   }
 
+  public static formatGrokNotPrepared(directory: string, reason: string): string {
+    return `TeamRun couldn't prepare Grok in ${directory} (${reason}). Nothing was installed.`;
+  }
+
   public static formatGrokKept(path: string, reason: string): string {
     return `TeamRun couldn't move ${path} aside to update Grok (${reason}), so Grok was kept as it was. Close what runs Grok and install again.`;
   }
@@ -5293,11 +5298,12 @@ export class Resources {
   }
 
   public static formatGrokNotFoundAfterInstall(directory: string): string {
-    return `Grok was installed in ${directory}, but TeamRun can't find it there. Restart TeamRun, then install it again.`;
+    return `TeamRun can't find the new Grok in ${directory}, so Grok was kept as it was. Restart TeamRun, then install it again.`;
   }
 
   public static formatGrokShadowed(version: string, directory: string, path: string, found: string | null): string {
-    return `Grok ${version} was installed in ${directory}, but TeamRun runs ${path}${Object.isNull(found) ? String.empty : `, Grok ${found},`} which it finds first. Remove that one, then restart TeamRun.`;
+    return `TeamRun finds ${path}${Object.isNull(found) ? String.empty : `, Grok ${found},`} before the new Grok ${version} in ${directory}, so Grok was kept as it was. `
+      + "Remove the one it finds, restart TeamRun, then install again.";
   }
 
   public static formatAntigravityNotLinked(path: string, target: string, error: string): string {
