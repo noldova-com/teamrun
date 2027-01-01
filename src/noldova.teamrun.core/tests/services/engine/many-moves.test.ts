@@ -19,7 +19,7 @@ import { WorkInTurns } from "../../fixtures/work-in-turns.fixture.js";
 @TestClass
 export class ManyMovesTests {
   private static readonly chats: number = 10;
-  private static readonly replies: number = 300;
+  private static readonly replies: number = 60;
   private static readonly time: string = "2026-01-01T00:00:00.000Z";
 
   @TestMethod

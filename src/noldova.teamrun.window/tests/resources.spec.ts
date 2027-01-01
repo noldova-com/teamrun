@@ -247,7 +247,6 @@ describe("Resources", () => {
     expect(Resources.formatMakeDefault("Alice")).toBe("Make it @Alice's default");
     expect(Resources.formatUseOwnSettings(Resources.formatMention("Alice"))).toBe("Use @Alice's own settings");
     expect(Resources.formatModelUnavailable("GPT-6 Terra", "needs Codex 0.167")).toBe("GPT-6 Terra · needs Codex 0.167");
-    expect(Resources.formatPercentLeft(82)).toBe("82% left");
     expect(Resources.formatEditTeammate("Alice")).toBe("Edit Alice…");
     expect(Resources.formatProviderDefault("Codex", "GPT-6.1-Sol")).toBe("Codex's default · GPT-6.1-Sol");
     expect(Resources.formatProviderDefault("Codex", null)).toBe("Codex's default");

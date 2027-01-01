@@ -25,6 +25,7 @@ export class AutomationStoreService {
   private readonly payload: WritableSignal<AutomationsPayload | null> = signal(null);
   private readonly failureSignal: WritableSignal<string | null> = signal(null);
   private readonly busySignal: WritableSignal<boolean> = signal(false);
+  private changes: number = 0;
 
   public readonly shown: Signal<AutomationsPayload | null> = this.payload.asReadonly();
   public readonly failure: Signal<string | null> = this.failureSignal.asReadonly();
@@ -32,7 +33,7 @@ export class AutomationStoreService {
 
   public constructor() {
     const releases = [
-      this.context.onEvent(Resources.formatQualifiedName(EventName.AutomationsChanged), t => this.payload.set(AutomationsPayload.fromJson(t))),
+      this.context.onEvent(Resources.formatQualifiedName(EventName.AutomationsChanged), t => this.show(AutomationsPayload.fromJson(t))),
       EngineResync.on(this.context, () => void this.readAsync())
     ];
     inject(DestroyRef).onDestroy(() => releases.forEach(t => t()));
@@ -87,7 +88,7 @@ export class AutomationStoreService {
   private async changeAsync(method: MethodName, params: JsonObject): Promise<string | null> {
     this.busySignal.set(true);
     try {
-      this.payload.set(AutomationsPayload.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(method), params)));
+      this.show(AutomationsPayload.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(method), params)));
       return null;
     }
     catch (error) {
@@ -100,9 +101,17 @@ export class AutomationStoreService {
     }
   }
 
+  private show(payload: AutomationsPayload): void {
+    this.changes++;
+    this.payload.set(payload);
+  }
+
   private async readAsync(): Promise<void> {
+    const before = this.changes;
     try {
-      this.payload.set(AutomationsPayload.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(MethodName.AutomationList), null)));
+      const payload = AutomationsPayload.fromJson(await this.context.requestAsync(Resources.formatQualifiedName(MethodName.AutomationList), null));
+      if (this.changes === before)
+        this.payload.set(payload);
     }
     catch (error) {
       if (!(error instanceof RuntimeRequestException) && !(error instanceof JsonException))

@@ -102,6 +102,9 @@ export class Resources {
   public static readonly automationTextTooLong: string = "The text is longer than 20,000 characters.";
   public static readonly automationsField: string = "automations";
   public static readonly isHeldField: string = "isHeld";
+  public static readonly isHoldUnsavedField: string = "isHoldUnsaved";
+  public static readonly isHoldLostOnCloseField: string = "isHoldLostOnClose";
+  public static readonly isHoldUnknownField: string = "isHoldUnknown";
   public static readonly areAgentsStoppedField: string = "areAgentsStopped";
   public static readonly automationGitHubSignedOut: string = "Sign in to GitHub, so that TeamRun can see what happens there.";
   public static readonly automationsWord: string = "automations";
@@ -543,6 +546,7 @@ export class Resources {
   public static readonly tokensField: string = "tokens";
   public static readonly durationMsField: string = "durationMs";
   public static readonly updatedAtField: string = "updatedAt";
+  public static readonly installsAtField: string = "installsAt";
   public static readonly usedAtField: string = "usedAt";
   public static readonly parentField: string = "parent";
   public static readonly placementsField: string = "placements";

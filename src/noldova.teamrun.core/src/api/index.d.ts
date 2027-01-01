@@ -3792,15 +3792,16 @@ export interface IProviderKindsService extends IKnownModels {
   listTools(): Promise<readonly ProviderTool[]>;
 
   /**
-   * Installs a provider, updates an installed one that has an update, or joins the install already running for it, so every window's request ends
-   * with the same result.
-   * With a `version`, it installs that one, the version TeamRun last offered, or nothing.
+   * Installs a provider, updates an installed one that has an update, or joins the install already running for it and ends as that install does.
+   * With a `version`, it installs that one or nothing, and joins only an install of that version. While no install runs, asking for the version that is
+   * installed already changes nothing and succeeds, also when a newer one is the `update`.
    * `ProviderKindInstallationChanged` is published when it starts, at each whole percent, and when it ends.
-   * @returns The provider once the install ends: `Installed`, or `NotInstalled` when it was cancelled.
+   * @returns The provider as it stands once the install ends.
    * @throws ServiceException named `ErrorCode.NotFound` when the kind is not registered, and `ErrorCode.Unavailable` when TeamRun doesn't
    * install it, this computer can't, or the install fails; a failure's reason stays on the provider's `NotInstalled` state, or on its `Installed`
-   * state when an update failed, until an install succeeds; and `ErrorCode.Conflict` when the `version` isn't the one offered, is no longer the
-   * newest, was pulled back or couldn't be checked.
+   * state when an update failed, until an install succeeds or a later read finds no update; and `ErrorCode.Conflict`, for a provider this computer can
+   * install, when the `version` is neither installed, nor the installation's `update`, nor the one offered, another one is being installed, or, for an update,
+   * the provider is no longer installed or the version is no longer the newest, was pulled back or couldn't be checked.
    */
   install(params: ProviderKindInstallParams): Promise<ProviderKindInstallation>;
 
@@ -5289,6 +5290,8 @@ export declare class Resources {
   public static readonly automationNoReply: string;
   /** How long TeamRun waits between two looks at GitHub for one automation, in milliseconds. */
   public static readonly automationWatchInterval: number;
+  /** The name of the empty file in the data folder that holds the automations until the database has saved that hold. */
+  public static readonly automationsHeldFileName: string;
   /** How long an event waits for an answer from GitHub before it is dropped, in milliseconds. */
   public static readonly automationAskPeriod: number;
   /** With how many events waiting for a run TeamRun looks for no more. */
@@ -5349,6 +5352,8 @@ export declare class Resources {
   public static readonly automationModeMoved: string;
   /** The refusal of a rule that runs once, whose time has passed. */
   public static readonly automationTimePassed: string;
+  /** What a hold answers when a run couldn't be stopped, or the runs couldn't be read. */
+  public static readonly automationsNotAllStopped: string;
   /** The refusal of a start by hand while the last run works. */
   public static readonly automationStillWorks: string;
   /** The refusal of a start by hand while two others work. */
@@ -11595,6 +11600,11 @@ export declare class Resources {
   public static formatVersionNotOffered(name: string, version: string): string;
 
   /**
+   * Composes why a version wasn't installed while an install of another one runs.
+   */
+  public static formatOtherVersionInstalling(name: string, version: string): string;
+
+  /**
    * Composes why nothing was installed when the newest version couldn't be read.
    */
   public static formatVersionNotChecked(name: string, version: string): string;
@@ -17834,6 +17844,12 @@ export declare class ProviderUpdateRecord {
    */
   public dueAt(): number | null;
   public isDue(now: number): boolean;
+
+  /**
+   * Returns the time from which the version may be installed automatically, in milliseconds since 1970, or `null` when there is no version or
+   * the person cancelled its installation.
+   */
+  public installsAt(): number | null;
   public offered(): ProviderUpdateRecord;
   public failed(): ProviderUpdateRecord;
   public cancelled(): ProviderUpdateRecord;
@@ -17985,12 +18001,18 @@ export declare class ProviderKindsService implements IProviderKindsService {
   public onChecked(listener: (checked: CheckedKind) => void): void;
 
   /**
-   * Calls a listener each time an update of an installed kind ended without failing, with the version, or `null` when the person cancelled it.
+   * Calls a listener each time an installed kind was updated, with the version its installer named, or the one the update was for when the installer named none.
    */
-  public onEnded(listener: (kind: string, version: string | null) => void): void;
+  public onUpdated(listener: (kind: string, version: string) => void): void;
 
   /**
-   * Takes a kind's record, whose last update the kind's installation carries.
+   * Calls a listener each time the person cancelled the update of an installed kind, with the version the update was for.
+   */
+  public onCancelled(listener: (kind: string, version: string) => void): void;
+
+  /**
+   * Sets a kind's update record, which supplies `updatedVersion`, `updatedAt` and `installsAt` of its installation. When `installsAt` changes,
+   * the installation's change event is published.
    */
   public noteUpdated(record: ProviderUpdateRecord): void;
 
@@ -21938,6 +21960,10 @@ export interface IAutomationsService {
   stopAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
   /** Lets an automation use its mode at the level the offer names and leaves it off; refused once either changed. */
   agreeAsync(params: AutomationAgreeParams): Promise<AutomationsPayload>;
+  /**
+   * Stops every run and holds all automations, or lets them start again. A hold that can't be saved holds them too; `isHoldUnsaved` says so.
+   * @throws ServiceException named `ErrorCode.Internal` when a run couldn't be stopped or the runs couldn't be read; the automations are held then too.
+   */
   holdAsync(params: AutomationHoldParams): Promise<AutomationsPayload>;
 }
 
@@ -26747,8 +26773,8 @@ export declare class PushTextsMigration extends SqlMigration {
 }
 
 /**
- * The folders a restore made for files it couldn't put back, and the restored folders with files another program saved there meanwhile, which
- * every chat of the restored folder names until the person says Done.
+ * The folders a restore made for files it couldn't put back, and the restored folders with files it left in place. Every chat of the restored
+ * folder names one until the person says Done or it is gone.
  */
 export interface INotPutBackService {
   /**

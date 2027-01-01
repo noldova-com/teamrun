@@ -40,15 +40,14 @@ describe("OutsidePackagesCommand", () => {
     await writeAsync("src/two/readme.md", "No manifest.");
     await writeAsync("app/package.json", JSON.stringify({ devDependencies: { electron: "44.9.1" } }));
     await writeAsync("app/src/window/package.json", JSON.stringify({ dependencies: { "@noldova/desktop.window": "0.0.1" } }));
-    await writeAsync(OutsidePinsReader.RESOURCES, "  public static readonly grokVersion: string = \"1.0.70\";\n  public static readonly cursorVersion: string = \"2026.10.22-27dcf5f\";\n");
+    await writeAsync(OutsidePinsReader.RESOURCES, "  public static readonly cursorVersion: string = \"2026.10.22-27dcf5f\";\n");
     answers = new Map([
       ["/parse5/latest", "{\"version\":\"8.1.1\"}"],
       ["/@types/node/latest", "{\"version\":\"26.6.12\"}"],
       ["/typescript/latest", "{\"version\":\"7.1.2\"}"],
       ["/rxjs/latest", "{\"version\":\"7.8.2\"}"],
       ["/electron/latest", "{\"version\":\"44.9.1\"}"],
-      ["/grok", "1.0.116\n"],
-      ["/cursor", "curl https://downloads.cursor.com/lab/2026.10.22-27dcf5f/linux/x64/agent-cli-package.tar.gz"]
+      ["/cursor", "curl https://downloads.cursor.com/lab/2026.12.15-99da7c2/linux/x64/agent-cli-package.tar.gz"]
     ]);
     server = createServer((request, response) => {
       const answer = answers.get(request.url ?? "");
@@ -67,7 +66,7 @@ describe("OutsidePackagesCommand", () => {
         callback();
       }
     });
-    command = new OutsidePackagesCommand(output, new OutsidePinsReader(root), new NewestVersionsReader(address, `${address}grok`, `${address}cursor`));
+    command = new OutsidePackagesCommand(output, new OutsidePinsReader(root), new NewestVersionsReader(address, `${address}cursor`));
   });
 
   afterEach(async () => {
@@ -78,7 +77,7 @@ describe("OutsidePackagesCommand", () => {
 
   it("lists what is behind as code, so no name notifies anyone, and apart from it what another package holds back", async () => {
     const file = path.join(root, "list.md");
-    const expected = "| Package | Ours | Newest |\n|---|---|---|\n| `@types/node` | 26.6.6 | 26.6.12 |\n| `Grok` | 1.0.70 | 1.0.116 |\n"
+    const expected = "| Package | Ours | Newest |\n|---|---|---|\n| `@types/node` | 26.6.6 | 26.6.12 |\n| `Cursor` | 2026.10.22-27dcf5f | 2026.12.15-99da7c2 |\n"
       + "\nHeld back:\n\n| Package | Ours | Newest | Why it waits |\n|---|---|---|---|\n| `typescript` | 6.0.3 | 7.1.2 | Angular's compiler allows no newer one |\n";
 
     assert.equal(await command.runAsync([file]), 0);
@@ -90,7 +89,7 @@ describe("OutsidePackagesCommand", () => {
   it("writes no list when only held packages are behind", async () => {
     const file = path.join(root, "list.md");
     answers.set("/@types/node/latest", "{\"version\":\"26.6.6\"}");
-    answers.set("/grok", "1.0.70\n");
+    answers.set("/cursor", "curl https://downloads.cursor.com/lab/2026.10.22-27dcf5f/linux/x64/agent-cli-package.tar.gz");
 
     assert.equal(await command.runAsync([file]), 0);
 
@@ -104,12 +103,12 @@ describe("OutsidePackagesCommand", () => {
     answers.set("/rxjs/latest", "{\"version\":\"| x |\"}");
     await assert.rejects(command.runAsync([]), /rxjs\/latest names no version\.$/u);
     answers.set("/rxjs/latest", "{\"version\":\"7.8.2\"}");
-    answers.set("/grok", "<html>");
-    await assert.rejects(command.runAsync([]), /grok names no version\.$/u);
+    answers.set("/cursor", "<html>");
+    await assert.rejects(command.runAsync([]), /cursor names no version\.$/u);
   });
 
   it("fails when the providers' resources name no version of a program", async () => {
-    await writeAsync(OutsidePinsReader.RESOURCES, "  public static readonly grokVersion: string = \"1.0.70\";\n");
+    await writeAsync(OutsidePinsReader.RESOURCES, "export class Resources {}\n");
 
     await assert.rejects(command.runAsync([]), /names no version of Cursor\.$/u);
   });

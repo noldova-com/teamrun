@@ -168,16 +168,6 @@ export class UsageFormatterService {
     return Object.isNull(until) || Date.parse(until) <= this.clock.now() ? null : this.usedUpResetOf(Date.parse(until));
   }
 
-  public leftLabel(usage: PlanUsage | null, pool: string | null = null): string | null {
-    if (Object.isNull(usage))
-      return null;
-    if (usage.usedUp)
-      return this.usedUpLabel(usage, pool);
-    const used = UsageFormatterService.shownOf(usage).filter(t => !t.unlimited && Object.isNull(t.balance))
-      .map(t => UsageFormatterService.shownPercent(t) ?? UsageFormatterService.countPercent(t));
-    return used.length === 0 ? null : Resources.formatPercentLeft(Resources.fullPercent - Math.max(...used));
-  }
-
   public usedUpState(until: string | null): string {
     return this.withBack(Resources.usedUpLabel, until);
   }

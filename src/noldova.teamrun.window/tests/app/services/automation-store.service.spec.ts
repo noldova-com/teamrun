@@ -64,6 +64,21 @@ describe("AutomationStoreService", () => {
     expect(store.shown()?.isHeld).toBe(false);
   });
 
+  it("keeps what the runtime told while a list was on its way, since that list may be older", async () => {
+    const late = new DeferredResponse();
+    create(t => t.answer(MethodName.AutomationList, () => late.promise));
+    context.emit(EventName.AutomationsChanged, payload(false).toJson());
+    late.resolve(payload(true).toJson());
+    await late.promise;
+    await Wait.until(() => expect(context.allParametersOf(MethodName.AutomationList)).toHaveLength(1));
+    const kept = store.shown()?.isHeld;
+    context.answer(MethodName.AutomationList, () => payload(true).toJson());
+    EngineResync.request(context);
+
+    await Wait.until(() => expect(store.shown()?.isHeld).toBe(true));
+    expect(kept).toBe(false);
+  });
+
   it("sends each change, shows what it answers and says while one runs that it is busy", async () => {
     create();
     await Wait.until(() => expect(store.shown()?.isHeld).toBe(false));

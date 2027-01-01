@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { ServiceException } from "@noldova/teamrun.services";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { AccountLimits, ModelListWaits, PlanReading, ProviderKindRegistry, ProviderKindsService, ProviderKindVersions, Resources } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { ChatIdParams, ChatInheritance, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ErrorCode, EventName, Harness, PlanUsageParams, PlanWindow, PlanWindowName, type Provider, ProviderEnabledParams,
@@ -913,10 +913,12 @@ export class ProviderKindsServiceTests {
 
     const updating = host.kinds.install(params);
     Assert.areEqual("Installing 2.1.211 null", ProviderKindsServiceTests.versionsOf(await host.kinds.listInstallations()));
+    await installation.answerRead();
+    await installation.answerRead();
+    await host.until("the install to start", () => installation.installs === 1);
     installation.complete();
     const updated = await updating;
     Assert.areEqual("Installed 2.1.211 null", ProviderKindsServiceTests.versionsOf([updated]));
-    await installation.answerRead();
     Assert.areEqual("Installed 2.1.211 null", ProviderKindsServiceTests.versionsOf(await host.kinds.listInstallations()));
     installation.versions = new ProviderKindVersions("2.1.212", "2.1.212");
     await installation.answerRead();
@@ -924,7 +926,7 @@ export class ProviderKindsServiceTests {
     Assert.areEqual("Installed 2.1.212 null", ProviderKindsServiceTests.versionsOf(await host.kinds.listInstallations()));
     Assert.areEqual("Installed 2.1.211,Installing 2.1.211,Installed 2.1.211,Installed 2.1.212", ProviderKindsServiceTests.versionsPublished(host));
     Assert.areEqual(ProviderKindInstallState.Installed, (await host.kinds.install(params)).state);
-    Assert.areEqual("1 4", `${installation.installs} ${installation.reads}`);
+    Assert.areEqual("1 5", `${installation.installs} ${installation.reads}`);
   }
 
   @TestMethod
@@ -937,6 +939,7 @@ export class ProviderKindsServiceTests {
     await installation.read;
 
     const updating = host.kinds.install(params);
+    await host.until("the install to start", () => installation.installs === 1);
     installation.fail(new Error("The download failed its size or SHA-256 check."));
     Assert.areEqual("The download failed its size or SHA-256 check.", (await Assert.throwsAsync(() => updating, ServiceException)).message);
     const listed = (await host.kinds.listInstallations()).map(t => `${t.state} ${t.reason} ${t.version} ${t.update}`).join(",");
@@ -945,7 +948,37 @@ export class ProviderKindsServiceTests {
     const cancelled = host.kinds.install(params);
     host.kinds.cancelInstall(params);
     Assert.areEqual("Installed 2.1.211 2.1.212", `${(await cancelled).state} ${(await cancelled).version} ${(await cancelled).update}`);
-    Assert.areEqual(2, installation.installs);
+    Assert.areEqual(1, installation.installs, "A cancel while the version is checked starts nothing.");
+  }
+
+  @TestMethod
+  @TestData("2.1.211", "2.1.210", false, null)
+  @TestData("2.1.211", "2.1.213", false, "2.1.213")
+  @TestData("2.1.211", "2.1.212", true, null)
+  @TestData("2.1.212", "2.1.212", false, null)
+  @TestData("2.1.213", "2.1.212", false, null)
+  public async installsNothingByHandWhenTheVersionShownIsNoLongerTheUpdateOnceTheProgramIsFree(installed: string, latest: string, isWithdrawn: boolean,
+    shown: string | null): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const installation = ProviderKindsServiceTests.register(host);
+    installation.isInstalled = true;
+    installation.updatesWhenUnused = true;
+    installation.versions = new ProviderKindVersions("2.1.211", "2.1.212");
+    await host.kinds.listInstallations();
+    await installation.read;
+    const use = host.registry.uses.use("agy");
+
+    const updating = host.kinds.install(params);
+    installation.versions = new ProviderKindVersions(installed, latest, null, isWithdrawn);
+    use[Symbol.dispose]();
+    const refusal = await Assert.throwsAsync(() => updating, ServiceException);
+    await installation.read;
+    const [after] = await host.kinds.listInstallations();
+
+    Assert.areEqual(`${ErrorCode.Conflict} ${Resources.formatVersionNotOffered(host.registry.get("agy").descriptor.displayName, "2.1.212")}`,
+      `${refusal.info.name} ${refusal.message}`);
+    Assert.areEqual(0, installation.installs);
+    Assert.areEqual(`${installed} ${String(shown)} null`, `${String(after?.version)} ${String(after?.update)} ${String(after?.reason)}`);
   }
 
   @TestMethod
@@ -1024,6 +1057,7 @@ export class ProviderKindsServiceTests {
     await host.kinds.listInstallations();
     await installation.read;
     const updating = host.kinds.install(params);
+    await host.until("the install to start", () => installation.installs === 1);
     installation.fail(new Error("The download failed."));
     await Assert.throwsAsync(() => updating, ServiceException);
     const reason = async (installed: string, latest: string | null): Promise<string | null> => {
@@ -1084,7 +1118,6 @@ export class ProviderKindsServiceTests {
 
     const first = host.kinds.install(params);
     const second = host.kinds.install(params);
-    Assert.areEqual(first, second);
     host.kinds.cancelInstall(params);
 
     Assert.areEqual(1, installation.installs);

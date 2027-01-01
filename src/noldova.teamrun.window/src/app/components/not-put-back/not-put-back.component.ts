@@ -60,6 +60,14 @@ export class NotPutBackComponent {
     });
   }
 
+  protected press(event: KeyboardEvent, notice: NotPutBackNotice): void {
+    if (!Resources.heldKeys.includes(event.key))
+      return;
+    event.preventDefault();
+    if (!event.repeat)
+      void this.showAsync(notice);
+  }
+
   protected async showAsync(notice: NotPutBackNotice): Promise<void> {
     try {
       await this.context.showInFolderAsync(notice.path);

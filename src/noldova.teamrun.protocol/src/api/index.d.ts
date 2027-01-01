@@ -959,8 +959,8 @@ export declare enum MethodName {
    */
   ProviderToolList = "ProviderToolList",
   /**
-   * Installs a provider, or joins the install already running for it. Parameters: `ProviderKindParams`. Result: the `ProviderKindInstallation` once
-   * it ends: `Installed`, or `NotInstalled` when it was cancelled. A failed install fails the request with its reason, which the next
+   * Installs or updates a provider, or joins the install already running for it. Parameters: `ProviderKindInstallParams`.
+   * Result: the `ProviderKindInstallation` as it stands once the install ends. A failed install fails the request with its reason, which the next
    * `ProviderKindInstallation` also carries.
    */
   ProviderKindInstall = "ProviderKindInstall",
@@ -1667,7 +1667,7 @@ export declare enum MethodName {
    */
   PersonFlagDone = "PersonFlagDone",
   /**
-   * Lists the folders with files a restore couldn't put back or left where another program saved them, of every project and chat, the oldest
+   * Lists the folders with files a restore couldn't put back or left in place, of every project and chat, the oldest
    * first: those the person hasn't said
    * Done to and that are still there. Parameters: `null`. Result: `NotPutBackList`.
    */
@@ -1891,7 +1891,8 @@ export declare enum MethodName {
   AutomationStop = "AutomationStop",
   /**
    * Stops every run and holds all automations, or lets them start again, and publishes `AutomationsChanged`.
-   * Parameters: `AutomationHoldParams`. Result: `AutomationsPayload`.
+   * Parameters: `AutomationHoldParams`. Result: `AutomationsPayload`, whose `isHoldUnsaved` is `true` when the hold couldn't be saved yet; `Internal` when a run
+   * couldn't be stopped or the runs couldn't be read, with the automations held all the same.
    */
   AutomationHold = "AutomationHold",
   /**
@@ -2122,7 +2123,7 @@ export declare enum EventName {
    */
   PersonFlagsChanged = "PersonFlagsChanged",
   /**
-   * A restore made a folder for files it couldn't put back or left files where another program saved them, the person said Done to one, or one
+   * A restore made a folder for files it couldn't put back or left files in place, the person said Done to one, or one
    * turned out to be gone. Payload: `null`;
    * `NotPutBackList` gives them.
    */
@@ -2387,6 +2388,12 @@ export declare class Resources {
   public static readonly runsField: string;
   /** Wire field name of `AutomationsPayload.isHeld`. */
   public static readonly isHeldField: string;
+  /** Wire field name of `AutomationsPayload.isHoldUnsaved`. */
+  public static readonly isHoldUnsavedField: string;
+  /** Wire field name of `AutomationsPayload.isHoldLostOnClose`. */
+  public static readonly isHoldLostOnCloseField: string;
+  /** Wire field name of `AutomationsPayload.isHoldUnknown`. */
+  public static readonly isHoldUnknownField: string;
   /** Wire field name of `AutomationsPayload.areAgentsStopped`. */
   public static readonly areAgentsStoppedField: string;
   /** The note of an automation on GitHub while nobody is signed in there; the page shows it once for all of them. */
@@ -3928,6 +3935,8 @@ export declare class Resources {
    */
   public static readonly waitingField: string;
   public static readonly updatedVersionField: string;
+  /** Wire field name of `ProviderKindInstallation.installsAt`. */
+  public static readonly installsAtField: string;
   /**
    * Name of a permission detail's field that marks it shown without its label: `isBare`.
    */
@@ -6562,19 +6571,29 @@ export declare class AutomationsPayload {
   public readonly automations: readonly Automation[];
   /** The last runs, the newest first. */
   public readonly runs: readonly AutomationRun[];
-  /** Whether the person stopped all of them. */
+  /** Whether a person stopped them all, so that none starts. */
   public readonly isHeld: boolean;
   /** Whether the app's own Stop agents is on, which keeps them from starting too. */
   public readonly areAgentsStopped: boolean;
+  /** Whether a person's stop of them all isn't saved in the database yet; the runtime tries again until it is. */
+  public readonly isHoldUnsaved: boolean;
+  /** Whether a stop may end when TeamRun closes, because no write of it, to the database or to the file beside it, is confirmed. */
+  public readonly isHoldLostOnClose: boolean;
+  /** Whether TeamRun couldn't read whether a person stopped them all. */
+  public readonly isHoldUnknown: boolean;
   /**
    * Initializes a validated instance.
    * @param automations The automations, by name.
    * @param runs The last runs, the newest first.
-   * @param isHeld Whether the person stopped all of them.
+   * @param isHeld Whether a person stopped them all.
    * @param areAgentsStopped Whether the app's own Stop agents is on; `false` by default.
+   * @param isHoldUnsaved Whether a person's stop of them all isn't saved in the database yet; `false` by default.
+   * @param isHoldLostOnClose Whether that stop may end when TeamRun closes; `false` by default.
+   * @param isHoldUnknown Whether TeamRun couldn't read whether a person stopped them all; `false` by default.
    * @throws ArgumentException when a value does not fit its field.
    */
-  public constructor(automations: readonly Automation[], runs: readonly AutomationRun[], isHeld: boolean, areAgentsStopped?: boolean);
+  public constructor(automations: readonly Automation[], runs: readonly AutomationRun[], isHeld: boolean, areAgentsStopped?: boolean, isHoldUnsaved?: boolean,
+    isHoldLostOnClose?: boolean, isHoldUnknown?: boolean);
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): AutomationsPayload;
   /** Returns the wire representation. */
@@ -14130,7 +14149,7 @@ export declare class UnusedCheckpointsDeleteResult {
   public readonly outcome: UnusedCheckpointsOutcome;
   /**
    * The folders that giving up a stopped restore made for files it couldn't put in their place, and then the restored folder itself with the
-   * files another program saved there meanwhile; nearly always none.
+   * files it left in place; nearly always none.
    */
   public readonly notPutBack: readonly FilesNotPutBack[];
   /**
@@ -14207,8 +14226,8 @@ export declare class UnusedCheckpointsFinishResult {
    */
   public readonly paths: readonly string[];
   /**
-   * The folders the restore made for files it couldn't put in their place, and then the restored folder itself with the files another program
-   * saved there meanwhile; nearly always none.
+   * The folders the restore made for files it couldn't put in their place, and then the restored folder itself with the files it left in
+   * place; nearly always none.
    */
   public readonly notPutBack: readonly FilesNotPutBack[];
 
@@ -14238,7 +14257,8 @@ export declare class UnusedCheckpointsFinishResult {
 
 /**
  * A folder a restore made in a chat's folder for files it couldn't put back, since something else is in their place now, or that folder itself
- * with the files another program saved there while the restore was undone (`isInPlace`). The person hasn't said Done yet.
+ * with files left in place while the restore was undone (`isInPlace`): files another program saved, or incomplete copies. The person hasn't
+ * said Done yet.
  *
  * @remarks
  * Instances are immutable. `fromReader` validates untrusted input and reports the offending field's
@@ -14295,7 +14315,7 @@ export declare class NotPutBackNotice {
   public constructor(identity: string, rootPath: string, path: string, folder: string, paths: readonly string[], version: string, mark: string);
 
   /**
-   * Whether the files are still in the restored folder, where another program saved them; `path` is that folder then.
+   * Whether the files were left in place in the restored folder: files another program saved, or incomplete copies. `path` is then that folder.
    */
   public get isInPlace(): boolean;
 
@@ -14315,7 +14335,7 @@ export declare class NotPutBackNotice {
 }
 
 /**
- * The result of `NotPutBackList`: the folders with files a restore couldn't put back or left where another program saved them.
+ * The result of `NotPutBackList`: the folders with files a restore couldn't put back or left in place.
  *
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -14411,7 +14431,7 @@ export declare class NotPutBackDoneParams {
 
 /**
  * A folder a restore made for files it couldn't put in their place, since another program changed what is there, or the restored folder
- * itself, `Resources.restoredFolder`, for files another program saved there while the restore was undone.
+ * itself, `Resources.restoredFolder`, for files left in place while the restore was undone: files another program saved, or incomplete copies.
  */
 export declare class FilesNotPutBack {
   /**
@@ -14432,7 +14452,7 @@ export declare class FilesNotPutBack {
   public constructor(folder: string, paths: readonly string[]);
 
   /**
-   * Whether the files are still in the restored folder, where another program saved them, and not in a folder made for them.
+   * Whether the files were left in place in the restored folder, and aren't in a folder made for them.
    */
   public get isInPlace(): boolean;
 
@@ -16961,7 +16981,11 @@ export declare class ProviderKindInstallParams {
   public readonly kind: string;
 
   /**
-   * The version TeamRun offered, which is installed or nothing is, or `null` for the newest.
+   * The version to update to, as the installation's `update` or TeamRun's notice showed it, or `null` for the newest version of a provider that isn't
+   * installed. When another version is the update by then, the provider is no longer installed, or another version is being installed, nothing is installed and
+   * the request fails. While no install runs, a version that is installed already changes nothing and the request succeeds, also when a newer
+   * one is the update.
+   * `null` for an installed provider means the `update` its installation has when the request arrives.
    */
   public readonly version: string | null;
 
@@ -17112,6 +17136,11 @@ export declare class ProviderKindInstallation {
    * When TeamRun last updated it, as an ISO 8601 time; `null` when `updatedVersion` is.
    */
   public readonly updatedAt: string | null;
+  /**
+   * The ISO 8601 time from which TeamRun may install `update` automatically, or `null` when it won't, such as after the person cancelled it.
+   * The value does not depend on the update settings.
+   */
+  public readonly installsAt: string | null;
 
   /**
    * Initializes the installation.
@@ -17119,11 +17148,11 @@ export declare class ProviderKindInstallation {
    */
   public constructor(kind: string, state: ProviderKindInstallState, reason?: string | null, received?: number, total?: number, version?: string | null,
     update?: string | null, cancellable?: boolean, missingTool?: string | null, foundPath?: string | null, notice?: string | null, waits?: boolean,
-    updatedVersion?: string | null, updatedAt?: string | null);
+    updatedVersion?: string | null, updatedAt?: string | null, installsAt?: string | null);
 
   /**
    * Reads the installation from untrusted JSON carrying `kind`, `state`, the nullable `reason`, `received`, `total`, the nullable `version` and
-   * `update`, `cancellable`, and the nullable `missingTool`, `foundPath`, `notice`, `updatedVersion` and `updatedAt`; a missing one, as from
+   * `update`, `cancellable`, and the nullable `missingTool`, `foundPath`, `notice`, `updatedVersion`, `updatedAt` and `installsAt`; a missing one, as from
    * a sender before it, reads as `null`, and a missing `waits` as `false`.
    * @throws JsonException when a field is missing or invalid; the exception names the field's path.
    */

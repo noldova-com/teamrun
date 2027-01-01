@@ -35,7 +35,8 @@ See [Providers and sign-in](providers.md).
 
 ## What does TeamRun send to Noldova?
 
-Only its update check, which names TeamRun's version, your system and your processor, and once a day adds a mark so Noldova can count the copies in use.
+Only its update check, which names TeamRun's version, your system and your processor.
+A check can also send the word `daily`, which helps us estimate how many copies are in use.
 Settings › **Check for updates** chooses when it checks.
 See [Privacy and network](privacy.md).
 

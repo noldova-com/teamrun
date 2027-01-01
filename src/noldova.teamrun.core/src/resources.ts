@@ -194,6 +194,7 @@ export class Resources {
   public static readonly automationsTable: string = "automations";
   public static readonly automationRunsTable: string = "automationRuns";
   public static readonly automationsHeldPreference: string = "automationsHeld";
+  public static readonly automationsHeldFileName: string = "automations-held";
   public static readonly selectAutomations: string = "SELECT id, json FROM automations ORDER BY id";
   public static readonly upsertAutomation: string = "INSERT INTO automations (id, json, updatedAt) VALUES (?, ?, ?) "
     + "ON CONFLICT (id) DO UPDATE SET json = excluded.json, updatedAt = excluded.updatedAt";
@@ -244,6 +245,9 @@ export class Resources {
   public static readonly automationsFull: string = `There are 50 ${ProtocolResources.automationsWord} already. Delete one first.`;
   public static readonly automationTimePassed: string = "That time has passed. Choose a later one.";
   public static readonly automationsAreHeld: string = `All ${ProtocolResources.automationsWord} are stopped. Resume them first.`;
+  public static readonly automationsHoldUnread: string =
+    `This didn't start, because TeamRun couldn't read whether all ${ProtocolResources.automationsWord} are stopped. Try again later.`;
+  public static readonly automationsNotAllStopped: string = "Some runs couldn't be stopped and may still work.";
   public static readonly automationStillWorks: string = "Its last run still works.";
   public static readonly automationsBusy: string = `Two ${ProtocolResources.automationsWord} already work. Try again when one is done.`;
   public static readonly automationChatBusy: string = "A teammate is working in its chat. Try again when the reply is done.";
@@ -4647,6 +4651,18 @@ export class Resources {
     return `The computer's time zone couldn't be read: ${kind}`;
   }
 
+  public static formatHoldUnread(kind: string): string {
+    return `The ${ProtocolResources.automationsWord} are held, since whether they are couldn't be read: ${kind}`;
+  }
+
+  public static formatHoldMarkKept(kind: string): string {
+    return `The hold of the ${ProtocolResources.automationsWord} is saved, but the file that held them before couldn't be removed: ${kind}`;
+  }
+
+  public static formatHoldNotMarked(kind: string): string {
+    return `The file that holds the ${ProtocolResources.automationsWord} couldn't be written: ${kind}`;
+  }
+
   public static formatAutomationsNotChecked(kind: string): string {
     return `The ${ProtocolResources.automationsWord} couldn't be checked: ${kind}`;
   }
@@ -5459,6 +5475,10 @@ export class Resources {
 
   public static formatVersionNotOffered(name: string, version: string): string {
     return `${name} ${version} is no longer the version to update to, so TeamRun installed nothing.`;
+  }
+
+  public static formatOtherVersionInstalling(name: string, version: string): string {
+    return `TeamRun is already installing another version of ${name}, so it didn't start ${version}.`;
   }
 
   public static formatVersionNotChecked(name: string, version: string): string {

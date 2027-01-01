@@ -3129,8 +3129,8 @@ export class ChatStoreService {
     return this.requestInstall(new ProviderKindInstallParams(kind), report);
   }
 
-  public updateKind(kind: string, version: string): Promise<void> {
-    return this.requestInstall(new ProviderKindInstallParams(kind, version), this.kindFailed(ChatAction.InstallKind, kind));
+  public updateKind(kind: string, version: string, report: (message: string) => void = this.kindFailed(ChatAction.InstallKind, kind)): Promise<void> {
+    return this.requestInstall(new ProviderKindInstallParams(kind, version), report);
   }
 
   public async readFirstLaunch(retry: () => Promise<unknown> = () => this.readFirstLaunch()): Promise<FirstLaunch | null> {

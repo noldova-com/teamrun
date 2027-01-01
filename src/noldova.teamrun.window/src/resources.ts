@@ -330,9 +330,14 @@ export class Resources {
   public static readonly permissionModeLabel: string = "Permission mode";
   public static readonly automationsTitle: string = `${ProtocolResources.automationsWord.charAt(0).toUpperCase()}${ProtocolResources.automationsWord.slice(1)}`;
   public static readonly automationsHint: string = "A teammate starts work by itself while TeamRun is open.";
-  public static readonly automationsHeldNote: string = "Nothing runs now, because all are stopped.";
+  public static readonly automationsHeldNote: string = "Nothing starts now, because all are stopped.";
+  public static readonly automationsHoldUnsavedNote: string = `${Resources.automationsHeldNote} TeamRun couldn't save this yet and keeps trying.`;
+  public static readonly automationsHoldLostOnCloseNote: string = `${Resources.automationsHeldNote} TeamRun couldn't save this and keeps trying. `
+    + "If you close TeamRun now, the automations may run again at the next start.";
+  public static readonly automationsHoldUnknownNote: string = "Nothing starts now, because TeamRun couldn't read whether all are stopped. It keeps trying.";
   public static readonly automationsAgentsStoppedNote: string = "Nothing runs now, because agents are stopped.";
   public static readonly automationsStateSentences: readonly string[] = [Resources.automationsHint, Resources.automationsHeldNote,
+    Resources.automationsHoldUnsavedNote, Resources.automationsHoldLostOnCloseNote, Resources.automationsHoldUnknownNote,
     Resources.automationsAgentsStoppedNote];
   public static readonly noAutomations: string = `No ${ProtocolResources.automationsWord} yet`;
   public static readonly addAutomationLabel: string = `Add ${ProtocolResources.automationWord}`;
@@ -2926,6 +2931,10 @@ export class Resources {
   public static readonly providerUpdatesAsk: string = "Ask";
   public static readonly updateChecksSetting: string = "desktop.updateChecks";
   public static readonly updateChecksOnRequest: string = "OnRequest";
+  public static readonly updateChecksAtStart: string = "AtStart";
+  public static readonly installsLaterStart: string = "at a later start";
+  public static readonly installsNextCheck: string = "at the next check";
+  public static readonly installsToday: string = "today";
   public static readonly signInCheckMilliseconds: number = 300_000;
   public static readonly noEnabledProviders: string = "None is enabled.";
   public static readonly noProviders: string = "None yet. Add one found below, or choose Add provider.";
@@ -4692,13 +4701,14 @@ export class Resources {
   }
 
   public static formatNotPutBack(folders: readonly FilesNotPutBack[]): string {
-    return folders.map(t => t.isInPlace ? Resources.formatLeftInPlace(t.paths)
+    return folders.map(t => t.isInPlace ? Resources.formatLeftInPlace(t.paths, Resources.formatNotPutBackFiles(t.paths))
       : `${Resources.formatOtherVersions(t.paths)} in the folder “${t.folder}”.`).join(" ");
   }
 
   public static formatNotPutBackCount({ isInPlace, paths }: NotPutBackNotice): string {
     if (isInPlace)
-      return `${Resources.formatSavedMeanwhile(paths, paths.length > 1 ? `${paths.length} files` : Resources.formatNotPutBackFiles(paths))} in`;
+      return `${Resources.formatLeftInPlace(paths, paths.length > 1 ? `${paths.length} files` : Resources.formatNotPutBackFiles(paths))} `
+        + `Look at ${paths.length === 1 ? "it" : "them"} in`;
     return `${paths.length > 1 ? `Other versions of ${paths.length} files are` : Resources.formatOtherVersions(paths)} in the folder`;
   }
 
@@ -4728,12 +4738,9 @@ export class Resources {
     return paths.length === 1 ? `Another version of ${names} is` : `Other versions of ${names} are`;
   }
 
-  private static formatLeftInPlace(paths: readonly string[]): string {
-    return `${Resources.formatSavedMeanwhile(paths, Resources.formatNotPutBackFiles(paths))} where that app saved ${paths.length === 1 ? "it" : "them"}.`;
-  }
-
-  private static formatSavedMeanwhile(paths: readonly string[], names: string): string {
-    return `Another app saved ${names} while TeamRun was putting files back. ${paths.length === 1 ? "It's" : "They're"} still`;
+  private static formatLeftInPlace(paths: readonly string[], names: string): string {
+    const [saved, subject] = paths.length === 1 ? ["it", "it"] : ["them", "they"];
+    return `TeamRun left ${names} in place while it was putting files back. Another app may have saved ${saved}, or ${subject} may be incomplete.`;
   }
 
   private static formatNotPutBackFiles(paths: readonly string[]): string {
@@ -5484,10 +5491,6 @@ export class Resources {
     return Object.isNull(percent) ? `${used} of ${allowance} used` : `${used} of ${allowance} used (${percent}%)`;
   }
 
-  public static formatPercentLeft(percent: number): string {
-    return `${percent}% left`;
-  }
-
   public static formatShortPercent(percent: number): string {
     return `${percent}%`;
   }
@@ -5888,8 +5891,12 @@ export class Resources {
     return Object.isNull(known) || Object.isNull(updates) ? known ?? updates : `${known}${Resources.titleSeparator}${updates}`;
   }
 
-  public static formatKindUpdate(version: string): string {
-    return `version ${version} is available`;
+  public static formatInstallsOn(date: string): string {
+    return `on ${date}`;
+  }
+
+  public static formatKindUpdate(version: string, installs: string | null): string {
+    return Object.isNull(installs) ? `version ${version} is available` : `version ${version} installs itself ${installs}`;
   }
 
   public static formatKindInstalledNote(version: string | null): string {

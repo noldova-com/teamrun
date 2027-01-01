@@ -162,6 +162,16 @@ describe("TeammateAccountReader", () => {
     expect(order()?.at(0)).toBe("a1");
   });
 
+  it.each([["a1", "a2"], ["a2", "a1"]])("keeps %s in use while a reply runs on it, and names %s for the next reply once the person chose that one, with usage left on both",
+    async (running, chosen) => {
+      await create(teammate(["a2"]).withWorksOn(new TeammateFallback(chosen)), [plan("a1", 20), plan("a2", 40)], running);
+      context.emit(EventName.MessageCreated, reply(7, running, MessageStatus.Running).toJson());
+
+      expect([accounts()?.inUse.provider.id, accounts()?.next?.provider.id ?? "a1"]).toEqual([running, chosen]);
+      context.emit(EventName.MessageUpdated, reply(7, running, MessageStatus.Completed).toJson());
+      expect(order()).toEqual([chosen, running]);
+    });
+
   it("keeps the account in use in view until a reply starts on another one, whatever account it was prepared for", async () => {
     await create(teammate(["a2", "a3"]), [plan("a1", 99), plan("a2", 2), plan("a3", 5)], "a2");
     const awaiting = (sequence: number, status: MessageStatus): Message => {
