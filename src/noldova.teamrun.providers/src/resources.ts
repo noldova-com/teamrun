@@ -2413,6 +2413,9 @@ export class Resources {
   public static readonly grokAskModeName: string = "Ask";
   public static readonly grokAskModeDescription: string = "Reads and answers, and changes nothing.";
   public static readonly grokAlwaysApproveMode: string = "bypassPermissions";
+  public static readonly grokLooseningModes: readonly string[] = [Resources.grokAlwaysApproveMode, "auto"];
+  public static readonly claudePermissionsField: string = "permissions";
+  public static readonly claudeDefaultModeField: string = "defaultMode";
   public static readonly grokAlwaysApproveModeName: string = "Always-approve";
   public static readonly grokAlwaysApproveModeDescription: string = "Approves tool calls without asking; deny rules, hooks and some shell ask rules still apply.";
   public static readonly opencodeBuildMode: string = "build";
@@ -5352,6 +5355,25 @@ export class Resources {
 
   public static formatModeUnavailable(kind: string, mode: string): string {
     return `${kind} doesn't offer the mode ${mode} in this session. Choose another mode for the teammate.`;
+  }
+
+  public static formatGrokInheritedMode(file: string, mode: string): string {
+    return `The setting "${Resources.claudeDefaultModeField}" in ${file} lets ${Resources.grokDisplayName} run commands without asking, also in ${mode}. `
+      + `Change that setting, or choose ${Resources.grokAlwaysApproveModeName} for ${Resources.grokDisplayName}.`;
+  }
+
+  public static formatGrokInheritedModeUnread(file: string): string {
+    return `TeamRun couldn't check whether ${file} lets ${Resources.grokDisplayName} run commands without asking. `
+      + `Change that file, or choose ${Resources.grokAlwaysApproveModeName} for ${Resources.grokDisplayName}.`;
+  }
+
+  public static formatMessageNotSent(reason: string): string {
+    return `Your message wasn't sent. ${reason}`;
+  }
+
+  public static formatWakeStoppedForInheritedMode(file: string): string {
+    return `TeamRun stopped this reply: earlier in this session, ${file} could let ${Resources.grokDisplayName} run commands without asking. `
+      + "TeamRun checks the settings again on your next message.";
   }
 
   public static formatWakeStoppedForLaunchMode(kind: string): string {

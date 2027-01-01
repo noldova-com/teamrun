@@ -16,6 +16,7 @@ import {
   type AcpPermissionSwitch,
   GrokModelReader,
   GrokSignOutReader,
+  type InheritedMode,
   type IAcpAccountReader,
   type IAcpAgent,
   type IAcpPlanReader,
@@ -85,6 +86,7 @@ export class TestAcpAgent implements IAcpAgent {
   public listsToolsBeforeSession?: (initialized: JsonReader) => boolean;
   public readUntrustedFolder?: (initialized: JsonReader, environment: NodeJS.ProcessEnv, workingDirectory: string | null) => string | null;
   public readMissingTools?: (initialized: JsonReader) => string | null;
+  public readInheritedModeAsync?: (environment: NodeJS.ProcessEnv) => Promise<InheritedMode | null>;
   public isLimitNotice?: (text: string) => boolean;
   public isUsageLimit?: (code: number | null, message: string) => boolean;
 

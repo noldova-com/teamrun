@@ -128,6 +128,7 @@ export { EditPatch } from "../models/edit-patch.js";
 export { CommandResult } from "../models/command-result.js";
 export { CommandSource } from "../models/command-source.js";
 export { HandlerSubscription } from "../models/handler-subscription.js";
+export { InheritedMode } from "../models/inherited-mode.js";
 export { InstructionFile } from "../models/instruction-file.js";
 export { JsonRpcError } from "../models/json-rpc-error.js";
 export { LocatedExecutable } from "../models/located-executable.js";
@@ -298,6 +299,7 @@ export { GrokMcpServersReader } from "../services/grok/grok-mcp-servers.reader.j
 export { GrokSignOutReader } from "../services/grok/grok-sign-out.reader.js";
 export { GrokSteering } from "../services/grok/grok-steering.js";
 export { GrokToolGate } from "../services/grok/grok-tool-gate.js";
+export { GrokInheritedMode } from "../services/grok/grok-inherited-mode.js";
 export { OpencodeAdapter } from "../services/opencode/opencode-adapter.js";
 export { OpencodeAgent } from "../services/opencode/opencode-agent.js";
 export { OpencodeDataFolder } from "../services/opencode/opencode-data-folder.js";
