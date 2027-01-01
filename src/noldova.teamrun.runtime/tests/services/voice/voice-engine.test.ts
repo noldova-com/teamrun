@@ -66,21 +66,24 @@ export class VoiceEngineTests {
   public async dropsTheSentencesOfAStoppedTextAndSaysANewOneUnderTheSameId(): Promise<void> {
     const held = Promise.withResolvers<void>();
     const engine = this.engine(() => Promise.resolve(""), async (text, goesOn) => {
-      if (text === "One.")
+      if (text === "One.") {
+        this.tell("begun");
         await held.promise;
+      }
       this.tell(`said ${text} ${String(goesOn())}`);
     });
 
     VoiceEngineTests.send(engine, VoiceEngineMessage.Say, { index: 0, text: "One." });
     VoiceEngineTests.send(engine, VoiceEngineMessage.Say, { index: 1, text: "Two." });
     VoiceEngineTests.send(engine, VoiceEngineMessage.SayEnd);
+    await this.untilAsync("begun");
     VoiceEngineTests.send(engine, VoiceEngineMessage.SayStop);
     held.resolve();
     VoiceEngineTests.send(engine, VoiceEngineMessage.Say, { index: 0, text: "Three." });
     VoiceEngineTests.send(engine, VoiceEngineMessage.SayEnd);
     await this.untilAsync("Said a");
 
-    Assert.areEqual("said One. false;said Three. true;Sound a 0 3600;Said a", this.told.join(";"));
+    Assert.areEqual("begun;said One. false;said Three. true;Sound a 0 3600;Said a", this.told.join(";"));
   }
 
   @TestMethod

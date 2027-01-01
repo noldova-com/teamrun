@@ -163,6 +163,9 @@ export class VoiceProcessTests {
   private static sentTo(started: FakeOwnedProcess | undefined): string {
     const input = started?.input;
     Assert.isInstanceOf(input, PassThrough);
-    return String(input.read());
+    const chunks: string[] = [];
+    for (let chunk: unknown = input.read(); !Object.isNull(chunk); chunk = input.read())
+      chunks.push(String(chunk));
+    return chunks.join("");
   }
 }
