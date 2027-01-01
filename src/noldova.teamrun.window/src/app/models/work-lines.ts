@@ -67,11 +67,13 @@ export class WorkLines {
       if (running.take(message, asked, t => this.isAskedAfterPersonWrote(message, t)))
         continue;
       const requests = asked.filter(t => !running.holds(t));
-      if (WorkLines.isNote(message) || requests.length > 0 && !this.isAskedAfterPersonWrote(message, requests) || isFrom && !WorkLines.hasNote(message) || isElsewhere && message.author !== MessageAuthor.User && !this.reasons.leaves(message)) {
+      const keepsPlace = NoteRows.marksPlace(message);
+      if (!keepsPlace && (WorkLines.isNote(message) || requests.length > 0 && !this.isAskedAfterPersonWrote(message, requests)
+        || isFrom && !WorkLines.hasNote(message) || isElsewhere && message.author !== MessageAuthor.User && !this.reasons.leaves(message))) {
         group.push(message);
         continue;
       }
-      if (message.author === MessageAuthor.Provider) {
+      if (message.author === MessageAuthor.Provider && !keepsPlace) {
         followed.set(group, message);
         running.add(message);
       }
@@ -399,7 +401,7 @@ export class WorkLines {
 
   private rowAbove(sequence: number): Message | null {
     const row = this.source.rowAt(sequence);
-    return row?.author === MessageAuthor.TeamRun ? this.rowAbove(sequence - 1) : row;
+    return row?.author === MessageAuthor.TeamRun && !NoteRows.marksPlace(row) ? this.rowAbove(sequence - 1) : row;
   }
 
   private isWaitingRevealed(run: WorkRun): boolean {
@@ -736,7 +738,7 @@ export class WorkLines {
   }
 
   private static isNote(message: Message): boolean {
-    return message.author === MessageAuthor.TeamRun && !Object.isNull(NoteRows.noteOf(message)) && Object.isNull(WaitingNote.of(message));
+    return message.author === MessageAuthor.TeamRun && NoteRows.isLine(message) && Object.isNull(WaitingNote.of(message));
   }
 
   public static firstWords(text: string): string {

@@ -17,6 +17,7 @@ import type { ChatStoreService } from "../services/chat-store.service";
 import type { FormatterService } from "../services/formatter.service";
 import { TimeFormatService } from "../services/time-format.service";
 import { ApprovalPermission } from "./approval-permission";
+import { NoteRows } from "./note-rows";
 import type { ReplySection } from "./reply-section";
 import { RunningWork } from "./running-work";
 
@@ -49,8 +50,9 @@ export class MessageHeaders {
   }
 
   public startsName(before: Message, message: Message): boolean {
-    return message.status === MessageStatus.Failed || !Object.isNull(this.statusLabelOf(message)) || message.sender?.outside === true
-      || !this.isSameAuthor(before, message) || before.status !== MessageStatus.Moved && !MessageHeaders.isSameRun(before, message);
+    return [before, message].some(t => NoteRows.marksPlace(t)) || message.status === MessageStatus.Failed || !Object.isNull(this.statusLabelOf(message))
+      || message.sender?.outside === true || !this.isSameAuthor(before, message)
+      || before.status !== MessageStatus.Moved && !MessageHeaders.isSameRun(before, message);
   }
 
   public isSameAuthor(before: Message, message: Message): boolean {
