@@ -10261,8 +10261,8 @@ export declare class ClaudeProjectSetup {
  * server or hook Claude Code starts itself gets it.
  */
 export declare class ClaudeAdapter implements IProviderAdapter {
-  /** Receives a catalog read by a turn to check whether the chosen model supports its speed. */
-  public keepSpeedCatalogAsync: ((provider: Provider, list: ProviderModelList) => Promise<void>) | null;
+  /** Runs a turn's read of the catalog that shows whether the chosen model supports its speed, and may keep the catalog. */
+  public readSpeedCatalogAsync: ((provider: Provider, read: () => Promise<ProviderModelList>) => Promise<ProviderModelList>) | null;
   /**
    * `true`: its turns take TeamRun's tools.
    */
@@ -16717,6 +16717,12 @@ export declare class PiAdapter implements IProviderAdapter {
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, extensionDirectory: string, starter: IProcessStarter, runner: CommandRunner,
     timings: ProviderTimings, versionReader: ExecutableVersionReader, locate?: () => ProcessCommand | null, promptTimeout?: number, idleTimer?: ITimer,
     npm?: NpmFoundInstallation | null, apiKeys?: IProviderApiKeys | null, keyFolder?: string);
+
+  /**
+   * Drops the lists of models kept for the provider's folder, and keeps none whose read is still running.
+   * @param provider The provider as it was before its account changed.
+   */
+  public leaveAccount(provider: Provider): void;
 
   /**
    * Stops every Pi process of the provider, kept or running, fails one still starting with `Resources.piProviderReleased` and a running sign-in

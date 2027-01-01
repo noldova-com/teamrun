@@ -539,7 +539,8 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
       async (t, transaction) => this.canReply(await this.providers.findAsync(t, transaction)), timer,
       async (t, model, transaction) => this.limitPoolOf(await this.providers.findAsync(t, transaction), model),
       async (t, transaction) => (await this.providers.findAsync(t, transaction))?.kind ?? String.empty);
-    this.orders = new AccountOrders(context, providers, t => this.readsLimits(t), (t, model, transaction) => this.offers(t, model, transaction));
+    this.orders = new AccountOrders(context, providers, t => this.readsLimits(t),
+      (accounts, model, transaction) => this.lackingAsync(accounts, model, transaction));
     this.questionRouter = sustain;
     this.accounts = new ReplyAccounts(services, sustain, this.orders, callbacks);
     this.teammateReplies = new TeammateReplies(services, this.accounts, callbacks);
@@ -1924,11 +1925,20 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     return Object.isNull(provider.serverAddress) && this.registry.has(provider.kind) && this.registry.get(provider.kind).descriptor.reportsLimits;
   }
 
-  private offers(provider: Provider, model: string, transaction?: SqlTransaction): boolean {
-    if (Object.isUndefined(transaction) && this.canReply(provider))
-      void this.keptModels.ofAsync(provider);
-    const models = this.keptModels.knownOf(provider);
-    return models.length === 0 || !Object.isUndefined(ProviderModel.findIn(models, model));
+  private async lackingAsync(accounts: readonly Provider[], model: string, transaction?: SqlTransaction): Promise<readonly string[]> {
+    const lacking: string[] = [];
+    const unknown: Provider[] = [];
+    for (const provider of accounts) {
+      if (Object.isUndefined(transaction) && this.canReply(provider))
+        void this.keptModels.ofAsync(provider);
+      const models = this.keptModels.knownOf(provider);
+      if (models.length === 0)
+        unknown.push(provider);
+      else if (Object.isUndefined(ProviderModel.findIn(models, model)))
+        lacking.push(provider.id);
+    }
+    const saved = unknown.length === 0 ? [] : await this.registry.savedLackingAsync?.(unknown, model, transaction) ?? [];
+    return [...lacking, ...saved];
   }
 
   private async offeredOnAsync(provider: Provider, settings: ChatMemberSettings): Promise<ChatMemberSettings | null> {

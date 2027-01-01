@@ -924,6 +924,16 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Only the command-line client can call `teamrun.teammateAsk`, `teamrun.modelAsk`, `teamrun.askTeammateList` and `teamrun.askProviderList`.
   The lists read saved choices without starting a provider or checking sign-in.
   `AskCatalogs` keeps only model ids, names, efforts and defaults in `askModels` in each provider's record after a complete read.
+  Beside them, `askModelNames` keeps every name the ordinary list knows a model by, such as an alias or a model that can't be used now, without the private ones.
+  While an account has no list in memory, the choice of an account for a teammate goes by these names, and discovery checks them without starting a provider.
+  An account without saved names, or a private name missing from them, rules out no account.
+  A nonempty list in memory takes precedence.
+  A complete ordinary read saves the names only for an account marked signed in, for Pi too, whatever becomes of its read of the question list.
+  While the account isn't marked so, such as after a failed check, an ordinary read leaves no saved names, and they return with the next read after a sign-in.
+  Saved names count while the account is signed in and its recorded identity matches the one saved with them, also after a restart.
+  A missing plan, or another missing part, matches only if it was missing both times.
+  When TeamRun records a change of the account or plan, it drops the names in the same transaction, and a read that began before the change saves nothing.
+  Pi's adapter then also drops the lists and the default model it keeps in memory for the account, and a read that began before changes none of them.
   Pi returns its ordinary list immediately and reads the models available without extensions in the background once per refresh.
   A newer complete question catalog takes precedence over an older read still in progress.
   A failed or partial read leaves the last list intact.

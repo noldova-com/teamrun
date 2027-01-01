@@ -634,6 +634,10 @@ export class ProvidersServiceTests {
     const limits = new AccountLimits(host.context);
     const changed: string[] = [];
     host.providers.onAccountChanged(t => changed.push(`${t.id} ${t.authStatus} ${host.listener.count(EventName.ProviderUpdated)}`));
+    const left: string[] = [];
+    host.adapter.leaveAccount = t => {
+      left.push(t.id);
+    };
     const checkAsync = async (check: SignInCheck): Promise<void> => {
       host.adapter.signInCheck = check;
       await host.providers.checkAsync(new ProviderIdParams(provider.id));
@@ -649,6 +653,7 @@ export class ProvidersServiceTests {
     Assert.areEqual(!isOther, await limits.isOutAsync(new LimitedAccount(provider.id), 0, null));
     Assert.isTrue(await limits.isOutAsync(new LimitedAccount("spare"), 0, null));
     Assert.areEqual(isOther ? `${provider.id} ${status} ${updates}` : "", changed.join());
+    Assert.areEqual(isOther ? provider.id : "", left.join());
   }
 
   @TestMethod

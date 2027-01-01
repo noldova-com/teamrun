@@ -178,7 +178,7 @@ export class ProvidersService implements IProvidersService {
       const json = JSON.stringify(provider.toJson());
       await transaction.executeAsync(new SqlQuery(Resources.updateProvider, [json, now, provider.id]));
       await this.context.database.changeFeed.appendAsync(ChangeEntity.Provider, provider.id, ChangeOperation.Update, json, transaction);
-      await this.forgetLimitsAsync(current, provider, transaction);
+      await this.forgetAccountAsync(current, provider, transaction);
       return provider;
     });
     for (const previous of before)
@@ -267,7 +267,7 @@ export class ProvidersService implements IProvidersService {
       const json = JSON.stringify(result.toJson());
       await transaction.executeAsync(new SqlQuery(Resources.updateProvider, [json, now, result.id]));
       await this.context.database.changeFeed.appendAsync(ChangeEntity.Provider, result.id, ChangeOperation.Update, json, transaction);
-      await this.forgetLimitsAsync(current, result, transaction);
+      await this.forgetAccountAsync(current, result, transaction);
       this.recordedChecks.set(provider.id, check);
       before.push(current);
       return result;
@@ -682,9 +682,12 @@ export class ProvidersService implements IProvidersService {
     return provider;
   }
 
-  private async forgetLimitsAsync(before: Provider, after: Provider, transaction: SqlTransaction): Promise<void> {
-    if (this.accounts.isChange(before, after))
-      await transaction.executeAsync(new SqlQuery(Resources.deleteAccountLimit, [after.id]));
+  private async forgetAccountAsync(before: Provider, after: Provider, transaction: SqlTransaction): Promise<void> {
+    if (!this.accounts.isChange(before, after))
+      return;
+    this.registry.leaveAccount(before);
+    await transaction.executeAsync(new SqlQuery(Resources.deleteAccountLimit, [after.id]));
+    await transaction.executeAsync(new SqlQuery(Resources.forgetModelNames, [after.id]));
   }
 
   private async changeAsync(providerId: string, change: (provider: Provider) => Provider): Promise<Provider> {
@@ -696,7 +699,7 @@ export class ProvidersService implements IProvidersService {
       const json = JSON.stringify(provider.toJson());
       await transaction.executeAsync(new SqlQuery(Resources.updateProvider, [json, now, provider.id]));
       await this.context.database.changeFeed.appendAsync(ChangeEntity.Provider, provider.id, ChangeOperation.Update, json, transaction);
-      await this.forgetLimitsAsync(current, provider, transaction);
+      await this.forgetAccountAsync(current, provider, transaction);
       before.push(current);
       return provider;
     });

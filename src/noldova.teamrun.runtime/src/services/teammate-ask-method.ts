@@ -86,9 +86,8 @@ export class TeammateAskMethod implements IMethodHandler {
     try {
       signal.throwIfAborted();
       if (direct && !Object.isNull(model)) {
-        const catalog = await this.registry.usingAsync(adapter, () => adapter instanceof PiAdapter
-          ? adapter.listModels(provider, true, null, null, true) : adapter.listModels(provider, true), signal);
-        await this.registry.keepCatalogAsync?.(provider, catalog, true);
+        const catalog = await this.registry.keepingAsync(provider, () => this.registry.usingAsync(adapter, () => adapter instanceof PiAdapter
+          ? adapter.listModels(provider, true, null, null, true) : adapter.listModels(provider, true), signal), true);
         signal.throwIfAborted();
         if (catalog.signedIn === false)
           return Resources.askSignIn;

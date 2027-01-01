@@ -74,5 +74,6 @@ export interface IProviderAdapter {
   compactsOwnSessionAt?(windowTokens: number): boolean;
   formatQuestionReply?(replyTo: string, question: string, answer: string): string;
   releaseProviderAsync?(provider: Provider): Promise<void>;
+  leaveAccount?(provider: Provider): void;
   shutdown(): Promise<void>;
 }

@@ -436,11 +436,12 @@ export class RuntimePart implements IRuntimePart {
     this.registry = registry;
     const failed = () => context.log.write(Resources.askModelsNotSaved);
     const askCatalogs = new AskCatalogs(database.database.connection, registry, failed);
-    registry.keepCatalogAsync = (account, list, isolated) => askCatalogs.saveAsync(account, list, isolated)
+    registry.keepCatalogAsync = (owner, list, isolated, account) => askCatalogs.saveAsync(owner, list, isolated, account)
       .catch(failed);
+    registry.savedLackingAsync = (accounts, model, transaction) => askCatalogs.lackingAsync(accounts, model, transaction);
     for (const adapter of registry.all())
       if (adapter instanceof ClaudeAdapter)
-        adapter.keepSpeedCatalogAsync = registry.keepCatalogAsync;
+        adapter.readSpeedCatalogAsync = (owner, read) => registry.keepingAsync(owner, read);
     const attachments = new AttachmentStore(database.dataDirectory);
     const drafts = new DraftsService(database, attachments, context.log);
     const background = new ModuleDatabaseReader(context.database, new ConnectionReader(database));
