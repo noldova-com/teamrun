@@ -53,13 +53,15 @@ LICENSE file in the root directory of this source tree.
         (click)="lookAgain()">{{ resources.tryAgainLabel }}</button>
     </div>
   }
-  <p class="nol-teamrun-muted nol-teamrun-add-folder">
-    <span class="nol-teamrun-add-folder-text">{{ folderNote() }}</span>
-    <button type="button" nol-button class="nol-teamrun-use-folder" [variant]="text" [disabled]="busy()" (click)="pickFolder()">{{ resources.useExistingFolderLabel }}</button>
-    @if (takesServerAddress() && !showsServerAddress()) {
-      <button type="button" nol-button class="nol-teamrun-use-server" [variant]="text" [disabled]="busy()" (click)="openServerAddress()">{{ resources.useOwnServerLabel }}</button>
-    }
-  </p>
+  <div class="nol-teamrun-add-folder">
+    <p class="nol-teamrun-muted nol-teamrun-add-folder-text">{{ folderNote() }}</p>
+    <div class="nol-teamrun-add-folder-actions">
+      <button type="button" nol-button class="nol-teamrun-use-folder" [variant]="text" [disabled]="busy()" (click)="pickFolder()">{{ resources.useExistingFolderLabel }}</button>
+      @if (takesServerAddress() && !showsServerAddress()) {
+        <button type="button" nol-button class="nol-teamrun-use-server" [variant]="text" [disabled]="busy()" (click)="openServerAddress()">{{ resources.useOwnServerLabel }}</button>
+      }
+    </div>
+  </div>
   @if (showsServerAddress()) {
     <label class="nol-teamrun-field">
       <span class="nol-teamrun-field-label">{{ resources.serverAddressLabel }}</span>

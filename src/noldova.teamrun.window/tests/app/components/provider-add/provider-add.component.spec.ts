@@ -159,8 +159,17 @@ describe("ProviderAddComponent", () => {
 
     expect([shown(), part.text(".nol-teamrun-use-server")]).toEqual([[true, false, false], "Use your own server"]);
     expect([server?.top, (server?.left ?? 0) >= (folder?.right ?? 0)]).toEqual([folder?.top, true]);
+    const [note, label] = [".nol-teamrun-add-folder-text", ".nol-teamrun-use-folder .nol-button-label"].map(t => part.one(t).getBoundingClientRect());
+    expect(Math.abs((label?.left ?? 0) - (note?.left ?? 0))).toBeLessThanOrEqual(1);
+    const root = part.root;
+    root.style.display = "block";
+    root.style.height = `${(server?.bottom ?? 0) - root.getBoundingClientRect().top}px`;
+    root.style.overflow = "auto";
     part.useServer.click();
     await Wait.until(() => expect(document.activeElement).toBe(part.addressField));
+    const view = root.getBoundingClientRect();
+    expect(part.one(".nol-teamrun-add-foot").getBoundingClientRect().bottom).toBeLessThanOrEqual(view.bottom + 1);
+    expect(part.addressField.getBoundingClientRect().top).toBeGreaterThanOrEqual(view.top - 1);
     expect(shown()).toEqual([false, true, true]);
 
     part.typeAddress("http://127.0.0.1:11434");

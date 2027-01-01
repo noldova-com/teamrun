@@ -222,7 +222,7 @@ export class ProviderAddComponent {
 
   protected openServerAddress(): void {
     this.serverOpened.set(true);
-    afterNextRender(() => this.addressField().nativeElement.focus(), { injector: this.injector });
+    this.bringIntoView(this.addressField);
   }
 
   protected editLabel(): void {
@@ -282,11 +282,15 @@ export class ProviderAddComponent {
   }
 
   private showForm(): void {
+    this.bringIntoView(this.labelField);
+  }
+
+  private bringIntoView(field: Signal<ElementRef<HTMLInputElement>>): void {
     afterNextRender(() => {
-      const name = this.labelField().nativeElement;
-      name.focus({ preventScroll: true });
+      const input = field().nativeElement;
+      input.focus({ preventScroll: true });
       this.foot().nativeElement.scrollIntoView({ block: Resources.providerFormScrollBlock });
-      name.scrollIntoView({ block: Resources.providerFormScrollBlock });
+      input.scrollIntoView({ block: Resources.providerFormScrollBlock });
     }, { injector: this.injector });
   }
 
