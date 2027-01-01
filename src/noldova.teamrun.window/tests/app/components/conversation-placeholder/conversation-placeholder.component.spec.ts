@@ -318,8 +318,7 @@ describe("ConversationPlaceholderComponent", () => {
       new Provider(`a${index}`, "codex", `Work ${index}`, `/profiles/${index}`, status, null, null, null, null, SampleData.timestamp).toJson())));
 
     expect(labels()).toEqual([Resources.newConversationLabel, Resources.openFolderLabel, ...isOffered ? [Resources.providersTitle] : []]);
-    expect(buttons().map(t => t.querySelector(".material-symbols-rounded")?.textContent))
-      .toEqual([Resources.newConversationIcon, Resources.openProjectIcon, ...isOffered ? [Resources.providersViewIcon] : []]);
+    expect(icons()).toEqual([Resources.newConversationIcon, Resources.openProjectIcon, ...isOffered ? [Resources.providersViewIcon] : []]);
     if (isOffered)
       one(HTMLButtonElement, ".nol-teamrun-placeholder-providers").click();
     expect(context.openedDocuments.map(t => t.name)).toEqual(isOffered ? [Resources.providersDocumentName] : []);
