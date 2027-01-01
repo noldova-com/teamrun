@@ -110,7 +110,7 @@ describe("UnusedFilesComponent", () => {
     });
     await Wait.until(() => expect(rows().length).toBe(4));
 
-    expect(rows()).toEqual(["Message files | - | 5 MB | Mar 2", "Pages | - | 2 KB | Mar 4", "Checkpoints | /work/trail-notes | 300 MB | ", "Checkpoints | Folder not known | 1 MB | "]);
+    expect(rows()).toEqual(["Message files | - | 5 MB | Mar 2", "Pages | - | 2 KB | Mar 4", "Checkpoints | /work/trail-notes | 300 MB | -", "Checkpoints | Folder not known | 1 MB | -"]);
     expect(read("h2")).toBe("Files without a chat");
     expect(element().textContent).toContain(Resources.unusedFilesExplanation);
     expect(read(".nol-teamrun-scratch-total")).toBe("5 MB in 5 files, 301 MB in checkpoints");
@@ -179,7 +179,7 @@ describe("UnusedFilesComponent", () => {
     deleteButton(0).click();
     const isAskedAgain = ConfirmDialogPart.isOpen;
     held.release();
-    await Wait.until(() => expect(rows()).toEqual(["Checkpoints | Folder not known | 1 MB | "]));
+    await Wait.until(() => expect(rows()).toEqual(["Checkpoints | Folder not known | 1 MB | -"]));
 
     expect(question.title).toBe("Delete these checkpoints?");
     expect(question.text).toContain("This deletes 300 MB of checkpoints of the folder “trail-notes” for good. You can't go back to earlier versions of these files after that. Your files as they are now don't change.");
@@ -217,7 +217,7 @@ describe("UnusedFilesComponent", () => {
     await deleteAsync(0, "The disk didn't answer.", 1);
 
     expect(unknown.text).toContain("This deletes 200 B of checkpoints for good. You can't go back to earlier versions of these files after that. Your files as they are now don't change.");
-    expect(rows()).toEqual(["Checkpoints | /work/trail-notes | 300 B | "]);
+    expect(rows()).toEqual(["Checkpoints | /work/trail-notes | 300 B | -"]);
   });
 
   it("says where a restore stopped, finishes it once the person agrees, and tells on the row how it ended", async () => {
@@ -414,13 +414,13 @@ describe("UnusedFilesComponent", () => {
     const isSecondOff = isDeleting(0);
     context.answer(MethodName.UnusedCheckpointsList, () => chat.checkpoints.map(t => t.toJson()));
     second.release();
-    await Wait.until(() => expect(rows()).toEqual(["Checkpoints | /work/p3 | 1 KB | "]));
+    await Wait.until(() => expect(rows()).toEqual(["Checkpoints | /work/p3 | 1 KB | -"]));
     read.release();
     await read.promise;
     await fixture.whenStable();
 
     expect(isSecondOff).toBe(true);
-    expect(rows()).toEqual(["Checkpoints | /work/p3 | 1 KB | "]);
+    expect(rows()).toEqual(["Checkpoints | /work/p3 | 1 KB | -"]);
   });
 
   it("keeps the kinds it could read when another can't be, says why, and reads again when asked", async () => {
