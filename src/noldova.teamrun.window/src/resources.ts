@@ -5483,10 +5483,6 @@ export class Resources {
     return Object.isNull(percent) ? `${used} of ${allowance} used` : `${used} of ${allowance} used (${percent}%)`;
   }
 
-  public static formatPercentLeft(percent: number): string {
-    return `${percent}% left`;
-  }
-
   public static formatShortPercent(percent: number): string {
     return `${percent}%`;
   }

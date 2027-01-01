@@ -297,16 +297,6 @@ describe("UsageFormatterService", () => {
       ["5h: Used up, back at 1:00 PM"], ["5h: Used up, back at 3:00 PM"], ["Limit: Used up, back at 3:00 PM"], ["Limit: Used up"]]);
   });
 
-  it("says how much of its most used window a provider has left, Used up once it is, and nothing for no usage or only unlimited or balance windows", () => {
-    const usage = formatter();
-    const usedUp = new PlanUsage("codex", "a1", [new PlanWindow(PlanWindowName.FiveHour, 100, null)], "2026-10-22T09:00:00.000Z", null, true, null);
-
-    expect([usage.leftLabel(plan(new PlanWindow(PlanWindowName.Weekly, 41.6, null), new PlanWindow(PlanWindowName.FiveHour, 12.2, null))),
-      usage.leftLabel(plan(new PlanWindow(PlanWindowName.MonthlyPremiumRequests, null, null, 30, 120))), usage.leftLabel(usedUp), usage.leftLabel(null), usage.leftLabel(plan()),
-      usage.leftLabel(plan(new PlanWindow(PlanWindowName.Weekly, null, null, null, null, true))), usage.leftLabel(plan(new PlanWindow(PlanWindowName.Weekly, null, null, null, null, false, 5)))])
-      .toEqual(["58% left", "75% left", "5-hour limit used up", null, null, null, null]);
-  });
-
   it("says a reset that has passed, or is now, as Was used up until its time, and one still ahead as Used up, back at", () => {
     const usage = formatter();
 
@@ -447,7 +437,7 @@ describe("UsageFormatterService", () => {
     expect([named.text, alone.text, named.icon]).toEqual([`Tuesday \u00B7 ${short}`, Resources.formatSentenceStart(short), "warning"]);
     expect(named.tooltip?.startsWith(`Claude Code \u00B7 Tuesday. ${full}. `)).toBe(true);
     expect(named.tooltip).toContain(figure);
-    expect([usage.usedUpLabel(shown), usage.leftLabel(shown)]).toEqual([full, full]);
+    expect(usage.usedUpLabel(shown)).toBe(full);
   });
 
   it("shows the limit a refusal is for as used up on its meter, in the limits' own order, with its exact figure in the hover text, and the others as they are", () => {
@@ -649,7 +639,7 @@ describe("UsageFormatterService", () => {
     const meters = usage.limitsOf(shown, "Gemini");
     const state = usage.planStatus(shown, "Antigravity", null, [], "Gemini");
     return [meters.map(t => `${t.label} ${t.percent} ${t.text} ${t.description}`).join(), usage.otherLines(shown, "Gemini").join(),
-      usage.usedUpLabel(shown, "Gemini"), usage.usedUpTimeOf(shown), usage.leftLabel(shown, "Gemini"), state.text, state.tooltip].map(t => t ?? "-");
+      usage.usedUpLabel(shown, "Gemini"), usage.usedUpTimeOf(shown), state.text, state.tooltip].map(t => t ?? "-");
   };
 
   it.each([...readings].flatMap(([name, windows]) => [[name, null, windows], [name, at(22, 15, 0), windows]] as const))(
@@ -658,10 +648,10 @@ describe("UsageFormatterService", () => {
       const [said, named] = [`Used up${back}`, `Gemini limit used up${back}`];
       const places = placesOf(new PlanUsage("antigravity", "a1", windows, at(22, 9, 0), "pro", true, until, "gemini"));
 
-      expect([places[0], ...places.slice(2, 6)]).toEqual([`Gemini limit 0 ${said} Gemini: ${said}`, named, Object.isNull(until) ? "-" : "3:00 PM", named,
+      expect([places[0], ...places.slice(2, 5)]).toEqual([`Gemini limit 0 ${said} Gemini: ${said}`, named, Object.isNull(until) ? "-" : "3:00 PM",
         `Gemini used up${back}`]);
       expect(places[1]?.split(",").filter(t => t.includes("% used"))).toHaveLength(windows.length);
-      expect(places[6]?.startsWith(`Antigravity. ${named}.`)).toBe(true);
+      expect(places[5]?.startsWith(`Antigravity. ${named}.`)).toBe(true);
       expect(places.join().includes("% left")).toBe(false);
     });
 
@@ -669,7 +659,7 @@ describe("UsageFormatterService", () => {
     const windows = [pooled(PlanWindowName.FiveHour, 100, null), pooled(PlanWindowName.Weekly, 25, null)];
     const places = placesOf(new PlanUsage("antigravity", "a1", windows, at(22, 9, 0), "pro", true, null, "gemini"));
 
-    expect(places.slice(2, 6)).toEqual(["Gemini 5-hour limit used up", "-", "Gemini 5-hour limit used up", "Gemini 5h used up"]);
+    expect(places.slice(2, 5)).toEqual(["Gemini 5-hour limit used up", "-", "Gemini 5h used up"]);
     expect(places.join().includes("resets")).toBe(false);
   });
 
@@ -684,7 +674,6 @@ describe("UsageFormatterService", () => {
     const places = placesOf(new PlanUsage("antigravity", "a1", windows, at(22, 9, 0), "pro", false, null, "gemini"));
 
     expect([places.slice(2, 4), /\b0% left|Used up/.test(places.join())]).toEqual([["-", "-"], false]);
-    expect(places[4]).toBe(windows.length === 0 ? "-" : "80% left");
   });
 
   it("names only the resets still ahead for an account of the order, and nothing when none is known", () => {
