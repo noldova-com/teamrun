@@ -49,6 +49,7 @@ export class ProviderTerminalComponent {
   protected readonly unavailable: WritableSignal<boolean> = signal(false);
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly screen: Signal<ElementRef<HTMLElement>> = viewChild.required("screen", { read: ElementRef });
+  private readonly end: Signal<ElementRef<HTMLElement>> = viewChild.required("end", { read: ElementRef });
   private readonly terminal: WritableSignal<IEmbeddedTerminal | null> = signal(null);
 
   public constructor() {
@@ -95,5 +96,6 @@ export class ProviderTerminalComponent {
 
   private scrollIntoView(): void {
     this.host.nativeElement.scrollIntoView({ block: "nearest" });
+    this.end().nativeElement.scrollIntoView({ block: "nearest" });
   }
 }

@@ -31,7 +31,7 @@ LICENSE file in the root directory of this source tree.
     @if (signedOut(); as provider) {
       <div class="nol-teamrun-first-teammate-sign-in">
         <span class="nol-teamrun-first-teammate-signed-out" role="status">{{ formatSignedOut(provider) }}</span>
-        <nol-teamrun-provider-step [store]="store()" [provider]="provider" [report]="reportSignIn" [reportOfStart]="reportOfSignIn" [signInVariant]="outlined"
+        <nol-teamrun-provider-step [store]="store()" [provider]="provider" [report]="reportSignIn()" [reportOfStart]="reportOfSignIn" [signInVariant]="outlined"
           [terminalOpen]="terminal() !== null" (terminalShown)="showTerminal()" />
       </div>
     }

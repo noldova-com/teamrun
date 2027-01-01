@@ -80,16 +80,19 @@ export class FirstTeammateComponent {
   protected readonly signedOut: Signal<Provider | null> = computed(() =>
     this.providers().find(t => t.id === this.providerId() && Resources.signedOutStatuses.includes(t.authStatus)) ?? null);
   protected readonly signInError: WritableSignal<string | null> = signal(null);
-  private signInAttempt: number = 0;
+  private readonly signInAttempt: WritableSignal<number> = signal(0);
   private showsNextTerminal: boolean = false;
-  protected readonly reportSignIn: (message: string) => void = t => this.signInError.set(t);
-  protected readonly reportOfSignIn: () => (message: string) => void = () => {
-    const attempt = this.beginSignIn();
-    this.showsNextTerminal = true;
+  protected readonly reportSignIn: Signal<(message: string) => void> = computed(() => {
+    const attempt = this.signInAttempt();
     return t => {
-      if (attempt === this.signInAttempt)
+      if (attempt === this.signInAttempt())
         this.signInError.set(t);
     };
+  });
+  protected readonly reportOfSignIn: () => (message: string) => void = () => {
+    this.beginSignIn();
+    this.showsNextTerminal = true;
+    return this.reportSignIn();
   };
   private readonly hiddenTerminal: WritableSignal<string | null> = signal(null);
   private readonly terminals: Signal<readonly ProviderTerminalComponent[]> = viewChildren(ProviderTerminalComponent);
@@ -197,10 +200,10 @@ export class FirstTeammateComponent {
     this.closed.emit();
   }
 
-  private beginSignIn(): number {
+  private beginSignIn(): void {
     this.signInError.set(null);
     this.showsNextTerminal = false;
-    return ++this.signInAttempt;
+    this.signInAttempt.update(t => t + 1);
   }
 
   private inheritance(): ChatInheritance | null {

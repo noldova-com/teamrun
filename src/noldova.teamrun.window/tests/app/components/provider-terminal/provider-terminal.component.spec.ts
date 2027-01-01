@@ -54,7 +54,12 @@ describe("ProviderTerminalComponent", () => {
     expect([part.terminals.focused, part.closed]).toEqual([["session-1"], 1]);
   });
 
-  it("stays in view while it grows with the focus in it, and leaves the scroll alone without the focus", async () => {
+  it.each([
+    { look: "fits", opened: "11rem", grown: "12rem" },
+    { look: "outgrows its scroll area", opened: "11rem", grown: "20rem" },
+    { look: "is too tall from its opening", opened: "20rem", grown: "22rem" }
+  ])("keeps its last row in view on focus and while it grows with the focus in it when it $look, and leaves the scroll alone without the focus",
+    async ({ opened, grown }) => {
     part = await ProviderTerminalPart.createAsync();
     const scroller = document.createElement("div");
     Object.assign(scroller.style, { height: "16rem", overflow: "auto" });
@@ -62,18 +67,24 @@ describe("ProviderTerminalComponent", () => {
     scroller.append(part.root);
     part.root.style.marginBlockStart = "10rem";
     const terminal = part.one(".nol-teamrun-fake-terminal");
+    const below = (): number => Math.abs(part.root.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom);
 
-    terminal.style.blockSize = "11rem";
+    terminal.style.blockSize = opened;
     await HistoryView.renderedFrameAsync();
     await HistoryView.renderedFrameAsync();
     const unfocused = scroller.scrollTop;
+    part.fixture.componentInstance.focus();
+    const onFocus = below();
     terminal.tabIndex = -1;
     terminal.focus({ preventScroll: true });
-    terminal.style.blockSize = "12rem";
-    await Wait.until(() => expect(part.root.getBoundingClientRect().bottom).toBeLessThanOrEqual(scroller.getBoundingClientRect().bottom + 1));
+    terminal.style.blockSize = grown;
+    await Wait.until(() => expect(below()).toBeLessThanOrEqual(1));
+    await HistoryView.renderedFrameAsync();
+    await HistoryView.renderedFrameAsync();
+    const onGrowth = below();
     scroller.replaceWith(part.root);
 
-    expect(unfocused).toBe(0);
+    expect([unfocused, onFocus <= 1, onGrowth <= 1]).toEqual([0, true, true]);
   });
 
   it("disposes of its first session's terminal and opens the new one in its screen when its session changes", async () => {

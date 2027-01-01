@@ -7,6 +7,7 @@
  */
 
 :host {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--nol-space-1);
@@ -27,6 +28,12 @@
   @media (forced-colors: active) {
     border: var(--nol-border-width) solid CanvasText;
   }
+}
+
+.nol-teamrun-terminal-end {
+  position: absolute;
+  inset-block-end: 0;
+  height: var(--nol-border-width);
 }
 
 .nol-teamrun-terminal-title {

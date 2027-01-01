@@ -6,8 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { AuthStatus, Chat, ChatCreateParams, ChatInheritance, ChatListParams, ErrorCode, Harness, MethodName, Provider, ProviderKind, RequestedSettings, Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
-import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
+import { TestBed } from "@angular/core/testing";
+import type { JsonValue } from "@noldova/context.json";
+import { AuthStatus, Chat, ChatCreateParams, ChatInheritance, ChatListParams, ErrorCode, EventName, Harness, MethodName, Provider, ProviderKind, RequestedSettings, SignInLinkPayload, Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
+import { ClipboardWriter, ThemeMode } from "@noldova/ui.components.angular";
+import { AppearanceFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
+import { vi } from "vitest";
 
 import { ProviderChoice } from "../../../../src/app/models/provider-choice";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
@@ -16,6 +20,7 @@ import { DeferredResponse } from "../../../fixtures/deferred-response.fixture";
 import { FakeTerminalLauncher } from "../../../fixtures/fake-terminal-launcher.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { FirstTeammatePart } from "../../../fixtures/first-teammate-part.fixture";
+import { HistoryView } from "../../../fixtures/history-view.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { ProviderStepPart } from "../../../fixtures/provider-step-part.fixture";
 import { Required } from "../../../fixtures/required.fixture";
@@ -36,7 +41,10 @@ describe("FirstTeammateComponent", () => {
     null, null, null, [], [], [], null, null, [], new ChatInheritance(new RequestedSettings("codex", "gpt-5-mini", "medium"), "a1"));
   let part: FirstTeammatePart;
 
-  afterEach(() => part.release());
+  afterEach(() => {
+    part.release();
+    AppearanceFixture.reset();
+  });
 
   it("names the first teammate after the signed-in provider and mentions it beside the name", async () => {
     part = await FirstTeammatePart.createAsync();
@@ -223,6 +231,58 @@ describe("FirstTeammateComponent", () => {
     expect([described, afterChange, afterLate, error()]).toEqual([null, undefined, undefined, undefined]);
   });
 
+  it.each([
+    { action: "Cancel", selector: ".nol-teamrun-step-cancel" },
+    { action: "Open sign-in page", selector: ".nol-teamrun-step-open-sign-in" },
+    { action: "Copy link", selector: ".nol-teamrun-step-copy-link" }
+  ])("drops a failure of $action that comes once another provider was chosen, also after going back", async ({ selector }) => {
+    const actions: DeferredResponse[] = [];
+    const act = (): Promise<JsonValue> => {
+      const answer = new DeferredResponse();
+      actions.push(answer);
+      return answer.promise;
+    };
+    part = await FirstTeammatePart.createAsync(t => {
+      t.answer(MethodName.ProviderKindList, () => [new ProviderKind("codex", "Codex", true, true).toJson(), SampleData.claude.toJson()])
+        .answer(MethodName.ProviderSignIn, () => new DeferredResponse().promise)
+        .answer(MethodName.ProviderSignInCancel, act);
+      vi.spyOn(t, "openLinkAsync").mockImplementation(() => act().then(() => undefined));
+    }, [workSignedOut, lab]);
+    const clipboard = TestBed.inject(ClipboardWriter);
+    vi.spyOn(clipboard, "writeTextAsync").mockImplementation(() => act().then(() => true, () => false));
+    const workChoice = Resources.formatProviderChoice("Work", "Codex");
+    const error = (): string | undefined => part.text(".nol-teamrun-first-teammate-sign-in-error");
+    const startAsync = async (): Promise<DeferredResponse> => {
+      const count = actions.length;
+      await Wait.until(() => expect(part.root.querySelector(selector)).not.toBeNull());
+      part.button(selector).click();
+      await Wait.until(() => expect(actions).toHaveLength(count + 1));
+      return Required.of(actions.at(-1));
+    };
+    const failAsync = async (answer: DeferredResponse): Promise<string | undefined> => {
+      answer.reject(new Error("Too late"));
+      await HistoryView.renderedFrameAsync();
+      await part.fixture.whenStable();
+      return error();
+    };
+    await part.chooseProviderAsync(workChoice);
+    await Wait.until(() => expect(part.button(".nol-teamrun-step-sign-in").disabled).toBe(false));
+    part.button(".nol-teamrun-step-sign-in").click();
+    part.context.emit(EventName.SignInLink, new SignInLinkPayload("a1", "https://auth.example.com/authorize").toJson());
+
+    (await startAsync()).reject(new Error("Right away"));
+    await Wait.until(() => expect(error()).not.toBeUndefined());
+    const first = await startAsync();
+    await part.chooseProviderAsync(labChoice);
+    const afterSwitch = await failAsync(first);
+    await part.chooseProviderAsync(workChoice);
+    const second = await startAsync();
+    await part.chooseProviderAsync(labChoice);
+    await part.chooseProviderAsync(workChoice);
+
+    expect([afterSwitch, await failAsync(second)]).toEqual([undefined, undefined]);
+  });
+
   it("scrolls to and focuses a terminal sign-in's terminal in the form, which keeps its name, hides it from its × and shows it again", async () => {
     const launcher = new FakeTerminalLauncher();
     const claude = new Provider("a2", "claude", "Lab", "D:\\profiles\\lab", AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null,
@@ -267,6 +327,7 @@ describe("FirstTeammateComponent", () => {
 
   it.each([{ label: "Claude Code", title: "Terminal · Sign in to Claude Code" }, { label: "Lab", title: "Terminal · Sign in to Claude Code · Lab" }])(
     "titles the terminal of $label's sign-in $title and keeps it as far under the sign-in's row in a narrow form as in a wide one", async ({ label, title }) => {
+    AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
     const launcher = new FakeTerminalLauncher();
     const claude = new Provider("a2", "claude", label, "D:\\profiles\\lab", AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null,
       SampleData.timestamp, true, false, "D:\\bin\\claude");

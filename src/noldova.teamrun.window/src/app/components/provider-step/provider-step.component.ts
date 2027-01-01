@@ -80,7 +80,8 @@ export class ProviderStepComponent {
   }
 
   protected async copyLink(clipboard: ClipboardWriter, link: string): Promise<void> {
+    const report = this.report();
     if (!await clipboard.writeTextAsync(link))
-      this.report()(Resources.signInLinkNotCopied);
+      report(Resources.signInLinkNotCopied);
   }
 }
