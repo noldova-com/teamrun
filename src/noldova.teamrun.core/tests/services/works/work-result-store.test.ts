@@ -123,7 +123,7 @@ export class WorkResultStoreTests {
     await WorkResultStoreTests.openAsync(host, seen.id, 1);
     await WorkResultStoreTests.openAsync(host, later.id, 2);
     await WorkResultStoreTests.openAsync(host, cleared.id, 3);
-    host.windows.focus(new WindowFocusedParams("w", seen.id, true));
+    host.windows.focus(new WindowFocusedParams("w", seen.id, true, [seen.id]));
     await works.restAsync();
     const listAsync = async (): Promise<string> => (await works.service.listAsync()).results.map(t => t.text).toSorted().join();
 
@@ -131,7 +131,7 @@ export class WorkResultStoreTests {
       await WorkResultStoreTests.endAsync(host, number);
     await works.restAsync();
     const merged = await listAsync();
-    host.windows.focus(new WindowFocusedParams("w", later.id, true));
+    host.windows.focus(new WindowFocusedParams("w", later.id, true, [later.id]));
     await works.restAsync();
     const left = await listAsync();
     const told = host.listener.count(EventName.WorksChanged);
@@ -160,9 +160,9 @@ export class WorkResultStoreTests {
       return listShownInAsync(chatId);
     };
 
-    host.windows.focus(new WindowFocusedParams("w", visited.id, true));
+    host.windows.focus(new WindowFocusedParams("w", visited.id, true, [visited.id]));
     await WorkResultStoreTests.endAsync(host, 2);
-    host.windows.focus(new WindowFocusedParams("w", other.id, true));
+    host.windows.focus(new WindowFocusedParams("w", other.id, true, [other.id]));
     await WorkResultStoreTests.endAsync(host, 3);
     gate.resolve();
     await works.restAsync();

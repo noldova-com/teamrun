@@ -578,13 +578,18 @@ export class ParticipantContext {
       const own = steers.get(t.id) ?? [];
       const lines = new Map(own.map(u => [u.id, this.prefixOf(u, titles, recipients.get(u.id), answered.has(u.id)) + this.textOf(u, teammates)]));
       const body = this.dividedOf(t, own, lines, u => this.handoverTextOf(u, HandoverForm.Cut, teammates, edits));
-      const uncut = this.dividedOf(t, own, lines, u => this.handoverTextOf(u, HandoverForm.Whole, teammates));
-      const short = this.dividedOf(t, own, lines, u => this.handoverTextOf(u, HandoverForm.Line, teammates));
-      const note = Resources.formatHandoverReplyCut(t.sequence, reply.chatId, edits);
+      const isCut = t.author !== MessageAuthor.User && ParticipantContext.stepsOf(t).some(u => u.isCut);
       const prefix = this.prefixOf(t, titles, recipients.get(t.id), answered.has(t.id));
-      return body.length === 0 ? [] : [new HandoverTurn(t.sequence, prefix + body, t.author !== MessageAuthor.User && body !== uncut,
-        ParticipantContext.hasTools(t), own.map(u => u.sequence), short === body ? null : prefix + ParticipantContext.joined([note, short]))];
+      return body.length === 0 ? [] : [new HandoverTurn(t.sequence, prefix + body, isCut, ParticipantContext.hasTools(t), own.map(u => u.sequence),
+        () => this.shortOf(t, own, lines, body, prefix, teammates, edits))];
     });
+  }
+
+  private shortOf(message: Message, steers: readonly Message[], lines: ReadonlyMap<string, string>, body: string, prefix: string,
+    teammates: ReadonlyMap<string, Teammate>, edits: ReadonlyMap<string, string>): string | null {
+    const short = this.dividedOf(message, steers, lines, t => this.handoverTextOf(t, HandoverForm.Line, teammates));
+    return short === body ? null
+      : prefix + ParticipantContext.joined([Resources.formatHandoverReplyCut(message.sequence, message.chatId, edits), short]);
   }
 
   private static steersOf(chat: readonly Message[], whole: ReadonlySet<string>, through: number | null): ReadonlyMap<string, readonly Message[]> {

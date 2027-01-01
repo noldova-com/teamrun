@@ -77,6 +77,7 @@ import type {
   ILastingWorkSource,
   IBackgroundReader,
   IClock,
+  IHeldTime,
   ILog,
   IOpenedFile,
   IOrganizationService,
@@ -1865,6 +1866,8 @@ export declare class Resources {
   public static readonly diskRetryPause: number;
   /** How long a save may take before the log names it, in milliseconds. */
   public static readonly longSaveDelay: number;
+  /** The steps in which a save waits for the disk. */
+  public static readonly diskSteps: ReadonlySet<SaveStep>;
   /** How often `HeldRuntime` looks whether the runtime was held, in milliseconds; the line gives a hold as a range this wide. */
   public static readonly heldCheckPause: number;
   /** For how long the runtime may have been held, at most, to get a line in the log, in milliseconds. */
@@ -4851,8 +4854,9 @@ export declare class LoggedSave {
    * Initializes a save that waits for its turn.
    * @param now The time.
    * @param statement Its statement, if it has only one.
+   * @param held How long the runtime was held before, in milliseconds.
    */
-  public constructor(now: number, statement?: string | null);
+  public constructor(now: number, statement?: string | null, held?: number);
 
   /**
    * The step it is in.
@@ -4883,8 +4887,9 @@ export declare class LoggedSave {
    * Leaves the step it is in for another one.
    * @param step The next step.
    * @param now The time.
+   * @param held How long the runtime was held so far.
    */
-  public enter(step: SaveStep, now: number): void;
+  public enter(step: SaveStep, now: number, held?: number): void;
 
   /**
    * Notes the statement it runs. One that only begins or ends a transaction doesn't name the save, nor does a read after a change.
@@ -4900,11 +4905,20 @@ export declare class LoggedSave {
   public measure(now: number): number;
 
   /**
-   * Measures the step it is in.
+   * Measures the step it is in. A step in `Resources.diskSteps` leaves out the time the runtime was held, since that wasn't the disk's.
    * @param now The time.
+   * @param held How long the runtime was held so far.
    * @returns How long the step has taken so far.
    */
-  public measureStep(now: number): number;
+  public measureStep(now: number, held?: number): number;
+
+  /**
+   * Measures how long the runtime was held since the save was asked for, never longer than the save itself.
+   * @param now The clock's time, in milliseconds.
+   * @param held How long the runtime was held so far.
+   * @returns The milliseconds.
+   */
+  public measureHeld(now: number, held: number): number;
 }
 
 /**
@@ -4917,8 +4931,9 @@ export declare class SaveLog {
    * @param log Takes the lines; by default none are written.
    * @param timer Times when a save has become long.
    * @param clock Times the saves and their steps.
+   * @param held Tells how long the runtime was held, which no wait for the disk counts.
    */
-  public constructor(log?: ILog | null, timer?: ITimer, clock?: IClock);
+  public constructor(log?: ILog | null, timer?: ITimer, clock?: IClock, held?: IHeldTime);
 
   /**
    * The statement that names the work that has the database, or null while none has it or it ran none yet.
@@ -4999,7 +5014,7 @@ export declare class HeldPart {
  * how much of it on the processor, which statements, replies and events took how much of it, and which requests were being answered. It names
  * only methods, events, and statements by their verb and table.
  */
-export declare class HeldRuntime implements Disposable {
+export declare class HeldRuntime implements Disposable, IHeldTime {
   /**
    * Initializes the watch, which begins with `start`.
    * @param log Takes the lines; by default none are written and nothing is measured.
@@ -5008,6 +5023,12 @@ export declare class HeldRuntime implements Disposable {
    * @param readProcessor Reads how long the thread has run on the processor, in milliseconds; by default the current thread's.
    */
   public constructor(log?: ILog | null, timer?: ITimer, clock?: IClock, readProcessor?: () => number);
+
+  /**
+   * How long the thread was held since the watch began, in milliseconds, a hold that goes on included. A hold counts once it lasts
+   * `Resources.heldRuntimeLimit`, without the pause between two looks.
+   */
+  public get heldTime(): number;
 
   /**
    * Begins to watch, unless it watches already or has no log.

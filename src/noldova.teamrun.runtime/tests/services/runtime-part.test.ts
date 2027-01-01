@@ -1497,7 +1497,7 @@ export class RuntimePartTests {
       RuntimePartTests.methodOf(refusing, method).handleAsync(new RequestContext(ShellClients.mainProcess, payload, new AbortController().signal, 2, 7));
 
     const refusal = await Assert.throwsAsync(() => part.activateAsync(refusing), Error);
-    await call("teamrun.windowFocused", { windowId: "w1", shownChatId: null, focused: true });
+    await call("teamrun.windowFocused", { windowId: "w1", shownChatId: null, focused: true, viewedChatIds: [] });
     await call("teamrun.windowReload", { windowId: "w1" });
 
     Assert.areEqual("The fixture refuses teamrun.panelAnswered.", refusal.message);
@@ -2904,10 +2904,10 @@ export class RuntimePartTests {
       RuntimePartTests.methodOf(context, method).handleAsync(new RequestContext(ShellClients.mainProcess, payload, new AbortController().signal, 2, window));
     const reload = (windowId: string): Promise<unknown> => call("teamrun.windowReload", { windowId }, 9).then(() => null, (t: unknown) => t);
 
-    await call("teamrun.windowFocused", { windowId: "w1", shownChatId: null, focused: true }, 7);
-    await call("teamrun.windowFocused", { windowId: "w2", shownChatId: null, focused: false }, 8);
+    await call("teamrun.windowFocused", { windowId: "w1", shownChatId: null, focused: true, viewedChatIds: [] }, 7);
+    await call("teamrun.windowFocused", { windowId: "w2", shownChatId: null, focused: false, viewedChatIds: [] }, 8);
     const open = await reload("w1");
-    await call("teamrun.windowFocused", { windowId: "w3", shownChatId: null, focused: true }, 7);
+    await call("teamrun.windowFocused", { windowId: "w3", shownChatId: null, focused: true, viewedChatIds: [] }, 7);
     await context.closeClientAsync(new ClientClosure(2, 8));
     const [replaced, closed, current] = [await reload("w1"), await reload("w2"), await reload("w3")];
     await part.deactivateAsync();
@@ -2927,7 +2927,7 @@ export class RuntimePartTests {
     const before = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     const call = (context: RecordingPartContext, method: string, payload: JsonObject): Promise<unknown> =>
       RuntimePartTests.methodOf(context, method).handleAsync(new RequestContext(ShellClients.mainProcess, payload, new AbortController().signal, 2, 7));
-    const report = { windowId: "w1", shownChatId: null, focused: true };
+    const report = { windowId: "w1", shownChatId: null, focused: true, viewedChatIds: [] };
     await part.activateAsync(before);
     await call(before, "teamrun.windowFocused", report);
     await part.deactivateAsync();
@@ -3078,8 +3078,8 @@ export class RuntimePartTests {
     const report = (method: string, payload: JsonObject): Promise<unknown> =>
       RuntimePartTests.methodOf(context, method).handleAsync(new RequestContext(ShellClients.mainProcess, payload, new AbortController().signal, 2));
 
-    await report("teamrun.windowFocused", { windowId: "mine", shownChatId: chat.id, focused: true });
-    await report("teamrun.windowFocused", { windowId: "last", shownChatId: null, focused: true });
+    await report("teamrun.windowFocused", { windowId: "mine", shownChatId: chat.id, focused: true, viewedChatIds: [chat.id] });
+    await report("teamrun.windowFocused", { windowId: "last", shownChatId: null, focused: true, viewedChatIds: [] });
     const session = context.tools.openSession(`${chat.id}/default`, {});
     const called = session.callAsync("teamrun_open_panel", { panel: "Teammates" });
     const request = JsonReader.fromValue(await context.whenPublished("teamrun.panelRequested")).toJson();
@@ -4347,7 +4347,7 @@ export class RuntimePartTests {
     await replyEnded;
     const posted = context.shownNotices().map(t => [t.kind.text, t.key, t.title]);
     await RuntimePartTests.methodOf(context, "teamrun.windowFocused").handleAsync(new RequestContext(ShellClients.mainProcess,
-      { windowId: "w1", shownChatId: chat.id, focused: true }, new AbortController().signal, 2));
+      { windowId: "w1", shownChatId: chat.id, focused: true, viewedChatIds: [chat.id] }, new AbortController().signal, 2));
     const shown = context.shownNotices().length;
     await part.deactivateAsync();
 

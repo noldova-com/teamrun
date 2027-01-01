@@ -62,6 +62,16 @@ export class MessageSendParamsTests {
   }
 
   @TestMethod
+  public carriesItsSendIdOnlyWhenItHasOne(): void {
+    const sent = new MessageSendParams("c", "Hi", null, null, [], [], "b", null, false, [], false, false, "send-1");
+
+    Assert.areEqual("send-1", MessageSendParams.fromJson(sent.toJson()).sendId);
+    Assert.isNull(MessageSendParams.fromJson(MessageSendParamsTests.json).sendId);
+    Assert.areEqual("$.sendId", Assert.throws(() => MessageSendParams.fromJson({ ...MessageSendParamsTests.json, sendId: " " }), JsonException).path);
+    Assert.throws(() => new MessageSendParams("c", "Hi", null, null, [], [], "b", null, false, [], false, false, " "), ArgumentException);
+  }
+
+  @TestMethod
   public carriesTheSendingTurnsTokenAndRefusesASenderNamedAnyOtherWay(): void {
     const sent = new MessageSendParams("c", "Hi", null, null, [], [], "b", "token");
 

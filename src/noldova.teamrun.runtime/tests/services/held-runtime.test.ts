@@ -66,6 +66,28 @@ export class HeldRuntimeTests {
   }
 
   @TestMethod
+  public async tellsHowLongTheRuntimeWasHeldAlsoWhileAHoldGoesOn(): Promise<void> {
+    const times = [this.held.heldTime];
+    this.held.start();
+    this.clock.time += Resources.heldRuntimeLimit - 1;
+    times.push(this.held.heldTime);
+    this.clock.time += 401;
+    times.push(this.held.heldTime);
+    await this.lookAsync();
+    times.push(this.held.heldTime);
+    this.clock.time += Resources.heldCheckPause;
+    await this.lookAsync();
+    this.clock.time += Resources.heldRuntimeLimit;
+    times.push(this.held.heldTime);
+    this.held[Symbol.dispose]();
+    await HeldRuntimeTests.turnAsync();
+    this.clock.time += 5_000;
+    times.push(this.held.heldTime);
+
+    Assert.areEqual("0,0,500,500,600,600", times.join());
+  }
+
+  @TestMethod
   public async namesNoRequestForWorkThatRunsOnAfterItsAnswer(): Promise<void> {
     const reply = Promise.withResolvers<undefined>();
     this.held.start();

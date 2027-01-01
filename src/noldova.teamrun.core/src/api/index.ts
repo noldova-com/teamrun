@@ -98,6 +98,7 @@ export type { IUnaskedUpdate } from "../interfaces/i-unasked-update.js";
 export type { IOrganizationService } from "../interfaces/i-organization.service.js";
 export type { IMessagePreparer } from "../interfaces/i-message-preparer.js";
 export type { IClock } from "../interfaces/i-clock.js";
+export type { IHeldTime } from "../interfaces/i-held-time.js";
 export type { ITimer } from "../interfaces/i-timer.js";
 export type { ICommandStarter } from "../interfaces/i-command-starter.js";
 export type { IPreparedCommand } from "../interfaces/i-prepared-command.js";

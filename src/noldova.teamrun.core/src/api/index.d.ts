@@ -3356,16 +3356,16 @@ export interface IWindowsService {
   reload(params: WindowIdParams): void;
 
   /**
-   * Tells whether any open window shows the chat in its middle area.
+   * Tells whether any open window has the chat in view, so a chat another page covers isn't shown.
    * @param chatId The chat.
-   * @returns True when a window last reported it as its shown chat.
+   * @returns True when a window last reported it among the chats in view.
    */
   isShown(chatId: string): boolean;
 
   /**
-   * Tells whether the window that has the focus shows the chat in its middle area, so the person sees it now.
+   * Tells whether the window that has the focus has the chat in view, so the person sees it now.
    * @param chatId The chat.
-   * @returns True when that window last reported it as its shown chat.
+   * @returns True when that window last reported it among the chats in view.
    */
   isSeen(chatId: string): boolean;
 
@@ -4058,11 +4058,12 @@ export interface IChatEngine {
   cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly ChatStoppedReply[]>;
 
   /**
-   * Takes back the person's messages to a chat that are still being saved, while the chat's replies go on. Nothing starts for such a message
-   * any more, also when its save ends well; one that came from the queue returns there with why it wasn't sent.
+   * Takes back one of the person's messages to a chat that is still being saved, while the chat's replies go on. Nothing starts for such a
+   * message any more, also when its save ends well; one that came from the queue returns there with why it wasn't sent.
    * @param params The conversation.
+   * @param sendId The `MessageSendParams.sendId` of the message, or `null`, the default, for those going out from the queue.
    */
-  takeUnsentBack(params: ChatIdParams): void;
+  takeUnsentBack(params: ChatIdParams, sendId?: string | null): void;
 
   /**
    * Stops the named replies that have started when the call is made, also one still prepared or waiting for an answer: each is checked again
@@ -7779,6 +7780,8 @@ export declare class Resources {
    * Milliseconds a check of a project's folder waits for its read before it counts the folder unreachable: 3000.
    */
   public static readonly folderCheckDeadline: number;
+  /** The time of a runtime that is never held. */
+  public static readonly neverHeld: IHeldTime;
   /**
    * How long the list of folders with files a restore couldn't put back waits for one of them, in milliseconds: 20, so that a slow folder's
    * line is there before the first messages of a chat that is open as the app starts.
@@ -15816,11 +15819,12 @@ export declare class FolderProbe {
    * @param timings How long a check waits for its read, and a listing for its checks.
    * @param timer Waits out each deadline, a wait that ends once the work it bounds does.
    * @param lstatAsync Reads a path's own details without following a symbolic link; `lstat` from `node:fs/promises` by default.
+   * @param held Tells how long the runtime was held. No deadline counts that time, since the runtime couldn't take an answer then.
    */
   public constructor(statAsync: (path: string) => Promise<{ isDirectory(): boolean }>, timings: FolderCheckTimings, timer: ITimer,
     lstatAsync?: (path: string) => Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean }>,
     readFileAsync?: (path: string, within: string) => Promise<LinkedFile | null>,
-    readPictureFileAsync?: (path: string, within: string) => Promise<PictureRead>, walk?: ShareWalk);
+    readPictureFileAsync?: (path: string, within: string) => Promise<PictureRead>, walk?: ShareWalk, held?: IHeldTime);
 
   /**
    * Follows a path's links and drive on Windows with `ShareWalk`, for no longer than the timings' deadline. While a walk of the same path and
@@ -18012,11 +18016,11 @@ export declare class HandoverTurn {
    */
   public readonly placed: readonly number[];
   /**
-   * The message with its tool calls shortened to what was run and how it ended, or null when that saves nothing.
+   * The message with its tool calls shortened to what was run and how it ended, or null when that saves nothing. It is written when it is first asked for.
    */
-  public readonly short: string | null;
+  public get short(): string | null;
 
-  public constructor(sequence: number, text: string, cut?: boolean, tools?: boolean, placed?: readonly number[], short?: string | null);
+  public constructor(sequence: number, text: string, cut?: boolean, tools?: boolean, placed?: readonly number[], shorten?: () => string | null);
 }
 
 /**
@@ -18051,6 +18055,10 @@ export declare class HandoverStep {
    * The tool call's result, or null.
    */
   public readonly result: string | null;
+  /**
+   * Whether `Handover.cut` cuts the result.
+   */
+  public get isCut(): boolean;
 
   public constructor(sequence: number, said: string | null, ran?: string | null, result?: string | null);
 
@@ -22052,7 +22060,7 @@ export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILast
   /**
    * @inheritdoc
    */
-  public takeUnsentBack(params: ChatIdParams): void;
+  public takeUnsentBack(params: ChatIdParams, sendId?: string | null): void;
 
   /**
    * @inheritdoc
@@ -24025,6 +24033,16 @@ export interface IClock {
    * @returns The milliseconds since any fixed start.
    */
   now(): number;
+}
+
+/**
+ * Tells how long the runtime's thread was held by its own work, so that a time limit or a log can leave that time out.
+ */
+export interface IHeldTime {
+  /**
+   * The milliseconds it was held for so far, those of a hold that goes on included. It never goes back.
+   */
+  readonly heldTime: number;
 }
 
 /**

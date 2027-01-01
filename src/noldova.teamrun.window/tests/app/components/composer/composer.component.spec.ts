@@ -2760,7 +2760,7 @@ describe("ComposerComponent", () => {
 
         await Wait.until(() => expect(answering()).toEqual(["", "f8"]));
         expect(sent()[1]?.toJson()).toEqual({ chatId: "c1", text: "> Release today?\n\n@Bob can do it.", requested: null, providerId: null,
-          mentionedTeammateIds: ["bob"], responderTeammateId: "alice", answeredFlagIds: ["f8"] });
+          mentionedTeammateIds: ["bob"], responderTeammateId: "alice", answeredFlagIds: ["f8"], sendId: expect.any(String) });
       });
 
       it("adds no name for a flag of the default teammate without a suggested answer while a named one answers the chat", async () => {
@@ -5957,7 +5957,7 @@ describe("ComposerComponent", () => {
       await Wait.until(() => expect(sendButton()?.disabled).toBe(false));
 
       expect([early, box().value, context.noticeText(), context.count(MethodName.RunningRepliesStop)]).toEqual([null, "ship it", null, 0]);
-      expect(context.parametersOf(MethodName.ChatCancel)).toEqual({ chatId: "c1", unsentOnly: true });
+      expect(context.parametersOf(MethodName.ChatCancel)).toEqual({ chatId: "c1", unsentOnly: true, sendId: expect.any(String) });
     });
 
     it("sends another chat's message while one waits for the disk, from the other chat's own box", async () => {

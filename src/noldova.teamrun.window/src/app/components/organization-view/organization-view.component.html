@@ -111,7 +111,7 @@ LICENSE file in the root directory of this source tree.
   } @else {
     <aside class="messages" [hidden]="!layout.layout().isChatShown" [attr.aria-label]="resources.organizationMessagesLabel">
       @if (target(); as current) {
-        <nol-teamrun-organization-chat class="thread" [target]="current" (targetChange)="chosen.set($event)">
+        <nol-teamrun-organization-chat class="thread" [target]="current" [shown]="layout.layout().isChatShown" (targetChange)="chosen.set($event)">
           <div class="to" nolTeamrunOrganizationTo>
             <ng-container *ngTemplateOutlet="to" />
           </div>

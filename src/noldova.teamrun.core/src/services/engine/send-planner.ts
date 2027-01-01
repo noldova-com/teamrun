@@ -190,7 +190,7 @@ export class SendPlanner {
     revoked: AbortSignal | null = null, queued: SavingSend | null = null, place: GroupPlace | null = null,
     mark: ISendMark | null = null, checkedReplyId: string | null = null): Promise<MessageSendResult> {
     const isFromPerson = Object.isNull(params.senderToken) && Object.isNull(outside) && Object.isNull(prompt);
-    const send = queued ?? new SavingSend(params.chatId, null, isFromPerson, mark, null, checkedReplyId);
+    const send = queued ?? new SavingSend(params.chatId, null, isFromPerson, mark, null, checkedReplyId, params.sendId);
     const runAsync = (): Promise<MessageSendResult> =>
       this.sendFollowedAsync(send, params, prompt, allowed, signal, outside, commandLine, revoked, place);
     return Object.isNull(queued) ? this.savingSends.followAsync(send, Object.isNull(params.senderToken) ? signal : undefined, runAsync) : runAsync();
