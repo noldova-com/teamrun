@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { access, rm, writeFile } from "node:fs/promises";
+import { rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import "@noldova/context.core";
@@ -16,14 +16,17 @@ import { JsonReader } from "@noldova/context.json";
 import { AutomationRun } from "@noldova/teamrun.protocol";
 
 import type { ILog } from "../../interfaces/i-log.js";
+import { AutomationHold } from "../../models/automation-hold.js";
 import { StoredAutomation } from "../../models/stored-automation.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
+import { FileSystemErrors } from "../engine/file-system-errors.js";
 
 export class AutomationStore {
   private readonly context: DatabaseContext;
   private readonly log: ILog | null;
   private readonly skipped: Set<string> = new Set();
+  private readonly logged: Set<string> = new Set();
   private readonly heldFile: string;
   private isHoldUnsaved: boolean = false;
 
@@ -43,46 +46,81 @@ export class AutomationStore {
       t => AutomationRun.fromReader(JsonReader.fromValue(t)));
   }
 
-  public async isHoldUnsavedAsync(): Promise<boolean> {
-    return this.isHoldUnsaved || await this.isHoldMarkedAsync();
+  public async readHoldAsync(): Promise<AutomationHold> {
+    const isMarked = await this.readMarkAsync();
+    const isSaved = await this.readSavedHoldAsync();
+    const isUnsaved = isSaved !== true && (this.isHoldUnsaved || isMarked === true);
+    return new AutomationHold(isUnsaved || isSaved !== false || isMarked !== false, isUnsaved, isUnsaved && isMarked === false);
   }
 
-  public async isHoldLostOnCloseAsync(): Promise<boolean> {
-    return this.isHoldUnsaved && !await this.isHoldMarkedAsync();
-  }
-
-  private async isHoldMarkedAsync(): Promise<boolean> {
-    return await access(this.heldFile).then(() => true, () => false);
-  }
-
-  public async isHeldAsync(): Promise<boolean> {
-    if (await this.isHoldUnsavedAsync())
-      return true;
-    const [record] = await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectPreference, [Resources.automationsHeldPreference]));
-    return !Object.isUndefined(record) && JsonReader.parse(record.readString(Resources.jsonColumn)).readBoolean(Resources.isHeldField);
-  }
-
-  public async holdAsync(isHeld: boolean, withdrawn: StoredAutomation | null): Promise<void> {
+  public async holdAsync(withdrawAsync: () => Promise<StoredAutomation | null>): Promise<void> {
+    await this.tryMarkAsync(() => writeFile(this.heldFile, String.empty), t => Resources.formatHoldNotMarked(t));
     try {
-      await this.saveHoldAsync(isHeld, withdrawn);
+      await this.saveHoldAsync(true, await withdrawAsync());
     }
     catch (error) {
-      if (isHeld)
-        await this.markHoldAsync();
+      this.isHoldUnsaved = true;
       throw error;
     }
+    this.isHoldUnsaved = false;
+    await this.clearMarkAsync();
+  }
+
+  public async resumeAsync(): Promise<void> {
+    await this.saveHoldAsync(false, null);
     await rm(this.heldFile, { force: true });
     this.isHoldUnsaved = false;
   }
 
-  private async markHoldAsync(): Promise<void> {
-    this.isHoldUnsaved = true;
+  public async retryHoldAsync(withdrawAsync: () => Promise<StoredAutomation | null>): Promise<void> {
+    if ((await this.readHoldAsync()).isUnsaved)
+      await this.holdAsync(withdrawAsync);
+    else if (await this.readSavedHoldAsync() === true)
+      await this.clearMarkAsync();
+  }
+
+  private async readSavedHoldAsync(): Promise<boolean | null> {
     try {
-      await writeFile(this.heldFile, String.empty);
+      const [record] = await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectPreference, [Resources.automationsHeldPreference]));
+      return !Object.isUndefined(record) && JsonReader.parse(record.readString(Resources.jsonColumn)).readBoolean(Resources.isHeldField);
     }
     catch (error) {
-      this.log?.write(Resources.formatHoldNotMarked(Resources.formatFailureKind(error)));
+      this.logOnce(Resources.formatHoldUnread(Resources.formatFailureKind(error)));
+      return null;
     }
+  }
+
+  private async readMarkAsync(): Promise<boolean | null> {
+    try {
+      await stat(this.heldFile);
+      return true;
+    }
+    catch (error) {
+      if (FileSystemErrors.isMissing(error))
+        return false;
+      this.logOnce(Resources.formatHoldUnread(Resources.formatFailureKind(error)));
+      return null;
+    }
+  }
+
+  private async clearMarkAsync(): Promise<void> {
+    await this.tryMarkAsync(() => rm(this.heldFile, { force: true }), t => Resources.formatHoldMarkKept(t));
+  }
+
+  private async tryMarkAsync(changeAsync: () => Promise<void>, format: (kind: string) => string): Promise<void> {
+    try {
+      await changeAsync();
+    }
+    catch (error) {
+      this.logOnce(format(Resources.formatFailureKind(error)));
+    }
+  }
+
+  private logOnce(line: string): void {
+    if (this.logged.has(line))
+      return;
+    this.logged.add(line);
+    this.log?.write(line);
   }
 
   private async saveHoldAsync(isHeld: boolean, withdrawn: StoredAutomation | null): Promise<void> {

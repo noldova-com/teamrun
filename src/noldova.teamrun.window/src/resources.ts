@@ -5382,14 +5382,14 @@ export class Resources {
   }
 
   public static formatForgetText(name: string, checkpoints: number | null = null): string {
+    const removed = `"${name}" and every chat under it are removed from TeamRun.`;
+    const kept = "The folder itself stays.";
     if (checkpoints === 0)
-      return `"${name}" and every chat under it are removed from TeamRun. The folder itself stays.`;
-    if (Object.isNull(checkpoints))
-      return `"${name}" and every chat under it are removed from TeamRun, and any checkpoints it has, the saved states of its files that a rewind can put `
-        + "back, are deleted from disk. The folder itself stays.";
-    const named = checkpoints === 1 ? "its checkpoint, the saved state of its files that a rewind can put back, is"
-      : `its ${checkpoints} checkpoints, the saved states of its files that a rewind can put back, are`;
-    return `"${name}" and every chat under it are removed from TeamRun, and ${named} deleted from disk. The folder itself stays.`;
+      return `${removed} ${kept}`;
+    const named = Object.isNull(checkpoints) ? "any checkpoints it has, the saved states"
+      : checkpoints === 1 ? "its checkpoint, the saved state" : `its ${checkpoints} checkpoints, the saved states`;
+    return `${removed} TeamRun then deletes ${named} of its files that a rewind can put back. If that fails, it tries again at each start, and Settings shows `
+      + `what is left under “${Resources.unusedFilesTitle}”. ${kept}`;
   }
 
   public static formatShowMore(count: number): string {

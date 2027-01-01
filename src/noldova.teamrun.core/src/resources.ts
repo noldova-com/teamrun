@@ -4590,8 +4590,16 @@ export class Resources {
     return `The computer's time zone couldn't be read: ${kind}`;
   }
 
+  public static formatHoldUnread(kind: string): string {
+    return `The ${ProtocolResources.automationsWord} are held, since whether they are couldn't be read: ${kind}`;
+  }
+
+  public static formatHoldMarkKept(kind: string): string {
+    return `The hold of the ${ProtocolResources.automationsWord} is saved, but the file that held them before couldn't be removed: ${kind}`;
+  }
+
   public static formatHoldNotMarked(kind: string): string {
-    return `The hold of the ${ProtocolResources.automationsWord} is saved neither in the database nor beside it: ${kind}`;
+    return `The file that holds the ${ProtocolResources.automationsWord} couldn't be written: ${kind}`;
   }
 
   public static formatAutomationsNotChecked(kind: string): string {

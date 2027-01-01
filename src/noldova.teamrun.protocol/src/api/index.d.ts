@@ -1083,7 +1083,7 @@ export declare enum MethodName {
    */
   ProjectForget = "ProjectForget",
   /**
-   * Counts a project's checkpoints, for the confirmation of its forget, which deletes them. Parameters: `ProjectIdParams`.
+   * Counts a project's checkpoints, for the confirmation of its forget, which starts their delete. Parameters: `ProjectIdParams`.
    * Result: the number, or `null` when the checkpoints module isn't there or didn't answer.
    */
   ProjectCheckpointCount = "ProjectCheckpointCount",
@@ -2387,9 +2387,11 @@ export declare class Resources {
   public static readonly runsField: string;
   /** Wire field name of `AutomationsPayload.isHeld`. */
   public static readonly isHeldField: string;
-  /** Wire field name of `AutomationsPayload.areAgentsStopped`. */
+  /** Wire field name of `AutomationsPayload.isHoldUnsaved`. */
   public static readonly isHoldUnsavedField: string;
+  /** Wire field name of `AutomationsPayload.isHoldLostOnClose`. */
   public static readonly isHoldLostOnCloseField: string;
+  /** Wire field name of `AutomationsPayload.areAgentsStopped`. */
   public static readonly areAgentsStoppedField: string;
   /** The note of an automation on GitHub while nobody is signed in there; the page shows it once for all of them. */
   public static readonly automationGitHubSignedOut: string;

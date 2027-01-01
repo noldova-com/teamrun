@@ -1625,7 +1625,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The window names the replies whose questions and permissions it shows, since it doesn't read answered permissions again when a chat is opened, and Core finds the steered messages itself.
   The checkpoints need no Git, so a folder without Git has them too, and the module never touches the project's own Git; the ignore check above is the one Git TeamRun runs in the folder, and it only reads, never touching the checkpoints.
   A project's checkpoints are deleted only when the project is forgotten: once its chats are deleted, Core asks the checkpoints module's `DeleteFolder` for the project's id and root.
-  Checkpoints an interrupted restore holds up, or whose delete fails or takes more than its 10 seconds, are kept and written to the log with why, and nothing tries them again.
+  Checkpoints an interrupted restore holds up, or whose delete fails or takes more than its 10 seconds, are kept and written to the log with why, and each start tries them again by the project's id alone.
   The window's Forget project confirmation names how many checkpoints go, as `ProjectCheckpointCount` counts them through the module's `List` within 10 seconds, and leaves the number out when the count fails.
   `GitIgnores` runs the `git` (`git.exe` on Windows) it finds in the path's absolute folders, read at each check, passing over macOS's `/usr/bin/git` when the active developer folder is missing, as `DEVELOPER_DIR` names it or else the folder `xcode-select` chose, the Command Line Tools' or Xcode's, since that stand-in then asks to install them, started in Git's own folder and pointed at the work folder with `-C`, with `-c core.fsmonitor=false` and `GIT_OPTIONAL_LOCKS=0`, so neither a `git.exe` in the work folder nor a `core.fsmonitor` program its Git config names runs.
   A rewind takes each teammate whose reply it removes back to its last reply that stays: it forks that reply's session at its turn when the provider can (`ForkedSession`, kept on the `ChatMember` until its next reply runs in it), and otherwise the teammate starts a new session and is told what was said before.
@@ -2667,10 +2667,10 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Its message, the run, the next time and, in the automation's own chat, the end of the earlier session and its reminders are saved in one transaction, so a refused, stopped or broken-off start leaves the chat, its session and its reminders as they were.
   A refused or stopped start is saved as a run of its own, which uses its time up; the time stays due only when neither a start nor its outcome was saved.
   Holding them all while that transaction still runs undoes it.
-  When the database can't save that hold, `AutomationStore` writes the empty file `automations-held` in the data folder, and each check tries the database again and removes the file once it is saved.
-  While the file is there, a start holds the automations too, and the page Automations says that the hold isn't saved yet.
-  When the file can't be written either, the hold ends when TeamRun closes, and the page says that the automations run again at the next start.
-  When neither can be written, the hold lasts until TeamRun closes.
+  Automations start only when TeamRun has read, without an error, that they aren't held: `AutomationStore` reads the database and looks for the empty file `automations-held` in the data folder, and a read that fails means held.
+  A hold writes that file first and the database second, and removes the file only once the database has the hold; **Resume** saves the end of the hold and then removes the file.
+  While the database doesn't have the hold, each check tries again, and the page Automations says that it isn't saved yet.
+  When neither can be written, the hold ends when TeamRun closes, and the page says that the automations run again at the next start.
   A run follows its reply to the account or teammate that takes it over, and ends with the last of them; its ending and the failures in a row are saved together.
   Of the times that passed while TeamRun was closed or the computer slept, the last one runs once, and the earlier ones are listed as missed, also when the person starts it by hand or its own run still works.
   A rule for one time is used up by that time, also when the computer's zone changes and the time comes again there.
@@ -2696,7 +2696,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   An event's wait begins when GitHub is first asked about it and is saved before the question goes out; while GitHub gives no answer, the reason shows as the automation's note, and TeamRun asks again once a minute.
   After an hour, also one TeamRun was closed for or one a question is still out for, the event is dropped and listed as skipped, so no event ever starts a run unasked.
   When another repository has the address now, or TeamRun uses another account for it, the automation drops its waiting events, lists why and turns itself off until the person turns it on again.
-  Holding them all cancels the running replies and tells the window, also when the hold can't be saved, and keeps new ones from starting until the hold ends, also after a restart; stopping all agents keeps new ones from starting too, and `AutomationsPayload.areAgentsStopped` says so at once, since the runtime part wakes the clock then.
+  Holding them all cancels the running replies and tells the window, also when the hold can't be saved, and keeps new ones from starting until the hold ends, also after a restart once the database or the file has it; stopping all agents keeps new ones from starting too, and `AutomationsPayload.areAgentsStopped` says so at once, since the runtime part wakes the clock then.
   `ComputerZone` reads the computer's time zone in a new process, since a running one keeps the zone it started with: when a rule is saved or turned on, every five minutes, and before a due run, so the next time follows a changed zone.
   In the window, `AutomationStoreService` holds the automations and runs the runtime last told and sends each change, and `AutomationDialogComponent` adds or changes one.
   The form reads the chats and the mode of the chosen teammate from `TeammateChatSettingsList`, and `AutomationModes` offers the modes that allow less than the teammate's in the chosen chat, and warns of one in which the teammate asks nothing or that TeamRun doesn't know.
