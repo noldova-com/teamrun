@@ -22,7 +22,7 @@ import {
   AccountOrder, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, type Automation, AutomationAgreeParams,
   AutomationEventKind, AutomationHoldParams, AutomationIdParams, AutomationModeLevel, AutomationRepeat, AutomationRule, AutomationRunState,
   AutomationSaveParams, AutomationsPayload, AutomationSwitchParams, AutomationTime, AutomationWatch, type Chat, ChatCreateParams, ChatIdParams,
-  ChatMemberParams, ErrorCode, EventName, Harness, type Message, MessageAuthor, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus,
+  ChatMemberParams, ErrorCode, type Event, EventName, Harness, type Message, MessageAuthor, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus,
   MethodName, ProviderEnabledParams, Request, SenderEnvironment, type Teammate, TeammateCreateParams, TeammateFallback, TeammateIdParams,
   TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
@@ -2699,6 +2699,27 @@ export class AutomationsServiceTests {
   }
 
   @TestMethod
+  public async tellsOfAHoldAtTheNextCheckWhenTheWindowsCouldNotBeToldAtOnce(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const told: boolean[] = [];
+    let isReached = false;
+    const publish = ({ payload }: Event): void => {
+      if (!isReached)
+        throw new RangeError("no window");
+      told.push(AutomationsPayload.fromJson(payload).isHeld);
+    };
+    const automations = new AutomationsService(host.context, host.engine, host.chats, host.messages, host.projects, host.teammates, host.zone,
+      host.automationWatcher, { publish }, host.timer, host.log);
+
+    await Assert.throwsAsync(() => automations.holdAsync(new AutomationHoldParams(true)), RangeError);
+    isReached = true;
+    await automations.checkAsync();
+    await automations.checkAsync();
+
+    Assert.areEqual("true", told.join());
+  }
+
+  @TestMethod
   public async reportsWhyAFinishedRunCannotBeUpdatedAndGoesOnWhenNoWindowCanBeToldEither(): Promise<void> {
     await using host = await CoreHost.createAsync();
     await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
@@ -2709,8 +2730,9 @@ export class AutomationsServiceTests {
       "CREATE TRIGGER refused BEFORE UPDATE ON automationRuns BEGIN SELECT RAISE(ABORT, 'the disk is full'); END");
     const automations = new AutomationsService(host.context, host.engine, host.chats, host.messages, host.projects, host.teammates, host.zone,
       host.automationWatcher, { publish: () => { throw new RangeError("no window"); } }, host.timer, host.log);
+    const before = host.timer.begun;
     automations.start();
-    await AutomationsServiceTests.waitsAgainAsync(host, 0);
+    await AutomationsServiceTests.waitsAgainAsync(host, before);
     const { begun } = host.timer;
 
     const refusal = AutomationsServiceTests.messageOf(await automations.holdAsync(new AutomationHoldParams(true)).catch((error: unknown) => error));

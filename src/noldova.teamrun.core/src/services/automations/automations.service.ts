@@ -312,6 +312,7 @@ export class AutomationsService implements IAutomationsService {
   }
 
   private async tellAsync(): Promise<AutomationsPayload> {
+    this.toldHold ??= String.empty;
     const hold = await this.readHoldAsync();
     const payload = await this.payloadOfAsync(hold);
     this.events.publish(new Event(EventName.AutomationsChanged, payload.toJson()));
