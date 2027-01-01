@@ -9,7 +9,7 @@
 import { signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { Chat, ChatListParams, MethodName } from "@noldova/teamrun.protocol";
+import { Chat, ChatListParams, DetailKind, Message, MessageAuthor, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
 import { ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, CodeHighlightingFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
@@ -22,22 +22,32 @@ import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
-describe("ConversationComponent with the first teammate's form in an empty chat", () => {
+describe("ConversationComponent with the first teammate's form", () => {
+  const messages = Array.from({ length: 12 }, (_, t) => new Message(`m${String(t)}`, "c1", t, MessageAuthor.User, null, MessageStatus.Completed,
+    [SampleData.detail(0, DetailKind.Text, `Message ${String(t)}`)], null, SampleData.timestamp, null, SampleData.timestamp));
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<ConversationComponent>;
 
   const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const part = (selector: string): HTMLElement => Required.of(element().querySelector<HTMLElement>(selector));
   const shows = (selector: string): boolean => part(selector).checkVisibility({ visibilityProperty: true });
-  const show = async (width: number, height: number): Promise<void> => {
+  const showChat = async (width: number, height: number): Promise<void> => {
     fixture = TestBed.createComponent(ConversationComponent);
     fixture.componentRef.setInput("instance", "c1");
     fixture.componentRef.setInput("title", "New chat");
     Object.assign(element().style, { width: `${width}px`, height: `${height}px` });
     fixture.autoDetectChanges();
     await Wait.until(() => expect(element().querySelector(".nol-teamrun-start-chatting")).not.toBeNull());
-    await Wait.until(() => expect(element().querySelector(".nol-teamrun-history-open-folder")).not.toBeNull());
     await fixture.whenStable();
+  };
+  const show = async (width: number, height: number): Promise<void> => {
+    await showChat(width, height);
+    await Wait.until(() => expect(element().querySelector(".nol-teamrun-history-open-folder")).not.toBeNull());
+  };
+  const isInView = (id: string): boolean => {
+    const row = element().querySelector(`nol-teamrun-history-message[data-message-id="${id}"]`)?.getBoundingClientRect();
+    const view = part(".nol-virtual-list-viewport").getBoundingClientRect();
+    return !Object.isUndefined(row) && row.height > 0 && row.top >= view.top - 1 && row.bottom <= view.bottom + 1;
   };
 
   beforeEach(() => {
@@ -80,6 +90,23 @@ describe("ConversationComponent with the first teammate's form in an empty chat"
     expect(card.top).toBeGreaterThanOrEqual(form.bottom);
     expect(card.bottom).toBeLessThanOrEqual(bounds.bottom);
   });
+
+  it.each([["the window's first size on a 1280x800 screen", 533], ["the smallest window", 300], ["a large window", 900]] as const)(
+    "keeps a chat's messages in view and in reach over the form in %s", async (_, height) => {
+      context.answer(MethodName.MessagePage, () => SampleData.page(messages, false, false).toJson());
+      await showChat(478, height);
+      await Wait.until(() => expect(isInView("m11")).toBe(true));
+      const viewport = part(".nol-virtual-list-viewport");
+      const view = viewport.getBoundingClientRect();
+      const form = part(".nol-teamrun-composer-first").getBoundingClientRect();
+
+      expect([viewport.checkVisibility({ visibilityProperty: true }), view.bottom <= form.top + 1, form.height > 0]).toEqual([true, true, true]);
+      expect(part(".nol-teamrun-composer-card").getBoundingClientRect().bottom).toBeLessThanOrEqual(element().getBoundingClientRect().bottom);
+
+      viewport.dispatchEvent(new WheelEvent("wheel"));
+      viewport.scrollTop = 0;
+      await Wait.until(() => expect(isInView("m0")).toBe(true));
+    });
 
   it("shows the empty chat's text and button again in a short chat once the form is closed", async () => {
     await show(478, 533);
