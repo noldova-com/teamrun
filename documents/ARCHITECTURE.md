@@ -473,7 +473,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The log says how many steps came back and how many didn't, as for the values; `StoredMessageReader` says once for each message how many of its steps couldn't be read.
   The repair doesn't find a value whose row is there but damaged, nor anything of a message whose own JSON can't be read, nor a step of a reply that was still open in the new backup or in the older one.
   A value or step the older backup lacks too, or can't read either, isn't listed, since that backup can't bring it back.
-  Desktop keeps the older backup until a later daily backup has everything it has, or until the person lets it go, and asks for the repair again after each daily backup until then.
+  Desktop keeps the older backup while it is needed to recover missing message content, or until the person lets it go, and asks for the repair again after each daily backup until then.
   It keeps three such backups at most and makes no new one while a fourth would be needed, so nothing that is missing leaves the last backup that has it by itself.
   `DailyBackup.kept` lists them for the window, whose line under the setting says how many there are and how large they are together, with a button that lets them go.
   `KeptBackups` asks first and names the date of each backup it deletes; `DailyBackupLetGo` passes on exactly the ids the question named, and only the window may ask, so no teammate can delete a backup.

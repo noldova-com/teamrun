@@ -246,7 +246,7 @@ TeamRun runs Cursor's CLI as `cursor-agent acp`, and passes the chosen model whe
 Install in Add provider's dialog puts a pinned build of Cursor's CLI, 2026.10.22-27dcf5f, in TeamRun's data folder, checked against the SHA-256 and size TeamRun recorded for it, since Cursor publishes none; a Cursor the person installed with Cursor's own install command comes first and updates by its own means.
 Each Cursor provider has its own empty profile folder, which holds Cursor's configuration and data, apart from the person's own Cursor configuration.
 Cursor uses the MCP servers of its own settings, and TeamRun has no switch for them.
-It reads them from `~/.cursor/mcp.json`, `%USERPROFILE%\.cursor\mcp.json` on Windows, outside the profile, as the add hint says too.
+TeamRun lists the ones in `~/.cursor/mcp.json`, `%USERPROFILE%\.cursor\mcp.json` on Windows, outside the profile; the add hint names that file too.
 Whether those servers' tools ask through TeamRun's approval card is not yet checked.
 Cursor signs in in a terminal: the provider's Sign in runs `cursor-agent login` for its profile, and Sign out runs `cursor-agent logout` there.
 On macOS, Cursor keeps its sign-in in the login keychain, which every Cursor profile on the Mac shares, the person's own Cursor CLI too, so TeamRun takes one Cursor provider per Mac and refuses a second with that reason; its Sign out also signs the person's own Cursor CLI out, and its Sign in replaces the account that CLI uses, as the add hint, the sign-in message and Sign out's confirmation say there.
@@ -330,12 +330,12 @@ TeamRun compacts a Local models teammate's session itself.
 After a turn whose context leaves less room than 15% of the model's context length, or than the smaller of 16,000 tokens and a quarter of that length when that is more, TeamRun asks the model for a summary of the chat so far in a turn of its own, without tools.
 The context length is the one the model server runs, else the one chosen for the teammate.
 The summary turn gets the previous summary and the chat since it, not the `/compact` message itself.
-The session then keeps its system message, with that summary in it, and its latest whole turns, up to the smaller of 20,000 tokens and a quarter of the context length, and the chat shows a line where the compaction happened, such as "Ada's session compacted by TeamRun · the summary covers the chat up to 6:38 PM · 6:40 PM", with "TeamRun's summary" under it to open the summary.
+The session then keeps its system message, with that summary in it, and its latest whole turns, up to the smaller of 20,000 tokens and a quarter of the context length, by TeamRun's estimate, and the chat shows a line where the compaction happened, such as "Ada's session compacted by TeamRun · the summary covers the chat up to 6:38 PM · 6:40 PM", with "TeamRun's summary" under it to open the summary.
 A compaction that fails shows a line that says why, and `/compact` answers with that line in its reply.
 When the server reports no token counts, TeamRun counts four characters of the previous summary and the chat since it, with whole command outputs, as one token.
-The next turn waits up to eight minutes for the compaction to end, then TeamRun gives the compaction up; `/compact` runs it at once, ending as stopped when it is stopped.
+The next turn waits up to eight minutes for the compaction to end, and then goes on; `/compact` runs it at once, ending as stopped when it is stopped.
 Resetting, rewinding or deleting the chat stops a compaction that is still running, and so does closing TeamRun.
-TeamRun compacts a session itself only for a provider marked as unable to compact on its own, and for Claude Code with a known context length under 100,000 tokens, below which Claude Code takes no compaction point.
+TeamRun compacts a session itself only for a provider marked as unable to compact on its own, and for Claude Code with a known context length under 100,000 tokens.
 Codex gets the server's context length, and TeamRun leaves the compaction to it.
 TeamRun can rewrite only a Local models session: for any other provider it can't change the tool's own session, so after the summary it ends that session, and the next turn starts a new one from TeamRun's summary and the messages after it, whole, with any reply that was still running when the summary was asked.
 The line then says the next turn starts a new session.

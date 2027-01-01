@@ -28,7 +28,7 @@ A group with nothing in it doesn't show.
 - **An account that is signed out:** it shows when a teammate's last reply stopped for that; **Sign in** starts the sign-in.
 - **A line a teammate [put in front of you](messages.md#flags-for-you):** **Answer** opens the chat with the line quoted in the message box, and **Done** takes the line away.
 - **A pull request that is ready to merge:** **Merge** asks once more, then asks GitHub to merge it.
-  It shows when TeamRun's last look at the newest commit found no failed or running check, no requested changes and no unmet rule.
+  It shows when TeamRun's last look at the newest commit found no failed or running check, no requested changes and no unmet rule, and a way to merge that commit.
 - **A pull request with a failed check:** it shows while none of the teammates it belongs to is at work.
 
 Select a pull request's row to open it on GitHub.
