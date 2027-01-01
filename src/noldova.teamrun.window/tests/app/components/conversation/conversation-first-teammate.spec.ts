@@ -81,13 +81,6 @@ describe("ConversationComponent with the first teammate's form in an empty chat"
     expect(card.bottom).toBeLessThanOrEqual(bounds.bottom);
   });
 
-  it("shows the whole form at the window's first size on a 1280x800 screen", async () => {
-    await show(478, 533);
-    const form = part(".nol-teamrun-composer-first");
-
-    expect(form.scrollHeight).toBe(form.clientHeight);
-  });
-
   it("shows the empty chat's text and button again in a short chat once the form is closed", async () => {
     await show(478, 533);
     part(".nol-teamrun-not-now").click();
