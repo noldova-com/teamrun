@@ -33,13 +33,13 @@ export class WindowsServiceTests {
     await using host = await CoreHost.createAsync();
     const [mine, other] = [await host.createChatAsync(), await host.createChatAsync()];
     const { service, listener } = WindowsServiceTests.create(host);
-    service.focus(new WindowFocusedParams("w1", mine.id, true));
-    service.focus(new WindowFocusedParams("w2", other.id, true));
+    service.focus(new WindowFocusedParams("w1", mine.id, true, [mine.id]));
+    service.focus(new WindowFocusedParams("w2", other.id, true, [other.id]));
     WindowsServiceTests.answerAll(service, listener);
 
     const showing = await service.requestAsync(PanelName.Providers, null, true, mine.id);
     const last = await service.requestAsync(PanelName.Teammates, null, false, "elsewhere");
-    service.focus(new WindowFocusedParams("w1", other.id, true));
+    service.focus(new WindowFocusedParams("w1", other.id, true, [other.id]));
     const refocused = await service.requestAsync(PanelName.Chat, mine.id, true, null);
 
     Assert.areEqual(JSON.stringify(["w1", "w2", "w1"]), JSON.stringify([showing, last, refocused]));
@@ -54,12 +54,12 @@ export class WindowsServiceTests {
     await using host = await CoreHost.createAsync();
     const shown = await host.createChatAsync();
     const { service, listener } = WindowsServiceTests.create(host);
-    service.focus(new WindowFocusedParams("background", null, true));
-    service.focus(new WindowFocusedParams("focused", null, true));
+    service.focus(new WindowFocusedParams("background", null, true, []));
+    service.focus(new WindowFocusedParams("focused", null, true, []));
     WindowsServiceTests.answerAll(service, listener);
 
-    service.focus(new WindowFocusedParams("background", shown.id, false));
-    service.focus(new WindowFocusedParams("opened", null, false));
+    service.focus(new WindowFocusedParams("background", shown.id, false, [shown.id]));
+    service.focus(new WindowFocusedParams("opened", null, false, []));
     const first = await service.requestAsync(PanelName.Providers, null, true, null);
     const showing = await service.requestAsync(PanelName.Providers, null, true, shown.id);
 
@@ -70,8 +70,8 @@ export class WindowsServiceTests {
   public async failsWhenTheWindowDoesNotAnswerAndTakesItBackWhenItAnswersLate(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { service, listener } = WindowsServiceTests.create(host);
-    service.focus(new WindowFocusedParams("alive", null, true));
-    service.focus(new WindowFocusedParams("slow", null, true));
+    service.focus(new WindowFocusedParams("alive", null, true, []));
+    service.focus(new WindowFocusedParams("slow", null, true, []));
 
     const exception = await Assert.throwsAsync(() => service.requestAsync(PanelName.Teammates, null, true, null), ServiceException);
     const asked = WindowsServiceTests.requests(listener).length;
@@ -91,8 +91,8 @@ export class WindowsServiceTests {
   public async asksTheNextWindowWhenTheAskedOneCloses(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { service, listener } = WindowsServiceTests.create(host, 60_000);
-    service.focus(new WindowFocusedParams("alive", null, true));
-    service.focus(new WindowFocusedParams("closing", null, true));
+    service.focus(new WindowFocusedParams("alive", null, true, []));
+    service.focus(new WindowFocusedParams("closing", null, true, []));
     void listener.next(EventName.PanelRequested).then(() => {
       WindowsServiceTests.answerAll(service, listener);
       service.close(new WindowIdParams("closing"));
@@ -108,12 +108,12 @@ export class WindowsServiceTests {
   public async failsAsTheWindowAnswersWhenItRefusesOrFails(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { service, listener } = WindowsServiceTests.create(host);
-    service.focus(new WindowFocusedParams("w1", null, true));
+    service.focus(new WindowFocusedParams("w1", null, true, []));
 
     WindowsServiceTests.answerAll(service, listener, PanelOutcome.Refused);
     const refused = await Assert.throwsAsync(() => service.requestAsync(PanelName.Providers, null, false, null), ServiceException);
     const { service: other, listener: otherListener } = WindowsServiceTests.create(host);
-    other.focus(new WindowFocusedParams("w1", null, true));
+    other.focus(new WindowFocusedParams("w1", null, true, []));
     WindowsServiceTests.answerAll(other, otherListener, PanelOutcome.Failed);
     const failed = await Assert.throwsAsync(() => other.requestAsync(PanelName.Providers, null, false, null), ServiceException);
 
@@ -130,9 +130,9 @@ export class WindowsServiceTests {
     const fail = (): Promise<ServiceException> => Assert.throwsAsync(() => service.requestAsync(PanelName.Providers, null, true, null), ServiceException);
 
     const none = await fail();
-    service.focus(new WindowFocusedParams("silent", null, true));
+    service.focus(new WindowFocusedParams("silent", null, true, []));
     const silent = await fail();
-    service.focus(new WindowFocusedParams("closed", null, true));
+    service.focus(new WindowFocusedParams("closed", null, true, []));
     service.close(new WindowIdParams("closed"));
     service.close(new WindowIdParams("unknown"));
     const stillSilent = await fail();
@@ -149,7 +149,7 @@ export class WindowsServiceTests {
   public async refusesAnUnknownChatBeforeAskingAnyWindow(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { service, listener } = WindowsServiceTests.create(host);
-    service.focus(new WindowFocusedParams("w1", null, true));
+    service.focus(new WindowFocusedParams("w1", null, true, []));
 
     const exception = await Assert.throwsAsync(() => service.requestAsync(PanelName.Chat, "missing", true, null), ServiceException);
 
@@ -176,7 +176,7 @@ export class WindowsServiceTests {
   public async withdrawsARequestWhenItsSignalAborts(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { service, listener } = WindowsServiceTests.create(host, 60_000);
-    service.focus(new WindowFocusedParams("w1", null, true));
+    service.focus(new WindowFocusedParams("w1", null, true, []));
     const abort = new AbortController();
     void listener.next(EventName.PanelRequested).then(() => abort.abort(new Error("Withdrawn.")));
 
@@ -196,14 +196,14 @@ export class WindowsServiceTests {
     const shown: string[] = [];
     const stop = service.onShown(t => shown.push(t));
 
-    service.focus(new WindowFocusedParams("w1", "c1", true));
-    service.focus(new WindowFocusedParams("w2", "c2", false));
-    service.focus(new WindowFocusedParams("w2", null, true));
+    service.focus(new WindowFocusedParams("w1", "c1", true, ["c1"]));
+    service.focus(new WindowFocusedParams("w2", "c2", false, ["c2"]));
+    service.focus(new WindowFocusedParams("w2", null, true, []));
     const before = [service.isShown("c1"), service.isShown("c2")];
-    service.focus(new WindowFocusedParams("w1", "c1", false));
+    service.focus(new WindowFocusedParams("w1", "c1", false, ["c1"]));
     service.close(new WindowIdParams("w1"));
     stop();
-    service.focus(new WindowFocusedParams("w3", "c3", true));
+    service.focus(new WindowFocusedParams("w3", "c3", true, ["c3"]));
 
     Assert.areEqual(JSON.stringify([true, false]), JSON.stringify(before));
     Assert.areEqual(JSON.stringify(["c1", "c2", "c1"]), JSON.stringify(shown));
@@ -218,19 +218,19 @@ export class WindowsServiceTests {
     const look = (): void => void seen.push(["c1", "c2"].filter(t => service.isSeen(t)).join("+"));
 
     look();
-    service.focus(new WindowFocusedParams("w1", "c1", false));
+    service.focus(new WindowFocusedParams("w1", "c1", false, ["c1"]));
     look();
-    service.focus(new WindowFocusedParams("w1", "c1", true));
+    service.focus(new WindowFocusedParams("w1", "c1", true, ["c1"]));
     look();
-    service.focus(new WindowFocusedParams("w2", "c2", false));
+    service.focus(new WindowFocusedParams("w2", "c2", false, ["c2"]));
     look();
-    service.focus(new WindowFocusedParams("w2", "c2", true));
+    service.focus(new WindowFocusedParams("w2", "c2", true, ["c2"]));
     look();
-    service.focus(new WindowFocusedParams("w1", "c1", false));
+    service.focus(new WindowFocusedParams("w1", "c1", false, ["c1"]));
     look();
-    service.focus(new WindowFocusedParams("w2", "c2", false));
+    service.focus(new WindowFocusedParams("w2", "c2", false, ["c2"]));
     look();
-    service.focus(new WindowFocusedParams("w2", "c2", true));
+    service.focus(new WindowFocusedParams("w2", "c2", true, ["c2"]));
     service.close(new WindowIdParams("w1"));
     look();
     service.close(new WindowIdParams("w2"));
@@ -240,11 +240,29 @@ export class WindowsServiceTests {
   }
 
   @TestMethod
+  public async tellsOnlyOfTheChatsInViewAndNotOfTheOneAnotherPageCovers(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { service } = WindowsServiceTests.create(host);
+    const shown: string[] = [];
+    const stop = service.onShown(t => shown.push(t));
+    const inView = (): string => ["c1", "c2"].filter(t => service.isShown(t) && service.isSeen(t)).join("+");
+
+    service.focus(new WindowFocusedParams("w1", "c1", true, ["c2", "c1"]));
+    const beside = inView();
+    service.focus(new WindowFocusedParams("w1", "c1", true, []));
+    stop();
+
+    Assert.areEqual("c1+c2", beside);
+    Assert.areEqual(JSON.stringify([false, false]), JSON.stringify([service.isShown("c1"), service.isSeen("c1")]));
+    Assert.areEqual("c2,c1", shown.join());
+  }
+
+  @TestMethod
   public async publishesAReloadForTheWindowItNamesAndRefusesOneThatClosedOrNeverReported(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { service, listener } = WindowsServiceTests.create(host);
-    service.focus(new WindowFocusedParams("w9", null, true));
-    service.focus(new WindowFocusedParams("w8", null, false));
+    service.focus(new WindowFocusedParams("w9", null, true, []));
+    service.focus(new WindowFocusedParams("w8", null, false, []));
 
     service.reload(new WindowIdParams("w9"));
     service.close(new WindowIdParams("w8"));

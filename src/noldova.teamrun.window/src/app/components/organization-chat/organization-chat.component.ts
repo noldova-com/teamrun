@@ -7,12 +7,13 @@
  */
 
 import { NgComponentOutlet } from "@angular/common";
-import { Component, computed, createEnvironmentInjector, DestroyRef, effect, EnvironmentInjector, inject, linkedSignal, model, type ModelSignal, type Signal, signal,
-  type Type, untracked, type WritableSignal } from "@angular/core";
+import { Component, computed, createEnvironmentInjector, DestroyRef, effect, EnvironmentInjector, inject, input, type InputSignal,
+  linkedSignal, model, type ModelSignal, type Signal, signal, type Type, untracked, type WritableSignal } from "@angular/core";
 import "@noldova/context.core";
 import {
   type Message, MessageAuthor, MessageDelivery, MessageStatus, OrganizationTarget, OrganizationTargetKind, type WaitingMessage
 } from "@noldova/teamrun.protocol";
+import { WindowPartTokens } from "@noldova/desktop.window";
 import { ButtonComponent, ButtonSize, ButtonVariant, TooltipDirective } from "@noldova/ui.components.angular";
 import { provideCodeHighlighting } from "@noldova/ui.components.angular/code-highlighting";
 import { provideMarkdown } from "@noldova/ui.components.angular/markdown";
@@ -56,6 +57,7 @@ export class OrganizationChatComponent {
   private readonly errorSignal: WritableSignal<string | null> = linkedSignal({ source: () => this.target(), computation: (): string | null => null });
 
   public readonly target: ModelSignal<OrganizationTarget> = model.required<OrganizationTarget>();
+  public readonly shown: InputSignal<boolean> = input(true);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly history: Type<HistoryComponent> = HistoryComponent;
@@ -114,6 +116,7 @@ export class OrganizationChatComponent {
   }));
 
   public constructor() {
+    const isPageShown = inject(WindowPartTokens.shown);
     const stopWatching = this.store.onReplyEnded(t => this.ended.update(u => new Map(u).set(t.chatId, t.status)));
     inject(DestroyRef).onDestroy(() => {
       stopWatching();
@@ -148,6 +151,11 @@ export class OrganizationChatComponent {
         this.store.conversationOutOfView(chatId);
       });
     });
+    effect(onCleanup => {
+      const chatId = isPageShown() && this.shown() ? this.listedChatId() : null;
+      if (!Object.isNull(chatId))
+        onCleanup(this.store.viewConversation(chatId));
+    }, { injector: this.environment });
   }
 
   protected choose(teammateId: string): void {

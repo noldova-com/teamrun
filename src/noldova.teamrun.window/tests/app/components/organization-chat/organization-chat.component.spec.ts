@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { signal } from "@angular/core";
+import { signal, type WritableSignal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
 
@@ -74,6 +74,7 @@ describe("OrganizationChatComponent", () => {
   let unreadable: readonly string[];
   let openAnswer: (teammateId: string) => JsonValue | Promise<JsonValue>;
   let listing: Promise<void>;
+  let shown: WritableSignal<boolean>;
 
   const element = (): HTMLElement => PartReads.elementOf(fixture.nativeElement);
   const sent = (): MessageSendParams[] => context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.MessageSend))
@@ -116,7 +117,7 @@ describe("OrganizationChatComponent", () => {
       })
       .answer(MethodName.MessageSend, t => refused.includes(MessageSendParams.fromJson(t).chatId) ? Promise.reject(new Error("Not sent."))
         : new MessageSendResult(SampleData.userMessage, []).toJson());
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: signal(true).asReadonly() },
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: shown.asReadonly() },
       ChatStoreService.provider, { provide: OrganizationScope, useFactory: (): OrganizationScope => scopeOf(scope) }] });
     fixture = TestBed.createComponent(OrganizationChatComponent);
     fixture.componentRef.setInput("target", target);
@@ -175,6 +176,7 @@ describe("OrganizationChatComponent", () => {
     unreadable = [];
     openAnswer = id => chatOf(id).toJson();
     listing = Promise.resolve();
+    shown = signal(true);
   });
 
   afterEach(async () => {
@@ -197,6 +199,29 @@ describe("OrganizationChatComponent", () => {
     await Wait.until(() => expect(sent()).toHaveLength(1));
 
     expect([opened, sent()[0]?.chatId, sent()[0]?.responderTeammateId, sent()[0]?.text]).toEqual([[], "org-alice", "alice", "Ready?"]);
+  });
+
+  it("has its teammate's chat in view only while its page is shown, and none for a group", async () => {
+    kept = [chatOf("alice"), chatOf("bob")];
+    await create(OrganizationTarget.teammate("alice"));
+    const viewed = async (): Promise<readonly string[]> => {
+      await fixture.whenStable();
+      return ChatStoreService.of(context).viewedConversations();
+    };
+    const states = [await viewed()];
+
+    shown.set(false);
+    states.push(await viewed());
+    shown.set(true);
+    states.push(await viewed());
+    for (const target of [OrganizationTarget.teammate("bob"), OrganizationTarget.everyone, OrganizationTarget.teammate("alice")]) {
+      fixture.componentRef.setInput("target", target);
+      states.push(await viewed());
+    }
+    fixture.destroy();
+    states.push(ChatStoreService.of(context).viewedConversations());
+
+    expect(states).toEqual([["org-alice"], [], ["org-alice"], ["org-bob"], [], ["org-alice"], []]);
   });
 
   it("keeps its teammate's own settings and mode while another chat is selected beside it, and drops them once the panel is gone", async () => {

@@ -497,10 +497,12 @@ export class HistoryComponent implements IRowReveal {
 
   protected jumpToLatest(jump: VirtualListJump): void {
     this.moves.update(t => t + 1);
+    this.store.leaveMessageShow(this.chatId());
     if (this.source()?.holdsNewest() !== false)
       return;
     jump.holdForSource();
-    void this.store.showLatest(this.chatId()).then(isShown => {
+    const moves = this.moves();
+    void this.store.showLatest(this.chatId(), () => this.moves() === moves).then(isShown => {
       if (!isShown)
         jump.release();
     });

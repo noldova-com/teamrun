@@ -20,6 +20,7 @@ import { UnsavedLimit } from "../../models/unsaved-limit.js";
 import { Resources } from "../../resources.js";
 import { NodeTimer } from "../node-timer.js";
 import type { AccountLimits } from "../sustain/account-limits.js";
+import { UsageRenewals } from "./usage-renewals.js";
 
 export class PlanUsageService implements IPlanUsageService, Disposable {
   private readonly events: IEventSink;
@@ -32,6 +33,7 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
   private readonly refusals: Map<string, AccountRefusal> = new Map();
   private readonly accounts: Map<string, number> = new Map();
   private readonly unsaved: Map<string, UnsavedLimit> = new Map();
+  private readonly renewals: UsageRenewals;
   private limits: AccountLimits | null = null;
   private writes: Promise<void> = Promise.resolve();
 
@@ -39,6 +41,15 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
     this.events = events;
     this.timer = timer;
     this.log = log;
+    this.renewals = new UsageRenewals(() => this.list(), timer);
+  }
+
+  public readWith(read: (kind: string, providerId: string | null) => Promise<PlanUsage | null>): void {
+    this.renewals.readWith(read);
+  }
+
+  public renewAsync(providerIds: readonly string[]): Promise<boolean> {
+    return this.renewals.renewAsync(providerIds);
   }
 
   public record(kind: string, providerId: string | null, windows: readonly PlanWindow[], readAt: string, plan?: string | null,
@@ -102,10 +113,10 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
   public list(): readonly PlanUsage[] {
     for (const [key, stop] of [...this.stops])
       if (stop.isOver(this.timer.now()))
-        this.release(key, this.usages.get(key)!);
+        this.reset(key, this.usages.get(key)!);
     for (const [key, usage] of [...this.usages])
       if (this.refusals.get(key)?.stop.isOver(this.timer.now()) === true)
-        this.release(key, usage);
+        this.reset(key, usage);
     return [...this.usages.values()];
   }
 
@@ -113,6 +124,7 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
     for (const reset of this.resets.values())
       reset.abort();
     this.resets.clear();
+    this.renewals[Symbol.dispose]();
   }
 
   private recordPool(kind: string, providerId: string | null, pool: string | null, windows: readonly PlanWindow[], readAt: string,
@@ -268,7 +280,12 @@ export class PlanUsageService implements IPlanUsageService, Disposable {
       await this.timer.delayAsync(Math.min(until - this.timer.now(), Resources.usedUpCheckInterval), signal);
       signal.throwIfAborted();
     }
+    this.reset(key, usage);
+  }
+
+  private reset(key: string, usage: PlanUsage): void {
     this.release(key, usage);
+    this.renewals.watch(usage.kind, usage.providerId);
   }
 
   private release(key: string, usage: PlanUsage): void {

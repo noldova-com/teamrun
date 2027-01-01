@@ -106,6 +106,24 @@ export class SustainRouterTests {
   }
 
   @TestMethod
+  public async neverLetsAResetThatHasPassedDecideTheOrderAndTakesAnAccountWithoutAKnownOneLast(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const hour = SustainRouterTests.hour;
+    const { limits, router } = new RouterSetup(host, [SustainRouterTests.usage("passed", [-hour, 90 * hour]), SustainRouterTests.usage("unread", [-hour]),
+      SustainRouterTests.usage("days", [72 * hour])]);
+    const own = new TeammateFallback("work", "model-b", "low");
+    const teammate = SustainRouterTests.teammate(true, true, ["unread", "passed", "days"]);
+    const chosen: string[] = [];
+
+    for (const id of ["work", "days", "passed"]) {
+      await limits.recordAsync(new LimitedAccount(id), new Date(0).toISOString(), null);
+      chosen.push((await router.chooseAsync(teammate, own)).providerId);
+    }
+
+    Assert.areEqual("days,passed,unread", chosen.join());
+  }
+
+  @TestMethod
   public async takesTheTeammatesOwnEntryBeforeTheListWhereTheChatChoseAnotherProviderThoughAnEntryResetsSooner(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const hour = SustainRouterTests.hour;

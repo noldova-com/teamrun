@@ -864,7 +864,7 @@ export class RequestDispatcher {
         const chat = new ChatIdParams(params.chatId);
         if (!params.unsentOnly)
           return (await this.engine.cancelChatAsync(chat, RequestDispatcher.senderTokenOf(payload))).map(t => t.toJson());
-        this.engine.takeUnsentBack(chat);
+        this.engine.takeUnsentBack(chat, params.sendId);
         return [];
       }
       case MethodName.RunningRepliesStop:

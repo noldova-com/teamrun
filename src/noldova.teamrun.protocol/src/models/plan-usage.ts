@@ -75,6 +75,18 @@ export class PlanUsage {
     return resetting.toSorted((a, b) => b.percent - a.percent).at(0) ?? windows.find(t => t.isUsedUp) ?? null;
   }
 
+  public hasPassedReset(now: number): boolean {
+    return this.resetTimes().some(t => t <= now);
+  }
+
+  public soonestResetAfter(now: number): number {
+    return Math.min(...this.resetTimes().filter(t => t > now));
+  }
+
+  private resetTimes(): readonly number[] {
+    return this.windows.flatMap(t => Object.isNull(t.resetsAt) ? [] : [Date.parse(t.resetsAt)]);
+  }
+
   public static fromJson(value: unknown, path?: string): PlanUsage {
     const reader = JsonReader.fromValue(value, path);
     return new PlanUsage(reader.readNonBlankString(Resources.kindField), reader.readNullableString(Resources.providerIdField),

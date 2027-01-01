@@ -1863,6 +1863,22 @@ export interface IPlanUsageService {
    * @returns The plan uses, in the order their providers first reported.
    */
   list(): readonly PlanUsage[];
+
+  /**
+   * Gives the service the way to read a provider's plan use, which it uses once a reset has passed. Until then it reads nothing.
+   * @param read Reads and records the plan use of a kind's provider, by its `Provider` id or `null` for the default sign-in, and answers it,
+   * or `null` when it couldn't.
+   */
+  readWith(read: (kind: string, providerId: string | null) => Promise<PlanUsage | null>): void;
+
+  /**
+   * Reads the plan use of those of the providers again whose reset has passed, before an account is chosen by it, and waits for that at most
+   * `Resources.passedResetReadWait`. A provider is asked once at a time and, while its reset still counts as passed, once in
+   * `Resources.passedResetReadInterval`.
+   * @param providerIds The `Provider` ids of the accounts to choose from.
+   * @returns Whether it waited for a read, so an earlier choice is out of date.
+   */
+  renewAsync(providerIds: readonly string[]): Promise<boolean>;
 }
 
 /**
@@ -3353,16 +3369,16 @@ export interface IWindowsService {
   reload(params: WindowIdParams): void;
 
   /**
-   * Tells whether any open window shows the chat in its middle area.
+   * Tells whether any open window has the chat in view, so a chat another page covers isn't shown.
    * @param chatId The chat.
-   * @returns True when a window last reported it as its shown chat.
+   * @returns True when a window last reported it among the chats in view.
    */
   isShown(chatId: string): boolean;
 
   /**
-   * Tells whether the window that has the focus shows the chat in its middle area, so the person sees it now.
+   * Tells whether the window that has the focus has the chat in view, so the person sees it now.
    * @param chatId The chat.
-   * @returns True when that window last reported it as its shown chat.
+   * @returns True when that window last reported it among the chats in view.
    */
   isSeen(chatId: string): boolean;
 
@@ -4055,11 +4071,12 @@ export interface IChatEngine {
   cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly ChatStoppedReply[]>;
 
   /**
-   * Takes back the person's messages to a chat that are still being saved, while the chat's replies go on. Nothing starts for such a message
-   * any more, also when its save ends well; one that came from the queue returns there with why it wasn't sent.
+   * Takes back one of the person's messages to a chat that is still being saved, while the chat's replies go on. Nothing starts for such a
+   * message any more, also when its save ends well; one that came from the queue returns there with why it wasn't sent.
    * @param params The conversation.
+   * @param sendId The `MessageSendParams.sendId` of the message, or `null`, the default, for those going out from the queue.
    */
-  takeUnsentBack(params: ChatIdParams): void;
+  takeUnsentBack(params: ChatIdParams, sendId?: string | null): void;
 
   /**
    * Stops the named replies that have started when the call is made, also one still prepared or waiting for an answer: each is checked again
@@ -7863,6 +7880,19 @@ export declare class Resources {
    * minute of the reset after the system sleeps or its clock is set.
    */
   public static readonly usedUpCheckInterval: number;
+  /**
+   * The longest a choice of an account waits for the usage of the accounts whose reset has passed: 5,000 milliseconds.
+   */
+  public static readonly passedResetReadWait: number;
+  /**
+   * How long after such a read the next choice asks again, when the reset still counts as passed: 60,000 milliseconds.
+   */
+  public static readonly passedResetReadInterval: number;
+  /**
+   * The waits, in milliseconds, before a used-up account's usage is read again once its reset has passed; the later ones only while the
+   * read fails or still shows a passed reset.
+   */
+  public static readonly passedResetReadWaits: readonly number[];
   /**
    * The failure of a panel request that no window answered.
    */
@@ -18568,6 +18598,7 @@ export declare class PlanUsageService implements IPlanUsageService, Disposable {
    * Initializes the service.
    * At a used-up provider's `usedUpUntil` it publishes `PlanUsageUpdated` again, no longer used up, with no new report: with the same windows, or
    * for a limit pool without its used-up ones.
+   * Soon after, it reads that provider's plan use again with the way `readWith` gave it, a few times while the read fails.
    * While a pool is stopped, its used-up windows name no other reset than the stop's.
    * @param events Where `PlanUsageUpdated` is published.
    * @param timer The clock that tells whether a reset has passed and waits for the next one; a `NodeTimer` by default.
@@ -18604,6 +18635,16 @@ export declare class PlanUsageService implements IPlanUsageService, Disposable {
   /**
    * @inheritdoc
    */
+  public readWith(read: (kind: string, providerId: string | null) => Promise<PlanUsage | null>): void;
+
+  /**
+   * @inheritdoc
+   */
+  public renewAsync(providerIds: readonly string[]): Promise<boolean>;
+
+  /**
+   * @inheritdoc
+   */
   public stop(kind: string, providerId: string | null, pool: string | null, resetsAt: string | null): void;
 
   /**
@@ -18621,7 +18662,7 @@ export declare class PlanUsageService implements IPlanUsageService, Disposable {
   public whenKeptAsync(): Promise<void>;
 
   /**
-   * Stops waiting for the resets; the plan uses kept stay as they are.
+   * Stops waiting for the resets and for the reads after them; the plan uses kept stay as they are.
    */
   public [Symbol.dispose](): void;
 }
@@ -22020,7 +22061,7 @@ export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILast
   /**
    * @inheritdoc
    */
-  public takeUnsentBack(params: ChatIdParams): void;
+  public takeUnsentBack(params: ChatIdParams, sendId?: string | null): void;
 
   /**
    * @inheritdoc
@@ -22311,11 +22352,30 @@ export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILast
   /** Lists the orders of accounts, each with the providers there are now. */
   public listAccountOrdersAsync(): Promise<readonly AccountOrder[]>;
 
-  /** Uses the reply account for a teammate’s question without chat settings or personal fallbacks. */
+  /** Uses the reply account for a teammate’s question without chat settings or personal fallbacks. It reads no usage. */
   public teammateQuestionAccountAsync(teammate: Teammate): Promise<string>;
+
+  /**
+   * Before a teammate's question moves to another account, reads the usage of the accounts whose reset has passed again. It reads nothing for a
+   * question that stays on the account in use.
+   * @param teammate The teammate asked.
+   * @param selected The account `teammateQuestionAccountAsync` chose.
+   * @returns Whether it waited for a read, so the account is chosen again.
+   */
+  public renewForTeammateQuestionAsync(teammate: Teammate, selected: string): Promise<boolean>;
 
   /** Finds the next account that can answer without moving the order or loading a provider. */
   public questionAccountAsync(order: AccountOrder, providerId: string, model: string | null, lacking: readonly string[]): Promise<string | null>;
+
+  /**
+   * Before a question to a model moves to another account of the order, reads the usage of the accounts whose reset has passed again. It reads
+   * nothing for a question that stays on the account in use.
+   * @param order The order the account belongs to.
+   * @param providerId The account the question named.
+   * @param selected The account chosen for it.
+   * @returns Whether it waited for a read, so the account is chosen again.
+   */
+  public renewForQuestionAsync(order: AccountOrder, providerId: string, selected: string): Promise<boolean>;
 
   /** Reads the selected account's limit, including a refusal kept across restarts. */
   public questionLimitAsync(providerId: string, model: string | null): Promise<UsageLimit | null>;

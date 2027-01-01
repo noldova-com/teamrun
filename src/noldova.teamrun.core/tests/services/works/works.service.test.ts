@@ -313,7 +313,7 @@ export class WorksServiceTests {
     const chats = [await host.createChatAsync(), await host.createChatAsync()];
     const first = Listed.at(chats, 0).id;
     const second = Listed.at(chats, 1).id;
-    host.windows.focus(new WindowFocusedParams("w", first, false));
+    host.windows.focus(new WindowFocusedParams("w", first, false, [first]));
 
     const ends = [[first, "a", MessageStatus.Completed], [second, "b", MessageStatus.Completed], [first, "c", MessageStatus.Cancelled]] as const;
     for (const [chatId, name, status] of ends) {
@@ -323,19 +323,38 @@ export class WorksServiceTests {
     }
     await works.settleAsync();
     const behind = await works.finishedAsync();
-    host.windows.focus(new WindowFocusedParams("w", first, true));
+    host.windows.focus(new WindowFocusedParams("w", first, true, [first]));
     await works.restAsync();
     const inFront = await works.finishedAsync();
     await works.replyAsync(first, "r-d", "a");
     await works.endAsync("r-d");
     await works.settleAsync();
     const watched = await works.finishedAsync();
-    host.windows.focus(new WindowFocusedParams("w", second, true));
+    host.windows.focus(new WindowFocusedParams("w", second, true, [second]));
     await works.restAsync();
 
     Assert.areEqual("b>r-b(),a>r-a()", behind);
     Assert.areEqual("b>r-b()", inFront);
     Assert.areEqual("b>r-b()", watched);
+    Assert.areEqual("", await works.finishedAsync());
+  }
+
+  @TestMethod
+  public async listsWhatEndsWhileAnotherPageCoversItsChatUntilTheChatIsInViewAgain(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await using works = new Works(host);
+    const { id } = await host.createChatAsync();
+    host.windows.focus(new WindowFocusedParams("w", id, true, []));
+
+    await works.askAsync(id, "a");
+    await works.replyAsync(id, "r-a", "a");
+    await works.endAsync("r-a");
+    await works.settleAsync();
+    const covered = await works.finishedAsync();
+    host.windows.focus(new WindowFocusedParams("w", id, true, [id]));
+    await works.restAsync();
+
+    Assert.areEqual("a>r-a()", covered);
     Assert.areEqual("", await works.finishedAsync());
   }
 
@@ -376,12 +395,12 @@ export class WorksServiceTests {
       await works.replyAsync(chatId, `r-${name}`, name);
     }
     await works.settleAsync();
-    host.windows.focus(new WindowFocusedParams("w", read.id, true));
+    host.windows.focus(new WindowFocusedParams("w", read.id, true, [read.id]));
 
     await works.endAsync("r-missed");
     await works.tickAsync();
     await works.endAsync("r-read");
-    host.windows.focus(new WindowFocusedParams("w", null, true));
+    host.windows.focus(new WindowFocusedParams("w", null, true, []));
     await works.settleAsync();
 
     Assert.areEqual("|missed>r-missed()", `${await works.workingAsync()}|${await works.finishedAsync()}`);
@@ -399,11 +418,11 @@ export class WorksServiceTests {
     await WorksServiceTests.insertWakeAsync(host, { id: "w", kind: "Reply", chatId: asking.id, sourceMessageId: "r1", watchedChatId: answering.id,
       watchedIds: ["r2"], state: "Waiting", text: null, hop: 1, createdAt: "t", quiet: true });
     await works.endAsync("r2");
-    host.windows.focus(new WindowFocusedParams("w", asking.id, true));
+    host.windows.focus(new WindowFocusedParams("w", asking.id, true, [asking.id]));
     await works.endAsync("r1");
     await works.settleAsync();
     const waiting = await works.workingAsync();
-    host.windows.focus(new WindowFocusedParams("w", null, true));
+    host.windows.focus(new WindowFocusedParams("w", null, true, []));
 
     await host.engine.forgetAsync([answering.id]);
     await works.settleAsync();
@@ -423,8 +442,8 @@ export class WorksServiceTests {
       await works.endAsync(`r-${name}`);
     }
 
-    host.windows.focus(new WindowFocusedParams("w", read.id, true));
-    host.windows.focus(new WindowFocusedParams("w", null, true));
+    host.windows.focus(new WindowFocusedParams("w", read.id, true, [read.id]));
+    host.windows.focus(new WindowFocusedParams("w", null, true, []));
     await works.settleAsync();
 
     Assert.areEqual("|missed>r-missed()", `${await works.workingAsync()}|${await works.finishedAsync()}`);
