@@ -11,7 +11,8 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
-import { FailureCode, RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
+import { FailureCode } from "@noldova/desktop.protocol";
+import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import {
   Automation,
   AutomationAgreeParams,
