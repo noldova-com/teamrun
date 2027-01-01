@@ -44,10 +44,12 @@ describe("ConversationComponent with the first teammate's form", () => {
     await showChat(width, height);
     await Wait.until(() => expect(element().querySelector(".nol-teamrun-history-open-folder")).not.toBeNull());
   };
-  const isInView = (id: string): boolean => {
-    const words = element().querySelector(`nol-teamrun-history-message[data-message-id="${id}"] .nol-message-content`)?.getBoundingClientRect();
+  const expectInView = (id: string): void => {
+    const words = part(`nol-teamrun-history-message[data-message-id="${id}"] .nol-message-content`).getBoundingClientRect();
     const view = part(".nol-virtual-list-viewport").getBoundingClientRect();
-    return !Object.isUndefined(words) && words.height > 0 && words.top >= view.top && words.bottom <= view.bottom;
+    expect(words.height).toBeGreaterThan(0);
+    expect(words.top).toBeGreaterThanOrEqual(view.top);
+    expect(words.bottom).toBeLessThanOrEqual(view.bottom);
   };
 
   beforeEach(() => {
@@ -95,7 +97,7 @@ describe("ConversationComponent with the first teammate's form", () => {
     "keeps a chat's messages in view and in reach over the form in %s", async (_, height) => {
       context.answer(MethodName.MessagePage, () => SampleData.page(messages, false, false).toJson());
       await showChat(478, height);
-      await Wait.until(() => expect(isInView("m11")).toBe(true));
+      await Wait.until(() => expectInView("m11"));
       const viewport = part(".nol-virtual-list-viewport");
       const view = viewport.getBoundingClientRect();
       const form = part(".nol-teamrun-composer-first").getBoundingClientRect();
@@ -105,7 +107,7 @@ describe("ConversationComponent with the first teammate's form", () => {
 
       viewport.dispatchEvent(new WheelEvent("wheel"));
       viewport.scrollTop = 0;
-      await Wait.until(() => expect(isInView("m0")).toBe(true));
+      await Wait.until(() => expectInView("m0"));
     });
 
   it("shows the empty chat's text and button again in a short chat once the form is closed", async () => {
