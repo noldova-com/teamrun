@@ -50,7 +50,7 @@ export class GrokInheritedMode {
     if (!Object.isNull(stats) && (!stats.isFile() || stats.size > Resources.maximumConfigurationBytes))
       return stats.isFile() ? new InheritedMode(file, null) : null;
     try {
-      const text = await ConfigurationText.readAsync(file, t => t, t => t);
+      const text = await ConfigurationText.readAsync(file, String, String);
       const mode = Object.isNull(text) ? null : GrokInheritedMode.modeOf(JsonReader.parseValue(text));
       return Object.isNull(mode) ? null : new InheritedMode(file, mode);
     }
