@@ -7941,6 +7941,52 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
+  @TestData("busyTwice", TurnOutcome.Completed, "3")
+  @TestData("blockedTwice", TurnOutcome.Completed, "3")
+  @TestData("blocked", TurnOutcome.Failed, "3")
+  @TestData("fail", TurnOutcome.Failed, "1")
+  public async triesAnArchiveAgainWhileCodexCantTakeTheThreadYetAndFailsWithItsAnswerInTheEnd(refusal: string, outcome: TurnOutcome,
+    tries: string): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ARCHIVE: refusal });
+    const provider = host.createProvider();
+    try {
+      const first = await adapter.runTurn(host.createRequest("role-payload", provider), new RecordingTurnListener(), new AbortController().signal);
+      const archived = await adapter.runTurn(CodexAdapterTests.commandRequest(host, "/archive", first.nativeSessionId, provider), new RecordingTurnListener(),
+        new AbortController().signal);
+
+      Assert.areEqual(outcome, archived.outcome, CodexAdapterTests.reasonOf(archived));
+      Assert.areEqual(outcome === TurnOutcome.Completed, Object.isNull(archived.error));
+      Assert.areEqual(tries, readFileSync(host.directory.resolve("profile", "archive-tries"), "utf8"));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async stopsAnArchiveThatWaitsToBeTriedAgain(): Promise<void> {
+    await using host = new CodexTestHost();
+    const t = host.timings;
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ARCHIVE: "blocked" }, undefined,
+      new ProviderTimings(t.versionTimeout, t.signInCheckTimeout, t.initializeTimeout, t.requestTimeout, t.interruptTimeout, t.interruptGrace, t.stopGrace,
+        t.killWait, t.abortGrace, t.streamInterval, 60_000));
+    const controller = new AbortController();
+    const asked = host.directory.resolve("profile", "archive-tries");
+    const provider = host.createProvider();
+    try {
+      const first = await adapter.runTurn(host.createRequest("role-payload", provider), new RecordingTurnListener(), new AbortController().signal);
+      const archiving = adapter.runTurn(CodexAdapterTests.commandRequest(host, "/archive", first.nativeSessionId, provider), new RecordingTurnListener(),
+        controller.signal);
+      await Wait.forAsync(() => existsSync(asked));
+      controller.abort();
+      const stopped = await archiving;
+
+      Assert.areEqual(TurnOutcome.Interrupted, stopped.outcome, CodexAdapterTests.reasonOf(stopped));
+      Assert.areEqual("1", readFileSync(asked, "utf8"));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
   public async renamesAnArchivedThreadByUnarchivingItAndFailsWithCodexsAnswerForOneItDoesntHave(): Promise<void> {
     await using host = new CodexTestHost();
     const adapter = host.createAdapter();

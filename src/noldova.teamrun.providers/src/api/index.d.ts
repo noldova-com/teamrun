@@ -2198,7 +2198,7 @@ export declare class ProviderTimings {
    */
   public readonly streamInterval: number;
   /**
-   * Milliseconds between the tries of a busy thread's resume.
+   * Milliseconds between the tries of a busy thread's resume or archive.
    */
   public readonly resumeRetryDelay: number;
   /**
@@ -2254,7 +2254,7 @@ export declare class ProviderTimings {
    * @param abortGrace The grace after an abort before a Claude Code process is aborted, and the wait
    * for Codex's answer to a sign-in's cancel.
    * @param streamInterval How often, at most, a streamed text is reported while it grows.
-   * @param resumeRetryDelay Milliseconds between the tries of a busy thread's resume.
+   * @param resumeRetryDelay Milliseconds between the tries of a busy thread's resume or archive.
    * @param wakeGrace Milliseconds an idle Claude query, or a Grok process that said it starts a turn, stays open after a task ended.
    * @param taskOutputInterval How often a running Claude task's output file is read, in milliseconds.
    * @param accountTimeout How long a sign-in check waits for the signed-in account, in milliseconds.
@@ -5959,11 +5959,11 @@ export declare class Resources {
    */
   public static readonly archivedMarker: string;
   /**
-   * The text a resume failure carries while another app-server still holds the thread.
+   * The text the failure of a resume or an archive carries while the thread is still held.
    */
   public static readonly activeWriterMarker: string;
   /**
-   * How many times a busy thread's resume is tried again.
+   * How many times a busy thread's resume or archive is tried.
    */
   public static readonly resumeRetryCount: number;
   /**
@@ -5971,7 +5971,7 @@ export declare class Resources {
    */
   public static readonly codexTrialLimit: number;
   /**
-   * Milliseconds between the tries of a busy thread's resume.
+   * Milliseconds between the tries of a busy thread's resume or archive.
    */
   public static readonly resumeRetryDelay: number;
   /**
@@ -6963,6 +6963,10 @@ export declare class Resources {
    * `-32600`, with which Codex answers a request it can't read, such as one whose method its version doesn't have.
    */
   public static readonly codexInvalidRequestCode: number;
+  /**
+   * `-32603`, with which Codex answers a request it couldn't carry out, such as an archive whose file another program has open.
+   */
+  public static readonly codexInternalErrorCode: number;
   public static readonly serverRequestFailedCode: number;
   public static readonly claudeAllowDecision: string;
   public static readonly claudeDenyDecision: string;

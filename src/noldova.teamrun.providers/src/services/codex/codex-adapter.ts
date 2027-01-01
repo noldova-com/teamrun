@@ -8,6 +8,7 @@
 
 import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
+import { setTimeout as delay } from "node:timers/promises";
 
 import "@noldova/context.core";
 import { ArgumentOutOfRangeException } from "@noldova/context.exceptions";
@@ -658,9 +659,29 @@ export class CodexAdapter implements IProviderAdapter {
         await this.renameThread(client, threadId, command.argument, signal);
         return threadId;
       default:
-        await client.request(Resources.threadArchiveMethod, { [Resources.threadIdField]: threadId }, this.timings.requestTimeout);
+        await this.archiveThreadAsync(client, threadId, signal);
         return threadId;
     }
+  }
+
+  private async archiveThreadAsync(client: AppServerClient, threadId: string, signal: AbortSignal | null): Promise<void> {
+    for (let tries = 1; ; tries += 1) {
+      CodexAdapter.throwIfStopped(signal);
+      try {
+        await client.request(Resources.threadArchiveMethod, { [Resources.threadIdField]: threadId }, this.timings.requestTimeout);
+        return;
+      }
+      catch (error) {
+        if (!CodexAdapter.isBusyRefusal(error) || tries >= Resources.resumeRetryCount)
+          throw error;
+      }
+      await delay(this.timings.resumeRetryDelay, undefined, Object.isNull(signal) ? {} : { signal });
+    }
+  }
+
+  private static isBusyRefusal(error: unknown): boolean {
+    return error instanceof AppServerException
+      && (error.error.code === Resources.codexInternalErrorCode || error.error.message.includes(Resources.activeWriterMarker));
   }
 
   private async renameThread(client: AppServerClient, threadId: string, name: string, signal: AbortSignal): Promise<void> {
@@ -1788,7 +1809,7 @@ export class CodexAdapter implements IProviderAdapter {
   }
 
   private async unloadAsync(client: AppServerClient, threadId: string, threads: Set<string>): Promise<void> {
-    await client.request(Resources.threadArchiveMethod, { threadId }, this.timings.requestTimeout);
+    await this.archiveThreadAsync(client, threadId, null);
     await client.request(Resources.threadUnarchiveMethod, { threadId }, this.timings.requestTimeout);
     threads.delete(threadId);
   }
