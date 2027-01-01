@@ -25,11 +25,12 @@ import { PanelPage } from "../models/panel-page";
 import type { ChatStoreService } from "./chat-store.service";
 import { CommandTargetsService } from "./command-targets.service";
 import { ConversationActions } from "./conversation-actions";
+import { PageTabs } from "./page-tabs";
 
 export class PanelRequests {
   private static readonly pages: ReadonlyMap<PanelName, PanelPage> = new Map([
-    [PanelName.Teammates, new PanelPage(Resources.teammatesDocumentName, Resources.teammatesDocumentInstance, () => Resources.teammatesTitle)],
-    [PanelName.Providers, new PanelPage(Resources.providersDocumentName, Resources.providersDocumentInstance, t => t.providersTitle())]
+    [PanelName.Teammates, new PanelPage(PageTabs.teammates, () => Resources.teammatesTitle)],
+    [PanelName.Providers, new PanelPage(PageTabs.providers, t => t.providersTitle())]
   ]);
   private static readonly views: ReadonlyMap<PanelName, string> = new Map([
     [PanelName.Projects, Resources.projectsViewName],

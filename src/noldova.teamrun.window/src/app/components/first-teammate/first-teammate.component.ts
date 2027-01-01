@@ -9,10 +9,12 @@
 import {
   Component,
   ElementRef,
+  Injector,
   type InputSignal,
   type OutputEmitterRef,
   type Signal,
   type WritableSignal,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -21,7 +23,8 @@ import {
   output,
   signal,
   untracked,
-  viewChild
+  viewChild,
+  viewChildren
 } from "@angular/core";
 
 import "@noldova/context.core";
@@ -30,14 +33,18 @@ import { AuthStatus, type ChatInheritance, Harness, NameOrder, type Provider, ty
 import { ButtonComponent, ButtonVariant, DialogService, FieldMessageComponent, SelectComponent, SelectOption, TextFieldComponent } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
+import { ProviderChoice } from "../../models/provider-choice";
+import { ProviderTerminalLine } from "../../models/provider-terminal-line";
 import type { ChatStoreService } from "../../services/chat-store.service";
 import { ConversationActions } from "../../services/conversation-actions";
 import { ReminderStoreService } from "../../services/reminder-store.service";
+import { ProviderStepComponent } from "../provider-step/provider-step.component";
+import { ProviderTerminalComponent } from "../provider-terminal/provider-terminal.component";
 import { TeammateDialogComponent } from "../teammate-dialog/teammate-dialog.component";
 
 @Component({
   selector: "nol-teamrun-first-teammate",
-  imports: [ButtonComponent, FieldMessageComponent, SelectComponent, TextFieldComponent],
+  imports: [ButtonComponent, FieldMessageComponent, ProviderStepComponent, ProviderTerminalComponent, SelectComponent, TextFieldComponent],
   templateUrl: "./first-teammate.component.html",
   styleUrls: ["../settings-dialog.css", "./first-teammate.component.css"]
 })
@@ -46,6 +53,7 @@ export class FirstTeammateComponent {
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly text: ButtonVariant = ButtonVariant.Text;
+  protected readonly outlined: ButtonVariant = ButtonVariant.Outlined;
   private readonly dialogs: DialogService = inject(DialogService);
 
   public readonly store: InputSignal<ChatStoreService> = input.required<ChatStoreService>();
@@ -57,7 +65,8 @@ export class FirstTeammateComponent {
 
   private readonly providers: Signal<readonly Provider[]> = computed(() => {
     const kinds = this.store().kinds();
-    return NameOrder.sort(this.store().enabledProviders(), t => kinds.find(u => u.id === t.kind)?.displayName ?? t.kind, t => t.label);
+    const sorted = NameOrder.sort(this.store().enabledProviders(), t => kinds.find(u => u.id === t.kind)?.displayName ?? t.kind, t => t.label);
+    return [...sorted.filter(t => t.authStatus === AuthStatus.LoggedIn), ...sorted.filter(t => t.authStatus !== AuthStatus.LoggedIn)];
   });
   protected readonly providerId: WritableSignal<string> = linkedSignal(() => untracked(() => this.startingProvider())?.id ?? String.empty);
   protected readonly name: WritableSignal<string> = linkedSignal(() => {
@@ -67,6 +76,34 @@ export class FirstTeammateComponent {
   protected readonly providerOptions: Signal<readonly SelectOption[]> = computed(() => {
     const kinds = this.store().kinds();
     return this.providers().map(t => new SelectOption(t.id, Resources.formatProviderChoice(t.label, kinds.find(u => u.id === t.kind)?.displayName ?? t.kind)));
+  });
+  protected readonly signedOut: Signal<Provider | null> = computed(() =>
+    this.providers().find(t => t.id === this.providerId() && Resources.signedOutStatuses.includes(t.authStatus)) ?? null);
+  protected readonly signInError: WritableSignal<string | null> = signal(null);
+  private readonly signInAttempt: WritableSignal<number> = signal(0);
+  private showsNextTerminal: boolean = false;
+  protected readonly reportSignIn: Signal<(message: string) => void> = computed(() => {
+    const attempt = this.signInAttempt();
+    return t => {
+      if (attempt === this.signInAttempt())
+        this.signInError.set(t);
+    };
+  });
+  protected readonly reportOfSignIn: () => (message: string) => void = () => {
+    this.beginSignIn();
+    this.showsNextTerminal = true;
+    return this.reportSignIn();
+  };
+  private readonly hiddenTerminal: WritableSignal<string | null> = signal(null);
+  private readonly terminals: Signal<readonly ProviderTerminalComponent[]> = viewChildren(ProviderTerminalComponent);
+  private readonly injector: Injector = inject(Injector);
+  protected readonly terminal: Signal<ProviderTerminalLine | null> = computed(() => {
+    const provider = this.signedOut();
+    const sessionId = Object.isNull(provider) ? undefined : this.store().terminalSessions().get(provider.id);
+    if (Object.isNull(provider) || Object.isUndefined(sessionId) || sessionId === this.hiddenTerminal() || !this.store().openSignInTerminals().has(provider.id))
+      return null;
+    const kindName = ProviderChoice.kindNameOf(provider, this.store().kinds());
+    return new ProviderTerminalLine(provider.id, sessionId, Resources.formatSignInTerminal(provider.label, kindName));
   });
   protected readonly mention: Signal<string> = computed(() => String.isNullOrWhitespace(this.name()) ? String.empty : Resources.formatMention(this.name().trim()));
   protected readonly saving: WritableSignal<boolean> = signal(false);
@@ -94,6 +131,16 @@ export class FirstTeammateComponent {
       if (!Object.isNull(chatId))
         untracked(() => ReminderStoreService.of(this.context()).watch(chatId));
     });
+    effect(() => {
+      if (Object.isNull(this.terminal()) || !this.showsNextTerminal)
+        return;
+      this.showsNextTerminal = false;
+      untracked(() => this.showTerminal());
+    });
+  }
+
+  protected formatSignedOut(provider: Provider): string {
+    return Resources.formatSignedOutKind(ProviderChoice.kindNameOf(provider, this.store().kinds()));
   }
 
   protected editName(): void {
@@ -103,7 +150,17 @@ export class FirstTeammateComponent {
   }
 
   protected changeProvider(id: string): void {
+    this.beginSignIn();
     this.providerId.set(id);
+  }
+
+  protected hideTerminal(sessionId: string): void {
+    this.hiddenTerminal.set(sessionId);
+  }
+
+  protected showTerminal(): void {
+    this.hiddenTerminal.set(null);
+    afterNextRender(() => this.terminals().forEach(t => t.focus()), { injector: this.injector });
   }
 
   protected chooseNow(): void {
@@ -143,6 +200,12 @@ export class FirstTeammateComponent {
     this.closed.emit();
   }
 
+  private beginSignIn(): void {
+    this.signInError.set(null);
+    this.showsNextTerminal = false;
+    this.signInAttempt.update(t => t + 1);
+  }
+
   private inheritance(): ChatInheritance | null {
     const chatId = this.chatId();
     return Object.isNull(chatId) ? null : this.store().conversation(chatId)?.inheritance ?? null;
@@ -151,7 +214,9 @@ export class FirstTeammateComponent {
   private startingProvider(): Provider | undefined {
     const providers = this.store().enabledProviders();
     const inherited = this.inheritance() ?? this.store().recentConversations().find(t => !Object.isNull(t.inheritance))?.inheritance;
-    return providers.find(t => t.id === inherited?.providerId) ?? FirstTeammateComponent.firstOf(providers);
+    const kept = providers.find(t => t.id === inherited?.providerId);
+    const first = FirstTeammateComponent.firstOf(providers);
+    return Object.isUndefined(kept) || kept.authStatus !== AuthStatus.LoggedIn && first?.authStatus === AuthStatus.LoggedIn ? first : kept;
   }
 
   private static firstOf(providers: readonly Provider[]): Provider | undefined {

@@ -51,7 +51,7 @@ Sign-in finishes in one of two places:
 - **In your browser,** for Codex, Grok and Antigravity: the row says "Signing in: finish in your browser".
   If the page didn't open, **Didn't open?** offers **Copy link** and **Open sign-in page**.
 - **In a terminal,** for Claude Code, GitHub Copilot, OpenCode, Cursor, fx, Muse Code and Pi: TeamRun runs the tool's own sign-in command in a terminal below, and checks the sign-in when the command ends.
-  **Show terminal** shows it.
+  While the sign-in is running, you can hide the terminal with its × and bring it back with **Show terminal**.
 
 **Cancel** stops a sign-in.
 If the terminal closes before you're signed in, the row says so, with **Sign in again**.
@@ -480,6 +480,10 @@ fx uses the model provider your fx is set up with, such as Vercel AI Gateway, an
 - **Default:** Grok can create empty files and folders without asking.
   It normally asks before it edits a file, and before it runs a command that writes text into a file or makes a web request.
   Permission settings on your computer that Grok reads can change that.
+  When TeamRun finds `bypassPermissions` or `auto` as `defaultMode` in Claude Code's settings, it doesn't send your message in Default or Plan, and names the file to change.
+  It does the same when one of those files is too large, is too deeply nested or holds a number that is out of range.
+  It doesn't check the other permission settings.
+  With Claude Code set to accept edits, Grok can change files without asking.
 - **Ask chats stay read-only:** in an Ask chat, TeamRun refuses each Grok step that doesn't only read, such as an edit or a command, even if your own Grok rules allow it, and the reply says which.
   After you approve a Grok plan there, the chat stays in Ask.
 

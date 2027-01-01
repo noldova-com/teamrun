@@ -19,7 +19,7 @@ import { AuthStatus, ChatMemberSettings, MessageAttachment, Provider, ProviderMo
   SharedMcpServerDefinition, SharedMcpTransport }
   from "@noldova/teamrun.protocol";
 import {
-  type AcpAdapter, AcpMcpTool, AcpModelMember, AcpPermissionSwitch, CommandRunner, CursorPlanReader, GrokUsageReader, NodeProcessStarter, ProcessTree, ProviderTimings,
+  type AcpAdapter, AcpMcpTool, AcpModelMember, AcpPermissionSwitch, CommandRunner, CursorPlanReader, GrokUsageReader, InheritedMode, NodeProcessStarter, ProcessTree, ProviderTimings,
   Resources, SettingUnavailableException, SharedMcpLaunch, SignInException
 } from "@noldova/teamrun.providers";
 import type { ElapsedTurnsDelayTimer } from "../../fixtures/elapsed-turns-delay-timer.fixture.js";
@@ -472,6 +472,34 @@ export class AcpAdapterTests {
 
     AcpAdapterTests.failed(unserved, Resources.formatToolsNotServed(adapter.descriptor.displayName));
     Assert.areEqual(JSON.stringify([true, false, ended + 1]), JSON.stringify([live, endpoint.isLive(kept), host.programs.ended.length]));
+  }
+
+  @TestMethod
+  public async revokesTheKeptSessionsTokenAndClosesItsProcessWhenItsNextTurnIsRefusedForAnInheritedMode(): Promise<void> {
+    await using host = new GrokTestHost();
+    const agent = new TestAcpAgent(host.command, AcpAdapterTests.environment(host, [], { agentCapabilities: { loadSession: true, mcpCapabilities: { http: true } } }),
+      host.directory.path);
+    let inherited: InheritedMode | null = null;
+    agent.launchMode = "everything";
+    agent.readInheritedModeAsync = () => Promise.resolve(inherited);
+    const adapter = host.createAcpAdapter(agent, undefined, undefined, null, undefined, host.idleTimer);
+    const endpoint = new RecordingMcpEndpoint();
+    const tools = new TurnTools({ listToolsAsync: () => Promise.resolve([]), callToolAsync: () => Promise.resolve({}) }, [], endpoint);
+    const request = (resume: string | null): TurnRequest => new TurnRequest(null, host.directory.path, "methods", new RequestedSettings("grok", null, null), resume,
+      [], null, null, {}, false, tools);
+    const first = await AcpAdapterTests.run(adapter, request(null));
+    const kept = endpoint.lastIssued;
+    const before = [first.outcome, endpoint.isLive(kept), host.programs.started.length, host.programs.ended.length];
+    inherited = new InheritedMode("settings.json", "auto");
+    const listener = new RecordingTurnListener();
+
+    const refused = await adapter.runTurn(request(first.nativeSessionId), listener, new AbortController().signal);
+    await host.programs.endedAt(1);
+
+    AcpAdapterTests.failed(refused, Resources.formatMessageNotSent(Resources.formatGrokInheritedMode("settings.json", Resources.grokDefaultModeName)));
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, true, 1, 0]), JSON.stringify(before));
+    Assert.areEqual(JSON.stringify([false, 1, 1, 0, 0]),
+      JSON.stringify([endpoint.isLive(kept), host.programs.started.length, host.programs.ended.length, listener.starts.length, listener.texts.length]));
   }
 
   @TestMethod

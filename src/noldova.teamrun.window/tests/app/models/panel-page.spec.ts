@@ -6,12 +6,16 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { IDocumentOptions } from "@noldova/desktop.window";
+
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
+import { PageTab } from "../../../src/app/models/page-tab";
 import { PanelPage } from "../../../src/app/models/panel-page";
 import type { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 
 describe("PanelPage", () => {
+  const tab = new PageTab("settings", "general", "settings");
   let context: FakeWindowPartContext;
 
   beforeEach(() => {
@@ -20,16 +24,16 @@ describe("PanelPage", () => {
 
   afterEach(() => ChatStoreService.release(context));
 
-  it("opens its page under its name and instance, titled from the store", () => {
+  it("opens its page under its name and instance, titled from the store and with its icon", () => {
     const store = ChatStoreService.of(context);
     const opened: string[] = [];
-    vi.spyOn(context, "openDocument").mockImplementation((name: string, instance: string, title: string) => {
-      opened.push(`${name}/${instance}/${title}`);
+    vi.spyOn(context, "openDocument").mockImplementation((name: string, instance: string, title: string, options?: IDocumentOptions) => {
+      opened.push(`${name}/${instance}/${title}/${options?.imageGlyph}`);
     });
 
-    new PanelPage("settings", "general", t => t === store ? "Settings" : "Other").open(context, store);
+    new PanelPage(tab, t => t === store ? "Settings" : "Other").open(context, store);
 
-    expect(opened).toEqual(["settings/general/Settings"]);
+    expect(opened).toEqual(["settings/general/Settings/settings"]);
   });
 
   it("closes its page by its name and instance", () => {
@@ -38,7 +42,7 @@ describe("PanelPage", () => {
       closed.push(`${name}/${instance}`);
     });
 
-    new PanelPage("settings", "general", () => "Settings").close(context);
+    new PanelPage(tab, () => "Settings").close(context);
 
     expect(closed).toEqual(["settings/general"]);
   });

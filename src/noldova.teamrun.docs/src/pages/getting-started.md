@@ -63,12 +63,15 @@ A teammate is a name you can @mention in a chat, answered by one of your provide
 
 Once a provider is signed in, **Continue** at the bottom of the tab turns on.
 When the check of a new provider fails, the line beside it says why.
-(**Skip for now** leaves the setup for later: Settings' **Manage providers** opens the same tab.)
+(**Skip for now** leaves the setup for later and closes the tab.
+The empty page then offers **New chat**, **Open a folder** and the way back: **Add a provider**, or **Providers** while none of yours is signed in.
+Settings' **Manage providers** opens the same tab.)
 
 **Continue** shows **Your first teammate**:
 
 - **Name** is filled in after the provider, such as Codex, with its @mention.
-- **Answered by** is the provider that answers for it.
+- **Answered by** is the provider that answers for it, the signed-in ones first.
+  When the one you choose isn't signed in, the form says so, and **Sign in** beside it starts its sign-in, which you finish in your browser or in the terminal the form then shows.
 
 Its model, effort and permissions start at the provider's defaults.
 **Choose now** opens the full teammate dialog if you want to set them; **Not now** makes no teammate.

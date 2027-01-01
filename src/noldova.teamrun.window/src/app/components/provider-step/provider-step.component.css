@@ -10,9 +10,13 @@
   display: contents;
 }
 
+.nol-teamrun-step-held {
+  visibility: hidden;
+}
+
 @container (width < 40rem) {
   .nol-teamrun-step-note,
   [nol-button] {
-    margin-block-start: var(--nol-space-2);
+    margin-block-start: var(--nol-teamrun-step-gap, var(--nol-space-2));
   }
 }

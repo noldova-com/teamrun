@@ -251,6 +251,7 @@ import { ErrorNotices } from "./error-notices";
 import { FormatterService } from "./formatter.service";
 import { ModelCatalogCache } from "./model-catalog-cache";
 import { OrganizationCatalog } from "./organization-catalog";
+import { PageTabs } from "./page-tabs";
 import { PlanReads } from "./plan-reads";
 import { StepTextBudget } from "./step-text-budget";
 import { WorkCheckStoreService } from "./work-check-store.service";
@@ -3163,12 +3164,12 @@ export class ChatStoreService {
   }
 
   public openProviders(): void {
-    this.context.openDocument(Resources.providersDocumentName, Resources.providersDocumentInstance, this.providersTitle());
+    PageTabs.providers.open(this.context, this.providersTitle());
   }
 
   public openAutomations(automationId: string | null): void {
     this.wantedAutomationId.set(automationId);
-    this.context.openDocument(Resources.automationsDocumentName, Resources.automationsDocumentInstance, Resources.automationsTitle);
+    PageTabs.automations.open(this.context, Resources.automationsTitle);
   }
 
   public async showChatPageAsync(conversationId: string): Promise<void> {

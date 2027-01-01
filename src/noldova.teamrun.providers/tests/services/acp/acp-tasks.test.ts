@@ -19,10 +19,11 @@ import { LimitWaits } from "../../fixtures/limit-waits.fixture.js";
 import { RecordedMcpServers } from "../../fixtures/recorded-mcp-servers.fixture.js";
 import { RecordingLog } from "../../fixtures/recording-log.fixture.js";
 import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fixture.js";
+import { MovedHomeStarter } from "../../fixtures/moved-home-starter.fixture.js";
 import { RefusedStopStarter } from "../../fixtures/refused-stop-starter.fixture.js";
 import { SettledProcessTree } from "../../fixtures/settled-process-tree.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
-import { chmodSync, existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
 const command = "Write-Output 'background wait started'; Start-Sleep -Seconds 60; Write-Output 'background wait done'";
 
@@ -905,6 +906,84 @@ export class AcpTasksTests {
     Assert.areEqual(0, reply.asks.length);
     Assert.isTrue(reply.texts.includes(Resources.formatWakeStoppedForUncheckedMode(Resources.grokDisplayName, Resources.grokAskModeName)));
     Assert.isTrue(reply.texts.some(t => t.includes(`"outcome":"${Resources.acpCancelled}"`) && t.includes("\"sets\":[]")));
+  }
+
+  @TestMethod
+  public async stopsTheTurnGrokStartsInAModeThatAsksWhenASettingGrokReadAsItsSessionOpenedLetsItRunCommandsWithoutAsking(): Promise<void> {
+    await using host = new GrokTestHost();
+    const listener = new RecordingTurnListener();
+    const reply = new RecordingTurnListener();
+    reply.decisions.push("yes");
+    listener.wakeTurn = new WakeTurn({}, false, () => false, "default");
+    const woken = listener.wakeTurn.follow(reply, new AbortController().signal);
+    const file = host.directory.resolve("person", ".claude", "settings.json");
+    mkdirSync(host.directory.resolve("person", ".claude"));
+    writeFileSync(file, '{"permissions":{"defaultMode":"auto"}}');
+
+    const started = await AcpTasksTests.adapter(host, host.elapsedIdleTimer, host.environment).runTurn(host.request("background", null, null, null, null, "ask"), listener,
+      new AbortController().signal);
+    AcpTasksTests.endTask(host, { wakeReason: "approve" });
+    const stopped = Resources.formatWakeStoppedForInheritedMode(file);
+    await host.programs.untilAsync(() => reply.texts.includes(stopped), `The woken reply was not stopped: ${reply.texts.join(" | ")}`);
+    await woken;
+
+    Assert.areEqual(TurnOutcome.Completed, started.outcome);
+    Assert.areEqual(0, reply.asks.length);
+    Assert.isTrue(reply.texts.some(t => t.includes(`"outcome":"${Resources.acpCancelled}"`) && t.includes("\"sets\":[\"mode=ask\"]")));
+  }
+
+  @TestMethod
+  public async stopsTheTurnAKeptGrokStartsInAModeThatAsksAfterTheSettingItsSessionOpenedWithWasCorrected(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = AcpTasksTests.adapter(host, host.idleTimer);
+    const listener = new RecordingTurnListener();
+    const reply = new RecordingTurnListener();
+    reply.decisions.push("yes");
+    listener.wakeTurn = new WakeTurn({}, false, () => false, "default");
+    const woken = listener.wakeTurn.follow(reply, new AbortController().signal);
+    const file = host.directory.resolve("person", ".claude", "settings.json");
+    mkdirSync(host.directory.resolve("person", ".claude"));
+    writeFileSync(file, '{"permissions":{"defaultMode":"auto"}}');
+
+    const opened = await adapter.runTurn(host.request("complete", null, null, null, null, "ask"), new RecordingTurnListener(), new AbortController().signal);
+    writeFileSync(file, '{"permissions":{"defaultMode":"default"}}');
+    const started = await adapter.runTurn(host.request("background", opened.nativeSessionId, null, null, null, "ask"), listener, new AbortController().signal);
+    AcpTasksTests.endTask(host, { wakeReason: "approve" });
+    await woken;
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed, 1]), JSON.stringify([opened.outcome, started.outcome, host.programs.started.length]));
+    Assert.isTrue(reply.texts.includes(`TeamRun stopped this reply: earlier in this session, ${file} could let Grok run commands without asking. `
+      + "TeamRun checks the settings again on your next message."), reply.texts.join(" | "));
+    Assert.areEqual(0, reply.asks.length);
+  }
+
+  @TestMethod
+  public async checksTheSettingsAgainWithTheEnvironmentOfTheSecondGrokThatAFailedResumeStarts(): Promise<void> {
+    const answers: string[] = [];
+    for (const mode of ["default", "ask"]) {
+      await using host = new GrokTestHost();
+      const home = host.directory.resolve("moved");
+      const file = host.directory.resolve("moved", ".claude", "settings.json");
+      mkdirSync(host.directory.resolve("moved", ".claude"), { recursive: true });
+      writeFileSync(file, '{"permissions":{"defaultMode":"auto"}}');
+      const adapter = host.createAdapter(host.environment, host.command, host.terminator, host.timings, new MovedHomeStarter(host.directory.resolve("crashed.txt"), home),
+        new SettledProcessTree(), host.timer, null, host.elapsedIdleTimer);
+      const listener = new RecordingTurnListener();
+      const reply = new RecordingTurnListener();
+      listener.wakeTurn = new WakeTurn({}, false, () => false, "default");
+      const woken = listener.wakeTurn.follow(reply, new AbortController().signal);
+
+      const turn = await adapter.runTurn(host.request("background", "crash-once", null, null, null, mode), listener, new AbortController().signal);
+      if (turn.outcome === TurnOutcome.Completed) {
+        AcpTasksTests.endTask(host, { wakeReason: "approve" });
+        await woken;
+      }
+      const refused = Resources.formatMessageNotSent(Resources.formatGrokInheritedMode(file, Resources.grokDefaultModeName));
+      answers.push(`${turn.outcome} ${String(turn.error === refused)} ${String(listener.starts.length)} ${String(host.programs.started.length)} `
+        + String(reply.texts.includes(Resources.formatWakeStoppedForInheritedMode(file))));
+    }
+
+    Assert.areEqual(`${TurnOutcome.Failed} true 0 2 false|${TurnOutcome.Completed} false 1 2 true`, answers.join("|"));
   }
 
   @TestMethod

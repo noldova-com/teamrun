@@ -37,6 +37,7 @@ import { EngineResync } from "../../services/engine-resync";
 import { FormatterService } from "../../services/formatter.service";
 import { OrganizationCatalog } from "../../services/organization-catalog";
 import { OrganizationStoreService } from "../../services/organization-store.service";
+import { PageTabs } from "../../services/page-tabs";
 import { ScratchFolders } from "../../services/scratch-folders";
 import { TeammateAccountReader } from "../../services/teammate-account.reader";
 import { UsageFormatterService } from "../../services/usage-formatter.service";
@@ -283,7 +284,7 @@ export class ConversationMembersComponent {
   }
 
   protected openTeammates(): void {
-    this.context.openDocument(Resources.teammatesDocumentName, Resources.teammatesDocumentInstance, Resources.teammatesTitle);
+    PageTabs.teammates.open(this.context, Resources.teammatesTitle);
   }
 
   protected folderNameOf(folder: string): string {

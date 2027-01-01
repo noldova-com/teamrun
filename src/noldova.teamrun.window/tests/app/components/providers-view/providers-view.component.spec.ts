@@ -3057,17 +3057,21 @@ describe("ProvidersViewComponent", () => {
 
     expect([terminals.launches[0]?.request.opensTab, terminals.launches[0]?.request.minimumRows]).toEqual([false, null]);
     expect(embedded.opens.map(t => [t.sessionId, t.maximumRows])).toEqual([["terminal-1", 16]]);
-    expect(texts(".nol-teamrun-sign-in-terminal .nol-teamrun-terminal-title")).toEqual(["Terminal · Sign in Desk · Claude Code"]);
+    expect(texts(".nol-teamrun-sign-in-terminal .nol-teamrun-terminal-title")).toEqual(["Terminal · Sign in to Claude Code · Desk"]);
     expect(texts(".nol-teamrun-sign-in-terminal .nol-teamrun-fake-terminal")).toEqual(["terminal-1"]);
     expect(texts("nol-teamrun-provider-step button", row("Desk"))).toEqual(["Show terminal", "Cancel"]);
     const top = element().querySelector(".nol-teamrun-sign-in-terminal")?.getBoundingClientRect().top ?? 0;
     expect(top)
       .toBeGreaterThanOrEqual(element().querySelector(".nol-teamrun-your-providers .nol-teamrun-provider-list")?.getBoundingClientRect().bottom ?? Infinity);
-    expect(button(".nol-teamrun-close-terminal").getAttribute("aria-label")).toBe("Close Sign in Desk · Claude Code");
+    expect(button(".nol-teamrun-close-terminal").getAttribute("aria-label")).toBe("Close Sign in to Claude Code · Desk");
+    const offersShow = (): boolean => button(".nol-teamrun-step-show-terminal", row("Desk")).checkVisibility({ visibilityProperty: true });
+    const cancelLeft = (): number => button(".nol-teamrun-step-cancel", row("Desk")).getBoundingClientRect().left;
+    const [openOffer, openCancel] = [offersShow(), cancelLeft()];
     button(".nol-teamrun-close-terminal").click();
     await settle();
 
     expect([element().querySelector(".nol-teamrun-sign-in-terminal"), embedded.disposed]).toEqual([null, ["terminal-1"]]);
+    expect([openOffer, offersShow(), cancelLeft()]).toEqual([false, true, openCancel]);
     expect(store.terminalSignIns().has("a6")).toBe(true);
     button(".nol-teamrun-step-show-terminal", row("Desk")).click();
     await settle();
@@ -5215,23 +5219,23 @@ describe("ProvidersViewComponent", () => {
       expect(note.scrollHeight).toBeGreaterThan(note.clientHeight);
     });
 
-    it("records the first launch from Skip for now and leaves the form open without the welcome", async () => {
+    it("records the first launch from Skip for now and closes the tab, so the empty page shows its next steps", async () => {
       await welcomed();
 
       button(".nol-teamrun-skip").click();
       await Wait.until(() => expect(welcome()).toBeNull());
 
       expect([context.count(MethodName.FirstLaunchFinish), element().querySelector(".nol-teamrun-welcome-actions"), step(),
-        !Object.isNull(element().querySelector(".nol-teamrun-your-providers")), store.welcoming()]).toEqual([1, null, null, true, false]);
+        context.closedDocuments.map(t => t.name), store.welcoming()]).toEqual([1, null, null, [Resources.providersDocumentName], false]);
     });
 
-    it("keeps the welcome and says why when the first launch can't be recorded", async () => {
+    it.each([".nol-teamrun-continue", ".nol-teamrun-skip"])("keeps the tab and its welcome and says why when the first launch can't be recorded from %s", async pressed => {
       await welcomed(t => t.fail(MethodName.FirstLaunchFinish, "Setup refused"));
 
-      button(".nol-teamrun-continue").click();
+      button(pressed).click();
       await Wait.until(() => expect(texts(".nol-teamrun-error-text")).toEqual([expect.stringContaining("Setup refused")]));
 
-      expect([!Object.isNull(welcome()), step(), button(".nol-teamrun-continue").disabled]).toEqual([true, null, false]);
+      expect([!Object.isNull(welcome()), step(), button(pressed).disabled, context.closedDocuments]).toEqual([true, null, false, []]);
     });
 
     it.each(ThemeCase.every)("in $look, titles the first teammate step and labels its fields in small, strong text in the text colour",
@@ -5386,12 +5390,12 @@ describe("ProvidersViewComponent", () => {
       }
     });
 
-    it("offers each enabled provider by its name and kind under Answered by, and makes the teammate on the one the person chooses", async () => {
+    it("offers each enabled provider by its name and kind under Answered by, the signed-in ones first, and makes the teammate on the one the person chooses", async () => {
       providers.push(signedIn("b1", "grok", "Lounge"), signedIn("b2", "grok", "Grok CLI"), signedIn("b3", "codex", "Off").withEnabled(false));
       await continued();
 
       expect(answeredBy().options().map(t => t instanceof SelectOption ? t.title : null))
-        .toEqual(["Work · Codex", "Grok CLI", "Home · Grok CLI", "Lounge · Grok CLI"]);
+        .toEqual(["Work · Codex", "Grok CLI", "Lounge · Grok CLI", "Home · Grok CLI"]);
       answeredBy().valueChange.emit("b1");
       await settle();
       expect(answeredBy().value()).toBe("b1");
@@ -5399,6 +5403,27 @@ describe("ProvidersViewComponent", () => {
       await Wait.until(() => expect(context.count(MethodName.TeammateCreate)).toBe(1));
 
       expect(context.parametersOf(MethodName.TeammateCreate)).toMatchObject({ providerId: "b1" });
+    });
+
+    it("shows a terminal sign-in's terminal in the step after Continue, and again after its ×, and keeps the step's name", async () => {
+      providers.push(desk);
+      await continued(t => t.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), claude.toJson()]));
+      type(".nol-teamrun-teammate-name", "Coder");
+      answeredBy().valueChange.emit(desk.id);
+      await settle();
+      button(".nol-teamrun-step-sign-in").click();
+      await Wait.until(() => expect(terminals.launches).toHaveLength(1));
+      await Wait.until(() => expect(texts("nol-teamrun-first-teammate .nol-teamrun-fake-terminal")).toEqual(["terminal-1"]));
+      await Wait.until(() => expect(embedded.focused).toEqual(["terminal-1"]));
+      button(".nol-teamrun-close-terminal").click();
+      await settle();
+      const hidden = texts("nol-teamrun-first-teammate .nol-teamrun-fake-terminal");
+
+      button(".nol-teamrun-step-show-terminal").click();
+      await Wait.until(() => expect(embedded.focused).toEqual(["terminal-1", "terminal-1"]));
+
+      expect([hidden, texts("nol-teamrun-first-teammate .nol-teamrun-fake-terminal"), nameField().value, Object.isNull(step())])
+        .toEqual([[], ["terminal-1"], "Coder", false]);
     });
 
     it("keeps Start chatting off while the name can't be a teammate's", async () => {
