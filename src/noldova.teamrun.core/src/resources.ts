@@ -2683,6 +2683,7 @@ export class Resources {
   public static readonly selectNextChats: string =
     "SELECT id, updatedAt, json FROM chats WHERE projectId IS ? AND archivedAt IS NULL AND (updatedAt, id) < (?, ?) ORDER BY updatedAt DESC, id DESC LIMIT ?";
   public static readonly chatListPartSize: number = 1000;
+  public static readonly selectNothing: string = "SELECT 1 WHERE 0";
   public static readonly selectAttachedFolders: string = "SELECT json_extract(json, '$.attachedFolder') AS folder FROM chats "
     + "WHERE projectId IS NULL AND json_extract(json, '$.attachedFolder') IS NOT NULL GROUP BY folder ORDER BY MIN(createdAt), MIN(rowid)";
   public static readonly selectRecentChats: string = "SELECT chats.json FROM chats "

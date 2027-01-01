@@ -38,7 +38,7 @@ export class LightPagesReader {
     this.renewCopy = renewCopy;
   }
 
-  public async readAsync(params: MessagePageParams, transaction: SqlTransaction, signal: AbortSignal): Promise<readonly Message[]> {
+  public async readAsync(params: MessagePageParams, transaction: SqlTransaction, signal: AbortSignal | undefined): Promise<readonly Message[]> {
     const { chatId, beforeSequence, afterSequence, limit } = params;
     if (!params.isAround) {
       const { messages, folded } = await this.readOnAsync(chatId, beforeSequence, afterSequence, limit, new LightView(), transaction, signal);
@@ -52,7 +52,7 @@ export class LightPagesReader {
   }
 
   private async withSteeredAsync(messages: readonly Message[], folded: ReadonlySet<string>, transaction: SqlTransaction,
-    signal: AbortSignal): Promise<readonly Message[]> {
+    signal: AbortSignal | undefined): Promise<readonly Message[]> {
     const steered = messages.filter(t => LightPagesReader.isPersonsMessage(t)).map(t => ReplyDivision.steeredIntoOf(t))
       .filter(t => !Object.isNull(t) && folded.has(t));
     if (steered.length === 0)
@@ -64,7 +64,7 @@ export class LightPagesReader {
   }
 
   private async readOnAsync(chatId: string, before: number | null, after: number | null, limit: number, view: LightView, transaction: SqlTransaction,
-    signal: AbortSignal): Promise<LightView> {
+    signal: AbortSignal | undefined): Promise<LightView> {
     let [beforeSequence, afterSequence] = [before, after];
     while (!view.isFull && view.messages.length < limit) {
       await StepPace.hearStopAsync(signal);
@@ -92,7 +92,7 @@ export class LightPagesReader {
   }
 
   private async shownOfAsync(row: ILightRow, record: DataRecord, isLight: boolean, transaction: SqlTransaction,
-    signal: AbortSignal): Promise<readonly Message[]> {
+    signal: AbortSignal | undefined): Promise<readonly Message[]> {
     const isFromCopy = row.isCopied && (isLight || !Object.isNull(row.whole));
     const copy = isFromCopy ? StoredMessageReader.strictOf(record) : null;
     if (isFromCopy && Object.isNull(copy))
@@ -101,7 +101,7 @@ export class LightPagesReader {
     return isLight ? messages.map(t => row.lightOf(t)) : messages;
   }
 
-  private async originalOfAsync(id: string, isLight: boolean, transaction: SqlTransaction, signal: AbortSignal): Promise<readonly Message[]> {
+  private async originalOfAsync(id: string, isLight: boolean, transaction: SqlTransaction, signal: AbortSignal | undefined): Promise<readonly Message[]> {
     this.renewCopy(id);
     const shown: Message[] = [];
     const query = new MessageQuery(Resources.selectWholeMessagesByIds, [JSON.stringify([id])], MessageReach.none);
@@ -113,7 +113,8 @@ export class LightPagesReader {
     return shown;
   }
 
-  private async wholeOfAsync(rows: readonly ILightRow[], transaction: SqlTransaction, signal: AbortSignal): Promise<ReadonlyMap<string, DataRecord>> {
+  private async wholeOfAsync(rows: readonly ILightRow[], transaction: SqlTransaction,
+    signal: AbortSignal | undefined): Promise<ReadonlyMap<string, DataRecord>> {
     const read = rows.map(t => t.whole).filter(t => !Object.isNull(t));
     const copied = rows.filter(t => Object.isNull(t.whole)).map(t => t.id);
     const query = new MessageQuery(Resources.selectWholeMessagesByIds, [JSON.stringify(copied)], MessageReach.none);
