@@ -59,7 +59,7 @@ Some things start nothing:
 - the checks of a pull request from a fork;
 - what happened before you added the automation or turned it on.
 
-TeamRun looks at GitHub for each automation at most once a minute, and not while automations are on hold or 20 events wait for that automation.
+While TeamRun runs, it looks at GitHub for each unchanged automation about once a minute, and not while automations are on hold or 20 events wait for that automation.
 Right before a start, it asks GitHub again whether the person who caused it can still write to the repository.
 While GitHub gives no answer, the automation waits, for an hour at most; after that it starts nothing, and **Runs** says why.
 Within any hour, GitHub starts one automation at most six times.

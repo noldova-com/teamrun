@@ -202,7 +202,7 @@ Copilot didn't list its models.
 Choose **Refresh models** to try again.
 
 **A different model than Auto answers.**
-With **Auto**, TeamRun names no model, and Copilot chooses.
+**Auto** leaves the choice of the model to Copilot.
 
 **A chat starts a new session.**
 When Copilot no longer has a chat's session, TeamRun starts a new one with the chat's history.

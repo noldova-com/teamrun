@@ -401,8 +401,6 @@ GitHub Copilot needs a GitHub Copilot subscription.
 - **A changed plan:** choose **Refresh models**; if the list still shows your old plan, run `copilot login` again and refresh once more.
 - **Update:** TeamRun updates the Copilot it installed, and one npm installed; one installed by Homebrew or winget updates by its own means.
 
-With **Auto**, TeamRun names no model, and Copilot chooses.
-
 ## Antigravity
 
 - **Install:** TeamRun runs Google's Antigravity CLI, `agy`, as Google ships it, and works with version 1.5.28 or newer.
@@ -430,7 +428,7 @@ With **Auto**, TeamRun names no model, and Copilot chooses.
 - **On Windows and Linux:** each Cursor provider keeps a sign-in of its own.
   Commands a Cursor teammate runs then don't find settings and sign-ins that some tools keep in your user settings folder, such as git's and the GitHub CLI's.
 - **Your MCP servers:** Cursor uses the MCP servers of its own settings, and TeamRun has no switch for them.
-  It reads them from your `~/.cursor/mcp.json`.
+  TeamRun lists the ones in your `~/.cursor/mcp.json`.
 - **Plans:** when Cursor answers a message by asking you to upgrade, TeamRun shows that as the reply's error; check which models your plan includes, or choose another model.
 
 ## fx
@@ -564,10 +562,10 @@ With no file in the folder, a turn says no local model was found, and asks for a
 TeamRun itself compacts a Local models session, and a Claude Code session whose context is known to be under 100,000 tokens:
 
 - **When:** after a turn, once the session holds most of its context: 75% of a 32,000 or 64,000-token context, and 85% of 128,000 tokens and more.
-  The next message waits for it, for eight minutes at most; TeamRun then gives it up.
+  The next message waits for it, for eight minutes at most, and then goes on without it.
 - **How:** TeamRun asks the same model, in a turn of its own with no tools, for a summary of the chat so far, which costs one request.
   The summary then stands in for the earlier messages.
-  A Local models session keeps its latest turns whole, up to a quarter of its context and 20,000 tokens at most.
+  A Local models session keeps its latest turns whole, up to a quarter of its context and 20,000 tokens at most, as TeamRun estimates them.
   A Claude Code session ends, and its next turn starts a new one from the summary and the messages after it.
 - **`/compact`:** compacts a Local models session at once.
   For Claude Code, `/compact` stays Claude Code's own.
