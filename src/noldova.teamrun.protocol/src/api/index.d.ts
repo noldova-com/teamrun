@@ -23835,7 +23835,7 @@ export declare class PullRequestEndParams {
   public readonly url: string;
   /** Its title; blank when it isn't known. */
   public readonly title: string;
-  /** When it was merged, as ISO 8601, or `null` when it was closed without a merge or can't be read any more. */
+  /** When it was merged, as ISO 8601, or `null` when it was closed without a merge. */
   public readonly mergedAt: string | null;
 
   /**

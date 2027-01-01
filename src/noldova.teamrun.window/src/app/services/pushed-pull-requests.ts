@@ -311,6 +311,9 @@ export class PushedPullRequests {
         return;
       }
       rows.push(...listed.rows);
+      await this.ends.tellOpenAsync(repository, listed.rows.map(t => t.reference.number));
+      if (entry.isForgotten)
+        return;
     } while (listed.hasMore && page < Resources.pullRequestHeadPages);
     entry.isLarge = page > 1;
     entry.isWhole = !listed.hasMore;
@@ -328,7 +331,7 @@ export class PushedPullRequests {
       entry.found.clear();
     entry.open = new Set([...rows.map(t => t.reference.number), ...entry.found.values()]);
     entry.failure = null;
-    await this.noteOpenAsync(entry, entry.open);
+    await this.readLeftAsync(entry, entry.open);
     if (entry.isForgotten)
       return;
     await this.readTextsAsync(entry);
@@ -336,10 +339,11 @@ export class PushedPullRequests {
       await this.findOriginalAsync(entry);
   }
 
-  private async noteOpenAsync(entry: PushedRepositoryReads, open: ReadonlySet<number>): Promise<void> {
-    const failure = await this.ends.noteOpenAsync(entry.repository, open, entry.isWhole, this.limit);
+  private async readLeftAsync(entry: PushedRepositoryReads, open: ReadonlySet<number>): Promise<void> {
+    const { failure, isDue } = await this.ends.readLeftAsync(entry.repository, open, entry.isWhole, this.limit);
     entry.endFailures = Object.isNull(failure) ? 0 : entry.endFailures + 1;
-    entry.endRetryAt = Object.isNull(failure) ? null : this.timer.now() + PushedPullRequests.delayAfter(entry.endFailures);
+    entry.endRetryAt = !isDue ? null : this.timer.now()
+      + (Object.isNull(failure) ? Resources.pullRequestLongestReadInterval : PushedPullRequests.delayAfter(entry.endFailures));
     if (!Object.isNull(failure))
       this.context.log(Resources.formatPullRequestEndsUnread(entry.repository.path, failure));
   }
@@ -368,6 +372,7 @@ export class PushedPullRequests {
       entry.found.delete(head);
       if (!Object.isNull(item) && !Object.isNull(item.changes) && PushedPullRequests.openStates.includes(item.state)) {
         entry.found.set(head, item.reference.number);
+        await this.ends.tellOpenAsync(entry.repository, [item.reference.number]);
         const found = new OpenPullRequest(item.reference, head, item.url, item.changes.headCommit);
         const match = await this.sendAsync(entry, pushed, [found]);
         if (match.undecided.includes(found.url) && PushedPullRequests.isOutOfReads(entry, found))

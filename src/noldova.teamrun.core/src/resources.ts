@@ -620,7 +620,7 @@ export class Resources {
   public static readonly selectLeftPullRequests: string = "SELECT json FROM createdPullRequests WHERE isOpen = 1 "
     + "AND json_extract(json, '$.host') = ? AND json_extract(json, '$.path') = ? AND json_extract(json, '$.number') NOT IN (SELECT value FROM json_each(?)) "
     + "GROUP BY url ORDER BY min(createdAt), url";
-  public static readonly endCreatedPullRequest: string = "UPDATE createdPullRequests SET isOpen = 0 WHERE url = ?";
+  public static readonly endCreatedPullRequest: string = "UPDATE createdPullRequests SET isOpen = 0 WHERE url = ? AND isOpen = 1";
   public static readonly deleteCreatedPullRequests: string = "DELETE FROM createdPullRequests WHERE chatId = ?";
   public static readonly branchPushesMigrationId: string = "20261215100000_BranchPushes";
   public static readonly branchPushesTable: string = "branchPushes";

@@ -26040,7 +26040,7 @@ export interface IBranchPushesService {
   matchAsync(params: PullRequestsMatchParams): Promise<PullRequestsMatch>;
   /** Notes which of the chats' pull requests were seen open, and gives those that were open before and aren't in the repository's list when it is whole. */
   noteOpenAsync(params: PullRequestsOpenParams): Promise<CreatedPullRequestList>;
-  /** Notes how a pull request ended; a merged one goes into the finished work of its chat, once. */
+  /** Notes how a pull request that counted as open ended; a merged one goes into the finished work of its chat, once. */
   endAsync(params: PullRequestEndParams): Promise<void>;
 }
 

@@ -82,6 +82,23 @@ export class WorkResultStoreTests {
   }
 
   @TestMethod
+  public async listsTheMergeOfAPullRequestOnlyWhenItCountedAsOpen(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await using works = new Works(host);
+    const { id } = await host.createChatAsync();
+    await WorkResultStoreTests.openAsync(host, id, 7);
+    await host.context.database.connection.executeAsync(new SqlQuery("UPDATE createdPullRequests SET isOpen = 0"));
+
+    await WorkResultStoreTests.endAsync(host, 7);
+    const before = (await works.service.listAsync()).results.length;
+    await WorkResultStoreTests.sightedAsync(host, 7);
+    await WorkResultStoreTests.endAsync(host, 7);
+
+    Assert.areEqual(0, before);
+    Assert.areEqual(1, (await works.service.listAsync()).results.length);
+  }
+
+  @TestMethod
   public async remembersWhatAPartOfAListShowsOpenAndTakesOnlyFromAWholeOneThatAPullRequestIsGone(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const { id } = await host.createChatAsync();

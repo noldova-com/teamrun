@@ -93,8 +93,8 @@ export class BranchPushStore {
   }
 
   public async endAsync(end: PullRequestEndParams, transaction: SqlTransaction): Promise<string | null> {
-    await transaction.executeAsync(new SqlQuery(Resources.endCreatedPullRequest, [end.url]));
-    return Object.isNull(end.mergedAt) ? null : await this.context.workResults.addMergeAsync(end, end.mergedAt, transaction);
+    const isEnded = await transaction.executeAsync(new SqlQuery(Resources.endCreatedPullRequest, [end.url])) > 0;
+    return !isEnded || Object.isNull(end.mergedAt) ? null : await this.context.workResults.addMergeAsync(end, end.mergedAt, transaction);
   }
 
   public async listBranchesAsync(host: string, path: string, transaction: SqlTransaction): Promise<readonly string[]> {

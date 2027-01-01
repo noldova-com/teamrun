@@ -87,45 +87,30 @@ describe("PullRequestWatch", () => {
     expect(context.requestCount(method)).toBe(4);
   });
 
-  it("tells the engine of a merge once it sees one happen, and not of one that was merged before it looked", async () => {
-    state = ReferenceState.Merged;
-    const read = watch.follow(feature);
-    await Wait.until(() => expect(read()?.pullRequest?.item.state).toBe(ReferenceState.Merged));
-    state = ReferenceState.Open;
-    timer.fire();
-    await Wait.until(() => expect(read()?.pullRequest?.item.state).toBe(ReferenceState.Open));
-    expect(context.count(MethodName.PullRequestEnd)).toBe(0);
-
-    state = ReferenceState.Merged;
-    context.fail(MethodName.PullRequestEnd, "offline");
-    timer.fire();
-    await Wait.until(() => expect(context.lines).toContain("Couldn't read which pull requests of noldova-com/app were merged: offline"));
-
+  it("tells the engine at each read which pull requests it sees open, those of one read together, and which were merged, also after a failure", async () => {
+    const sight = new PullRequestsOpenParams("github.example.com", "noldova-com/app", [7, 5], false).toJson();
     const merge = { url: "https://github.com/noldova-com/app/pull/7", title: "Change 7", mergedAt: new Date(8).toISOString() };
-    expect(context.allParametersOf(MethodName.PullRequestEnd)).toEqual([merge]);
-    context.answer(MethodName.PullRequestEnd, () => null);
-    timer.fire();
-    await Wait.until(() => expect(context.allParametersOf(MethodName.PullRequestEnd)).toEqual([merge, merge]));
-    await Wait.until(() => expect(timer.pending).toBe(1));
-    timer.fire();
-    await Wait.until(() => expect(timer.waits).toHaveLength(5));
-    expect(context.count(MethodName.PullRequestEnd)).toBe(2);
-  });
-
-  it("tells the engine which pull requests it sees open, those of one read together and each once, and again when that failed", async () => {
-    context.answerModule("git-github.readReference", t => PullRequestSamples.item("app", HostReference.fromJson(t).number, ReferenceState.Draft).toJson())
-      .fail(MethodName.PullRequestsOpen, "offline");
+    const unread = "Couldn't read which pull requests of noldova-com/app were merged: offline";
+    context.answerModule("git-github.readReference", t => PullRequestSamples.item("app", HostReference.fromJson(t).number,
+      state === ReferenceState.Open ? ReferenceState.Draft : ReferenceState.Closed).toJson()).fail(MethodName.PullRequestsOpen, "offline");
     watch.follow(feature, 5);
-    await Wait.until(() => expect(context.lines).toEqual(["Couldn't read which pull requests of noldova-com/app were merged: offline"]));
-
+    await Wait.until(() => expect(context.lines).toEqual([unread]));
     context.answer(MethodName.PullRequestsOpen, () => ({ pullRequests: [] }));
     timer.fire();
     await Wait.until(() => expect(timer.waits).toHaveLength(2));
     timer.fire();
     await Wait.until(() => expect(timer.waits).toHaveLength(3));
+    expect([context.allParametersOf(MethodName.PullRequestsOpen), context.count(MethodName.PullRequestEnd)]).toEqual([[sight, sight, sight], 0]);
 
-    const sight = new PullRequestsOpenParams("github.example.com", "noldova-com/app", [7, 5], false).toJson();
-    expect(context.allParametersOf(MethodName.PullRequestsOpen)).toEqual([sight, sight]);
+    state = ReferenceState.Merged;
+    context.fail(MethodName.PullRequestEnd, "offline");
+    timer.fire();
+    await Wait.until(() => expect(context.lines).toEqual([unread, unread]));
+    context.answer(MethodName.PullRequestEnd, () => null);
+    timer.fire();
+    await Wait.until(() => expect(timer.waits).toHaveLength(5));
+
+    expect([context.allParametersOf(MethodName.PullRequestEnd), context.count(MethodName.PullRequestsOpen)]).toEqual([[merge, merge], 3]);
   });
 
   it("reads a pull request the branch doesn't answer by its number, once for all who follow it, and keeps both when that read fails", async () => {
