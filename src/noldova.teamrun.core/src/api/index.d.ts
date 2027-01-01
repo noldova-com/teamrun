@@ -5289,6 +5289,8 @@ export declare class Resources {
   public static readonly automationNoReply: string;
   /** How long TeamRun waits between two looks at GitHub for one automation, in milliseconds. */
   public static readonly automationWatchInterval: number;
+  /** The name of the empty file in the data folder that holds the automations until the database has saved that hold. */
+  public static readonly automationsHeldFileName: string;
   /** How long an event waits for an answer from GitHub before it is dropped, in milliseconds. */
   public static readonly automationAskPeriod: number;
   /** With how many events waiting for a run TeamRun looks for no more. */
@@ -5349,6 +5351,8 @@ export declare class Resources {
   public static readonly automationModeMoved: string;
   /** The refusal of a rule that runs once, whose time has passed. */
   public static readonly automationTimePassed: string;
+  /** What a hold answers when a run couldn't be stopped, or the runs couldn't be read. */
+  public static readonly automationsNotAllStopped: string;
   /** The refusal of a start by hand while the last run works. */
   public static readonly automationStillWorks: string;
   /** The refusal of a start by hand while two others work. */
@@ -21950,6 +21954,10 @@ export interface IAutomationsService {
   stopAsync(params: AutomationIdParams): Promise<AutomationsPayload>;
   /** Lets an automation use its mode at the level the offer names and leaves it off; refused once either changed. */
   agreeAsync(params: AutomationAgreeParams): Promise<AutomationsPayload>;
+  /**
+   * Stops every run and holds all automations, or lets them start again. A hold that can't be saved holds them too; `isHoldUnsaved` says so.
+   * @throws ServiceException named `ErrorCode.Internal` when a run couldn't be stopped or the runs couldn't be read; the automations are held then too.
+   */
   holdAsync(params: AutomationHoldParams): Promise<AutomationsPayload>;
 }
 

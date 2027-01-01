@@ -11,7 +11,8 @@ import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { userEvent } from "vitest/browser";
 
 import "@noldova/context.core";
-import { WindowPartTokens } from "@noldova/desktop.window";
+import { FailureCode } from "@noldova/desktop.protocol";
+import { RuntimeRequestException, WindowPartTokens } from "@noldova/desktop.window";
 import {
   Automation,
   AutomationAgreeParams,
@@ -581,13 +582,17 @@ describe("AutomationsViewComponent", () => {
       await widenAsync(width);
       const seen: string[] = [];
       const tops = new Set<number>();
-      for (const [isHeld, areAgentsStopped] of [[false, false], [true, false], [false, true], [true, true]] as const) {
-        await show(new AutomationsPayload(shown.automations, shown.runs, isHeld, areAgentsStopped));
+      for (const [isHeld, areAgentsStopped, isHoldUnsaved, isHoldLostOnClose, isHoldUnknown] of [[false, false, false, false, false], [true, false, false, false, false],
+        [true, false, true, false, false], [true, false, true, true, false], [false, false, false, false, true], [false, true, false, false, false],
+        [true, true, false, false, false]] as const) {
+        await show(new AutomationsPayload(shown.automations, shown.runs, isHeld, areAgentsStopped, isHoldUnsaved, isHoldLostOnClose, isHoldUnknown));
         seen.push(...lastLine(".state"));
         tops.add(Required.of(all(".nol-teamrun-item")[0]).getBoundingClientRect().top - Required.of(all(".header")[0]).getBoundingClientRect().top);
       }
       heights.push(Required.of(all(".state")[0]).getBoundingClientRect().height);
-      expect([seen, tops.size]).toEqual([[Resources.automationsHint, Resources.automationsHeldNote, Resources.automationsAgentsStoppedNote, Resources.automationsHeldNote], 1]);
+      expect([seen, tops.size]).toEqual([[Resources.automationsHint, Resources.automationsHeldNote, Resources.automationsHoldUnsavedNote,
+        Resources.automationsHoldLostOnCloseNote, Resources.automationsHoldUnknownNote, Resources.automationsAgentsStoppedNote,
+        Resources.automationsHeldNote], 1]);
     }
 
     expect(heights[0]).toBeGreaterThan(heights[1] ?? 0);
@@ -670,6 +675,42 @@ describe("AutomationsViewComponent", () => {
     all(".nol-teamrun-dismiss")[0]?.click();
     await settleAsync();
     expect(all(".nol-teamrun-error")).toEqual([]);
+  });
+
+  it("says that Stop all isn't saved for as long as it isn't, without an error, and shows beside it when a run couldn't be stopped", async () => {
+    const unsaved = new AutomationsPayload(shown.automations, shown.runs, true, false, true).toJson();
+    context.answer(MethodName.AutomationHold, () => unsaved);
+    all(".nol-teamrun-stop-all")[0]?.click();
+    await Wait.until(() => expect(lastLine(".nol-teamrun-held")).toEqual([Resources.automationsHoldUnsavedNote]));
+    await settleAsync();
+    const errors = all(".nol-teamrun-error").length;
+    await show(shown);
+    context.answer(MethodName.AutomationHold, () => {
+      context.emit(EventName.AutomationsChanged, unsaved);
+      throw new RuntimeRequestException(FailureCode.Internal, "Some runs couldn't be stopped.");
+    });
+    all(".nol-teamrun-stop-all")[0]?.click();
+    await Wait.until(() => expect(lastLine(".nol-teamrun-error-text")).toEqual(["Some runs couldn't be stopped."]));
+
+    expect([errors, lastLine(".nol-teamrun-held")]).toEqual([0, [Resources.automationsHoldUnsavedNote]]);
+  });
+
+  it("says that it couldn't read whether all are stopped, and offers both Stop all, where it was, and Resume", async () => {
+    await widenAsync(1000);
+    const places = (): number[] => all(".nol-teamrun-stop-all").map(t => t.getBoundingClientRect().left);
+    const before = places();
+    const unknown = new AutomationsPayload(shown.automations, shown.runs, false, false, false, false, true);
+    await show(unknown);
+    const during = [lastLine(".nol-teamrun-held"), places(), all(".nol-teamrun-resume").length,
+      (await menuItem(1, ".nol-teamrun-run")).getAttribute("aria-disabled")];
+    await closeMenu(1);
+    context.answer(MethodName.AutomationHold, () => unknown.toJson());
+    all(".nol-teamrun-stop-all")[0]?.click();
+    all(".nol-teamrun-resume")[0]?.click();
+    await Wait.until(() => expect(context.allParametersOf(MethodName.AutomationHold)).toEqual([new AutomationHoldParams(true).toJson(),
+      new AutomationHoldParams(false).toJson()]));
+
+    expect(during).toEqual([[Resources.automationsHoldUnknownNote], before, 1, "true"]);
   });
 
   it("says why the automations can't be read, in place of the list", async () => {

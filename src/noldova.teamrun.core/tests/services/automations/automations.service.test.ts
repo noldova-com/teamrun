@@ -6,6 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { existsSync, mkdirSync, rmdirSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
 import "@noldova/context.core";
 import { SqlQuery } from "@noldova/context.data.sql";
 import { ArgumentException } from "@noldova/context.exceptions";
@@ -19,7 +22,7 @@ import {
   AccountOrder, ApprovalDecideParams, ApprovalKind, ApprovalOption, ApprovalOutcome, ApprovalScope, type Automation, AutomationAgreeParams,
   AutomationEventKind, AutomationHoldParams, AutomationIdParams, AutomationModeLevel, AutomationRepeat, AutomationRule, AutomationRunState,
   AutomationSaveParams, AutomationsPayload, AutomationSwitchParams, AutomationTime, AutomationWatch, type Chat, ChatCreateParams, ChatIdParams,
-  ChatMemberParams, ErrorCode, EventName, Harness, type Message, MessageAuthor, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus,
+  ChatMemberParams, ErrorCode, type Event, EventName, Harness, type Message, MessageAuthor, MessageIdParams, MessageListParams, MessageSendParams, MessageStatus,
   MethodName, ProviderEnabledParams, Request, SenderEnvironment, type Teammate, TeammateCreateParams, TeammateFallback, TeammateIdParams,
   TeammateUpdateParams
 } from "@noldova/teamrun.protocol";
@@ -2340,7 +2343,7 @@ export class AutomationsServiceTests {
     await host.adapter.requested(1);
     const reopened = AutomationsServiceTests.serviceOf(host);
     let refusal = String.empty;
-    let isKept = true;
+    let isKept = false;
     host.automationWatcher.holdCheck = async () => {
       host.automationWatcher.holdCheck = null;
       await AutomationsServiceTests.executeAsync(host,
@@ -2357,12 +2360,17 @@ export class AutomationsServiceTests {
     host.adapter.holdUntilAbort = false;
     await AutomationsServiceTests.checkAsync(reopened);
     await host.engine.waitForIdle();
+    const reopenedRuns = (await reopened.listAsync()).runs.map(t => `${t.name} ${t.state}`).join();
+    await reopened.holdAsync(new AutomationHoldParams(false));
+    await AutomationsServiceTests.checkAsync(reopened);
+    await host.engine.waitForIdle();
     await reopened.checkAsync();
 
     Assert.isTrue(refusal.includes("the disk is full"));
     Assert.areEqual("Long Stopped", runs.map(t => `${t.name} ${t.state}`).join());
     Assert.isTrue(isHeld, "Nothing starts here until the person resumes them.");
-    Assert.isFalse(isKept, "Neither the hold nor the withdrawn question was saved.");
+    Assert.isTrue(isKept, "A start before the hold is saved holds them too.");
+    Assert.areEqual("Long Stopped", reopenedRuns);
     Assert.areEqual("Morning check Done,Long Stopped", (await reopened.listAsync()).runs.map(t => `${t.name} ${t.state}`).join());
   }
 
@@ -2400,16 +2408,276 @@ export class AutomationsServiceTests {
     await AutomationsServiceTests.executeAsync(host, AutomationsServiceTests.REFUSED_HOLD);
     const told = host.listener.count(EventName.AutomationsChanged);
 
-    const refusal = AutomationsServiceTests.messageOf(await host.automations.holdAsync(new AutomationHoldParams(true)).catch((error: unknown) => error));
+    const held = await host.automations.holdAsync(new AutomationHoldParams(true));
     const tellings = host.listener.count(EventName.AutomationsChanged) - told;
     const shown = AutomationsPayload.fromJson(host.listener.last().payload);
     const resumed = await host.automations.holdAsync(new AutomationHoldParams(false));
 
-    Assert.isTrue(refusal.includes("the disk is full"));
+    Assert.isTrue(held.isHoldUnsaved, "The answer says that it isn't saved yet.");
     Assert.areEqual(1, tellings);
     Assert.isTrue(shown.isHeld, "The window offers Resume.");
-    Assert.isFalse(resumed.isHeld);
+    Assert.isTrue(shown.isHoldUnsaved);
+    Assert.isFalse(resumed.isHeld || resumed.isHoldUnsaved);
     Assert.isFalse(AutomationsPayload.fromJson(host.listener.last().payload).isHeld);
+  }
+
+  @TestMethod
+  public async holdsThemAfterARestartWhenTheHoldCouldNotBeSavedAndSavesItAtALaterCheck(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+    await AutomationsServiceTests.executeAsync(host, AutomationsServiceTests.REFUSED_HOLD);
+    const mark = join(host.context.dataDirectory, Resources.automationsHeldFileName);
+    await host.automations.holdAsync(new AutomationHoldParams(true)).catch(() => undefined);
+    const restarted = AutomationsServiceTests.serviceOf(host);
+    host.timer.advance(AutomationsServiceTests.HOUR);
+    const stateAsync = async (): Promise<string> => {
+      const { isHeld, isHoldUnsaved, isHoldLostOnClose, runs } = await restarted.listAsync();
+      return [isHeld, isHoldUnsaved, isHoldLostOnClose, runs.length, existsSync(mark)].join();
+    };
+
+    await restarted.checkAsync();
+    const failed = await stateAsync();
+    await AutomationsServiceTests.executeAsync(host, "DROP TRIGGER refused");
+    const told = host.listener.count(EventName.AutomationsChanged);
+    await restarted.checkAsync();
+    const tellings = host.listener.count(EventName.AutomationsChanged) - told;
+    const saved = await stateAsync();
+    await restarted.checkAsync();
+    const isKept = (await AutomationsServiceTests.serviceOf(host).listAsync()).isHeld;
+    await restarted.holdAsync(new AutomationHoldParams(false));
+    await restarted.checkAsync();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("true,true,false,0,true", failed);
+    Assert.areEqual("true,false,false,0,false", saved);
+    Assert.areEqual(1, tellings, "An open window learns that it is saved.");
+    Assert.isTrue(isKept);
+    Assert.areEqual(1, (await restarted.listAsync()).runs.length, "It starts once the person resumes.");
+  }
+
+  @TestMethod
+  public async saysThatAHoldEndsWithTheAppUntilItCanBeMarked(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+    await AutomationsServiceTests.executeAsync(host, AutomationsServiceTests.REFUSED_HOLD);
+    const mark = join(host.context.dataDirectory, Resources.automationsHeldFileName);
+    symlinkSync(join(host.context.dataDirectory, "missing", "target"), mark, "junction");
+    const stateAsync = async (): Promise<string> => {
+      const { isHeld, isHoldUnsaved, isHoldLostOnClose } = await host.automations.listAsync();
+      return [isHeld, isHoldUnsaved, isHoldLostOnClose].join();
+    };
+
+    await host.automations.holdAsync(new AutomationHoldParams(true)).catch(() => undefined);
+    const unmarked = await stateAsync();
+    const told = host.listener.count(EventName.AutomationsChanged);
+    await host.automations.checkAsync();
+    const again = host.listener.count(EventName.AutomationsChanged) - told;
+    unlinkSync(mark);
+    await host.automations.checkAsync();
+    const tellings = host.listener.count(EventName.AutomationsChanged) - told;
+
+    Assert.areEqual("true,true,true", unmarked);
+    Assert.areEqual(0, again, "The same state is told once.");
+    Assert.areEqual(1, tellings, "An open window learns that the hold is kept over a restart.");
+    Assert.areEqual("true,true,false", await stateAsync());
+    Assert.isTrue(host.log.lines.some(t => t.startsWith("The file that holds the automations couldn't be written: ")));
+  }
+
+  @TestMethod
+  public async saysThatAHoldMayEndWithTheAppWhileItsFileCanNeitherBeWrittenNorLookedUp(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+    await AutomationsServiceTests.executeAsync(host, AutomationsServiceTests.REFUSED_HOLD);
+    const mark = AutomationsServiceTests.markOf(host);
+    const stateAsync = async (service: AutomationsService): Promise<string> => AutomationsServiceTests.holdOf(await service.listAsync());
+    symlinkSync(mark, mark, "junction");
+
+    await host.automations.holdAsync(new AutomationHoldParams(true)).catch(() => undefined);
+    const unknown = await stateAsync(host.automations);
+    unlinkSync(mark);
+    const absent = await stateAsync(host.automations);
+    symlinkSync(mark, mark, "junction");
+    const unknownAgain = await stateAsync(host.automations);
+    const beforeRecovery = await stateAsync(AutomationsServiceTests.serviceOf(host));
+    unlinkSync(mark);
+    const afterRecovery = await stateAsync(AutomationsServiceTests.serviceOf(host));
+    await host.automations.checkAsync();
+    const marked = await stateAsync(host.automations);
+    await AutomationsServiceTests.executeAsync(host, "DROP TRIGGER refused");
+    await host.automations.checkAsync();
+
+    Assert.areEqual("true,true,true true,true,true true,true,true", `${unknown} ${absent} ${unknownAgain}`);
+    Assert.areEqual("unknown false,false,false false,false,false", `${beforeRecovery} ${afterRecovery}`, "A closed app would have lost the hold, as the page warned.");
+    Assert.areEqual("true,true,false true,false,false", `${marked} ${await stateAsync(host.automations)}`);
+  }
+
+  @TestMethod
+  public async tellsTheWindowsAgainOnceAListShowedAnotherHoldThanTheyWereTold(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const mark = AutomationsServiceTests.markOf(host);
+    const tellingsAsync = async (): Promise<string> => {
+      const told = host.listener.count(EventName.AutomationsChanged);
+      await host.automations.checkAsync();
+      return `${host.listener.count(EventName.AutomationsChanged) - told} ${AutomationsPayload.fromJson(host.listener.last().payload).isHoldUnknown}`;
+    };
+
+    symlinkSync(mark, mark, "junction");
+    const failed = await host.automations.listAsync();
+    unlinkSync(mark);
+    const recovered = await tellingsAsync();
+    symlinkSync(mark, mark, "junction");
+    const held = await tellingsAsync();
+    unlinkSync(mark);
+    const healthy = await host.automations.listAsync();
+    symlinkSync(mark, mark, "junction");
+    const heldAgain = await tellingsAsync();
+    unlinkSync(mark);
+    const healthyAgain = await tellingsAsync();
+    symlinkSync(mark, mark, "junction");
+    const failedAgain = await host.automations.listAsync();
+    unlinkSync(mark);
+    const recoveredAgain = await tellingsAsync();
+
+    Assert.areEqual("true false true", `${failed.isHoldUnknown} ${healthy.isHoldUnknown} ${failedAgain.isHoldUnknown}`);
+    Assert.areEqual("1 false, 1 true, 1 true, 1 false, 1 false", [recovered, held, heldAgain, healthyAgain, recoveredAgain].join(", "));
+  }
+
+  @TestMethod
+  public async savesAHoldThatIsKeptNowhereOnceTheDatabaseTakesIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+    await AutomationsServiceTests.executeAsync(host, AutomationsServiceTests.REFUSED_HOLD);
+    symlinkSync(join(host.context.dataDirectory, "missing", "target"), AutomationsServiceTests.markOf(host), "junction");
+    await host.automations.holdAsync(new AutomationHoldParams(true)).catch(() => undefined);
+    await AutomationsServiceTests.executeAsync(host, "DROP TRIGGER refused");
+    const told = host.listener.count(EventName.AutomationsChanged);
+
+    await host.automations.checkAsync();
+
+    Assert.areEqual(1, host.listener.count(EventName.AutomationsChanged) - told);
+    Assert.areEqual("true,false,false", AutomationsServiceTests.holdOf(AutomationsPayload.fromJson(host.listener.last().payload)));
+    Assert.areEqual("true,false,false", AutomationsServiceTests.holdOf(await AutomationsServiceTests.serviceOf(host).listAsync()));
+  }
+
+  @TestMethod
+  public async keepsAHoldWhoseWaitingQuestionCannotBeReadAndSavesItLater(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.foundAsync(host, AutomationsServiceTests.issue(1));
+    let refusal = String.empty;
+    host.automationWatcher.holdCheck = async () => {
+      host.automationWatcher.holdCheck = null;
+      await AutomationsServiceTests.executeAsync(host, "ALTER TABLE automations RENAME TO unreadable");
+      refusal = AutomationsServiceTests.messageOf(await host.automations.holdAsync(new AutomationHoldParams(true)).catch((error: unknown) => error));
+      await AutomationsServiceTests.executeAsync(host, "ALTER TABLE unreadable RENAME TO automations");
+    };
+
+    await host.automations.askAsync();
+    const open = AutomationsServiceTests.holdOf(await host.automations.listAsync());
+    const restarted = AutomationsServiceTests.serviceOf(host);
+    const afterRestart = AutomationsServiceTests.holdOf(await restarted.listAsync());
+    await restarted.checkAsync();
+    const retried = AutomationsServiceTests.holdOf(await restarted.listAsync());
+
+    Assert.isTrue(refusal.includes("automations"), refusal);
+    Assert.areEqual("true,true,false true,true,false true,false,false", `${open} ${afterRestart} ${retried}`);
+    Assert.isFalse(existsSync(AutomationsServiceTests.markOf(host)));
+    Assert.areEqual(0, host.adapter.requests.length);
+  }
+
+  @TestMethod
+  public async startsNothingWhileTheFileThatHoldsThemCannotBeLookedUp(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+    const mark = AutomationsServiceTests.markOf(host);
+    symlinkSync(mark, mark, "junction");
+    const restarted = AutomationsServiceTests.serviceOf(host);
+    host.timer.advance(AutomationsServiceTests.HOUR);
+
+    await restarted.checkAsync();
+    await restarted.checkAsync();
+    const unknown = await restarted.listAsync();
+    unlinkSync(mark);
+    writeFileSync(mark, "");
+    await restarted.checkAsync();
+    const found = await restarted.listAsync();
+    await restarted.holdAsync(new AutomationHoldParams(false));
+    await restarted.checkAsync();
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("unknown false,false,false 0", `${AutomationsServiceTests.holdOf(unknown)} ${unknown.runs.length}`);
+    Assert.areEqual("true,false,false 0", `${AutomationsServiceTests.holdOf(found)} ${found.runs.length}`);
+    Assert.areEqual(1, (await restarted.listAsync()).runs.length, "It starts once the person resumes.");
+    Assert.areEqual(1, host.log.lines.filter(t => t.startsWith("The automations are held, since whether they are couldn't be read: ")).length);
+  }
+
+  @TestMethod
+  public async startsNothingWhileTheSavedHoldCannotBeReadUntilThePersonResumes(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+    await host.automations.holdAsync(new AutomationHoldParams(false));
+    await AutomationsServiceTests.executeAsync(host, "UPDATE preferences SET json = '{}' WHERE json LIKE '%isHeld%'");
+    const restarted = AutomationsServiceTests.serviceOf(host);
+    host.timer.advance(AutomationsServiceTests.HOUR);
+
+    await restarted.checkAsync();
+    await restarted.checkAsync();
+    const unread = await restarted.listAsync();
+    await restarted.holdAsync(new AutomationHoldParams(false));
+    await restarted.checkAsync();
+    await host.engine.waitForIdle();
+    const resumed = await restarted.listAsync();
+
+    Assert.areEqual("unknown false,false,false 0", `${AutomationsServiceTests.holdOf(unread)} ${unread.runs.length}`);
+    Assert.areEqual("false,false,false 1", `${AutomationsServiceTests.holdOf(resumed)} ${resumed.runs.length}`);
+    Assert.areEqual(1, host.log.lines.filter(t => t.startsWith("The automations are held, since whether they are couldn't be read: ")).length);
+  }
+
+  @TestMethod
+  public async saysThatAHoldIsSavedWhileItsFileCannotBeRemovedAndResumesOnlyWithoutIt(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+    await AutomationsServiceTests.executeAsync(host, AutomationsServiceTests.REFUSED_HOLD);
+    await host.automations.holdAsync(new AutomationHoldParams(true)).catch(() => undefined);
+    const mark = AutomationsServiceTests.markOf(host);
+    unlinkSync(mark);
+    mkdirSync(mark);
+    await AutomationsServiceTests.executeAsync(host, "DROP TRIGGER refused");
+
+    await host.automations.checkAsync();
+    const saved = AutomationsServiceTests.holdOf(await host.automations.listAsync());
+    const restarted = AutomationsServiceTests.serviceOf(host);
+    await restarted.checkAsync();
+    const afterRestart = AutomationsServiceTests.holdOf(await restarted.listAsync());
+    await Assert.throwsAsync(() => restarted.holdAsync(new AutomationHoldParams(false)), Error);
+    const refused = AutomationsServiceTests.holdOf(await restarted.listAsync());
+    rmdirSync(mark);
+    const resumed = AutomationsServiceTests.holdOf(await restarted.holdAsync(new AutomationHoldParams(false)));
+
+    Assert.areEqual("true,false,false true,false,false", `${saved} ${afterRestart}`);
+    Assert.areEqual("true,true,false", refused);
+    Assert.areEqual("false,false,false", resumed);
+    Assert.isTrue(host.log.lines.some(t => t.startsWith("The hold of the automations is saved, but the file that held them before couldn't be removed: ")));
+  }
+
+  @TestMethod
+  public async tellsThatAHoldIsSavedAlsoWhenTheSameCheckCannotUpdateARun(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+    host.timer.advance(AutomationsServiceTests.HOUR);
+    await host.automations.checkAsync();
+    await host.engine.waitForIdle();
+    await AutomationsServiceTests.executeAsync(host, AutomationsServiceTests.REFUSED_HOLD);
+    await AutomationsServiceTests.executeAsync(host,
+      "CREATE TRIGGER refusedRun BEFORE UPDATE ON automationRuns BEGIN SELECT RAISE(ABORT, 'the disk is full'); END");
+    await host.automations.holdAsync(new AutomationHoldParams(true)).catch(() => undefined);
+    await AutomationsServiceTests.executeAsync(host, "DROP TRIGGER refused");
+    const told = host.listener.count(EventName.AutomationsChanged);
+
+    const failure = AutomationsServiceTests.messageOf(await host.automations.checkAsync().then(() => "", (error: unknown) => error));
+
+    Assert.isTrue(failure.includes("the disk is full"), failure);
+    Assert.areEqual(1, host.listener.count(EventName.AutomationsChanged) - told);
+    Assert.areEqual("true,false,false", AutomationsServiceTests.holdOf(AutomationsPayload.fromJson(host.listener.last().payload)));
   }
 
   @TestMethod
@@ -2431,6 +2699,27 @@ export class AutomationsServiceTests {
   }
 
   @TestMethod
+  public async tellsOfAHoldAtTheNextCheckWhenTheWindowsCouldNotBeToldAtOnce(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const told: boolean[] = [];
+    let isReached = false;
+    const publish = ({ payload }: Event): void => {
+      if (!isReached)
+        throw new RangeError("no window");
+      told.push(AutomationsPayload.fromJson(payload).isHeld);
+    };
+    const automations = new AutomationsService(host.context, host.engine, host.chats, host.messages, host.projects, host.teammates, host.zone,
+      host.automationWatcher, { publish }, host.timer, host.log);
+
+    await Assert.throwsAsync(() => automations.holdAsync(new AutomationHoldParams(true)), RangeError);
+    isReached = true;
+    await automations.checkAsync();
+    await automations.checkAsync();
+
+    Assert.areEqual("true", told.join());
+  }
+
+  @TestMethod
   public async reportsWhyAFinishedRunCannotBeUpdatedAndGoesOnWhenNoWindowCanBeToldEither(): Promise<void> {
     await using host = await CoreHost.createAsync();
     await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
@@ -2441,8 +2730,9 @@ export class AutomationsServiceTests {
       "CREATE TRIGGER refused BEFORE UPDATE ON automationRuns BEGIN SELECT RAISE(ABORT, 'the disk is full'); END");
     const automations = new AutomationsService(host.context, host.engine, host.chats, host.messages, host.projects, host.teammates, host.zone,
       host.automationWatcher, { publish: () => { throw new RangeError("no window"); } }, host.timer, host.log);
+    const before = host.timer.begun;
     automations.start();
-    await AutomationsServiceTests.waitsAgainAsync(host, 0);
+    await AutomationsServiceTests.waitsAgainAsync(host, before);
     const { begun } = host.timer;
 
     const refusal = AutomationsServiceTests.messageOf(await automations.holdAsync(new AutomationHoldParams(true)).catch((error: unknown) => error));
@@ -2450,16 +2740,18 @@ export class AutomationsServiceTests {
     await automations.stopClockAsync();
 
     Assert.isTrue(refusal.includes("the disk is full"), refusal);
-    Assert.areEqual(1, host.log.lines.filter(t => t === "The automations couldn't be checked: RangeError").length);
+    Assert.areEqual(2, host.log.lines.filter(t => t === "The automations couldn't be checked: RangeError").length,
+      "The next check tries to tell of the hold again.");
   }
 
   @TestMethod
-  @TestData("save,replies", "the disk is full", 1, 1)
-  @TestData("save,telling", "the disk is full", 0, 1)
-  @TestData("save,replies,telling", "the disk is full", 0, 2)
-  @TestData("replies", "no replies", 1, 0)
-  @TestData("replies,telling", "no replies", 0, 1)
-  public async triesEachStepOfAHoldAndReportsItsFirstFailure(failing: string, first: string, told: number, logged: number): Promise<void> {
+  @TestData("save", "", 1, 1)
+  @TestData("save,replies", Resources.automationsNotAllStopped, 1, 2)
+  @TestData("save,telling", "no window", 0, 1)
+  @TestData("save,replies,telling", Resources.automationsNotAllStopped, 0, 3)
+  @TestData("replies", Resources.automationsNotAllStopped, 1, 1)
+  @TestData("replies,telling", Resources.automationsNotAllStopped, 0, 2)
+  public async triesEachStepOfAHoldAndSaysWhenRunsMayStillWork(failing: string, expected: string, told: number, logged: number): Promise<void> {
     await using host = await CoreHost.createAsync();
     await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
     const { engine } = host;
@@ -2486,12 +2778,146 @@ export class AutomationsServiceTests {
       await AutomationsServiceTests.executeAsync(host, AutomationsServiceTests.REFUSED_HOLD);
     const lines = host.log.lines.length;
 
-    const refusal = AutomationsServiceTests.messageOf(await automations.holdAsync(new AutomationHoldParams(true)).catch((error: unknown) => error));
+    const refusal = AutomationsServiceTests.messageOf(await automations.holdAsync(new AutomationHoldParams(true))
+      .then(() => String.empty, (error: unknown) => error));
 
-    Assert.isTrue(refusal.includes(first), refusal);
+    Assert.areEqual(expected, refusal);
     Assert.areEqual(Array.from({ length: told }, () => true).join(), published.map(t => t.isHeld).join());
     Assert.areEqual(logged, host.log.lines.length - lines);
     Assert.isTrue((await automations.listAsync()).isHeld);
+  }
+
+  @TestMethod
+  @TestData("refused", true, Resources.automationsNotAllStopped, "Working true,true,false")
+  @TestData("refused", false, Resources.automationsNotAllStopped, "Working true,false,false")
+  @TestData("ended", false, "", "Stopped true,false,false")
+  public async saysThatARunMayStillWorkOnlyWhenItWasNotStopped(stop: string, isDiskFull: boolean, expected: string, state: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const id = await AutomationsServiceTests.runningAsync(host);
+    const cancelAsync = host.engine.cancelAsync.bind(host.engine);
+    host.engine.cancelAsync = async params => {
+      if (stop === "ended")
+        await cancelAsync(params);
+      throw new Error("no stop");
+    };
+    if (isDiskFull)
+      await AutomationsServiceTests.executeAsync(host, AutomationsServiceTests.REFUSED_HOLD);
+
+    const refusal = AutomationsServiceTests.messageOf(await host.automations.holdAsync(new AutomationHoldParams(true))
+      .then(() => String.empty, (error: unknown) => error));
+    const held = await host.automations.listAsync();
+    host.engine.cancelAsync = cancelAsync;
+    await host.automations.stopAsync(new AutomationIdParams(id));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(expected, refusal);
+    Assert.areEqual(state, `${held.runs.map(t => t.state).join()} ${AutomationsServiceTests.holdOf(held)}`);
+  }
+
+  @TestMethod
+  @TestData(false, "Working unknown false,false,false", "Working false,false,false")
+  @TestData(true, "Stopped true,false,false", "Stopped true,false,false")
+  public async leavesARunWorkingWhileTheHoldCannotBeReadUnlessThePersonStopsAll(stops: boolean, unread: string, recovered: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const id = await AutomationsServiceTests.runningAsync(host);
+    const mark = AutomationsServiceTests.markOf(host);
+    const stateAsync = async (): Promise<string> => {
+      const payload = await host.automations.listAsync();
+      return `${payload.runs.map(t => t.state).join()} ${AutomationsServiceTests.holdOf(payload)}`;
+    };
+
+    symlinkSync(mark, mark, "junction");
+    const before = await stateAsync();
+    if (stops)
+      await host.automations.holdAsync(new AutomationHoldParams(true));
+    const shown = await stateAsync();
+    if (!stops)
+      unlinkSync(mark);
+    await host.automations.checkAsync();
+    const after = await stateAsync();
+    await host.automations.stopAsync(new AutomationIdParams(id));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("Working unknown false,false,false", before);
+    Assert.areEqual(unread, shown);
+    Assert.areEqual(recovered, after);
+  }
+
+  @TestMethod
+  @TestData("file")
+  @TestData("database")
+  public async saysThatTheHoldCouldNotBeReadWhenARunIsStartedByHandAndStartsItOnceItCan(unread: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { automations } = await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+    const params = new AutomationIdParams(automations[0]?.id ?? "");
+    const mark = AutomationsServiceTests.markOf(host);
+    await host.automations.holdAsync(new AutomationHoldParams(false));
+    const listed = AutomationsServiceTests.holdOf(await host.automations.listAsync());
+
+    if (unread === "file")
+      symlinkSync(mark, mark, "junction");
+    else
+      await AutomationsServiceTests.executeAsync(host, "UPDATE preferences SET json = '{}' WHERE json LIKE '%isHeld%'");
+    const refused = await Assert.throwsAsync(() => host.automations.runNowAsync(params), ServiceException);
+    if (unread === "file")
+      unlinkSync(mark);
+    else
+      await AutomationsServiceTests.executeAsync(host, "UPDATE preferences SET json = '{\"isHeld\":false}' WHERE json = '{}'");
+    const started = await host.automations.runNowAsync(params);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("false,false,false", listed);
+    Assert.areEqual(ErrorCode.Conflict, refused.info.name);
+    Assert.areEqual("This didn't start, because TeamRun couldn't read whether all automations are stopped. Try again later.", refused.message);
+    Assert.areEqual(1, started.runs.length);
+  }
+
+  @TestMethod
+  @TestData(true, "true,false,false")
+  @TestData(false, "false,false,false")
+  public async showsAStopOrAResumeThatIsSavedWhileAListStillReadsTheStateBeforeIt(isHeld: boolean, expected: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await host.automations.holdAsync(new AutomationHoldParams(!isHeld));
+    const { connection } = host.context.database;
+    const queryAsync = connection.queryAsync.bind(connection);
+    const read = Promise.withResolvers<void>();
+    const released = Promise.withResolvers<void>();
+    connection.queryAsync = async query => {
+      connection.queryAsync = queryAsync;
+      const records = await queryAsync(query);
+      read.resolve();
+      await released.promise;
+      return records;
+    };
+
+    const listing = host.automations.listAsync();
+    await read.promise;
+    await host.automations.holdAsync(new AutomationHoldParams(isHeld));
+    released.resolve();
+
+    Assert.areEqual(expected, AutomationsServiceTests.holdOf(await listing));
+  }
+
+  @TestMethod
+  public async keepsAndSavesAHoldItFoundInTheFileAlsoOnceTheFileCannotBeLookedUpAnyMore(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+    await AutomationsServiceTests.executeAsync(host, AutomationsServiceTests.REFUSED_HOLD);
+    await host.automations.holdAsync(new AutomationHoldParams(true));
+    const restarted = AutomationsServiceTests.serviceOf(host);
+    const mark = AutomationsServiceTests.markOf(host);
+    const found = AutomationsServiceTests.holdOf(await restarted.listAsync());
+
+    unlinkSync(mark);
+    symlinkSync(mark, mark, "junction");
+    const lost = AutomationsServiceTests.holdOf(await restarted.listAsync());
+    await AutomationsServiceTests.executeAsync(host, "DROP TRIGGER refused");
+    await restarted.checkAsync();
+    const saved = AutomationsServiceTests.holdOf(await restarted.listAsync());
+    const reopened = AutomationsServiceTests.holdOf(await AutomationsServiceTests.serviceOf(host).listAsync());
+
+    Assert.areEqual("true,true,false true,true,false", `${found} ${lost}`);
+    Assert.areEqual("true,false,false true,false,false", `${saved} ${reopened}`);
   }
 
   @TestMethod
@@ -2503,7 +2929,7 @@ export class AutomationsServiceTests {
     await AutomationsServiceTests.executeAsync(host, AutomationsServiceTests.REFUSED_HOLD);
 
     const resuming = host.automations.holdAsync(new AutomationHoldParams(false));
-    const refusal = AutomationsServiceTests.messageOf(await host.automations.holdAsync(new AutomationHoldParams(true)).catch((error: unknown) => error));
+    const { isHoldUnsaved } = await host.automations.holdAsync(new AutomationHoldParams(true));
     await resuming;
     const isKept = (await AutomationsServiceTests.serviceOf(host).listAsync()).isHeld;
     await AutomationsServiceTests.checkAsync(host.automations);
@@ -2512,8 +2938,8 @@ export class AutomationsServiceTests {
     await AutomationsServiceTests.checkAsync(host.automations);
     await host.engine.waitForIdle();
 
-    Assert.isTrue(refusal.includes("the disk is full"));
-    Assert.isFalse(isKept, "The resume was saved and the hold wasn't.");
+    Assert.isTrue(isHoldUnsaved);
+    Assert.isTrue(isKept, "The later hold counts, also while it isn't saved.");
     Assert.isTrue(held.isHeld);
     Assert.areEqual(0, held.runs.length);
     Assert.areEqual(1, (await host.automations.listAsync()).runs.length, "It starts once the person resumes.");
@@ -2757,6 +3183,24 @@ export class AutomationsServiceTests {
   private static zonedServiceOf(host: CoreHost, readAsync: () => Promise<string>): AutomationsService {
     return new AutomationsService(host.context, host.engine, host.chats, host.messages, host.projects, host.teammates, { readAsync }, host.automationWatcher,
       host.events, host.timer, host.log);
+  }
+
+  private static async runningAsync(host: CoreHost): Promise<string> {
+    const { automations } = await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"), { name: "Long" });
+    const id = automations[0]?.id ?? "";
+    host.adapter.holdUntilAbort = true;
+    await host.automations.runNowAsync(new AutomationIdParams(id));
+    await host.adapter.requested(1);
+    return id;
+  }
+
+  private static markOf(host: CoreHost): string {
+    return join(host.context.dataDirectory, Resources.automationsHeldFileName);
+  }
+
+  private static holdOf({ isHeld, isHoldUnsaved, isHoldLostOnClose, isHoldUnknown }: AutomationsPayload): string {
+    const hold = [isHeld, isHoldUnsaved, isHoldLostOnClose].join();
+    return isHoldUnknown ? `unknown ${hold}` : hold;
   }
 
   private static messageOf(error: unknown): string {

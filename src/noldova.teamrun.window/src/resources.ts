@@ -330,9 +330,14 @@ export class Resources {
   public static readonly permissionModeLabel: string = "Permission mode";
   public static readonly automationsTitle: string = `${ProtocolResources.automationsWord.charAt(0).toUpperCase()}${ProtocolResources.automationsWord.slice(1)}`;
   public static readonly automationsHint: string = "A teammate starts work by itself while TeamRun is open.";
-  public static readonly automationsHeldNote: string = "Nothing runs now, because all are stopped.";
+  public static readonly automationsHeldNote: string = "Nothing starts now, because all are stopped.";
+  public static readonly automationsHoldUnsavedNote: string = `${Resources.automationsHeldNote} TeamRun couldn't save this yet and keeps trying.`;
+  public static readonly automationsHoldLostOnCloseNote: string = `${Resources.automationsHeldNote} TeamRun couldn't save this and keeps trying. `
+    + "If you close TeamRun now, the automations may run again at the next start.";
+  public static readonly automationsHoldUnknownNote: string = "Nothing starts now, because TeamRun couldn't read whether all are stopped. It keeps trying.";
   public static readonly automationsAgentsStoppedNote: string = "Nothing runs now, because agents are stopped.";
   public static readonly automationsStateSentences: readonly string[] = [Resources.automationsHint, Resources.automationsHeldNote,
+    Resources.automationsHoldUnsavedNote, Resources.automationsHoldLostOnCloseNote, Resources.automationsHoldUnknownNote,
     Resources.automationsAgentsStoppedNote];
   public static readonly noAutomations: string = `No ${ProtocolResources.automationsWord} yet`;
   public static readonly addAutomationLabel: string = `Add ${ProtocolResources.automationWord}`;
