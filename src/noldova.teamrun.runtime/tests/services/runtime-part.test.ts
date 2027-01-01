@@ -1331,7 +1331,7 @@ export class RuntimePartTests {
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, "a");
     }
-    const owed = [["ChatFolder", "gone"], ["Scratch", "gone"], ["Pages", "gone"], ["Attachment", "draft-files/gone"], ["Attachment", "waiting-files/gone"],
+    const owed = [["ChatFolder", "gone"], ["ProjectCheckpoints", "gone"], ["Scratch", "gone"], ["Pages", "gone"], ["Attachment", "draft-files/gone"], ["Attachment", "waiting-files/gone"],
       ["Attachment", "gone.txt"]];
     for (const [kind, name] of owed)
       database.run("INSERT INTO owedRemovals (kind, name) VALUES (?, ?)", kind ?? null, name ?? null);

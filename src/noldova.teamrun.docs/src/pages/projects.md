@@ -24,12 +24,12 @@ A project's chat can also go to another project, and a teammate or a unit to ano
 **Move row up** and **Move row down**, Ctrl+Shift+↑ and ↓ (Cmd+Shift on macOS), move the selected row the same way.
 The order survives a restart.
 
-Forgetting a project removes that project and every chat under it from TeamRun, and deletes its checkpoints from disk.
+Forgetting a project removes that project and every chat under it from TeamRun, and then deletes its checkpoints.
+When that fails, TeamRun tries again at each start, and [Files without a chat](settings.md#files-without-a-chat) in Settings shows what is left.
 A checkpoint is a saved state of the project's files that a rewind can put back.
 The folder stays, and so do the files in it.
 TeamRun asks you first.
-The question names how many checkpoints it deletes.
-When the count can't be read, the question says any checkpoints the project has are deleted.
+The question names how many checkpoints the project has, or says "any checkpoints" when the count can't be read.
 When the project has none, the question says only that the project and its chats are removed.
 
 ### A missing folder

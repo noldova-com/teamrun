@@ -1083,7 +1083,7 @@ export declare enum MethodName {
    */
   ProjectForget = "ProjectForget",
   /**
-   * Counts a project's checkpoints, for the confirmation of its forget, which deletes them. Parameters: `ProjectIdParams`.
+   * Counts a project's checkpoints, for the confirmation of its forget, which starts their delete. Parameters: `ProjectIdParams`.
    * Result: the number, or `null` when the checkpoints module isn't there or didn't answer.
    */
   ProjectCheckpointCount = "ProjectCheckpointCount",

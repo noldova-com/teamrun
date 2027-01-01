@@ -4421,8 +4421,8 @@ export interface IChatEngine {
   releaseFolderAsync(chatId: string): Promise<void>;
 
   /**
-   * Deletes a forgotten project's checkpoints through the checkpoints module, the only time a project's checkpoints are deleted.
-   * Checkpoints held up by an interrupted restore, or that the module fails to delete, are kept and logged with why. Never rejects.
+   * Deletes a forgotten project's checkpoints through the checkpoints module's `DeleteFolder`. Checkpoints held up by an interrupted restore,
+   * or that the module fails to delete, are kept and logged with why, and stay in `owedRemovals` for the next `sweepFoldersAsync`. Never rejects.
    * @param project The forgotten project.
    */
   releaseProjectAsync(project: Project): Promise<void>;
@@ -4610,9 +4610,9 @@ export interface IChatEngine {
 
   /**
    * Finishes what `owedRemovals` still names, which the runtime runs at its start: the own folders of deleted and moved conversations, as
-   * `releaseFolderAsync` does, then the scratch folders of deleted conversations. A folder no delete or move wrote down stays, also when its
-   * conversation is unknown, and so do the checkpoints a forgotten project left, since deleting them can finish or take back a restore in
-   * the project's folder. It releases nothing further once the signal aborts. Never rejects.
+   * `releaseFolderAsync` does, the scratch folders of deleted conversations, and the checkpoints a forgotten project left. It deletes those
+   * checkpoints by the project's id, through `DeleteStorage`, and neither reads nor changes the project's folder. A folder no delete or move
+   * wrote down stays, also when its conversation is unknown. It releases nothing further once the signal aborts. Never rejects.
    * @param signal Aborts when the sweep should stop, such as when the runtime part deactivates.
    */
   sweepFoldersAsync(signal: AbortSignal): Promise<void>;
@@ -19287,6 +19287,14 @@ export interface ICheckpointsService {
   previewRestoreAsync(request: PreviewRequest, signal?: AbortSignal): Promise<PreviewResult>;
   restoreAsync(request: RestoreRequest, signal?: AbortSignal): Promise<RestoreResult>;
   deleteFolderAsync(request: DeleteFolderRequest, signal?: AbortSignal): Promise<DeleteFolderResult>;
+  /**
+   * Deletes all checkpoints kept under an identity, without reading or changing the folder they were taken of.
+   * @param request The identity, which is a project's or a conversation's id.
+   * @param signal Stops the delete when it aborts.
+   * @returns How the delete ended; the checkpoints stay while an interrupted restore holds them up.
+   * @throws {Error} When the system refuses a step of the delete, or the signal aborts it.
+   */
+  deleteStorageAsync(request: DeleteStorageRequest, signal?: AbortSignal): Promise<DeleteFolderResult>;
   releaseFolderAsync(request: ReleaseFolderRequest, signal?: AbortSignal): Promise<void>;
   listAsync(request: ListRequest, signal?: AbortSignal): Promise<CheckpointList>;
 }
@@ -19718,6 +19726,16 @@ export declare class ReplyCheckpoints {
    * @throws {TimeoutException} When the delete takes longer than the delete deadline, with `Resources.deleteTimedOut`.
    */
   public deleteAsync(folder: WorkFolder, signal?: AbortSignal): Promise<boolean>;
+
+  /**
+   * Deletes the stored checkpoints of a folder by its identity, without reading or writing the folder itself.
+   * @param id The identity the checkpoints were taken under.
+   * @param signal Ends the delete when it aborts.
+   * @returns Whether they are deleted; `false` while an interrupted restore holds them up.
+   * @throws {Error} When the system refuses to move the store aside, or the signal aborts the delete.
+   * @throws {TimeoutException} When the delete takes longer than the delete deadline, with `Resources.deleteTimedOut`.
+   */
+  public deleteStoredAsync(id: string, signal?: AbortSignal): Promise<boolean>;
 
   /**
    * Asks the checkpoints module to stop watching the work folder, which keeps its checkpoints.
@@ -26006,6 +26024,8 @@ export declare class BranchPushStore {
 export declare enum OwedRemovalKind {
   /** A chat's own folder with its checkpoints, by the chat's id. */
   ChatFolder = "ChatFolder",
+  /** A forgotten project's checkpoints, by the project's id. */
+  ProjectCheckpoints = "ProjectCheckpoints",
   /** A chat's scratch folder, by the chat's id. */
   Scratch = "Scratch",
   /** A chat's pages, by the chat's id. */

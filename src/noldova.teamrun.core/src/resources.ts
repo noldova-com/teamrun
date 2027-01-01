@@ -4460,7 +4460,7 @@ export class Resources {
   }
 
   public static formatProjectCheckpointsKept(projectId: string, reason: string): string {
-    return `The checkpoints of the forgotten project ${projectId} were kept: ${reason}.`;
+    return `The checkpoints of the forgotten project ${projectId} were kept, and the next start tries again: ${reason}.`;
   }
 
   public static formatFolderNotReleased(folderId: string, reason: string): string {

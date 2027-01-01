@@ -269,6 +269,8 @@ export class FakeCheckpoints implements ICheckpointsService, ICheckpointStorage 
 
   public deleteStorageAsync(request: DeleteStorageRequest): Promise<DeleteFolderResult> {
     this.storageDeletes.push(request);
+    if (!Object.isNull(this.deleteError))
+      return Promise.reject(this.deleteError);
     return Promise.resolve(new DeleteFolderResult(this.deleteOutcome));
   }
 

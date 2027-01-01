@@ -1480,13 +1480,12 @@ describe("ProjectsViewComponent", () => {
     await Wait.until(() => expect(projectNames()).toEqual([SampleData.project.name]));
   });
 
-  it("opens Forget at once saying any checkpoints are deleted, names them once counted, leaves a closed dialog alone, and drops them for none", async () => {
+  it("opens Forget at once for any checkpoints, names them once counted, leaves a closed dialog alone, and drops them for none", async () => {
     let counting = new DeferredResponse();
     await create(t => t.answer(MethodName.ProjectCheckpointCount, () => counting.promise));
 
     await choose(projectRow(SampleData.otherProject.name), Resources.forgetProjectLabel);
-    await Wait.until(() => expect(dialogText()).toBe(`"${SampleData.otherProject.name}" and every chat under it are removed from TeamRun, and any checkpoints `
-      + "it has, the saved states of its files that a rewind can put back, are deleted from disk. The folder itself stays."));
+    await Wait.until(() => expect(dialogText()).toBe(Resources.formatForgetText(SampleData.otherProject.name)));
     counting.resolve(37);
     await Wait.until(() => expect(dialogText()).toBe(Resources.formatForgetText(SampleData.otherProject.name, 37)));
     await answerDialog("nol-teamrun-confirm-dialog .nol-teamrun-cancel");
