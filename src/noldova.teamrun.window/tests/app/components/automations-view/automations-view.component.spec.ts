@@ -582,14 +582,15 @@ describe("AutomationsViewComponent", () => {
       await widenAsync(width);
       const seen: string[] = [];
       const tops = new Set<number>();
-      for (const [isHeld, areAgentsStopped, isHoldUnsaved] of [[false, false, false], [true, false, false], [true, false, true], [false, true, false], [true, true, false]] as const) {
-        await show(new AutomationsPayload(shown.automations, shown.runs, isHeld, areAgentsStopped, isHoldUnsaved));
+      for (const [isHeld, areAgentsStopped, isHoldUnsaved, isHoldLostOnClose] of [[false, false, false, false], [true, false, false, false], [true, false, true, false],
+        [true, false, true, true], [false, true, false, false], [true, true, false, false]] as const) {
+        await show(new AutomationsPayload(shown.automations, shown.runs, isHeld, areAgentsStopped, isHoldUnsaved, isHoldLostOnClose));
         seen.push(...lastLine(".state"));
         tops.add(Required.of(all(".nol-teamrun-item")[0]).getBoundingClientRect().top - Required.of(all(".header")[0]).getBoundingClientRect().top);
       }
       heights.push(Required.of(all(".state")[0]).getBoundingClientRect().height);
-      expect([seen, tops.size]).toEqual([[Resources.automationsHint, Resources.automationsHeldNote, Resources.automationsHoldUnsavedNote, Resources.automationsAgentsStoppedNote,
-        Resources.automationsHeldNote], 1]);
+      expect([seen, tops.size]).toEqual([[Resources.automationsHint, Resources.automationsHeldNote, Resources.automationsHoldUnsavedNote,
+        Resources.automationsHoldLostOnCloseNote, Resources.automationsAgentsStoppedNote, Resources.automationsHeldNote], 1]);
     }
 
     expect(heights[0]).toBeGreaterThan(heights[1] ?? 0);

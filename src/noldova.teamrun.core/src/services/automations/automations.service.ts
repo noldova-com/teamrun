@@ -100,7 +100,7 @@ export class AutomationsService implements IAutomationsService {
   public async listAsync(): Promise<AutomationsPayload> {
     const automations = await Promise.all((await this.store.listAsync()).map(async t => t.toAutomation(await this.offerOfAsync(t))));
     return new AutomationsPayload(automations, await this.store.listRunsAsync(), this.holding.signal.aborted || await this.store.isHeldAsync(),
-      this.engine.areAgentsStopped, await this.store.isHoldUnsavedAsync());
+      this.engine.areAgentsStopped, await this.store.isHoldUnsavedAsync(), await this.store.isHoldLostOnCloseAsync());
   }
 
   public saveAsync(params: AutomationSaveParams): Promise<AutomationsPayload> {
@@ -267,13 +267,14 @@ export class AutomationsService implements IAutomationsService {
   private async saveLateHoldAsync(): Promise<boolean> {
     if (!await this.store.isHoldUnsavedAsync())
       return false;
+    const wasLostOnClose = await this.store.isHoldLostOnCloseAsync();
     try {
       await this.saveHoldAsync();
       return true;
     }
     catch (error) {
       this.log?.write(Resources.formatAutomationsNotChecked(Resources.formatFailureKind(error)));
-      return false;
+      return await this.store.isHoldLostOnCloseAsync() !== wasLostOnClose;
     }
   }
 

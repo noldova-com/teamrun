@@ -44,7 +44,15 @@ export class AutomationStore {
   }
 
   public async isHoldUnsavedAsync(): Promise<boolean> {
-    return this.isHoldUnsaved || await access(this.heldFile).then(() => true, () => false);
+    return this.isHoldUnsaved || await this.isHoldMarkedAsync();
+  }
+
+  public async isHoldLostOnCloseAsync(): Promise<boolean> {
+    return this.isHoldUnsaved && !await this.isHoldMarkedAsync();
+  }
+
+  private async isHoldMarkedAsync(): Promise<boolean> {
+    return await access(this.heldFile).then(() => true, () => false);
   }
 
   public async isHeldAsync(): Promise<boolean> {

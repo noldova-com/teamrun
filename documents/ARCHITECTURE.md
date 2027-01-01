@@ -2669,6 +2669,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Holding them all while that transaction still runs undoes it.
   When the database can't save that hold, `AutomationStore` writes the empty file `automations-held` in the data folder, and each check tries the database again and removes the file once it is saved.
   While the file is there, a start holds the automations too, and the page Automations says that the hold isn't saved yet.
+  When the file can't be written either, the hold ends when TeamRun closes, and the page says to keep TeamRun open until there is free disk space.
   When neither can be written, the hold lasts until TeamRun closes.
   A run follows its reply to the account or teammate that takes it over, and ends with the last of them; its ending and the failures in a row are saved together.
   Of the times that passed while TeamRun was closed or the computer slept, the last one runs once, and the earlier ones are listed as missed, also when the person starts it by hand or its own run still works.

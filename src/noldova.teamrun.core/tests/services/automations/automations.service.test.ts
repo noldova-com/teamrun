@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, symlinkSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 
 import "@noldova/context.core";
@@ -2416,8 +2416,8 @@ export class AutomationsServiceTests {
     const restarted = AutomationsServiceTests.serviceOf(host);
     host.timer.advance(AutomationsServiceTests.HOUR);
     const stateAsync = async (): Promise<string> => {
-      const { isHeld, isHoldUnsaved, runs } = await restarted.listAsync();
-      return [isHeld, isHoldUnsaved, runs.length, existsSync(mark)].join();
+      const { isHeld, isHoldUnsaved, isHoldLostOnClose, runs } = await restarted.listAsync();
+      return [isHeld, isHoldUnsaved, isHoldLostOnClose, runs.length, existsSync(mark)].join();
     };
 
     await restarted.checkAsync();
@@ -2433,24 +2433,38 @@ export class AutomationsServiceTests {
     await restarted.checkAsync();
     await host.engine.waitForIdle();
 
-    Assert.areEqual("true,true,0,true", failed);
-    Assert.areEqual("true,false,0,false", saved);
+    Assert.areEqual("true,true,false,0,true", failed);
+    Assert.areEqual("true,false,false,0,false", saved);
     Assert.areEqual(1, tellings, "An open window learns that it is saved.");
     Assert.isTrue(isKept);
     Assert.areEqual(1, (await restarted.listAsync()).runs.length, "It starts once the person resumes.");
   }
 
   @TestMethod
-  public async keepsTryingToSaveAHoldThatCannotBeMarkedEither(): Promise<void> {
+  public async saysThatAHoldEndsWithTheAppUntilItCanBeMarked(): Promise<void> {
     await using host = await CoreHost.createAsync();
     await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
     await AutomationsServiceTests.executeAsync(host, AutomationsServiceTests.REFUSED_HOLD);
-    mkdirSync(join(host.context.dataDirectory, Resources.automationsHeldFileName));
+    const mark = join(host.context.dataDirectory, Resources.automationsHeldFileName);
+    symlinkSync(join(host.context.dataDirectory, "missing", "target"), mark, "junction");
+    const stateAsync = async (): Promise<string> => {
+      const { isHeld, isHoldUnsaved, isHoldLostOnClose } = await host.automations.listAsync();
+      return [isHeld, isHoldUnsaved, isHoldLostOnClose].join();
+    };
 
     await host.automations.holdAsync(new AutomationHoldParams(true)).catch(() => undefined);
-    const { isHeld, isHoldUnsaved } = await host.automations.listAsync();
+    const unmarked = await stateAsync();
+    const told = host.listener.count(EventName.AutomationsChanged);
+    await host.automations.checkAsync();
+    const again = host.listener.count(EventName.AutomationsChanged) - told;
+    unlinkSync(mark);
+    await host.automations.checkAsync();
+    const tellings = host.listener.count(EventName.AutomationsChanged) - told;
 
-    Assert.isTrue(isHeld && isHoldUnsaved);
+    Assert.areEqual("true,true,true", unmarked);
+    Assert.areEqual(0, again, "The same state is told once.");
+    Assert.areEqual(1, tellings, "An open window learns that the hold is kept over a restart.");
+    Assert.areEqual("true,true,false", await stateAsync());
     Assert.isTrue(host.log.lines.some(t => t.startsWith("The hold of the automations is saved neither in the database nor beside it: ")));
   }
 
