@@ -347,7 +347,11 @@ describe("HistoryComponent", () => {
       fixture = TestBed.createComponent(HistoryComponent);
       fixture.componentRef.setInput("chatId", "c1");
       feed.element().style.height = "600px";
-      await jump.openFarUpAsync();
+      store.focusMessage(new MessageFocus("c1", "m2500", 2_500));
+      await feed.openAsync("c1");
+      await Wait.until(() => expect(Math.abs((feed.offsetOf(2_500) ?? Number.NaN) - Resources.jumpMarkRoom)).toBeLessThan(1),
+        { timeout: HistoryView.revealLimit });
+      await feed.settleAsync();
       reads[0]?.reject(new Error("The old read stopped."));
       await feed.settleAsync();
       const early = failures();
