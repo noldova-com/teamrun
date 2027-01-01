@@ -22,6 +22,8 @@ export class VoiceProcess {
   private readonly onMessage: (message: JsonReader) => void;
   private readonly onEnded: () => void;
   private running: Promise<OwnedProcess> | null = null;
+  private ending: Promise<void> = Promise.resolve();
+  private starts: number = 0;
   private idle: NodeJS.Timeout | null = null;
 
   public constructor(context: IRuntimePartContext, folder: VoiceFolder, onMessage: (message: JsonReader) => void, onEnded: () => void) {
@@ -33,8 +35,7 @@ export class VoiceProcess {
 
   public async tellAsync(...messages: readonly JsonObject[]): Promise<void> {
     this.keep();
-    this.running ??= this.startAsync();
-    const started = await this.running;
+    const started = await (this.running ??= this.startAsync(this.ending));
     started.input.write(messages.map(t => `${JSON.stringify(t)}\n`).join(String.empty));
   }
 
@@ -45,7 +46,11 @@ export class VoiceProcess {
     const running = this.running;
     this.running = null;
     if (!Object.isNull(running))
-      await running.then(t => t.stopAsync(), () => null);
+      this.ending = running.then(async t => {
+        await t.stopAsync();
+        await t.exited;
+      }).catch(() => undefined);
+    await this.ending;
   }
 
   private keep(): void {
@@ -55,25 +60,29 @@ export class VoiceProcess {
     this.idle.unref();
   }
 
-  private async startAsync(): Promise<OwnedProcess> {
+  private async startAsync(ending: Promise<void>): Promise<OwnedProcess> {
+    const start = ++this.starts;
+    await ending;
     const engine = [path.join(import.meta.dirname, Resources.voiceEngineFile), this.folder.root];
     const isBoxed = process.platform === Resources.voiceBoxedPlatform;
     try {
       const started = await this.context.startProcessAsync(new ProcessRequest(isBoxed ? Resources.voiceBoxProgram : process.execPath,
         isBoxed ? [...Resources.voiceBoxArguments, process.execPath, ...engine] : engine, this.folder.root, { [Resources.runAsNodeVariable]: Resources.runAsNodeValue }));
-      createInterface({ input: started.output }).on(Resources.voiceLineEvent, (t: string) => this.read(t));
+      createInterface({ input: started.output }).on(Resources.voiceLineEvent, (t: string) => this.read(t, start));
       started.errors.resume();
       started.input.on(Resources.voiceErrorEvent, () => undefined);
-      void started.exited.then(() => this.leave());
+      void started.exited.then(() => this.leave(start));
       return started;
     }
     catch (error) {
-      this.leave();
+      this.leave(start);
       throw error;
     }
   }
 
-  private read(line: string): void {
+  private read(line: string, start: number): void {
+    if (Object.isNull(this.running) || start !== this.starts)
+      return;
     let message: JsonReader;
     try {
       message = JsonReader.parse(line);
@@ -86,8 +95,9 @@ export class VoiceProcess {
     this.onMessage(message);
   }
 
-  private leave(): void {
-    this.running = null;
+  private leave(start: number): void {
+    if (start === this.starts)
+      this.running = null;
     this.onEnded();
   }
 }
