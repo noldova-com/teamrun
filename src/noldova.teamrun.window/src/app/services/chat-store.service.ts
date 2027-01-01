@@ -3669,11 +3669,11 @@ export class ChatStoreService {
 
   private forgetContexts(conversationId: string, fromSequence: number): void {
     this.chatContextsSignal.update(t => t.filter(u => u.conversationId !== conversationId));
-    this.chatSpeedsSignal.update(t => t.filter(u => u.conversationId !== conversationId));
-    this.chatThreadsSignal.update(t => t.filter(u => u.conversationId !== conversationId));
-    this.replySessionsSignal.update(t => t.filter(u => u.chatId !== conversationId));
+    this.chatSpeedsSignal.update(t => t.filter(u => u.conversationId !== conversationId || u.sequence < fromSequence));
+    this.chatThreadsSignal.update(t => t.filter(u => u.conversationId !== conversationId || u.sequence < fromSequence));
+    this.replySessionsSignal.update(t => t.filter(u => u.chatId !== conversationId || u.sequence < fromSequence));
     this.lastRepliesSignal.update(t => t.filter(u => u.chatId !== conversationId || u.sequence < fromSequence));
-    this.sessionResetsSignal.update(t => t.filter(u => u.chatId !== conversationId));
+    this.sessionResetsSignal.update(t => t.filter(u => u.chatId !== conversationId || u.sequence < fromSequence));
   }
 
   private async loadUsage(): Promise<void> {
@@ -4973,8 +4973,7 @@ export class ChatStoreService {
   private applyMoved(conversationId: string, messages: readonly Message[]): void {
     for (const message of messages)
       this.trackWorking(message);
-    this.lastRepliesSignal.update(t => messages.reduce((all, message) => LastReply.merge(all, LastReply.ofMessage(message)), t));
-    this.rememberSteers(messages);
+    this.learnReplies(messages);
     const position = this.positions.get(conversationId);
     if (!Object.isUndefined(position))
       this.positions.set(conversationId, position.placed(messages));

@@ -3249,6 +3249,30 @@ describe("ChatStoreService", () => {
 
       expect(store.history()?.held).toEqual([]);
       expect(store.isSessionSuperseded(replies[0])).toBe(true);
+      expect(store.sessionProviderOf("c1", "alice")).toBe("a2");
+      expect(store.chatThreadOf("c1", "alice", replies[1].provenance?.requested.kind ?? String.empty, "a2")?.sequence).toBe(1);
+    });
+
+    it.each([
+      ["stays when the rewind began after it", false, 3, true, null],
+      ["is forgotten when the rewind took it", false, 1, false, "a1"],
+      ["is forgotten when it moved and the rewind took it at its new place", true, 2, false, "a1"]
+    ] as const)("are known with a reset that isn't among the rows the chat holds, which %s", async (_, isMoved, from, isSuperseded, providerId) => {
+      const reset = new Message("m1", "c1", 1, MessageAuthor.TeamRun, null, MessageStatus.Completed,
+        [SessionResets.note(SessionResets.payload({ teammateId: "alice" }))], null, SampleData.timestamp, null, SampleData.timestamp);
+      context.answer(MethodName.MessagePage, t => pageOf([replies[0], reset, ...numbered.slice(2)], t).toJson());
+      await store.initialize();
+      store.rememberPosition("c1", new ReadingPosition("m1", 1, 40));
+      await store.selectConversation("c1");
+      expect(await store.showLatest("c1", () => true)).toBe(true);
+      expect(store.history()?.held.map(t => t.id)).toEqual(["m3", "m4"]);
+      expect([store.isSessionSuperseded(replies[0]), store.sessionProviderOf("c1", "alice")]).toEqual([true, null]);
+      if (isMoved)
+        context.emit(EventName.MessagesMoved, new MessagesMovedPayload("c1",
+          [Listed.at(numbered, 2).withSequence(1), reset.withSequence(2), ...numbered.slice(3)]).toJson());
+      context.emit(EventName.ChatRewound, new ChatRewoundPayload("c1", from).toJson());
+
+      expect([store.isSessionSuperseded(replies[0]), store.sessionProviderOf("c1", "alice")]).toEqual([isSuperseded, providerId]);
     });
   });
 
