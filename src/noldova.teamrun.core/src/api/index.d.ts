@@ -14426,6 +14426,30 @@ export declare class UnflushedTransaction {
 }
 
 /**
+ * Steps of work that many chats can ask for at once. They all wait in one line for each next step, so requests are answered between any two.
+ */
+export declare class SharedSteps {
+  private constructor();
+
+  /**
+   * Waits in line for the first step.
+   * @param clock Times the steps; Node's own `performance` by default.
+   * @returns The steps, once the first one may begin.
+   */
+  public static startAsync(clock?: IClock): Promise<SharedSteps>;
+
+  /**
+   * Ends the step and waits in line for the next one.
+   */
+  public nextAsync(): Promise<void>;
+
+  /**
+   * Does the same once the step has lasted `Resources.sharedStepMilliseconds`; a shorter one goes on without a wait.
+   */
+  public nextWhenLongAsync(): Promise<void>;
+}
+
+/**
  * The pace of background work done in steps on the runtime's thread.
  */
 export declare class StepPace {

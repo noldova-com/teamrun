@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { SqlTransaction } from "@noldova/context.data.sql";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { Resources, UsageLimit } from "@noldova/teamrun.core";
 import { type Chat, DetailKind, Harness, Message, MessageAuthor, MessageDetail, MessageSendParams, MessageStatus, ObservedSettings,
@@ -32,7 +33,7 @@ export class ManyMovesTests {
         new TeammateCreateParams(`Bob${index}`, "Implement carefully", work.id, Harness.Provider, "model-b", "low"));
       const fallbacks = [new TeammateFallback(spare.id, "fake-small", "low")];
       await host.teammates.updateAsync(TeammateUpdateParams.of(created.id, { sustain: true, fallbacks }));
-      await ManyMovesTests.fillAsync(host, chat);
+      await host.context.database.connection.runInTransactionAsync(t => ManyMovesTests.fillAsync(host, chat, t));
       sends.push(new MessageSendParams(chat.id, `@Bob${index} go on`, null, null, [], [created.id]));
     }
     host.adapter.limits.set(work.id, new UsageLimit(new Date(host.timer.now() + 3_600_000).toISOString()));
@@ -49,18 +50,18 @@ export class ManyMovesTests {
     Assert.isTrue(longest < 200, `Timing test: the runtime was held for ${longest} ms.`);
   }
 
-  private static async fillAsync(host: CoreHost, chat: Chat): Promise<void> {
+  private static async fillAsync(host: CoreHost, chat: Chat, transaction: SqlTransaction): Promise<void> {
     for (let index = 0; index < ManyMovesTests.replies; index++) {
       const asked = new Message(`${chat.id}-${index}-u`, chat.id, index * 2, MessageAuthor.User, null, MessageStatus.Completed,
         [new MessageDetail(0, DetailKind.Text, "Look at the next part, please.", null, ManyMovesTests.time)], null, ManyMovesTests.time, null,
         ManyMovesTests.time);
       const line = `{"path":"src/${index}.ts","text":"Read \`value\` from \`compute(first, second)\`."},`;
-      await host.messages.insertAsync(asked);
+      await host.messages.insertAsync(asked, transaction);
       await host.messages.insertAsync(new Message(`${chat.id}-${index}-r`, chat.id, index * 2 + 1, MessageAuthor.Provider, asked.id, MessageStatus.Completed,
         [new MessageDetail(0, DetailKind.Text, "I look at the next file now.", null, ManyMovesTests.time),
           new MessageDetail(1, DetailKind.Command, ["grep -rn value src", line.repeat(300)].join(Resources.lineSeparator), null, ManyMovesTests.time)],
         new Provenance(null, new RequestedSettings("fake", null, null), new ObservedSettings(null, null, null, null), null, false),
-        ManyMovesTests.time, null, ManyMovesTests.time));
+        ManyMovesTests.time, null, ManyMovesTests.time), transaction);
     }
   }
 }

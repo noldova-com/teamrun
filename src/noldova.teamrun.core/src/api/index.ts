@@ -273,6 +273,7 @@ export { CompactMessage } from "../models/compact-message.js";
 export { PreparedContent } from "../models/prepared-content.js";
 export { PreparedMessage } from "../models/prepared-message.js";
 export { SearchedText } from "../models/searched-text.js";
+export { SharedSteps } from "../services/shared-steps.js";
 export { StepPace } from "../services/step-pace.js";
 export { StepSize } from "../services/step-size.js";
 export { OutsideReply } from "../models/outside-reply.js";

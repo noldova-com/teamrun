@@ -6,28 +6,32 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { IClock } from "../interfaces/i-clock.js";
 import { Resources } from "../resources.js";
 import { StepPace } from "./step-pace.js";
 
 export class SharedSteps {
   private static last: Promise<void> = Promise.resolve();
-  private begun: number = performance.now();
+  private readonly clock: IClock;
+  private begun: number;
 
-  private constructor() {
+  private constructor(clock: IClock) {
+    this.clock = clock;
+    this.begun = clock.now();
   }
 
-  public static async startAsync(): Promise<SharedSteps> {
+  public static async startAsync(clock: IClock = performance): Promise<SharedSteps> {
     await SharedSteps.takeTurnAsync();
-    return new SharedSteps();
+    return new SharedSteps(clock);
   }
 
   public async nextAsync(): Promise<void> {
     await SharedSteps.takeTurnAsync();
-    this.begun = performance.now();
+    this.begun = this.clock.now();
   }
 
   public async nextWhenLongAsync(): Promise<void> {
-    if (performance.now() - this.begun >= Resources.sharedStepMilliseconds)
+    if (this.clock.now() - this.begun >= Resources.sharedStepMilliseconds)
       await this.nextAsync();
   }
 
