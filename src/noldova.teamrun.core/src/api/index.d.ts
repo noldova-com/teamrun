@@ -2822,7 +2822,7 @@ export interface IMessagesService {
    * without all of its steps has `hasEarlierDetails` set; `readDetailsPageAsync` reads the rest.
    * @param params The chat's id, the cursors, the limit and the flags.
    * @param transaction The transaction to read in, or none to read in a new one.
-   * @param signal Cancels the read before its next statement.
+   * @param signal The signal to request cancellation of the read.
    * @returns The messages in ascending sequence order, and whether earlier and later ones exist.
    * @throws Error when `transaction` is given and the database is damaged where the page is read.
    */
