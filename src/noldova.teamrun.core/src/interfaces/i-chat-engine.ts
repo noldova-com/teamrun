@@ -119,7 +119,7 @@ export interface IChatEngine {
   takeWaitingAsync(params: WaitingMessagesTakeParams): Promise<WaitingMessagesTaken>;
   approvePlanAsync(params: MessageIdParams): Promise<MessageSendOutcome>;
   cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly ChatStoppedReply[]>;
-  takeUnsentBack(params: ChatIdParams): void;
+  takeUnsentBack(params: ChatIdParams, sendId?: string | null): void;
   stopRunningAsync(params: MessageIdsParams): Promise<readonly Message[]>;
   addWaitingAsync(params: WaitingMessageAddParams, fromOutside?: boolean, signal?: AbortSignal): Promise<WaitingMessage>;
   listWaitingAsync(params: ChatIdParams): Promise<WaitingMessagesPayload>;

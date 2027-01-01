@@ -4055,11 +4055,12 @@ export interface IChatEngine {
   cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly ChatStoppedReply[]>;
 
   /**
-   * Takes back the person's messages to a chat that are still being saved, while the chat's replies go on. Nothing starts for such a message
-   * any more, also when its save ends well; one that came from the queue returns there with why it wasn't sent.
+   * Takes back one of the person's messages to a chat that is still being saved, while the chat's replies go on. Nothing starts for such a
+   * message any more, also when its save ends well; one that came from the queue returns there with why it wasn't sent.
    * @param params The conversation.
+   * @param sendId The `MessageSendParams.sendId` of the message, or `null`, the default, for those going out from the queue.
    */
-  takeUnsentBack(params: ChatIdParams): void;
+  takeUnsentBack(params: ChatIdParams, sendId?: string | null): void;
 
   /**
    * Stops the named replies that have started when the call is made, also one still prepared or waiting for an answer: each is checked again
@@ -21994,7 +21995,7 @@ export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILast
   /**
    * @inheritdoc
    */
-  public takeUnsentBack(params: ChatIdParams): void;
+  public takeUnsentBack(params: ChatIdParams, sendId?: string | null): void;
 
   /**
    * @inheritdoc
