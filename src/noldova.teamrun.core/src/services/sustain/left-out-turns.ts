@@ -6,39 +6,51 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { HandoverRange } from "./handover-range.js";
 
 export class LeftOutTurns {
-  private readonly sequences: readonly number[];
-  private readonly placesOf: ReadonlyMap<number, readonly number[]>;
-  private readonly spans: readonly HandoverRange[];
+  private readonly sequencesOf: ReadonlyMap<number, readonly number[]>;
+  private readonly before: ReadonlyMap<number, number>;
+  private readonly after: ReadonlyMap<number, number>;
+  public readonly ranges: readonly HandoverRange[];
 
-  private constructor(sequences: readonly number[], placesOf: ReadonlyMap<number, readonly number[]>, spans: readonly HandoverRange[]) {
-    this.sequences = sequences;
-    this.placesOf = placesOf;
-    this.spans = spans;
+  private constructor(sequencesOf: ReadonlyMap<number, readonly number[]>, before: ReadonlyMap<number, number>, after: ReadonlyMap<number, number>,
+    ranges: readonly HandoverRange[]) {
+    this.sequencesOf = sequencesOf;
+    this.before = before;
+    this.after = after;
+    this.ranges = ranges;
   }
 
   public static all(turns: ReadonlyMap<number, number>): LeftOutTurns {
-    const placesOf = new Map<number, number[]>();
-    let place = 0;
-    for (const index of turns.values()) {
-      const places = placesOf.get(index) ?? [];
-      places.push(place++);
-      placesOf.set(index, places);
+    const sequencesOf = new Map<number, number[]>();
+    const before = new Map<number, number>();
+    const after = new Map<number, number>();
+    let from: number | null = null;
+    let to = 0;
+    for (const [sequence, index] of turns) {
+      const own = sequencesOf.get(index) ?? [];
+      own.push(sequence);
+      sequencesOf.set(index, own);
+      if (Object.isNull(from))
+        from = sequence;
+      else {
+        before.set(sequence, to);
+        after.set(to, sequence);
+      }
+      to = sequence;
     }
-    return new LeftOutTurns([...turns.keys()], placesOf, place === 0 ? [] : [new HandoverRange(0, place - 1)]);
-  }
-
-  public get ranges(): HandoverRange[] {
-    return this.spans.map(t => new HandoverRange(this.sequences[t.from]!, this.sequences[t.to]!));
+    return new LeftOutTurns(sequencesOf, before, after, Object.isNull(from) ? [] : [new HandoverRange(from, to)]);
   }
 
   public without(index: number): LeftOutTurns {
-    let spans = this.spans;
-    for (const place of this.placesOf.get(index) ?? [])
-      spans = spans.flatMap(t => place < t.from || place > t.to ? [t]
-        : [new HandoverRange(t.from, place - 1), new HandoverRange(place + 1, t.to)].filter(u => u.from <= u.to));
-    return new LeftOutTurns(this.sequences, this.placesOf, spans);
+    let ranges = this.ranges;
+    for (const sequence of this.sequencesOf.get(index) ?? [])
+      ranges = ranges.flatMap(t => sequence < t.from || sequence > t.to ? [t]
+        : [new HandoverRange(t.from, this.before.get(sequence) ?? Number.NEGATIVE_INFINITY),
+          new HandoverRange(this.after.get(sequence) ?? Number.POSITIVE_INFINITY, t.to)].filter(u => u.from <= u.to));
+    return new LeftOutTurns(this.sequencesOf, this.before, this.after, ranges);
   }
 }
