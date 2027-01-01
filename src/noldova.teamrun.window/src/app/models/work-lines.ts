@@ -67,11 +67,13 @@ export class WorkLines {
       if (running.take(message, asked, t => this.isAskedAfterPersonWrote(message, t)))
         continue;
       const requests = asked.filter(t => !running.holds(t));
-      if (WorkLines.isNote(message) || requests.length > 0 && !this.isAskedAfterPersonWrote(message, requests) || isFrom && !WorkLines.hasNote(message) || isElsewhere && message.author !== MessageAuthor.User && !this.reasons.leaves(message)) {
+      const keepsPlace = NoteRows.marksPlace(message);
+      if (!keepsPlace && (WorkLines.isNote(message) || requests.length > 0 && !this.isAskedAfterPersonWrote(message, requests)
+        || isFrom && !WorkLines.hasNote(message) || isElsewhere && message.author !== MessageAuthor.User && !this.reasons.leaves(message))) {
         group.push(message);
         continue;
       }
-      if (message.author === MessageAuthor.Provider) {
+      if (message.author === MessageAuthor.Provider && !keepsPlace) {
         followed.set(group, message);
         running.add(message);
       }

@@ -21,6 +21,8 @@ describe("HistoryComponent's lines that mark a place between messages of other c
     ["sessionCompacted", "session-compacted-line"]]);
   const before = "2 messages from Bob, Alice · 12:01–12:02 PM";
   const wakeNote = new MessageDetail(0, DetailKind.Note, "Started when a background task ended.", { source: "wake" }, SampleData.timestamp);
+  const compactedNote = new MessageDetail(0, DetailKind.Note, "Noted.", { source: "sessionCompacted", teammateName: "Lead", summary: "What was said." },
+    SampleData.timestamp);
   let feed: OtherChatsFeed;
 
   const markOf = (): HTMLElement => Required.of(feed.all(marks)[0]);
@@ -51,6 +53,27 @@ describe("HistoryComponent's lines that mark a place between messages of other c
         "12:05 PM | From Alice · Four."], ["work-line", tag, "work-line"]]);
       expect(shownRows()).toEqual(["work-line", tag, "work-line"]);
     });
+
+  it.each([true, false])("keeps the line of a session another chat's /compact compacted, held by its reply, with only the last text shown %s", async isLastTextOnly => {
+    const asked = "3 messages from Bob, Alice · 12:01–12:03 PM";
+    const after = "2 messages from Bob, Alice · 12:04–12:05 PM";
+    feed = startFeed(isLastTextOnly).from("Bob", "One.", 1).reply(".", 1).from("Alice", "Two.", 2).reply(".", 2).from("Bob", "/compact", 3)
+      .replyWith([compactedNote], 3).from("Bob", "Three.", 4).reply(".", 4).from("Alice", "Four.", 5).reply(".", 5);
+    await feed.openAsync();
+    const closed = [feed.lines(), shownRows()];
+    await feed.reopenAsync();
+
+    expect(closed).toEqual([[asked, after], ["work-line", "session-compacted-line", "work-line"]]);
+    expect(shownRows()).toEqual(["work-line", "session-compacted-line", "work-line"]);
+  });
+
+  it("keeps the line of a session the person's own /compact compacted apart from the messages of other chats that came before it ended", async () => {
+    feed = startFeed(true).own("/compact", 0).from("Bob", "One.", 1).reply(".", 1);
+    await feed.openAsync();
+    await feed.putAsync(3, "m0", [compactedNote], MessageStatus.Completed, 2);
+
+    expect(shownRows()).toEqual(["history-message", "work-line", "session-compacted-line"]);
+  });
 
   it("says whose session was reset, by whom and when, and stays in its place while a message comes and its reply runs and ends", async () => {
     feed = startFeed(true).from("Bob", "One.", 1).reply(".", 1).from("Alice", "Two.", 2).reply(".", 2)
