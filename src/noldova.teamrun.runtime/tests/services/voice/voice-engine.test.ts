@@ -39,7 +39,7 @@ export class VoiceEngineTests {
     VoiceEngineTests.send(engine, VoiceEngineMessage.Hear, { sound: VoiceEngineTests.sound });
     VoiceEngineTests.send(engine, VoiceEngineMessage.HearEnd);
     reading.reject(new Error("The model stopped."));
-    await this.untilAsync("Failed a The model stopped.");
+    await this.untilAsync("Failed a");
     VoiceEngineTests.send(engine, VoiceEngineMessage.Hear, { sound: VoiceEngineTests.sound });
     await this.untilAsync("Heard a  false");
 
@@ -59,7 +59,7 @@ export class VoiceEngineTests {
     VoiceEngineTests.send(engine, VoiceEngineMessage.SayEnd);
     await this.untilAsync("Said a");
 
-    Assert.areEqual("Sound a 0 24000;said One. true;Sound a 0 3600;Sound a 1 24000;said Two. true;Sound a 1 3600;Said a", this.told.join(";"));
+    Assert.areEqual("Sound a 0 24000;said One. true;Sound a 0 3600 end;Sound a 1 24000;said Two. true;Sound a 1 3600 end;Said a", this.told.join(";"));
   }
 
   @TestMethod
@@ -83,7 +83,7 @@ export class VoiceEngineTests {
     VoiceEngineTests.send(engine, VoiceEngineMessage.SayEnd);
     await this.untilAsync("Said a");
 
-    Assert.areEqual("begun;said One. false;said Three. true;Sound a 0 3600;Said a", this.told.join(";"));
+    Assert.areEqual("begun;said One. false;said Three. true;Sound a 0 3600 end;Said a", this.told.join(";"));
   }
 
   @TestMethod
@@ -92,9 +92,9 @@ export class VoiceEngineTests {
 
     VoiceEngineTests.send(engine, VoiceEngineMessage.Say, { index: 0, text: "One." });
     VoiceEngineTests.send(engine, VoiceEngineMessage.Say, { index: 1, text: "Two." });
-    await this.untilAsync("Sound a 1 3600");
+    await this.untilAsync("Sound a 1 3600 end");
 
-    Assert.areEqual("Failed a no voice;Sound a 1 3600", this.told.join(";"));
+    Assert.areEqual("Failed a;Sound a 1 3600 end", this.told.join(";"));
   }
 
   private static readonly sound: string = VoiceSound.fromSamples(new Float32Array(12_000).fill(0.5));
@@ -129,8 +129,7 @@ export class VoiceEngineTests {
     const start = `${message.readString("type")} ${message.readString("id")}`;
     switch (message.readString("type")) {
       case "Heard": return `${start} ${message.readString("certain")} ${String(message.readBoolean("end"))}`;
-      case "Sound": return `${start} ${String(message.readInteger("index"))} ${String(VoiceSound.toSamples(message.readString("sound")).length)}`;
-      case "Failed": return `${start} ${message.readString("text")}`;
+      case "Sound": return `${start} ${String(message.readInteger("index"))} ${String(VoiceSound.toSamples(message.readString("sound")).length)}${message.readBoolean("end") ? " end" : ""}`;
       default: return start;
     }
   }

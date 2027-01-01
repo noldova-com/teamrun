@@ -6255,17 +6255,17 @@ export interface IVoiceProgramHost {
   exit(): void;
 }
 
-/** What a dictation holds. */
+/** What a dictation holds. Each one replaces the one before. */
 export declare class Understood {
-  /** The words that no longer change. */
+  /** The words that two readings in a row agreed on, or that a pause settled. A later reading can still change the ones no pause settled. */
   public readonly certain: string;
-  /** The words after them, which more sound can still change. */
+  /** The words after them. */
   public readonly possible: string;
 
   /**
    * Initializes the words.
-   * @param certain The words that no longer change.
-   * @param possible The words that can still change.
+   * @param certain The words that readings agreed on or a pause settled.
+   * @param possible The words after them.
    */
   public constructor(certain: string, possible: string);
 }
@@ -6316,16 +6316,16 @@ export declare class SherpaSpeech implements IVoiceSpeech {
   public sayAsync(text: string, goesOn: () => boolean, canWait: () => boolean, onSound: (sound: Float32Array) => void): Promise<void>;
 }
 
-/** Cuts the silence before and after a sentence's sound and fades its two ends. */
+/** Shortens the silence before and after a sentence's sound, and fades its end, and its start where silence comes before it. */
 export declare class SoundCutter {
   /**
    * Starts with no sound.
-   * @param least How many samples to hold before the first piece goes on.
+   * @param least How many samples to hold before the first piece goes on; {@link end} passes on fewer.
    * @param onSound Takes each piece.
    */
   public constructor(least: number, onSound: (sound: Float32Array) => void);
 
-  /** Whether the first piece went on. */
+  /** Whether a piece went on before {@link end}. */
   public get isBegun(): boolean;
 
   /**
@@ -6338,7 +6338,7 @@ export declare class SoundCutter {
   public end(): void;
 }
 
-/** Brings each sentence's sound to the same loudness. */
+/** Adjusts a sentence's sound towards one loudness, within a limit and, once sound went on, little by little. */
 export declare class SoundLeveler {
   /**
    * Starts with no sound.
@@ -6402,7 +6402,7 @@ export declare class VoiceFolder {
    */
   public constructor(root: string);
 
-  /** Whether every file is there. */
+  /** Whether the library's folder and each model file are there; what they hold isn't checked. */
   public get exists(): boolean;
   /** The speech library's folder. */
   public get library(): string;
@@ -6437,12 +6437,13 @@ export declare class VoiceProcess {
     platform?: NodeJS.Platform);
 
   /**
-   * Sends messages, starting the process when none runs. A start waits for the end of the process stopped before it.
-   * @param messages The messages, in order.
+   * Sends a message, starting the process when none runs. A start waits for the end of the process stopped before it.
+   * A message whose process was stopped before it could be sent is dropped.
+   * @param line The message, one line of JSON.
    */
-  public tellAsync(...messages: readonly JsonObject[]): Promise<void>;
+  public tellAsync(line: string): Promise<void>;
 
-  /** Stops the process and waits for its end. An answer that can't be read or is longer than 4 MB stops it too. */
+  /** Stops the process and waits for its end. An answer that can't be read or is longer than 4,194,304 bytes stops it too, and so does a failure of its input. */
   public stopAsync(): Promise<void>;
 }
 
@@ -6481,7 +6482,47 @@ export interface ISpeechListener {
   failed(reason: string): void;
 }
 
-/** Hears and speaks through the speech process. Each listener gets one end or one failure, and the next use after a failure starts a new process. */
+/** One dictation, made by {@link VoiceService.hear}. It fails when the process can't do it or ends, and ignores every call once it ended or failed. */
+export declare class DictationRequest {
+  private constructor();
+
+  /** Its id in the messages of the speech process. */
+  public readonly id: string;
+
+  /**
+   * Adds sound; ignored after {@link end}.
+   * @param sound The sound as {@link VoiceSound} writes it, 16,000 samples a second.
+   * @throws ArgumentException when the whole request is longer than 1,048,576 bytes. Nothing is sent then.
+   */
+  public add(sound: string): void;
+
+  /** Asks for the last words. The process is stopped when it answers nothing about this dictation for a minute. */
+  public end(): void;
+}
+
+/** One speech, made by {@link VoiceService.say}. It fails when the process can't say a sentence or ends, and ignores every call once it ended, failed or was stopped. */
+export declare class SpeechRequest {
+  private constructor();
+
+  /** Its id in the messages of the speech process. */
+  public readonly id: string;
+
+  /**
+   * Says a sentence after every sentence asked for before it, other speeches' too; ignored after {@link end}.
+   * The process is stopped when it answers nothing about the first unanswered sentence or end for a minute.
+   * @param text The sentence.
+   * @throws ArgumentException when the sentence is longer than 500 characters. Nothing is sent then.
+   */
+  public say(text: string): void;
+
+  /** Tells that no sentence follows. */
+  public end(): void;
+
+  /** Stops the speech. Its listener gets nothing more, neither an end nor a failure. */
+  public stop(): void;
+}
+
+/** Hears and speaks through the speech process. When the process ends, everything unfinished fails, and the next request starts a new one. */
 export declare class VoiceService {
   /**
    * Creates the service without starting the process.
@@ -6499,41 +6540,16 @@ export declare class VoiceService {
   public static of(context: IRuntimePartContext, isOn?: boolean): VoiceService | null;
 
   /**
-   * Adds sound to a dictation, which starts with its first sound.
-   * @param id The dictation.
-   * @param sound The sound as {@link VoiceSound} writes it, 16,000 samples a second.
-   * @param listener Takes the words.
-   * @throws ArgumentException when the sound is longer than 1,048,576 characters.
+   * Makes a dictation. Nothing is sent before its first sound or its end.
+   * @param listener Takes its words, until their end or a failure.
    */
-  public hear(id: string, sound: string, listener: IHearingListener): void;
+  public hear(listener: IHearingListener): DictationRequest;
 
   /**
-   * Asks for a dictation's last words. It fails when the process sends nothing for a minute.
-   * @param id The dictation.
+   * Makes a speech. Nothing is sent before its first sentence or its end.
+   * @param listener Takes its sound, until its end, a failure or a stop.
    */
-  public endHearing(id: string): void;
-
-  /**
-   * Says a sentence after those before it.
-   * @param id The speech the sentence belongs to, other than any dictation's.
-   * @param index The sentence's number in it.
-   * @param text The sentence.
-   * @param listener Takes the sound.
-   * @throws ArgumentException when the sentence is longer than 500 characters.
-   */
-  public say(id: string, index: number, text: string, listener: ISpeechListener): void;
-
-  /**
-   * Tells that no sentence follows. The speech fails when the process sends nothing for a minute.
-   * @param id The speech.
-   */
-  public endSaying(id: string): void;
-
-  /**
-   * Stops a speech. Its listener hears nothing more.
-   * @param id The speech.
-   */
-  public stopSaying(id: string): void;
+  public say(listener: ISpeechListener): SpeechRequest;
 
   /** Stops the process and waits for its end; whatever isn't finished fails. */
   public stopAsync(): Promise<void>;

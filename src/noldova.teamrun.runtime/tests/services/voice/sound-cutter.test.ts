@@ -35,6 +35,7 @@ export class SoundCutterTests {
     cutter.end();
 
     Assert.areEqual("1000", pieces.map(t => t.length).join());
+    Assert.isFalse(cutter.isBegun);
     Assert.areEqual("0.5,0.5,0", [pieces[0]?.[0], pieces[0]?.[500], pieces[0]?.at(-1)].join());
   }
 

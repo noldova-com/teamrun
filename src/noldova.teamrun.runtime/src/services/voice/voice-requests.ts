@@ -1,0 +1,119 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+import { ArgumentException } from "@noldova/context.exceptions";
+import type { JsonObject, JsonReader } from "@noldova/context.json";
+import type { IRuntimePartContext } from "@noldova/desktop.runtime";
+import type { ITimer } from "@noldova/teamrun.core";
+import { Deadline } from "@noldova/teamrun.providers";
+
+import type { VoiceEngineMessage } from "../../enums/voice-engine-message.js";
+import { VoiceAnswerException } from "../../exceptions/voice-answer.exception.js";
+import type { IVoiceRequest } from "../../interfaces/voice/i-voice-request.js";
+import type { VoiceFolder } from "./voice-folder.js";
+import { VoiceProcess } from "./voice-process.js";
+import { VoiceResources } from "./voice-resources.js";
+
+export class VoiceRequests {
+  private readonly timer: ITimer;
+  private readonly engine: VoiceProcess;
+  private readonly speaking: Deadline;
+  private readonly open: Map<string, IVoiceRequest> = new Map();
+  private spoken: readonly IVoiceRequest[] = [];
+  private made: number = 0;
+
+  public constructor(context: IRuntimePartContext, folder: VoiceFolder, timer: ITimer) {
+    this.timer = timer;
+    this.engine = new VoiceProcess(context, folder, t => this.take(t), () => this.failAll(), timer);
+    this.speaking = this.createWait();
+  }
+
+  public createId(): string {
+    return String(++this.made);
+  }
+
+  public createWait(): Deadline {
+    return new Deadline(this.timer, VoiceResources.answerMilliseconds, () => void this.stopAsync());
+  }
+
+  public send(request: IVoiceRequest, type: VoiceEngineMessage, content: JsonObject = {}): void {
+    const line = JSON.stringify({ [VoiceResources.typeKey]: type, [VoiceResources.idKey]: request.id, ...content });
+    if (Buffer.byteLength(line) > VoiceResources.requestMost)
+      throw new ArgumentException(VoiceResources.formatRequestTooLong(VoiceResources.requestMost));
+    this.open.set(request.id, request);
+    this.tell(line);
+  }
+
+  public stop(request: IVoiceRequest, type: VoiceEngineMessage): void {
+    if (!this.open.has(request.id))
+      return;
+    this.close(request);
+    this.tell(JSON.stringify({ [VoiceResources.typeKey]: type, [VoiceResources.idKey]: request.id }));
+  }
+
+  public close(request: IVoiceRequest): void {
+    this.open.delete(request.id);
+    const wasFirst = this.spoken[0] === request;
+    this.spoken = this.spoken.filter(t => t !== request);
+    if (wasFirst)
+      this.waitForFirst();
+  }
+
+  public awaitSpoken(request: IVoiceRequest): void {
+    this.spoken = [...this.spoken, request];
+    if (this.spoken.length === 1)
+      this.waitForFirst();
+  }
+
+  public answerSpoken(request: IVoiceRequest, isEnd: boolean): void {
+    if (this.spoken[0] !== request)
+      throw new VoiceAnswerException();
+    if (isEnd)
+      this.spoken = this.spoken.slice(1);
+    this.waitForFirst();
+  }
+
+  public stopAsync(): Promise<void> {
+    return this.engine.stopAsync();
+  }
+
+  private tell(line: string): void {
+    void this.engine.tellAsync(line).catch(() => undefined);
+  }
+
+  private waitForFirst(): void {
+    if (this.spoken.length > 0)
+      this.speaking.start();
+    else
+      this.speaking.stop();
+  }
+
+  private take(message: JsonReader): void {
+    const id = message.readString(VoiceResources.idKey);
+    const request = this.open.get(id);
+    if (!Object.isUndefined(request))
+      request.take(message);
+    else if (!this.wasMade(id))
+      throw new VoiceAnswerException();
+  }
+
+  private wasMade(id: string): boolean {
+    const number = Number(id);
+    return Number.isInteger(number) && number > 0 && number <= this.made;
+  }
+
+  private failAll(): void {
+    const open = [...this.open.values()];
+    this.open.clear();
+    this.spoken = [];
+    this.waitForFirst();
+    for (const request of open)
+      request.fail(VoiceResources.engineEnded);
+  }
+}

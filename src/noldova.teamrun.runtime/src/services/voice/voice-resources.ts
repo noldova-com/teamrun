@@ -9,9 +9,11 @@
 export class VoiceResources {
   public static readonly isOn: boolean = false;
   public static readonly folder: string = "voice";
-  public static readonly soundMost: number = 1024 * 1024;
+  public static readonly requestMost: number = 1024 * 1024;
   public static readonly textMost: number = 500;
   public static readonly answerMilliseconds: number = 60_000;
+  public static readonly answerUnexpected: string = "The speech process gave an answer that doesn't fit what it was asked.";
+  public static readonly requestFailed: string = "The speech process couldn't do it.";
   public static readonly engineEnded: string = "The speech process ended before it answered.";
   public static readonly hearStep: number = 11_200;
   public static readonly pieceLength: number = 128_000;
@@ -54,7 +56,7 @@ export class VoiceResources {
   public static readonly lineEvent: string = "line";
   public static readonly dataEvent: string = "data";
   public static readonly lineEnd: string = "\n";
-  public static readonly lineMost: number = 4 * 1024 * 1024;
+  public static readonly answerMost: number = 4 * 1024 * 1024;
   public static readonly closeEvent: string = "close";
   public static readonly errorEvent: string = "error";
   public static readonly idleMilliseconds: number = 300_000;
@@ -87,7 +89,11 @@ export class VoiceResources {
   public static readonly milliseconds: number = 1_000;
   public static readonly sayAhead: number = 9_600;
 
-  public static formatTooLong(most: number): string {
-    return `The speech process takes at most ${most} characters at once.`;
+  public static formatRequestTooLong(most: number): string {
+    return `A request to the speech process holds at most ${most} bytes.`;
+  }
+
+  public static formatTextTooLong(most: number): string {
+    return `A sentence holds at most ${most} characters.`;
   }
 }

@@ -4157,15 +4157,20 @@ Product names and trademarks, such as the providers' names above, belong to thei
 `VoiceService` turns speech into text and text into speech in a process of its own, `run-voice-engine.js`.
 It is switched off by `VoiceResources.isOn`, which only `VoiceService.of` reads, and nothing uses it yet: while it is off, the runtime part creates no service, so the process doesn't start and its library and models aren't loaded.
 TeamRun doesn't depend on the library, and `npm run build:app` fails when `app/node_modules` holds the library, ONNX Runtime or a model (`SpeechFiles`).
+`npm run package` in `app/`, which every package of a release comes from, looks for the same files in the finished app, its archive included, and `npm run package:smoke` there fails when the speech process runs while the packaged app is started and checked (`scripts/package-app.ts`).
 
 - The process takes one JSON message a line on its standard input and answers the same way on its standard output; its error output is read and dropped.
 - Hearing and speaking sit behind `IVoiceHearing` and `IVoiceSpeech`, and each loads its model when it is first used.
 - The process starts with the first request and stops after five minutes without a message or an answer, and with the runtime part.
-- A request holds at most 1 MiB of sound or 500 characters of text, and a line of an answer at most 4 MB.
-  A longer or unreadable answer stops the process, and so does a minute without one after the end of a dictation or a speech.
+- Each dictation and each speech has an id of its own, which is never used again, so a late answer can't reach the next one.
+- A request holds at most 1 MiB with everything around its sound or text, a sentence at most 500 characters, and a line of an answer at most 4 MiB.
+- An ended dictation waits at most a minute for an answer of its own, and so does the first sentence or end of a speech that isn't answered yet; the sentences after it wait behind it, since the process says one at a time.
+  When the minute passes, an answer is too long, can't be read or doesn't fit what was asked, or the process's input fails, the process is stopped.
   Whatever isn't finished then fails, and the next request starts a new process.
+- A failure the process reports for one dictation or speech ends only that one, without the library's own words.
 - `VoiceNetworkTests` follows every file of TeamRun's that the process loads and allows only Node's file, module, path and readline modules and the context packages.
   `node scripts/speech-library.ts <folder>` looks for the names of network functions in the library's native files; run it for each new version of the library.
+  Both only notice a change: neither keeps the process from the network.
   On macOS the process also starts through `sandbox-exec`, which refuses it network connections.
 
 ## Instruction files and memory

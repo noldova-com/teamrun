@@ -150,7 +150,7 @@ import { AutomationNotices } from "./automation-notices.js";
 import { AutomationProposeTool } from "./automation-propose-tool.js";
 import { ReplyFailureNotices } from "./reply-failure-notices.js";
 import { LastingWorkReport } from "./lasting-work-report.js";
-import { VoiceService } from "./voice/voice-service.js";
+import { VoiceService } from "./voice/voice.service.js";
 import { WaitingAnswers } from "./waiting-answers.js";
 import { ReplyAwake } from "./reply-awake.js";
 import { ReplyWork } from "./reply-work.js";

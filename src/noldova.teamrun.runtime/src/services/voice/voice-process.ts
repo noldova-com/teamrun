@@ -7,16 +7,16 @@
  */
 
 import path from "node:path";
-import { createInterface } from "node:readline";
 
 import "@noldova/context.core";
-import { JsonReader, type JsonObject } from "@noldova/context.json";
+import { JsonReader } from "@noldova/context.json";
 import { type IRuntimePartContext, type OwnedProcess, ProcessRequest } from "@noldova/desktop.runtime";
 import { type ITimer, NodeTimer } from "@noldova/teamrun.core";
 import { Deadline } from "@noldova/teamrun.providers";
 
 import { Resources } from "../../resources.js";
 import type { VoiceFolder } from "./voice-folder.js";
+import { VoiceLines } from "./voice-lines.js";
 import { VoiceResources } from "./voice-resources.js";
 
 export class VoiceProcess {
@@ -26,7 +26,7 @@ export class VoiceProcess {
   private readonly onEnded: () => void;
   private readonly platform: NodeJS.Platform;
   private readonly idle: Deadline;
-  private running: Promise<OwnedProcess> | null = null;
+  private running: Promise<OwnedProcess | null> | null = null;
   private ending: Promise<void> = Promise.resolve();
   private starts: number = 0;
 
@@ -40,10 +40,12 @@ export class VoiceProcess {
     this.idle = new Deadline(timer, VoiceResources.idleMilliseconds, () => void this.stopAsync());
   }
 
-  public async tellAsync(...messages: readonly JsonObject[]): Promise<void> {
+  public async tellAsync(line: string): Promise<void> {
     this.idle.start();
-    const started = await (this.running ??= this.startAsync(this.ending));
-    started.input.write(messages.map(t => `${JSON.stringify(t)}\n`).join(String.empty));
+    const running = this.running ??= this.startAsync(this.ending);
+    const started = await running;
+    if (this.running === running)
+      started?.input.write(`${line}${VoiceResources.lineEnd}`);
   }
 
   public async stopAsync(): Promise<void> {
@@ -52,32 +54,28 @@ export class VoiceProcess {
     this.running = null;
     if (!Object.isNull(running)) {
       this.ending = running.then(async t => {
-        await t.stopAsync();
-        await t.exited;
+        await t?.stopAsync();
+        await t?.exited;
       }).catch(() => undefined);
       this.onEnded();
     }
     await this.ending;
   }
 
-  private async startAsync(ending: Promise<void>): Promise<OwnedProcess> {
+  private async startAsync(ending: Promise<void>): Promise<OwnedProcess | null> {
     const start = ++this.starts;
     await ending;
+    if (!this.isRunning(start))
+      return null;
     const engine = [path.join(import.meta.dirname, VoiceResources.engineFile), this.folder.root];
     const isBoxed = this.platform === VoiceResources.boxedPlatform;
     try {
       const started = await this.context.startProcessAsync(new ProcessRequest(isBoxed ? VoiceResources.boxProgram : process.execPath,
         isBoxed ? [...VoiceResources.boxArguments, process.execPath, ...engine] : engine, this.folder.root, { [Resources.runAsNodeVariable]: Resources.runAsNodeValue }));
-      createInterface({ input: started.output }).on(VoiceResources.lineEvent, (t: string) => this.read(t, start));
-      let length = 0;
-      started.output.on(VoiceResources.dataEvent, (t: Buffer) => {
-        const end = t.lastIndexOf(VoiceResources.lineEnd);
-        length = end < 0 ? length + t.length : t.length - end - 1;
-        if (length > VoiceResources.lineMost)
-          this.end(start);
-      });
+      const lines = new VoiceLines(t => this.read(t, start), () => this.end(start));
+      started.output.on(VoiceResources.dataEvent, (t: Buffer) => lines.add(t));
       started.errors.resume();
-      started.input.on(VoiceResources.errorEvent, () => undefined);
+      started.input.on(VoiceResources.errorEvent, () => this.end(start));
       void started.exited.then(() => this.leave(start));
       return started;
     }

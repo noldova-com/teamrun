@@ -28,6 +28,17 @@ export class DictationTests {
   }
 
   @TestMethod
+  public async replacesWordsTwoReadingsAgreedOnWhenALaterOneReadsThemDifferently(): Promise<void> {
+    const readings = ["send the", "send the letter", "save the letter"];
+    const dictation = new Dictation(() => Promise.resolve(readings.shift() ?? ""));
+    dictation.add(DictationTests.sound(12_000));
+
+    const told = [await dictation.understandAsync(false), await dictation.understandAsync(false), await dictation.understandAsync(true)];
+
+    Assert.areEqual(";send the;save the letter", told.map(t => t.certain).join(";"));
+  }
+
+  @TestMethod
   public async settlesTheWordsBeforeAPauseAndReadsOnlyTheRestAgain(): Promise<void> {
     const lengths: number[] = [];
     const dictation = new Dictation(t => Promise.resolve(`words${lengths.push(t.length)}`));

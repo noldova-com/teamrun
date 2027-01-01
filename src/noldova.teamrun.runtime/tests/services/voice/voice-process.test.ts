@@ -32,7 +32,7 @@ export class VoiceProcessTests {
     const context = this.context(database);
     const voice = this.process(context, new ManualTimer(), platform);
 
-    await Promise.all([voice.tellAsync({ id: "a" }, { id: "b" }), voice.tellAsync({ id: "c" })]);
+    await Promise.all([voice.tellAsync('{"id":"a"}'), voice.tellAsync('{"id":"b"}'), voice.tellAsync('{"id":"c"}')]);
 
     const request = context.requests[0];
     Assert.areEqual(1, context.requests.length);
@@ -47,7 +47,7 @@ export class VoiceProcessTests {
     using database = new MemoryModuleDatabase();
     const context = this.context(database);
     const voice = this.process(context);
-    await voice.tellAsync({ id: "a" });
+    await voice.tellAsync('{"id":"a"}');
 
     this.write(0, "errors", "a secret sentence\n");
     this.write(0, "output", '{"id":"first"}\n');
@@ -64,12 +64,12 @@ export class VoiceProcessTests {
   public async stopsAfterAnAnswerItCannotTakeAndStartsAgainOnceThatProcessEnded(answer: string): Promise<void> {
     using database = new MemoryModuleDatabase();
     const voice = this.process(this.context(database));
-    await voice.tellAsync({ id: "a" });
+    await voice.tellAsync('{"id":"a"}');
 
     this.write(0, "output", answer.length > 0 ? answer : "x".repeat(4 * 1024 * 1024 + 1));
     await this.untilAsync(() => this.ends === 1);
     this.write(0, "output", '\n{"id":"late"}\n');
-    await voice.tellAsync({ id: "b" });
+    await voice.tellAsync('{"id":"b"}');
     this.write(1, "output", '{"id":"next"}\n');
     await this.untilAsync(() => this.answers.length > 0);
 
@@ -82,7 +82,7 @@ export class VoiceProcessTests {
     using database = new MemoryModuleDatabase();
     const timer = new ManualTimer();
     const voice = this.process(this.context(database), timer);
-    await voice.tellAsync({ id: "a" });
+    await voice.tellAsync('{"id":"a"}');
     timer.advance(200_000);
     this.write(0, "output", '{"id":"first"}\n');
     await this.untilAsync(() => this.answers.length > 0);
@@ -102,9 +102,9 @@ export class VoiceProcessTests {
     context.startProcess = () => Promise.reject(new Error("no program"));
     const voice = this.process(context);
 
-    const refused = await Assert.throwsAsync(() => voice.tellAsync({ id: "a" }), Error);
+    const refused = await Assert.throwsAsync(() => voice.tellAsync('{"id":"a"}'), Error);
     context.startProcess = starts;
-    await voice.tellAsync({ id: "b" });
+    await voice.tellAsync('{"id":"b"}');
 
     Assert.areEqual("no program", refused.message);
     Assert.areEqual("1,1", [this.ends, this.started.length].join());
@@ -118,18 +118,101 @@ export class VoiceProcessTests {
     const first = Promise.withResolvers<OwnedProcess>();
     context.startProcess = () => first.promise;
     const voice = this.process(context);
-    const told = Assert.throwsAsync(() => voice.tellAsync({ id: "a" }), Error);
+    const told = Assert.throwsAsync(() => voice.tellAsync('{"id":"a"}'), Error);
     await this.untilAsync(() => context.requests.length === 1);
 
     const stopped = voice.stopAsync();
-    const next = voice.tellAsync({ id: "b" });
+    const next = voice.tellAsync('{"id":"b"}');
     context.startProcess = starts;
     first.reject(new Error("no program"));
     await Promise.all([told, stopped, next]);
-    await voice.tellAsync({ id: "c" });
+    await voice.tellAsync('{"id":"c"}');
 
     Assert.areEqual(1, this.started.length);
     Assert.areEqual('{"id":"b"}\n{"id":"c"}\n', VoiceProcessTests.sentTo(this.started[0]));
+  }
+
+  @TestMethod
+  @TestData(0, "one chunk")
+  @TestData(0, "two chunks")
+  @TestData(1, "one chunk")
+  @TestData(1, "two chunks")
+  public async takesAnAnswerAtItsLimitAndStopsAfterAWholeOneThatIsAByteLonger(over: number, way: string): Promise<void> {
+    using database = new MemoryModuleDatabase();
+    const voice = this.process(this.context(database));
+    await voice.tellAsync('{"id":"a"}');
+    const line = `${JSON.stringify({ id: "x".repeat(4 * 1024 * 1024 - 9 + over) })}\n`;
+
+    for (const piece of way === "one chunk" ? [line] : [line.slice(0, -5), line.slice(-5)])
+      this.write(0, "output", piece);
+    await this.untilAsync(() => this.answers.length + this.ends > 0);
+    await voice.tellAsync('{"id":"b"}');
+
+    Assert.areEqual(`${String(1 - over)},${String(over)}`, [this.answers.length, this.ends].join());
+    Assert.areEqual(1 + over, this.started.length);
+  }
+
+  @TestMethod
+  public async sendsNothingToAProcessThatCameAfterItsStop(): Promise<void> {
+    using database = new MemoryModuleDatabase();
+    const context = this.context(database);
+    const starts = context.startProcess;
+    const first = Promise.withResolvers<OwnedProcess>();
+    context.startProcess = () => first.promise;
+    const voice = this.process(context);
+    const told = voice.tellAsync('{"id":"a"}');
+    await this.untilAsync(() => context.requests.length === 1);
+
+    const stopped = voice.stopAsync();
+    context.startProcess = starts;
+    const late = new FakeOwnedProcess(7, "voice", new PassThrough());
+    first.resolve(late);
+    await Promise.all([told, stopped]);
+
+    Assert.areEqual("", VoiceProcessTests.sentTo(late));
+    Assert.areEqual("1,1,0", [late.stops, this.ends, this.started.length].join());
+  }
+
+  @TestMethod
+  public async doesNotStartAfterAStopThatCameWhileTheOneBeforeWasEnding(): Promise<void> {
+    using database = new MemoryModuleDatabase();
+    const context = this.context(database);
+    const voice = this.process(context);
+    await voice.tellAsync('{"id":"a"}');
+
+    const first = voice.stopAsync();
+    const told = voice.tellAsync('{"id":"b"}');
+    const second = voice.stopAsync();
+    await Promise.all([first, told, second]);
+
+    Assert.areEqual("1,2", [this.started.length, this.ends].join());
+  }
+
+  @TestMethod
+  public async stopsAProcessWhoseInputFailsAndSendsTheNextMessageToAnother(): Promise<void> {
+    using database = new MemoryModuleDatabase();
+    const voice = this.process(this.context(database));
+    await voice.tellAsync('{"id":"a"}');
+
+    this.started[0]?.input.destroy(new Error("closed"));
+    await this.untilAsync(() => this.ends === 1);
+    await voice.tellAsync('{"id":"b"}');
+
+    Assert.areEqual("1,0", this.started.map(t => t.stops).join());
+    Assert.areEqual('{"id":"b"}\n', VoiceProcessTests.sentTo(this.started[1]));
+  }
+
+  @TestMethod
+  public async tellsThatItsProcessEndedByItselfAndStartsAnother(): Promise<void> {
+    using database = new MemoryModuleDatabase();
+    const voice = this.process(this.context(database));
+    await voice.tellAsync('{"id":"a"}');
+
+    await this.started[0]?.stopAsync();
+    await this.untilAsync(() => this.ends === 1);
+    await voice.tellAsync('{"id":"b"}');
+
+    Assert.areEqual("1,2,1", [this.ends, this.started.length, this.started[0]?.stops].join());
   }
 
   private context(database: MemoryModuleDatabase): RecordingPartContext {

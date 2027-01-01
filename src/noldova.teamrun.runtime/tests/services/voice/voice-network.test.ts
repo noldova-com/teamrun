@@ -15,6 +15,7 @@ export class VoiceNetworkTests {
   private static readonly ALLOWED: ReadonlySet<string> = new Set(["node:fs", "node:module", "node:path", "node:readline", "@noldova/context.core", "@noldova/context.json"]);
   private static readonly LOADS: RegExp = /(?:\bfrom|\bimport)\s*\(?\s*"([^"]+)"/gu;
   private static readonly NETWORK: RegExp = /\b(?:fetch|WebSocket|EventSource|XMLHttpRequest|getBuiltinModule)\b/u;
+  private static readonly UNREADABLE: RegExp = /\bimport\s*\(\s*[^"\s]|\beval\s*\(|\bnew Function\b|\bprocess\.binding\b|\brequire\s*\(/u;
   private static readonly REQUIRE: RegExp = /\bcreateRequire\(/gu;
 
   @TestMethod
@@ -24,6 +25,7 @@ export class VoiceNetworkTests {
     Assert.isTrue([...loaded.files].some(t => t.endsWith("/sherpa-speech.js")) && [...loaded.files].some(t => t.endsWith("/voice-resources.js")));
     Assert.areEqual("", [...loaded.packages].filter(t => !VoiceNetworkTests.ALLOWED.has(t)).join());
     Assert.areEqual("", [...loaded.files].filter(t => VoiceNetworkTests.NETWORK.test(VoiceNetworkTests.read(t))).join());
+    Assert.areEqual("", [...loaded.files].filter(t => VoiceNetworkTests.UNREADABLE.test(VoiceNetworkTests.read(t))).join());
     Assert.areEqual(1, [...loaded.files].flatMap(t => VoiceNetworkTests.read(t).match(VoiceNetworkTests.REQUIRE) ?? []).length);
   }
 
