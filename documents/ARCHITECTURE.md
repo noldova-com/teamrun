@@ -4196,6 +4196,7 @@ This section is the design for TeamRun's MCP server: the server, the member toke
   Core skips the sub-agents it stopped and idle compactions.
   While agents are stopped, `WaitingMessagesPayload.notices` names each Ready wake of the chat, and the window lists them above the waiting messages with "Waits for Resume".
   A message the person sends while agents are stopped starts its reply, with the replies that reply hands on to, and Noldova Desktop refuses their tool calls until Resume; a turn its provider starts on its own afterwards is declined like any other.
+  What counts is the moment the person sends it: one sent before a stop, the first or another, that still waits in line (`SharedSteps`) is stored, but its reply, or its place in the queue, waits for Resume.
   Send now sends a waiting message while agents are stopped only when the window asks, whoever queued it, and only then stops the chat's running replies; from another client the message waits for Resume.
   It lets the message go only once the change is saved and neither another stop nor another client's edit of the message came meanwhile (`OpenAsk`), so a Send now that failed leaves it waiting.
   The message waits while such an edit is being saved; when that save fails, the Send now holds again, and the message is tried at once.

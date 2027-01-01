@@ -22,10 +22,15 @@ export class AgentStops implements IPreparedUpdates {
   private stopped: boolean = false;
   private updating: boolean = false;
   private updates: number = 0;
+  private stops: number = 0;
   private refused: RefusedProgram[] = [];
 
   public get isStopped(): boolean {
     return !Object.isNull(this.resumed);
+  }
+
+  public get current(): number | null {
+    return this.isStopped ? this.stops : null;
   }
 
   public get isStoppedByPerson(): boolean {
@@ -44,6 +49,7 @@ export class AgentStops implements IPreparedUpdates {
     for (const ask of [...this.open, ...[...this.asked.values()].filter(t => t.edits > 0)])
       ask.isOver = true;
     this.stopped = true;
+    this.stops++;
     this.hold();
   }
 

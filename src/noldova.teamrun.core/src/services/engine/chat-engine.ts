@@ -745,6 +745,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
   }
 
   public async sendOrQueueAsync(params: MessageSendParams, signal?: AbortSignal, commandLine: boolean = false): Promise<MessageSendOutcome> {
+    const askedIn = this.state.agentStops.current;
     try {
       return MessageSendOutcome.ofSent(await this.sendAsync(params, signal, commandLine));
     }
@@ -752,11 +753,12 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
       if (!(error instanceof ReplyInProgressException) || !Object.isNull(params.senderToken))
         throw error;
     }
-    return MessageSendOutcome.ofWaiting(await this.addWaitingAsync(new WaitingMessageAddParams(params, MessageDelivery.Queue), commandLine, signal));
+    return MessageSendOutcome.ofWaiting(await this.waitingSends.addWaitingAsync(new WaitingMessageAddParams(params, MessageDelivery.Queue), commandLine, signal,
+      askedIn));
   }
 
   public addWaitingAsync(params: WaitingMessageAddParams, fromOutside: boolean = false, signal?: AbortSignal): Promise<WaitingMessage> {
-    return this.waitingSends.addWaitingAsync(params, fromOutside, signal);
+    return this.waitingSends.addWaitingAsync(params, fromOutside, signal, this.state.agentStops.current);
   }
 
   public listRemindersAsync(params: ChatIdParams): Promise<ChatRemindersPayload> {
