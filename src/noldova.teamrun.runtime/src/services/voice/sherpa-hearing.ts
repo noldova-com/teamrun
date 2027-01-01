@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { ISherpa, ISherpaRecognizer } from "../../interfaces/voice/i-sherpa.js";
+import type { ISherpa } from "../../interfaces/voice/i-sherpa.js";
+import type { ISherpaRecognizer } from "../../interfaces/voice/i-sherpa-recognizer.js";
 import type { IVoiceHearing } from "../../interfaces/voice/i-voice-hearing.js";
 import type { VoiceFolder } from "./voice-folder.js";
 import { VoiceResources } from "./voice-resources.js";

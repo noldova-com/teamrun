@@ -6,28 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-export interface ISherpaWave {
-  readonly samples: Float32Array;
-  readonly sampleRate: number;
-}
-
-export interface ISherpaStream {
-  acceptWaveform(wave: ISherpaWave): void;
-}
-
-export interface ISherpaHeard {
-  readonly text: string;
-}
-
-export interface ISherpaRecognizer {
-  createStream(): ISherpaStream;
-  decodeAsync(stream: ISherpaStream): Promise<ISherpaHeard>;
-}
-
-export interface ISherpaSpeaker {
-  generateAsync(request: { readonly text: string; readonly enableExternalBuffer: boolean; readonly generationConfig: object;
-    readonly onProgress: (progress: { readonly samples: Float32Array }) => number }): Promise<ISherpaWave>;
-}
+import type { ISherpaRecognizer } from "./i-sherpa-recognizer.js";
+import type { ISherpaSpeaker } from "./i-sherpa-speaker.js";
+import type { ISherpaWave } from "./i-sherpa-wave.js";
 
 export interface ISherpa {
   readonly OfflineRecognizer: { createAsync(config: object): Promise<ISherpaRecognizer> };

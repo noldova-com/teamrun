@@ -8,7 +8,9 @@
 
 import "@noldova/context.core";
 
-import type { ISherpa, ISherpaSpeaker, ISherpaWave } from "../../interfaces/voice/i-sherpa.js";
+import type { ISherpa } from "../../interfaces/voice/i-sherpa.js";
+import type { ISherpaSpeaker } from "../../interfaces/voice/i-sherpa-speaker.js";
+import type { ISherpaWave } from "../../interfaces/voice/i-sherpa-wave.js";
 import type { IVoiceSpeech } from "../../interfaces/voice/i-voice-speech.js";
 import { SoundCutter } from "./sound-cutter.js";
 import { SoundLeveler } from "./sound-leveler.js";

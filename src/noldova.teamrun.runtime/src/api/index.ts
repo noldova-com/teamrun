@@ -159,7 +159,12 @@ export type { IPagesServingContext } from "../interfaces/pages/i-pages-serving-c
 export type { IPageToolRegistry } from "../interfaces/pages/i-page-tool-registry.js";
 export { Pages } from "../services/pages/pages.js";
 export { VoiceEngineMessage } from "../enums/voice-engine-message.js";
-export type { ISherpa, ISherpaHeard, ISherpaRecognizer, ISherpaSpeaker, ISherpaStream, ISherpaWave } from "../interfaces/voice/i-sherpa.js";
+export type { ISherpa } from "../interfaces/voice/i-sherpa.js";
+export type { ISherpaHeard } from "../interfaces/voice/i-sherpa-heard.js";
+export type { ISherpaRecognizer } from "../interfaces/voice/i-sherpa-recognizer.js";
+export type { ISherpaSpeaker } from "../interfaces/voice/i-sherpa-speaker.js";
+export type { ISherpaStream } from "../interfaces/voice/i-sherpa-stream.js";
+export type { ISherpaWave } from "../interfaces/voice/i-sherpa-wave.js";
 export type { IHearingListener } from "../interfaces/voice/i-hearing-listener.js";
 export type { ISpeechListener } from "../interfaces/voice/i-speech-listener.js";
 export type { IVoiceHearing } from "../interfaces/voice/i-voice-hearing.js";
