@@ -42,7 +42,8 @@ A statement has its request's name only while the request is being answered, so 
 What it doesn't measure, such as the work of another module in the same runtime, counts as other work; the line names only methods, events, and statements by their verb and table.
 `HeldTimer` waits as much longer as the thread was held meanwhile; the folder checks and the ACP providers wait on it, so a hold never counts as a folder or an agent that didn't answer.
 Work that many chats can ask for at once, such as reading a long chat for a hand-over, saving a sent message or starting a reply, waits in one line for each next step (`SharedSteps`), which gives requests a chance to run in between.
-A sent message and a reply that starts go on at once when no such step waits in line and either none began before or the last one has finished waiting for the database and then yielding to the event loop (`SharedSteps.joinAsync`); a teammate's own send never waits, since its turn may end meanwhile.
+A sent message and a reply that starts join the queue of steps with `SharedSteps.joinAsync`; the returned promise resolves when it's this step's turn.
+A teammate's own send never waits, since its turn may end meanwhile.
 A step in line begins only once the database is free (`IMessagesService.whenFreeAsync`): steps that began while other work held it would all go on in the turn in which that work ends.
 A step that went on at once doesn't wait for that, but the steps after it do, so at most that one and the first in line go on together.
 Nothing waits for a step inside a transaction, which would then wait for its own end.

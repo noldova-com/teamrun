@@ -14639,8 +14639,7 @@ export declare class SharedSteps {
   public static startAsync(messages: IMessagesService, clock?: IClock): Promise<SharedSteps>;
 
   /**
-   * Begins one step. It begins at once, also while other work holds the database, when none waits in line and either no step began before or the
-   * last one has finished waiting for the database and then yielding to the event loop. Otherwise it waits in line.
+   * Joins the queue of steps. The returned promise resolves when it's this step's turn.
    * @param messages Tells when the database is free.
    */
   public static joinAsync(messages: IMessagesService): Promise<void>;
