@@ -127,6 +127,7 @@ describe("InstructionsPageComponent", () => {
       const row = page.row(key);
       const [when, status] = [".nol-teamrun-instruction-when", ".nol-teamrun-instruction-status"].map(t => page.textTop(page.one(t, row)));
       expect(Math.abs(Required.of(when) - Required.of(status)), key).toBeLessThanOrEqual(0.5);
+      expect(page.one(".nol-teamrun-instruction-facts", row).textContent).toMatch(/^\s*\S[^·]*\S\s·\s/u);
       expect(Required.of(when), key).toBeGreaterThanOrEqual(page.one(".nol-teamrun-instruction-name", row).getBoundingClientRect().bottom);
     }
   });
@@ -140,7 +141,7 @@ describe("InstructionsPageComponent", () => {
       await document.fonts.ready;
 
       for (const key of [InstructionKey.Plan, InstructionKey.Scratch])
-        RowInView.expect(page.element(), page.row(key), ".nol-teamrun-instruction-title", ".nol-teamrun-instruction-facts");
+        RowInView.expect(page.element(), page.row(key), ".nol-teamrun-instruction-name", ".nol-teamrun-instruction-facts");
     });
 
   it("colors an open text's Markdown, and shows it formatted in its preview", async () => {

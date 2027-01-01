@@ -21,7 +21,14 @@
   gap: var(--nol-space-2);
 }
 
+.nol-teamrun-instruction-text {
+  flex: auto;
+  min-width: 0;
+}
+
 .nol-teamrun-instruction-name {
+  display: block;
+  width: fit-content;
   cursor: pointer;
 }
 

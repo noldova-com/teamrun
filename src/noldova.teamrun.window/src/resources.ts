@@ -2137,7 +2137,7 @@ export class Resources {
   public static readonly instructionsSearchLabel: string = "Search instructions";
   public static readonly instructionSaveKey: string = "Mod+Enter";
   public static readonly resetAllInstructionsLabel: string = "Reset all edits";
-  public static readonly instructionColumn: string = "Instruction, when it's sent and status";
+  public static readonly instructionColumn: string = "Instruction";
   public static readonly instructionActionsColumn: string = "Actions";
   public static readonly instructionDefault: string = "Default";
   public static readonly instructionEdited: string = "Edited";
