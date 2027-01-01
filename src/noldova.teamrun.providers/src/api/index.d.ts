@@ -8539,8 +8539,8 @@ export declare class Resources {
   /**
    * Formats the reason a Grok chat that asks the person can't run: TeamRun couldn't check a settings file Grok also reads.
    * @param file The settings file's path.
-   * @returns Such as "TeamRun couldn't check whether /home/ada/.claude/settings.json lets Grok run commands without asking: the file is too large
-   * or too deeply nested. Make it smaller, or choose Always-approve for Grok.".
+   * @returns Such as "TeamRun couldn't check whether /home/ada/.claude/settings.json lets Grok run commands without asking. Change that file, or
+   * choose Always-approve for Grok.".
    */
   public static formatGrokInheritedModeUnread(file: string): string;
   /**
@@ -8554,7 +8554,7 @@ export declare class Resources {
    * the chat's mode asks. It doesn't say what the file holds now.
    * @param file The settings file's path.
    * @returns Such as "TeamRun stopped this reply: earlier in this session, /home/ada/.claude/settings.json could let Grok run commands without asking.
-   * Your next message checks the file again.".
+   * TeamRun checks the settings again on your next message.".
    */
   public static formatWakeStoppedForInheritedMode(file: string): string;
   /**

@@ -5361,8 +5361,8 @@ export class Resources {
   }
 
   public static formatGrokInheritedModeUnread(file: string): string {
-    return `TeamRun couldn't check whether ${file} lets ${Resources.grokDisplayName} run commands without asking: the file is too large or too deeply nested. `
-      + `Make it smaller, or choose ${Resources.grokAlwaysApproveModeName} for ${Resources.grokDisplayName}.`;
+    return `TeamRun couldn't check whether ${file} lets ${Resources.grokDisplayName} run commands without asking. `
+      + `Change that file, or choose ${Resources.grokAlwaysApproveModeName} for ${Resources.grokDisplayName}.`;
   }
 
   public static formatMessageNotSent(reason: string): string {
@@ -5371,7 +5371,7 @@ export class Resources {
 
   public static formatWakeStoppedForInheritedMode(file: string): string {
     return `TeamRun stopped this reply: earlier in this session, ${file} could let ${Resources.grokDisplayName} run commands without asking. `
-      + "Your next message checks the file again.";
+      + "TeamRun checks the settings again on your next message.";
   }
 
   public static formatWakeStoppedForLaunchMode(kind: string): string {

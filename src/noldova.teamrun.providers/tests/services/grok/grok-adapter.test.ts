@@ -2002,16 +2002,21 @@ export class GrokAdapterTests {
     const refused = [await GrokAdapterTests.runInAsync(host, adapter, "default", false, resumed), await GrokAdapterTests.runInAsync(host, adapter, null, false, null),
       await GrokAdapterTests.runInAsync(host, adapter, "plan", false, null), await GrokAdapterTests.runInAsync(host, adapter, "ask", true, null)];
     const run = [await GrokAdapterTests.runInAsync(host, adapter, "ask", false, null), await GrokAdapterTests.runInAsync(host, adapter, "bypassPermissions", false, null)];
-    writeFileSync(file, `{"deep":${"[".repeat(100)}${"]".repeat(100)}}`);
-    const unread = await GrokAdapterTests.runInAsync(host, adapter, "default", false, resumed);
+    const unread: string[] = [];
+    for (const text of [`{"deep":${"[".repeat(100)}${"]".repeat(100)}}`, '{"value":1e400}']) {
+      writeFileSync(file, text);
+      const { turn, starts } = await GrokAdapterTests.runInAsync(host, adapter, "default", false, resumed);
+      unread.push(`${turn.outcome}:${String(turn.error)}:${String(starts)}`);
+    }
     writeFileSync(file, '{"permissions":{"defaultMode":"default"}}');
     const after = await GrokAdapterTests.runInAsync(host, adapter, "default", false, resumed);
 
     const unsent = (mode: string): string => `${TurnOutcome.Failed}:Your message wasn't sent. The setting "defaultMode" in ${file} lets Grok run commands without asking, also in ${mode}. `
       + "Change that setting, or choose Always-approve for Grok.:0";
     Assert.areEqual(["Default", "Default", "Plan", "Plan"].map(unsent).join("\n"), refused.map(t => `${t.turn.outcome}:${String(t.turn.error)}:${String(t.starts)}`).join("\n"));
-    Assert.areEqual(`${TurnOutcome.Failed}:Your message wasn't sent. TeamRun couldn't check whether ${file} lets Grok run commands without asking: the file is too large or too deeply `
-      + "nested. Make it smaller, or choose Always-approve for Grok.:0", `${unread.turn.outcome}:${String(unread.turn.error)}:${String(unread.starts)}`);
+    const unchecked = `${TurnOutcome.Failed}:Your message wasn't sent. TeamRun couldn't check whether ${file} lets Grok run commands without asking. Change that file, or choose `
+      + "Always-approve for Grok.:0";
+    Assert.areEqual([unchecked, unchecked].join("\n"), unread.join("\n"));
     Assert.areEqual(Array.from({ length: 4 }, () => `${TurnOutcome.Completed}:1`).join(" "), [before, ...run, after].map(t => `${t.turn.outcome}:${String(t.starts)}`).join(" "));
   }
 

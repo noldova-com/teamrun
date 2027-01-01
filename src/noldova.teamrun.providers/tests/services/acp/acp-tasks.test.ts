@@ -952,7 +952,8 @@ export class AcpTasksTests {
     await woken;
 
     Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed, 1]), JSON.stringify([opened.outcome, started.outcome, host.programs.started.length]));
-    Assert.isTrue(reply.texts.includes(Resources.formatWakeStoppedForInheritedMode(file)), reply.texts.join(" | "));
+    Assert.isTrue(reply.texts.includes(`TeamRun stopped this reply: earlier in this session, ${file} could let Grok run commands without asking. `
+      + "TeamRun checks the settings again on your next message."), reply.texts.join(" | "));
     Assert.areEqual(0, reply.asks.length);
   }
 
