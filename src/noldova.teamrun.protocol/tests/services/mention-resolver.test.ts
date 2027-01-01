@@ -9,6 +9,7 @@
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { MentionResolver, MentionToken, TeammateMention } from "@noldova/teamrun.protocol";
 
+import { CharactersRead } from "../fixtures/characters-read.fixture.js";
 import { MatchedNameCase } from "../fixtures/matched-name-case.fixture.js";
 import { QuotedNameCase } from "../fixtures/quoted-name-case.fixture.js";
 import { RewrittenTextCase } from "../fixtures/rewritten-text-case.fixture.js";
@@ -335,27 +336,18 @@ export class MentionResolverTests {
   @TestData("a code mark before a quoted line", "`a\n> b\n")
   @TestData("a code mark before a code block", "`a\n```\nb\n```\n")
   public readsALongTextInOnePassWhateverIsInIt(name: string, part: string): void {
-    const text = part.repeat(Math.ceil(1_000_000 / part.length)) + MentionToken.format("a", "Alice");
-    const begun = performance.now();
+    const once = MentionResolverTests.readsOfText(part, 20_000);
+    const twice = MentionResolverTests.readsOfText(part, 40_000);
 
-    MentionResolver.rewrite(text, t => t.label);
-    MentionResolver.resolveTeammateText(text, [new TeammateMention("a", "Alice")]);
-
-    const elapsed = performance.now() - begun;
-    Assert.isTrue(elapsed < 2_000, `Timing test, ${name}: ${Math.round(elapsed)} ms`);
+    Assert.isTrue(once > 0 && twice < once * 3, `${name}: ${once} characters read, and ${twice} in a text twice as long`);
   }
 
   @TestMethod
   public findsANameBetweenLongRunsOfMarksInOnePass(): void {
-    const marks = "_".repeat(500_000);
-    const text = `${marks}@Alice${marks}`;
-    const begun = performance.now();
+    const once = MentionResolverTests.readsOfMarks(10_000);
+    const twice = MentionResolverTests.readsOfMarks(20_000);
 
-    const [span] = MentionResolver.find(text, [new TeammateMention("a", "Alice")]);
-
-    const elapsed = performance.now() - begun;
-    Assert.areEqual("@Alice", text.slice(span?.start, span?.end));
-    Assert.isTrue(elapsed < 2_000, `Timing test: ${Math.round(elapsed)} ms`);
+    Assert.isTrue(once > 0 && twice < once * 3, `${once} characters read, and ${twice} in a text twice as long`);
   }
 
   @TestMethod
@@ -381,5 +373,22 @@ export class MentionResolverTests {
     Assert.areEqual(`@Chat GPT and \`${token}\`, then @Someone.`, MentionResolver.rewrite(text, t => t.teammateId === "c" ? "Chat GPT" : t.label));
     Assert.areEqual("> @Chat GPT", MentionResolver.rewrite(`> ${token}`, () => "Chat GPT"));
     Assert.areEqual("no tokens", MentionResolver.rewrite("no tokens", () => "never"));
+  }
+
+  private static readsOfText(part: string, length: number): number {
+    const text = part.repeat(Math.ceil(length / part.length)) + MentionToken.format("a", "Alice");
+    return CharactersRead.countOf(() => {
+      MentionResolver.rewrite(text, t => t.label);
+      MentionResolver.resolveTeammateText(text, [new TeammateMention("a", "Alice")]);
+    });
+  }
+
+  private static readsOfMarks(length: number): number {
+    const marks = "_".repeat(length);
+    const text = `${marks}@Alice${marks}`;
+    return CharactersRead.countOf(() => {
+      const [span] = MentionResolver.find(text, [new TeammateMention("a", "Alice")]);
+      Assert.areEqual("@Alice", text.slice(span?.start, span?.end));
+    });
   }
 }
