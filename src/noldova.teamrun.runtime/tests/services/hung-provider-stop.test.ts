@@ -123,7 +123,7 @@ export class HungProviderStopTests {
       new ProviderCreateParams(kind, "Work", directory.resolve("profiles", kind)).toJson());
     const teammate = await HungProviderStopTests.idOfAsync(context, "teamrun.teammateCreate",
       new TeammateCreateParams("Worker", null, provider, Harness.Provider, null, null).toJson());
-    await HungProviderStopTests.callAsync(context, "teamrun.messageSend", new MessageSendParams(chat, "Begin", null, null, [], [teammate]).toJson());
+    await HungProviderStopTests.callAsync(context, "teamrun.messageSend", new MessageSendParams(chat, "@Worker Begin", null, null, [], [teammate]).toJson());
     return chat;
   }
 
