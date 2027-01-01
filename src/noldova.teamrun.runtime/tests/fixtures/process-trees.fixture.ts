@@ -77,10 +77,10 @@ export class ProcessTrees {
     }
   }
 
-  private static async untilAsync(condition: () => boolean, describe: () => string): Promise<void> {
+  public static async untilAsync(condition: () => boolean | Promise<boolean>, describe: () => string): Promise<void> {
     ProcessTrees.open.add(describe);
     try {
-      while (!condition())
+      while (!await condition())
         await new Promise(resolve => setTimeout(resolve, ProcessTrees.POLL_INTERVAL));
     }
     finally {

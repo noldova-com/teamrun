@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { DataSource, DbContextOptionsBuilder } from "@noldova/context.data";
 import type { JsonValue } from "@noldova/context.json";
-import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
+import { Assert, Category, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ShellClients } from "@noldova/desktop.protocol";
 import { ProcessSupervisor, RequestContext } from "@noldova/desktop.runtime";
 import { DatabaseContext, MessagesService, ProviderKindRegistry, Resources as CoreResources } from "@noldova/teamrun.core";
@@ -25,6 +25,7 @@ import { IdentifiedResult } from "../fixtures/identified-result.fixture.js";
 import { LateEndingAdapter } from "../fixtures/late-ending-adapter.fixture.js";
 import { MemoryModuleDatabase } from "../fixtures/memory-module-database.fixture.js";
 import { OpenShellDatabase } from "../fixtures/open-shell-database.fixture.js";
+import { ProcessTrees } from "../fixtures/process-trees.fixture.js";
 import { RecordingOutput } from "../fixtures/recording-output.fixture.js";
 import { RecordingPartContext } from "../fixtures/recording-part-context.fixture.js";
 import { SilentAgent } from "../fixtures/silent-agent.fixture.js";
@@ -35,6 +36,7 @@ import { TestProgram } from "../fixtures/test-program.fixture.js";
 @TestClass
 export class HungProviderStopTests {
   @TestMethod
+  @Category("ProcessListing")
   @TestData("grok", true)
   @TestData("grok", false)
   @TestData("codex", true)
@@ -55,8 +57,9 @@ export class HungProviderStopTests {
 
     try {
       const listed = new MessageListParams(chatId, null).toJson();
-      await HungProviderStopTests.untilAsync(async () => TestProgram.readIds(programs).length === 2
-        && JSON.stringify(await HungProviderStopTests.callAsync(context, "teamrun.messageList", listed)).includes(SilentAgent.words));
+      await ProcessTrees.untilAsync(async () => TestProgram.readIds(programs).length === 2
+        && JSON.stringify(await HungProviderStopTests.callAsync(context, "teamrun.messageList", listed)).includes(SilentAgent.words),
+        () => `The provider's two programs or its first words were missing. Started: ${TestProgram.readIds(programs).join(", ")}.`);
       const ids = TestProgram.readIds(programs);
       if (isUpdate) {
         context.updates.answer("isPreparing", true);
@@ -66,12 +69,12 @@ export class HungProviderStopTests {
       const ending = part.deactivateAsync().finally(() => {
         isOver = true;
       });
-      await HungProviderStopTests.untilAsync(() => {
+      await ProcessTrees.untilAsync(() => {
         timer.advance(Resources.repliesStopWait);
-        return Promise.resolve(isOver);
-      });
+        return isOver;
+      }, () => "The part had not stopped after its wait for the replies.");
       await ending;
-      await HungProviderStopTests.untilAsync(() => Promise.resolve(!ids.some(t => TestProgram.runs(t))));
+      await ProcessTrees.endedAsync(ids);
     }
     finally {
       await supervisor.stopAllAsync();
@@ -142,19 +145,5 @@ export class HungProviderStopTests {
     const options = new DbContextOptionsBuilder().use(new ModuleDatabaseProvider(database), new DataSource(Resources.dataSourceName, directory.path));
     await using context = DatabaseContext.attach(options, directory.path);
     return await new MessagesService(context).listAsync(new MessageListParams(chatId, null));
-  }
-
-  private static async untilAsync(isSoAsync: () => Promise<boolean>): Promise<void> {
-    let isGivenUp = false;
-    const waiting = async (): Promise<void> => {
-      while (!isGivenUp && !await isSoAsync())
-        await new Promise(resolve => setImmediate(resolve));
-    };
-    try {
-      await BoundedWait.endAsync(waiting());
-    }
-    finally {
-      isGivenUp = true;
-    }
   }
 }
