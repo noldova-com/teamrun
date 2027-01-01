@@ -491,6 +491,10 @@ export class ProvidersViewComponent {
     this.hiddenTerminals.update(t => new Set([...t, sessionId]));
   }
 
+  protected isTerminalOpen(providerId: string): boolean {
+    return this.terminals().some(t => t.providerId === providerId);
+  }
+
   protected showTerminal(providerId: string): void {
     const session = this.store.terminalSessions().get(providerId);
     this.hiddenTerminals.update(t => new Set([...t].filter(u => u !== session)));
@@ -512,7 +516,8 @@ export class ProvidersViewComponent {
   }
 
   protected async skip(): Promise<void> {
-    await this.finish();
+    if (await this.finish())
+      this.context.closeDocument(Resources.providersDocumentName, Resources.providersDocumentInstance);
   }
 
   protected async continue(): Promise<void> {

@@ -18,6 +18,13 @@ import { WakeEnding } from "../src/app/models/wake-ending";
 import { Resources } from "../src/resources";
 
 describe("Resources", () => {
+  it("breaks a sign-in terminal's notice between words, into lines that a narrow chat's terminal holds", () => {
+    const notices = [Resources.terminalSignInNotice, ...Resources.terminalSignInNotices.values()];
+
+    expect(notices.flatMap(t => t.split("\n")).filter(t => t.length > 30 || t !== t.trim())).toEqual([]);
+    expect(notices.every(t => t.endsWith("If it doesn't, type exit."))).toBe(true);
+  });
+
   it("titles every chat action's failure, each its own", () => {
     const titles = Object.values(ChatAction).map(t => Resources.chatActionTitles[t]);
 

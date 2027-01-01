@@ -59,6 +59,36 @@
   white-space: nowrap;
 }
 
+.nol-teamrun-first-teammate-start {
+  display: grid;
+  align-items: start;
+}
+
+.nol-teamrun-first-teammate-start > * {
+  grid-area: 1 / 1;
+}
+
+.nol-teamrun-first-teammate-held {
+  visibility: hidden;
+}
+
+.nol-teamrun-first-teammate-sign-in {
+  --nol-teamrun-step-gap: 0;
+
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nol-space-2);
+}
+
+.nol-teamrun-first-teammate-terminal {
+  contain: inline-size;
+}
+
+.nol-teamrun-first-teammate-signed-out {
+  flex: 1;
+}
+
 .nol-teamrun-first-teammate-defaults > button {
   margin-inline-start: calc(var(--nol-button-padding) * -1 + var(--nol-space-1));
 }
