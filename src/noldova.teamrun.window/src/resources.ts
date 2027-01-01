@@ -3331,6 +3331,7 @@ export class Resources {
   };
   public static readonly checkErrorStatuses: readonly AuthStatus[] = [AuthStatus.Unknown, AuthStatus.LoggedIn];
   public static readonly signInStatuses: readonly AuthStatus[] = [AuthStatus.LoggedOut, AuthStatus.Expired, AuthStatus.Error];
+  public static readonly signedOutStatuses: readonly AuthStatus[] = [AuthStatus.LoggedOut, AuthStatus.Expired];
   public static readonly signInAgainStatuses: readonly AuthStatus[] = [AuthStatus.Error];
   public static readonly kindTitleColumns: number = 3;
   public static readonly kindActionColumns: number = 3;

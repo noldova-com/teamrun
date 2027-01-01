@@ -5306,12 +5306,12 @@ describe("ProvidersViewComponent", () => {
       }
     });
 
-    it("offers each enabled provider by its name and kind under Answered by, and makes the teammate on the one the person chooses", async () => {
+    it("offers each enabled provider by its name and kind under Answered by, the signed-in ones first, and makes the teammate on the one the person chooses", async () => {
       providers.push(signedIn("b1", "grok", "Lounge"), signedIn("b2", "grok", "Grok CLI"), signedIn("b3", "codex", "Off").withEnabled(false));
       await continued();
 
       expect(answeredBy().options().map(t => t instanceof SelectOption ? t.title : null))
-        .toEqual(["Work · Codex", "Grok CLI", "Home · Grok CLI", "Lounge · Grok CLI"]);
+        .toEqual(["Work · Codex", "Grok CLI", "Lounge · Grok CLI", "Home · Grok CLI"]);
       answeredBy().valueChange.emit("b1");
       await settle();
       expect(answeredBy().value()).toBe("b1");

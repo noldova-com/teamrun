@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { AuthStatus, Chat, ChatCreateParams, ChatInheritance, ChatListParams, ErrorCode, Harness, MethodName, Provider, RequestedSettings, Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
+import { AuthStatus, Chat, ChatCreateParams, ChatInheritance, ChatListParams, ErrorCode, Harness, MethodName, Provider, ProviderKind, RequestedSettings, Teammate, TeammateCreateParams } from "@noldova/teamrun.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { ProviderChoice } from "../../../../src/app/models/provider-choice";
@@ -23,7 +23,12 @@ import { Wait } from "../../../fixtures/wait.fixture";
 describe("FirstTeammateComponent", () => {
   const lab = new Provider("a2", "claude", "Lab", "D:\\profiles\\lab", AuthStatus.LoggedIn, null, null, null, null, "2026-09-20T08:00:00.000Z");
   const earlierSignedOut = new Provider("a2", "claude", "Lab", "D:\\profiles\\lab", AuthStatus.LoggedOut, null, null, null, null, "2026-08-01T08:00:00.000Z");
-  const workSignedOut = new Provider("a1", "codex", "Work", "D:\\profiles\\codex", AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null, SampleData.timestamp);
+  const workSignedOut = new Provider("a1", "codex", "Work", "D:\\profiles\\codex", AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null,
+    SampleData.timestamp, true, false, "D:\\bin\\codex");
+  const signsIn = (context: FakeWindowPartContext): void => {
+    context.fail(MethodName.ProviderSignIn, "No browser")
+      .answer(MethodName.ProviderKindList, () => [new ProviderKind("codex", "Codex", true, true).toJson(), SampleData.claude.toJson()]);
+  };
   const labChoice = Resources.formatProviderChoice("Lab", "Claude Code");
   const earlier = new Chat("c1", "p1", "First", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false, false,
     null, null, null, [], [], [], null, null, [], new ChatInheritance(new RequestedSettings("codex", "gpt-5-mini", "medium"), "a1"));
@@ -114,7 +119,7 @@ describe("FirstTeammateComponent", () => {
   });
 
   it("says that the chosen provider isn't signed in and starts its sign-in from the form, without a move when it changes", async () => {
-    part = await FirstTeammatePart.createAsync(t => t.fail(MethodName.ProviderSignIn, "No browser"), [lab, workSignedOut]);
+    part = await FirstTeammatePart.createAsync(signsIn, [lab, workSignedOut]);
     part.root.style.containerType = "inline-size";
     const signedOut = (): string | undefined => part.text(".nol-teamrun-first-teammate-signed-out");
     const chooseNow = (): boolean => part.one(".nol-teamrun-choose-now").checkVisibility({ visibilityProperty: true });
@@ -134,8 +139,15 @@ describe("FirstTeammateComponent", () => {
     await Wait.until(() => expect(part.context.count(MethodName.ProviderSignIn)).toBe(1));
   });
 
+  it("doesn't call a provider signed out when its check failed for another reason", async () => {
+    const unchecked = new Provider("a1", "codex", "Work", "D:\\profiles\\codex", AuthStatus.Error, null, null, null, "No answer", SampleData.timestamp);
+    part = await FirstTeammatePart.createAsync(undefined, [unchecked]);
+
+    expect([part.nameField.value, part.root.querySelector(".nol-teamrun-first-teammate-sign-in")]).toEqual(["Codex", null]);
+  });
+
   it("says under the form why a sign-in couldn't start", async () => {
-    part = await FirstTeammatePart.createAsync(t => t.fail(MethodName.ProviderSignIn, "No browser"), [workSignedOut]);
+    part = await FirstTeammatePart.createAsync(signsIn, [workSignedOut]);
 
     part.button(".nol-teamrun-step-sign-in").click();
 
@@ -145,7 +157,7 @@ describe("FirstTeammateComponent", () => {
   it("shows the Providers tab, with its terminal, from the form while the chosen provider signs in there", async () => {
     const terminals = new FakeTerminalLauncher();
     const claude = new Provider("a2", "claude", "Lab", "D:\\profiles\\lab", AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null,
-      SampleData.timestamp);
+      SampleData.timestamp, true, false, "D:\\bin\\claude");
     part = await FirstTeammatePart.createAsync(t => {
       t.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), ProviderStepPart.inTerminal.toJson()])
         .answer(MethodName.ProviderSignInCommand, () => null);
