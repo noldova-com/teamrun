@@ -928,7 +928,7 @@ export class AcpTasksTests {
 
     Assert.areEqual(TurnOutcome.Completed, started.outcome);
     Assert.areEqual(0, reply.asks.length);
-    Assert.isTrue(reply.texts.some(t => t.includes(`"outcome":"${Resources.acpCancelled}"`) && t.includes("\"sets\":[]")));
+    Assert.isTrue(reply.texts.some(t => t.includes(`"outcome":"${Resources.acpCancelled}"`) && t.includes("\"sets\":[\"mode=ask\"]")));
   }
 
   @TestMethod
