@@ -5268,6 +5268,7 @@ export declare class Resources {
   public static readonly automationNoReply: string;
   /** How long TeamRun waits between two looks at GitHub for one automation, in milliseconds. */
   public static readonly automationWatchInterval: number;
+  public static readonly automationsHeldFileName: string;
   /** How long an event waits for an answer from GitHub before it is dropped, in milliseconds. */
   public static readonly automationAskPeriod: number;
   /** With how many events waiting for a run TeamRun looks for no more. */
@@ -19165,6 +19166,7 @@ export interface ICheckpointsService {
   previewRestoreAsync(request: PreviewRequest, signal?: AbortSignal): Promise<PreviewResult>;
   restoreAsync(request: RestoreRequest, signal?: AbortSignal): Promise<RestoreResult>;
   deleteFolderAsync(request: DeleteFolderRequest, signal?: AbortSignal): Promise<DeleteFolderResult>;
+  deleteStorageAsync(request: DeleteStorageRequest, signal?: AbortSignal): Promise<DeleteFolderResult>;
   releaseFolderAsync(request: ReleaseFolderRequest, signal?: AbortSignal): Promise<void>;
   listAsync(request: ListRequest, signal?: AbortSignal): Promise<CheckpointList>;
 }
@@ -19596,6 +19598,16 @@ export declare class ReplyCheckpoints {
    * @throws {TimeoutException} When the delete takes longer than the delete deadline, with `Resources.deleteTimedOut`.
    */
   public deleteAsync(folder: WorkFolder, signal?: AbortSignal): Promise<boolean>;
+
+  /**
+   * Deletes the stored checkpoints of a folder by its identity, without reading or writing the folder itself.
+   * @param id The identity the checkpoints were taken under.
+   * @param signal Ends the delete when it aborts.
+   * @returns Whether they are deleted; `false` while an interrupted restore holds them up.
+   * @throws {Error} When the system refuses to move the store aside, or the signal aborts the delete.
+   * @throws {TimeoutException} When the delete takes longer than the delete deadline, with `Resources.deleteTimedOut`.
+   */
+  public deleteStoredAsync(id: string, signal?: AbortSignal): Promise<boolean>;
 
   /**
    * Asks the checkpoints module to stop watching the work folder, which keeps its checkpoints.
@@ -25869,6 +25881,8 @@ export declare class BranchPushStore {
 export declare enum OwedRemovalKind {
   /** A chat's own folder with its checkpoints, by the chat's id. */
   ChatFolder = "ChatFolder",
+  /** A forgotten project's checkpoints, by the project's id. */
+  ProjectCheckpoints = "ProjectCheckpoints",
   /** A chat's scratch folder, by the chat's id. */
   Scratch = "Scratch",
   /** A chat's pages, by the chat's id. */

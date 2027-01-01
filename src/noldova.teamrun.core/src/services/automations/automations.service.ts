@@ -100,7 +100,7 @@ export class AutomationsService implements IAutomationsService {
   public async listAsync(): Promise<AutomationsPayload> {
     const automations = await Promise.all((await this.store.listAsync()).map(async t => t.toAutomation(await this.offerOfAsync(t))));
     return new AutomationsPayload(automations, await this.store.listRunsAsync(), this.holding.signal.aborted || await this.store.isHeldAsync(),
-      this.engine.areAgentsStopped);
+      this.engine.areAgentsStopped, await this.store.isHoldUnsavedAsync());
   }
 
   public saveAsync(params: AutomationSaveParams): Promise<AutomationsPayload> {
@@ -219,6 +219,7 @@ export class AutomationsService implements IAutomationsService {
       const { areAgentsStopped } = this.engine;
       let isChanged = areAgentsStopped !== this.wereAgentsStopped;
       this.wereAgentsStopped = areAgentsStopped;
+      isChanged = await this.saveLateHoldAsync() || isChanged;
       isChanged = await this.moveToZoneAsync() || isChanged;
       isChanged = await this.settleAsync() || isChanged;
       for (const { id } of await this.store.listAsync())
@@ -261,6 +262,19 @@ export class AutomationsService implements IAutomationsService {
 
   private async saveHoldAsync(): Promise<void> {
     await this.store.holdAsync(true, Object.isNull(this.outstanding) ? null : await this.withdrawnAsync(this.outstanding));
+  }
+
+  private async saveLateHoldAsync(): Promise<boolean> {
+    if (!await this.store.isHoldUnsavedAsync())
+      return false;
+    try {
+      await this.saveHoldAsync();
+      return true;
+    }
+    catch (error) {
+      this.log?.write(Resources.formatAutomationsNotChecked(Resources.formatFailureKind(error)));
+      return false;
+    }
   }
 
   private async changeAsync(workAsync: () => Promise<void>, isUrgent: boolean = false): Promise<AutomationsPayload> {

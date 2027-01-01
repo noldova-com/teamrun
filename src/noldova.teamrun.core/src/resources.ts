@@ -194,6 +194,7 @@ export class Resources {
   public static readonly automationsTable: string = "automations";
   public static readonly automationRunsTable: string = "automationRuns";
   public static readonly automationsHeldPreference: string = "automationsHeld";
+  public static readonly automationsHeldFileName: string = "automations-held";
   public static readonly selectAutomations: string = "SELECT id, json FROM automations ORDER BY id";
   public static readonly upsertAutomation: string = "INSERT INTO automations (id, json, updatedAt) VALUES (?, ?, ?) "
     + "ON CONFLICT (id) DO UPDATE SET json = excluded.json, updatedAt = excluded.updatedAt";
@@ -4403,7 +4404,7 @@ export class Resources {
   }
 
   public static formatProjectCheckpointsKept(projectId: string, reason: string): string {
-    return `The checkpoints of the forgotten project ${projectId} were kept: ${reason}.`;
+    return `The checkpoints of the forgotten project ${projectId} were kept, and the next start tries again: ${reason}.`;
   }
 
   public static formatFolderNotReleased(folderId: string, reason: string): string {
@@ -4587,6 +4588,10 @@ export class Resources {
 
   public static formatZoneNotRead(kind: string): string {
     return `The computer's time zone couldn't be read: ${kind}`;
+  }
+
+  public static formatHoldNotMarked(kind: string): string {
+    return `The hold of the ${ProtocolResources.automationsWord} is saved neither in the database nor beside it: ${kind}`;
   }
 
   public static formatAutomationsNotChecked(kind: string): string {

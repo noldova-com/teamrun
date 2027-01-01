@@ -19,8 +19,10 @@ export class AutomationsPayload {
   public readonly runs: readonly AutomationRun[];
   public readonly isHeld: boolean;
   public readonly areAgentsStopped: boolean;
+  public readonly isHoldUnsaved: boolean;
 
-  public constructor(automations: readonly Automation[], runs: readonly AutomationRun[], isHeld: boolean, areAgentsStopped: boolean = false) {
+  public constructor(automations: readonly Automation[], runs: readonly AutomationRun[], isHeld: boolean, areAgentsStopped: boolean = false,
+    isHoldUnsaved: boolean = false) {
     if (new Set(automations.map(t => t.id)).size !== automations.length)
       throw new ArgumentException(Resources.automationTwice, Resources.automationsField);
 
@@ -28,13 +30,14 @@ export class AutomationsPayload {
     this.runs = [...runs];
     this.isHeld = isHeld;
     this.areAgentsStopped = areAgentsStopped;
+    this.isHoldUnsaved = isHoldUnsaved;
   }
 
   public static fromJson(value: unknown, path?: string): AutomationsPayload {
     const reader = JsonReader.fromValue(value, path);
     return new AutomationsPayload(reader.readObjectArray(Resources.automationsField).map(t => Automation.fromReader(t)),
       reader.readObjectArray(Resources.runsField).map(t => AutomationRun.fromReader(t)), reader.readBoolean(Resources.isHeldField),
-      reader.readBoolean(Resources.areAgentsStoppedField));
+      reader.readBoolean(Resources.areAgentsStoppedField), reader.readBoolean(Resources.isHoldUnsavedField));
   }
 
   public toJson(): JsonObject {
@@ -42,7 +45,8 @@ export class AutomationsPayload {
       [Resources.automationsField]: this.automations.map(t => t.toJson()),
       [Resources.runsField]: this.runs.map(t => t.toJson()),
       [Resources.isHeldField]: this.isHeld,
-      [Resources.areAgentsStoppedField]: this.areAgentsStopped
+      [Resources.areAgentsStoppedField]: this.areAgentsStopped,
+      [Resources.isHoldUnsavedField]: this.isHoldUnsaved
     };
   }
 }

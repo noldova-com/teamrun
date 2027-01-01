@@ -535,6 +535,32 @@ export class KeptSessionsTests {
   }
 
   @TestMethod
+  public async triesAForgottenProjectsCheckpointsAgainAtEachStartUntilTheyAreDeletedAndNeverThroughItsFolder(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const startAsync = async (): Promise<number> => {
+      await host.engine.sweepFoldersAsync(new AbortController().signal);
+      return (await host.context.owedRemovals.listAsync(OwedRemovalKind.ProjectCheckpoints)).length;
+    };
+    host.checkpoints.deleteError = new TypeError("held");
+    await KeptSessionsTests.succeedAsync(host, MethodName.ProjectForget, new ProjectIdParams(project.id).toJson());
+
+    const failed = await startAsync();
+    host.checkpoints.deleteError = null;
+    host.checkpoints.deleteOutcome = DeleteFolderOutcome.HeldUp;
+    const heldUp = await startAsync();
+    host.checkpoints.deleteOutcome = DeleteFolderOutcome.Deleted;
+    const deleted = await startAsync();
+    await startAsync();
+
+    Assert.areEqual("1,1,0", [failed, heldUp, deleted].join());
+    Assert.areEqual([project.id, project.id, project.id].join(), host.checkpoints.storageDeletes.map(t => t.identity).join());
+    Assert.areEqual(1, host.checkpoints.deletes.length, "Only the forget goes through the project's folder.");
+    Assert.areEqual(["TypeError", "TypeError", Resources.checkpointsHeldUpForProject].map(t => Resources.formatProjectCheckpointsKept(project.id, t)).join("\n"),
+      host.log.lines.join("\n"));
+  }
+
+  @TestMethod
   public async countsAProjectsOwnCheckpointsForItsForgetAndRefusesAnUnknownProject(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [counted, other] = [await host.openProjectAsync("alpha"), await host.openProjectAsync("beta")];
@@ -640,10 +666,11 @@ export class KeptSessionsTests {
     stop.abort();
 
     await host.engine.sweepFoldersAsync(stop.signal);
-    const kept = [KeptSessionsTests.foldersOf(host, "scratch").join(), host.checkpoints.deletes.length].join("|");
+    const kept = [KeptSessionsTests.foldersOf(host, "scratch").join(), host.checkpoints.deletes.length, host.checkpoints.storageDeletes.length].join("|");
     await host.engine.sweepFoldersAsync(new AbortController().signal);
 
-    Assert.areEqual(`${deleted.id}|0`, kept);
+    Assert.areEqual(`${deleted.id}|0|0`, kept);
+    Assert.areEqual(project.id, host.checkpoints.storageDeletes.map(t => t.identity).join());
     Assert.areEqual(deleted.id, host.checkpoints.deletes.map(t => t.folder.identity).join());
     Assert.areEqual(0, KeptSessionsTests.foldersOf(host, "scratch").length);
   }

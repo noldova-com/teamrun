@@ -174,16 +174,22 @@ export class KeptSessions {
     return !Object.isNull(chat) && Object.isNull(chat.projectId);
   }
 
-  public async releaseProjectAsync(project: Project): Promise<void> {
+  public releaseProjectAsync(project: Project): Promise<void> {
+    return this.releaseProjectCheckpointsAsync(project.id, t => t.deleteAsync(new WorkFolder(project.id, project.rootPath)));
+  }
+
+  private async releaseProjectCheckpointsAsync(projectId: string, deleteAsync: (checkpoints: ReplyCheckpoints) => Promise<boolean>): Promise<void> {
     if (Object.isNull(this.checkpoints))
       return;
     try {
-      if (!await this.checkpoints.deleteAsync(new WorkFolder(project.id, project.rootPath)))
-        this.log?.write(Resources.formatProjectCheckpointsKept(project.id, Resources.checkpointsHeldUpForProject));
+      if (await deleteAsync(this.checkpoints))
+        await this.context.owedRemovals.settleAsync(OwedRemovalKind.ProjectCheckpoints, [projectId]);
+      else
+        this.log?.write(Resources.formatProjectCheckpointsKept(projectId, Resources.checkpointsHeldUpForProject));
     }
     catch (error) {
       const reason = error instanceof TimeoutException ? Resources.projectDeleteTimedOut : Resources.formatFailureKind(error);
-      this.log?.write(Resources.formatProjectCheckpointsKept(project.id, reason));
+      this.log?.write(Resources.formatProjectCheckpointsKept(projectId, reason));
     }
   }
 
@@ -206,6 +212,9 @@ export class KeptSessions {
       for (const chatId of await owed.listAsync(OwedRemovalKind.ChatFolder))
         if (!signal.aborted)
           await this.releaseFolderAsync(chatId, signal);
+      for (const projectId of await owed.listAsync(OwedRemovalKind.ProjectCheckpoints))
+        if (!signal.aborted)
+          await this.releaseProjectCheckpointsAsync(projectId, t => t.deleteStoredAsync(projectId, signal));
       for (const chatId of await owed.listAsync(OwedRemovalKind.Scratch))
         if (!signal.aborted)
           await this.releaseScratchAsync(chatId);

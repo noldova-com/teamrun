@@ -18,6 +18,7 @@ import { AttachedFolderState, type Chat, ChatIdParams, ChatListParams, ErrorCode
 
 import { ChangeEntity } from "../../enums/change-entity.js";
 import { FolderState } from "../../enums/folder-state.js";
+import { OwedRemovalKind } from "../../enums/owed-removal-kind.js";
 import type { IChatsService } from "../../interfaces/i-chats.service.js";
 import type { IDraftsService } from "../../interfaces/i-drafts.service.js";
 import type { IEventSink } from "../../interfaces/i-event-sink.js";
@@ -193,6 +194,7 @@ export class ProjectsService implements IProjectsService {
     }
     await transaction.executeAsync(new SqlQuery(Resources.deleteProject, [params.projectId]));
     await this.context.notPutBack.removeAllAsync(project.id, transaction);
+    await this.context.owedRemovals.addAsync(OwedRemovalKind.ProjectCheckpoints, [project.id], transaction);
     await this.context.recordDeletionAsync(ChangeEntity.Project, project.id, transaction);
     await this.context.oweReclaimAsync(transaction);
     return deleted;

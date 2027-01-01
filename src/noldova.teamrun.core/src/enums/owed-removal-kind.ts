@@ -8,6 +8,7 @@
 
 export enum OwedRemovalKind {
   ChatFolder = "ChatFolder",
+  ProjectCheckpoints = "ProjectCheckpoints",
   Scratch = "Scratch",
   Pages = "Pages",
   Attachment = "Attachment"
