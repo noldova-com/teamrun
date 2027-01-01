@@ -80,6 +80,9 @@ export class Resources {
   public static readonly voiceBoxProgram: string = "/usr/bin/sandbox-exec";
   public static readonly voiceBoxArguments: readonly string[] = ["-p", "(version 1)(allow default)(deny network*)(deny lsopen)"];
   public static readonly voiceLineEvent: string = "line";
+  public static readonly voiceDataEvent: string = "data";
+  public static readonly voiceLineEnd: string = "\n";
+  public static readonly voiceLineMost: number = 4 * 1024 * 1024;
   public static readonly voiceErrorEvent: string = "error";
   public static readonly voiceIdleMilliseconds: number = 300_000;
   public static readonly voiceThreads: number = 2;

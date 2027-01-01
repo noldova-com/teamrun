@@ -69,6 +69,13 @@ export class VoiceProcess {
       const started = await this.context.startProcessAsync(new ProcessRequest(isBoxed ? Resources.voiceBoxProgram : process.execPath,
         isBoxed ? [...Resources.voiceBoxArguments, process.execPath, ...engine] : engine, this.folder.root, { [Resources.runAsNodeVariable]: Resources.runAsNodeValue }));
       createInterface({ input: started.output }).on(Resources.voiceLineEvent, (t: string) => this.read(t, start));
+      let length = 0;
+      started.output.on(Resources.voiceDataEvent, (t: Buffer) => {
+        const end = t.lastIndexOf(Resources.voiceLineEnd);
+        length = end < 0 ? length + t.length : t.length - end - 1;
+        if (length > Resources.voiceLineMost)
+          this.end(start);
+      });
       started.errors.resume();
       started.input.on(Resources.voiceErrorEvent, () => undefined);
       void started.exited.then(() => this.leave(start));
@@ -81,18 +88,27 @@ export class VoiceProcess {
   }
 
   private read(line: string, start: number): void {
-    if (Object.isNull(this.running) || start !== this.starts)
+    if (!this.isRunning(start))
       return;
     let message: JsonReader;
     try {
       message = JsonReader.parse(line);
     }
     catch {
-      void this.stopAsync();
+      this.end(start);
       return;
     }
     this.keep();
     this.onMessage(message);
+  }
+
+  private end(start: number): void {
+    if (this.isRunning(start))
+      void this.stopAsync();
+  }
+
+  private isRunning(start: number): boolean {
+    return !Object.isNull(this.running) && start === this.starts;
   }
 
   private leave(start: number): void {
