@@ -249,14 +249,15 @@ export class AccountOrdersTests {
   }
 
   @TestMethod
-  public async goesOnWithTheAccountThePersonUsesWhileAReplyLooksForTheNextOne(): Promise<void> {
+  public async startsOnTheAccountThePersonUsesWhileAReplyLooksForTheNextOne(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [work, spare, third] = await AccountOrdersTests.providersAsync(host);
     AccountOrdersTests.reset(host, spare, 1);
+    AccountOrdersTests.reset(host, work, 5, 100);
     host.timer.jump(2 * 3_600_000);
     await AccountOrdersTests.orderAsync(host, [work, spare, third]);
+    await host.engine.useAccountAsync(new ProviderIdParams(work.id));
     const bob = await AccountOrdersTests.teammateAsync(host, "Bob", work);
-    host.adapter.limits.set(work.id, new UsageLimit(null));
     const before: (string | null)[] = [];
     host.adapter.readPlanUsage = async (): Promise<null> => {
       before.push(await AccountOrdersTests.inUseAsync(host));
@@ -267,7 +268,7 @@ export class AccountOrdersTests {
     await AccountOrdersTests.askAsync(host, await host.createChatAsync(), bob);
 
     Assert.areEqual("Work", before.join());
-    Assert.areEqual("Work,Third", AccountOrdersTests.accountsOf(host));
+    Assert.areEqual("Third", AccountOrdersTests.accountsOf(host));
     Assert.areEqual("Third", await AccountOrdersTests.inUseAsync(host));
   }
 
@@ -641,9 +642,9 @@ export class AccountOrdersTests {
     return host.teammates.updateAsync(TeammateUpdateParams.of(id, { sustain: entries.length > 0, fallbacks }));
   }
 
-  private static reset(host: CoreHost, provider: Provider, hours: number): void {
+  private static reset(host: CoreHost, provider: Provider, hours: number, used: number = 10): void {
     const resetsAt = new Date(host.timer.now() + hours * 3_600_000).toISOString();
-    host.planUsage.record("fake", provider.id, [new PlanWindow(PlanWindowName.Weekly, 10, resetsAt)], new Date(host.timer.now()).toISOString());
+    host.planUsage.record("fake", provider.id, [new PlanWindow(PlanWindowName.Weekly, used, resetsAt)], new Date(host.timer.now()).toISOString());
   }
 
   private static async sendAsync(host: CoreHost, chat: Chat | null, teammate: Teammate): Promise<void> {
