@@ -68,6 +68,7 @@ export class FakeCodexAppServer {
   private terminateRefused: boolean = false;
   private unarchiveRefused: boolean = false;
   private busyTries: number = 0;
+  private archiveTries: number = 0;
   private forkTries: number = 0;
   private signedIn: boolean = false;
   private signedOut: boolean = false;
@@ -741,8 +742,21 @@ export class FakeCodexAppServer {
 
   private handleArchive(id: number | string, params: Json): void {
     const threadId = String(params["threadId"]);
+    this.archiveTries += 1;
+    FakeCodexAppServer.mark("archive-tries", String(this.archiveTries));
+    const refusal = process.env["TEAMRUN_FAKE_CODEX_ARCHIVE"];
+    if (refusal === "blocked" || refusal === "blockedOnce" && this.archiveTries < 2 || refusal === "blockedTwice" && this.archiveTries < 3) {
+      this.fail(id, -32603, "failed to archive session: the file is being used by another process");
+      return;
+    }
+
+    if (refusal === "busyTwice" && this.archiveTries < 3) {
+      this.fail(id, -32600, `thread ${threadId} already has an active writer`);
+      return;
+    }
+
     this.archives.push(threadId);
-    if (process.env["TEAMRUN_FAKE_CODEX_ARCHIVE"] === "fail" || (!this.loaded.has(threadId) && !this.stored.has(threadId))) {
+    if (refusal === "fail" || (!this.loaded.has(threadId) && !this.stored.has(threadId))) {
       this.fail(id, -32000, "archive refused");
       return;
     }

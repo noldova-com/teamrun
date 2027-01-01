@@ -2956,6 +2956,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Read-only turns use the latter even when the provider has its own servers on.
   Before a chat resumes or archives a thread on the other server, the adapter waits for its release and unloads it on the previous server.
   Unsubscribing alone can leave the writer lock in place, so the adapter remembers those threads and archives and restores the one that needs to move under its thread lock.
+  Stop ends that wait: a thread already archived on the previous server is still restored there, and the turn or command then ends as stopped and sends nothing.
   When the person switches between read-only and ordinary permissions, the adapter stops the thread's background commands and sub-agents and waits for them to end.
   A note in the chat and in the next prompt names each stopped task and explains why it stopped.
   The adapter keeps the selected permission mode separately from the temporary read-only mode used by Plan first.
@@ -5246,6 +5247,7 @@ The technical detail behind each one follows, by provider, where the person's te
   - `/rename <name>` runs `thread/name/set`, which names the thread in Codex's own list; `thread/metadata/update` takes no name.
     `thread/name/set` skips an archived thread and answers that it isn't found, so TeamRun then unarchives the thread and names it again.
   - `/archive` runs `thread/archive`; the chat's next message takes the thread out of the archive, as resuming an archived thread does.
+    When Codex can't take the thread yet, since something still holds it or its file, TeamRun asks up to three times, a second apart, as for a resume.
   - The last three start no turn and answer with a note; before the chat's first Codex reply, and `/rename` without a name, they answer with why in a note and send nothing.
 - Pi, "Other built-in commands": by Pi's RPC docs, `/settings`, `/model` and the other built-in commands work only in its interactive mode; `/llama` and `/mcp`, which its built-in extensions register and `get_commands` lists, act only there too.
 - Antigravity, "Other built-in commands" and "Custom commands, prompts and skills": the CLI 1.5.28's `available_commands_update` lists `/goal`, `/compact`, `/schedule`, `/browser`, `/plan`, `/grill-me`, `/learn`, `/agy-customizations`, `/antigravity-guide`, `/run-workflow` and `/swarm`, none of the person's own, and no `/logout`.
