@@ -270,6 +270,7 @@ import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-regis
 import { DatabaseDamage } from "../messages/database-damage.js";
 import { NodeTimer } from "../node-timer.js";
 import { AccountLimits } from "../sustain/account-limits.js";
+import { SharedSteps } from "../shared-steps.js";
 import { AccountOrders } from "../sustain/account-orders.js";
 import { SustainRouter } from "../sustain/sustain-router.js";
 import { SustainAttempts } from "../sustain/sustain-attempts.js";
@@ -2561,12 +2562,15 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     failures: unknown[]): Promise<void> {
     const reply = item.message;
     try {
+      await SharedSteps.startAsync();
       if (!item.run.isCancelled && !item.isEnded && Object.isNull(item.wake)) {
         const chat = await this.chats.findAsync(reply.chatId);
         const checked = checks.get(folder.path) ?? (Object.isNullOrUndefined(chat?.attachedFolder)
           ? this.projects.checkFolderAsync(folder.path, chat?.projectId ?? null) : this.projects.checkAttachedFolderAsync(folder.path));
         checks.set(folder.path, checked);
-        await this.replyTurns.failIfUnableAsync(item, folder, await checked, !Object.isNullOrUndefined(chat?.attachedFolder));
+        const state = await checked;
+        await SharedSteps.startAsync();
+        await this.replyTurns.failIfUnableAsync(item, folder, state, !Object.isNullOrUndefined(chat?.attachedFolder));
       }
       if (item.run.isCancelled)
         await this.replyStops.stopAsync(item);

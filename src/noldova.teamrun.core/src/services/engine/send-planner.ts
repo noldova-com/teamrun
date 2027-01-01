@@ -44,6 +44,7 @@ import type { OrganizationService } from "../organization/organization.service.j
 import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-registry.js";
 import { AttachmentNames } from "../removals/attachment-names.js";
 import { AttachmentRemovals } from "../removals/attachment-removals.js";
+import { SharedSteps } from "../shared-steps.js";
 import { UsedTeammates } from "../teammates/used-teammates.js";
 import type { AttachmentStore } from "./attachment-store.js";
 import type { ChatTitles } from "./chat-titles.js";
@@ -193,7 +194,8 @@ export class SendPlanner {
     const send = queued ?? new SavingSend(params.chatId, null, isFromPerson, mark, null, checkedReplyId, params.sendId);
     const runAsync = (): Promise<MessageSendResult> =>
       this.sendFollowedAsync(send, params, prompt, allowed, signal, outside, commandLine, revoked, place);
-    return Object.isNull(queued) ? this.savingSends.followAsync(send, Object.isNull(params.senderToken) ? signal : undefined, runAsync) : runAsync();
+    return Object.isNull(queued) ? this.savingSends.followAsync(send, Object.isNull(params.senderToken) ? signal : undefined,
+      () => SharedSteps.startAsync().then(runAsync)) : runAsync();
   }
 
   private async sendFollowedAsync(send: SavingSend, params: MessageSendParams, prompt: string | null, allowed: SendAllowance | null,
