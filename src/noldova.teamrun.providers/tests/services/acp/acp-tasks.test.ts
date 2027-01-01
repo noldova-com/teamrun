@@ -932,6 +932,30 @@ export class AcpTasksTests {
   }
 
   @TestMethod
+  public async stopsTheTurnAKeptGrokStartsInAModeThatAsksAfterTheSettingItsSessionOpenedWithWasCorrected(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = AcpTasksTests.adapter(host, host.idleTimer);
+    const listener = new RecordingTurnListener();
+    const reply = new RecordingTurnListener();
+    reply.decisions.push("yes");
+    listener.wakeTurn = new WakeTurn({}, false, () => false, "default");
+    const woken = listener.wakeTurn.follow(reply, new AbortController().signal);
+    const file = host.directory.resolve("person", ".claude", "settings.json");
+    mkdirSync(host.directory.resolve("person", ".claude"));
+    writeFileSync(file, '{"permissions":{"defaultMode":"auto"}}');
+
+    const opened = await adapter.runTurn(host.request("complete", null, null, null, null, "ask"), new RecordingTurnListener(), new AbortController().signal);
+    writeFileSync(file, '{"permissions":{"defaultMode":"default"}}');
+    const started = await adapter.runTurn(host.request("background", opened.nativeSessionId, null, null, null, "ask"), listener, new AbortController().signal);
+    AcpTasksTests.endTask(host, { wakeReason: "approve" });
+    await woken;
+
+    Assert.areEqual(JSON.stringify([TurnOutcome.Completed, TurnOutcome.Completed, 1]), JSON.stringify([opened.outcome, started.outcome, host.programs.started.length]));
+    Assert.isTrue(reply.texts.includes(Resources.formatWakeStoppedForInheritedMode(Resources.formatGrokInheritedMode(file, Resources.grokDefaultModeName))), reply.texts.join(" | "));
+    Assert.areEqual(0, reply.asks.length);
+  }
+
+  @TestMethod
   public async startsAFreshGrokForTheNextMessageAfterGrokRefusedTheSwitchOfATurnItStartedOnceItsOwnTurnEnded(): Promise<void> {
     await using host = new GrokTestHost();
     const adapter = AcpTasksTests.adapter(host, host.idleTimer, { ...host.environment, TEAMRUN_FAKE_ACP_SET_MODE: "fail-ask" });

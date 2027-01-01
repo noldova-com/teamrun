@@ -3508,7 +3508,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Grok also lets it go on after an error answer, so `AcpClient` answers a hook request it can't hand on or answer with the gate's refusal, never an error, in every chat: one past its 128 open requests, one under an id already open, one with no listener, and one whose answer fails.
   Grok also takes a permission mode from Claude Code's settings: the first `defaultMode` in `.claude/settings.local.json` and `.claude/settings.json` from the chat's folder up to the repository's root, then in the person's home.
   `bypassPermissions` and `auto` there let Grok run commands without asking, also when TeamRun starts it with `default`, so before each turn whose mode asks the person, Plan first included, the adapter reads those files (`GrokInheritedMode`) and, when one names such a mode, fails the turn before its session opens with `SettingUnavailableException`, naming the file.
-  A reply that Grok starts by itself in such a mode is stopped by what the turn that opened the session read.
+  A reply that Grok starts by itself in such a mode is stopped when the session's last turn, or an earlier one on the same kept session, read such a mode, since correcting the file doesn't change a Grok that is already running.
   `acceptEdits` there lets Grok edit files without asking, while its commands still ask, and stops no turn; the guide says so.
   Finding none of these modes doesn't prove that Grok asks: TeamRun doesn't know the permissions Grok applies.
   A read-only chat on a Grok whose `initialize` answer offers no such hook fails with `SettingUnavailableException`, naming its mode, since Grok's `allow` rules would otherwise answer without TeamRun; other chats run there as before.

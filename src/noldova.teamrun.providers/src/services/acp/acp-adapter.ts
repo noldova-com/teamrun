@@ -449,7 +449,7 @@ export class AcpAdapter implements IProviderAdapter {
       hooked = Object.isUndefined(this.agent.toolGate) || !Object.isNull(this.agent.toolGate.metaOf(initialized));
       if (!Object.isUndefined(readOnlyMode) && !hooked)
         throw new SettingUnavailableException(Resources.formatModeUnavailable(this.descriptor.displayName, readOnlyMode.name));
-      inherited = await this.agent.readInheritedModeAsync?.({ ...launchEnvironment, ...request.environment }, request.workingDirectory) ?? null;
+      inherited = await this.agent.readInheritedModeAsync?.({ ...launchEnvironment, ...request.environment }, request.workingDirectory) ?? taken?.inherited ?? null;
       if (!Object.isNull(inherited) && this.asksPerson(request))
         throw new SettingUnavailableException(Resources.formatMessageNotSent(this.inheritedReasonOf(inherited, request)));
       if (this.agent.authenticates && !this.canAuthenticate(initialized))
@@ -625,7 +625,7 @@ export class AcpAdapter implements IProviderAdapter {
       const confirmed = Object.isNull(confirming) || await this.confirm(confirming, signal);
       if (!Object.isNull(key))
         keeping = new AcpKeptSession(client, launchEnvironment, sessionId, key, JSON.stringify(params), initialized, started, toolsUnlisted, taken?.sender ?? sender,
-          served?.token ?? null, revoke, channel, commands, this.idleTimer, this.timings.idleLimit, this.timings.silenceLimit, t => void this.closeQuietly(t.client),
+          served?.token ?? null, revoke, channel, commands, inherited, this.idleTimer, this.timings.idleLimit, this.timings.silenceLimit, t => void this.closeQuietly(t.client),
           t => void this.stopKept(t));
       return new TurnResult(TurnOutcome.Completed, sessionId, confirmed ? observed : this.unconfirmed(observed, request.requested), null, turn.nativeTurnId);
     }

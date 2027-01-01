@@ -30,6 +30,7 @@ export class AcpKeptSession {
   public readonly revoke: () => void;
   public readonly channel: AcpChannel;
   public readonly commands: AcpCommands;
+  public readonly inherited: string | null;
   private readonly idle: Deadline;
   private readonly silence: Deadline;
   private readonly close: (kept: AcpKeptSession) => void;
@@ -37,8 +38,8 @@ export class AcpKeptSession {
   private retired: boolean = false;
 
   public constructor(client: AcpClient, environment: NodeJS.ProcessEnv, sessionId: string, key: string, params: string, initialized: JsonReader, started: JsonReader,
-    toolsUnlisted: boolean, sender: string | null, token: string | null, revoke: () => void, channel: AcpChannel, commands: AcpCommands, timer: ITimer, idleLimit: number, silenceLimit: number,
-    close: (kept: AcpKeptSession) => void, stopWork: (kept: AcpKeptSession) => void) {
+    toolsUnlisted: boolean, sender: string | null, token: string | null, revoke: () => void, channel: AcpChannel, commands: AcpCommands, inherited: string | null, timer: ITimer,
+    idleLimit: number, silenceLimit: number, close: (kept: AcpKeptSession) => void, stopWork: (kept: AcpKeptSession) => void) {
     this.client = client;
     this.environment = environment;
     this.sessionId = sessionId;
@@ -52,6 +53,7 @@ export class AcpKeptSession {
     this.revoke = revoke;
     this.channel = channel;
     this.commands = commands;
+    this.inherited = inherited;
     this.close = close;
     this.idle = new Deadline(timer, idleLimit, () => close(this));
     this.silence = new Deadline(timer, silenceLimit, () => stopWork(this));

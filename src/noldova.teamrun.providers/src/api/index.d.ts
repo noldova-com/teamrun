@@ -22136,6 +22136,12 @@ export declare class AcpKeptSession {
   public readonly commands: AcpCommands;
 
   /**
+   * The file whose permission setting lets the agent run commands without asking, as {@link IAcpAgent.readInheritedModeAsync} gave it for the session's last turn
+   * or, when it gave none, for an earlier one; `null` when it gave none for any.
+   */
+  public readonly inherited: string | null;
+
+  /**
    * Initializes the kept session.
    * @param client The agent process.
    * @param environment The environment the process was launched from.
@@ -22150,6 +22156,7 @@ export declare class AcpKeptSession {
    * @param revoke Revokes the kept token.
    * @param channel The last turn's channel, which tells whether background work runs.
    * @param commands The commands the agent listed for the session.
+   * @param inherited The file whose permission setting lets the agent run commands without asking, or `null`.
    * @param timer Tells the time for both limits.
    * @param idleLimit How long the session stays open with no turn and no background work, in milliseconds.
    * @param silenceLimit How long background work keeps the session open while it is silent, in milliseconds.
@@ -22157,7 +22164,7 @@ export declare class AcpKeptSession {
    * @param stopWork Stops the session's background work and closes it once the work falls silent.
    */
   public constructor(client: AcpClient, environment: NodeJS.ProcessEnv, sessionId: string, key: string, params: string, initialized: JsonReader, started: JsonReader,
-    toolsUnlisted: boolean, sender: string | null, token: string | null, revoke: () => void, channel: AcpChannel, commands: AcpCommands, timer: ITimer,
+    toolsUnlisted: boolean, sender: string | null, token: string | null, revoke: () => void, channel: AcpChannel, commands: AcpCommands, inherited: string | null, timer: ITimer,
     idleLimit: number, silenceLimit: number, close: (kept: AcpKeptSession) => void, stopWork: (kept: AcpKeptSession) => void);
 
   /** Whether no background work runs in the session. */
