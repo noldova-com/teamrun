@@ -24,12 +24,12 @@ A project's chat can also go to another project, and a teammate or a unit to ano
 **Move row up** and **Move row down**, Ctrl+Shift+↑ and ↓ (Cmd+Shift on macOS), move the selected row the same way.
 The order survives a restart.
 
-Forgetting a project removes that project and every chat under it from TeamRun, and deletes its checkpoints from disk.
+Forgetting a project removes that project and every chat under it from TeamRun, and then deletes its checkpoints.
+When that fails, TeamRun tries again at each start, and [Files without a chat](settings.md#files-without-a-chat) in Settings shows what is left.
 A checkpoint is a saved state of the project's files that a rewind can put back.
 The folder stays, and so do the files in it.
 TeamRun asks you first.
-The question names how many checkpoints it deletes.
-When the count can't be read, the question says any checkpoints the project has are deleted.
+The question names how many checkpoints the project has, or says "any checkpoints" when the count can't be read.
 When the project has none, the question says only that the project and its chats are removed.
 
 ### A missing folder
@@ -190,6 +190,7 @@ If another program changes a file while TeamRun puts it back, no version is lost
 The one that can't go to its place goes into a new folder in the project, "Files not put back".
 A line above the message box then says so in every chat of the project, until you choose **Done** in one of them or the folder is gone.
 If another program saves a file where there was none before, and TeamRun has to undo the rewind, the file stays where it is, and such a line says so.
+The same line can also name an incomplete copy that TeamRun made itself and couldn't remove.
 Click the folder's name to see it on your computer; the names of the files show while you point at the line, or when you reach it with Tab.
 If the folder stops responding for 60 seconds, the checkpoint or rewind fails.
 Check that the drive is available before trying again.

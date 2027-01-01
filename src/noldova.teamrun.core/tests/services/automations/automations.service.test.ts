@@ -1880,6 +1880,21 @@ export class AutomationsServiceTests {
   }
 
   @TestMethod
+  @TestData("note", Resources.automationKeyringNote, "-")
+  @TestData("unread", Resources.automationKeyringNote, "-")
+  @TestData("note", "Sign in first.", "Sign in first.")
+  @TestData("unread", "Sign in first.", "Sign in first.")
+  public async showsASavedNoteUnlessItSaysThatTheKeyringHasNotAnswered(field: string, saved: string, shown: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"), { watch: AutomationsServiceTests.WATCH });
+    await AutomationsServiceTests.executeAsync(host, `UPDATE automations SET json = json_set(json, '$.${field}', '${saved.replaceAll("'", "''")}')`);
+
+    const { automations } = await AutomationsServiceTests.serviceOf(host).listAsync();
+
+    Assert.areEqual(shown, automations.map(t => t.note ?? "-").join());
+  }
+
+  @TestMethod
   @TestData("signed out", "Sign in first.")
   @TestData("broken", Resources.automationWatchFailed)
   public async saysWhyGitHubIsNotReadUntilItIs(failure: string, note: string): Promise<void> {
@@ -2395,6 +2410,47 @@ export class AutomationsServiceTests {
     Assert.isTrue(shown.isHeld, "The window offers Resume.");
     Assert.isFalse(resumed.isHeld);
     Assert.isFalse(AutomationsPayload.fromJson(host.listener.last().payload).isHeld);
+  }
+
+  @TestMethod
+  public async tellsAnOpenWindowOfAHoldAlsoWhenAFinishedRunCannotBeUpdated(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+    host.timer.advance(AutomationsServiceTests.HOUR);
+    await host.automations.checkAsync();
+    await host.engine.waitForIdle();
+    await AutomationsServiceTests.executeAsync(host,
+      "CREATE TRIGGER refused BEFORE UPDATE ON automationRuns BEGIN SELECT RAISE(ABORT, 'the disk is full'); END");
+    const told = host.listener.count(EventName.AutomationsChanged);
+
+    const refusal = AutomationsServiceTests.messageOf(await host.automations.holdAsync(new AutomationHoldParams(true)).catch((error: unknown) => error));
+
+    Assert.isTrue(refusal.includes("the disk is full"), refusal);
+    Assert.areEqual(1, host.listener.count(EventName.AutomationsChanged) - told);
+    Assert.isTrue(AutomationsPayload.fromJson(host.listener.last().payload).isHeld, "The window offers Resume.");
+  }
+
+  @TestMethod
+  public async reportsWhyAFinishedRunCannotBeUpdatedAndGoesOnWhenNoWindowCanBeToldEither(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+    host.timer.advance(AutomationsServiceTests.HOUR);
+    await host.automations.checkAsync();
+    await host.engine.waitForIdle();
+    await AutomationsServiceTests.executeAsync(host,
+      "CREATE TRIGGER refused BEFORE UPDATE ON automationRuns BEGIN SELECT RAISE(ABORT, 'the disk is full'); END");
+    const automations = new AutomationsService(host.context, host.engine, host.chats, host.messages, host.projects, host.teammates, host.zone,
+      host.automationWatcher, { publish: () => { throw new RangeError("no window"); } }, host.timer, host.log);
+    automations.start();
+    await AutomationsServiceTests.waitsAgainAsync(host, 0);
+    const { begun } = host.timer;
+
+    const refusal = AutomationsServiceTests.messageOf(await automations.holdAsync(new AutomationHoldParams(true)).catch((error: unknown) => error));
+    await AutomationsServiceTests.waitsAgainAsync(host, begun);
+    await automations.stopClockAsync();
+
+    Assert.isTrue(refusal.includes("the disk is full"), refusal);
+    Assert.areEqual(1, host.log.lines.filter(t => t === "The automations couldn't be checked: RangeError").length);
   }
 
   @TestMethod

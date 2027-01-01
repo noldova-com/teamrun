@@ -86,6 +86,10 @@ export class MessagesService implements IMessagesService {
     return this.table.reader.readAll(await this.table.queryAsync(query, transaction));
   }
 
+  public async whenFreeAsync(): Promise<void> {
+    await this.context.database.connection.queryAsync(new SqlQuery(Resources.selectNothing)).catch(() => []);
+  }
+
   public async listFirstAsync(params: MessageListParams): Promise<readonly Message[]> {
     if (params.kinds.length > 0)
       return this.listAsync(params);
@@ -103,7 +107,7 @@ export class MessagesService implements IMessagesService {
     return this.table.reader.readAll(await this.table.queryAsync(new MessageQuery(Resources.selectMessagesTakenIn, [chatId, since, JSON.stringify(replyIds)], MessageReach.none), transaction));
   }
 
-  public async pageAsync(params: MessagePageParams, transaction?: SqlTransaction, signal: AbortSignal = new AbortController().signal): Promise<MessagePage> {
+  public async pageAsync(params: MessagePageParams, transaction?: SqlTransaction, signal?: AbortSignal): Promise<MessagePage> {
     if (Object.isUndefined(transaction)) {
       await StepPace.hearStopAsync(signal);
       return DatabaseDamage.recoverAsync(() => this.table.readInTransactionAsync(t => this.readPageAsync(params, t, signal)),
@@ -112,8 +116,8 @@ export class MessagesService implements IMessagesService {
     return this.readPageAsync(params, transaction, signal);
   }
 
-  private async readPageAsync(params: MessagePageParams, transaction: SqlTransaction | undefined, signal: AbortSignal): Promise<MessagePage> {
-    signal.throwIfAborted();
+  private async readPageAsync(params: MessagePageParams, transaction: SqlTransaction | undefined, signal: AbortSignal | undefined): Promise<MessagePage> {
+    signal?.throwIfAborted();
     const messages = params.foldsReplies && !Object.isUndefined(transaction) && !await this.readsWholeAsync(params, transaction)
       ? await this.lightPages.readAsync(params, transaction, signal) : await this.readWholeAsync(params, transaction, signal);
     await StepPace.hearStopAsync(signal);
@@ -132,7 +136,8 @@ export class MessagesService implements IMessagesService {
       [chatId, beforeSequence - limit, beforeSequence, Resources.lightCopyFormat], MessageReach.none), transaction);
   }
 
-  private async readWholeAsync(params: MessagePageParams, transaction: SqlTransaction | undefined, signal: AbortSignal): Promise<readonly Message[]> {
+  private async readWholeAsync(params: MessagePageParams, transaction: SqlTransaction | undefined,
+    signal: AbortSignal | undefined): Promise<readonly Message[]> {
     const length = params.shortensSteps ? Resources.shortenedReadLength : Resources.messageReadLength;
     const most = params.shortensSteps ? length : ProtocolResources.messagePageLength;
     const after = params.isAround ? Number(params.afterSequence) - 1 : params.afterSequence;
@@ -718,12 +723,12 @@ export class MessagesService implements IMessagesService {
     return record.readNullableString(Resources.folderColumn) ?? this.context.chatFolders.pathOf(chatId);
   }
 
-  private recordsAsync(read: MessagePageRead, transaction: SqlTransaction | undefined, signal: AbortSignal): Promise<readonly DataRecord[]> {
+  private recordsAsync(read: MessagePageRead, transaction: SqlTransaction | undefined, signal: AbortSignal | undefined): Promise<readonly DataRecord[]> {
     return Object.isUndefined(transaction) ? this.pages.readAsync(read, signal) : this.table.queryAsync(read.query, transaction, signal);
   }
 
   private async listFoldedAsync(params: MessagePageParams, read: readonly Message[], transaction: SqlTransaction | undefined,
-    signal: AbortSignal): Promise<readonly Message[]> {
+    signal: AbortSignal | undefined): Promise<readonly Message[]> {
     const edge = read.at(-1);
     if (Object.isUndefined(edge) || read.length >= params.limit)
       return [];

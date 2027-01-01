@@ -2926,6 +2926,10 @@ export class Resources {
   public static readonly providerUpdatesAsk: string = "Ask";
   public static readonly updateChecksSetting: string = "desktop.updateChecks";
   public static readonly updateChecksOnRequest: string = "OnRequest";
+  public static readonly updateChecksAtStart: string = "AtStart";
+  public static readonly installsLaterStart: string = "at a later start";
+  public static readonly installsNextCheck: string = "at the next check";
+  public static readonly installsToday: string = "today";
   public static readonly signInCheckMilliseconds: number = 300_000;
   public static readonly noEnabledProviders: string = "None is enabled.";
   public static readonly noProviders: string = "None yet. Add one found below, or choose Add provider.";
@@ -2996,7 +3000,7 @@ export class Resources {
   public static readonly noOwnMcpServers: string = "None set up";
   public static readonly ownMcpServersNotOffered: string = "Can't list them";
   public static readonly ownMcpServersUsesOwn: string = "uses its own while on";
-  public static readonly ownMcpServersHeld: string = "Can't use their own servers in TeamRun yet";
+  public static readonly ownMcpServersHeld: string = "No switch in TeamRun";
   public static readonly ownMcpServerNamesShown: number = 3;
   public static readonly ownMcpHeldReasonsId: string = "nol-teamrun-own-mcp-held-reasons";
   public static readonly whyLabel: string = "Why";
@@ -4693,13 +4697,14 @@ export class Resources {
   }
 
   public static formatNotPutBack(folders: readonly FilesNotPutBack[]): string {
-    return folders.map(t => t.isInPlace ? Resources.formatLeftInPlace(t.paths)
+    return folders.map(t => t.isInPlace ? Resources.formatLeftInPlace(t.paths, Resources.formatNotPutBackFiles(t.paths))
       : `${Resources.formatOtherVersions(t.paths)} in the folder “${t.folder}”.`).join(" ");
   }
 
   public static formatNotPutBackCount({ isInPlace, paths }: NotPutBackNotice): string {
     if (isInPlace)
-      return `${Resources.formatSavedMeanwhile(paths, paths.length > 1 ? `${paths.length} files` : Resources.formatNotPutBackFiles(paths))} in`;
+      return `${Resources.formatLeftInPlace(paths, paths.length > 1 ? `${paths.length} files` : Resources.formatNotPutBackFiles(paths))} `
+        + `Look at ${paths.length === 1 ? "it" : "them"} in`;
     return `${paths.length > 1 ? `Other versions of ${paths.length} files are` : Resources.formatOtherVersions(paths)} in the folder`;
   }
 
@@ -4729,12 +4734,9 @@ export class Resources {
     return paths.length === 1 ? `Another version of ${names} is` : `Other versions of ${names} are`;
   }
 
-  private static formatLeftInPlace(paths: readonly string[]): string {
-    return `${Resources.formatSavedMeanwhile(paths, Resources.formatNotPutBackFiles(paths))} where that app saved ${paths.length === 1 ? "it" : "them"}.`;
-  }
-
-  private static formatSavedMeanwhile(paths: readonly string[], names: string): string {
-    return `Another app saved ${names} while TeamRun was putting files back. ${paths.length === 1 ? "It's" : "They're"} still`;
+  private static formatLeftInPlace(paths: readonly string[], names: string): string {
+    const [saved, subject] = paths.length === 1 ? ["it", "it"] : ["them", "they"];
+    return `TeamRun left ${names} in place while it was putting files back. Another app may have saved ${saved}, or ${subject} may be incomplete.`;
   }
 
   private static formatNotPutBackFiles(paths: readonly string[]): string {
@@ -5379,14 +5381,14 @@ export class Resources {
   }
 
   public static formatForgetText(name: string, checkpoints: number | null = null): string {
+    const removed = `"${name}" and every chat under it are removed from TeamRun.`;
+    const kept = "The folder itself stays.";
     if (checkpoints === 0)
-      return `"${name}" and every chat under it are removed from TeamRun. The folder itself stays.`;
-    if (Object.isNull(checkpoints))
-      return `"${name}" and every chat under it are removed from TeamRun, and any checkpoints it has, the saved states of its files that a rewind can put `
-        + "back, are deleted from disk. The folder itself stays.";
-    const named = checkpoints === 1 ? "its checkpoint, the saved state of its files that a rewind can put back, is"
-      : `its ${checkpoints} checkpoints, the saved states of its files that a rewind can put back, are`;
-    return `"${name}" and every chat under it are removed from TeamRun, and ${named} deleted from disk. The folder itself stays.`;
+      return `${removed} ${kept}`;
+    const named = Object.isNull(checkpoints) ? "any checkpoints it has, the saved states"
+      : checkpoints === 1 ? "its checkpoint, the saved state" : `its ${checkpoints} checkpoints, the saved states`;
+    return `${removed} TeamRun then deletes ${named} of its files that a rewind can put back. If that fails, it tries again at each start, and Settings shows `
+      + `what is left under “${Resources.unusedFilesTitle}”. ${kept}`;
   }
 
   public static formatShowMore(count: number): string {
@@ -5889,8 +5891,12 @@ export class Resources {
     return Object.isNull(known) || Object.isNull(updates) ? known ?? updates : `${known}${Resources.titleSeparator}${updates}`;
   }
 
-  public static formatKindUpdate(version: string): string {
-    return `version ${version} is available`;
+  public static formatInstallsOn(date: string): string {
+    return `on ${date}`;
+  }
+
+  public static formatKindUpdate(version: string, installs: string | null): string {
+    return Object.isNull(installs) ? `version ${version} is available` : `version ${version} installs itself ${installs}`;
   }
 
   public static formatKindInstalledNote(version: string | null): string {

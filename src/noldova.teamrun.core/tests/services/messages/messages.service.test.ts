@@ -365,6 +365,26 @@ export class MessagesServiceTests {
   }
 
   @TestMethod
+  public async readsAPageWithoutASignalInOneTurn(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const chat = await host.createChatAsync();
+    await host.messages.insertAsync(new Message("m1", chat.id, 1, MessageAuthor.User, null, MessageStatus.Completed, [], null, "t", null, "t"));
+    const isLater: boolean[] = [];
+    let hasTurnPassed = false;
+    using _ = new StatementTrap(host.context.database.connection, t => {
+      if (isLater.length === 0)
+        setImmediate(() => hasTurnPassed = true);
+      isLater.push(hasTurnPassed);
+      return t;
+    });
+
+    await host.messages.pageAsync(new MessagePageParams(chat.id, null, null, 50));
+
+    Assert.isTrue(isLater.length > 3, String(isLater.length));
+    Assert.isFalse(isLater.includes(true), isLater.join());
+  }
+
+  @TestMethod
   public async runsNoStatementOfAPageReadCancelledBeforeOrWhileItWaitsForTheConnection(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();

@@ -71,7 +71,8 @@ export class ProviderKindsService implements IProviderKindsService {
   private readonly keepSetting: ((providerId: string, list: ProviderModelList) => void) | null;
   private readonly lastUpdates: Map<string, ProviderUpdateRecord> = new Map();
   private readonly checkListeners: ((checked: CheckedKind) => void)[] = [];
-  private readonly endListeners: ((kind: string, version: string | null) => void)[] = [];
+  private readonly updateListeners: ((kind: string, version: string) => void)[] = [];
+  private readonly cancelListeners: ((kind: string, version: string) => void)[] = [];
   private listed: boolean = false;
 
   public constructor(registry: ProviderKindRegistry, providers: IProvidersService, events: IEventSink, updateChecks: IToolUpdateChecks,
@@ -166,12 +167,19 @@ export class ProviderKindsService implements IProviderKindsService {
     this.checkListeners.push(listener);
   }
 
-  public onEnded(listener: (kind: string, version: string | null) => void): void {
-    this.endListeners.push(listener);
+  public onUpdated(listener: (kind: string, version: string) => void): void {
+    this.updateListeners.push(listener);
+  }
+
+  public onCancelled(listener: (kind: string, version: string) => void): void {
+    this.cancelListeners.push(listener);
   }
 
   public noteUpdated(record: ProviderUpdateRecord): void {
+    const before = this.installsAt(record.kind);
     this.lastUpdates.set(record.kind, record);
+    if (this.installsAt(record.kind) !== before)
+      this.publish(record.kind, this.requireInstallation(record.kind));
   }
 
   public async updateAsync(kind: string, version: string, unasked: IUnaskedUpdate): Promise<ProviderUpdateOutcome> {
@@ -342,6 +350,7 @@ export class ProviderKindsService implements IProviderKindsService {
 
   private async run(kind: string, installation: IProviderKindInstallation, run: ProviderKindInstallRun): Promise<ProviderKindInstallation> {
     const before = this.versions.get(kind) ?? ProviderKindVersions.unknown;
+    const update = installation.isInstalled ? run.wanted ?? before.update : null;
     let hold: Disposable | null = null;
     let work: Disposable | null = null;
     try {
@@ -365,10 +374,10 @@ export class ProviderKindsService implements IProviderKindsService {
       work?.[Symbol.dispose]();
       hold?.[Symbol.dispose]();
       this.installs.delete(kind);
-      if (!Object.isNull(before.installed) && run.outcome === ProviderUpdateOutcome.Updated)
-        this.endUpdate(kind, run.installed);
-      if (!Object.isNull(before.installed) && run.outcome === ProviderUpdateOutcome.Cancelled && run.controller.signal.aborted)
-        this.endUpdate(kind, null);
+      if (!Object.isNull(update) && run.outcome === ProviderUpdateOutcome.Updated)
+        ProviderKindsService.tell(this.updateListeners, kind, run.installed ?? update);
+      if (!Object.isNull(update) && run.outcome === ProviderUpdateOutcome.Cancelled && run.controller.signal.aborted)
+        ProviderKindsService.tell(this.cancelListeners, kind, update);
       this.publish(kind, installation);
       const isUnasked = run.looksAgain && this.updateChecks.takeCheck();
       void this.readVersions(kind, installation, isUnasked || (run.looksAgain && run.outcome === ProviderUpdateOutcome.Superseded), isUnasked);
@@ -430,8 +439,8 @@ export class ProviderKindsService implements IProviderKindsService {
     }
   }
 
-  private endUpdate(kind: string, version: string | null): void {
-    for (const listener of this.endListeners)
+  private static tell(listeners: readonly ((kind: string, version: string) => void)[], kind: string, version: string): void {
+    for (const listener of listeners)
       listener(kind, version);
   }
 
@@ -518,11 +527,17 @@ export class ProviderKindsService implements IProviderKindsService {
         null, run.waits);
     if (installation.isInstalled)
       return new ProviderKindInstallation(kind, ProviderKindInstallState.Installed, this.failures.get(kind) ?? null, 0, 0, versions.installed, versions.update, true,
-        null, installation.foundPath ?? null, versions.notice, false, last?.updatedVersion ?? null, ProviderKindsService.timeOf(last?.updatedAt ?? null));
+        null, installation.foundPath ?? null, versions.notice, false, last?.updatedVersion ?? null, ProviderKindsService.timeOf(last?.updatedAt ?? null), this.installsAt(kind));
     const unavailable = installation.unavailable;
     return Object.isNull(unavailable)
       ? new ProviderKindInstallation(kind, ProviderKindInstallState.NotInstalled, this.failures.get(kind) ?? installation.notInstalledReason ?? null)
       : new ProviderKindInstallation(kind, ProviderKindInstallState.Unavailable, unavailable, 0, 0, null, null, true, installation.missingTool);
+  }
+
+  private installsAt(kind: string): string | null {
+    const last = this.lastUpdates.get(kind);
+    const update = this.versions.get(kind)?.update ?? null;
+    return Object.isUndefined(last) || Object.isNull(update) || last.version !== update ? null : ProviderKindsService.timeOf(last.installsAt());
   }
 
   private publish(kind: string, installation: IProviderKindInstallation): void {

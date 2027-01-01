@@ -27,11 +27,12 @@ export class ProviderKindInstallation {
   public readonly waits: boolean;
   public readonly updatedVersion: string | null;
   public readonly updatedAt: string | null;
+  public readonly installsAt: string | null;
 
   public constructor(kind: string, state: ProviderKindInstallState, reason: string | null = null, received: number = 0, total: number = 0,
     version: string | null = null, update: string | null = null, cancellable: boolean = true, missingTool: string | null = null,
     foundPath: string | null = null, notice: string | null = null, waits: boolean = false, updatedVersion: string | null = null,
-    updatedAt: string | null = null) {
+    updatedAt: string | null = null, installsAt: string | null = null) {
     ArgumentException.throwIfNullOrWhitespace(kind, Resources.kindField);
 
     this.kind = kind;
@@ -48,6 +49,7 @@ export class ProviderKindInstallation {
     this.waits = waits;
     this.updatedVersion = updatedVersion;
     this.updatedAt = updatedAt;
+    this.installsAt = installsAt;
   }
 
   public static fromJson(value: unknown, path?: string): ProviderKindInstallation {
@@ -66,7 +68,8 @@ export class ProviderKindInstallation {
       reader.hasField(Resources.noticeField) ? reader.readNullableString(Resources.noticeField) : null,
       reader.hasField(Resources.waitsField) && reader.readBoolean(Resources.waitsField),
       reader.hasField(Resources.updatedVersionField) ? reader.readNullableString(Resources.updatedVersionField) : null,
-      reader.hasField(Resources.updatedAtField) ? reader.readNullableString(Resources.updatedAtField) : null);
+      reader.hasField(Resources.updatedAtField) ? reader.readNullableString(Resources.updatedAtField) : null,
+      reader.hasField(Resources.installsAtField) ? reader.readNullableString(Resources.installsAtField) : null);
   }
 
   public toJson(): JsonObject {
@@ -84,7 +87,8 @@ export class ProviderKindInstallation {
       [Resources.noticeField]: this.notice,
       [Resources.waitsField]: this.waits,
       [Resources.updatedVersionField]: this.updatedVersion,
-      [Resources.updatedAtField]: this.updatedAt
+      [Resources.updatedAtField]: this.updatedAt,
+      [Resources.installsAtField]: this.installsAt
     };
   }
 }

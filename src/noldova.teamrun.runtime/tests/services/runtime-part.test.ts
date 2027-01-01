@@ -1331,7 +1331,7 @@ export class RuntimePartTests {
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, "a");
     }
-    const owed = [["ChatFolder", "gone"], ["Scratch", "gone"], ["Pages", "gone"], ["Attachment", "draft-files/gone"], ["Attachment", "waiting-files/gone"],
+    const owed = [["ChatFolder", "gone"], ["ProjectCheckpoints", "gone"], ["Scratch", "gone"], ["Pages", "gone"], ["Attachment", "draft-files/gone"], ["Attachment", "waiting-files/gone"],
       ["Attachment", "gone.txt"]];
     for (const [kind, name] of owed)
       database.run("INSERT INTO owedRemovals (kind, name) VALUES (?, ?)", kind ?? null, name ?? null);
@@ -3277,14 +3277,20 @@ export class RuntimePartTests {
   }
 
   @TestMethod
-  public async startsAnAutomationForWhatTheGitHubModuleFinds(): Promise<void> {
+  public async startsAnAutomationForWhatTheGitHubModuleFindsAsSoonAsTheKeptSignInsWereRead(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     const asked: string[] = [];
     const opened = { id: "7", number: 7, isPullRequest: false, canWrite: true, isOwn: false, isOnOwnItem: false, actorId: "3", isFromFork: false };
+    const keyring = Promise.withResolvers<void>();
+    const waiting = Promise.withResolvers<void>();
     context.publishService("git-github.repositoryEvents", {
+      waitForSignInsAsync: (): Promise<void> => {
+        waiting.resolve();
+        return keyring.promise;
+      },
       readAsync: (host: string, path: string, kind: string): Promise<object> => {
         asked.push(`${host} ${path} ${kind}`);
         return Promise.resolve({ rows: [opened], until: "after 7", restart: null, repositoryId: "1", accountId: "2", isSignedIn: true });
@@ -3297,12 +3303,62 @@ export class RuntimePartTests {
     const adapter = new ChangingAdapter(context);
     const part = await RuntimePartTests.startWatchingAsync(context, adapter, directory.path);
 
+    await BoundedWait.endAsync(waiting.promise);
+    const whileWaiting = AutomationsPayload.fromJson(await RuntimePartTests.callAsync(context, "teamrun.automationList", null));
+    const askedWhileWaiting = asked.length;
+    keyring.resolve();
     const told = await RuntimePartTests.automationsAsync(context, t => t.runs.length > 0);
     await part.deactivateAsync();
 
+    Assert.areEqual("true null", whileWaiting.automations.map(t => `${String(t.isOn)} ${String(t.note)}`).join());
+    Assert.areEqual(0, askedWhileWaiting);
     Assert.areEqual("github.com sample/trial IssueOpened,github.com sample/trial 1 2 3", asked.join());
     Assert.areEqual("true null", told.automations.map(t => `${String(t.isOn)} ${String(t.note)}`).join());
     Assert.isTrue(told.runs[0]?.reason?.includes("issue 7") ?? false, String(told.runs[0]?.reason));
+  }
+
+  @TestMethod
+  @TestData("note")
+  @TestData("unread")
+  public async showsNoKeyringNoteThatWasSavedBeforeARestartWhileTheKeptSignInsAreReadAndAfterwards(field: string): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const earlier = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const earlierPart = await RuntimePartTests.startWatchingAsync(earlier, new ChangingAdapter(earlier), directory.path);
+    await RuntimePartTests.automationsAsync(earlier, t => !Object.isNull(t.automations[0]?.note ?? null));
+    await earlierPart.deactivateAsync();
+    database.run(`UPDATE automations SET json = json_set(json, '$.unread', NULL, '$.${field}', ?)`, Resources.automationKeyringNote);
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const keyring = Promise.withResolvers<void>();
+    const waiting = Promise.withResolvers<void>();
+    const read = Promise.withResolvers<void>();
+    context.publishService("git-github.repositoryEvents", {
+      waitForSignInsAsync: (): Promise<void> => {
+        waiting.resolve();
+        return keyring.promise;
+      },
+      readAsync: (): Promise<object> => {
+        read.resolve();
+        return Promise.resolve({ rows: [], until: "1", restart: null, repositoryId: "1", accountId: "2", isSignedIn: true });
+      },
+      checkActorsAsync: () => Promise.reject(new Error("Not expected"))
+    });
+    const registry = new ProviderKindRegistry();
+    registry.register(new ChangingAdapter(context));
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    const notesAsync = async (): Promise<string> => AutomationsPayload.fromJson(await RuntimePartTests.callAsync(context, "teamrun.automationList", null))
+      .automations.map(t => String(t.note)).join();
+
+    await part.activateAsync(context);
+    await BoundedWait.endAsync(waiting.promise);
+    const whileWaiting = await notesAsync();
+    keyring.resolve();
+    await BoundedWait.endAsync(read.promise);
+    const afterwards = await notesAsync();
+    await part.deactivateAsync();
+
+    Assert.areEqual("null null", `${whileWaiting} ${afterwards}`);
   }
 
   @TestMethod

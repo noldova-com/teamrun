@@ -94,6 +94,7 @@ export class ParticipantContext {
     let covered: HandoverSummary | null = null;
     let coveredBy: Message | null = null;
     let endedLate = false;
+    const steps = await SharedSteps.startAsync(this.messages);
     while (!done) {
       const page: MessagePage = !Object.isNull(late) ? late
         : await this.messages.pageAsync(new MessagePageParams(reply.chatId, before, null, Resources.contextPageSize));
@@ -197,8 +198,10 @@ export class ParticipantContext {
       const [earliest] = page.messages;
       if (Object.isUndefined(earliest) || !page.hasEarlier)
         done = true;
-      else
+      else {
         before = earliest.sequence;
+        await steps.nextAsync();
+      }
     }
     const text = this.askedTextOf(sent, reply, teammates) + await this.flagsPromptAsync(sent, reply, edits);
     const ordered = (): string => [...lines].sort((a, b) => a[0] - b[0]).map(t => t[1]).join(Resources.transcriptSeparator);
@@ -521,7 +524,7 @@ export class ParticipantContext {
   }
 
   private async listBeforeAsync(reply: Message): Promise<readonly Message[]> {
-    const steps = await SharedSteps.startAsync();
+    const steps = await SharedSteps.startAsync(this.messages);
     const read = new Map<string, Message>();
     for (let after = -1, count = 1; count > 0 && after < reply.sequence - 1;) {
       const part = await this.messages.listFirstAsync(new MessageListParams(reply.chatId, after < 0 ? null : after));
@@ -590,7 +593,7 @@ export class ParticipantContext {
     }
     const steers = ParticipantContext.steersOf(chat.filter(t => t.id !== sentId), whole, through);
     const placed = new Set([...steers.values()].flat());
-    const steps = await SharedSteps.startAsync();
+    const steps = await SharedSteps.startAsync(this.messages);
     const turns: HandoverTurn[] = [];
     for (const t of chat.filter(u => u.id !== sentId && !placed.has(u))) {
       await steps.nextWhenLongAsync();

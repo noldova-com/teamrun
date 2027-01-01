@@ -200,7 +200,7 @@ export class SendPlanner {
       this.sendFollowedAsync(send, params, prompt, allowed, signal, outside, marked, revoked, waitingId, place, askedIn);
     if (!Object.isNull(queued))
       return runAsync();
-    return Object.isNull(params.senderToken) ? this.savingSends.followAsync(send, signal, () => SharedSteps.joinAsync().then(runAsync))
+    return Object.isNull(params.senderToken) ? this.savingSends.followAsync(send, signal, () => SharedSteps.joinAsync(this.messages).then(runAsync))
       : this.savingSends.followAsync(send, undefined, runAsync);
   }
 

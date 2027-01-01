@@ -2672,6 +2672,7 @@ export class Resources {
   public static readonly unsupportedServerRequestCode: number = -32601;
   public static readonly unknownMethodCode: number = -32601;
   public static readonly codexInvalidRequestCode: number = -32600;
+  public static readonly codexInternalErrorCode: number = -32603;
   public static readonly serverRequestFailedCode: number = -32000;
 
   public static readonly claudeAllowDecision: string = "allow";

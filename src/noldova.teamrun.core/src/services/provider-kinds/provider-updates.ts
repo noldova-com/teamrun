@@ -54,12 +54,9 @@ export class ProviderUpdates implements Disposable, IUnaskedUpdate {
       this.records.set(record.kind, record);
       this.kinds.noteUpdated(record);
     }
-    this.kinds.onChecked(t => this.enqueue(() => this.takeAsync(t)));
-    this.kinds.onEnded((kind, version) => this.enqueue(() => {
-      const record = this.recordOf(kind);
-      this.notices.withdraw(kind);
-      return this.saveAsync(Object.isNull(version) ? record.cancelled() : record.updated(version, this.timer.now()));
-    }));
+    this.kinds.onChecked(t => this.take(t));
+    this.kinds.onUpdated((kind, version) => this.end(this.recordOf(kind).updated(version, this.timer.now())));
+    this.kinds.onCancelled((kind, version) => this.end(this.recordOf(kind).seen(version, this.timer.now()).cancelled()));
     this.settings.onChanged(() => {
       if (!this.isWanted)
         this.kinds.dropUnasked();
@@ -100,7 +97,7 @@ export class ProviderUpdates implements Disposable, IUnaskedUpdate {
     return Math.min(Resources.providerUpdateCheckInterval, ...left);
   }
 
-  private async takeAsync(checked: CheckedKind): Promise<void> {
+  private take(checked: CheckedKind): void {
     if (this.stopping.signal.aborted)
       return;
     const now = this.timer.now();
@@ -109,22 +106,27 @@ export class ProviderUpdates implements Disposable, IUnaskedUpdate {
     if (record !== before) {
       if (!Object.isNull(before.offeredVersion))
         this.notices.withdraw(checked.kind);
-      await this.saveAsync(record);
+      this.save(record);
       this.pause.abort();
     }
     if (!checked.isUnasked || Object.isNull(record.version) || !record.isDue(now))
       return;
     if (this.settings.choice === ProviderUpdateChoice.Ask)
-      await this.offerAsync(record, checked.name, record.version);
+      this.offer(record, checked.name, record.version);
     else if (record.cancelledVersion !== record.version)
       void this.updateAsync(record, checked.name, record.version);
   }
 
-  private async offerAsync(record: ProviderUpdateRecord, name: string, version: string): Promise<void> {
+  private offer(record: ProviderUpdateRecord, name: string, version: string): void {
     if (record.offeredVersion === version)
       return;
     this.notices.offer(record.kind, name, version);
-    await this.saveAsync(record.offered());
+    this.save(record.offered());
+  }
+
+  private end(record: ProviderUpdateRecord): void {
+    this.notices.withdraw(record.kind);
+    this.save(record);
   }
 
   private async updateAsync(record: ProviderUpdateRecord, name: string, version: string): Promise<void> {
@@ -135,7 +137,7 @@ export class ProviderUpdates implements Disposable, IUnaskedUpdate {
     catch (error) {
       if (record.failedVersion !== version)
         this.notices.failed(record.kind, name, version, Resources.messageOf(error));
-      this.enqueue(() => this.saveAsync(this.recordOf(record.kind).failed()));
+      this.save(this.recordOf(record.kind).failed());
     }
   }
 
@@ -143,14 +145,10 @@ export class ProviderUpdates implements Disposable, IUnaskedUpdate {
     return this.records.get(kind) ?? new ProviderUpdateRecord(kind);
   }
 
-  private async saveAsync(record: ProviderUpdateRecord): Promise<void> {
+  private save(record: ProviderUpdateRecord): void {
     this.records.set(record.kind, record);
     this.kinds.noteUpdated(record);
-    await this.store.saveAsync(record);
-  }
-
-  private enqueue(step: () => Promise<void>): void {
-    this.work = this.work.then(step).catch((error: unknown) => this.write(error));
+    this.work = this.work.then(() => this.store.saveAsync(record)).catch((error: unknown) => this.write(error));
   }
 
   private write(error: unknown): void {

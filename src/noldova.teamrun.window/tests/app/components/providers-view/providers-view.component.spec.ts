@@ -3806,6 +3806,61 @@ describe("ProvidersViewComponent", () => {
     await userEvent.unhover(note);
   });
 
+  it("says when a newer version installs itself, and promises nothing while the person is asked first, looks for updates are off or nothing installs it, with nothing moving", async () => {
+    const start = new Date(2026, 11, 22, 10, 30).getTime();
+    const hour = 3_600_000;
+    const clock = new FakeClock(start);
+    TestBed.configureTestingModule({ providers: [{ provide: ClockService, useValue: clock }] });
+    const updatable = (installsAt: number | null, reason: string | null = null): ProviderKindInstallation => new ProviderKindInstallation("antigravity", ProviderKindInstallState.Installed,
+      reason, 0, 0, "1.3.0", "1.4.0", true, null, null, null, false, null, null, installsAt === null ? null : new Date(installsAt).toISOString());
+    await createWithInstall(updatable(start + 24 * hour));
+    const places = (): string => JSON.stringify([".nol-teamrun-update", ".nol-teamrun-group-name"].map(t => headOf("antigravity").querySelector(t)?.getBoundingClientRect())
+      .concat(row("Space").getBoundingClientRect()));
+    const before = new Map<string, string>();
+    for (const width of ["60rem", "40rem"]) {
+      element().style.width = width;
+      await settle();
+      before.set(width, places());
+    }
+    const moved: string[] = [];
+    const says = async (words: string): Promise<void> => {
+      await settle();
+      expect([headNote("antigravity"), headActions("antigravity")]).toEqual([[words], ["Update to 1.4.0"]]);
+      for (const [width, old] of before) {
+        element().style.width = width;
+        await settle();
+        if (places() !== old)
+          moved.push(`${width} ${words}`);
+      }
+    };
+
+    await says("version 1.4.0 installs itself tomorrow");
+    const later = new Date(2026, 11, 24, 0, 30).getTime();
+    context.emit(EventName.ProviderKindInstallationChanged, updatable(later).toJson());
+    await says(`version 1.4.0 installs itself on ${new TimeFormatService().shortDate(later)}`);
+    context.emit(EventName.ProviderKindInstallationChanged, updatable(start + 24 * hour).toJson());
+    clock.advance(14 * hour);
+    await says("version 1.4.0 installs itself today");
+    clock.advance(10 * hour);
+    await says("version 1.4.0 installs itself at the next check");
+    context.changeSetting("desktop.updateChecks", "AtStart");
+    await says("version 1.4.0 installs itself at a later start");
+    context.changeSetting("desktop.updateChecks", "OnRequest");
+    await says("version 1.4.0 is available");
+    context.changeSetting("desktop.updateChecks", "Automatic");
+    context.changeSetting("teamrun.providerUpdates", "Ask");
+    await says("version 1.4.0 is available");
+    context.changeSetting("teamrun.providerUpdates", "Automatically");
+    await says("version 1.4.0 installs itself at the next check");
+    context.emit(EventName.ProviderKindInstallationChanged, updatable(null).toJson());
+    await says("version 1.4.0 is available");
+    expect(moved).toEqual([]);
+    context.emit(EventName.ProviderKindInstallationChanged, updatable(start, "The download failed its check.").toJson());
+    await settle();
+
+    expect([headNote("antigravity"), accountOf("Space")]).toEqual([["version 1.4.0 installs itself at the next check"], "The download failed its check."]);
+  });
+
   it("says who updates a kind's tool: TeamRun by itself, TeamRun once the person agrees, nobody while Noldova Desktop looks for no updates, or the tool's own way", async () => {
     const at = (kind: string, version: string | null): JsonValue => new ProviderKindInstallation(kind, ProviderKindInstallState.Installed, null, 0, 0, version).toJson();
     providers.push(signedIn("c3", "claude", "Desk"));

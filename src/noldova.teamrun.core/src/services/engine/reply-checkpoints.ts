@@ -17,6 +17,7 @@ import {
   CompareMethod,
   CompareRequest,
   DeleteFolderRequest,
+  DeleteStorageRequest,
   ListRequest,
   DiffTarget,
   FolderReference,
@@ -98,6 +99,12 @@ export class ReplyCheckpoints {
   public async deleteAsync(folder: WorkFolder, signal?: AbortSignal): Promise<boolean> {
     const request = new DeleteFolderRequest(ReplyCheckpoints.referenceOf(folder));
     const deleted = await this.withinAsync(within => this.service.deleteFolderAsync(request, within), Resources.checkpointDeleteDeadline, Resources.deleteTimedOut, signal);
+    return deleted.outcome.value === Resources.checkpointsDeleted;
+  }
+
+  public async deleteStoredAsync(id: string, signal?: AbortSignal): Promise<boolean> {
+    const request = new DeleteStorageRequest(id);
+    const deleted = await this.withinAsync(within => this.service.deleteStorageAsync(request, within), Resources.checkpointDeleteDeadline, Resources.deleteTimedOut, signal);
     return deleted.outcome.value === Resources.checkpointsDeleted;
   }
 

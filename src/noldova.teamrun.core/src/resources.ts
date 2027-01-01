@@ -237,6 +237,7 @@ export class Resources {
     + "Check the repository, then turn this on again.";
   public static readonly automationOtherAccount: string = "Turned off: TeamRun uses another GitHub account for this repository now. "
     + "Turn this on again to go on with it.";
+  public static readonly automationKeyringNote: string = "The GitHub sign-in can't be read yet, because the system's keyring hasn't answered. Try again once it has.";
   public static readonly automationWatchFailed: string = "GitHub couldn't be read. TeamRun tries again in a minute.";
   public static readonly automationNumberInvalid: string = "The number must be a whole number from 1.";
   public static readonly automationModeMoved: string = "The permission mode changed while the person was asked, so nothing was saved. Propose it again.";
@@ -2682,6 +2683,7 @@ export class Resources {
   public static readonly selectNextChats: string =
     "SELECT id, updatedAt, json FROM chats WHERE projectId IS ? AND archivedAt IS NULL AND (updatedAt, id) < (?, ?) ORDER BY updatedAt DESC, id DESC LIMIT ?";
   public static readonly chatListPartSize: number = 1000;
+  public static readonly selectNothing: string = "SELECT 1 WHERE 0";
   public static readonly selectAttachedFolders: string = "SELECT json_extract(json, '$.attachedFolder') AS folder FROM chats "
     + "WHERE projectId IS NULL AND json_extract(json, '$.attachedFolder') IS NOT NULL GROUP BY folder ORDER BY MIN(createdAt), MIN(rowid)";
   public static readonly selectRecentChats: string = "SELECT chats.json FROM chats "
@@ -4459,7 +4461,7 @@ export class Resources {
   }
 
   public static formatProjectCheckpointsKept(projectId: string, reason: string): string {
-    return `The checkpoints of the forgotten project ${projectId} were kept: ${reason}.`;
+    return `The checkpoints of the forgotten project ${projectId} were kept, and the next start tries again: ${reason}.`;
   }
 
   public static formatFolderNotReleased(folderId: string, reason: string): string {

@@ -141,11 +141,60 @@ export class GitHubAutomationWatcherTests {
   }
 
   @TestMethod
+  public async asksOnlyOnceTheKeptSignInsWereRead(): Promise<void> {
+    const keyring = Promise.withResolvers<void>();
+    const calls: string[] = [];
+    const watcher = GitHubAutomationWatcherTests.watcherOf({
+      waitForSignInsAsync: () => {
+        calls.push("wait");
+        return keyring.promise;
+      },
+      readAsync: () => {
+        calls.push("read");
+        return Promise.resolve(GitHubAutomationWatcherTests.READ);
+      },
+      checkActorsAsync: () => {
+        calls.push("check");
+        return Promise.resolve({ state: "Checked", writerIds: ["7"] });
+      }
+    });
+
+    const read = watcher.readAsync(GitHubAutomationWatcherTests.watchOf(AutomationEventKind.IssueOpened), "1", new AbortController().signal);
+    const check = GitHubAutomationWatcherTests.checkAsync(watcher, ["7"]);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    const whileWaiting = calls.join();
+    keyring.resolve();
+    await Promise.all([read, check]);
+
+    Assert.areEqual("wait,wait", whileWaiting);
+    Assert.areEqual("wait,wait,read,check", calls.join());
+  }
+
+  @TestMethod
+  public async asksNothingWhenItIsStoppedBeforeTheKeptSignInsWereRead(): Promise<void> {
+    const stopping = new AbortController();
+    const stopped = new Error("Stopped");
+    const watcher = GitHubAutomationWatcherTests.watcherOf({
+      waitForSignInsAsync: signal => new Promise<void>((_, reject) => {
+        signal.addEventListener("abort", () => reject(stopped));
+      })
+    });
+
+    const read = watcher.readAsync(GitHubAutomationWatcherTests.watchOf(AutomationEventKind.IssueOpened), "1", stopping.signal);
+    stopping.abort();
+    const thrown = await Assert.throwsAsync(() => read, Error);
+
+    Assert.isTrue(thrown === stopped);
+  }
+
+  @TestMethod
   public knowsTheGitHubModulesServiceByItsMethods(): void {
     const readAsync = (): Promise<null> => Promise.resolve(null);
-    const services = [{ readAsync, checkActorsAsync: readAsync }, { readAsync, checkActorsAsync: 1 }, { readAsync }, { readAsync: 1 }, {}];
+    const whole = { waitForSignInsAsync: readAsync, readAsync, checkActorsAsync: readAsync };
+    const services = [whole, { ...whole, checkActorsAsync: 1 }, { ...whole, readAsync: 1 }, { ...whole, waitForSignInsAsync: 1 },
+      { waitForSignInsAsync: readAsync, readAsync }, { waitForSignInsAsync: readAsync }, {}];
 
-    Assert.areEqual("true,false,false,false,false", services.map(t => GitHubAutomationWatcher.isRepositoryEvents(t)).join());
+    Assert.areEqual("true,false,false,false,false,false,false", services.map(t => GitHubAutomationWatcher.isRepositoryEvents(t)).join());
   }
 
   private static async numbersAsync(kind: AutomationEventKind, isOnlyMine: boolean): Promise<readonly number[]> {
@@ -157,7 +206,7 @@ export class GitHubAutomationWatcherTests {
 
   private static watcherOf(service: Partial<IGitHubRepositoryEvents>): GitHubAutomationWatcher {
     const unexpected = (): Promise<never> => Promise.reject(new Error("Not expected"));
-    return new GitHubAutomationWatcher(() => ({ readAsync: unexpected, checkActorsAsync: unexpected, ...service }));
+    return new GitHubAutomationWatcher(() => ({ waitForSignInsAsync: () => Promise.resolve(), readAsync: unexpected, checkActorsAsync: unexpected, ...service }));
   }
 
   private static checkAsync(watcher: GitHubAutomationWatcher, actorIds: readonly string[]): Promise<AutomationCheck> {

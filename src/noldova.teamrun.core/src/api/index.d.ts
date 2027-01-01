@@ -2771,6 +2771,12 @@ export interface IChatsService extends IGitHubAccountAnswers {
  */
 export interface IMessagesService {
   /**
+   * Waits for the operations asked of this database connection before the call to complete. Ignores an error of the query it waits with, such as
+   * that the connection is closed. Never wait for it inside a transaction on the same connection, which would then wait for its own end.
+   */
+  whenFreeAsync(): Promise<void>;
+
+  /**
    * Lists a conversation's messages in sequence order, optionally after a sequence.
    * @param params The conversation id and the sequence to start after, or `null` for all.
    * @param transaction The transaction to read in, or none.
@@ -2823,7 +2829,7 @@ export interface IMessagesService {
    * without all of its steps has `hasEarlierDetails` set; `readDetailsPageAsync` reads the rest.
    * @param params The chat's id, the cursors, the limit and the flags.
    * @param transaction The transaction to read in, or none to read in a new one.
-   * @param signal The signal to request cancellation of the read.
+   * @param signal The signal to request cancellation of the read. Without one, the read holds the database for one turn of the event loop.
    * @returns The messages in ascending sequence order, and whether earlier and later ones exist.
    * @throws Error when `transaction` is given and the database is damaged where the page is read.
    */
@@ -4422,8 +4428,8 @@ export interface IChatEngine {
   releaseFolderAsync(chatId: string): Promise<void>;
 
   /**
-   * Deletes a forgotten project's checkpoints through the checkpoints module, the only time a project's checkpoints are deleted.
-   * Checkpoints held up by an interrupted restore, or that the module fails to delete, are kept and logged with why. Never rejects.
+   * Deletes a forgotten project's checkpoints through the checkpoints module's `DeleteFolder`. Checkpoints held up by an interrupted restore,
+   * or that the module fails to delete, are kept and logged with why, and stay in `owedRemovals` for the next `sweepFoldersAsync`. Never rejects.
    * @param project The forgotten project.
    */
   releaseProjectAsync(project: Project): Promise<void>;
@@ -4611,9 +4617,9 @@ export interface IChatEngine {
 
   /**
    * Finishes what `owedRemovals` still names, which the runtime runs at its start: the own folders of deleted and moved conversations, as
-   * `releaseFolderAsync` does, then the scratch folders of deleted conversations. A folder no delete or move wrote down stays, also when its
-   * conversation is unknown, and so do the checkpoints a forgotten project left, since deleting them can finish or take back a restore in
-   * the project's folder. It releases nothing further once the signal aborts. Never rejects.
+   * `releaseFolderAsync` does, the scratch folders of deleted conversations, and the checkpoints a forgotten project left. It deletes those
+   * checkpoints by the project's id, through `DeleteStorage`, and neither reads nor changes the project's folder. A folder no delete or move
+   * wrote down stays, also when its conversation is unknown. It releases nothing further once the signal aborts. Never rejects.
    * @param signal Aborts when the sweep should stop, such as when the runtime part deactivates.
    */
   sweepFoldersAsync(signal: AbortSignal): Promise<void>;
@@ -5324,6 +5330,8 @@ export declare class Resources {
   public static readonly automationOtherRepository: string;
   /** The note of an automation turned off since another account is used for the repository. */
   public static readonly automationOtherAccount: string;
+  /** The note that earlier versions saved while the system's keyring hadn't answered. It is no longer shown. */
+  public static readonly automationKeyringNote: string;
   /** The note of an automation while GitHub can't be read, when the failure has no words of its own. */
   public static readonly automationWatchFailed: string;
   /** The page of an issue or a pull request. */
@@ -8328,6 +8336,10 @@ export declare class Resources {
    * The most conversations one part of the list holds.
    */
   public static readonly chatListPartSize: number;
+  /**
+   * Selects no row, to wait for the work asked of the database before.
+   */
+  public static readonly selectNothing: string;
   /**
    * Selects each folder attached to a conversation without a project once, the one of the oldest conversation first.
    */
@@ -14618,22 +14630,27 @@ export declare class UnflushedTransaction {
 }
 
 /**
- * Steps of work that many chats can ask for at once. They all wait in one line for each next step, so requests are answered between any two.
+ * Steps of work that many chats can ask for at once. They wait in one line for each next step, which gives requests a chance to run in between.
+ * A step in line begins only once the database is free: steps that began while other work held it would all go on in the turn in which that work
+ * ends. A step that `joinAsync` begins at once doesn't wait for that, but those after it do, so at most it and the first in line go on together.
+ * Never wait for a step inside a transaction of the same database, which would then wait for its own end.
  */
 export declare class SharedSteps {
   private constructor();
 
   /**
    * Waits in line for the first step.
+   * @param messages Tells when the database is free.
    * @param clock Times the steps; Node's own `performance` by default.
    * @returns The steps, once the first one may begin.
    */
-  public static startAsync(clock?: IClock): Promise<SharedSteps>;
+  public static startAsync(messages: IMessagesService, clock?: IClock): Promise<SharedSteps>;
 
   /**
-   * Begins one step: at once when no other step was taken in this turn of the event loop and none waits, and in line otherwise.
+   * Joins the queue of steps. The returned promise resolves when it's this step's turn.
+   * @param messages Tells when the database is free.
    */
-  public static joinAsync(): Promise<void>;
+  public static joinAsync(messages: IMessagesService): Promise<void>;
 
   /**
    * Ends the step and waits in line for the next one.
@@ -17162,6 +17179,11 @@ export declare class MessagesService implements IMessagesService {
   /**
    * @inheritdoc
    */
+  public whenFreeAsync(): Promise<void>;
+
+  /**
+   * @inheritdoc
+   */
   public listFirstAsync(params: MessageListParams): Promise<readonly Message[]>;
 
   /**
@@ -17818,6 +17840,12 @@ export declare class ProviderUpdateRecord {
    */
   public dueAt(): number | null;
   public isDue(now: number): boolean;
+
+  /**
+   * Returns the time from which the version may be installed automatically, in milliseconds since 1970, or `null` when there is no version or
+   * the person cancelled its installation.
+   */
+  public installsAt(): number | null;
   public offered(): ProviderUpdateRecord;
   public failed(): ProviderUpdateRecord;
   public cancelled(): ProviderUpdateRecord;
@@ -17969,12 +17997,18 @@ export declare class ProviderKindsService implements IProviderKindsService {
   public onChecked(listener: (checked: CheckedKind) => void): void;
 
   /**
-   * Calls a listener each time an update of an installed kind ended without failing, with the version, or `null` when the person cancelled it.
+   * Calls a listener each time an installed kind was updated, with the version its installer named, or the one the update was for when the installer named none.
    */
-  public onEnded(listener: (kind: string, version: string | null) => void): void;
+  public onUpdated(listener: (kind: string, version: string) => void): void;
 
   /**
-   * Takes a kind's record, whose last update the kind's installation carries.
+   * Calls a listener each time the person cancelled the update of an installed kind, with the version the update was for.
+   */
+  public onCancelled(listener: (kind: string, version: string) => void): void;
+
+  /**
+   * Sets a kind's update record, which supplies `updatedVersion`, `updatedAt` and `installsAt` of its installation. When `installsAt` changes,
+   * the installation's change event is published.
    */
   public noteUpdated(record: ProviderUpdateRecord): void;
 
@@ -19291,6 +19325,14 @@ export interface ICheckpointsService {
   previewRestoreAsync(request: PreviewRequest, signal?: AbortSignal): Promise<PreviewResult>;
   restoreAsync(request: RestoreRequest, signal?: AbortSignal): Promise<RestoreResult>;
   deleteFolderAsync(request: DeleteFolderRequest, signal?: AbortSignal): Promise<DeleteFolderResult>;
+  /**
+   * Deletes all checkpoints kept under an identity, without reading or changing the folder they were taken of.
+   * @param request The identity, which is a project's or a conversation's id.
+   * @param signal Stops the delete when it aborts.
+   * @returns How the delete ended; the checkpoints stay while an interrupted restore holds them up.
+   * @throws {Error} When the system refuses a step of the delete, or the signal aborts it.
+   */
+  deleteStorageAsync(request: DeleteStorageRequest, signal?: AbortSignal): Promise<DeleteFolderResult>;
   releaseFolderAsync(request: ReleaseFolderRequest, signal?: AbortSignal): Promise<void>;
   listAsync(request: ListRequest, signal?: AbortSignal): Promise<CheckpointList>;
 }
@@ -19722,6 +19764,16 @@ export declare class ReplyCheckpoints {
    * @throws {TimeoutException} When the delete takes longer than the delete deadline, with `Resources.deleteTimedOut`.
    */
   public deleteAsync(folder: WorkFolder, signal?: AbortSignal): Promise<boolean>;
+
+  /**
+   * Deletes the stored checkpoints of a folder by its identity, without reading or writing the folder itself.
+   * @param id The identity the checkpoints were taken under.
+   * @param signal Ends the delete when it aborts.
+   * @returns Whether they are deleted; `false` while an interrupted restore holds them up.
+   * @throws {Error} When the system refuses to move the store aside, or the signal aborts the delete.
+   * @throws {TimeoutException} When the delete takes longer than the delete deadline, with `Resources.deleteTimedOut`.
+   */
+  public deleteStoredAsync(id: string, signal?: AbortSignal): Promise<boolean>;
 
   /**
    * Asks the checkpoints module to stop watching the work folder, which keeps its checkpoints.
@@ -26010,6 +26062,8 @@ export declare class BranchPushStore {
 export declare enum OwedRemovalKind {
   /** A chat's own folder with its checkpoints, by the chat's id. */
   ChatFolder = "ChatFolder",
+  /** A forgotten project's checkpoints, by the project's id. */
+  ProjectCheckpoints = "ProjectCheckpoints",
   /** A chat's scratch folder, by the chat's id. */
   Scratch = "Scratch",
   /** A chat's pages, by the chat's id. */
@@ -26711,8 +26765,8 @@ export declare class PushTextsMigration extends SqlMigration {
 }
 
 /**
- * The folders a restore made for files it couldn't put back, and the restored folders with files another program saved there meanwhile, which
- * every chat of the restored folder names until the person says Done.
+ * The folders a restore made for files it couldn't put back, and the restored folders with files it left in place. Every chat of the restored
+ * folder names one until the person says Done or it is gone.
  */
 export interface INotPutBackService {
   /**

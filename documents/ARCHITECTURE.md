@@ -41,8 +41,12 @@ It can't see where between two looks a hold began, so it gives the time as a ran
 A statement has its request's name only while the request is being answered, so not in the reply a send started.
 What it doesn't measure, such as the work of another module in the same runtime, counts as other work; the line names only methods, events, and statements by their verb and table.
 `HeldTimer` waits as much longer as the thread was held meanwhile; the folder checks and the ACP providers wait on it, so a hold never counts as a folder or an agent that didn't answer.
-Work that many chats can ask for at once, such as reading a long chat for a hand-over, saving a sent message or starting a reply, waits in one line for each next step (`SharedSteps`), so requests are answered between any two of them.
-A sent message and a reply that starts go on at once when no other such step was taken in the same turn of the event loop (`SharedSteps.joinAsync`); a teammate's own send never waits, since its turn may end meanwhile.
+Work that many chats can ask for at once, such as reading a long chat for a hand-over, saving a sent message or starting a reply, waits in one line for each next step (`SharedSteps`), which gives requests a chance to run in between.
+A sent message and a reply that starts join the queue of steps with `SharedSteps.joinAsync`; the returned promise resolves when it's this step's turn.
+A teammate's own send never waits, since its turn may end meanwhile.
+A step in line begins only once the database is free (`IMessagesService.whenFreeAsync`): steps that began while other work held it would all go on in the turn in which that work ends.
+A step that went on at once doesn't wait for that, but the steps after it do, so at most that one and the first in line go on together.
+Nothing waits for a step inside a transaction, which would then wait for its own end.
 Once a change has waited 5 seconds, `DiskWaitNotice` posts `teamrun.diskWaiting`, and dismisses it when no change waits that long any more.
 While one of them returns a message from the queue that was taken back, the notice also says that a restart before then may still send it.
 From the moment a message the person sends reaches the engine until it is on the disk, `SavingSends` can take it back: Stop, the end of its request or the stop of one of its replies refuses the send at once and undoes it in a transaction of its own, with its replies, its files, the title it gave the chat, the teammates it brought into it and the flags it answered.
@@ -1423,7 +1427,9 @@ Product names and trademarks, such as the providers' names above, belong to thei
   While a provider signs in, its dot shows in the accent colour and pulses unless motion is reduced, and a terminal sign-in shows the command its terminal runs after the note; a found folder whose sign-in isn't checked yet shows Account not reported and Checks when added.
   A provider signed into the same account as an earlier one of its kind, by email or user name whatever their case, is tagged Same sign-in as that one.
   A kind's install or update shows on its heading in Your providers, Installing… or Updating… with its percent after the count and Cancel at the heading's end while it can be cancelled, and every provider of that kind keeps its account, plan and limits meanwhile; a kind with no provider there shows it once, on a line at the top of Your providers, such as Installing Claude Code… setting up.
-  A kind whose own copy TeamRun installed and that has an update says "version <n> is available" after its count, with Update to <n> at the heading's end; a copy found outside TeamRun's own install (its `foundPath`) shows an update the same way only when it is a global npm install, and otherwise says nothing of updates.
+  A kind whose own copy TeamRun installed and that has an update says "version <n> is available" after its count while no time is known at which TeamRun installs it by itself, with Update to <n> at the heading's end; a copy found outside TeamRun's own install (its `foundPath`) shows an update the same way only when it is a global npm install, and otherwise says nothing of updates.
+  A kind with an update says when TeamRun installs it by itself, "version 1.6.7 installs itself today", "tomorrow" or "on" a later date, and "at the next check" once its day is over, also after an update that failed, from the installation's `installsAt`; with `desktop.updateChecks` on AtStart it says "at a later start", since TeamRun then looks only as it starts.
+  It says "version 1.6.7 is available" while TeamRun won't install it: with `teamrun.providerUpdates` on Ask, with `desktop.updateChecks` on OnRequest, and after the person cancelled it.
   A kind with no update to offer says its tool's version and how it gets a newer one: the tool's own way (`ProviderTool.updateHint`), or for a tool TeamRun updates "updates by itself", "asks before it updates" with `teamrun.providerUpdates` on Ask, or "update checks are off" with Desktop's `desktop.updateChecks` on OnRequest; its tooltip says to which version TeamRun last updated it and when.
   Check sign-ins, usage and updates, the Your providers heading's refresh, also reads every plan's usage and checks every installed kind's versions, as Check for updates does.
   A heading's Update or Cancel is centred on its text without making the heading taller, so every kind's card sits as far under its heading's text.
@@ -1630,7 +1636,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The window names the replies whose questions and permissions it shows, since it doesn't read answered permissions again when a chat is opened, and Core finds the steered messages itself.
   The checkpoints need no Git, so a folder without Git has them too, and the module never touches the project's own Git; the ignore check above is the one Git TeamRun runs in the folder, and it only reads, never touching the checkpoints.
   A project's checkpoints are deleted only when the project is forgotten: once its chats are deleted, Core asks the checkpoints module's `DeleteFolder` for the project's id and root.
-  Checkpoints an interrupted restore holds up, or whose delete fails or takes more than its 10 seconds, are kept and written to the log with why, and nothing tries them again.
+  Checkpoints an interrupted restore holds up, or whose delete fails or takes more than its 10 seconds, are kept and written to the log with why, and each start tries them again by the project's id alone.
   The window's Forget project confirmation names how many checkpoints go, as `ProjectCheckpointCount` counts them through the module's `List` within 10 seconds, and leaves the number out when the count fails.
   `GitIgnores` runs the `git` (`git.exe` on Windows) it finds in the path's absolute folders, read at each check, passing over macOS's `/usr/bin/git` when the active developer folder is missing, as `DEVELOPER_DIR` names it or else the folder `xcode-select` chose, the Command Line Tools' or Xcode's, since that stand-in then asks to install them, started in Git's own folder and pointed at the work folder with `-C`, with `-c core.fsmonitor=false` and `GIT_OPTIONAL_LOCKS=0`, so neither a `git.exe` in the work folder nor a `core.fsmonitor` program its Git config names runs.
   A rewind takes each teammate whose reply it removes back to its last reply that stays: it forks that reply's session at its turn when the provider can (`ForkedSession`, kept on the `ChatMember` until its next reply runs in it), and otherwise the teammate starts a new session and is told what was said before.
@@ -1793,7 +1799,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   The move is then recorded in a short transaction, and a failure there, such as the project forgotten during the copy, removes what the copy made, newest first, and leaves the chat where it was.
   Noldova Desktop asks before quitting during a move, and a quit waits for it to end; a crash or a power loss mid-copy leaves the files copied so far in the project and the chat without a project, so moving it there again is refused with `Conflict`, naming those files: the person deletes them from the project's folder, or moves the chat to another project.
   Once the chat is moved or deleted, Core deletes its checkpoints through the checkpoints module's `DeleteFolder` and then its folder; a delete past 10 seconds or a failure keeps the folder and writes why to the log, and each start tries again the folders that `owedRemovals` names, and logs a folder whose chat it can't read.
-  A forgotten project's checkpoints get that one try at the forget: a start leaves the ones it kept, since deleting them can finish or take back a restore in a folder the person no longer has in TeamRun.
+  A forgotten project's checkpoints are written down in `owedRemovals` with the forget; the ones it kept are tried again at each start by `DeleteStorage`, which takes the project's id and never touches its folder, since `DeleteFolder` can finish or take back a restore there.
+  While an interrupted restore holds them up they stay, and Settings lists them among the files without a chat.
   Deactivation stops the sweep at once, with the refusal of a new rewind or move and before any step that waits, which releases no further folder and ends the checkpoints delete under way, and waits for the folder it is releasing before the database closes, even when an earlier step of the close fails.
   Such a chat can instead work in an existing folder the person attaches with `ChatFolderAttach`, kept as the chat's `attachedFolder`: its replies, their checkpoints and its terminals use that folder in place from the next turn, and nothing is copied; `ChatFolderDetach` takes the chat back to its own folder, and names the attached folder it detaches, so when another one is attached by then it is refused with `Conflict` and the chat says that nothing was detached.
   Attach resolves an absolute path and checks it as a reply's folder check does, refusing with `InvalidParameters` a path that isn't absolute or a folder that is missing, can't be read or doesn't answer in time, and with `Conflict` a chat in a project or while a reply runs in the chat, while another chat's reply in that folder goes on and doesn't refuse it; moving the chat to a project clears it.
@@ -1916,7 +1923,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   It marks the folder as seen for every chat, with its file id and the time it was made as they were listed (`FolderMarks`), and `NotPutBackChanged` has the windows read again.
   The module can name a folder twice, so a seen one comes back only when files were added, or when it is another folder of that name or that can't be told.
   A folder can be a project and a chat's attached folder at once, so it can have a row of each: only the newest is listed, since an older one is of a folder since deleted, and Done ends both.
-  Files another program saved in the restored folder itself while the restore was undone stay there, and the module names them under the folder `.` (`isInPlace`), which the window says in words.
+  Files another program saved in the restored folder itself while the restore was undone stay there, as does an incomplete copy the module couldn't take away, and the module names them under the folder `.` (`isInPlace`), which the window says in words.
   Each restore names only its own, so their paths add up in one row until Done, and come back after it whenever a restore names them, also under the same names.
   Such a row stays apart from every other: two identities of one folder each list their own files, Done ends only the one it was said to, and it never hides or ends the notice of a folder made for files that has the same path, as when a chat works in a project's “Files not put back”.
   Reading a seen folder's mark takes time, so a row the person ends while the module names it again stays ended.
@@ -2702,6 +2709,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Events that come while a run works or can't start wait and go to the next run together, and from 20 waiting ones on TeamRun looks for no more until a run took them.
   GitHub starts one automation at most six times an hour, which the automation counts itself, and the automation says when it waits for that; its set times don't count and aren't held up by it.
   The run's message is the saved task and, below it, each event's kind, repository, number and address, with the order to read what others wrote there as information; it holds no title, text or name.
+  Each look and each question first waits until the GitHub module has read the kept sign-ins (`waitForSignInsAsync`), however long the system's keyring takes; nothing says so meanwhile, and the look goes on by itself once they are read.
   Why GitHub can't be read, such as nobody being signed in, shows as the automation's note until a look succeeds.
   When the GitHub module can't go on from the place, since too much happened or it was too long ago, the automation stays on, goes on from now and lists that older events were skipped.
   Each look's ids of the repository and the account are compared with the saved ones, also then, since a lost place alone doesn't say whose events come next.
@@ -2950,6 +2958,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Read-only turns use the latter even when the provider has its own servers on.
   Before a chat resumes or archives a thread on the other server, the adapter waits for its release and unloads it on the previous server.
   Unsubscribing alone can leave the writer lock in place, so the adapter remembers those threads and archives and restores the one that needs to move under its thread lock.
+  Stop ends that wait: a thread already archived on the previous server is still restored there, and the turn or command then ends as stopped and sends nothing.
   When the person switches between read-only and ordinary permissions, the adapter stops the thread's background commands and sub-agents and waits for them to end.
   A note in the chat and in the next prompt names each stopped task and explains why it stopped.
   The adapter keeps the selected permission mode separately from the temporary read-only mode used by Plan first.
@@ -4078,7 +4087,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Update in the notification asks for the version it names, `ProviderKindInstall` with a `version`: only the version last offered is taken, by the same two reads, and otherwise the request fails with why nothing was installed.
   `ProviderUpdateRecord` keeps the version the installer named, also for an install the person started.
   While it installs, and not while it waits, it declares the same work as the person's install, so Noldova Desktop asks before it quits.
-  A failure is said once for each version (`failedVersion`) and tried again at the next check; an update the person cancels waits for the next version (`cancelledVersion`).
+  A failure is said once for each version (`failedVersion`) and tried again at the next check.
+  A cancelled update has no scheduled time (`cancelledVersion`), until a new waiting day starts, for another version or for the same one seen afresh.
   A kind each TeamRun release pins, Cursor, says `comesWithTeamRun` and is left alone.
 - `ProviderUseGate`, on the registry, keeps an update and what runs a kind's program apart.
   A reply enters it before its checkpoint and leaves it when its run is released, after its background commands and sub-agents; a turn the provider starts by itself counts without waiting, as its program already runs; and TeamRun's own sub-agents, titles, summaries, compactions, forks, sign-ins, model lists, usage reads and lists of a provider's own MCP servers enter it too.
@@ -4826,7 +4836,7 @@ Antigravity's old ACP server 1.3.0 named it in `_meta.mcp` as `server` and `tool
   Antigravity and OpenCode offer no list, so their list is `null` and the row says "Can't list them" and, after it, the kind's short note, or "uses its own while on" where it has none; none gives Needs sign-in yet, since each would have to connect to learn it.
   The switch is the provider's `ownMcpServers`, which `teamrun.providerUpdate` sets and refuses to turn on where the provider's kind gives `ownMcpServersUnavailable`.
   A kind with an ability table gives its own-servers switch row's reason, a sentence written for people, and none when that row works or isn't checked: so does every built-in kind and an added ACP agent.
-  The panel gathers the providers whose kind gives a reason on one row, by name, "Can't use their own servers in TeamRun yet", with no switch, and Why shows each one's reason.
+  The panel gathers the providers whose kind gives a reason on one row, by name, "No switch in TeamRun", with no switch, and Why shows each one's reason.
   A held provider whose kind's "List the person's own servers" cell works also gets a row of its own above it, with its servers as an own row shows them and no switch.
   Codex gives no reason, so its switch can be turned on; it covers the servers `config/read` lists and the apps connected to the person's account, which Codex adds through its built-in `codex_apps` server and `config/read` doesn't list.
   Its kind says so through `ownMcpServersNote`: "This switch also covers the apps connected to your Codex account, such as mail and files."
@@ -5247,6 +5257,7 @@ The technical detail behind each one follows, by provider, where the person's te
   - `/rename <name>` runs `thread/name/set`, which names the thread in Codex's own list; `thread/metadata/update` takes no name.
     `thread/name/set` skips an archived thread and answers that it isn't found, so TeamRun then unarchives the thread and names it again.
   - `/archive` runs `thread/archive`; the chat's next message takes the thread out of the archive, as resuming an archived thread does.
+    When Codex can't take the thread yet, since something still holds it or its file, TeamRun asks up to three times, a second apart, as for a resume.
   - The last three start no turn and answer with a note; before the chat's first Codex reply, and `/rename` without a name, they answer with why in a note and send nothing.
 - Pi, "Other built-in commands": by Pi's RPC docs, `/settings`, `/model` and the other built-in commands work only in its interactive mode; `/llama` and `/mcp`, which its built-in extensions register and `get_commands` lists, act only there too.
 - Antigravity, "Other built-in commands" and "Custom commands, prompts and skills": the CLI 1.5.28's `available_commands_update` lists `/goal`, `/compact`, `/schedule`, `/browser`, `/plan`, `/grill-me`, `/learn`, `/agy-customizations`, `/antigravity-guide`, `/run-workflow` and `/swarm`, none of the person's own, and no `/logout`.

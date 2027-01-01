@@ -228,6 +228,7 @@ import type { ModelCatalog } from "../models/model-catalog";
 import { MovedTeammate } from "../models/moved-teammate";
 import { ReplySession } from "../models/reply-session";
 import { OpenSend } from "../models/open-send";
+import { PageRead } from "../models/page-read";
 import type { ProviderChoice } from "../models/provider-choice";
 import { ReadingPosition } from "../models/reading-position";
 import { ResetNote } from "../models/reset-note";
@@ -440,6 +441,7 @@ export class ChatStoreService {
   private readonly followedSignal: WritableSignal<ReadonlyMap<string, string>> = signal(new Map());
   private readonly followedAtEvents: WeakMap<Event, ReadonlyMap<string, string>> = new WeakMap();
   private readonly snapshots: Set<Map<string, Event>> = new Set();
+  private readonly pageReads: Set<PageRead> = new Set();
   private readonly answeredHere: Set<string> = new Set();
   private readonly readReplies: Set<string> = new Set();
   private readonly refusedAnswersSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -3665,13 +3667,13 @@ export class ChatStoreService {
     }
   }
 
-  private forgetContexts(conversationId: string): void {
+  private forgetContexts(conversationId: string, fromSequence: number): void {
     this.chatContextsSignal.update(t => t.filter(u => u.conversationId !== conversationId));
-    this.chatSpeedsSignal.update(t => t.filter(u => u.conversationId !== conversationId));
-    this.chatThreadsSignal.update(t => t.filter(u => u.conversationId !== conversationId));
-    this.replySessionsSignal.update(t => t.filter(u => u.chatId !== conversationId));
-    this.lastRepliesSignal.update(t => t.filter(u => u.chatId !== conversationId));
-    this.sessionResetsSignal.update(t => t.filter(u => u.chatId !== conversationId));
+    this.chatSpeedsSignal.update(t => t.filter(u => u.conversationId !== conversationId || u.sequence < fromSequence));
+    this.chatThreadsSignal.update(t => t.filter(u => u.conversationId !== conversationId || u.sequence < fromSequence));
+    this.replySessionsSignal.update(t => t.filter(u => u.chatId !== conversationId || u.sequence < fromSequence));
+    this.lastRepliesSignal.update(t => t.filter(u => u.chatId !== conversationId || u.sequence < fromSequence));
+    this.sessionResetsSignal.update(t => t.filter(u => u.chatId !== conversationId || u.sequence < fromSequence));
   }
 
   private async loadUsage(): Promise<void> {
@@ -4678,8 +4680,10 @@ export class ChatStoreService {
 
   private async learnPage(conversationId: string, read: () => Promise<MessagePage>): Promise<MessagePage> {
     const revision = this.terminalRevisionOf(conversationId);
-    const page = await read();
-    this.learnReplies(page.messages);
+    const pageRead = new PageRead(conversationId);
+    this.pageReads.add(pageRead);
+    const page = await read().finally(() => this.pageReads.delete(pageRead));
+    this.learnReplies(pageRead.remainingOf(page.messages));
     if (this.terminalRevisionOf(conversationId) === revision)
       this.learnTerminals(page.messages);
     return page;
@@ -4880,7 +4884,7 @@ export class ChatStoreService {
   }
 
   private applyDeleted(conversationId: string, keepsTab: boolean = false): void {
-    this.forgetContexts(conversationId);
+    this.forgetContexts(conversationId, 0);
     const chats = this.replyChatsSignal();
     this.updateApprovals(t => t.filter(u => u.status !== ApprovalStatus.Pending || chats.get(u.messageId) !== conversationId));
     this.steersSignal.update(t => t.filter(u => u.chatId !== conversationId));
@@ -4932,7 +4936,9 @@ export class ChatStoreService {
   }
 
   private applyRewound(payload: ChatRewoundPayload): void {
-    this.forgetContexts(payload.chatId);
+    for (const read of this.pageReads)
+      read.removeFrom(payload.chatId, payload.fromSequence);
+    this.forgetContexts(payload.chatId, payload.fromSequence);
     this.forgetTerminals(payload.chatId);
     this.steersSignal.update(t => t.filter(u => u.chatId !== payload.chatId || u.sequence < payload.fromSequence));
     const focus = this.focus();
@@ -4958,15 +4964,16 @@ export class ChatStoreService {
     const pending = window.pendingPosition();
     if (!Object.isNull(pending) && pending.sequence >= payload.fromSequence)
       window.pendingPosition.set(null);
-    const removedIds = new Set(window.history()?.removeFrom(payload.fromSequence));
+    const history = window.history();
+    const removedIds = new Set(history?.removeFrom(payload.fromSequence));
+    this.learnReplies(history?.held ?? []);
     this.updateApprovals(t => t.filter(u => !removedIds.has(u.messageId)));
   }
 
   private applyMoved(conversationId: string, messages: readonly Message[]): void {
     for (const message of messages)
       this.trackWorking(message);
-    this.lastRepliesSignal.update(t => messages.reduce((all, message) => LastReply.merge(all, LastReply.ofMessage(message)), t));
-    this.rememberSteers(messages);
+    this.learnReplies(messages);
     const position = this.positions.get(conversationId);
     if (!Object.isUndefined(position))
       this.positions.set(conversationId, position.placed(messages));

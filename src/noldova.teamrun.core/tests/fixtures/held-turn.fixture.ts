@@ -14,11 +14,11 @@ export class HeldTurn implements Disposable {
   private readonly joinAsync: typeof SharedSteps.joinAsync = SharedSteps.joinAsync;
 
   public constructor() {
-    SharedSteps.joinAsync = async () => {
+    SharedSteps.joinAsync = async messages => {
       SharedSteps.joinAsync = this.joinAsync;
       this.reached.resolve();
       await this.gate.promise;
-      await SharedSteps.joinAsync();
+      await SharedSteps.joinAsync(messages);
     };
   }
 

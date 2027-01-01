@@ -68,6 +68,10 @@ export class ProviderUpdateRecord {
     return !Object.isNull(due) && now >= due;
   }
 
+  public installsAt(): number | null {
+    return this.version === this.cancelledVersion ? null : this.dueAt();
+  }
+
   public offered(): ProviderUpdateRecord {
     return new ProviderUpdateRecord(this.kind, this.version, this.seenAt, this.version, this.failedVersion, this.cancelledVersion, this.updatedVersion, this.updatedAt);
   }

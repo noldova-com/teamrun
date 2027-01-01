@@ -15,6 +15,7 @@ import type { MovedMessages } from "../models/moved-messages.js";
 import type { WaitingPlace } from "../models/waiting-place.js";
 
 export interface IMessagesService {
+  whenFreeAsync(): Promise<void>;
   listAsync(params: MessageListParams, transaction?: SqlTransaction): Promise<readonly Message[]>;
   listFirstAsync(params: MessageListParams): Promise<readonly Message[]>;
   listOutlinesAsync(chatId: string, afterSequence: number | null, transaction?: SqlTransaction): Promise<readonly Message[]>;
