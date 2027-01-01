@@ -2950,6 +2950,7 @@ Product names and trademarks, such as the providers' names above, belong to thei
   Read-only turns use the latter even when the provider has its own servers on.
   Before a chat resumes or archives a thread on the other server, the adapter waits for its release and unloads it on the previous server.
   Unsubscribing alone can leave the writer lock in place, so the adapter remembers those threads and archives and restores the one that needs to move under its thread lock.
+  Stop ends that wait: a thread already archived on the previous server is still restored there, and the turn or command then ends as stopped and sends nothing.
   When the person switches between read-only and ordinary permissions, the adapter stops the thread's background commands and sub-agents and waits for them to end.
   A note in the chat and in the next prompt names each stopped task and explains why it stopped.
   The adapter keeps the selected permission mode separately from the temporary read-only mode used by Plan first.

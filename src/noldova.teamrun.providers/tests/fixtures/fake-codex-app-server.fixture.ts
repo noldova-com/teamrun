@@ -745,7 +745,7 @@ export class FakeCodexAppServer {
     this.archiveTries += 1;
     FakeCodexAppServer.mark("archive-tries", String(this.archiveTries));
     const refusal = process.env["TEAMRUN_FAKE_CODEX_ARCHIVE"];
-    if (refusal === "blocked" || refusal === "blockedTwice" && this.archiveTries < 3) {
+    if (refusal === "blocked" || refusal === "blockedOnce" && this.archiveTries < 2 || refusal === "blockedTwice" && this.archiveTries < 3) {
       this.fail(id, -32603, "failed to archive session: the file is being used by another process");
       return;
     }

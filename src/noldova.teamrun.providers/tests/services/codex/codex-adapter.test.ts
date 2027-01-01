@@ -1263,16 +1263,21 @@ export class CodexAdapterTests {
   }
 
   @TestMethod
-  public async keepsAFailedTeammateTurnsResultWhenTheReloadFails(): Promise<void> {
+  @TestData("fail", "1")
+  @TestData("blockedTwice", "3")
+  public async keepsAFailedTeammateTurnsResultWhenTheReloadFailsOrTakesMoreThanOneTry(refusal: string, tries: string): Promise<void> {
     await using host = new CodexTestHost();
-    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ARCHIVE: "fail" });
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_ARCHIVE: refusal });
+    const provider = host.createProvider();
     try {
-      const result = await adapter.runTurn(new TurnRequest(null, host.directory.path, "fail", new RequestedSettings("codex", null, null), null, [], null, null,
-        { TEAMRUN_SENDER_TOKEN: "t1" }), new RecordingTurnListener(), new AbortController().signal);
+      const result = await adapter.runTurn(new TurnRequest(provider, host.directory.path, "fail", new RequestedSettings("codex", null, null), null, [], null,
+        null, { TEAMRUN_SENDER_TOKEN: "t1" }), new RecordingTurnListener(), new AbortController().signal);
 
       Assert.areEqual(TurnOutcome.Failed, result.outcome, CodexAdapterTests.reasonOf(result));
       Assert.areEqual("boom", result.error);
       Assert.areEqual("thread-1", result.nativeSessionId);
+      Assert.areEqual(tries, readFileSync(join(provider.profileDir, "archive-tries"), "utf8"));
+      Assert.areEqual(refusal !== "fail", existsSync(join(provider.profileDir, "unarchived")));
     }
     finally { await adapter.shutdown(); }
   }
@@ -3621,7 +3626,8 @@ export class CodexAdapterTests {
       await Wait.forAsync(() => existsSync(unsubscribed));
 
       Assert.areEqual(JSON.stringify([TurnOutcome.Failed, false, first.nativeSessionId, true]),
-        JSON.stringify([failed.outcome, failed.isSent, failed.nativeSessionId, failed.error?.includes("model/list failed")]));
+        JSON.stringify([failed.outcome, failed.isSent, failed.nativeSessionId, failed.error?.includes("model/list failed")]),
+        CodexAdapterTests.reasonOf(failed));
       Assert.areEqual(JSON.stringify([TurnOutcome.Completed, first.nativeSessionId, false]),
         JSON.stringify([next.outcome, next.nativeSessionId, kept]), CodexAdapterTests.reasonOf(next));
       Assert.areEqual(String(first.nativeSessionId), readFileSync(unsubscribed, "utf8"));
@@ -3854,7 +3860,8 @@ export class CodexAdapterTests {
     await adapter.shutdown();
 
     Assert.areEqual(JSON.stringify([TurnOutcome.Failed, resume, false, true, 0, 0]),
-      JSON.stringify([result.outcome, result.nativeSessionId, result.isSent, result.error?.includes(reason), listener.starts.length, listener.details.length]));
+      JSON.stringify([result.outcome, result.nativeSessionId, result.isSent, result.error?.includes(reason), listener.starts.length, listener.details.length]),
+      CodexAdapterTests.reasonOf(result));
   }
 
   @TestMethod
@@ -5946,16 +5953,18 @@ export class CodexAdapterTests {
     const provider = host.createProvider();
 
     const replies: string[] = [];
+    const results: TurnResult[] = [];
     while (replies.length < expected.split(",").length) {
       const listener = new RecordingTurnListener();
       const result = await adapter.runTurn(host.createRequest("complete", provider, threadId), listener, new AbortController().signal);
       Assert.areEqual(threadId, result.nativeSessionId);
       Assert.areEqual(result.outcome === TurnOutcome.Failed, result.isSessionUnopened, CodexAdapterTests.reasonOf(result));
       replies.push(`${result.outcome} ${CodexAdapterTests.resumeNotesOf(listener).length}`);
+      results.push(result);
     }
     await adapter.shutdown();
 
-    Assert.areEqual(expected, replies.join());
+    Assert.areEqual(expected, replies.join(), CodexAdapterTests.reasonOf(...results));
   }
 
   @TestMethod
@@ -6000,7 +6009,7 @@ export class CodexAdapterTests {
     await adapter.shutdown();
 
     Assert.areEqual(JSON.stringify([3, 4]), JSON.stringify(atOnce));
-    Assert.areEqual(JSON.stringify(threads), JSON.stringify(results.map(t => t.nativeSessionId)));
+    Assert.areEqual(JSON.stringify(threads), JSON.stringify(results.map(t => t.nativeSessionId)), CodexAdapterTests.reasonOf(...results));
     Assert.areEqual(6, host.programs.started.length);
   }
 
@@ -6027,7 +6036,7 @@ export class CodexAdapterTests {
       const areHeld = TestProgram.readIds(holders).every(t => TestProgram.runs(t));
 
       Assert.areEqual(Resources.codexTrialLimit, atOnce);
-      Assert.areEqual(JSON.stringify(threads), JSON.stringify(results.map(t => t.nativeSessionId)));
+      Assert.areEqual(JSON.stringify(threads), JSON.stringify(results.map(t => t.nativeSessionId)), CodexAdapterTests.reasonOf(...results));
       Assert.areEqual(6, TestProgram.readIds(holders).length);
       Assert.isTrue(areHeld);
     }
@@ -6065,7 +6074,7 @@ export class CodexAdapterTests {
       const results = await all;
 
       Assert.areEqual(JSON.stringify([1, 5, 0]), JSON.stringify(before));
-      Assert.areEqual(JSON.stringify(threads), JSON.stringify(results.map(t => t.nativeSessionId)));
+      Assert.areEqual(JSON.stringify(threads), JSON.stringify(results.map(t => t.nativeSessionId)), CodexAdapterTests.reasonOf(...results));
       Assert.areEqual(6, host.programs.started.length);
       Assert.isTrue(starter.refusalsUsed);
     }
@@ -6250,7 +6259,7 @@ export class CodexAdapterTests {
     Assert.areEqual(5, started);
     Assert.isTrue(starter.refusalsUsed);
     Assert.areEqual(1, program.refusals.length);
-    Assert.areEqual(JSON.stringify(held), JSON.stringify(results.map(t => t.nativeSessionId)));
+    Assert.areEqual(JSON.stringify(held), JSON.stringify(results.map(t => t.nativeSessionId)), CodexAdapterTests.reasonOf(...results));
   }
 
   @TestMethod
@@ -6314,7 +6323,8 @@ export class CodexAdapterTests {
 
     const kept = JSON.stringify([TurnOutcome.Failed, threadId, false, true]);
     Assert.areEqual([kept, kept].join("|"),
-      [result, again].map(t => JSON.stringify([t.outcome, t.nativeSessionId, t.isSent, t.isSessionUnopened])).join("|"));
+      [result, again].map(t => JSON.stringify([t.outcome, t.nativeSessionId, t.isSent, t.isSessionUnopened])).join("|"),
+      CodexAdapterTests.reasonOf(result, again));
     Assert.isTrue(result.error?.includes(reason) ?? false, String(result.error));
     Assert.areEqual(0, listener.starts.length + listener.texts.length);
     Assert.areEqual(4, host.programs.started.length);
@@ -6331,7 +6341,7 @@ export class CodexAdapterTests {
 
     Assert.areEqual(TurnOutcome.Failed, result.outcome, CodexAdapterTests.reasonOf(result));
     Assert.isTrue(result.error?.includes("exited (code 4") ?? false, String(result.error));
-    Assert.areEqual(JSON.stringify([false, false]), JSON.stringify([result.isSent, result.isSessionUnopened]));
+    Assert.areEqual(JSON.stringify([false, false]), JSON.stringify([result.isSent, result.isSessionUnopened]), CodexAdapterTests.reasonOf(result));
     Assert.areEqual(0, listener.details.filter(t => t.text.startsWith(Resources.formatResumeFailed(String.empty))).length);
     Assert.areEqual(0, listener.starts.length);
     Assert.areEqual(1, host.programs.started.length);
@@ -7818,7 +7828,8 @@ export class CodexAdapterTests {
       await run("collaboration", "read-only", held.nativeSessionId, listener);
       await background.taskStarts[0]?.stop();
 
-      Assert.areEqual(JSON.stringify([TurnOutcome.Failed, true, 0]), JSON.stringify([refused.outcome, refused.error?.includes("thread/settings/update failed"), review.texts.length]));
+      Assert.areEqual(JSON.stringify([TurnOutcome.Failed, true, 0]),
+        JSON.stringify([refused.outcome, refused.error?.includes("thread/settings/update failed"), review.texts.length]), CodexAdapterTests.reasonOf(refused));
       Assert.areEqual(JSON.stringify(["on-request", "user", { type: "readOnly", networkAccess: false }]),
         JSON.stringify(JsonReader.parse(String(listener.texts[0])).toJson()["turnPolicy"]));
     }
@@ -7976,12 +7987,76 @@ export class CodexAdapterTests {
       const first = await adapter.runTurn(host.createRequest("role-payload", provider), new RecordingTurnListener(), new AbortController().signal);
       const archiving = adapter.runTurn(CodexAdapterTests.commandRequest(host, "/archive", first.nativeSessionId, provider), new RecordingTurnListener(),
         controller.signal);
-      await Wait.forAsync(() => existsSync(asked));
+      await Wait.untilOrSettled(() => existsSync(asked), archiving);
       controller.abort();
       const stopped = await archiving;
 
       Assert.areEqual(TurnOutcome.Interrupted, stopped.outcome, CodexAdapterTests.reasonOf(stopped));
       Assert.areEqual("1", readFileSync(asked, "utf8"));
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  @TestData(null, "archive-tries")
+  @TestData(null, "unarchive")
+  @TestData("/rename Parser fixes", "archive-tries")
+  @TestData("/rename Parser fixes", "unarchive")
+  public async goesNoFurtherWhenStoppedWhileAnotherServerStillHandsTheThreadOver(command: string | null, step: string): Promise<void> {
+    await using host = new CodexTestHost();
+    const t = host.timings;
+    const refusals = step === "unarchive" ? { TEAMRUN_FAKE_CODEX_UNARCHIVE: "hold" } : { TEAMRUN_FAKE_CODEX_ARCHIVE: "blockedOnce" };
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_STORED: "kept", ...refusals }, undefined,
+      new ProviderTimings(t.versionTimeout, t.signInCheckTimeout, t.initializeTimeout, t.requestTimeout, t.interruptTimeout, t.interruptGrace, t.stopGrace,
+        t.killWait, t.abortGrace, t.streamInterval, 20_000));
+    const provider = host.createProvider().withOwnMcpServers(false);
+    const other = provider.withOwnMcpServers(true);
+    const controller = new AbortController();
+    const signal = new AbortController().signal;
+    const tries = join(provider.profileDir, "archive-tries");
+    try {
+      const first = await adapter.runTurn(host.createRequest("role-payload", provider, "kept"), new RecordingTurnListener(), signal);
+      Assert.areEqual(TurnOutcome.Completed, first.outcome, CodexAdapterTests.reasonOf(first));
+      host.idleTimer.advance(host.timings.idleLimit);
+      await Wait.forAsync(() => existsSync(join(provider.profileDir, "unsubscribed")));
+      const listener = new RecordingTurnListener();
+      const request = Object.isNull(command) ? host.createRequest("complete", other, "kept") : CodexAdapterTests.commandRequest(host, command, "kept", other);
+      const moving = adapter.runTurn(request, listener, controller.signal);
+      await Wait.untilOrSettled(() => existsSync(join(provider.profileDir, step)), moving);
+      controller.abort();
+      writeFileSync(join(provider.profileDir, "unarchive-release"), String.empty);
+      const stopped = await moving;
+      const asked = readFileSync(tries, "utf8");
+      const isBack = existsSync(join(provider.profileDir, "unarchived"));
+      const next = new RecordingTurnListener();
+      const moved = await adapter.runTurn(host.createRequest("role-payload", other, "kept"), next, signal);
+
+      Assert.areEqual(JSON.stringify([TurnOutcome.Interrupted, "kept", !Object.isNull(command), 0, 0]),
+        JSON.stringify([stopped.outcome, stopped.nativeSessionId, stopped.isSent, listener.starts.length, listener.details.length]),
+        CodexAdapterTests.reasonOf(stopped));
+      Assert.areEqual(JSON.stringify(["1", step === "unarchive"]), JSON.stringify([asked, isBack]));
+      Assert.areEqual(JSON.stringify([TurnOutcome.Completed, "kept"]), JSON.stringify([moved.outcome, moved.nativeSessionId]),
+        CodexAdapterTests.reasonOf(moved));
+      Assert.areEqual(step === "unarchive" ? "1" : "2", readFileSync(tries, "utf8"));
+      const echo = JSON.parse(String(next.details.find(t => t.kind === DetailKind.Text)?.text)) as { readonly nameTries: readonly string[] };
+      Assert.areEqual(0, echo.nameTries.length);
+    }
+    finally { await adapter.shutdown(); }
+  }
+
+  @TestMethod
+  public async failsATurnWithCodexsAnswerWhenAnotherServerWontHandTheThreadOver(): Promise<void> {
+    await using host = new CodexTestHost();
+    const adapter = host.createAdapter({ ...host.environment, TEAMRUN_FAKE_CODEX_STORED: "kept", TEAMRUN_FAKE_CODEX_ARCHIVE: "fail" });
+    const provider = host.createProvider().withOwnMcpServers(false);
+    const signal = new AbortController().signal;
+    try {
+      const first = await adapter.runTurn(host.createRequest("complete", provider, "kept"), new RecordingTurnListener(), signal);
+      Assert.areEqual(TurnOutcome.Completed, first.outcome, CodexAdapterTests.reasonOf(first));
+      const request = host.createRequest("complete", provider.withOwnMcpServers(true), "kept");
+      const refused = await Assert.throwsAsync(() => adapter.runTurn(request, new RecordingTurnListener(), signal), AppServerException);
+
+      Assert.isTrue(refused.message.includes("archive refused"), refused.message);
     }
     finally { await adapter.shutdown(); }
   }

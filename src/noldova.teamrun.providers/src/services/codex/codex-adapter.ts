@@ -626,7 +626,7 @@ export class CodexAdapter implements IProviderAdapter {
             await this.takeWakesAsync(client, threadId);
             await this.showResultsAsync(request.provider, threadId, listener);
           }
-          await this.unloadPreviousAsync(client, threadId);
+          await this.unloadPreviousAsync(client, threadId, signal);
           if (command.name !== Resources.codexForkCommand)
             return await this.runOnThread(client, request, command, threadId, signal);
           const fork = await this.forkOnServerAsync(client, request.provider, ticket, signal, t => this.runOnThread(t, request, command, threadId, signal));
@@ -759,7 +759,14 @@ export class CodexAdapter implements IProviderAdapter {
     try {
       if (!Object.isNull(request.resumeNativeSessionId))
         await this.takeWakesAsync(client, request.resumeNativeSessionId);
-      await this.unloadPreviousAsync(client, request.resumeNativeSessionId);
+      try {
+        await this.unloadPreviousAsync(client, request.resumeNativeSessionId, signal);
+      }
+      catch (error) {
+        if (signal.aborted)
+          return CodexAdapter.stoppedBeforeStart(request.resumeNativeSessionId);
+        throw error;
+      }
       return await this.runLockedTurn(client, request, requested, listener, signal, statuses, tools, servers, params, isTried, catalog, loss, notes);
     }
     finally {
@@ -1782,10 +1789,10 @@ export class CodexAdapter implements IProviderAdapter {
     threads.add(threadId);
     this.unsubscribed.set(client, threads);
     if (reload)
-      await this.unloadAsync(client, threadId, threads).catch(() => undefined);
+      await this.unloadAsync(client, threadId, threads, null).catch(() => undefined);
   }
 
-  private async unloadPreviousAsync(client: AppServerClient, threadId: string | null): Promise<void> {
+  private async unloadPreviousAsync(client: AppServerClient, threadId: string | null, signal: AbortSignal): Promise<void> {
     if (Object.isNull(threadId))
       return;
     for (const previous of this.idle.keys()) {
@@ -1799,17 +1806,18 @@ export class CodexAdapter implements IProviderAdapter {
       else {
         const lease = this.lease(previous);
         try {
-          await this.unloadAsync(previous, threadId, threads);
+          await this.unloadAsync(previous, threadId, threads, signal);
         }
         finally {
           lease[Symbol.dispose]();
         }
       }
     }
+    signal.throwIfAborted();
   }
 
-  private async unloadAsync(client: AppServerClient, threadId: string, threads: Set<string>): Promise<void> {
-    await this.archiveThreadAsync(client, threadId, null);
+  private async unloadAsync(client: AppServerClient, threadId: string, threads: Set<string>, signal: AbortSignal | null): Promise<void> {
+    await this.archiveThreadAsync(client, threadId, signal);
     await client.request(Resources.threadUnarchiveMethod, { threadId }, this.timings.requestTimeout);
     threads.delete(threadId);
   }
