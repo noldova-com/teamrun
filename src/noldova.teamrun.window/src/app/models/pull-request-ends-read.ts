@@ -8,10 +8,10 @@
 
 export class PullRequestEndsRead {
   public readonly failure: string | null;
-  public readonly isDue: boolean;
+  public readonly nextAt: number | null;
 
-  public constructor(failure: string | null, isDue: boolean) {
+  public constructor(failure: string | null, nextAt: number | null) {
     this.failure = failure;
-    this.isDue = isDue;
+    this.nextAt = nextAt;
   }
 }

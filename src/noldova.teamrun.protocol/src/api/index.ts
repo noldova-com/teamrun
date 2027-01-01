@@ -155,6 +155,7 @@ export { ChatWrittenFolders } from "../models/methods/chat-written-folders.js";
 export { ChatWrittenFoldersParams } from "../models/methods/chat-written-folders-params.js";
 export { CreatedPullRequestList } from "../models/methods/created-pull-request-list.js";
 export { PullRequestTextParams } from "../models/methods/pull-request-text-params.js";
+export { MissingPullRequests } from "../models/methods/missing-pull-requests.js";
 export { PullRequestsOpenParams } from "../models/methods/pull-requests-open-params.js";
 export { PullRequestEndParams } from "../models/methods/pull-request-end-params.js";
 export { PullRequestsMatch } from "../models/methods/pull-requests-match.js";

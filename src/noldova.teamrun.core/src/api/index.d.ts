@@ -130,6 +130,7 @@ import type {
   CreatedPullRequest,
   CreatedPullRequestList,
   PullRequestEndParams,
+  MissingPullRequests,
   PullRequestsOpenParams,
   WorkResult,
   PullRequestsMatch,
@@ -5829,6 +5830,7 @@ export declare class Resources {
   public static readonly openCreatedPullRequests: string;
   /** Reads the created pull requests of a repository noted as open that a JSON array of numbers lacks, each page once. */
   public static readonly selectLeftPullRequests: string;
+  public static readonly selectOpenPullRequest: string;
   /** Notes that a created pull request isn't open any more. */
   public static readonly endCreatedPullRequest: string;
   /** Forgets a deleted chat's created pull requests. */
@@ -5889,7 +5891,10 @@ export declare class Resources {
   public static readonly sharePushes: string;
   /** Forgets the rows of one push whose chat has another main folder. */
   public static readonly deleteOtherPushes: string;
-  /** Reads the repositories teammates pushed to or have pull requests in, the latest first. */
+  /**
+   * Reads the repositories teammates pushed to or have pull requests in and those of the chats' open pull requests, the one with the latest push
+   * or pull request first.
+   */
   public static readonly selectPushedRepositories: string;
   /** Lists the repositories a teammate pushed to, the one with the latest push first. */
   public static readonly selectTeammateRepositories: string;
@@ -5947,6 +5952,7 @@ export declare class Resources {
   public static readonly selectOwedPushes: string;
   /** The most unmatched branches a match names: 20. */
   public static readonly unmatchedBranchLimit: number;
+  public static readonly pullRequestLookUpInterval: number;
   /** The host column: `host`. */
   public static readonly hostColumn: string;
   /** The branch column: `branch`. */
@@ -25661,6 +25667,24 @@ export declare class PullRequestClaims {
   public constructor(created: readonly CreatedPullRequest[], undecided: readonly string[], isGiven: boolean, unreadTexts: readonly string[]);
 }
 
+/** What the end of a pull request changed. */
+export declare class PullRequestEnding {
+  /** The chat a merge was added for, or `null` when nothing was added. */
+  public readonly chatId: string | null;
+  /** Its repository when it was seen open after the lookup that says it was closed, so it still counts as open, or `null`. */
+  public readonly reopened: PushedRepository | null;
+  public constructor(chatId: string | null, reopened: PushedRepository | null);
+}
+
+/** What a window's sightings of open pull requests gave. */
+export declare class PullRequestSightings {
+  /** The chats' ones that count as open and are missing from a whole list. */
+  public readonly missing: MissingPullRequests;
+  /** Whether one that didn't count as open does now. */
+  public readonly isReopened: boolean;
+  public constructor(missing: MissingPullRequests, isReopened: boolean);
+}
+
 /** A push a chat has now, and what the chats that had it before lost. */
 export declare class PushClaim {
   /** The push. */
@@ -25794,7 +25818,7 @@ export declare class BranchPushStore {
    * @returns The push and what was lost, or `null` when it isn't new.
    */
   public addAsync(push: BranchPush, transaction: SqlTransaction): Promise<PushClaim | null>;
-  /** Lists the repositories teammates pushed to or have pull requests in, the latest first. */
+  /** Lists the repositories teammates pushed to or have pull requests in, and those of the chats' open ones, the latest first. */
   public listRepositoriesAsync(): Promise<readonly PushedRepository[]>;
   /**
    * Keeps each pull request for the teammates and chats that pushed one of its commits to its branch. A branch name alone gives nothing, since it can
@@ -25802,10 +25826,14 @@ export declare class BranchPushStore {
    * @returns Those new to a chat, those that need all their commits to decide about a pusher, and whether a teammate got a new one.
    */
   public matchAsync(found: PullRequestsMatchParams, createdAt: string, transaction: SqlTransaction): Promise<PullRequestClaims>;
-  /** Notes which of the chats' pull requests were seen open. From a whole list, gives those that were open before and aren't among the numbers, each once. */
-  public noteOpenAsync(params: PullRequestsOpenParams, transaction: SqlTransaction): Promise<readonly CreatedPullRequest[]>;
-  /** Notes that a pull request isn't open any more. Gives the chat a merge was added for, or `null` when nothing was added. */
-  public endAsync(end: PullRequestEndParams, transaction: SqlTransaction): Promise<string | null>;
+  /**
+   * Notes which of the chats' pull requests were seen open, and when those looked up without an end are due again, which lasts until the engine ends.
+   * From a whole list, gives those that were open before, aren't among the numbers and are due, each once.
+   * One is due at once again when a whole list names it or it didn't count as open; any other sighting leaves its time as it is.
+   */
+  public noteOpenAsync(params: PullRequestsOpenParams, now: number, transaction: SqlTransaction): Promise<PullRequestSightings>;
+  /** Notes that a pull request isn't open any more, but for one closed without a merge that was seen open after its lookup was asked for. */
+  public endAsync(end: PullRequestEndParams, transaction: SqlTransaction): Promise<PullRequestEnding>;
   /** Lists the pushed branches of a repository. */
   public listBranchesAsync(host: string, path: string, transaction: SqlTransaction): Promise<readonly string[]>;
   /** Gives a teammate a pull request its tool call opened. */
@@ -26142,25 +26170,28 @@ export declare class ScratchMeter {
 
 /** The repositories teammates pushed to, and the matching of their open pull requests. */
 export interface IBranchPushesService {
-  /** Lists the repositories teammates pushed to or have pull requests in. */
+  /** Lists the repositories teammates pushed to or have pull requests in, and those of the chats' open ones. */
   listRepositoriesAsync(): Promise<PushedRepositoryList>;
   /** Lists a teammate's recorded pull requests, the repositories it pushed to and what isn't known. */
   listOfTeammateAsync(teammateId: string): Promise<TeammatePullRequestList>;
   /** Keeps open pull requests for the teammates and chats that pushed their branches. */
   matchAsync(params: PullRequestsMatchParams): Promise<PullRequestsMatch>;
-  /** Notes which of the chats' pull requests were seen open, and gives those that were open before and aren't in the repository's list when it is whole. */
-  noteOpenAsync(params: PullRequestsOpenParams): Promise<CreatedPullRequestList>;
+  /** Notes which of the chats' pull requests were seen open, and gives those to look up: open before, missing from its whole list and due. */
+  noteOpenAsync(params: PullRequestsOpenParams): Promise<MissingPullRequests>;
   /** Notes how a pull request that counted as open ended; a merged one goes into the finished work of its chat, once. */
   endAsync(params: PullRequestEndParams): Promise<void>;
 }
 
-/** Answers from the `branchPushes` table and publishes `PullRequestCreated` for each pull request new to a chat and `TeammatePullRequestsChanged` when a teammate got one. */
+/**
+ * Answers from the `branchPushes` table. Publishes `PullRequestCreated` for each pull request new to a chat, `TeammatePullRequestsChanged` when a
+ * teammate got one and `PullRequestReopened` when one counts as open again or was seen open after the lookup that says it was closed.
+ */
 export declare class BranchPushesService implements IBranchPushesService {
   public constructor(context: DatabaseContext, events: IEventSink);
   public listRepositoriesAsync(): Promise<PushedRepositoryList>;
   public listOfTeammateAsync(teammateId: string): Promise<TeammatePullRequestList>;
   public matchAsync(params: PullRequestsMatchParams): Promise<PullRequestsMatch>;
-  public noteOpenAsync(params: PullRequestsOpenParams): Promise<CreatedPullRequestList>;
+  public noteOpenAsync(params: PullRequestsOpenParams): Promise<MissingPullRequests>;
   public endAsync(params: PullRequestEndParams): Promise<void>;
 }
 

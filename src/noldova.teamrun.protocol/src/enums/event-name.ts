@@ -34,6 +34,7 @@ export enum EventName {
   ChatDeleted = "ChatDeleted",
   PullRequestCreated = "PullRequestCreated",
   PullRequestReleased = "PullRequestReleased",
+  PullRequestReopened = "PullRequestReopened",
   BranchPushed = "BranchPushed",
   TeammatePullRequestsChanged = "TeammatePullRequestsChanged",
   TeammateIssuesChanged = "TeammateIssuesChanged",

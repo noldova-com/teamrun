@@ -51,6 +51,8 @@ export class PushedPullRequests {
     this.ends = new PullRequestEnds(context, timer);
     this.releases = [
       context.onEvent(Resources.formatQualifiedName(EventName.BranchPushed), t => this.onPushed(PushedRepository.fromJson(t))),
+      context.onEvent(Resources.formatQualifiedName(EventName.PullRequestCreated), t => this.onOpened(PushedRepository.fromJson(t))),
+      context.onEvent(Resources.formatQualifiedName(EventName.PullRequestReopened), t => this.onOpened(PushedRepository.fromJson(t))),
       context.onEvent(Resources.formatQualifiedName(EventName.StateInvalidated), () => void this.onStateAsync()),
       context.onEvent(Resources.formatQualifiedName(EventName.MessageUpdated), t => this.onMessage(Message.fromJson(t))),
       GitHubAccount.of(context).onSignIn(t => this.onSignIn(t)),
@@ -153,6 +155,14 @@ export class PushedPullRequests {
     this.readNow(entry);
     if (!Object.isNull(entry.original))
       this.readNow(entry.original);
+  }
+
+  private onOpened(repository: PushedRepository): void {
+    const entry = this.entryOf(repository);
+    entry.push = ++this.pushes;
+    entry.isReopened = true;
+    if (!entry.isReading && Object.isNull(entry.cancel))
+      this.wait(entry, Resources.pullRequestLongestReadInterval);
   }
 
   private async onStateAsync(): Promise<void> {
@@ -277,7 +287,7 @@ export class PushedPullRequests {
       this.wait(entry, retry);
     else if (entry.isOwed)
       this.readNow(entry);
-    else if (entry.isOriginPutOff || !Object.isNull(entry.endRetryAt) || !Object.isNull(entry.open) && entry.open.size > 0)
+    else if (entry.isOriginPutOff || entry.isReopened || !Object.isNull(entry.endRetryAt) || !Object.isNull(entry.open) && entry.open.size > 0)
       this.wait(entry, this.untilNextRead(entry));
   }
 
@@ -340,10 +350,12 @@ export class PushedPullRequests {
   }
 
   private async readLeftAsync(entry: PushedRepositoryReads, open: ReadonlySet<number>): Promise<void> {
-    const { failure, isDue } = await this.ends.readLeftAsync(entry.repository, open, entry.isWhole, this.limit);
+    entry.isReopened = false;
+    const { failure, nextAt } = await this.ends.readLeftAsync(entry.repository, open, entry.isWhole, this.limit);
     entry.endFailures = Object.isNull(failure) ? 0 : entry.endFailures + 1;
-    entry.endRetryAt = !isDue ? null : this.timer.now()
-      + (Object.isNull(failure) ? Resources.pullRequestLongestReadInterval : PushedPullRequests.delayAfter(entry.endFailures));
+    const now = this.timer.now();
+    const times = [...Object.isNull(nextAt) ? [] : [nextAt], ...Object.isNull(failure) ? [] : [now + PushedPullRequests.delayAfter(entry.endFailures)]];
+    entry.endRetryAt = times.length === 0 ? null : Math.min(...times);
     if (!Object.isNull(failure))
       this.context.log(Resources.formatPullRequestEndsUnread(entry.repository.path, failure));
   }

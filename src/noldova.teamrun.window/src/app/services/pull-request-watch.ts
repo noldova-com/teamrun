@@ -43,6 +43,7 @@ export class PullRequestWatch {
   private limit: RateLimit = new RateLimit();
   private aheadUntil: number = 0;
   private isPacing: boolean = false;
+  private isStopped: boolean = false;
 
   public constructor(context: IWindowPartContext, timer: IPullRequestTimer) {
     this.timer = timer;
@@ -160,6 +161,7 @@ export class PullRequestWatch {
   }
 
   public stop(): void {
+    this.isStopped = true;
     for (const release of this.releases)
       release();
     for (const entry of this.entries.values()) {
@@ -217,9 +219,11 @@ export class PullRequestWatch {
     return entry.holders === 0 && entry.dueAt <= this.timer.now();
   }
 
-  private async noteEndsAsync(branch: PullRequestBranch, read: PullRequestRead): Promise<void> {
+  private async noteAsync(branch: PullRequestBranch, pullRequest: ChatPullRequest | null): Promise<void> {
+    if (Object.isNull(pullRequest) || this.isStopped)
+      return;
     try {
-      await this.ends.noteReadAsync(branch, read);
+      await this.ends.noteAsync(branch, pullRequest.item);
     }
     catch (error) {
       if (!PullRequestWatch.isExpected(error))
@@ -245,6 +249,7 @@ export class PullRequestWatch {
     let isLimited = false;
     try {
       pullRequest = await this.reads.readBranchAsync(entry.branch);
+      void this.noteAsync(entry.branch, pullRequest);
       if (reading !== entry.reading)
         return;
       read = await this.readNumbersAsync(entry, pullRequest, previous, limit);
@@ -264,7 +269,6 @@ export class PullRequestWatch {
     if (reading !== entry.reading)
       return;
     entry.read.set(read);
-    void this.noteEndsAsync(entry.branch, read);
     this.schedule(entry, read);
     this.showLive();
     if (PullRequestWatch.pendingOf(entry, read).length > 0)
@@ -295,7 +299,9 @@ export class PullRequestWatch {
       return known;
     }
     try {
-      return await this.reads.readNumberAsync(entry.branch, number) ?? known;
+      const read = await this.reads.readNumberAsync(entry.branch, number);
+      void this.noteAsync(entry.branch, read);
+      return read ?? known;
     }
     catch (error) {
       if (!PullRequestWatch.isExpected(error))
