@@ -33,7 +33,7 @@ export class FakeWindowPartContext extends RecordingWindowPartContext {
 
   public constructor() {
     super();
-    this.answer(MethodName.PullRequestsOpen, () => new MissingPullRequests([], null).toJson()).answer(MethodName.PullRequestEnd, () => null);
+    this.answer(MethodName.PullRequestsOpen, () => new MissingPullRequests([], null, 0).toJson()).answer(MethodName.PullRequestEnd, () => null);
   }
 
   public get methods(): readonly string[] {

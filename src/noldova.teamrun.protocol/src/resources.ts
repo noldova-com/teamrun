@@ -665,6 +665,7 @@ export class Resources {
   public static readonly newestAtField: string = "newestAt";
   public static readonly isWholeField: string = "isWhole";
   public static readonly lookedUpField: string = "lookedUp";
+  public static readonly sightingsField: string = "sightings";
   public static readonly afterBranchField: string = "afterBranch";
   public static readonly forkPathField: string = "forkPath";
   public static readonly forkBranchSeparator: string = ":";

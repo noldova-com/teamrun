@@ -14,22 +14,25 @@ import { CreatedPullRequest } from "../created-pull-request.js";
 export class MissingPullRequests {
   public readonly pullRequests: readonly CreatedPullRequest[];
   public readonly nextAt: string | null;
+  public readonly sightings: number;
 
-  public constructor(pullRequests: readonly CreatedPullRequest[], nextAt: string | null) {
+  public constructor(pullRequests: readonly CreatedPullRequest[], nextAt: string | null, sightings: number) {
     this.pullRequests = [...pullRequests];
     this.nextAt = nextAt;
+    this.sightings = sightings;
   }
 
   public static fromJson(value: unknown, path?: string): MissingPullRequests {
     const reader = JsonReader.fromValue(value, path);
     return new MissingPullRequests(reader.readObjectArray(Resources.pullRequestsField).map(t => CreatedPullRequest.fromReader(t)),
-      reader.readNullableString(Resources.nextAtField));
+      reader.readNullableString(Resources.nextAtField), reader.readInteger(Resources.sightingsField));
   }
 
   public toJson(): JsonObject {
     return {
       [Resources.pullRequestsField]: this.pullRequests.map(t => t.toJson()),
-      [Resources.nextAtField]: this.nextAt
+      [Resources.nextAtField]: this.nextAt,
+      [Resources.sightingsField]: this.sightings
     };
   }
 }

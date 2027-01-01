@@ -51,7 +51,8 @@ export class PushedPullRequests {
     this.ends = new PullRequestEnds(context, timer);
     this.releases = [
       context.onEvent(Resources.formatQualifiedName(EventName.BranchPushed), t => this.onPushed(PushedRepository.fromJson(t))),
-      context.onEvent(Resources.formatQualifiedName(EventName.PullRequestReopened), t => this.onReopened(PushedRepository.fromJson(t))),
+      context.onEvent(Resources.formatQualifiedName(EventName.PullRequestCreated), t => this.onOpened(PushedRepository.fromJson(t))),
+      context.onEvent(Resources.formatQualifiedName(EventName.PullRequestReopened), t => this.onOpened(PushedRepository.fromJson(t))),
       context.onEvent(Resources.formatQualifiedName(EventName.StateInvalidated), () => void this.onStateAsync()),
       context.onEvent(Resources.formatQualifiedName(EventName.MessageUpdated), t => this.onMessage(Message.fromJson(t))),
       GitHubAccount.of(context).onSignIn(t => this.onSignIn(t)),
@@ -156,10 +157,9 @@ export class PushedPullRequests {
       this.readNow(entry.original);
   }
 
-  private onReopened(repository: PushedRepository): void {
-    const entry = this.repositories.get(PushedPullRequests.keyOf(repository));
-    if (Object.isUndefined(entry))
-      return;
+  private onOpened(repository: PushedRepository): void {
+    const entry = this.entryOf(repository);
+    entry.push = ++this.pushes;
     entry.isReopened = true;
     if (!entry.isReading && Object.isNull(entry.cancel))
       this.wait(entry, Resources.pullRequestLongestReadInterval);

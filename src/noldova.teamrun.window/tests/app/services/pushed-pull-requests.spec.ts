@@ -72,7 +72,7 @@ describe("PushedPullRequests", () => {
     answer = new HostPullRequestHeads([headOf(1, "one"), headOf(2, "dev/app-today:one"), headOf(3, "dev/app:one"), headOf(4, "eve/app:one")], false);
   };
   const leftOf = (...numbers: readonly number[]): JsonValue =>
-    new MissingPullRequests(numbers.map(t => PullRequestSamples.created("c1", "app", t, `b${t}`)), null).toJson();
+    new MissingPullRequests(numbers.map(t => PullRequestSamples.created("c1", "app", t, `b${t}`)), null, 0).toJson();
   const limitedFor = (milliseconds: number): RuntimeRequestException =>
     new RuntimeRequestException(FailureCode.Unavailable, "slow down", { [HostingNames.rateLimitedUntilDetail]: timer.now() + milliseconds });
   const signIn = (value: HostSignIn): void => context.emitModule("git-github.signInChanged", value.toJson());
@@ -124,7 +124,7 @@ describe("PushedPullRequests", () => {
   ])("reads each pull request that left the open ones once and tells the engine how it ended: %s", async (state, mergedAt) => {
     const at = Date.parse("2026-12-30T09:00:00.000Z");
     PullRequestBatches.serve(context).answer(MethodName.PullRequestsOpen, () => new MissingPullRequests([
-      PullRequestSamples.created("c1", "app", 7, "seven"), PullRequestSamples.created("c1", "app", 8, "eight")], null).toJson())
+      PullRequestSamples.created("c1", "app", 7, "seven"), PullRequestSamples.created("c1", "app", 8, "eight")], null, 0).toJson())
       .answerModule("git-github.readReference", t => {
         const { number } = HostReference.fromJson(t);
         return number === 8 ? PullRequestSamples.item("app", 8, ReferenceState.Draft).toJson()
@@ -134,7 +134,7 @@ describe("PushedPullRequests", () => {
     await pushed.startAsync();
 
     await Wait.until(() => expect(context.allParametersOf(MethodName.PullRequestEnd).map(t => PullRequestEndParams.fromJson(t).toJson()))
-      .toEqual([{ url: "https://github.com/noldova-com/app/pull/7", title: "Change 7", mergedAt }]));
+      .toEqual([{ url: "https://github.com/noldova-com/app/pull/7", title: "Change 7", mergedAt, sightings: 0 }]));
     expect(context.allParametersOf(MethodName.PullRequestsOpen)).toEqual([new PullRequestsOpenParams("github.com", app.path, [1, 2], false),
       new PullRequestsOpenParams("github.com", app.path, [1, 2], true),
       new PullRequestsOpenParams("github.com", app.path, [8], false, [8])].map(t => t.toJson()));
@@ -249,13 +249,73 @@ describe("PushedPullRequests", () => {
     context.emit(EventName.PullRequestReopened, app.toJson());
     context.emit(EventName.PullRequestReopened, site.toJson());
 
-    expect([timer.waits, timer.pending]).toEqual([[1_800_000], 1]);
+    expect([timer.waits, timer.pending, context.requestCount(heads)]).toEqual([[1_800_000, 1_800_000], 2, 1]);
     timer.time += 1_800_000;
     timer.fire();
-    await Wait.until(() => expect([context.requestCount(heads), pushed.readsOf(app).isReading]).toEqual([2, false]));
+    await Wait.until(() => expect([context.requestCount(heads), pushed.readsOf(app).isReading, pushed.readsOf(site).isReading]).toEqual([3, false, false]));
     expect(timer.pending).toBe(0);
-    context.emit(EventName.PullRequestReopened, app.toJson());
-    expect([timer.waits, timer.pending]).toEqual([[1_800_000, 1_800_000], 1]);
+    context.emit(EventName.PullRequestCreated, PullRequestSamples.created("c1", "app", 7, "seven").toJson());
+    expect([timer.waits.length, timer.pending]).toEqual([3, 1]);
+  });
+
+  it("follows a chat's pull request seen open in a repository no list had, also when an older list comes after, until its merge", async () => {
+    repositories = [site];
+    let state: ReferenceState = ReferenceState.Open;
+    const kept = KeptPullRequests.serve(PullRequestBatches.serve(context), timer, 7);
+    const seven = new PullRequestBranch("github.com", app.path, "seven");
+    const watch = new PullRequestWatch(context, new ManualPullRequestTimer());
+    const older = new DeferredResponse();
+    context.answerModule(heads, () => new HostPullRequestHeads([], false).toJson())
+      .answerModule(branch, () => new BranchPullRequest(PullRequestSamples.item("app", 7, state), []).toJson())
+      .answerModule("git-github.readReference", () => PullRequestSamples.item("app", 7, state).toJson());
+    await pushed.startAsync();
+    await Wait.until(() => expect([context.requestCount(heads), pushed.readsOf(site).isReading]).toEqual([1, false]));
+
+    context.answer(MethodName.PushedRepositoryList, () => older.promise);
+    context.emit(EventName.StateInvalidated, null);
+    watch.follow(seven);
+    await Wait.until(() => expect([...kept.open]).toEqual([7]));
+    older.resolve(new PushedRepositoryList([site]).toJson());
+    await older.promise;
+    watch.unfollow(seven);
+    state = ReferenceState.Merged;
+    timer.time += 1_800_000;
+    timer.fire();
+
+    await Wait.until(() => expect(kept.ends).toEqual(["7 merged"]));
+    await Wait.until(() => expect(pushed.readsOf(app).isReading).toBe(false));
+    expect([kept.open.size, timer.pending]).toEqual([0, 0]);
+    watch.stop();
+  });
+
+  it("takes no older close of a pull request a chat saw open meanwhile, and reads on until its merge", async () => {
+    const closing = new DeferredResponse();
+    const kept = KeptPullRequests.serve(PullRequestBatches.serve(context), timer, 7);
+    const seven = new PullRequestBranch("github.com", app.path, "seven");
+    const watch = new PullRequestWatch(context, new ManualPullRequestTimer());
+    answer = new HostPullRequestHeads([headOf(7, "seven")], false);
+    context.answerModule(branch, () => new BranchPullRequest(PullRequestSamples.item("app", 7, ReferenceState.Open), []).toJson())
+      .answerModule("git-github.readReference", () => closing.promise);
+    await pushed.startAsync();
+    await Wait.until(() => expect(timer.pending).toBe(1));
+    answer = new HostPullRequestHeads([], false);
+    timer.fire();
+    await Wait.until(() => expect(context.requestCount("git-github.readReference")).toBe(1));
+
+    const told = context.count(MethodName.PullRequestsOpen);
+    watch.follow(seven);
+    await Wait.until(() => expect(context.count(MethodName.PullRequestsOpen)).toBe(told + 1));
+    watch.unfollow(seven);
+    closing.resolve(PullRequestSamples.item("app", 7, ReferenceState.Closed).toJson());
+    await Wait.until(() => expect(pushed.readsOf(app).isReading).toBe(false));
+    expect([[...kept.open], kept.ends, timer.pending, timer.waits.at(-1)]).toEqual([[7], [], 1, 1_800_000]);
+
+    context.answerModule("git-github.readReference", () => PullRequestSamples.item("app", 7, ReferenceState.Merged).toJson());
+    timer.time += 1_800_000;
+    timer.fire();
+    await Wait.until(() => expect([kept.ends, pushed.readsOf(app).isReading]).toEqual([["7 merged"], false]));
+    expect(timer.pending).toBe(0);
+    watch.stop();
   });
 
   it("looks up a newly missing pull request at once, and one that is still open again only when its half hour is over", async () => {
@@ -409,7 +469,7 @@ describe("PushedPullRequests", () => {
 
     const asks = context.requestCount("git-github.readReference");
     context.answer(MethodName.PullRequestsOpen, () => new MissingPullRequests(numbers.map(t =>
-      new CreatedPullRequest("c1", "github.example.com", app.path, t, `b${t}`, `https://github.example.com/${app.path}/pull/${t}`, "2026-12-11T08:00:00.000Z")), null)
+      new CreatedPullRequest("c1", "github.example.com", app.path, t, `b${t}`, `https://github.example.com/${app.path}/pull/${t}`, "2026-12-11T08:00:00.000Z")), null, 0)
       .toJson()).answerModule("git-github.readReference", t => {
         if (HostReference.fromJson(t).number === 9)
           throw limitedFor(600_000);

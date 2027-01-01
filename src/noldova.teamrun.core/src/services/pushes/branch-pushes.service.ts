@@ -57,13 +57,19 @@ export class BranchPushesService implements IBranchPushesService {
     const { missing, isReopened } = await this.context.database.connection.runInTransactionAsync(t =>
       this.context.branchPushes.noteOpenAsync(params, Date.now(), t));
     if (isReopened)
-      this.events.publish(new Event(EventName.PullRequestReopened, new PushedRepository(params.host, params.path).toJson()));
+      this.tellReopened(new PushedRepository(params.host, params.path));
     return missing;
   }
 
   public async endAsync(params: PullRequestEndParams): Promise<void> {
-    const chatId = await this.context.database.connection.runInTransactionAsync(t => this.context.branchPushes.endAsync(params, t));
+    const { chatId, reopened } = await this.context.database.connection.runInTransactionAsync(t => this.context.branchPushes.endAsync(params, t));
     if (!Object.isNull(chatId))
       this.context.workResults.noteChanged(chatId);
+    if (!Object.isNull(reopened))
+      this.tellReopened(reopened);
+  }
+
+  private tellReopened(repository: PushedRepository): void {
+    this.events.publish(new Event(EventName.PullRequestReopened, repository.toJson()));
   }
 }

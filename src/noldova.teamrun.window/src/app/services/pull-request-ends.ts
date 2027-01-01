@@ -46,7 +46,7 @@ export class PullRequestEnds {
     const times: number[] = [];
     let failure: string | null = null;
     try {
-      const { pullRequests, nextAt } = await this.sendOpenAsync(host, path, [...open], isWhole);
+      const { pullRequests, nextAt, sightings } = await this.sendOpenAsync(host, path, [...open], isWhole);
       if (!Object.isNull(nextAt))
         times.push(Date.parse(nextAt));
       for (const group of PullRequestEnds.groupsOf(pullRequests)) {
@@ -54,7 +54,7 @@ export class PullRequestEnds {
           failure ??= limit.failure;
           break;
         }
-        const reads = await Promise.all(group.map(t => this.tryReadAsync(t, limit)));
+        const reads = await Promise.all(group.map(t => this.tryReadAsync(t, sightings, limit)));
         failure ??= reads.find(t => !Object.isNull(t.failure))?.failure ?? null;
         const left = reads.filter(t => Object.isNull(t.failure) && !t.isEnded);
         if (left.length === 0)
@@ -73,7 +73,7 @@ export class PullRequestEnds {
     if (PullRequestEnds.isOpen(item))
       await this.tellOpenAsync(new PushedRepository(host, path), [item.reference.number]);
     else if (item.state === ReferenceState.Merged)
-      await this.endAsync(item.url, item);
+      await this.endAsync(item.url, item, null);
   }
 
   private async sendOpenAsync(host: string, path: string, numbers: readonly number[], isWhole: boolean,
@@ -82,13 +82,13 @@ export class PullRequestEnds {
       new PullRequestsOpenParams(host, path, numbers, isWhole, lookedUp).toJson()));
   }
 
-  private async tryReadAsync(pullRequest: CreatedPullRequest, limit: RateLimit): Promise<PullRequestLookUp> {
+  private async tryReadAsync(pullRequest: CreatedPullRequest, sightings: number, limit: RateLimit): Promise<PullRequestLookUp> {
     try {
       const read = await this.reads.readNumberAsync(PullRequestEnds.branchOf(pullRequest), pullRequest.number);
       const isOpen = !Object.isNull(read) && PullRequestEnds.isOpen(read.item);
       const isEnded = !Object.isNull(read) && !isOpen;
       if (isEnded)
-        await this.endAsync(pullRequest.url, read.item);
+        await this.endAsync(pullRequest.url, read.item, sightings);
       return new PullRequestLookUp(pullRequest.number, isOpen, isEnded);
     }
     catch (error) {
@@ -96,9 +96,10 @@ export class PullRequestEnds {
     }
   }
 
-  private async endAsync(url: string, { state, title, closedAt }: HostItem): Promise<void> {
+  private async endAsync(url: string, { state, title, closedAt }: HostItem, sightings: number | null): Promise<void> {
     const mergedAt = state === ReferenceState.Merged && !Object.isNull(closedAt) ? new Date(closedAt).toISOString() : null;
-    await this.context.requestAsync(Resources.formatQualifiedName(MethodName.PullRequestEnd), new PullRequestEndParams(url, title, mergedAt).toJson());
+    await this.context.requestAsync(Resources.formatQualifiedName(MethodName.PullRequestEnd),
+      new PullRequestEndParams(url, title, mergedAt, sightings).toJson());
   }
 
   private static groupsOf(pullRequests: readonly CreatedPullRequest[]): readonly (readonly CreatedPullRequest[])[] {

@@ -129,12 +129,13 @@ export class WorkResultStoreTests {
 
     const first = await noteAsync(0, [8], true);
     await noteAsync(0, [7], false, [7]);
+    await noteAsync(5, [7], false);
     const early = await noteAsync(10, [], true);
     await noteAsync(10, [], false, [8]);
     const waiting = await noteAsync(29, [], true);
     const due = await noteAsync(30, [], true);
     await noteAsync(30, [7], false, [7]);
-    await noteAsync(31, [7], false);
+    await noteAsync(31, [7], true);
     const back = await noteAsync(32, [], true);
 
     Assert.areEqual(JSON.stringify(["7 ", "8 30", " 30", "7 40", "7 40"]), JSON.stringify([first, early, waiting, due, back]));
@@ -155,6 +156,57 @@ export class WorkResultStoreTests {
     await WorkResultStoreTests.sightedAsync(host, 7);
 
     Assert.areEqual("0,1", [other, host.listener.count(EventName.PullRequestReopened) - told].join());
+  }
+
+  @TestMethod
+  public async takesNoCloseOlderThanASightingButAMergeAndANewerClose(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await using works = new Works(host);
+    const { id } = await host.createChatAsync();
+    for (const number of [7, 8])
+      await WorkResultStoreTests.openAsync(host, id, number);
+    const { sightings } = await WorkResultStoreTests.missingAsync(host);
+    await WorkResultStoreTests.sightedAsync(host, 7, 8);
+    const told = host.listener.count(EventName.PullRequestReopened);
+
+    await WorkResultStoreTests.endAsync(host, 7, null, sightings);
+    await WorkResultStoreTests.endAsync(host, 8, WorkResultStoreTests.mergedAt, sightings);
+    const tells = host.listener.count(EventName.PullRequestReopened) - told;
+    const later = await WorkResultStoreTests.missingAsync(host);
+    await WorkResultStoreTests.endAsync(host, 7, null, later.sightings);
+
+    Assert.areEqual("7", later.pullRequests.map(t => t.number).join());
+    Assert.areEqual(1, tells);
+    Assert.areEqual("", await WorkResultStoreTests.leftAsync(host));
+    Assert.areEqual("Change 8", (await works.service.listAsync()).results.map(t => t.text).join());
+  }
+
+  @TestMethod
+  public async takesNoCloseOfAnEarlierTimeOnceThePullRequestIsOpenAgain(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { id } = await host.createChatAsync();
+    await WorkResultStoreTests.openAsync(host, id, 7);
+    const { sightings } = await WorkResultStoreTests.missingAsync(host);
+    await WorkResultStoreTests.endAsync(host, 7, null, sightings);
+    await WorkResultStoreTests.sightedAsync(host, 7);
+
+    await WorkResultStoreTests.endAsync(host, 7, null, sightings);
+
+    Assert.areEqual("7", await WorkResultStoreTests.leftAsync(host));
+  }
+
+  @TestMethod
+  public async listsTheRepositoryOfAChatsPullRequestAmongThePushedOnesWhileItIsOpen(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { id } = await host.createChatAsync();
+    await WorkResultStoreTests.openAsync(host, id, 7);
+    const listAsync = async (): Promise<string> => (await host.context.branchPushes.listRepositoriesAsync()).map(t => `${t.host} ${t.path}`).join();
+
+    const open = await listAsync();
+    await WorkResultStoreTests.endAsync(host, 7, null);
+
+    Assert.areEqual("github.com noldova-com/app", open);
+    Assert.areEqual("", await listAsync());
   }
 
   @TestMethod
@@ -402,6 +454,11 @@ export class WorkResultStoreTests {
     return MissingPullRequests.fromJson(response.payload).pullRequests.map(t => t.number).join();
   }
 
+  private static async missingAsync(host: CoreHost): Promise<MissingPullRequests> {
+    const params = new PullRequestsOpenParams("github.com", "noldova-com/app", [], true);
+    return MissingPullRequests.fromJson((await host.dispatcher.dispatch(new Request("1", MethodName.PullRequestsOpen, params.toJson()))).payload);
+  }
+
   private static async sightedAsync(host: CoreHost, ...numbers: readonly number[]): Promise<number> {
     const params = new PullRequestsOpenParams("github.com", "noldova-com/app", numbers, false);
     const response = await host.dispatcher.dispatch(new Request("1", MethodName.PullRequestsOpen, params.toJson()));
@@ -414,8 +471,9 @@ export class WorkResultStoreTests {
     return new Date().toISOString();
   }
 
-  private static async endAsync(host: CoreHost, number: number, mergedAt: string | null = WorkResultStoreTests.mergedAt): Promise<void> {
+  private static async endAsync(host: CoreHost, number: number, mergedAt: string | null = WorkResultStoreTests.mergedAt,
+    sightings: number | null = null): Promise<void> {
     await host.dispatcher.dispatch(new Request("1", MethodName.PullRequestEnd,
-      new PullRequestEndParams(WorkResultStoreTests.urlOf(number), `Change ${number}`, mergedAt).toJson()));
+      new PullRequestEndParams(WorkResultStoreTests.urlOf(number), `Change ${number}`, mergedAt, sightings).toJson()));
   }
 }

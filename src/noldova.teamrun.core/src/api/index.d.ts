@@ -5814,6 +5814,7 @@ export declare class Resources {
   public static readonly openCreatedPullRequests: string;
   /** Reads the created pull requests of a repository noted as open that a JSON array of numbers lacks, each page once. */
   public static readonly selectLeftPullRequests: string;
+  public static readonly selectOpenPullRequest: string;
   /** Notes that a created pull request isn't open any more. */
   public static readonly endCreatedPullRequest: string;
   /** Forgets a deleted chat's created pull requests. */
@@ -25553,6 +25554,15 @@ export declare class PullRequestClaims {
   public constructor(created: readonly CreatedPullRequest[], undecided: readonly string[], isGiven: boolean, unreadTexts: readonly string[]);
 }
 
+/** What the end of a pull request changed. */
+export declare class PullRequestEnding {
+  /** The chat a merge was added for, or `null` when nothing was added. */
+  public readonly chatId: string | null;
+  /** Its repository when it was seen open after the lookup that says it was closed, so it still counts as open, or `null`. */
+  public readonly reopened: PushedRepository | null;
+  public constructor(chatId: string | null, reopened: PushedRepository | null);
+}
+
 /** What a window's sightings of open pull requests gave. */
 export declare class PullRequestSightings {
   /** The chats' ones that count as open and are missing from a whole list. */
@@ -25695,7 +25705,7 @@ export declare class BranchPushStore {
    * @returns The push and what was lost, or `null` when it isn't new.
    */
   public addAsync(push: BranchPush, transaction: SqlTransaction): Promise<PushClaim | null>;
-  /** Lists the repositories teammates pushed to or have pull requests in, the latest first. */
+  /** Lists the repositories teammates pushed to or have pull requests in, and those of the chats' open ones, the latest first. */
   public listRepositoriesAsync(): Promise<readonly PushedRepository[]>;
   /**
    * Keeps each pull request for the teammates and chats that pushed one of its commits to its branch. A branch name alone gives nothing, since it can
@@ -25706,10 +25716,11 @@ export declare class BranchPushStore {
   /**
    * Notes which of the chats' pull requests were seen open, and when those looked up without an end are due again, which lasts until the engine ends.
    * From a whole list, gives those that were open before, aren't among the numbers and are due, each once.
+   * One is due at once again when a whole list names it or it didn't count as open; any other sighting leaves its time as it is.
    */
   public noteOpenAsync(params: PullRequestsOpenParams, now: number, transaction: SqlTransaction): Promise<PullRequestSightings>;
-  /** Notes that a pull request isn't open any more. Gives the chat a merge was added for, or `null` when nothing was added. */
-  public endAsync(end: PullRequestEndParams, transaction: SqlTransaction): Promise<string | null>;
+  /** Notes that a pull request isn't open any more, but for one closed without a merge that was seen open after its lookup was asked for. */
+  public endAsync(end: PullRequestEndParams, transaction: SqlTransaction): Promise<PullRequestEnding>;
   /** Lists the pushed branches of a repository. */
   public listBranchesAsync(host: string, path: string, transaction: SqlTransaction): Promise<readonly string[]>;
   /** Gives a teammate a pull request its tool call opened. */
@@ -26046,7 +26057,7 @@ export declare class ScratchMeter {
 
 /** The repositories teammates pushed to, and the matching of their open pull requests. */
 export interface IBranchPushesService {
-  /** Lists the repositories teammates pushed to or have pull requests in. */
+  /** Lists the repositories teammates pushed to or have pull requests in, and those of the chats' open ones. */
   listRepositoriesAsync(): Promise<PushedRepositoryList>;
   /** Lists a teammate's recorded pull requests, the repositories it pushed to and what isn't known. */
   listOfTeammateAsync(teammateId: string): Promise<TeammatePullRequestList>;
@@ -26060,7 +26071,7 @@ export interface IBranchPushesService {
 
 /**
  * Answers from the `branchPushes` table. Publishes `PullRequestCreated` for each pull request new to a chat, `TeammatePullRequestsChanged` when a
- * teammate got one and `PullRequestReopened` when one counts as open again.
+ * teammate got one and `PullRequestReopened` when one counts as open again or was seen open after the lookup that says it was closed.
  */
 export declare class BranchPushesService implements IBranchPushesService {
   public constructor(context: DatabaseContext, events: IEventSink);

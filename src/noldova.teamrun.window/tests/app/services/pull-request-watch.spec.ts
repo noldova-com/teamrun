@@ -89,13 +89,13 @@ describe("PullRequestWatch", () => {
 
   it("tells the engine at each read which pull requests it sees open, each as soon as it is read, and which were merged, also after a failure", async () => {
     const sights = [7, 5].map(t => new PullRequestsOpenParams("github.example.com", "noldova-com/app", [t], false).toJson());
-    const merge = { url: "https://github.com/noldova-com/app/pull/7", title: "Change 7", mergedAt: new Date(8).toISOString() };
+    const merge = { url: "https://github.com/noldova-com/app/pull/7", title: "Change 7", mergedAt: new Date(8).toISOString(), sightings: null };
     const unread = "Couldn't read which pull requests of noldova-com/app were merged: offline";
     context.answerModule("git-github.readReference", t => PullRequestSamples.item("app", HostReference.fromJson(t).number,
       state === ReferenceState.Open ? ReferenceState.Draft : ReferenceState.Closed).toJson()).fail(MethodName.PullRequestsOpen, "offline");
     watch.follow(feature, 5);
     await Wait.until(() => expect(context.lines).toEqual([unread, unread]));
-    context.answer(MethodName.PullRequestsOpen, () => new MissingPullRequests([], null).toJson());
+    context.answer(MethodName.PullRequestsOpen, () => new MissingPullRequests([], null, 0).toJson());
     timer.fire();
     await Wait.until(() => expect(timer.waits).toHaveLength(2));
     timer.fire();

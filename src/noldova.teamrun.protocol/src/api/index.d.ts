@@ -2033,8 +2033,8 @@ export declare enum EventName {
    */
   PullRequestReleased = "PullRequestReleased",
   /**
-   * A chat's pull request that didn't count as open does now, so each window reads its repository's list again at the usual pace. Payload:
-   * `PushedRepository`.
+   * A chat's pull request that didn't count as open does now, or was seen open after the lookup that says it was closed, so each window reads its
+   * repository's list again at the usual pace. Payload: `PushedRepository`.
    */
   PullRequestReopened = "PullRequestReopened",
   /**
@@ -4186,6 +4186,7 @@ export declare class Resources {
   /** JSON field: `isWhole`. */
   public static readonly isWholeField: string;
   public static readonly lookedUpField: string;
+  public static readonly sightingsField: string;
   /**
    * Name of the field listing the checkouts whose log of pushes could not be read: `unreadFolders`.
    */
@@ -23805,8 +23806,10 @@ export declare class MissingPullRequests {
   public readonly pullRequests: readonly CreatedPullRequest[];
   /** When the next of the others is due for a look, as ISO 8601, or `null` when there is no other. */
   public readonly nextAt: string | null;
+  /** How many sightings of open pull requests the engine had counted, which a lookup's `PullRequestEnd` gives back. */
+  public readonly sightings: number;
 
-  public constructor(pullRequests: readonly CreatedPullRequest[], nextAt: string | null);
+  public constructor(pullRequests: readonly CreatedPullRequest[], nextAt: string | null, sightings: number);
 
   /**
    * Reads the value from untrusted JSON.
@@ -23875,12 +23878,14 @@ export declare class PullRequestEndParams {
   public readonly title: string;
   /** When it was merged, as ISO 8601, or `null` when it was closed without a merge. */
   public readonly mergedAt: string | null;
+  /** The `MissingPullRequests.sightings` its lookup was asked with, or `null` when it wasn't asked for. */
+  public readonly sightings: number | null;
 
   /**
    * Initializes the value.
    * @throws ArgumentException when `url` is blank.
    */
-  public constructor(url: string, title: string, mergedAt: string | null);
+  public constructor(url: string, title: string, mergedAt: string | null, sightings?: number | null);
 
   /**
    * Reads the value from untrusted JSON.

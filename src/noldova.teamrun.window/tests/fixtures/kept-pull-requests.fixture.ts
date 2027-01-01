@@ -16,11 +16,14 @@ import { PullRequestSamples } from "./pull-request-samples.fixture";
 
 export class KeptPullRequests {
   private static readonly lookUpInterval: number = 1_800_000;
+  private static readonly repository: PushedRepository = new PushedRepository("github.com", "noldova-com/app");
 
   private readonly context: FakeWindowPartContext;
   private readonly timer: ManualPullRequestTimer;
   private readonly recorded: readonly number[];
   private readonly lookUps: Map<number, number> = new Map();
+  private readonly sighted: Map<number, number> = new Map();
+  private sightings: number = 0;
   public readonly open: Set<number> = new Set();
   public readonly ends: string[] = [];
 
@@ -37,25 +40,33 @@ export class KeptPullRequests {
     return kept;
   }
 
-  private note({ host, path, numbers, isWhole, lookedUp }: PullRequestsOpenParams): JsonValue {
+  private note({ path, numbers, isWhole, lookedUp }: PullRequestsOpenParams): JsonValue {
+    if (path !== KeptPullRequests.repository.path)
+      return new MissingPullRequests([], null, this.sightings).toJson();
     const now = this.timer.now();
     const reopened = numbers.filter(t => this.recorded.includes(t) && !this.open.has(t));
     for (const number of reopened)
       this.open.add(number);
-    for (const number of numbers)
+    for (const number of isWhole ? numbers : reopened)
       this.lookUps.delete(number);
+    for (const number of numbers)
+      this.sighted.set(number, ++this.sightings);
     for (const number of lookedUp)
       this.lookUps.set(number, now + KeptPullRequests.lookUpInterval);
     if (reopened.length > 0)
-      this.context.emit(EventName.PullRequestReopened, new PushedRepository(host, path).toJson());
+      this.context.emit(EventName.PullRequestReopened, KeptPullRequests.repository.toJson());
     const left = isWhole ? [...this.open].filter(t => !numbers.includes(t)) : [];
     const times = left.map(t => this.lookUps.get(t) ?? now).filter(t => t > now);
     return new MissingPullRequests(left.filter(t => (this.lookUps.get(t) ?? now) <= now).map(t => PullRequestSamples.created("c1", "app", t, `b${t}`)),
-      times.length === 0 ? null : new Date(Math.min(...times)).toISOString()).toJson();
+      times.length === 0 ? null : new Date(Math.min(...times)).toISOString(), this.sightings).toJson();
   }
 
-  private end({ url, mergedAt }: PullRequestEndParams): JsonValue {
+  private end({ url, mergedAt, sightings }: PullRequestEndParams): JsonValue {
     const number = Number(url.slice(url.lastIndexOf("/") + 1));
+    if (Object.isNull(mergedAt) && !Object.isNull(sightings) && (this.sighted.get(number) ?? 0) > sightings) {
+      this.context.emit(EventName.PullRequestReopened, KeptPullRequests.repository.toJson());
+      return null;
+    }
     if (this.open.delete(number))
       this.ends.push(`${number} ${Object.isNull(mergedAt) ? "closed" : "merged"}`);
     return null;

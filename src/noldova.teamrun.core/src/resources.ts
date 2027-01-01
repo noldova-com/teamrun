@@ -616,10 +616,12 @@ export class Resources {
     + "WHERE createdPullRequests.isMatched = 1 AND excluded.isMatched = 0";
   public static readonly selectCreatedPullRequests: string = "SELECT json FROM createdPullRequests ORDER BY createdAt DESC, rowid DESC";
   public static readonly openCreatedPullRequests: string = "UPDATE createdPullRequests SET isOpen = 1 WHERE isOpen = 0 "
-    + "AND json_extract(json, '$.host') = ? AND json_extract(json, '$.path') = ? AND json_extract(json, '$.number') IN (SELECT value FROM json_each(?))";
+    + "AND json_extract(json, '$.host') = ? AND json_extract(json, '$.path') = ? AND json_extract(json, '$.number') IN (SELECT value FROM json_each(?)) "
+    + "RETURNING json_extract(json, '$.number') AS number";
   public static readonly selectLeftPullRequests: string = "SELECT json FROM createdPullRequests WHERE isOpen = 1 "
     + "AND json_extract(json, '$.host') = ? AND json_extract(json, '$.path') = ? AND json_extract(json, '$.number') NOT IN (SELECT value FROM json_each(?)) "
     + "GROUP BY url ORDER BY min(createdAt), url";
+  public static readonly selectOpenPullRequest: string = "SELECT json FROM createdPullRequests WHERE url = ? AND isOpen = 1 LIMIT 1";
   public static readonly endCreatedPullRequest: string = "UPDATE createdPullRequests SET isOpen = 0 WHERE url = ? AND isOpen = 1";
   public static readonly deleteCreatedPullRequests: string = "DELETE FROM createdPullRequests WHERE chatId = ?";
   public static readonly branchPushesMigrationId: string = "20261215100000_BranchPushes";
@@ -644,7 +646,9 @@ export class Resources {
     "DELETE FROM branchPushes WHERE gitFolder = ? AND host = ? AND path = ? AND branch = ? AND commitId = ? AND pushedAt = ? AND isHome = 0";
   public static readonly selectPushedRepositories: string =
     "SELECT host, path, max(pushedAt) AS pushedAt FROM (SELECT host, path, pushedAt FROM branchPushes UNION ALL "
-    + "SELECT json_extract(json, '$.host'), json_extract(json, '$.path'), createdAt FROM teammatePullRequests) GROUP BY host, path ORDER BY pushedAt DESC, host, path";
+    + "SELECT json_extract(json, '$.host'), json_extract(json, '$.path'), createdAt FROM teammatePullRequests UNION ALL "
+    + "SELECT json_extract(json, '$.host'), json_extract(json, '$.path'), createdAt FROM createdPullRequests WHERE isOpen = 1) "
+    + "GROUP BY host, path ORDER BY pushedAt DESC, host, path";
   public static readonly selectTeammateRepositories: string =
     "SELECT host, path, max(pushedAt) AS pushedAt FROM branchPushes WHERE teammateId = ? GROUP BY host, path ORDER BY pushedAt DESC, host, path";
   public static readonly selectBranchPushers: string =
