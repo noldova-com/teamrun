@@ -24,6 +24,7 @@ import { PullRequestWatchEntry } from "../models/pull-request-watch-entry";
 import { RateLimit } from "../models/rate-limit";
 import { GitHubAccount } from "./github-account";
 import { LivePullRequests } from "./live-pull-requests";
+import { PullRequestEnds } from "./pull-request-ends";
 import { PullRequestReads } from "./pull-request-reads";
 import { PullRequestTimer } from "./pull-request-timer";
 
@@ -32,8 +33,10 @@ export class PullRequestWatch {
   private static readonly settledStates: readonly ReferenceState[] = [ReferenceState.Merged, ReferenceState.Closed, ReferenceState.ClosedDone,
     ReferenceState.ClosedNotPlanned];
 
+  private readonly context: IWindowPartContext;
   private readonly timer: IPullRequestTimer;
   private readonly reads: PullRequestReads;
+  private readonly ends: PullRequestEnds;
   private readonly live: LivePullRequests;
   private readonly entries: Map<string, PullRequestWatchEntry> = new Map();
   private readonly releases: readonly (() => void)[];
@@ -43,7 +46,9 @@ export class PullRequestWatch {
 
   public constructor(context: IWindowPartContext, timer: IPullRequestTimer) {
     this.timer = timer;
+    this.context = context;
     this.reads = new PullRequestReads(context);
+    this.ends = new PullRequestEnds(context, timer);
     this.live = new LivePullRequests(context, t => this.onChanged(t), () => this.paceSoon());
     this.releases = [
       GitHubAccount.of(context).onSignIn(t => this.onSignIn(t)),
@@ -212,6 +217,17 @@ export class PullRequestWatch {
     return entry.holders === 0 && entry.dueAt <= this.timer.now();
   }
 
+  private async noteEndsAsync(branch: PullRequestBranch, read: PullRequestRead): Promise<void> {
+    try {
+      await this.ends.noteReadAsync(branch, read);
+    }
+    catch (error) {
+      if (!PullRequestWatch.isExpected(error))
+        throw error;
+      this.context.log(Resources.formatPullRequestEndsUnread(branch.path, error.message));
+    }
+  }
+
   private async readAsync(entry: PullRequestWatchEntry): Promise<void> {
     PullRequestWatch.cancel(entry);
     const reading = ++entry.reading;
@@ -248,6 +264,7 @@ export class PullRequestWatch {
     if (reading !== entry.reading)
       return;
     entry.read.set(read);
+    void this.noteEndsAsync(entry.branch, read);
     this.schedule(entry, read);
     this.showLive();
     if (PullRequestWatch.pendingOf(entry, read).length > 0)

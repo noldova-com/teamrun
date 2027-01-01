@@ -14,11 +14,12 @@ LICENSE file in the root directory of this source tree.
   </nol-teamrun-task-group-header>
   <div class="rows" role="list" [id]="listId" [hidden]="!isOpen()">
     @for (piece of shown(); track piece.row.id) {
-      @let work = piece.row.work;
-      <nol-teamrun-today-row [teammate]="store.teammate(work.teammateId)" [chat]="chatOf(work)" [chatTooltip]="tooltipOf(work)"
-        [isPlaced]="placed().has(work.teammateId)" [at]="work.endedAt" [now]="now()" [isGone]="piece.isGone" (opened)="showReply(work)">
-        <button type="button" class="nol-teamrun-today-open" data-truncates [nolTooltip]="piece.row.text" [nolTooltipTruncated]="true"
-          (nolTeamrunKeepsTab)="keepReply(work)">@if (piece.row.status; as status) {<span class="status">{{ status }}</span>&ngsp;}{{ piece.row.text }}</button>
+      @let row = piece.row;
+      <nol-teamrun-today-row [teammate]="store.teammate(row.teammateId)" [chat]="chatOf(row)" [chatTooltip]="tooltipOf(row)"
+        [isPlaced]="placed().has(row.teammateId)" [isWorded]="row.isCommandFailed" [at]="row.endedAt" [now]="now()"
+        [isGone]="piece.isGone" (opened)="showReply(row)">
+        <button type="button" class="nol-teamrun-today-open" data-truncates [nolTooltip]="row.line" [nolTooltipTruncated]="true"
+          (nolTeamrunKeepsTab)="keepReply(row)">@if (row.status; as status) {<span class="status">{{ status }}</span>&ngsp;}{{ row.text }}</button>
       </nol-teamrun-today-row>
     }
   </div>

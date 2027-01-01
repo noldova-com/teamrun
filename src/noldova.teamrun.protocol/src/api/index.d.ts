@@ -1378,6 +1378,16 @@ export declare enum MethodName {
    */
   PullRequestTextSave = "PullRequestTextSave",
   /**
+   * Notes which pull requests of a repository were seen open. From the whole list, it answers with those of chats that were open before and aren't in it,
+   * for the window to read how each ended; from a part of it, with none. Parameters: `PullRequestsOpenParams`. Result: `CreatedPullRequestList`.
+   */
+  PullRequestsOpen = "PullRequestsOpen",
+  /**
+   * Notes how a chat's pull request ended. A merged one goes into the finished work once and publishes `WorksChanged`. Parameters:
+   * `PullRequestEndParams`. Result: `null`.
+   */
+  PullRequestEnd = "PullRequestEnd",
+  /**
    * Lists the issues teammates have. Payload: none. Result: `TeammateIssueList`.
    */
   TeammateIssueList = "TeammateIssueList",
@@ -1445,7 +1455,8 @@ export declare enum MethodName {
   /**
    * Cancels every open reply of a chat's send, the working one and those waiting their
    * turn, and takes back the person's messages still being saved; with `unsentOnly`, only
-   * those messages. Parameters: `ChatCancelParams`. Result: an array of `ChatStoppedReply`, the replies it stopped
+   * the message `sendId` names, or without one those going out from the queue.
+   * Parameters: `ChatCancelParams`. Result: an array of `ChatStoppedReply`, the replies it stopped
    * and the ended ones whose helpers it stopped.
    */
   ChatCancel = "ChatCancel",
@@ -1665,8 +1676,8 @@ export declare enum MethodName {
    */
   NotPutBackDone = "NotPutBackDone",
   /**
-   * A TeamRun window got or lost the focus, or the chat its middle area shows changed; the engine keeps the chat it shows and puts it first
-   * in its focus order only when `focused` is true, so a window behind keeps its place and one the engine doesn't know yet joins
+   * A TeamRun window got or lost the focus, or the chat its middle area shows or the chats in view changed; the engine keeps them and puts
+   * the window first in its focus order only when `focused` is true, so a window behind keeps its place and one the engine doesn't know yet joins
    * last. Answers only the app's main process. Parameters: `WindowFocusedParams`. Result: null.
    */
   WindowFocused = "WindowFocused",
@@ -2219,8 +2230,6 @@ export declare class Resources {
   public static readonly mentionFenceLeadPattern: RegExp;
   /** The start of a line that can open a code block: what may stand before the marker, then the marker. */
   public static readonly mentionFenceOpenPattern: RegExp;
-  /** The first character of a code block's marker. */
-  public static readonly mentionFenceMarkerPattern: RegExp;
   public static readonly mentionTab: string;
   /** A tab reaches to the next multiple of this many columns. */
   public static readonly mentionTabWidth: number;
@@ -2229,6 +2238,8 @@ export declare class Resources {
   /** The emphasis mark that a teammate's name can hold too. */
   public static readonly mentionEmphasis: string;
   public static readonly mentionCandidatePattern: RegExp;
+  /** The characters that can begin a mention token, or code or an escape that hides one. */
+  public static readonly mentionTokenStopPattern: RegExp;
   public static readonly mentionNextWordPattern: RegExp;
   public static readonly mentionQuotes: ReadonlyMap<string, readonly string[]>;
   public static readonly mentionQuoteWordPattern: RegExp;
@@ -3852,6 +3863,8 @@ export declare class Resources {
   public static readonly teammatePlacedTwice: string;
   /** Why an organization name that isn't 1 to 100 characters on one line is refused. */
   public static readonly invalidOrganizationName: string;
+  /** Why a blank id among the chats in view is refused. */
+  public static readonly blankViewedChatId: string;
   /** Why a blank default folder is refused. */
   public static readonly blankOrganizationFolder: string;
   /** Why an organization's order in the list that isn't a whole number from 0 is refused. */
@@ -4012,13 +4025,17 @@ export declare class Resources {
    */
   public static readonly toChatIdField: string;
   /**
-   * Name of the field naming one send of a teammate's message: `sendId`.
+   * Name of the field naming one send of a message: `sendId`.
    */
   public static readonly sendIdField: string;
   /**
    * Name of the field naming the chat a window shows: `shownChatId`.
    */
   public static readonly shownChatIdField: string;
+  /**
+   * Name of the field naming the chats a window has in view: `viewedChatIds`.
+   */
+  public static readonly viewedChatIdsField: string;
   /**
    * Name of the field naming a window: `windowId`.
    */
@@ -4255,6 +4272,8 @@ export declare class Resources {
    * Name of an approval option's outcome field: `outcome`.
    */
   public static readonly outcomeField: string;
+  /** The field that says whether a command of a finished check failed. */
+  public static readonly isCommandFailedField: string;
   /**
    * Name of an approval option's scope field: `scope`.
    */
@@ -10953,17 +10972,23 @@ export declare class ChatCancelParams {
    */
   public readonly chatId: string;
   /**
-   * Whether only messages still being saved are taken back, while the chat's replies go on.
+   * Whether only a message still being saved is taken back, while the chat's replies go on.
    */
   public readonly unsentOnly: boolean;
+  /**
+   * With `unsentOnly`, the `MessageSendParams.sendId` of the one message to take back, or `null` for those going out from the
+   * chat's queue.
+   */
+  public readonly sendId: string | null;
 
   /**
    * Initializes the parameters.
    * @param chatId The `Chat` id.
    * @param unsentOnly Whether the chat's replies go on; `false` by default.
-   * @throws ArgumentException when `chatId` is blank.
+   * @param sendId The send to take back, as `sendId` says; `null` by default.
+   * @throws ArgumentException when `chatId` is blank, or `sendId` is present but blank.
    */
-  public constructor(chatId: string, unsentOnly?: boolean);
+  public constructor(chatId: string, unsentOnly?: boolean, sendId?: string | null);
 
   /**
    * Reads the parameters from untrusted JSON; a value without `unsentOnly` stops the replies too.
@@ -10977,7 +11002,7 @@ export declare class ChatCancelParams {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `chatId`, and `unsentOnly` when it is true.
+   * @returns The object with `chatId`, `unsentOnly` when it is true, and `sendId` when there is one.
    */
   public toJson(): JsonObject;
 }
@@ -15109,19 +15134,25 @@ export declare class WindowFocusedParams {
    * background.
    */
   public readonly focused: boolean;
+  /**
+   * The `Chat` ids of the chats the person can see in the window now, such as two side by side; a chat another page covers is left out, though it may
+   * still be `shownChatId`, and a minimized or hidden window has none in view.
+   */
+  public readonly viewedChatIds: readonly string[];
 
   /**
    * Initializes the parameters.
    * @param windowId The window's id.
    * @param shownChatId The shown chat's `Chat` id, or null.
    * @param focused Whether the person focused the window.
-   * @throws ArgumentException when `windowId` is blank, or `shownChatId` is given and blank.
+   * @param viewedChatIds The ids of the chats in view.
+   * @throws ArgumentException when `windowId` or an id in `viewedChatIds` is blank, or `shownChatId` is given and blank.
    */
-  public constructor(windowId: string, shownChatId: string | null, focused: boolean);
+  public constructor(windowId: string, shownChatId: string | null, focused: boolean, viewedChatIds: readonly string[]);
 
   /**
    * Reads the parameters from untrusted JSON.
-   * @param value The untrusted value, expected to carry `windowId`, `shownChatId`, `focused`.
+   * @param value The untrusted value, expected to carry `windowId`, `shownChatId`, `focused`, `viewedChatIds`.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The parameters.
    * @throws JsonException when a field is missing or invalid; the exception names the field's
@@ -15131,7 +15162,7 @@ export declare class WindowFocusedParams {
 
   /**
    * Renders the JSON object `fromJson` accepts.
-   * @returns The object with `windowId`, `shownChatId`, `focused`.
+   * @returns The object with `windowId`, `shownChatId`, `focused`, `viewedChatIds`.
    */
   public toJson(): JsonObject;
 }
@@ -16403,6 +16434,11 @@ export declare class MessageSendParams {
    */
   public readonly answersQuestion: boolean;
   /**
+   * The id the sender's window gave this send, or `null` for none. `ChatCancel` takes back the message by it while it's being saved;
+   * Core keeps it no longer than that. Omitted from JSON when `null`.
+   */
+  public readonly sendId: string | null;
+  /**
    * The `Provider` to run under, or `null` for the provider's default profile.
    */
   public readonly providerId: string | null;
@@ -16422,8 +16458,9 @@ export declare class MessageSendParams {
    * @param answeredFlagIds The open flags the person's text answers, as `answeredFlagIds` says; defaults to empty.
    * @param urgent Whether the message goes into the receiver's running reply, as `urgent` says; defaults to `false`.
    * @param answersQuestion Whether the text answers a posted question, as `answersQuestion` says; defaults to `false`.
-   * @throws ArgumentException when `chatId` is blank, when `text` is blank without attachments, when `providerId`
-   * or `senderToken` is present but blank, or when the person's send names no teammate, no responder and no `requested`
+   * @param sendId The id of this send, as `sendId` says; defaults to `null`.
+   * @throws ArgumentException when `chatId` is blank, when `text` is blank without attachments, when `providerId`,
+   * `senderToken` or `sendId` is present but blank, or when the person's send names no teammate, no responder and no `requested`
    * settings, or when `wakeWhenDone` or `urgent` is `true` without `senderToken`, or `urgent` without text, or when an answered flag's id is blank or
    * comes with `senderToken`, or when `answersQuestion` is `true` with `senderToken` or with a mentioned teammate;
    * a send with `senderToken` may address none, and its chat's chosen responder answers it.
@@ -16436,7 +16473,8 @@ export declare class MessageSendParams {
     wakeWhenDone?: boolean,
     answeredFlagIds?: readonly string[],
     urgent?: boolean,
-    answersQuestion?: boolean);
+    answersQuestion?: boolean,
+    sendId?: string | null);
 
   /**
    * Reads the parameters from untrusted JSON.
@@ -23143,6 +23181,59 @@ export declare class WorkingReply {
   public toJson(): JsonObject;
 }
 
+/** How something that came of finished work ended. */
+export declare enum WorkOutcome {
+  /** The chat's pull request was merged. */
+  Merged = "Merged",
+  /** A teammate checked the work. */
+  Checked = "Checked",
+  /** The check of the work failed. */
+  CheckFailed = "CheckFailed"
+}
+
+/**
+ * What came of finished work after its last reply: a merged pull request or an ended check.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class WorkResult {
+  /** The result's id: the pull request's page, or the checked reply with the check's end. */
+  public readonly id: string;
+  /** How it ended. */
+  public readonly outcome: WorkOutcome;
+  /** The points a check left open; 0 for anything else. */
+  public readonly points: number;
+  /** What it is about: the pull request's title, or what the check says the work does; it can be blank. */
+  public readonly text: string;
+  /** The chat it belongs to. */
+  public readonly chatId: string;
+  /** The checked reply, or `null` for a pull request. */
+  public readonly messageId: string | null;
+  /** The teammate who opened the pull request or checked the work, or `null` when it isn't known. */
+  public readonly teammateId: string | null;
+  /** When it ended, as ISO 8601. */
+  public readonly endedAt: string;
+  /** Whether one of the commands a finished check ran failed. */
+  public readonly isCommandFailed: boolean;
+
+  /**
+   * Initializes the value.
+   * @throws ArgumentException when the id, the chat or the end is blank.
+   * @throws ArgumentOutOfRangeException when `points` isn't a whole number of 0 or more.
+   */
+  public constructor(id: string, outcome: WorkOutcome, points: number, text: string, chatId: string, messageId: string | null, teammateId: string | null,
+    endedAt: string, isCommandFailed?: boolean);
+
+  /**
+   * Reads the value.
+   * @throws JsonException when a field is missing or malformed.
+   */
+  public static fromReader(reader: JsonReader): WorkResult;
+
+  /** Renders the value as JSON. */
+  public toJson(): JsonObject;
+}
+
 /**
  * The result of `WorkList`.
  * @remarks
@@ -23153,9 +23244,11 @@ export declare class WorkList {
   public readonly replies: readonly WorkingReply[];
   /** The finished work not seen or cleared yet, the newest first. */
   public readonly finished: readonly Work[];
+  /** What came of finished work and isn't seen or cleared yet, the newest first. */
+  public readonly results: readonly WorkResult[];
 
-  /** Initializes the value. */
-  public constructor(replies: readonly WorkingReply[], finished: readonly Work[]);
+  /** Initializes the value; without results, there are none. */
+  public constructor(replies: readonly WorkingReply[], finished: readonly Work[], results?: readonly WorkResult[]);
 
   /**
    * Reads the value from untrusted JSON.
@@ -23181,9 +23274,11 @@ export declare class WorkList {
 export declare class WorkClearParams {
   /** The last reply of each piece of work, as the list showed it. */
   public readonly replyIds: readonly string[];
+  /** The ids of the results to take out; none by default. */
+  public readonly resultIds: readonly string[];
 
   /** Initializes the value. */
-  public constructor(replyIds: readonly string[]);
+  public constructor(replyIds: readonly string[], resultIds?: readonly string[]);
 
   /**
    * Reads the value from untrusted JSON.
@@ -23694,6 +23789,78 @@ export declare class TeammateIssueList {
 }
 
 /**
+ * Parameters of `PullRequestsOpen`: open pull requests of a repository.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class PullRequestsOpenParams {
+  /** The repository's host. */
+  public readonly host: string;
+  /** The repository's path on its host. */
+  public readonly path: string;
+  /** The numbers of its pull requests that were seen open. */
+  public readonly numbers: readonly number[];
+  /** Whether these are all its open pull requests, so that one that isn't among them is no longer open. */
+  public readonly isWhole: boolean;
+
+  /**
+   * Initializes the value.
+   * @throws ArgumentException when the host or the path is blank.
+   */
+  public constructor(host: string, path: string, numbers: readonly number[], isWhole: boolean);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): PullRequestsOpenParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Parameters of `PullRequestEnd`.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class PullRequestEndParams {
+  /** The pull request's page. */
+  public readonly url: string;
+  /** Its title; blank when it isn't known. */
+  public readonly title: string;
+  /** When it was merged, as ISO 8601, or `null` when it was closed without a merge. */
+  public readonly mergedAt: string | null;
+
+  /**
+   * Initializes the value.
+   * @throws ArgumentException when `url` is blank.
+   */
+  public constructor(url: string, title: string, mergedAt: string | null);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): PullRequestEndParams;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * Parameters of `PullRequestTextSave`.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
@@ -24169,6 +24336,20 @@ export declare class PlanUsage {
    * order of `PlanWindowName`; `null` when it isn't used up or no window shows it.
    */
   public get stoppedWindow(): PlanWindow | null;
+
+  /**
+   * Whether a window's reset has passed, so the plan use says what the window held before it.
+   * @param now The time, in milliseconds since the epoch.
+   * @returns Whether one has.
+   */
+  public hasPassedReset(now: number): boolean;
+
+  /**
+   * The soonest reset that is still to come, in milliseconds since the epoch; a reset that has passed doesn't count.
+   * @param now The time, in milliseconds since the epoch.
+   * @returns The reset, or `Infinity` when no window names one to come, so the account comes after those with a known one.
+   */
+  public soonestResetAfter(now: number): number;
 
   /**
    * Reads the plan use from untrusted JSON.

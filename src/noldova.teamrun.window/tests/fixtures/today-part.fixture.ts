@@ -90,8 +90,9 @@ export class TodayPart {
       .answer(MethodName.TeammateIssueList, () => new TeammateIssueList([]).toJson())
       .answer(MethodName.WorkList, () => this.works.toJson())
       .answer(MethodName.WorkClear, t => {
-        const { replyIds } = WorkClearParams.fromJson(t);
-        this.works = new WorkList(this.works.replies, this.works.finished.filter(u => !replyIds.includes(u.replyId)));
+        const { replyIds, resultIds } = WorkClearParams.fromJson(t);
+        this.works = new WorkList(this.works.replies, this.works.finished.filter(u => !replyIds.includes(u.replyId)),
+          this.works.results.filter(u => !resultIds.includes(u.id)));
         return null;
       });
   }

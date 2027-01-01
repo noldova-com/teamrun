@@ -123,8 +123,49 @@ export class ReplySustain {
     const teammate = await this.teammates.findAsync(reply.teammateId);
     if (Object.isNull(teammate) || !(await this.followingAsync(teammate, reply.chatId)).sustain && Object.isNull(await this.renewedOfAsync(item, teammate)))
       return null;
-    return this.choiceOfAsync(teammate, await this.preparedOfAsync(item, teammate), reply.chatId, await this.answerLimitAsync(reply),
-      await this.attempts.triedAsync(item.chain, teammate.id));
+    const prepared = await this.preparedOfAsync(item, teammate);
+    const limit = await this.answerLimitAsync(reply);
+    const tried = await this.attempts.triedAsync(item.chain, teammate.id);
+    const choice = await this.choiceOfAsync(teammate, prepared, reply.chatId, limit, tried);
+    return await this.staysOnAsync(choice, reply.chatId) || !await this.renewUsageAsync(choice.teammate) ? choice
+      : this.choiceOfAsync(teammate, prepared, reply.chatId, limit, tried);
+  }
+
+  private async claimedAsync(item: ReplyWork): Promise<SustainChoice | null> {
+    for (;;) {
+      const orders = await this.orders.listAsync();
+      const choice = await this.chosenAsync(item);
+      const order = Object.isNull(choice) ? null : orders.find(t => t.isFollowedBy(choice.teammate)) ?? null;
+      if (Object.isNull(choice) || Object.isNull(order) || await this.claimAsync(choice, order, item.message.chatId))
+        return choice;
+    }
+  }
+
+  private async claimAsync({ teammate, entry }: SustainChoice, order: AccountOrder, chatId: string): Promise<boolean> {
+    const member = await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammate.id));
+    return await this.sustain.isPinnedAsync(teammate, member, entry) || !await this.sustain.hasRoomAsync(entry)
+      || this.moveOrderAsync(teammate, order, entry);
+  }
+
+  private async moveOrderAsync(teammate: Teammate, order: AccountOrder, to: TeammateFallback): Promise<boolean> {
+    const { kind, inUse } = order;
+    if (inUse === to.providerId || !order.accounts.includes(to.providerId) || teammate.passedOver.includes(to.providerId)
+      || !Object.isNull(inUse) && await this.sustain.hasRoomAsync(new TeammateFallback(inUse, to.model)))
+      return true;
+    const isMoved = await this.orders.moveOnAsync(kind, inUse, to.providerId);
+    if (isMoved)
+      this.events.publish(new Event(EventName.StateInvalidated, null));
+    return isMoved;
+  }
+
+  private async staysOnAsync({ teammate, entry }: SustainChoice, chatId: string): Promise<boolean> {
+    const current = await this.sustain.currentOfAsync(teammate, await this.chats.findMemberAsync(new ChatMemberParams(chatId, teammate.id)));
+    return entry.providerId === current || (await this.sustain.accountOfAsync(entry)).key === current;
+  }
+
+  private async renewUsageAsync(teammate: Teammate): Promise<boolean> {
+    return teammate.takeOvers.length > 0
+      && await this.planUsage?.renewAsync([teammate.providerId, ...teammate.takeOvers.map(t => t.providerId)]) === true;
   }
 
   private async preparedOfAsync(item: ReplyWork, teammate: Teammate): Promise<RequestedSettings> {
@@ -352,10 +393,7 @@ export class ReplySustain {
     const isOnAnother = isSkipping && order.inUse !== provider.id && order.accounts.includes(provider.id);
     const held = called.ownListEntry(listed) ?? (isOnAnother ? new TeammateFallback(provider.id, teammate.model, teammate.effort) : null);
     await this.keepEntryAsync(current, held, called.ownListEntry(current.worksOn) ?? (isSkipping ? current.worksOn : null));
-    const isLeft = !Object.isNull(order.inUse) && await this.sustain.hasRoomAsync(new TeammateFallback(order.inUse, model));
-    if (order.inUse !== provider.id && !isLeft && !called.passedOver.includes(provider.id)
-      && await this.orders.moveOnAsync(order.kind, order.inUse, provider.id))
-      this.events.publish(new Event(EventName.StateInvalidated, null));
+    await this.moveOrderAsync(called, order, new TeammateFallback(provider.id, model));
   }
 
   private async keepEntryAsync(teammate: Teammate, entry: TeammateFallback | null, kept: TeammateFallback | null): Promise<void> {
@@ -403,7 +441,7 @@ export class ReplySustain {
       await notes.addAsync(t, null);
     }, this.log, this.timer);
     for (;;) {
-      const choice = await this.chosenAsync(item);
+      const choice = await this.claimedAsync(item);
       const first = await this.sustainedAsync(item, choice, null);
       const reply = item.message;
       const requested = first?.requested ?? await this.startedOfAsync(item, choice);
@@ -486,6 +524,7 @@ export class ReplySustain {
       ? await this.compactionOfAsync(await this.chats.findMemberAsync(new ChatMemberParams(reply.chatId, teammate.id)), run.secretWait) : null;
     const { key: current } = await this.sustain.accountOfAsync(teammate.worksOn ?? ran);
     const pinned = this.sustain.pinnedOf(teammate, await this.chats.findMemberAsync(new ChatMemberParams(reply.chatId, teammate.id)));
+    await this.renewUsageAsync(teammate);
     for (;;) {
       const entry = await this.sustain.nextAsync(teammate, own, tried, current, undefined, pinned);
       if (Object.isNull(entry)) {

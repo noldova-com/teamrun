@@ -12,14 +12,18 @@ import { FailureCode } from "@noldova/desktop.protocol";
 import { RuntimeRequestException } from "@noldova/desktop.window";
 import { BranchPullRequest, BranchQuery, DeviceCode, HostAccount, HostingNames, HostPullRequest, HostPullRequestCommitIds, HostPullRequestHead,
   HostPullRequestHeads, HostReference, HostRepositoryOrigin, HostSignIn, PullRequestHeadsQuery, ReferenceState, RepositoryQuery } from "@noldova/git.hosting.protocol";
-import { EventName, MessageStatus, MethodName, PullRequestsMatch, PullRequestsMatchParams, PullRequestTextParams, PushedRepository,
-  PushedRepositoryList } from "@noldova/teamrun.protocol";
+import { CreatedPullRequest, CreatedPullRequestList, EventName, MessageStatus, MethodName, PullRequestEndParams, PullRequestsMatch, PullRequestsMatchParams,
+  PullRequestsOpenParams, PullRequestTextParams, PushedRepository, PushedRepositoryList } from "@noldova/teamrun.protocol";
 
+import { PullRequestBranch } from "../../../src/app/models/pull-request-branch";
 import { EngineResync } from "../../../src/app/services/engine-resync";
+import { PullRequestWatch } from "../../../src/app/services/pull-request-watch";
 import { PushedPullRequests } from "../../../src/app/services/pushed-pull-requests";
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
+import { KeptPullRequests } from "../../fixtures/kept-pull-requests.fixture";
 import { ManualPullRequestTimer } from "../../fixtures/manual-pull-request-timer.fixture";
+import { PullRequestBatches } from "../../fixtures/pull-request-batches.fixture";
 import { PullRequestSamples } from "../../fixtures/pull-request-samples.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { UnhandledRejections } from "../../fixtures/unhandled-rejections.fixture";
@@ -67,6 +71,10 @@ describe("PushedPullRequests", () => {
     context.answerModule(heads, t => (PullRequestHeadsQuery.fromJson(t).path === app.path ? answer : new HostPullRequestHeads([], false)).toJson());
     answer = new HostPullRequestHeads([headOf(1, "one"), headOf(2, "dev/app-today:one"), headOf(3, "dev/app:one"), headOf(4, "eve/app:one")], false);
   };
+  const leftOf = (...numbers: readonly number[]): JsonValue =>
+    new CreatedPullRequestList(numbers.map(t => PullRequestSamples.created("c1", "app", t, `b${t}`))).toJson();
+  const limitedFor = (milliseconds: number): RuntimeRequestException =>
+    new RuntimeRequestException(FailureCode.Unavailable, "slow down", { [HostingNames.rateLimitedUntilDetail]: timer.now() + milliseconds });
   const signIn = (value: HostSignIn): void => context.emitModule("git-github.signInChanged", value.toJson());
 
   beforeEach(() => {
@@ -109,6 +117,279 @@ describe("PushedPullRequests", () => {
 
   afterEach(() => {
     pushed.stop();
+  });
+
+  it.each([
+    [ReferenceState.Merged, "2026-12-30T09:00:00.001Z"], [ReferenceState.Closed, null]
+  ])("reads each pull request that left the open ones once and tells the engine how it ended: %s", async (state, mergedAt) => {
+    const at = Date.parse("2026-12-30T09:00:00.000Z");
+    PullRequestBatches.serve(context).answer(MethodName.PullRequestsOpen, () => new CreatedPullRequestList([
+      PullRequestSamples.created("c1", "app", 7, "seven"), PullRequestSamples.created("c1", "app", 8, "eight")]).toJson())
+      .answerModule("git-github.readReference", t => {
+        const { number } = HostReference.fromJson(t);
+        return number === 8 ? PullRequestSamples.item("app", 8, ReferenceState.Draft).toJson()
+          : PullRequestSamples.item("app", 7, state, at).toJson();
+      });
+
+    await pushed.startAsync();
+
+    await Wait.until(() => expect(context.allParametersOf(MethodName.PullRequestEnd).map(t => PullRequestEndParams.fromJson(t).toJson()))
+      .toEqual([{ url: "https://github.com/noldova-com/app/pull/7", title: "Change 7", mergedAt }]));
+    expect(context.allParametersOf(MethodName.PullRequestsOpen)).toEqual([new PullRequestsOpenParams("github.com", app.path, [1, 2], false),
+      new PullRequestsOpenParams("github.com", app.path, [1, 2], true), new PullRequestsOpenParams("github.com", app.path, [8], false)].map(t => t.toJson()));
+    expect(context.requestCount(PullRequestBatches.method)).toBe(1);
+  });
+
+  it.each([
+    [["open", "page fails", "merged", "listed"]],
+    [["open", "match fails", "merged", "listed"]],
+    [["open", "commits fail", "merged", "listed"]],
+    [["open", "found by its branch, then the match fails", "merged", "listed"]],
+    [["open", "listed", "merged", "lookup fails", "listed"]],
+    [["open", "listed", "not listed", "merged", "listed"]],
+    [["draft", "listed", "not listed", "merged", "listed"]],
+    [["open", "listed", "gone", "merged", "listed"]],
+    [["open", "listed", "closed", "listed", "open", "page fails", "merged", "listed"]],
+    [["open", "watched", "merged", "watched", "listed"]],
+    [["open", "watched", "closed", "listed", "open", "watched", "released", "merged", "listed"]],
+    [["open", "watched", "released", "closed", "listed", "open", "watched", "released", "merged", "listed"]],
+    [["open", "watched", "closed", "watched", "listed", "open", "listed", "watch fails", "released", "merged", "listed"]]
+  ])("tells of a merge once whatever came before it: %s", async steps => {
+    const seven = new PullRequestBranch("github.com", app.path, "seven");
+    const states = new Map([["open", ReferenceState.Open], ["draft", ReferenceState.Draft], ["closed", ReferenceState.Closed], ["merged", ReferenceState.Merged]]);
+    const openStates: readonly ReferenceState[] = [ReferenceState.Open, ReferenceState.Draft];
+    const others = steps.includes("closed") ? [headOf(1, "one")] : [];
+    const kept = KeptPullRequests.serve(PullRequestBatches.serve(context), 7, 9999);
+    const chats = new ManualPullRequestTimer();
+    const watch = new PullRequestWatch(context, chats);
+    let state: ReferenceState = ReferenceState.Open;
+    let step = "";
+    let isFollowed = false;
+    const failAt = (...failing: readonly string[]): void => {
+      if (failing.includes(step))
+        throw PullRequestSamples.failure("offline");
+    };
+    const isByBranch = (): boolean => step.startsWith("found");
+    context.answerModule(heads, t => {
+      if (PullRequestHeadsQuery.fromJson(t).page > 1)
+        failAt("page fails");
+      const isListed = openStates.includes(state) && !["not listed", "gone"].includes(step) && !isByBranch();
+      const hasMore = step === "page fails" || isByBranch();
+      const rows = [...others, ...isListed ? [headOf(7, "seven")] : []];
+      const more = Array.from({ length: hasMore ? 100 - rows.length : 0 }, (_, index) => headOf(1_000 + index, `b${1_000 + index}`));
+      return new HostPullRequestHeads([...rows, ...more], hasMore).toJson();
+    }).answer(MethodName.PullRequestsMatch, t => {
+      const numbers = PullRequestsMatchParams.fromJson(t).pullRequests.map(p => p.head);
+      if (numbers.some(p => p.number === 7))
+        failAt("match fails", "found by its branch, then the match fails");
+      return new PullRequestsMatch(isByBranch() ? ["seven"] : [], step === "commits fail" ? numbers.map(p => p.url) : []).toJson();
+    }).answerModule(commits, () => {
+      throw PullRequestSamples.failure("offline");
+    }).answerModule(branch, () => {
+      failAt("watch fails");
+      return new BranchPullRequest(PullRequestSamples.item("app", 7, state), []).toJson();
+    }).answerModule("git-github.readReference", () => {
+      failAt("lookup fails");
+      return step === "gone" ? null : PullRequestSamples.item("app", 7, state).toJson();
+    });
+    const listAsync = async (): Promise<void> => {
+      const reads = context.requestCount(heads);
+      timer.time += 1_800_000;
+      if (reads === 0)
+        pushed.readAgain(app);
+      else
+        timer.fire();
+      await Wait.until(() => expect([context.requestCount(heads) > reads, pushed.readsOf(app).isReading]).toEqual([true, false]));
+    };
+    const watchAsync = async (): Promise<void> => {
+      const reads = context.requestCount(branch);
+      chats.time += 1_800_000;
+      if (isFollowed)
+        chats.fire();
+      else
+        watch.follow(seven);
+      isFollowed = true;
+      await Wait.until(() => expect([context.requestCount(branch) > reads, chats.pending]).toEqual([true, 1]));
+    };
+    const release = (): void => {
+      watch.unfollow(seven);
+      isFollowed = false;
+    };
+
+    for (step of steps) {
+      state = states.get(step) ?? state;
+      if (step === "released")
+        release();
+      else if (step.startsWith("watch"))
+        await watchAsync();
+      else if (!states.has(step))
+        await listAsync();
+    }
+    await Wait.until(() => expect(kept.ends.at(-1)).toBe("7 merged"));
+
+    expect(kept.ends.slice(0, -1)).toEqual(steps.includes("closed") ? ["7 closed"] : []);
+    expect([[...kept.open], timer.pending]).toEqual([[], others.length]);
+    watch.stop();
+  });
+
+  it("goes on with the repository when the ends can't be read, and waits as GitHub says", async () => {
+    unread = [1];
+    context.answer(MethodName.PullRequestsOpen, () => leftOf(7)).answerModule(PullRequestBatches.method, () => {
+      throw limitedFor(600_000);
+    });
+
+    await pushed.startAsync();
+
+    await Wait.until(() => expect(context.lines).toContain("Couldn't read which pull requests of noldova-com/app were merged: slow down"));
+    await Wait.until(() => expect(timer.waits).toEqual([600_000]));
+    expect([[...pushed.readsOf(app).open ?? []], pushed.readsOf(app).failure, context.requestCount(text)]).toEqual([[1, 2], null, 0]);
+  });
+
+  it.each([
+    [MethodName.PullRequestsOpen, null], [null, "git-github.readReference"], [MethodName.PullRequestEnd, null]
+  ])("goes on until it knows how a pull request ended when a step fails in a repository without open ones, and then stops: %s %s", async (step, read) => {
+    answer = new HostPullRequestHeads([], false);
+    let isEnded = false;
+    let failures = 2;
+    const failing = (handler: (parameters: JsonValue) => JsonValue) => (parameters: JsonValue): JsonValue => {
+      if (failures-- > 0)
+        throw PullRequestSamples.failure("offline");
+      return handler(parameters);
+    };
+    const open = (): JsonValue => isEnded ? leftOf() : leftOf(7);
+    const merged = (): JsonValue => PullRequestSamples.item("app", 7, ReferenceState.Merged).toJson();
+    const end = (): JsonValue => {
+      isEnded = true;
+      return null;
+    };
+    PullRequestBatches.serve(context).answer(MethodName.PullRequestsOpen, step === MethodName.PullRequestsOpen ? failing(open) : open)
+      .answerModule("git-github.readReference", Object.isNull(read) ? merged : failing(merged))
+      .answer(MethodName.PullRequestEnd, step === MethodName.PullRequestEnd ? failing(end) : end);
+
+    await pushed.startAsync();
+    await Wait.until(() => expect(timer.waits).toEqual([120_000]));
+    timer.time += 120_000;
+    timer.fire();
+    await Wait.until(() => expect(timer.waits).toEqual([120_000, 240_000]));
+    expect(isEnded).toBe(false);
+    timer.time += 240_000;
+    timer.fire();
+    await Wait.until(() => expect(pushed.readsOf(app).isReading).toBe(false));
+
+    expect([isEnded, timer.pending, timer.waits.length, context.requestCount(heads)]).toEqual([true, 0, 2, 3]);
+    expect(context.count(MethodName.PullRequestEnd)).toBe(step === MethodName.PullRequestEnd ? 3 : 1);
+  });
+
+  it("asks no more how a pull request ended once GitHub shows it the repository no longer", async () => {
+    answer = new HostPullRequestHeads([], false);
+    context.fail(MethodName.PullRequestsOpen, "offline");
+    await pushed.startAsync();
+    await Wait.until(() => expect(timer.waits).toEqual([120_000]));
+
+    answer = HostPullRequestHeads.unseen();
+    timer.fire();
+    await Wait.until(() => expect(pushed.readsOf(app).failure).toContain("noldova-com/app"));
+
+    expect([timer.pending, pushed.readsOf(app).open]).toEqual([0, null]);
+  });
+
+  it("starts no read of an end once GitHub told it to wait while the engine answered, and reads it when that is over", async () => {
+    repositories = [app, site];
+    const asked = new DeferredResponse();
+    PullRequestBatches.serve(context).answerModule("git-github.readReference", () => PullRequestSamples.item("app", 7, ReferenceState.Merged).toJson())
+      .answer(MethodName.PullRequestsOpen, () => asked.promise)
+      .answerModule(heads, t => {
+        if (PullRequestHeadsQuery.fromJson(t).path === site.path)
+          throw limitedFor(600_000);
+        return new HostPullRequestHeads([], false).toJson();
+      });
+    await pushed.startAsync();
+    await Wait.until(() => expect([timer.waits, context.count(MethodName.PullRequestsOpen)]).toEqual([[600_000], 1]));
+    asked.resolve(leftOf(7));
+    await Wait.until(() => expect(timer.waits).toEqual([600_000, 600_000]));
+    expect(context.requestCount(PullRequestBatches.method)).toBe(0);
+
+    timer.time += 600_000;
+    context.answer(MethodName.PullRequestsOpen, () => leftOf(7)).answerModule(heads, () => new HostPullRequestHeads([], false).toJson());
+    timer.fire();
+
+    await Wait.until(() => expect(context.count(MethodName.PullRequestEnd)).toBeGreaterThan(0));
+  });
+
+  it("waits as long as the longest of GitHub's answers says when several ends can't be read, and keeps those it could", async () => {
+    const answers = new Map<number, () => JsonValue>([
+      [7, () => {
+        throw PullRequestSamples.failure("offline");
+      }],
+      [8, () => {
+        throw limitedFor(300_000);
+      }],
+      [9, () => {
+        throw limitedFor(900_000);
+      }]
+    ]);
+    PullRequestBatches.serve(context).answer(MethodName.PullRequestsOpen, () => leftOf(7, 8, 9, 10)).answerModule("git-github.readReference", t => {
+      const { number } = HostReference.fromJson(t);
+      return answers.get(number)?.() ?? PullRequestSamples.item("app", number, ReferenceState.Merged).toJson();
+    });
+
+    await pushed.startAsync();
+
+    await Wait.until(() => expect(timer.waits).toEqual([900_000]));
+    expect(context.allParametersOf(MethodName.PullRequestEnd).map(t => PullRequestEndParams.fromJson(t).url)).toEqual([
+      "https://github.com/noldova-com/app/pull/10"]);
+  });
+
+  it("reads the ends fifty in a request on github.com, and on another host one by one until it tells to wait", async () => {
+    const numbers = Array.from({ length: 51 }, (_, index) => index + 7);
+    const merged = (parameters: JsonValue): JsonValue =>
+      PullRequestSamples.item("app", HostReference.fromJson(parameters).number, ReferenceState.Merged).toJson();
+    PullRequestBatches.serve(context).answer(MethodName.PullRequestsOpen, () => leftOf(...numbers)).answerModule("git-github.readReference", merged);
+    await pushed.startAsync();
+    await Wait.until(() => expect(context.count(MethodName.PullRequestEnd)).toBe(51));
+    expect(PullRequestBatches.sizes(context)).toEqual([[0, 50], [0, 1]]);
+    await Wait.until(() => expect(timer.waits).toHaveLength(1));
+    pushed.stop();
+
+    const asks = context.requestCount("git-github.readReference");
+    context.answer(MethodName.PullRequestsOpen, () => new CreatedPullRequestList(numbers.map(t =>
+      new CreatedPullRequest("c1", "github.example.com", app.path, t, `b${t}`, `https://github.example.com/${app.path}/pull/${t}`, "2026-12-11T08:00:00.000Z")))
+      .toJson()).answerModule("git-github.readReference", t => {
+        if (HostReference.fromJson(t).number === 9)
+          throw limitedFor(600_000);
+        return merged(t);
+      });
+    pushed = new PushedPullRequests(context, timer);
+    await pushed.startAsync();
+    await Wait.until(() => expect(timer.waits.at(-1)).toBe(600_000));
+
+    expect([context.requestCount("git-github.readReference") - asks, context.count(MethodName.PullRequestEnd), context.requestCount(PullRequestBatches.method)])
+      .toEqual([3, 53, 2]);
+  });
+
+  it("tells the engine which ones it saw open while it can't list them all, and that these aren't all", async () => {
+    endless();
+
+    await pushed.startAsync();
+
+    await Wait.until(() => expect(timer.waits).toHaveLength(1));
+    expect(context.allParametersOf(MethodName.PullRequestsOpen).map(t => PullRequestsOpenParams.fromJson(t)).map(t => [t.numbers.length, t.isWhole]))
+      .toEqual([...Array.from({ length: 10 }, () => [100, false]), [1, false], [pushed.readsOf(app).open?.size, false]]);
+  });
+
+  it("reads nothing more for an account that signed out while the engine answered", async () => {
+    unread = [1];
+    const asked = new DeferredResponse();
+    context.answer(MethodName.PullRequestsOpen, t => PullRequestsOpenParams.fromJson(t).isWhole ? asked.promise : leftOf())
+      .answerModule(text, () => textOf(1));
+    await pushed.startAsync();
+    await Wait.until(() => expect(context.count(MethodName.PullRequestsOpen)).toBe(2));
+    answer = HostPullRequestHeads.signedOut();
+    signIn(HostSignIn.signedOut());
+    asked.resolve(leftOf());
+
+    await Wait.until(() => expect(pushed.readsOf(app).failure).toContain("noldova-com/app"));
+    expect([context.requestCount(text), context.requestCount(origin)]).toEqual([0, 0]);
   });
 
   it("asks each pushed repository's host once at the start and sends what it lists to the engine", async () => {
@@ -1003,6 +1284,33 @@ describe("PushedPullRequests", () => {
     rejections.stop();
     context.answer(MethodName.PushedRepositoryList, () => PullRequestSamples.fault());
     await expect(pushed.startAsync()).rejects.toThrow(TypeError);
+  });
+
+  it("sends nothing more for an account that signed out while the engine was told of a page", async () => {
+    const told = new DeferredResponse();
+    context.answer(MethodName.PullRequestsOpen, () => told.promise);
+    await pushed.startAsync();
+    await Wait.until(() => expect(context.count(MethodName.PullRequestsOpen)).toBe(1));
+    answer = HostPullRequestHeads.signedOut();
+    signIn(HostSignIn.signedOut());
+    told.resolve(leftOf());
+
+    await Wait.until(() => expect(pushed.readsOf(app).failure).toContain("noldova-com/app"));
+    expect([sent, context.count(MethodName.PullRequestsOpen)]).toEqual([[], 1]);
+  });
+
+  it("lets a fault of its own through when it reads which pull requests ended", async () => {
+    const rejections = UnhandledRejections.catch();
+    try {
+      context.answer(MethodName.PullRequestsOpen, t => PullRequestsOpenParams.fromJson(t).isWhole ? PullRequestSamples.fault() : leftOf());
+
+      await pushed.startAsync();
+
+      await Wait.until(() => expect(rejections.reasons.map(t => t instanceof TypeError)).toEqual([true]));
+    }
+    finally {
+      rejections.stop();
+    }
   });
 
   it("stops waiting and reading once it is let go", async () => {

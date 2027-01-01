@@ -9,9 +9,9 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { SqlQuery } from "@noldova/context.data.sql";
-import { AccountLimits, ChatEngine, FullAccounts, Handover, InstructionsService, type ISecretWait, OutsideReplyState, OwnSummaryUnansweredException, Resources, SessionCarry, SignInCheck, TaskStart, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnStart, TurnWake, UsageLimit, type WakeTurn } from "@noldova/teamrun.core";
+import { AccountLimits, ChatEngine, FullAccounts, Handover, InstructionsService, type ISecretWait, OutsideReplyState, OwnSummaryUnansweredException, PlanReading, Resources, SessionCarry, SignInCheck, TaskStart, TurnDetail, TurnOutcome, type TurnRequest, TurnResult, TurnStart, TurnWake, UsageLimit, type WakeTurn } from "@noldova/teamrun.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
-import { AbilityCell, type Approval, ApprovalDecideParams, AuthStatus, ChatMemberModeParams, ContextUsage, type Chat, ChatIdParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams, ChatRewindParams, DetailKind, EventName, Harness, InstructionEditParams, InstructionKey, Message, MessageAuthor, MessageDelivery, MessageDetail, MessageIdParams, MessageIdsParams, MessageListParams, MessageSendParams, MessageStatus, MethodName, ObservedSettings, PlanWindow,
+import { AbilityCell, AccountOrder, type Approval, ApprovalDecideParams, AuthStatus, ChatMemberModeParams, ContextUsage, type Chat, ChatIdParams, ChatMemberParams, ChatMemberSettings, ChatMemberSettingsParams, ChatPlanFirstParams, ChatRewindParams, DetailKind, EventName, Harness, InstructionEditParams, InstructionKey, Message, MessageAuthor, MessageDelivery, MessageDetail, MessageIdParams, MessageIdsParams, MessageListParams, MessageSendParams, MessageStatus, MethodName, ObservedSettings, PlanWindow,
   PlanWindowName, ProviderAbilities, ProviderAbility, ProviderContextWindows, ProviderEnabledParams, ProviderIdParams, ProviderIdentity, ProviderKind, Provenance, type Provider, ReplyAction, ReplyUsage, Request, RequestedSettings, SubAgent, SubAgentStatus, type Teammate, TeammateCreateParams, TeammateFallback, TeammateMoveToParams, TeammateUpdateParams, WaitingMessageAddParams, WrittenTime }
   from "@noldova/teamrun.protocol";
 
@@ -686,6 +686,99 @@ export class ReplySustainTests {
     Assert.areEqual([work.id, spare.id, spare.id, spare.id, spare.id, spare.id, soon.id].join(","), host.adapter.requests.map(t => t.provider?.id).join(","));
     Assert.areEqual("fake-large", host.adapter.requests[6]?.requested.model);
     Assert.areEqual(Resources.formatSustainMoved("Work", "Spare", "Bob"), (await ReplySustainTests.notesAsync(host, chat)).join("|"));
+  }
+
+  @TestMethod
+  public async readsTheUsageOfAccountsWhoseResetHasPassedAgainBeforeItChoosesAndTakesOneThatCantBeReadLast(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { chat, work, spare: unread, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    const reset = await host.createProviderAsync("fake", "Just reset");
+    const days = await host.createProviderAsync("fake", "In days");
+    const windowAt = (hours: number): PlanWindow => new PlanWindow(PlanWindowName.Weekly, 10, new Date(hours * ReplySustainTests.hour).toISOString());
+    for (const [provider, hours] of [[unread, 1], [reset, 1], [days, 72]] as const)
+      host.planUsage.record("fake", provider.id, [windowAt(hours)], new Date(0).toISOString());
+    const read: (string | undefined)[] = [];
+    host.adapter.readPlanUsage = provider => {
+      read.push(provider?.id);
+      return Promise.resolve(provider?.id === reset.id ? new PlanReading([windowAt(170)]) : null);
+    };
+    await host.teammates.updateAsync(TeammateUpdateParams.of(bob.id, { resetsSoonestFirst: true,
+      fallbacks: [unread, reset, days].map(t => new TeammateFallback(t.id, "fake-small", "low")) }));
+    host.timer.jump(2 * ReplySustainTests.hour);
+
+    for (const provider of [work, days, reset]) {
+      host.adapter.limits.set(provider.id, new UsageLimit(new Date(200 * ReplySustainTests.hour).toISOString()));
+      await ReplySustainTests.ask(host, chat, bob, "go on");
+    }
+
+    Assert.areEqual([work, days, days, reset, reset, unread].map(t => t.label).join(),
+      host.adapter.requests.map(t => t.provider?.label).join());
+    Assert.areEqual([unread.id, reset.id].join(), read.join());
+  }
+
+  @TestMethod
+  public async asksAQuestionOnTheAccountThatResetsFirstOnceTheUsageOfTheOneThatJustResetIsReadAgain(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.models = ["model-b"];
+    const { work, spare: reset, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    const days = await host.createProviderAsync("fake", "In days");
+    host.adapter.descriptor = ProviderKind.fromJson({ ...host.adapter.descriptor.toJson(), reportsLimits: true });
+    const order = await host.engine.saveAccountOrderAsync(new AccountOrder("fake", true, [work.id, days.id, reset.id], [], true, work.id));
+    const at = (hours: number): string => new Date(hours * ReplySustainTests.hour).toISOString();
+    const windowAt = (hours: number): PlanWindow => new PlanWindow(PlanWindowName.Weekly, 10, at(hours));
+    host.planUsage.stop("fake", work.id, null, at(200));
+    host.planUsage.record("fake", days.id, [windowAt(72)], at(0));
+    const arrange = (nextReset: number): void => {
+      host.planUsage.forgetAccount("fake", reset.id);
+      host.planUsage.record("fake", reset.id, [windowAt(1)], at(0));
+      host.timer.jump(2 * ReplySustainTests.hour);
+      host.adapter.readPlanUsage = () => Promise.resolve(new PlanReading([windowAt(nextReset)]));
+    };
+
+    const asked: string[] = [];
+    for (const nextReset of [50, 100]) {
+      arrange(nextReset);
+      const selected = await host.engine.teammateQuestionAccountAsync(bob);
+      const isRead = await host.engine.renewForTeammateQuestionAsync(bob, selected);
+      asked.push(`${selected === days.id} ${isRead} ${await host.engine.teammateQuestionAccountAsync(bob) === reset.id}`);
+      arrange(nextReset);
+      const direct = await host.engine.questionAccountAsync(order, work.id, null, []) ?? "none";
+      const isReadAgain = await host.engine.renewForQuestionAsync(order, work.id, direct);
+      asked.push(`${direct === days.id} ${isReadAgain} ${await host.engine.questionAccountAsync(order, work.id, null, []) === reset.id}`);
+    }
+
+    Assert.areEqual("true true true,true true true,true true false,true true false", asked.join());
+  }
+
+  @TestMethod
+  public async readsNoUsageForAQuestionThatStaysOnItsAccountWhileAnotherAccountsResetHasPassed(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    host.adapter.models = ["model-b"];
+    const { work, spare: reset, bob } = await ReplySustainTests.arrangeAsync(host, true);
+    host.adapter.descriptor = ProviderKind.fromJson({ ...host.adapter.descriptor.toJson(), reportsLimits: true });
+    const at = (hours: number): string => new Date(hours * ReplySustainTests.hour).toISOString();
+    host.planUsage.record("fake", reset.id, [new PlanWindow(PlanWindowName.FiveHour, 10, at(1))], at(0));
+    host.timer.jump(2 * ReplySustainTests.hour);
+    const read: (string | undefined)[] = [];
+    host.adapter.readPlanUsage = provider => {
+      read.push(provider?.id);
+      return Promise.resolve(null);
+    };
+
+    const waits: boolean[] = [];
+    await host.engine.saveAccountOrderAsync(new AccountOrder("fake", true, [work.id, reset.id], [], true));
+    for (const inUse of [work.id, reset.id]) {
+      const order = await host.engine.useAccountAsync(new ProviderIdParams(inUse));
+      const selected = await host.engine.teammateQuestionAccountAsync(bob);
+      waits.push(selected !== inUse, await host.engine.renewForTeammateQuestionAsync(bob, selected),
+        await host.engine.renewForQuestionAsync(order, work.id, inUse));
+    }
+    await host.engine.saveAccountOrderAsync(new AccountOrder("fake", false, [work.id, reset.id], [], true, work.id));
+    waits.push(await host.engine.renewForTeammateQuestionAsync(bob, reset.id));
+    waits.push(await host.engine.renewForQuestionAsync(new AccountOrder("fake", true, [work.id, reset.id], [], true, null), work.id, work.id));
+
+    Assert.isFalse(waits.includes(true), waits.join());
+    Assert.areEqual(0, read.length);
   }
 
   @TestMethod

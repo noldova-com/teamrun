@@ -5,7 +5,7 @@
   "description": "Holds chats with AI agents from several providers as teammates, and lets people follow and approve their work.",
   "parts": ["runtime", "window", "cli"],
   "dependencies": { "checkpoints": "0.0.31", "terminal": "0.0.33" },
-  "optionalDependencies": { "browser": "0.0.32", "computer-use": "0.0.11", "git": "0.0.94", "git-github": "0.0.94" },
+  "optionalDependencies": { "browser": "0.0.33", "computer-use": "0.0.11", "git": "0.0.94", "git-github": "0.0.94" },
   "noldovaDesktop": ">=0.0.100 <0.1.0",
   "contributes": {
     "methods": [
@@ -33,7 +33,8 @@
       "teamrun.waitingMessageSendNow",
       "teamrun.pageOpen", "teamrun.pageRead", "teamrun.pageRestore", "teamrun.pageList", "teamrun.pageEditedList", "teamrun.canvasOpen",
       "teamrun.automationList", "teamrun.automationSave", "teamrun.automationRemove", "teamrun.automationSwitch", "teamrun.automationRunNow",
-      "teamrun.automationStop", "teamrun.automationHold", "teamrun.automationAgree", "teamrun.workList", "teamrun.workClear"
+      "teamrun.automationStop", "teamrun.automationHold", "teamrun.automationAgree", "teamrun.workList", "teamrun.workClear",
+      "teamrun.pullRequestsOpen", "teamrun.pullRequestEnd"
     ],
     "events": [
       "teamrun.stateInvalidated", "teamrun.stateResyncRequested", "teamrun.messageCreated", "teamrun.messageUpdated",

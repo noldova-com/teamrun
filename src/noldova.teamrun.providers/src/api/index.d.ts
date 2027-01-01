@@ -2740,7 +2740,7 @@ export declare class AcpAgentCatalog implements IAcpAgentCatalog {
 export declare class GeneralAcpAdapter extends AcpAdapter {
   public readonly installation?: IProviderKindInstallation;
   public constructor(agent: GeneralAcpAgent, installation: IProviderKindInstallation | null, clientInfo: AppServerClientInfo, starter: IProcessStarter,
-    timings: ProviderTimings, log?: ILog | null);
+    timings: ProviderTimings, log?: ILog | null, timer?: ITimer);
 }
 
 /**

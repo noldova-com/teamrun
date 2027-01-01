@@ -633,7 +633,8 @@ It's a plugin because Angular's builder makes the tests' project from the config
 `ng test` run by hand, without the key, keeps Vitest's own folder, `src/node_modules/.vite/vitest/`, under the Angular project's own `package.json`.
 `src/vitest.config.mts` sets `test.api.port` to a port the system gives as free, from `scripts/angular/free-test-ports.ts`, because Vitest's browser server otherwise takes 63315, which Windows can reserve; a reserved port is refused, not in use, so listening fails with `EACCES` and Vite doesn't move on to the next port, and Vitest ignores port 0, so it can't ask the system for a free port itself.
 `FreeTestPorts` listens on port 0, and keeps the port it gets only when the next one is free too, since the browser server takes the next port; otherwise it asks again, up to 20 times.
-Its tests listen on real ports only, so they show the pair it gives and a failure to listen it passes on; which port the system gives can't be chosen, so a next port in use, refused or past the last one, the 20 tries running out and a probe with no port aren't shown.
+It never takes 65533 or 65534 as the first of the two, so no test server listens on 65534: Windows gives local ports one after another, and when it finds 65534 in use it goes on to 65535 and refuses that connection with `ERR_NO_BUFFER_SPACE`, which stopped the tests' first page once ([#3442](https://github.com/noldova-com/teamrun/issues/3442)).
+Its tests listen on real ports and replace only the port the system gave with 65533 or 65534, so they show the pair it gives, those two refused and a failure to listen it passes on; a next port in use, refused or past the last one, the 20 tries running out and a probe with no port aren't shown.
 A port the system gives is never one it reserves, and each run gets its own, so two runs on one machine, the docs tests' run among them, or a server left from an earlier run, no longer push the test page off a fixed port; the docs config and the Failure screenshots check's own config take their ports the same way.
 It also sets `test.api.host` to 127.0.0.1, which Angular's builder gives the browser project too, so both servers listen there and the test page loads from `http://127.0.0.1` on the browser server's port, with no name for the browser to resolve, as `src/noldova.teamrun.window/tests/test-server-address.spec.ts` checks; the Failure screenshots check's own config sets the same host.
 On `localhost` the servers listened on `[::1]` alone, the address Node takes first for that name on Windows, as a Windows test machine showed, and on GitHub's Windows runners a spec file at times failed to load with "Failed to fetch dynamically imported module"; which address the browser had tried isn't recorded.
@@ -938,6 +939,7 @@ Only the maintainer accepts a unit test file over 1 second; these are the accept
 | `src/noldova.teamrun.core/tests/services/engine/child-runs.test.ts` | 2.6 s | Its 120 tests run replies through the engine, and each reply stores its progress in the SQLite database on disk. One takes over 0.1 s: 0.2 s. |
 | `src/noldova.teamrun.core/tests/services/engine/git-ignores.test.ts` | 1.7 s | Its 22 tests run Git on real repositories; the slowest waits out a 0.5 s Git time limit. 2 take over 0.1 s, the slowest 0.6 s. |
 | `src/noldova.teamrun.core/tests/services/engine/kept-replies.test.ts` | 2.6 s in 1 run on a Linux x64 test machine | Awaiting the maintainer's acceptance. Its 56 cases run replies through the engine, and each reply stores its progress in the SQLite database on disk. 5 take over 0.1 s, the slowest 0.2 s. |
+| `src/noldova.teamrun.core/tests/services/engine/many-moves.test.ts` | 4.1 s, the median of 3 runs on a Linux x64 test machine | Awaiting the maintainer's acceptance. Its one test stores 6,000 messages in the SQLite database on disk, 600 in each of ten chats, and then moves the ten teammates at once, since only long chats show how long the runtime is held (#3428). |
 | `src/noldova.teamrun.core/tests/services/engine/mcp-tool-calls.test.ts` | 1.6 s | Its 39 tests run replies through the engine, and each reply stores its progress in the SQLite database on disk. One takes over 0.1 s: 0.3 s. |
 | `src/noldova.teamrun.core/tests/services/engine/mode-gate-paths.test.ts` | 2.2 s | Its 68 tests each open a database on disk and send a path's request through the mode gate, some with a reply that runs. 2 take over 0.1 s, the slowest 0.2 s. |
 | `src/noldova.teamrun.core/tests/services/engine/outside-messages.test.ts` | 1.2 s | Its 21 tests run replies through the engine, and each reply stores its progress in the SQLite database on disk. 3 take over 0.1 s, the slowest 0.4 s. |
@@ -1039,6 +1041,17 @@ These Window tests take over 1 second:
 | `history-copied-selection.spec.ts`: the four tests with 400 messages | 0.5 s to 0.7 s in a run beside other files; 0.6 s to 1.3 s on Windows x64 | Each selects from the start of a chat of 400 messages to its end. |
 | `docs-shot.fixture.spec.ts`: "widens the view also when frames come so slowly…" | 2.2 s | It gives each of the first three looks at a width 40 drawn frames, so the layouts together take longer than the second the earlier wait had. |
 | `wait.fixture.spec.ts`: "waits for a file's read to show its text, also while the page is held for two seconds" | 2.0 s; 2.0 s on macOS arm64 and 2.7 s on Windows x64 | It holds the page for two seconds on purpose, as [Fixed pauses](#fixed-pauses) says. |
+
+### Timing tests
+
+These tests pass or fail by a time; each names itself a timing test in its message.
+Only a product limit or a change in how the time grows with the input is worth one.
+
+| Timing test | Limit | Why that time, and what a busy machine does to it |
+|---|---|---|
+| `mention-resolver.test.ts`: "reads a long text in one pass whatever is in it", six texts, and "finds a name between long runs of marks in one pass" | 2 s | Each reads about a million letters. The six texts take 23 to 554 ms on the test machines, so one about three times slower still passes; a search whose time grows with the square of the length hadn't ended after 10 minutes. |
+| `many-moves.test.ts`: "never holds the runtime long while many teammates with long chats move at once" | 200 ms | `HeldRuntime` writes a line in the log from there on. It counts the thread's own processor time, so other programs on a busy machine add none; the longest hold was 58 to 70 ms on Linux, 315 ms while the replies still started all in one go, and 16,412 ms on a Mac before the chats were read in small steps. |
+| `handover.test.ts`: "chooses the turns of a very long chat in time with their number and names those between them" | 2 s | It chooses among 20,000 turns, which took 66 ms on a test machine, so one thirty times slower still passes. The limit is there for a time that grows with the square of the turns' number. |
 
 ### Fixed pauses
 

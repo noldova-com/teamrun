@@ -84,6 +84,7 @@ import { RefusedWindowsMigration } from "../../models/migrations/refused-windows
 import { SpaceMovesMigration } from "../../models/migrations/space-moves-migration.js";
 import { TeammateIssuesMigration } from "../../models/migrations/teammate-issues-migration.js";
 import { WorkChecksMigration } from "../../models/migrations/work-checks-migration.js";
+import { WorkResultsMigration } from "../../models/migrations/work-results-migration.js";
 import { WorksMigration } from "../../models/migrations/works-migration.js";
 import { WrittenFoldersMigration } from "../../models/migrations/written-folders-migration.js";
 import { ReplyPanelIndexesMigration } from "../../models/migrations/reply-panel-indexes-migration.js";
@@ -112,5 +113,5 @@ export class MigrationCatalog {
     new OwedComparisonsMigration(), new TeammateIssuesMigration(), new SpaceMovesMigration(),
     new FreedOrganizationChatsMigration(), new PushTextsMigration(), new IssueDecisionsMigration(), new HeldRepliesMigration(),
     new RefusedWindowsMigration(), new ArchivedChatsMigration(), new AccountOrdersMigration(), new WorkChecksMigration(),
-    new AutomationsMigration(), new WorksMigration(), new MessageLightsMigration()];
+    new AutomationsMigration(), new WorksMigration(), new WorkResultsMigration(), new MessageLightsMigration()];
 }

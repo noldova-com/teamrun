@@ -14,7 +14,7 @@ import {
   EventName,
   ModelListSource,
   type PlanUsage,
-  type PlanUsageParams,
+  PlanUsageParams,
   type Provider,
   type ProviderKind,
   type ProviderKindInstallParams,
@@ -87,6 +87,7 @@ export class ProviderKindsService implements IProviderKindsService {
     this.keepSetting = keepSetting;
     this.listWaits = listWaits;
     updateChecks.onAllowed(() => this.checkListed());
+    planUsage.readWith((kind, providerId) => this.readPlanUsageAsync(new PlanUsageParams(kind, providerId)));
     providers.onAccountChanged(t => planUsage.forgetAccount(t.kind, t.id));
     registry.onDescriptorChanged(() => this.events.publish(new Event(EventName.ProviderKindsChanged, null)));
   }

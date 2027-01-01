@@ -16,23 +16,25 @@ import { ChatCancelParams } from "@noldova/teamrun.protocol";
 export class ChatCancelParamsTests {
   @TestMethod
   public roundTripsThroughJsonWithTheFieldOnlyWhenOnlyUnsentMessagesAreTakenBack(): void {
-    const values = [new ChatCancelParams("c1"), new ChatCancelParams("c1", true)];
+    const values = [new ChatCancelParams("c1"), new ChatCancelParams("c1", true), new ChatCancelParams("c1", true, "s1")];
     const read = values.map(t => ChatCancelParams.fromJson(t.toJson()));
 
-    Assert.areEqual(`[{"chatId":"c1"},{"chatId":"c1","unsentOnly":true}]`, JSON.stringify(values.map(t => t.toJson())));
-    Assert.areEqual("c1 false,c1 true", read.map(t => `${t.chatId} ${String(t.unsentOnly)}`).join());
+    Assert.areEqual(`[{"chatId":"c1"},{"chatId":"c1","unsentOnly":true},{"chatId":"c1","unsentOnly":true,"sendId":"s1"}]`,
+      JSON.stringify(values.map(t => t.toJson())));
+    Assert.areEqual("c1 false null,c1 true null,c1 true s1", read.map(t => `${t.chatId} ${String(t.unsentOnly)} ${String(t.sendId)}`).join());
   }
 
   @TestMethod
   public rejectsInvalidArguments(): void {
     Assert.throws(() => new ChatCancelParams(String.empty), ArgumentException);
+    Assert.throws(() => new ChatCancelParams("c1", true, " "), ArgumentException);
   }
 
   @TestMethod
   public rejectsInvalidValuesWithTheirPath(): void {
-    const paths = [{ chatId: String.empty }, { chatId: "c1", unsentOnly: "yes" }]
+    const paths = [{ chatId: String.empty }, { chatId: "c1", unsentOnly: "yes" }, { chatId: "c1", sendId: " " }]
       .map(t => Assert.throws(() => ChatCancelParams.fromJson(t), JsonException).path);
 
-    Assert.areEqual("$.chatId,$.unsentOnly", paths.join());
+    Assert.areEqual("$.chatId,$.unsentOnly,$.sendId", paths.join());
   }
 }

@@ -8,12 +8,12 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
 import "@noldova/context.core";
-import { type IClock, type ILog, type ITimer, NodeTimer } from "@noldova/teamrun.core";
+import { type IClock, type IHeldTime, type ILog, type ITimer, NodeTimer } from "@noldova/teamrun.core";
 
 import { HeldPart } from "../models/held-part.js";
 import { Resources } from "../resources.js";
 
-export class HeldRuntime implements Disposable {
+export class HeldRuntime implements Disposable, IHeldTime {
   private readonly log: ILog | null;
   private readonly timer: ITimer;
   private readonly clock: IClock;
@@ -24,6 +24,8 @@ export class HeldRuntime implements Disposable {
   private readonly answered: Set<string> = new Set();
   private lastRequest: number = 0;
   private ending: AbortController | null = null;
+  private lookBegun: number | null = null;
+  private ended: number = 0;
 
   public constructor(log: ILog | null = null, timer: ITimer = new NodeTimer(), clock: IClock = performance,
     readProcessor: () => number = () => HeldRuntime.readThreadTime()) {
@@ -31,6 +33,10 @@ export class HeldRuntime implements Disposable {
     this.timer = timer;
     this.clock = clock;
     this.readProcessor = readProcessor;
+  }
+
+  public get heldTime(): number {
+    return this.ended + (Object.isNull(this.lookBegun) ? 0 : HeldRuntime.beyondLook(this.clock.now() - this.lookBegun));
   }
 
   public start(): void {
@@ -73,6 +79,10 @@ export class HeldRuntime implements Disposable {
     this.ending = null;
   }
 
+  private static beyondLook(time: number): number {
+    return time < Resources.heldRuntimeLimit ? 0 : time - Resources.heldCheckPause;
+  }
+
   private static readThreadTime(): number {
     const usage = process.threadCpuUsage();
     return (usage.user + usage.system) / Resources.microsecondsPerMillisecond;
@@ -83,9 +93,12 @@ export class HeldRuntime implements Disposable {
       this.parts.clear();
       this.answered.clear();
       const begun = this.clock.now();
+      this.lookBegun = begun;
       const processor = this.readProcessor();
       await this.timer.delayAsync(Resources.heldCheckPause, ended).catch(() => undefined);
       const held = this.clock.now() - begun;
+      this.lookBegun = null;
+      this.ended += HeldRuntime.beyondLook(held);
       if (!ended.aborted && held >= Resources.heldRuntimeLimit && (this.parts.size > 0 || held < Resources.sleepLimit))
         log.write(this.describe(held, this.readProcessor() - processor));
     }

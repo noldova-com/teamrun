@@ -12,12 +12,15 @@ import { type ChatMember, ChatMemberSettings, MessageStatus, SustainOrder, type 
 import { AccountUse } from "../models/account-use";
 import { TeammateAccounts } from "../models/teammate-accounts";
 import type { ChatStoreService } from "./chat-store.service";
+import type { ClockService } from "./clock.service";
 
 export class TeammateAccountReader {
   private readonly store: ChatStoreService;
+  private readonly clock: ClockService;
 
-  public constructor(store: ChatStoreService) {
+  public constructor(store: ChatStoreService, clock: ClockService) {
     this.store = store;
+    this.clock = clock;
   }
 
   public read(conversationId: string, called: Teammate, settings: ChatMemberSettings): TeammateAccounts | null {
@@ -35,7 +38,8 @@ export class TeammateAccountReader {
     const current = running?.account ?? everywhere ?? this.store.sessionProviderOf(conversationId, teammate.id);
     const uses = [own, ...takeOvers];
     const isOpen = (use: AccountUse): boolean => !teammate.passesOver(use.entry) || pinned.includes(use.account);
-    const order = new SustainOrder(own.sustainEntry(isOpen(own) && this.canReply(own)), takeOvers.map(t => t.sustainEntry(isOpen(t))),
+    const now = this.clock.now();
+    const order = new SustainOrder(own.sustainEntry(isOpen(own) && this.canReply(own), now), takeOvers.map(t => t.sustainEntry(isOpen(t), now)),
       teammate.ownEntry, teammate.resetsSoonestFirst, teammate.ownList);
     const worksOn = [chosen, teammate.worksOn].filter(t => !Object.isNull(t));
     const next = order.leftFrom(current, pinned, worksOn).flatMap(t => uses.filter(u => u.entry === t.entry));

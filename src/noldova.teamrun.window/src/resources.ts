@@ -17,7 +17,7 @@ import { type AnsweredFlag, ApiKeyVendor, ApprovalKind, ApprovalOutcome, Approva
   type NodeType, PermissionRisk, type PersonFlag,
   PlanStepStatus as ReplyPlanStepStatus, PlanWindowName, type ProviderKindInstallation, ProviderModel, ProviderUse, ReplyPanel, Resources as ProtocolResources,
   SharedMcpSetting, SharedMcpTransport, SharedMcpVariableSource, SubAgentStatus, TextCut, UnusedFilesKind, UsageResetAnswer,
-  type WaitingNotice, WaitingNoticeKind } from "@noldova/teamrun.protocol";
+  type WaitingNotice, WaitingNoticeKind, WorkOutcome, type WorkResult } from "@noldova/teamrun.protocol";
 import { TerminalShellKind } from "@noldova/terminal.window";
 import { type IconName, PlanStepStatus, ToolCallStatus } from "@noldova/ui.components.angular";
 
@@ -2457,6 +2457,7 @@ export class Resources {
   public static readonly todayNotRead: string = "TeamRun couldn't read who is working.";
   public static readonly todayRunLabel: string = "Run";
   public static readonly todayFilesLabel: string = "Files without a message";
+  public static readonly todayPullRequestLabel: string = "Pull request without a title";
   public static readonly todayNowLabel: string = "now";
   public static readonly unlistedReplyMilliseconds: number = 5_000;
   public static readonly fewestWorkWords: number = 4;
@@ -2575,6 +2576,7 @@ export class Resources {
   public static readonly toolsNotLoaded: string = "Couldn't check the providers' tools";
   public static readonly windowClosedTitle: string = "Couldn't try again";
   public static readonly windowClosedText: string = "The window this failed in was closed or reloaded.";
+  public static readonly foundMessageGone: string = "It's no longer in the chat.";
   public static readonly chatActionTitles: Readonly<Record<ChatAction, string>> = {
     [ChatAction.OpenProject]: "Couldn't open the folder",
     [ChatAction.ShowProject]: "Couldn't show the project",
@@ -2636,6 +2638,7 @@ export class Resources {
     [ChatAction.CloseTerminals]: "Couldn't close the deleted chat's terminals",
     [ChatAction.RunCode]: "Couldn't run the code block",
     [ChatAction.ShowLatest]: "Couldn't show the chat's latest messages",
+    [ChatAction.ShowMessage]: "Couldn't show the message",
     [ChatAction.EditWaiting]: "Couldn't change the waiting message",
     [ChatAction.RemoveWaiting]: "Couldn't remove the waiting message",
     [ChatAction.SendWaitingNow]: "Couldn't send the waiting message now",
@@ -3509,6 +3512,20 @@ export class Resources {
 
   public static formatPushedRepositoriesUnread(reason: string): string {
     return `Couldn't read the repositories teammates pushed to: ${reason}`;
+  }
+
+  public static formatWorkOutcome({ outcome, points, isCommandFailed }: WorkResult): string {
+    if (outcome === WorkOutcome.Merged)
+      return "Merged";
+    if (outcome === WorkOutcome.CheckFailed)
+      return "Check failed";
+    if (isCommandFailed)
+      return "Checked, a command failed";
+    return points === 0 ? "Checked" : `Checked, ${points} ${points === 1 ? "point" : "points"} open`;
+  }
+
+  public static formatPullRequestEndsUnread(path: string, reason: string): string {
+    return `Couldn't read which pull requests of ${path} were merged: ${reason}`;
   }
 
   public static formatPushedPullRequestsUnread(path: string, reason: string): string {

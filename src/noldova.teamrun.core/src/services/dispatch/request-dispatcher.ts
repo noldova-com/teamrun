@@ -146,7 +146,9 @@ import {
   PersonFlagIdParams,
   PersonFlagList,
   PersonFlagRemoveParams,
+  PullRequestEndParams,
   PullRequestsMatchParams,
+  PullRequestsOpenParams,
   PullRequestTextParams,
   type Project,
   ProjectIdParams,
@@ -779,6 +781,11 @@ export class RequestDispatcher {
         return (await RequestDispatcher.require(this.branchPushes, method).listRepositoriesAsync()).toJson();
       case MethodName.PullRequestsMatch:
         return (await RequestDispatcher.require(this.branchPushes, method).matchAsync(PullRequestsMatchParams.fromJson(payload))).toJson();
+      case MethodName.PullRequestsOpen:
+        return (await RequestDispatcher.require(this.branchPushes, method).noteOpenAsync(PullRequestsOpenParams.fromJson(payload))).toJson();
+      case MethodName.PullRequestEnd:
+        await RequestDispatcher.require(this.branchPushes, method).endAsync(PullRequestEndParams.fromJson(payload));
+        return null;
       case MethodName.TeammatePullRequestList:
         return (await RequestDispatcher.require(this.branchPushes, method).listOfTeammateAsync(TeammateIdParams.fromJson(payload).teammateId)).toJson();
       case MethodName.PullRequestTextSave:
@@ -864,7 +871,7 @@ export class RequestDispatcher {
         const chat = new ChatIdParams(params.chatId);
         if (!params.unsentOnly)
           return (await this.engine.cancelChatAsync(chat, RequestDispatcher.senderTokenOf(payload))).map(t => t.toJson());
-        this.engine.takeUnsentBack(chat);
+        this.engine.takeUnsentBack(chat, params.sendId);
         return [];
       }
       case MethodName.RunningRepliesStop:

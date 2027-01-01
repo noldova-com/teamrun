@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { Signal } from "@angular/core";
+
 import "@noldova/context.core";
 import { AccountOrder, type Provider, SustainOrder, TeammateFallback } from "@noldova/teamrun.protocol";
 
@@ -20,11 +22,13 @@ export class AccountOrderReader {
   private readonly store: ChatStoreService;
   private readonly usage: UsageFormatterService;
   private readonly formatter: FormatterService;
+  private readonly now: Signal<number>;
 
-  public constructor(store: ChatStoreService, usage: UsageFormatterService, formatter: FormatterService) {
+  public constructor(store: ChatStoreService, usage: UsageFormatterService, formatter: FormatterService, now: Signal<number>) {
     this.store = store;
     this.usage = usage;
     this.formatter = formatter;
+    this.now = now;
   }
 
   public read(kind: string, name: string): AccountOrderView | null {
@@ -40,17 +44,18 @@ export class AccountOrderReader {
       const stop = this.stopOf(t);
       return Object.isNull(stop) ? [] : [[t.provider.id, stop] as const];
     }));
+    const now = this.now();
     const [first, ...others] = uses
-      .map(t => t.sustainEntry(!stops.has(t.provider.id) && (t.provider.id === order.inUse || this.store.readsLimits(t.provider))));
+      .map(t => t.sustainEntry(!stops.has(t.provider.id) && (t.provider.id === order.inUse || this.store.readsLimits(t.provider)), now));
     const sorted = isShort || Object.isUndefined(first) ? null : new SustainOrder(first, others, null, order.resetsSoonestFirst);
     const current = uses.find(t => t.provider.id === order.inUse)?.account ?? null;
-    const [now, next] = (sorted?.leftFrom(current) ?? []).flatMap(t => providers.filter(u => u.id === t.entry.providerId));
+    const [using, next] = (sorted?.leftFrom(current) ?? []).flatMap(t => providers.filter(u => u.id === t.entry.providerId));
     const resets = uses.flatMap(t => {
       const text = Object.isNull(t.usage) || t.usage.usedUp ? null : this.usage.resetTimes(t.usage);
       return Object.isNull(text) ? [] : [[t.provider.id, text] as const];
     });
-    const line = isShort ? Resources.formatShortAccountOrder(name) : Resources.formatAccountOrder(name, now?.label ?? null, next?.label ?? null);
-    return new AccountOrderView(order, order.enabled ? line : null, now ?? null, next ?? null, stops, new Map(resets),
+    const line = isShort ? Resources.formatShortAccountOrder(name) : Resources.formatAccountOrder(name, using?.label ?? null, next?.label ?? null);
+    return new AccountOrderView(order, order.enabled ? line : null, using ?? null, next ?? null, stops, new Map(resets),
       new Map(uses.flatMap(t => this.noteOf(order, t.provider))));
   }
 

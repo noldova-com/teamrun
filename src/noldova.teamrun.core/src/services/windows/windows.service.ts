@@ -33,6 +33,7 @@ export class WindowsService implements IWindowsService {
   private readonly chats: IChatsService;
   private readonly answerWait: number;
   private readonly shown: Map<string, string | null> = new Map();
+  private readonly viewed: Map<string, readonly string[]> = new Map();
   private readonly silent: Set<string> = new Set();
   private focusedId: string | null = null;
   private readonly waits: Map<string, { readonly windowId: string; readonly settle: (outcome: PanelOutcome | null) => void }> = new Map();
@@ -54,13 +55,15 @@ export class WindowsService implements IWindowsService {
       this.shown.set(params.windowId, params.shownChatId);
     else
       this.putBehind(params.windowId, params.shownChatId);
-    if (!Object.isNull(params.shownChatId))
+    this.viewed.set(params.windowId, params.viewedChatIds);
+    for (const chatId of params.viewedChatIds)
       for (const listener of [...this.shownListeners])
-        listener(params.shownChatId);
+        listener(chatId);
   }
 
   public close(params: WindowIdParams): void {
     this.shown.delete(params.windowId);
+    this.viewed.delete(params.windowId);
     this.silent.delete(params.windowId);
     if (this.focusedId === params.windowId)
       this.focusedId = null;
@@ -80,11 +83,11 @@ export class WindowsService implements IWindowsService {
   }
 
   public isShown(chatId: string): boolean {
-    return [...this.shown.values()].includes(chatId);
+    return [...this.viewed.values()].some(t => t.includes(chatId));
   }
 
   public isSeen(chatId: string): boolean {
-    return !Object.isNull(this.focusedId) && this.shown.get(this.focusedId) === chatId;
+    return [...this.viewed].some(([windowId, chatIds]) => windowId === this.focusedId && chatIds.includes(chatId));
   }
 
   public onShown(listener: (chatId: string) => void): () => void {

@@ -129,6 +129,9 @@ import type {
   ChatSearchResult,
   CreatedPullRequest,
   CreatedPullRequestList,
+  PullRequestEndParams,
+  PullRequestsOpenParams,
+  WorkResult,
   PullRequestsMatch,
   PullRequestsMatchParams,
   PullRequestTextParams,
@@ -1863,6 +1866,22 @@ export interface IPlanUsageService {
    * @returns The plan uses, in the order their providers first reported.
    */
   list(): readonly PlanUsage[];
+
+  /**
+   * Gives the service the way to read a provider's plan use, which it uses once a reset has passed. Until then it reads nothing.
+   * @param read Reads and records the plan use of a kind's provider, by its `Provider` id or `null` for the default sign-in, and answers it,
+   * or `null` when it couldn't.
+   */
+  readWith(read: (kind: string, providerId: string | null) => Promise<PlanUsage | null>): void;
+
+  /**
+   * Reads the plan use of those of the providers again whose reset has passed, before an account is chosen by it, and waits for that at most
+   * `Resources.passedResetReadWait`. A provider is asked once at a time and, while its reset still counts as passed, once in
+   * `Resources.passedResetReadInterval`.
+   * @param providerIds The `Provider` ids of the accounts to choose from.
+   * @returns Whether it waited for a read, so an earlier choice is out of date.
+   */
+  renewAsync(providerIds: readonly string[]): Promise<boolean>;
 }
 
 /**
@@ -3353,16 +3372,16 @@ export interface IWindowsService {
   reload(params: WindowIdParams): void;
 
   /**
-   * Tells whether any open window shows the chat in its middle area.
+   * Tells whether any open window has the chat in view, so a chat another page covers isn't shown.
    * @param chatId The chat.
-   * @returns True when a window last reported it as its shown chat.
+   * @returns True when a window last reported it among the chats in view.
    */
   isShown(chatId: string): boolean;
 
   /**
-   * Tells whether the window that has the focus shows the chat in its middle area, so the person sees it now.
+   * Tells whether the window that has the focus has the chat in view, so the person sees it now.
    * @param chatId The chat.
-   * @returns True when that window last reported it as its shown chat.
+   * @returns True when that window last reported it among the chats in view.
    */
   isSeen(chatId: string): boolean;
 
@@ -4055,11 +4074,12 @@ export interface IChatEngine {
   cancelChatAsync(params: ChatIdParams, senderToken?: string | null): Promise<readonly ChatStoppedReply[]>;
 
   /**
-   * Takes back the person's messages to a chat that are still being saved, while the chat's replies go on. Nothing starts for such a message
-   * any more, also when its save ends well; one that came from the queue returns there with why it wasn't sent.
+   * Takes back one of the person's messages to a chat that is still being saved, while the chat's replies go on. Nothing starts for such a
+   * message any more, also when its save ends well; one that came from the queue returns there with why it wasn't sent.
    * @param params The conversation.
+   * @param sendId The `MessageSendParams.sendId` of the message, or `null`, the default, for those going out from the queue.
    */
-  takeUnsentBack(params: ChatIdParams): void;
+  takeUnsentBack(params: ChatIdParams, sendId?: string | null): void;
 
   /**
    * Stops the named replies that have started when the call is made, also one still prepared or waiting for an answer: each is checked again
@@ -5813,6 +5833,12 @@ export declare class Resources {
   public static readonly insertCreatedPullRequest: string;
   /** Reads every chat's created pull requests, the newest first. */
   public static readonly selectCreatedPullRequests: string;
+  /** Notes which created pull requests of a repository are open again or for the first time. */
+  public static readonly openCreatedPullRequests: string;
+  /** Reads the created pull requests of a repository noted as open that a JSON array of numbers lacks, each page once. */
+  public static readonly selectLeftPullRequests: string;
+  /** Notes that a created pull request isn't open any more. */
+  public static readonly endCreatedPullRequest: string;
   /** Forgets a deleted chat's created pull requests. */
   public static readonly deleteCreatedPullRequests: string;
   /** The branch pushes migration's fixed id: `20261215100000_BranchPushes`. */
@@ -6488,6 +6514,28 @@ export declare class Resources {
   public static readonly selectWorkingReplies: string;
   /** Reads the finished work not hidden since a time as `Work` JSON, the newest first. */
   public static readonly selectFinishedWorks: string;
+  /** The work results migration's fixed id: `20261231200000_WorkResults`. */
+  public static readonly workResultsMigrationId: string;
+  /** The statements of the work results migration: the `workResults` table and whether a created pull request is noted as open. */
+  public static readonly createWorkResults: readonly string[];
+  /** Adds the result of an ended check. */
+  public static readonly insertCheckResult: string;
+  /** Adds a merged pull request once, for the chat that opened it. */
+  public static readonly insertMergeResult: string;
+  /** Reads the results not hidden since a time as `WorkResult` JSON, the newest first. */
+  public static readonly selectWorkResults: string;
+  /** Reads the results of a chat that aren't hidden. */
+  public static readonly selectShownResults: string;
+  /** Hides the results a JSON array names. */
+  public static readonly hideResults: string;
+  /** Deletes the results before a time, and the listed ones beyond the newest. */
+  public static readonly deleteOldResults: string;
+  /** Deletes the result of a reply's check. */
+  public static readonly deleteCheckResult: string;
+  /** Deletes a deleted chat's results. */
+  public static readonly deleteWorkResults: string;
+  /** Formats the id of a check's result, which a later check of the same reply doesn't share. */
+  public static formatCheckResultId(messageId: string, at: string): string;
   /** The open reply steps migration's fixed id: `20261214110000_OpenReplySteps`. */
   public static readonly openReplyStepsMigrationId: string;
   /** The open reply steps table's name: `openReplySteps`. */
@@ -7788,6 +7836,10 @@ export declare class Resources {
    * Milliseconds a check of a project's folder waits for its read before it counts the folder unreachable: 3000.
    */
   public static readonly folderCheckDeadline: number;
+  /** How long one step of work that several chats share the runtime for may go on before the others get their turn, in milliseconds: 25. */
+  public static readonly sharedStepMilliseconds: number;
+  /** The time of a runtime that is never held. */
+  public static readonly neverHeld: IHeldTime;
   /**
    * How long the list of folders with files a restore couldn't put back waits for one of them, in milliseconds: 20, so that a slow folder's
    * line is there before the first messages of a chat that is open as the app starts.
@@ -7899,6 +7951,19 @@ export declare class Resources {
    * minute of the reset after the system sleeps or its clock is set.
    */
   public static readonly usedUpCheckInterval: number;
+  /**
+   * The longest a choice of an account waits for the usage of the accounts whose reset has passed: 5,000 milliseconds.
+   */
+  public static readonly passedResetReadWait: number;
+  /**
+   * How long after such a read the next choice asks again, when the reset still counts as passed: 60,000 milliseconds.
+   */
+  public static readonly passedResetReadInterval: number;
+  /**
+   * The waits, in milliseconds, before a used-up account's usage is read again once its reset has passed; the later ones only while the
+   * read fails or still shows a passed reset.
+   */
+  public static readonly passedResetReadWaits: readonly number[];
   /**
    * The failure of a panel request that no window answered.
    */
@@ -14509,6 +14574,30 @@ export declare class UnflushedTransaction {
 }
 
 /**
+ * Steps of work that many chats can ask for at once. They all wait in one line for each next step, so requests are answered between any two.
+ */
+export declare class SharedSteps {
+  private constructor();
+
+  /**
+   * Waits in line for the first step.
+   * @param clock Times the steps; Node's own `performance` by default.
+   * @returns The steps, once the first one may begin.
+   */
+  public static startAsync(clock?: IClock): Promise<SharedSteps>;
+
+  /**
+   * Ends the step and waits in line for the next one.
+   */
+  public nextAsync(): Promise<void>;
+
+  /**
+   * Does the same once the step has lasted `Resources.sharedStepMilliseconds`; a shorter one goes on without a wait.
+   */
+  public nextWhenLongAsync(): Promise<void>;
+}
+
+/**
  * The pace of background work done in steps on the runtime's thread.
  */
 export declare class StepPace {
@@ -15588,6 +15677,8 @@ export declare class DatabaseContext extends DbContext<SqlConnection, SqlMigrati
   public readonly personFlags: PersonFlagStore;
   /** Which message each reply goes back to, and the finished work. */
   public readonly works: WorkStore;
+  /** What came of finished work: merged pull requests and ended checks. */
+  public readonly workResults: WorkResultStore;
   /**
    * The folders with files a restore couldn't put back that the person hasn't said Done to.
    */
@@ -15873,11 +15964,12 @@ export declare class FolderProbe {
    * @param timings How long a check waits for its read, and a listing for its checks.
    * @param timer Waits out each deadline, a wait that ends once the work it bounds does.
    * @param lstatAsync Reads a path's own details without following a symbolic link; `lstat` from `node:fs/promises` by default.
+   * @param held Tells how long the runtime was held. No deadline counts that time, since the runtime couldn't take an answer then.
    */
   public constructor(statAsync: (path: string) => Promise<{ isDirectory(): boolean }>, timings: FolderCheckTimings, timer: ITimer,
     lstatAsync?: (path: string) => Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean }>,
     readFileAsync?: (path: string, within: string) => Promise<LinkedFile | null>,
-    readPictureFileAsync?: (path: string, within: string) => Promise<PictureRead>, walk?: ShareWalk);
+    readPictureFileAsync?: (path: string, within: string) => Promise<PictureRead>, walk?: ShareWalk, held?: IHeldTime);
 
   /**
    * Follows a path's links and drive on Windows with `ShareWalk`, for no longer than the timings' deadline. While a walk of the same path and
@@ -18069,11 +18161,11 @@ export declare class HandoverTurn {
    */
   public readonly placed: readonly number[];
   /**
-   * The message with its tool calls shortened to what was run and how it ended, or null when that saves nothing.
+   * The message with its tool calls shortened to what was run and how it ended, or null when that saves nothing. It is written when it is first asked for.
    */
-  public readonly short: string | null;
+  public get short(): string | null;
 
-  public constructor(sequence: number, text: string, cut?: boolean, tools?: boolean, placed?: readonly number[], short?: string | null);
+  public constructor(sequence: number, text: string, cut?: boolean, tools?: boolean, placed?: readonly number[], shorten?: () => string | null);
 }
 
 /**
@@ -18108,6 +18200,10 @@ export declare class HandoverStep {
    * The tool call's result, or null.
    */
   public readonly result: string | null;
+  /**
+   * Whether `Handover.cut` cuts the result.
+   */
+  public get isCut(): boolean;
 
   public constructor(sequence: number, said: string | null, ran?: string | null, result?: string | null);
 
@@ -18625,6 +18721,7 @@ export declare class PlanUsageService implements IPlanUsageService, Disposable {
    * Initializes the service.
    * At a used-up provider's `usedUpUntil` it publishes `PlanUsageUpdated` again, no longer used up, with no new report: with the same windows, or
    * for a limit pool without its used-up ones.
+   * Soon after, it reads that provider's plan use again with the way `readWith` gave it, a few times while the read fails.
    * While a pool is stopped, its used-up windows name no other reset than the stop's.
    * @param events Where `PlanUsageUpdated` is published.
    * @param timer The clock that tells whether a reset has passed and waits for the next one; a `NodeTimer` by default.
@@ -18661,6 +18758,16 @@ export declare class PlanUsageService implements IPlanUsageService, Disposable {
   /**
    * @inheritdoc
    */
+  public readWith(read: (kind: string, providerId: string | null) => Promise<PlanUsage | null>): void;
+
+  /**
+   * @inheritdoc
+   */
+  public renewAsync(providerIds: readonly string[]): Promise<boolean>;
+
+  /**
+   * @inheritdoc
+   */
   public stop(kind: string, providerId: string | null, pool: string | null, resetsAt: string | null): void;
 
   /**
@@ -18678,7 +18785,7 @@ export declare class PlanUsageService implements IPlanUsageService, Disposable {
   public whenKeptAsync(): Promise<void>;
 
   /**
-   * Stops waiting for the resets; the plan uses kept stay as they are.
+   * Stops waiting for the resets and for the reads after them; the plan uses kept stay as they are.
    */
   public [Symbol.dispose](): void;
 }
@@ -21586,12 +21693,44 @@ export declare class WorksMigration extends SqlMigration {
   public override apply(builder: MigrationBuilder): void;
 }
 
+/** Creates the `workResults` table, one row for each merged pull request and ended check, and notes which pull requests of chats are open. */
+export declare class WorkResultsMigration extends SqlMigration {
+  public constructor();
+  public override apply(builder: MigrationBuilder): void;
+}
+
 /** Keeps which message each reply goes back to, across hand-offs and chats, and the finished work the person hasn't seen or cleared. */
 export interface IWorksService {
   /** Lists the work that goes on and the finished work of the last 14 days not seen or cleared yet, at most 100 of the person's and 100 of others. */
   listAsync(): Promise<WorkList>;
   /** Takes the finished work whose last replies are named out of the list and publishes `WorksChanged` when that changed something. */
   clearAsync(params: WorkClearParams): Promise<void>;
+}
+
+/** Reads and writes the `workResults` table: what came of finished work after its last reply. */
+export declare class WorkResultStore {
+  public constructor(context: DatabaseContext);
+  /** Calls the listener with the chat whose results changed; the call it returns stops that. */
+  public onChanged(listener: (chatId: string) => void): () => void;
+  /** Tells the listeners, once the change is saved. */
+  public noteChanged(chatId: string): void;
+  /** Lists the results not hidden that ended at `since` or later, the newest first. */
+  public listAsync(since: string, transaction: SqlTransaction): Promise<readonly WorkResult[]>;
+  /**
+   * Puts the result of a done or failed check in the place of the reply's earlier one; any other state only takes that away.
+   * Gives whether something changed.
+   */
+  public keepCheckAsync(check: WorkCheck, transaction: SqlTransaction): Promise<boolean>;
+  /** Takes the result of a reply's check away. Gives whether there was one. */
+  public removeCheckAsync(messageId: string, transaction: SqlTransaction): Promise<boolean>;
+  /** Adds a merged pull request that a chat has, once. Gives its chat, or `null` when nothing was added. */
+  public addMergeAsync(end: PullRequestEndParams, mergedAt: string, transaction: SqlTransaction): Promise<string | null>;
+  /** Lists the ids of the chat's results that aren't hidden. */
+  public listShownInAsync(chatId: string): Promise<readonly string[]>;
+  /** Hides the results with these ids. Gives whether that changed something. */
+  public hideAsync(ids: readonly string[], now: string, transaction: SqlTransaction): Promise<boolean>;
+  /** Deletes results older than 14 days and the listed ones beyond the newest 100. */
+  public pruneAsync(now: number, transaction: SqlTransaction): Promise<void>;
 }
 
 /** Reads and writes the `works` and `workMessages` tables. */
@@ -22077,7 +22216,7 @@ export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILast
   /**
    * @inheritdoc
    */
-  public takeUnsentBack(params: ChatIdParams): void;
+  public takeUnsentBack(params: ChatIdParams, sendId?: string | null): void;
 
   /**
    * @inheritdoc
@@ -22368,11 +22507,30 @@ export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILast
   /** Lists the orders of accounts, each with the providers there are now. */
   public listAccountOrdersAsync(): Promise<readonly AccountOrder[]>;
 
-  /** Uses the reply account for a teammate’s question without chat settings or personal fallbacks. */
+  /** Uses the reply account for a teammate’s question without chat settings or personal fallbacks. It reads no usage. */
   public teammateQuestionAccountAsync(teammate: Teammate): Promise<string>;
+
+  /**
+   * Before a teammate's question moves to another account, reads the usage of the accounts whose reset has passed again. It reads nothing for a
+   * question that stays on the account in use.
+   * @param teammate The teammate asked.
+   * @param selected The account `teammateQuestionAccountAsync` chose.
+   * @returns Whether it waited for a read, so the account is chosen again.
+   */
+  public renewForTeammateQuestionAsync(teammate: Teammate, selected: string): Promise<boolean>;
 
   /** Finds the next account that can answer without moving the order or loading a provider. */
   public questionAccountAsync(order: AccountOrder, providerId: string, model: string | null, lacking: readonly string[]): Promise<string | null>;
+
+  /**
+   * Before a question to a model moves to another account of the order, reads the usage of the accounts whose reset has passed again. It reads
+   * nothing for a question that stays on the account in use.
+   * @param order The order the account belongs to.
+   * @param providerId The account the question named.
+   * @param selected The account chosen for it.
+   * @returns Whether it waited for a read, so the account is chosen again.
+   */
+  public renewForQuestionAsync(order: AccountOrder, providerId: string, selected: string): Promise<boolean>;
 
   /** Reads the selected account's limit, including a refusal kept across restarts. */
   public questionLimitAsync(providerId: string, model: string | null): Promise<UsageLimit | null>;
@@ -24053,6 +24211,16 @@ export interface IClock {
 }
 
 /**
+ * Tells how long the runtime's thread was held by its own work, so that a time limit or a log can leave that time out.
+ */
+export interface IHeldTime {
+  /**
+   * The milliseconds it was held for so far, those of a hold that goes on included. It never goes back.
+   */
+  readonly heldTime: number;
+}
+
+/**
  * Tells the time and waits a given time, so that a test can drive the clock and the waits of the code that takes it.
  */
 export interface ITimer {
@@ -24125,6 +24293,31 @@ export interface IRunningCommand {
    * Ends the command and what it started.
    */
   stopAsync(): Promise<void>;
+}
+
+/**
+ * Waits on another timer, and leaves out the time the runtime's thread was held meanwhile, so that a time limit counts only time in which an answer could be taken.
+ */
+export declare class HeldTimer implements ITimer {
+  /**
+   * Initializes the timer.
+   * @param held Tells how long the runtime was held.
+   * @param timer Waits; Node's timers by default.
+   */
+  public constructor(held: IHeldTime, timer?: ITimer);
+
+  /**
+   * Tells the other timer's time.
+   * @returns The milliseconds since the Unix epoch.
+   */
+  public now(): number;
+
+  /**
+   * Waits the given time, and as much longer as the runtime was held meanwhile; what arrived until then goes first.
+   * @param milliseconds How long to wait.
+   * @param signal Ends the wait early, rejecting it.
+   */
+  public delayAsync(milliseconds: number, signal: AbortSignal): Promise<void>;
 }
 
 /**
@@ -25708,6 +25901,10 @@ export declare class BranchPushStore {
    * @returns Those new to a chat, those that need all their commits to decide about a pusher, and whether a teammate got a new one.
    */
   public matchAsync(found: PullRequestsMatchParams, createdAt: string, transaction: SqlTransaction): Promise<PullRequestClaims>;
+  /** Notes which of the chats' pull requests were seen open. From a whole list, gives those that were open before and aren't among the numbers, each once. */
+  public noteOpenAsync(params: PullRequestsOpenParams, transaction: SqlTransaction): Promise<readonly CreatedPullRequest[]>;
+  /** Notes that a pull request isn't open any more. Gives the chat a merge was added for, or `null` when nothing was added. */
+  public endAsync(end: PullRequestEndParams, transaction: SqlTransaction): Promise<string | null>;
   /** Lists the pushed branches of a repository. */
   public listBranchesAsync(host: string, path: string, transaction: SqlTransaction): Promise<readonly string[]>;
   /** Gives a teammate a pull request its tool call opened. */
@@ -26050,6 +26247,10 @@ export interface IBranchPushesService {
   listOfTeammateAsync(teammateId: string): Promise<TeammatePullRequestList>;
   /** Keeps open pull requests for the teammates and chats that pushed their branches. */
   matchAsync(params: PullRequestsMatchParams): Promise<PullRequestsMatch>;
+  /** Notes which of the chats' pull requests were seen open, and gives those that were open before and aren't in the repository's list when it is whole. */
+  noteOpenAsync(params: PullRequestsOpenParams): Promise<CreatedPullRequestList>;
+  /** Notes how a pull request that counted as open ended; a merged one goes into the finished work of its chat, once. */
+  endAsync(params: PullRequestEndParams): Promise<void>;
 }
 
 /** Answers from the `branchPushes` table and publishes `PullRequestCreated` for each pull request new to a chat and `TeammatePullRequestsChanged` when a teammate got one. */
@@ -26058,6 +26259,8 @@ export declare class BranchPushesService implements IBranchPushesService {
   public listRepositoriesAsync(): Promise<PushedRepositoryList>;
   public listOfTeammateAsync(teammateId: string): Promise<TeammatePullRequestList>;
   public matchAsync(params: PullRequestsMatchParams): Promise<PullRequestsMatch>;
+  public noteOpenAsync(params: PullRequestsOpenParams): Promise<CreatedPullRequestList>;
+  public endAsync(params: PullRequestEndParams): Promise<void>;
 }
 
 /**

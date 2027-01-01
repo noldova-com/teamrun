@@ -22,7 +22,7 @@ export class MessageLightsMigrationTests {
 
     const statements = builder.toOperations().map(t => t.render(new SQLiteDialect()));
     const names = statements.map(t => t.replace("UNIQUE ", String.empty).split(" ")[2]);
-    Assert.areEqual("20261230230000_MessageLights", migration.id);
+    Assert.areEqual("20270101020000_MessageLights", migration.id);
     Assert.areEqual(JSON.stringify(Resources.createMessageLights), JSON.stringify(statements));
     Assert.areEqual("messageLights,UX_messageLights_messageId,IX_messageLights_chatId_sequence_format,messageLightsUpdate,messageLightsInsert,"
       + "messageLightsDelete,messageLightsStepInsert,messageLightsStepUpdate,messageLightsStepDelete", names.join());
