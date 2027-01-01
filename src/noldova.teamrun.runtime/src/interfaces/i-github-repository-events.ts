@@ -9,6 +9,7 @@
 import type { IGitHubRepositoryEvent } from "./i-github-repository-event.js";
 
 export interface IGitHubRepositoryEvents {
+  waitForSignInsAsync(signal: AbortSignal): Promise<void>;
   readAsync(host: string, path: string, kind: string, since: string | null, signal: AbortSignal): Promise<{
     readonly rows: readonly IGitHubRepositoryEvent[];
     readonly until: string | null;

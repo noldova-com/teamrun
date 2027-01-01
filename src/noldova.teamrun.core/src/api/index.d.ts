@@ -5323,6 +5323,8 @@ export declare class Resources {
   public static readonly automationOtherRepository: string;
   /** The note of an automation turned off since another account is used for the repository. */
   public static readonly automationOtherAccount: string;
+  /** The note that earlier versions saved while the system's keyring hadn't answered. It is no longer shown. */
+  public static readonly automationKeyringNote: string;
   /** The note of an automation while GitHub can't be read, when the failure has no words of its own. */
   public static readonly automationWatchFailed: string;
   /** The page of an issue or a pull request. */
