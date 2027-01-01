@@ -796,7 +796,9 @@ describe("ProjectsViewComponent", () => {
       return found;
     };
     const bare = await labels();
-    SampleFlags.emitIn(context, SampleData.conversation.id, SampleFlags.of("f1", "Which branch?"), SampleFlags.of("f2", "Which name?", "bob", "c1", 5));
+    const flags = [SampleFlags.of("f1", "Which branch?"), SampleFlags.of("f2", "Which name?", "bob", "c1", 5)];
+    SampleFlags.findIn(context, ...flags);
+    SampleFlags.emitIn(context, SampleData.conversation.id, ...flags);
     await settle();
 
     part(row, ".nol-teamrun-flag").click();
@@ -4106,7 +4108,9 @@ describe("ProjectsViewComponent", () => {
       dotOf("Grok").click();
       await settle();
       const unflagged = [opened(), cursors()];
-      SampleFlags.emitIn(context, "c1", SampleFlags.of("f1", "Which branch?", "grok", "c1", 7));
+      const flag = SampleFlags.of("f1", "Which branch?", "grok", "c1", 7);
+      SampleFlags.findIn(context, flag);
+      SampleFlags.emitIn(context, "c1", flag);
       await settle();
 
       dotOf("Grok").click();

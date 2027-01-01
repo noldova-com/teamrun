@@ -1770,6 +1770,28 @@ export class ChatsServiceTests {
   }
 
   @TestMethod
+  public async saysWhetherAFoundChatAndAFoundMessagesChatAreArchived(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const project = await host.openProjectAsync();
+    const chats = [await host.createChatAsync(project, "Tunnel plans"), await host.createChatAsync(project, "Tunnel costs")];
+    for (const [i, chat] of chats.entries())
+      await host.messages.insertAsync(new Message(`m${i}`, chat.id, 0, MessageAuthor.User, null, MessageStatus.Completed,
+        [new MessageDetail(0, DetailKind.Text, "a tunnel", null, "t1")], null, "t1", null, "t1"));
+    const found = async (): Promise<string> => {
+      const titles = (await host.chats.findChatsAsync(new ChatFindParams("tunnel", 5))).hits.map(t => [t.chatId, t.isArchived] as const);
+      const messages = (await host.chats.searchMessagesAsync(new ChatSearchParams("tunnel", 5))).hits.map(t => [t.chatId, t.isArchived] as const);
+      return [titles, messages].map(t => chats.map(u => t.find(([id]) => id === u.id)?.[1]).join()).join(" ");
+    };
+
+    const before = await found();
+    await host.chats.archiveAsync(chats[0]?.id ?? "");
+    const archived = await found();
+    await host.chats.unarchiveAsync(chats[0]?.id ?? "");
+
+    Assert.areEqual("false,false false,false|true,false true,false|false,false false,false", [before, archived, await found()].join("|"));
+  }
+
+  @TestMethod
   public async findsATextShorterThanATrigramAnywhereInEachMessageWhateverItsCaseSoALongerTextNeverFindsMore(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync(await host.openProjectAsync(), "Doors");
@@ -1791,7 +1813,7 @@ export class ChatsServiceTests {
   }
 
   @TestMethod
-  public async readsAtMostTheLastTwoThousandIndexRowsForAShortTextAndAnswersTheCapOnceOlderOnesGoUnread(): Promise<void> {
+  public async readsAtMostTheLastTwoThousandIndexRowsForAShortTextAndSaysThatItStoppedOnceOlderOnesGoUnread(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync(await host.openProjectAsync(), "Fillers");
     const message = (id: string, sequence: number, text: string): Message => new Message(id, chat.id, sequence, MessageAuthor.User, null, MessageStatus.Completed,
@@ -1808,8 +1830,11 @@ export class ChatsServiceTests {
     const atTheBound = await search("qz");
     await host.messages.insertAsync(message("newest", Resources.shortSearchRows, "plain words"));
 
-    Assert.areEqual(JSON.stringify([2000, "1:false:old", "1000:true:", "1:false:old"]),
-      JSON.stringify([Resources.shortSearchRows, atTheBound, await search("qz"), await search("qzx")]));
+    const unread = await search("qz");
+    await host.messages.insertAsync(message("found", Resources.shortSearchRows + 1, "qz once more"));
+
+    Assert.areEqual(JSON.stringify([2000, "1:false:old", "0:true:", "1:true:found", "1:false:old"]),
+      JSON.stringify([Resources.shortSearchRows, atTheBound, unread, await search("qz"), await search("qzx")]));
   }
 
   @TestMethod

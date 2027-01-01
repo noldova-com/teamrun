@@ -324,7 +324,7 @@ describe("ChatStoreService", () => {
       "teamrun.branchPushed", "teamrun.chatDeleted", "teamrun.chatRewound", "teamrun.dailyBackupChanged", "teamrun.detailAppended", "teamrun.detailUpdated",
       "teamrun.instructionsChanged", "teamrun.messageCreated", "teamrun.messageSendAbandoned", "teamrun.messageSending", "teamrun.messageUpdated", "teamrun.messagesMoved", "teamrun.modelListWaitsChanged", "teamrun.notPutBackChanged",
       "teamrun.organizationChanged", "teamrun.organizationLayoutUpdated", "teamrun.organizationRemoved", "teamrun.outsideConnectionChanged", "teamrun.panelRequested", "teamrun.personFlagsChanged", "teamrun.planUsageCleared", "teamrun.planUsageUpdated", "teamrun.plansCleared", "teamrun.projectFolderChanged", "teamrun.projectsLayoutUpdated", "teamrun.providerKindInstallationChanged", "teamrun.providerKindsChanged",
-      "teamrun.providerSignInsChanged", "teamrun.providerUpdated", "teamrun.pullRequestCreated", "teamrun.pullRequestReleased", "teamrun.remindersChanged", "teamrun.replyCheckpointEnded", "teamrun.replyCheckpointStarted", "teamrun.replyCompactionEnded",
+      "teamrun.providerSignInsChanged", "teamrun.providerUpdated", "teamrun.pullRequestCreated", "teamrun.pullRequestReleased", "teamrun.pullRequestReopened", "teamrun.remindersChanged", "teamrun.replyCheckpointEnded", "teamrun.replyCheckpointStarted", "teamrun.replyCompactionEnded",
       "teamrun.replyCompactionStarted", "teamrun.replyRetryEnded", "teamrun.replyRetrying", "teamrun.replyThinking", "teamrun.signInLink",
       "teamrun.stateInvalidated", "teamrun.stateResyncRequested", "teamrun.teammateIssuesChanged", "teamrun.teammatePullRequestsChanged", "teamrun.usedTeammatesChanged", "teamrun.waitingMessagesChanged", "teamrun.windowReloadRequested",
       "teamrun.workChecksChanged", "teamrun.worksChanged"
@@ -3208,11 +3208,23 @@ describe("ChatStoreService", () => {
     expect(focuses).toEqual([null, null, null]);
   });
 
+  it("stays in the chat shown, and looks nothing up, when a flag's message is in a chat that is gone", async () => {
+    context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
+    gone("c9");
+    await store.initialize();
+    await store.selectConversation("c1");
+
+    await store.showKeptAsync(new MessageFocus("c9", "m9", 9));
+
+    expect([store.selectedConversationId(), store.focus(), lookupsOf("m9")]).toEqual(["c1", null, 0]);
+  });
+
   describe("a message still looked up when a rewind from elsewhere comes", () => {
     const hit = new ChatSearchHit("c1", "p1", "Chat", "m1", "t1", SampleData.timestamp, 1);
     const place = new MessageFocus("c1", "m1", 1);
     const shows: readonly (readonly [string, () => Promise<void>])[] = [
       ["a search result", () => store.showMessage(hit)],
+      ["a flag's message", () => store.showKeptAsync(place)],
       ["a reply read from another place", () => store.showWhenReadAsync("c1",
         store.sequenceOfAsync("m1").then(t => Object.isNull(t) ? null : new MessageFocus("c1", "m1", t)))]];
     const cuts: readonly (readonly [string, string, number, boolean, MessageFocus | null])[] = [
@@ -3685,6 +3697,27 @@ describe("ChatStoreService", () => {
       expect(store.historyOf("c1")).toBe(opened);
       expect(context.shownNotices(Resources.chatActionFailedNotice).map(t => [t.key, t.title, t.text]))
         .toEqual([[Resources.formatNoticeKey(ChatAction.ShowLatest, "c1"), Resources.chatActionTitles[ChatAction.ShowLatest], "The runtime stopped."]]);
+    });
+
+    it("says nothing of a newest page that failed once its chat was closed and opened again, and still tells of the next one", async () => {
+      await openAtFirst();
+      const page = new DeferredResponse();
+      context.answer(MethodName.MessagePage, () => page.promise);
+      const asked = context.count(MethodName.MessagePage);
+      const showing = store.showLatest("c1", always);
+      await Wait.until(() => expect(context.count(MethodName.MessagePage)).toBe(asked + 1));
+      context.answer(MethodName.MessagePage, t => pageOf(numbered, t).toJson());
+
+      store.conversationClosed("c1");
+      const closed = store.historyOf("c1");
+      store.rememberPosition("c1", new ReadingPosition("m1", 1, 40));
+      await store.selectConversation("c1");
+      page.reject(new RuntimeRequestException(FailureCode.Internal, "The runtime stopped."));
+
+      expect([closed, await showing, context.shownNotices(Resources.chatActionFailedNotice)]).toEqual([null, false, []]);
+      context.fail(MethodName.MessagePage, "The runtime stopped.");
+      expect(await store.showLatest("c1", always)).toBe(false);
+      expect(context.shownNotices(Resources.chatActionFailedNotice).map(t => t.key)).toEqual([Resources.formatNoticeKey(ChatAction.ShowLatest, "c1")]);
     });
 
     it("says nothing of a newest page that failed once the person moved on to another place", async () => {
@@ -4388,6 +4421,95 @@ describe("ChatStoreService", () => {
       expect(store.conversation("a1")?.isArchived).toBe(true);
     });
 
+    it("opens a found message of an archived chat at that message before the archived chats are read, and keeps it once they are", async () => {
+      const held = new DeferredResponse();
+      const inArchive = new Message("m1", "a1", 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, SampleData.timestamp, null,
+        SampleData.timestamp);
+      context.answer(MethodName.ChatListArchived, () => held.promise)
+        .answer(MethodName.ChatRead, () => archivedOf("a1", "t1").toJson())
+        .answer(MethodName.MessagePage, t => SampleData.page(MessagePageParams.fromJson(t).chatId === "a1" ? [inArchive] : [], false, false).toJson());
+      await store.initialize();
+
+      await store.showMessage(new ChatSearchHit("a1", "p1", "Old", "m1", "t1", SampleData.timestamp, 0));
+      const early = [store.selectedConversationId(), store.focus(), archivedIds()];
+      held.resolve(new ChatListPart([archivedOf("a1", "t1"), archivedOf("a2", "t2")], null).toJson());
+      await Wait.until(() => expect(archivedIds()).toEqual(["a2", "a1"]));
+
+      const focus = new MessageFocus("a1", "m1", 0);
+      expect([early, store.selectedConversationId(), store.focus()]).toEqual([["a1", focus, ["a1"]], "a1", focus]);
+    });
+
+    describe("for a message found before the project list is read", () => {
+      const inArchive = new Message("m1", "a1", 0, MessageAuthor.User, null, MessageStatus.Completed, [], null, SampleData.timestamp, null,
+        SampleData.timestamp);
+      let projects: DeferredResponse;
+      let loading: Promise<void>;
+      let shown: Promise<void>;
+
+      beforeEach(async () => {
+        const read = new DeferredResponse();
+        projects = new DeferredResponse();
+        context.answer(MethodName.ProjectList, () => projects.promise)
+          .answer(MethodName.ChatListArchived, () => new DeferredResponse().promise)
+          .answer(MethodName.ChatRead, () => read.promise)
+          .answer(MethodName.MessageSummary, () => null)
+          .answer(MethodName.MessagePage, t => SampleData.page(MessagePageParams.fromJson(t).chatId === "a1" ? [inArchive] : [], false, false).toJson());
+        loading = store.initialize();
+        await Wait.until(() => expect(context.count(MethodName.ProjectList)).toBe(1));
+        shown = store.showMessage(new ChatSearchHit("a1", "p1", "Old", "m1", "t1", SampleData.timestamp, 0));
+        const confirmed = store.confirmConversation("a1");
+        read.resolve(archivedOf("a1", "t1").toJson());
+        await confirmed;
+      });
+
+      it("opens its archived chat at it once the projects are known, with the archive still unread", async () => {
+        projects.resolve([SampleData.listed(SampleData.project)]);
+        await Promise.all([loading, shown]);
+
+        expect([store.selectedConversationId(), store.focus(), context.count(MethodName.ChatRead)]).toEqual(["a1", new MessageFocus("a1", "m1", 0), 2]);
+      });
+
+      it.each([
+        ["another chat's message was chosen", "c1", (): unknown =>
+          store.showMessage(new ChatSearchHit("c1", "p1", "Chat", "m9", "t9", SampleData.timestamp, 9))],
+        ["its tab was closed", null, (): unknown => context.documentClosedListeners.forEach(t => t("a1"))]
+      ] as const)("gives it up at once when %s before then, and never reads its chat again", async (_, selected, leave) => {
+        const left = leave();
+        await shown;
+        context.refuse(MethodName.ChatRead, ErrorCode.Unavailable, "The engine stopped.", "a1");
+        projects.resolve([SampleData.listed(SampleData.project)]);
+        await Promise.all([loading, left]);
+
+        expect([store.selectedConversationId(), store.focus(), context.shownNotices(Resources.loadFailedNotice)]).toEqual([selected, null, []]);
+        const reads = context.requests.filter(t => t.method === FakeWindowPartContext.qualify(MethodName.ChatRead));
+        expect(reads.filter(t => ChatIdParams.fromJson(t.parameters).chatId === "a1").length).toBe(1);
+      });
+
+      it("asks no further for a chat that is gone", async () => {
+        const gone = new ChatSearchHit("a2", "p1", "Gone", "m2", "t2", SampleData.timestamp, 0);
+        context.refuse(MethodName.ChatRead, ErrorCode.NotFound, "The chat is gone.", "a2");
+
+        await store.showMessage(gone);
+
+        expect([store.isDeleted("a2"), store.loaded(), store.focus()]).toEqual([true, false, null]);
+      });
+    });
+
+    it("leaves the view where the person went while a found message's chat was still read", async () => {
+      const held = new DeferredResponse();
+      context.answer(MethodName.ChatListArchived, () => new DeferredResponse().promise)
+        .answer(MethodName.ChatRead, () => held.promise)
+        .answer(MethodName.MessagePage, () => SampleData.page([], false, false).toJson());
+      await store.initialize();
+
+      const shown = store.showMessage(new ChatSearchHit("a1", "p1", "Old", "m1", "t1", SampleData.timestamp, 0));
+      await store.selectConversation("c1");
+      held.resolve(archivedOf("a1", "t1").toJson());
+      await shown;
+
+      expect([store.selectedConversationId(), store.focus()]).toEqual(["c1", null]);
+    });
+
     it("moves a chat between the lists as it is archived and taken back, and leaves both as they are when that fails", async () => {
       await store.initialize();
       context.answer(MethodName.ChatArchive, () => SampleData.conversation.withArchive(new ChatArchive("t")).toJson())
@@ -4519,6 +4641,22 @@ describe("ChatStoreService", () => {
 
     expect([chats.total, ...chats.hits.map(t => t.chatId), messages.total, messages.capped, ...messages.hits.map(t => t.messageId)])
       .toEqual([4, "c1", 8, true, "m2"]);
+  });
+
+  it("searches again when the chats of every message it found are deleted before the answer, and finds those of the others", async () => {
+    const first = new DeferredResponse();
+    const hitOf = (chatId: string, messageId: string): MessageSearchHit =>
+      new MessageSearchHit(chatId, "p1", chatId, messageId, 0, MessageAuthor.User, null, null, null, null, "the chat", SampleData.timestamp);
+    context.answer(MethodName.MessageSearch, () => context.count(MethodName.MessageSearch) === 1 ? first.promise
+      : new MessageSearchResult([hitOf("c1", "m2")], 1000, true).toJson());
+    await store.initialize();
+
+    const searching = store.searchMessages("chat");
+    context.emit(EventName.ChatDeleted, new ChatIdParams("c2").toJson());
+    first.resolve(new MessageSearchResult([hitOf("c2", "m1")], 1000, true).toJson());
+    const messages = await searching;
+
+    expect([messages.total, messages.capped, messages.hits.map(t => t.messageId), context.count(MethodName.MessageSearch)]).toEqual([1000, true, ["m2"], 2]);
   });
 
   it("keeps a deletion that arrives while the catalog loads over the catalog's older list", async () => {
@@ -8077,6 +8215,7 @@ describe("ChatStoreService", () => {
     expect(store.focus()).toEqual(new MessageFocus("c1", "m1", 1));
     await store.showMessage(new ChatSearchHit("c1", "p1", "Chat", null, "Chat", SampleData.timestamp));
     await store.showMessage(new ChatSearchHit("c1", "p1", "Chat", "m2", "t2", SampleData.timestamp));
+    gone("c9");
     await store.showMessage(new ChatSearchHit("c9", "p1", "Gone", "m5", "t5", SampleData.timestamp, 0));
     expect(store.focus()).toEqual(new MessageFocus("c1", "m1", 1));
     expect(context.count(MethodName.MessagePage)).toBe(pages);

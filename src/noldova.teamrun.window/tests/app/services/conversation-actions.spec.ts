@@ -22,10 +22,17 @@ import {
   ChatMemberParams,
   ChatResponder,
   ChatResponderParams,
+  ChatRewoundPayload,
   ChatSearchHit,
   EventName,
   Harness,
+  Message,
+  MessageAuthor,
+  MessageIdParams,
+  MessageStatus,
   MethodName,
+  PersonFlag,
+  PersonFlagList,
   ProjectOpenParams,
   ReplySummary,
   RequestedSettings,
@@ -37,6 +44,7 @@ import { MessageFocus } from "../../../src/app/models/message-focus";
 import { ChatStoreService } from "../../../src/app/services/chat-store.service";
 import { CommandTargetsService } from "../../../src/app/services/command-targets.service";
 import { ConversationActions } from "../../../src/app/services/conversation-actions";
+import { PersonFlagStoreService } from "../../../src/app/services/person-flag-store.service";
 import { Resources } from "../../../src/resources";
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import { DocumentMark } from "../../fixtures/document-mark.fixture";
@@ -105,7 +113,10 @@ describe("ConversationActions", () => {
   });
 
   it("opens a flag's chat with its place and shows the message it came with", async () => {
-    await ConversationActions.showFlagAsync(context, store, SampleFlags.of("f1", "Which branch?"));
+    const flag = SampleFlags.of("f1", "Which branch?");
+    SampleFlags.findIn(context, flag);
+
+    await ConversationActions.showFlagAsync(context, store, flag);
 
     expect([context.openedDocuments.map(t => [t.name, t.instance, t.title, t.options?.breadcrumb]), store.selectedConversationId(), store.focus()])
       .toEqual([[[Resources.conversationDocumentName, "c1", "First", ["repo"]]], "c1", new MessageFocus("c1", "m-f1", 2)]);
@@ -115,18 +126,48 @@ describe("ConversationActions", () => {
     await ConversationActions.showFlagAsync(context, store, SampleFlags.of("f1", "Which branch?", "alice", "gone"));
     const gone = context.openedDocuments.length;
 
-    const showing = ConversationActions.showFlagAsync(context, store, SampleFlags.of("f2", "Which branch?"));
+    const flag = SampleFlags.of("f2", "Which branch?");
+    SampleFlags.findIn(context, flag);
+    const showing = ConversationActions.showFlagAsync(context, store, flag);
     await Promise.all([showing, store.selectConversation("c3")]);
 
     expect([gone, store.selectedConversationId(), store.focus()]).toEqual([0, "c3", null]);
   });
+
+  it.each([["before", 0], ["after", 1]] as const)(
+    "shows no other message for a flag that is still listed after a rewind took its message, with another at its number %s the click", async (_, clickedAfter) => {
+      const flag = new PersonFlag("f1", "c1", "alice", SampleData.userMessage.id, SampleData.userMessage.sequence, "Which branch?", SampleData.timestamp);
+      SampleFlags.listIn(context, flag);
+      SampleFlags.findIn(context);
+      const flags = PersonFlagStoreService.of(context);
+      onTestFinished(() => PersonFlagStoreService.release(context));
+      await Wait.until(() => expect(flags.ofChat("c1")).toEqual([flag]));
+      await store.selectConversation("c1");
+      const reading = new DeferredResponse();
+      context.answer(MethodName.PersonFlagList, () => reading.promise);
+      const other = new Message("other", "c1", flag.messageSequence, MessageAuthor.User, null, MessageStatus.Completed, [], null, SampleData.timestamp, null,
+        SampleData.timestamp);
+
+      context.emit(EventName.ChatRewound, new ChatRewoundPayload("c1", flag.messageSequence).toJson());
+      const steps = [(): Promise<void> => ConversationActions.showNewestFlagAsync(context, store, flags.ofChat("c1")),
+        async (): Promise<void> => context.emit(EventName.MessageCreated, other.toJson())];
+      for (const step of clickedAfter === 1 ? steps : steps.toReversed())
+        await step();
+
+      expect([flags.ofChat("c1"), store.history()?.find("other")?.sequence, store.focus()]).toEqual([[flag], flag.messageSequence, null]);
+      expect(context.shownNotices(Resources.chatActionFailedNotice).map(t => t.text)).toEqual([Resources.foundMessageGone]);
+      reading.resolve(new PersonFlagList([]).toJson());
+    });
 
   it("opens the chat of the newest of several flags at its message, out of the organization in view, and nothing without a flag", async () => {
     store.showOrganization("o1", true);
     await ConversationActions.showNewestFlagAsync(context, store, []);
     const none = [context.openedDocuments.length, store.organizationInView()];
 
-    await ConversationActions.showNewestFlagAsync(context, store, [SampleFlags.of("f1", "Which branch?"), SampleFlags.of("f2", "Which name?", "alice", "c3", 5)]);
+    const flags = [SampleFlags.of("f1", "Which branch?"), SampleFlags.of("f2", "Which name?", "alice", "c3", 5)];
+    SampleFlags.findIn(context, ...flags);
+
+    await ConversationActions.showNewestFlagAsync(context, store, flags);
 
     expect([none, store.organizationInView(), context.openedDocuments.map(t => t.instance), store.selectedConversationId(), store.focus()])
       .toEqual([[0, "o1"], null, ["c3"], "c3", new MessageFocus("c3", "m-f2", 5)]);
@@ -162,7 +203,9 @@ describe("ConversationActions", () => {
 
   it.each([true, false])("stays at the message opened last in the same chat, when the first one's place is read before it: %s", async isReadFirst => {
     const reading = new DeferredResponse();
-    context.answer(MethodName.MessageSummary, () => reading.promise);
+    const flag = SampleFlags.of("f1", "Which branch?");
+    context.answer(MethodName.MessageSummary, t => MessageIdParams.fromJson(t).messageId === "r9" ? reading.promise
+      : ReplySummary.fromMessage(SampleFlags.messageOf(flag)).toJson());
     const answer = (): void => reading.resolve(ReplySummary.fromMessage(SampleData.reply).toJson());
     const showing = ConversationActions.showReplyAsync(context, store, "c1", "r9");
     if (isReadFirst) {
@@ -170,7 +213,7 @@ describe("ConversationActions", () => {
       await showing;
       expect(store.focus()?.messageId).toBe("r9");
     }
-    await ConversationActions.showFlagAsync(context, store, SampleFlags.of("f1", "Which branch?"));
+    await ConversationActions.showFlagAsync(context, store, flag);
     answer();
     await showing;
 

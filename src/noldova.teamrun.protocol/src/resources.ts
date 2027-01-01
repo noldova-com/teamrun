@@ -665,6 +665,8 @@ export class Resources {
   public static readonly namedAtField: string = "namedAt";
   public static readonly newestAtField: string = "newestAt";
   public static readonly isWholeField: string = "isWhole";
+  public static readonly lookedUpField: string = "lookedUp";
+  public static readonly sightingsField: string = "sightings";
   public static readonly afterBranchField: string = "afterBranch";
   public static readonly forkPathField: string = "forkPath";
   public static readonly forkBranchSeparator: string = ":";
@@ -840,6 +842,7 @@ export class Resources {
   public static readonly forkedSessionField: string = "forkedSession";
   public static readonly inheritanceField: string = "inheritance";
   public static readonly archiveField: string = "archive";
+  public static readonly isArchivedField: string = "isArchived";
   public static readonly returnedByField: string = "returnedBy";
   public static readonly seenAtField: string = "seenAt";
   public static readonly hasNewsField: string = "hasNews";

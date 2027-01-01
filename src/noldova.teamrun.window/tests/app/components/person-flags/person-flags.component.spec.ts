@@ -54,6 +54,7 @@ describe("PersonFlagsComponent", () => {
   };
   const render = async (...flags: readonly PersonFlag[]): Promise<void> => {
     SampleFlags.listIn(context, ...flags);
+    SampleFlags.findIn(context, ...flags);
     TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, ChatStoreService.provider] });
     fixture = TestBed.createComponent(PersonFlagsComponent);
     fixture.componentRef.setInput("chatId", "c1");
@@ -130,7 +131,7 @@ describe("PersonFlagsComponent", () => {
 
     await click(element().querySelector<HTMLElement>(".line"));
 
-    expect(ChatStoreService.of(context).focus()).toEqual(new MessageFocus("c1", "m-f3", 7));
+    await Wait.until(() => expect(ChatStoreService.of(context).focus()).toEqual(new MessageFocus("c1", "m-f3", 7)));
   });
 
   it("gives the flag to answer, and ends the one the person is done with", async () => {

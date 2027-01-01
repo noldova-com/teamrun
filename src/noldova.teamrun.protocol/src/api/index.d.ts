@@ -1358,8 +1358,8 @@ export declare enum MethodName {
    */
   CreatedPullRequestList = "CreatedPullRequestList",
   /**
-   * Lists the repositories teammates pushed branches to or have pull requests in, the latest first. Parameters: none. Result:
-   * `PushedRepositoryList`.
+   * Lists the repositories teammates pushed branches to or have pull requests in and those of the chats' open pull requests, the one with the
+   * latest push or pull request first. Parameters: none. Result: `PushedRepositoryList`.
    */
   PushedRepositoryList = "PushedRepositoryList",
   /**
@@ -1378,8 +1378,9 @@ export declare enum MethodName {
    */
   PullRequestTextSave = "PullRequestTextSave",
   /**
-   * Notes which pull requests of a repository were seen open. From the whole list, it answers with those of chats that were open before and aren't in it,
-   * for the window to read how each ended; from a part of it, with none. Parameters: `PullRequestsOpenParams`. Result: `CreatedPullRequestList`.
+   * Notes which pull requests of a repository were seen open, and which were looked up without an end. From the whole list, it answers with those of
+   * chats that were open before, aren't in it and are due for a look, for the window to read how each ended; from a part of it, with none.
+   * Publishes `PullRequestReopened` when one counts as open again. Parameters: `PullRequestsOpenParams`. Result: `MissingPullRequests`.
    */
   PullRequestsOpen = "PullRequestsOpen",
   /**
@@ -2031,6 +2032,11 @@ export declare enum EventName {
    * A chat no longer keeps a pull request found for a pushed branch, since the push turned out to be another chat's. Payload: `CreatedPullRequest`.
    */
   PullRequestReleased = "PullRequestReleased",
+  /**
+   * A chat's pull request that didn't count as open does now, or was seen open after the lookup that says it was closed, so each window reads its
+   * repository's list again at the usual pace. Payload: `PushedRepository`.
+   */
+  PullRequestReopened = "PullRequestReopened",
   /**
    * A teammate pushed a branch, so its repository may have a new pull request of the teammate. Payload: `PushedRepository`.
    */
@@ -4181,6 +4187,8 @@ export declare class Resources {
   public static readonly commitIdsField: string;
   /** JSON field: `isWhole`. */
   public static readonly isWholeField: string;
+  public static readonly lookedUpField: string;
+  public static readonly sightingsField: string;
   /**
    * Name of the field listing the checkouts whose log of pushes could not be read: `unreadFolders`.
    */
@@ -4524,6 +4532,8 @@ export declare class Resources {
    * The field with a chat's place in the archive: `archive`.
    */
   public static readonly archiveField: string;
+  /** Name of whether a found chat, or a found message's chat, is archived: `isArchived`. */
+  public static readonly isArchivedField: string;
   /**
    * The field with the message that took a chat back from the archive: `returnedBy`.
    */
@@ -13349,16 +13359,20 @@ export declare class ChatFindHit {
   public readonly teammateNames: readonly string[];
   /** When the chat was last updated, as an ISO 8601 timestamp. */
   public readonly updatedAt: string;
+  /** Whether the chat is archived. */
+  public readonly isArchived: boolean;
 
   /**
    * Initializes the hit.
+   * @param isArchived Whether the chat is archived, `false` by default.
    * @throws ArgumentException when the chat id, a non-null project id, a teammate's name or the timestamp is blank.
    */
-  public constructor(chatId: string, projectId: string | null, title: string, teammateNames: readonly string[], updatedAt: string);
+  public constructor(chatId: string, projectId: string | null, title: string, teammateNames: readonly string[], updatedAt: string, isArchived?: boolean);
 
   /**
    * Reads the hit from untrusted JSON.
-   * @param value The untrusted value, expected to carry `chatId`, `projectId`, `title`, `teammateNames` and `updatedAt`.
+   * @param value The untrusted value, expected to carry `chatId`, `projectId`, `title`, `teammateNames`, `updatedAt` and
+   * `isArchived`, `false` when absent.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The hit.
    * @throws JsonException when a field is missing or invalid; the exception names the field's path.
@@ -13438,19 +13452,23 @@ export declare class MessageSearchHit {
   public readonly snippet: string;
   /** When the message was written, as an ISO 8601 timestamp. */
   public readonly createdAt: string;
+  /** Whether the message's chat is archived. */
+  public readonly isArchived: boolean;
 
   /**
    * Initializes the hit.
+   * @param isArchived Whether the message's chat is archived, `false` by default.
    * @throws ArgumentException when the chat id, a non-null project id, the message id, a non-null sender name, teammate
    * name, provider id or provider kind, or the timestamp is blank.
    * @throws ArgumentOutOfRangeException when the sequence isn't a non-negative integer.
    */
   public constructor(chatId: string, projectId: string | null, chatTitle: string, messageId: string, sequence: number, author: MessageAuthor,
-    senderName: string | null, teammateName: string | null, providerId: string | null, providerKind: string | null, snippet: string, createdAt: string);
+    senderName: string | null, teammateName: string | null, providerId: string | null, providerKind: string | null, snippet: string, createdAt: string,
+    isArchived?: boolean);
 
   /**
    * Reads the hit from untrusted JSON.
-   * @param value The untrusted value, expected to carry each field.
+   * @param value The untrusted value, expected to carry each field, `isArchived` being `false` when absent.
    * @param path Path to report for the value; the root path `$` by default.
    * @returns The hit.
    * @throws JsonException when a field is missing or invalid; the exception names the field's path.
@@ -13473,9 +13491,9 @@ export declare class MessageSearchHit {
 export declare class MessageSearchResult {
   /** The messages found, as many as the limit. */
   public readonly hits: readonly MessageSearchHit[];
-  /** How many messages match in all, which may be more than `hits` holds; the cap when `capped`. */
+  /** How many messages match, which may be more than `hits` holds: all of them, or those counted before Core stopped when `capped`. */
   public readonly total: number;
-  /** Whether more messages match than Core counts, so `total` is a floor. */
+  /** Whether Core stopped before it had looked through every message, so `total` is a floor, which may be 0. */
   public readonly capped: boolean;
 
   /**
@@ -23454,7 +23472,7 @@ export declare class CreatedPullRequestList {
 }
 
 /**
- * A repository teammates pushed branches to, and the payload of `BranchPushed`.
+ * A repository teammates pushed branches to or chats have pull requests in, and the payload of `BranchPushed` and `PullRequestReopened`.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -23624,7 +23642,8 @@ export declare class TeammatePullRequest {
 }
 
 /**
- * Result of `PushedRepositoryList`: the repositories teammates pushed branches to, the one with the latest push first.
+ * Result of `PushedRepositoryList`: the repositories teammates pushed branches to or have pull requests in and those of the chats' open pull
+ * requests. The first is the one with the latest push or pull request, by the time it was pushed or opened.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -23802,6 +23821,37 @@ export declare class TeammateIssueList {
 }
 
 /**
+ * Result of `PullRequestsOpen`: the chats' pull requests that count as open and are missing from their repository's list.
+ * @remarks
+ * Instances are immutable.
+ */
+export declare class MissingPullRequests {
+  /** Those to look up now, each once. */
+  public readonly pullRequests: readonly CreatedPullRequest[];
+  /** When the next of the others is due for a look, as ISO 8601, or `null` when there is no other. */
+  public readonly nextAt: string | null;
+  /** How many sightings of open pull requests the engine had counted, which a lookup's `PullRequestEnd` gives back. */
+  public readonly sightings: number;
+
+  public constructor(pullRequests: readonly CreatedPullRequest[], nextAt: string | null, sightings: number);
+
+  /**
+   * Reads the value from untrusted JSON.
+   * @param value The untrusted value.
+   * @param path Path to report for the value; the root path `$` by default.
+   * @returns The value read.
+   * @throws JsonException when a field is missing or malformed; the exception names its path.
+   */
+  public static fromJson(value: unknown, path?: string): MissingPullRequests;
+
+  /**
+   * Renders the JSON object `fromJson` accepts.
+   * @returns The object.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * Parameters of `PullRequestsOpen`: open pull requests of a repository.
  * @remarks
  * Instances are immutable.
@@ -23815,12 +23865,14 @@ export declare class PullRequestsOpenParams {
   public readonly numbers: readonly number[];
   /** Whether these are all its open pull requests, so that one that isn't among them is no longer open. */
   public readonly isWhole: boolean;
+  /** The numbers of those that were looked up, one by one, and hadn't ended or weren't found; they are due for the next look after half an hour. */
+  public readonly lookedUp: readonly number[];
 
   /**
    * Initializes the value.
    * @throws ArgumentException when the host or the path is blank.
    */
-  public constructor(host: string, path: string, numbers: readonly number[], isWhole: boolean);
+  public constructor(host: string, path: string, numbers: readonly number[], isWhole: boolean, lookedUp?: readonly number[]);
 
   /**
    * Reads the value from untrusted JSON.
@@ -23850,12 +23902,14 @@ export declare class PullRequestEndParams {
   public readonly title: string;
   /** When it was merged, as ISO 8601, or `null` when it was closed without a merge. */
   public readonly mergedAt: string | null;
+  /** The `MissingPullRequests.sightings` its lookup was asked with, or `null` when it wasn't asked for. */
+  public readonly sightings: number | null;
 
   /**
    * Initializes the value.
    * @throws ArgumentException when `url` is blank.
    */
-  public constructor(url: string, title: string, mergedAt: string | null);
+  public constructor(url: string, title: string, mergedAt: string | null, sightings?: number | null);
 
   /**
    * Reads the value from untrusted JSON.

@@ -73,8 +73,9 @@ export class TodayPart {
       .answer(MethodName.TeammateLastReplyList, () => this.lastReplies.map(t => t.toJson()))
       .answer(MethodName.MessageListOpen, () => [...this.replies.values()].filter(t => Object.isNull(t.endedAt)).map(t => t.toJson()))
       .answer(MethodName.MessageSummary, t => {
-        const reply = this.replies.get(MessageIdParams.fromJson(t).messageId);
-        return Object.isUndefined(reply) ? null : ReplySummary.fromMessage(reply).toJson();
+        const { messageId } = MessageIdParams.fromJson(t);
+        const message = this.replies.get(messageId) ?? this.flags.filter(u => u.messageId === messageId).map(u => SampleFlags.messageOf(u))[0];
+        return Object.isUndefined(message) ? null : ReplySummary.fromMessage(message).toJson();
       })
       .answer(MethodName.ApprovalListPending, () => [...this.approvals.values()].filter(t => t.status === ApprovalStatus.Pending).map(t => t.toJson()))
       .answer(MethodName.ApprovalList, () => [])

@@ -35,6 +35,7 @@ export class PushedRepositoryReads {
   public textFailure: string | null = null;
   public endFailures: number = 0;
   public endRetryAt: number | null = null;
+  public isReopened: boolean = false;
   public dueAt: number = 0;
   public failures: number = 0;
   public open: ReadonlySet<number> | null = null;

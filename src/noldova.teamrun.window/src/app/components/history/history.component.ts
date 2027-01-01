@@ -205,6 +205,7 @@ export class HistoryComponent implements IRowReveal {
     });
     const destroyRef = inject(DestroyRef);
     destroyRef.onDestroy(() => {
+      this.moves.update(t => t + 1);
       this.endFlash();
       this.stopPaint?.();
       this.samples.forEach(t => t.destroy());
