@@ -39,7 +39,7 @@
 }
 
 .nol-teamrun-composer-first {
-  flex: 0 1 auto;
+  flex: 0 9999 auto;
   min-height: 0;
   overflow-y: auto;
   padding: var(--nol-space-4) var(--nol-teamrun-box-side) 0;
