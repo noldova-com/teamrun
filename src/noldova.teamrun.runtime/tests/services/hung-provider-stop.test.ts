@@ -11,8 +11,8 @@ import { DataSource, DbContextOptionsBuilder } from "@noldova/context.data";
 import type { JsonValue } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { ShellClients } from "@noldova/desktop.protocol";
-import { RequestContext } from "@noldova/desktop.runtime";
-import { DatabaseContext, type IProviderAdapter, MessagesService, ProviderKindRegistry, Resources as CoreResources } from "@noldova/teamrun.core";
+import { ProcessSupervisor, RequestContext } from "@noldova/desktop.runtime";
+import { DatabaseContext, MessagesService, ProviderKindRegistry, Resources as CoreResources } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { Harness, type Message, MessageListParams, MessageSendParams, MessageStatus, ProviderCreateParams,
   TeammateCreateParams } from "@noldova/teamrun.protocol";
@@ -24,9 +24,11 @@ import { GivenRegistries } from "../fixtures/given-registries.fixture.js";
 import { IdentifiedResult } from "../fixtures/identified-result.fixture.js";
 import { LateEndingAdapter } from "../fixtures/late-ending-adapter.fixture.js";
 import { MemoryModuleDatabase } from "../fixtures/memory-module-database.fixture.js";
+import { OpenShellDatabase } from "../fixtures/open-shell-database.fixture.js";
+import { RecordingOutput } from "../fixtures/recording-output.fixture.js";
 import { RecordingPartContext } from "../fixtures/recording-part-context.fixture.js";
-import { SilentAdapters } from "../fixtures/silent-adapters.fixture.js";
 import { SilentAgent } from "../fixtures/silent-agent.fixture.js";
+import { SilentRegistries } from "../fixtures/silent-registries.fixture.js";
 import { TemporaryDirectory } from "../fixtures/temporary-directory.fixture.js";
 import { TestProgram } from "../fixtures/test-program.fixture.js";
 
@@ -39,18 +41,21 @@ export class HungProviderStopTests {
   @TestData("codex", false)
   public async endsTheProgramsOfAProviderThatNeverAnswersTheStopAndKeepsWhatItsReplyWrote(kind: string, isUpdate: boolean): Promise<void> {
     using directory = new TemporaryDirectory();
+    await using shell = await OpenShellDatabase.openAsync();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
     await using checkpoints = await CheckpointsModule.startAsync();
     const programs = directory.resolve("programs.txt");
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     const timer = new ManualTimer();
-    const part = HungProviderStopTests.partOf(SilentAdapters.create(kind, directory, programs), timer);
+    const supervisor = ProcessSupervisor.create(shell.database, process.platform, process.env, new RecordingOutput());
+    context.startProcess = request => supervisor.startAsync("teamrun", request);
+    const part = new RuntimePart(new SilentRegistries(kind, directory, programs), "1.2.3", undefined, undefined, timer);
     await part.activateAsync(context);
     const chatId = await HungProviderStopTests.sendAsync(context, kind, directory);
 
     try {
       const listed = new MessageListParams(chatId, null).toJson();
-      await HungProviderStopTests.untilAsync(async () => TestProgram.readIds(programs).length === 1
+      await HungProviderStopTests.untilAsync(async () => TestProgram.readIds(programs).length === 2
         && JSON.stringify(await HungProviderStopTests.callAsync(context, "teamrun.messageList", listed)).includes(SilentAgent.words));
       const ids = TestProgram.readIds(programs);
       if (isUpdate) {
@@ -69,8 +74,7 @@ export class HungProviderStopTests {
       await HungProviderStopTests.untilAsync(() => Promise.resolve(!ids.some(t => TestProgram.runs(t))));
     }
     finally {
-      for (const id of TestProgram.readIds(programs))
-        TestProgram.end(id, "SIGKILL");
+      await supervisor.stopAllAsync();
     }
 
     const reply = (await HungProviderStopTests.readAsync(database, directory, chatId)).at(-1);
@@ -90,7 +94,9 @@ export class HungProviderStopTests {
     const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
     const timer = new ManualTimer();
     const adapter = new LateEndingAdapter();
-    const part = HungProviderStopTests.partOf(adapter, timer);
+    const registry = new ProviderKindRegistry();
+    registry.register(adapter);
+    const part = new RuntimePart(new GivenRegistries(registry), "1.2.3", undefined, undefined, timer);
     await part.activateAsync(context);
     await HungProviderStopTests.sendAsync(context, adapter.descriptor.id, directory);
     await adapter.started.promise;
@@ -108,12 +114,6 @@ export class HungProviderStopTests {
 
     Assert.areEqual(0, shutdowns);
     Assert.areEqual(1, adapter.shutdowns);
-  }
-
-  private static partOf(adapter: IProviderAdapter, timer: ManualTimer): RuntimePart {
-    const registry = new ProviderKindRegistry();
-    registry.register(adapter);
-    return new RuntimePart(new GivenRegistries(registry), "1.2.3", undefined, undefined, timer);
   }
 
   private static async sendAsync(context: RecordingPartContext, kind: string, directory: TemporaryDirectory): Promise<string> {

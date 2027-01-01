@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { spawn } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
@@ -14,6 +15,7 @@ import { JsonReader } from "@noldova/context.json";
 export class SilentAgent {
   public static readonly words: string = "Half an answer";
   public static readonly programsVariable: string = "TEAMRUN_SILENT_AGENT_PROGRAMS";
+  private static readonly COMMAND: string = "setInterval(() => undefined, 1000);";
 
   private isSilent: boolean = false;
 
@@ -77,7 +79,8 @@ export class SilentAgent {
 
   private fallSilent(): void {
     this.isSilent = true;
-    appendFileSync(String(process.env[SilentAgent.programsVariable]), `${process.pid}\n`);
+    const command = spawn(process.execPath, ["-e", SilentAgent.COMMAND], { stdio: "ignore" });
+    appendFileSync(String(process.env[SilentAgent.programsVariable]), `${process.pid}\n${command.pid}\n`);
   }
 
   private respond(id: unknown, result: object): void {
