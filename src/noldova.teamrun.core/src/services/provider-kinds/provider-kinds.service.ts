@@ -350,7 +350,7 @@ export class ProviderKindsService implements IProviderKindsService {
 
   private async run(kind: string, installation: IProviderKindInstallation, run: ProviderKindInstallRun): Promise<ProviderKindInstallation> {
     const before = this.versions.get(kind) ?? ProviderKindVersions.unknown;
-    const update = installation.isInstalled ? run.wanted ?? before.update : null;
+    const update = installation.isInstalled ? run.wanted : null;
     let hold: Disposable | null = null;
     let work: Disposable | null = null;
     try {
@@ -375,7 +375,7 @@ export class ProviderKindsService implements IProviderKindsService {
       hold?.[Symbol.dispose]();
       this.installs.delete(kind);
       if (!Object.isNull(update) && run.outcome === ProviderUpdateOutcome.Updated)
-        ProviderKindsService.tell(this.updateListeners, kind, run.installed ?? update);
+        ProviderKindsService.tell(this.updateListeners, kind, update);
       if (!Object.isNull(update) && run.outcome === ProviderUpdateOutcome.Cancelled && run.controller.signal.aborted)
         ProviderKindsService.tell(this.cancelListeners, kind, update);
       this.publish(kind, installation);
@@ -415,7 +415,6 @@ export class ProviderKindsService implements IProviderKindsService {
         run.supersede(this.formatNotOffered(kind, run.wanted), false);
         throw new ServiceException(ErrorCode.Conflict, run.refusal, [kind]);
       }
-      run.installed = version;
     });
     run.outcome = ProviderUpdateOutcome.Updated;
     run.looksAgain = true;

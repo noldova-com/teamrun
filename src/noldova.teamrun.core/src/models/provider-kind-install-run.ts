@@ -23,13 +23,11 @@ export class ProviderKindInstallRun {
   public outcome: ProviderUpdateOutcome = ProviderUpdateOutcome.Cancelled;
   public refusal: string = "";
   public looksAgain: boolean = false;
-  public installed: string | null;
   public done: Promise<ProviderKindInstallation> | null = null;
 
   public constructor(wanted: string | null = null, unasked: IUnaskedUpdate | null = null) {
     this.wanted = wanted;
     this.unasked = unasked;
-    this.installed = wanted;
   }
 
   public drop(): void {
