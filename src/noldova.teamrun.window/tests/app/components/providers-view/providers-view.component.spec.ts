@@ -873,12 +873,30 @@ describe("ProvidersViewComponent", () => {
     expect(element().querySelector(".nol-teamrun-searching")).toBeNull();
   });
 
-  it("shows a failed search in the view's error line and finds nothing", async () => {
-    await create(t => t.fail(MethodName.ProviderProfileDiscover, "The search could not read the profiles folder."));
+  for (const [state, added, none] of [["with a provider", true, "No other signed-in tools found."],
+    ["with none", false, "No signed-in tools found. Add provider installs one and signs it in."]] as const)
+    for (const step of ["folders", "sign-ins"])
+      it(`says a search that failed to read the ${step} failed, ${state}, also once its error is dismissed, until a search ends`, async () => {
+        const found = (): string[] => [".nol-teamrun-searched", ".nol-teamrun-found-providers .nol-teamrun-list-empty"].flatMap(t => texts(t));
+        if (!added)
+          providers = [];
+        await create(t => t.answer(MethodName.ProviderProfileDiscover, u => {
+          if (step === "folders" || ProviderProfileDiscoverParams.fromJson(u).checksSignIns)
+            throw new Error("The search could not read the profiles folder.");
+          return new ProviderProfileDiscovery([]).toJson();
+        }));
+        const failed = ["Search failed", "The search failed, so a signed-in tool may be missing. Search again."];
 
-    expect(texts(".nol-teamrun-error-text")).toEqual(["The search could not read the profiles folder."]);
-    expect(texts(".nol-teamrun-found-providers .nol-teamrun-list-empty")).toEqual(["No other signed-in tools found."]);
-  });
+        expect([texts(".nol-teamrun-error-text"), found()]).toEqual([["The search could not read the profiles folder."], failed]);
+        button(".nol-teamrun-dismiss").click();
+        await settle();
+        expect([texts(".nol-teamrun-error-text"), found()]).toEqual([[], failed]);
+
+        context.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([]).toJson());
+        button(".nol-teamrun-search-again").click();
+        await settle();
+        expect(found()).toEqual([Resources.formatSearched(Resources.justNowLabel), none]);
+      });
 
   it("adds a found provider from its Add, off while it adds, moves it to Your providers and the focus to the next Add, then to the added one's menu", async () => {
     const created = new DeferredResponse();

@@ -157,12 +157,16 @@ export class ProvidersViewComponent {
   protected readonly adding: WritableSignal<ReadonlySet<string>> = signal(new Set());
   protected readonly lookingFor: Signal<string> = computed(() => Resources.formatLookingFor(this.store.kinds().map(t => t.displayName)));
   protected readonly searched: Signal<string> = computed(() => {
+    if (this.searchFailed())
+      return Resources.searchFailedLabel;
     const at = this.searchedAt();
     return Object.isNull(at) ? Resources.notSearchedLabel : Resources.formatSearched(this.agoOf(at));
   });
   protected readonly foundEmpty: Signal<string> = computed(() => {
     if (this.searching())
       return this.lookingFor();
+    if (this.searchFailed())
+      return Resources.searchFailedText;
     if (Object.isNull(this.searchedAt()))
       return Resources.notSearchedText;
     return this.store.providers().length > 0 ? Resources.noneElseFound : Resources.noneFound;
@@ -207,6 +211,7 @@ export class ProvidersViewComponent {
   private readonly shownTerminals: Signal<readonly ProviderTerminalComponent[]> = viewChildren(ProviderTerminalComponent);
   private readonly searchRunning: WritableSignal<boolean> = signal(false);
   private readonly searchedAt: WritableSignal<number | null> = signal(null);
+  private readonly searchFailed: WritableSignal<boolean> = signal(false);
   private readonly clock: ClockService = inject(ClockService);
   private readonly times: TimeFormatService = inject(TimeFormatService);
   private readonly now: WritableSignal<number> = signal(this.clock.now());
@@ -336,7 +341,8 @@ export class ProvidersViewComponent {
 
   protected async search(): Promise<void> {
     this.searchRunning.set(true);
-    await Promise.all([this.store.refreshTools(this.report), ...this.store.kinds().map(t => this.searchKind(t.id))]);
+    const [, ...finished] = await Promise.all([this.store.refreshTools(this.report), ...this.store.kinds().map(t => this.searchKind(t.id))]);
+    this.searchFailed.set(finished.includes(false));
     this.searchedAt.set(this.clock.now());
     this.now.set(this.clock.now());
     this.searchRunning.set(false);
@@ -609,19 +615,21 @@ export class ProvidersViewComponent {
     return this.host.nativeElement.querySelector<HTMLElement>(`.nol-teamrun-item[data-provider="${CSS.escape(providerId)}"] ${selector}`);
   }
 
-  private async searchKind(kind: string): Promise<void> {
+  private async searchKind(kind: string): Promise<boolean> {
     const folders = await this.store.discoverProfiles(this.report, [kind], false);
     if (Object.isNull(folders)) {
       this.showFound(kind, []);
-      return;
+      return false;
     }
     const known = new Map(this.profiles().filter(t => t.kind === kind).map(t => [t.profileDir, t]));
     this.checkingKinds.update(t => new Set([...t, kind]));
     this.showFound(kind, folders.map(t => known.get(t.profileDir) ?? t));
     const checked = await this.store.discoverProfiles(this.report, [kind]);
     this.checkingKinds.update(t => new Set([...t].filter(u => u !== kind)));
-    if (!Object.isNull(checked))
-      this.showFound(kind, checked);
+    if (Object.isNull(checked))
+      return false;
+    this.showFound(kind, checked);
+    return true;
   }
 
   private showFound(kind: string, found: readonly DiscoveredProfile[]): void {

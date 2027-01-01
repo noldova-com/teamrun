@@ -151,7 +151,7 @@ describe("ProviderAddComponent", () => {
   it("asks a type that takes a server address for one, refuses a non-address, warns of an unencrypted one, and adds with it from Enter", async () => {
     part = await ProviderAddPart.createAsync(null, t => t.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), served.toJson()]));
     expect(part.root.querySelector(".nol-teamrun-add-server-address")).toBeNull();
-    expect(["Codex", "Local models"].map(t => PartReads.text(part.card(t), ".nol-teamrun-kind-card-note"))).toEqual(["Installed", "Runs on your computer"]);
+    expect(["Codex", "Local models"].map(t => PartReads.text(part.card(t), ".nol-teamrun-kind-card-note"))).toEqual(["Installed", "On your computer or your own server"]);
 
     part.card("Local models").click();
     await Wait.until(() => expect(part.pressed).toEqual(["Local models"]));
@@ -172,6 +172,7 @@ describe("ProviderAddComponent", () => {
     const warning = part.one(".nol-teamrun-add-server-address-message");
     expect([address.getAttribute("aria-invalid"), part.save.disabled, warning.classList.contains("nol-field-message-warning"), warning.getAttribute("role")])
       .toEqual([null, false, true, null]);
+    expect(PartReads.text(part.card("Local models"), ".nol-teamrun-kind-card-note")).toBe("On your computer or your own server");
 
     part.typeAddress(" http://127.0.0.1:11434/v1 ");
     await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-add-server-address-message")).toBeNull());

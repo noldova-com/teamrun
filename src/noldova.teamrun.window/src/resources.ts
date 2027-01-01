@@ -2855,6 +2855,8 @@ export class Resources {
   public static readonly lookedForKinds: number = 5;
   public static readonly noneFound: string = "No signed-in tools found. Add provider installs one and signs it in.";
   public static readonly noneElseFound: string = "No other signed-in tools found.";
+  public static readonly searchFailedLabel: string = "Search failed";
+  public static readonly searchFailedText: string = "The search failed, so a signed-in tool may be missing. Search again.";
   public static readonly notSearchedLabel: string = "Not searched yet";
   public static readonly notSearchedText: string = "Not searched yet: the search starts once the provider types load.";
   public static readonly addProviderLabel: string = "Add provider";
@@ -2864,7 +2866,7 @@ export class Resources {
   public static readonly acpCardName: string = "ACP agent";
   public static readonly acpCardNote: string = "From the ACP registry";
   public static readonly kindInstalledNote: string = "Installed";
-  public static readonly kindOnComputerNote: string = "Runs on your computer";
+  public static readonly kindOnComputerNote: string = "On your computer or your own server";
   public static readonly updateWaitsNote: string = "Updating once nothing uses it";
   public static readonly kindInstallingNote: string = "Installing…";
   public static readonly kindOwnInstallNote: string = "Not installed · TeamRun installs it";
