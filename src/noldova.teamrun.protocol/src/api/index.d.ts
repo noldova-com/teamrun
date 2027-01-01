@@ -3928,6 +3928,7 @@ export declare class Resources {
    */
   public static readonly waitingField: string;
   public static readonly updatedVersionField: string;
+  public static readonly installsAtField: string;
   /**
    * Name of a permission detail's field that marks it shown without its label: `isBare`.
    */
@@ -17109,6 +17110,11 @@ export declare class ProviderKindInstallation {
    * When TeamRun last updated it, as an ISO 8601 time; `null` when `updatedVersion` is.
    */
   public readonly updatedAt: string | null;
+  /**
+   * The ISO 8601 time from which TeamRun may install `update` automatically, or `null` when it won't, such as after the person cancelled it.
+   * The value does not depend on the update settings.
+   */
+  public readonly installsAt: string | null;
 
   /**
    * Initializes the installation.
@@ -17116,11 +17122,11 @@ export declare class ProviderKindInstallation {
    */
   public constructor(kind: string, state: ProviderKindInstallState, reason?: string | null, received?: number, total?: number, version?: string | null,
     update?: string | null, cancellable?: boolean, missingTool?: string | null, foundPath?: string | null, notice?: string | null, waits?: boolean,
-    updatedVersion?: string | null, updatedAt?: string | null);
+    updatedVersion?: string | null, updatedAt?: string | null, installsAt?: string | null);
 
   /**
    * Reads the installation from untrusted JSON carrying `kind`, `state`, the nullable `reason`, `received`, `total`, the nullable `version` and
-   * `update`, `cancellable`, and the nullable `missingTool`, `foundPath`, `notice`, `updatedVersion` and `updatedAt`; a missing one, as from
+   * `update`, `cancellable`, and the nullable `missingTool`, `foundPath`, `notice`, `updatedVersion`, `updatedAt` and `installsAt`; a missing one, as from
    * a sender before it, reads as `null`, and a missing `waits` as `false`.
    * @throws JsonException when a field is missing or invalid; the exception names the field's path.
    */

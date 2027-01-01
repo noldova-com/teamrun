@@ -17692,6 +17692,12 @@ export declare class ProviderUpdateRecord {
    */
   public dueAt(): number | null;
   public isDue(now: number): boolean;
+
+  /**
+   * Returns the time from which the version may be installed automatically, in milliseconds since 1970, or `null` when there is no version or
+   * the person cancelled its installation.
+   */
+  public installsAt(): number | null;
   public offered(): ProviderUpdateRecord;
   public failed(): ProviderUpdateRecord;
   public cancelled(): ProviderUpdateRecord;
@@ -17848,7 +17854,8 @@ export declare class ProviderKindsService implements IProviderKindsService {
   public onEnded(listener: (kind: string, version: string | null) => void): void;
 
   /**
-   * Takes a kind's record, whose last update the kind's installation carries.
+   * Sets a kind's update record, which supplies `updatedVersion`, `updatedAt` and `installsAt` of its installation. When `installsAt` changes,
+   * the installation's change event is published.
    */
   public noteUpdated(record: ProviderUpdateRecord): void;
 

@@ -648,11 +648,23 @@ export class ProvidersViewComponent {
     if (!Object.isNull(installation) && installation.state === ProviderKindInstallState.Installing)
       return Resources.formatInstalling(installation);
     if (!Object.isNull(installation) && installation.state === ProviderKindInstallState.Installed && !Object.isNull(installation.update))
-      return Resources.formatKindUpdate(installation.update);
+      return Resources.formatKindUpdate(installation.update, this.installsOf(installation));
     const tool = this.store.tools().get(kind);
     if (installation?.state !== ProviderKindInstallState.Installed)
       return Resources.formatVersionNote(tool?.version ?? null, tool?.updateHint ?? null);
     return Resources.formatVersionNote(installation.version ?? tool?.version ?? null, tool?.updateHint ?? this.ownUpdates());
+  }
+
+  private installsOf(installation: ProviderKindInstallation): string | null {
+    if (Object.isNull(installation.installsAt) || this.ownUpdates() !== Resources.kindUpdatesItself)
+      return null;
+    if (this.updateChecks() === Resources.updateChecksAtStart)
+      return Resources.installsLaterStart;
+    const at = new Date(installation.installsAt);
+    const now = new Date(this.now());
+    if (at <= now)
+      return Resources.installsSoon;
+    return at.toDateString() === now.toDateString() ? Resources.installsToday : Resources.tomorrowWord;
   }
 
   private updatedOf(installation: ProviderKindInstallation | null): string | null {

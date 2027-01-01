@@ -254,6 +254,7 @@ An update you cancel isn't tried again until the next version.
 ### Updating yourself
 
 When a newer version is out, the provider's heading says which, with **Update to** that version, which doesn't wait for the day.
+While TeamRun installs updates by itself, the heading also says when, such as "version 1.6.7 installs itself tomorrow".
 After TeamRun has updated a provider, its heading says to which version and when.
 Claude Code, Codex, GitHub Copilot, OpenCode or Pi installed with npm (`npm install -g`) shows a newer version from the npm registry the same way, and **Update to** runs npm's global install of it in the same place.
 OpenCode stays within version 1, as its install command `opencode-ai@1` does.

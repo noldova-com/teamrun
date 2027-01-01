@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { type IUnaskedUpdate, ProviderKindsService, ProviderKindVersions, ProviderUpdateChoice, ProviderUpdateRecord, ProviderUpdates, Resources } from "@noldova/teamrun.core";
-import { ErrorCode, type ProviderKindInstallation, ProviderKindInstallParams, ProviderKindInstallState } from "@noldova/teamrun.protocol";
+import { ErrorCode, EventName, ProviderKindInstallation, ProviderKindInstallParams, ProviderKindInstallState } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -98,6 +98,34 @@ export class ProviderUpdatesTests {
   }
 
   @TestMethod
+  public async tellsTheWindowsWhenANewVersionInstallsItselfOnceItIsSeen(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [installation, kinds] = ProviderUpdatesTests.provider(host);
+    const told: ProviderKindInstallation[] = [];
+    host.events.subscribe({
+      onEvent: event => {
+        if (event.name === EventName.ProviderKindInstallationChanged)
+          told.push(ProviderKindInstallation.fromJson(event.payload));
+      }
+    });
+    using updates = await ProviderUpdatesTests.startAsync(host, kinds, new RecordingProviderUpdateNotices());
+    const last = (): string => `${String(told.at(-1)?.update)} ${String(told.at(-1)?.installsAt)}`;
+
+    await ProviderUpdatesTests.checkAsync(kinds, updates);
+    const seen = last();
+    host.timer.advance(10);
+    installation.versions = new ProviderKindVersions("1.0.0", "3.0.0");
+    await ProviderUpdatesTests.checkAsync(kinds, updates);
+    const newer = last();
+    installation.versions = new ProviderKindVersions("1.0.0", "3.0.0", null, true);
+    await ProviderUpdatesTests.checkAsync(kinds, updates);
+
+    Assert.areEqual(`2.0.0 ${new Date(day).toISOString()}`, seen);
+    Assert.areEqual(`3.0.0 ${new Date(day + 10).toISOString()}`, newer);
+    Assert.areEqual("null null", last());
+  }
+
+  @TestMethod
   public async offersAVersionOnceWhenThePersonWantsToBeAskedAndTakesTheOfferBackWhenItIsNoLongerTheNewest(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [installation, kinds] = ProviderUpdatesTests.provider(host);
@@ -140,6 +168,7 @@ export class ProviderUpdatesTests {
 
     Assert.areEqual(1, tries);
     Assert.areEqual("npm ended with 1.", reason);
+    Assert.areEqual(new Date(day).toISOString(), ProviderUpdatesTests.shown(await kinds.listInstallations())?.installsAt);
     Assert.areEqual("failed agy Fake provider 2.0.0: npm ended with 1.", notices.take());
   }
 
@@ -158,6 +187,8 @@ export class ProviderUpdatesTests {
 
     Assert.areEqual(1, installation.installs);
     Assert.areEqual("2.0.0", (await host.context.providerUpdates.listAsync())[0]?.cancelledVersion);
+    const shown = ProviderUpdatesTests.shown(await kinds.listInstallations());
+    Assert.areEqual("2.0.0 null", `${String(shown?.update)} ${String(shown?.installsAt)}`);
     Assert.areEqual("withdraw agy", notices.take());
   }
 

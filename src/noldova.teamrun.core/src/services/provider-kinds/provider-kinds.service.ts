@@ -171,7 +171,10 @@ export class ProviderKindsService implements IProviderKindsService {
   }
 
   public noteUpdated(record: ProviderUpdateRecord): void {
+    const before = this.installsAt(record.kind);
     this.lastUpdates.set(record.kind, record);
+    if (this.installsAt(record.kind) !== before)
+      this.publish(record.kind, this.requireInstallation(record.kind));
   }
 
   public async updateAsync(kind: string, version: string, unasked: IUnaskedUpdate): Promise<ProviderUpdateOutcome> {
@@ -500,11 +503,17 @@ export class ProviderKindsService implements IProviderKindsService {
         null, run.waits);
     if (installation.isInstalled)
       return new ProviderKindInstallation(kind, ProviderKindInstallState.Installed, this.failures.get(kind) ?? null, 0, 0, versions.installed, versions.update, true,
-        null, installation.foundPath ?? null, versions.notice, false, last?.updatedVersion ?? null, ProviderKindsService.timeOf(last?.updatedAt ?? null));
+        null, installation.foundPath ?? null, versions.notice, false, last?.updatedVersion ?? null, ProviderKindsService.timeOf(last?.updatedAt ?? null), this.installsAt(kind));
     const unavailable = installation.unavailable;
     return Object.isNull(unavailable)
       ? new ProviderKindInstallation(kind, ProviderKindInstallState.NotInstalled, this.failures.get(kind) ?? installation.notInstalledReason ?? null)
       : new ProviderKindInstallation(kind, ProviderKindInstallState.Unavailable, unavailable, 0, 0, null, null, true, installation.missingTool);
+  }
+
+  private installsAt(kind: string): string | null {
+    const last = this.lastUpdates.get(kind);
+    const update = this.versions.get(kind)?.update ?? null;
+    return Object.isUndefined(last) || Object.isNull(update) || last.version !== update ? null : ProviderKindsService.timeOf(last.installsAt());
   }
 
   private publish(kind: string, installation: IProviderKindInstallation): void {

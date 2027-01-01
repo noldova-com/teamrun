@@ -14,7 +14,7 @@ import { ProviderKindInstallation, ProviderKindInstallState } from "@noldova/tea
 @TestClass
 export class ProviderKindInstallationTests {
   private static readonly json: object = { kind: "claude", state: "Installing", reason: null, received: 420, total: 1000, version: "2.1.211", update: null, cancellable: false,
-    missingTool: null, foundPath: null, notice: null, waits: false, updatedVersion: null, updatedAt: null };
+    missingTool: null, foundPath: null, notice: null, waits: false, updatedVersion: null, updatedAt: null, installsAt: null };
 
   @TestMethod
   public roundTripsThroughJson(): void {
@@ -28,7 +28,7 @@ export class ProviderKindInstallationTests {
   @TestMethod
   public carriesTheInstalledVersionAndTheUpdateWithTheReasonTheLastUpdateFailed(): void {
     const json = { kind: "claude", state: "Installed", reason: "The download failed.", received: 0, total: 0, version: "2.1.211", update: "2.1.212", cancellable: true,
-      missingTool: null, foundPath: null, notice: null, waits: false, updatedVersion: null, updatedAt: null };
+      missingTool: null, foundPath: null, notice: null, waits: false, updatedVersion: null, updatedAt: null, installsAt: null };
     const value = ProviderKindInstallation.fromJson(json);
 
     Assert.areEqual("2.1.211", value.version);
@@ -40,7 +40,7 @@ export class ProviderKindInstallationTests {
   @TestMethod
   public carriesTheToolAnUnavailableInstallLacks(): void {
     const json = { kind: "antigravity", state: "Unavailable", reason: "Installing Antigravity needs unzip, which this computer does not have.", received: 0, total: 0,
-      version: null, update: null, cancellable: true, missingTool: "unzip", foundPath: null, notice: null, waits: false, updatedVersion: null, updatedAt: null };
+      version: null, update: null, cancellable: true, missingTool: "unzip", foundPath: null, notice: null, waits: false, updatedVersion: null, updatedAt: null, installsAt: null };
     const value = ProviderKindInstallation.fromJson(json);
 
     Assert.areEqual("unzip", value.missingTool);
@@ -50,19 +50,19 @@ export class ProviderKindInstallationTests {
 
   @TestMethod
   public readsAnInstallationWithoutTheKeysAnOlderSenderLacksAsNamingNone(): void {
-    const { missingTool: _missingTool, foundPath: _foundPath, notice: _notice, waits: _waits, updatedVersion: _updatedVersion, updatedAt: _updatedAt, ...older } = new ProviderKindInstallation("claude", ProviderKindInstallState.NotInstalled).toJson();
+    const { missingTool: _missingTool, foundPath: _foundPath, notice: _notice, waits: _waits, updatedVersion: _updatedVersion, updatedAt: _updatedAt, installsAt: _installsAt, ...older } = new ProviderKindInstallation("claude", ProviderKindInstallState.NotInstalled).toJson();
     const value = ProviderKindInstallation.fromJson(older);
 
     Assert.isNull(value.missingTool);
     Assert.isNull(value.foundPath);
     Assert.isNull(value.notice);
-    Assert.areEqual(JSON.stringify({ ...older, missingTool: null, foundPath: null, notice: null, waits: false, updatedVersion: null, updatedAt: null }), JSON.stringify(value.toJson()));
+    Assert.areEqual(JSON.stringify({ ...older, missingTool: null, foundPath: null, notice: null, waits: false, updatedVersion: null, updatedAt: null, installsAt: null }), JSON.stringify(value.toJson()));
   }
 
   @TestMethod
   public carriesTheNoticeAboutHowTeamRunRunsTheKind(): void {
     const json = { kind: "antigravity", state: "Installed", reason: null, received: 0, total: 0, version: "1.5.28", update: null, cancellable: true,
-      missingTool: null, foundPath: null, notice: "TeamRun couldn't check for updates.", waits: false, updatedVersion: null, updatedAt: null };
+      missingTool: null, foundPath: null, notice: "TeamRun couldn't check for updates.", waits: false, updatedVersion: null, updatedAt: null, installsAt: null };
     const value = ProviderKindInstallation.fromJson(json);
 
     Assert.areEqual(json.notice, value.notice);
@@ -82,9 +82,17 @@ export class ProviderKindInstallationTests {
   }
 
   @TestMethod
+  public carriesWhenItsUpdateInstallsItself(): void {
+    const value = new ProviderKindInstallation("codex", ProviderKindInstallState.Installed, null, 0, 0, "0.178.0", "0.179.0", true, null, null, null, false, null, null,
+      "2026-12-23T18:00:00.000Z");
+
+    Assert.areEqual("2026-12-23T18:00:00.000Z", ProviderKindInstallation.fromJson(value.toJson()).installsAt);
+  }
+
+  @TestMethod
   public carriesThePathOfACopyFoundOutsideTeamRunsOwnInstall(): void {
     const json = { kind: "codex", state: "Installed", reason: null, received: 0, total: 0, version: "0.166.0", update: null, cancellable: true, missingTool: null,
-      foundPath: "/opt/homebrew/bin/codex", notice: null, waits: false, updatedVersion: null, updatedAt: null };
+      foundPath: "/opt/homebrew/bin/codex", notice: null, waits: false, updatedVersion: null, updatedAt: null, installsAt: null };
     const value = ProviderKindInstallation.fromJson(json);
 
     Assert.areEqual("/opt/homebrew/bin/codex", value.foundPath);
@@ -96,7 +104,7 @@ export class ProviderKindInstallationTests {
   public startsWithNoReasonNothingReceivedNoVersionsAndCancellable(): void {
     const value = new ProviderKindInstallation("antigravity", ProviderKindInstallState.NotInstalled);
 
-    Assert.areEqual("{\"kind\":\"antigravity\",\"state\":\"NotInstalled\",\"reason\":null,\"received\":0,\"total\":0,\"version\":null,\"update\":null,\"cancellable\":true,\"missingTool\":null,\"foundPath\":null,\"notice\":null,\"waits\":false,\"updatedVersion\":null,\"updatedAt\":null}",
+    Assert.areEqual("{\"kind\":\"antigravity\",\"state\":\"NotInstalled\",\"reason\":null,\"received\":0,\"total\":0,\"version\":null,\"update\":null,\"cancellable\":true,\"missingTool\":null,\"foundPath\":null,\"notice\":null,\"waits\":false,\"updatedVersion\":null,\"updatedAt\":null,\"installsAt\":null}",
       JSON.stringify(value.toJson()));
     Assert.throws(() => new ProviderKindInstallation(" ", ProviderKindInstallState.Installed), ArgumentException);
   }
