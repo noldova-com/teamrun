@@ -75,7 +75,7 @@ export declare class ManualTimer implements ITimer {
   /**
    * Waits until the test advances the timer by the given time.
    * @param milliseconds How long to wait, in the timer's time.
-   * @param signal Ends the wait early, rejecting it with the signal's reason.
+   * @param signal Ends the wait early, or at once when it is already aborted, rejecting it with the signal's reason.
    */
   public delayAsync(milliseconds: number, signal: AbortSignal): Promise<void>;
 
