@@ -10,7 +10,7 @@
   container-type: inline-size;
 }
 
-@container (max-width: 18rem) {
+@container (max-width: 16rem) {
   .nol-teamrun-stacking-rows thead > tr > th:last-child {
     padding-inline: 0;
   }

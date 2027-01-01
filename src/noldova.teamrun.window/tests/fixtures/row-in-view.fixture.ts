@@ -12,7 +12,7 @@ import { Required } from "./required.fixture";
 import { Wait } from "./wait.fixture";
 
 export class RowInView {
-  private static readonly widths: readonly number[] = [1000, 420, 300, 144, 300, 700, 144, 1000];
+  private static readonly widths: readonly number[] = [1000, 420, 300, 257, 144, 257, 700, 144, 1000];
   private static readonly settlingFrames: number = 3;
 
   public static async expectResizedAsync(page: HTMLElement, rows: () => readonly Element[], name: string, facts: string, actions: readonly number[]): Promise<void> {
