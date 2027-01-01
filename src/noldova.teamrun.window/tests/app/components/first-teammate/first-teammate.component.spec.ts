@@ -10,9 +10,12 @@ import { AuthStatus, Chat, ChatCreateParams, ChatInheritance, ChatListParams, Er
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 
 import { ProviderChoice } from "../../../../src/app/models/provider-choice";
+import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { Resources } from "../../../../src/resources";
+import { FakeTerminalLauncher } from "../../../fixtures/fake-terminal-launcher.fixture";
 import { FirstTeammatePart } from "../../../fixtures/first-teammate-part.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { ProviderStepPart } from "../../../fixtures/provider-step-part.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
@@ -21,6 +24,8 @@ describe("FirstTeammateComponent", () => {
   const earlierSignedOut = new Provider("a2", "claude", "Lab", "D:\\profiles\\lab", AuthStatus.LoggedOut, null, null, null, null, "2026-08-01T08:00:00.000Z");
   const workSignedOut = new Provider("a1", "codex", "Work", "D:\\profiles\\codex", AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null, SampleData.timestamp);
   const labChoice = Resources.formatProviderChoice("Lab", "Claude Code");
+  const earlier = new Chat("c1", "p1", "First", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false, false, null, null, null, [], [], [], null,
+    null, [], new ChatInheritance(new RequestedSettings("codex", "gpt-5-mini", "medium"), "a1"));
   let part: FirstTeammatePart;
 
   afterEach(() => part.release());
@@ -136,6 +141,33 @@ describe("FirstTeammateComponent", () => {
     await Wait.until(() => expect(part.text(".nol-teamrun-dialog-error")).toContain("No browser"));
   });
 
+  it("shows the Providers tab, with its terminal, from the form while the chosen provider signs in there", async () => {
+    const terminals = new FakeTerminalLauncher();
+    const claude = new Provider("a2", "claude", "Lab", "D:\\profiles\\lab", AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null, SampleData.timestamp);
+    part = await FirstTeammatePart.createAsync(t => {
+      t.answer(MethodName.ProviderKindList, () => [SampleData.codex.toJson(), ProviderStepPart.inTerminal.toJson()]).answer(MethodName.ProviderSignInCommand, () => null);
+      ChatStoreService.of(t, terminals);
+    }, [claude]);
+    part.button(".nol-teamrun-step-sign-in").click();
+    await Wait.until(() => expect(terminals.launches).toHaveLength(1));
+    await Wait.until(() => expect(part.root.querySelector(".nol-teamrun-step-show-terminal")).not.toBeNull());
+    const opened = part.context.openedDocuments.length;
+
+    part.button(".nol-teamrun-step-show-terminal").click();
+
+    expect(part.context.openedDocuments.slice(opened).map(t => t.name)).toEqual([Resources.providersDocumentName]);
+  });
+
+  it.each([
+    { name: "gives way to a signed-in one", other: lab, expected: "Claude" },
+    { name: "stays while no other is signed in either", other: earlierSignedOut, expected: "Codex" }
+  ])("an earlier chat's provider that isn't signed in $name", async ({ other, expected }) => {
+    part = await FirstTeammatePart.createAsync(t => t.answer(MethodName.ChatList, u => ChatListParams.fromJson(u).projectId === "p1" ? [earlier.toJson()] : []),
+      [workSignedOut, other]);
+
+    expect(part.nameField.value).toBe(expected);
+  });
+
   it("names the first teammate after its provider's own label when its kind suggests no name", async () => {
     const studio = new Provider("a3", "gemini", "Studio", "D:\\profiles\\gemini", AuthStatus.LoggedIn, null, null, null, null, SampleData.timestamp);
     part = await FirstTeammatePart.createAsync(undefined, [studio]);
@@ -174,8 +206,6 @@ describe("FirstTeammateComponent", () => {
   });
 
   it("opens the teammate dialog with an earlier chat's own model while the chat's provider is chosen", async () => {
-    const earlier = new Chat("c1", "p1", "First", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false, false, null, null, null, [], [], [], null,
-      null, [], new ChatInheritance(new RequestedSettings("codex", "gpt-5-mini", "medium"), "a1"));
     part = await FirstTeammatePart.createAsync(t => t.answer(MethodName.ChatList, u => ChatListParams.fromJson(u).projectId === "p1" ? [earlier.toJson()] : []));
     part.fixture.componentRef.setInput("chatId", "c1");
     await part.fixture.whenStable();

@@ -30,6 +30,7 @@ import { AuthStatus, type ChatInheritance, Harness, NameOrder, type Provider, ty
 import { ButtonComponent, ButtonVariant, DialogService, FieldMessageComponent, SelectComponent, SelectOption, TextFieldComponent } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources";
+import { ProviderChoice } from "../../models/provider-choice";
 import type { ChatStoreService } from "../../services/chat-store.service";
 import { ConversationActions } from "../../services/conversation-actions";
 import { ReminderStoreService } from "../../services/reminder-store.service";
@@ -73,10 +74,6 @@ export class FirstTeammateComponent {
   });
   protected readonly signedOut: Signal<Provider | null> = computed(() =>
     this.providers().find(t => t.id === this.providerId() && FirstTeammateComponent.isSignedOut(t)) ?? null);
-  protected readonly signedOutText: Signal<string> = computed(() => {
-    const kind = this.signedOut()?.kind ?? String.empty;
-    return Resources.formatSignedOutKind(this.store().kinds().find(t => t.id === kind)?.displayName ?? kind);
-  });
   protected readonly reportSignIn: (message: string) => void = t => this.error.set(t);
   protected readonly mention: Signal<string> = computed(() => String.isNullOrWhitespace(this.name()) ? String.empty : Resources.formatMention(this.name().trim()));
   protected readonly saving: WritableSignal<boolean> = signal(false);
@@ -104,6 +101,10 @@ export class FirstTeammateComponent {
       if (!Object.isNull(chatId))
         untracked(() => ReminderStoreService.of(this.context()).watch(chatId));
     });
+  }
+
+  protected formatSignedOut(provider: Provider): string {
+    return Resources.formatSignedOutKind(ProviderChoice.kindNameOf(provider, this.store().kinds()));
   }
 
   protected editName(): void {
