@@ -25352,7 +25352,7 @@ export declare class SeenFolder {
   public constructor(files: FilesNotPutBack, path: string, mark: string);
   /** Tells whether the other one is the same folder, with the same path and mark. */
   public equals(other: SeenFolder): boolean;
-  /** Tells whether these files are of a folder of the same name, and all of them were in it. */
+  /** Tells whether these files are of a folder of the same name, and all of them were in it. Never for files left in the restored folder itself. */
   public covers(files: FilesNotPutBack): boolean;
 }
 
@@ -25393,6 +25393,7 @@ export declare class NotPutBackStore {
   public listSeenAsync(identity: string, transaction?: SqlTransaction): Promise<readonly SeenFolder[]>;
   /**
    * Keeps folders as not seen, except one the person has seen with all these files; one with the same name gets the files it has now.
+   * Files left in the restored folder itself are never taken for seen, and are added to those there not seen yet, as each restore tells only its own.
    * Each gets a version greater than every one kept, whatever the clock says.
    * @param others Seen folders that aren't there any more, or that can't be told. One the person has seen again since counts as seen.
    * @returns Whether any was kept.

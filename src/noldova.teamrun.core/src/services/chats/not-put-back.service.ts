@@ -67,7 +67,7 @@ export class NotPutBackService implements INotPutBackService {
   }
 
   private static isOlder(notice: NotPutBackNotice, path: string, version: string): boolean {
-    return notice.version < version && ProfileFolderPath.isSame(notice.path, path);
+    return !notice.isInPlace && notice.version < version && ProfileFolderPath.isSame(notice.path, path);
   }
 
   private async placedAsync(): Promise<readonly NotPutBackNotice[]> {

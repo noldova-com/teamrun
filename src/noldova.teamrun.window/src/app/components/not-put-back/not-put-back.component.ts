@@ -16,6 +16,7 @@ import { ChatAction } from "../../enums/chat-action";
 import { TeammateStatus } from "../../enums/teammate-status";
 import { FolderShowLabel } from "../../models/folder-show-label";
 import { ChatStoreService } from "../../services/chat-store.service";
+import { ConversationActions } from "../../services/conversation-actions";
 import { OrganizationCatalog } from "../../services/organization-catalog";
 import { NotPutBackStoreService } from "../../services/not-put-back-store.service";
 import { Resources } from "../../../resources";
@@ -64,7 +65,8 @@ export class NotPutBackComponent {
       await this.context.showInFolderAsync(notice.path);
     }
     catch {
-      this.store.reportFailure(ChatAction.ShowInFolder, notice.path, Resources.formatShowInFolderFailed(notice.folder), this.chatId());
+      const name = notice.isInPlace ? ConversationActions.folderNameOf(notice.path) : notice.folder;
+      this.store.reportFailure(ChatAction.ShowInFolder, notice.path, Resources.formatShowInFolderFailed(name), this.chatId());
       this.kept.read();
     }
   }

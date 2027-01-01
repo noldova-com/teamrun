@@ -592,6 +592,7 @@ export class Resources {
   public static readonly rootPathField: string = "rootPath";
   public static readonly markField: string = "mark";
   public static readonly folderField: string = "folder";
+  public static readonly restoredFolder: string = ".";
   public static readonly foldersField: string = "folders";
   public static readonly entriesField: string = "entries";
   public static readonly documentsField: string = "documents";

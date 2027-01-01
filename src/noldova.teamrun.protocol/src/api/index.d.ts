@@ -2609,6 +2609,8 @@ export declare class Resources {
   public static readonly attachedFolderField: string;
   /** Name of a chat's field for the folder its teammates work in: `folder`. */
   public static readonly folderField: string;
+  /** Names the restored folder itself among the folders with files not put back: `.`. A person never sees it. */
+  public static readonly restoredFolder: string;
   /** Name of a chat's field for the extra folders its teammates can use beside its main folder: `extraFolders`. */
   public static readonly extraFoldersField: string;
   /** Name of a chat's field for the GitHub accounts a person allowed though another is the default: `allowedGitHubAccounts`. */
@@ -14269,6 +14271,11 @@ export declare class NotPutBackNotice {
   public constructor(identity: string, rootPath: string, path: string, folder: string, paths: readonly string[], version: string, mark: string);
 
   /**
+   * Whether the files are still in the restored folder, where another program saved them; `path` is that folder then.
+   */
+  public get isInPlace(): boolean;
+
+  /**
    * Reads the notice from a JSON reader.
    * @param reader The reader, at the notice's object.
    * @returns The notice.
@@ -14379,7 +14386,8 @@ export declare class NotPutBackDoneParams {
 }
 
 /**
- * A folder a restore made for files it couldn't put in their place, since another program changed what is there.
+ * A folder a restore made for files it couldn't put in their place, since another program changed what is there, or the restored folder
+ * itself, `Resources.restoredFolder`, for files another program saved there while the restore was undone.
  */
 export declare class FilesNotPutBack {
   /**
@@ -14398,6 +14406,11 @@ export declare class FilesNotPutBack {
    * @throws ArgumentException when the folder is blank.
    */
   public constructor(folder: string, paths: readonly string[]);
+
+  /**
+   * Whether the files are still in the restored folder, where another program saved them, and not in a folder made for them.
+   */
+  public get isInPlace(): boolean;
 
   /**
    * Reads the folder from a JSON reader.
