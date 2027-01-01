@@ -11,6 +11,8 @@ import path from "node:path";
 import type { Writable } from "node:stream";
 import { pathToFileURL } from "node:url";
 
+import { WindowsElevation } from "@noldova/desktop.runtime";
+
 import "@noldova/context.core";
 
 import { ProcessRunner } from "../processes/process-runner.ts";
@@ -45,6 +47,7 @@ export class OpeningComparison {
   private readonly runner: ProcessRunner;
   private readonly environment: NodeJS.ProcessEnv;
   private readonly output: Writable;
+  private readonly elevation: WindowsElevation | null = WindowsElevation.create();
 
   public constructor(root: string, runner: ProcessRunner, environment: NodeJS.ProcessEnv, output: Writable) {
     this.root = root;
@@ -172,7 +175,7 @@ export class OpeningComparison {
   }
 
   private createVersion(isReleased: boolean, build: number, root: string, folder: string): OpeningVersion {
-    return new OpeningVersion(isReleased, build, root, folder, this.runner, this.environment, t => this.log(t));
+    return new OpeningVersion(isReleased, build, root, folder, this.runner, this.environment, this.elevation, t => this.log(t));
   }
 
   private log(text: string): void {

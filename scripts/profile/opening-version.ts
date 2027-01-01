@@ -10,10 +10,13 @@ import { copyFile, mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
+import type { WindowsElevation } from "@noldova/desktop.runtime";
+
 import "@noldova/context.core";
 
 import { ExecutableLocator } from "../processes/executable-locator.ts";
 import type { ProcessRunner } from "../processes/process-runner.ts";
+import { AppDataFolder } from "./app-data-folder.ts";
 import { FirstLaunchRecord } from "./first-launch-record.ts";
 import { OpeningTabs } from "./opening-tabs.ts";
 import { ProfileException } from "./profile.exception.ts";
@@ -34,17 +37,19 @@ export class OpeningVersion {
   public readonly build: number;
   public readonly data: string;
   private readonly root: string;
+  private readonly given: string;
   private readonly device: string;
   private readonly runner: ProcessRunner;
   private readonly environment: NodeJS.ProcessEnv;
   private readonly log: (text: string) => void;
 
   public constructor(isReleased: boolean, build: number, root: string, folder: string, runner: ProcessRunner, environment: NodeJS.ProcessEnv,
-    log: (text: string) => void) {
+    elevation: WindowsElevation | null, log: (text: string) => void) {
     this.isReleased = isReleased;
     this.build = build;
     this.root = root;
-    this.data = path.join(folder, "data");
+    this.given = path.join(folder, "data");
+    this.data = AppDataFolder.of(this.given, elevation);
     this.device = path.join(folder, "device");
     this.runner = runner;
     this.environment = environment;
@@ -106,7 +111,7 @@ export class OpeningVersion {
     const lines: string[] = [];
     let app: ProfiledApp | null = null;
     try {
-      app = await ProfiledApp.startAsync(this.root, this.data, this.device, null, t => lines.push(t));
+      app = await ProfiledApp.startAsync(this.root, this.given, this.device, null, t => lines.push(t));
       await app.skipWelcomeAsync(welcome);
       return app;
     }

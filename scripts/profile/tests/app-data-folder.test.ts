@@ -12,19 +12,7 @@ import { describe, it } from "node:test";
 import { WindowsElevation } from "@noldova/desktop.runtime";
 
 import { AppDataFolder } from "../app-data-folder.ts";
-
-class FixedElevation extends WindowsElevation {
-  private readonly elevated: boolean;
-
-  public constructor(elevated: boolean) {
-    super("windows-process.node");
-    this.elevated = elevated;
-  }
-
-  public override isElevated(): boolean {
-    return this.elevated;
-  }
-}
+import { FixedElevation } from "./fixtures/fixed-elevation.fixture.ts";
 
 describe("AppDataFolder", () => {
   it("names Desktop's elevated data folder when the process runs as administrator on Windows", () => {
