@@ -7,6 +7,7 @@
  */
 
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { text } from "node:stream/consumers";
 
@@ -36,7 +37,7 @@ export class LocalModuleSearchTests {
     const started = LocalShell.commandOf(command, "win32");
     const shell = spawn(started.executable, [...started.arguments], { cwd: tmpdir(), env: { ...Object.fromEntries(kept), PSModulePath: folder }, windowsHide: true });
     shell.stdin.end();
-    const [output, errors] = await Promise.all([text(shell.stdout), text(shell.stderr)]);
+    const [output, errors] = await Promise.all([text(shell.stdout), text(shell.stderr), once(shell, "close")]);
     return `${output}${errors}`.trim().replaceAll(/\s+/gu, " ");
   }
 }

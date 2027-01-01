@@ -361,14 +361,13 @@ describe("ProjectsViewComponent", () => {
     expect(texts(".nol-teamrun-conversation-list > .nol-teamrun-muted")).toEqual([Resources.noConversations]);
   });
 
-  it("moves, hides and covers nothing in a project's, a chat's and a teammate's row under the pointer", async () => {
+  it.each(["project", "conversation", "organization", "teammate"])("moves, hides and covers nothing in each %s row under the pointer", async kind => {
     PointedRow.applyLook();
     await createOrganization();
     element().style.width = "16rem";
-    const rows = [...element().querySelectorAll<HTMLElement>(".nol-teamrun-project-row, .nol-teamrun-conversation-row, .nol-teamrun-organization-row, .nol-teamrun-teammate-row")];
-    for (const kind of ["project", "conversation", "organization", "teammate"])
-      expect(rows.some(t => t.matches(`.nol-teamrun-${kind}-row`))).toBe(true);
+    const rows = [...element().querySelectorAll<HTMLElement>(`.nol-teamrun-${kind}-row`)];
 
+    expect(rows).not.toEqual([]);
     for (const row of rows)
       expect(await PointedRow.changesAsync(row)).toEqual([]);
   });
