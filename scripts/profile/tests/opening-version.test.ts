@@ -7,7 +7,7 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -16,6 +16,7 @@ import type { WindowsElevation } from "@noldova/desktop.runtime";
 
 import { ProcessRunner } from "../../processes/process-runner.ts";
 import { OpeningVersion } from "../opening-version.ts";
+import { ProfiledApp } from "../profiled-app.ts";
 import { FixedElevation } from "./fixtures/fixed-elevation.fixture.ts";
 
 class RecordingRunner extends ProcessRunner {
@@ -35,21 +36,6 @@ describe("OpeningVersion", () => {
   const versionOf = (elevation: WindowsElevation | null): OpeningVersion =>
     new OpeningVersion(true, 1, folder, path.join(folder, "work"), runner, {}, elevation, () => undefined);
 
-  const installApp = (): () => readonly string[] => {
-    const modules = path.join(folder, "app", "node_modules");
-    const desktop = path.join(modules, "@noldova", "desktop.electron");
-    const launched = path.join(folder, "launched.txt");
-    for (const [file, text] of [
-      [path.join(modules, "electron", "index.js"), "module.exports = process.execPath;"],
-      [path.join(folder, "node_modules", "playwright", "index.js"), "module.exports = { chromium: null };"],
-      [path.join(desktop, "main.js"), `require("node:fs").writeFileSync(${JSON.stringify(launched)}, process.argv.slice(2).join("\\n"));`]
-    ] satisfies readonly [string, string][]) {
-      mkdirSync(path.dirname(file), { recursive: true });
-      writeFileSync(file, text);
-    }
-    return () => readFileSync(launched, "utf8").split("\n");
-  };
-
   beforeEach(() => {
     folder = mkdtempSync(path.join(tmpdir(), "opening-version-"));
     mkdirSync(path.join(folder, "scripts", "profile"), { recursive: true });
@@ -63,16 +49,19 @@ describe("OpeningVersion", () => {
     ["on Windows without administrator rights", new FixedElevation(false), "data"],
     ["on a system without such rights", null, "data"]
   ] satisfies readonly [string, WindowsElevation | null, string][])
-    it(`writes its chats where the app keeps its data, and gives the app the plain folder, ${name}`, async () => {
-      const launch = installApp();
+    it(`writes its chats where the app keeps its data, and gives the app the plain folder, ${name}`, async t => {
+      const launched: string[] = [];
+      t.mock.method(ProfiledApp, "startAsync", (_: string, data: string): Promise<ProfiledApp> => {
+        launched.push(data);
+        return Promise.reject(new Error("recorded"));
+      });
       const version = versionOf(elevation);
 
       await version.seedAsync(checkout);
-      await assert.rejects(version.startAsync(), /exited: true/);
+      await assert.rejects(version.startAsync(), /recorded/);
 
-      const given = launch().filter(t => t.startsWith("--data-dir="));
       assert.equal(version.data, path.join(folder, "work", kept));
-      assert.deepEqual(runner.calls.map(t => t.slice(1)), [[version.data]]);
-      assert.deepEqual(given, [`--data-dir=${path.join(folder, "work", "data")}`]);
+      assert.deepEqual(runner.calls.map(u => u.slice(1)), [[version.data]]);
+      assert.deepEqual(launched, [path.join(folder, "work", "data")]);
     });
 });
