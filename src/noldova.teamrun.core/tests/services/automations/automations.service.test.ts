@@ -2844,6 +2844,35 @@ export class AutomationsServiceTests {
   }
 
   @TestMethod
+  @TestData("file")
+  @TestData("database")
+  public async saysThatTheHoldCouldNotBeReadWhenARunIsStartedByHandAndStartsItOnceItCan(unread: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { automations } = await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+    const params = new AutomationIdParams(automations[0]?.id ?? "");
+    const mark = AutomationsServiceTests.markOf(host);
+    await host.automations.holdAsync(new AutomationHoldParams(false));
+    const listed = AutomationsServiceTests.holdOf(await host.automations.listAsync());
+
+    if (unread === "file")
+      symlinkSync(mark, mark, "junction");
+    else
+      await AutomationsServiceTests.executeAsync(host, "UPDATE preferences SET json = '{}' WHERE json LIKE '%isHeld%'");
+    const refused = await Assert.throwsAsync(() => host.automations.runNowAsync(params), ServiceException);
+    if (unread === "file")
+      unlinkSync(mark);
+    else
+      await AutomationsServiceTests.executeAsync(host, "UPDATE preferences SET json = '{\"isHeld\":false}' WHERE json = '{}'");
+    const started = await host.automations.runNowAsync(params);
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("false,false,false", listed);
+    Assert.areEqual(ErrorCode.Conflict, refused.info.name);
+    Assert.areEqual("This didn't start, because TeamRun couldn't read whether all automations are stopped. Try again later.", refused.message);
+    Assert.areEqual(1, started.runs.length);
+  }
+
+  @TestMethod
   @TestData(true, "true,false,false")
   @TestData(false, "false,false,false")
   public async showsAStopOrAResumeThatIsSavedWhileAListStillReadsTheStateBeforeIt(isHeld: boolean, expected: string): Promise<void> {

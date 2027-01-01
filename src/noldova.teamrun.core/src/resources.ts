@@ -245,6 +245,8 @@ export class Resources {
   public static readonly automationsFull: string = `There are 50 ${ProtocolResources.automationsWord} already. Delete one first.`;
   public static readonly automationTimePassed: string = "That time has passed. Choose a later one.";
   public static readonly automationsAreHeld: string = `All ${ProtocolResources.automationsWord} are stopped. Resume them first.`;
+  public static readonly automationsHoldUnread: string =
+    `This didn't start, because TeamRun couldn't read whether all ${ProtocolResources.automationsWord} are stopped. Try again later.`;
   public static readonly automationsNotAllStopped: string = "Some runs couldn't be stopped and may still work.";
   public static readonly automationStillWorks: string = "Its last run still works.";
   public static readonly automationsBusy: string = `Two ${ProtocolResources.automationsWord} already work. Try again when one is done.`;

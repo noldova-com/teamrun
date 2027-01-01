@@ -6577,7 +6577,7 @@ export declare class AutomationsPayload {
   public readonly isHoldUnsaved: boolean;
   /** Whether a stop may end when TeamRun closes, because no write of it, to the database or to the file beside it, is confirmed. */
   public readonly isHoldLostOnClose: boolean;
-  /** Whether none of them starts because reading whether a person stopped them all fails. Runs that work already go on. `false` when `isHeld` is `true`. */
+  /** Whether TeamRun couldn't read whether a person stopped them all. */
   public readonly isHoldUnknown: boolean;
   /**
    * Initializes a validated instance.
@@ -6587,7 +6587,7 @@ export declare class AutomationsPayload {
    * @param areAgentsStopped Whether the app's own Stop agents is on; `false` by default.
    * @param isHoldUnsaved Whether a person's stop of them all isn't saved in the database yet; `false` by default.
    * @param isHoldLostOnClose Whether that stop may end when TeamRun closes; `false` by default.
-   * @param isHoldUnknown Whether none starts because reading whether a person stopped them all fails; `false` by default.
+   * @param isHoldUnknown Whether TeamRun couldn't read whether a person stopped them all; `false` by default.
    * @throws ArgumentException when a value does not fit its field.
    */
   public constructor(automations: readonly Automation[], runs: readonly AutomationRun[], isHeld: boolean, areAgentsStopped?: boolean, isHoldUnsaved?: boolean,

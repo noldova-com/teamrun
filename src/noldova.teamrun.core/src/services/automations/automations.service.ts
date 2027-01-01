@@ -197,8 +197,9 @@ export class AutomationsService implements IAutomationsService {
     return this.changeAsync(async () => {
       await this.settleAsync();
       const automation = await this.requireAsync(params.automationId);
-      if (await this.isHeldAsync())
-        throw new ServiceException(ErrorCode.Conflict, Resources.automationsAreHeld, []);
+      const refusal = await this.refusalAsync();
+      if (!Object.isNull(refusal))
+        throw new ServiceException(ErrorCode.Conflict, refusal, []);
       const runs = await this.store.listRunsAsync();
       if (runs.some(t => t.automationId === automation.id && t.isOpen))
         throw new ServiceException(ErrorCode.Conflict, Resources.automationStillWorks, []);
@@ -384,7 +385,16 @@ export class AutomationsService implements IAutomationsService {
   }
 
   private async isHeldAsync(): Promise<boolean> {
-    return this.isStopping || this.engine.areAgentsStopped || (await this.store.readHoldAsync()).blocksStarts;
+    return !Object.isNull(await this.refusalAsync());
+  }
+
+  private async refusalAsync(): Promise<string | null> {
+    if (this.isStopping || this.engine.areAgentsStopped)
+      return Resources.automationsAreHeld;
+    const { isHeld, isUnknown } = await this.store.readHoldAsync();
+    if (isHeld)
+      return Resources.automationsAreHeld;
+    return isUnknown ? Resources.automationsHoldUnread : null;
   }
 
   private async moveToZoneAsync(): Promise<boolean> {

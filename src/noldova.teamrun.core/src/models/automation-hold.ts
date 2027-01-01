@@ -19,10 +19,6 @@ export class AutomationHold {
     this.isUnknown = isUnknown;
   }
 
-  public get blocksStarts(): boolean {
-    return this.isHeld || this.isUnknown;
-  }
-
   public get key(): string {
     return [this.isHeld, this.isUnsaved, this.isLostOnClose, this.isUnknown].join();
   }
