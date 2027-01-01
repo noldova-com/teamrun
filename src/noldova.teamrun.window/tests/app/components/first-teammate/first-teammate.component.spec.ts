@@ -109,6 +109,7 @@ describe("FirstTeammateComponent", () => {
 
   it("says that the chosen provider isn't signed in and starts its sign-in from the form, without a move when it changes", async () => {
     part = await FirstTeammatePart.createAsync(t => t.fail(MethodName.ProviderSignIn, "No browser"), [lab, workSignedOut]);
+    part.root.style.containerType = "inline-size";
     const signedOut = (): string | undefined => part.text(".nol-teamrun-first-teammate-signed-out");
     const chooseNow = (): boolean => part.one(".nol-teamrun-choose-now").checkVisibility({ visibilityProperty: true });
     const before = [signedOut(), chooseNow(), part.start.disabled];
@@ -119,6 +120,10 @@ describe("FirstTeammateComponent", () => {
     expect([before, [signedOut(), chooseNow(), part.start.disabled]])
       .toEqual([[undefined, true, false], [Resources.formatSignedOutKind("Codex"), false, false]]);
     AppearanceFixture.expectPixels(part.one("form").getBoundingClientRect().height, height);
+    const words = part.one(".nol-teamrun-first-teammate-signed-out").getBoundingClientRect();
+    const signIn = part.button(".nol-teamrun-step-sign-in").getBoundingClientRect();
+    AppearanceFixture.expectPixels(signIn.top + signIn.bottom, words.top + words.bottom);
+    AppearanceFixture.expectPixels(signIn.right, part.start.getBoundingClientRect().right);
     part.button(".nol-teamrun-step-sign-in").click();
     await Wait.until(() => expect(part.context.count(MethodName.ProviderSignIn)).toBe(1));
   });

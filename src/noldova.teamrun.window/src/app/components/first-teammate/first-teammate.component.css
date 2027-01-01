@@ -61,7 +61,7 @@
 
 .nol-teamrun-first-teammate-start {
   display: grid;
-  align-items: center;
+  align-items: start;
 }
 
 .nol-teamrun-first-teammate-start > * {
@@ -73,6 +73,8 @@
 }
 
 .nol-teamrun-first-teammate-sign-in {
+  --nol-teamrun-step-gap: 0;
+
   display: flex;
   flex-wrap: wrap;
   align-items: center;
