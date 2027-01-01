@@ -7,7 +7,7 @@
  */
 
 import type {
-  CreatedPullRequestList, PullRequestEndParams, PullRequestsMatch, PullRequestsMatchParams, PullRequestsOpenParams, PushedRepositoryList,
+  MissingPullRequests, PullRequestEndParams, PullRequestsMatch, PullRequestsMatchParams, PullRequestsOpenParams, PushedRepositoryList,
   TeammatePullRequestList
 } from "@noldova/teamrun.protocol";
 
@@ -15,6 +15,6 @@ export interface IBranchPushesService {
   listRepositoriesAsync(): Promise<PushedRepositoryList>;
   listOfTeammateAsync(teammateId: string): Promise<TeammatePullRequestList>;
   matchAsync(params: PullRequestsMatchParams): Promise<PullRequestsMatch>;
-  noteOpenAsync(params: PullRequestsOpenParams): Promise<CreatedPullRequestList>;
+  noteOpenAsync(params: PullRequestsOpenParams): Promise<MissingPullRequests>;
   endAsync(params: PullRequestEndParams): Promise<void>;
 }

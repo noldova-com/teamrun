@@ -17,8 +17,9 @@ export class PullRequestsOpenParams {
   public readonly path: string;
   public readonly numbers: readonly number[];
   public readonly isWhole: boolean;
+  public readonly lookedUp: readonly number[];
 
-  public constructor(host: string, path: string, numbers: readonly number[], isWhole: boolean) {
+  public constructor(host: string, path: string, numbers: readonly number[], isWhole: boolean, lookedUp: readonly number[] = []) {
     ArgumentException.throwIfNullOrWhitespace(host, Resources.hostField);
     ArgumentException.throwIfNullOrWhitespace(path, Resources.pathField);
 
@@ -26,12 +27,14 @@ export class PullRequestsOpenParams {
     this.path = path;
     this.numbers = [...numbers];
     this.isWhole = isWhole;
+    this.lookedUp = [...lookedUp];
   }
 
   public static fromJson(value: unknown, path?: string): PullRequestsOpenParams {
     const reader = JsonReader.fromValue(value, path);
     return new PullRequestsOpenParams(reader.readNonBlankString(Resources.hostField), reader.readNonBlankString(Resources.pathField),
-      reader.readNumberArray(Resources.numbersField), reader.readBoolean(Resources.isWholeField));
+      reader.readNumberArray(Resources.numbersField), reader.readBoolean(Resources.isWholeField),
+      reader.readNumberArray(Resources.lookedUpField));
   }
 
   public toJson(): JsonObject {
@@ -39,7 +42,8 @@ export class PullRequestsOpenParams {
       [Resources.hostField]: this.host,
       [Resources.pathField]: this.path,
       [Resources.numbersField]: [...this.numbers],
-      [Resources.isWholeField]: this.isWhole
+      [Resources.isWholeField]: this.isWhole,
+      [Resources.lookedUpField]: [...this.lookedUp]
     };
   }
 }

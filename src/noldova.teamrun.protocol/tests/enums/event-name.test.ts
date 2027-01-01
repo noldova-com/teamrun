@@ -35,6 +35,7 @@ export class EventNameTests {
     Assert.areEqual("ChatDeleted", EventName.ChatDeleted);
     Assert.areEqual("PullRequestCreated", EventName.PullRequestCreated);
     Assert.areEqual("PullRequestReleased", EventName.PullRequestReleased);
+    Assert.areEqual("PullRequestReopened", EventName.PullRequestReopened);
     Assert.areEqual("BranchPushed", EventName.BranchPushed);
     Assert.areEqual("TeammatePullRequestsChanged", EventName.TeammatePullRequestsChanged);
     Assert.areEqual("TeammateIssuesChanged", EventName.TeammateIssuesChanged);

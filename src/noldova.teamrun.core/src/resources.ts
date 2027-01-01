@@ -695,6 +695,7 @@ export class Resources {
   public static readonly settlePushes: string = "DELETE FROM owedPushes WHERE messageId = ?";
   public static readonly selectOwedPushes: string = "SELECT messageId FROM owedPushes ORDER BY messageId";
   public static readonly unmatchedBranchLimit: number = 20;
+  public static readonly pullRequestLookUpInterval: number = 30 * 60 * 1000;
   public static readonly hostColumn: string = "host";
   public static readonly branchColumn: string = "branch";
   public static readonly isHomeColumn: string = "isHome";

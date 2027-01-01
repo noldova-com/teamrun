@@ -130,6 +130,7 @@ import type {
   CreatedPullRequest,
   CreatedPullRequestList,
   PullRequestEndParams,
+  MissingPullRequests,
   PullRequestsOpenParams,
   WorkResult,
   PullRequestsMatch,
@@ -5931,6 +5932,7 @@ export declare class Resources {
   public static readonly selectOwedPushes: string;
   /** The most unmatched branches a match names: 20. */
   public static readonly unmatchedBranchLimit: number;
+  public static readonly pullRequestLookUpInterval: number;
   /** The host column: `host`. */
   public static readonly hostColumn: string;
   /** The branch column: `branch`. */
@@ -25551,6 +25553,15 @@ export declare class PullRequestClaims {
   public constructor(created: readonly CreatedPullRequest[], undecided: readonly string[], isGiven: boolean, unreadTexts: readonly string[]);
 }
 
+/** What a window's sightings of open pull requests gave. */
+export declare class PullRequestSightings {
+  /** The chats' ones that count as open and are missing from a whole list. */
+  public readonly missing: MissingPullRequests;
+  /** Whether one that didn't count as open does now. */
+  public readonly isReopened: boolean;
+  public constructor(missing: MissingPullRequests, isReopened: boolean);
+}
+
 /** A push a chat has now, and what the chats that had it before lost. */
 export declare class PushClaim {
   /** The push. */
@@ -25692,8 +25703,11 @@ export declare class BranchPushStore {
    * @returns Those new to a chat, those that need all their commits to decide about a pusher, and whether a teammate got a new one.
    */
   public matchAsync(found: PullRequestsMatchParams, createdAt: string, transaction: SqlTransaction): Promise<PullRequestClaims>;
-  /** Notes which of the chats' pull requests were seen open. From a whole list, gives those that were open before and aren't among the numbers, each once. */
-  public noteOpenAsync(params: PullRequestsOpenParams, transaction: SqlTransaction): Promise<readonly CreatedPullRequest[]>;
+  /**
+   * Notes which of the chats' pull requests were seen open, and when those looked up without an end are due again, which lasts until the engine ends.
+   * From a whole list, gives those that were open before, aren't among the numbers and are due, each once.
+   */
+  public noteOpenAsync(params: PullRequestsOpenParams, now: number, transaction: SqlTransaction): Promise<PullRequestSightings>;
   /** Notes that a pull request isn't open any more. Gives the chat a merge was added for, or `null` when nothing was added. */
   public endAsync(end: PullRequestEndParams, transaction: SqlTransaction): Promise<string | null>;
   /** Lists the pushed branches of a repository. */
@@ -26038,19 +26052,22 @@ export interface IBranchPushesService {
   listOfTeammateAsync(teammateId: string): Promise<TeammatePullRequestList>;
   /** Keeps open pull requests for the teammates and chats that pushed their branches. */
   matchAsync(params: PullRequestsMatchParams): Promise<PullRequestsMatch>;
-  /** Notes which of the chats' pull requests were seen open, and gives those that were open before and aren't in the repository's list when it is whole. */
-  noteOpenAsync(params: PullRequestsOpenParams): Promise<CreatedPullRequestList>;
+  /** Notes which of the chats' pull requests were seen open, and gives those to look up: open before, missing from its whole list and due. */
+  noteOpenAsync(params: PullRequestsOpenParams): Promise<MissingPullRequests>;
   /** Notes how a pull request that counted as open ended; a merged one goes into the finished work of its chat, once. */
   endAsync(params: PullRequestEndParams): Promise<void>;
 }
 
-/** Answers from the `branchPushes` table and publishes `PullRequestCreated` for each pull request new to a chat and `TeammatePullRequestsChanged` when a teammate got one. */
+/**
+ * Answers from the `branchPushes` table. Publishes `PullRequestCreated` for each pull request new to a chat, `TeammatePullRequestsChanged` when a
+ * teammate got one and `PullRequestReopened` when one counts as open again.
+ */
 export declare class BranchPushesService implements IBranchPushesService {
   public constructor(context: DatabaseContext, events: IEventSink);
   public listRepositoriesAsync(): Promise<PushedRepositoryList>;
   public listOfTeammateAsync(teammateId: string): Promise<TeammatePullRequestList>;
   public matchAsync(params: PullRequestsMatchParams): Promise<PullRequestsMatch>;
-  public noteOpenAsync(params: PullRequestsOpenParams): Promise<CreatedPullRequestList>;
+  public noteOpenAsync(params: PullRequestsOpenParams): Promise<MissingPullRequests>;
   public endAsync(params: PullRequestEndParams): Promise<void>;
 }
 

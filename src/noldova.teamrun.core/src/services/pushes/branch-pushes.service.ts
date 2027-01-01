@@ -8,8 +8,8 @@
 
 import "@noldova/context.core";
 import {
-  CreatedPullRequestList, Event, EventName, type PullRequestEndParams, PullRequestsMatch, type PullRequestsMatchParams, type PullRequestsOpenParams,
-  PushedRepositoryList, TeammatePullRequestList
+  Event, EventName, type MissingPullRequests, type PullRequestEndParams, PullRequestsMatch, type PullRequestsMatchParams, type PullRequestsOpenParams,
+  PushedRepository, PushedRepositoryList, TeammatePullRequestList
 } from "@noldova/teamrun.protocol";
 
 import type { IBranchPushesService } from "../../interfaces/i-branch-pushes.service.js";
@@ -53,8 +53,12 @@ export class BranchPushesService implements IBranchPushesService {
     return new PullRequestsMatch(unmatched.slice(0, Resources.unmatchedBranchLimit), claims.undecided, claims.unreadTexts);
   }
 
-  public async noteOpenAsync(params: PullRequestsOpenParams): Promise<CreatedPullRequestList> {
-    return new CreatedPullRequestList(await this.context.database.connection.runInTransactionAsync(t => this.context.branchPushes.noteOpenAsync(params, t)));
+  public async noteOpenAsync(params: PullRequestsOpenParams): Promise<MissingPullRequests> {
+    const { missing, isReopened } = await this.context.database.connection.runInTransactionAsync(t =>
+      this.context.branchPushes.noteOpenAsync(params, Date.now(), t));
+    if (isReopened)
+      this.events.publish(new Event(EventName.PullRequestReopened, new PushedRepository(params.host, params.path).toJson()));
+    return missing;
   }
 
   public async endAsync(params: PullRequestEndParams): Promise<void> {

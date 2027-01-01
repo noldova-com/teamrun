@@ -10,7 +10,7 @@ import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode, type SettingScope } from "@noldova/desktop.protocol";
 import { FileSaveOutcome, RuntimeRequestException } from "@noldova/desktop.window";
-import { AttachmentShare, CreatedPullRequestList, type ErrorCode, type EventName, MethodName } from "@noldova/teamrun.protocol";
+import { AttachmentShare, type ErrorCode, type EventName, MethodName, MissingPullRequests } from "@noldova/teamrun.protocol";
 
 import type { ImageDimensions } from "../../src/app/models/image-dimensions";
 import { RecordedRequest } from "./recorded-request.fixture";
@@ -33,7 +33,7 @@ export class FakeWindowPartContext extends RecordingWindowPartContext {
 
   public constructor() {
     super();
-    this.answer(MethodName.PullRequestsOpen, () => new CreatedPullRequestList([]).toJson()).answer(MethodName.PullRequestEnd, () => null);
+    this.answer(MethodName.PullRequestsOpen, () => new MissingPullRequests([], null).toJson()).answer(MethodName.PullRequestEnd, () => null);
   }
 
   public get methods(): readonly string[] {

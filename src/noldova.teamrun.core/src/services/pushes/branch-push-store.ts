@@ -10,13 +10,15 @@ import "@noldova/context.core";
 import type { DataRecord } from "@noldova/context.data";
 import { SqlQuery, type SqlTransaction } from "@noldova/context.data.sql";
 import {
-  CreatedPullRequest, type PullRequestEndParams, PullRequestHead, type PullRequestsMatchParams, type PullRequestsOpenParams, PushedRepository,
+  CreatedPullRequest, MissingPullRequests, type PullRequestEndParams, PullRequestHead, type PullRequestsMatchParams, type PullRequestsOpenParams,
+  PushedRepository,
   TeammatePullRequest
 } from "@noldova/teamrun.protocol";
 import { JsonReader } from "@noldova/context.json";
 
 import type { BranchPush } from "../../models/branch-push.js";
 import { PullRequestClaims } from "../../models/pull-request-claims.js";
+import { PullRequestSightings } from "../../models/pull-request-sightings.js";
 import { PushClaim } from "../../models/push-claim.js";
 import { Resources } from "../../resources.js";
 import type { DatabaseContext } from "../database-context.js";
@@ -24,6 +26,7 @@ import type { DatabaseContext } from "../database-context.js";
 export class BranchPushStore {
   private readonly context: DatabaseContext;
   private readonly unread: Map<string, ReadonlySet<string>> = new Map();
+  private readonly lookUps: Map<string, number> = new Map();
 
   public constructor(context: DatabaseContext) {
     this.context = context;
@@ -82,14 +85,20 @@ export class BranchPushStore {
     return new PullRequestClaims(created, undecided, isGiven, await this.context.issues.listUnreadTextsAsync(found, Date.now(), transaction));
   }
 
-  public async noteOpenAsync({ host, path, numbers, isWhole }: PullRequestsOpenParams,
-    transaction: SqlTransaction): Promise<readonly CreatedPullRequest[]> {
+  public async noteOpenAsync({ host, path, numbers, isWhole, lookedUp }: PullRequestsOpenParams, now: number,
+    transaction: SqlTransaction): Promise<PullRequestSightings> {
     const open = JSON.stringify(numbers);
-    await transaction.executeAsync(new SqlQuery(Resources.openCreatedPullRequests, [host, path, open]));
-    if (!isWhole)
-      return [];
-    return (await transaction.queryAsync(new SqlQuery(Resources.selectLeftPullRequests, [host, path, open])))
-      .map(t => CreatedPullRequest.fromReader(JsonReader.parse(t.readString(Resources.jsonColumn))));
+    const isReopened = await transaction.executeAsync(new SqlQuery(Resources.openCreatedPullRequests, [host, path, open])) > 0;
+    for (const number of numbers)
+      this.lookUps.delete(BranchPushStore.keyOf(host, path, number));
+    for (const number of lookedUp)
+      this.lookUps.set(BranchPushStore.keyOf(host, path, number), now + Resources.pullRequestLookUpInterval);
+    const left = isWhole ? (await transaction.queryAsync(new SqlQuery(Resources.selectLeftPullRequests, [host, path, open])))
+      .map(t => CreatedPullRequest.fromReader(JsonReader.parse(t.readString(Resources.jsonColumn)))) : [];
+    const waiting = left.map(t => this.lookUps.get(BranchPushStore.keyOf(host, path, t.number)) ?? now).filter(t => t > now);
+    return new PullRequestSightings(new MissingPullRequests(
+      left.filter(t => (this.lookUps.get(BranchPushStore.keyOf(host, path, t.number)) ?? now) <= now),
+      waiting.length === 0 ? null : new Date(Math.min(...waiting)).toISOString()), isReopened);
   }
 
   public async endAsync(end: PullRequestEndParams, transaction: SqlTransaction): Promise<string | null> {
@@ -148,6 +157,10 @@ export class BranchPushStore {
   private async giveAsync(pullRequest: TeammatePullRequest, isMatched: boolean, transaction: SqlTransaction): Promise<boolean> {
     return await transaction.executeAsync(new SqlQuery(Resources.insertTeammatePullRequest,
       [pullRequest.teammateId, pullRequest.url, JSON.stringify(pullRequest.toJson()), pullRequest.createdAt, isMatched ? 1 : 0, pullRequest.teammateId])) > 0;
+  }
+
+  private static keyOf(host: string, path: string, number: number): string {
+    return JSON.stringify([host, path, number]);
   }
 
   private static async addCreatedAsync(push: DataRecord, found: PullRequestsMatchParams, head: PullRequestHead, createdAt: string,

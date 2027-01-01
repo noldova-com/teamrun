@@ -12,7 +12,7 @@ import { BranchPullRequest, BranchQuery, CheckState, DeviceCode, HostAccount, Ho
   HostReference, HostReferenceList, HostSignIn, PullRequestBatchQuery, PullRequestFollow,
   PullRequestReadFailure, ReferenceState } from "@noldova/git.hosting.protocol";
 import type { JsonValue } from "@noldova/context.json";
-import { MethodName, PullRequestsOpenParams } from "@noldova/teamrun.protocol";
+import { MethodName, MissingPullRequests, PullRequestsOpenParams } from "@noldova/teamrun.protocol";
 
 import { PullRequestBranch } from "../../../src/app/models/pull-request-branch";
 import { PullRequestWatch } from "../../../src/app/services/pull-request-watch";
@@ -87,30 +87,75 @@ describe("PullRequestWatch", () => {
     expect(context.requestCount(method)).toBe(4);
   });
 
-  it("tells the engine at each read which pull requests it sees open, those of one read together, and which were merged, also after a failure", async () => {
-    const sight = new PullRequestsOpenParams("github.example.com", "noldova-com/app", [7, 5], false).toJson();
+  it("tells the engine at each read which pull requests it sees open, each as soon as it is read, and which were merged, also after a failure", async () => {
+    const sights = [7, 5].map(t => new PullRequestsOpenParams("github.example.com", "noldova-com/app", [t], false).toJson());
     const merge = { url: "https://github.com/noldova-com/app/pull/7", title: "Change 7", mergedAt: new Date(8).toISOString() };
     const unread = "Couldn't read which pull requests of noldova-com/app were merged: offline";
     context.answerModule("git-github.readReference", t => PullRequestSamples.item("app", HostReference.fromJson(t).number,
       state === ReferenceState.Open ? ReferenceState.Draft : ReferenceState.Closed).toJson()).fail(MethodName.PullRequestsOpen, "offline");
     watch.follow(feature, 5);
-    await Wait.until(() => expect(context.lines).toEqual([unread]));
-    context.answer(MethodName.PullRequestsOpen, () => ({ pullRequests: [] }));
+    await Wait.until(() => expect(context.lines).toEqual([unread, unread]));
+    context.answer(MethodName.PullRequestsOpen, () => new MissingPullRequests([], null).toJson());
     timer.fire();
     await Wait.until(() => expect(timer.waits).toHaveLength(2));
     timer.fire();
     await Wait.until(() => expect(timer.waits).toHaveLength(3));
-    expect([context.allParametersOf(MethodName.PullRequestsOpen), context.count(MethodName.PullRequestEnd)]).toEqual([[sight, sight, sight], 0]);
+    expect([context.allParametersOf(MethodName.PullRequestsOpen), context.count(MethodName.PullRequestEnd)]).toEqual([[...sights, ...sights, ...sights], 0]);
 
     state = ReferenceState.Merged;
     context.fail(MethodName.PullRequestEnd, "offline");
     timer.fire();
-    await Wait.until(() => expect(context.lines).toEqual([unread, unread]));
+    await Wait.until(() => expect(context.lines).toEqual([unread, unread, unread]));
     context.answer(MethodName.PullRequestEnd, () => null);
     timer.fire();
     await Wait.until(() => expect(timer.waits).toHaveLength(5));
 
-    expect([context.allParametersOf(MethodName.PullRequestEnd), context.count(MethodName.PullRequestsOpen)]).toEqual([[merge, merge], 3]);
+    expect([context.allParametersOf(MethodName.PullRequestEnd), context.count(MethodName.PullRequestsOpen)]).toEqual([[merge, merge], 6]);
+  });
+
+  it("tells the engine of each fresh answer before the next one comes, also when nobody follows the branch any more, and nothing once it stopped", async () => {
+    const asked = new DeferredResponse();
+    const told = (): readonly (readonly number[])[] =>
+      context.allParametersOf(MethodName.PullRequestsOpen).map(t => PullRequestsOpenParams.fromJson(t).numbers);
+    context.answerModule("git-github.readReference", () => asked.promise);
+    watch.follow(feature, 5);
+    await Wait.until(() => expect(context.requestCount("git-github.readReference")).toBe(1));
+    expect(told()).toEqual([[7]]);
+
+    watch.unfollow(feature, 5);
+    asked.resolve(PullRequestSamples.item("app", 5, ReferenceState.Open).toJson());
+    await Wait.until(() => expect(told()).toEqual([[7], [5]]));
+
+    const late = new DeferredResponse();
+    context.answerModule(method, () => late.promise);
+    const reads = context.requestCount(method);
+    watch.follow(other);
+    await Wait.until(() => expect(context.requestCount(method)).toBe(reads + 1));
+    watch.stop();
+    late.resolve(new BranchPullRequest(PullRequestSamples.item("app", 8, ReferenceState.Open), []).toJson());
+    context.answerModule(method, () => new BranchPullRequest(PullRequestSamples.item("app", 9, ReferenceState.Open), []).toJson());
+    watch = new PullRequestWatch(context, timer);
+    watch.follow(third);
+    await Wait.until(() => expect(told()).toContainEqual([9]));
+    expect(told()).toEqual([[7], [5], [9]]);
+  });
+
+  it("doesn't tell the engine of an answer it only keeps because a read failed", async () => {
+    context.answerModule("git-github.readReference", () => PullRequestSamples.item("app", 5, ReferenceState.Open).toJson());
+    const read = watch.follow(feature, 5);
+    await Wait.until(() => expect(timer.waits).toHaveLength(1));
+
+    failure = PullRequestSamples.failure("offline");
+    timer.fire();
+    await Wait.until(() => expect(timer.waits).toHaveLength(2));
+    context.answerModule(method, () => new BranchPullRequest(null, []).toJson()).answerModule("git-github.readReference", () => {
+      throw PullRequestSamples.failure("offline");
+    });
+    timer.fire();
+    await Wait.until(() => expect(timer.waits).toHaveLength(3));
+
+    expect(read()?.others.map(t => t.item.reference.number)).toEqual([5]);
+    expect(context.count(MethodName.PullRequestsOpen)).toBe(2);
   });
 
   it("reads a pull request the branch doesn't answer by its number, once for all who follow it, and keeps both when that read fails", async () => {
