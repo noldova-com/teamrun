@@ -63,6 +63,10 @@ export class BrowserPartContext extends RecordingWindowPartContext {
     };
   }
 
+  public override onDocumentLeaving(): () => void {
+    return () => undefined;
+  }
+
   public override onTabGroupClosing(): () => void {
     return () => undefined;
   }
