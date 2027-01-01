@@ -127,6 +127,7 @@ The last release opens the original once, untimed, to finish preparing it; only 
 Each copy is made only once no running program names the run's folder in its command line; when one still does after 30 seconds, or the running programs can't be listed, the comparison stops without writing a new table.
 Its cleanup then checks again, and leaves the folder to the next run only if it still can't tell that no program uses it.
 The data stands in a temporary folder, since the app's sockets need a short path, and is removed at the end: in `/tmp` on macOS and Linux, and in the user's own temporary folder on Windows.
+On Windows, run as administrator, the command writes, watches and copies the `-elevated` sibling of each data folder there, where Desktop keeps the app's data.
 It needs 22 GB of free space there, for the update database with its backup, and later for the original chats and their four copies, and 14 GB under `_build/opening/` for the four builds, so 36 GB where both are on one disk.
 On Linux, where `/tmp` can be a small one in memory, it takes `/var/tmp` when `/tmp` has too little room.
 When there isn't enough room, or a folder can't be used, the command stops before it builds anything and says how much room is needed and there, or why the folder can't be used.
