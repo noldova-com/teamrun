@@ -14508,6 +14508,11 @@ export declare class SharedSteps {
   public static startAsync(clock?: IClock): Promise<SharedSteps>;
 
   /**
+   * Begins one step: at once when no other step was taken in this turn of the event loop and none waits, and in line otherwise.
+   */
+  public static joinAsync(): Promise<void>;
+
+  /**
    * Ends the step and waits in line for the next one.
    */
   public nextAsync(): Promise<void>;
@@ -22143,8 +22148,10 @@ export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILast
 
   /**
    * @inheritdoc
+   * @param askedIn The stop of all agents the person sent the message in, or null when none held then; by default, the one that holds now. Only
+   * while that same stop holds does the message go before Resume.
    */
-  public addWaitingAsync(params: WaitingMessageAddParams, fromOutside?: boolean, signal?: AbortSignal): Promise<WaitingMessage>;
+  public addWaitingAsync(params: WaitingMessageAddParams, fromOutside?: boolean, signal?: AbortSignal, askedIn?: number | null): Promise<WaitingMessage>;
 
   /**
    * @inheritdoc

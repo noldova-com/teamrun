@@ -41,7 +41,8 @@ It can't see where between two looks a hold began, so it gives the time as a ran
 A statement has its request's name only while the request is being answered, so not in the reply a send started.
 What it doesn't measure, such as the work of another module in the same runtime, counts as other work; the line names only methods, events, and statements by their verb and table.
 `HeldTimer` waits as much longer as the thread was held meanwhile; the folder checks and the ACP providers wait on it, so a hold never counts as a folder or an agent that didn't answer.
-Work that many chats can ask for at once, such as reading a long chat for a hand-over or starting a reply, waits in one line for each next step (`SharedSteps`), so requests are answered between any two of them.
+Work that many chats can ask for at once, such as reading a long chat for a hand-over, saving a sent message or starting a reply, waits in one line for each next step (`SharedSteps`), so requests are answered between any two of them.
+A sent message and a reply that starts go on at once when no other such step was taken in the same turn of the event loop (`SharedSteps.joinAsync`); a teammate's own send never waits, since its turn may end meanwhile.
 Once a change has waited 5 seconds, `DiskWaitNotice` posts `teamrun.diskWaiting`, and dismisses it when no change waits that long any more.
 While one of them returns a message from the queue that was taken back, the notice also says that a restart before then may still send it.
 From the moment a message the person sends reaches the engine until it is on the disk, `SavingSends` can take it back: Stop, the end of its request or the stop of one of its replies refuses the send at once and undoes it in a transaction of its own, with its replies, its files, the title it gave the chat, the teammates it brought into it and the flags it answered.
@@ -4202,6 +4203,7 @@ This section is the design for TeamRun's MCP server: the server, the member toke
   Core skips the sub-agents it stopped and idle compactions.
   While agents are stopped, `WaitingMessagesPayload.notices` names each Ready wake of the chat, and the window lists them above the waiting messages with "Waits for Resume".
   A message the person sends while agents are stopped starts its reply, with the replies that reply hands on to, and Noldova Desktop refuses their tool calls until Resume; a turn its provider starts on its own afterwards is declined like any other.
+  What counts is the moment the person sends it: one sent before a stop, the first or another, that still waits in line (`SharedSteps`) is stored, but its reply, or its place in the queue, waits for Resume.
   Send now sends a waiting message while agents are stopped only when the window asks, whoever queued it, and only then stops the chat's running replies; from another client the message waits for Resume.
   It lets the message go only once the change is saved and neither another stop nor another client's edit of the message came meanwhile (`OpenAsk`), so a Send now that failed leaves it waiting.
   The message waits while such an edit is being saved; when that save fails, the Send now holds again, and the message is tried at once.

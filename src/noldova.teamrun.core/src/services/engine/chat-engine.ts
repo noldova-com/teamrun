@@ -270,6 +270,7 @@ import type { ProviderKindRegistry } from "../provider-kinds/provider-kind-regis
 import { DatabaseDamage } from "../messages/database-damage.js";
 import { NodeTimer } from "../node-timer.js";
 import { AccountLimits } from "../sustain/account-limits.js";
+import { SharedSteps } from "../shared-steps.js";
 import { AccountOrders } from "../sustain/account-orders.js";
 import { SustainRouter } from "../sustain/sustain-router.js";
 import { SustainAttempts } from "../sustain/sustain-attempts.js";
@@ -744,6 +745,7 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
   }
 
   public async sendOrQueueAsync(params: MessageSendParams, signal?: AbortSignal, commandLine: boolean = false): Promise<MessageSendOutcome> {
+    const askedIn = this.state.agentStops.current;
     try {
       return MessageSendOutcome.ofSent(await this.sendAsync(params, signal, commandLine));
     }
@@ -751,11 +753,12 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
       if (!(error instanceof ReplyInProgressException) || !Object.isNull(params.senderToken))
         throw error;
     }
-    return MessageSendOutcome.ofWaiting(await this.addWaitingAsync(new WaitingMessageAddParams(params, MessageDelivery.Queue), commandLine, signal));
+    return MessageSendOutcome.ofWaiting(await this.addWaitingAsync(new WaitingMessageAddParams(params, MessageDelivery.Queue), commandLine, signal, askedIn));
   }
 
-  public addWaitingAsync(params: WaitingMessageAddParams, fromOutside: boolean = false, signal?: AbortSignal): Promise<WaitingMessage> {
-    return this.waitingSends.addWaitingAsync(params, fromOutside, signal);
+  public addWaitingAsync(params: WaitingMessageAddParams, fromOutside: boolean = false, signal?: AbortSignal,
+    askedIn: number | null = this.state.agentStops.current): Promise<WaitingMessage> {
+    return this.waitingSends.addWaitingAsync(params, fromOutside, signal, askedIn);
   }
 
   public listRemindersAsync(params: ChatIdParams): Promise<ChatRemindersPayload> {
@@ -2562,11 +2565,14 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     const reply = item.message;
     try {
       if (!item.run.isCancelled && !item.isEnded && Object.isNull(item.wake)) {
+        await SharedSteps.joinAsync();
         const chat = await this.chats.findAsync(reply.chatId);
         const checked = checks.get(folder.path) ?? (Object.isNullOrUndefined(chat?.attachedFolder)
           ? this.projects.checkFolderAsync(folder.path, chat?.projectId ?? null) : this.projects.checkAttachedFolderAsync(folder.path));
         checks.set(folder.path, checked);
-        await this.replyTurns.failIfUnableAsync(item, folder, await checked, !Object.isNullOrUndefined(chat?.attachedFolder));
+        const state = await checked;
+        await SharedSteps.joinAsync();
+        await this.replyTurns.failIfUnableAsync(item, folder, state, !Object.isNullOrUndefined(chat?.attachedFolder));
       }
       if (item.run.isCancelled)
         await this.replyStops.stopAsync(item);

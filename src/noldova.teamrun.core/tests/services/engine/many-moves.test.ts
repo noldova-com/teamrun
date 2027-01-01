@@ -13,7 +13,7 @@ import { type Chat, DetailKind, Harness, Message, MessageAuthor, MessageDetail, 
   Provenance, RequestedSettings, TeammateCreateParams, TeammateFallback, TeammateUpdateParams } from "@noldova/teamrun.protocol";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
-import { LongestHold } from "../../fixtures/longest-hold.fixture.js";
+import { WorkInTurns } from "../../fixtures/work-in-turns.fixture.js";
 
 @TestClass
 export class ManyMovesTests {
@@ -22,12 +22,23 @@ export class ManyMovesTests {
   private static readonly time: string = "2026-01-01T00:00:00.000Z";
 
   @TestMethod
-  public async neverHoldsTheRuntimeLongWhileManyTeammatesWithLongChatsMoveAtOnce(): Promise<void> {
+  public async takesTurnsWhenManyTeammatesWithLongChatsMoveAtOnce(): Promise<void> {
+    const alone = await ManyMovesTests.moveAsync(1);
+    const together = await ManyMovesTests.moveAsync(ManyMovesTests.chats);
+
+    Assert.isTrue(alone.mostStatements > 0 && alone.mostCharacters > 0);
+    Assert.isTrue(together.mostStatements < alone.mostStatements * ManyMovesTests.chats / 2,
+      `${together.mostStatements} statements in one turn, ${alone.mostStatements} for one chat`);
+    Assert.isTrue(together.mostCharacters < alone.mostCharacters * 2,
+      `${together.mostCharacters} characters read in one turn, ${alone.mostCharacters} for one chat`);
+  }
+
+  private static async moveAsync(chats: number): Promise<WorkInTurns> {
     await using host = await CoreHost.createAsync();
     const work = await host.createProviderAsync("fake", "Work");
     const spare = await host.createProviderAsync("fake", "Spare");
     const sends: MessageSendParams[] = [];
-    for (let index = 0; index < ManyMovesTests.chats; index++) {
+    for (let index = 0; index < chats; index++) {
       const chat = await host.createChatAsync();
       const created = await host.teammates.createAsync(
         new TeammateCreateParams(`Bob${index}`, "Implement carefully", work.id, Harness.Provider, "model-b", "low"));
@@ -38,16 +49,16 @@ export class ManyMovesTests {
     }
     host.adapter.limits.set(work.id, new UsageLimit(new Date(host.timer.now() + 3_600_000).toISOString()));
 
-    const hold = new LongestHold();
+    const turns = new WorkInTurns(host.context.database.connection);
     await Promise.all(sends.map(t => host.engine.sendAsync(t)));
     await host.engine.waitForIdle();
-    const longest = hold.end();
+    turns.end();
 
     const answered = host.adapter.requests.filter(t => t.provider?.id === spare.id);
-    Assert.areEqual(ManyMovesTests.chats, answered.length);
+    Assert.areEqual(chats, answered.length);
     const newest = `src/${ManyMovesTests.replies - 1}.ts`;
     Assert.isTrue(answered.every(t => t.prompt.includes(newest)));
-    Assert.isTrue(longest < 200, `Timing test: the runtime was held for ${longest} ms.`);
+    return turns;
   }
 
   private static async fillAsync(host: CoreHost, chat: Chat, transaction: SqlTransaction): Promise<void> {
