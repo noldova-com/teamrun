@@ -82,11 +82,11 @@ Only its update checks, to `updates.teamrun.noldova.com`:
 
 - A check names TeamRun's version, your system and your processor, such as `teamrun/0.0.8 (win32; x64)`.
   It carries no cookie, account, install number or file path.
-- The first check of each day adds `daily`, so Noldova can count how many copies are in use each day, by version, system and processor.
+- A check can also send the word `daily`, which helps us estimate how many copies are in use, by version, system and processor.
 - Settings' **Check for updates** decides when: **Automatically**, **Only at start**, or **Only when I ask**, which sends a check only when you choose Check for updates.
 - An update itself downloads from GitHub's release file hosts, `release-assets.githubusercontent.com` and `objects.githubusercontent.com`.
 
-That check, with its once-a-day count, is all TeamRun sends Noldova: no crash reports, and nothing of your chats.
+That check is all TeamRun sends Noldova: no crash reports, and nothing of your chats.
 When a window stops responding, TeamRun offers to wait or reload it; when its page stops, it offers to reload it or quit, and offers its log folder if it stops again within 10 seconds of a reload.
 Nothing is sent.
 
