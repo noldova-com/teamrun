@@ -108,6 +108,7 @@ export interface IAcpAgent {
   listsToolsBeforeSession?(initialized: JsonReader): boolean;
   readUntrustedFolder?(initialized: JsonReader, environment: NodeJS.ProcessEnv, workingDirectory: string | null): string | null;
   readMissingTools?(initialized: JsonReader): string | null;
+  readInheritedModeAsync?(environment: NodeJS.ProcessEnv, workingDirectory: string | null): Promise<string | null>;
   readHomeInstructions?(environment: NodeJS.ProcessEnv, workingDirectory: string | null): string | null;
   readRefusal?(text: string): Error | null;
   isLimitNotice?(text: string): boolean;

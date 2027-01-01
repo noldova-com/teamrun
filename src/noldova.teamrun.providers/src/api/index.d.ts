@@ -6320,6 +6320,12 @@ export declare class Resources {
   public static readonly grokAskModeDescription: string;
   /** The id of Grok's Always-approve, its `--permission-mode` value `bypassPermissions`, listed as unrestricted and run once the person confirmed it. */
   public static readonly grokAlwaysApproveMode: string;
+  /** The permission modes of Claude Code's settings in which Grok runs commands without asking: `bypassPermissions` and `auto`. */
+  public static readonly grokLooseningModes: readonly string[];
+  /** The field of Claude Code's settings that holds its permission settings: `permissions`. */
+  public static readonly claudePermissionsField: string;
+  /** The field of Claude Code's settings that names its permission mode: `defaultMode`. */
+  public static readonly claudeDefaultModeField: string;
   /** The name of `grokAlwaysApproveMode`: Always-approve. */
   public static readonly grokAlwaysApproveModeName: string;
   /** What `grokAlwaysApproveMode` allows. */
@@ -8505,6 +8511,26 @@ export declare class Resources {
    * @returns Such as "Cursor's plan couldn't be read, so TeamRun cancelled it: $.plan is blank".
    */
   public static formatPlanUnread(provider: string, error: string): string;
+  /**
+   * Formats the reason a Grok chat that asks the person can't run: a permission setting Grok also reads lets it run commands without asking.
+   * @param file The settings file that names the mode.
+   * @returns Such as "The setting "defaultMode" in /home/ada/.claude/settings.json lets Grok run commands without asking, also in Default. Change that
+   * setting, or choose Always-approve for Grok.".
+   */
+  public static formatGrokInheritedMode(file: string): string;
+  /**
+   * Formats the error of a turn that ended before its prompt was sent.
+   * @param reason The reason, a sentence of its own.
+   * @returns "Your message wasn't sent.", then the reason.
+   */
+  public static formatMessageNotSent(reason: string): string;
+  /**
+   * Notes on a woken reply that TeamRun stopped it, since a permission setting the provider read as its session opened lets it run commands without
+   * asking and the chat's mode asks.
+   * @param reason The reason, a sentence of its own.
+   * @returns "TeamRun stopped this reply before it ran any tool.", then the reason.
+   */
+  public static formatWakeStoppedForInheritedMode(reason: string): string;
   /**
    * Notes on a woken reply that TeamRun stopped it before any tool, since the provider was started to approve its own tools and the chat's mode or Plan
    * first now asks for less; the session is closed, so the next message starts the provider again.
@@ -17926,6 +17952,14 @@ export interface IAcpAgent {
   readMissingTools?(initialized: JsonReader): string | null;
 
   /**
+   * Reads, before a chat turn's session opens, whether a permission setting of another provider that the agent also reads lets it run commands without
+   * asking: the reason for the chat, or `null` when none is found, which doesn't say that the agent asks. Absent for an agent that reads no such setting.
+   * @param environment The environment the turn launched the agent with.
+   * @param workingDirectory The turn's folder, or `null` for the agent's own.
+   */
+  readInheritedModeAsync?(environment: NodeJS.ProcessEnv, workingDirectory: string | null): Promise<string | null>;
+
+  /**
    * Reads the instruction files the agent's tool doesn't read itself in TeamRun: the person's own from their home, and the project's where the tool
    * reads none of those either. The adapter puts them ahead of the teammate role in a new session's first prompt, and again in the first prompt after
    * a compaction, since the session keeps its prompts in its history.
@@ -19140,6 +19174,8 @@ export declare class GrokAgent implements IAcpAgent {
   public constructor(command: ProcessCommand | null, environment: NodeJS.ProcessEnv, formerProfileDirectory: string, locate?: () => ProcessCommand | null,
     home?: GrokHome, shortHome?: GrokShortHome, launchDirectory?: string);
 
+  /** Reads {@link GrokInheritedMode}'s files. */
+  public readInheritedModeAsync(environment: NodeJS.ProcessEnv, workingDirectory: string | null): Promise<string | null>;
   /**
    * Launches Grok in the provider's Grok home, with `GrokEnvironment`, from the turn's folder, or the launch folder without one, with
    * `--permission-mode bypassPermissions` for Always-approve and `--permission-mode default` otherwise, and without its own sub-agents in a read-only
@@ -21404,6 +21440,22 @@ export declare class GrokMcpServersReader implements IAcpOwnMcpServersReader {
    * @throws JsonException when `servers` isn't a list or a server has no name.
    */
   public read(answer: JsonValue): readonly OwnMcpServer[];
+}
+
+/**
+ * The permission mode Grok takes from Claude Code's settings: `permissions.defaultMode`, else a top-level `defaultMode`, in `.claude/settings.local.json`
+ * and `.claude/settings.json` of the chat's folder and each folder above it up to the repository's root, then of the person's home. The first file that
+ * names a mode decides. Grok leaves out a project's files in a folder the person doesn't trust, so the home's files are also read alone.
+ */
+export declare class GrokInheritedMode {
+  /**
+   * Finds the file whose mode lets Grok run commands without asking, `bypassPermissions` or `auto`. A file that is missing, can't be read or isn't
+   * JSON names no mode.
+   * @param environment The environment Grok is launched with, for the person's home folder.
+   * @param workingDirectory The chat's folder, or `null` for the home's files only.
+   * @returns The file's path, or `null` when none names such a mode.
+   */
+  public static readAsync(environment: NodeJS.ProcessEnv, workingDirectory: string | null): Promise<string | null>;
 }
 
 /**

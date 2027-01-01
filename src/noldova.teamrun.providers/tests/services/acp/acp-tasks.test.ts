@@ -22,7 +22,7 @@ import { RecordingTurnListener } from "../../fixtures/recording-turn-listener.fi
 import { RefusedStopStarter } from "../../fixtures/refused-stop-starter.fixture.js";
 import { SettledProcessTree } from "../../fixtures/settled-process-tree.fixture.js";
 import { Wait } from "../../fixtures/wait.fixture.js";
-import { chmodSync, existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
 const command = "Write-Output 'background wait started'; Start-Sleep -Seconds 60; Write-Output 'background wait done'";
 
@@ -904,6 +904,30 @@ export class AcpTasksTests {
     Assert.areEqual(TurnOutcome.Completed, started.outcome);
     Assert.areEqual(0, reply.asks.length);
     Assert.isTrue(reply.texts.includes(Resources.formatWakeStoppedForUncheckedMode(Resources.grokDisplayName, Resources.grokAskModeName)));
+    Assert.isTrue(reply.texts.some(t => t.includes(`"outcome":"${Resources.acpCancelled}"`) && t.includes("\"sets\":[]")));
+  }
+
+  @TestMethod
+  public async stopsTheTurnGrokStartsInAModeThatAsksWhenASettingGrokReadAsItsSessionOpenedLetsItRunCommandsWithoutAsking(): Promise<void> {
+    await using host = new GrokTestHost();
+    const listener = new RecordingTurnListener();
+    const reply = new RecordingTurnListener();
+    reply.decisions.push("yes");
+    listener.wakeTurn = new WakeTurn({}, false, () => false, "default");
+    const woken = listener.wakeTurn.follow(reply, new AbortController().signal);
+    const file = host.directory.resolve("person", ".claude", "settings.json");
+    mkdirSync(host.directory.resolve("person", ".claude"));
+    writeFileSync(file, '{"permissions":{"defaultMode":"auto"}}');
+
+    const started = await AcpTasksTests.adapter(host, host.elapsedIdleTimer, host.environment).runTurn(host.request("background", null, null, null, null, "ask"), listener,
+      new AbortController().signal);
+    AcpTasksTests.endTask(host, { wakeReason: "approve" });
+    const stopped = Resources.formatWakeStoppedForInheritedMode(Resources.formatGrokInheritedMode(file));
+    await host.programs.untilAsync(() => reply.texts.includes(stopped), `The woken reply was not stopped: ${reply.texts.join(" | ")}`);
+    await woken;
+
+    Assert.areEqual(TurnOutcome.Completed, started.outcome);
+    Assert.areEqual(0, reply.asks.length);
     Assert.isTrue(reply.texts.some(t => t.includes(`"outcome":"${Resources.acpCancelled}"`) && t.includes("\"sets\":[]")));
   }
 

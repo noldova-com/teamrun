@@ -15,7 +15,7 @@ import "@noldova/context.core";
 import { JsonException, type JsonObject, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { Resources as CoreResources, ForkRequest, McpEndpoint, OfferedSettings, SessionTokens, SharedMcpFailureKind, SharedMcpValues, type TurnDetail, TurnOutcome,
-  TurnRequest, TurnSteer, TurnTools } from "@noldova/teamrun.core";
+  TurnRequest, type TurnResult, TurnSteer, TurnTools } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 import { AuthStatus, ChatMemberSettings, DetailKind, InstructionKey, MessageAttachment, Provider, ProviderAbility, ReplyAction, type ReplyUsage, RequestedSettings,
   SharedMcpServerDefinition, SharedMcpTransport } from "@noldova/teamrun.protocol";
@@ -1987,6 +1987,36 @@ export class GrokAdapterTests {
 
     Assert.areEqual(`${TurnOutcome.Failed}:${Resources.formatModeUnavailable(Resources.grokDisplayName, "Ask")}|${TurnOutcome.Completed} {"gate":{}}`,
       `${asked.outcome}:${String(asked.error)}|${chatted}`);
+  }
+
+  @TestMethod
+  public async sendsNoMessageInAModeThatAsksWhileASettingGrokAlsoReadsLetsItRunCommandsWithoutAsking(): Promise<void> {
+    await using host = new GrokTestHost();
+    const adapter = host.createAdapter();
+    const before = await GrokAdapterTests.runInAsync(host, adapter, "default", false, null);
+    const resumed = before.turn.nativeSessionId;
+    const file = host.directory.resolve("person", ".claude", "settings.json");
+    mkdirSync(host.directory.resolve("person", ".claude"));
+    writeFileSync(file, '{"permissions":{"defaultMode":"bypassPermissions"}}');
+
+    const refused = [await GrokAdapterTests.runInAsync(host, adapter, "default", false, resumed), await GrokAdapterTests.runInAsync(host, adapter, null, false, null),
+      await GrokAdapterTests.runInAsync(host, adapter, "plan", false, null), await GrokAdapterTests.runInAsync(host, adapter, "ask", true, null)];
+    const run = [await GrokAdapterTests.runInAsync(host, adapter, "ask", false, null), await GrokAdapterTests.runInAsync(host, adapter, "bypassPermissions", false, null)];
+    writeFileSync(file, '{"permissions":{"defaultMode":"default"}}');
+    const after = await GrokAdapterTests.runInAsync(host, adapter, "default", false, resumed);
+
+    const unsent = `${TurnOutcome.Failed}:Your message wasn't sent. The setting "defaultMode" in ${file} lets Grok run commands without asking, also in Default. `
+      + "Change that setting, or choose Always-approve for Grok.:0";
+    Assert.areEqual(Array.from({ length: 4 }, () => unsent).join("\n"), refused.map(t => `${t.turn.outcome}:${String(t.turn.error)}:${String(t.starts)}`).join("\n"));
+    Assert.areEqual(Array.from({ length: 4 }, () => `${TurnOutcome.Completed}:1`).join(" "), [before, ...run, after].map(t => `${t.turn.outcome}:${String(t.starts)}`).join(" "));
+  }
+
+  private static async runInAsync(host: GrokTestHost, adapter: GrokAdapter, mode: string | null, planFirst: boolean,
+    resume: string | null): Promise<{ readonly turn: TurnResult; readonly starts: number }> {
+    const listener = new RecordingTurnListener();
+    const turn = await adapter.runTurn(new TurnRequest(null, host.directory.path, "methods", new RequestedSettings("grok", null, null, null, mode, planFirst), resume), listener,
+      new AbortController().signal);
+    return { turn, starts: listener.starts.length };
   }
 
   private static async gateAsync(host: GrokTestHost, adapter: GrokAdapter, prompt: string, mode: string): Promise<string> {

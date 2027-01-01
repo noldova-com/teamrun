@@ -334,6 +334,7 @@ export class AcpAdapter implements IProviderAdapter {
     let launchEnvironment: NodeJS.ProcessEnv = this.agent.baseEnvironment;
     let sessionId: string | null = null;
     let hooked = true;
+    let inherited: string | null = null;
     let observed = new ObservedSettings(kindId, null, null, null);
     let confirming: Promise<boolean> | null = null;
     const interruptWait = new AbortController();
@@ -399,8 +400,10 @@ export class AcpAdapter implements IProviderAdapter {
       const unchecked = hooked ? undefined : this.readOnlyModeOf(planned);
       woken.switchingMode(this.keepsLaunchMode(request, planned)
         ? this.stopWakeAsync(client, sessionId, t, Resources.formatWakeStoppedForLaunchMode(this.descriptor.displayName))
-        : Object.isUndefined(unchecked) ? this.switchWakeMode(client, sessionId, t, planned)
-          : this.stopWakeAsync(client, sessionId, t, Resources.formatWakeStoppedForUncheckedMode(this.descriptor.displayName, unchecked.name)));
+        : !Object.isUndefined(unchecked) ? this.stopWakeAsync(client, sessionId, t, Resources.formatWakeStoppedForUncheckedMode(this.descriptor.displayName, unchecked.name))
+          : !Object.isNull(inherited) && this.asksPerson(planned)
+            ? this.stopWakeAsync(client, sessionId, t, Resources.formatWakeStoppedForInheritedMode(inherited))
+            : this.switchWakeMode(client, sessionId, t, planned));
       return woken;
     },
       t => client?.notify(Resources.acpSessionCancel, { sessionId: t }), (reason, session, seen) => this.wakeResult(reason, session, seen), this.descriptor.displayName,
@@ -446,6 +449,9 @@ export class AcpAdapter implements IProviderAdapter {
       hooked = Object.isUndefined(this.agent.toolGate) || !Object.isNull(this.agent.toolGate.metaOf(initialized));
       if (!Object.isUndefined(readOnlyMode) && !hooked)
         throw new SettingUnavailableException(Resources.formatModeUnavailable(this.descriptor.displayName, readOnlyMode.name));
+      inherited = await this.agent.readInheritedModeAsync?.({ ...launchEnvironment, ...request.environment }, request.workingDirectory) ?? null;
+      if (!Object.isNull(inherited) && this.asksPerson(request))
+        throw new SettingUnavailableException(Resources.formatMessageNotSent(inherited));
       if (this.agent.authenticates && !this.canAuthenticate(initialized))
         throw new SignInException(this.agent.formatSignIn(request.provider));
       if (Object.isNull(taken))
@@ -1115,6 +1121,10 @@ export class AcpAdapter implements IProviderAdapter {
 
   private readOnlyModeOf(asked: TurnRequest): ProviderMode | undefined {
     return this.agent.modes.find(t => t.id === asked.requested.mode && t.readOnly && t.id !== this.planMode);
+  }
+
+  private asksPerson(planned: TurnRequest): boolean {
+    return planned.requested.mode !== this.agent.launchMode && Object.isUndefined(this.readOnlyModeOf(planned));
   }
 
   private static wakePolicyOf(asked: TurnRequest, wake: WakeTurn): TurnRequest {

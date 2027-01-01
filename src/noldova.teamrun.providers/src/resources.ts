@@ -2413,6 +2413,9 @@ export class Resources {
   public static readonly grokAskModeName: string = "Ask";
   public static readonly grokAskModeDescription: string = "Reads and answers, and changes nothing.";
   public static readonly grokAlwaysApproveMode: string = "bypassPermissions";
+  public static readonly grokLooseningModes: readonly string[] = [Resources.grokAlwaysApproveMode, "auto"];
+  public static readonly claudePermissionsField: string = "permissions";
+  public static readonly claudeDefaultModeField: string = "defaultMode";
   public static readonly grokAlwaysApproveModeName: string = "Always-approve";
   public static readonly grokAlwaysApproveModeDescription: string = "Approves tool calls without asking; deny rules, hooks and some shell ask rules still apply.";
   public static readonly opencodeBuildMode: string = "build";
@@ -5350,6 +5353,19 @@ export class Resources {
 
   public static formatModeUnavailable(kind: string, mode: string): string {
     return `${kind} doesn't offer the mode ${mode} in this session. Choose another mode for the teammate.`;
+  }
+
+  public static formatGrokInheritedMode(file: string): string {
+    return `The setting "${Resources.claudeDefaultModeField}" in ${file} lets ${Resources.grokDisplayName} run commands without asking, also in `
+      + `${Resources.grokDefaultModeName}. Change that setting, or choose ${Resources.grokAlwaysApproveModeName} for ${Resources.grokDisplayName}.`;
+  }
+
+  public static formatMessageNotSent(reason: string): string {
+    return `Your message wasn't sent. ${reason}`;
+  }
+
+  public static formatWakeStoppedForInheritedMode(reason: string): string {
+    return `TeamRun stopped this reply before it ran any tool. ${reason}`;
   }
 
   public static formatWakeStoppedForLaunchMode(kind: string): string {

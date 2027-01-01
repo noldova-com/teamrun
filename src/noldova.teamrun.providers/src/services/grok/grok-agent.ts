@@ -37,6 +37,7 @@ import { UsualFolder } from "../usual-folder.js";
 import { GrokEnvironment } from "./grok-environment.js";
 import { GrokShortHome } from "./grok-short-home.js";
 import { GrokHome } from "./grok-home.js";
+import { GrokInheritedMode } from "./grok-inherited-mode.js";
 import { GrokMcpBlockReader } from "./grok-mcp-block.reader.js";
 import { GrokPlanReader } from "./grok-plan.reader.js";
 import { GrokQuestionReader } from "./grok-question.reader.js";
@@ -115,6 +116,11 @@ export class GrokAgent implements IAcpAgent {
     this.home = home;
     this.shortHome = shortHome;
     this.launchDirectory = launchDirectory;
+  }
+
+  public async readInheritedModeAsync(environment: NodeJS.ProcessEnv, workingDirectory: string | null): Promise<string | null> {
+    const file = await GrokInheritedMode.readAsync(environment, workingDirectory);
+    return Object.isNull(file) ? null : Resources.formatGrokInheritedMode(file);
   }
 
   public launch(provider: Provider | null, requested: RequestedSettings | null, workingDirectory: string | null = null, _approvedTools: readonly string[] | null = null,
