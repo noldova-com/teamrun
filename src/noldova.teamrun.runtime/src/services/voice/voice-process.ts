@@ -61,11 +61,8 @@ export class VoiceProcess {
     try {
       const started = await this.context.startProcessAsync(new ProcessRequest(isBoxed ? Resources.voiceBoxProgram : process.execPath,
         isBoxed ? [...Resources.voiceBoxArguments, process.execPath, ...engine] : engine, this.folder.root, { [Resources.runAsNodeVariable]: Resources.runAsNodeValue }));
-      createInterface({ input: started.output }).on(Resources.voiceLineEvent, (t: string) => {
-        this.keep();
-        this.onMessage(JsonReader.parse(t));
-      });
-      createInterface({ input: started.errors }).on(Resources.voiceLineEvent, (t: string) => this.context.log.write(Resources.formatVoiceLog(t)));
+      createInterface({ input: started.output }).on(Resources.voiceLineEvent, (t: string) => this.read(t));
+      started.errors.resume();
       started.input.on(Resources.voiceErrorEvent, () => undefined);
       void started.exited.then(() => this.leave());
       return started;
@@ -74,6 +71,19 @@ export class VoiceProcess {
       this.leave();
       throw error;
     }
+  }
+
+  private read(line: string): void {
+    let message: JsonReader;
+    try {
+      message = JsonReader.parse(line);
+    }
+    catch {
+      void this.stopAsync();
+      return;
+    }
+    this.keep();
+    this.onMessage(message);
   }
 
   private leave(): void {
