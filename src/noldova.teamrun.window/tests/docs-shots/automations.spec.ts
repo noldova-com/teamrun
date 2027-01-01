@@ -101,8 +101,8 @@ describe("the automations page's docs shots", () => {
 
   it("shows the form of a new automation with what to do, its name, its time and its teammate, in light and dark", async () => {
     Required.of(view().querySelector<HTMLButtonElement>(".nol-teamrun-add")).click();
-    await userEvent.type(await Wait.until(() => Required.of(dialog().querySelector<HTMLElement>(".nol-teamrun-automation-text"))), work);
-    await userEvent.type(Required.of(dialog().querySelector<HTMLElement>(".nol-teamrun-automation-name")), morning);
+    await userEvent.fill(await Wait.until(() => Required.of(dialog().querySelector<HTMLElement>(".nol-teamrun-automation-text"))), work);
+    await userEvent.fill(Required.of(dialog().querySelector<HTMLElement>(".nol-teamrun-automation-name")), morning);
     await Wait.until(() => expect(dialog().querySelector(".nol-teamrun-automation-mode")?.textContent).toContain("Ask for approval"));
 
     await DocsShot.takeAsync("automations-form", dialog());
