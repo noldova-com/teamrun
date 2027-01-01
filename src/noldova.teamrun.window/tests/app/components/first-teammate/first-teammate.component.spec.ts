@@ -13,6 +13,7 @@ import { ProviderChoice } from "../../../../src/app/models/provider-choice";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { Resources } from "../../../../src/resources";
 import { FakeTerminalLauncher } from "../../../fixtures/fake-terminal-launcher.fixture";
+import { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { FirstTeammatePart } from "../../../fixtures/first-teammate-part.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { ProviderStepPart } from "../../../fixtures/provider-step-part.fixture";
@@ -24,8 +25,8 @@ describe("FirstTeammateComponent", () => {
   const earlierSignedOut = new Provider("a2", "claude", "Lab", "D:\\profiles\\lab", AuthStatus.LoggedOut, null, null, null, null, "2026-08-01T08:00:00.000Z");
   const workSignedOut = new Provider("a1", "codex", "Work", "D:\\profiles\\codex", AuthStatus.LoggedOut, null, "1.0", SampleData.timestamp, null, SampleData.timestamp);
   const labChoice = Resources.formatProviderChoice("Lab", "Claude Code");
-  const earlier = new Chat("c1", "p1", "First", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false, false, null, null, null,
-    [], [], [], null, null, [], new ChatInheritance(new RequestedSettings("codex", "gpt-5-mini", "medium"), "a1"));
+  const earlier = new Chat("c1", "p1", "First", SampleData.timestamp, SampleData.timestamp, false, null, null, false, null, false, [], false, false,
+    null, null, null, [], [], [], null, null, [], new ChatInheritance(new RequestedSettings("codex", "gpt-5-mini", "medium"), "a1"));
   let part: FirstTeammatePart;
 
   afterEach(() => part.release());
@@ -164,8 +165,10 @@ describe("FirstTeammateComponent", () => {
     { name: "gives way to a signed-in one", other: lab, expected: "Claude" },
     { name: "stays while no other is signed in either", other: earlierSignedOut, expected: "Codex" }
   ])("an earlier chat's provider that isn't signed in $name", async ({ other, expected }) => {
-    part = await FirstTeammatePart.createAsync(t => t.answer(MethodName.ChatList, u => ChatListParams.fromJson(u).projectId === "p1" ? [earlier.toJson()] : []),
-      [workSignedOut, other]);
+    const configure = (context: FakeWindowPartContext): void => {
+      context.answer(MethodName.ChatList, t => ChatListParams.fromJson(t).projectId === "p1" ? [earlier.toJson()] : []);
+    };
+    part = await FirstTeammatePart.createAsync(configure, [workSignedOut, other]);
 
     expect(part.nameField.value).toBe(expected);
   });
