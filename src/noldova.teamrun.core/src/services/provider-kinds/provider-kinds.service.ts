@@ -193,9 +193,9 @@ export class ProviderKindsService implements IProviderKindsService {
 
   public install(params: ProviderKindInstallParams): Promise<ProviderKindInstallation> {
     const installation = this.requireInstallation(params.kind);
-    const running = this.installs.get(params.kind)?.done ?? null;
-    if (!Object.isNull(running))
-      return running;
+    const running = this.installs.get(params.kind);
+    if (!Object.isNullOrUndefined(running?.done))
+      return this.joinAsync(params, running, running.done);
     const current = this.describe(params.kind, installation);
     if (current.state === ProviderKindInstallState.Installed && (Object.isNull(params.version) ? Object.isNull(current.update) : current.version === params.version))
       return Promise.resolve(current);
@@ -317,14 +317,24 @@ export class ProviderKindsService implements IProviderKindsService {
   }
 
   private async installOfferedAsync(kind: string, installation: IProviderKindInstallation, version: string): Promise<ProviderKindInstallation> {
-    if (this.lastUpdates.get(kind)?.offeredVersion !== version)
+    if (this.versions.get(kind)?.update !== version && this.lastUpdates.get(kind)?.offeredVersion !== version)
       throw new ServiceException(ErrorCode.Conflict, this.formatNotOffered(kind, version), [kind]);
     return await this.installWantedAsync(kind, installation, version);
   }
 
   private async installWantedAsync(kind: string, installation: IProviderKindInstallation, version: string): Promise<ProviderKindInstallation> {
     const run = new ProviderKindInstallRun(version);
-    const installed = await this.begin(kind, installation, run);
+    return await this.installedByAsync(kind, run, this.begin(kind, installation, run));
+  }
+
+  private async joinAsync({ kind, version }: ProviderKindInstallParams, run: ProviderKindInstallRun, done: Promise<ProviderKindInstallation>): Promise<ProviderKindInstallation> {
+    if (!Object.isNull(version) && version !== run.wanted)
+      throw new ServiceException(ErrorCode.Conflict, Resources.formatOtherVersionInstalling(this.registry.get(kind).descriptor.displayName, version), [kind]);
+    return await this.installedByAsync(kind, run, done);
+  }
+
+  private async installedByAsync(kind: string, run: ProviderKindInstallRun, done: Promise<ProviderKindInstallation>): Promise<ProviderKindInstallation> {
+    const installed = await done;
     if (run.outcome === ProviderUpdateOutcome.Superseded)
       throw new ServiceException(ErrorCode.Conflict, run.refusal, [kind]);
     return installed;

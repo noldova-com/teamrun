@@ -4966,7 +4966,9 @@ export declare class Resources {
    * What joins a unique id to `grokAsideSuffix` when an earlier one is still there, such as a running `grok.exe`: `-`.
    */
   public static readonly grokAsideSeparator: string;
+  /** Why Grok can't be installed on a system or processor that Grok publishes no build for. */
   public static readonly grokNoBuild: string;
+  /** Why Grok can't be installed on a computer without `tar`. */
   public static readonly grokNoTar: string;
   public static readonly appServerArgument: string;
   public static readonly codexConfigArgument: string;
@@ -8442,7 +8444,12 @@ export declare class Resources {
   public static formatGrokNotFoundAfterInstall(directory: string): string;
 
   /**
-   * Returns the message for a new Grok when `locate` finds a Grok that reports another version, after the earlier files were put back.
+   * Returns the message for a new Grok in its own folder that reports another version or none, after the earlier files were put back.
+   */
+  public static formatGrokNotVerified(version: string, directory: string): string;
+
+  /**
+   * Returns the message for a new Grok when `locate` finds a Grok outside its folder that reports another version, after the earlier files were put back.
    * `found` is the version it reports, or `null` when it reports none.
    */
   public static formatGrokShadowed(version: string, directory: string, path: string, found: string | null): string;
@@ -20637,7 +20644,6 @@ export declare class GrokInstaller implements IProviderKindInstallation {
    * @throws ReleaseSourceException when the version or the build can't be read or downloaded, or the download fails its check.
    * @throws InstallFailedException when Grok can't be installed on this computer, the download can't be unpacked or its program doesn't report
    * the version, a file can't be written or replaced, `locate` doesn't find the new version, or the replaced files can't all be moved back.
-   * The `cause` is the system's error when there is one.
    */
   public install(progress: (received: number, total: number) => void, signal: AbortSignal, commit?: () => void,
     chosen?: (version: string, isWithdrawn?: boolean) => void): Promise<string>;

@@ -351,6 +351,8 @@ export class GrokInstallerTests {
       const cases: readonly [string, () => LocatedExecutable | null, string][] = [
         ["other", () => new LocatedExecutable(process.execPath, ExecutableSource.Path, [other]), Resources.formatGrokShadowed("1.0.70", bin, process.execPath, "1.0.80")],
         ["silent", () => new LocatedExecutable(process.execPath, ExecutableSource.Path, [silent]), Resources.formatGrokShadowed("1.0.70", bin, process.execPath, null)],
+        ["local other", () => new LocatedExecutable(process.execPath, ExecutableSource.LocalBin, [other]), Resources.formatGrokNotVerified("1.0.70", bin)],
+        ["local silent", () => new LocatedExecutable(process.execPath, ExecutableSource.LocalBin, [silent]), Resources.formatGrokNotVerified("1.0.70", bin)],
         ["none", () => null, Resources.formatGrokNotFoundAfterInstall(bin)]
       ];
 
@@ -359,6 +361,7 @@ export class GrokInstallerTests {
         Assert.areEqual(message, (await Assert.throwsAsync(() => installer.install(() => undefined, new AbortController().signal), InstallFailedException)).message, name);
         Assert.areEqual("|", GrokInstallerTests.listing(directory.resolve("home", ".grok")), name);
       }
+      Assert.areEqual(`The new Grok in ${bin} didn't report version 1.0.70, so Grok was kept as it was. Install it again.`, Resources.formatGrokNotVerified("1.0.70", bin));
       Assert.areEqual(`TeamRun finds /usr/bin/grok, Grok 1.0.80, before the new Grok 1.0.70 in ${bin}, so Grok was kept as it was. Remove the one it finds, restart TeamRun, then install again.`,
         Resources.formatGrokShadowed("1.0.70", bin, "/usr/bin/grok", "1.0.80"));
       Assert.areEqual(`TeamRun finds /usr/bin/grok before the new Grok 1.0.70 in ${bin}, so Grok was kept as it was. Remove the one it finds, restart TeamRun, then install again.`,

@@ -206,7 +206,8 @@ export class ProviderDialogComponent {
     this.error.set(null);
     const report = (message: string): void => this.error.set(message);
     if (!Object.isNull(row.installation)) {
-      void this.store().installKind(row.kind.id, report);
+      const { update } = row.installation;
+      void (Object.isNull(update) ? this.store().installKind(row.kind.id, report) : this.store().updateKind(row.kind.id, update, report));
       return;
     }
     void this.store().installTool(row.kind.id);

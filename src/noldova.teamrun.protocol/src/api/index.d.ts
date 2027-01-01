@@ -959,7 +959,7 @@ export declare enum MethodName {
    */
   ProviderToolList = "ProviderToolList",
   /**
-   * Installs a provider, or joins the install already running for it. Parameters: `ProviderKindParams`. Result: the `ProviderKindInstallation` once
+   * Installs or updates a provider, or joins the install already running for it. Parameters: `ProviderKindInstallParams`. Result: the `ProviderKindInstallation` once
    * it ends: `Installed`, or `NotInstalled` when it was cancelled. A failed install fails the request with its reason, which the next
    * `ProviderKindInstallation` also carries.
    */
@@ -16961,8 +16961,9 @@ export declare class ProviderKindInstallParams {
   public readonly kind: string;
 
   /**
-   * The version of TeamRun's notice, or `null` for the `update` that the installation shows, or for the newest version when the provider isn't installed.
-   * An update to another version than the one shown installs nothing and fails as `Conflict`.
+   * The version to update to, as the installation's `update` or TeamRun's notice showed it, or `null` for the newest version of a provider that isn't
+   * installed. When another version is the update by then, or another one is being installed, nothing is installed and the request fails as `Conflict`.
+   * `null` for an installed provider means the `update` its installation has when the request arrives.
    */
   public readonly version: string | null;
 

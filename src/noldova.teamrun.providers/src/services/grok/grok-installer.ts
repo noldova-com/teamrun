@@ -208,7 +208,8 @@ export class GrokInstaller implements IProviderKindInstallation {
       throw new InstallFailedException(Resources.formatGrokNotFoundAfterInstall(bin));
     const now = await this.versionReader.read(installed.toCommand(), this.environment);
     if (now !== version)
-      throw new InstallFailedException(Resources.formatGrokShadowed(version, bin, installed.path, now));
+      throw new InstallFailedException(installed.source === ExecutableSource.LocalBin ? Resources.formatGrokNotVerified(version, bin)
+        : Resources.formatGrokShadowed(version, bin, installed.path, now));
     return installed.path;
   }
 

@@ -987,6 +987,7 @@ describe("ProviderDialogComponent", () => {
       expect([element().querySelector(".nol-teamrun-install"), field(".nol-teamrun-update").textContent?.trim()]).toEqual([null, "Update"]);
       field<HTMLButtonElement>(".nol-teamrun-update").click();
       await Wait.until(() => expect(context.count(MethodName.ProviderKindInstall)).toBe(2));
+      expect(context.allParametersOf(MethodName.ProviderKindInstall)).toEqual([{ kind: "antigravity" }, { kind: "antigravity", version: "1.4.0" }]);
       context.emit(EventName.ProviderKindInstallationChanged, ownCopy(ProviderKindInstallState.Installing, 420, "1.3.0").toJson());
       await settle();
 

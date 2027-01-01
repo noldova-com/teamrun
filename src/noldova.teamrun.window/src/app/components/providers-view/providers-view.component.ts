@@ -502,9 +502,9 @@ export class ProvidersViewComponent {
     void this.store.cancelInstall(kind, this.report);
   }
 
-  protected updateKind(kind: string): void {
+  protected updateKind(kind: string, version: string): void {
     this.error.set(null);
-    void this.store.installKind(kind, this.report);
+    void this.store.updateKind(kind, version, this.report);
   }
 
   protected updateOf(group: ProviderListGroup): string | null {

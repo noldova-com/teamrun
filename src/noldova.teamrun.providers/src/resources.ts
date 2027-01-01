@@ -5301,6 +5301,10 @@ export class Resources {
     return `TeamRun can't find the new Grok in ${directory}, so Grok was kept as it was. Restart TeamRun, then install it again.`;
   }
 
+  public static formatGrokNotVerified(version: string, directory: string): string {
+    return `The new Grok in ${directory} didn't report version ${version}, so Grok was kept as it was. Install it again.`;
+  }
+
   public static formatGrokShadowed(version: string, directory: string, path: string, found: string | null): string {
     return `TeamRun finds ${path}${Object.isNull(found) ? String.empty : `, Grok ${found},`} before the new Grok ${version} in ${directory}, so Grok was kept as it was. `
       + "Remove the one it finds, restart TeamRun, then install again.";
