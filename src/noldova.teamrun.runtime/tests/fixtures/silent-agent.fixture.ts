@@ -33,7 +33,7 @@ export class SilentAgent {
     switch (message.readString("method")) {
       case "initialize":
         this.respond(id, { protocolVersion: 1, authMethods: [{ id: "cached_token", name: "Grok" }], userAgent: "codex-cli/1.0.0 (fixture)",
-          agentCapabilities: { loadSession: true, promptCapabilities: { image: false } },
+          agentCapabilities: { loadSession: true, mcpCapabilities: { http: true }, promptCapabilities: { image: false } },
           _meta: { agentVersion: "1.0.30-fixture", modelState: { currentModelId: "fixture", availableModels: [{ modelId: "fixture", name: "Fixture" }] } } });
         break;
       case "authenticate":
