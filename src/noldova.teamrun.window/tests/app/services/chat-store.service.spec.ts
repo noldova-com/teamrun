@@ -3274,6 +3274,83 @@ describe("ChatStoreService", () => {
 
       expect([store.isSessionSuperseded(replies[0]), store.sessionProviderOf("c1", "alice")]).toEqual([isSuperseded, providerId]);
     });
+
+    it.each([
+      ["a reset", [true, null, undefined, 0], (id: string, sequence: number): Message => new Message(id, "c1", sequence, MessageAuthor.TeamRun, null,
+        MessageStatus.Completed, [SessionResets.note(SessionResets.payload({ teammateId: "alice" }))], null, SampleData.timestamp, null, SampleData.timestamp)],
+      ["a reply", [true, "a1", 1, 1], (id: string, sequence: number): Message => replyOf(id, sequence, "a1")]
+    ] as const)("are known with the earlier of two messages once a rewind took the later one and the rows held have neither: %s", async (_, known, messageOf) => {
+      const facts = (): readonly unknown[] => [store.isSessionSuperseded(replies[0]), store.sessionProviderOf("c1", "alice"),
+        store.chatThreadOf("c1", "alice", SampleData.provenance.requested.kind, "a1")?.sequence, store.chatSpeedOf("c1", "alice")?.sequence];
+      context.answer(MethodName.MessagePage, t => pageOf([replies[0], messageOf("e1", 1), ...numbered.slice(2)], t).toJson());
+      await store.initialize();
+      store.rememberPosition("c1", new ReadingPosition("e1", 1, 40));
+      await store.selectConversation("c1");
+      expect(await store.showLatest("c1", () => true)).toBe(true);
+      const early = facts();
+      context.emit(EventName.MessageCreated, messageOf("e5", 5).toJson());
+      context.emit(EventName.ChatRewound, new ChatRewoundPayload("c1", 5).toJson());
+
+      expect(store.history()?.held.map(t => t.id)).toEqual(["m3", "m4"]);
+      expect([early, facts()]).toEqual([known, known]);
+    });
+
+    it("go back to the earlier reply's provider once a rewind took a later reply of another one", async () => {
+      context.answer(MethodName.MessagePage, t => pageOf([...replies.slice(0, 2), ...numbered.slice(2)], t).toJson());
+      await store.initialize();
+      store.rememberPosition("c1", new ReadingPosition("r1", 1, 40));
+      await store.selectConversation("c1");
+      expect(await store.showLatest("c1", () => true)).toBe(true);
+      const providers = [store.sessionProviderOf("c1", "alice")];
+      context.emit(EventName.MessageCreated, replyOf("r5", 5, "a3").toJson());
+      providers.push(store.sessionProviderOf("c1", "alice"));
+      context.emit(EventName.ChatRewound, new ChatRewoundPayload("c1", 5).toJson());
+
+      expect(store.history()?.held.map(t => t.id)).toEqual(["m3", "m4"]);
+      expect([...providers, store.sessionProviderOf("c1", "alice")]).toEqual(["a2", "a3", "a2"]);
+    });
+
+    it.each([
+      ["ended, and the rewind keeps it", Message.fromJson({ ...replies[1].toJson(), status: MessageStatus.Running, endedAt: null,
+        provenance: new Provenance("a2", SampleData.provenance.requested, SampleData.provenance.observed, null, false).toJson() }),
+      EventName.MessageUpdated, replies[1].toJson(), 5, ["a2", 1]],
+      ["moved, and the rewind takes it at its new place", replies[1], EventName.MessagesMoved,
+        new MessagesMovedPayload("c1", [Listed.at(numbered, 2).withSequence(1), replies[1].withSequence(2)]).toJson(), 2, ["a1", undefined]]
+    ] as const)("aren't replaced by a page read before a change: one %s", async (_, stale, name, payload, from, known) => {
+      const messages = [replies[0], stale, ...numbered.slice(2)];
+      context.answer(MethodName.MessagePage, t => pageOf(messages, t).toJson());
+      await store.initialize();
+      store.rememberPosition("c1", new ReadingPosition("r1", 1, 40));
+      await store.selectConversation("c1");
+      expect(await store.showLatest("c1", () => true)).toBe(true);
+      const asked = context.count(MethodName.MessagePage);
+      const page = holdPage();
+      const reading = store.latestMessageOf("c1");
+      await Wait.until(() => expect(context.count(MethodName.MessagePage)).toBe(asked + 1));
+      context.emit(name, payload);
+      page.resolve(new MessagePage([stale], true, false, 5).toJson());
+      expect((await reading)?.id).toBe("r1");
+      context.emit(EventName.MessageCreated, replyOf("r5", 5, "a3").toJson());
+      context.emit(EventName.ChatRewound, new ChatRewoundPayload("c1", from).toJson());
+
+      expect([store.sessionProviderOf("c1", "alice"), store.chatThreadOf("c1", "alice", SampleData.provenance.requested.kind, "a2")?.sequence]).toEqual(known);
+    });
+
+    it.each([
+      ["aren't learned once their own chat", "c1", undefined],
+      ["are learned though another chat", "c2", 1]
+    ] as const)("%s was deleted while their page was read", async (_, deletedId, sequence) => {
+      await openAtEarlier();
+      const asked = context.count(MethodName.MessagePage);
+      const page = holdPage();
+      const reading = store.latestMessageOf("c1");
+      await Wait.until(() => expect(context.count(MethodName.MessagePage)).toBe(asked + 1));
+      context.emit(EventName.ChatDeleted, new ChatIdParams(deletedId).toJson());
+      page.resolve(new MessagePage([replies[1]], true, false, 5).toJson());
+
+      expect((await reading)?.id).toBe("r1");
+      expect(store.chatThreadOf("c1", "alice", SampleData.provenance.requested.kind, "a2")?.sequence).toBe(sequence);
+    });
   });
 
   it("forgets a message to be shown that a rewind from elsewhere takes, and only that", async () => {
