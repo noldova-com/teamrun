@@ -2450,7 +2450,7 @@ export class AutomationsServiceTests {
     await automations.stopClockAsync();
 
     Assert.isTrue(refusal.includes("the disk is full"), refusal);
-    Assert.areEqual(1, host.log.lines.filter(t => t === Resources.formatAutomationsNotChecked("RangeError")).length);
+    Assert.areEqual(1, host.log.lines.filter(t => t === "The automations couldn't be checked: RangeError").length);
   }
 
   @TestMethod
