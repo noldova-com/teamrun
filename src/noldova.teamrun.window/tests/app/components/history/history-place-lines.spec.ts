@@ -54,7 +54,7 @@ describe("HistoryComponent's lines that mark a place between messages of other c
       expect(shownRows()).toEqual(["work-line", tag, "work-line"]);
     });
 
-  it.each([true, false])("keeps the line of a session another chat's /compact compacted, held by its reply, with only the last text shown %s", async isLastTextOnly => {
+  it.each([true, false])("keeps the line of a session another chat's /compact compacted, with only the last text shown %s", async isLastTextOnly => {
     const asked = "3 messages from Bob, Alice · 12:01–12:03 PM";
     const after = "2 messages from Bob, Alice · 12:04–12:05 PM";
     feed = startFeed(isLastTextOnly).from("Bob", "One.", 1).reply(".", 1).from("Alice", "Two.", 2).reply(".", 2).from("Bob", "/compact", 3)
