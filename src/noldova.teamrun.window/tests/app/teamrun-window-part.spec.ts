@@ -171,17 +171,33 @@ describe("TeamRun's window part", () => {
     expect(await Promise.all(shows.map(t => t.runAsync(null)))).toEqual([null, null, null, null, null, null, null, null]);
     await shows[0]?.runAsync(null);
     expect(context.openedDocuments).toEqual([
-      { name: "teamrun.teammates", instance: "teammates", title: "Teammates", options: undefined },
-      { name: "teamrun.automations", instance: "automations", title: "Automations", options: undefined },
-      { name: "teamrun.providers", instance: "providers", title: "Providers", options: undefined },
+      { name: "teamrun.teammates", instance: "teammates", title: "Teammates", options: { imageGlyph: "group" } },
+      { name: "teamrun.automations", instance: "automations", title: "Automations", options: { imageGlyph: "event_repeat" } },
+      { name: "teamrun.providers", instance: "providers", title: "Providers", options: { imageGlyph: "key" } },
       { name: "teamrun.archivedChats", instance: "archivedChats", title: "Archived chats", options: { imageGlyph: "inventory_2" } },
-      { name: "teamrun.mcpServers", instance: "mcpServers", title: "MCP servers", options: undefined },
-      { name: "teamrun.computerUseGrants", instance: "computerUseGrants", title: "Computer use", options: undefined },
-      { name: "teamrun.outsideConnection", instance: "outsideConnection", title: "Outside sessions", options: undefined },
+      { name: "teamrun.mcpServers", instance: "mcpServers", title: "MCP servers", options: { imageGlyph: "hub" } },
+      { name: "teamrun.computerUseGrants", instance: "computerUseGrants", title: "Computer use", options: { imageGlyph: "desktop_windows" } },
+      { name: "teamrun.outsideConnection", instance: "outsideConnection", title: "Outside sessions", options: { imageGlyph: "hub" } },
       { name: "teamrun.today", instance: "today", title: "Today", options: { imageGlyph: "inbox" } },
-      { name: "teamrun.teammates", instance: "teammates", title: "Teammates", options: undefined }
+      { name: "teamrun.teammates", instance: "teammates", title: "Teammates", options: { imageGlyph: "group" } }
     ]);
     expect([context.dialogs, context.keptDocuments]).toEqual([[], []]);
+  });
+
+  it("gives each page's tab its command's icon as it starts, so a tab the window opened again has it too", async () => {
+    const context = new FakeWindowPartContext();
+    await createPart().activateAsync(context);
+
+    expect(context.updates.map(t => [t.name, t.instance, t.update])).toEqual([
+      ["teamrun.teammates", "teammates", { imageGlyph: "group" }],
+      ["teamrun.automations", "automations", { imageGlyph: "event_repeat" }],
+      ["teamrun.providers", "providers", { imageGlyph: "key" }],
+      ["teamrun.archivedChats", "archivedChats", { imageGlyph: "inventory_2" }],
+      ["teamrun.mcpServers", "mcpServers", { imageGlyph: "hub" }],
+      ["teamrun.computerUseGrants", "computerUseGrants", { imageGlyph: "desktop_windows" }],
+      ["teamrun.outsideConnection", "outsideConnection", { imageGlyph: "hub" }],
+      ["teamrun.today", "today", { imageGlyph: "inbox" }]
+    ]);
   });
 
   it("opens the automations from their command, led to the one it names, or to none", async () => {

@@ -10,23 +10,22 @@ import "@noldova/context.core";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 
 import type { ChatStoreService } from "../services/chat-store.service";
+import type { PageTab } from "./page-tab";
 
 export class PanelPage {
-  public readonly name: string;
-  public readonly instance: string;
+  private readonly tab: PageTab;
   private readonly titleOf: (store: ChatStoreService) => string;
 
-  public constructor(name: string, instance: string, titleOf: (store: ChatStoreService) => string) {
-    this.name = name;
-    this.instance = instance;
+  public constructor(tab: PageTab, titleOf: (store: ChatStoreService) => string) {
+    this.tab = tab;
     this.titleOf = titleOf;
   }
 
   public open(context: IWindowPartContext, store: ChatStoreService): void {
-    context.openDocument(this.name, this.instance, this.titleOf(store));
+    this.tab.open(context, this.titleOf(store));
   }
 
   public close(context: IWindowPartContext): void {
-    context.closeDocument(this.name, this.instance);
+    context.closeDocument(this.tab.name, this.tab.instance);
   }
 }

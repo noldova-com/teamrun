@@ -16,6 +16,7 @@ import { SecondClick } from "../models/second-click";
 import type { ChatStoreService } from "./chat-store.service";
 import { CommandTargetsService } from "./command-targets.service";
 import { OrganizationTabs } from "./organization-tabs";
+import { PageTabs } from "./page-tabs";
 
 export class ConversationActions {
   public static open(context: IWindowPartContext, store: ChatStoreService, conversation: Chat, preview: boolean = true): void {
@@ -29,12 +30,11 @@ export class ConversationActions {
   }
 
   public static openToday(context: IWindowPartContext): void {
-    context.openDocument(Resources.todayDocumentName, Resources.todayDocumentInstance, Resources.todayTitle, { imageGlyph: Resources.todayIcon });
+    PageTabs.today.open(context, Resources.todayTitle);
   }
 
   public static openArchive(context: IWindowPartContext): void {
-    context.openDocument(Resources.archivedChatsDocumentName, Resources.archivedChatsDocumentInstance, Resources.archivedChatsTitle,
-      { imageGlyph: Resources.archivedChatsIcon });
+    PageTabs.archivedChats.open(context, Resources.archivedChatsTitle);
   }
 
   public static openTab(context: IWindowPartContext, store: ChatStoreService, chat: Chat, options: IDocumentOptions): void {
