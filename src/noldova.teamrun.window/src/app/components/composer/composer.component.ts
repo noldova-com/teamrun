@@ -196,7 +196,6 @@ export class ComposerComponent {
   private readonly retry: Signal<ElementRef<HTMLButtonElement> | undefined> = viewChild("retry", { read: ElementRef });
   private readonly picker: Signal<MenuTriggerDirective> = viewChild.required("picker", { read: MenuTriggerDirective });
   private readonly pickerButton: Signal<ElementRef<HTMLButtonElement>> = viewChild.required("picker", { read: ElementRef });
-  private readonly line: Signal<ElementRef<HTMLElement> | undefined> = viewChild("line", { read: ElementRef });
   private readonly pickerLabel: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("pickerLabel");
   private readonly pickerShort: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("pickerShort");
   private readonly accessLabel: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("accessLabel");
@@ -390,7 +389,6 @@ export class ComposerComponent {
   protected readonly summary: Signal<string>;
   protected readonly who: Signal<string>;
   protected readonly buttonLabel: Signal<string>;
-  protected readonly providerLine: Signal<string | null>;
   protected readonly hasEfforts: Signal<boolean>;
   protected readonly effortRefusal: Signal<string | null>;
   protected readonly speedRefusal: Signal<string | null>;
@@ -744,21 +742,12 @@ export class ComposerComponent {
       : !Object.isNull(this.awayKind()) ? [this.who(), ...this.awayNames()].join(Resources.titleSeparator)
       : [this.who(), this.modelName(), ...this.hasEfforts() && Object.isNull(this.effortRefusal()) ? [this.effortName()] : []]
         .filter(t => !Object.isNull(t)).join(Resources.titleSeparator));
-    this.providerLine = computed(() => {
-      const accounts = this.accounts();
-      if (Object.isUndefined(this.chosenDescriptor()) || Object.isNull(accounts) || this.several())
-        return null;
-      const { provider, usage, hasRoom } = accounts.inUse;
-      const left = hasRoom || accounts.areUsedUp ? this.usage.leftLabel(usage, this.store.poolNameOf(usage)) : null;
-      const name = provider.id === this.chosenProvider() ? this.providerNameOf(provider) : ProviderChoice.ofProvider(provider, store.kinds()).menuLabel;
-      return [name, left].filter(t => !Object.isNull(t)).join(Resources.titleSeparator);
-    });
     this.summary = computed(() => {
       const responder = this.responder();
       if (this.several() || Object.isNull(responder))
         return this.who();
       const next = away();
-      const provider = Object.isNull(next) ? this.selectedProvider() : ProviderChoice.ofProvider(next.provider, store.kinds());
+      const provider = this.accounts()?.next?.provider ?? this.responderProvider();
       const model = Object.isNull(next) ? this.modelName() : null;
       const parts = [responder.name, ...this.awayNames()];
       if (!Object.isNull(model))
@@ -766,7 +755,7 @@ export class ComposerComponent {
       if (Object.isNull(next) && !Object.isNull(this.chosenEffort()))
         parts.push(this.effortName());
       if (!Object.isUndefined(provider))
-        parts.push(provider.fullLabel);
+        parts.push(this.accountLabelOf(provider));
       if (this.unrestricted())
         parts.push(this.modeName());
       return parts.join(Resources.titleSeparator);
@@ -889,7 +878,6 @@ export class ComposerComponent {
     effect(() => {
       this.buttonLabel();
       this.accessText();
-      this.providerLine();
       this.shownEnd();
       this.stopButton();
       this.editing();
@@ -1574,7 +1562,6 @@ export class ComposerComponent {
       this.accessNeeds = new AccessWidths(this.accessMinimum + natural(this.accessLabel().nativeElement), this.accessMinimum,
         length(access, t => t.paddingInlineStart) + length(access, t => t.paddingInlineEnd) + length(access, t => t.borderInlineStartWidth)
         + length(access, t => t.borderInlineEndWidth) + width(this.accessMark().nativeElement));
-    const line = this.line()?.nativeElement;
     const gap = length(bar, t => t.columnGap);
     const stop = this.stopButton()?.nativeElement;
     const ends = width(this.addButton().nativeElement) + width(this.barEnd().nativeElement)
@@ -1583,8 +1570,7 @@ export class ComposerComponent {
       gap, ends, this.accessNeeds,
       Object.isUndefined(gauge) ? null : new FoldWidths(gauge.fullWidth(), gauge.textWidth()),
       new FoldWidths(chrome + natural(this.pickerLabel().nativeElement), chrome + natural(this.pickerShort().nativeElement)),
-      chrome + ComposerBar.shortestName * length(summary, t => t.fontSize),
-      Object.isUndefined(line) ? null : natural(line));
+      chrome + ComposerBar.shortestName * length(summary, t => t.fontSize));
     const fold = measured.fold();
     const next = this.accessNext()?.nativeElement;
     this.nextReplyFits.set(!Object.isUndefined(next) && measured.hasRoomBesideAccess(natural(next)));

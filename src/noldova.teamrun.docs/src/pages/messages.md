@@ -73,6 +73,7 @@ The members bar at the top of the chat shows who's in; see [Teammates in a chat]
 ## Choose the model, effort and speed
 
 The picker beside the box reads like `@Codex · GPT-5.5 · High`: who answers, the model and the effort.
+Its tooltip also names the provider and the account the next reply uses.
 Choose it to change them:
 
 - **Model:** the models the provider lists for you.

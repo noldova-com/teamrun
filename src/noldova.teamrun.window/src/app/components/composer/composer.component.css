@@ -305,12 +305,6 @@
   flex: none;
 }
 
-.nol-teamrun-composer-provider {
-  flex: none;
-  color: var(--nol-text-muted);
-  white-space: nowrap;
-}
-
 :host .nol-teamrun-composer-picker {
   position: relative;
   flex: 0 1 auto;
@@ -318,11 +312,6 @@
 }
 
 .nol-teamrun-composer-picker.nol-teamrun-composer-folded .nol-teamrun-composer-label {
-  max-inline-size: 100%;
-}
-
-.nol-teamrun-composer-provider.nol-teamrun-composer-folded {
-  overflow: hidden;
   max-inline-size: 100%;
 }
 
@@ -344,7 +333,6 @@
 }
 
 .nol-teamrun-composer-access.nol-teamrun-composer-folded .nol-teamrun-composer-summary,
-.nol-teamrun-composer-provider.nol-teamrun-composer-folded,
 .nol-teamrun-composer-context.nol-teamrun-composer-folded,
 .nol-teamrun-composer-picker:not(.nol-teamrun-composer-folded) .nol-teamrun-composer-short,
 .nol-teamrun-composer-picker.nol-teamrun-composer-folded .nol-teamrun-composer-label {
@@ -422,7 +410,6 @@
 }
 
 :host(.nol-teamrun-composer-fan-out) .nol-teamrun-composer-access,
-:host(.nol-teamrun-composer-fan-out) .nol-teamrun-composer-provider,
 :host(.nol-teamrun-composer-fan-out) .nol-teamrun-composer-picker {
   display: none;
 }
