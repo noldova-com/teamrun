@@ -12,6 +12,7 @@ import type { IWindowPartContext } from "@noldova/desktop.window";
 import { GitFolderParams, GitNames, GitRepositoryScan, GitStatus, ScanEnd } from "@noldova/git.protocol";
 
 import { Resources } from "../../resources";
+import { FolderRepository } from "../models/folder-repository";
 
 export class FirstCommits {
   public readonly committed: Signal<ReadonlySet<string>>;
@@ -55,6 +56,7 @@ export class FirstCommits {
     const folders = this.folders;
     const asked = folders.filter(t => this.rereads || !this.committed().has(t));
     const renews = this.renews;
+    const known = new Set(this.watched);
     this.waits = false;
     this.rereads = false;
     this.renews = false;
@@ -62,28 +64,28 @@ export class FirstCommits {
       await this.unwatchOthersAsync(new Set());
     const repositories = await this.groupAsync(asked);
     const committed = new Set([...this.committed()].filter(t => !asked.includes(t)));
-    for (const [first, inside] of repositories)
-      if (await this.hasCommitAsync(first))
+    const waiting = new Set(folders.slice(0, 1));
+    for (const [first, inside] of repositories) {
+      const hasCommit = await this.hasCommitAsync(first);
+      if (hasCommit === true)
         for (const folder of inside)
           committed.add(folder);
+      else if (hasCommit === false || known.has(first))
+        waiting.add(first);
+    }
     this.committedSignal.set(committed);
     if (this.waits)
       return;
-    const followed = folders.every(t => committed.has(t)) ? []
-      : [...new Set([...folders.slice(0, 1), ...[...repositories.keys()].filter(t => !committed.has(t))])];
-    await this.unwatchOthersAsync(new Set(followed));
+    const followed = folders.every(t => committed.has(t)) ? new Set<string>() : waiting;
+    await this.unwatchOthersAsync(followed);
     if (await this.watchAsync(followed))
       this.request();
   }
 
   private async groupAsync(folders: readonly string[]): Promise<ReadonlyMap<string, readonly string[]>> {
-    const tops = await Promise.all(folders.map(t => this.topOfAsync(t)));
     const firsts = new Map<string, string>();
     const groups = new Map<string, readonly string[]>();
-    for (const [at, folder] of folders.entries()) {
-      const top = tops[at] ?? null;
-      if (Object.isNull(top))
-        continue;
+    for (const { folder, top } of await Promise.all(folders.map(t => this.findAsync(t)))) {
       const first = firsts.get(top) ?? folder;
       firsts.set(top, first);
       groups.set(first, [...groups.get(first) ?? [], folder]);
@@ -91,27 +93,28 @@ export class FirstCommits {
     return groups;
   }
 
-  private async topOfAsync(folder: string): Promise<string | null> {
+  private async findAsync(folder: string): Promise<FolderRepository> {
     try {
       const scan = GitRepositoryScan.fromJson(await this.context.requestAsync(GitNames.scanRepositoriesMethod, new GitFolderParams(folder).toJson()));
-      return scan.end === ScanEnd.Repository ? scan.repositories[0] ?? null : null;
+      const top = scan.repositories[0];
+      return scan.end !== ScanEnd.Repository || Object.isUndefined(top) ? new FolderRepository(folder, folder) : new FolderRepository(folder, top);
+    }
+    catch {
+      return new FolderRepository(folder, folder);
+    }
+  }
+
+  private async hasCommitAsync(folder: string): Promise<boolean | null> {
+    try {
+      const status = GitStatus.fromJson(await this.context.requestAsync(GitNames.statusMethod, new GitFolderParams(folder).toJson()));
+      return !Object.isNull(status.head);
     }
     catch {
       return null;
     }
   }
 
-  private async hasCommitAsync(folder: string): Promise<boolean> {
-    try {
-      const status = GitStatus.fromJson(await this.context.requestAsync(GitNames.statusMethod, new GitFolderParams(folder).toJson()));
-      return !Object.isNull(status.head);
-    }
-    catch {
-      return false;
-    }
-  }
-
-  private async watchAsync(folders: readonly string[]): Promise<boolean> {
+  private async watchAsync(folders: ReadonlySet<string>): Promise<boolean> {
     let isNew = false;
     for (const folder of folders)
       if (!this.watched.has(folder) && await this.askAsync(GitNames.watchMethod, folder)) {

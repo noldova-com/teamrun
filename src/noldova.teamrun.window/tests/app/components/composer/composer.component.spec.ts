@@ -10268,6 +10268,40 @@ describe("ComposerComponent", () => {
         await store.removeProvider(SampleData.provider.id);
 
         await Wait.until(() => expect(hint()).toBe(Resources.formatNoProviderYet(["Codex"], [])));
+        await store.discoverProfiles(() => undefined, ["codex"]);
+        await Wait.until(() => expect(hint()).toBe(Resources.formatNoProviderYet([], ["Codex"])));
+      });
+
+      it("doesn't say a kind isn't signed in after a check during which a provider of it was added and removed", async () => {
+        await start(["codex"], []);
+        const store = ChatStoreService.of(context);
+        const answer = new DeferredResponse();
+        context.answer(MethodName.ProviderDelete, () => null).answer(MethodName.ProviderProfileDiscover, () => answer.promise);
+        const check = store.discoverProfiles(() => undefined, ["codex"]);
+        context.emit(EventName.ProviderUpdated, SampleData.provider.toJson());
+        await Wait.until(() => expect(store.providers().length).toBe(1));
+        await store.removeProvider(SampleData.provider.id);
+
+        answer.resolve(new ProviderProfileDiscovery([]).toJson());
+        await check;
+
+        await Wait.until(() => expect(hint()).toBe(Resources.formatNoProviderYet(["Codex"], [])));
+      });
+
+      it("says a kind was found again once a later search finds a folder of it that the check of its sign-ins didn't see", async () => {
+        await start(["codex"], []);
+        const store = ChatStoreService.of(context);
+        const list = (...folders: readonly string[]): FakeWindowPartContext => context.answer(MethodName.ProviderProfileDiscover, () =>
+          new ProviderProfileDiscovery(folders.map(t => new DiscoveredProfile("codex", t, "codex", false, AuthStatus.LoggedOut))).toJson());
+        list("/home/me/.codex");
+        await store.discoverProfiles(() => undefined, ["codex"]);
+        await store.searchFoundKinds();
+        await Wait.until(() => expect(hint()).toBe(Resources.formatNoProviderYet([], ["Codex"])));
+
+        list("/home/me/.codex", "/home/me/.codex-work");
+        await store.searchFoundKinds();
+
+        await Wait.until(() => expect(hint()).toBe(Resources.formatNoProviderYet(["Codex"], [])));
       });
 
       it("only says that a kind was found when TeamRun can't search its sign-ins", async () => {

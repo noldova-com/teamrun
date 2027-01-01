@@ -20,6 +20,7 @@ import { EngineResync } from "../../../src/app/services/engine-resync";
 import { Resources } from "../../../src/resources";
 import { DeferredResponse } from "../../fixtures/deferred-response.fixture";
 import type { FakeWindowPartContext } from "../../fixtures/fake-window-part-context.fixture";
+import { Required } from "../../fixtures/required.fixture";
 import { SampleData } from "../../fixtures/sample-data.fixture";
 import { Wait } from "../../fixtures/wait.fixture";
 
@@ -510,31 +511,74 @@ describe("ChatGitRoots", () => {
     });
 
     it.each([
-      { title: "the search fails", method: GitNames.scanRepositoriesMethod, answer: null },
-      { title: "the search names no repository", method: GitNames.scanRepositoriesMethod, answer: new GitRepositoryScan(ScanEnd.Repository, []) },
-      { title: "the folder can't be read", method: GitNames.scanRepositoriesMethod, answer: new GitRepositoryScan(ScanEnd.Unreadable, []) },
-      { title: "the status fails", method: GitNames.statusMethod, answer: null }
-    ])("reads a folder again at the next change when $title", async ({ method, answer }) => {
+      { title: "fails", answer: null },
+      { title: "names no repository", answer: new GitRepositoryScan(ScanEnd.Repository, []) },
+      { title: "can't read the folder", answer: new GitRepositoryScan(ScanEnd.Unreadable, []) }
+    ])("goes by the folder's own status when the search for its repository $title", async ({ answer }) => {
       heads.set(nested, commit);
       await listAsync([`${nested}\\src`]);
-      const working = context.handlerOf(method);
-      context.answerModule(method, t => {
-        if (!GitFolderParams.fromJson(t).folder.startsWith(nested))
-          return working(t);
+      context.answerModule(GitNames.scanRepositoriesMethod, () => {
         if (Object.isNull(answer))
           throw new Error("Git stopped.");
         return answer.toJson();
       });
       provide();
+
+      await store.conversationInView("c3");
+
+      await Wait.until(() => expect(roots()).toEqual([`${nested}\\src`]));
+      await Wait.until(() => expect(watching).toEqual([own]));
+    });
+
+    it("follows no folder whose status it can't read, such as a deleted one, and reads it again at the next change", async () => {
+      heads.set(nested, commit);
+      await listAsync([`${nested}\\src`]);
+      const working = context.handlerOf(GitNames.statusMethod);
+      context.answerModule(GitNames.statusMethod, t => {
+        if (GitFolderParams.fromJson(t).folder.startsWith(nested))
+          throw new Error("Not a folder.");
+        return working(t);
+      });
+      provide();
       await store.conversationInView("c3");
       await Wait.until(() => expect(watching).toContain(own));
       await settleAsync();
-      expect(roots()).toEqual([]);
+      expect([roots(), watching]).toEqual([[], [own]]);
 
-      context.answerModule(method, working);
+      context.answerModule(GitNames.statusMethod, working);
       changed(own);
 
       await Wait.until(() => expect(roots()).toEqual([`${nested}\\src`]));
+    });
+
+    it.each([
+      { title: "a change", fail: (): void => changed(`${nested}\\src`) },
+      { title: "a reconnection", fail: (): void => EngineResync.request(context) }
+    ])("still sees the first commit of a repository inside it when Git failed once at $title, and ends that watch with the chat", async ({ fail }) => {
+      heads.set(nested, null);
+      await startAsync([`${nested}\\src`]);
+      await Wait.until(() => expect(watching).toEqual([own, `${nested}\\src`]));
+      await settleAsync();
+      const methods = [GitNames.scanRepositoriesMethod, GitNames.statusMethod];
+      const working = methods.map(t => context.handlerOf(t));
+      for (const method of methods)
+        context.answerModule(method, () => {
+          throw new Error("Git stopped.");
+        });
+      const reads = counted(GitNames.statusMethod);
+      fail();
+      await Wait.until(() => expect(counted(GitNames.statusMethod)).toBeGreaterThan(reads));
+      await settleAsync();
+      expect(watching).toEqual([own, `${nested}\\src`]);
+
+      for (const [at, method] of methods.entries())
+        context.answerModule(method, Required.of(working[at]));
+      heads.set(nested, commit);
+      changed(`${nested}\\src`);
+
+      await Wait.until(() => expect(roots()).toEqual([`${nested}\\src`]));
+      store.conversationOutOfView("c3");
+      await Wait.until(() => expect(watching).toEqual([]));
     });
 
     it.each([

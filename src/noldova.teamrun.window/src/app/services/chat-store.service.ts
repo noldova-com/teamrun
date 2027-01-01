@@ -305,7 +305,8 @@ export class ChatStoreService {
   private readonly modelListWaitsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
   private readonly installationsSignal: WritableSignal<ReadonlyMap<string, ProviderKindInstallation>> = signal(new Map());
   private readonly foundKindsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
-  private readonly kindsWithoutSignInSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
+  private readonly signedOutFoldersSignal: WritableSignal<ReadonlyMap<string, ReadonlySet<string>>> = signal(new Map());
+  private readonly providerSightings: Map<string, number> = new Map();
   private foundKindSearches: number = 0;
   private readonly toolsSignal: WritableSignal<ReadonlyMap<string, ProviderTool>> = signal(new Map());
   private readonly toolInstallsSignal: WritableSignal<ReadonlySet<string>> = signal(new Set());
@@ -501,7 +502,7 @@ export class ChatStoreService {
   });
   public readonly enabledProviders: Signal<readonly Provider[]> = computed(() => this.providersByKind().filter(t => t.enabled));
   private readonly signedOutKinds: Signal<readonly ProviderKind[]> = computed(() => this.kinds()
-    .filter(t => this.kindsWithoutSignInSignal().has(t.id) && this.installations().get(t.id)?.state === ProviderKindInstallState.Installed));
+    .filter(t => this.signedOutFoldersSignal().has(t.id) && this.installations().get(t.id)?.state === ProviderKindInstallState.Installed));
   public readonly signedOutKindNames: Signal<readonly string[]> = computed(() => this.signedOutKinds().map(t => t.displayName));
   public readonly foundKindNames: Signal<readonly string[]> = computed(() => this.kinds()
     .filter(t => !this.signedOutKinds().includes(t)
@@ -3238,12 +3239,14 @@ export class ChatStoreService {
   public async discoverProfiles(report: (message: string, error: unknown) => void, kinds: readonly string[],
     checksSignIns: boolean = true): Promise<readonly DiscoveredProfile[] | null> {
     let profiles: readonly DiscoveredProfile[] | null = null;
-    const unused = kinds.filter(t => this.hasNoProviderOf(t));
+    const unused = new Map(kinds.filter(t => this.hasNoProviderOf(t)).map(t => [t, this.providerSightings.get(t) ?? 0]));
     await this.attempt(async () => {
       const params = new ProviderProfileDiscoverParams(kinds, checksSignIns);
       profiles = ProviderProfileDiscovery.fromJson(await this.request(MethodName.ProviderProfileDiscover, params.toJson())).profiles;
       if (checksSignIns)
         this.noteSignIns(kinds, unused, profiles);
+      else
+        this.forgetSignedOut(profiles);
     }, report);
     return profiles;
   }
@@ -3252,11 +3255,19 @@ export class ChatStoreService {
     return !this.providersSignal().some(t => t.kind === kind);
   }
 
-  private noteSignIns(kinds: readonly string[], unused: readonly string[], profiles: readonly DiscoveredProfile[]): void {
-    const searched = this.kinds().filter(t => unused.includes(t.id) && this.hasNoProviderOf(t.id) && !Object.isNull(t.profile)).map(t => t.id);
-    const signedOut = searched.filter(t => profiles.filter(u => u.kind === t)
-      .every(u => u.authStatus === AuthStatus.LoggedOut || u.authStatus === AuthStatus.Expired));
-    this.kindsWithoutSignInSignal.update(t => new Set([...[...t].filter(u => !kinds.includes(u)), ...signedOut]));
+  private noteSignIns(kinds: readonly string[], unused: ReadonlyMap<string, number>, profiles: readonly DiscoveredProfile[]): void {
+    const signedOut = new Map([...this.signedOutFoldersSignal()].filter(([kind]) => !kinds.includes(kind)));
+    for (const { id, profile } of this.kinds()) {
+      const found = profiles.filter(t => t.kind === id);
+      if (!Object.isNull(profile) && unused.get(id) === (this.providerSightings.get(id) ?? 0)
+        && found.every(t => t.authStatus === AuthStatus.LoggedOut || t.authStatus === AuthStatus.Expired))
+        signedOut.set(id, new Set(found.map(t => t.profileDir)));
+    }
+    this.signedOutFoldersSignal.set(signedOut);
+  }
+
+  private forgetSignedOut(profiles: readonly DiscoveredProfile[]): void {
+    this.signedOutFoldersSignal.update(t => new Map([...t].filter(([kind, folders]) => profiles.every(u => u.kind !== kind || folders.has(u.profileDir)))));
   }
 
   public async installTool(kind: string, report?: (message: string) => void, opensTab: boolean = true): Promise<void> {
@@ -5467,7 +5478,9 @@ export class ChatStoreService {
   private setProviders(providers: readonly Provider[]): void {
     const previous = this.providersSignal();
     this.providersSignal.set(providers);
-    this.kindsWithoutSignInSignal.update(t => new Set([...t].filter(u => this.hasNoProviderOf(u))));
+    for (const kind of new Set(providers.map(t => t.kind)))
+      this.providerSightings.set(kind, (this.providerSightings.get(kind) ?? 0) + 1);
+    this.signedOutFoldersSignal.update(t => new Map([...t].filter(([kind]) => this.hasNoProviderOf(kind))));
     const signedIn = providers.filter(t => previous.some(u => u.id === t.id && u.authStatus !== AuthStatus.LoggedIn) && t.authStatus === AuthStatus.LoggedIn)
       .map(t => t.id);
     const fixed = new Set([...providers.filter(t => previous.find(u => u.id === t.id)?.enabled === false && t.enabled).map(t => t.id), ...signedIn]);
