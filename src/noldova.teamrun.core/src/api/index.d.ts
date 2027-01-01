@@ -3790,13 +3790,12 @@ export interface IProviderKindsService extends IKnownModels {
    * With a `version`, it installs that one or nothing, and joins only an install of that version. While no install runs, asking for the version that is
    * installed already changes nothing and succeeds, also when a newer one is the `update`.
    * `ProviderKindInstallationChanged` is published when it starts, at each whole percent, and when it ends.
-   * @returns The provider as it stands once the install ends. After a cancelled one that is `NotInstalled` for a first install, and `Installed` with the
-   * version it had for an update.
+   * @returns The provider as it stands once the install ends.
    * @throws ServiceException named `ErrorCode.NotFound` when the kind is not registered, and `ErrorCode.Unavailable` when TeamRun doesn't
    * install it, this computer can't, or the install fails; a failure's reason stays on the provider's `NotInstalled` state, or on its `Installed`
-   * state when an update failed, until an install succeeds or a later read finds no update; and `ErrorCode.Conflict` when the `version` is neither installed,
-   * nor the installation's `update`, nor the one offered, another one is being installed, or, for an update, the provider is no longer installed or the version
-   * is no longer the newest, was pulled back or couldn't be checked.
+   * state when an update failed, until an install succeeds or a later read finds no update; and `ErrorCode.Conflict`, for a provider this computer can
+   * install, when the `version` is neither installed, nor the installation's `update`, nor the one offered, another one is being installed, or, for an update,
+   * the provider is no longer installed or the version is no longer the newest, was pulled back or couldn't be checked.
    */
   install(params: ProviderKindInstallParams): Promise<ProviderKindInstallation>;
 
