@@ -2562,14 +2562,14 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
     failures: unknown[]): Promise<void> {
     const reply = item.message;
     try {
-      await SharedSteps.startAsync();
       if (!item.run.isCancelled && !item.isEnded && Object.isNull(item.wake)) {
+        await SharedSteps.joinAsync();
         const chat = await this.chats.findAsync(reply.chatId);
         const checked = checks.get(folder.path) ?? (Object.isNullOrUndefined(chat?.attachedFolder)
           ? this.projects.checkFolderAsync(folder.path, chat?.projectId ?? null) : this.projects.checkAttachedFolderAsync(folder.path));
         checks.set(folder.path, checked);
         const state = await checked;
-        await SharedSteps.startAsync();
+        await SharedSteps.joinAsync();
         await this.replyTurns.failIfUnableAsync(item, folder, state, !Object.isNullOrUndefined(chat?.attachedFolder));
       }
       if (item.run.isCancelled)

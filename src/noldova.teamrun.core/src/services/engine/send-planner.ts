@@ -194,8 +194,10 @@ export class SendPlanner {
     const send = queued ?? new SavingSend(params.chatId, null, isFromPerson, mark, null, checkedReplyId, params.sendId);
     const runAsync = (): Promise<MessageSendResult> =>
       this.sendFollowedAsync(send, params, prompt, allowed, signal, outside, commandLine, revoked, place);
-    return Object.isNull(queued) ? this.savingSends.followAsync(send, Object.isNull(params.senderToken) ? signal : undefined,
-      () => SharedSteps.startAsync().then(runAsync)) : runAsync();
+    if (!Object.isNull(queued))
+      return runAsync();
+    return Object.isNull(params.senderToken) ? this.savingSends.followAsync(send, signal, () => SharedSteps.joinAsync().then(runAsync))
+      : this.savingSends.followAsync(send, undefined, runAsync);
   }
 
   private async sendFollowedAsync(send: SavingSend, params: MessageSendParams, prompt: string | null, allowed: SendAllowance | null,

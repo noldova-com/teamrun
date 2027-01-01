@@ -14500,6 +14500,11 @@ export declare class SharedSteps {
   public static startAsync(clock?: IClock): Promise<SharedSteps>;
 
   /**
+   * Begins one step: at once when no other step was taken in this turn of the event loop and none waits, and in line otherwise.
+   */
+  public static joinAsync(): Promise<void>;
+
+  /**
    * Ends the step and waits in line for the next one.
    */
   public nextAsync(): Promise<void>;

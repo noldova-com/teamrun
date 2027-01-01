@@ -7,7 +7,7 @@
  */
 
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { Resources, SharedSteps } from "@noldova/teamrun.core";
+import { Resources, SharedSteps, StepPace } from "@noldova/teamrun.core";
 import { ManualTimer } from "@noldova/teamrun.core/testing";
 
 @TestClass
@@ -40,6 +40,37 @@ export class SharedStepsTests {
     await Promise.all(["a", "b"].map(t => this.takeAsync(t)));
 
     Assert.areEqual("a,b,a,b,a,b", this.order.join());
+  }
+
+  @TestMethod
+  public async joinsAtOnceWhenNoOtherStepWasTakenInTheSameTurnAndWaitsInLineOtherwise(): Promise<void> {
+    await this.endTurnAsync();
+    const joined = ["a", "b", "c"].map(async t => {
+      await SharedSteps.joinAsync();
+      this.order.push(t);
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    const atOnce = this.order.join();
+    await Promise.all(joined);
+
+    Assert.areEqual("a", atOnce);
+    Assert.areEqual("a,b,c", this.order.join());
+  }
+
+  @TestMethod
+  public async letsNoLaterStepGoBeforeOneThatWaits(): Promise<void> {
+    const waiting = SharedSteps.startAsync(this.clock).then(() => this.order.push("waiting"));
+    await SharedSteps.joinAsync();
+    this.order.push("later");
+    await waiting;
+
+    Assert.areEqual("waiting,later", this.order.join());
+  }
+
+  private async endTurnAsync(): Promise<void> {
+    await StepPace.yieldAsync();
+    await StepPace.yieldAsync();
   }
 
   private async passBesideAnotherAsync(steps: SharedSteps, milliseconds: number): Promise<void> {
