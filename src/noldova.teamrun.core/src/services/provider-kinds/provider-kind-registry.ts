@@ -7,6 +7,7 @@
  */
 
 import "@noldova/context.core";
+import type { SqlTransaction } from "@noldova/context.data.sql";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { ServiceException } from "@noldova/teamrun.services";
 import { ErrorCode, type Provider, type ProviderModelList } from "@noldova/teamrun.protocol";
@@ -23,6 +24,7 @@ export class ProviderKindRegistry {
   private readonly changeListeners: Set<() => void> = new Set();
 
   public keepCatalogAsync: ((provider: Provider, list: ProviderModelList, isolated?: boolean) => Promise<void>) | null = null;
+  public savedLackingAsync: ((providers: readonly Provider[], model: string, transaction?: SqlTransaction) => Promise<readonly string[]>) | null = null;
 
   public async catalogAsync(adapter: IProviderAdapter, provider: Provider | null, read: () => Promise<ProviderModelList>,
     signal: AbortSignal | null = null): Promise<ProviderModelList> {

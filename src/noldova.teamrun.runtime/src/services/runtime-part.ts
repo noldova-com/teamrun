@@ -427,6 +427,7 @@ export class RuntimePart implements IRuntimePart {
     const askCatalogs = new AskCatalogs(database.database.connection, registry, failed);
     registry.keepCatalogAsync = (account, list, isolated) => askCatalogs.saveAsync(account, list, isolated)
       .catch(failed);
+    registry.savedLackingAsync = (accounts, model, transaction) => askCatalogs.lackingAsync(accounts, model, transaction);
     for (const adapter of registry.all())
       if (adapter instanceof ClaudeAdapter)
         adapter.keepSpeedCatalogAsync = registry.keepCatalogAsync;

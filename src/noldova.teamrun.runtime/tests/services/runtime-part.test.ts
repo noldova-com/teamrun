@@ -553,6 +553,104 @@ export class RuntimePartTests {
   }
 
   @TestMethod
+  @TestData("other", true)
+  @TestData("alias", false)
+  @TestData("moving id", false)
+  @TestData("unavailable", false)
+  @TestData("private", false)
+  @TestData("no models", false)
+  public async choosesAnAccountByTheSavedModelsAfterARestartUntilAListIsRead(known: string, lacks: boolean): Promise<void> {
+    using directory = new TemporaryDirectory();
+    using database = new MemoryModuleDatabase(HostedMigrations.all);
+    await using checkpoints = await CheckpointsModule.startAsync();
+    const wanted = new ProviderModel(known === "private" ? "fast@local" : "fast", "Fast", "", null, false, null, null);
+    const other = new ProviderModel("other", "Other", "", null, true, null, null);
+    const saved = new Map<string, readonly ProviderModel[]>([
+      ["other", [other]],
+      ["alias", [other, new ProviderModel("latest", "Latest", "", null, false, "fast", null)]],
+      ["moving id", [other, new ProviderModel("newest", "Newest", "", null, false, null, null, null, {}, [], null, null, null, null, {}, ["fast"])]],
+      ["unavailable", [other, new ProviderModel("fast", "Fast", "", null, false, null, null, null, {}, [], null, null, "Not in this plan")]],
+      ["private", [other, wanted]],
+      ["no models", []]
+    ]).get(known);
+    Assert.isDefined(saved);
+    const lists = new Map<string, readonly ProviderModel[]>();
+    const asked: string[] = [];
+    const mayRead = Promise.withResolvers<void>();
+    let reads = 0;
+    const answer: IProviderAdapter["askIsolated"] = async (request, listener) => {
+      asked.push(request.provider?.id ?? "");
+      await listener.onDetailAsync(new TurnDetail(DetailKind.Text, "Answer", null, null));
+      return new TurnResult(TurnOutcome.Completed, null, new ObservedSettings("claude", "fast", null, null), null);
+    };
+    const load = async (context: RecordingPartContext, id: string) => RuntimePartTests.callAsync(context, "teamrun.providerModelCatalog",
+      new ProviderListModelsParams("claude", id).toJson(), ShellClients.mainProcess);
+
+    const firstRegistry = new ProviderKindRegistry();
+    const firstAdapter = RuntimePartTests.realAdapterOf("claude", directory);
+    firstRegistry.register(firstAdapter);
+    firstAdapter.listModels = async provider => new ProviderModelList(lists.get(provider?.id ?? "") ?? [], true);
+    const firstContext = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const firstPart = new RuntimePart(new RecordingRegistries(firstRegistry), "1.2.3");
+    await firstPart.activateAsync(firstContext);
+    const inUse = await RuntimePartTests.providerIdAsync(firstContext, "claude", directory.path);
+    const own = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(firstContext, "teamrun.providerCreate",
+      new ProviderCreateParams("claude", "Own", join(directory.path, "profiles", "own")).toJson(), ShellClients.mainProcess)).id;
+    lists.set(inUse, saved);
+    lists.set(own, [wanted]);
+    await load(firstContext, inUse);
+    await load(firstContext, own);
+    const teammate = IdentifiedResult.fromJson(await RuntimePartTests.callAsync(firstContext, "teamrun.teammateCreate",
+      new TeammateCreateParams("Alice", null, own, Harness.Provider, wanted.id, null, null, null).toJson(), ShellClients.mainProcess));
+    await RuntimePartTests.callAsync(firstContext, "teamrun.accountOrderSet", new AccountOrder("claude", true, [inUse, own]).toJson(),
+      ShellClients.mainProcess);
+    await RuntimePartTests.callAsync(firstContext, "teamrun.accountOrderUse", { providerId: inUse }, ShellClients.mainProcess);
+    await RuntimePartTests.callAsync(firstContext, "teamrun.providerUpdate",
+      { providerId: inUse, label: "Renamed", profileDir: join(directory.path, "profiles", "claude") }, ShellClients.mainProcess);
+    await firstPart.deactivateAsync();
+
+    lists.set(inUse, [lacks ? wanted : other]);
+    const registry = new ProviderKindRegistry();
+    const adapter = RuntimePartTests.realAdapterOf("claude", directory);
+    registry.register(adapter);
+    adapter.askIsolated = answer;
+    adapter.listModels = async provider => {
+      reads++;
+      await mayRead.promise;
+      return new ProviderModelList(lists.get(provider?.id ?? "") ?? [], true);
+    };
+    const context = new RecordingPartContext(directory.path, database, directory.path, checkpoints.services);
+    const part = new RuntimePart(new RecordingRegistries(registry), "1.2.3");
+    await part.activateAsync(context);
+    try {
+      const discovered = async () => {
+        const rows = await RuntimePartTests.callAsync(context, "teamrun.askTeammateList", null, ShellClients.commandLine);
+        return RuntimePartTests.itemsOf(rows)[0]?.readObject("provider").readString("id");
+      };
+      const before = lacks ? own : inUse;
+      const after = lacks ? inUse : own;
+
+      Assert.areEqual(before, await discovered());
+      Assert.areEqual(0, reads);
+      for (let i = 0; i < 2; i++)
+        await RuntimePartTests.callAsync(context, "teamrun.teammateAsk", { teammateId: teammate.id, text: "Hello" }, ShellClients.commandLine);
+      Assert.areEqual([before, before].join(), asked.join());
+      Assert.areEqual(before, await discovered());
+
+      mayRead.resolve();
+      await load(context, inUse);
+      await load(context, own);
+      Assert.areEqual(after, await discovered());
+      await RuntimePartTests.callAsync(context, "teamrun.teammateAsk", { teammateId: teammate.id, text: "Hello" }, ShellClients.commandLine);
+      Assert.areEqual([before, before, after].join(), asked.join());
+    }
+    finally {
+      mayRead.resolve();
+      await part.deactivateAsync();
+    }
+  }
+
+  @TestMethod
   public async returnsPisOrdinaryListWhileItsQuestionListIsPendingAndReadsOncePerRefresh(): Promise<void> {
     using directory = new TemporaryDirectory();
     using database = new MemoryModuleDatabase(HostedMigrations.all);
@@ -591,11 +689,14 @@ export class RuntimePartTests {
       Assert.areEqual("ordinary", RuntimePartTests.itemsOf(rows)[0]?.readObjectArray("models")[0]?.readString("id"));
       await load(kept);
       Assert.areEqual(1, reads);
+      Assert.areEqual("", (await registry.savedLackingAsync?.([provider], "gone") ?? []).join());
       const refreshed = list();
       await load(refreshed);
       await new Promise<void>(resolve => setImmediate(resolve));
       await load(refreshed);
       Assert.areEqual(2, reads);
+      Assert.areEqual("", (await registry.savedLackingAsync?.([provider], "ordinary") ?? []).join());
+      Assert.areEqual(id, (await registry.savedLackingAsync?.([provider], "gone") ?? []).join());
       const failed = list();
       await load(failed);
       await context.whenLogged("Could not save the model list for command-line questions.");

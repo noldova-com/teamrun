@@ -17672,6 +17672,8 @@ export declare class WindowsService implements IWindowsService {
 export declare class ProviderKindRegistry {
   /** Receives each catalog for a saved provider. Only complete results are kept. */
   public keepCatalogAsync: ((provider: Provider, list: ProviderModelList, isolated?: boolean) => Promise<void>) | null;
+  /** Names the given providers whose saved catalog shows that they lack a model. A provider without one isn't named. */
+  public savedLackingAsync: ((providers: readonly Provider[], model: string, transaction?: SqlTransaction) => Promise<readonly string[]>) | null;
   /** Reads a catalog while holding the provider in use and passes it to the catalog keeper. */
   public catalogAsync(adapter: IProviderAdapter, provider: Provider | null, read: () => Promise<ProviderModelList>, signal?: AbortSignal | null): Promise<ProviderModelList>;
 

@@ -33,6 +33,11 @@ export class Resources {
     + "AND json_extract(json, '$.serverAddress') IS ?";
   public static readonly readAskModels: string = "SELECT id, json_object('models', json_extract(json, '$.askModels')) AS json FROM providers "
     + "WHERE json_type(json, '$.askModels') = 'array'";
+  public static readonly saveAskModelNames: string = "UPDATE providers SET json = json_set(json, '$.askModelNames', json(?)) "
+    + "WHERE id = ? AND json_extract(json, '$.askModelNames') IS NOT ? AND json_extract(json, '$.profileDir') IS ? "
+    + "AND json_extract(json, '$.serverAddress') IS ?";
+  public static readonly selectLackingAskModel: string = "SELECT id FROM providers WHERE json_array_length(providers.json, '$.askModelNames') > 0 "
+    + "AND NOT EXISTS (SELECT 1 FROM json_each(providers.json, '$.askModelNames') WHERE value = ?)";
   public static readonly askFolder: string = "questions";
   public static readonly askSchemaField: string = "schema";
   public static readonly askUnsupported: JsonObject = { error: "IsolationUnavailable", text: "This provider cannot answer a question without tools." };
