@@ -1358,8 +1358,8 @@ export declare enum MethodName {
    */
   CreatedPullRequestList = "CreatedPullRequestList",
   /**
-   * Lists the repositories teammates pushed branches to or have pull requests in, the latest first. Parameters: none. Result:
-   * `PushedRepositoryList`.
+   * Lists the repositories teammates pushed branches to or have pull requests in and those of the chats' open pull requests, the one with the
+   * latest push or pull request first. Parameters: none. Result: `PushedRepositoryList`.
    */
   PushedRepositoryList = "PushedRepositoryList",
   /**
@@ -23449,7 +23449,7 @@ export declare class CreatedPullRequestList {
 }
 
 /**
- * A repository teammates pushed branches to, and the payload of `BranchPushed`.
+ * A repository teammates pushed branches to or chats have pull requests in, and the payload of `BranchPushed` and `PullRequestReopened`.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.
@@ -23619,7 +23619,8 @@ export declare class TeammatePullRequest {
 }
 
 /**
- * Result of `PushedRepositoryList`: the repositories teammates pushed branches to, the one with the latest push first.
+ * Result of `PushedRepositoryList`: the repositories teammates pushed branches to or have pull requests in and those of the chats' open pull
+ * requests. The first is the one with the latest push or pull request, by the time it was pushed or opened.
  * @remarks
  * Instances are immutable. `fromJson` validates untrusted input and reports the offending field's
  * path; `toJson` renders the canonical wire shape.

@@ -5891,7 +5891,10 @@ export declare class Resources {
   public static readonly sharePushes: string;
   /** Forgets the rows of one push whose chat has another main folder. */
   public static readonly deleteOtherPushes: string;
-  /** Reads the repositories teammates pushed to or have pull requests in, the latest first. */
+  /**
+   * Reads the repositories teammates pushed to or have pull requests in and those of the chats' open pull requests, the one with the latest push
+   * or pull request first.
+   */
   public static readonly selectPushedRepositories: string;
   /** Lists the repositories a teammate pushed to, the one with the latest push first. */
   public static readonly selectTeammateRepositories: string;
