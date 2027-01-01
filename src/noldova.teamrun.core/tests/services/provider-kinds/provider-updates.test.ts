@@ -554,6 +554,25 @@ export class ProviderUpdatesTests {
   }
 
   @TestMethod
+  public async cancelsAnUpdateByHandWhileItsVersionsAreReadOnceMore(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [installation, kinds] = ProviderUpdatesTests.provider(host);
+    using updates = await ProviderUpdatesTests.startAsync(host, kinds, new RecordingProviderUpdateNotices());
+    await ProviderUpdatesTests.checkAsync(kinds, updates);
+
+    installation.holdReads = true;
+    const update = kinds.install(params);
+    kinds.cancelInstall(params);
+    installation.holdReads = false;
+    await installation.answerRead();
+    const { state, version } = await update;
+    await updates.whenIdleAsync();
+
+    Assert.areEqual("Installed 1.0.0 0", `${state} ${String(version)} ${installation.installs}`);
+    Assert.areEqual("2.0.0", (await host.context.providerUpdates.listAsync())[0]?.cancelledVersion);
+  }
+
+  @TestMethod
   public async updatesAProgramThatIsThereButDoesNotReportItsVersion(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [installation, kinds] = ProviderUpdatesTests.provider(host);

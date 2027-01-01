@@ -258,6 +258,23 @@ export class GrokInstallerTests {
   }
 
   @TestMethod
+  public installsNothingWhereAFileStandsInThePlaceOfItsDownloadFolder(): Promise<void> {
+    return GrokInstallerTests.withServer(async (server, directory) => {
+      const registry = GrokInstallerTests.publish(server, "linux");
+      const home = directory.resolve("home", ".grok");
+      mkdirSync(home, { recursive: true });
+      writeFileSync(join(home, "downloads"), "a file where the folder would be");
+
+      const failure = await Assert.throwsAsync(() => GrokInstallerTests.installer(directory, "linux", registry)
+        .install(() => undefined, new AbortController().signal), InstallFailedException);
+
+      Assert.areEqual(`TeamRun couldn't prepare Grok in ${home} (${String((failure.cause as NodeJS.ErrnoException).code)}). Nothing was installed.`, failure.message);
+      Assert.areEqual("downloads", readdirSync(home).join(","));
+      Assert.areEqual(String.empty, server.requests.join(","));
+    });
+  }
+
+  @TestMethod
   public installsNothingWhenNpmOrTheDownloadFailsACheck(): Promise<void> {
     return GrokInstallerTests.withServer(async (server, directory) => {
       const registry = new GrokRegistry(server, "linux");
