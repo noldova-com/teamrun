@@ -2926,6 +2926,10 @@ export class Resources {
   public static readonly providerUpdatesAsk: string = "Ask";
   public static readonly updateChecksSetting: string = "desktop.updateChecks";
   public static readonly updateChecksOnRequest: string = "OnRequest";
+  public static readonly updateChecksAtStart: string = "AtStart";
+  public static readonly installsLaterStart: string = "at a later start";
+  public static readonly installsNextCheck: string = "at the next check";
+  public static readonly installsToday: string = "today";
   public static readonly signInCheckMilliseconds: number = 300_000;
   public static readonly noEnabledProviders: string = "None is enabled.";
   public static readonly noProviders: string = "None yet. Add one found below, or choose Add provider.";
@@ -5887,8 +5891,12 @@ export class Resources {
     return Object.isNull(known) || Object.isNull(updates) ? known ?? updates : `${known}${Resources.titleSeparator}${updates}`;
   }
 
-  public static formatKindUpdate(version: string): string {
-    return `version ${version} is available`;
+  public static formatInstallsOn(date: string): string {
+    return `on ${date}`;
+  }
+
+  public static formatKindUpdate(version: string, installs: string | null): string {
+    return Object.isNull(installs) ? `version ${version} is available` : `version ${version} installs itself ${installs}`;
   }
 
   public static formatKindInstalledNote(version: string | null): string {

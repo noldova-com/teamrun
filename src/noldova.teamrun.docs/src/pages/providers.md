@@ -250,11 +250,13 @@ Only on Windows, when npm installed Claude Code, your next message ends those ta
 When an update fails, the version you had stays in use.
 A notification says why, once for each version, the Providers tab keeps the reason, and TeamRun tries again the next time it looks.
 When npm fails, the notification has the one line that says why, and TeamRun's log keeps all it printed.
-An update you cancel isn't tried again until the next version.
+Cancelling an update clears its scheduled time.
+TeamRun can schedule the same version again if a new waiting day starts for it.
 
 ### Updating yourself
 
 When a newer version is out, the provider's heading says which, with **Update to** that version, which doesn't wait for the day.
+While TeamRun installs updates by itself, the heading also says when, such as "version 1.6.7 installs itself tomorrow".
 After TeamRun has updated a provider, its heading says to which version and when.
 Claude Code, Codex, GitHub Copilot, OpenCode or Pi installed with npm (`npm install -g`) shows a newer version from the npm registry the same way, and **Update to** runs npm's global install of it in the same place.
 OpenCode stays within version 1, as its install command `opencode-ai@1` does.

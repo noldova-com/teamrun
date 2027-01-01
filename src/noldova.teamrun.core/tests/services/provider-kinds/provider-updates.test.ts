@@ -7,9 +7,9 @@
  */
 
 import "@noldova/context.core";
-import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
+import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import { type IUnaskedUpdate, ProviderKindsService, ProviderKindVersions, ProviderUpdateChoice, ProviderUpdateRecord, ProviderUpdates, Resources } from "@noldova/teamrun.core";
-import { ErrorCode, type ProviderKindInstallation, ProviderKindInstallParams, ProviderKindInstallState } from "@noldova/teamrun.protocol";
+import { ErrorCode, EventName, ProviderKindInstallation, ProviderKindInstallParams, ProviderKindInstallState } from "@noldova/teamrun.protocol";
 import { ServiceException } from "@noldova/teamrun.services";
 
 import { CoreHost } from "../../fixtures/core-host.fixture.js";
@@ -32,9 +32,13 @@ export class ProviderUpdatesTests {
     const notices = new RecordingProviderUpdateNotices();
     using updates = await ProviderUpdatesTests.startAsync(host, kinds, notices);
 
+    const first = host.timer.begun;
     await ProviderUpdatesTests.checkAsync(kinds, updates);
+    await ProviderUpdatesTests.restsAgainAsync(host, first);
+    const second = host.timer.begun;
     host.timer.advance(day - 1);
     await ProviderUpdatesTests.checkAsync(kinds, updates);
+    await ProviderUpdatesTests.restsAgainAsync(host, second);
     const early = installation.installs;
     host.timer.advance(1);
     await host.until("the update to start", () => installation.installs === 1);
@@ -98,6 +102,34 @@ export class ProviderUpdatesTests {
   }
 
   @TestMethod
+  public async tellsTheWindowsWhenANewVersionInstallsItselfOnceItIsSeen(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [installation, kinds] = ProviderUpdatesTests.provider(host);
+    const told: ProviderKindInstallation[] = [];
+    host.events.subscribe({
+      onEvent: event => {
+        if (event.name === EventName.ProviderKindInstallationChanged)
+          told.push(ProviderKindInstallation.fromJson(event.payload));
+      }
+    });
+    using updates = await ProviderUpdatesTests.startAsync(host, kinds, new RecordingProviderUpdateNotices());
+    const last = (): string => `${String(told.at(-1)?.update)} ${String(told.at(-1)?.installsAt)}`;
+
+    await ProviderUpdatesTests.checkAsync(kinds, updates);
+    const seen = last();
+    host.timer.advance(10);
+    installation.versions = new ProviderKindVersions("1.0.0", "3.0.0");
+    await ProviderUpdatesTests.checkAsync(kinds, updates);
+    const newer = last();
+    installation.versions = new ProviderKindVersions("1.0.0", "3.0.0", null, true);
+    await ProviderUpdatesTests.checkAsync(kinds, updates);
+
+    Assert.areEqual(`2.0.0 ${new Date(day).toISOString()}`, seen);
+    Assert.areEqual(`3.0.0 ${new Date(day + 10).toISOString()}`, newer);
+    Assert.areEqual("null null", last());
+  }
+
+  @TestMethod
   public async offersAVersionOnceWhenThePersonWantsToBeAskedAndTakesTheOfferBackWhenItIsNoLongerTheNewest(): Promise<void> {
     await using host = await CoreHost.createAsync();
     const [installation, kinds] = ProviderUpdatesTests.provider(host);
@@ -140,6 +172,7 @@ export class ProviderUpdatesTests {
 
     Assert.areEqual(1, tries);
     Assert.areEqual("npm ended with 1.", reason);
+    Assert.areEqual(new Date(day).toISOString(), ProviderUpdatesTests.shown(await kinds.listInstallations())?.installsAt);
     Assert.areEqual("failed agy Fake provider 2.0.0: npm ended with 1.", notices.take());
   }
 
@@ -158,7 +191,169 @@ export class ProviderUpdatesTests {
 
     Assert.areEqual(1, installation.installs);
     Assert.areEqual("2.0.0", (await host.context.providerUpdates.listAsync())[0]?.cancelledVersion);
+    const shown = ProviderUpdatesTests.shown(await kinds.listInstallations());
+    Assert.areEqual("2.0.0 null", `${String(shown?.update)} ${String(shown?.installsAt)}`);
     Assert.areEqual("withdraw agy", notices.take());
+  }
+
+  @TestMethod
+  @TestData(true, "2.0.0 2.0.0 null")
+  @TestData(false, "null null 2.0.0")
+  public async notesACancelledAndADoneUpdateByHandOfAProgramWhoseVersionCouldNotBeRead(cancels: boolean, expected: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [installation, kinds] = ProviderUpdatesTests.provider(host);
+    installation.versions = new ProviderKindVersions(null, "2.0.0");
+    using updates = await ProviderUpdatesTests.startAsync(host, kinds, new RecordingProviderUpdateNotices());
+    await ProviderUpdatesTests.checkAsync(kinds, updates);
+
+    const update = kinds.install(params);
+    await host.until("the install by hand", () => installation.installs === 1);
+    if (cancels) {
+      installation.versions = new ProviderKindVersions("1.0.0", "2.0.0");
+      kinds.cancelInstall(params);
+    }
+    else {
+      ProviderUpdatesTests.complete(installation, "2.0.0");
+    }
+    await update;
+    await ProviderUpdatesTests.checkAsync(kinds, updates);
+    host.timer.advance(day);
+    await ProviderUpdatesTests.checkAsync(kinds, updates);
+
+    const [record] = await host.context.providerUpdates.listAsync();
+    Assert.areEqual(expected, `${String(record?.version)} ${String(record?.cancelledVersion)} ${String(record?.updatedVersion)}`);
+    Assert.areEqual(1, installation.installs);
+  }
+
+  @TestMethod
+  public async notesACancelledOfferThatWasTakenBeforeTheVersionsWereReadAfterAStart(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [installation, kinds] = ProviderUpdatesTests.provider(host);
+    await host.context.providerUpdates.saveAsync(new ProviderUpdateRecord("agy", "2.0.0", 0).offered());
+    using updates = await ProviderUpdatesTests.startAsync(host, kinds, new RecordingProviderUpdateNotices(),
+      new FakeProviderUpdateSettings(ProviderUpdateChoice.Ask));
+
+    const taken = kinds.install(new ProviderKindInstallParams("agy", "2.0.0"));
+    await host.until("the offered update", () => installation.installs === 1);
+    kinds.cancelInstall(params);
+    await taken;
+    await ProviderUpdatesTests.checkAsync(kinds, updates);
+
+    const [record] = await host.context.providerUpdates.listAsync();
+    Assert.areEqual("2.0.0 2.0.0", `${String(record?.version)} ${String(record?.cancelledVersion)}`);
+  }
+
+  @TestMethod
+  public async promisesNoUpdateInTheAnswerAndEveryEventOnceAnUpdateByHandIsCancelled(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const [installation, kinds] = ProviderUpdatesTests.provider(host);
+    using updates = await ProviderUpdatesTests.startAsync(host, kinds, new RecordingProviderUpdateNotices());
+    await ProviderUpdatesTests.checkAsync(kinds, updates);
+    const promised = ProviderUpdatesTests.shown(await kinds.listInstallations())?.installsAt;
+    const told: string[] = [];
+    host.events.subscribe({
+      onEvent: event => {
+        if (event.name !== EventName.ProviderKindInstallationChanged)
+          return;
+        const { state, update, installsAt } = ProviderKindInstallation.fromJson(event.payload);
+        if (state === ProviderKindInstallState.Installed)
+          told.push(`${String(update)} ${String(installsAt)}`);
+      }
+    });
+    const byHand = kinds.install(params);
+    await host.until("the install by hand", () => installation.installs === 1);
+
+    kinds.cancelInstall(params);
+    const answer = await byHand;
+    await updates.whenIdleAsync();
+
+    Assert.areEqual(new Date(day).toISOString(), promised);
+    Assert.areEqual("2.0.0 null", `${String(answer.update)} ${String(answer.installsAt)}`);
+    Assert.areEqual("2.0.0 null", [...new Set(told)].join());
+  }
+
+  @TestMethod
+  public async neitherPromisesNorStartsACancelledUpdateWhileItsCheckWaitsForAnotherProvidersSave(): Promise<void> {
+    for (const isDue of [false, true]) {
+      await using host = await CoreHost.createAsync();
+      ProviderUpdatesTests.provider(host, "other");
+      const [installation, kinds] = ProviderUpdatesTests.provider(host);
+      const store = host.context.providerUpdates;
+      if (isDue)
+        await store.saveAsync(new ProviderUpdateRecord("agy", "2.0.0", 0));
+      host.timer.advance(day);
+      using updates = await ProviderUpdatesTests.startAsync(host, kinds, new RecordingProviderUpdateNotices());
+      const save = store.saveAsync.bind(store);
+      const released = Promise.withResolvers<void>();
+      store.saveAsync = async record => {
+        if (record.kind === "other")
+          await released.promise;
+        await save(record);
+      };
+      const told: string[] = [];
+      host.events.subscribe({
+        onEvent: event => {
+          if (event.name !== EventName.ProviderKindInstallationChanged)
+            return;
+          const shown = ProviderKindInstallation.fromJson(event.payload);
+          if (shown.kind === "agy" && shown.update === "2.0.0")
+            told.push(String(shown.installsAt));
+        }
+      });
+      await kinds.checkUnaskedAsync();
+      const byHand = kinds.install(params);
+      await host.until("the install by hand", () => installation.installs === 1);
+
+      told.length = 0;
+      kinds.cancelInstall(params);
+      const answer = await byHand;
+      released.resolve();
+      await updates.whenIdleAsync();
+      await ProviderUpdatesTests.checkAsync(kinds, updates);
+
+      Assert.areEqual("2.0.0 null", `${String(answer.update)} ${String(answer.installsAt)}`);
+      Assert.areEqual("null", [...new Set(told)].join());
+      Assert.areEqual(1, installation.installs);
+      Assert.isFalse(kinds.isInstalling("agy"));
+      Assert.areEqual("2.0.0", (await store.listAsync()).find(t => t.kind === "agy")?.cancelledVersion);
+    }
+  }
+
+  @TestMethod
+  public async promisesTheNewWaitingDayThatACancelledVersionGetsAndUpdatesAfterIt(): Promise<void> {
+    const same = new ProviderKindVersions("1.0.0", "2.0.0");
+    const cases: readonly [string, ProviderKindVersions, number][] = [["pulled back", new ProviderKindVersions("1.0.0", "2.0.0", null, true), 0],
+      ["installed version unread", new ProviderKindVersions(null, "2.0.0"), 0], ["clock set back", same, -1_000]];
+    for (const [name, between, jump] of cases) {
+      await using host = await CoreHost.createAsync();
+      const [installation, kinds] = ProviderUpdatesTests.provider(host);
+      using updates = await ProviderUpdatesTests.startAsync(host, kinds, new RecordingProviderUpdateNotices());
+      await ProviderUpdatesTests.checkAsync(kinds, updates);
+      const byHand = kinds.install(params);
+      await host.until("the install by hand", () => installation.installs === 1);
+      kinds.cancelInstall(params);
+      await byHand;
+      await updates.whenIdleAsync();
+      const cancelled = ProviderUpdatesTests.shown(await kinds.listInstallations())?.installsAt;
+
+      host.timer.jump(jump);
+      for (const versions of [between, same]) {
+        installation.versions = versions;
+        await ProviderUpdatesTests.checkAsync(kinds, updates);
+      }
+      const [record] = await host.context.providerUpdates.listAsync();
+      const shown = ProviderUpdatesTests.shown(await kinds.listInstallations())?.installsAt;
+      host.timer.jump(day);
+      await ProviderUpdatesTests.checkAsync(kinds, updates);
+      await host.until("the update by itself", () => installation.installs === 2);
+      ProviderUpdatesTests.complete(installation, "2.0.0");
+      await host.until("the update to end", () => !kinds.isInstalling("agy"));
+      await updates.whenIdleAsync();
+
+      Assert.areEqual(null, cancelled, name);
+      Assert.areEqual(new Date(jump + day).toISOString(), shown, name);
+      Assert.areEqual(jump + day, record?.installsAt(), name);
+    }
   }
 
   @TestMethod
@@ -498,6 +693,11 @@ export class ProviderUpdatesTests {
     const updates = await ProviderUpdatesTests.startAsync(host, kinds, notices, settings, declareWork);
     await ProviderUpdatesTests.checkAsync(kinds, updates);
     return updates;
+  }
+
+  private static async restsAgainAsync(host: CoreHost, begun: number): Promise<void> {
+    while (host.timer.begun === begun)
+      await host.timer.delayed;
   }
 
   private static async checkAsync(kinds: ProviderKindsService, updates: ProviderUpdates): Promise<void> {
