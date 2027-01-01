@@ -22140,8 +22140,10 @@ export declare class ChatEngine implements IAutomationEngine, IChatEngine, ILast
 
   /**
    * @inheritdoc
+   * @param askedIn The stop of all agents the person sent the message in, or null when none held then; by default, the one that holds now. Only
+   * while that same stop holds does the message go before Resume.
    */
-  public addWaitingAsync(params: WaitingMessageAddParams, fromOutside?: boolean, signal?: AbortSignal): Promise<WaitingMessage>;
+  public addWaitingAsync(params: WaitingMessageAddParams, fromOutside?: boolean, signal?: AbortSignal, askedIn?: number | null): Promise<WaitingMessage>;
 
   /**
    * @inheritdoc

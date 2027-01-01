@@ -753,12 +753,12 @@ export class ChatEngine implements IAutomationEngine, IChatEngine, ILastingWorkS
       if (!(error instanceof ReplyInProgressException) || !Object.isNull(params.senderToken))
         throw error;
     }
-    return MessageSendOutcome.ofWaiting(await this.waitingSends.addWaitingAsync(new WaitingMessageAddParams(params, MessageDelivery.Queue), commandLine, signal,
-      askedIn));
+    return MessageSendOutcome.ofWaiting(await this.addWaitingAsync(new WaitingMessageAddParams(params, MessageDelivery.Queue), commandLine, signal, askedIn));
   }
 
-  public addWaitingAsync(params: WaitingMessageAddParams, fromOutside: boolean = false, signal?: AbortSignal): Promise<WaitingMessage> {
-    return this.waitingSends.addWaitingAsync(params, fromOutside, signal, this.state.agentStops.current);
+  public addWaitingAsync(params: WaitingMessageAddParams, fromOutside: boolean = false, signal?: AbortSignal,
+    askedIn: number | null = this.state.agentStops.current): Promise<WaitingMessage> {
+    return this.waitingSends.addWaitingAsync(params, fromOutside, signal, askedIn);
   }
 
   public listRemindersAsync(params: ChatIdParams): Promise<ChatRemindersPayload> {

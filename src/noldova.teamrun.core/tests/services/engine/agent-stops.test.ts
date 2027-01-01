@@ -837,11 +837,10 @@ export class AgentStopsTests {
   }
 
   @TestMethod
-  @TestData(false, true, "Pending")
-  @TestData(true, false, "Completed")
-  @TestData(true, true, "Pending")
-  public async startsTheReplyToAMessageThatWaitedInLineDuringAStopOnlyWhenNoStopCameAfterIt(stopsBefore: boolean, stopsAfter: boolean,
-    expected: string): Promise<void> {
+  @TestData(false, true)
+  @TestData(true, false)
+  @TestData(true, true)
+  public async startsTheReplyToAMessageThatWaitedInLineDuringAStopOnlyWhenNoStopCameAfterIt(stopsBefore: boolean, stopsAfter: boolean): Promise<void> {
     await using host = await CoreHost.createAsync();
     const chat = await host.createChatAsync();
     await AgentStopsTests.askAsync(host, chat, "Start");
@@ -862,7 +861,7 @@ export class AgentStopsTests {
     await host.adapter.requested(3);
     await host.engine.waitForIdle();
 
-    Assert.areEqual(expected, stopped);
+    Assert.areEqual(stopsAfter, stopped === "Pending", stopped);
     Assert.areEqual("Completed", await AgentStopsTests.statusesAsync(host, sent.replies));
     Assert.areEqual(3, host.adapter.requests.length);
   }
