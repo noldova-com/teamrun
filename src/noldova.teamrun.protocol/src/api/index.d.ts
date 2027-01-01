@@ -1891,7 +1891,8 @@ export declare enum MethodName {
   AutomationStop = "AutomationStop",
   /**
    * Stops every run and holds all automations, or lets them start again, and publishes `AutomationsChanged`.
-   * Parameters: `AutomationHoldParams`. Result: `AutomationsPayload`.
+   * Parameters: `AutomationHoldParams`. Result: `AutomationsPayload`, whose `isHoldUnsaved` is `true` when the hold couldn't be saved yet; `Internal` when a run
+   * couldn't be stopped or the runs couldn't be read, with the automations held all the same.
    */
   AutomationHold = "AutomationHold",
   /**
@@ -2391,6 +2392,8 @@ export declare class Resources {
   public static readonly isHoldUnsavedField: string;
   /** Wire field name of `AutomationsPayload.isHoldLostOnClose`. */
   public static readonly isHoldLostOnCloseField: string;
+  /** Wire field name of `AutomationsPayload.isHoldUnknown`. */
+  public static readonly isHoldUnknownField: string;
   /** Wire field name of `AutomationsPayload.areAgentsStopped`. */
   public static readonly areAgentsStoppedField: string;
   /** The note of an automation on GitHub while nobody is signed in there; the page shows it once for all of them. */
@@ -6566,26 +6569,29 @@ export declare class AutomationsPayload {
   public readonly automations: readonly Automation[];
   /** The last runs, the newest first. */
   public readonly runs: readonly AutomationRun[];
-  /** Whether none of them starts, because a person stopped them all or because reading whether one did fails. */
+  /** Whether a person stopped them all, so that none starts. */
   public readonly isHeld: boolean;
   /** Whether the app's own Stop agents is on, which keeps them from starting too. */
   public readonly areAgentsStopped: boolean;
-  /** Whether a person's stop of them all isn't saved in the database yet; the runtime tries again until it is. `false` while only a read fails. */
+  /** Whether a person's stop of them all isn't saved in the database yet; the runtime tries again until it is. */
   public readonly isHoldUnsaved: boolean;
   /** Whether a stop may end when TeamRun closes, because no write of it, to the database or to the file beside it, is confirmed. */
   public readonly isHoldLostOnClose: boolean;
+  /** Whether none of them starts because reading whether a person stopped them all fails. Runs that work already go on. `false` when `isHeld` is `true`. */
+  public readonly isHoldUnknown: boolean;
   /**
    * Initializes a validated instance.
    * @param automations The automations, by name.
    * @param runs The last runs, the newest first.
-   * @param isHeld Whether none of them starts, because a person stopped them all or because reading whether one did fails.
+   * @param isHeld Whether a person stopped them all.
    * @param areAgentsStopped Whether the app's own Stop agents is on; `false` by default.
    * @param isHoldUnsaved Whether a person's stop of them all isn't saved in the database yet; `false` by default.
    * @param isHoldLostOnClose Whether that stop may end when TeamRun closes; `false` by default.
+   * @param isHoldUnknown Whether none starts because reading whether a person stopped them all fails; `false` by default.
    * @throws ArgumentException when a value does not fit its field.
    */
   public constructor(automations: readonly Automation[], runs: readonly AutomationRun[], isHeld: boolean, areAgentsStopped?: boolean, isHoldUnsaved?: boolean,
-    isHoldLostOnClose?: boolean);
+    isHoldLostOnClose?: boolean, isHoldUnknown?: boolean);
   /** Reads a wire value and reports malformed fields at their JSON path. */
   public static fromJson(value: unknown, path?: string): AutomationsPayload;
   /** Returns the wire representation. */

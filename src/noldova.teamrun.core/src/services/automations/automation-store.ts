@@ -28,8 +28,10 @@ export class AutomationStore {
   private readonly skipped: Set<string> = new Set();
   private readonly logged: Set<string> = new Set();
   private readonly heldFile: string;
-  private isHoldUnsaved: boolean = false;
+  private isHoldSaved: boolean = false;
+  private isHoldPending: boolean = false;
   private isHoldMarked: boolean = false;
+  private holdChanges: number = 0;
 
   public constructor(context: DatabaseContext, log: ILog | null) {
     this.context = context;
@@ -48,12 +50,17 @@ export class AutomationStore {
   }
 
   public async readHoldAsync(): Promise<AutomationHold> {
+    const before = this.holdChanges;
     const isMarked = await this.readMarkAsync();
     const isSaved = await this.readSavedHoldAsync();
-    if (!Object.isNull(isMarked))
-      this.isHoldMarked = isMarked;
-    const isUnsaved = isSaved !== true && (this.isHoldUnsaved || isMarked === true);
-    return new AutomationHold(isUnsaved || isSaved !== false || isMarked !== false, isUnsaved, isUnsaved && !this.isHoldMarked);
+    if (before !== this.holdChanges)
+      return await this.readHoldAsync();
+    this.isHoldMarked = isMarked ?? this.isHoldMarked;
+    this.isHoldSaved = isSaved ?? this.isHoldSaved;
+    this.isHoldPending ||= isMarked === true && !this.isHoldSaved;
+    const isUnsaved = this.isHoldPending && !this.isHoldSaved;
+    const isHeld = isUnsaved || this.isHoldSaved;
+    return new AutomationHold(isHeld, isUnsaved, isUnsaved && !this.isHoldMarked, !isHeld && (Object.isNull(isMarked) || Object.isNull(isSaved)));
   }
 
   public async holdAsync(withdrawAsync: () => Promise<StoredAutomation | null>): Promise<void> {
@@ -62,17 +69,23 @@ export class AutomationStore {
       await this.saveHoldAsync(true, await withdrawAsync());
     }
     catch (error) {
-      this.isHoldUnsaved = true;
+      this.isHoldPending = true;
+      this.holdChanges++;
       throw error;
     }
-    this.isHoldUnsaved = false;
+    this.isHoldSaved = true;
+    this.isHoldPending = false;
+    this.holdChanges++;
     await this.clearMarkAsync();
   }
 
   public async resumeAsync(): Promise<void> {
     await this.saveHoldAsync(false, null);
+    this.isHoldSaved = false;
+    this.holdChanges++;
     await rm(this.heldFile, { force: true });
-    this.isHoldUnsaved = false;
+    this.isHoldPending = false;
+    this.holdChanges++;
   }
 
   public async retryHoldAsync(withdrawAsync: () => Promise<StoredAutomation | null>): Promise<void> {

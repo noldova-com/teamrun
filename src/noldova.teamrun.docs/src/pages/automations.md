@@ -96,6 +96,7 @@ Point at the row and press the button before its switch, or right-click the row,
 **Stop all** stops every run and holds all automations until you choose **Resume**, also after a restart.
 When TeamRun can't save that, such as on a full disk, it keeps trying, and the page says so until it is saved.
 When the page says that the automations may run again at the next start, TeamRun couldn't save it anywhere, so keep TeamRun open until that sentence is gone.
+When TeamRun can't read whether all are stopped, it starts none and says so, and runs that work go on; **Stop all** stops those too, and **Resume** lets automations start again.
 
 ## When it doesn't run
 

@@ -2408,12 +2408,12 @@ export class AutomationsServiceTests {
     await AutomationsServiceTests.executeAsync(host, AutomationsServiceTests.REFUSED_HOLD);
     const told = host.listener.count(EventName.AutomationsChanged);
 
-    const refusal = AutomationsServiceTests.messageOf(await host.automations.holdAsync(new AutomationHoldParams(true)).catch((error: unknown) => error));
+    const held = await host.automations.holdAsync(new AutomationHoldParams(true));
     const tellings = host.listener.count(EventName.AutomationsChanged) - told;
     const shown = AutomationsPayload.fromJson(host.listener.last().payload);
     const resumed = await host.automations.holdAsync(new AutomationHoldParams(false));
 
-    Assert.isTrue(refusal.includes("the disk is full"));
+    Assert.isTrue(held.isHoldUnsaved, "The answer says that it isn't saved yet.");
     Assert.areEqual(1, tellings);
     Assert.isTrue(shown.isHeld, "The window offers Resume.");
     Assert.isTrue(shown.isHoldUnsaved);
@@ -2507,7 +2507,7 @@ export class AutomationsServiceTests {
     await host.automations.checkAsync();
 
     Assert.areEqual("true,true,true true,true,true true,true,true", `${unknown} ${absent} ${unknownAgain}`);
-    Assert.areEqual("true,false,false false,false,false", `${beforeRecovery} ${afterRecovery}`, "A closed app would have lost the hold, as the page warned.");
+    Assert.areEqual("unknown false,false,false false,false,false", `${beforeRecovery} ${afterRecovery}`, "A closed app would have lost the hold, as the page warned.");
     Assert.areEqual("true,true,false true,false,false", `${marked} ${await stateAsync(host.automations)}`);
   }
 
@@ -2518,7 +2518,7 @@ export class AutomationsServiceTests {
     const tellingsAsync = async (): Promise<string> => {
       const told = host.listener.count(EventName.AutomationsChanged);
       await host.automations.checkAsync();
-      return `${host.listener.count(EventName.AutomationsChanged) - told} ${AutomationsPayload.fromJson(host.listener.last().payload).isHeld}`;
+      return `${host.listener.count(EventName.AutomationsChanged) - told} ${AutomationsPayload.fromJson(host.listener.last().payload).isHoldUnknown}`;
     };
 
     symlinkSync(mark, mark, "junction");
@@ -2538,7 +2538,7 @@ export class AutomationsServiceTests {
     unlinkSync(mark);
     const recoveredAgain = await tellingsAsync();
 
-    Assert.areEqual("true false true", `${failed.isHeld} ${healthy.isHeld} ${failedAgain.isHeld}`);
+    Assert.areEqual("true false true", `${failed.isHoldUnknown} ${healthy.isHoldUnknown} ${failedAgain.isHoldUnknown}`);
     Assert.areEqual("1 false, 1 true, 1 true, 1 false, 1 false", [recovered, held, heldAgain, healthyAgain, recoveredAgain].join(", "));
   }
 
@@ -2604,7 +2604,7 @@ export class AutomationsServiceTests {
     await restarted.checkAsync();
     await host.engine.waitForIdle();
 
-    Assert.areEqual("true,false,false 0", `${AutomationsServiceTests.holdOf(unknown)} ${unknown.runs.length}`);
+    Assert.areEqual("unknown false,false,false 0", `${AutomationsServiceTests.holdOf(unknown)} ${unknown.runs.length}`);
     Assert.areEqual("true,false,false 0", `${AutomationsServiceTests.holdOf(found)} ${found.runs.length}`);
     Assert.areEqual(1, (await restarted.listAsync()).runs.length, "It starts once the person resumes.");
     Assert.areEqual(1, host.log.lines.filter(t => t.startsWith("The automations are held, since whether they are couldn't be read: ")).length);
@@ -2627,7 +2627,7 @@ export class AutomationsServiceTests {
     await host.engine.waitForIdle();
     const resumed = await restarted.listAsync();
 
-    Assert.areEqual("true,false,false 0", `${AutomationsServiceTests.holdOf(unread)} ${unread.runs.length}`);
+    Assert.areEqual("unknown false,false,false 0", `${AutomationsServiceTests.holdOf(unread)} ${unread.runs.length}`);
     Assert.areEqual("false,false,false 1", `${AutomationsServiceTests.holdOf(resumed)} ${resumed.runs.length}`);
     Assert.areEqual(1, host.log.lines.filter(t => t.startsWith("The automations are held, since whether they are couldn't be read: ")).length);
   }
@@ -2745,12 +2745,13 @@ export class AutomationsServiceTests {
   }
 
   @TestMethod
-  @TestData("save,replies", "the disk is full", 1, 1)
-  @TestData("save,telling", "the disk is full", 0, 1)
-  @TestData("save,replies,telling", "the disk is full", 0, 2)
-  @TestData("replies", "no replies", 1, 0)
-  @TestData("replies,telling", "no replies", 0, 1)
-  public async triesEachStepOfAHoldAndReportsItsFirstFailure(failing: string, first: string, told: number, logged: number): Promise<void> {
+  @TestData("save", "", 1, 1)
+  @TestData("save,replies", Resources.automationsNotAllStopped, 1, 2)
+  @TestData("save,telling", "no window", 0, 1)
+  @TestData("save,replies,telling", Resources.automationsNotAllStopped, 0, 3)
+  @TestData("replies", Resources.automationsNotAllStopped, 1, 1)
+  @TestData("replies,telling", Resources.automationsNotAllStopped, 0, 2)
+  public async triesEachStepOfAHoldAndSaysWhenRunsMayStillWork(failing: string, expected: string, told: number, logged: number): Promise<void> {
     await using host = await CoreHost.createAsync();
     await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
     const { engine } = host;
@@ -2777,12 +2778,91 @@ export class AutomationsServiceTests {
       await AutomationsServiceTests.executeAsync(host, AutomationsServiceTests.REFUSED_HOLD);
     const lines = host.log.lines.length;
 
-    const refusal = AutomationsServiceTests.messageOf(await automations.holdAsync(new AutomationHoldParams(true)).catch((error: unknown) => error));
+    const refusal = AutomationsServiceTests.messageOf(await automations.holdAsync(new AutomationHoldParams(true))
+      .then(() => String.empty, (error: unknown) => error));
 
-    Assert.isTrue(refusal.includes(first), refusal);
+    Assert.areEqual(expected, refusal);
     Assert.areEqual(Array.from({ length: told }, () => true).join(), published.map(t => t.isHeld).join());
     Assert.areEqual(logged, host.log.lines.length - lines);
     Assert.isTrue((await automations.listAsync()).isHeld);
+  }
+
+  @TestMethod
+  @TestData("refused", true, Resources.automationsNotAllStopped, "Working true,true,false")
+  @TestData("refused", false, Resources.automationsNotAllStopped, "Working true,false,false")
+  @TestData("ended", false, "", "Stopped true,false,false")
+  public async saysThatARunMayStillWorkOnlyWhenItWasNotStopped(stop: string, isDiskFull: boolean, expected: string, state: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const id = await AutomationsServiceTests.runningAsync(host);
+    const cancelAsync = host.engine.cancelAsync.bind(host.engine);
+    host.engine.cancelAsync = async params => {
+      if (stop === "ended")
+        await cancelAsync(params);
+      throw new Error("no stop");
+    };
+    if (isDiskFull)
+      await AutomationsServiceTests.executeAsync(host, AutomationsServiceTests.REFUSED_HOLD);
+
+    const refusal = AutomationsServiceTests.messageOf(await host.automations.holdAsync(new AutomationHoldParams(true))
+      .then(() => String.empty, (error: unknown) => error));
+    const held = await host.automations.listAsync();
+    host.engine.cancelAsync = cancelAsync;
+    await host.automations.stopAsync(new AutomationIdParams(id));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual(expected, refusal);
+    Assert.areEqual(state, `${held.runs.map(t => t.state).join()} ${AutomationsServiceTests.holdOf(held)}`);
+  }
+
+  @TestMethod
+  @TestData(false, "Working unknown false,false,false", "Working false,false,false")
+  @TestData(true, "Stopped true,false,false", "Stopped true,false,false")
+  public async leavesARunWorkingWhileTheHoldCannotBeReadUnlessThePersonStopsAll(stops: boolean, unread: string, recovered: string): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const id = await AutomationsServiceTests.runningAsync(host);
+    const mark = AutomationsServiceTests.markOf(host);
+    const stateAsync = async (): Promise<string> => {
+      const payload = await host.automations.listAsync();
+      return `${payload.runs.map(t => t.state).join()} ${AutomationsServiceTests.holdOf(payload)}`;
+    };
+
+    symlinkSync(mark, mark, "junction");
+    const before = await stateAsync();
+    if (stops)
+      await host.automations.holdAsync(new AutomationHoldParams(true));
+    const shown = await stateAsync();
+    if (!stops)
+      unlinkSync(mark);
+    await host.automations.checkAsync();
+    const after = await stateAsync();
+    await host.automations.stopAsync(new AutomationIdParams(id));
+    await host.engine.waitForIdle();
+
+    Assert.areEqual("Working unknown false,false,false", before);
+    Assert.areEqual(unread, shown);
+    Assert.areEqual(recovered, after);
+  }
+
+  @TestMethod
+  public async keepsAndSavesAHoldItFoundInTheFileAlsoOnceTheFileCannotBeLookedUpAnyMore(): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"));
+    await AutomationsServiceTests.executeAsync(host, AutomationsServiceTests.REFUSED_HOLD);
+    await host.automations.holdAsync(new AutomationHoldParams(true));
+    const restarted = AutomationsServiceTests.serviceOf(host);
+    const mark = AutomationsServiceTests.markOf(host);
+    const found = AutomationsServiceTests.holdOf(await restarted.listAsync());
+
+    unlinkSync(mark);
+    symlinkSync(mark, mark, "junction");
+    const lost = AutomationsServiceTests.holdOf(await restarted.listAsync());
+    await AutomationsServiceTests.executeAsync(host, "DROP TRIGGER refused");
+    await restarted.checkAsync();
+    const saved = AutomationsServiceTests.holdOf(await restarted.listAsync());
+    const reopened = AutomationsServiceTests.holdOf(await AutomationsServiceTests.serviceOf(host).listAsync());
+
+    Assert.areEqual("true,true,false true,true,false", `${found} ${lost}`);
+    Assert.areEqual("true,false,false true,false,false", `${saved} ${reopened}`);
   }
 
   @TestMethod
@@ -2794,7 +2874,7 @@ export class AutomationsServiceTests {
     await AutomationsServiceTests.executeAsync(host, AutomationsServiceTests.REFUSED_HOLD);
 
     const resuming = host.automations.holdAsync(new AutomationHoldParams(false));
-    const refusal = AutomationsServiceTests.messageOf(await host.automations.holdAsync(new AutomationHoldParams(true)).catch((error: unknown) => error));
+    const { isHoldUnsaved } = await host.automations.holdAsync(new AutomationHoldParams(true));
     await resuming;
     const isKept = (await AutomationsServiceTests.serviceOf(host).listAsync()).isHeld;
     await AutomationsServiceTests.checkAsync(host.automations);
@@ -2803,7 +2883,7 @@ export class AutomationsServiceTests {
     await AutomationsServiceTests.checkAsync(host.automations);
     await host.engine.waitForIdle();
 
-    Assert.isTrue(refusal.includes("the disk is full"));
+    Assert.isTrue(isHoldUnsaved);
     Assert.isTrue(isKept, "The later hold counts, also while it isn't saved.");
     Assert.isTrue(held.isHeld);
     Assert.areEqual(0, held.runs.length);
@@ -3050,12 +3130,22 @@ export class AutomationsServiceTests {
       host.events, host.timer, host.log);
   }
 
+  private static async runningAsync(host: CoreHost): Promise<string> {
+    const { automations } = await AutomationsServiceTests.saveAsync(host, await AutomationsServiceTests.teammateAsync(host, "ask"), { name: "Long" });
+    const id = automations[0]?.id ?? "";
+    host.adapter.holdUntilAbort = true;
+    await host.automations.runNowAsync(new AutomationIdParams(id));
+    await host.adapter.requested(1);
+    return id;
+  }
+
   private static markOf(host: CoreHost): string {
     return join(host.context.dataDirectory, Resources.automationsHeldFileName);
   }
 
-  private static holdOf({ isHeld, isHoldUnsaved, isHoldLostOnClose }: AutomationsPayload): string {
-    return [isHeld, isHoldUnsaved, isHoldLostOnClose].join();
+  private static holdOf({ isHeld, isHoldUnsaved, isHoldLostOnClose, isHoldUnknown }: AutomationsPayload): string {
+    const hold = [isHeld, isHoldUnsaved, isHoldLostOnClose].join();
+    return isHoldUnknown ? `unknown ${hold}` : hold;
   }
 
   private static messageOf(error: unknown): string {

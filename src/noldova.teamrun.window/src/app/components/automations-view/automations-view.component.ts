@@ -56,7 +56,10 @@ export class AutomationsViewComponent {
   protected readonly showsNext: Signal<boolean> = computed(() => this.room() >= Resources.automationNextRoom);
   protected readonly showsLast: Signal<boolean> = computed(() => this.room() >= Resources.automationLastRoom);
   protected readonly now: WritableSignal<number> = signal(this.clock.now());
-  protected readonly isHeld: Signal<boolean> = computed(() => this.automations.shown()?.isHeld === true || this.automations.shown()?.areAgentsStopped === true);
+  protected readonly isHeld: Signal<boolean> = computed(() => {
+    const shown = this.automations.shown();
+    return !Object.isNull(shown) && (shown.isHeld || shown.isHoldUnknown || shown.areAgentsStopped);
+  });
   protected readonly groups: Signal<readonly AutomationGroup[]> = computed(() => {
     const shown = this.automations.shown()?.automations ?? [];
     const watching = shown.filter(t => !Object.isNull(t.rule.watch));
@@ -166,7 +169,7 @@ export class AutomationsViewComponent {
   }
 
   protected hold(isHeld: boolean): void {
-    void this.holdAsync(isHeld);
+    void this.reportAsync(this.automations.holdAsync(isHeld));
   }
 
   protected openChat(chatId: string): void {
@@ -222,11 +225,6 @@ export class AutomationsViewComponent {
   private measure(): void {
     if (this.host.clientWidth > 0)
       this.room.set(this.host.clientWidth / Number.parseFloat(getComputedStyle(this.host.ownerDocument.documentElement).fontSize));
-  }
-
-  private async holdAsync(isHeld: boolean): Promise<void> {
-    const failure = await this.automations.holdAsync(isHeld);
-    this.error.set(isHeld && this.automations.shown()?.isHoldUnsaved === true ? null : failure);
   }
 
   private async reportAsync(change: Promise<string | null>): Promise<void> {

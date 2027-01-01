@@ -10,14 +10,20 @@ export class AutomationHold {
   public readonly isHeld: boolean;
   public readonly isUnsaved: boolean;
   public readonly isLostOnClose: boolean;
+  public readonly isUnknown: boolean;
 
-  public constructor(isHeld: boolean, isUnsaved: boolean, isLostOnClose: boolean) {
+  public constructor(isHeld: boolean, isUnsaved: boolean, isLostOnClose: boolean, isUnknown: boolean) {
     this.isHeld = isHeld;
     this.isUnsaved = isUnsaved;
     this.isLostOnClose = isLostOnClose;
+    this.isUnknown = isUnknown;
+  }
+
+  public get blocksStarts(): boolean {
+    return this.isHeld || this.isUnknown;
   }
 
   public get key(): string {
-    return [this.isHeld, this.isUnsaved, this.isLostOnClose].join();
+    return [this.isHeld, this.isUnsaved, this.isLostOnClose, this.isUnknown].join();
   }
 }
