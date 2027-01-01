@@ -401,8 +401,6 @@ GitHub Copilot needs a GitHub Copilot subscription.
 - **A changed plan:** choose **Refresh models**; if the list still shows your old plan, run `copilot login` again and refresh once more.
 - **Update:** TeamRun updates the Copilot it installed, and one npm installed; one installed by Homebrew or winget updates by its own means.
 
-**Auto** leaves the choice of the model to Copilot.
-
 ## Antigravity
 
 - **Install:** TeamRun runs Google's Antigravity CLI, `agy`, as Google ships it, and works with version 1.5.28 or newer.
