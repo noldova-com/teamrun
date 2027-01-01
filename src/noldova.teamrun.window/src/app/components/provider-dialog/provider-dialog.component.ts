@@ -9,7 +9,7 @@
 import { NgTemplateOutlet } from "@angular/common";
 import {
   Component,
-  type ElementRef,
+  ElementRef,
   Injector,
   type InputSignal,
   type OutputEmitterRef,
