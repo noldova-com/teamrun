@@ -14231,7 +14231,7 @@ export declare class NotPutBackNotice {
   public readonly rootPath: string;
 
   /**
-   * The full path of the folder made for the files.
+   * The full path of the folder the files are in: the one made for them, or the restored one.
    */
   public readonly path: string;
 
