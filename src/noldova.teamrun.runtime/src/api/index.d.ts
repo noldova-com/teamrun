@@ -5718,9 +5718,11 @@ export declare class RuntimePart implements IRuntimePart {
    * @param databaseTimer Rests the database's clean-up between its steps; by default Node's timer.
    * @param drives Knows where Windows' drives lead; `KnownDrives.shared` by default. The part starts it as it activates and stops it as it
    * deactivates.
+   * @param voices Makes the speech service as the part activates, or gives `null` while speech is switched off; `VoiceService.of` by default.
    */
   public constructor(registries?: IProviderKindRegistryFactory, productVersion?: string | null, commands?: TeammateCommandFolder,
-    endpoints?: (log: ILog) => McpHttpEndpoint, databaseTimer?: ITimer, drives?: KnownDrives);
+    endpoints?: (log: ILog) => McpHttpEndpoint, databaseTimer?: ITimer, drives?: KnownDrives,
+    voices?: (context: IRuntimePartContext) => VoiceService | null);
 
   /**
    * Returns the command or method handler registered under the name.
@@ -6437,9 +6439,17 @@ export declare class VoiceProcess {
     platform?: NodeJS.Platform);
 
   /**
+   * Checks that a message fits the limit of 1,048,576 bytes, its line end included.
+   * @param line The message, one line of JSON.
+   * @throws ArgumentException when it is longer.
+   */
+  public static requireFits(line: string): void;
+
+  /**
    * Sends a message, starting the process when none runs. A start waits for the end of the process stopped before it.
    * A message whose process was stopped before it could be sent is dropped.
    * @param line The message, one line of JSON.
+   * @throws ArgumentException when {@link requireFits} refuses it. Nothing starts then.
    */
   public tellAsync(line: string): Promise<void>;
 
@@ -6492,7 +6502,7 @@ export declare class DictationRequest {
   /**
    * Adds sound; ignored after {@link end}.
    * @param sound The sound as {@link VoiceSound} writes it, 16,000 samples a second.
-   * @throws ArgumentException when the whole request is longer than 1,048,576 bytes. Nothing is sent then.
+   * @throws ArgumentException when the whole request, its line end included, is longer than 1,048,576 bytes. Nothing is sent then.
    */
   public add(sound: string): void;
 
@@ -6511,7 +6521,7 @@ export declare class SpeechRequest {
    * Says a sentence after every sentence asked for before it, other speeches' too; ignored after {@link end}.
    * The process is stopped when it answers nothing about the first unanswered sentence or end for a minute.
    * @param text The sentence.
-   * @throws ArgumentException when the sentence is longer than 500 characters. Nothing is sent then.
+   * @throws ArgumentException when the sentence is longer than 500 characters and isn't ignored. Nothing is sent then.
    */
   public say(text: string): void;
 
@@ -6522,7 +6532,10 @@ export declare class SpeechRequest {
   public stop(): void;
 }
 
-/** Hears and speaks through the speech process. When the process ends, everything unfinished fails, and the next request starts a new one. */
+/**
+ * Hears and speaks through the speech process. When the process ends, everything unfinished fails, and the next request starts a new one.
+ * When a listener throws, the log gets a line with the kind of error, and the other requests go on.
+ */
 export declare class VoiceService {
   /**
    * Creates the service without starting the process.
@@ -6557,6 +6570,12 @@ export declare class VoiceService {
 
 /** Sound as text in a message: 16-bit samples in base64. */
 export declare class VoiceSound {
+  /**
+   * Whether a text is sound as {@link fromSamples} writes it.
+   * @param text The text.
+   */
+  public static isSound(text: string): boolean;
+
   /**
    * Reads the samples.
    * @param sound The text.

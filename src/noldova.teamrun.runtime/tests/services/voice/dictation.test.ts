@@ -39,6 +39,16 @@ export class DictationTests {
   }
 
   @TestMethod
+  public async keepsTheLastWordOpenWhenTwoReadingsAreTheSame(): Promise<void> {
+    const dictation = new Dictation(() => Promise.resolve("send the letter"));
+    dictation.add(DictationTests.sound(12_000));
+
+    const told = [await dictation.understandAsync(false), await dictation.understandAsync(false)];
+
+    Assert.areEqual("|send the letter;send the|letter", told.map(t => `${t.certain}|${t.possible}`).join(";"));
+  }
+
+  @TestMethod
   public async settlesTheWordsBeforeAPauseAndReadsOnlyTheRestAgain(): Promise<void> {
     const lengths: number[] = [];
     const dictation = new Dictation(t => Promise.resolve(`words${lengths.push(t.length)}`));

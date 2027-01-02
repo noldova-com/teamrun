@@ -11,5 +11,6 @@ import type { JsonReader } from "@noldova/context.json";
 export interface IVoiceRequest {
   readonly id: string;
   take(message: JsonReader): void;
+  close(): void;
   fail(reason: string): void;
 }

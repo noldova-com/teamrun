@@ -40,15 +40,14 @@ export class VoiceEngine {
     switch (message.readString(VoiceResources.typeKey)) {
       case VoiceEngineMessage.Hear: {
         void this.wakeAsync();
-        const dictation = this.dictations.get(id) ?? new Dictation(t => this.hearing.hearAsync(t));
-        this.dictations.set(id, dictation);
+        const dictation = this.dictationOf(id);
         dictation.add(VoiceSound.toSamples(message.readString(VoiceResources.soundKey)));
         void this.followAsync(id, dictation);
         break;
       }
       case VoiceEngineMessage.HearEnd: {
         this.ending.add(id);
-        void this.followAsync(id, this.dictations.get(id) ?? new Dictation(t => this.hearing.hearAsync(t)));
+        void this.followAsync(id, this.dictationOf(id));
         break;
       }
       case VoiceEngineMessage.Say: {
@@ -71,6 +70,12 @@ export class VoiceEngine {
         break;
       }
     }
+  }
+
+  private dictationOf(id: string): Dictation {
+    const dictation = this.dictations.get(id) ?? new Dictation(t => this.hearing.hearAsync(t));
+    this.dictations.set(id, dictation);
+    return dictation;
   }
 
   private async followAsync(id: string, dictation: Dictation): Promise<void> {

@@ -31,6 +31,27 @@ export class VoiceEngineTests {
   }
 
   @TestMethod
+  public async tellsNoWordsAtTheEndOfADictationWithoutSound(): Promise<void> {
+    const engine = this.engine(() => Promise.resolve("never"));
+
+    VoiceEngineTests.send(engine, VoiceEngineMessage.HearEnd);
+    await this.untilAsync("Heard a  true");
+
+    Assert.areEqual(1, this.told.length);
+  }
+
+  @TestMethod
+  public async hearsADictationThoughTheReadingThatLoadsTheModelFailed(): Promise<void> {
+    const readings = [() => Promise.reject(new Error("not yet")), () => Promise.resolve("one two")];
+    const engine = this.engine(() => readings.shift()?.() ?? Promise.resolve(""));
+
+    VoiceEngineTests.send(engine, VoiceEngineMessage.Hear, { sound: VoiceEngineTests.sound });
+    await this.untilAsync("Heard a  false");
+
+    Assert.areEqual(1, this.told.length);
+  }
+
+  @TestMethod
   public async startsAgainUnderTheSameIdAfterADictationFailedWhileItWasEnding(): Promise<void> {
     const reading = Promise.withResolvers<string>();
     const readings = [Promise.resolve(""), reading.promise, Promise.resolve("again")];

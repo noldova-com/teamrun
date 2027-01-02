@@ -237,6 +237,7 @@ export class RuntimePart implements IRuntimePart {
   private readonly endpoints: (log: ILog) => McpHttpEndpoint;
   private readonly databaseTimer: ITimer;
   private readonly drives: KnownDrives;
+  private readonly voices: (context: IRuntimePartContext) => VoiceService | null;
   private diskWaits: DiskWaits | null = null;
   private held: HeldRuntime | null = null;
   private endpoint: McpHttpEndpoint | null = null;
@@ -277,7 +278,8 @@ export class RuntimePart implements IRuntimePart {
 
   public constructor(registries: IProviderKindRegistryFactory = ProviderKindRegistryFactory.fromProcess(), productVersion: string | null = null,
     commands: TeammateCommandFolder = TeammateCommandFolder.fromProcess(), endpoints: (log: ILog) => McpHttpEndpoint = t => new McpHttpEndpoint(t),
-    databaseTimer: ITimer = new NodeTimer(), drives: KnownDrives = KnownDrives.shared) {
+    databaseTimer: ITimer = new NodeTimer(), drives: KnownDrives = KnownDrives.shared,
+    voices: (context: IRuntimePartContext) => VoiceService | null = t => VoiceService.of(t)) {
     this.registries = registries;
     this.productVersion = productVersion;
     this.commands = commands;
@@ -285,6 +287,7 @@ export class RuntimePart implements IRuntimePart {
     this.databaseTimer = databaseTimer;
     this.quiet = new QuietTime(databaseTimer);
     this.drives = drives;
+    this.voices = voices;
   }
 
   public async activateAsync(context: IRuntimePartContext): Promise<void> {
@@ -543,7 +546,7 @@ export class RuntimePart implements IRuntimePart {
     const works = new WorksService(database, windows, events, new NodeTimer(), context.log);
     this.works = works;
     this.subscriptions.push(events.subscribe(works));
-    this.voice = VoiceService.of(context);
+    this.voice = this.voices(context);
     const dispatcher = new RequestDispatcher(kinds, providers, projects, chats, messages, approvals, engine, teammates, events, drafts, folder,
       tasks, planUsage, new ReadingPositionsService(database), windows, sharedServers, grants, acpAgents, organization, context.log, apiKeys,
       new InstructionsService(database, events), new PersonFlagsService(database, events), new BranchPushesService(database, events),

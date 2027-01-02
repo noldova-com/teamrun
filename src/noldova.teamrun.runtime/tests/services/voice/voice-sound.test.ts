@@ -17,4 +17,11 @@ export class VoiceSoundTests {
 
     Assert.areEqual("0.00,0.50,-0.50,1.00,-1.00", [...read].map(t => t.toFixed(2)).join());
   }
+
+  @TestMethod
+  public knowsSoundAsItWritesItFromOtherText(): void {
+    const texts = ["", "BBA=", VoiceSound.fromSamples(new Float32Array(3)), "AA==", "BBA", "BBB=", "no sound"];
+
+    Assert.areEqual("true,true,true,false,false,false,false", texts.map(t => VoiceSound.isSound(t)).join());
+  }
 }

@@ -4157,7 +4157,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
 `VoiceService` turns speech into text and text into speech in a process of its own, `run-voice-engine.js`.
 It is switched off by `VoiceResources.isOn`, which only `VoiceService.of` reads, and nothing uses it yet: while it is off, the runtime part creates no service, so the process doesn't start and its library and models aren't loaded.
 TeamRun doesn't depend on the library, and `npm run build:app` fails when `app/node_modules` holds the library, ONNX Runtime or a model (`SpeechFiles`).
-`npm run package` in `app/`, which every package of a release comes from, looks for the same files in the finished app, its archive included, and `npm run package:smoke` there fails when the speech process runs while the packaged app is started and checked (`scripts/package-app.ts`).
+`npm run package` in `app/`, which every package of a release comes from, looks for the same files in the finished app, its archive included.
+`npm run package:smoke` there fails if it sees the speech process in a sample of running processes, taken about once a second while the packaged app is started and checked; a process that ends between two samples isn't seen (`scripts/package-app.ts`).
 
 - The process takes one JSON message a line on its standard input and answers the same way on its standard output; its error output is read and dropped.
 - Hearing and speaking sit behind `IVoiceHearing` and `IVoiceSpeech`, and each loads its model when it is first used.

@@ -63,7 +63,7 @@ describe("PackageApp", () => {
 
   const runAsync = async (args: readonly string[], act: () => Promise<void>): Promise<{ readonly code: number; readonly told: string }> => {
     const output = new PassThrough();
-    const code = await new PackageApp(root, new BuildStandIn(act), () => commands.map(t => new RunningProcess(1, t)), output).runAsync(args);
+    const code = await new PackageApp(root, new BuildStandIn(act), () => commands.map((t, index) => new RunningProcess(index + 1, t)), output).runAsync(args);
     output.end();
     return { code, told: await text(output) };
   };
@@ -106,20 +106,23 @@ describe("PackageApp", () => {
     assert.equal((await runAsync(["package"], () => Promise.resolve())).code, 1);
   });
 
-  it("passes a check of the packaged app during which no speech process ran", async () => {
+  it("passes a check of the packaged app during which no speech process started, with one of another app running all along", async () => {
+    commands.push("/other/run-voice-engine.js /voice");
+
     const { code, told } = await runAsync(["package-smoke", "--deb"], () => Promise.resolve());
 
     assert.equal(code, 0);
     assert.deepEqual(calls, [["package-smoke", "--deb"]]);
-    assert.match(told, /No speech process ran in 1 looks/u);
+    assert.match(told, /No speech process started in 2 samples/u);
   });
 
-  it("refuses a packaged app that started the speech process", async () => {
-    commands.push("/opt/TeamRun/teamrun /opt/TeamRun/run-voice-engine.js /voice");
-
-    const { code, told } = await runAsync(["package-smoke"], () => Promise.resolve());
+  it("refuses a speech process that started during the check, and tells its id without its command line", async () => {
+    const { code, told } = await runAsync(["package-smoke"], () => {
+      commands.push("/opt/TeamRun/teamrun /opt/TeamRun/run-voice-engine.js /voice");
+      return Promise.resolve();
+    });
 
     assert.equal(code, 1);
-    assert.match(told, /started its process/u);
+    assert.match(told, /speech process started .*, as process 2\.\n$/u);
   });
 });

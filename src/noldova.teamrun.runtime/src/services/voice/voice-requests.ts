@@ -7,10 +7,9 @@
  */
 
 import "@noldova/context.core";
-import { ArgumentException } from "@noldova/context.exceptions";
 import type { JsonObject, JsonReader } from "@noldova/context.json";
 import type { IRuntimePartContext } from "@noldova/desktop.runtime";
-import type { ITimer } from "@noldova/teamrun.core";
+import { type ITimer, Resources as CoreResources } from "@noldova/teamrun.core";
 import { Deadline } from "@noldova/teamrun.providers";
 
 import type { VoiceEngineMessage } from "../../enums/voice-engine-message.js";
@@ -21,14 +20,17 @@ import { VoiceProcess } from "./voice-process.js";
 import { VoiceResources } from "./voice-resources.js";
 
 export class VoiceRequests {
+  private readonly context: IRuntimePartContext;
   private readonly timer: ITimer;
   private readonly engine: VoiceProcess;
   private readonly speaking: Deadline;
   private readonly open: Map<string, IVoiceRequest> = new Map();
+  private readonly closed: Set<string> = new Set();
   private spoken: readonly IVoiceRequest[] = [];
   private made: number = 0;
 
   public constructor(context: IRuntimePartContext, folder: VoiceFolder, timer: ITimer) {
+    this.context = context;
     this.timer = timer;
     this.engine = new VoiceProcess(context, folder, t => this.take(t), () => this.failAll(), timer);
     this.speaking = this.createWait();
@@ -44,8 +46,7 @@ export class VoiceRequests {
 
   public send(request: IVoiceRequest, type: VoiceEngineMessage, content: JsonObject = {}): void {
     const line = JSON.stringify({ [VoiceResources.typeKey]: type, [VoiceResources.idKey]: request.id, ...content });
-    if (Buffer.byteLength(line) > VoiceResources.requestMost)
-      throw new ArgumentException(VoiceResources.formatRequestTooLong(VoiceResources.requestMost));
+    VoiceProcess.requireFits(line);
     this.open.set(request.id, request);
     this.tell(line);
   }
@@ -59,6 +60,7 @@ export class VoiceRequests {
 
   public close(request: IVoiceRequest): void {
     this.open.delete(request.id);
+    this.closed.add(request.id);
     const wasFirst = this.spoken[0] === request;
     this.spoken = this.spoken.filter(t => t !== request);
     if (wasFirst)
@@ -72,11 +74,24 @@ export class VoiceRequests {
   }
 
   public answerSpoken(request: IVoiceRequest, isEnd: boolean): void {
-    if (this.spoken[0] !== request)
-      throw new VoiceAnswerException();
+    this.requireSpoken(request);
     if (isEnd)
       this.spoken = this.spoken.slice(1);
     this.waitForFirst();
+  }
+
+  public requireSpoken(request: IVoiceRequest): void {
+    if (this.spoken[0] !== request)
+      throw new VoiceAnswerException();
+  }
+
+  public notify(tell: () => void): void {
+    try {
+      tell();
+    }
+    catch (error) {
+      this.context.log.write(VoiceResources.formatListenerFailed(CoreResources.formatFailureKind(error)));
+    }
   }
 
   public stopAsync(): Promise<void> {
@@ -99,20 +114,18 @@ export class VoiceRequests {
     const request = this.open.get(id);
     if (!Object.isUndefined(request))
       request.take(message);
-    else if (!this.wasMade(id))
+    else if (!this.closed.has(id))
       throw new VoiceAnswerException();
-  }
-
-  private wasMade(id: string): boolean {
-    const number = Number(id);
-    return Number.isInteger(number) && number > 0 && number <= this.made;
   }
 
   private failAll(): void {
     const open = [...this.open.values()];
     this.open.clear();
+    this.closed.clear();
     this.spoken = [];
     this.waitForFirst();
+    for (const request of open)
+      request.close();
     for (const request of open)
       request.fail(VoiceResources.engineEnded);
   }

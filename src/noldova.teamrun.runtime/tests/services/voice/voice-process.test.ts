@@ -8,6 +8,7 @@
 
 import { PassThrough } from "node:stream";
 
+import { ArgumentException } from "@noldova/context.exceptions";
 import type { JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestData, TestMethod } from "@noldova/context.testing";
 import type { OwnedProcess } from "@noldova/desktop.runtime";
@@ -200,6 +201,39 @@ export class VoiceProcessTests {
 
     Assert.areEqual("1,0", this.started.map(t => t.stops).join());
     Assert.areEqual('{"id":"b"}\n', VoiceProcessTests.sentTo(this.started[1]));
+  }
+
+  @TestMethod
+  public async stopsAProcessWhoseInputThrowsAndSendsTheNextMessageToAnother(): Promise<void> {
+    using database = new MemoryModuleDatabase();
+    const voice = this.process(this.context(database));
+    await voice.tellAsync('{"id":"a"}');
+    const input = this.started[0]?.input;
+    Assert.isInstanceOf(input, PassThrough);
+    input.write = () => {
+      throw new Error("no room");
+    };
+
+    await Promise.all([voice.tellAsync('{"id":"b"}'), voice.tellAsync('{"id":"c"}')]);
+    await voice.tellAsync('{"id":"d"}');
+
+    Assert.areEqual("1,0", this.started.map(t => t.stops).join());
+    Assert.areEqual(1, this.ends);
+    Assert.areEqual('{"id":"d"}\n', VoiceProcessTests.sentTo(this.started[1]));
+  }
+
+  @TestMethod
+  public async takesAMessageAtItsLimitAndStartsNothingForALongerOne(): Promise<void> {
+    using database = new MemoryModuleDatabase();
+    const voice = this.process(this.context(database));
+    const line = JSON.stringify({ id: "x".repeat(1024 * 1024 - 1 - JSON.stringify({ id: "" }).length) });
+
+    await Assert.throwsAsync(() => voice.tellAsync(`${line} `), ArgumentException);
+    const before = this.started.length;
+    await voice.tellAsync(line);
+
+    Assert.areEqual("0,1,0", [before, this.started.length, this.ends].join());
+    Assert.areEqual(1024 * 1024, VoiceProcessTests.sentTo(this.started[0]).length);
   }
 
   @TestMethod

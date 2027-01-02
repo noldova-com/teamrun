@@ -51,6 +51,7 @@ export class DictationRequest implements IVoiceRequest {
     const type = message.readString(VoiceResources.typeKey);
     if (type === VoiceEngineMessage.Failed) {
       this.requests.close(this);
+      this.close();
       this.fail(VoiceResources.requestFailed);
       return;
     }
@@ -63,15 +64,14 @@ export class DictationRequest implements IVoiceRequest {
       this.requests.close(this);
     } else
       this.wait.extend();
-    this.listener.heard(words, isEnd);
+    this.requests.notify(() => this.listener.heard(words, isEnd));
   }
 
   public fail(reason: string): void {
-    this.close();
-    this.listener.failed(reason);
+    this.requests.notify(() => this.listener.failed(reason));
   }
 
-  private close(): void {
+  public close(): void {
     this.isOver = true;
     this.wait.stop();
   }

@@ -90,7 +90,11 @@ export class VoiceResources {
   public static readonly sayAhead: number = 9_600;
 
   public static formatRequestTooLong(most: number): string {
-    return `A request to the speech process holds at most ${most} bytes.`;
+    return `A request to the speech process holds at most ${most} bytes, its line end included.`;
+  }
+
+  public static formatListenerFailed(kind: string): string {
+    return `A listener of the speech process failed: ${kind}`;
   }
 
   public static formatTextTooLong(most: number): string {

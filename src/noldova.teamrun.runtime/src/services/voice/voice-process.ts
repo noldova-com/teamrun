@@ -9,6 +9,7 @@
 import path from "node:path";
 
 import "@noldova/context.core";
+import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonReader } from "@noldova/context.json";
 import { type IRuntimePartContext, type OwnedProcess, ProcessRequest } from "@noldova/desktop.runtime";
 import { type ITimer, NodeTimer } from "@noldova/teamrun.core";
@@ -40,12 +41,24 @@ export class VoiceProcess {
     this.idle = new Deadline(timer, VoiceResources.idleMilliseconds, () => void this.stopAsync());
   }
 
+  public static requireFits(line: string): void {
+    if (Buffer.byteLength(line) + VoiceResources.lineEnd.length > VoiceResources.requestMost)
+      throw new ArgumentException(VoiceResources.formatRequestTooLong(VoiceResources.requestMost));
+  }
+
   public async tellAsync(line: string): Promise<void> {
+    VoiceProcess.requireFits(line);
     this.idle.start();
     const running = this.running ??= this.startAsync(this.ending);
     const started = await running;
-    if (this.running === running)
+    if (this.running !== running)
+      return;
+    try {
       started?.input.write(`${line}${VoiceResources.lineEnd}`);
+    }
+    catch {
+      void this.stopAsync();
+    }
   }
 
   public async stopAsync(): Promise<void> {

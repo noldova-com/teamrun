@@ -16,6 +16,7 @@ import type { ISpeechListener } from "../../interfaces/voice/i-speech-listener.j
 import type { IVoiceRequest } from "../../interfaces/voice/i-voice-request.js";
 import type { VoiceRequests } from "./voice-requests.js";
 import { VoiceResources } from "./voice-resources.js";
+import { VoiceSound } from "./voice-sound.js";
 
 export class SpeechRequest implements IVoiceRequest {
   private readonly requests: VoiceRequests;
@@ -34,10 +35,10 @@ export class SpeechRequest implements IVoiceRequest {
   }
 
   public say(text: string): void {
-    if (text.length > VoiceResources.textMost)
-      throw new ArgumentException(VoiceResources.formatTextTooLong(VoiceResources.textMost), VoiceResources.textKey);
     if (this.isOver || this.isEnding)
       return;
+    if (text.length > VoiceResources.textMost)
+      throw new ArgumentException(VoiceResources.formatTextTooLong(VoiceResources.textMost), VoiceResources.textKey);
     this.requests.send(this, VoiceEngineMessage.Say, { [VoiceResources.indexKey]: this.asked++, [VoiceResources.textKey]: text });
     this.requests.awaitSpoken(this);
   }
@@ -51,7 +52,7 @@ export class SpeechRequest implements IVoiceRequest {
   }
 
   public stop(): void {
-    this.isOver = true;
+    this.close();
     this.requests.stop(this, VoiceEngineMessage.SayStop);
   }
 
@@ -61,12 +62,12 @@ export class SpeechRequest implements IVoiceRequest {
         const index = message.readInteger(VoiceResources.indexKey);
         const sound = message.readString(VoiceResources.soundKey);
         const isEnd = message.readBoolean(VoiceResources.endKey);
-        if (index !== this.said || index >= this.asked)
+        if (index !== this.said || index >= this.asked || !VoiceSound.isSound(sound))
           throw new VoiceAnswerException();
         this.requests.answerSpoken(this, isEnd);
         if (isEnd)
           this.said++;
-        this.listener.said(index, sound);
+        this.requests.notify(() => this.listener.said(index, sound));
         break;
       }
       case VoiceEngineMessage.Said: {
@@ -74,12 +75,13 @@ export class SpeechRequest implements IVoiceRequest {
           throw new VoiceAnswerException();
         this.requests.answerSpoken(this, true);
         this.requests.close(this);
-        this.isOver = true;
-        this.listener.ended();
+        this.close();
+        this.requests.notify(() => this.listener.ended());
         break;
       }
       case VoiceEngineMessage.Failed: {
-        this.requests.stop(this, VoiceEngineMessage.SayStop);
+        this.requests.requireSpoken(this);
+        this.stop();
         this.fail(VoiceResources.requestFailed);
         break;
       }
@@ -89,7 +91,10 @@ export class SpeechRequest implements IVoiceRequest {
   }
 
   public fail(reason: string): void {
+    this.requests.notify(() => this.listener.failed(reason));
+  }
+
+  public close(): void {
     this.isOver = true;
-    this.listener.failed(reason);
   }
 }

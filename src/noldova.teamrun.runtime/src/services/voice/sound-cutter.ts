@@ -39,8 +39,8 @@ export class SoundCutter {
       this.cutStart();
     const end = Math.min(this.held.length, this.held.findLastIndex(t => SoundCutter.isLoud(t)) + 1 + VoiceResources.sayQuietSamples);
     const fade = Math.min(end, VoiceResources.sayFadeSamples);
-    for (let index = 0; index < fade; index++)
-      this.held[end - 1 - index] = (this.held[end - 1 - index] ?? 0) * index / fade;
+    const last = this.held.subarray(end - fade, end);
+    last.set(last.map((t, index) => t * (fade - 1 - index) / fade));
     this.tell(end);
   }
 
@@ -56,8 +56,7 @@ export class SoundCutter {
     if (first < 0)
       return;
     const fade = Math.min(first, VoiceResources.sayFadeSamples);
-    for (let index = 0; index < fade; index++)
-      this.held[index] = (this.held[index] ?? 0) * index / fade;
+    this.held.set(this.held.subarray(0, fade).map((t, index) => t * index / fade));
   }
 
   private tell(end: number): void {

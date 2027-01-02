@@ -70,21 +70,26 @@ export class PackageApp {
     }
     const { looks, started } = await watched;
     if (started.length > 0)
-      throw new PackageException(`Speech is switched off, but the packaged app started its process: ${started.join(", ")}.`);
-    this.output.write(`No speech process ran in ${looks} looks while the packaged app was checked.\n`);
+      throw new PackageException(`Speech is switched off, but the speech process started while the packaged app was checked, as process ${started.join(", ")}.`);
+    this.output.write(`No speech process started in ${looks} samples of the running processes while the packaged app was checked.\n`);
     return 0;
   }
 
-  private async watchAsync(end: AbortSignal): Promise<{ readonly looks: number; readonly started: readonly string[] }> {
-    const started = new Set<string>();
-    let looks = 0;
-    while (!end.aborted) {
-      for (const process of this.listProcesses().filter(t => t.command.includes(PackageApp.SPEECH_PROGRAM)))
-        started.add(process.command);
-      looks++;
+  private async watchAsync(end: AbortSignal): Promise<{ readonly looks: number; readonly started: readonly number[] }> {
+    const before = new Set(this.listSpeech());
+    const started = new Set<number>();
+    let looks = 1;
+    do {
       await delayAsync(PackageApp.PAUSE, undefined, { signal: end }).catch(() => undefined);
-    }
+      for (const id of this.listSpeech().filter(t => !before.has(t)))
+        started.add(id);
+      looks++;
+    } while (!end.aborted);
     return { looks, started: [...started] };
+  }
+
+  private listSpeech(): readonly number[] {
+    return this.listProcesses().filter(t => t.command.includes(PackageApp.SPEECH_PROGRAM)).map(t => t.id);
   }
 
   private async buildAsync(args: readonly string[]): Promise<number> {
