@@ -476,6 +476,6 @@ describe("FirstTeammateComponent", () => {
     await Wait.until(() => expect(document.querySelector("nol-teamrun-teammate-dialog")).toBeNull());
 
     expect([shown, part.closed, part.context.count(MethodName.TeammateCreate), part.root.isConnected])
-      .toEqual([[Resources.firstTeammateTitle, Resources.notNowLabel], 0, 0, true]);
+      .toEqual([[Resources.firstTeammateStepTitle, Resources.notNowLabel], 0, 0, true]);
   });
 });

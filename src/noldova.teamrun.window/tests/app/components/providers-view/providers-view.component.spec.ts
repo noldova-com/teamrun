@@ -695,11 +695,11 @@ describe("ProvidersViewComponent", () => {
     expect(await actions(row("Work"))).toEqual(["Edit…", "Check again", "Show profile folder", "Disable", "Remove…"]);
   });
 
-  it("says when there are no providers, pointing to the ones found and to Add provider, and when the search finds none, with no list", async () => {
+  it("says when there are no providers, and when the search finds none, with no list", async () => {
     providers = [];
     await create();
 
-    expect(texts(".nol-teamrun-your-providers .nol-teamrun-list-empty")).toEqual(["None yet. Add one found below, or choose Add provider."]);
+    expect(texts(".nol-teamrun-your-providers .nol-teamrun-list-empty")).toEqual(["None yet."]);
     expect(texts(".nol-teamrun-found-providers .nol-teamrun-list-empty")).toEqual(["No signed-in tools found. Add provider installs one and signs it in."]);
     expect(element().querySelector(".nol-teamrun-provider-list")).toBeNull();
     expect(texts(".nol-teamrun-settings-view > .nol-teamrun-notice")).toEqual([Resources.namesNotice]);
@@ -770,13 +770,13 @@ describe("ProvidersViewComponent", () => {
     expect(foundRow(quiet).querySelector(".nol-teamrun-status-dot")?.getAttribute("aria-label")).toBe(Resources.providerStatusLabels[AuthStatus.Unknown]);
   });
 
-  it("says None yet beside found providers when none is added, and searches again from its refresh, saying when it last searched", async () => {
+  it("points to the found providers and to Add provider when none is added, and searches again from its refresh, saying when it last searched", async () => {
     providers = [];
     const clock = new FakeClock(Date.parse("2026-10-22T09:00:00.000Z"));
     TestBed.configureTestingModule({ providers: [{ provide: ClockService, useValue: clock }] });
     await create(t => t.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([lab]).toJson()));
 
-    expect(texts(".nol-teamrun-your-providers .nol-teamrun-list-empty")).toEqual(["None yet."]);
+    expect(texts(".nol-teamrun-your-providers .nol-teamrun-list-empty")).toEqual(["None yet. Add one found below, or choose Add provider."]);
     clock.advance(Resources.minuteMilliseconds * 5);
     await settle();
     expect(texts(".nol-teamrun-searched")).toEqual(["Searched 5 min ago"]);
@@ -873,12 +873,36 @@ describe("ProvidersViewComponent", () => {
     expect(element().querySelector(".nol-teamrun-searching")).toBeNull();
   });
 
-  it("shows a failed search in the view's error line and finds nothing", async () => {
-    await create(t => t.fail(MethodName.ProviderProfileDiscover, "The search could not read the profiles folder."));
+  for (const [state, added, none] of [["with a provider", true, "No other signed-in tools found."],
+    ["with none", false, "No signed-in tools found. Add provider installs one and signs it in."]] as const)
+    for (const step of ["folders", "sign-ins"])
+      it(`says a search that failed to read the ${step} failed, ${state}, also once its error is dismissed, until a search ends without one`, async () => {
+        const found = (): string[] => [".nol-teamrun-searched", ".nol-teamrun-found-providers .nol-teamrun-list-empty"].flatMap(t => texts(t));
+        if (!added)
+          providers = [];
+        const failing = (reason: string) => (u: JsonValue): JsonValue => {
+          if (step === "folders" || ProviderProfileDiscoverParams.fromJson(u).checksSignIns)
+            throw new Error(reason);
+          return new ProviderProfileDiscovery([]).toJson();
+        };
+        await create(t => t.answer(MethodName.ProviderProfileDiscover, failing("The search could not read the profiles folder.")));
+        const failed = ["Search failed", "The search failed, so a signed-in tool may be missing. Search again."];
 
-    expect(texts(".nol-teamrun-error-text")).toEqual(["The search could not read the profiles folder."]);
-    expect(texts(".nol-teamrun-found-providers .nol-teamrun-list-empty")).toEqual(["No signed-in tools found. Add provider installs one and signs it in."]);
-  });
+        expect([texts(".nol-teamrun-error-text"), found()]).toEqual([["The search could not read the profiles folder."], failed]);
+        button(".nol-teamrun-dismiss").click();
+        await settle();
+        expect([texts(".nol-teamrun-error-text"), found()]).toEqual([[], failed]);
+
+        context.answer(MethodName.ProviderProfileDiscover, failing("The search stopped."));
+        button(".nol-teamrun-search-again").click();
+        await settle();
+        expect([texts(".nol-teamrun-error-text"), found()]).toEqual([["The search stopped."], failed]);
+
+        context.answer(MethodName.ProviderProfileDiscover, () => new ProviderProfileDiscovery([]).toJson());
+        button(".nol-teamrun-search-again").click();
+        await settle();
+        expect([texts(".nol-teamrun-error-text"), found()]).toEqual([[], [Resources.formatSearched(Resources.justNowLabel), none]]);
+      });
 
   it("adds a found provider from its Add, off while it adds, moves it to Your providers and the focus to the next Add, then to the added one's menu", async () => {
     const created = new DeferredResponse();
@@ -910,7 +934,7 @@ describe("ProvidersViewComponent", () => {
     await settle();
 
     expect(element().querySelector(".nol-teamrun-found-item")).toBeNull();
-    expect(texts(".nol-teamrun-found-providers .nol-teamrun-list-empty")).toEqual(["No signed-in tools found. Add provider installs one and signs it in."]);
+    expect(texts(".nol-teamrun-found-providers .nol-teamrun-list-empty")).toEqual(["No other signed-in tools found."]);
     await Wait.until(() => expect(document.activeElement).toBe(button(".nol-teamrun-row-menu", row("grok-spare"))));
   });
 
@@ -5447,7 +5471,7 @@ describe("ProvidersViewComponent", () => {
       const dialog = part(".cdk-overlay-container nol-dialog", document);
 
       await Wait.until(() => expect([dialog.querySelector(".nol-dialog-title")?.textContent, dialog.querySelector<HTMLInputElement>(".nol-teamrun-teammate-name")?.value])
-        .toEqual([Resources.firstTeammateTitle, "Coder"]));
+        .toEqual([Resources.firstTeammateStepTitle, "Coder"]));
       await Wait.until(() => expect(dialog.querySelector<HTMLButtonElement>(".nol-teamrun-save")?.disabled).toBe(false));
       part<HTMLButtonElement>(".nol-teamrun-save", dialog).click();
       await Wait.until(() => expect(context.count(MethodName.ChatCreate)).toBe(1));

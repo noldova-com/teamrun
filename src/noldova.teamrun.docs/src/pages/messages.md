@@ -117,7 +117,7 @@ Next to the picker, a gauge such as `Context 64%` shows how full the teammate's 
 
 ### Context window
 
-In a teammate's dialog, **Context window** chooses when a long chat is summarised, on providers that let you choose:
+In a teammate's dialog, **Context window** chooses when a long chat is summarized, on providers that let you choose:
 
 - **Claude Code:** 200K, 400K or 1M, or any size from 100K.
   Once a reply has reported the model's window, that is the largest size; before that TeamRun sets no limit, and Claude Code lowers a size above what it takes.

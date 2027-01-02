@@ -29,7 +29,7 @@ A row can also say:
    | **Model** | One of the models the provider lists, or **Default model**. **Refresh models** asks the provider again. |
    | **Effort** | The provider's own levels, with **Recommended** on its default, or **Model default**. |
    | **Speed** | Only when the model has speeds, such as Standard and Fast. |
-   | **Context window** | Only on providers that let you choose it: when a long chat is summarised. |
+   | **Context window** | Only on providers that let you choose it: when a long chat is summarized. |
    | **Permission mode** | How much it may do without asking you, in this provider's own modes. See [Permission modes](permissions.md). |
    | **When usage runs out** | Whether it carries on elsewhere at a usage limit. See [When usage runs out](sustain.md). |
    | **Role (optional, Markdown)** | Who it is and how it works, in your own words, such as "You review every change for bugs and missing tests, and say what to fix." |

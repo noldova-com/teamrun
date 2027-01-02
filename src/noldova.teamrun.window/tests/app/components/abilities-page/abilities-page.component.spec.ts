@@ -92,9 +92,9 @@ describe("AbilitiesPageComponent", () => {
     expect([ProviderAbility.RunTurn, ProviderAbility.Resume, ProviderAbility.Fork, ProviderAbility.Compact, ProviderAbility.ChooseSpeed, ProviderAbility.PlanMode, ProviderAbility.Images]
       .map(t => [...texts(".nol-teamrun-ability-answer", row(t)), ...texts(".nol-teamrun-ability-description > span", row(t))])).toEqual([
       ["Works", "Through ACP"],
-      ["Works", "Outside ACP, through the provider's own tools"],
+      ["Works", "Through the provider's own tools"],
       ["Can't", "Cursor's fork answers that it has no such method."],
-      ["Can't", "Cursor has no compact command. Ask it to summarize?", "macOS: Works. Outside ACP, through the provider's own tools", "Windows: Not built yet"],
+      ["Can't", "Cursor has no compact command. Ask it to summarize?", "macOS: Works. Through the provider's own tools", "Windows: Not built yet"],
       ["Not built yet", "Cursor offers fast and normal."],
       ["Not built yet"],
       ["Not checked yet", "Image blocks are read; never seen one."]

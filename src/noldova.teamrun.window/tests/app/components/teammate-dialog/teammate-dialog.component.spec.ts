@@ -726,7 +726,7 @@ describe("TeammateDialogComponent", () => {
       .toEqual([[Resources.formatDefaultContextWindow("1M"), "200K", "400K", "1M", Resources.customContextWindowOption], "",
         `${Resources.formatDefaultContextWindowSummary("1M")} ${Resources.contextWindowNextMessage}`]);
     await choose("context-window", "400000");
-    expect(windowHint()).toBe(`The chat is summarised as it nears 400K of the model's 1M window, which stays the same. ${Resources.contextWindowNextMessage}`);
+    expect(windowHint()).toBe(`The chat is summarized as it nears 400K of the model's 1M window, which stays the same. ${Resources.contextWindowNextMessage}`);
     await submit();
 
     expect(stored().contextWindow).toBe(400_000);
@@ -736,12 +736,12 @@ describe("TeammateDialogComponent", () => {
     await create(new TeammateFixture(SampleData.createContext()).alice, withWindows({ "gpt-5": 1_000_000 }, false));
 
     expect([titles("context-window"), windowHint()]).toEqual([[Resources.defaultContextWindow, "200K", "400K", "1M", Resources.customContextWindowOption],
-      `The chat is summarised as it nears the model's window. ${Resources.contextWindowNextMessage}`]);
+      `The chat is summarized as it nears the model's window. ${Resources.contextWindowNextMessage}`]);
     await choose("context-window", "400000");
-    expect(windowHint()).toBe(`The chat is summarised as it nears 400K; the model's window stays the same. ${Resources.contextWindowNextMessage}`);
+    expect(windowHint()).toBe(`The chat is summarized as it nears 400K; the model's window stays the same. ${Resources.contextWindowNextMessage}`);
     await choose("context-window", "custom");
     await type(".nol-teamrun-context-window-size", "1M");
-    expect([save().disabled, windowHint()]).toEqual([false, `The chat is summarised as it nears 1M; the model's window stays the same. `
+    expect([save().disabled, windowHint()]).toEqual([false, `The chat is summarized as it nears 1M; the model's window stays the same. `
       + `${Resources.formatContextWindowBounds("100K", "1M")} ${Resources.contextWindowNextMessage}`]);
   });
 
@@ -760,7 +760,7 @@ describe("TeammateDialogComponent", () => {
     expect([size.getAttribute("aria-invalid"), save().disabled]).toEqual(["true", true]);
     await type(".nol-teamrun-context-window-size", " 150.5k ");
     expect([size.getAttribute("aria-invalid"), save().disabled, windowHint()]).toEqual([null, false,
-      `The chat is summarised as it nears 150.5K of the model's 400K window, which stays the same. ${Resources.formatContextWindowBounds("100K", "400K")} `
+      `The chat is summarized as it nears 150.5K of the model's 400K window, which stays the same. ${Resources.formatContextWindowBounds("100K", "400K")} `
       + Resources.contextWindowNextMessage]);
     fixture.debugElement.query(By.css(".nol-teamrun-context-window-size")).triggerEventHandler("input", { target: document.createElement("div") });
     await submit();
@@ -1259,14 +1259,14 @@ describe("TeammateDialogComponent", () => {
     expect(TeammateCreateParams.fromJson(context.parametersOf(MethodName.TeammateCreate)).name).toBe("राहुल शर्मा");
   });
 
-  it("counts each vowel sign toward the 100-character limit, as its hint says", async () => {
+  it("counts each vowel sign toward the 100-character limit", async () => {
     await create(null);
     await type(".nol-teamrun-teammate-name", "कि".repeat(50));
     const fits = !save().disabled;
     await type(".nol-teamrun-teammate-name", `${"कि".repeat(50)}क`);
 
-    expect([fits, save().disabled, field("#nol-teamrun-teammate-name-hint").textContent?.includes("accent or vowel sign counting as one")])
-      .toEqual([true, true, true]);
+    expect([fits, save().disabled, field("#nol-teamrun-teammate-name-hint").textContent?.trim()])
+      .toEqual([true, true, "Letters, digits, dashes or underscores, with single spaces between words, up to 100 characters."]);
   });
 
   it("renames a teammate to a name with marks, such as a Thai name", async () => {
@@ -1308,7 +1308,7 @@ describe("TeammateDialogComponent", () => {
     fixture.componentRef.setInput("first", true);
     await settle();
 
-    expect(element().querySelector(".nol-dialog-title")?.textContent).toBe(Resources.firstTeammateTitle);
+    expect(element().querySelector(".nol-dialog-title")?.textContent).toBe(Resources.firstTeammateStepTitle);
     expect([select("provider").value(), field<HTMLInputElement>(".nol-teamrun-teammate-name").value]).toEqual(["a3", "Claude"]);
     expect(field(".nol-teamrun-cancel").textContent?.trim()).toBe(Resources.notNowLabel);
 
