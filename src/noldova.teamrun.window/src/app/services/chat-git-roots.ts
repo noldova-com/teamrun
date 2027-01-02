@@ -10,13 +10,16 @@ import { computed, linkedSignal, signal, type Signal, type WritableSignal } from
 import "@noldova/context.core";
 import type { JsonValue } from "@noldova/context.json";
 import type { IWindowPartContext } from "@noldova/desktop.window";
-import { GitFolderParams, GitNames, GitRepositoryScan, ScanEnd } from "@noldova/git.protocol";
+import { GitChanged, GitFolderParams, GitNames, GitRepositoryScan, ScanEnd } from "@noldova/git.protocol";
 import { GitFolder } from "@noldova/git.window";
 import { ChatWrittenFolders, ChatWrittenFoldersParams, ChatRewoundPayload, DetailEventPayload, EventName, FileChangeReader, MethodName, Organization }
   from "@noldova/teamrun.protocol";
 
 import { Resources } from "../../resources";
+import { FolderPlace } from "../models/folder-place";
 import { ChatStoreService } from "./chat-store.service";
+import { EngineResync } from "./engine-resync";
+import { FirstCommits } from "./first-commits";
 
 export class ChatGitRoots {
   private static readonly fileChanges: FileChangeReader = new FileChangeReader();
@@ -27,8 +30,10 @@ export class ChatGitRoots {
   private readonly store: ChatStoreService;
   private readonly written: WritableSignal<ReadonlyMap<string, readonly string[]>> = signal(new Map());
   private readonly repositories: WritableSignal<ReadonlyMap<string, boolean>> = signal(new Map());
+  private readonly firstCommits: FirstCommits;
   private readonly subscriptions: readonly (() => void)[];
   private readonly hidden: () => void = () => this.keepShown();
+  private stopped: boolean = false;
   private loading: boolean = false;
   private again: boolean = false;
   private againReply: string | null = null;
@@ -36,6 +41,7 @@ export class ChatGitRoots {
   private constructor(context: IWindowPartContext, store: ChatStoreService) {
     this.context = context;
     this.store = store;
+    this.firstCommits = new FirstCommits(context);
     this.roots = computed(() => this.rootsOf(store.shownConversationId()));
     this.chosen = linkedSignal<string | null, string | null>({
       source: store.shownConversationId,
@@ -47,9 +53,10 @@ export class ChatGitRoots {
     });
     this.subscriptions = [
       store.onShownConversationChanged(t => this.load(t, null)),
-      this.on(EventName.StateResyncRequested, () => this.load(store.shownConversationId(), null)),
+      EngineResync.on(context, () => this.resync()),
       this.on(EventName.OrganizationChanged, t => this.reloadIfIn(Organization.fromJson(t).id)),
       this.on(EventName.ChatRewound, t => this.reloadIfShown(ChatRewoundPayload.fromJson(t).chatId)),
+      context.onEvent(GitNames.changedEvent, t => this.firstCommits.onChanged(GitChanged.fromJson(t).folder)),
       ...[EventName.DetailAppended, EventName.DetailUpdated].map(t => this.on(t, u => this.note(DetailEventPayload.fromJson(u))))
     ];
     globalThis.addEventListener(Resources.pageHideEvent, this.hidden);
@@ -101,9 +108,21 @@ export class ChatGitRoots {
     if (Object.isNull(chatId))
       return [];
     const folder = this.store.folderOf(chatId);
-    const written = [...this.written().get(chatId) ?? []].reverse().filter(t => t !== folder || this.repositories().get(t) === true);
+    const own = this.ownFolderOf(chatId);
+    const written = [...this.written().get(chatId) ?? []].reverse().filter(t => t !== folder || t === own || this.repositories().get(t) === true);
+    const added = this.store.conversation(chatId)?.extraFolders ?? [];
+    const all = [...new Set([...written, ...(Object.isNull(folder) ? [] : [folder]), ...added])];
+    return Object.isNull(own) ? all : all.filter(t => !FolderPlace.isWithin(t, own) || added.includes(t) || this.firstCommits.committed().has(t));
+  }
 
-    return [...new Set([...written, ...(Object.isNull(folder) ? [] : [folder]), ...this.store.conversation(chatId)?.extraFolders ?? []])];
+  private foldersInside(chatId: string): readonly string[] {
+    const own = this.ownFolderOf(chatId);
+    return Object.isNull(own) ? [] : [...new Set([own, ...(this.written().get(chatId) ?? []).filter(t => FolderPlace.isWithin(t, own))])];
+  }
+
+  private ownFolderOf(chatId: string): string | null {
+    const own = this.store.conversation(chatId)?.ownFolder ?? null;
+    return own === this.store.folderOf(chatId) ? own : null;
   }
 
   private keepShown(): void {
@@ -132,9 +151,16 @@ export class ChatGitRoots {
       this.load(chatId, payload.messageId);
   }
 
+  private resync(): void {
+    this.firstCommits.renewWatches();
+    this.load(this.store.shownConversationId(), null);
+  }
+
   private load(chatId: string | null, messageId: string | null): void {
-    if (Object.isNull(chatId))
+    if (Object.isNull(chatId)) {
+      this.firstCommits.follow([], false);
       return;
+    }
     if (this.loading) {
       this.againReply = !this.again || this.againReply === messageId ? messageId : null;
       this.again = true;
@@ -147,11 +173,14 @@ export class ChatGitRoots {
     this.loading = true;
     const folders = await this.readAsync(chatId, messageId);
     const folder = this.store.folderOf(chatId);
-    if (!Object.isNull(folder) && folders?.includes(folder) === true && (Object.isNull(messageId) || !this.repositories().has(folder)))
+    const own = this.ownFolderOf(chatId);
+    if (!Object.isNull(folder) && Object.isNull(own) && folders?.includes(folder) === true && (Object.isNull(messageId) || !this.repositories().has(folder)))
       await this.scanAsync(folder);
     if (!Object.isNull(folders))
       this.written.set(new Map(this.written()).set(chatId, Object.isNull(messageId) ? folders
         : [...(this.written().get(chatId) ?? []).filter(t => !folders.includes(t)), ...folders]));
+    if (!this.stopped && chatId === this.store.shownConversationId())
+      this.firstCommits.follow(this.foldersInside(chatId), Object.isNull(messageId));
     this.loading = false;
     if (this.again) {
       this.again = false;
@@ -181,6 +210,8 @@ export class ChatGitRoots {
   }
 
   private stop(): void {
+    this.stopped = true;
+    this.firstCommits.follow([], false);
     for (const unsubscribe of this.subscriptions)
       unsubscribe();
     globalThis.removeEventListener(Resources.pageHideEvent, this.hidden);

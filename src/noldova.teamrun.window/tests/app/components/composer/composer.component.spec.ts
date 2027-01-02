@@ -10128,7 +10128,7 @@ describe("ComposerComponent", () => {
     });
 
     it.each([{ title: "shows nothing after it when there is one", providers: [SampleData.provider], notice: undefined },
-      { title: "asks for one after it when there is none", providers: [], notice: Resources.formatNoProviderYet([]) }])(
+      { title: "asks for one after it when there is none", providers: [], notice: Resources.formatNoProviderYet([], []) }])(
       "asks for no provider while the providers load, with Send off, and $title", async ({ providers, notice }) => {
         const answer = new DeferredResponse();
         context.answer(MethodName.ProviderList, () => answer.promise);
@@ -10208,15 +10208,119 @@ describe("ComposerComponent", () => {
         expect(context.openedDocuments.map(t => t.name)).toEqual([Resources.providersDocumentName]);
       });
 
+      it("says an installed kind isn't signed in once a check of its sign-in found none, and only that it was found again when one is signed in", async () => {
+        await start(["codex", "grok"], ["claude"]);
+        const store = ChatStoreService.of(context);
+        const signedAs = (...statuses: readonly AuthStatus[]): FakeWindowPartContext => context.answer(MethodName.ProviderProfileDiscover,
+          () => new ProviderProfileDiscovery(statuses.map((t, at) => new DiscoveredProfile("codex", `/home/me/.codex${at}`, "codex", false, t))).toJson());
+        await Wait.until(() => expect(hint()).toBe(Resources.formatNoProviderYet(["Codex", "Claude Code", "Grok"], [])));
+
+        signedAs();
+        await store.discoverProfiles(() => undefined, ["codex", "claude"]);
+        await fixture.whenStable();
+        expect(hint()).toBe("A chat needs a provider to answer. Found on this computer: Claude Code and Grok. Installed, not signed in: Codex. "
+          + "Add one on the Providers page.");
+
+        signedAs(AuthStatus.LoggedOut, AuthStatus.Expired);
+        await store.discoverProfiles(() => undefined, ["codex"]);
+        await fixture.whenStable();
+        expect(hint()).toBe(Resources.formatNoProviderYet(["Claude Code", "Grok"], ["Codex"]));
+
+        signedAs(AuthStatus.LoggedOut, AuthStatus.LoggedIn);
+        await store.discoverProfiles(() => undefined, ["codex"]);
+        await fixture.whenStable();
+        expect(hint()).toBe(Resources.formatNoProviderYet(["Codex", "Claude Code", "Grok"], []));
+      });
+
+      it.each([
+        { title: "before the search", during: false },
+        { title: "until the search is under way", during: true }
+      ])("doesn't say a kind isn't signed in when its only provider was in use $title and is removed since, for its sign-in is kept", async ({ during }) => {
+        await start(["codex"], []);
+        const store = ChatStoreService.of(context);
+        const empty = new ProviderProfileDiscovery([]).toJson();
+        const answer = new DeferredResponse();
+        context.answer(MethodName.ProviderDelete, () => null)
+          .answer(MethodName.ProviderProfileDiscover, () => answer.promise);
+        context.emit(EventName.ProviderUpdated, SampleData.provider.toJson());
+        await Wait.until(() => expect(store.providers().length).toBe(1));
+
+        const search = store.discoverProfiles(() => undefined, ["codex"]);
+        if (during)
+          await store.removeProvider(SampleData.provider.id);
+        answer.resolve(empty);
+        await search;
+        if (!during)
+          await store.removeProvider(SampleData.provider.id);
+
+        await Wait.until(() => expect(hint()).toBe(Resources.formatNoProviderYet(["Codex"], [])));
+      });
+
+      it("forgets that a kind isn't signed in once a provider of it is added, also after that provider is removed", async () => {
+        await start(["codex"], []);
+        const store = ChatStoreService.of(context);
+        context.answer(MethodName.ProviderDelete, () => null);
+        await store.discoverProfiles(() => undefined, ["codex"]);
+        await Wait.until(() => expect(hint()).toBe(Resources.formatNoProviderYet([], ["Codex"])));
+
+        context.emit(EventName.ProviderUpdated, SampleData.provider.toJson());
+        await Wait.until(() => expect(store.providers().length).toBe(1));
+        await store.removeProvider(SampleData.provider.id);
+
+        await Wait.until(() => expect(hint()).toBe(Resources.formatNoProviderYet(["Codex"], [])));
+        await store.discoverProfiles(() => undefined, ["codex"]);
+        await Wait.until(() => expect(hint()).toBe(Resources.formatNoProviderYet([], ["Codex"])));
+      });
+
+      it("doesn't say a kind isn't signed in after a check during which a provider of it was added and removed", async () => {
+        await start(["codex"], []);
+        const store = ChatStoreService.of(context);
+        const answer = new DeferredResponse();
+        context.answer(MethodName.ProviderDelete, () => null).answer(MethodName.ProviderProfileDiscover, () => answer.promise);
+        const check = store.discoverProfiles(() => undefined, ["codex"]);
+        context.emit(EventName.ProviderUpdated, SampleData.provider.toJson());
+        await Wait.until(() => expect(store.providers().length).toBe(1));
+        await store.removeProvider(SampleData.provider.id);
+
+        answer.resolve(new ProviderProfileDiscovery([]).toJson());
+        await check;
+
+        await Wait.until(() => expect(hint()).toBe(Resources.formatNoProviderYet(["Codex"], [])));
+      });
+
+      it("says a kind was found again once a later search finds a folder of it that the check of its sign-ins didn't see", async () => {
+        await start(["codex"], []);
+        const store = ChatStoreService.of(context);
+        const list = (...folders: readonly string[]): FakeWindowPartContext => context.answer(MethodName.ProviderProfileDiscover, () =>
+          new ProviderProfileDiscovery(folders.map(t => new DiscoveredProfile("codex", t, "codex", false, AuthStatus.LoggedOut))).toJson());
+        list("/home/me/.codex");
+        await store.discoverProfiles(() => undefined, ["codex"]);
+        await store.searchFoundKinds();
+        await Wait.until(() => expect(hint()).toBe(Resources.formatNoProviderYet([], ["Codex"])));
+
+        list("/home/me/.codex", "/home/me/.codex-work");
+        await store.searchFoundKinds();
+
+        await Wait.until(() => expect(hint()).toBe(Resources.formatNoProviderYet(["Codex"], [])));
+      });
+
+      it("only says that a kind was found when TeamRun can't search its sign-ins", async () => {
+        await start(["codex", "grok"], []);
+
+        await ChatStoreService.of(context).discoverProfiles(() => undefined, ["codex", "grok"]);
+
+        await Wait.until(() => expect(hint()).toBe(Resources.formatNoProviderYet(["Grok"], ["Codex"])));
+      });
+
       it("names only the installed kinds once a later search of this computer fails", async () => {
         await start(["grok"], ["claude"]);
-        await Wait.until(() => expect(hint()).toBe(Resources.formatNoProviderYet(["Claude Code", "Grok"])));
+        await Wait.until(() => expect(hint()).toBe(Resources.formatNoProviderYet(["Claude Code", "Grok"], [])));
 
         context.fail(MethodName.ProviderProfileDiscover, "The folder can't be read.");
         await ChatStoreService.of(context).searchFoundKinds();
         await fixture.whenStable();
 
-        expect(hint()).toBe(Resources.formatNoProviderYet(["Grok"]));
+        expect(hint()).toBe(Resources.formatNoProviderYet(["Grok"], []));
       });
 
       it("keeps the newest search's kinds when an older search ends after it", async () => {
@@ -10237,7 +10341,7 @@ describe("ComposerComponent", () => {
         await first;
         await fixture.whenStable();
 
-        expect(hint()).toBe(Resources.formatNoProviderYet([]));
+        expect(hint()).toBe(Resources.formatNoProviderYet([], []));
       });
 
       it("still says a provider is needed when the search of this computer fails", async () => {
@@ -10248,7 +10352,7 @@ describe("ComposerComponent", () => {
         await Wait.until(() => expect(context.count(MethodName.ProviderProfileDiscover)).toBe(1));
         await ready();
 
-        expect(hint()).toBe(Resources.formatNoProviderYet([]));
+        expect(hint()).toBe(Resources.formatNoProviderYet([], []));
       });
 
       it("names a chat's teammate whose provider is gone without one, and with it again once it's back", async () => {
@@ -10260,7 +10364,7 @@ describe("ComposerComponent", () => {
         await ready();
 
         expect(summary()).toBe(Resources.formatPicker("Alice · gpt-5 · High"));
-        expect(hint()).toBe(Resources.formatNoProviderYet([]));
+        expect(hint()).toBe(Resources.formatNoProviderYet([], []));
         expect(quiet()).toBeNull();
 
         context.emit(EventName.ProviderUpdated, SampleData.provider.toJson());

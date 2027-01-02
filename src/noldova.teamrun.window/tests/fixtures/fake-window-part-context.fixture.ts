@@ -66,6 +66,13 @@ export class FakeWindowPartContext extends RecordingWindowPartContext {
     return this;
   }
 
+  public handlerOf(method: string): (parameters: JsonValue) => JsonValue | Promise<JsonValue> {
+    const handler = this.handlers.get(method);
+    if (Object.isUndefined(handler))
+      throw new UnscriptedRequestError(method);
+    return handler;
+  }
+
   public fail(method: MethodName, message: string): this {
     return this.answer(method, () => {
       throw new RuntimeRequestException(FailureCode.Internal, message);
