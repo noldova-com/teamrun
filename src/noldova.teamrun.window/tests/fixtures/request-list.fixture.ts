@@ -41,6 +41,10 @@ export class RequestList {
     return this.host.style.getPropertyValue(Resources.requestOverProperty);
   }
 
+  public get givesRoom(): boolean {
+    return this.host.classList.contains(Resources.requestRoomClass);
+  }
+
   public add(height: number): HTMLElement {
     const row = document.createElement("div");
     row.setAttribute("data-nol-row", "");

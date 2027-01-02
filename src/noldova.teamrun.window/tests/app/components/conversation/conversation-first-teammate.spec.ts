@@ -8,9 +8,12 @@
 
 import { signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { By } from "@angular/platform-browser";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { Chat, ChatListParams, DetailKind, Message, MessageAuthor, MessageStatus, MethodName } from "@noldova/teamrun.protocol";
-import { ThemeMode } from "@noldova/ui.components.angular";
+import {
+  Approval, ApprovalKind, ApprovalQuestion, ApprovalStatus, Chat, ChatListParams, DetailKind, EventName, Message, MessageAuthor, MessageStatus, MethodName
+} from "@noldova/teamrun.protocol";
+import { ThemeMode, VirtualListComponent } from "@noldova/ui.components.angular";
 import { AppearanceFixture, CodeHighlightingFixture, FixtureTheme } from "@noldova/ui.components.angular/testing";
 
 import { ConversationComponent } from "../../../../src/app/components/conversation/conversation.component";
@@ -20,11 +23,20 @@ import { Resources } from "../../../../src/resources";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
+import { SizedChat } from "../../../fixtures/sized-chat.fixture";
+import { TextSizeCase } from "../../../fixtures/text-size-case.fixture";
 import { Wait } from "../../../fixtures/wait.fixture";
 
 describe("ConversationComponent with the first teammate's form", () => {
-  const messages = Array.from({ length: 12 }, (_, t) => new Message(`m${String(t)}`, "c1", t, MessageAuthor.User, null, MessageStatus.Completed,
-    [SampleData.detail(0, DetailKind.Text, `Message ${String(t)}`)], null, SampleData.timestamp, null, SampleData.timestamp));
+  const replies: readonly number[] = [2, 11];
+  const messages = Array.from({ length: 12 }, (_, t) => {
+    const [id, words] = [`m${String(t)}`, [SampleData.detail(0, DetailKind.Text, `Message ${String(t)}`)]];
+    return replies.includes(t) ? new Message(id, "c1", t, MessageAuthor.Provider, `m${String(t - 1)}`, MessageStatus.Completed, words, SampleData.provenance, SampleData.timestamp,
+      SampleData.timestamp, SampleData.timestamp, [], "alice", "Alice")
+      : new Message(id, "c1", t, MessageAuthor.User, null, MessageStatus.Completed, words, null, SampleData.timestamp, null, SampleData.timestamp);
+  });
+  const question = new Approval("ap1", "m2", ApprovalKind.Question, "request_user_input_async", "Which trail comes first?", { replyTo: "m2" }, SampleData.approval.options,
+    ApprovalStatus.Pending, null, SampleData.timestamp, null, [new ApprovalQuestion("0", "", "Which trail comes first?", [], false, true, false)]);
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<ConversationComponent>;
 
@@ -44,17 +56,30 @@ describe("ConversationComponent with the first teammate's form", () => {
     await showChat(width, height);
     await Wait.until(() => expect(element().querySelector(".nol-teamrun-history-open-folder")).not.toBeNull());
   };
-  const wordsOf = (id: string): HTMLElement => part(`nol-teamrun-history-message[data-message-id="${id}"] .nol-message-content`);
+  const rowOf = (id: string): HTMLElement => part(`nol-teamrun-history-message[data-message-id="${id}"]`);
   const expectInView = (id: string): void => {
-    const words = wordsOf(id).getBoundingClientRect();
-    const view = part(".nol-virtual-list-viewport").getBoundingClientRect();
-    expect(words.height).toBeGreaterThan(0);
-    expect(words.top).toBeGreaterThanOrEqual(Math.max(view.top, part(".history").getBoundingClientRect().top));
-    expect(words.bottom).toBeLessThanOrEqual(view.bottom);
+    const shown = [...rowOf(id).querySelectorAll(".nol-message-author, .nol-message-content")].map(t => t.getBoundingClientRect());
+    const views = [part(".history"), part(".nol-virtual-list-viewport")].map(t => t.getBoundingClientRect());
+    expect(shown.filter(t => t.height > 0)).toHaveLength(replies.some(t => id === `m${String(t)}`) ? 2 : 1);
+    expect(Math.min(...shown.map(t => t.top))).toBeGreaterThanOrEqual(Math.max(...views.map(t => t.top)));
+    expect(Math.max(...shown.map(t => t.bottom))).toBeLessThanOrEqual(Math.min(...views.map(t => t.bottom)));
+  };
+  const expectLastInView = (requests: number): void => {
+    const list = part(".nol-virtual-list-viewport");
+    const lines = [...element().querySelectorAll("nol-teamrun-request-out-of-sight > .card:not(.unplaced)")].map(t => t.getBoundingClientRect());
+    expect(lines.map(t => t.top >= list.getBoundingClientRect().bottom - 1)).toEqual(Array.from({ length: requests }, () => true));
+    expect(list.scrollHeight - list.clientHeight - list.scrollTop).toBeLessThanOrEqual(1);
+    expectInView("m11");
+  };
+  const scrollToStart = (): void => {
+    const viewport = part(".nol-virtual-list-viewport");
+    viewport.dispatchEvent(new WheelEvent("wheel"));
+    viewport.scrollTop = 0;
   };
 
   beforeEach(() => {
     AppearanceFixture.apply(FixtureTheme.theme, ThemeMode.Light);
+    SizedChat.paint(TextSizeCase.default);
     context = SampleData.createContext()
       .answer(MethodName.TeammateList, () => [])
       .answer(MethodName.ChatListMembers, () => [])
@@ -95,24 +120,20 @@ describe("ConversationComponent with the first teammate's form", () => {
   });
 
   it.each([
-    ["the window's first size on a 1280x800 screen", 533, 0],
-    ["the smallest window", 300, 0],
-    ["a large window", 900, 0],
-    ["the window's first size on a 1280x800 screen with a request waiting", 533, 1],
-    ["the smallest window with a request waiting", 300, 1],
-    ["a large window with a request waiting", 900, 1]
+    ["the window's first size on a 1280x800 screen", 533, 0, TextSizeCase.default],
+    ["the smallest window", 300, 0, TextSizeCase.default],
+    ["a large window", 900, 0, TextSizeCase.default],
+    ["the window's first size on a 1280x800 screen with a question waiting", 533, 1, TextSizeCase.default],
+    ["the smallest window with a question waiting", 300, 1, TextSizeCase.default],
+    ["a large window with a question waiting", 900, 1, TextSizeCase.default],
+    ["the window's first size on a 1280x800 screen with a question waiting and large messages", 533, 1, TextSizeCase.default.withInterface(12).withMessage(18)]
   ] as const)(
-    "keeps a chat's messages in view and in reach over the form in %s", async (_, height, requests) => {
+    "keeps a chat's messages in view and in reach over the form in %s", async (_, height, requests, sizes) => {
+      SizedChat.paint(sizes);
       context.answer(MethodName.MessagePage, () => SampleData.page(messages, false, false).toJson())
-        .answer(MethodName.ApprovalList, () => [SampleData.approval.toJson()].slice(0, requests));
+        .answer(MethodName.ApprovalList, () => [question.toJson()].slice(0, requests));
       await showChat(478, height);
-      await Wait.until(() => {
-        const list = part(".nol-virtual-list-viewport");
-        const lines = [...element().querySelectorAll("nol-teamrun-request-out-of-sight > .card:not(.unplaced)")].map(t => t.getBoundingClientRect());
-        expect(lines.map(t => t.top >= list.getBoundingClientRect().bottom - 1)).toEqual(Array.from({ length: requests }, () => true));
-        expect(list.scrollHeight - list.clientHeight - list.scrollTop).toBeLessThanOrEqual(1);
-        expectInView("m11");
-      });
+      await Wait.until(() => expectLastInView(requests));
       const viewport = part(".nol-virtual-list-viewport");
       const view = viewport.getBoundingClientRect();
       const form = part(".nol-teamrun-composer-first").getBoundingClientRect();
@@ -120,13 +141,42 @@ describe("ConversationComponent with the first teammate's form", () => {
       expect([viewport.checkVisibility({ visibilityProperty: true }), view.bottom <= form.top + 1, form.height > 0]).toEqual([true, true, true]);
       expect(part(".nol-teamrun-composer-card").getBoundingClientRect().bottom).toBeLessThanOrEqual(element().getBoundingClientRect().bottom);
 
-      viewport.dispatchEvent(new WheelEvent("wheel"));
-      viewport.scrollTop = 0;
+      scrollToStart();
       await Wait.until(() => {
-        wordsOf("m0").scrollIntoView({ block: "center" });
+        rowOf("m0").scrollIntoView({ block: "center" });
         expectInView("m0");
       });
     });
+
+  it("keeps the message box in the smallest window with a question waiting and large messages", async () => {
+    SizedChat.paint(TextSizeCase.default.withInterface(12).withMessage(18));
+    context.answer(MethodName.MessagePage, () => SampleData.page(messages, false, false).toJson()).answer(MethodName.ApprovalList, () => [question.toJson()]);
+    await showChat(478, 358);
+    await Wait.until(() => expect(element().querySelector("nol-teamrun-request-out-of-sight > .card:not(.unplaced)")).not.toBeNull());
+
+    expect(part(".nol-teamrun-composer-card").getBoundingClientRect().bottom).toBeLessThanOrEqual(element().getBoundingClientRect().bottom);
+    expect(part(".nol-teamrun-composer-first").getBoundingClientRect().height).toBeGreaterThan(0);
+  });
+
+  it("keeps the last reply in view once its chat's question is answered elsewhere, until the reader scrolls", async () => {
+    context.answer(MethodName.MessagePage, () => SampleData.page(messages, false, false).toJson()).answer(MethodName.ApprovalList, () => [question.toJson()]);
+    await showChat(478, 533);
+    await Wait.until(() => {
+      expect(fixture.debugElement.query(By.directive(VirtualListComponent)).injector.get(VirtualListComponent).isSettled()).toBe(true);
+      expectLastInView(1);
+    });
+    await fixture.whenStable();
+    const height = part(".history").offsetHeight;
+
+    context.emit(EventName.ApprovalUpdated, question.withDecision("yes", SampleData.timestamp).toJson());
+    await Wait.until(() => expect(element().querySelector("nol-teamrun-request-out-of-sight > .card")).toBeNull());
+    await fixture.whenStable();
+    expect(part(".history").offsetHeight).toBe(height);
+    expectLastInView(0);
+
+    scrollToStart();
+    await Wait.until(() => expect(part(".history").offsetHeight).toBeLessThan(height));
+  });
 
   it("shows the empty chat's text and button again in a short chat once the form is closed", async () => {
     await show(478, 533);

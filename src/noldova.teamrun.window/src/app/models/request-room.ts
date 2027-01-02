@@ -77,6 +77,7 @@ export class RequestRoom {
       return;
     this.given = room;
     this.host.style.setProperty(Resources.requestRoomProperty, `${room}px`);
+    this.host.classList.toggle(Resources.requestRoomClass, room > 0);
   }
 
   private grow(): void {

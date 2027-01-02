@@ -29,8 +29,9 @@
   min-height: 6rem;
 }
 
-:host(:has(> .composer > .nol-teamrun-composer-first):has(> .history nol-teamrun-request-out-of-sight > .card)) > .history {
-  min-height: 8rem;
+:host(:has(> .composer > .nol-teamrun-composer-first):has(> .history nol-teamrun-request-out-of-sight > .card)) > .history,
+:host(:has(> .composer > .nol-teamrun-composer-first):has(> .history .nol-teamrun-gives-room)) > .history {
+  min-height: max(6rem, min(8rem * var(--nol-message-scale), 100cqh - 2.4rem - 8.25rem * var(--nol-message-scale)));
 }
 
 :host(:has(> .composer > .nol-teamrun-composer-first):has(> .history .nol-teamrun-history-empty-text)) > .history {
