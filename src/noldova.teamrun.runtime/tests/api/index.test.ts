@@ -21,7 +21,8 @@ export class RuntimeApiTests {
       "RuntimeCommandStarter", "RuntimePart", "RuntimeException", "RuntimePartException", "ProcessNotStartedException", "RuntimeProcessStarter", "RuntimeRememberedAppGrants", "RuntimeScratchTrash", "RuntimeToolSession", "RuntimeToolSessions", "SendTool", "OwnRemindersTool", "OwnSettingsTool", "SessionResetTool", "IssueGiveTool", "ChatSettingsTool", "OrganizationPlaceTool", "OrganizationReadTool", "ReportTool", "ServedCalls", "SharedMcpAccounts", "SharedMcpSavedSignIn", "SharedMcpOauth", "SubAgentTool",
       "SubAgentMethod", "SubAgentTools", "CommandTools", "CreatedPullRequests", "PushRemotes", "CreatedPullRequestUnreadException", "TeammateCommandFolder",
       "TeamRunChange", "TeamRunChanges", "TeamRunTool", "TeamRunTools", "ToolUpdateChecks", "WaitingAnswers", "WindowClient", "WindowClients", "WireContent", "WorkingMethod",
-      "Pages", "TeamRunPagesHost"
+      "Pages", "TeamRunPagesHost",
+      "Dictation", "SherpaHearing", "SherpaSpeech", "SoundCutter", "SoundLeveler", "Understood", "VoiceEngine", "VoiceEngineMessage", "VoiceEngineProgram", "VoiceFolder", "VoiceProcess", "VoiceService", "VoiceSound"
     ];
 
     Assert.areEqual([...expected].sort().join(","), Object.keys(api).sort().join(","));

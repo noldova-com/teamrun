@@ -150,6 +150,7 @@ import { AutomationNotices } from "./automation-notices.js";
 import { AutomationProposeTool } from "./automation-propose-tool.js";
 import { ReplyFailureNotices } from "./reply-failure-notices.js";
 import { LastingWorkReport } from "./lasting-work-report.js";
+import { VoiceService } from "./voice/voice.service.js";
 import { WaitingAnswers } from "./waiting-answers.js";
 import { ReplyAwake } from "./reply-awake.js";
 import { ReplyWork } from "./reply-work.js";
@@ -236,6 +237,7 @@ export class RuntimePart implements IRuntimePart {
   private readonly endpoints: (log: ILog) => McpHttpEndpoint;
   private readonly databaseTimer: ITimer;
   private readonly drives: KnownDrives;
+  private readonly voices: (context: IRuntimePartContext) => VoiceService | null;
   private diskWaits: DiskWaits | null = null;
   private held: HeldRuntime | null = null;
   private endpoint: McpHttpEndpoint | null = null;
@@ -256,6 +258,7 @@ export class RuntimePart implements IRuntimePart {
   private automations: AutomationsService | null = null;
   private automationNotices: AutomationNotices | null = null;
   private works: WorksService | null = null;
+  private voice: VoiceService | null = null;
   private awaited: WorkingMethod[] = [];
   private sweepStop: AbortController | null = null;
   private recorder: PushRecorder | null = null;
@@ -275,7 +278,8 @@ export class RuntimePart implements IRuntimePart {
 
   public constructor(registries: IProviderKindRegistryFactory = ProviderKindRegistryFactory.fromProcess(), productVersion: string | null = null,
     commands: TeammateCommandFolder = TeammateCommandFolder.fromProcess(), endpoints: (log: ILog) => McpHttpEndpoint = t => new McpHttpEndpoint(t),
-    databaseTimer: ITimer = new NodeTimer(), drives: KnownDrives = KnownDrives.shared) {
+    databaseTimer: ITimer = new NodeTimer(), drives: KnownDrives = KnownDrives.shared,
+    voices: (context: IRuntimePartContext) => VoiceService | null = t => VoiceService.of(t)) {
     this.registries = registries;
     this.productVersion = productVersion;
     this.commands = commands;
@@ -283,6 +287,7 @@ export class RuntimePart implements IRuntimePart {
     this.databaseTimer = databaseTimer;
     this.quiet = new QuietTime(databaseTimer);
     this.drives = drives;
+    this.voices = voices;
   }
 
   public async activateAsync(context: IRuntimePartContext): Promise<void> {
@@ -343,6 +348,8 @@ export class RuntimePart implements IRuntimePart {
       this.automations = null;
       await this.works?.stopAsync();
       this.works = null;
+      await this.voice?.closeAsync();
+      this.voice = null;
       await this.mover?.[Symbol.asyncDispose]();
       this.mover = null;
       await this.pages?.closeAsync();
@@ -551,6 +558,7 @@ export class RuntimePart implements IRuntimePart {
     const works = new WorksService(database, windows, events, new NodeTimer(), context.log);
     this.works = works;
     this.subscriptions.push(events.subscribe(works));
+    this.voice = this.voices(context);
     const dispatcher = new RequestDispatcher(kinds, providers, projects, chats, messages, approvals, engine, teammates, events, drafts, folder,
       tasks, planUsage, new ReadingPositionsService(database), windows, sharedServers, grants, acpAgents, organization, context.log, apiKeys,
       new InstructionsService(database, events), new PersonFlagsService(database, events), new BranchPushesService(database, events),

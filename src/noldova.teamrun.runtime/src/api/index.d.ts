@@ -8,6 +8,7 @@
 
 import type { Server } from "node:http";
 import type { SQLOutputValue } from "node:sqlite";
+import type { Readable, Writable } from "node:stream";
 
 import type { OAuthClientInformationFull, OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
 import type { JSONRPCMessage, MessageExtraInfo } from "@modelcontextprotocol/sdk/types.js";
@@ -50,7 +51,7 @@ import type {
   WorkItem
 } from "@noldova/desktop.runtime";
 import type { Exception } from "@noldova/context.exceptions";
-import type { JsonObject, JsonValue } from "@noldova/context.json";
+import type { JsonObject, JsonReader, JsonValue } from "@noldova/context.json";
 import type {
   AppLook,
   AutomationCheck,
@@ -5719,9 +5720,11 @@ export declare class RuntimePart implements IRuntimePart {
    * @param databaseTimer Rests the database's clean-up between its steps; by default Node's timer.
    * @param drives Knows where Windows' drives lead; `KnownDrives.shared` by default. The part starts it as it activates and stops it as it
    * deactivates.
+   * @param voices Makes the speech service as the part activates, or gives `null` while speech is switched off; `VoiceService.of` by default.
    */
   public constructor(registries?: IProviderKindRegistryFactory, productVersion?: string | null, commands?: TeammateCommandFolder,
-    endpoints?: (log: ILog) => McpHttpEndpoint, databaseTimer?: ITimer, drives?: KnownDrives);
+    endpoints?: (log: ILog) => McpHttpEndpoint, databaseTimer?: ITimer, drives?: KnownDrives,
+    voices?: (context: IRuntimePartContext) => VoiceService | null);
 
   /**
    * Returns the command or method handler registered under the name.
@@ -6139,4 +6142,451 @@ export declare class Pages {
    * logged with the failure's kind, and the rest are still swept; a listing of the chats that fails is logged and ends the sweep.
    */
   public sweepAsync(): Promise<void>;
+}
+
+/**
+ * The kinds of message the speech process takes and answers with, one JSON object on each line of its standard input and output.
+ */
+export declare enum VoiceEngineMessage {
+  /** Adds recorded sound to a dictation. */
+  Hear = "Hear",
+  /** Ends a dictation. */
+  HearEnd = "HearEnd",
+  /** Says one sentence. */
+  Say = "Say",
+  /** Ends a text being said. */
+  SayEnd = "SayEnd",
+  /** Stops saying a text. */
+  SayStop = "SayStop",
+  /** Answers with what a dictation holds so far, or at its end. */
+  Heard = "Heard",
+  /** Answers with a piece of a sentence's sound. */
+  Sound = "Sound",
+  /** Answers that a text was said to its end. */
+  Said = "Said",
+  /** Answers that a dictation or a sentence failed. */
+  Failed = "Failed"
+}
+
+/** Sound as samples from -1 to 1. */
+export interface ISherpaWave {
+  /** The samples. */
+  readonly samples: Float32Array;
+  /** How many samples make a second. */
+  readonly sampleRate: number;
+}
+
+/** The sound given to the recognizer for one reading. */
+export interface ISherpaStream {
+  /**
+   * Adds sound.
+   * @param wave The sound.
+   */
+  acceptWaveform(wave: ISherpaWave): void;
+}
+
+/** What the recognizer read. */
+export interface ISherpaHeard {
+  /** The words. */
+  readonly text: string;
+}
+
+/** The speech library's recognizer, with its model loaded. */
+export interface ISherpaRecognizer {
+  /** Makes an empty stream. */
+  createStream(): ISherpaStream;
+  /**
+   * Reads a stream.
+   * @param stream The stream.
+   */
+  decodeAsync(stream: ISherpaStream): Promise<ISherpaHeard>;
+}
+
+/** The speech library's speaker, with its model loaded. */
+export interface ISherpaSpeaker {
+  /**
+   * Makes the sound of a text. `onProgress` gets each new piece and returns 0 to stop.
+   * @param request The text and how to say it.
+   */
+  generateAsync(request: { readonly text: string; readonly enableExternalBuffer: boolean; readonly generationConfig: object;
+    readonly onProgress: (progress: { readonly samples: Float32Array }) => number }): Promise<ISherpaWave>;
+}
+
+/** What TeamRun uses of the speech library. */
+export interface ISherpa {
+  /** Makes recognizers. */
+  readonly OfflineRecognizer: { createAsync(config: object): Promise<ISherpaRecognizer> };
+  /** Makes speakers. */
+  readonly OfflineTts: { createAsync(config: object): Promise<ISherpaSpeaker> };
+  /** The settings of one generation. */
+  readonly GenerationConfig: new (config: object) => object;
+  /**
+   * Reads a WAV file.
+   * @param file The file's path.
+   * @param enableExternalBuffer Whether the samples stay in the library's memory.
+   */
+  readWave(file: string, enableExternalBuffer: boolean): ISherpaWave;
+}
+
+/** Turns speech into words. */
+export interface IVoiceHearing {
+  /**
+   * Reads the words in a piece of sound.
+   * @param samples The sound, 16,000 samples a second.
+   */
+  hearAsync(samples: Float32Array): Promise<string>;
+}
+
+/** Turns text into speech. */
+export interface IVoiceSpeech {
+  /**
+   * Says a text, piece by piece.
+   * @param text The text.
+   * @param goesOn Whether the text is still wanted.
+   * @param canWait Whether enough sound is ahead that the next piece can wait.
+   * @param onSound Takes each piece, 24,000 samples a second.
+   */
+  sayAsync(text: string, goesOn: () => boolean, canWait: () => boolean, onSound: (sound: Float32Array) => void): Promise<void>;
+}
+
+/** What the speech program uses of its process. */
+export interface IVoiceProgramHost {
+  /** The messages it takes, one a line. */
+  readonly stdin: Readable;
+  /** Takes its answers, one a line. */
+  readonly stdout: Writable;
+  /** Ends the process. */
+  exit(): void;
+}
+
+/** What a dictation holds. Each one replaces the one before. */
+export declare class Understood {
+  /** The words that two readings in a row agreed on, or that a pause settled. A later reading can still change the ones no pause settled. */
+  public readonly certain: string;
+  /** The words after them. */
+  public readonly possible: string;
+
+  /**
+   * Initializes the words.
+   * @param certain The words that readings agreed on or a pause settled.
+   * @param possible The words after them.
+   */
+  public constructor(certain: string, possible: string);
+}
+
+/** One dictation: collects its sound and reads it again as it grows, settling the words before each pause. */
+export declare class Dictation {
+  /**
+   * Starts an empty dictation.
+   * @param understand Reads the words in a piece of sound.
+   */
+  public constructor(understand: (sound: Float32Array) => Promise<string>);
+
+  /** Whether enough new sound came since the last reading. */
+  public get isDue(): boolean;
+
+  /**
+   * Adds sound.
+   * @param sound The sound, 16,000 samples a second.
+   */
+  public add(sound: Float32Array): void;
+
+  /**
+   * Reads the sound that isn't settled yet.
+   * @param isEnd Whether the dictation is over, which makes every word certain.
+   */
+  public understandAsync(isEnd: boolean): Promise<Understood>;
+}
+
+/** Hears with the speech library. Loads its model at the first use, and again at the next one when that failed. */
+export declare class SherpaHearing implements IVoiceHearing {
+  /**
+   * Prepares hearing without loading its model.
+   * @param sherpa The speech library.
+   * @param folder Where the model is.
+   */
+  public constructor(sherpa: ISherpa, folder: VoiceFolder);
+  public hearAsync(samples: Float32Array): Promise<string>;
+}
+
+/** Speaks with the speech library. Loads its model at the first use, and again at the next one when that failed. */
+export declare class SherpaSpeech implements IVoiceSpeech {
+  /**
+   * Prepares speech without loading its model.
+   * @param sherpa The speech library.
+   * @param folder Where the model and the voice's sample are.
+   */
+  public constructor(sherpa: ISherpa, folder: VoiceFolder);
+  public sayAsync(text: string, goesOn: () => boolean, canWait: () => boolean, onSound: (sound: Float32Array) => void): Promise<void>;
+}
+
+/** Shortens the silence before and after a sentence's sound, and fades its end, and its start where silence comes before it. */
+export declare class SoundCutter {
+  /**
+   * Starts with no sound.
+   * @param least How many samples to hold before the first piece goes on; {@link end} passes on fewer.
+   * @param onSound Takes each piece.
+   */
+  public constructor(least: number, onSound: (sound: Float32Array) => void);
+
+  /** Whether a piece went on before {@link end}. */
+  public get isBegun(): boolean;
+
+  /**
+   * Adds sound.
+   * @param sound The sound.
+   */
+  public add(sound: Float32Array): void;
+
+  /** Passes on what is left. */
+  public end(): void;
+}
+
+/** Adjusts a sentence's sound towards one loudness, within a limit and, once sound went on, little by little. */
+export declare class SoundLeveler {
+  /**
+   * Starts with no sound.
+   * @param canWait Whether more sound can be collected before the first piece goes on.
+   * @param onSound Takes each piece.
+   */
+  public constructor(canWait: () => boolean, onSound: (sound: Float32Array) => void);
+
+  /**
+   * Adds sound.
+   * @param sound The sound.
+   */
+  public add(sound: Float32Array): void;
+
+  /** Passes on what is left. */
+  public end(): void;
+}
+
+/** What the speech process does with each message. */
+export declare class VoiceEngine {
+  /**
+   * Starts with no dictation and no text.
+   * @param hearing Hears.
+   * @param speech Speaks.
+   * @param tell Takes each answer.
+   */
+  public constructor(hearing: IVoiceHearing, speech: IVoiceSpeech, tell: (message: JsonObject) => void);
+
+  /**
+   * Takes one message.
+   * @param message The message, of a {@link VoiceEngineMessage} kind.
+   * @throws JsonException when a field it needs is missing.
+   */
+  public take(message: JsonReader): void;
+}
+
+/** The speech program, which answers the messages of its input on its output. */
+export declare class VoiceEngineProgram {
+  /**
+   * Creates the program.
+   * @param host The process it runs in, this process by default.
+   */
+  public constructor(host?: IVoiceProgramHost);
+
+  /**
+   * Loads the speech library and answers until the input ends, then ends the process.
+   * @param main Whether its file was started; does nothing when it was only loaded.
+   * @param root The path of the folder of the speech library and its models.
+   */
+  public run(main: boolean, root: string): void;
+}
+
+/** The folder of the speech library and its models. */
+export declare class VoiceFolder {
+  /** The folder's path. */
+  public readonly root: string;
+
+  /**
+   * Names the folder.
+   * @param root Its path.
+   */
+  public constructor(root: string);
+
+  /** Whether the library's folder and each model file are there; what they hold isn't checked. */
+  public get exists(): boolean;
+  /** The speech library's folder. */
+  public get library(): string;
+  /** The voice's sample. */
+  public get voice(): string;
+
+  /**
+   * The path of one of hearing's files.
+   * @param file Its name.
+   */
+  public hearing(file: string): string;
+
+  /**
+   * The path of one of speech's files.
+   * @param file Its name.
+   */
+  public saying(file: string): string;
+}
+
+/** The speech process: starts it with the first message, and stops it after five minutes without a message or an answer. */
+export declare class VoiceProcess {
+  /**
+   * Prepares the process without starting it.
+   * @param context Starts the process.
+   * @param folder The speech library and its models.
+   * @param onMessage Takes each answer.
+   * @param onEnded Told once for each process, when it ended, didn't start or is being stopped.
+   * @param timer Measures the five minutes.
+   * @param platform The system; on macOS the process starts through `sandbox-exec`, which refuses it network connections.
+   */
+  public constructor(context: IRuntimePartContext, folder: VoiceFolder, onMessage: (message: JsonReader) => void, onEnded: () => void, timer?: ITimer,
+    platform?: NodeJS.Platform);
+
+  /**
+   * Checks that a message fits the limit of 1,048,576 bytes, its line end included.
+   * @param line The message, one line of JSON.
+   * @throws ArgumentException when it is longer.
+   */
+  public static requireFits(line: string): void;
+
+  /**
+   * Sends a message, starting the process when none runs. A start waits for the end of the process stopped before it.
+   * A message whose process was stopped before it could be sent is dropped.
+   * @param line The message, one line of JSON.
+   * @throws ArgumentException when {@link requireFits} refuses it. Nothing starts then.
+   */
+  public tellAsync(line: string): Promise<void>;
+
+  /** Stops the process and waits for its end. An answer that can't be read or is longer than 4,194,304 bytes stops it too, and so does a failure of its input. */
+  public stopAsync(): Promise<void>;
+}
+
+/** Takes what a dictation understood. */
+export interface IHearingListener {
+  /**
+   * Takes the words so far.
+   * @param words The words.
+   * @param isEnd Whether these are the last.
+   */
+  heard(words: Understood, isEnd: boolean): void;
+
+  /**
+   * Told that the dictation failed; nothing follows.
+   * @param reason What went wrong.
+   */
+  failed(reason: string): void;
+}
+
+/** Takes the sound of a text. */
+export interface ISpeechListener {
+  /**
+   * Takes the next piece of sound.
+   * @param index The sentence it belongs to.
+   * @param sound The sound as {@link VoiceSound} writes it, 24,000 samples a second.
+   */
+  said(index: number, sound: string): void;
+
+  /** Told that everything was said. */
+  ended(): void;
+
+  /**
+   * Told that the speech failed; nothing follows.
+   * @param reason What went wrong.
+   */
+  failed(reason: string): void;
+}
+
+/** One dictation, made by {@link VoiceService.hear}. It fails when the process can't do it or ends, and ignores every call once it ended or failed. */
+export declare class DictationRequest {
+  private constructor();
+
+  /** Its id in the messages of the speech process. */
+  public readonly id: string;
+
+  /**
+   * Adds sound; ignored after {@link end}.
+   * @param sound The sound as {@link VoiceSound} writes it, 16,000 samples a second.
+   * @throws ArgumentException when the whole request, its line end included, is longer than 1,048,576 bytes. Nothing is sent then.
+   */
+  public add(sound: string): void;
+
+  /** Asks for the last words. The process is stopped when it answers nothing about this dictation for a minute. */
+  public end(): void;
+}
+
+/** One speech, made by {@link VoiceService.say}. It fails when the process can't say a sentence or ends, and ignores every call once it ended, failed or was stopped. */
+export declare class SpeechRequest {
+  private constructor();
+
+  /** Its id in the messages of the speech process. */
+  public readonly id: string;
+
+  /**
+   * Says a sentence after every sentence asked for before it, other speeches' too; ignored after {@link end}.
+   * The process is stopped when it answers nothing about the first unanswered sentence or end for a minute.
+   * @param text The sentence.
+   * @throws ArgumentException when the sentence is longer than 500 characters and isn't ignored. Nothing is sent then.
+   */
+  public say(text: string): void;
+
+  /** Tells that no sentence follows. */
+  public end(): void;
+
+  /** Stops the speech. Its listener gets nothing more, neither an end nor a failure. */
+  public stop(): void;
+}
+
+/**
+ * Hears and speaks through the speech process. When the process ends, everything unfinished fails. After a process failure, the next request starts a new one.
+ * When a listener throws, the log gets a line that says only that, and the other requests go on.
+ */
+export declare class VoiceService {
+  /**
+   * Creates the service without starting the process.
+   * @param context Starts the process.
+   * @param folder The speech library and its models.
+   * @param timer Measures the time without an answer.
+   */
+  public constructor(context: IRuntimePartContext, folder: VoiceFolder, timer?: ITimer);
+
+  /**
+   * Creates the service when speech is switched on.
+   * @param context Starts the process, and names the module's folder, which holds the speech folder.
+   * @param isOn Whether speech is switched on; TeamRun's own constant by default, which is off.
+   */
+  public static of(context: IRuntimePartContext, isOn?: boolean): VoiceService | null;
+
+  /**
+   * Makes a dictation. Nothing is sent before its first sound or its end.
+   * @param listener Takes its words, until their end or a failure.
+   */
+  public hear(listener: IHearingListener): DictationRequest;
+
+  /**
+   * Makes a speech. Nothing is sent before its first sentence or its end.
+   * @param listener Takes its sound, until its end, a failure or a stop.
+   */
+  public say(listener: ISpeechListener): SpeechRequest;
+
+  /** Fails whatever isn't finished and waits for the process to end. Later requests can't start another process. */
+  public closeAsync(): Promise<void>;
+}
+
+/** Sound as text in a message: 16-bit samples in base64. */
+export declare class VoiceSound {
+  /**
+   * Whether a text is at least one sample of sound, as {@link fromSamples} writes it.
+   * @param text The text.
+   */
+  public static isSound(text: string): boolean;
+
+  /**
+   * Reads the samples.
+   * @param sound The text.
+   */
+  public static toSamples(sound: string): Float32Array;
+
+  /**
+   * Writes the samples, cutting each to the range from -1 to 1.
+   * @param samples The samples.
+   */
+  public static fromSamples(samples: Float32Array): string;
 }

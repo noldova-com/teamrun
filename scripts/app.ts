@@ -21,6 +21,7 @@ import { PackageBuild } from "./packages/package-build.ts";
 import { PackageCatalog } from "./packages/package-catalog.ts";
 import { PackageException } from "./packages/package.exception.ts";
 import { RootManifest } from "./packages/root-manifest.ts";
+import { SpeechFiles } from "./packages/speech-files.ts";
 import { ProcessRunner } from "./processes/process-runner.ts";
 import { ProcessException } from "./processes/process.exception.ts";
 import { TemporaryFolder } from "./processes/temporary-folder.ts";
@@ -43,6 +44,7 @@ export class App {
   private static readonly MANIFEST_NAME: string = "package.json";
   private static readonly LOCKFILE_NAME: string = "package-lock.json";
   private static readonly CONFIGURATION_NAME: string = ".npmrc";
+  private static readonly MODULES_FOLDER: string = "node_modules";
   private static readonly INSTALLED_LOCKFILE: string = "node_modules/.package-lock.json";
   private static readonly MODULE_PACKAGE: string = "@noldova/teamrun";
   private static readonly WINDOW_APP_FOLDER: string = path.join("src", "noldova.teamrun.window.app");
@@ -89,8 +91,10 @@ export class App {
         return await this.installAsync() ?? 1;
       if (command === App.LOCK_COMMAND && rest.length === 0)
         return await this.lockAsync();
-      if (command === App.BUILD_COMMAND && rest.length === 0)
+      if (command === App.BUILD_COMMAND && rest.length === 0) {
+        await SpeechFiles.requireNoneAsync(path.join(this.folder, App.MODULES_FOLDER));
         return await this.runNpmAsync(App.APP_BUILD_ARGUMENTS) ?? 1;
+      }
       if (command === App.BUNDLE_COMMAND && rest.length === 0)
         return await new AppBundle(this.folder).runAsync(() => this.runNpmAsync(App.APP_BUNDLE_ARGUMENTS)) ?? 1;
       if (command === App.PACKAGE_COMMAND && rest.length === 0)

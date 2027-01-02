@@ -48,6 +48,9 @@ export class Resources {
   public static readonly askCancelled: JsonObject = { error: "Cancelled", text: "The question was cancelled." };
   public static readonly askFailed: JsonObject = { error: "AskFailed", text: "The provider did not answer the question." };
 
+  public static readonly runAsNodeVariable: string = "ELECTRON_RUN_AS_NODE";
+  public static readonly runAsNodeValue: string = "1";
+
   public static readonly acpAgentsFolderName: string = "acp-agents";
   public static readonly acpRegistryFileName: string = "registry.json";
   public static readonly acpIconsFolderName: string = "icons";
