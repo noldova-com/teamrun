@@ -6534,7 +6534,7 @@ export declare class SpeechRequest {
 
 /**
  * Hears and speaks through the speech process. When the process ends, everything unfinished fails, and the next request starts a new one.
- * When a listener throws, the log gets a line with the kind of error, and the other requests go on.
+ * When a listener throws, the log gets a line that says only that, and the other requests go on.
  */
 export declare class VoiceService {
   /**
@@ -6564,14 +6564,14 @@ export declare class VoiceService {
    */
   public say(listener: ISpeechListener): SpeechRequest;
 
-  /** Stops the process and waits for its end; whatever isn't finished fails. */
-  public stopAsync(): Promise<void>;
+  /** Stops the process for good and waits for its end. Whatever isn't finished fails, and everything asked afterwards is ignored. */
+  public closeAsync(): Promise<void>;
 }
 
 /** Sound as text in a message: 16-bit samples in base64. */
 export declare class VoiceSound {
   /**
-   * Whether a text is sound as {@link fromSamples} writes it.
+   * Whether a text is at least one sample of sound, as {@link fromSamples} writes it.
    * @param text The text.
    */
   public static isSound(text: string): boolean;

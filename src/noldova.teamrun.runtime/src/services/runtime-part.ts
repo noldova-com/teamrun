@@ -348,7 +348,7 @@ export class RuntimePart implements IRuntimePart {
       this.automations = null;
       await this.works?.stopAsync();
       this.works = null;
-      await this.voice?.stopAsync();
+      await this.voice?.closeAsync();
       this.voice = null;
       await this.mover?.[Symbol.asyncDispose]();
       this.mover = null;

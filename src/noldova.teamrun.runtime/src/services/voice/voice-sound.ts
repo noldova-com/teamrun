@@ -11,7 +11,7 @@ import { VoiceResources } from "./voice-resources.js";
 export class VoiceSound {
   public static isSound(text: string): boolean {
     const bytes = Buffer.from(text, VoiceResources.soundEncoding);
-    return bytes.length % VoiceResources.sampleBytes === 0 && bytes.toString(VoiceResources.soundEncoding) === text;
+    return bytes.length > 0 && bytes.length % VoiceResources.sampleBytes === 0 && bytes.toString(VoiceResources.soundEncoding) === text;
   }
 
   public static toSamples(sound: string): Float32Array {

@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 import type { JsonObject, JsonReader } from "@noldova/context.json";
 import type { IRuntimePartContext } from "@noldova/desktop.runtime";
-import { type ITimer, Resources as CoreResources } from "@noldova/teamrun.core";
+import type { ITimer } from "@noldova/teamrun.core";
 import { Deadline } from "@noldova/teamrun.providers";
 
 import type { VoiceEngineMessage } from "../../enums/voice-engine-message.js";
@@ -28,6 +28,7 @@ export class VoiceRequests {
   private readonly closed: Set<string> = new Set();
   private spoken: readonly IVoiceRequest[] = [];
   private made: number = 0;
+  private isClosed: boolean = false;
 
   public constructor(context: IRuntimePartContext, folder: VoiceFolder, timer: ITimer) {
     this.context = context;
@@ -41,10 +42,14 @@ export class VoiceRequests {
   }
 
   public createWait(): Deadline {
-    return new Deadline(this.timer, VoiceResources.answerMilliseconds, () => void this.stopAsync());
+    return new Deadline(this.timer, VoiceResources.answerMilliseconds, () => void this.engine.stopAsync());
   }
 
   public send(request: IVoiceRequest, type: VoiceEngineMessage, content: JsonObject = {}): void {
+    if (this.isClosed) {
+      request.close();
+      return;
+    }
     const line = JSON.stringify({ [VoiceResources.typeKey]: type, [VoiceResources.idKey]: request.id, ...content });
     VoiceProcess.requireFits(line);
     this.open.set(request.id, request);
@@ -68,6 +73,8 @@ export class VoiceRequests {
   }
 
   public awaitSpoken(request: IVoiceRequest): void {
+    if (!this.open.has(request.id))
+      return;
     this.spoken = [...this.spoken, request];
     if (this.spoken.length === 1)
       this.waitForFirst();
@@ -89,12 +96,13 @@ export class VoiceRequests {
     try {
       tell();
     }
-    catch (error) {
-      this.context.log.write(VoiceResources.formatListenerFailed(CoreResources.formatFailureKind(error)));
+    catch {
+      this.context.log.write(VoiceResources.listenerFailed);
     }
   }
 
-  public stopAsync(): Promise<void> {
+  public closeAsync(): Promise<void> {
+    this.isClosed = true;
     return this.engine.stopAsync();
   }
 

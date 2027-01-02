@@ -88,13 +88,10 @@ export class VoiceResources {
   public static readonly endKey: string = "end";
   public static readonly milliseconds: number = 1_000;
   public static readonly sayAhead: number = 9_600;
+  public static readonly listenerFailed: string = "A listener of the speech process failed.";
 
   public static formatRequestTooLong(most: number): string {
     return `A request to the speech process holds at most ${most} bytes, its line end included.`;
-  }
-
-  public static formatListenerFailed(kind: string): string {
-    return `A listener of the speech process failed: ${kind}`;
   }
 
   public static formatTextTooLong(most: number): string {

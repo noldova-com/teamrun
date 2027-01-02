@@ -4167,7 +4167,7 @@ TeamRun doesn't depend on the library, and `npm run build:app` fails when `app/n
 - A request holds at most 1 MiB with everything around its sound or text, a sentence at most 500 characters, and a line of an answer at most 4 MiB.
 - An ended dictation waits at most a minute for an answer of its own, and so does the first sentence or end of a speech that isn't answered yet; the sentences after it wait behind it, since the process says one at a time.
   When the minute passes, an answer is too long, can't be read or doesn't fit what was asked, or the process's input fails, the process is stopped.
-  Whatever isn't finished then fails, and the next request starts a new process.
+  Whatever isn't finished then fails, and the next request starts a new process; once the runtime part ends, requests are ignored.
 - A failure the process reports for one dictation or speech ends only that one, without the library's own words.
 - `VoiceNetworkTests` follows every file of TeamRun's that the process loads and allows only Node's file, module, path and readline modules and the context packages.
   `node scripts/speech-library.ts <folder>` looks for the names of network functions in the library's native files; run it for each new version of the library.

@@ -22,6 +22,6 @@ export class VoiceSoundTests {
   public knowsSoundAsItWritesItFromOtherText(): void {
     const texts = ["", "BBA=", VoiceSound.fromSamples(new Float32Array(3)), "AA==", "BBA", "BBB=", "no sound"];
 
-    Assert.areEqual("true,true,true,false,false,false,false", texts.map(t => VoiceSound.isSound(t)).join());
+    Assert.areEqual("false,true,true,false,false,false,false", texts.map(t => VoiceSound.isSound(t)).join());
   }
 }

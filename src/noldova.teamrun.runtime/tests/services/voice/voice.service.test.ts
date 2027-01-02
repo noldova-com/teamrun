@@ -39,7 +39,7 @@ export class VoiceServiceTests {
     const on = VoiceService.of(context, true);
     on?.hear(this.hearing("a")).add("AAAA");
     await this.untilAsync(() => this.started.length === 1);
-    await on?.stopAsync();
+    await on?.closeAsync();
 
     Assert.isNull(usual);
     Assert.areEqual(join("/module", "voice"), context.requests[0]?.arguments.at(-1));
@@ -58,12 +58,24 @@ export class VoiceServiceTests {
       return voice;
     });
     await part.activateAsync(context);
-    made[0]?.hear(this.hearing("a")).add("AAAA");
+    const voice = made[0];
+    Assert.isInstanceOf(voice, VoiceService);
+    const before = voice.hear(this.hearing("before"));
+    voice.hear({ heard: () => undefined, failed: t => {
+      this.told.push(`a failed: ${t}`);
+      before.add("AAAA");
+      const again = voice.say(this.speech("again"));
+      again.say("Hello.");
+      again.end();
+      voice.say(this.speech("ended")).end();
+      voice.hear(this.hearing("heard")).end();
+    } }).add("AAAA");
     await this.untilAsync(() => this.started.length === 1);
 
     await part.deactivateAsync();
+    await this.advanceAsync(60_000);
 
-    Assert.areEqual(1, this.started[0]?.process.stops);
+    Assert.areEqual("1,1", [this.started.length, this.started[0]?.process.stops].join());
     Assert.areEqual("a failed: The speech process ended before it answered.", this.told.join());
   }
 
@@ -91,7 +103,7 @@ export class VoiceServiceTests {
     b.say("Late.");
     b.end();
     b.stop();
-    await voice.stopAsync();
+    await voice.closeAsync();
 
     Assert.areEqual("a one+two false;a one two+ true;b 0 BBA=;b 0 BBA=;b ended", this.told.join(";"));
     Assert.areEqual("Hear 1,HearEnd 1,Say 2,SayEnd 2", this.sent(0));
@@ -246,8 +258,9 @@ export class VoiceServiceTests {
   @TestData({ type: "Heard", id: "1", certain: "", possible: "", end: true })
   @TestData({ type: "Other", id: "2" })
   @TestData({ type: "Said", id: "2" })
-  @TestData({ type: "Sound", id: "2", index: 1, sound: "", end: false })
-  @TestData({ type: "Sound", id: "3", index: 0, sound: "", end: false })
+  @TestData({ type: "Sound", id: "2", index: 1, sound: "BBA=", end: false })
+  @TestData({ type: "Sound", id: "3", index: 0, sound: "BBA=", end: false })
+  @TestData({ type: "Sound", id: "2", index: 0, sound: "", end: false })
   @TestData({ type: "Sound", id: "2", index: 0, sound: "AA==", end: false })
   @TestData({ type: "Sound", id: "2", index: 0, sound: "BBA", end: false })
   @TestData({ type: "Failed", id: "3" })
@@ -281,17 +294,27 @@ export class VoiceServiceTests {
   }
 
   @TestMethod
-  public async stopsAfterAFailureOfASpeechThatHasNothingUnanswered(): Promise<void> {
+  @TestData(true, false)
+  @TestData(true, true)
+  @TestData(false, true)
+  public async stopsAfterAFailureOfASpeechWithoutAnUnansweredSentence(says: boolean, ends: boolean): Promise<void> {
     using database = new MemoryModuleDatabase();
     const voice = this.service(this.context(database));
     const speech = voice.say(this.speech("a"));
-    speech.say("Hello.");
+    if (says)
+      speech.say("Hello.");
+    if (ends)
+      speech.end();
+    voice.say(this.speech("b")).say("Hello.");
     await this.untilAsync(() => this.started.length === 1);
 
-    this.answer(0, VoiceServiceTests.sound(speech.id, 0, true), { type: "Failed", id: speech.id });
-    await this.untilAsync(() => this.told.length === 2);
+    this.answer(0, ...says ? [VoiceServiceTests.sound(speech.id, 0, true)] : [], { type: "Failed", id: speech.id });
+    await this.untilAsync(() => this.told.length === (says ? 3 : 2));
+    voice.hear(this.hearing("next")).add("AAAA");
+    await this.untilAsync(() => this.started.length === 2);
 
-    Assert.areEqual("a failed: The speech process ended before it answered.", this.told[1]);
+    const reason = "failed: The speech process ended before it answered.";
+    Assert.areEqual(`${says ? "a 0 BBA=;" : ""}a ${reason};b ${reason}`, this.told.join(";"));
     Assert.areEqual(1, this.started[0]?.process.stops);
   }
 
@@ -350,7 +373,7 @@ export class VoiceServiceTests {
     Assert.areEqual("second failed: The speech process ended before it answered.;fresh one+ false", this.told.join(";"));
     Assert.areEqual(0, this.started[1]?.process.stops);
     Assert.areEqual(`Hear ${fresh.id}`, this.sent(1));
-    Assert.areEqual("A listener of the speech process failed: Error", context.lines.join());
+    Assert.areEqual("A listener of the speech process failed.", context.lines.join());
   }
 
   @TestMethod
@@ -431,7 +454,7 @@ export class VoiceServiceTests {
     Assert.throws(() => dictation.add("A".repeat(room + 1)), ArgumentException);
     Assert.throws(() => dictation.add("\n".repeat(Math.floor(room / 2) + 1)), ArgumentException);
     Assert.throws(() => speech.say("b".repeat(501)), ArgumentException);
-    await voice.stopAsync();
+    await this.advanceAsync(0);
     const before = `${String(context.requests.length)},${String(this.told.length)}`;
     dictation.add("A".repeat(room));
     speech.say("b".repeat(500));

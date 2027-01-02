@@ -80,6 +80,8 @@ export class SpeechRequest implements IVoiceRequest {
         break;
       }
       case VoiceEngineMessage.Failed: {
+        if (this.said >= this.asked)
+          throw new VoiceAnswerException();
         this.requests.requireSpoken(this);
         this.stop();
         this.fail(VoiceResources.requestFailed);

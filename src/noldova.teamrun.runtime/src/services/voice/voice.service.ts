@@ -38,7 +38,7 @@ export class VoiceService {
     return new SpeechRequest(this.requests, listener);
   }
 
-  public stopAsync(): Promise<void> {
-    return this.requests.stopAsync();
+  public closeAsync(): Promise<void> {
+    return this.requests.closeAsync();
   }
 }
