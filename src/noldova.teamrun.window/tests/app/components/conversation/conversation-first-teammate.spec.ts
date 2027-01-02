@@ -189,19 +189,36 @@ describe("ConversationComponent with the first teammate's form", () => {
     await Wait.until(() => expectLastInView(1));
   });
 
-  it("keeps the message box's buttons in a short chat with a question waiting and an image attached", async () => {
+  it.each([
+    ["an image in a short chat", 440, TextSizeCase.default, "shot.png", true],
+    ["a plain file in a short chat", 432, TextSizeCase.default, "notes.txt", true],
+    ["an image in a low chat with large messages", 358, TextSizeCase.default.withInterface(12).withMessage(18), "shot.png", false],
+    ["a plain file in a low chat with large messages", 358, TextSizeCase.default.withInterface(12).withMessage(18), "notes.txt", false]
+  ] as const)("keeps the message box's buttons with a question waiting and %s", async (_, height, sizes, name, isReplyShown) => {
+    SizedChat.paint(sizes);
     context.answer(MethodName.MessagePage, () => SampleData.page(messages, false, false).toJson()).answer(MethodName.ApprovalList, () => [question.toJson()]);
-    await showChat(478, 440);
-    await Wait.until(() => expectLastInView(1));
+    await showChat(478, height);
+    await Wait.until(() => expect(element().querySelector("nol-teamrun-request-out-of-sight > .card:not(.unplaced)")).not.toBeNull());
     const transfer = new DataTransfer();
-    transfer.items.add(new File([Uint8Array.from(atob(ImagePixels.png(48, 32, "teal")), t => t.charCodeAt(0))], "shot.png", { type: "image/png" }));
+    transfer.items.add(name === "shot.png" ? new File([Uint8Array.from(atob(ImagePixels.png(48, 32, "teal")), t => t.charCodeAt(0))], name, { type: "image/png" })
+      : new File(["Notes."], name, { type: "text/plain" }));
     const picker = Required.of(element().querySelector<HTMLInputElement>("input[type=file]"));
     picker.files = transfer.files;
     picker.dispatchEvent(new Event("change"));
 
-    await Wait.until(() => expect(part(".nol-teamrun-composer-image").offsetHeight).toBeGreaterThan(0));
-    expect(part(".nol-teamrun-composer-attachments").offsetHeight).toBeGreaterThanOrEqual(part(".nol-teamrun-composer-image").offsetHeight);
+    await Wait.until(() => expect(part(name === "shot.png" ? ".nol-teamrun-composer-image" : ".nol-teamrun-composer-attachment-name").offsetHeight).toBeGreaterThan(0));
     expectButtonsInView();
+    const files = part(".nol-teamrun-composer-attachments");
+    expect(part(".nol-teamrun-composer-remove").getBoundingClientRect().bottom).toBeLessThanOrEqual(files.getBoundingClientRect().bottom);
+    if (name === "shot.png")
+      expect(part(".nol-teamrun-composer-image").offsetHeight).toBeGreaterThan(100);
+    if (isReplyShown)
+      await Wait.until(() => expectLastInView(1));
+
+    part(".nol-teamrun-composer-remove").click();
+    await Wait.until(() => expect(element().querySelector(".nol-teamrun-composer-attachments")).toBeNull());
+    expectButtonsInView();
+    expect(part(".nol-teamrun-composer-first").getBoundingClientRect().height).toBeGreaterThan(0);
   });
 
   it("keeps the last reply in view once its chat's question is answered elsewhere, until the reader scrolls", async () => {
