@@ -6533,7 +6533,7 @@ export declare class SpeechRequest {
 }
 
 /**
- * Hears and speaks through the speech process. When the process ends, everything unfinished fails, and the next request starts a new one.
+ * Hears and speaks through the speech process. When the process ends, everything unfinished fails. After a process failure, the next request starts a new one.
  * When a listener throws, the log gets a line that says only that, and the other requests go on.
  */
 export declare class VoiceService {
@@ -6564,7 +6564,7 @@ export declare class VoiceService {
    */
   public say(listener: ISpeechListener): SpeechRequest;
 
-  /** Stops the process for good and waits for its end. Whatever isn't finished fails, and everything asked afterwards is ignored. */
+  /** Fails whatever isn't finished and waits for the process to end. Later requests can't start another process. */
   public closeAsync(): Promise<void>;
 }
 
