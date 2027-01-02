@@ -18,7 +18,7 @@ That pull request also adds the release's notes for people who use the app to th
   Right before it starts, TeamRun asks GitHub whether that person still can, and the checks of a pull request from a fork start nothing.
   An automation works in the permission mode you saved it with, and a run that needs your permission waits for you and tells you.
   A teammate can also suggest an automation; nothing is saved before you allow it.
-  Stop all holds every automation until you resume them, and one that fails three times in a row turns itself off and tells you.
+  Stop all pauses every automation and Resume allows them again, and one that fails three times in a row turns itself off and tells you.
 - **Have a teammate's work checked:** under a finished reply that changed files, **Have it checked** lets another teammate look at the change (#3217).
   You choose who checks it; the checker only reads, and the author fixes or answers what it names, once.
   Tick **Build and test** to run the folder's own commands after it.
@@ -32,7 +32,7 @@ That pull request also adds the release's notes for people who use the app to th
   With **One account at a time** on, `ask --teammate` now follows the same account order as a reply.
   Otherwise the teammate answers with their own account.
 - **Auto-hide for a dock:** in the menu of its views, a dock can stay closed to its strip and open over the chats when you press one of its views (#3431).
-  It closes on a press outside it or on Escape, and is off until you turn it on for a dock.
+  It closes on a press outside it, and is off until you turn it on for a dock.
 - **Shortcuts of two presses:** in Settings › Keyboard shortcuts a command can take two presses, such as Ctrl+E, D (#3551).
   The window says that it waits for the second one; Escape ends the wait.
 - **macOS's block on notifications shows in Settings:** it says when the system blocks TeamRun's notifications, with a button to the system's own page (#3499).
@@ -48,7 +48,7 @@ That pull request also adds the release's notes for people who use the app to th
   You finish the sign-in in your browser or in a terminal in the form, which keeps what you typed.
   **Answered by** lists the providers that are signed in first, and the form starts on one of them when there is one.
 - **Files another app saved during a rewind are named:** when TeamRun has to undo a rewind, a file another app saved meanwhile, where there was none before, stays in its place (#3433).
-  A line above the message box now names it, and its link shows the folder.
+  A line above the message box now says that files were left in place, and its link shows the folder.
   The same line can also name an incomplete copy that TeamRun made itself and couldn't remove (#3474).
 - **Grok updates like the other providers:** TeamRun installs a new Grok by itself once it has been the newest for a day, or offers it, as **Update providers** in Settings says (#3453).
   It takes Grok from npm, checks the download first, and stays within version 1.
@@ -65,11 +65,11 @@ That pull request also adds the release's notes for people who use the app to th
 - **Teammates:** the page's hint says how to add a teammate to a chat (#3541).
 - **Developer tools open under the page:** a web page's developer tools open below it the first time, where they always opened a window (#3431).
   Their own menu moves them to the left, to the right or into a window of their own, and TeamRun keeps the place and the size.
-- **A site loses the camera or the microphone at once when you take it back,** and its open pages load again (#3431).
+- **A site loses the camera or the microphone at once when you take it back,** and the open pages that could use it load again (#3431).
 - **On macOS and Linux TeamRun's data folder is private to your account at every start** (#3431).
 - **The command log names what Stage and Unstage really run,** `git update-index` in place of `git add` and `git restore` (#3401).
 - **A file whose line endings, byte order mark or executable bit alone changed says so** in its row and its diff, in place of line counts (#3391).
-  From five such files on, one line above them offers Restore and Stage for all.
+  From five such files under Changes on, one line above them offers Restore and Stage.
 - **With more than one repository, the commit card names the one the commit goes to,** such as "Commit to beta" (#3369).
 
 ### Fixed
@@ -95,7 +95,7 @@ That pull request also adds the release's notes for people who use the app to th
 - **Restart to update when a provider doesn't end its reply:** TeamRun waited 30 seconds for it, longer than the update allows, so the update failed (#3366).
   Now TeamRun waits 10 seconds for the replies, then ends the providers' programs and keeps what each reply had written.
   Quitting TeamRun does the same.
-- **A permission mode chosen while a reply runs:** a running Claude Code reply takes the new mode at once, looser or stricter, also for a request that is still open (#3378).
+- **A permission mode chosen while a reply runs:** a running Claude Code reply can take the new mode, looser or stricter, except to or from Auto, also for an open request that the change affects (#3378).
   With the other providers, a stricter mode still stops the running reply; for any other mode, the permission button says that it counts from the next reply, and its menu can stop this reply and go on in the new mode.
   A chat keeps the mode you choose in its menu, also when it is the teammate's default and that default changes later.
 - **Questions to a teammate after a restart:** `list-ask-teammates` and `ask --teammate` use saved model names when available to choose an account (#3379).
@@ -161,7 +161,7 @@ That pull request also adds the release's notes for people who use the app to th
 - **Settings › Instructions and Settings › Scratch folders fit a narrow tab:** **Edit**, **Show contents…** and **Delete…** stay in view down to the narrowest a tab gets, and each row says the rest under its name (#3539).
 - **A chat without a folder shows no Git branch before its first commit:** the status bar no longer says "main", with a Git tab behind it, in a chat that has nothing to do with Git (#3540).
 - **The message box says what an installed provider still needs:** "Installed, not signed in: Codex." instead of "Found on this computer: Codex." once TeamRun has checked its sign-in (#3540).
-- **A conflict partly solved by hand opens as it is on the disk:** before, the view started again from Git's merge, so Mark resolved could write over that work (#3470).
+- **A conflict partly solved by hand opens as it is on the disk** (#3470).
   Mark resolved is off while the text has a conflict marker left.
 - **Text typed in a diff stays when a save fails:** Try again saves it, and closing the tab or quitting asks before it is dropped (#3470).
   When the file changed on the disk, only Reload is offered, which replaces the typed text.
@@ -171,20 +171,20 @@ That pull request also adds the release's notes for people who use the app to th
   The Git view shows the repository of the page in front, also with another one's history tab open behind it.
 - **Stage and Unstage change only the chosen files,** also where a file and a folder replaced each other (#3401).
   2,500 files of a repository with 100,000 take under a second, where they took up to 2.6.
-  Discard refuses a file on Linux whose name isn't UTF-8, where it could delete another one shown by the same name.
+  Discard refuses a file on Linux whose name isn't UTF-8.
 - **A double click in a diff or a conflict selects a word, and a triple click a line** (#3401).
 - **A pull request counts as passed or failed by its commit statuses too,** which some services set in place of a check, when it starts an automation (#3422).
-- **A file saved while a rewind runs is kept and named,** and a file is put back whole or not at all, also on a disk that fills up (#3470).
+- **A rewind counts as done only when its files were written whole,** also on a disk that fills up, and the files it leaves in place are reported (#3470).
 - **Undoing a rename by letter case works on Linux:** a folder such as `Docs` that became `docs` gets its old name back (#3470).
 - **Text typed while TeamRun quits is saved or kept, or you're asked before it is lost** (#3499).
 - **New terminals open after a crash and an update,** while terminals of the version before still run (#3499).
 - **TeamRun says when an earlier run of it still holds its data,** and offers to end it and open where it can be sure which program that is (#3431).
 - **The keyboard follows a switch to another tab** (#3499).
 - **A dock whose tabs are all closed shows the one you closed last when you open it** (#3431).
-- **A security key with several accounts for a site always lets you choose one** (#3431).
-- **On a Mac, a video goes into full screen and back in one calm move, and a notification shows TeamRun's icon once** (#3431).
+- **A security key can offer a choice of accounts** also when its list arrives just before the site's request (#3431).
+- **On a Mac, a video goes into full screen and back smoothly, and a notification shows TeamRun's icon once** (#3431).
 - **On a touch laptop with Windows, the restore button of a maximized window works again** (#3431).
-- **A web page out of sight can't open the print dialog over the page in front** (#3551).
+- **A hidden page's call to `window.print()` is ignored** (#3551).
 - **Settings keep what you typed when a save fails,** and a setting's name and controls stay in place when Reset appears (#3551).
 
 ## 0.0.49
