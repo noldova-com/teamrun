@@ -80,7 +80,6 @@ export class ChatPagesResources {
   public static readonly copyPathLabel: string = "Copy the file's path";
   public static readonly pageLabel: string = "Page";
   public static readonly emptyTitle: string = "No pages yet";
-  public static readonly emptyText: string = "When a teammate shows a page it wrote, it's listed here. Ask one, for example \"@Opus show the comparison as a page\".";
   public static readonly noChatText: string = "Open a chat to see its pages.";
   public static readonly loadFailed: string = "TeamRun couldn't list this chat's pages.";
   public static readonly retryLabel: string = "Try again";
@@ -102,6 +101,11 @@ export class ChatPagesResources {
   public static readonly readName: string = ChatPagesResources.formatQualifiedName(PageMethodName.PageRead);
   public static readonly shownName: string = ChatPagesResources.formatQualifiedName(PageEventName.PageShown);
   public static readonly updatedName: string = ChatPagesResources.formatQualifiedName(PageEventName.PageUpdated);
+
+  public static formatEmptyText(teammate: string | null): string {
+    const ask = Object.isNull(teammate) ? "Show the comparison as a page" : `@${teammate} show the comparison as a page`;
+    return `When a teammate shows a page it wrote, it's listed here. Ask one, for example "${ask}".`;
+  }
 
   public static formatQualifiedName(name: string): string {
     return `${ChatPagesResources.moduleId}${ChatPagesResources.nameSeparator}${name.charAt(0).toLowerCase()}${name.slice(1)}`;

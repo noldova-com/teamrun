@@ -102,7 +102,8 @@ export class TeamRunWindowPart implements IWindowPart {
     void PushedPullRequests.of(context).startAsync();
     this.releaseStartFolder = TerminalStartFolder.provide(context, () => TeamRunWindowPart.startFolderOf(ChatStoreService.of(context)));
     this.releaseGitFolder = ChatGitRoots.provide(context, store);
-    this.releasePages = PagesViewComponent.provide(context, store.shownConversationId, t => store.onShownConversationChanged(t), PageEditors.of(store));
+    this.releasePages = PagesViewComponent.provide(context, store.shownConversationId, t => store.onShownConversationChanged(t),
+      PageEditors.of(store), PageEditors.answererOf(store));
     const terminals = ChatTerminals.provide(context, store, null,
       (starter, kept) => new InlineTerminals(starter, EmbeddedTerminal.open, kept));
     this.chatTerminals = terminals;

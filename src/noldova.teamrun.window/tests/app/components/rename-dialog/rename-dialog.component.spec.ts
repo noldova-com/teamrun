@@ -59,6 +59,20 @@ describe("RenameDialogComponent", () => {
       .toEqual([Resources.renameOrganizationTitle, Resources.organizationNameFieldLabel]);
   });
 
+  it("shows the field's label above it and confirms with Create when it names something new, and neither for a rename", () => {
+    const label = (): HTMLLabelElement | null => element().querySelector<HTMLLabelElement>("label.nol-teamrun-field-label");
+    const renamed = [label(), save()?.textContent?.trim()];
+    fixture.componentRef.setInput("fieldLabel", Resources.organizationNameFieldLabel);
+    fixture.componentRef.setInput("creates", true);
+    fixture.detectChanges();
+
+    expect(renamed).toEqual([null, "Save"]);
+    expect([label()?.textContent?.trim(), label()?.control === field(), save()?.textContent?.trim()]).toEqual(["Name", true, "Create"]);
+    const [above, below] = [label()?.getBoundingClientRect(), field()?.getBoundingClientRect()];
+    expect(above?.left).toBe(below?.left);
+    expect(above?.bottom).toBeLessThanOrEqual(below?.top ?? 0);
+  });
+
   it("saves the trimmed title from Save and from Enter in the field", () => {
     type("  Second  ");
     save()?.click();

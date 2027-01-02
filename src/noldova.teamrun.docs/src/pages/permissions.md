@@ -128,7 +128,7 @@ So its hooks run on your computer, and a command that its allow rules cover runs
 
 ## Plan first
 
-When the provider has a plan mode and the chosen mode isn't read-only, **Permissions in this chat** offers **Plan first**: "Plans for your approval before it changes anything".
+When the provider has a plan mode and the chosen mode isn't read-only, **Permissions in this chat** offers **Plan first**: "Plans for your approval before it changes anything."
 
 With it on:
 

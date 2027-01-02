@@ -169,6 +169,7 @@
   color: var(--nol-text-muted);
   font-size: var(--nol-text-panel);
   line-height: var(--nol-line-panel);
+  overflow-wrap: anywhere;
 }
 
 .no-chat {

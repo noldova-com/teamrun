@@ -4515,7 +4515,9 @@ describe("ProjectsViewComponent", () => {
       await settle();
       const field = document.querySelector<HTMLInputElement>("nol-teamrun-rename-dialog .nol-teamrun-rename-title");
       const shown = [document.querySelector("nol-teamrun-rename-dialog .nol-dialog-title")?.textContent, field?.value, field?.getAttribute("aria-label"),
-        document.querySelector<HTMLButtonElement>("nol-teamrun-rename-dialog .nol-teamrun-save")?.disabled];
+        document.querySelector<HTMLButtonElement>("nol-teamrun-rename-dialog .nol-teamrun-save")?.disabled,
+        document.querySelector("nol-teamrun-rename-dialog .nol-teamrun-field-label")?.textContent,
+        document.querySelector("nol-teamrun-rename-dialog .nol-teamrun-save")?.textContent?.trim()];
       await answerDialog("nol-teamrun-rename-dialog .nol-teamrun-cancel");
       const closed = creates().length;
       add.click();
@@ -4533,7 +4535,7 @@ describe("ProjectsViewComponent", () => {
       await settle();
 
       expect([add.getAttribute("aria-label"), add.hasAttribute("nolsectionheaderaction")]).toEqual([Resources.newOrganizationTitle, true]);
-      expect([shown, closed]).toEqual([[Resources.newOrganizationTitle, "", Resources.organizationNameFieldLabel, true], 0]);
+      expect([shown, closed]).toEqual([[Resources.newOrganizationTitle, "", "Name", true, "Name", "Create"], 0]);
       expect(names().at(-1)).toBe("Studio");
     });
 

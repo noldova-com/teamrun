@@ -42,6 +42,7 @@ describe("PagesViewComponent", () => {
   let context: FakeWindowPartContext;
   let fixture: ComponentFixture<PagesViewComponent>;
   let chat: WritableSignal<string | null>;
+  let answerer: WritableSignal<string | null>;
   let release: () => void;
   let clipboard: ClipboardWriterFixture;
 
@@ -61,8 +62,9 @@ describe("PagesViewComponent", () => {
     context = SamplePages.context(list).answerModule(SamplePages.open, t => SamplePages.view(PageRequest.fromJson(t).pageId === "p1" ? checklist : options).toJson())
       .answerModule(SamplePages.read, () => "<p>checklist</p>");
     chat = signal(chatId);
+    answerer = signal(null);
     clipboard = new ClipboardWriterFixture();
-    release = PagesViewComponent.provide(context, chat, () => () => undefined, signal(new Map()));
+    release = PagesViewComponent.provide(context, chat, () => () => undefined, signal(new Map()), answerer);
     TestBed.configureTestingModule({
       providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: PagesClock, useValue: new FixedPagesClock(now) },
         { provide: ClipboardWriter, useValue: clipboard }]
@@ -222,11 +224,33 @@ describe("PagesViewComponent", () => {
     await Wait.until(() => expect(texts(".error[role='alert']")).toEqual(["TeamRun couldn't open the page in the system browser."]));
   });
 
-  it("shows the empty state with an example ask when the chat has no pages", async () => {
+  it("shows the empty state with an example ask of the chat's own teammate when the chat has no pages, and names none when it has none", async () => {
     await create([]);
+    const unnamed = texts(".empty-text");
+    answerer.set("Nova");
+    await fixture.whenStable();
 
+    expect(unnamed).toEqual(["When a teammate shows a page it wrote, it's listed here. Ask one, for example \"Show the comparison as a page\"."]);
     expect([texts(".empty-title"), texts(".empty-text"), rows().length]).toEqual([["No pages yet"],
-      ["When a teammate shows a page it wrote, it's listed here. Ask one, for example \"@Opus show the comparison as a page\"."], 0]);
+      ["When a teammate shows a page it wrote, it's listed here. Ask one, for example \"@Nova show the comparison as a page\"."], 0]);
+  });
+
+  it("keeps the example within a narrow panel when the teammate's name is one long word", async () => {
+    await create([]);
+    element().style.width = "14rem";
+    answerer.set("N".repeat(100));
+    await fixture.whenStable();
+    const text = PartReads.elementOf(element().querySelector(".empty-text"));
+    const words = document.createRange();
+    words.selectNodeContents(text);
+    const panel = element().getBoundingClientRect();
+
+    expect(text.textContent).toContain(`@${"N".repeat(100)} show`);
+    expect(element().scrollWidth).toBeLessThanOrEqual(element().clientWidth);
+    for (const line of words.getClientRects()) {
+      expect(line.left).toBeGreaterThanOrEqual(panel.left);
+      expect(line.right).toBeLessThanOrEqual(panel.right);
+    }
   });
 
   it("shows nothing until the chat's pages are listed", async () => {

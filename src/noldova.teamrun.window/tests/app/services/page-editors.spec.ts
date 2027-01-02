@@ -65,6 +65,19 @@ describe("PageEditors", () => {
     expect([named, [...editors()]]).toEqual([[["p1", "Opus"]], []]);
   });
 
+  it("names who answers the shown chat, and no one without a shown chat or a teammate that answers it", () => {
+    const chatId = signal<string | null>(null);
+    const answerer = PageEditors.answererOf({ shownConversationId: chatId, answererOf: t => t === "c1" ? SampleData.teammate : null });
+
+    const named = [answerer()];
+    chatId.set("c1");
+    named.push(answerer());
+    chatId.set("c2");
+    named.push(answerer());
+
+    expect(named).toEqual([null, SampleData.teammate.name, null]);
+  });
+
   it("names no one while no chat is shown or its history isn't loaded", () => {
     create([], [reply("m2", 1, "Opus", [edit(0, "u1", "p1")])]);
 

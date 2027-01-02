@@ -47,7 +47,7 @@ A teammate you saved before TeamRun kept versions stays on the version it shows 
 The Role is the teammate's standing instruction: TeamRun gives it to the teammate with your messages.
 Each teammate also reads your instruction files, such as `AGENTS.md` or `CLAUDE.md`, as its provider's own tool does; see [Instruction files and memory](tools.md#instruction-files-and-memory).
 
-Each teammate gets an avatar colour of its own, given in turn in the order you made them.
+Each teammate gets an avatar color of its own, given in turn in the order you made them.
 
 ## Change or delete a teammate
 

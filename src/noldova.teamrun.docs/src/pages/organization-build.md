@@ -7,7 +7,7 @@ What the view shows is on [Organization](organization.md).
 
 Say you want an App team, led by Builder with Tester under it, and a Review team with Reviewer.
 
-1. In the Explorer, choose **+** (**New organization**) on the **Organizations** header, type a name, and confirm.
+1. In the Explorer, choose **+** (**New organization**) on the **Organizations** header, type a name, and choose **Create**.
    Choose its row to open it.
 2. In its header, choose **Edit structure**.
 3. Under **You**, choose **Add unit**.
@@ -99,9 +99,9 @@ Choose a unit's **Edit** button, or click its card, to open it in the unit edito
 
 - **Name** renames it.
 - **Type** changes its type.
-- **Color** gives the unit its own colour, in place of its type's.
-  The first swatch is the type's colour with the type's icon, such as **Team's color**, and is checked while the unit follows its type.
-  Choose it to take the unit's own colour away again.
+- **Color** gives the unit its own color, in place of its type's.
+  The first swatch is the type's color with the type's icon, such as **Team's color**, and is checked while the unit follows its type.
+  Choose it to take the unit's own color away again.
 - **Leader** chooses its leader from its members, from any other teammate, or **No leader**.
   A leader from elsewhere moves into the unit.
 - **Reports to** moves it under you, a teammate or another unit.
@@ -109,7 +109,7 @@ Choose a unit's **Edit** button, or click its card, to open it in the unit edito
   Check the name in the confirmation before you delete it.
   Its members leave it and its units move up; the confirmation says where they go.
 
-![The unit editor for the App team with its name, type, colour from its type, leader and reporting line](/screenshots/organization-unit-editor.png)
+![The unit editor for the App team with its name, type, color from its type, leader and reporting line](/screenshots/organization-unit-editor.png)
 
 ### Take a teammate out
 
@@ -124,22 +124,22 @@ To rename a teammate, or change its provider or model, use its dialog in [Teamma
 ## Types
 
 Each organization has its own types, such as Team, Department or Branch.
-A type's icon, in the unit's colour, shows before its units' names in the tree, the unit editor and the Explorer, and choices name a unit with its type, such as `App (Team)`.
-A type with a colour and no icon shows a plain shape in its place.
+A type's icon, when it has one, shows in the unit's color before its units' names in the tree, the unit editor and the Explorer, and choices name a unit with its type, such as `App (Team)`.
+A type with a color and no icon shows a plain shape in its place.
 
 To manage them, choose **Edit structure**, then **Types…**:
 
 - **New type…** makes one, with its **Type name**, an optional **Icon** and a **Color**, a standard one or your own.
-  TeamRun picks the standard colour your types use least, so each new type looks different; you can choose another, or **None**.
+  TeamRun picks the standard color your types use least; you can choose another, or **None**.
 - **Edit** on a type changes it.
 - **Delete** on a type deletes it at once.
   A type that a unit still has can't be deleted: TeamRun says how many units have it, so you can give them another type first.
 
 Two types in one organization can't share a name.
 
-![The New type dialog with its name, icon and the colour TeamRun picked](/screenshots/organization-type-dialog.png)
+![The New type dialog with its name, icon and the color TeamRun picked](/screenshots/organization-type-dialog.png)
 
 ## Organizations from earlier versions
 
 If you used TeamRun 0.0.8 or earlier, your departments became units of a type named Department, in an organization named My organization.
-Types made before units had colours, and left without one, each got a standard colour when you updated, in the order of the types and one your organization didn't use yet where it could, so your chart tells them apart.
+Types made before units had colors, and left without one, each got a standard color when you updated, in the order of the types and one your organization didn't use yet where it could.

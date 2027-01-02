@@ -49,8 +49,8 @@ export class PagesViewComponent {
   }
 
   public static provide(context: IWindowPartContext, chatId: Signal<string | null>, follow: (watcher: (chatId: string | null) => void) => () => void,
-    editors: Signal<ReadonlyMap<string, string>>): () => void {
-    return ChatPages.provide(context, chatId, follow, editors);
+    editors: Signal<ReadonlyMap<string, string>>, answerer: Signal<string | null>): () => void {
+    return ChatPages.provide(context, chatId, follow, editors, answerer);
   }
 
   public static resync(context: IWindowPartContext): void {

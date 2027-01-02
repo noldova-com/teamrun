@@ -132,7 +132,7 @@ describe("TeammatesViewComponent", () => {
     const teammates = Required.of(element().querySelector(".nol-teamrun-teammates"));
     expect(texts(".nol-configuration-table-heading")).toEqual(["Teammates"]);
     expect(texts(".nol-configuration-table-explanation", teammates))
-      .toEqual(["Create and configure teammates here. Add them to a chat using its member strip or an @mention."]);
+      .toEqual(["Create and change teammates here. To add one to a chat, type @ and its name there, except in an Organization chat."]);
     expect(texts("th", teammates))
       .toEqual([Resources.teammateNameLabel, Resources.connectionColumn, Resources.modelLabel, Resources.effortLabel, String.empty]);
     expect(teammates.querySelectorAll("th")[4]?.getAttribute("aria-label")).toBe(Resources.actionsColumn);

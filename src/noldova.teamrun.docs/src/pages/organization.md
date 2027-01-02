@@ -13,8 +13,8 @@ The next two say how to [build your organization](organization-build.md) and how
 - **Unit:** a group in your organization, such as a team or a department.
   TeamRun calls them all units.
 - **Type:** what kind of unit it is, which you name yourself, such as Team, Department or Branch.
-  Each type has a colour, and can have an icon.
-  A unit takes its type's colour unless you give it its own.
+  Each type can have a color and an icon.
+  A unit takes its type's color unless you give it its own.
   The **Delete** button and confirmation name the unit itself, such as **Delete App**.
 - **Leader:** the teammate who leads a unit.
   A unit can also have no leader: it only groups people, and its members, and the leaders of units inside it, report to the nearest leader above it, or to you.
@@ -38,7 +38,7 @@ Choose **+** (**New organization**) on the **Organizations** header in the Explo
 The tree starts with **You** at the top.
 Under you are your direct reports and your top-level units; under each unit, its leader's card, then its members' cards, and any units inside it, nested as deep as you like.
 
-The header above the tree shows the **Status key**, what each colour means, and a headcount such as `4 teammates · 3 units`.
+The header above the tree shows the **Status key**, what each color means, and a headcount such as `4 teammates · 3 units`.
 
 You move around the tree like a map:
 
@@ -48,7 +48,7 @@ You move around the tree like a map:
 
 ![The canvas's zoom, Fit, 100% and overview map controls](/screenshots/organization-canvas-controls.png)
 
-A unit's card shows its type's icon in the unit's colour, its name, how many teammates it holds, and a summary such as `2 working · 1 idle`.
+A unit's card shows its type's icon, when it has one, in the unit's color, its name, how many teammates it holds, and a summary such as `2 working · 1 idle`.
 A unit's **Hide App's members** button (named after the unit) folds it, so its cards hide behind a line such as `3 members hidden`; **Show App's members** opens it again.
 TeamRun keeps which units you folded across a restart.
 
@@ -79,7 +79,7 @@ Choose **Cards show** in the header to choose the fields for every card, under *
 
 - **Status**
 - **Current activity:** the chat's name on one line, ending in `…` when it doesn't fit, with its time beside it, or under it when both don't fit.
-- **Usage today:** how much of its plan's first limit is used, such as `42%`, turning to the warning colour from 80%.
+- **Usage today:** how much of its plan's first limit is used, such as `42%`, turning to the warning color from 80%.
   Once that limit stops the teammate, the card says when the account is back instead: in its **Status**, or here when the card doesn't show **Status**.
   Only providers that report plan usage show it; see [What each provider can do](provider-features.md).
 - **Last message:** the start of its latest finished reply, up to two lines, as plain text without its Markdown marks.
@@ -116,7 +116,7 @@ Point at a card, or reach it with Tab, to see its details:
 
 When you send a message, you can watch it travel along the lines of the tree: a dotted flow while it's being written, a pulse when it's sent, then a glow on the card that receives it.
 Teammates' messages to each other show the same way.
-A line takes the colour of the unit the message comes from, or else of the one it goes to.
+A line takes the color of the unit the message comes from, or else of the one it goes to.
 
 ![A message on its way from you to Builder and Tester: small dots along the lines of the tree, down to each card](/screenshots/organization-message-moving.png)
 

@@ -294,7 +294,7 @@ export class Resources {
   public static readonly toolsFollowMode: string = "TeamRun's own tools follow this mode.";
   public static readonly planFirstLabel: string = "Plan first";
   public static readonly chatPlanFirstLabel: string = "Plan first for this chat";
-  public static readonly planFirstDescription: string = "Plans for your approval before it changes anything";
+  public static readonly planFirstDescription: string = "Plans for your approval before it changes anything.";
   public static readonly pickerLabel: string = "Model and effort";
   public static readonly permissionsAndPickerLabel: string = "Permissions, model and effort";
   public static readonly kindLabel: string = "Provider type";
@@ -2819,7 +2819,7 @@ export class Resources {
     [TeammateStatus.CannotWork]: "stopped",
     [TeammateStatus.UsageLimit]: "stopped"
   };
-  public static readonly teammatesHint: string = "Create and configure teammates here. Add them to a chat using its member strip or an @mention.";
+  public static readonly teammatesHint: string = "Create and change teammates here. To add one to a chat, type @ and its name there, except in an Organization chat.";
   public static readonly changeLabel: string = "Change";
   public static readonly addTeammateLabel: string = "Add teammate";
   public static readonly editTeammateLabel: string = "Edit teammate";
