@@ -144,6 +144,13 @@ A reply that needs a saved key, or your sign-in to a server, waits until your sy
 Look for the window that asks for your password, and answer it: the reply then goes on by itself.
 **Stop** ends the wait.
 
+**A reply says the Git that comes with TeamRun didn't start.**
+TeamRun takes its checkpoints with a Git of its own.
+While that Git doesn't start, replies run as usual, but a rewind to them can't restore files.
+On Linux it needs glibc 2.34 or newer, which Debian 12 and Ubuntu 22.04 have; `ldd --version` shows yours.
+If yours is older, update the system.
+See [Checkpoints](projects.md#checkpoints).
+
 **An outside agent can't connect.**
 Check that **Outside sessions** is on, and that the agent has the current token: after **Reset token**, the old one stops working.
 On a Linux desktop without a keyring, outside sessions stay off.
