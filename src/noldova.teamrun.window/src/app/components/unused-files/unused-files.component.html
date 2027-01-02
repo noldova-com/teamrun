@@ -15,31 +15,31 @@ LICENSE file in the root directory of this source tree.
 @if (rows().length > 0) {
   <section class="nol-settings-group nol-teamrun-unused" [attr.aria-label]="resources.unusedFilesTitle">
     <h2 class="nol-settings-group-title">{{ resources.unusedFilesTitle }}</h2>
-    <nol-configuration-table [label]="resources.unusedFilesTitle" [explanation]="resources.unusedFilesExplanation">
+    <nol-configuration-table class="nol-teamrun-stacking-rows" [label]="resources.unusedFilesTitle" [explanation]="resources.unusedFilesExplanation">
       <table nolConfigurationTable [attr.aria-label]="resources.unusedFilesTitle">
         <thead>
           <tr>
-            <th scope="col" nolConfigurationTableFill>{{ resources.unusedFilesColumn }}</th>
-            <th scope="col">{{ resources.scratchSizeColumn }}</th>
-            <th scope="col">{{ resources.scratchChangedColumn }}</th>
+            <th scope="col" nolConfigurationTableFill [nolConfigurationTableFillMinWidth]="0">{{ resources.unusedFilesColumn }}</th>
             <th scope="col" [attr.aria-label]="resources.instructionActionsColumn"></th>
           </tr>
         </thead>
         <tbody>
           @for (row of shown(); track row.id) {
             <tr class="nol-teamrun-unused-row">
-              <td nolConfigurationTableFill>
+              <td nolConfigurationTableFill [nolConfigurationTableFillMinWidth]="0">
                 <span class="nol-teamrun-scratch-chat-title">{{ row.label }}</span>
                 @if (row.path; as path) {
-                  <span class="nol-teamrun-scratch-chat-place" [class.nol-teamrun-unused-noted]="row.note !== null">{{ path }}</span>
+                  <span class="nol-teamrun-scratch-chat-place">{{ path }}</span>
                 }
                 @if (row.note; as note) {
                   <span class="nol-teamrun-scratch-chat-place nol-teamrun-unused-note"
                     [class.nol-teamrun-unused-stopped]="row.checkpoints?.isRestoreStopped">{{ note }}</span>
                 }
+                <span class="nol-teamrun-scratch-chat-facts">
+                  <span class="nol-teamrun-scratch-chat-size">{{ resources.formatFileSize(row.size) }}</span>@if (row.changed; as changed) {<ng-container>{{ resources.factSeparator
+                  }}</ng-container><span class="nol-teamrun-scratch-chat-used">{{ changed }}</span>}
+                </span>
               </td>
-              <td class="nol-teamrun-scratch-chat-size">{{ resources.formatFileSize(row.size) }}</td>
-              <td class="nol-teamrun-scratch-chat-used">{{ row.changed }}</td>
               <td class="nol-teamrun-scratch-chat-action">
                 @if (row.kind; as kind) {
                   <button type="button" nol-button [variant]="secondary" [attr.aria-label]="resources.formatRowAction(resources.scratchShowContentsLabel, row.label)"

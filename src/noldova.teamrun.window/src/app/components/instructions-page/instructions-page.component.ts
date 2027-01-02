@@ -41,7 +41,7 @@ import { ConfirmDialogComponent } from "../confirm-dialog/confirm-dialog.compone
     ConfigurationTableFillDirective, MarkdownCompareComponent, MarkdownDocumentComponent, MarkdownEditorComponent, NgTemplateOutlet, TextFieldComponent, TooltipDirective],
   providers: [ChatStoreService.provider],
   templateUrl: "./instructions-page.component.html",
-  styleUrls: ["../failure-row.css", "./instructions-page.component.css"]
+  styleUrls: ["../failure-row.css", "../stacking-rows.css", "./instructions-page.component.css"]
 })
 export class InstructionsPageComponent {
   protected readonly resources: typeof Resources = Resources;

@@ -7,6 +7,7 @@
  */
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { onTestFinished } from "vitest";
 
 import "@noldova/context.core";
 import { WindowPartTokens } from "@noldova/desktop.window";
@@ -16,6 +17,7 @@ import { ListNotArrayException } from "../../../../src/app/exceptions/list-not-a
 import { ScratchFoldersPageComponent } from "../../../../src/app/components/scratch-folders-page/scratch-folders-page.component";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { OrganizationCatalog } from "../../../../src/app/services/organization-catalog";
+import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { Resources } from "../../../../src/resources";
 import { ConfirmDialogPart } from "../../../fixtures/confirm-dialog-part.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
@@ -23,6 +25,7 @@ import { FirstLine } from "../../../fixtures/first-line.fixture";
 import { HeldCall } from "../../../fixtures/held-call.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
 import { PointedRow } from "../../../fixtures/pointed-row.fixture";
+import { RowInView } from "../../../fixtures/row-in-view.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { ScratchChat } from "../../../fixtures/scratch-chat.fixture";
 import { ScratchDialogPart } from "../../../fixtures/scratch-dialog-part.fixture";
@@ -70,10 +73,25 @@ describe("ScratchFoldersPageComponent", () => {
     expect(rows()).toEqual(["Booking form | - | 2 GB | Today", `Trail notes | ${SampleData.project.name} | 3 MB | Reply running`]);
     expect(chat.counted).toEqual(["c1", "c2", "c3", "gone"]);
     const row = PartReads.elementOf(element().querySelectorAll(".nol-teamrun-scratch-chat")[1]);
-    FirstLine.expectShared(row, ".nol-teamrun-scratch-chat-title", [".nol-teamrun-scratch-chat-size", ".nol-teamrun-scratch-chat-used"]);
+    FirstLine.expectShared(row, ".nol-teamrun-scratch-chat-size", [".nol-teamrun-scratch-chat-used"]);
     FirstLine.expectButtonOn(row, ".nol-teamrun-scratch-chat-title", ".nol-button-label");
-    const oneLine = PartReads.one(element(), ".nol-teamrun-scratch-chat");
-    FirstLine.expectSameSpace(row, oneLine, ".nol-teamrun-scratch-chat-title", ".nol-teamrun-scratch-chat-place", 1);
+  });
+
+  it("keeps every chat's words and Show contents in view as the page narrows to Settings' least width and widens again, also with long words", async () => {
+    const title = "Trailnoteswithoutasinglespaceanywhere";
+    PointedRow.applyLook();
+    onTestFinished(() => TimeFormatService.release(context));
+    await createAsync([new Chat("c1", SampleData.project.id, "Trail notes", used, used), new Chat("c2", null, title, used, used)], () => {
+      TimeFormatService.register(context);
+      context.changeSetting(Resources.dateTimeFormatSetting, "'Pacific time (LosAngelesCaliforniaUnitedStates): 'MMMM d, yyyy HH:mm");
+      chat.chats = new Map([["c1", 3 * ScratchChat.megabyte], ["c2", 2048 * ScratchChat.megabyte]]);
+      context.answer(MethodName.MessageListOpen, () => [SampleData.withStatus(SampleData.reply, MessageStatus.Running).toJson()]);
+    });
+    await Wait.until(() => expect(rows()).toEqual([`${title} | - | 2 GB | Pacific time (LosAngelesCaliforniaUnitedStates): March 5`,
+      `Trail notes | ${SampleData.project.name} | 3 MB | Reply running`]));
+
+    await RowInView.expectResizedAsync(element(), () => [...element().querySelectorAll(".nol-teamrun-scratch-chat")],
+      ".nol-teamrun-scratch-chat-title", ".nol-teamrun-scratch-chat-facts", [1, 1]);
   });
 
   it("moves, hides and covers nothing in a row under the pointer", async () => {

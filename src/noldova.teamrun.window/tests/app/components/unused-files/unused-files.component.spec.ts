@@ -7,6 +7,7 @@
  */
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { onTestFinished } from "vitest";
 import { page } from "vitest/browser";
 
 import "@noldova/context.core";
@@ -19,12 +20,14 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { UnusedFilesComponent } from "../../../../src/app/components/unused-files/unused-files.component";
 import { ListNotArrayException } from "../../../../src/app/exceptions/list-not-array.exception";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
+import { TimeFormatService } from "../../../../src/app/services/time-format.service";
 import { Resources } from "../../../../src/resources";
 import { ConfirmDialogPart } from "../../../fixtures/confirm-dialog-part.fixture";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
 import { FirstLine } from "../../../fixtures/first-line.fixture";
 import { HeldCall } from "../../../fixtures/held-call.fixture";
 import { PartReads } from "../../../fixtures/part-reads.fixture";
+import { RowInView } from "../../../fixtures/row-in-view.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { ScratchChat } from "../../../fixtures/scratch-chat.fixture";
 import { ScratchDialogPart } from "../../../fixtures/scratch-dialog-part.fixture";
@@ -109,7 +112,7 @@ describe("UnusedFilesComponent", () => {
     });
     await Wait.until(() => expect(rows().length).toBe(4));
 
-    expect(rows()).toEqual(["Message files | - | 5 MB | Mar 2", "Pages | - | 2 KB | Mar 4", "Checkpoints | /work/trail-notes | 300 MB | ", "Checkpoints | Folder not known | 1 MB | "]);
+    expect(rows()).toEqual(["Message files | - | 5 MB | Mar 2", "Pages | - | 2 KB | Mar 4", "Checkpoints | /work/trail-notes | 300 MB | -", "Checkpoints | Folder not known | 1 MB | -"]);
     expect(read("h2")).toBe("Files without a chat");
     expect(element().textContent).toContain(Resources.unusedFilesExplanation);
     expect(read(".nol-teamrun-scratch-total")).toBe("5 MB in 5 files, 301 MB in checkpoints");
@@ -178,7 +181,7 @@ describe("UnusedFilesComponent", () => {
     deleteButton(0).click();
     const isAskedAgain = ConfirmDialogPart.isOpen;
     held.release();
-    await Wait.until(() => expect(rows()).toEqual(["Checkpoints | Folder not known | 1 MB | "]));
+    await Wait.until(() => expect(rows()).toEqual(["Checkpoints | Folder not known | 1 MB | -"]));
 
     expect(question.title).toBe("Delete these checkpoints?");
     expect(question.text).toContain("This deletes 300 MB of checkpoints of the folder “trail-notes” for good. You can't go back to earlier versions of these files after that. Your files as they are now don't change.");
@@ -216,7 +219,7 @@ describe("UnusedFilesComponent", () => {
     await deleteAsync(0, "The disk didn't answer.", 1);
 
     expect(unknown.text).toContain("This deletes 200 B of checkpoints for good. You can't go back to earlier versions of these files after that. Your files as they are now don't change.");
-    expect(rows()).toEqual(["Checkpoints | /work/trail-notes | 300 B | "]);
+    expect(rows()).toEqual(["Checkpoints | /work/trail-notes | 300 B | -"]);
   });
 
   it("says where a restore stopped, finishes it once the person agrees, and tells on the row how it ended", async () => {
@@ -413,13 +416,13 @@ describe("UnusedFilesComponent", () => {
     const isSecondOff = isDeleting(0);
     context.answer(MethodName.UnusedCheckpointsList, () => chat.checkpoints.map(t => t.toJson()));
     second.release();
-    await Wait.until(() => expect(rows()).toEqual(["Checkpoints | /work/p3 | 1 KB | "]));
+    await Wait.until(() => expect(rows()).toEqual(["Checkpoints | /work/p3 | 1 KB | -"]));
     read.release();
     await read.promise;
     await fixture.whenStable();
 
     expect(isSecondOff).toBe(true);
-    expect(rows()).toEqual(["Checkpoints | /work/p3 | 1 KB | "]);
+    expect(rows()).toEqual(["Checkpoints | /work/p3 | 1 KB | -"]);
   });
 
   it("keeps the kinds it could read when another can't be, says why, and reads again when asked", async () => {
@@ -474,8 +477,25 @@ describe("UnusedFilesComponent", () => {
 
           const row = PartReads.one(element(), ".nol-teamrun-unused-row");
           expect(PartReads.text(row, ".nol-teamrun-scratch-chat-place")).toBe("/home/ada/work/old-trail-site");
-          FirstLine.expectShared(row, ".nol-teamrun-scratch-chat-title", [".nol-teamrun-scratch-chat-size"]);
+          RowInView.expect(element(), row, ".nol-teamrun-scratch-chat-title", ".nol-teamrun-scratch-chat-facts", 1);
           FirstLine.expectButtonOn(row, ".nol-teamrun-scratch-chat-title", ".nol-button-label");
         });
+
+    it("keeps every row's words and buttons in view as the page narrows to Settings' least width and widens again", async () => {
+      AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+      onTestFinished(() => TimeFormatService.release(context));
+      create(() => {
+        TimeFormatService.register(context);
+        context.changeSetting(Resources.dateTimeFormatSetting, "'Pacific time (LosAngelesCaliforniaUnitedStates): 'MMMM d, yyyy HH:mm");
+        chat.unused = new Map([[UnusedFilesKind.Pages, [ScratchChat.unusedOf("c9", 2048, 2, "2026-03-04T10:00:00")]]]);
+        chat.checkpoints = [new UnusedCheckpoints("p1", "/home/ada/work/old-trail-site", 1024)];
+      });
+      await readAll();
+      expect(rows()).toHaveLength(2);
+      expect(rows()[0]).toContain("Pacific time (LosAngelesCaliforniaUnitedStates): March 4");
+
+      await RowInView.expectResizedAsync(element(), () => [...element().querySelectorAll(".nol-teamrun-unused-row")],
+        ".nol-teamrun-scratch-chat-title", ".nol-teamrun-scratch-chat-facts", [1, 1]);
+    });
   });
 });

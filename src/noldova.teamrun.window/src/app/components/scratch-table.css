@@ -6,30 +6,31 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+.nol-teamrun-scratch-chat-title,
+.nol-teamrun-scratch-chat-place,
+.nol-teamrun-scratch-chat-facts {
+  overflow-wrap: anywhere;
+}
+
 .nol-teamrun-scratch-chat-title {
   display: block;
   color: var(--nol-text-strong);
 }
 
-.nol-teamrun-scratch-chat-place {
+.nol-teamrun-scratch-chat-place,
+.nol-teamrun-scratch-chat-facts {
   display: block;
-  margin-block-end: max(0px, (var(--nol-button-height) - var(--nol-line-panel)) / 2);
   color: var(--nol-text-muted);
   font-size: var(--nol-text-label);
   line-height: var(--nol-line-label);
 }
 
-.nol-teamrun-scratch-chat-size,
-.nol-teamrun-scratch-chat-used {
+.nol-teamrun-scratch-chat-size {
   white-space: nowrap;
 }
 
-.nol-teamrun-scratch-chat-size {
-  min-width: 4.5rem;
-}
-
-.nol-teamrun-scratch-chat-used {
-  min-width: 6rem;
+.nol-teamrun-scratch-chat-facts {
+  margin-block-end: max(0px, (var(--nol-button-height) - var(--nol-line-panel)) / 2);
 }
 
 .nol-teamrun-scratch-chat-action {
@@ -38,6 +39,7 @@
 
 .nol-teamrun-scratch-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   min-height: var(--nol-button-height);
