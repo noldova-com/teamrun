@@ -65,6 +65,11 @@
   background-color: var(--nol-window);
 }
 
+.nol-teamrun-composer-first ~ .nol-teamrun-composer > .nol-teamrun-composer-card {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
 .nol-teamrun-composer-card:focus-within {
   border-color: var(--nol-accent);
 
@@ -144,6 +149,7 @@
 
 .nol-teamrun-composer-attachments {
   display: flex;
+  flex: none;
   align-items: flex-start;
   gap: var(--nol-space-2);
   margin: 0;

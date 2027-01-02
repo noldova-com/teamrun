@@ -21,6 +21,7 @@ import { ChatDetails } from "../../../../src/app/services/chat-details";
 import { ChatStoreService } from "../../../../src/app/services/chat-store.service";
 import { Resources } from "../../../../src/resources";
 import type { FakeWindowPartContext } from "../../../fixtures/fake-window-part-context.fixture";
+import { ImagePixels } from "../../../fixtures/image-pixels.fixture";
 import { Required } from "../../../fixtures/required.fixture";
 import { SampleData } from "../../../fixtures/sample-data.fixture";
 import { SizedChat } from "../../../fixtures/sized-chat.fixture";
@@ -71,6 +72,17 @@ describe("ConversationComponent with the first teammate's form", () => {
     expect(list.scrollHeight - list.clientHeight - list.scrollTop).toBeLessThanOrEqual(1);
     expectInView("m11");
   };
+  const expectButtonsInView = (): void => {
+    const buttons = part(".nol-teamrun-composer-bar").getBoundingClientRect();
+    expect(buttons.height).toBeGreaterThan(0);
+    expect(buttons.top).toBeGreaterThanOrEqual(part(".nol-teamrun-composer-text").getBoundingClientRect().bottom);
+    expect(buttons.bottom).toBeLessThanOrEqual(part(".nol-teamrun-composer-card").getBoundingClientRect().bottom);
+    expect(part(".nol-teamrun-composer-card").getBoundingClientRect().bottom).toBeLessThanOrEqual(element().getBoundingClientRect().bottom);
+  };
+  const write = (box: HTMLTextAreaElement, text: string): void => {
+    box.value = text;
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+  };
   const scrollToStart = (): void => {
     const viewport = part(".nol-virtual-list-viewport");
     viewport.dispatchEvent(new WheelEvent("wheel"));
@@ -106,7 +118,6 @@ describe("ConversationComponent with the first teammate's form", () => {
     ["a large window", 900, 900, true]
   ] as const)("keeps the empty chat's text and button off the form in %s", async (_, width, height, isShown) => {
     await show(width, height);
-    const bounds = element().getBoundingClientRect();
     const folder = part(".nol-teamrun-history-open-folder").getBoundingClientRect();
     const form = part(".nol-teamrun-composer-first").getBoundingClientRect();
     const card = part(".nol-teamrun-composer-card").getBoundingClientRect();
@@ -116,7 +127,7 @@ describe("ConversationComponent with the first teammate's form", () => {
       expect(folder.bottom).toBeLessThanOrEqual(form.top);
     expect(form.top).toBeGreaterThanOrEqual(part("nol-teamrun-conversation-members").getBoundingClientRect().bottom);
     expect(card.top).toBeGreaterThanOrEqual(form.bottom);
-    expect(card.bottom).toBeLessThanOrEqual(bounds.bottom);
+    expectButtonsInView();
   });
 
   it.each([
@@ -139,7 +150,7 @@ describe("ConversationComponent with the first teammate's form", () => {
       const form = part(".nol-teamrun-composer-first").getBoundingClientRect();
 
       expect([viewport.checkVisibility({ visibilityProperty: true }), view.bottom <= form.top + 1, form.height > 0]).toEqual([true, true, true]);
-      expect(part(".nol-teamrun-composer-card").getBoundingClientRect().bottom).toBeLessThanOrEqual(element().getBoundingClientRect().bottom);
+      expectButtonsInView();
 
       scrollToStart();
       await Wait.until(() => {
@@ -154,8 +165,43 @@ describe("ConversationComponent with the first teammate's form", () => {
     await showChat(478, 358);
     await Wait.until(() => expect(element().querySelector("nol-teamrun-request-out-of-sight > .card:not(.unplaced)")).not.toBeNull());
 
-    expect(part(".nol-teamrun-composer-card").getBoundingClientRect().bottom).toBeLessThanOrEqual(element().getBoundingClientRect().bottom);
+    expectButtonsInView();
     expect(part(".nol-teamrun-composer-first").getBoundingClientRect().height).toBeGreaterThan(0);
+  });
+
+  it("keeps the message box's buttons in a short chat with a question waiting and a long draft", async () => {
+    context.answer(MethodName.MessagePage, () => SampleData.page(messages, false, false).toJson()).answer(MethodName.ApprovalList, () => [question.toJson()]);
+    await showChat(478, 432);
+    await Wait.until(() => expectLastInView(1));
+    const box = Required.of(element().querySelector<HTMLTextAreaElement>(".nol-teamrun-composer-text"));
+    const empty = box.offsetHeight;
+    expect(box.scrollHeight).toBe(box.clientHeight);
+
+    write(box, Array.from({ length: 10 }, (_, t) => `Line ${String(t)}`).join("\n"));
+    await Wait.until(() => expect(box.offsetHeight).toBeGreaterThan(empty));
+    expectButtonsInView();
+    await Wait.until(() => expectLastInView(1));
+
+    write(box, String.empty);
+    await Wait.until(() => expect(box.offsetHeight).toBe(empty));
+    expectButtonsInView();
+    expect(part(".nol-teamrun-composer-first").getBoundingClientRect().height).toBeGreaterThan(0);
+    await Wait.until(() => expectLastInView(1));
+  });
+
+  it("keeps the message box's buttons in a short chat with a question waiting and an image attached", async () => {
+    context.answer(MethodName.MessagePage, () => SampleData.page(messages, false, false).toJson()).answer(MethodName.ApprovalList, () => [question.toJson()]);
+    await showChat(478, 440);
+    await Wait.until(() => expectLastInView(1));
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([Uint8Array.from(atob(ImagePixels.png(48, 32, "teal")), t => t.charCodeAt(0))], "shot.png", { type: "image/png" }));
+    const picker = Required.of(element().querySelector<HTMLInputElement>("input[type=file]"));
+    picker.files = transfer.files;
+    picker.dispatchEvent(new Event("change"));
+
+    await Wait.until(() => expect(part(".nol-teamrun-composer-image").offsetHeight).toBeGreaterThan(0));
+    expect(part(".nol-teamrun-composer-attachments").offsetHeight).toBeGreaterThanOrEqual(part(".nol-teamrun-composer-image").offsetHeight);
+    expectButtonsInView();
   });
 
   it("keeps the last reply in view once its chat's question is answered elsewhere, until the reader scrolls", async () => {
