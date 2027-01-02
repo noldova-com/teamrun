@@ -2232,7 +2232,8 @@ Product names and trademarks, such as the providers' names above, belong to thei
   A copy holds its message's long values itself, so a page needn't read them from `messageContents`.
   When that would make it longer than `Resources.wholeCopyLength`, the values stay references in the copy and are read fresh for each page.
   A copy longer than `Resources.longestLightCopy` isn't kept, since it may hold a text the page only previews; such a message is read itself.
-  Its row in `messageLights` keeps only `Resources.tooLongCopyFormat`, so no later start builds the copy again until the message or the format changes.
+  Its row in `messageLights` has no copy and the format `Resources.tooLongCopyFormat`, and while that row exists, the background search passes over the message, after a restart too.
+  The row goes when the message changes or newer messages push it out of its chat's newest, and the mark no longer counts once the format changes.
   A copy of which any part can't be read is passed over for its message in the same read, and built again in the background.
   `MessageShortening` makes the copies after the marked messages: of a message once it is saved, of a chat once a page finds some missing, and then of the other listed chats, the most recently used first.
   It takes one message at a time, rests four times as long as each message and each chat's search took, lets what waits for the database go first, and finds what is missing from the database itself, so a restart goes on where it stopped.
