@@ -7245,6 +7245,11 @@ export declare class Resources {
   public static readonly createMessageLights: readonly string[];
   /** The format version of light copies. Copies with another version are ignored. */
   public static readonly lightCopyFormat: number;
+  /**
+   * The format stored, without a copy, for a message whose light copy would be longer than `longestLightCopy`. The copy isn't built again until the
+   * message or `lightCopyFormat` changes.
+   */
+  public static readonly tooLongCopyFormat: number;
   /** The number of newest messages in each chat that get a light copy. */
   public static readonly lightCopiesPerChat: number;
   /** The maximum length, in characters, of a light copy that contains its message's stored values. A longer copy references them. */
@@ -14351,7 +14356,7 @@ export declare class LightCopies {
   public listChatsAsync(): Promise<readonly string[]>;
 
   /**
-   * Lists ended messages without a light copy among a chat's newest.
+   * Lists ended messages without a light copy among a chat's newest, without those whose copy is known to be too long.
    * @param chatId The chat's id.
    * @param skipped The ids of messages to leave out.
    * @returns The messages' ids, newest first.
@@ -14361,7 +14366,7 @@ export declare class LightCopies {
   /**
    * Creates the light copy of a message. If the message changes meanwhile, no copy is stored.
    * @param messageId The message's id.
-   * @returns `false` when the message can't have a copy; otherwise `true`.
+   * @returns `false` when the message is missing, open or unreadable; otherwise `true`, also when its copy is too long to store.
    */
   public keepAsync(messageId: string): Promise<boolean>;
 }

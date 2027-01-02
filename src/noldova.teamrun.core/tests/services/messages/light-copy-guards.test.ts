@@ -186,6 +186,31 @@ export class LightCopyGuardsTests {
   }
 
   @TestMethod
+  @TestData("SELECT 1", false)
+  @TestData("UPDATE messages SET createdAt = createdAt", true)
+  @TestData("UPDATE messageLights SET format = format - 1", true)
+  public async triesATooLongCopyAgainAfterARestartOnlyOnceTheMessageOrTheFormatChanged(statement: string, isTried: boolean): Promise<void> {
+    await using host = await CoreHost.createAsync();
+    const { id } = await host.createChatAsync();
+    await LightCopyGuardsTests.replyAsync(host, id, 20, "A long answer. ".repeat(20_000));
+    using outside = LightCopyGuardsTests.openOutside(host);
+    const marksOf = (): string => JSON.stringify(outside.prepare("SELECT format, json FROM messageLights").all());
+    const tokenOf = (): string => JSON.stringify(outside.prepare("SELECT token FROM messageLights").all());
+    const marks = marksOf();
+    const token = tokenOf();
+    outside.exec(statement);
+
+    await using restarted = new MessageShortening(host.context.database.connection, host.context.messageTable.stored,
+      LightCopyGuardsTests.copiesOf(host), new DiskRoom(host.context.dataDirectory));
+    restarted.fillCopies();
+    await restarted.whenEndedAsync();
+
+    Assert.areEqual(`[{"format":${Resources.tooLongCopyFormat},"json":null}]`, marks);
+    Assert.areEqual(marks, marksOf());
+    Assert.areEqual(isTried, token !== tokenOf());
+  }
+
+  @TestMethod
   @TestData(0, 200_000, 1)
   @TestData(20, 200_000, 1)
   @TestData(0, 300_000, 0)

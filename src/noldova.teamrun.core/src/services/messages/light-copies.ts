@@ -37,7 +37,7 @@ export class LightCopies {
 
   public async listLackingAsync(chatId: string, skipped: readonly string[]): Promise<readonly string[]> {
     const query = new MessageQuery(Resources.selectLackingCopies, [chatId, Resources.lightCopiesPerChat, Resources.lightCopyFormat,
-      Resources.lackingCopiesLimit + skipped.length, JSON.stringify(skipped)], MessageReach.none);
+      Resources.tooLongCopyFormat, Resources.lackingCopiesLimit + skipped.length, JSON.stringify(skipped)], MessageReach.none);
     const records = await this.table.queryAsync(query);
     return records.map(t => t.readString(Resources.idColumn));
   }
@@ -69,8 +69,7 @@ export class LightCopies {
       .map(t => row.isCut ? row.cutOf(row.lightOf(t)) : record.readString(Resources.jsonColumn));
     if (Object.isUndefined(copied))
       return null;
-    const json = await this.withValuesAsync(record, copied);
-    return json.length > Resources.longestLightCopy ? null : json;
+    return this.withValuesAsync(record, copied);
   }
 
   private async withValuesAsync(record: DataRecord, json: string): Promise<string> {
@@ -82,9 +81,10 @@ export class LightCopies {
 
   private async publishAsync(record: DataRecord, row: LightRow, json: string, token: string, transaction: SqlTransaction): Promise<void> {
     const chatId = record.readString(Resources.chatIdColumn);
+    const isTooLong = json.length > Resources.longestLightCopy;
     const isPublished = await transaction.executeAsync(new SqlQuery(Resources.publishMessageLight,
-      [row.length, row.height, Number(row.isFolded), Number(row.closesLineShown), Number(!row.isCut), json,
-        Resources.lightCopyFormat, chatId, row.sequence, row.id, token])) > 0;
+      [row.length, row.height, Number(row.isFolded), Number(row.closesLineShown), Number(!row.isCut), isTooLong ? null : json,
+        isTooLong ? Resources.tooLongCopyFormat : Resources.lightCopyFormat, chatId, row.sequence, row.id, token])) > 0;
     if (isPublished)
       await this.table.executeAsync(new MessageQuery(Resources.pruneMessageLights,
         [chatId, chatId, Resources.lightCopiesPerChat - 1], MessageReach.none), transaction);
