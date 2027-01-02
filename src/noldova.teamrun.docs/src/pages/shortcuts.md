@@ -2,6 +2,7 @@
 
 On macOS, use Cmd where this page says Ctrl, and Option where it says Alt, except where a row says otherwise.
 You can change most keys in Settings, on the **Keyboard shortcuts** page.
+A command can also take two presses there, such as Ctrl+E and then D; while TeamRun waits for the second one, it says so, and Escape ends the wait.
 
 ## Anywhere
 

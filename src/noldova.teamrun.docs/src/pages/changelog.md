@@ -5,6 +5,87 @@ To get the newest, see [Download TeamRun](https://teamrun.noldova.com/download/)
 
 Each version's files and their SHA-256 hashes are on [TeamRun's releases on GitHub](https://github.com/noldova-com/downloads/releases); to check one, see [Checking a download](install.md#checking-a-download).
 
+## 0.1.0
+
+*January 2, 2027*
+
+Teammates can start work by themselves, another teammate can check finished work, and Today says what each one is working on.
+
+- **Automations.**
+  A teammate can start work by itself: once, every day, on chosen weekdays or every few hours, or when something happens on GitHub, such as a failed check or a new issue.
+  You write what it should do, and choose the teammate, the chat and the permission mode.
+  Automations run while TeamRun is open, and **Stop all** holds them until you choose **Resume**.
+  Choose **Manage automations** in the View menu, or ask a teammate to suggest one.
+  See [Automations](automations.md).
+- **Have work checked.**
+  Under a finished reply that changed files, **Have it checked** lets another teammate look at the change.
+  It names what it thinks is wrong, the author fixes or answers each point once, and you accept the work or send it back.
+  Tick **Build and test** to run the folder's own commands too.
+  Claude Code and Codex can check only on macOS for now; local models can check on every system.
+  Folders under **Private folders** in Settings are never offered for a check.
+  See [Have it checked](approving.md#have-it-checked).
+- **Today says more.**
+  Every running reply has its own row with the issue, the step or the question it is about, and how long it has run.
+  A pull request that is ready to merge, or that has a failed check nobody works on, stands under **Needs you**.
+  **Finished** shows who did the work and the first line of the answer, and also lists merged pull requests and finished checks.
+  Select a heading to fold its group.
+  See [Today](today.md).
+- **An easier first start.**
+  The form for your first teammate says when its provider isn't signed in, and you can sign in right there.
+  After **Skip for now**, the empty page offers what to do next.
+  When a provider can't be checked, its row says why.
+  For Codex and Claude Code, the server address is out of the way until you choose **Use your own server**.
+- **Change the permission mode while a reply runs.**
+  With Claude Code, the new mode counts at once, also for a request that is still open.
+  With other providers, a stricter mode stops the reply, and any other mode counts from the next reply.
+- **Grok updates by itself.**
+  TeamRun installs a new Grok once it has been the newest for a day, or offers it, as you chose in Settings.
+- **Panels that hide by themselves.**
+  Choose **Auto-hide** in a side or bottom panel's menu, and it opens over your chat only when you need it.
+- **Shortcuts with two presses.**
+  In Settings, under **Keyboard shortcuts**, a command can take two presses, such as Ctrl+E and then D.
+- **Developer tools under the page.**
+  A web page's developer tools now open below it.
+  Their own menu moves them to the left, to the right or into their own window.
+- **Faster.**
+  Long chats open sooner the first time after a start: in our test on Windows, a chat of 600 messages opened in half the time.
+  After the update, TeamRun prepares your chats for this in the background.
+  TeamRun keeps answering you while many teammates start at once or move to another account.
+  Staging thousands of files in a very large repository is quicker.
+- **Replies that stop early.**
+  When a provider's program closes in the middle of a reply, TeamRun says so and tries once to go on in the same session, if the provider can.
+  **Restart to update** no longer fails because a reply doesn't end.
+- **Messages.**
+  A message you send into a running reply reaches the teammate you mention.
+  When you press **Stop** right after you added a message to a running reply, the message doesn't go out, and its text goes back into the message box.
+  Text you type while TeamRun quits is kept, or TeamRun asks before it is lost.
+- **Search.**
+  A found message opens at its place, also in an archived chat.
+  Search says when it stopped counting, such as "1000+".
+- **Accounts.**
+  With **One account at a time** on, all teammates now go on with the same account when one runs out, and it's the one that resets first.
+  The message box no longer shows the account, since the status bar does.
+- **Git.**
+  A conflict you partly solved by hand opens as you left it.
+  When saving in a diff fails, your text stays.
+  Discard leaves a file alone when it changed after you were asked.
+  A file where only the line endings changed says so, and a double click in a diff selects a word.
+  A chat without a folder no longer shows a branch before its first commit.
+- **Rewind.**
+  A file that another app saved during a rewind is kept, and TeamRun names it.
+  A rewind keeps an earlier session reset and the offer to start a new session.
+- **On a Mac.**
+  A video goes into full screen and back smoothly.
+  A notification shows TeamRun's icon once.
+  Settings says when macOS blocks TeamRun's notifications.
+- **Smaller fixes.**
+  In a list, only the row under the pointer shows its buttons.
+  Tabs keep their own icons after a restart.
+  Settings fits a narrow tab.
+  A plan you folded stays folded.
+  Taking the camera or microphone back from a website works at once, and its page loads again.
+  With **Only when I ask**, TeamRun no longer looks for new provider versions once at the start.
+
 ## 0.0.49
 
 *December 30, 2026*
