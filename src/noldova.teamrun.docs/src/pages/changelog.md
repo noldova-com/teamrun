@@ -37,7 +37,7 @@ Teammates can start work by themselves, another teammate can check finished work
   When a provider can't be checked, its row says why.
   When you add Codex or Claude Code, the server address is out of the way until you choose **Use your own server**.
 - **Change the permission mode while a reply runs.**
-  With Claude Code, the new mode counts at once, except to or from **Auto**.
+  With Claude Code, the new mode can take effect at once, except to or from **Auto**.
   With other providers, a stricter mode stops the reply, and any other mode counts from the next reply.
 - **Grok updates by itself.**
   TeamRun installs a new Grok once it has been the newest for a day, or offers it, as you chose in Settings.

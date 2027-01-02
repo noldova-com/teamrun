@@ -47,7 +47,7 @@ That pull request also adds the release's notes for people who use the app to th
 - **Your first teammate's form says when its provider isn't signed in:** it shows, for example, "Codex isn't signed in." with **Sign in** beside it (#3415).
   You finish the sign-in in your browser or in a terminal in the form, which keeps what you typed.
   **Answered by** lists the providers that are signed in first, and the form starts on one of them when there is one.
-- **Files another app saved during a rewind are named:** when TeamRun has to undo a rewind, a file another app saved meanwhile, where there was none before, stays in its place (#3433).
+- **Files left in place after a rewind:** when TeamRun has to undo a rewind, a file another app saved meanwhile, where there was none before, stays in its place (#3433).
   A line above the message box now says that files were left in place, and its link shows the folder.
   The same line can also name an incomplete copy that TeamRun made itself and couldn't remove (#3474).
 - **Grok updates like the other providers:** TeamRun installs a new Grok by itself once it has been the newest for a day, or offers it, as **Update providers** in Settings says (#3453).
@@ -69,7 +69,7 @@ That pull request also adds the release's notes for people who use the app to th
 - **On macOS and Linux TeamRun's data folder is private to your account at every start** (#3431).
 - **The command log names what Stage and Unstage really run,** `git update-index` in place of `git add` and `git restore` (#3401).
 - **A file whose line endings, byte order mark or executable bit alone changed says so** in its row and its diff, in place of line counts (#3391).
-  From five such files under Changes on, one line above them offers Restore and Stage.
+  Under Changes, you can restore or stage several such files together.
 - **With more than one repository, the commit card names the one the commit goes to,** such as "Commit to beta" (#3369).
 
 ### Fixed
@@ -95,7 +95,7 @@ That pull request also adds the release's notes for people who use the app to th
 - **Restart to update when a provider doesn't end its reply:** TeamRun waited 30 seconds for it, longer than the update allows, so the update failed (#3366).
   Now TeamRun waits 10 seconds for the replies, then ends the providers' programs and keeps what each reply had written.
   Quitting TeamRun does the same.
-- **A permission mode chosen while a reply runs:** with Claude Code, the new mode counts at once, except to or from Auto (#3378).
+- **A permission mode chosen while a reply runs:** with Claude Code, the new mode can take effect at once, except to or from Auto (#3378).
   With the other providers, a stricter mode still stops the running reply; for any other mode, the permission button says that it counts from the next reply, and its menu can stop this reply and go on in the new mode.
   A chat keeps the mode you choose in its menu, also when it is the teammate's default and that default changes later.
 - **Questions to a teammate after a restart:** `list-ask-teammates` and `ask --teammate` use saved model names when available to choose an account (#3379).
