@@ -76,6 +76,10 @@ export class ProviderAddPart {
     return found;
   }
 
+  public get useServer(): HTMLButtonElement {
+    return PartReads.buttonOf(this.one(".nol-teamrun-use-server"));
+  }
+
   public get save(): HTMLButtonElement {
     return PartReads.buttonOf(this.one(".nol-teamrun-add-save"));
   }

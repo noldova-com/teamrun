@@ -101,6 +101,11 @@ describe("ProviderDialogComponent", () => {
     new ProviderKindInstallation("antigravity", state, null, received, 1000, version, update);
   const status = (): string => field(".nol-teamrun-install-status").textContent?.trim() ?? "";
   const droid = new AcpAgentEntry("droid", "Droid", "1.1.0", "Works through your tasks", null, null, false, false);
+  const useServer = async (): Promise<void> => {
+    field(".nol-teamrun-use-server").click();
+    await settle();
+  };
+
   const submit = async (): Promise<void> => {
     field<HTMLFormElement>("form").requestSubmit();
     await settle();
@@ -829,6 +834,25 @@ describe("ProviderDialogComponent", () => {
     expect(Listed.at(store.providers().filter(t => t.id === "c1"), 0).apiKeyId).toBe("k1");
   });
 
+  it("shows the server address of a Codex that has one at once, also once it's emptied, and of one without it only after Use your own server, with the focus in it", async () => {
+    const codex = new ProviderKind("codex", "Codex", true, true, null, null, false, null, false, null, true, null, null, false, false, undefined, null,
+      false, true, true, false, [], true);
+    const provider = new Provider("c1", "codex", "Work", "D:\\profiles\\codex", AuthStatus.Unknown, null, null, null, null, SampleData.timestamp);
+    const shown = (): boolean[] => [".nol-teamrun-use-server", ".nol-teamrun-server-address", ".nol-teamrun-server-address-hint"]
+      .map(t => !Object.isNull(element().querySelector(t)));
+    await create(t => t.answer(MethodName.ProviderKindList, () => [codex.toJson()]), provider.withServerAddress("http://127.0.0.1:11434"));
+    expect(shown()).toEqual([false, true, true]);
+    await type(".nol-teamrun-server-address", "");
+    expect(shown()).toEqual([false, true, true]);
+
+    fixture.componentRef.setInput("provider", provider);
+    await settle();
+    expect(shown()).toEqual([true, false, false]);
+    AppearanceFixture.expectPixels(field(".nol-teamrun-use-server").getBoundingClientRect().left, field(".nol-teamrun-profile-folder").getBoundingClientRect().left);
+    await useServer();
+    expect([shown(), document.activeElement === field(".nol-teamrun-server-address")]).toEqual([[false, true, true], true]);
+  });
+
   it("names Signs in with in Codex's server address hint only where the dialog shows it, in an edit", async () => {
     const start = "A model server without a key that speaks OpenAI's Responses API, such as Ollama or LM Studio. ";
     const codex = new ProviderKind("codex", "Codex", true, true, null, null, false, null, false, null, true, null, null, false, false, undefined, null,
@@ -837,10 +861,12 @@ describe("ProviderDialogComponent", () => {
     const shown = (): unknown[] => [!Object.isNull(element().querySelector(".nol-teamrun-provider-api-key")),
       field(".nol-teamrun-server-address-hint").textContent.trim()];
     await create(t => t.answer(MethodName.ProviderKindList, () => [codex.toJson()]).answer(MethodName.ApiKeyList, () => []));
+    await useServer();
     expect(shown()).toEqual([false, `${start}Leave it empty to use your Codex sign-in.`]);
 
     fixture.componentRef.setInput("provider", provider);
     await settle();
+    await useServer();
     expect(shown()).toEqual([true, `${start}Leave it empty to use your Codex sign-in or the API key under Signs in with.`]);
   });
 

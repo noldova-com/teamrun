@@ -3164,6 +3164,7 @@ export class Resources {
   public static readonly profileFolderLabel: string = "Profile folder";
   public static readonly binaryPathLabel: string = "Binary path";
   public static readonly serverAddressLabel: string = "Server address";
+  public static readonly useOwnServerLabel: string = "Use your own server";
   public static readonly serverAddressPlaceholder: string = "http://127.0.0.1:11434";
   public static readonly serverAddressHint: string = "A model server such as Ollama or LM Studio. Leave it empty to run the GGUF models in the models folder with llama-server.";
   public static readonly providerApiKeyReplacesSignIn: string = "An API key replaces the provider's own sign-in.";
@@ -6440,6 +6441,10 @@ export class Resources {
 
   public static formatNewFolderNameless(label: string): string {
     return `The name "${label}" has no character a folder name can use. Choose another name.`;
+  }
+
+  public static foldsServerAddress(kind: string): boolean {
+    return Resources.serverAddressHints.has(kind);
   }
 
   public static serverAddressHintFor(kind: string, choosesKey: boolean): string {

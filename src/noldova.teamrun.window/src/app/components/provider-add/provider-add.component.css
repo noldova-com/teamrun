@@ -141,17 +141,15 @@
   flex: none;
 }
 
-.nol-teamrun-add-folder {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: var(--nol-space-1);
+.nol-teamrun-add-folder-text {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
-.nol-teamrun-add-folder-text {
-  min-width: 0;
-  overflow-wrap: anywhere;
+.nol-teamrun-add-folder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  margin-inline-start: calc(var(--nol-button-padding) * -1);
 }
 
 .nol-teamrun-add-terminal {

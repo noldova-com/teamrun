@@ -12,6 +12,10 @@
   gap: var(--nol-space-3);
 }
 
+.nol-teamrun-form > .nol-teamrun-use-server {
+  align-self: flex-start;
+}
+
 .nol-teamrun-field {
   display: flex;
   flex-direction: column;

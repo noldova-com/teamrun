@@ -9,10 +9,13 @@
 import { NgTemplateOutlet } from "@angular/common";
 import {
   Component,
+  ElementRef,
+  Injector,
   type InputSignal,
   type OutputEmitterRef,
   type Signal,
   type WritableSignal,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -20,7 +23,8 @@ import {
   linkedSignal,
   output,
   signal,
-  untracked
+  untracked,
+  viewChild
 } from "@angular/core";
 
 import "@noldova/context.core";
@@ -61,6 +65,9 @@ import { ServerAddressCheck } from "../../services/server-address-check";
 })
 export class ProviderDialogComponent {
   private readonly dialogs: DialogService = inject(DialogService);
+  private readonly injector: Injector = inject(Injector);
+  private readonly addressField: Signal<ElementRef<HTMLInputElement>> = viewChild.required("addressField", { read: ElementRef });
+  private readonly serverOpened: WritableSignal<boolean> = linkedSignal(() => !String.isNullOrEmpty(this.provider()?.serverAddress));
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly text: ButtonVariant = ButtonVariant.Text;
@@ -112,6 +119,8 @@ export class ProviderDialogComponent {
     return Object.isNull(provider) || Object.isNull(provider.serverAddress) ? String.empty : provider.serverAddress;
   });
   protected readonly takesServerAddress: Signal<boolean> = computed(() => this.store().kinds().some(t => t.id === this.kind() && t.takesServerAddress));
+  protected readonly showsServerAddress: Signal<boolean> = computed(() => this.takesServerAddress()
+    && (this.serverOpened() || !Resources.foldsServerAddress(this.kind())));
   protected readonly serverHint: Signal<string> = computed(() => Resources.serverAddressHintFor(this.kind(), !Object.isNull(this.keyChoice())));
   protected readonly addressRefused: Signal<boolean> = computed(() => this.takesServerAddress() && ServerAddressCheck.isRefused(this.serverAddress()));
   protected readonly addressMessage: Signal<string | null> = computed(() => ServerAddressCheck.messageOf(this.serverAddress()));
@@ -243,8 +252,15 @@ export class ProviderDialogComponent {
   }
 
   protected editServerAddress(event: globalThis.Event): void {
-    if (event.target instanceof HTMLInputElement)
-      this.serverAddress.set(event.target.value);
+    if (!(event.target instanceof HTMLInputElement))
+      return;
+    this.serverOpened.set(true);
+    this.serverAddress.set(event.target.value);
+  }
+
+  protected openServerAddress(): void {
+    this.serverOpened.set(true);
+    afterNextRender(() => this.addressField().nativeElement.focus(), { injector: this.injector });
   }
 
   protected async pickProfile(): Promise<void> {
