@@ -1887,6 +1887,7 @@ export class Resources {
   public static readonly requestSightMargin: string = `-${Resources.requestSightInset}px 0px`;
   public static readonly requestOverProperty: string = "--nol-teamrun-request-over";
   public static readonly requestRoomProperty: string = "--nol-teamrun-request-room";
+  public static readonly requestRoomClass: string = "nol-teamrun-gives-room";
   public static readonly scrollDownKeys: readonly string[] = ["ArrowDown", "PageDown", "End", " "];
   public static readonly keyTakersSelector: string = "input, textarea, select, [contenteditable]";
   public static readonly spaceTakersSelector: string = "button, summary, [role='button']";

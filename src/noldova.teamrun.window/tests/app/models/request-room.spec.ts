@@ -36,6 +36,22 @@ describe("RequestRoom", () => {
     expect([opening, left, list.room]).toEqual(["61px", "0px", "60px"]);
   });
 
+  it("marks the chat while the list gives room, also once the row is gone and until the place it leaves is used", () => {
+    start();
+    const marks = [list.givesRoom];
+    room.want(60, true);
+    marks.push(list.givesRoom);
+    room.want(0, false);
+    marks.push(list.givesRoom);
+    room.want(0, true);
+    marks.push(list.givesRoom);
+    room.want(60, true);
+    room.stop();
+    marks.push(list.givesRoom);
+
+    expect(marks).toEqual([false, true, true, false, false]);
+  });
+
   it("waits at the chat's end until the reader scrolls down by the wheel or a key", () => {
     start();
     room.want(60, false);
