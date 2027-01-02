@@ -29,6 +29,10 @@
   min-height: 6rem;
 }
 
+:host(:has(> .composer > .nol-teamrun-composer-first):has(> .history nol-teamrun-request-out-of-sight > .card)) > .history {
+  min-height: 8rem;
+}
+
 :host(:has(> .composer > .nol-teamrun-composer-first):has(> .history .nol-teamrun-history-empty-text)) > .history {
   min-height: min-content;
 

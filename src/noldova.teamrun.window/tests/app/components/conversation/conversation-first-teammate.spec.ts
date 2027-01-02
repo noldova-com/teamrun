@@ -49,7 +49,7 @@ describe("ConversationComponent with the first teammate's form", () => {
     const words = wordsOf(id).getBoundingClientRect();
     const view = part(".nol-virtual-list-viewport").getBoundingClientRect();
     expect(words.height).toBeGreaterThan(0);
-    expect(words.top).toBeGreaterThanOrEqual(view.top);
+    expect(words.top).toBeGreaterThanOrEqual(Math.max(view.top, part(".history").getBoundingClientRect().top));
     expect(words.bottom).toBeLessThanOrEqual(view.bottom);
   };
 
@@ -94,11 +94,25 @@ describe("ConversationComponent with the first teammate's form", () => {
     expect(card.bottom).toBeLessThanOrEqual(bounds.bottom);
   });
 
-  it.each([["the window's first size on a 1280x800 screen", 533], ["the smallest window", 300], ["a large window", 900]] as const)(
-    "keeps a chat's messages in view and in reach over the form in %s", async (_, height) => {
-      context.answer(MethodName.MessagePage, () => SampleData.page(messages, false, false).toJson());
+  it.each([
+    ["the window's first size on a 1280x800 screen", 533, 0],
+    ["the smallest window", 300, 0],
+    ["a large window", 900, 0],
+    ["the window's first size on a 1280x800 screen with a request waiting", 533, 1],
+    ["the smallest window with a request waiting", 300, 1],
+    ["a large window with a request waiting", 900, 1]
+  ] as const)(
+    "keeps a chat's messages in view and in reach over the form in %s", async (_, height, requests) => {
+      context.answer(MethodName.MessagePage, () => SampleData.page(messages, false, false).toJson())
+        .answer(MethodName.ApprovalList, () => [SampleData.approval.toJson()].slice(0, requests));
       await showChat(478, height);
-      await Wait.until(() => expectInView("m11"));
+      await Wait.until(() => {
+        const list = part(".nol-virtual-list-viewport");
+        const lines = [...element().querySelectorAll("nol-teamrun-request-out-of-sight > .card:not(.unplaced)")].map(t => t.getBoundingClientRect());
+        expect(lines.map(t => t.top >= list.getBoundingClientRect().bottom - 1)).toEqual(Array.from({ length: requests }, () => true));
+        expect(list.scrollHeight - list.clientHeight - list.scrollTop).toBeLessThanOrEqual(1);
+        expectInView("m11");
+      });
       const viewport = part(".nol-virtual-list-viewport");
       const view = viewport.getBoundingClientRect();
       const form = part(".nol-teamrun-composer-first").getBoundingClientRect();
