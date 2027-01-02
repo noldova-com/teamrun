@@ -15,7 +15,7 @@ Teammates can start work by themselves, another teammate can check finished work
   A teammate can start work by itself: once, every day, on chosen weekdays or every few hours, or when something happens on GitHub, such as a failed check or a new issue.
   You write what it should do, and choose the teammate, the chat and the permission mode.
   Automations run while TeamRun is open.
-  Use **Stop all** to pause them, and **Resume** to allow them again.
+  Use **Stop all** to pause them and **Resume** to let them go on.
   Choose **Manage automations** in the View menu, or ask a teammate to suggest one.
   See [Automations](automations.md).
 - **Have work checked.**
@@ -37,7 +37,7 @@ Teammates can start work by themselves, another teammate can check finished work
   When a provider can't be checked, its row says why.
   When you add Codex or Claude Code, the server address is out of the way until you choose **Use your own server**.
 - **Change the permission mode while a reply runs.**
-  Claude Code can take the new mode during the reply, except to or from Auto, also for open requests that the change affects.
+  With Claude Code, the new mode counts at once, except to or from **Auto**.
   With other providers, a stricter mode stops the reply, and any other mode counts from the next reply.
 - **Grok updates by itself.**
   TeamRun installs a new Grok once it has been the newest for a day, or offers it, as you chose in Settings.
@@ -64,7 +64,7 @@ Teammates can start work by themselves, another teammate can check finished work
   A found message opens at its place, also in an archived chat.
   Search says when it stopped counting, such as "1000+".
 - **Accounts.**
-  With **One account at a time** on, replies that start while the account changes now follow the same order as the others.
+  With **One account at a time**, replies that start while the teammates change accounts follow the same order as the others.
   The message box no longer shows the account, since the status bar does.
 - **Git.**
   A conflict you partly solved by hand opens as you left it.
@@ -73,18 +73,17 @@ Teammates can start work by themselves, another teammate can check finished work
   A file where only the line endings changed says so, and a double click in a diff selects a word.
   A chat without a folder no longer shows a branch before its first commit.
 - **Rewind.**
-  When a rewind leaves files in place, such as one that another app saved meanwhile, TeamRun says so.
   A rewind keeps an earlier session reset and the offer to start a new session.
 - **On a Mac.**
   A video goes into full screen and back smoothly.
   A notification shows TeamRun's icon once.
   Settings says when macOS blocks TeamRun's notifications.
 - **Smaller fixes.**
-  After you click a row, its buttons no longer stay when the pointer moves to another row.
+  A row you clicked no longer keeps its buttons when the pointer moves on.
   Tabs keep their own icons after a restart.
   Settings fits a narrow tab.
   A plan you folded stays folded.
-  Taking the camera or microphone back from a website works at once, and the pages that could use it load again.
+  When you take the camera or microphone back from a website, the pages that may use it load again.
   With **Only when I ask**, TeamRun no longer looks for new provider versions once at the start.
 
 ## 0.0.49

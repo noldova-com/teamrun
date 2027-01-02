@@ -18,7 +18,7 @@ That pull request also adds the release's notes for people who use the app to th
   Right before it starts, TeamRun asks GitHub whether that person still can, and the checks of a pull request from a fork start nothing.
   An automation works in the permission mode you saved it with, and a run that needs your permission waits for you and tells you.
   A teammate can also suggest an automation; nothing is saved before you allow it.
-  Stop all pauses every automation and Resume allows them again, and one that fails three times in a row turns itself off and tells you.
+  Stop all pauses them and Resume lets them go on, and one that fails three times in a row turns itself off and tells you.
 - **Have a teammate's work checked:** under a finished reply that changed files, **Have it checked** lets another teammate look at the change (#3217).
   You choose who checks it; the checker only reads, and the author fixes or answers what it names, once.
   Tick **Build and test** to run the folder's own commands after it.
@@ -65,7 +65,7 @@ That pull request also adds the release's notes for people who use the app to th
 - **Teammates:** the page's hint says how to add a teammate to a chat (#3541).
 - **Developer tools open under the page:** a web page's developer tools open below it the first time, where they always opened a window (#3431).
   Their own menu moves them to the left, to the right or into a window of their own, and TeamRun keeps the place and the size.
-- **A site loses the camera or the microphone at once when you take it back,** and the open pages that could use it load again (#3431).
+- **When you take the camera or the microphone back from a site,** the pages that may use it load again (#3431).
 - **On macOS and Linux TeamRun's data folder is private to your account at every start** (#3431).
 - **The command log names what Stage and Unstage really run,** `git update-index` in place of `git add` and `git restore` (#3401).
 - **A file whose line endings, byte order mark or executable bit alone changed says so** in its row and its diff, in place of line counts (#3391).
@@ -95,7 +95,7 @@ That pull request also adds the release's notes for people who use the app to th
 - **Restart to update when a provider doesn't end its reply:** TeamRun waited 30 seconds for it, longer than the update allows, so the update failed (#3366).
   Now TeamRun waits 10 seconds for the replies, then ends the providers' programs and keeps what each reply had written.
   Quitting TeamRun does the same.
-- **A permission mode chosen while a reply runs:** a running Claude Code reply can take the new mode, looser or stricter, except to or from Auto, also for an open request that the change affects (#3378).
+- **A permission mode chosen while a reply runs:** with Claude Code, the new mode counts at once, except to or from Auto (#3378).
   With the other providers, a stricter mode still stops the running reply; for any other mode, the permission button says that it counts from the next reply, and its menu can stop this reply and go on in the new mode.
   A chat keeps the mode you choose in its menu, also when it is the teammate's default and that default changes later.
 - **Questions to a teammate after a restart:** `list-ask-teammates` and `ask --teammate` use saved model names when available to choose an account (#3379).
@@ -174,7 +174,7 @@ That pull request also adds the release's notes for people who use the app to th
   Discard refuses a file on Linux whose name isn't UTF-8.
 - **A double click in a diff or a conflict selects a word, and a triple click a line** (#3401).
 - **A pull request counts as passed or failed by its commit statuses too,** which some services set in place of a check, when it starts an automation (#3422).
-- **A rewind counts as done only when its files were written whole,** also on a disk that fills up, and the files it leaves in place are reported (#3470).
+- **A rewind that couldn't write a file whole no longer counts as done** (#3470).
 - **Undoing a rename by letter case works on Linux:** a folder such as `Docs` that became `docs` gets its old name back (#3470).
 - **Text typed while TeamRun quits is saved or kept, or you're asked before it is lost** (#3499).
 - **New terminals open after a crash and an update,** while terminals of the version before still run (#3499).
