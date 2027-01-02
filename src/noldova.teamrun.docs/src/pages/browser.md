@@ -202,7 +202,8 @@ While **Save history** is off, or in a tab a teammate has used, only the page yo
 
 To open the developer tools of a page, right-click it and choose **Inspect**, or open the tab's **More** menu and choose **Developer tools**.
 You can also press F12 on Windows or Linux, or Cmd+Option+I on macOS.
-The tools open in a window of their own.
+The tools open below the page the first time.
+Their own menu moves them to the left, to the right or into a window of their own, and TeamRun keeps the place and the size.
 The same key closes them, and they close with the tab.
 
 ![The tab's More menu, open over a page, with Developer tools and its key](/screenshots/browser-developer-tools.png)

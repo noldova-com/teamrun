@@ -19,6 +19,9 @@ The **View** menu lists every dock, and its **Panels** menu every panel, with a 
 On Windows and Linux, the **Layout** button in the top bar lists them too.
 **Reset the layout**, in the same menus, puts every tab back where it started.
 
+To keep a dock out of the way, right-click one of its tabs and choose **Auto-hide**.
+The dock then stays closed to a strip of icons, and opens over the chats when you choose one; it closes again when you press outside it.
+
 ## The Explorer
 
 **Today**, the first row, opens the page with [what needs you](today.md) across all chats, and its number counts it.

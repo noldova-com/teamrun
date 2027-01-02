@@ -7,6 +7,186 @@ That pull request also adds the release's notes for people who use the app to th
 
 ## Unreleased
 
+## 0.1.0
+
+### Added
+
+- **Automations:** a teammate can start work by itself, at a time you set or when something happens on GitHub (#3208).
+  Manage automations in the View menu, or in Settings under Teammates and providers, opens them, with each one's next start, how its last run ended and its newest runs.
+  Each group folds by its heading and stays as you left it.
+  On GitHub, a failed check, checks that all pass, a new pull request or issue, or a new comment can start one, when someone who can write to the repository caused it.
+  Right before it starts, TeamRun asks GitHub whether that person still can, and the checks of a pull request from a fork start nothing.
+  An automation works in the permission mode you saved it with, and a run that needs your permission waits for you and tells you.
+  A teammate can also suggest an automation; nothing is saved before you allow it.
+  Stop all pauses them and Resume lets them go on, and one that fails three times in a row turns itself off and tells you.
+- **Have a teammate's work checked:** under a finished reply that changed files, **Have it checked** lets another teammate look at the change (#3217).
+  You choose who checks it; the checker only reads, and the author fixes or answers what it names, once.
+  Tick **Build and test** to run the folder's own commands after it.
+  A card then says what is still open, and you accept the work or send it back.
+  Settings has a new page, **Private folders**, for folders whose work is never offered for a check.
+- **Finished on the page Today also lists what comes later:** a chat's pull request that was merged, and the end of a check of finished work, each with its chat and the time (#3341).
+  A check shows in the row of the reply it checked while that is still listed.
+  The row opens the chat or the checked reply, and goes once you have seen it.
+- **Questions for a model** let another program choose a provider, model and effort without creating a teammate or opening a chat (#3158).
+  A program can list the available teammates and the last known models without starting a provider.
+  With **One account at a time** on, `ask --teammate` now follows the same account order as a reply.
+  Otherwise the teammate answers with their own account.
+- **Auto-hide for a dock:** in the menu of its views, a dock can stay closed to its strip and open over the chats when you press one of its views (#3431).
+  It closes on a press outside it, and is off until you turn it on for a dock.
+- **Shortcuts of two presses:** in Settings › Keyboard shortcuts a command can take two presses, such as Ctrl+E, D (#3551).
+  The window says that it waits for the second one; Escape ends the wait.
+- **macOS's block on notifications shows in Settings:** it says when the system blocks TeamRun's notifications, with a button to the system's own page (#3499).
+
+### Changed
+
+- **Today says what each teammate is working on:** every reply has one row with the issue, the step or the question it is about, the teammate's open issues, pull requests and checks, and how long it has run (#3417).
+  Finished work shows who did it and the first line of the answer.
+  A pull request that is ready to merge, or whose check failed while nobody works on it, stands under Needs you.
+  Each group folds at its heading; Finished starts folded and says when something in it failed.
+- **Skip for now leads to a next step:** it closes the **Providers** tab, and the empty page offers **New chat**, **Open a folder** and the way back to your providers (#3414).
+- **Your first teammate's form says when its provider isn't signed in:** it shows, for example, "Codex isn't signed in." with **Sign in** beside it (#3415).
+  You finish the sign-in in your browser or in a terminal in the form, which keeps what you typed.
+  **Answered by** lists the providers that are signed in first, and the form starts on one of them when there is one.
+- **Files left in place after a rewind:** when TeamRun has to undo a rewind, a file another app saved meanwhile, where there was none before, stays in its place (#3433).
+  A line above the message box now says that files were left in place, and its link shows the folder.
+  The same line can also name an incomplete copy that TeamRun made itself and couldn't remove (#3474).
+- **Grok updates like the other providers:** TeamRun installs a new Grok by itself once it has been the newest for a day, or offers it, as **Update providers** in Settings says (#3453).
+  It takes Grok from npm, checks the download first, and stays within version 1.
+- **Update to installs the version it names:** when another version is the newest by then, TeamRun installs nothing and says so (#3453).
+- **Settings say when a provider's update installs itself:** while a new version waits for its day, the provider's heading says so, such as "version 1.6.7 installs itself tomorrow" (#3454).
+  **Update to** still doesn't wait for that day.
+- **The message box no longer repeats the account:** the line with the account, its provider and what is left of its plan is gone, since the status bar says it (#3509).
+  The tooltip of the teammate's button names the provider and the account its next reply uses, also when that isn't the teammate's own.
+- **Grok's Default:** the mode's description and the guide now say that Grok can create empty files and folders without asking (#3525).
+- **Adding Codex or Claude Code asks for less:** the **Server address** is hidden by default, and **Use your own server** shows it (#3538).
+  **Edit…** shows it at once for a provider that has one.
+- **New organization:** its dialog labels the name field and confirms with **Create** (#3541).
+- **Pages:** the example in an empty list names the chat's own teammate (#3541).
+- **Teammates:** the page's hint says how to add a teammate to a chat (#3541).
+- **Developer tools open under the page:** a web page's developer tools open below it the first time, where they always opened a window (#3431).
+  Their own menu moves them to the left, to the right or into a window of their own, and TeamRun keeps the place and the size.
+- **When you take the camera or the microphone back from a site,** the pages that may use it load again (#3431).
+- **On macOS and Linux TeamRun's data folder is private to your account at every start** (#3431).
+- **The command log names what Stage and Unstage really run,** `git update-index` in place of `git add` and `git restore` (#3401).
+- **A file whose line endings, byte order mark or executable bit alone changed says so** in its row and its diff, in place of line counts (#3391).
+  Under Changes, you can restore or stage several such files together.
+- **With more than one repository, the commit card names the one the commit goes to,** such as "Commit to beta" (#3369).
+
+### Fixed
+
+- **A folded plan stays folded:** a plan that waits for your approval opened again by itself when you came back to its chat (#2795).
+- **Your update choice holds from the start:** TeamRun looks for new versions of its providers' tools only once it has read this device's **Check for updates** choice, so with **Only when I ask** it no longer looks once at start (#2841).
+- **Clearer words for a teammate's mode:** messages that said "the chat's mode" now say "the teammate's mode", and the lines for a session reset or compacted without a teammate's name no longer say "the default teammate" (#2841).
+- **How to update fx:** the **Providers** tab names `fx upgrade`, the command fx documents for it, instead of its install command (#2841).
+- **Trusting a folder in Claude Code no longer stops running background tasks:** TeamRun waits until the teammate's tasks have ended before it starts Claude Code again with the folder's setup (#3048).
+  Taking the trust back still counts from the next reply.
+- **Claude is told why TeamRun ended its background tasks:** when TeamRun starts Claude Code again, such as after a change of model, the teammate's next message names the tasks, the reason, and that the person didn't stop them (#3048).
+- **A message kept from a closed window comes back once:** when that window's last save got no answer, another window put the saved part and the whole message one above the other, or brought back a line that had been removed (#3063).
+- **Stop in the Organization view also ends the reply to a message that had waited:** when a teammate was still answering something else, the message waited, and Stop was gone once its own reply ran (#3065).
+  Stop now ends that reply, and still no other one.
+- **Stop stays while a message in the Organization view still waits:** it could disappear after an older or incomplete list of the waiting messages came in, though the message could still go out (#3072).
+- **Long chats open sooner after a start:** the first opening of a chat with hundreds of long replies reads much less from the disk, and so does going back to the first message of a chat of up to 600 messages (#3090).
+  After the update, TeamRun prepares your chats for this in the background, the most recently used first.
+- **A reply can continue when its provider program closes early.**
+  TeamRun explains what happened and tries once to continue in the same session if the provider supports it (#3257).
+  If the program closes again, you can try again yourself.
+- **Only the row under the pointer shows its buttons:** after a click in a row of the Explorer, the archived chats or the pull requests, that row no longer keeps its buttons or its highlight once the pointer is on another row (#3359).
+  With the keyboard, the row the focus is in still shows them.
+- **Restart to update when a provider doesn't end its reply:** TeamRun waited 30 seconds for it, longer than the update allows, so the update failed (#3366).
+  Now TeamRun waits 10 seconds for the replies, then ends the providers' programs and keeps what each reply had written.
+  Quitting TeamRun does the same.
+- **A permission mode chosen while a reply runs:** with Claude Code, the new mode can take effect at once, except to or from Auto (#3378).
+  With the other providers, a stricter mode still stops the running reply; for any other mode, the permission button says that it counts from the next reply, and its menu can stop this reply and go on in the new mode.
+  A chat keeps the mode you choose in its menu, also when it is the teammate's default and that default changes later.
+- **Questions to a teammate after a restart:** `list-ask-teammates` and `ask --teammate` use saved model names when available to choose an account (#3379).
+- **The hand over the Explorer's rows:** a project's or an organization's row shows the hand, and a click works, over its whole height from its arrow to the end of its name, and so do the names of chats and teammates (#3384).
+- **Claude Code replies** now say when the program closed before finishing a reply, even if its output ended first (#3405).
+- **The providers fit a narrow window:** in Settings and on the first start, their rows no longer run past the right edge (#3406).
+- **A provider that can't be checked says why:** when the check after adding or changing a provider fails, its row shows the reason, and on the first start so does the line beside Continue (#3406).
+  With a server address filled in, the button says Add, since TeamRun signs in to nothing.
+- **The first start leaves the tab you opened alone:** Providers no longer opens over a tab you opened while TeamRun was still starting (#3407).
+- **A message reaches the teammate you mention:** a message you steer to one teammate no longer goes into the running reply of the chosen one (#3408).
+  A message that mentions several teammates waits for the running reply and then goes to each of them.
+- **Stop takes back the message you just sent:** a message added while a reply runs no longer goes out later when you press **Stop** right after it was saved, and its text goes back into the box (#3409).
+  Stop in one window no longer takes back a message from another window.
+- **Search says when it stopped counting:** more than 1,000 found messages show as 1000+, and a search for one or two letters counts only what it found, with a + when older messages went unread (#3411).
+  When it found nothing in the latest messages, a row says so and that three characters search all of them.
+- **A found message of an archived chat opens at that message** right after TeamRun started too, and its row says Archived.
+- **The last place you ask for in a chat wins:** a message you open right after pressing Jump to latest stays in view, instead of the chat going to its end a moment later (#3412).
+  A search result whose message was rewound says that it's no longer in the chat, instead of opening a newer one.
+- **The first teammate's form is clear on a small screen:** in a new chat, the text and the **Open a folder** button no longer lie over **Your first teammate** (#3413).
+  Where the chat has no room for both, they show once the form is closed, and in the smallest window the message box stays whole under the form.
+  In a chat that already has messages, they stay in view above the form.
+- **The Linux package's description in App Center:** it shows without broken characters (#3416).
+- **A row's buttons go when they should, and stay while its menu is open:** a waiting message and a line of work no longer keep their buttons after a mouse click once the pointer leaves them (#3425).
+  In the Explorer, a row keeps its menu button while its menu is open, also when a right click, Shift+F10 or the menu key opened it.
+- **Automations wait quietly for the keyring:** while the system's keyring hasn't answered, an automation that waits for GitHub no longer says so, and TeamRun looks at GitHub as soon as it has (#3426).
+  The page also shows that automations are held when updating a finished run fails.
+- **An account that runs out no longer holds TeamRun up:** when many teammates with long chats move to another account at once, TeamRun reads each chat in a fraction of the time (#3428).
+  A reply no longer fails with "didn't answer in time" when it was TeamRun itself that was busy and the folder had answered, nor does a `/` command because an agent's list of commands then came too late.
+- **The account that resets first really goes first:** when an account ran out, TeamRun could go on with one whose plan had already reset instead of the one that resets next (#3429).
+  It now reads an account's usage again once its plan has reset, so Usage also no longer goes on showing "100% used".
+- **Everyone goes to the same account:** while teammates moved to another account, a reply that came in meanwhile could start on a third one (#3428).
+- **A found provider says once that it needs a sign-in:** a provider found on this computer said "Sign-in required" twice in its row (#3437).
+- **Today lists the reply of the chat it covers:** a reply that ends while Today, an organization, Settings or another tab covers its chat now shows under Finished (#3441).
+  A failed reply and an automation that waits for you in such a chat, or in a minimized window, now post their notification too.
+- **A note for you opens its own message:** when that message was rewound in another window, the chat stays where it is and says so, instead of showing a newer one (#3460).
+  A chat you closed and opened again no longer shows an old failure of Jump to latest.
+- **The line of a reset stays in the chat:** "Reviewer's context reset by you" no longer disappears into the folded messages from other chats; those before it and those after it fold into a line each (#3466).
+  The lines of a compacted session and of a teammate's changed settings stay the same way.
+- **Messages after a compacted session stay in view:** with only each reply's last text shown, the messages from other chats that came after it were hidden (#3466).
+- **TeamRun stays responsive when many teammates start at once:** messages sent to many chats together, and the replies they start, are now handled one after another, so TeamRun answers you in between (#3467).
+- **TeamRun stays responsive when many teammates start while it reads a long chat:** their replies waited for that and then all started at the same moment, but now start one after another (#3478).
+- **Stop all is saved again when the first try fails:** when TeamRun can't save that you stopped all automations, such as on a full disk, it keeps trying, and the page Automations says so until it is saved (#3484).
+  TeamRun also notes it in a file, so that the automations stay stopped when you restart TeamRun before that.
+  When even that file can't be written, the page says that the automations may run again at the next start if you close TeamRun now.
+  While TeamRun can't read whether all are stopped, it starts none and says that, and when a run couldn't be stopped, the page says so.
+- **Forgetting a project deletes its checkpoints also when the first try fails:** TeamRun tries again at each start until they are deleted, and the question before says so (#3485).
+- **MCP servers names the providers without a switch for what they are:** the heading over Grok, Cursor and Pi reads "No switch in TeamRun", since they do use the servers of their own settings (#3486).
+- **`/archive` in a Codex chat waits for a busy session:** when something still holds the chat's session or its file, TeamRun now asks Codex again, up to three times, before it says the archive failed (#3491).
+- **A failed reply still offers a new session after a rewind:** if you rewind a chat while TeamRun is reading its messages, **Start a new session** now appears under the teammate's last remaining reply when that reply needs a new session, and only there (#3493).
+- **A file emptied or shortened while a rewind is undone stays:** on a disk without hard links, TeamRun took such a file for its own unfinished copy and removed it (#3496).
+  If copying an app or script fails, TeamRun tries to remove the unfinished copy right away.
+- **Stage and Unstage in a diff finish after you open another repository:** before, they did nothing then, and a warning said so (#3496).
+- **A rewind keeps an earlier session reset:** when a rewind removes a teammate's latest session reset, TeamRun's window goes back to an earlier reset it has already read, even after that one's row has scrolled out of view (#3504).
+- **Grok in Default:** when TeamRun finds a conflicting default mode, it doesn't send your message and names the settings file (#3525).
+  Change that setting, or choose Always-approve.
+- **Clearer words in the first steps:** **Providers** points to the providers found below only when there are some, and says that no others were found once you added them (#3534).
+  When that search fails, it says so instead of saying that none were found.
+  The **Local models** card says "On your computer or your own server" instead of "Installed".
+  In a teammate's dialog, the hints for **Name** and **Hand off to** use plain words, and **Choose now** keeps the title "Your first teammate".
+  **What each provider can do** no longer names ACP where a provider doesn't use it.
+- **Tabs keep their icons:** **Today** and **Archived chats** keep their icon after TeamRun starts again (#3535).
+  **Providers**, **Teammates**, **Automations**, **MCP servers**, **Computer use** and **Outside sessions** show the icon of the command that opens them, in place of a page.
+- **Settings › Instructions and Settings › Scratch folders fit a narrow tab:** **Edit**, **Show contents…** and **Delete…** stay in view down to the narrowest a tab gets, and each row says the rest under its name (#3539).
+- **A chat without a folder shows no Git branch before its first commit:** the status bar no longer says "main", with a Git tab behind it, in a chat that has nothing to do with Git (#3540).
+- **The message box says what an installed provider still needs:** "Installed, not signed in: Codex." instead of "Found on this computer: Codex." once TeamRun has checked its sign-in (#3540).
+- **A conflict partly solved by hand opens as it is on the disk** (#3470).
+  Mark resolved is off while the text has a conflict marker left.
+- **Text typed in a diff stays when a save fails:** Try again saves it, and closing the tab or quitting asks before it is dropped (#3470).
+  When the file changed on the disk, only Reload is offered, which replaces the typed text.
+- **A save in a diff keeps the line ending of each unchanged line,** also in a file that mixes them (#3470).
+- **Discard leaves a file that changed after you were asked:** it names that file, and changes nothing where something already stands in the way (#3470).
+- **Discard, New branch, Commit and push stay in the repository they began in,** also once the view shows another one (#3369).
+  The Git view shows the repository of the page in front, also with another one's history tab open behind it.
+- **Stage and Unstage change only the chosen files,** also where a file and a folder replaced each other (#3401).
+  2,500 files of a repository with 100,000 take under a second, where they took up to 2.6.
+  Discard refuses a file on Linux whose name isn't UTF-8.
+- **A double click in a diff or a conflict selects a word, and a triple click a line** (#3401).
+- **A pull request counts as passed or failed by its commit statuses too,** which some services set in place of a check, when it starts an automation (#3422).
+- **A rewind that couldn't write a file whole no longer counts as done** (#3470).
+- **Undoing a rename by letter case works on Linux:** a folder such as `Docs` that became `docs` gets its old name back (#3470).
+- **Text typed while TeamRun quits is saved or kept, or you're asked before it is lost** (#3499).
+- **New terminals open after a crash and an update,** while terminals of the version before still run (#3499).
+- **TeamRun says when an earlier run of it still holds its data,** and offers to end it and open where it can be sure which program that is (#3431).
+- **The keyboard follows a switch to another tab** (#3499).
+- **A dock whose tabs are all closed shows the one you closed last when you open it** (#3431).
+- **A security key can offer a choice of accounts** also when its list arrives just before the site's request (#3431).
+- **On a Mac, a video goes into full screen and back smoothly, and a notification shows TeamRun's icon once** (#3431).
+- **On a touch laptop with Windows, the restore button of a maximized window works again** (#3431).
+- **A hidden page's call to `window.print()` is ignored** (#3551).
+- **Settings keep what you typed when a save fails,** and a setting's name and controls stay in place when Reset appears (#3551).
+
 ## 0.0.49
 
 ### Added
