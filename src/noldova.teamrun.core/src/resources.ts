@@ -2453,6 +2453,7 @@ export class Resources {
     "CREATE TRIGGER messageLightsStepDelete AFTER DELETE ON openReplySteps BEGIN DELETE FROM messageLights WHERE messageId = old.messageId; END"
   ];
   public static readonly lightCopyFormat: number = 1;
+  public static readonly tooLongCopyFormat: number = -Resources.lightCopyFormat;
   public static readonly lightCopiesPerChat: number = 600;
   public static readonly wholeCopyLength: number = 65_536;
   public static readonly longestLightCopy: number = ProtocolResources.contentClipLength;
@@ -2475,7 +2476,7 @@ export class Resources {
     "SELECT messages.id AS id FROM (SELECT p.chatId AS chatId, p.sequence AS sequence "
     + "FROM (SELECT chatId, sequence FROM messages WHERE chatId = ? ORDER BY sequence DESC LIMIT ?) p "
     + "WHERE NOT EXISTS (SELECT 1 FROM messageLights l INDEXED BY IX_messageLights_chatId_sequence_format "
-    + "WHERE l.chatId = p.chatId AND l.sequence = p.sequence AND l.format = ?) "
+    + "WHERE l.chatId = p.chatId AND l.sequence = p.sequence AND l.format IN (?, ?)) "
     + "AND NOT EXISTS (SELECT 1 FROM messages o INDEXED BY IX_messages_chatId_sequence_open "
     + `WHERE o.chatId = p.chatId AND o.sequence = p.sequence AND o.${Resources.isOpenReply}) ORDER BY p.sequence DESC LIMIT ?) w `
     + "JOIN messages ON messages.chatId = w.chatId AND messages.sequence = w.sequence "

@@ -7245,6 +7245,12 @@ export declare class Resources {
   public static readonly createMessageLights: readonly string[];
   /** The format version of light copies. Copies with another version are ignored. */
   public static readonly lightCopyFormat: number;
+  /**
+   * The format that marks a message whose light copy would be longer than `longestLightCopy`; its row has no copy in `json`. While the row exists,
+   * `selectLackingCopies` passes over the message. The row goes when the message changes or is no longer among its chat's newest, and the mark no
+   * longer counts once `lightCopyFormat` changes.
+   */
+  public static readonly tooLongCopyFormat: number;
   /** The number of newest messages in each chat that get a light copy. */
   public static readonly lightCopiesPerChat: number;
   /** The maximum length, in characters, of a light copy that contains its message's stored values. A longer copy references them. */
@@ -7276,8 +7282,8 @@ export declare class Resources {
   /** Selects the ids of the chats that aren't archived, most recently updated first. */
   public static readonly selectListedChatIds: string;
   /**
-   * Selects the ids of ended messages without a light copy among a chat's newest, newest first. Takes the chat's id, the number of newest messages,
-   * the format version, the limit, and a JSON array of ids to leave out of the result.
+   * Selects the ids of ended messages without a light copy among a chat's newest, newest first, without those marked with `tooLongCopyFormat`. Takes
+   * the chat's id, the number of newest messages, `lightCopyFormat`, `tooLongCopyFormat`, the limit, and a JSON array of ids to leave out of the result.
    */
   public static readonly selectLackingCopies: string;
   /**
@@ -14351,7 +14357,7 @@ export declare class LightCopies {
   public listChatsAsync(): Promise<readonly string[]>;
 
   /**
-   * Lists ended messages without a light copy among a chat's newest.
+   * Lists ended messages without a light copy among a chat's newest, without those marked as having too long a copy.
    * @param chatId The chat's id.
    * @param skipped The ids of messages to leave out.
    * @returns The messages' ids, newest first.
@@ -14359,9 +14365,10 @@ export declare class LightCopies {
   public listLackingAsync(chatId: string, skipped: readonly string[]): Promise<readonly string[]>;
 
   /**
-   * Creates the light copy of a message. If the message changes meanwhile, no copy is stored.
+   * Creates the light copy of a message, or marks the message when the copy is too long, even if it was marked before. If the message changes
+   * meanwhile, nothing is stored.
    * @param messageId The message's id.
-   * @returns `false` when the message can't have a copy; otherwise `true`.
+   * @returns `false` when `Resources.claimMessageLight` inserts nothing or the message can't be read; otherwise `true`, also when its copy is too long.
    */
   public keepAsync(messageId: string): Promise<boolean>;
 }
